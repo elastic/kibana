@@ -24,6 +24,8 @@ import {
   EuiMarkdownFormat,
   EuiPopover,
   EuiSpacer,
+  EuiTab,
+  EuiTabs,
   EuiText,
   EuiTextArea,
   EuiTitle,
@@ -45,6 +47,7 @@ import { buildRelatedSections, relatedCount } from './related_sections';
 import type { FilterActions } from './filter_chips';
 import { useElementWidth } from './use_element_width';
 import { useInvestigationUrl } from './details_panel';
+import { EntryEvidence, entryEvidenceCount } from './evidence_section';
 import type { WikiEvidence } from './types';
 import { SourceLogos } from './sources';
 
@@ -186,9 +189,19 @@ export const EntryLayout = ({
   const [isReporting, setIsReporting] = useState(false);
   const [note, setNote] = useState('');
   const sections = useMemo(() => buildRelatedSections(graph, node), [graph, node]);
-  // Evidence names sources too; the panel also opens for a source that only appears there.
-  const sourceCount = new Set([...sources, ...evidence.map(({ source }) => source)]).size;
-  const relatedTotal = relatedCount(sections, sourceCount);
+  // Sources and evidence are on the Evidence tab, not in Related.
+  const relatedTotal = relatedCount(sections);
+  // Overview first; a link with #evidence opens on Evidence. Another entry starts on Overview.
+  const [tab, setTab] = useState<'overview' | 'evidence'>(
+    // Read from the window: the entry flyout is also shown outside a router.
+    typeof window !== 'undefined' && window.location.hash === '#evidence' ? 'evidence' : 'overview'
+  );
+  const [shownFor, setShownFor] = useState(node.id);
+  if (shownFor !== node.id) {
+    setShownFor(node.id);
+    setTab('overview');
+  }
+  const evidenceCount = entryEvidenceCount(sources, evidence, investigations);
   const [body, setBody] = useState<HTMLDivElement | null>(null);
   const bodyWidth = useElementWidth(body);
   // Dragged wide, the sections move beside the content instead of below it.
@@ -216,8 +229,6 @@ export const EntryLayout = ({
         node={node}
         onOpen={onOpen}
         filters={filters}
-        sources={sources}
-        evidence={evidence}
         onFilterType={onFilterType}
         onAskGap={onAskGap}
         entryFilter={entryFilter}
@@ -558,78 +569,117 @@ export const EntryLayout = ({
             </EuiFlexItem>
           ) : null}
         </EuiFlexGroup>
+        <EuiTabs
+          size="s"
+          bottomBorder={false}
+          className={css`
+            margin-block-end: calc(-1 * ${euiTheme.size.l});
+          `}
+          data-test-subj="nightshiftKnowledgeEntryTabs"
+        >
+          <EuiTab
+            isSelected={tab === 'overview'}
+            onClick={() => setTab('overview')}
+            data-test-subj="nightshiftKnowledgeEntryTab-overview"
+          >
+            {i18n.translate('xpack.nightshift.knowledge.entry.overviewTab', {
+              defaultMessage: 'Overview',
+            })}
+          </EuiTab>
+          <EuiTab
+            isSelected={tab === 'evidence'}
+            onClick={() => setTab('evidence')}
+            data-test-subj="nightshiftKnowledgeEntryTab-evidence"
+          >
+            {i18n.translate('xpack.nightshift.knowledge.entry.evidenceTab', {
+              defaultMessage: 'Evidence ({count})',
+              values: { count: evidenceCount },
+            })}
+          </EuiTab>
+        </EuiTabs>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
-        <div ref={setBody} data-test-subj="nightshiftKnowledgeEntryBody">
-          <EuiFlexGroup gutterSize="l" alignItems="flexStart" responsive={false}>
-            <EuiFlexItem
-              className={css`
-                min-width: 0;
-              `}
-            >
-              {summary ? (
-                <>
-                  <EuiText
-                    size="s"
-                    color="subdued"
-                    data-test-subj="nightshiftKnowledgeEntrySummary"
-                  >
-                    <p>{summary}</p>
-                  </EuiText>
-                  <EuiSpacer size="m" />
-                </>
-              ) : null}
-              {isLoading ? (
-                <>
-                  <EuiLoadingSpinner size="m" />
-                  <EuiSpacer size="l" />
-                </>
-              ) : content && content.trim().length > 0 ? (
-                <Section testSubj="nightshiftKnowledgeEntryContent">
-                  <div className={`${pageMarkdownCss} ${markdownCss}`}>
-                    <EuiMarkdownFormat textSize="s">{content}</EuiMarkdownFormat>
-                  </div>
-                </Section>
-              ) : null}
-              {kindBody ? (
-                <Section testSubj="nightshiftKnowledgeEntryKindBody">{kindBody}</Section>
-              ) : null}
-              {isWide ? null : relatedPanel}
-              {details.length > 0 ? (
-                <Section
-                  title={i18n.translate('xpack.nightshift.knowledge.entry.details', {
-                    defaultMessage: 'Details',
-                  })}
-                  testSubj="nightshiftKnowledgeEntryDetails"
-                >
-                  <EuiDescriptionList
-                    type="column"
-                    compressed
-                    columnWidths={[1, 3]}
-                    listItems={details.map((detail) => ({
-                      title: detail.label,
-                      description: detail.value,
-                    }))}
-                  />
-                </Section>
-              ) : null}
-            </EuiFlexItem>
-            {isWide ? (
+        {tab === 'evidence' ? (
+          <EntryEvidence
+            sources={sources}
+            evidence={evidence}
+            investigations={investigations}
+            investigationTitle={investigationTitle}
+            confirmation={confirmation}
+            filters={filters}
+          />
+        ) : (
+          <div ref={setBody} data-test-subj="nightshiftKnowledgeEntryBody">
+            <EuiFlexGroup gutterSize="l" alignItems="flexStart" responsive={false}>
               <EuiFlexItem
-                grow={false}
                 className={css`
-                  inline-size: 340px;
-                  position: sticky;
-                  top: 0;
-                  align-self: flex-start;
+                  min-width: 0;
                 `}
-                data-test-subj="nightshiftKnowledgeSideColumn"
               >
-                {relatedPanel}
+                {summary ? (
+                  <>
+                    <EuiText
+                      size="s"
+                      color="subdued"
+                      data-test-subj="nightshiftKnowledgeEntrySummary"
+                    >
+                      <p>{summary}</p>
+                    </EuiText>
+                    <EuiSpacer size="m" />
+                  </>
+                ) : null}
+                {isLoading ? (
+                  <>
+                    <EuiLoadingSpinner size="m" />
+                    <EuiSpacer size="l" />
+                  </>
+                ) : content && content.trim().length > 0 ? (
+                  <Section testSubj="nightshiftKnowledgeEntryContent">
+                    <div className={`${pageMarkdownCss} ${markdownCss}`}>
+                      <EuiMarkdownFormat textSize="s">{content}</EuiMarkdownFormat>
+                    </div>
+                  </Section>
+                ) : null}
+                {kindBody ? (
+                  <Section testSubj="nightshiftKnowledgeEntryKindBody">{kindBody}</Section>
+                ) : null}
+                {isWide ? null : relatedPanel}
+                {details.length > 0 ? (
+                  <Section
+                    title={i18n.translate('xpack.nightshift.knowledge.entry.details', {
+                      defaultMessage: 'Details',
+                    })}
+                    testSubj="nightshiftKnowledgeEntryDetails"
+                  >
+                    <EuiDescriptionList
+                      type="column"
+                      compressed
+                      columnWidths={[1, 3]}
+                      listItems={details.map((detail) => ({
+                        title: detail.label,
+                        description: detail.value,
+                      }))}
+                    />
+                  </Section>
+                ) : null}
               </EuiFlexItem>
-            ) : null}
-          </EuiFlexGroup>
-        </div>
+              {isWide ? (
+                <EuiFlexItem
+                  grow={false}
+                  className={css`
+                    inline-size: 340px;
+                    position: sticky;
+                    top: 0;
+                    align-self: flex-start;
+                  `}
+                  data-test-subj="nightshiftKnowledgeSideColumn"
+                >
+                  {relatedPanel}
+                </EuiFlexItem>
+              ) : null}
+            </EuiFlexGroup>
+          </div>
+        )}
       </EuiFlyoutBody>
       {onConfirm || onWithdraw || onReport ? (
         <EuiFlyoutFooter data-test-subj="nightshiftKnowledgeEntryFooter">

@@ -7,6 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 import type { KnowledgeEdge, KnowledgeGraph } from './knowledge_graph';
+import { relatedNodeIds } from './related_sections';
 
 /** The most levels "Show one more level" goes to: three usually fills the map. */
 export const MAX_RELATIONSHIP_LEVEL = 2;
@@ -16,8 +17,9 @@ export const parseRelationshipLevel = (value: string | null | undefined): 1 | 2 
   value === '2' ? 2 : 1;
 
 /**
- * The entry and what it is directly connected to (its teams, its services and the entries related
- * to it, the same links the flyout's Related section reads), and at level 2 what those connect to.
+ * The entry and what the flyout's Related section lists for it (owned by, applies to, knowledge
+ * about it, use with, possibly related), plus anything `alsoWith` adds (the teams that own it);
+ * at level 2, the same for each of those. Investigations are not entries, so they are not here.
  */
 export const relationshipSet = (
   graph: KnowledgeGraph,
@@ -31,7 +33,9 @@ export const relationshipSet = (
   for (let step = 0; step < level; step++) {
     const next: string[] = [];
     for (const current of frontier) {
-      for (const neighbour of [...(graph.neighbours.get(current) ?? []), ...alsoWith(current)]) {
+      const node = graph.byId.get(current);
+      const related = node ? relatedNodeIds(graph, node) : new Set<string>();
+      for (const neighbour of [...related, ...alsoWith(current)]) {
         if (graph.byId.has(neighbour) && !set.has(neighbour)) {
           set.add(neighbour);
           next.push(neighbour);
@@ -43,9 +47,30 @@ export const relationshipSet = (
   return set;
 };
 
-/** How many entries an entry is directly connected to; none dims the "Show relationships" link. */
-export const relationshipCount = (graph: KnowledgeGraph, id: string): number =>
-  graph.neighbours.get(id)?.size ?? 0;
+/**
+ * What "Show relationships" would show besides the entry: its related entries and the
+ * investigations it was found in. None dims the link.
+ */
+export const relationshipCount = (graph: KnowledgeGraph, id: string): number => {
+  const node = graph.byId.get(id);
+  return node ? relatedNodeIds(graph, node).size + (node.foundIn?.length ?? 0) : 0;
+};
+
+/** How far each node is from the entry: 0 for the entry, 1 for its related entries, then 2. */
+export const relationshipLevels = (
+  graph: KnowledgeGraph,
+  id: string,
+  level: 1 | 2 = 1,
+  alsoWith: (id: string) => Iterable<string> = () => []
+): Map<string, number> => {
+  const levels = new Map<string, number>();
+  const one = relationshipSet(graph, id, 1, alsoWith);
+  const all = level === 2 ? relationshipSet(graph, id, 2, alsoWith) : one;
+  for (const node of all) {
+    levels.set(node, node === id ? 0 : one.has(node) ? 1 : 2);
+  }
+  return levels;
+};
 
 /** What a link says: who owns what, and whether a name is in an entry's title or only its text. */
 export const relationshipLabel = (edge: KnowledgeEdge): string => {

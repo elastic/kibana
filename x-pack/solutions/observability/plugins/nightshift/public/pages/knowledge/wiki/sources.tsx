@@ -17,6 +17,8 @@ export interface ResolvedSource {
   id: string;
   name: string;
   icon: IconType;
+  /** What kind of system it is, when the name alone may not say: "PagerDuty", "HTTP". */
+  type?: string;
 }
 
 const PERSON = 'person';
@@ -94,9 +96,18 @@ export const useSourceResolver = (): ((id: string) => ResolvedSource) => {
         : named.includes('pagerduty')
           ? (iconForType('.pagerduty_mcp') ?? iconForType('.pagerduty'))
           : undefined;
+      const typeId = connector?.connector_type_id;
+      const typeTitle = typeId
+        ? ((registry?.has(typeId) ? registry.get(typeId)?.actionTypeTitle : undefined) ??
+          typeId.replace(/^\./, ''))
+        : undefined;
       return {
         id,
         name: connector?.name ?? id,
+        type:
+          typeTitle && typeTitle.toLowerCase() !== connector?.name.toLowerCase()
+            ? typeTitle
+            : undefined,
         icon:
           (connector?.connector_type_id === '.http' ? undefined : typeIcon) ??
           nameIcon ??
@@ -105,7 +116,7 @@ export const useSourceResolver = (): ((id: string) => ResolvedSource) => {
           FALLBACK_ICON,
       };
     },
-    [connectors, iconForType]
+    [connectors, iconForType, registry]
   );
 };
 

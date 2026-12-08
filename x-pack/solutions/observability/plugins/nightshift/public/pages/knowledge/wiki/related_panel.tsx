@@ -23,13 +23,11 @@ import { i18n } from '@kbn/i18n';
 import { FormattedRelative } from '@kbn/i18n-react';
 import { ConfidenceMeter } from './confidence_indicator';
 import { confidenceOf } from './confidence';
-import { EvidenceSection } from './evidence_section';
-import { SourceChip, type FilterActions } from './filter_chips';
+import type { FilterActions } from './filter_chips';
 import { FilterByEntryButton, type EntryFilterActions } from './entry_filter';
 import { useInvestigationUrl } from './details_panel';
 import { investigationLabel, useInvestigationInfo } from './use_investigation_infos';
 import type { KnowledgeNode, KnowledgeNodeKind } from './knowledge_graph';
-import type { WikiEvidence } from './types';
 import { getKindLabel, getKindSingularLabel } from './kind_labels';
 import { KIND_ICONS, useKindColors } from './kind_style';
 import { SECTION_LIMIT, type RelatedItem, type RelatedSectionsData } from './related_sections';
@@ -392,10 +390,6 @@ export interface RelatedPanelProps {
   node: KnowledgeNode;
   onOpen: (node: KnowledgeNode) => void;
   filters?: FilterActions;
-  /** Where the entry was read from, shown with the investigations under "Learned from". */
-  sources?: string[];
-  /** What was read to write the entry, with links to it in the source's own UI. */
-  evidence?: WikiEvidence[];
   onFilterType?: (kind: KnowledgeNodeKind) => void;
   onAskGap?: (message: string) => void;
   /** Filter by a related entry in one click. */
@@ -411,8 +405,6 @@ export const RelatedPanel = ({
   node,
   onOpen,
   filters,
-  sources = [],
-  evidence = [],
   onFilterType,
   onAskGap,
   entryFilter,
@@ -521,39 +513,7 @@ export const RelatedPanel = ({
             'foundIn'
           )
         : null}
-      {sources.length > 0 && filters
-        ? section(
-            i18n.translate('xpack.nightshift.knowledge.related.sources', {
-              defaultMessage: 'Sources',
-            }),
-            sources.length,
-            <>
-              <EuiText size="xs" color="subdued">
-                {i18n.translate('xpack.nightshift.knowledge.related.sourcesCaption', {
-                  defaultMessage: 'Context read from these systems',
-                })}
-              </EuiText>
-              <EuiFlexGroup
-                gutterSize="s"
-                wrap
-                responsive={false}
-                alignItems="center"
-                data-test-subj="nightshiftKnowledgeSources"
-                className={css`
-                  margin-block-start: 4px;
-                `}
-              >
-                {sources.map((id) => (
-                  <EuiFlexItem grow={false} key={id}>
-                    <SourceChip id={id} filters={filters} />
-                  </EuiFlexItem>
-                ))}
-              </EuiFlexGroup>
-            </>,
-            'sources'
-          )
-        : null}
-      <EvidenceSection sources={sources} evidence={evidence} filters={filters} />
+      {/* Sources and what was read from them are on the Evidence tab. */}
       {data.possibly.length > 0 ? (
         <section data-test-subj="nightshiftKnowledgeRelatedSection-possibly">
           <EuiButtonEmpty

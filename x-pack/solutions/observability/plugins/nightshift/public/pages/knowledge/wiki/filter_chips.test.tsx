@@ -167,22 +167,23 @@ describe('EntryLayout actions', () => {
     const { actions, toggle } = filterState();
     wrap(layout({ filters: actions }));
     const foundIn = await screen.findByTestId('nightshiftKnowledgeRelatedSection-foundIn');
-    const sources = screen.getByTestId('nightshiftKnowledgeRelatedSection-sources');
+    // Sources are not a section of their own any more: they are on the Evidence tab.
+    expect(
+      screen.queryByTestId('nightshiftKnowledgeRelatedSection-sources')
+    ).not.toBeInTheDocument();
     expect(foundIn).toHaveTextContent('Found in');
     expect(await screen.findByText('Checkout is failing')).toBeInTheDocument();
     expect(foundIn).toHaveTextContent('Checkout is failing');
     expect(foundIn).not.toHaveTextContent('Slack');
-    expect(sources).toHaveTextContent('Sources');
-    expect(sources).toHaveTextContent('Context read from these systems');
-    expect(sources).toHaveTextContent('Slack');
-    expect(sources).not.toHaveTextContent('Checkout is failing');
 
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeFoundInFilter-conv-12345678'));
     expect(toggle).toHaveBeenLastCalledWith('investigation', 'conv-12345678');
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeChip-source-slack'));
-    expect(toggle).toHaveBeenLastCalledWith('source', 'slack');
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeFilterByInvestigation'));
     expect(toggle).toHaveBeenLastCalledWith('investigation', 'conv-12345678');
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeEntryTab-evidence'));
+    expect(screen.getByTestId('nightshiftKnowledgeEvidence')).toHaveTextContent('Slack');
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeEvidenceFilter-slack'));
+    expect(toggle).toHaveBeenLastCalledWith('source', 'slack');
   });
 
   it('has a Back link when opened from another entry, and "Show in list" in place of "Show related"', () => {

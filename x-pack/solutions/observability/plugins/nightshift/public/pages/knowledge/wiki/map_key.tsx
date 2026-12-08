@@ -23,12 +23,13 @@ import { KIND_ICONS, useKindColors } from './kind_style';
 
 export const MAP_KEY_STORAGE = 'nightshift.wiki.mapKey';
 
-/** Open the first time; after that whatever the person chose. */
-export const readKeyOpen = (): boolean => {
+/** The person's own choice, if they made one; otherwise the key follows the map's width. */
+export const readKeyOpen = (): boolean | undefined => {
   try {
-    return window.localStorage.getItem(MAP_KEY_STORAGE) !== 'closed';
+    const stored = window.localStorage.getItem(MAP_KEY_STORAGE);
+    return stored === 'open' ? true : stored === 'closed' ? false : undefined;
   } catch {
-    return true;
+    return undefined;
   }
 };
 
@@ -50,7 +51,10 @@ export const MapKey = ({
   activeTypes,
   onToggleType,
   groupingLabel,
+  narrow = false,
 }: {
+  /** On a narrow map the key starts folded, unless the person opened it before. */
+  narrow?: boolean;
   /** The types present in the map as it is drawn now, with how many of each. */
   types: Array<{ kind: KnowledgeNodeKind; count: number }>;
   activeTypes: string[];
@@ -60,10 +64,11 @@ export const MapKey = ({
 }) => {
   const { euiTheme } = useEuiTheme();
   const colors = useKindColors();
-  const [open, setOpen] = useState(readKeyOpen);
+  const [choice, setChoice] = useState(readKeyOpen);
+  const open = choice ?? !narrow;
   const toggle = () => {
     writeKeyOpen(!open);
-    setOpen(!open);
+    setChoice(!open);
   };
   return (
     <EuiPanel
@@ -72,10 +77,10 @@ export const MapKey = ({
       data-test-subj="nightshiftKnowledgeMapKey"
       className={css`
         position: absolute;
-        right: ${euiTheme.size.m};
-        top: ${euiTheme.size.m};
-        max-inline-size: 260px;
-        max-block-size: calc(100% - ${euiTheme.size.xl});
+        right: ${euiTheme.size.s};
+        top: ${euiTheme.size.s};
+        inline-size: ${open ? '220px' : 'auto'};
+        max-block-size: 45%;
         overflow-y: auto;
       `}
     >
@@ -199,30 +204,68 @@ export const MapKey = ({
 };
 
 /** The investigations an entry was found in, as the map draws no node for an investigation. */
-export const FoundInOverlay = ({ titles }: { titles: string[] }) => {
-  const { euiTheme } = useEuiTheme();
+export const FoundInOverlay = ({
+  titles,
+  narrow = false,
+}: {
+  titles: string[];
+  narrow?: boolean;
+}) => {
+  const [choice, setChoice] = useState<boolean>();
+  const open = choice ?? !narrow;
   return (
     <EuiPanel
       paddingSize="s"
       hasShadow
       data-test-subj="nightshiftKnowledgeMapFoundIn"
       className={css`
-        position: absolute;
-        left: ${euiTheme.size.m};
-        top: ${euiTheme.size.m};
-        max-inline-size: 260px;
+        inline-size: ${open ? '220px' : 'auto'};
+        max-block-size: 45vh;
+        overflow-y: auto;
       `}
     >
-      <EuiText size="xs">
-        <strong>
-          {i18n.translate('xpack.nightshift.knowledge.map.foundIn', {
-            defaultMessage: 'Found in',
-          })}
-        </strong>
-        {titles.slice(0, 5).map((title) => (
-          <div key={title}>{title}</div>
-        ))}
-      </EuiText>
+      <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+        <EuiFlexItem>
+          <EuiText size="xs">
+            <strong>
+              {i18n.translate('xpack.nightshift.knowledge.map.foundInCount', {
+                defaultMessage: 'Found in ({count})',
+                values: { count: titles.length },
+              })}
+            </strong>
+          </EuiText>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiButtonIcon
+            iconType={open ? 'chevronSingleUp' : 'chevronSingleDown'}
+            size="xs"
+            color="text"
+            aria-expanded={open}
+            aria-label={i18n.translate('xpack.nightshift.knowledge.map.foundInToggle', {
+              defaultMessage: 'Show or hide the investigations',
+            })}
+            onClick={() => setChoice(!open)}
+            data-test-subj="nightshiftKnowledgeMapFoundInToggle"
+          />
+        </EuiFlexItem>
+      </EuiFlexGroup>
+      {open ? (
+        <EuiText size="xs" data-test-subj="nightshiftKnowledgeMapFoundInList">
+          {titles.map((title, index) => (
+            <div
+              key={`${title}-${index}`}
+              title={title}
+              className={css`
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+              `}
+            >
+              {title}
+            </div>
+          ))}
+        </EuiText>
+      ) : null}
     </EuiPanel>
   );
 };

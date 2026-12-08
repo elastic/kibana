@@ -127,7 +127,7 @@ describe('EntryLayout', () => {
     expect(onArchive).toHaveBeenCalled();
   });
 
-  it('shows an Evidence section, collapsed, below the related sections when the entry has any', () => {
+  it('has Overview and Evidence tabs; Evidence holds the status, the sources and the investigations', () => {
     const node = graph.byId.get(memoryNodeId('m1'))!;
     wrap(
       <EntryLayout
@@ -143,11 +143,24 @@ describe('EntryLayout', () => {
         actions={[]}
       />
     );
+    // Overview first, with no Evidence section left in it.
+    expect(screen.getByTestId('nightshiftKnowledgeEntryTab-overview')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.queryByTestId('nightshiftKnowledgeEvidence')).not.toBeInTheDocument();
+    const tab = screen.getByTestId('nightshiftKnowledgeEntryTab-evidence');
+    // Status, two sources, one investigation.
+    expect(tab).toHaveTextContent('Evidence (4)');
+    fireEvent.click(tab);
     const evidence = screen.getByTestId('nightshiftKnowledgeEvidence');
-    expect(evidence).toHaveTextContent('Evidence');
-    expect(screen.getByRole('button', { name: /evidence/i })).toHaveAttribute(
-      'aria-expanded',
-      'false'
+    expect(
+      Array.from(evidence.querySelectorAll('[data-section]')).map((el) =>
+        el.getAttribute('data-section')
+      )
+    ).toEqual(['status', 'sources', 'investigations']);
+    expect(screen.getByTestId('nightshiftKnowledgeEvidenceNoLinks')).toHaveTextContent(
+      'No link was recorded for 1 of these sources'
     );
   });
 

@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiLoadingSpinner, EuiPageTemplate } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiLoadingSpinner, EuiPageTemplate } from '@elastic/eui';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import { Redirect, useHistory, useParams } from 'react-router-dom';
 import { NightshiftAppHeader } from '../../components/app_header';
@@ -38,8 +38,13 @@ const DecisionTreesTab = React.lazy(() =>
 
 export type KnowledgePageHeaderProps = Record<string, never>;
 
+// Centred in the space the tab content will take, so the page doesn't jump when it loads.
 const KnowledgeLoadingSpinner = () => (
-  <EuiLoadingSpinner size="xl" data-test-subj="nightshiftKnowledgePageLoading" />
+  <EuiFlexGroup justifyContent="center" alignItems="center" css={{ minHeight: 320 }}>
+    <EuiFlexItem grow={false}>
+      <EuiLoadingSpinner size="xl" data-test-subj="nightshiftKnowledgePageLoading" />
+    </EuiFlexItem>
+  </EuiFlexGroup>
 );
 
 const KnowledgePageLoading = () => (

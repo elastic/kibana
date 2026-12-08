@@ -49,7 +49,6 @@ import {
   type KnowledgeNode,
   type KnowledgeNodeKind,
 } from './knowledge_graph';
-import { layoutKnowledgeGraph } from './graph_layout';
 import { KnowledgeMap } from './knowledge_map';
 import { useAskNightshift, useAskNightshiftMessage } from './use_ask_nightshift';
 import { KnowledgeList } from './knowledge_list';
@@ -66,13 +65,12 @@ import {
 } from './grouping';
 import { ResizeHandle, usePanelWidth } from './resize_handle';
 import { entryFilter } from './entry_filter';
-import { buildMapClusters } from './map_grouping';
-import { FoundInOverlay } from './map_key';
+import { buildMapClusters, mapLayout } from './map_grouping';
 import {
   MAX_RELATIONSHIP_LEVEL,
   parseRelationshipLevel,
   relationshipLabel,
-  relationshipSet,
+  relationshipLevels,
 } from './relationships';
 import { OwnershipStateBadge } from '../../ownership/state_badge';
 import { EntryFlyout } from './entry_flyout';
@@ -280,14 +278,19 @@ export function WikiTab() {
   // the stats follow that set. Removing the chip brings the filters back.
   const relationshipsOf = params.get('relationships') ?? undefined;
   const relationshipLevel = parseRelationshipLevel(params.get('relLevel'));
-  const relationshipIds = useMemo(
+  // The same entries the flyout's Related section lists, plus the teams that own them.
+  const relationshipLevelMap = useMemo(
     () =>
       relationshipsOf && graph.byId.has(relationshipsOf)
-        ? relationshipSet(graph, relationshipsOf, relationshipLevel, (id) =>
+        ? relationshipLevels(graph, relationshipsOf, relationshipLevel, (id) =>
             (index.teamsOf.get(id) ?? []).map(teamNodeId)
           )
         : undefined,
     [graph, index, relationshipsOf, relationshipLevel]
+  );
+  const relationshipIds = useMemo(
+    () => (relationshipLevelMap ? new Set(relationshipLevelMap.keys()) : undefined),
+    [relationshipLevelMap]
   );
   const isPaused = relationshipIds !== undefined;
   // The filters that apply: none while the relationships view is on.
@@ -324,12 +327,12 @@ export function WikiTab() {
   );
   const layout = useMemo(
     () =>
-      layoutKnowledgeGraph(
-        resultsGraph,
-        mapClusters?.grouping ??
-          (group === 'none' ? { assign: new Map(), fallback: 'all' } : undefined)
-      ),
-    [resultsGraph, mapClusters, group]
+      mapLayout(resultsGraph, {
+        centerId: relationshipLevelMap ? relationshipsOf : undefined,
+        levels: relationshipLevelMap,
+        clusters: mapClusters,
+      }),
+    [resultsGraph, mapClusters, relationshipLevelMap, relationshipsOf]
   );
   const investigationIds = useMemo(
     () => [...new Set(graph.nodes.flatMap((node) => node.foundIn ?? []))],
@@ -485,7 +488,13 @@ export function WikiTab() {
             : undefined;
 
   if (isLoading) {
-    return <EuiLoadingSpinner size="xl" data-test-subj="nightshiftWikiLoading" />;
+    return (
+      <EuiFlexGroup justifyContent="center" alignItems="center" css={{ minHeight: 320 }}>
+        <EuiFlexItem grow={false}>
+          <EuiLoadingSpinner size="xl" data-test-subj="nightshiftWikiLoading" />
+        </EuiFlexItem>
+      </EuiFlexGroup>
+    );
   }
 
   if (isError) {
@@ -966,7 +975,17 @@ export function WikiTab() {
       {relationshipsOf && graph.byId.get(relationshipsOf) ? (
         <>
           <EuiSpacer size="s" />
-          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+          {/* Not stretched: in this column layout a flex group would take the free height. */}
+          <EuiFlexGroup
+            gutterSize="s"
+            alignItems="center"
+            responsive={false}
+            wrap
+            data-test-subj="nightshiftKnowledgeRelationshipsBar"
+            className={css`
+              flex: none;
+            `}
+          >
             <EuiFlexItem grow={false}>
               <EuiBadge
                 color="primary"
@@ -1224,9 +1243,11 @@ export function WikiTab() {
                   ) : null}
                 </>
               ) : null}
-              <EuiFlexItem grow={false}>
-                <GroupByControl group={group} valueCounts={valueCounts} />
-              </EuiFlexItem>
+              {view === 'list' ? (
+                <EuiFlexItem grow={false}>
+                  <GroupByControl group={group} valueCounts={valueCounts} />
+                </EuiFlexItem>
+              ) : null}
             </EuiFlexGroup>
             <div
               ref={setScroller}
@@ -1256,6 +1277,8 @@ export function WikiTab() {
                       entryFilter={entryFilterActions}
                     />
                   )}
+                  // In the map, Group by floats on the canvas (the list keeps it in its toolbar).
+                  topLeft={<GroupByControl group={group} valueCounts={valueCounts} />}
                   showClusters={group !== 'none'}
                   clusterInfo={
                     mapClusters && group !== 'none'
@@ -1287,7 +1310,7 @@ export function WikiTab() {
                         }
                       : undefined
                   }
-                  alsoIn={mapClusters?.alsoIn}
+                  alsoIn={relationshipLevelMap ? undefined : mapClusters?.alsoIn}
                   activeTypes={liveFilters.type ?? []}
                   onToggleType={(kind) => toggleFilter('type', kind)}
                   centerId={relationshipsOf}
@@ -1304,15 +1327,10 @@ export function WikiTab() {
                         )
                       : undefined
                   }
-                  overlay={
-                    relationshipsOf &&
-                    (graph.byId.get(relationshipsOf)?.foundIn ?? []).length > 0 ? (
-                      <FoundInOverlay
-                        titles={(graph.byId.get(relationshipsOf)?.foundIn ?? []).map(
-                          investigationTitle
-                        )}
-                      />
-                    ) : undefined
+                  foundIn={
+                    relationshipLevelMap && relationshipsOf
+                      ? (graph.byId.get(relationshipsOf)?.foundIn ?? []).map(investigationTitle)
+                      : undefined
                   }
                   height={Math.max(320, (scrollerHeight ?? MAP_HEIGHT) - 4)}
                 />

@@ -21,9 +21,10 @@ import {
 import { NO_VALUE, buildFacetIndex, createFacets, createViewFacets } from './facets';
 import { SearchPills } from './search_bar';
 import { layoutKnowledgeGraph } from './graph_layout';
-import { buildMapClusters } from './map_grouping';
-import { KnowledgeMap } from './knowledge_map';
-import { MAP_KEY_STORAGE } from './map_key';
+import { buildMapClusters, mapLayout } from './map_grouping';
+import { buildRelatedSections } from './related_sections';
+import { KnowledgeMap, RELATIONSHIPS_MIN_ZOOM, fitTransform } from './knowledge_map';
+import { FoundInOverlay, MAP_KEY_STORAGE, MapKey } from './map_key';
 import { KIND_ICONS } from './kind_style';
 import { NodeHoverCard } from './node_hover_card';
 import {
@@ -41,9 +42,10 @@ import {
   parseRelationshipLevel,
   relationshipCount,
   relationshipLabel,
+  relationshipLevels,
   relationshipSet,
 } from './relationships';
-import { EvidenceSection } from './evidence_section';
+import { EntryEvidence } from './evidence_section';
 import { TelemetryLine } from './telemetry_line';
 import type { WikiPageSummary } from './types';
 
@@ -416,13 +418,12 @@ describe('leftovers', () => {
   it('puts a filter icon on each evidence row that filters by its source', () => {
     const toggle = jest.fn();
     wrap(
-      <EvidenceSection
+      <EntryEvidence
         sources={['slack']}
         evidence={[{ source: 'rootly', label: 'Rootly service' }]}
         filters={{ isActive: (_key, value) => value === 'slack', toggle }}
       />
     );
-    fireEvent.click(screen.getByText('Evidence'));
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeEvidenceFilter-rootly'));
     expect(toggle).toHaveBeenCalledWith('source', 'rootly');
     expect(screen.getByTestId('nightshiftKnowledgeEvidenceFilter-slack')).toHaveAttribute(
@@ -521,5 +522,227 @@ describe('paused filter pills', () => {
     renderPills(false);
     expect(screen.queryByTestId('nightshiftKnowledgePausedNote')).not.toBeInTheDocument();
     expect(screen.getByTestId('nightshiftKnowledgeSearch').querySelector('input')).toBeEnabled();
+  });
+});
+
+describe('the relationships view matches the Related section', () => {
+  const runbook = pageNodeId('wiki_runbook_a');
+  const withTeams = (id: string) => (index.teamsOf.get(id) ?? []).map(teamNodeId);
+
+  it('is the entry plus exactly the items the Related section lists, plus the owning teams', () => {
+    const node = graph.byId.get(runbook)!;
+    const sections = buildRelatedSections(graph, node);
+    const listed = new Set(
+      [
+        ...sections.ownedBy,
+        ...sections.appliesTo,
+        ...[...(sections.knowledge?.byKind.values() ?? [])].flat(),
+        ...sections.useWith,
+        ...sections.possibly,
+      ].map((item) => item.node.id)
+    );
+    // Use with: the alert about the same service is there, not just the service.
+    expect(listed.has(pageNodeId('wiki_alert_b'))).toBe(true);
+    expect(relationshipSet(graph, runbook, 1)).toEqual(new Set([runbook, ...listed]));
+    expect(relationshipSet(graph, runbook, 1, withTeams)).toEqual(
+      new Set([runbook, ...listed, ...withTeams(runbook)])
+    );
+    expect(relationshipCount(graph, runbook)).toBe(listed.size + (node.foundIn?.length ?? 0));
+  });
+
+  it('knows how far each node is from the entry', () => {
+    const levels = relationshipLevels(graph, runbook, 2, withTeams);
+    expect(levels.get(runbook)).toBe(0);
+    expect(levels.get(serviceNodeId('shipping'))).toBe(1);
+    expect([...levels.values()].some((level) => level === 2)).toBe(true);
+  });
+});
+
+describe('the relationships layout', () => {
+  const runbook = pageNodeId('wiki_runbook_a');
+  const withTeams = (id: string) => (index.teamsOf.get(id) ?? []).map(teamNodeId);
+  const levels = relationshipLevels(graph, runbook, 1, withTeams);
+  const sub = filterGraph(graph, (node) => levels.has(node.id));
+  const clusters = buildMapClusters(sub.nodes, 'type', index);
+
+  it('puts the entry in the middle and the others on a ring, each group together with one label', () => {
+    const layout = mapLayout(sub, { centerId: runbook, levels, clusters });
+    expect(layout.positions.get(runbook)).toMatchObject({ x: 0, y: 0 });
+    for (const node of sub.nodes) {
+      expect(layout.positions.has(node.id)).toBe(true);
+    }
+    const ring = sub.nodes.filter((node) => node.id !== runbook);
+    const radii = ring.map((node) => {
+      const position = layout.positions.get(node.id)!;
+      return Math.round(Math.hypot(position.x, position.y));
+    });
+    expect(new Set(radii).size).toBe(1);
+    // Labels, not halos: a cluster per group with no radius.
+    expect(layout.clusters.every((cluster) => cluster.r === 0)).toBe(true);
+    expect(layout.clusters.map((cluster) => cluster.id).sort()).toEqual(
+      [...new Set(ring.map((node) => node.kind))].sort()
+    );
+  });
+
+  it('opens fitted and centred on the entry, at a zoom where the icons show', () => {
+    const layout = mapLayout(sub, { centerId: runbook, levels, clusters });
+    const fitted = fitTransform(layout, 800, 500, true);
+    expect(fitted.k).toBeGreaterThanOrEqual(RELATIONSHIPS_MIN_ZOOM);
+    expect(fitted.x).toBeCloseTo(400);
+    expect(fitted.y).toBeCloseTo(250 - ((70 - 35) / 2) * fitted.k);
+    // Every node's icon is shown at that zoom: its radius on screen is at least 8px.
+    for (const position of layout.positions.values()) {
+      expect(position.r * fitted.k).toBeGreaterThanOrEqual(8);
+    }
+  });
+
+  it('goes back to the usual clusters when the relationships view is left', () => {
+    const normal = mapLayout(graph, { clusters: buildMapClusters(all, 'team', index) });
+    expect(normal.clusters.some((cluster) => cluster.r > 0)).toBe(true);
+    expect(normal.positions.size).toBe(graph.nodes.length);
+    const ungrouped = mapLayout(graph, {});
+    expect(ungrouped.clusters).toHaveLength(1);
+  });
+});
+
+describe('the map panels on a narrow map', () => {
+  beforeEach(() => window.localStorage.clear());
+  const wrap = (ui: React.ReactElement) =>
+    render(
+      <EuiProvider>
+        <I18nProvider>{ui}</I18nProvider>
+      </EuiProvider>
+    );
+
+  it('start folded when narrow and open when wide, unless the person chose', () => {
+    const types = [{ kind: 'runbook' as const, count: 1 }];
+    const { unmount } = wrap(
+      <MapKey narrow types={types} activeTypes={[]} onToggleType={jest.fn()} />
+    );
+    expect(screen.queryByTestId('nightshiftKnowledgeMapKeyType-runbook')).not.toBeInTheDocument();
+    unmount();
+    const wide = wrap(<MapKey types={types} activeTypes={[]} onToggleType={jest.fn()} />);
+    expect(screen.getByTestId('nightshiftKnowledgeMapKeyType-runbook')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapKeyToggle'));
+    wide.unmount();
+    wrap(<MapKey types={types} activeTypes={[]} onToggleType={jest.fn()} />);
+    expect(screen.queryByTestId('nightshiftKnowledgeMapKeyType-runbook')).not.toBeInTheDocument();
+  });
+
+  it('folds the Found in panel, with its count still in view', () => {
+    wrap(<FoundInOverlay titles={['Checkout is failing', 'Cart errors']} narrow />);
+    expect(screen.getByTestId('nightshiftKnowledgeMapFoundIn')).toHaveTextContent('Found in (2)');
+    expect(screen.queryByTestId('nightshiftKnowledgeMapFoundInList')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapFoundInToggle'));
+    expect(screen.getByTestId('nightshiftKnowledgeMapFoundInList')).toHaveTextContent(
+      'Checkout is failing'
+    );
+  });
+});
+
+describe('map full screen and Group by in the map', () => {
+  beforeEach(() => window.localStorage.clear());
+  const layoutFor = layoutKnowledgeGraph(graph);
+  const renderMap = (extra: Partial<React.ComponentProps<typeof KnowledgeMap>> = {}) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <EuiProvider>
+          <I18nProvider>
+            <KnowledgeMap
+              graph={graph}
+              layout={layoutFor}
+              hidden={new Set()}
+              onSelect={jest.fn()}
+              height={500}
+              {...extra}
+            />
+          </I18nProvider>
+        </EuiProvider>
+      </QueryClientProvider>
+    );
+  const transformOf = () =>
+    screen
+      .getByRole('img', { name: /knowledge map/i })
+      .querySelector('g')!
+      .getAttribute('transform');
+
+  it('the button enters and leaves a full-screen layer, with its label and icon changing', () => {
+    renderMap();
+    const button = screen.getByTestId('nightshiftKnowledgeMapFullScreen');
+    expect(button).toHaveAttribute('aria-label', 'Full screen');
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByTestId('nightshiftKnowledgeMapFullScreenLayer')).not.toBeInTheDocument();
+    fireEvent.click(button);
+    const layer = screen.getByTestId('nightshiftKnowledgeMapFullScreenLayer');
+    expect(layer).toContainElement(screen.getByTestId('nightshiftKnowledgeMap'));
+    expect(screen.getByTestId('nightshiftKnowledgeMapFullScreen')).toHaveAttribute(
+      'aria-label',
+      'Exit full screen'
+    );
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapFullScreen'));
+    expect(screen.queryByTestId('nightshiftKnowledgeMapFullScreenLayer')).not.toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftKnowledgeMapSlot')).toContainElement(
+      screen.getByTestId('nightshiftKnowledgeMap')
+    );
+  });
+
+  it('Esc leaves full screen and focus goes back to the button', () => {
+    renderMap();
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapFullScreen'));
+    expect(screen.getByTestId('nightshiftKnowledgeMapFullScreenLayer')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('nightshiftKnowledgeMapFullScreenLayer')).not.toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftKnowledgeMapFullScreen')).toHaveFocus();
+  });
+
+  it('is a fixed layer below flyouts, not the browser Fullscreen API', () => {
+    const request = jest.fn();
+    (document.documentElement as unknown as { requestFullscreen: () => void }).requestFullscreen =
+      request;
+    renderMap();
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapFullScreen'));
+    expect(request).not.toHaveBeenCalled();
+    const layer = screen.getByTestId('nightshiftKnowledgeMapFullScreenLayer');
+    expect(getComputedStyle(layer).position).toBe('fixed');
+    // A flyout's level is above the layer's, so an entry opens on top of the graph.
+    const flyoutLevel = 1000;
+    expect(Number(getComputedStyle(layer).zIndex)).toBeLessThan(flyoutLevel + 1);
+  });
+
+  it('keeps the zoom, the selection and the key across entering and leaving', () => {
+    renderMap({
+      selectedId: pageNodeId('wiki_runbook_a'),
+      onToggleType: jest.fn(),
+      activeTypes: [],
+    });
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapZoomIn'));
+    const zoomed = transformOf();
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapFullScreen'));
+    expect(transformOf()).toBe(zoomed);
+    expect(screen.getByTestId('nightshiftKnowledgeMapKey')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(transformOf()).toBe(zoomed);
+    expect(screen.getByTestId('nightshiftKnowledgeMapKey')).toBeInTheDocument();
+  });
+
+  it('floats Group by at the top-left of the canvas, with Found in under it, and keeps them in full screen', () => {
+    renderMap({
+      topLeft: <button type="button">Group by: Team</button>,
+      foundIn: ['Checkout is failing'],
+    });
+    const map = screen.getByTestId('nightshiftKnowledgeMap');
+    const groupBy = screen.getByTestId('nightshiftKnowledgeMapGroupBy');
+    expect(map).toContainElement(groupBy);
+    expect(groupBy).toHaveTextContent('Group by: Team');
+    const topLeft = screen.getByTestId('nightshiftKnowledgeMapTopLeft');
+    expect(topLeft.children[0]).toBe(groupBy);
+    expect(topLeft.children[1]).toBe(screen.getByTestId('nightshiftKnowledgeMapFoundIn'));
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapFullScreen'));
+    expect(screen.getByTestId('nightshiftKnowledgeMapFullScreenLayer')).toContainElement(groupBy);
+  });
+
+  it('has no floating Group by when none is given (the list keeps its own in its toolbar)', () => {
+    renderMap();
+    expect(screen.queryByTestId('nightshiftKnowledgeMapGroupBy')).not.toBeInTheDocument();
   });
 });

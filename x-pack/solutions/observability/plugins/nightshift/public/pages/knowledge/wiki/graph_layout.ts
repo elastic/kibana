@@ -159,3 +159,75 @@ export const layoutKnowledgeGraph = (
 
   return { positions, clusters, bounds };
 };
+
+/** Arc length per node on a ring, so icons sit side by side without overlapping. */
+const RING_SPACING = 34;
+const RING_GAP = 110;
+const FIRST_RING = 130;
+const LABEL_OFFSET = 46;
+
+/**
+ * The relationships view: the entry in the middle, what it relates to on a ring around it, and at
+ * level two the next ring out. Each ring is ordered by group (the map's Group by), so a group sits
+ * together, and each group gets a label outside the rings (a cluster with no radius, so only its
+ * label is drawn). Compact, so it fits the map at a zoom where the icons can be read.
+ */
+export const layoutAround = (
+  graph: KnowledgeGraph,
+  centerId: string,
+  levels: Map<string, number>,
+  grouping?: { assign: Map<string, string>; order: string[]; fallback: string }
+): GraphLayout => {
+  const positions = new Map<string, NodePosition>();
+  const groupOf = (id: string) => (grouping ? (grouping.assign.get(id) ?? grouping.fallback) : '');
+  const rank = (id: string) => {
+    const index = grouping ? grouping.order.indexOf(groupOf(id)) : 0;
+    return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+  };
+  const center = graph.byId.get(centerId);
+  if (center) {
+    positions.set(centerId, { x: 0, y: 0, r: nodeRadius(center, 0) });
+  }
+  const anchors = new Map<string, { sumX: number; sumY: number; count: number }>();
+  let outer = 0;
+  let inner = FIRST_RING;
+  for (const ring of [1, 2]) {
+    const members = graph.nodes
+      .filter((node) => node.id !== centerId && (levels.get(node.id) ?? 1) === ring)
+      .sort((a, b) => rank(a.id) - rank(b.id) || a.label.localeCompare(b.label));
+    if (members.length === 0) {
+      continue;
+    }
+    const radius = Math.max(inner, (members.length * RING_SPACING) / (2 * Math.PI));
+    members.forEach((node, index) => {
+      // Start at the top and go round clockwise.
+      const angle = -Math.PI / 2 + (index / members.length) * 2 * Math.PI;
+      const x = Math.cos(angle) * radius;
+      const y = Math.sin(angle) * radius;
+      positions.set(node.id, { x, y, r: Math.min(nodeRadius(node, 0), 16) });
+      const anchor = anchors.get(groupOf(node.id)) ?? { sumX: 0, sumY: 0, count: 0 };
+      anchors.set(groupOf(node.id), {
+        sumX: anchor.sumX + Math.cos(angle),
+        sumY: anchor.sumY + Math.sin(angle),
+        count: anchor.count + 1,
+      });
+    });
+    outer = radius;
+    inner = radius + RING_GAP;
+  }
+  const labelRadius = outer + LABEL_OFFSET;
+  const clusters: ClusterPosition[] = grouping
+    ? [...anchors].map(([id, { sumX, sumY, count }]) => {
+        const length = Math.hypot(sumX, sumY) || 1;
+        // A group spread round the whole ring has no direction; put its label at the top.
+        const [dx, dy] = length / count < 0.2 ? [0, -1] : [sumX / length, sumY / length];
+        return { id, x: dx * labelRadius, y: dy * labelRadius, r: 0 };
+      })
+    : [];
+  const extent = Math.max(labelRadius + 40, 160);
+  return {
+    positions,
+    clusters,
+    bounds: { minX: -extent, minY: -extent, maxX: extent, maxY: extent },
+  };
+};

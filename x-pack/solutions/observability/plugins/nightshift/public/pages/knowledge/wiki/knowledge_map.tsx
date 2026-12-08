@@ -5,8 +5,17 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { EuiButtonIcon, EuiIcon, EuiPanel, EuiText, useEuiTheme } from '@elastic/eui';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  EuiButtonIcon,
+  EuiIcon,
+  EuiPanel,
+  EuiPortal,
+  EuiText,
+  EuiToolTip,
+  useEuiTheme,
+} from '@elastic/eui';
 import { css, keyframes } from '@emotion/css';
 import { i18n } from '@kbn/i18n';
 import {
@@ -17,7 +26,7 @@ import {
 } from './knowledge_graph';
 import type { GraphLayout } from './graph_layout';
 import { KIND_ICONS, useKindColors } from './kind_style';
-import { MapKey } from './map_key';
+import { FoundInOverlay, MapKey } from './map_key';
 import { MIN_ZOOM, ZOOM_STEP, wheelZoomFactor, zoomToward } from './map_zoom';
 import { NO_VALUE } from './facets';
 import { readableTextColor } from './treemap_layout';
@@ -54,14 +63,32 @@ const pulse = keyframes`
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-const fitTransform = (layout: GraphLayout, width: number, height: number): Transform => {
+/** Below this width the key and the Found in panel start folded. */
+export const NARROW_MAP = 720;
+/**
+ * The relationships view opens at a zoom where every node shows its icon, centred on the entry
+ * (the ring layout puts it at the origin, in the middle of its bounds).
+ */
+export const RELATIONSHIPS_MIN_ZOOM = 0.75;
+
+export const fitTransform = (
+  layout: GraphLayout,
+  width: number,
+  height: number,
+  relationships = false
+): Transform => {
   // Labels hang below and beside their nodes, so leave room for them inside the panel.
   const margin = 70;
   const minX = layout.bounds.minX - margin;
   const minY = layout.bounds.minY - margin / 2;
   const maxX = layout.bounds.maxX + margin;
   const maxY = layout.bounds.maxY + margin;
-  const k = clamp(Math.min(width / (maxX - minX), height / (maxY - minY)) * 0.92, MIN_ZOOM, 1.4);
+  const fitted = clamp(
+    Math.min(width / (maxX - minX), height / (maxY - minY)) * 0.92,
+    MIN_ZOOM,
+    1.4
+  );
+  const k = relationships ? Math.max(fitted, RELATIONSHIPS_MIN_ZOOM) : fitted;
   return {
     k,
     x: width / 2 - ((minX + maxX) / 2) * k,
@@ -104,8 +131,10 @@ export interface KnowledgeMapProps {
   centerId?: string;
   /** What each link says, drawn on it (relationships view). */
   edgeLabels?: Map<string, string>;
-  /** Anything else to float over the map, e.g. the investigations an entry was found in. */
-  overlay?: React.ReactNode;
+  /** The investigations the entry in the middle was found in: the map draws no node for them. */
+  foundIn?: string[];
+  /** Floats at the top-left of the canvas, e.g. the Group by control; Found in sits under it. */
+  topLeft?: React.ReactNode;
 }
 
 export function KnowledgeMap({
@@ -116,7 +145,7 @@ export function KnowledgeMap({
   selectedId,
   focusKey,
   onSelect,
-  height,
+  height: heightProp,
   renderHoverCard,
   clusterInfo,
   alsoIn,
@@ -125,12 +154,65 @@ export function KnowledgeMap({
   onToggleType,
   centerId,
   edgeLabels,
-  overlay,
+  foundIn,
+  topLeft,
 }: KnowledgeMapProps) {
   const { euiTheme } = useEuiTheme();
   const colors = useKindColors();
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
+  // Full screen: the map's own element is moved into a fixed layer sized to the viewport (below
+  // flyouts, below the page's fixed headers), not re-created, so zoom, selection and the hover card
+  // survive going in and out. The browser's Fullscreen API is not used.
+  const [fullScreen, setFullScreen] = useState(false);
+  const [slotEl, setSlotEl] = useState<HTMLDivElement | null>(null);
+  const [layerEl, setLayerEl] = useState<HTMLDivElement | null>(null);
+  const [layerHeight, setLayerHeight] = useState<number>();
+  const fullScreenButton = useRef<HTMLButtonElement>(null);
+  const wasFullScreen = useRef(false);
+  const host = useMemo(() => {
+    const element = document.createElement('div');
+    element.style.height = '100%';
+    return element;
+  }, []);
+  useLayoutEffect(() => {
+    const target = fullScreen ? layerEl : slotEl;
+    if (target && host.parentNode !== target) {
+      target.appendChild(host);
+    }
+  }, [fullScreen, layerEl, slotEl, host]);
+  useEffect(() => () => host.remove(), [host]);
+  useEffect(() => {
+    if (!layerEl || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(([entry]) =>
+      setLayerHeight(Math.round(entry.contentRect.height))
+    );
+    observer.observe(layerEl);
+    return () => observer.disconnect();
+  }, [layerEl]);
+  // Esc leaves full screen, unless something on top (a popover, a menu) took the key first.
+  useEffect(() => {
+    if (!fullScreen) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        setFullScreen(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [fullScreen]);
+  // Back in the page, focus is on the button that was used.
+  useEffect(() => {
+    if (wasFullScreen.current && !fullScreen) {
+      fullScreenButton.current?.focus();
+    }
+    wasFullScreen.current = fullScreen;
+  }, [fullScreen]);
+  const height = fullScreen ? (layerHeight ?? window.innerHeight) : heightProp;
   const [width, setWidth] = useState(900);
   const [transform, setTransform] = useState<Transform | undefined>();
   const [hoverId, setHoverId] = useState<string | undefined>();
@@ -166,9 +248,11 @@ export function KnowledgeMap({
   }, []);
 
   const fit = useCallback(
-    () => setTransform(fitTransform(layout, width, height)),
-    [layout, width, height]
+    () => setTransform(fitTransform(layout, width, height, centerId !== undefined)),
+    [layout, width, height, centerId]
   );
+  // Corner panels start folded on a narrow map so they never cover the graph.
+  const narrow = width < NARROW_MAP;
   useEffect(() => {
     if (!interacted.current) {
       fit();
@@ -255,6 +339,13 @@ export function KnowledgeMap({
     (focusSet !== undefined && !focusSet.has(id)) ||
     (focusSet === undefined && matches !== undefined && !matches.has(id));
 
+  const fullScreenLabel = fullScreen
+    ? i18n.translate('xpack.nightshift.knowledge.map.exitFullScreen', {
+        defaultMessage: 'Exit full screen',
+      })
+    : i18n.translate('xpack.nightshift.knowledge.map.fullScreen', {
+        defaultMessage: 'Full screen',
+      });
   const t = transform ?? { x: 0, y: 0, k: 1 };
   const labelSize = 11 / t.k;
   const textHalo = css`
@@ -297,7 +388,7 @@ export function KnowledgeMap({
     ((focusSet?.size ?? 0) <= MAX_NEIGHBOUR_LABELS && (focusSet?.has(node.id) ?? false)) ||
     (matches ? matches.has(node.id) : node.kind === 'team' || t.k >= LABEL_ZOOM);
 
-  return (
+  const body = (
     <div
       ref={containerRef}
       className={css`
@@ -681,13 +772,23 @@ export function KnowledgeMap({
           onClick={() => zoomAt(1 / ZOOM_STEP, width / 2, height / 2)}
         />
         <EuiButtonIcon
-          iconType="fullScreen"
+          iconType="bullseye"
           aria-label={i18n.translate('xpack.nightshift.knowledge.map.fit', {
             defaultMessage: 'Fit to screen',
           })}
           onClick={fit}
           data-test-subj="nightshiftKnowledgeMapFit"
         />
+        <EuiToolTip content={fullScreenLabel} disableScreenReaderOutput>
+          <EuiButtonIcon
+            buttonRef={fullScreenButton}
+            iconType={fullScreen ? 'fullScreenExit' : 'fullScreen'}
+            aria-label={fullScreenLabel}
+            aria-pressed={fullScreen}
+            onClick={() => setFullScreen((current) => !current)}
+            data-test-subj="nightshiftKnowledgeMapFullScreen"
+          />
+        </EuiToolTip>
       </EuiPanel>
       {renderHoverCard && cardId && !drag.current?.moved ? (
         <HoverCardShell
@@ -703,15 +804,71 @@ export function KnowledgeMap({
       ) : null}
       {onToggleType ? (
         <MapKey
+          narrow={narrow}
           types={typeCounts}
           activeTypes={activeTypes}
           onToggleType={onToggleType}
           groupingLabel={showClusters ? clusterInfo?.groupingLabel : undefined}
         />
       ) : null}
-      {overlay}
+      {topLeft || (foundIn && foundIn.length > 0) ? (
+        <div
+          data-test-subj="nightshiftKnowledgeMapTopLeft"
+          className={css`
+            position: absolute;
+            left: ${euiTheme.size.s};
+            top: ${euiTheme.size.s};
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: ${euiTheme.size.s};
+            max-block-size: calc(100% - ${euiTheme.size.l});
+          `}
+        >
+          {topLeft ? (
+            <EuiPanel paddingSize="xs" hasShadow data-test-subj="nightshiftKnowledgeMapGroupBy">
+              {topLeft}
+            </EuiPanel>
+          ) : null}
+          {foundIn && foundIn.length > 0 ? (
+            <FoundInOverlay titles={foundIn} narrow={narrow} />
+          ) : null}
+        </div>
+      ) : null}
       <LegendCard />
     </div>
+  );
+
+  return (
+    <>
+      <div
+        ref={setSlotEl}
+        style={{ height: heightProp }}
+        data-test-subj="nightshiftKnowledgeMapSlot"
+      />
+      {fullScreen ? (
+        <EuiPortal>
+          <div
+            ref={setLayerEl}
+            role="dialog"
+            aria-label={i18n.translate('xpack.nightshift.knowledge.map.fullScreenLabel', {
+              defaultMessage: 'Knowledge map, full screen',
+            })}
+            data-test-subj="nightshiftKnowledgeMapFullScreenLayer"
+            className={css`
+              position: fixed;
+              inset-inline: 0;
+              inset-block-end: 0;
+              /* Below the page's fixed headers, and below flyouts so an entry opens above the map. */
+              inset-block-start: var(--euiFixedHeadersOffset, 0px);
+              z-index: ${Number(euiTheme.levels.maskBelowHeader)};
+              background: ${euiTheme.colors.backgroundBasePlain};
+            `}
+          />
+        </EuiPortal>
+      ) : null}
+      {createPortal(body, host)}
+    </>
   );
 }
 

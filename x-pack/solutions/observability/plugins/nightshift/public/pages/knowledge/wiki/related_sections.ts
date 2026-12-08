@@ -195,3 +195,20 @@ export const relatedCount = (data: RelatedSectionsData, sources = 0): number =>
   data.useWith.length +
   data.learnedFrom.length +
   data.possibly.length;
+
+/**
+ * Every entry the Related section lists for a node, as ids: owned by, applies to, knowledge about
+ * it, use with and possibly related. Investigations (Found in) and sources are not entries.
+ */
+export const relatedNodeIds = (graph: KnowledgeGraph, node: KnowledgeNode): Set<string> => {
+  const data = buildRelatedSections(graph, node);
+  return new Set(
+    [
+      ...data.ownedBy,
+      ...data.appliesTo,
+      ...[...(data.knowledge?.byKind.values() ?? [])].flat(),
+      ...data.useWith,
+      ...data.possibly,
+    ].map((item) => item.node.id)
+  );
+};
