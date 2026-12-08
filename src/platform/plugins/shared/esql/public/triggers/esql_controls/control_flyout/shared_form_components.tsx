@@ -34,7 +34,6 @@ import {
   EuiText,
   EuiTextColor,
   EuiCode,
-  EuiCallOut,
   useEuiTheme,
   useEuiMemoizedStyles,
 } from '@elastic/eui';
@@ -260,7 +259,6 @@ export function ControlSelectionType({
   singleSelect: boolean;
   onSelectionTypeChange: (isSingleSelect: boolean) => void;
 }) {
-  const theme = useEuiTheme();
   const {
     services: { docLinks },
   } = useKibana<ServiceDeps>();
@@ -273,6 +271,26 @@ export function ControlSelectionType({
         label={i18n.translate('esql.flyout.selectionType.label', {
           defaultMessage: 'Selections',
         })}
+        helpText={
+          singleSelect ? undefined : (
+            <FormattedMessage
+              id="esql.flyout.selectionType.callout"
+              defaultMessage="You must use {mvContainsLink} or {mvIntersectsLink} in your ES|QL query for multi-select controls to work."
+              values={{
+                mvContainsLink: (
+                  <EuiLink href={multiValuesGuideLink} target="_blank">
+                    MV_CONTAINS
+                  </EuiLink>
+                ),
+                mvIntersectsLink: (
+                  <EuiLink href={mvIntersectsLink} target="_blank">
+                    MV_INTERSECTS
+                  </EuiLink>
+                ),
+              }}
+            />
+          )
+        }
         fullWidth
       >
         <EuiRadioGroup
@@ -287,44 +305,24 @@ export function ControlSelectionType({
           data-test-subj="esqlControlSelectionType"
         />
       </EuiFormRow>
-      {!singleSelect ? (
-        <>
-          <EuiSpacer size="m" />
-          <EuiCallOut
-            announceOnMount
-            size="s"
-            color="primary"
-            iconType="info"
-            css={css`
-              .euiText {
-                color: ${theme.euiTheme.colors.textPrimary} !important;
-              }
-            `}
-          >
-            <EuiText size="s">
-              <FormattedMessage
-                id="esql.flyout.selectionType.callout"
-                defaultMessage="You must use {mvContainsLink} or {mvIntersectsLink} in your ES|QL query for multi-select controls to work."
-                values={{
-                  mvContainsLink: (
-                    <EuiLink href={multiValuesGuideLink} target="_blank">
-                      MV_CONTAINS
-                    </EuiLink>
-                  ),
-                  mvIntersectsLink: (
-                    <EuiLink href={mvIntersectsLink} target="_blank">
-                      MV_INTERSECTS
-                    </EuiLink>
-                  ),
-                }}
-              />
-            </EuiText>
-          </EuiCallOut>
-        </>
-      ) : null}
     </>
   );
 }
+
+const getAllowAnyHelpText = (allowAny: boolean, isDisabled: boolean) => {
+  if (isDisabled) {
+    return i18n.translate('esql.flyout.allowAny.unsupportedHelpText', {
+      defaultMessage:
+        '"Any" is not supported where this variable is used in the query. It works with ==, IN, MV_CONTAINS and MV_INTERSECTS in a WHERE command.',
+    });
+  }
+  if (allowAny) {
+    return i18n.translate('esql.flyout.allowAny.helpText', {
+      defaultMessage:
+        'With no selection, conditions on the variable match everything. This works with ==, IN, MV_CONTAINS and MV_INTERSECTS in a WHERE command.',
+    });
+  }
+};
 
 export function AllowAny({
   allowAny,
@@ -335,21 +333,13 @@ export function AllowAny({
   isDisabled: boolean;
   onAllowAnyChange: (allowAny: boolean) => void;
 }) {
+  const helpText = getAllowAnyHelpText(allowAny, isDisabled);
   return (
     <>
       <EuiSpacer size="m" />
       <EuiFormRow
         fullWidth
-        helpText={
-          isDisabled
-            ? i18n.translate('esql.flyout.allowAny.unsupportedHelpText', {
-                defaultMessage: 'Not supported where this variable is used in the query.',
-              })
-            : i18n.translate('esql.flyout.allowAny.valuesHelpText', {
-                defaultMessage:
-                  'With no selection, conditions on the variable match everything. Works with ==, IN, MV_CONTAINS and MV_INTERSECTS in a WHERE command.',
-              })
-        }
+        helpText={helpText && <span data-test-subj="esqlControlAllowAnyInfo">{helpText}</span>}
       >
         <EuiSwitch
           compressed

@@ -449,11 +449,18 @@ describe('ValueControlForm', () => {
           esql_query: 'FROM foo | STATS BY field',
           control_type: EsqlControlType.VALUES_FROM_QUERY,
         } as OptionsListESQLControlState;
-        const { findByTestId } = renderValuesFlyout({ onSaveControl, initialState });
+        const { findByTestId, queryByTestId } = renderValuesFlyout({
+          onSaveControl,
+          initialState,
+        });
 
         const allowAnySwitch = await findByTestId('esqlControlAllowAny');
         expect(allowAnySwitch).not.toBeChecked();
+        expect(queryByTestId('esqlControlAllowAnyInfo')).not.toBeInTheDocument();
         fireEvent.click(allowAnySwitch);
+        expect(await findByTestId('esqlControlAllowAnyInfo')).toHaveTextContent(
+          'With no selection, conditions on the variable match everything. This works with ==, IN, MV_CONTAINS and MV_INTERSECTS in a WHERE command.'
+        );
         await findByTestId('esqlValuesPreviewStrings');
         const saveButton = await findByTestId('saveEsqlControlsFlyoutButton');
         await waitFor(() => expect(saveButton).not.toBeDisabled());
@@ -477,6 +484,9 @@ describe('ValueControlForm', () => {
         const allowAnySwitch = await findByTestId('esqlControlAllowAny');
         expect(allowAnySwitch).not.toBeChecked();
         expect(allowAnySwitch).toBeDisabled();
+        expect(await findByTestId('esqlControlAllowAnyInfo')).toHaveTextContent(
+          '"Any" is not supported where this variable is used in the query. It works with ==, IN, MV_CONTAINS and MV_INTERSECTS in a WHERE command.'
+        );
         await findByTestId('esqlValuesPreviewStrings');
         const saveButton = await findByTestId('saveEsqlControlsFlyoutButton');
         await waitFor(() => expect(saveButton).not.toBeDisabled());
