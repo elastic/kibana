@@ -28,7 +28,6 @@ export interface UseCancellableSearch {
   isLoading: boolean;
 }
 
-// Similar to aiops/hooks/use_cancellable_search.ts
 export function useCancellableSearch(
   data: DataPublicPluginStart,
   requestCancellationManager?: RequestCancellationManager
