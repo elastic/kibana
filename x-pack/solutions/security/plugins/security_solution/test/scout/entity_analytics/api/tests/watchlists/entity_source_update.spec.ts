@@ -16,7 +16,10 @@ import {
 } from '../../../../../../common/entity_analytics/watchlists/constants';
 
 const NAME_PREFIX = 'scout-entity-source-update';
-const PRIVILEGED_USER_WATCHLIST_ID = getPrivilegedUserWatchlistSavedObjectId('default');
+// An integration source is shared by every watchlist in its space that adds one, and deleting a
+// watchlist deletes its sources, so the suite works in a space of its own
+const SPACE_ID = `entity-source-update-${Date.now()}`;
+const PRIVILEGED_USER_WATCHLIST_ID = getPrivilegedUserWatchlistSavedObjectId(SPACE_ID);
 const OKTA_INTEGRATION = 'entityanalytics_okta';
 
 const PUBLIC_HEADERS = {
@@ -38,8 +41,11 @@ interface EntitySource {
 
 const uniqueName = (label: string) => `${NAME_PREFIX}-${label}-${Date.now()}`;
 
+/** The route of a Kibana API in the space of the suite. */
+const inSpace = (url: string) => `s/${SPACE_ID}/${url.replace(/^\//, '')}`;
+
 const sourcesUrl = (watchlistId: string, path = '') =>
-  `${WATCHLISTS_URL.replace(/^\//, '')}/${watchlistId}/entity_source${path}`;
+  inSpace(`${WATCHLISTS_URL}/${watchlistId}/entity_source${path}`);
 
 /** The attributes a user could change with an update, which is what the rejected updates must leave alone. */
 const editableAttributes = ({ type, name, enabled, indexPattern, queryRule }: EntitySource) => ({
@@ -58,8 +64,9 @@ apiTest.describe(
     let indexName: string;
     const createdIds: string[] = [];
 
-    apiTest.beforeAll(async ({ apiClient, esClient, samlAuth }) => {
+    apiTest.beforeAll(async ({ apiClient, apiServices, esClient, samlAuth }) => {
       ({ cookieHeader } = await samlAuth.asInteractiveUser('admin'));
+      await apiServices.spaces.create({ id: SPACE_ID, name: SPACE_ID });
 
       // The index the index source reads from
       indexName = `auditbeat-scout-entity-source-update-${Date.now()}`;
@@ -74,20 +81,25 @@ apiTest.describe(
       });
 
       // The Privileged Users watchlist and its managed Okta and Active Directory sources
-      const install = await apiClient.post(WATCHLISTS_PREBUILT_INSTALL_URL.replace(/^\//, ''), {
+      const install = await apiClient.post(inSpace(WATCHLISTS_PREBUILT_INSTALL_URL), {
         headers: { ...cookieHeader, ...PUBLIC_HEADERS },
         responseType: 'json',
       });
       expect(install).toHaveStatusCode(200);
     });
 
-    apiTest.afterAll(async ({ apiClient, esClient }) => {
+    apiTest.afterAll(async ({ apiClient, apiServices, esClient }) => {
       for (const id of createdIds) {
-        await apiClient.delete(`${WATCHLISTS_URL.replace(/^\//, '')}/${id}`, {
+        await apiClient.delete(inSpace(`${WATCHLISTS_URL}/${id}`), {
           headers: { ...cookieHeader, ...PUBLIC_HEADERS },
         });
       }
-      await esClient.indices.delete({ index: indexName, ignore_unavailable: true });
+      // The index of the space's watchlists is not removed with the watchlists or the space
+      await esClient.indices.delete({
+        index: [indexName, `.entity_analytics.watchlists.${SPACE_ID}`],
+        ignore_unavailable: true,
+      });
+      await apiServices.spaces.delete(SPACE_ID);
     });
 
     const createWatchlist = async (
@@ -95,7 +107,7 @@ apiTest.describe(
       name: string,
       entitySources?: object[]
     ) => {
-      const response = await apiClient.post(WATCHLISTS_URL.replace(/^\//, ''), {
+      const response = await apiClient.post(inSpace(WATCHLISTS_URL), {
         headers: { ...cookieHeader, ...PUBLIC_HEADERS },
         responseType: 'json',
         body: { name, riskModifier: 1, entitySources },
