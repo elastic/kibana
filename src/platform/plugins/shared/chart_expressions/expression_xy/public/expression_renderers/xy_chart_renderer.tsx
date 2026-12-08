@@ -49,6 +49,7 @@ import type {
   GetCompatibleCellValueActions,
   MultiFilterEvent,
   AnnotationClickEvent,
+  OverlayAnnotationClickEvent,
   OverlayPointClickEvent,
   StartServices,
 } from '../types';
@@ -241,6 +242,10 @@ export const getXyChartRenderer = ({
       const event: OverlayPointClickEvent = { name: 'overlayPointClick', data };
       handlers.event(event);
     };
+    const onOverlayAnnotationClick = (data: OverlayAnnotationClickEvent['data']) => {
+      const event: OverlayAnnotationClickEvent = { name: 'overlayAnnotationClick', data };
+      handlers.event(event);
+    };
     const onClickMultiValue = (data: MultiFilterEvent['data']) => {
       handlers.event({ name: 'multiFilter', data });
     };
@@ -312,6 +317,7 @@ export const getXyChartRenderer = ({
             onSelectRange={onSelectRange}
             onAnnotationClick={onAnnotationClick}
             onOverlayPointClick={onOverlayPointClick}
+            onOverlayAnnotationClick={onOverlayAnnotationClick}
             renderMode={handlers.getRenderMode()}
             syncColors={config.syncColors}
             syncTooltips={config.syncTooltips}

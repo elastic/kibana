@@ -77,6 +77,7 @@ import type {
   LayerCellValueActions,
   MultiFilterEvent,
   AnnotationClickEvent,
+  OverlayAnnotationClickEvent,
   OverlayPointClickEvent,
 } from '../types';
 import { isTimeChart } from '../../common/helpers';
@@ -132,6 +133,11 @@ import {
   OverlayPoints,
   useOverlays,
 } from './overlay_points';
+import {
+  getClickedOverlayAnnotations,
+  getOverlayAnnotationSets,
+  OverlayAnnotations,
+} from './overlay_annotations';
 import { AxisExtentModes, SeriesTypes, ValueLabelModes, XScaleTypes } from '../../common/constants';
 import { DataLayers } from './data_layers';
 import { Tooltip as CustomTooltip } from './tooltip';
@@ -170,6 +176,7 @@ export type XYChartRenderProps = Omit<XYChartProps, 'canNavigateToLens'> & {
   onSelectRange: (data: BrushEvent['data']) => void;
   onAnnotationClick: (data: AnnotationClickEvent['data']) => void;
   onOverlayPointClick?: (data: OverlayPointClickEvent['data']) => void;
+  onOverlayAnnotationClick?: (data: OverlayAnnotationClickEvent['data']) => void;
   renderMode: RenderMode;
   syncColors: boolean;
   syncTooltips: boolean;
@@ -236,6 +243,7 @@ export function XYChart({
   onSelectRange,
   onAnnotationClick,
   onOverlayPointClick,
+  onOverlayAnnotationClick,
   setChartSize,
   interactive = true,
   syncColors,
@@ -527,6 +535,17 @@ export function XYChart({
     darkMode
   );
 
+  // Overlay annotations are drawn like the chart's own, so they share its time-chart rule and its padding.
+  const overlayAnnotationSets = isTimeVis
+    ? getOverlayAnnotationSets({
+        overlays,
+        dataLayers,
+        formatFactory,
+        timeFormat,
+        isDarkMode: darkMode,
+      })
+    : [];
+
   const visualConfigs = [
     ...referenceLineLayers
       .flatMap<ReferenceLineDecorationConfig | ExtendedReferenceLineDecorationConfig | undefined>(
@@ -540,6 +559,7 @@ export function XYChart({
           : Position.Bottom,
       })),
     ...groupedLineAnnotations,
+    ...overlayAnnotationSets.flatMap((set) => set.groupedLineAnnotations),
   ].filter(nonNullable);
 
   const shouldHideDetails =
@@ -774,6 +794,10 @@ export function XYChart({
   };
 
   const annotationClickHandler: AnnotationClickListener = ({ lines, rects }) => {
+    getClickedOverlayAnnotations(overlayAnnotationSets, lines, rects).forEach((data) =>
+      onOverlayAnnotationClick?.(data)
+    );
+
     const clickedAnnotations = mapAnnotationClickEvents({
       lines,
       rects,
@@ -1202,6 +1226,22 @@ export function XYChart({
                       ? MULTILAYER_TIME_AXIS_TICKLINE_PADDING +
                         chartBaseTheme.axes.tickLabel.fontSize
                       : Math.max(chartBaseTheme.axes.tickLine.size, OUTSIDE_RECT_ANNOTATION_WIDTH)
+                }
+              />
+            ) : null}
+            {overlayAnnotationSets.length ? (
+              <OverlayAnnotations
+                sets={overlayAnnotationSets}
+                formatFactory={formatFactory}
+                timeFormat={timeFormat}
+                isHorizontal={shouldRotate}
+                paddingMap={linesPaddings}
+                isBarChart={filteredBarLayers.length > 0}
+                minInterval={minInterval}
+                outsideDimension={
+                  isHorizontalTimeAxis
+                    ? MULTILAYER_TIME_AXIS_TICKLINE_PADDING + chartBaseTheme.axes.tickLabel.fontSize
+                    : Math.max(chartBaseTheme.axes.tickLine.size, OUTSIDE_RECT_ANNOTATION_WIDTH)
                 }
               />
             ) : null}

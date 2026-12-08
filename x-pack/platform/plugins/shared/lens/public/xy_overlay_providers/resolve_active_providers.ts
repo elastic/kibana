@@ -10,6 +10,7 @@ import {
   getTextBasedLayerQueriesById,
   type LensXYOverlayProvider,
   type LensXYOverlayLayer,
+  type LensXYFormBasedOverlayLayer,
   type LensXYOverlayMatchContext,
   type LensXYOverlayProvidersConfig,
   type MinimalLensAttributes,
@@ -24,23 +25,32 @@ export interface ActiveXYOverlayProvider {
 /** Only XY charts render overlays, so providers are never evaluated on other visualizations. */
 const OVERLAY_VISUALIZATION_TYPE = 'lnsXY';
 
+export const isXYOverlayChart = ({
+  visualizationType,
+}: {
+  readonly visualizationType: string | null;
+}): boolean => visualizationType === OVERLAY_VISUALIZATION_TYPE;
+
 interface GetXYOverlayMatchContextParams {
   readonly attributes: MinimalLensAttributes & { readonly visualizationType: string | null };
   readonly executionContext?: KibanaExecutionContext;
+  /** Form-based data layers with their data views already resolved, see `getFormBasedOverlayLayers`. */
+  readonly formBasedLayers?: readonly LensXYFormBasedOverlayLayer[];
 }
 
 /** Builds the read-only view of an XY chart that provider rules are evaluated against. */
 export const getXYOverlayMatchContext = ({
   attributes,
   executionContext,
+  formBasedLayers = [],
 }: GetXYOverlayMatchContextParams): LensXYOverlayMatchContext | undefined => {
-  if (attributes.visualizationType !== OVERLAY_VISUALIZATION_TYPE) {
+  if (!isXYOverlayChart(attributes)) {
     return undefined;
   }
-  const layers = Object.entries(getTextBasedLayerQueriesById(attributes)).map(
-    ([layerId, { esql }]): LensXYOverlayLayer => ({ layerId, esql })
+  const esqlLayers = Object.entries(getTextBasedLayerQueriesById(attributes)).map(
+    ([layerId, { esql }]): LensXYOverlayLayer => ({ type: 'esql', layerId, esql })
   );
-  return { layers, executionContext };
+  return { layers: [...esqlLayers, ...formBasedLayers], executionContext };
 };
 
 interface ResolveActiveProvidersParams {

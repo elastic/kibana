@@ -27,4 +27,5 @@ export type {
   ExpressionXyPluginSetup,
   ExpressionXyPluginStart,
   OverlayPointClickEvent,
+  OverlayAnnotationClickEvent,
 } from './types';

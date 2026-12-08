@@ -9,6 +9,7 @@ import { Container, ContainerModule } from 'inversify';
 import { OnSetup, PluginSetup, Setup, Start } from '@kbn/core-di';
 import { CoreSetup, CoreStart } from '@kbn/core-di-browser';
 import type { SharePluginSetup } from '@kbn/share-plugin/public';
+import type { LensPublicSetup } from '@kbn/lens-plugin/public';
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
 import { WorkflowApi } from '@kbn/workflows-ui';
 import { ActionPoliciesApi } from './services/action_policies_api';
@@ -66,6 +67,7 @@ const pluginModule = new ContainerModule(({ bind }) => {
     PluginSetup<WorkflowsExtensionsPublicPluginSetup>('workflowsExtensions'),
     CoreSetup('analytics'),
     PluginSetup<SharePluginSetup>('share'),
+    PluginSetup<LensPublicSetup>('lens'),
   ]);
 });
 

@@ -20,15 +20,20 @@ import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { Datatable } from '@kbn/expressions-plugin/common';
 import type { RequestAdapter } from '@kbn/inspector-plugin/common';
 import type {
+  FormBasedPersistedState,
   LensXYOverlayLayer,
   LensXYOverlayRequestMeta,
   LensXYOverlayProvidersConfig,
   LensRuntimeState,
-  TextBasedLayer,
   TextBasedPersistedState,
 } from '@kbn/lens-common';
+import { getFormBasedOverlayLayers } from './form_based_overlay_layers';
 import type { XYOverlayProviderRegistry } from './provider_registry';
-import { getXYOverlayMatchContext, resolveActiveProviders } from './resolve_active_providers';
+import {
+  getXYOverlayMatchContext,
+  isXYOverlayChart,
+  resolveActiveProviders,
+} from './resolve_active_providers';
 import { runActiveProviders, type XYOverlaysRunResult } from './run_active_providers';
 
 const EMPTY_RESULT: XYOverlaysRunResult = { overlays: [], failures: [], truncations: [] };
@@ -56,13 +61,31 @@ interface LoadXYOverlaysParams {
   readonly data: DataPublicPluginStart;
 }
 
-const getTextBasedLayer = (
-  attributes: LensRuntimeState['attributes'],
-  { layerId }: LensXYOverlayLayer
-): TextBasedLayer | undefined =>
-  (attributes.state.datasourceStates.textBased as TextBasedPersistedState | undefined)?.layers[
-    layerId
-  ];
+interface LayerScopeSettings {
+  readonly timeField?: string;
+  readonly ignoreGlobalFilters: boolean;
+}
+
+/** Reads the time field and filter setting of a layer from the datasource that owns it. */
+const getLayerScopeSettings = (
+  { state: { datasourceStates } }: LensRuntimeState['attributes'],
+  layer: LensXYOverlayLayer
+): LayerScopeSettings => {
+  if (layer.type === 'formBased') {
+    const formBasedLayer = (datasourceStates.formBased as FormBasedPersistedState | undefined)
+      ?.layers[layer.layerId];
+    return {
+      timeField: layer.timeField,
+      ignoreGlobalFilters: Boolean(formBasedLayer?.ignoreGlobalFilters),
+    };
+  }
+  const textBasedLayer = (datasourceStates.textBased as TextBasedPersistedState | undefined)
+    ?.layers[layer.layerId];
+  return {
+    timeField: textBasedLayer?.timeField,
+    ignoreGlobalFilters: Boolean(textBasedLayer?.ignoreGlobalFilters),
+  };
+};
 
 /** Resolves the providers matching the chart and fetches their overlays with the chart's search scope. */
 export const loadXYOverlays = async ({
@@ -76,7 +99,15 @@ export const loadXYOverlays = async ({
   abortSignal,
   data,
 }: LoadXYOverlaysParams): Promise<XYOverlaysRunResult> => {
-  const context = getXYOverlayMatchContext({ attributes, executionContext });
+  // Resolving data views is only worth it when a provider could draw on this chart.
+  if (registry.getAll().length === 0 || !isXYOverlayChart(attributes)) {
+    return EMPTY_RESULT;
+  }
+  const formBasedLayers = await getFormBasedOverlayLayers(attributes, data.dataViews);
+  if (abortSignal.aborted) {
+    return EMPTY_RESULT;
+  }
+  const context = getXYOverlayMatchContext({ attributes, executionContext, formBasedLayers });
   if (!context) {
     return EMPTY_RESULT;
   }
@@ -98,10 +129,9 @@ export const loadXYOverlays = async ({
   const kqlQueries = query.filter((entry): entry is Query => !isOfAggregateQueryType(entry));
 
   const getLayerScope = (layer: LensXYOverlayLayer) => {
-    const textBasedLayer = getTextBasedLayer(attributes, layer);
-    const ignoreGlobalFilters = Boolean(textBasedLayer?.ignoreGlobalFilters);
+    const { timeField, ignoreGlobalFilters } = getLayerScopeSettings(attributes, layer);
     return {
-      timeField: textBasedLayer?.timeField,
+      timeField,
       filters: ignoreGlobalFilters ? [] : filters,
       queries: ignoreGlobalFilters ? [] : kqlQueries,
     };

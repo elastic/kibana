@@ -18,9 +18,13 @@ import {
   isLensTableRowContextMenuClickEvent,
   isLensAnnotationClickEvent,
   isLensOverlayPointClickEvent,
+  isLensOverlayAnnotationClickEvent,
 } from '../../types_guards';
 import { inferTimeField } from '../../utils';
-import { dispatchOverlayPointClick } from '../../xy_overlay_providers';
+import {
+  dispatchOverlayAnnotationClick,
+  dispatchOverlayPointClick,
+} from '../../xy_overlay_providers';
 
 import { addLog } from '../logger';
 import type { LensEmbeddableStartServices } from '../types';
@@ -45,6 +49,17 @@ export const prepareEventHandler =
         providerId: overlayId,
         layerId,
         datum,
+      });
+      return;
+    }
+
+    // Overlay annotation clicks belong to their provider and never reach the chart's annotation triggers.
+    if (isLensOverlayAnnotationClickEvent(event)) {
+      const { overlayId, layerId, data: rows } = event.data;
+      dispatchOverlayAnnotationClick(xyOverlayProviderRegistry, {
+        providerId: overlayId,
+        layerId,
+        data: rows,
       });
       return;
     }

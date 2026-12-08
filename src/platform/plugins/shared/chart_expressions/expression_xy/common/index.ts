@@ -42,6 +42,8 @@ export type {
   XYOverlayAccessor,
   XYOverlayDatum,
   XYPointsOverlay,
+  XYAnnotationsOverlay,
+  XYAnnotationsOverlayStyle,
   LegendConfig,
   IconPosition,
   DataLayerArgs,

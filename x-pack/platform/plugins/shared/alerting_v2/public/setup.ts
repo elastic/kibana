@@ -13,14 +13,24 @@ import type { SharePluginSetup } from '@kbn/share-plugin/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { ExpressionsStart } from '@kbn/expressions-plugin/public';
-import type { LensPublicStart } from '@kbn/lens-plugin/public';
+import type { LensPublicSetup, LensPublicStart } from '@kbn/lens-plugin/public';
+import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
+import { DEFAULT_SPACE_ID } from '@kbn/spaces-plugin/common';
+import type { FindRulesResponse } from '@kbn/alerting-v2-schemas';
+import { ALERTING_V2_EPISODES_LOCATOR } from '@kbn/alerting-v2-constants';
 import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
 import type { DashboardStart } from '@kbn/dashboard-plugin/public';
 import type { CPSPluginStart } from '@kbn/cps/public';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-plugin/public';
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
 import type { PluginInitializerContext } from '@kbn/core/public';
-import { isAlertingV2Enabled } from '@kbn/alerting-v2-utils';
+import {
+  canAccessAlertingV2Rules,
+  isAlertingV2AvailableInSolution,
+  isAlertingV2Enabled,
+} from '@kbn/alerting-v2-utils';
+import { ALERTING_V2_RULE_API_PATH } from './constants';
+import { createAlertEpisodesOverlayProvider } from './lib/alert_episodes_overlay/alert_episodes_overlay_provider';
 import { registerTriggerDefinitions } from './lib/workflow_extensions/register_trigger_definitions';
 import { registerCreateAlertEventStep } from './lib/workflow_extensions/register_create_alert_event_step';
 import { registerCreateSignalEventStep } from './lib/workflow_extensions/register_create_signal_event_step';
@@ -32,7 +42,65 @@ import {
   AlertingV2EpisodesLocatorDefinition,
   AlertingV2ActionPoliciesLocatorDefinition,
   AlertingV2ExecutionHistoryLocatorDefinition,
+  OBSERVABILITY_ALERTING_HOST,
+  type AlertingV2EpisodesLocatorParams,
 } from '../common/locators';
+
+/** KQL for the episodes list, in its field vocabulary: `alert.id` is the episode id. */
+const getEpisodesQueryString = (episodeIds: readonly string[]): string =>
+  `alert.id : (${episodeIds.map((id) => `"${id.replace(/["\\]/g, '\\$&')}"`).join(' or ')})`;
+
+/** The rules API caps a page at 100 rules; the overlay matches against the first page only. */
+const OVERLAY_RULES_PAGE_SIZE = 100;
+
+/**
+ * Registers the alert episodes overlay on Lens XY charts. Lens needs providers at setup, so the
+ * provider reads start services through closures and stays off until they resolve.
+ */
+const registerAlertEpisodesOverlay = (
+  lens: LensPublicSetup,
+  share: SharePluginSetup,
+  getStartServices: StartServicesAccessor
+): void => {
+  let coreStart: CoreStart | undefined;
+  let spaces: SpacesPluginStart | undefined;
+  void getStartServices().then(([core]) => {
+    coreStart = core;
+    spaces = core.injection.getContainer().get(PluginStart('spaces')) as SpacesPluginStart;
+  });
+
+  lens.registerXYOverlayProvider(
+    createAlertEpisodesOverlayProvider({
+      isEnabled: () =>
+        coreStart !== undefined &&
+        canAccessAlertingV2Rules(coreStart) &&
+        isAlertingV2AvailableInSolution(coreStart.chrome.getActiveSolutionNavId()),
+      listRules: async (signal) => {
+        if (!coreStart) {
+          return [];
+        }
+        const { items } = await coreStart.http.get<FindRulesResponse>(ALERTING_V2_RULE_API_PATH, {
+          query: { per_page: OVERLAY_RULES_PAGE_SIZE },
+          signal,
+        });
+        return items;
+      },
+      getSpaceId: async () => (await spaces?.getActiveSpace())?.id ?? DEFAULT_SPACE_ID,
+      onEpisodesClick: ({ episodeIds, timeRange }) => {
+        const locator = share.url.locators.get<AlertingV2EpisodesLocatorParams>(
+          ALERTING_V2_EPISODES_LOCATOR
+        );
+        const host = OBSERVABILITY_ALERTING_HOST.alerts;
+        // One episode opens its page; a grouped marker opens the list filtered to its episodes.
+        void locator?.navigate(
+          episodeIds.length === 1
+            ? { host, episodeId: episodeIds[0] }
+            : { host, timeRange, filters: { queryString: getEpisodesQueryString(episodeIds) } }
+        );
+      },
+    })
+  );
+};
 
 /** Registers the plugin's share locators. */
 const registerLocators = (share: SharePluginSetup): void => {
@@ -136,9 +204,11 @@ export const registerOnSetup =
     getStartServices: StartServicesAccessor,
     workflowsExtensions: WorkflowsExtensionsPublicPluginSetup,
     analytics: AnalyticsServiceSetup,
-    share: SharePluginSetup
+    share: SharePluginSetup,
+    lens: LensPublicSetup
   ) =>
   (): void => {
+    registerAlertEpisodesOverlay(lens, share, getStartServices);
     registerTriggerDefinitions(workflowsExtensions);
     registerCreateAlertEventStep(workflowsExtensions);
     registerCreateSignalEventStep(workflowsExtensions);

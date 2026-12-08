@@ -19,13 +19,15 @@ const MESSAGE_ID_PREFIX = 'lens-xy-overlay-provider-';
 export const isXYOverlayProviderMessageId = (uniqueId: string): boolean =>
   uniqueId.startsWith(MESSAGE_ID_PREFIX);
 
-/** Non-blocking badge shown when an overlay returned more points than Lens draws. */
+/** Non-blocking badge shown when an overlay returned more points or annotations than Lens draws. */
 export const getXYOverlayTruncationMessage = ({
   providerId,
   layerId,
-  pointCount,
+  overlayIndex,
+  title,
+  itemCount,
 }: XYOverlayTruncation): UserMessage => ({
-  uniqueId: `${MESSAGE_ID_PREFIX}truncation-${providerId}-${layerId}`,
+  uniqueId: `${MESSAGE_ID_PREFIX}truncation-${providerId}-${layerId}-${overlayIndex}`,
   severity: 'warning',
   fixableInEditor: false,
   displayLocations: [{ id: 'embeddableBadge' }],
@@ -33,8 +35,8 @@ export const getXYOverlayTruncationMessage = ({
     defaultMessage: 'Some chart details are incomplete',
   }),
   longMessage: i18n.translate('xpack.lens.xyOverlayProviders.truncation.longMessage', {
-    defaultMessage: 'The "{providerId}" overlay shows the first {limit} of {pointCount} points.',
-    values: { providerId, limit: MAX_XY_OVERLAY_POINTS, pointCount },
+    defaultMessage: 'The "{title}" overlay shows the first {limit} of {itemCount} items.',
+    values: { title, limit: MAX_XY_OVERLAY_POINTS, itemCount },
   }),
 });
 
