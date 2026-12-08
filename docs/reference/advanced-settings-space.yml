@@ -1340,7 +1340,6 @@ groups:
           eck: ga
           self: ga
           observability: preview
-          elasticsearch: preview
 
       - setting: "observability:aiAssistantSearchConnectorIndexPattern"
         id: observability-ai-assistant-search-connector-index-pattern
@@ -1354,7 +1353,6 @@ groups:
           eck: ga
           self: ga
           observability: ga
-          elasticsearch: ga
 
       - setting: "observability:newLogsOverview"
         id: observability-new-logs-overview
