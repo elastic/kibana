@@ -37,6 +37,8 @@ describe('isAnySupportedForVariable', () => {
     ['FROM a | WHERE (host == ?v) == false', '?v'],
     ['FROM a | WHERE host == ?v | EVAL same = host == ?v', '?v'],
     ['FROM a | EVAL x = CASE(host == ?v, 1, 0)', '?v'],
+    ['FROM a | EVAL host == ?v', '?v'],
+    ['FROM a | SORT host == ?v', '?v'],
     ['FROM a | STATS c = COUNT(*) WHERE host == ?v', '?v'],
     ['FROM a | LIMIT ?v', '?v'],
     ['FROM a | STATS c = COUNT(*) BY ??g', '??g'],
@@ -73,7 +75,9 @@ describe('"Any" validation warning', () => {
       query.indexOf('bytes > ?host') + 'bytes > '.length,
       query.lastIndexOf('?host'),
     ]);
-    expect(warnings[0].text).toContain('The control of ?host allows "Any"');
+    expect(warnings[0].text).toBe(
+      'The control of ?host allows "Any", which is not supported here. The query fails when nothing is selected.\n"Any" works with ==, IN, MV_CONTAINS, and MV_INTERSECTS in WHERE.'
+    );
   });
 
   it('does not warn when every use supports "Any"', async () => {

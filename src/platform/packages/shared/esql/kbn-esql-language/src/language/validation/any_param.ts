@@ -7,14 +7,28 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { i18n } from '@kbn/i18n';
 import { isFunctionExpression, isList, Parser, Walker } from '@elastic/esql';
 import type { ESQLAstItem, ESQLAstQueryExpression, ESQLParamLiteral } from '@elastic/esql/types';
 import type { ESQLCallbacks } from '@kbn/esql-types';
+import { EsqlFunctionNames } from '../../commands/definitions/generated/function_names';
 import { errors } from '../../commands/definitions/utils';
 import { getVariablePrefix } from '../../commands/definitions/utils/autocomplete/helpers';
 import type { ESQLMessage } from '../../commands';
 
-const ANY_CONDITIONS = new Set(['==', 'mv_contains', 'mv_intersects', 'is null']);
+const ANY_OPERATORS = [
+  EsqlFunctionNames.EQUALS,
+  EsqlFunctionNames.IN,
+  EsqlFunctionNames.MV_CONTAINS,
+  EsqlFunctionNames.MV_INTERSECTS,
+];
+const ANY_CONDITIONS = new Set<string>([...ANY_OPERATORS, EsqlFunctionNames.IS_NULL]);
+
+/** The operators and functions that take a variable on "Any", as a list to show in messages. */
+export const getAnyOperatorsText = (): string =>
+  new Intl.ListFormat(i18n.getLocale(), { type: 'conjunction' }).format(
+    ANY_OPERATORS.map((name) => name.toUpperCase())
+  );
 
 const getFilterUses = (node: ESQLAstItem): ESQLAstItem[] => {
   if (!isFunctionExpression(node)) {
@@ -23,7 +37,7 @@ const getFilterUses = (node: ESQLAstItem): ESQLAstItem[] => {
   if (node.name === 'and' || node.name === 'or') {
     return node.args.flatMap(getFilterUses);
   }
-  if (node.name === 'in') {
+  if (node.name === EsqlFunctionNames.IN) {
     const [, list] = node.args;
     return isList(list) ? list.values : [];
   }
@@ -63,4 +77,6 @@ export const validateAnyParams = (
   (variables ?? [])
     .filter(({ meta }) => meta?.allowsAny)
     .flatMap(({ key, type }) => getUnsupportedAnyParams(root, `${getVariablePrefix(type)}${key}`))
-    .map(({ location, text }) => errors.byId('anyParamUnsupported', location, { name: text }));
+    .map(({ location, text }) =>
+      errors.byId('anyParamUnsupported', location, { name: text, operators: getAnyOperatorsText() })
+    );

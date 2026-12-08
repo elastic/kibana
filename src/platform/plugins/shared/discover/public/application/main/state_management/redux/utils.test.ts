@@ -147,6 +147,18 @@ describe('extractEsqlVariables', () => {
     ]);
   });
 
+  it('should skip the panels that are not ES|QL controls', () => {
+    const esqlPanel = createMockESQLControlPanel('myVar', ESQLVariableType.VALUES, ['option1']);
+    const panels = {
+      panel1: { ...esqlPanel, type: 'optionsListControl' },
+      panel2: esqlPanel,
+    } as ControlPanelsState<OptionsListESQLControlState>;
+
+    expect(extractEsqlVariables(panels)).toEqual([
+      { key: 'myVar', type: ESQLVariableType.VALUES, value: 'option1' },
+    ]);
+  });
+
   it('should extract variables from control panels', () => {
     const panels: ControlPanelsState<OptionsListESQLControlState> = {
       panel1: createMockESQLControlPanel(

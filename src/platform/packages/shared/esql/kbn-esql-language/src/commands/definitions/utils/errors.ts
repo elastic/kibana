@@ -70,8 +70,8 @@ function getMessageAndTypeFromId<K extends ErrorTypes>({
       return {
         message: i18n.translate('esqlLanguage.esql.validation.anyParamUnsupported', {
           defaultMessage:
-            'The control of {name} allows "Any", which is not supported here. The query fails when nothing is selected.\n"Any" works with ==, IN, MV_CONTAINS and MV_INTERSECTS in WHERE.',
-          values: { name: out.name },
+            'The control of {name} allows "Any", which is not supported here. The query fails when nothing is selected.\n"Any" works with {operators} in WHERE.',
+          values: { name: out.name, operators: out.operators },
         }),
         type: 'warning',
         underlinedWarning: true,

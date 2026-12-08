@@ -9,6 +9,7 @@
 
 import React, { useCallback } from 'react';
 import { i18n } from '@kbn/i18n';
+import { getAnyOperatorsText } from '@kbn/esql-language';
 import { css } from '@emotion/react';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import { EsqlControlType } from '@kbn/esql-types';
@@ -313,13 +314,15 @@ const getAllowAnyHelpText = (allowAny: boolean, isDisabled: boolean) => {
   if (isDisabled) {
     return i18n.translate('esql.flyout.allowAny.unsupportedHelpText', {
       defaultMessage:
-        '"Any" is not supported where this variable is used in the query. It works with ==, IN, MV_CONTAINS and MV_INTERSECTS in a WHERE command.',
+        '"Any" is not supported where this variable is used in the query. It works with {operators} in a WHERE command.',
+      values: { operators: getAnyOperatorsText() },
     });
   }
   if (allowAny) {
     return i18n.translate('esql.flyout.allowAny.helpText', {
       defaultMessage:
-        'With no selection, conditions on the variable match everything. This works with ==, IN, MV_CONTAINS and MV_INTERSECTS in a WHERE command.',
+        'With no selection, conditions on the variable match everything. This works with {operators} in a WHERE command.',
+      values: { operators: getAnyOperatorsText() },
     });
   }
 };

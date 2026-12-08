@@ -459,7 +459,7 @@ describe('ValueControlForm', () => {
         expect(queryByTestId('esqlControlAllowAnyInfo')).not.toBeInTheDocument();
         fireEvent.click(allowAnySwitch);
         expect(await findByTestId('esqlControlAllowAnyInfo')).toHaveTextContent(
-          'With no selection, conditions on the variable match everything. This works with ==, IN, MV_CONTAINS and MV_INTERSECTS in a WHERE command.'
+          'With no selection, conditions on the variable match everything. This works with ==, IN, MV_CONTAINS, and MV_INTERSECTS in a WHERE command.'
         );
         await findByTestId('esqlValuesPreviewStrings');
         const saveButton = await findByTestId('saveEsqlControlsFlyoutButton');
@@ -485,7 +485,7 @@ describe('ValueControlForm', () => {
         expect(allowAnySwitch).not.toBeChecked();
         expect(allowAnySwitch).toBeDisabled();
         expect(await findByTestId('esqlControlAllowAnyInfo')).toHaveTextContent(
-          '"Any" is not supported where this variable is used in the query. It works with ==, IN, MV_CONTAINS and MV_INTERSECTS in a WHERE command.'
+          '"Any" is not supported where this variable is used in the query. It works with ==, IN, MV_CONTAINS, and MV_INTERSECTS in a WHERE command.'
         );
         await findByTestId('esqlValuesPreviewStrings');
         const saveButton = await findByTestId('saveEsqlControlsFlyoutButton');

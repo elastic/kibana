@@ -153,7 +153,7 @@ const baseEsqlControlSchema = lazySchema(() =>
       }),
       allow_any: z.boolean().optional().meta({
         description:
-          'When `true`, the control can have no selection, which stands for "Any": conditions that compare with the variable match everything. Defaults to `false`.',
+          'When `true`, the control can have no selection, which stands for "Any": conditions that compare with the variable match everything. Only applies to the `values` and `multi_values` variable types. Defaults to `false`.',
       }),
       variable_name: z.string().meta({
         description:

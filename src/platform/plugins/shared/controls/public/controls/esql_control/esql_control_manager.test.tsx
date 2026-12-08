@@ -11,7 +11,8 @@ import { waitFor } from '@testing-library/react';
 import { EsqlControlType, ESQLVariableType } from '@kbn/esql-types';
 import type { OptionsListESQLControlState } from '@kbn/controls-schemas';
 import { DEFAULT_ESQL_OPTIONS_LIST_STATE } from '@kbn/controls-constants';
-import { initializeESQLControlManager } from './esql_control_manager';
+import { getSelectionComparators, initializeESQLControlManager } from './esql_control_manager';
+import type { ESQLOptionsListRuntimeState } from './types';
 import { BehaviorSubject } from 'rxjs';
 
 const MOCK_VALUES_FROM_QUERY = ['option1', 'option2', 'option3', 'option4', 'option5'];
@@ -185,7 +186,7 @@ describe('initializeESQLControlManager', () => {
         variable_type: 'values',
         control_type: EsqlControlType.STATIC_VALUES,
         ...overrides,
-      }) as OptionsListESQLControlState;
+      }) as OptionsListESQLControlState & ESQLOptionsListRuntimeState;
 
     test('should emit the "Any" value when nothing is selected', () => {
       const selections = initializeESQLControlManager(
@@ -241,6 +242,54 @@ describe('initializeESQLControlManager', () => {
 
       selections.internalApi.setSelectedOptions(['option1']);
       expect(selections.api.hasSelections$.getValue()).toBe(false);
+    });
+
+    test('should apply the setting of an edited control', () => {
+      const selections = initializeESQLControlManager(
+        uuid,
+        dashboardApi,
+        getState({ selected_options: [] }),
+        jest.fn()
+      );
+      expect(selections.api.esqlVariable$.getValue().value).toBe('');
+
+      selections.reinitializeState(getState({ allow_any: true, selected_options: [] }));
+
+      expect(selections.api.allowAny$.getValue()).toBe(true);
+      expect(selections.api.esqlVariable$.getValue()).toMatchObject({
+        value: '__ANY__',
+        meta: { allowsAny: true },
+      });
+
+      selections.reinitializeState(getState({ selected_options: [] }));
+
+      expect(selections.api.allowAny$.getValue()).toBe(false);
+      expect(selections.api.esqlVariable$.getValue().value).toBe('');
+    });
+
+    test('should drop the invalid selections when the selections are cleared', () => {
+      const selections = initializeESQLControlManager(
+        uuid,
+        dashboardApi,
+        getState({ allow_any: true, selected_options: ['gone'] }),
+        jest.fn()
+      );
+      selections.internalApi.setInvalidSelections(new Set(['gone']));
+
+      selections.api.clearSelections();
+
+      expect(selections.internalApi.invalidSelections$.getValue()).toEqual(new Set());
+      expect(selections.internalApi.selectedOptions$.getValue()).toEqual([]);
+    });
+
+    test('should compare a missing setting as off', () => {
+      const { allow_any: isEqual } = getSelectionComparators(EsqlControlType.STATIC_VALUES);
+      if (typeof isEqual !== 'function') {
+        throw new Error('expected a comparator function');
+      }
+      expect(isEqual(undefined, false)).toBe(true);
+      expect(isEqual(true, undefined)).toBe(false);
+      expect(isEqual(true, true)).toBe(true);
     });
   });
 
