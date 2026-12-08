@@ -1,5 +1,5 @@
 {
-  "sha1": "5c311e6dafc58f9dbd9c57d4eb6cfff4ba41c310",
+  "sha1": "acb746dc0a4e134354cc556bfc8ebe6630bc6e14",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1377,8 +1377,8 @@
       }
     },
     {
-      "id": "7f6e5f5e0a18156-0738872459f238a",
-      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads lists a parent with its newest threads and their total, only with include_threads",
+      "id": "7f6e5f5e0a18156-6bef128b2165660",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads lists a parent conversation with its newest threads and their total, only with include_threads",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1393,8 +1393,8 @@
       }
     },
     {
-      "id": "7f6e5f5e0a18156-c0f7692fa333bd6",
-      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads a message in a thread moves its parent up the list",
+      "id": "7f6e5f5e0a18156-61dd3f46e16651e",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads creates a thread of a parent without events",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1409,22 +1409,6 @@
       }
     },
     {
-      "id": "7f6e5f5e0a18156-61dd3f46e16651e",
-      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads creates a thread of a parent without events",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-search",
-        "@cloud-serverless-search"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 276,
-        "column": 29
-      }
-    },
-    {
       "id": "7f6e5f5e0a18156-5e7e2e712948d85",
       "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads deleting the parent deletes its threads",
       "expectedStatus": "passed",
@@ -1436,8 +1420,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 286,
-        "column": 99
+        "line": 255,
+        "column": 27
       }
     },
     {
@@ -1452,8 +1436,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 301,
-        "column": 13
+        "line": 272,
+        "column": 10
       }
     },
     {
@@ -1468,8 +1452,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 310,
-        "column": 7
+        "line": 290,
+        "column": 27
       }
     },
     {
@@ -1484,8 +1468,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 314,
-        "column": 30
+        "line": 295,
+        "column": 34
       }
     },
     {
@@ -1500,8 +1484,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 329,
-        "column": 66
+        "line": 308,
+        "column": 22
       }
     },
     {
@@ -1516,8 +1500,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 339,
-        "column": 13
+        "line": 318,
+        "column": 26
       }
     }
   ]

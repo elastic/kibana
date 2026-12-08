@@ -715,24 +715,26 @@ class ConversationClientImpl implements ConversationClient {
       return { results, total };
     }
 
-    const threadsByParent = await this.searchThreadsOfParents(results.map(({ id }) => id));
+    const threadsByParentConversation = await this.searchThreadsOfParentConversations(
+      results.map(({ id }) => id)
+    );
 
     return {
       results: results.map((conversation) => ({
         ...conversation,
-        threads: threadsByParent.get(conversation.id) ?? { results: [], total: 0 },
+        threads: threadsByParentConversation.get(conversation.id) ?? { results: [], total: 0 },
       })),
       total,
     };
   }
 
   /**
-   * The most recently updated threads of each parent, and how many each has. Threads inherit
-   * their parent's access, so the ids must be of conversations the caller can already read:
+   * The newest threads of each parent conversation, newest first, and how many each has. Threads inherit
+   * their parent conversation's access, so the ids must be of conversations the caller can already read:
    * the query carries no access filter.
    */
-  private async searchThreadsOfParents(
-    parentIds: string[]
+  private async searchThreadsOfParentConversations(
+    parentConversationIds: string[]
   ): Promise<Map<string, { results: ConversationWithoutRoundsWithPermissions[]; total: number }>> {
     const response = await this.storage.getClient().search({
       size: 0,
@@ -741,19 +743,19 @@ class ConversationClientImpl implements ConversationClient {
         bool: {
           filter: [
             createSpaceDslFilter(this.space),
-            { terms: { 'parent_conversation.id': parentIds } },
+            { terms: { 'parent_conversation.id': parentConversationIds } },
             { term: { 'parent_conversation.relation': ConversationParentRelation.thread } },
           ],
         },
       },
       aggs: {
-        by_parent: {
-          terms: { field: 'parent_conversation.id', size: parentIds.length },
+        by_parent_conversation: {
+          terms: { field: 'parent_conversation.id', size: parentConversationIds.length },
           aggs: {
             threads: {
               top_hits: {
                 size: THREADS_PER_LIST_ROW_MAX,
-                sort: [{ updated_at: { order: 'desc' as const } }],
+                sort: [{ created_at: { order: 'desc' as const } }],
                 seq_no_primary_term: true,
                 _source: [...CONVERSATION_LIST_SOURCE_FIELDS, 'parent_conversation'],
               },
@@ -764,7 +766,7 @@ class ConversationClientImpl implements ConversationClient {
     });
 
     return new Map(
-      (response.aggregations?.by_parent.buckets ?? []).map((bucket) => [
+      (response.aggregations?.by_parent_conversation.buckets ?? []).map((bucket) => [
         String(bucket.key),
         {
           results: bucket.threads.hits.hits.map((hit) => this.toListRow(hit)),
@@ -2094,7 +2096,7 @@ class ConversationClientImpl implements ConversationClient {
   }
 
   /**
-   * Threads inherit their parent's access, so the caller checks the parent before searching.
+   * Threads inherit their parent conversation's access, so the caller checks the parent before searching.
    * The total is counted up to `THREADS_PER_PARENT_MAX`; `size: 0` only counts.
    */
   private async searchThreads(parentConversationId: string, size = THREADS_PER_PARENT_MAX) {
@@ -2297,9 +2299,6 @@ class ConversationClientImpl implements ConversationClient {
           })
         );
       }
-      if (before && document.updated_at !== before.updated_at) {
-        await this.bumpThreadParent(document);
-      }
 
       const user = this.getUser();
       const read = isReadByUser(document.read_by, user);
@@ -2337,34 +2336,6 @@ class ConversationClientImpl implements ConversationClient {
       }
 
       throw error;
-    }
-  }
-
-  /**
-   * After a write that changed a thread, moves its parent up the conversation list by setting
-   * only the parent's `updated_at`. It is a sort key, not state: a lost bump costs one stale list
-   * position, so failures are logged.
-   */
-  private async bumpThreadParent({
-    parent_conversation: parent,
-    updated_at: updatedAt,
-  }: Pick<Conversation, 'parent_conversation' | 'updated_at'>): Promise<void> {
-    if (parent?.relation !== ConversationParentRelation.thread) {
-      return;
-    }
-
-    const { id: parentId } = parent;
-
-    try {
-      await this.esClient.update({
-        index: conversationIndexName,
-        id: parentId,
-        doc: { updated_at: updatedAt },
-        retry_on_conflict: 3,
-        refresh: false,
-      });
-    } catch (error) {
-      this.logger.warn(`Failed to bump updated_at of thread parent ${parentId}: ${error}`);
     }
   }
 

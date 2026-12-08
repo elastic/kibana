@@ -240,14 +240,19 @@ apiTest.describe(
     );
 
     apiTest(
-      'lists a parent with its newest threads and their total, only with include_threads',
+      'lists a parent conversation with its newest threads and their total, only with include_threads',
       async ({ asAdmin }) => {
-        const parent = await asAdmin.post(CONVERSATIONS_PATH, { body: {}, responseType: 'json' });
-        const parentId = track((parent.body as CreateConversationResponse).id);
+        const parentConversation = await asAdmin.post(CONVERSATIONS_PATH, {
+          body: {},
+          responseType: 'json',
+        });
+        const listedParentConversationId = track(
+          (parentConversation.body as CreateConversationResponse).id
+        );
         const threadIds: string[] = [];
 
         for (let index = 0; index < 6; index++) {
-          const created = await asAdmin.post(THREAD_PATH(parentId), {
+          const created = await asAdmin.post(THREAD_PATH(listedParentConversationId), {
             body: { title: `Thread ${index}` },
             responseType: 'json',
           });
@@ -255,59 +260,31 @@ apiTest.describe(
           threadIds.push(track((created.body as CreateThreadResponse).id));
         }
 
-        const rowOfParent = async (query: string) => {
+        const rowOfParentConversation = async (query: string) => {
           const list = await asAdmin.get(`${CONVERSATIONS_PATH}?${query}`, {
             responseType: 'json',
           });
           expect(list).toHaveStatusCode(200);
 
-          return (list.body as ListConversationsResponse).results.find(({ id }) => id === parentId);
+          return (list.body as ListConversationsResponse).results.find(
+            ({ id }) => id === listedParentConversationId
+          );
         };
 
         await expect
-          .poll(async () => (await rowOfParent('include_threads=true'))?.threads?.total)
+          .poll(async () => (await rowOfParentConversation('include_threads=true'))?.threads?.total)
           .toBe(6);
 
-        const withThreads = await rowOfParent('include_threads=true');
+        const withThreads = await rowOfParentConversation('include_threads=true');
         expect(withThreads?.threads?.results.map(({ id }) => id)).toStrictEqual(
           [...threadIds].reverse().slice(0, 5)
         );
 
-        const withoutThreads = await rowOfParent('per_page=100');
+        const withoutThreads = await rowOfParentConversation('per_page=100');
         expect(withoutThreads).toBeDefined();
         expect(withoutThreads?.threads).toBeUndefined();
       }
     );
-
-    apiTest('a message in a thread moves its parent up the list', async ({ asAdmin }) => {
-      const older = await asAdmin.post(CONVERSATIONS_PATH, { body: {}, responseType: 'json' });
-      const olderId = track((older.body as CreateConversationResponse).id);
-
-      const created = await asAdmin.post(THREAD_PATH(olderId), { body: {}, responseType: 'json' });
-      const threadId = track((created.body as CreateThreadResponse).id);
-
-      const newer = await asAdmin.post(CONVERSATIONS_PATH, { body: {}, responseType: 'json' });
-      const newerId = track((newer.body as CreateConversationResponse).id);
-
-      const olderIsListedFirst = async () => {
-        const list = await asAdmin.get(CONVERSATIONS_PATH, { responseType: 'json' });
-        const ids = (list.body as ListConversationsResponse).results.map(({ id }) => id);
-
-        return ids.indexOf(olderId) < ids.indexOf(newerId);
-      };
-
-      await expect.poll(olderIsListedFirst).toBe(false);
-
-      await setupAgentDirectAnswer({ proxy: llmProxy, title: 'Thread', response: 'Bumped' });
-      const converse = await asAdmin.post(`${chatApiPath}/converse`, {
-        body: { conversation_id: threadId, input: 'Move my parent', connector_id: connectorId },
-        responseType: 'json',
-      });
-      expect(converse).toHaveStatusCode(200);
-      await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
-
-      await expect.poll(olderIsListedFirst).toBe(true);
-    });
 
     apiTest('creates a thread of a parent without events', async ({ asAdmin }) => {
       const empty = await asAdmin.post(CONVERSATIONS_PATH, { body: {}, responseType: 'json' });

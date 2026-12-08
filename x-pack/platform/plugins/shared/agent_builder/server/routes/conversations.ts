@@ -193,7 +193,7 @@ export function registerConversationRoutes({
                   defaultValue: false,
                   meta: {
                     description:
-                      'Return each conversation with its most recently updated threads and how many it has (`threads`).',
+                      'Adds `threads` to each conversation: its most recently created threads, newest first, and its total thread count.',
                   },
                 }),
               },

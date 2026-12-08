@@ -1016,7 +1016,6 @@ export type ConversationWithPermissions = Conversation & {
 
 export type ConversationWithoutRoundsWithPermissions = ConversationWithoutRounds & {
   permissions: ConversationPermissions;
-  /** The conversation's most recently updated threads, only when listed with them. */
   threads?: ConversationListResult;
 };
 
