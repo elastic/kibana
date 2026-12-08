@@ -45,7 +45,6 @@
     "@kbn/i18n-react",
     "@kbn/i18n",
     "@kbn/kibana-react-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/lens-plugin",
     "@kbn/licensing-plugin",
     "@kbn/logging",
@@ -92,7 +91,9 @@
     "@kbn/css-utils",
     "@kbn/cps",
     "@kbn/zod",
-    "@kbn/ui-callout"
+    "@kbn/ui-callout",
+    "@kbn/kibana-utils-browser",
+    "@kbn/kibana-utils-common"
   ],
   "exclude": ["target/**/*"]
 }

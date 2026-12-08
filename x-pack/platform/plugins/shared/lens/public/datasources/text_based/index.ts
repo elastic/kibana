@@ -6,7 +6,6 @@
  */
 
 import type { CoreSetup } from '@kbn/core/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
 import type { ExpressionsStart } from '@kbn/expressions-plugin/public';
 import type { DataPublicPluginSetup, DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
@@ -28,16 +27,12 @@ export class TextBasedDatasource {
 
   setup(core: CoreSetup<TextBasedStartPlugins>, { editorFrame }: TextBasedSetupPlugins) {
     editorFrame.registerDatasource(async () => {
-      const [{ getTextBasedDatasource }, [coreStart, { data, dataViews, expressions }]] =
-        await Promise.all([import('../../async_services'), core.getStartServices()]);
+      const [{ getTextBasedDatasource }, [, { expressions }]] = await Promise.all([
+        import('../../async_services'),
+        core.getStartServices(),
+      ]);
 
-      return getTextBasedDatasource({
-        core: coreStart,
-        storage: new Storage(localStorage),
-        data,
-        dataViews,
-        expressions,
-      });
+      return getTextBasedDatasource({ expressions });
     });
   }
 }
