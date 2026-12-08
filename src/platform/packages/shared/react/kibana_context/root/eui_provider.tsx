@@ -9,7 +9,7 @@
 
 import * as Rx from 'rxjs';
 import type { FC, PropsWithChildren } from 'react';
-import React, { useMemo } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import useObservable from 'react-use/lib/useObservable';
 import createCache from '@emotion/cache';
 
@@ -18,7 +18,7 @@ import createCache from '@emotion/cache';
 // import { euiIncludeSelectorInFocusTrap } from '@kbn/core-chrome-layout-constants';
 
 import type { EuiProviderProps } from '@elastic/eui';
-import { EuiProvider, euiStylisPrefixer } from '@elastic/eui';
+import { EuiBreakpointScope, EuiProvider, euiStylisPrefixer } from '@elastic/eui';
 import { EUI_STYLES_GLOBAL, EUI_STYLES_UTILS } from '@kbn/core-base-common';
 import {
   getColorMode,
@@ -36,6 +36,11 @@ export interface KibanaEuiProviderProps extends Pick<EuiProviderProps<{}>, 'modi
   theme: ThemeServiceStart;
   userProfile?: Pick<UserProfileService, 'getUserProfile$'>;
   globalStyles?: boolean;
+  /**
+   * Host DOM element this React root is mounted into. When provided, `EuiBreakpointScope`
+   * resolves its nearest ancestor `EuiBreakpointContainer` synchronously on the first render.
+   */
+  mountElement?: HTMLElement | null;
 }
 
 const sharedCacheOptions = {
@@ -75,13 +80,12 @@ utilitiesCache.compat = true;
 
 const cache = { default: emotionCache, global: globalCache, utility: utilitiesCache };
 
-const APP_MAIN_SCROLL_CONTAINER_ID = 'app-main-scroll'; // hardcoding from @kbn/core-chrome-layout-constants to avoid package dependency
-const FLYOUT_CONTAINER_SELECTOR = `#${APP_MAIN_SCROLL_CONTAINER_ID}`;
+const APP_MAIN_CONTAINER_ID = 'app-main-container'; // hardcoding from @kbn/core-chrome-layout-constants to avoid package dependency
 
 const componentDefaults: EuiProviderProps<unknown>['componentDefaults'] = {
   EuiFlyout: {
     includeSelectorInFocusTrap: `[data-eui-includes-in-flyout-focus-trap="true"]`,
-    container: FLYOUT_CONTAINER_SELECTOR,
+    container: `#${APP_MAIN_CONTAINER_ID}`,
   },
   EuiPopover: {
     repositionOnScroll: true,
@@ -96,6 +100,42 @@ const componentDefaults: EuiProviderProps<unknown>['componentDefaults'] = {
   },
 };
 
+const noopSubscribe = () => () => {};
+const useIsStaticRender = () =>
+  useSyncExternalStore(
+    noopSubscribe,
+    () => false,
+    () => true
+  );
+
+/**
+ * Resolves the host DOM element when a caller did not pass `mountElement` (e.g. `rendering.addContext`).
+ * Renders a hidden `<span>` next to `{children}` until `useLayoutEffect` reads `parentElement` before paint.
+ */
+const useResolvedMountElement = (
+  explicitMountElement: HTMLElement | null | undefined,
+  isStaticRender: boolean
+) => {
+  const markerRef = useRef<HTMLSpanElement>(null);
+  const [detectedElement, setDetectedElement] = useState<HTMLElement | null>(null);
+  const needsMarker = explicitMountElement === undefined && !isStaticRender;
+
+  useLayoutEffect(() => {
+    if (!needsMarker) {
+      setDetectedElement(null);
+      return;
+    }
+    const parent = markerRef.current?.parentElement;
+    setDetectedElement(parent?.isConnected ? parent : document.body);
+  }, [needsMarker]);
+
+  return {
+    markerRef,
+    showMarker: needsMarker && detectedElement === null,
+    resolvedElement: explicitMountElement !== undefined ? explicitMountElement : detectedElement,
+  };
+};
+
 /**
  * Prepares and returns a configured `EuiProvider` for use in Kibana roots.  In most cases, this utility context
  * should not be used.  Instead, refer to `KibanaRootContextProvider` to set up the root of Kibana.
@@ -106,9 +146,15 @@ export const KibanaEuiProvider: FC<PropsWithChildren<KibanaEuiProviderProps>> = 
   globalStyles: globalStylesProp,
   colorMode: colorModeProp,
   modify,
+  mountElement,
   children,
 }) => {
   const { theme$ } = theme;
+  const isStaticRender = useIsStaticRender();
+  const { markerRef, showMarker, resolvedElement } = useResolvedMountElement(
+    mountElement,
+    isStaticRender
+  );
 
   // use the selected theme if available before using the defaultTheme; this ensures that
   // Kibana loads with the currently selected theme without additional updates from default to selected
@@ -156,7 +202,10 @@ export const KibanaEuiProvider: FC<PropsWithChildren<KibanaEuiProviderProps>> = 
         componentDefaults,
       }}
     >
-      {children}
+      <EuiBreakpointScope element={resolvedElement}>
+        {showMarker && <span hidden ref={markerRef} />}
+        {children}
+      </EuiBreakpointScope>
     </EuiProvider>
   );
 };

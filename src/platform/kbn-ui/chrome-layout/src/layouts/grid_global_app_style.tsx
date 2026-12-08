@@ -10,7 +10,7 @@
 import React from 'react';
 import { css, Global } from '@emotion/react';
 import { logicalCSS, useEuiTheme, type UseEuiTheme } from '@elastic/eui';
-import { APP_MAIN_SCROLL_CONTAINER_ID, layoutVar } from '../constants';
+import { APP_MAIN_CONTAINER_ID, APP_MAIN_SCROLL_CONTAINER_ID, layoutVar } from '../constants';
 import type { LayoutAppearance } from '../layout.types';
 
 export const globalLayoutStyles = () => {
@@ -87,11 +87,13 @@ const globalTempHackStyles = (
     }
   }
 
-  #${APP_MAIN_SCROLL_CONTAINER_ID} {
-    // push flyout should be pushing the application area, instead of body
+  // #app-main-container is an EuiBreakpointContainer; pad it rather than #app-main-scroll
+  // so container breakpoints and the scrollbar react to push flyout width.
+  #${APP_MAIN_CONTAINER_ID} {
     ${logicalCSS('padding-right', `var(--euiPushFlyoutOffsetInlineEnd, 0px)`)};
     ${logicalCSS('padding-left', `var(--euiPushFlyoutOffsetInlineStart, 0px)`)};
-
+  }
+  #${APP_MAIN_SCROLL_CONTAINER_ID} {
     // application area should have bottom padding when bottom bar is present
     ${logicalCSS('padding-bottom', `var(--euiBottomBarOffset, 0px)`)};
   }
