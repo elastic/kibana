@@ -22,6 +22,54 @@
 import { createWorkflowLiquidEngine } from './create_workflow_liquid_engine';
 
 describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
+  describe('jwt filters', () => {
+    const token =
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjMifQ.jROrizwXV3Yj14Ofaz1zAq07YgNrxjQNyL-0slLq5Tw';
+    const secret = 'top-secret-value';
+
+    it('signs the HS256 reference payload', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      expect(
+        engine.evalValueSync('payload | jwt_sign: "secret"', { payload: { sub: '123' } })
+      ).toBe(token);
+    });
+
+    it('verifies a token and returns the payload', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      const signed = engine.evalValueSync('payload | jwt_sign: secret', {
+        payload: { sub: '123', role: 'admin' },
+        secret,
+      });
+      expect(engine.evalValueSync('token | jwt_verify: secret', { token: signed, secret })).toEqual(
+        {
+          sub: '123',
+          role: 'admin',
+        }
+      );
+    });
+
+    it('rejects a token signed with a different secret', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      expect(() => engine.evalValueSync(`"${token}" | jwt_verify: "${secret}"`)).toThrow(
+        'Invalid JWT signature'
+      );
+      try {
+        engine.evalValueSync(`"${token}" | jwt_verify: "${secret}"`);
+      } catch (error) {
+        expect(error instanceof Error ? error.message : '').not.toContain(secret);
+      }
+    });
+
+    it('rejects an unsigned algorithm', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      const unsigned =
+        'eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiIxMjMifQ.jROrizwXV3Yj14Ofaz1zAq07YgNrxjQNyL-0slLq5Tw';
+      expect(() => engine.evalValueSync(`"${unsigned}" | jwt_verify: "secret"`)).toThrow(
+        'JWT algorithm must be HS256'
+      );
+    });
+  });
+
   describe('base64_decode_bytes filter', () => {
     it('preserves arbitrary binary data', () => {
       const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe]);
