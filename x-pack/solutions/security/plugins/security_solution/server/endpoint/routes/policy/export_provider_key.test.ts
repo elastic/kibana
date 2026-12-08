@@ -368,7 +368,10 @@ describe('PUT export provider key route', () => {
       [
         'a conflict',
         () =>
-          SavedObjectsErrorHelpers.createConflictError('ingest-package-policies', PACKAGE_POLICY_ID),
+          SavedObjectsErrorHelpers.createConflictError(
+            'ingest-package-policies',
+            PACKAGE_POLICY_ID
+          ),
       ],
       ['another error', () => new Error('update failed')],
     ])('deletes neither key when the update fails with %s', async (_, buildError) => {
