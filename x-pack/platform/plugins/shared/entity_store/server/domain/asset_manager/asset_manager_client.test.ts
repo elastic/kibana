@@ -461,6 +461,43 @@ describe('AssetManagerClient', () => {
       expect(legacyIndexKeys).toContain('.entities.v2.metadata.security_default');
       expect(legacyIndexKeys).not.toContain('.entities.v2.latest.default-*');
     });
+
+    it('checks the list extraction reads when no Security data view list is given', async () => {
+      getLocalIndexPatternsMock.mockResolvedValue(['logs-*']);
+      checkPrivilegesWithRequestMock.mockResolvedValue({ hasAllRequested: true });
+
+      await getPrivilegesClient.getPrivileges({} as KibanaRequest, ['custom-*']);
+
+      expect(getLocalIndexPatternsMock).toHaveBeenCalledWith(['custom-*'], [], undefined);
+    });
+
+    it('checks the Security data view list the caller is about to save', async () => {
+      getLocalIndexPatternsMock.mockResolvedValue(['logs-*', 'restricted-*']);
+      checkPrivilegesWithRequestMock.mockResolvedValue({ hasAllRequested: true });
+
+      await getPrivilegesClient.getPrivileges({} as KibanaRequest, [], ['logs-*', 'restricted-*']);
+
+      expect(getLocalIndexPatternsMock).toHaveBeenCalledWith([], [], ['logs-*', 'restricted-*']);
+      const [calledWith] = checkPrivilegesWithRequestMock.mock.calls[0];
+      expect(Object.keys(calledWith.elasticsearch.index)).toContain('restricted-*');
+    });
+
+    it('requires read access on every index of the list the caller is about to save', async () => {
+      getLocalIndexPatternsMock.mockResolvedValue(['logs-*', 'restricted-*']);
+      checkPrivilegesWithRequestMock.mockResolvedValue({ hasAllRequested: false });
+
+      const result = await getPrivilegesClient.getPrivileges(
+        {} as KibanaRequest,
+        [],
+        ['logs-*', 'restricted-*']
+      );
+
+      expect(result.hasAllRequested).toBe(false);
+      const [calledWith] = checkPrivilegesWithRequestMock.mock.calls[0];
+      expect(calledWith.elasticsearch.index['restricted-*']).toEqual(
+        expect.arrayContaining(['read'])
+      );
+    });
   });
 
   describe('uninstall', () => {
@@ -579,6 +616,25 @@ describe('AssetManagerClient', () => {
 
       expect(mockGlobalStateClient.init).toHaveBeenCalledWith(
         expect.objectContaining({ logsExtraction: { delay: '2m' } })
+      );
+    });
+
+    it('saves the checked Security data view list when one is given', async () => {
+      await client.init({} as KibanaRequest, ['host'], undefined, undefined, undefined, [
+        'logs-*',
+        'filebeat-*',
+      ]);
+
+      expect(mockGlobalStateClient.init).toHaveBeenCalledWith(
+        expect.objectContaining({ dataViewIndexPatterns: ['logs-*', 'filebeat-*'] })
+      );
+    });
+
+    it('leaves the saved list unset when none is given', async () => {
+      await client.init({} as KibanaRequest, ['host']);
+
+      expect(mockGlobalStateClient.init).toHaveBeenCalledWith(
+        expect.objectContaining({ dataViewIndexPatterns: undefined })
       );
     });
   });

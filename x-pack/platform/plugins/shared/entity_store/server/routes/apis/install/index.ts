@@ -6,14 +6,66 @@
  */
 
 import path from 'node:path';
-import type { IKibanaResponse } from '@kbn/core-http-server';
+import type { z } from '@kbn/zod/v4';
+import type { IKibanaResponse, KibanaRequest, KibanaResponseFactory } from '@kbn/core-http-server';
 import { buildStrictRouteValidationWithZod } from '../utils/build_strict_route_validation';
 import { DEFAULT_ENTITY_STORE_PERMISSIONS } from '../../constants';
-import type { EntityStorePluginRouter } from '../../../types';
+import type { EntityStorePluginRouter, EntityStoreRequestHandlerContext } from '../../../types';
 import { wrapMiddlewares } from '../../middleware';
 import { BodySchema } from './validator';
 import { API_VERSIONS, ENTITY_STORE_ROUTES } from '../../../../common';
 import { enforceEntityStorePrivileges } from '../utils/check_entity_store_privileges';
+
+type InstallRequestBody = z.infer<typeof BodySchema>;
+
+export async function handleInstall(
+  ctx: EntityStoreRequestHandlerContext,
+  req: KibanaRequest<unknown, unknown, InstallRequestBody>,
+  res: KibanaResponseFactory
+): Promise<IKibanaResponse> {
+  const entityStoreCtx = await ctx.entityStore;
+  const {
+    logger,
+    assetManagerClient: assetManager,
+    entityMaintainersClient,
+    logsExtractionClient,
+  } = entityStoreCtx;
+  const { entityTypes, logExtraction, historySnapshot, excludedUserNames } = req.body;
+  logger.debug('Install api called');
+
+  // Read the data view once, check the caller against that exact list and save that same list.
+  // `undefined` means it could not be read: nothing is saved here and the first extraction run
+  // saves the list once the data view exists.
+  const dataViewIndexPatterns = await logsExtractionClient.readDataViewIndexPatterns();
+
+  const forbidden = await enforceEntityStorePrivileges(
+    assetManager,
+    req,
+    res,
+    logExtraction?.additionalIndexPatterns ?? undefined,
+    dataViewIndexPatterns
+  );
+  if (forbidden) return forbidden;
+  const { engines } = await assetManager.getStatus();
+  const installedTypes = new Set(engines.map((e) => e.type));
+  const toInstall = entityTypes.filter((type) => !installedTypes.has(type));
+
+  if (!toInstall.length) {
+    return res.ok({ body: { ok: true } });
+  }
+
+  await assetManager.init(
+    req,
+    toInstall,
+    logExtraction,
+    historySnapshot,
+    excludedUserNames,
+    dataViewIndexPatterns
+  );
+  await entityMaintainersClient.init(req);
+
+  return res.created({ body: { ok: true } });
+}
 
 export function registerInstall(router: EntityStorePluginRouter) {
   router.versioned
@@ -49,35 +101,6 @@ export function registerInstall(router: EntityStorePluginRouter) {
           oasOperationObject: () => path.join(__dirname, '../examples/entity_store_install.yaml'),
         },
       },
-      wrapMiddlewares(async (ctx, req, res): Promise<IKibanaResponse> => {
-        const entityStoreCtx = await ctx.entityStore;
-        const {
-          logger,
-          assetManagerClient: assetManager,
-          entityMaintainersClient,
-        } = entityStoreCtx;
-        const { entityTypes, logExtraction, historySnapshot, excludedUserNames } = req.body;
-        logger.debug('Install api called');
-
-        const forbidden = await enforceEntityStorePrivileges(
-          assetManager,
-          req,
-          res,
-          logExtraction?.additionalIndexPatterns ?? undefined
-        );
-        if (forbidden) return forbidden;
-        const { engines } = await assetManager.getStatus();
-        const installedTypes = new Set(engines.map((e) => e.type));
-        const toInstall = entityTypes.filter((type) => !installedTypes.has(type));
-
-        if (!toInstall.length) {
-          return res.ok({ body: { ok: true } });
-        }
-
-        await assetManager.init(req, toInstall, logExtraction, historySnapshot, excludedUserNames);
-        await entityMaintainersClient.init(req);
-
-        return res.created({ body: { ok: true } });
-      })
+      wrapMiddlewares(handleInstall)
     );
 }

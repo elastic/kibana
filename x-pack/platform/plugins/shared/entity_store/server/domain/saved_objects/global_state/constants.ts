@@ -216,6 +216,9 @@ export const EntityStoreGlobalStateOverrides = lazySchema(() =>
       historySnapshot: HistorySnapshotState,
       logsExtraction: LogExtractionObj.partial(),
       excludedUserNames: z.array(z.string()).max(MAX_EXCLUDED_USER_NAMES),
+      // Index patterns of the Security data view, saved by a caller whose read access was checked.
+      // Extraction reads this list instead of the data view, which low-privilege users can edit.
+      dataViewIndexPatterns: indexPatternsArray,
     })
     .partial()
 );

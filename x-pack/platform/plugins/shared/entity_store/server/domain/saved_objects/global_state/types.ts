@@ -15,6 +15,8 @@ import {
   DEFAULT_HISTORY_SNAPSHOT_RETENTION_DAYS,
   MAX_HISTORY_SNAPSHOT_RETENTION_DAYS,
   MAX_EXCLUDED_USER_NAMES,
+  MAX_INDEX_PATTERN_LENGTH,
+  MAX_INDEX_PATTERNS,
 } from './constants';
 
 export const EntityStoreGlobalStateTypeName = 'entity-store-global-state';
@@ -199,11 +201,37 @@ const version6: SavedObjectsFullModelVersion = {
   },
 };
 
+const globalStateSchemaV7 = globalStateSchemaV6.extends({
+  dataViewIndexPatterns: schema.maybe(
+    schema.arrayOf(schema.string({ maxLength: MAX_INDEX_PATTERN_LENGTH }), {
+      maxSize: MAX_INDEX_PATTERNS,
+    })
+  ),
+});
+
+// No backfill: a document without the field has not saved its list yet, and the first extraction
+// run saves it (a migration cannot read the data view).
+const version7: SavedObjectsFullModelVersion = {
+  changes: [],
+  schemas: {
+    create: globalStateSchemaV7,
+    forwardCompatibility: globalStateSchemaV7.extends({}, { unknowns: 'ignore' }),
+  },
+};
+
 export const EntityStoreGlobalStateType: SavedObjectsType = {
   name: EntityStoreGlobalStateTypeName,
   hidden: false,
   namespaceType: 'multiple-isolated',
   mappings: EntityStoreGlobalStateTypeMappings,
-  modelVersions: { 1: version1, 2: version2, 3: version3, 4: version4, 5: version5, 6: version6 },
+  modelVersions: {
+    1: version1,
+    2: version2,
+    3: version3,
+    4: version4,
+    5: version5,
+    6: version6,
+    7: version7,
+  },
   hiddenFromHttpApis: true,
 };
