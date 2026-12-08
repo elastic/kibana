@@ -8,8 +8,10 @@
 import type { KibanaRequest, Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import type { MlDetector, QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { MlPluginSetup } from '@kbn/ml-plugin/server';
+import type { ModuleJob } from '@kbn/ml-common-types/modules';
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 import { parseDuration } from '@kbn/alerting-plugin/common/parse_duration';
+import { ML_GROUP_IDS } from '../../../../common/constants';
 import { resolveMitreBuckets } from '../../detection_engine/mitre/resolve_mitre_buckets';
 
 export interface JobConfig {
@@ -30,7 +32,8 @@ interface JobCustomSettings {
 }
 
 interface GetJobConfigOpts {
-  jobIds: string[];
+  /** Security jobs from the ML module definitions, as returned by `getSecurityMlModuleJobs`. */
+  securityModuleJobs: ModuleJob[];
   logger: Logger;
   ml: MlPluginSetup;
   request: KibanaRequest;
@@ -44,39 +47,105 @@ interface GetJobConfigOpts {
  * custom_settings has no threat_tactics, fall back to the module definitions shipped
  * with the ML plugin, which always reflect the current package version.
  */
-const getModuleCustomSettingsByJobId = async ({
-  jobIds,
-  ml,
+const resolveCustomSettings = (
+  liveCustomSettings: JobCustomSettings | undefined,
+  moduleCustomSettings: JobCustomSettings | undefined
+): JobCustomSettings => {
+  if (liveCustomSettings && Array.isArray(liveCustomSettings.threat_tactics)) {
+    return liveCustomSettings;
+  }
+  return moduleCustomSettings ?? liveCustomSettings ?? {};
+};
+
+interface MitreNameMaps {
+  tacticNameById: Map<string, string>;
+  techniqueNameById: Map<string, string>;
+}
+
+/** How long managed MITRE names are reused before they are read again. */
+export const MITRE_NAME_MAPS_TTL_MS = 5 * 60 * 1000;
+
+// Managed MITRE data is only written at Kibana start from the bundled artifact, so its
+// id-to-name maps are reused for a short time instead of being read on every request.
+const managedMitreNameMapsCache = new WeakMap<
+  MitreAttackDataClient,
+  { nameMaps: MitreNameMaps; expiresAt: number }
+>();
+
+const getMitreNameMaps = async ({
+  mitreDataClient,
   logger,
-  request,
-  soClient,
-}: Pick<GetJobConfigOpts, 'ml' | 'logger' | 'request' | 'soClient'> & {
-  jobIds: string[];
-}): Promise<Map<string, JobCustomSettings>> => {
-  const result = new Map<string, JobCustomSettings>();
-  if (!jobIds.length) return result;
+}: Pick<GetJobConfigOpts, 'mitreDataClient' | 'logger'>): Promise<MitreNameMaps> => {
+  const cached = mitreDataClient && managedMitreNameMapsCache.get(mitreDataClient);
+  if (cached && cached.expiresAt > Date.now()) return cached.nameMaps;
 
   try {
-    const modules = await ml.modulesProvider(request, soClient).listModules();
-    const jobIdsToFind = new Set(jobIds);
-    for (const module of modules ?? []) {
-      for (const job of module.jobs) {
-        if (jobIdsToFind.has(job.id) && job.config.custom_settings) {
-          result.set(job.id, job.config.custom_settings as JobCustomSettings);
-        }
-      }
+    // ML job custom settings carry ATT&CK ids only.
+    const { tactics, techniques, subtechniques } = await resolveMitreBuckets(
+      mitreDataClient,
+      'enterprise'
+    );
+    const nameMaps: MitreNameMaps = {
+      tacticNameById: new Map(tactics.map(({ id, name }) => [id, name])),
+      techniqueNameById: new Map(
+        [...techniques, ...subtechniques].map(({ id, name }) => [id, name])
+      ),
+    };
+
+    // Only populate on successful read
+    if (
+      mitreDataClient &&
+      nameMaps.tacticNameById.size > 0 &&
+      mitreDataClient.getStatus().status === 'ready'
+    ) {
+      managedMitreNameMapsCache.set(mitreDataClient, {
+        nameMaps,
+        expiresAt: Date.now() + MITRE_NAME_MAPS_TTL_MS,
+      });
     }
+
+    return nameMaps;
   } catch (err) {
     logger.debug(
-      `Failed to fetch module custom_settings: ${err instanceof Error ? err.message : String(err)}`
+      `Failed to resolve MITRE buckets; job names will fall back to raw IDs: ${
+        err instanceof Error ? err.message : String(err)
+      }`
     );
+    return { tacticNameById: new Map(), techniqueNameById: new Map() };
   }
+};
 
-  return result;
+const isNotFoundError = (err: unknown): boolean =>
+  typeof err === 'object' && err !== null && 'statusCode' in err && err.statusCode === 404;
+
+// Looking jobs up by security group takes two requests however many job ids are requested.
+// A job whose security group was removed is therefore not returned.
+const getSecurityGroupJobs = async ({
+  ml,
+  request,
+  soClient,
+}: Pick<GetJobConfigOpts, 'ml' | 'request' | 'soClient'>) => {
+  // One provider for both lookups, so ML capabilities are resolved once.
+  const anomalyDetectors = ml.anomalyDetectorsProvider(request, soClient);
+  const jobsByGroup = await Promise.all(
+    ML_GROUP_IDS.map(async (groupId) => {
+      try {
+        const { jobs = [] } = await anomalyDetectors.jobs(groupId);
+        return jobs;
+      } catch (err) {
+        // The ML client reports a group with no jobs in this space as not found.
+        if (isNotFoundError(err)) return [];
+        throw err;
+      }
+    })
+  );
+
+  // A job can belong to both groups.
+  return [...new Map(jobsByGroup.flat().map((job) => [job.job_id, job])).values()];
 };
 
 export const getJobConfig = async ({
-  jobIds,
+  securityModuleJobs,
   logger,
   ml,
   request,
@@ -84,58 +153,23 @@ export const getJobConfig = async ({
   mitreDataClient,
 }: GetJobConfigOpts): Promise<Map<string, JobConfig>> => {
   const result = new Map<string, JobConfig>();
-  if (!jobIds.length) return result;
+  if (!securityModuleJobs.length) return result;
 
   try {
-    const jobsSettled = await Promise.allSettled(
-      jobIds.map((jobId) =>
-        ml
-          .anomalyDetectorsProvider(request, soClient)
-          .jobs(jobId)
-          .then((resp) => resp.jobs ?? [])
-      )
+    const securityJobs = await getSecurityGroupJobs({ ml, request, soClient });
+    // The caller's module jobs are reused here, so the modules are listed once per request.
+    const moduleCustomSettingsByJobId = new Map(
+      securityModuleJobs.map(({ id, config }) => [
+        id,
+        config.custom_settings as JobCustomSettings | undefined,
+      ])
     );
-    let tacticNameById = new Map<string, string>();
-    let techniqueNameById = new Map<string, string>();
-    try {
-      // ML job custom settings carry ATT&CK ids only.
-      const mitreBuckets = await resolveMitreBuckets(mitreDataClient, 'enterprise');
-      tacticNameById = new Map(mitreBuckets.tactics.map(({ id, name }) => [id, name]));
-      techniqueNameById = new Map(
-        [...mitreBuckets.techniques, ...mitreBuckets.subtechniques].map(({ id, name }) => [
-          id,
-          name,
-        ])
-      );
-    } catch (mitreErr) {
-      logger.debug(
-        `Failed to resolve MITRE buckets; job names will fall back to raw IDs: ${
-          mitreErr instanceof Error ? mitreErr.message : String(mitreErr)
-        }`
-      );
-    }
+    const jobs = securityJobs.filter(({ job_id: jobId }) => moduleCustomSettingsByJobId.has(jobId));
+    if (!jobs.length) return result;
 
-    const jobs = jobsSettled.flatMap((r) => {
-      if (r.status === 'rejected') {
-        logger.debug(
-          `Failed to fetch job config: ${
-            r.reason instanceof Error ? r.reason.message : String(r.reason)
-          }`
-        );
-        return [];
-      }
-      return r.value;
-    });
-
-    const jobIdsMissingThreatTactics = jobs
-      .filter((job) => !Array.isArray((job.custom_settings as JobCustomSettings)?.threat_tactics))
-      .map((job) => job.job_id);
-    const moduleCustomSettingsByJobId = await getModuleCustomSettingsByJobId({
-      jobIds: jobIdsMissingThreatTactics,
-      ml,
+    const { tacticNameById, techniqueNameById } = await getMitreNameMaps({
+      mitreDataClient,
       logger,
-      request,
-      soClient,
     });
 
     for (const job of jobs) {
@@ -149,9 +183,10 @@ export const getJobConfig = async ({
         }
       }
 
-      const customSettings = (moduleCustomSettingsByJobId.get(job.job_id) ??
-        job.custom_settings ??
-        {}) as JobCustomSettings;
+      const customSettings = resolveCustomSettings(
+        job.custom_settings as JobCustomSettings | undefined,
+        moduleCustomSettingsByJobId.get(job.job_id)
+      );
       const threatTactics = Array.isArray(customSettings.threat_tactics)
         ? customSettings.threat_tactics
         : [];
