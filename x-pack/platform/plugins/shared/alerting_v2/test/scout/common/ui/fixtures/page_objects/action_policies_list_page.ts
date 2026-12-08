@@ -18,6 +18,8 @@ import type { AlertingMountConfig } from './alerting_mount_config';
 export class ActionPoliciesListPage {
   /** Header "Create policy" button; hidden for read-only users. */
   public readonly createButton: Locator;
+  /** "With AI Agent" card of the empty state, shown while there are no policies. */
+  public readonly createWithAgentCard: Locator;
   /** Details flyout container; a privilege-independent anchor that it opened. */
   public readonly detailsFlyout: Locator;
   /** "Take action" button inside the details flyout footer. */
@@ -40,6 +42,7 @@ export class ActionPoliciesListPage {
     private readonly mountConfig: AlertingMountConfig
   ) {
     this.createButton = this.page.testSubj.locator('createActionPolicyButton');
+    this.createWithAgentCard = this.page.testSubj.locator('createActionPolicyWithAgentCard');
     this.detailsFlyout = this.page.testSubj.locator('actionPolicyDetailsFlyout');
     this.detailsFlyoutTakeActionButton = this.page.testSubj.locator(
       'detailsFlyoutTakeActionButton'

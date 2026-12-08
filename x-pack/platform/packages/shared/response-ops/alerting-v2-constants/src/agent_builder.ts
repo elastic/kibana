@@ -52,6 +52,13 @@ export const getRuleAuthoringSkillBadge = (): string =>
   `[/${RULE_AUTHORING_SKILL_ID}](skill://${RULE_AUTHORING_SKILL_ID})`;
 
 /**
+ * Markdown skill badge that invokes the `action-policy-authoring` skill. The Agent Builder chat
+ * renders it as a skill chip and the model treats it as an explicit request to load the skill.
+ */
+export const getActionPolicyAuthoringSkillBadge = (): string =>
+  `[/${ACTION_POLICY_AUTHORING_SKILL_ID}](skill://${ACTION_POLICY_AUTHORING_SKILL_ID})`;
+
+/**
  * Initial message sent to the Agent Builder when the user clicks "Create with
  * AI Agent" on the Alerting V2 rules list page / create-rule flyout.
  */
@@ -68,5 +75,4 @@ export const getCreateRuleWithAgentPrompt = (request: string): string =>
  * Initial message sent to the Agent Builder when the user clicks "Create with
  * AI Agent" on the Alerting V2 action policies list empty state.
  */
-export const CREATE_ACTION_POLICY_WITH_AGENT_INITIAL_PROMPT =
-  'Load the action-policy-authoring skill and help me create a new alerting v2 action policy. Ask me how I want to match, group, and notify on alerts and guide me through the setup.';
+export const CREATE_ACTION_POLICY_WITH_AGENT_INITIAL_PROMPT = `${getActionPolicyAuthoringSkillBadge()} Help me create a new alerting v2 action policy. Ask me how I want to match, group, and notify on alerts and guide me through the setup.`;
