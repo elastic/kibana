@@ -185,4 +185,20 @@ describe('transformLayersOut', () => {
       expect(transformLayersOut([layer as any])).toEqual([layer]);
     });
   });
+
+  test('should not throw when sourceDescriptor is missing', () => {
+    expect(
+      transformLayersOut([
+        { id: 'layer1', type: 'GEOJSON_VECTOR', legacyKey: 1 } as any,
+        { id: 'layer2', type: 'HEATMAP' } as any,
+        { id: 'layer3', type: 'EMS_VECTOR_TILE' } as any,
+        { id: 'layer4', type: 'RASTER_TILE' } as any,
+      ])
+    ).toEqual([
+      { id: 'layer1', type: 'GEOJSON_VECTOR' },
+      { id: 'layer2', type: 'HEATMAP' },
+      { id: 'layer3', type: 'EMS_VECTOR_TILE' },
+      { id: 'layer4', type: 'RASTER_TILE' },
+    ]);
+  });
 });

@@ -25,16 +25,30 @@ import type {
 
 type LayerIn = { type?: string; [key: string]: unknown };
 
+// Stored state is not validated, so sourceDescriptor may be missing
+type WithOptionalSource<T extends { sourceDescriptor: unknown }> = Omit<T, 'sourceDescriptor'> & {
+  sourceDescriptor?: T['sourceDescriptor'];
+};
+
+type LayerOut =
+  | WithOptionalSource<StoredEMSVectorTileLayer>
+  | WithOptionalSource<StoredHeatmapLayer>
+  | StoredLayerGroup
+  | WithOptionalSource<StoredRasterLayer>
+  | WithOptionalSource<StoredVectorLayer>
+  | StoredLayer;
+
 /**
  * Output only contains the keys defined in the layer schema.
  * Any other keys in the layer are dropped.
  * Layers not owned by maps are returned as provided.
  */
 export function transformLayersOut(layers: StoredLayer[]): StoredLayer[] {
-  return layers.map((layer) => transformLayerOut(layer as LayerIn));
+  // sourceDescriptor is required by the schema but not verified in stored state
+  return layers.map((layer) => transformLayerOut(layer as LayerIn)) as StoredLayer[];
 }
 
-function transformLayerOut(layer: LayerIn): StoredLayer {
+function transformLayerOut(layer: LayerIn): LayerOut {
   switch (layer.type) {
     case LAYER_TYPE.EMS_VECTOR_TILE:
       return transformEMSVectorTileLayerOut(
@@ -81,13 +95,15 @@ function transformBaseLayerOut(layer: MaybeLegacyCamelCased<StoredLayer>) {
 
 function transformEMSVectorTileLayerOut(
   layer: MaybeLegacyCamelCased<StoredEMSVectorTileLayer>
-): StoredEMSVectorTileLayer {
+): WithOptionalSource<StoredEMSVectorTileLayer> {
   return {
     ...transformBaseLayerOut(layer),
     type: LAYER_TYPE.EMS_VECTOR_TILE,
-    sourceDescriptor: transformSourceOut(
-      layer.sourceDescriptor!
-    ) as StoredEMSVectorTileLayer['sourceDescriptor'],
+    ...(layer.sourceDescriptor && {
+      sourceDescriptor: transformSourceOut(
+        layer.sourceDescriptor
+      ) as StoredEMSVectorTileLayer['sourceDescriptor'],
+    }),
     ...(layer.areLabelsOnTop !== undefined && {
       areLabelsOnTop: layer.areLabelsOnTop,
     }),
@@ -98,13 +114,15 @@ function transformEMSVectorTileLayerOut(
 
 function transformHeatmapLayerOut(
   layer: MaybeLegacyCamelCased<StoredHeatmapLayer>
-): StoredHeatmapLayer {
+): WithOptionalSource<StoredHeatmapLayer> {
   return {
     ...transformBaseLayerOut(layer),
     type: LAYER_TYPE.HEATMAP,
-    sourceDescriptor: transformSourceOut(
-      layer.sourceDescriptor!
-    ) as StoredHeatmapLayer['sourceDescriptor'],
+    ...(layer.sourceDescriptor && {
+      sourceDescriptor: transformSourceOut(
+        layer.sourceDescriptor
+      ) as StoredHeatmapLayer['sourceDescriptor'],
+    }),
     ...(layer.style && { style: transformHeatmapStyleOut(layer.style) }),
   };
 }
@@ -120,25 +138,29 @@ function transformLayerGroupOut(layer: MaybeLegacyCamelCased<StoredLayerGroup>):
 
 function transformRasterLayerOut(
   layer: MaybeLegacyCamelCased<StoredRasterLayer>
-): StoredRasterLayer {
+): WithOptionalSource<StoredRasterLayer> {
   return {
     ...transformBaseLayerOut(layer),
     type: LAYER_TYPE.RASTER_TILE,
-    sourceDescriptor: transformSourceOut(
-      layer.sourceDescriptor!
-    ) as StoredRasterLayer['sourceDescriptor'],
+    ...(layer.sourceDescriptor && {
+      sourceDescriptor: transformSourceOut(
+        layer.sourceDescriptor
+      ) as StoredRasterLayer['sourceDescriptor'],
+    }),
   };
 }
 
 function transformVectorLayerOut(
   layer: MaybeLegacyCamelCased<StoredVectorLayer>
-): StoredVectorLayer {
+): WithOptionalSource<StoredVectorLayer> {
   return {
     ...transformBaseLayerOut(layer),
     type: layer.type!,
-    sourceDescriptor: transformSourceOut(
-      layer.sourceDescriptor!
-    ) as StoredVectorLayer['sourceDescriptor'],
+    ...(layer.sourceDescriptor && {
+      sourceDescriptor: transformSourceOut(
+        layer.sourceDescriptor
+      ) as StoredVectorLayer['sourceDescriptor'],
+    }),
     ...(layer.disableTooltips !== undefined && {
       disableTooltips: layer.disableTooltips,
     }),
