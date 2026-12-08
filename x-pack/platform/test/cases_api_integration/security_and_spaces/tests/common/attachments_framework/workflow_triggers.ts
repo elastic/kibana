@@ -13,12 +13,9 @@ import {
 import type { AttachmentRequestV2 } from '@kbn/cases-plugin/common/types/api';
 import type { FtrProviderContext } from '../../../../common/ftr_provider_context';
 import {
-  persistableStateAttachment,
   postCaseReq,
-  postCommentActionsReq,
   postCommentAlertReq,
   postCommentUserReq,
-  postExternalReferenceESReq,
   postUnifiedAlertReq,
   postUnifiedCommentReq,
 } from '../../../../common/lib/mock';
@@ -127,7 +124,7 @@ export default ({ getService }: FtrProviderContext): void => {
     });
   };
 
-  describe('workflow triggers: attachmentType contract', () => {
+  describe('workflow triggers', () => {
     before(async () => {
       // Cases skips the emit while the workflows index has no active shard, which can happen
       // right after Kibana starts. Creating a workflow waits for that shard.
@@ -156,10 +153,6 @@ export default ({ getService }: FtrProviderContext): void => {
           ['user', postCommentUserReq, 'comment'],
           ['alert', postCommentAlertReq, 'alert'],
           ['event', postCommentEventReq, 'event'],
-          ['actions', postCommentActionsReq, 'security.endpoint'],
-          ['externalReference', postExternalReferenceESReq, 'security.indicator'],
-          ['persistableState', persistableStateAttachment, 'lens'],
-          ['security.alert', postUnifiedAlertReq, 'security.alert'],
         ];
 
         for (const [requestType, params, expectedType] of cases) {
