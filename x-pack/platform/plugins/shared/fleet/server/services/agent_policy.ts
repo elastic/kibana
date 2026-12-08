@@ -1241,6 +1241,7 @@ class AgentPolicyService {
       'monitoring_pprof_enabled',
       'monitoring_http',
       'monitoring_diagnostics',
+      'advanced_settings',
       'keep_monitoring_alive',
       'required_versions',
     ]);
