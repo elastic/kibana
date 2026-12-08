@@ -30,7 +30,7 @@ You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
 1. In FMC, go to **System** → **Users** and create a user only for this connector.
 
-   FMC ends the earlier session when the same user signs in again, so don't share the user with the FMC web interface, other tools, or another connector. The connector signs in for each action it runs. When another sign-in ends its session, the connector signs in again and repeats the request once. If an action still fails with HTTP 401, run it again.
+   FMC ends the earlier session when the same user signs in again, so don't share the user with the FMC web interface, other tools, or another connector. The connector signs in for each action it runs. When another sign-in ends its session, the connector signs in again and repeats the request once. If an action still fails with HTTP 401, run it again. Run the actions of one connector one at a time. Actions that run in parallel sign each other out and can fail with HTTP 401 or 500.
 2. Give the user the roles of the actions you plan to use. [Required permissions](#cisco-fmc-permissions) lists them.
 3. Copy the username and password into the connector.
 
@@ -48,7 +48,7 @@ Password
 :   The password of that user.
 
 CA certificate (PEM)
-:   Optional. The PEM certificate of the CA that signed the FMC certificate. FMC often uses a self-signed certificate, which fails the connection until you paste it here or turn off verification.
+:   Optional. The PEM certificate of the CA that signed the FMC certificate. FMC often uses a self-signed certificate, which fails the connection until you upload it here as a `.pem` or `.crt` file, or turn off verification.
 
 Verification mode
 :   Optional. `full` checks the certificate and the host name, `certificate` checks only the certificate, and `none` turns off verification (not recommended). When you leave it empty, the {{kib}} TLS settings apply, which verify the certificate by default.

@@ -64,7 +64,7 @@ export const CiscoFmc: ConnectorSpec = {
             verificationMode: {
               helpText: i18n.translate('connectorSpecs.ciscoFmc.auth.verificationMode.helpText', {
                 defaultMessage:
-                  'How to verify the FMC TLS certificate. FMC often uses a self-signed certificate: paste its CA certificate above, or use none to turn off verification.',
+                  'How to verify the FMC TLS certificate. FMC often uses a self-signed certificate: upload its CA certificate above, or use none to turn off verification.',
               }),
             },
           },
