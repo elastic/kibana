@@ -1,0 +1,19 @@
+{
+  "type": "plugin",
+  "id": "@kbn/package-registry-plugin",
+  "owner": [
+    "@elastic/streams-ui"
+  ],
+  "group": "platform",
+  "visibility": "shared",
+  "description": "Reads signed packages from the Elastic Package Registry (EPR) for any Kibana consumer, without the Fleet plugin.",
+  "plugin": {
+    "id": "packageRegistry",
+    "browser": false,
+    "server": true,
+    "configPath": [
+      "xpack",
+      "packageRegistry"
+    ]
+  }
+}
