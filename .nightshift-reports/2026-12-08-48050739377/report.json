@@ -1,0 +1,81 @@
+{
+  "verdict": "fail",
+  "summary": "The stack came up, but the Nightshift investigation did not finish with a verdict. All three attempts (b9b15e8c-..., 31fb6c8c-..., c6fa506f-...) failed within about 35 seconds because the sandbox-api allocation call returned `14 UNAVAILABLE ... 502 (Bad Gateway)`, so the agent had no steps, no tool calls and an empty response. There was no 403 on CONNECT: the River relay let the connection through to sandbox-api.zt.qa.elastic.cloud:443, which then answered 502 on gRPC allocate.",
+  "approach": "Ran /tmp/stack-up.sh, started an investigation with the given POST, polled GET /api/agent_builder/conversations/<id>, and read /tmp/stack/kibana.log. Retried twice (about 1 and 4 minutes later) to see whether the 502 was transient, and probed the relay with curl through the River proxy.",
+  "setup": [
+    "Housekeeping: deleted 0 old nightshift-e2e/* branches (the 2 existing ones, pr-307172-48036678923 and pr-309288-48035889836, had tips about 1 hour old).",
+    "stack-up.sh succeeded on the first run: river proxy, elasticsearch (43s), eis (6s), write config (10s), kibana (65s), connector (28s), availability (1s).",
+    "The checkout HEAD was 359be323cc1359fdb3f26305d0f05b3700e1783c, not the d70f3412709d41b00453a4397826907c00a8670d named in the task text."
+  ],
+  "checks": [
+    {
+      "title": "Stack comes up (ES, EIS, Kibana, Nightshift setup, availability)",
+      "status": "pass",
+      "via": [
+        "script"
+      ],
+      "details": "stack-up.sh printed STEP OK for every step and `STACK READY`. The availability endpoint returned available:true."
+    },
+    {
+      "title": "Investigation finishes with a verdict",
+      "status": "fail",
+      "via": [
+        "api",
+        "log"
+      ],
+      "details": "POST /internal/nightshift/investigations returned an investigation_id each time. The conversation reached status `completed` with 1 round, but the round has 0 steps and an empty response message (`{\"message\":\"\"}`): no verdict. The kibana.log shows the agent execution failed with 14 UNAVAILABLE / 502 on the sandbox allocate. Same result for 3 attempts spread over ~5 minutes.",
+      "evidence": "[11:37:56][WARN ][plugins.nightshiftInvestigations.sandbox] Sandbox allocate failed for default__b9b15e8c-..., retrying once: 14 UNAVAILABLE: unexpected HTTP status code received from server: 502 (Bad Gateway); transport: received unexpected content-type \"application/json; charset=UTF-8\"\n[11:38:09][ERROR][plugins.agentBuilder.services.execution] Error executing agent: Error: 14 UNAVAILABLE: unexpected HTTP status code received from server: 502 (Bad Gateway); transport: received unexpected content-type \"application/json; charset=UTF-8\"\n    at createWorkflowExecutionError (agent-builder-common/base/errors.ts:650:10)\n    at runBeforeAgentWorkflows (agent_builder/server/hooks/agent_workflows/run_before_agent_workflows.ts:250:41)\n[11:38:09][ERROR][plugins.agentBuilder.services.execution] Local execution 3500b9b1-... failed: 14 UNAVAILABLE: ... 502 (Bad Gateway) ..."
+    },
+    {
+      "title": "Tool calls include sandbox commands that returned data",
+      "status": "fail",
+      "via": [
+        "api"
+      ],
+      "details": "The round has no steps at all, so there are no tool calls, no sandbox commands and no ORCA queries to inspect. The agent never started because the before-agent workflow failed on sandbox allocation."
+    },
+    {
+      "title": "kibana.log has no 403 on CONNECT and no \"14 UNAVAILABLE\"",
+      "status": "fail",
+      "via": [
+        "log"
+      ],
+      "details": "No 403 and no CONNECT lines (0 matches each): the relay host mismatch described in the task did not occur. But `14 UNAVAILABLE` does appear, with a 502 Bad Gateway from sandbox-api rather than a 403. A direct probe through the River proxy (curl -k -x $RIVER_PROXY_URL https://sandbox-api.zt.qa.elastic.cloud/) got `HTTP/1.1 200 Connection Established` and then HTTP/2 415 `this host accepts gRPC over h2 only`, so the tunnel works and the host answers."
+    },
+    {
+      "title": "xpack.sandbox host and port Kibana started with",
+      "status": "pass",
+      "via": [
+        "script"
+      ],
+      "details": "The Kibana command line had `--xpack.sandbox.host=sandbox-api.zt.qa.elastic.cloud --xpack.sandbox.port=443`. The River source tree (infra/terraform/prod.tfvars) has `sandbox_api_address = \"sandbox-api.zt.qa.elastic.cloud:443\"`, the same value."
+    }
+  ],
+  "findings": [
+    {
+      "kind": "concern",
+      "short": "sandbox-api allocate returns 502",
+      "title": "Sandbox allocation fails with 502 Bad Gateway, so no investigation can run",
+      "details": "Every investigation failed on the sandbox allocate call with `14 UNAVAILABLE: unexpected HTTP status code received from server: 502 (Bad Gateway); transport: received unexpected content-type \"application/json; charset=UTF-8\"`. The Kibana-side retry (once) also got a 502. The CONNECT through the River proxy is allowed (no 403) and the host answers on a plain request, so the 502 probably comes from the sandbox-api service or its upstream, which would be an environment problem, but I could not confirm that from inside the sandbox.",
+      "area": "investigations",
+      "introducedBy": "unknown"
+    },
+    {
+      "kind": "concern",
+      "short": "Failed investigation reads completed",
+      "title": "A failed investigation conversation reports status `completed` with an empty response",
+      "details": "When the agent execution failed with the 502, GET /api/agent_builder/conversations/<id> still returned `status: completed`, one round with `status: completed`, `steps: []` and `response.message: \"\"`. A caller polling this endpoint cannot tell a failure from a finished investigation without reading kibana.log. The conversation title also stayed `New conversation`. I only saw this with the sandbox failure; I did not check other failure types.",
+      "area": "investigations",
+      "introducedBy": "unknown"
+    }
+  ],
+  "environmentChanges": [
+    "Stack left running: Elasticsearch (serverless, Docker), EIS, Kibana on :5601, logs in /tmp/stack.",
+    "Three investigation conversations created (b9b15e8c-64b9-42a2-b597-1b29d716b4a2, 31fb6c8c-8b81-4af7-981d-bf251e91bf6f, c6fa506f-5134-463b-8ff8-8b8cd649d4cb), consuming 3 of the 5 manual investigation quota."
+  ],
+  "notCovered": [
+    "Investigation answer quality, sandbox command output and ORCA tool calls: the agent never ran.",
+    "Whether the sandbox-api 502 is transient on its side: three attempts over about 5 minutes all failed."
+  ],
+  "smoke": true
+}
