@@ -249,9 +249,11 @@ describe('setWatchlistRuleBasedDataSourceTool', () => {
     });
 
     it('returns an error for a caller without the manage privilege, even with index privileges', async () => {
-      mocks.mockCheckPrivileges.mockImplementationOnce(async ({ kibana }: { kibana: string[] }) => ({
-        hasAllRequested: !kibana.some((action) => action.endsWith('-manage')),
-      }));
+      mocks.mockCheckPrivileges.mockImplementationOnce(
+        async ({ kibana }: { kibana: string[] }) => ({
+          hasAllRequested: !kibana.some((action) => action.endsWith('-manage')),
+        })
+      );
       setupMockCoreStartServices(mocks.mockCore, mocks.mockEsClient, mocks.mockSecurityStart);
       const ctx = buildHandlerContextWithPrompts(mocks);
 
