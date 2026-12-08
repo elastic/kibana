@@ -35,14 +35,6 @@ const withoutIdFieldQuery = (kiIds: string[]): estypes.QueryDslQueryContainer =>
   bool: { filter: [{ ids: { values: kiIds } }], must_not: [{ exists: { field: 'id' } }] },
 });
 
-/** Matches KIs by `id`, or by `_id` for documents written before `id` existed. */
-const kiIdsQuery = (kiIds: string[]): estypes.QueryDslQueryContainer => ({
-  bool: {
-    should: [{ terms: { id: kiIds } }, withoutIdFieldQuery(kiIds)],
-    minimum_should_match: 1,
-  },
-});
-
 const hitKiId = ({ _id, _source: document }: TargetHit): string | undefined =>
   typeof document?.id === 'string' ? document.id : _id;
 
@@ -93,6 +85,38 @@ const searchCollapsed = async (
   });
 };
 
+/** The hits of one search per KI, in one `msearch`. A missing index has no hits; other failures throw. */
+const searchPerKi = async (
+  esClient: ElasticsearchClient,
+  dest: AiIndexDest,
+  kiIds: string[],
+  searchFor: (kiId: string) => estypes.SearchSearchRequestBody,
+  abortSignal?: AbortSignal
+): Promise<TargetHit[][]> => {
+  const { responses } = await esClient.msearch<KiDocument>(
+    {
+      searches: kiIds.flatMap((kiId) => [
+        { index: dest.value, ignore_unavailable: true, allow_no_indices: true },
+        searchFor(kiId),
+      ]),
+    },
+    { signal: abortSignal }
+  );
+  return responses.map((response) => {
+    if (!('error' in response)) {
+      return response.hits.hits;
+    }
+    if (response.status === 404) {
+      return [];
+    }
+    throw new Error(
+      `Could not look up referenced KIs (${response.status}): ${
+        response.error.reason ?? response.error.type
+      }`
+    );
+  });
+};
+
 /** The current revision of each KI, one search per KI, for data streams that cannot collapse. */
 const searchEach = async (
   esClient: ElasticsearchClient,
@@ -100,32 +124,20 @@ const searchEach = async (
   kiIds: string[],
   abortSignal?: AbortSignal
 ): Promise<TargetHit[]> => {
-  const { responses } = await esClient.msearch<KiDocument>(
-    {
-      searches: kiIds.flatMap((kiId) => [
-        { index: dest.value, ignore_unavailable: true, allow_no_indices: true },
-        {
-          size: REVISION_TIE_WINDOW,
-          sort: NEWEST_FIRST,
-          _source: TARGET_SOURCE,
-          query: kiIdQuery(kiId),
-        },
-      ]),
-    },
-    { signal: abortSignal }
+  const hitsPerKi = await searchPerKi(
+    esClient,
+    dest,
+    kiIds,
+    (kiId) => ({
+      size: REVISION_TIE_WINDOW,
+      sort: NEWEST_FIRST,
+      _source: TARGET_SOURCE,
+      query: kiIdQuery(kiId),
+    }),
+    abortSignal
   );
-  return responses.flatMap((response) => {
-    if ('error' in response) {
-      if (response.status === 404) {
-        return [];
-      }
-      throw new Error(
-        `Could not look up referenced KIs (${response.status}): ${
-          response.error.reason ?? response.error.type
-        }`
-      );
-    }
-    const current = pickCurrentRevision(response.hits.hits);
+  return hitsPerKi.flatMap((hits) => {
+    const current = pickCurrentRevision(hits);
     return current ? [current] : [];
   });
 };
@@ -178,7 +190,10 @@ const searchDataStream = async (
   return [...collapsed, ...(await searchWithoutIdField(esClient, dest, missing, abortSignal))];
 };
 
-/** Not collapsed: each KI of an index is one document. Hits in `preferredIndex` rank first. */
+/**
+ * Each KI of an index is one document. One search per KI, so copies of one KI in several backing
+ * indices cannot crowd out another; the copy in `preferredIndex` ranks first.
+ */
 const searchIndex = async (
   esClient: ElasticsearchClient,
   dest: AiIndexDest,
@@ -187,23 +202,23 @@ const searchIndex = async (
   preferredIndex?: string,
   abortSignal?: AbortSignal
 ): Promise<TargetHit[]> => {
-  const response = await esClient.search<KiDocument>(
-    {
-      index: dest.value,
-      ignore_unavailable: true,
-      allow_no_indices: true,
-      size: kiIds.length * 2,
+  const hitsPerKi = await searchPerKi(
+    esClient,
+    dest,
+    kiIds,
+    (kiId) => ({
+      size: 1,
       _source: TARGET_SOURCE,
       query: {
         bool: {
-          filter: [kiIdsQuery(kiIds), buildAiIndexSpaceFilter(spaceId)],
+          filter: [kiIdQuery(kiId), buildAiIndexSpaceFilter(spaceId)],
           ...(preferredIndex !== undefined && { should: [{ term: { _index: preferredIndex } }] }),
         },
       },
-    },
-    { signal: abortSignal }
+    }),
+    abortSignal
   );
-  return response.hits.hits;
+  return hitsPerKi.flat();
 };
 
 /**

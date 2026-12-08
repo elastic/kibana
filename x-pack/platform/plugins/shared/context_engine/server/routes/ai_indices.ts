@@ -1011,6 +1011,13 @@ export const registerAiIndexRoutes = ({
             spaceId,
             references,
             preferredIndex: index,
+          }).catch((error) => {
+            logger.warn(
+              `Could not look up the references of KI '${kiId}' in AI index '${aiIndexId}', showing them as stored: ${
+                error instanceof Error ? error.message : String(error)
+              }`
+            );
+            return {};
           });
           const body: GetKiResponse = {
             ...ki,

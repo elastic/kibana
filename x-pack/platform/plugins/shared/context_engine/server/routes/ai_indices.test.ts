@@ -2130,6 +2130,59 @@ describe('ai indices routes', () => {
       });
     });
 
+    it('returns the KI with its references as stored when looking them up fails', async () => {
+      aiIndexService.get.mockResolvedValue(aiIndexItem);
+      esSearch
+        .mockResolvedValueOnce({
+          hits: {
+            hits: [
+              {
+                _id: 'generated-es-id',
+                _index: kiBackingIndex,
+                _source: {
+                  id: 'relationship-1',
+                  type: 'memory.relationship',
+                  references: [
+                    { uri: 'ki://entity-a', relation: 'relates_to', description: 'Team Search' },
+                  ],
+                },
+              },
+            ],
+          },
+        })
+        .mockRejectedValueOnce(
+          new errors.ResponseError(
+            elasticsearchClientMock.createApiResponse({
+              statusCode: 500,
+              body: { error: { type: 'search_phase_execution_exception' } },
+            })
+          )
+        );
+
+      await callRoute('GET', AI_INDEX_KI_BY_ID_PATH, {
+        params: { aiIndexId: 'customer_support', kiId: 'relationship-1' },
+        query: { index: kiBackingIndex },
+      });
+
+      expect(response.ok).toHaveBeenCalledWith({
+        body: expect.objectContaining({
+          id: 'relationship-1',
+          resolved_references: [
+            {
+              uri: 'ki://entity-a',
+              relation: 'relates_to',
+              kind: 'ki',
+              id: 'entity-a',
+              label: 'Team Search',
+            },
+          ],
+        }),
+      });
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining("Could not look up the references of KI 'relationship-1'")
+      );
+    });
+
     it('passes lifecycle_status to getKi', async () => {
       aiIndexService.get.mockResolvedValue(aiIndexItem);
       esSearch.mockResolvedValue({

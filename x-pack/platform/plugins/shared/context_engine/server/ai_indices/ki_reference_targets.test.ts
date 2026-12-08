@@ -25,6 +25,10 @@ const searchResponse = (hits: estypes.SearchHit[]): estypes.SearchResponse => ({
   _shards: shards,
   hits: { hits },
 });
+const msearchResponse = (...hitsPerKi: estypes.SearchHit[][]) => ({
+  took: 1,
+  responses: hitsPerKi.map((hits) => ({ ...searchResponse(hits), status: 200 })),
+});
 const responseError = (statusCode: number) =>
   new errors.ResponseError(
     elasticsearchClientMock.createApiResponse({
@@ -55,21 +59,23 @@ describe('findReferenceTargets', () => {
     expect(esClient.search).not.toHaveBeenCalled();
   });
 
-  it('resolves KIs of an index without collapsing, including ones without an id field', async () => {
-    esClient.search.mockResolvedValue(
-      searchResponse([
-        { _id: 'legacy-1', _index: 'ai-index-idx-a', _source: { title: 'Legacy one' } },
-        { _id: 'legacy-2', _index: 'ai-index-idx-a', _source: { title: 'Legacy two' } },
-        {
-          _id: 'es-id',
-          _index: 'ai-index-idx-a',
-          _source: {
-            id: 'fact-1',
-            title: 'A fact',
-            governance: { lifecycle: { status: 'deleted' } },
+  it('resolves KIs of an index one search each, including ones without an id field', async () => {
+    esClient.msearch.mockResolvedValue(
+      msearchResponse(
+        [{ _id: 'legacy-1', _index: 'ai-index-idx-a', _source: { title: 'Legacy one' } }],
+        [{ _id: 'legacy-2', _index: 'ai-index-idx-a', _source: { title: 'Legacy two' } }],
+        [
+          {
+            _id: 'es-id',
+            _index: 'ai-index-idx-a',
+            _source: {
+              id: 'fact-1',
+              title: 'A fact',
+              governance: { lifecycle: { status: 'deleted' } },
+            },
           },
-        },
-      ])
+        ]
+      )
     );
 
     const targets = await findReferenceTargets(esClient, {
@@ -83,30 +89,15 @@ describe('findReferenceTargets', () => {
       ],
     });
 
-    const [request] = esClient.search.mock.calls[0];
-    expect(request).not.toHaveProperty('collapse');
-    expect(request).toEqual(
+    expect(esClient.search).not.toHaveBeenCalled();
+    const [{ searches = [] }] = esClient.msearch.mock.calls[0];
+    expect(searches).toHaveLength(6);
+    expect(searches[1]).not.toHaveProperty('collapse');
+    expect(searches[1]).toEqual(
       expect.objectContaining({
+        size: 1,
         query: {
-          bool: {
-            filter: [
-              {
-                bool: {
-                  should: [
-                    { terms: { id: ['legacy-1', 'legacy-2', 'fact-1'] } },
-                    {
-                      bool: {
-                        filter: [{ ids: { values: ['legacy-1', 'legacy-2', 'fact-1'] } }],
-                        must_not: [{ exists: { field: 'id' } }],
-                      },
-                    },
-                  ],
-                  minimum_should_match: 1,
-                },
-              },
-              buildAiIndexSpaceFilter('space-a'),
-            ],
-          },
+          bool: { filter: [kiIdQuery('legacy-1'), buildAiIndexSpaceFilter('space-a')] },
         },
       })
     );
@@ -117,10 +108,9 @@ describe('findReferenceTargets', () => {
     });
   });
 
-  it('prefers the KI in the given backing index when indices share an id', async () => {
-    esClient.search.mockResolvedValue(
-      searchResponse([
-        { _id: 'fact-1', _index: 'ai-index-idx-a', _source: { id: 'fact-1', title: 'In a' } },
+  it('ranks the copy in the given backing index first when indices share an id', async () => {
+    esClient.msearch.mockResolvedValue(
+      msearchResponse([
         { _id: 'fact-1', _index: 'ai-index-idx-b', _source: { id: 'fact-1', title: 'In b' } },
       ])
     );
@@ -132,24 +122,52 @@ describe('findReferenceTargets', () => {
       preferredIndex: 'ai-index-idx-b',
     });
 
-    expect(esClient.search).toHaveBeenCalledWith(
+    const [{ searches = [] }] = esClient.msearch.mock.calls[0];
+    expect(searches[1]).toEqual(
       expect.objectContaining({
+        size: 1,
         query: {
           bool: expect.objectContaining({
             should: [{ term: { _index: 'ai-index-idx-b' } }],
           }),
         },
-      }),
-      expect.anything()
+      })
     );
     expect(targets).toEqual({
       'ki://fact-1': { index: 'ai-index-idx-b', status: 'active', title: 'In b' },
     });
   });
 
+  it('finds every referenced KI even when one has copies in many backing indices', async () => {
+    esClient.msearch.mockResolvedValue(
+      msearchResponse(
+        [{ _id: 'fact-a', _index: 'ai-index-idx-1', _source: { id: 'fact-a', title: 'A' } }],
+        [{ _id: 'fact-b', _index: 'ai-index-idx-5', _source: { id: 'fact-b', title: 'B' } }]
+      )
+    );
+
+    const targets = await findReferenceTargets(esClient, {
+      dest: INDEX_DEST,
+      spaceId: 'default',
+      references: [
+        { uri: 'ki://fact-a', relation: 'relates_to' },
+        { uri: 'ki://fact-b', relation: 'relates_to' },
+      ],
+    });
+
+    const [{ searches = [] }] = esClient.msearch.mock.calls[0];
+    expect(searches).toHaveLength(4);
+    expect(searches[1]).toEqual(expect.objectContaining({ size: 1 }));
+    expect(searches[3]).toEqual(expect.objectContaining({ size: 1 }));
+    expect(targets).toEqual({
+      'ki://fact-a': { index: 'ai-index-idx-1', status: 'active', title: 'A' },
+      'ki://fact-b': { index: 'ai-index-idx-5', status: 'active', title: 'B' },
+    });
+  });
+
   it('marks an active KI past its expiry as expired', async () => {
-    esClient.search.mockResolvedValue(
-      searchResponse([
+    esClient.msearch.mockResolvedValue(
+      msearchResponse([
         {
           _id: 'fact-1',
           _index: 'ai-index-idx-a',
@@ -164,9 +182,9 @@ describe('findReferenceTargets', () => {
       references: [{ uri: 'ki://fact-1', relation: 'relates_to' }],
     });
 
-    expect(esClient.search).toHaveBeenCalledWith(
-      expect.objectContaining({ _source: expect.arrayContaining(['expires_at']) }),
-      expect.anything()
+    const [{ searches = [] }] = esClient.msearch.mock.calls[0];
+    expect(searches[1]).toEqual(
+      expect.objectContaining({ _source: expect.arrayContaining(['expires_at']) })
     );
     expect(targets).toEqual({
       'ki://fact-1': { index: 'ai-index-idx-a', status: 'expired', title: 'Old fact' },
@@ -174,8 +192,8 @@ describe('findReferenceTargets', () => {
   });
 
   it('ignores an expiry that is not a string', async () => {
-    esClient.search.mockResolvedValue(
-      searchResponse([
+    esClient.msearch.mockResolvedValue(
+      msearchResponse([
         {
           _id: 'fact-1',
           _index: 'ai-index-idx-a',
@@ -489,27 +507,31 @@ describe('findReferenceTargets', () => {
   });
 
   it('reads privileges stored as a single object', async () => {
-    esClient.search.mockResolvedValue(
-      searchResponse([
-        {
-          _id: 'fact-1',
-          _index: 'ai-index-idx-a',
-          _source: {
-            id: 'fact-1',
-            title: 'Here',
-            permissions: { kibana: { privileges: { space: 'default' } } },
+    esClient.msearch.mockResolvedValue(
+      msearchResponse(
+        [
+          {
+            _id: 'fact-1',
+            _index: 'ai-index-idx-a',
+            _source: {
+              id: 'fact-1',
+              title: 'Here',
+              permissions: { kibana: { privileges: { space: 'default' } } },
+            },
           },
-        },
-        {
-          _id: 'fact-2',
-          _index: 'ai-index-idx-a',
-          _source: {
-            id: 'fact-2',
-            title: 'Elsewhere',
-            permissions: { kibana: { privileges: { space: 'other-space' } } },
+        ],
+        [
+          {
+            _id: 'fact-2',
+            _index: 'ai-index-idx-a',
+            _source: {
+              id: 'fact-2',
+              title: 'Elsewhere',
+              permissions: { kibana: { privileges: { space: 'other-space' } } },
+            },
           },
-        },
-      ])
+        ]
+      )
     );
 
     const targets = await findReferenceTargets(esClient, {
@@ -527,32 +549,38 @@ describe('findReferenceTargets', () => {
   });
 
   it('treats null privileges and null privilege entries as no privilege group', async () => {
-    esClient.search.mockResolvedValue(
-      searchResponse([
-        {
-          _id: 'fact-1',
-          _index: 'ai-index-idx-a',
-          _source: { id: 'fact-1', title: 'Null', permissions: { kibana: { privileges: null } } },
-        },
-        {
-          _id: 'fact-2',
-          _index: 'ai-index-idx-a',
-          _source: {
-            id: 'fact-2',
-            title: 'Nulls',
-            permissions: { kibana: { privileges: [null] } },
+    esClient.msearch.mockResolvedValue(
+      msearchResponse(
+        [
+          {
+            _id: 'fact-1',
+            _index: 'ai-index-idx-a',
+            _source: { id: 'fact-1', title: 'Null', permissions: { kibana: { privileges: null } } },
           },
-        },
-        {
-          _id: 'fact-3',
-          _index: 'ai-index-idx-a',
-          _source: {
-            id: 'fact-3',
-            title: 'Elsewhere',
-            permissions: { kibana: { privileges: [null, { space: 'other-space' }] } },
+        ],
+        [
+          {
+            _id: 'fact-2',
+            _index: 'ai-index-idx-a',
+            _source: {
+              id: 'fact-2',
+              title: 'Nulls',
+              permissions: { kibana: { privileges: [null] } },
+            },
           },
-        },
-      ])
+        ],
+        [
+          {
+            _id: 'fact-3',
+            _index: 'ai-index-idx-a',
+            _source: {
+              id: 'fact-3',
+              title: 'Elsewhere',
+              permissions: { kibana: { privileges: [null, { space: 'other-space' }] } },
+            },
+          },
+        ]
+      )
     );
 
     const targets = await findReferenceTargets(esClient, {
@@ -585,6 +613,7 @@ describe('findReferenceTargets', () => {
 
     expect(targets).toEqual({});
     expect(esClient.search).not.toHaveBeenCalled();
+    expect(esClient.msearch).not.toHaveBeenCalled();
   });
 
   it('fails on other errors', async () => {
@@ -601,7 +630,7 @@ describe('findReferenceTargets', () => {
   });
 
   it('leaves out targets the search does not return', async () => {
-    esClient.search.mockResolvedValue(searchResponse([]));
+    esClient.msearch.mockResolvedValue(msearchResponse([]));
 
     const targets = await findReferenceTargets(esClient, {
       dest: INDEX_DEST,
