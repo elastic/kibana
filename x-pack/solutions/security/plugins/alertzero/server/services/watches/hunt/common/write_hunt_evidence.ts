@@ -175,6 +175,7 @@ interface LedgerElement {
   space_id?: string;
   coverage_pending?: boolean;
   hunt_retry_count?: number;
+  last_hunt_status?: LastHuntStatus;
 }
 
 interface LedgerSource {
@@ -232,6 +233,17 @@ export const shouldStampHunt = ({
   completeness: HuntCompleteness;
 }): boolean => hasConfirmedHit || completeness !== 'incomplete_retryable';
 
+/** What a write did to the report, read back from the stored evidence. */
+export interface WriteHuntEvidenceResult {
+  /** A bound (the ledger cap or the retry bound) settled and stamped a run that wanted to continue. */
+  settledByCap: boolean;
+  /**
+   * This run confirmed no hit, and the report still carries a `hit` an earlier run recorded, which
+   * the script kept. A give-up that retires such a report must not report a hit-free result.
+   */
+  keptHit: boolean;
+}
+
 /**
  * Records a hunt run on a report's per-space evidence: stamps the hunt-once gate (`last_hunted_at`
  * and siblings) when {@link shouldStampHunt} says the run settles it, and always updates the
@@ -256,7 +268,7 @@ export const writeHuntEvidence = async (
     gaveUp = false,
   }: WriteHuntEvidenceParams,
   logger: Logger
-): Promise<{ settledByCap: boolean }> => {
+): Promise<WriteHuntEvidenceResult> => {
   const stamp = shouldStampHunt({ hasConfirmedHit, completeness });
   // A retryable run that found nothing, searched nothing and left nothing pending (a blocked
   // scope, no model) has nothing to record: no stamp, and a ledger with no ids says nothing a
@@ -267,7 +279,7 @@ export const writeHuntEvidence = async (
     searchedTechniqueIds.length === 0 &&
     (pendingTechniqueIds ?? []).length === 0
   ) {
-    return { settledByCap: false };
+    return { settledByCap: false, keptHit: false };
   }
 
   const coveragePending = completeness === 'incomplete_retryable';
@@ -275,11 +287,13 @@ export const writeHuntEvidence = async (
     index: HUNT_REPORTS_INDEX,
     id: reportId,
     retry_on_conflict: 3,
-    // Read back only the ledger, to tell whether a bound settled a run that wanted to continue.
+    // Read back only the ledger and the status, to tell whether a bound settled a run that wanted
+    // to continue and whether the report kept an earlier hit.
     _source_includes: [
       'evidence.space_id',
       'evidence.coverage_pending',
       'evidence.hunt_retry_count',
+      'evidence.last_hunt_status',
     ],
     script: {
       lang: 'painless',
@@ -308,7 +322,8 @@ export const writeHuntEvidence = async (
   // give-up on a report that was already settled) retired nothing, whatever the read-back says.
   const settledByCap =
     response.result !== 'noop' && coveragePending && stored?.coverage_pending === false;
-  if (!settledByCap) return { settledByCap };
+  const keptHit = !hasConfirmedHit && stored?.last_hunt_status === 'hit';
+  if (!settledByCap) return { settledByCap, keptHit };
 
   // A cap settle resets the count to zero, so a count at the bound always means retirement.
   if (!stamp && (stored.hunt_retry_count ?? 0) >= MAX_HUNT_RETRY_ATTEMPTS) {
@@ -326,5 +341,5 @@ export const writeHuntEvidence = async (
         `${MAX_HUNT_TECHNIQUE_IDS} techniques, so coverage was settled with techniques still unsearched.`
     );
   }
-  return { settledByCap };
+  return { settledByCap, keptHit };
 };

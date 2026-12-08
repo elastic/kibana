@@ -157,7 +157,7 @@ describe('registerWriteHuntEvidenceRoute', () => {
     await handler(context, requestFor(), response);
 
     expect(response.ok).toHaveBeenCalledWith({
-      body: { acknowledged: true, settledByCap: false },
+      body: { acknowledged: true, settledByCap: false, keptHit: false },
     });
   });
 
@@ -175,7 +175,7 @@ describe('registerWriteHuntEvidenceRoute', () => {
     );
 
     expect(response.ok).toHaveBeenCalledWith({
-      body: { acknowledged: true, settledByCap: true },
+      body: { acknowledged: true, settledByCap: true, keptHit: false },
     });
   });
 
@@ -282,8 +282,42 @@ describe('registerWriteHuntEvidenceRoute', () => {
       await handler(context, requestFor(gaveUpBody), response);
 
       expect(response.ok).toHaveBeenCalledWith({
-        body: { acknowledged: true, settledByCap: true },
+        body: { acknowledged: true, settledByCap: true, keptHit: false },
       });
+    });
+  });
+
+  it('reports keptHit when the attempt retired a report that keeps an earlier hit', async () => {
+    const { handler, context, asInternalUser } = makeDeps();
+    asInternalUser.update.mockResolvedValue({
+      get: {
+        _source: {
+          evidence: [
+            {
+              space_id: 'default',
+              coverage_pending: false,
+              hunt_retry_count: MAX_HUNT_RETRY_ATTEMPTS,
+              last_hunt_status: 'hit',
+            },
+          ],
+        },
+      },
+    });
+    const response = httpServerMock.createResponseFactory();
+
+    await handler(
+      context,
+      requestFor({
+        hasConfirmedHit: false,
+        completeness: 'incomplete_retryable',
+        totalHits: 0,
+        gaveUp: true,
+      }),
+      response
+    );
+
+    expect(response.ok).toHaveBeenCalledWith({
+      body: { acknowledged: true, settledByCap: true, keptHit: true },
     });
   });
 

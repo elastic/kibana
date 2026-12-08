@@ -96,7 +96,12 @@ describe('countsTowardRetryBound', () => {
 describe('writeHuntEvidence', () => {
   const logger = loggingSystemMock.createLogger();
   const makeEsClient = (
-    stored?: Array<{ space_id: string; coverage_pending: boolean; hunt_retry_count?: number }>,
+    stored?: Array<{
+      space_id: string;
+      coverage_pending: boolean;
+      hunt_retry_count?: number;
+      last_hunt_status?: string;
+    }>,
     result?: 'updated' | 'noop'
   ) => ({
     update: jest.fn().mockResolvedValue({
@@ -599,7 +604,7 @@ describe('writeHuntEvidence', () => {
         { space_id: 'default', coverage_pending: true, hunt_retry_count: 1 },
       ]);
 
-      expect(await write(esClient, gaveUp)).toEqual({ settledByCap: false });
+      expect(await write(esClient, gaveUp)).toEqual({ settledByCap: false, keptHit: false });
       expect(logger.warn).not.toHaveBeenCalled();
     });
 
@@ -608,8 +613,21 @@ describe('writeHuntEvidence', () => {
         { space_id: 'default', coverage_pending: false, hunt_retry_count: MAX_HUNT_RETRY_ATTEMPTS },
       ]);
 
-      expect(await write(esClient, gaveUp)).toEqual({ settledByCap: true });
+      expect(await write(esClient, gaveUp)).toEqual({ settledByCap: true, keptHit: false });
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('retired as incomplete'));
+    });
+
+    it('says the report keeps a hit an earlier run recorded when the attempt retired it', async () => {
+      const esClient = makeEsClient([
+        {
+          space_id: 'default',
+          coverage_pending: false,
+          hunt_retry_count: MAX_HUNT_RETRY_ATTEMPTS,
+          last_hunt_status: 'hit',
+        },
+      ]);
+
+      expect(await write(esClient, gaveUp)).toEqual({ settledByCap: true, keptHit: true });
     });
 
     it('tells the script it is a give-up, and only for a give-up', async () => {
@@ -634,9 +652,27 @@ describe('writeHuntEvidence', () => {
         'noop'
       );
 
-      expect(await write(esClient, gaveUp)).toEqual({ settledByCap: false });
+      expect(await write(esClient, gaveUp)).toEqual({ settledByCap: false, keptHit: false });
       expect(logger.warn).not.toHaveBeenCalled();
     });
+  });
+
+  it('does not call a hit the run confirmed itself a kept hit', async () => {
+    const esClient = makeEsClient([
+      { space_id: 'default', coverage_pending: true, last_hunt_status: 'hit' },
+    ]);
+
+    const result = await write(esClient, {
+      spaceId: 'default',
+      reportId: 'report-1',
+      runId: 'run-1',
+      hasConfirmedHit: true,
+      completeness: 'incomplete_retryable',
+      totalHits: 2,
+      searchedTechniqueIds: ['T1001'],
+    });
+
+    expect(result).toEqual({ settledByCap: false, keptHit: false });
   });
 
   it('warns when the cap settled a run that wanted to continue', async () => {
@@ -653,7 +689,7 @@ describe('writeHuntEvidence', () => {
     });
 
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('coverage was settled'));
-    expect(result).toEqual({ settledByCap: true });
+    expect(result).toEqual({ settledByCap: true, keptHit: false });
   });
 
   it('does not warn when the run is still pending, or when it never wanted to continue', async () => {
@@ -680,7 +716,7 @@ describe('writeHuntEvidence', () => {
     });
 
     expect(logger.warn).not.toHaveBeenCalled();
-    expect(stillPending).toEqual({ settledByCap: false });
-    expect(finished).toEqual({ settledByCap: false });
+    expect(stillPending).toEqual({ settledByCap: false, keptHit: false });
+    expect(finished).toEqual({ settledByCap: false, keptHit: false });
   });
 });

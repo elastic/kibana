@@ -260,6 +260,29 @@ export const runPackageReport = async ({
     //    again, so closing here would have that sweep write its findings -- a real hit included --
     //    into an Investigation this run had already closed.
     const retired = huntStatus === 'retired_incomplete';
+    // A hunt that did not finish attaches nothing, so a hit here is one an earlier run recorded,
+    // which the report kept when this attempt retired it. That run's coverage KI, Proposals and
+    // open Investigation stand: overwriting the KI or closing as unknown would downgrade the hit.
+    if (
+      hasConfirmedHit &&
+      retired &&
+      isHuntUnfinished(dedupeCoverageGaps(coordinator.coverageGaps))
+    ) {
+      return {
+        status: 'packaged',
+        coverage: { written: [], skipped: [] },
+        proposals: [],
+        converged: [],
+        alreadyOpenCount: 0,
+        proposalBullets: [],
+        omittedProposalCount: 0,
+        dismiss: false,
+        dismissHold: 'none',
+        closureSummary: `Hunt for report ${reportId} did not finish, and the report keeps the confirmed hit an earlier run recorded, so this run changed nothing on the Investigation.`,
+        expectedProposalCount: 0,
+        mintSuppression: 'none',
+      };
+    }
     if (!hasConfirmedHit && (huntStatus === 'success' || retired)) {
       // No SSE exists here, so the coordinator result the hunt child passed along is the only
       // source for the executed Tier 2 queries and the dataset hint. The report supplies the

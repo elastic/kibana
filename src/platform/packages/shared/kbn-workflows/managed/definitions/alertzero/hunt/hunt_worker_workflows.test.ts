@@ -887,6 +887,25 @@ describe('Hunt Watch worker chain', () => {
         expect(gaveUpReason(running, retired)).toBe(`${RETIRED_NOTE} ${LIMIT_REASON}`);
       });
 
+      it('keeps an earlier hit, and reports it, when the attempt retired a report that has one', () => {
+        const keptHit = { output: { acknowledged: true, settledByCap: true, keptHit: true } };
+        const hit = (gaveUpWrite: Record<string, unknown>) =>
+          evaluateExpression(variables.result_hit, {
+            steps: { read_hunt_result: { output: running }, write_evidence_gave_up: gaveUpWrite },
+          });
+
+        expect(gaveUpStatus(running, keptHit)).toBe('retired_incomplete');
+        expect(gaveUpReason(running, keptHit)).toBe(
+          `This report is retired and keeps the confirmed hit an earlier run recorded: 3 attempts in a row ended unfinished or incomplete, so no later sweep selects it, and a manual run targeting it replays it. ${LIMIT_REASON}`
+        );
+        expect(hit(keptHit)).toBe(true);
+        expect(hit(retired)).toBe(false);
+        // Under the bound the report is not retired, so this attempt reports no hit of its own.
+        expect(hit({ output: { acknowledged: true, settledByCap: false, keptHit: true } })).toBe(
+          false
+        );
+      });
+
       it('counts a failed envelope the same way', () => {
         expect(gaveUpStatus(failed, counted)).toBe('failed');
         expect(gaveUpReason(failed, counted)).toBe(`${COUNTED_NOTE} Hunt coordinator failed`);
@@ -2009,6 +2028,25 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
       );
     });
 
+    it('says the report keeps an earlier hit, not that the outcome is unknown, when it has one', () => {
+      const message = conclusion({
+        steps: {
+          ...retiredContext('retired_incomplete').steps,
+          hunt: {
+            output: {
+              ...huntOutput('retired_incomplete', RETIRED_REASON, [unfinishedGap]),
+              hit: true,
+            },
+          },
+        },
+      });
+
+      expect(message).toContain(
+        '- **What this means:** the hunt did not finish, so this run recorded no result, and the report keeps the confirmed hit an earlier run recorded. The report will not be swept again on its own; a manual run targeting this report replays it.'
+      );
+      expect(message).not.toContain('unknown whether');
+    });
+
     it('keeps the plain failure note, with no retry bound, for a hunt that never started', () => {
       const message = conclusion({
         steps: {
@@ -2162,6 +2200,50 @@ describe('Hunt Watch packaging summary for a no-hit run that leaves the Investig
       expect(text).not.toContain('unknown whether');
     }
   );
+});
+
+describe('Hunt Watch packaging summary for a retired report that keeps an earlier hit', () => {
+  const template = (
+    stepIn(packageReportSteps, 'resolve_package_summary')?.with as Record<string, string>
+  ).package_summary;
+  const summary = (hasConfirmedHit: boolean) =>
+    createWorkflowLiquidEngine()
+      .parseAndRenderSync(template, {
+        inputs: {
+          huntStatus: 'retired_incomplete',
+          hasConfirmedHit,
+          coverageGaps: [{ reason: 'hunt_unfinished', detail: 'no result was recorded' }],
+        },
+        steps: {
+          decide_and_package: {
+            output: {
+              status: 'packaged',
+              dismiss: !hasConfirmedHit,
+              dismissHold: 'none',
+              mintSuppression: 'none',
+              converged: [],
+              proposals: [],
+              coverage: { written: hasConfirmedHit ? [] : [1], skipped: [] },
+            },
+          },
+        },
+        variables: { package_status: 'success', dispatch_failed_count: 0 },
+      })
+      .trim();
+
+  it('says the earlier hit is kept and nothing was changed, not that the outcome is unknown', () => {
+    const text = summary(true);
+    expect(text).toBe(
+      'The hunt did not finish, but the report keeps the confirmed hit an earlier run recorded, so packaging left this Investigation, its Proposals and its coverage knowledge as that run left them.'
+    );
+    expect(text).not.toContain('unknown whether');
+  });
+
+  it('still says the outcome is unknown when the report has no hit', () => {
+    const text = summary(false);
+    expect(text).toContain('it is unknown whether the environment has a hit');
+    expect(text).not.toContain('keeps the confirmed hit');
+  });
 });
 
 describe('Hunt Watch packaging summary for an incomplete run', () => {

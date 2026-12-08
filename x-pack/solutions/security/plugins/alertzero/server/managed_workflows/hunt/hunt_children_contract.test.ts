@@ -27,6 +27,7 @@ import {
   SYSTEM_SECURITY_HUNT_PROPOSAL_GATE_ID,
   WRITE_HUNT_EVIDENCE_URL,
   WriteHuntEvidenceRequestBody,
+  WriteHuntEvidenceResponse,
 } from '@kbn/alertzero-common';
 import { MAX_HUNT_TECHNIQUE_IDS } from '../../../common/hunt_technique_limit';
 import { MAX_HUNT_RETRY_ATTEMPTS } from '../../services/watches/hunt/common/write_hunt_evidence';
@@ -329,6 +330,23 @@ describe('system-security-hunt-execute', () => {
       expect(names.indexOf('write_evidence_gave_up')).toBeLessThan(
         names.indexOf('delete_hunt_result')
       );
+    });
+
+    it('reads only response fields the evidence route returns', () => {
+      const resolved = JSON.stringify(stepNamed(workflow, 'resolve_result_status').with);
+      const fields = new Set(
+        [...resolved.matchAll(/steps\.write_evidence(?:_gave_up)?\.output\.(\w+)/g)].map(
+          ([, field]) => field
+        )
+      );
+
+      expect([...fields].sort()).toEqual(['keptHit', 'settledByCap']);
+      for (const field of fields) {
+        expect(WriteHuntEvidenceResponse.parse({ acknowledged: true, [field]: true })).toEqual({
+          acknowledged: true,
+          [field]: true,
+        });
+      }
     });
 
     it('hands packaging a gap reason it knows, so the outcome reads as unknown', () => {

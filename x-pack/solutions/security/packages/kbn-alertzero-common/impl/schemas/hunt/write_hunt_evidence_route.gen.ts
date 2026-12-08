@@ -98,6 +98,15 @@ export const WriteHuntEvidenceResponse = lazySchema(() =>
       .describe(
         "True when a retryable run was settled and stamped as hunted instead of left eligible for a later sweep, either because the report's coverage ledger could not hold every technique or because the report reached the retry bound."
       ),
+    /**
+     * True when this run confirmed no hit but the report still carries a confirmed hit an earlier run recorded. A give-up that retires the report keeps that hit, so the hunt child reports it instead of a hit-free retirement.
+     */
+    keptHit: z
+      .boolean()
+      .optional()
+      .describe(
+        'True when this run confirmed no hit but the report still carries a confirmed hit an earlier run recorded. A give-up that retires the report keeps that hit, so the hunt child reports it instead of a hit-free retirement.'
+      ),
   })
 );
 export type WriteHuntEvidenceResponse = z.infer<typeof WriteHuntEvidenceResponse>;

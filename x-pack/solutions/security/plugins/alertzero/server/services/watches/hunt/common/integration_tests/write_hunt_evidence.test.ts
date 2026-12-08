@@ -470,7 +470,7 @@ describe('writeHuntEvidence against Elasticsearch', () => {
 
       const result = await write(reportId, gaveUp('run-1'));
 
-      expect(result).toEqual({ settledByCap: false });
+      expect(result).toEqual({ settledByCap: false, keptHit: false });
       const stored = await element(reportId);
       expect(stored).toEqual(
         expect.objectContaining({ hunt_retry_count: 1, coverage_pending: true })
@@ -481,12 +481,15 @@ describe('writeHuntEvidence against Elasticsearch', () => {
     it('retires the report as incomplete after the bound of give-ups in a row', async () => {
       const reportId = await newReport();
       for (let run = 1; run < MAX_HUNT_RETRY_ATTEMPTS; run++) {
-        expect(await write(reportId, gaveUp(`run-${run}`))).toEqual({ settledByCap: false });
+        expect(await write(reportId, gaveUp(`run-${run}`))).toEqual({
+          settledByCap: false,
+          keptHit: false,
+        });
       }
 
       const result = await write(reportId, gaveUp('run-last'));
 
-      expect(result).toEqual({ settledByCap: true });
+      expect(result).toEqual({ settledByCap: true, keptHit: false });
       expect(await element(reportId)).toEqual(
         expect.objectContaining({
           hunt_retry_count: MAX_HUNT_RETRY_ATTEMPTS,
@@ -529,6 +532,37 @@ describe('writeHuntEvidence against Elasticsearch', () => {
       );
     });
 
+    it('keeps a hit an earlier run recorded, and says so, when give-ups retire the report', async () => {
+      const reportId = await newReport();
+      await write(reportId, {
+        runId: 'run-hit',
+        hasConfirmedHit: true,
+        completeness: 'incomplete_retryable',
+        totalHits: 4,
+        searchedTechniqueIds: ['T1001'],
+        pendingTechniqueIds: ['T1002'],
+      });
+
+      for (let run = 1; run < MAX_HUNT_RETRY_ATTEMPTS; run++) {
+        expect(await write(reportId, gaveUp(`run-${run}`))).toEqual({
+          settledByCap: false,
+          keptHit: true,
+        });
+      }
+      const result = await write(reportId, gaveUp('run-last'));
+
+      expect(result).toEqual({ settledByCap: true, keptHit: true });
+      expect(await element(reportId)).toEqual(
+        expect.objectContaining({
+          coverage_pending: false,
+          hunt_retry_count: MAX_HUNT_RETRY_ATTEMPTS,
+          last_hunt_status: 'hit',
+          last_hunt_run_id: 'run-hit',
+          last_hunt_event_hit_count: 4,
+        })
+      );
+    });
+
     it.each(['clean', 'hit'])(
       'leaves a settled %s report as it was instead of reopening it',
       async (status) => {
@@ -546,7 +580,10 @@ describe('writeHuntEvidence against Elasticsearch', () => {
         const reportId = await newReport([settled]);
 
         for (let run = 1; run <= MAX_HUNT_RETRY_ATTEMPTS; run++) {
-          expect(await write(reportId, gaveUp(`run-${run}`))).toEqual({ settledByCap: false });
+          expect(await write(reportId, gaveUp(`run-${run}`))).toEqual({
+            settledByCap: false,
+            keptHit: status === 'hit',
+          });
         }
 
         expect(await element(reportId)).toEqual(settled);

@@ -387,7 +387,8 @@ steps:
       #   environment never fully searched is clean) nor `partial` (it would leave the Investigation
       #   open for a retry that never comes). A run that did not finish is `retired_incomplete` too
       #   when its attempt reached the retry bound (`write_evidence_gave_up` returned
-      #   `settledByCap`): the write stamped the report, so it closes the same way.
+      #   `settledByCap`): the write stamped the report, so it closes the same way, unless the report
+      #   keeps a hit an earlier run recorded (`keptHit`), which `result_hit` then reports.
       # - `partial`: every other completed run that is not complete. `incomplete_retryable` with a
       #   pending ledger did not retire the report, so a later sweep hunts it again. An
       #   `incomplete_final` run whose evidence write failed stays `partial` too: the gate was not
@@ -418,7 +419,9 @@ steps:
       # bound is the route's MAX_HUNT_RETRY_ATTEMPTS; the alertzero contract test pins the number.
       result_reason: |-
         {%- capture gave_up_note -%}
-        {%- if steps.write_evidence_gave_up.output.settledByCap == true -%}
+        {%- if steps.write_evidence_gave_up.output.settledByCap == true and steps.write_evidence_gave_up.output.keptHit == true -%}
+        This report is retired and keeps the confirmed hit an earlier run recorded: 3 attempts in a row ended unfinished or incomplete, so no later sweep selects it, and a manual run targeting it replays it.
+        {%- elsif steps.write_evidence_gave_up.output.settledByCap == true -%}
         This report is retired as incomplete: 3 attempts in a row ended unfinished or incomplete, so no later sweep selects it, and a manual run targeting it replays it.
         {%- elsif steps.write_evidence_gave_up.output != nil -%}
         This attempt did not finish and counts toward retiring the report: it stays eligible for a later sweep and is retired as incomplete after 3 attempts in a row end unfinished or incomplete.
@@ -458,7 +461,9 @@ steps:
         {%- else -%}
         hunt did not run
         {%- endif -%}
-      result_hit: '${{ steps.read_hunt_result.output.data.result.has_confirmed_hit == true }}'
+      # A give-up that retired the report keeps the hit an earlier run recorded on it, so packaging
+      # must not overwrite that hit's coverage KI or close its Investigation as unknown.
+      result_hit: '${{ steps.read_hunt_result.output.data.result.has_confirmed_hit == true or (steps.write_evidence_gave_up.output.settledByCap == true and steps.write_evidence_gave_up.output.keptHit == true) }}'
       # `size` of a nil `sse` is 0 in this engine, and the `${{ }}` form keeps the
       # native number; a `{% if %}` text block would render it as a string and
       # fail the `sse_count: number` output validation.
