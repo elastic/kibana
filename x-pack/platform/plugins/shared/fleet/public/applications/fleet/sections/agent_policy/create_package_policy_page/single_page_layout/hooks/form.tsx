@@ -60,7 +60,10 @@ import type { AgentVersionBlock } from '../../../../../../../../common/types';
 import { getMaxPackageName } from '../../../../../../../../common/services';
 import { isInputAllowedForDeploymentMode } from '../../../../../../../../common/services/agentless_policy_helper';
 import { useConfirmForceInstall } from '../../../../../../integrations/hooks';
-import { useIsOtlpDataOutput } from '../../../components/agent_policy_system_monitoring_field';
+import {
+  getSysMonitoringPackageName,
+  useIsOtlpDataOutput,
+} from '../../../components/agent_policy_system_monitoring_field';
 import { AWS_CLOUD_PROVIDER } from '../../../../../../../../common/types/models/cloud_connector';
 import {
   detectTargetCsp,
@@ -107,15 +110,19 @@ export async function createAgentPolicy({
   packagePolicy,
   newAgentPolicy,
   withSysMonitoring,
+  isOtlpDataOutput = false,
 }: {
   packagePolicy: NewPackagePolicy;
   newAgentPolicy: NewAgentPolicy;
   withSysMonitoring: boolean;
+  isOtlpDataOutput?: boolean;
 }): Promise<AgentPolicy> {
-  // do not create agent policy with system integration if package policy already is for system package
-  const packagePolicyIsSystem = packagePolicy?.package?.name === FLEET_SYSTEM_PACKAGE;
+  // do not create agent policy with system monitoring if the package policy is already for the
+  // system monitoring package (`system`, or the OTel host metrics package with an OTLP data output)
+  const packagePolicyIsSysMonitoring =
+    packagePolicy?.package?.name === getSysMonitoringPackageName(isOtlpDataOutput);
   const resp = await sendCreateAgentPolicy(newAgentPolicy, {
-    withSysMonitoring: withSysMonitoring && !packagePolicyIsSystem,
+    withSysMonitoring: withSysMonitoring && !packagePolicyIsSysMonitoring,
   });
   if (resp.error) {
     throw resp.error;
@@ -175,6 +182,7 @@ export const createAgentPolicyIfNeeded = async ({
       newAgentPolicy,
       packagePolicy,
       withSysMonitoring,
+      isOtlpDataOutput,
     });
   }
 };

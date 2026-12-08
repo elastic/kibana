@@ -1914,5 +1914,51 @@ describe('createAgentPolicyIfNeeded', () => {
         withSysMonitoring: true,
       });
     });
+
+    it('does not add system monitoring when the integration is the system package', async () => {
+      await createAgentPolicyIfNeeded({
+        selectedPolicyTab: SelectedPolicyTab.NEW,
+        withSysMonitoring: true,
+        newAgentPolicy,
+        packagePolicy: { name: 'system-1', package: { name: 'system' } } as never,
+      });
+
+      expect(sendCreateAgentPolicy).toHaveBeenCalledWith(newAgentPolicy, {
+        withSysMonitoring: false,
+      });
+    });
+
+    it('does not add system monitoring when the integration is the OTel host metrics package with an OTLP data output', async () => {
+      await createAgentPolicyIfNeeded({
+        selectedPolicyTab: SelectedPolicyTab.NEW,
+        withSysMonitoring: true,
+        newAgentPolicy,
+        packagePolicy: {
+          name: 'hostmetrics_input_otel-1',
+          package: { name: 'hostmetrics_input_otel' },
+        } as never,
+        isOtlpDataOutput: true,
+      });
+
+      expect(sendCreateAgentPolicy).toHaveBeenCalledWith(newAgentPolicy, {
+        withSysMonitoring: false,
+      });
+    });
+
+    it('adds system monitoring when the integration is the OTel host metrics package with an Elasticsearch data output', async () => {
+      await createAgentPolicyIfNeeded({
+        selectedPolicyTab: SelectedPolicyTab.NEW,
+        withSysMonitoring: true,
+        newAgentPolicy,
+        packagePolicy: {
+          name: 'hostmetrics_input_otel-1',
+          package: { name: 'hostmetrics_input_otel' },
+        } as never,
+      });
+
+      expect(sendCreateAgentPolicy).toHaveBeenCalledWith(newAgentPolicy, {
+        withSysMonitoring: true,
+      });
+    });
   });
 });

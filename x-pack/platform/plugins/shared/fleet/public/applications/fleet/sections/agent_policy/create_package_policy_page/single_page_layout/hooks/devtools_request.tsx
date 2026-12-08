@@ -16,13 +16,14 @@ import {
   generateCreateAgentPolicyDevToolsRequest,
   generateUpdatePackagePolicyDevToolsRequest,
 } from '../../../services';
-import {
-  FLEET_SYSTEM_PACKAGE,
-  HIDDEN_API_REFERENCE_PACKAGES,
-} from '../../../../../../../../common/constants';
+import { HIDDEN_API_REFERENCE_PACKAGES } from '../../../../../../../../common/constants';
 import type { PackageInfo, NewAgentPolicy, NewPackagePolicy } from '../../../../../types';
 import { isAgentlessPoliciesUIEnabled } from '../../../../../services';
 import { SelectedPolicyTab } from '../../components';
+import {
+  getSysMonitoringPackageName,
+  useIsOtlpDataOutput,
+} from '../../../components/agent_policy_system_monitoring_field';
 import {
   generateCreateAgentlessPolicyDevToolsRequest,
   generateUpdateAgentlessPolicyDevToolsRequest,
@@ -49,10 +50,12 @@ export function useDevToolsRequest({
 
   const varGroups = packageInfo?.var_groups;
   const agentlessUIEnabled = isAgentlessPoliciesUIEnabled();
+  const isOtlpDataOutput = useIsOtlpDataOutput(newAgentPolicy.data_output_id);
 
   const [devtoolRequest, devtoolRequestDescription] = useMemo(() => {
     if (selectedPolicyTab === SelectedPolicyTab.NEW) {
-      const packagePolicyIsSystem = packagePolicy?.package?.name === FLEET_SYSTEM_PACKAGE;
+      const packagePolicyIsSysMonitoring =
+        packagePolicy?.package?.name === getSysMonitoringPackageName(isOtlpDataOutput);
 
       if (packagePolicy.supports_agentless) {
         return [
@@ -76,7 +79,7 @@ export function useDevToolsRequest({
       return [
         `${generateCreateAgentPolicyDevToolsRequest(
           newAgentPolicy,
-          withSysMonitoring && !packagePolicyIsSystem
+          withSysMonitoring && !packagePolicyIsSysMonitoring
         )}\n\n${
           packagePolicyId
             ? generateUpdatePackagePolicyDevToolsRequest(
@@ -153,6 +156,7 @@ export function useDevToolsRequest({
     packagePolicy,
     newAgentPolicy,
     withSysMonitoring,
+    isOtlpDataOutput,
     selectedPolicyTab,
     packagePolicyId,
     createDatasetTemplates,

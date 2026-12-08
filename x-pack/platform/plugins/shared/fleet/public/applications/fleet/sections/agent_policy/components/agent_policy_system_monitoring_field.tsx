@@ -35,6 +35,13 @@ export function useIsOtlpDataOutput(dataOutputId?: string | null): boolean {
   return dataOutput?.type === outputType.Otlp;
 }
 
+/**
+ * Package that Fleet adds to a new agent policy for system monitoring, depending on its data output.
+ */
+export function getSysMonitoringPackageName(isOtlpDataOutput: boolean): string {
+  return isOtlpDataOutput ? FLEET_HOSTMETRICS_OTEL_PACKAGE : FLEET_SYSTEM_PACKAGE;
+}
+
 export const AgentPolicyFormSystemMonitoringCheckbox: React.FunctionComponent<Props> = ({
   isDisabled = false,
   withSysMonitoring,
