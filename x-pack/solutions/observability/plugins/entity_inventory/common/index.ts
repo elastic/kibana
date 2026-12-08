@@ -200,6 +200,13 @@ export interface AlertCounts {
    * approximate.
    */
   byEntityId: Record<string, number>;
+  /**
+   * Entity id to the number of the active alerts of `byEntityId` that are in a maintenance window
+   * (`kibana.alert.maintenance_window_ids` has a value). It is a snapshot from the last rule run: an
+   * alert is in a window when it was created while the window was active and no rule run since has
+   * seen the window end. An entity with none is absent.
+   */
+  inMaintenanceByEntityId: Record<string, number>;
   /** The query sent, or null when none could be built; see `errors` for why. */
   query: ListQueryDiagnostic | null;
   /** Why counts are missing or incomplete, kept apart from the `error` of the list queries, which are about rows. */
@@ -304,4 +311,27 @@ export interface AttributeValuesResponse {
   /** True only when the limit left values out; a failed source is reported in `errors`. */
   truncated: boolean;
   errors: AttributeValuesSourceError[];
+}
+
+/** One point of a metric series: `x` is the bucket start as an ISO timestamp, `y` the metric value in that bucket. */
+export interface MetricSeriesPoint {
+  x: string;
+  y: number;
+}
+
+/** Metric series keyed by `entity.id`, then by metric column name; an entity or metric without a value is absent. */
+export type MetricSeriesByEntityId = Record<string, Record<string, MetricSeriesPoint[]>>;
+
+/** The most entities one `_details` request may name. */
+export const MAX_DETAILS_ENTITIES = 100;
+
+/** The metric series of the requested entities, merged across the type's sources, with the diagnostics of every probe and details query. */
+export interface DetailsResponse {
+  timeseries: MetricSeriesByEntityId;
+  /** True when a details query returned `DETAILS_ROW_LIMIT` (10000) rows, its `LIMIT`, so rows past it may be missing. */
+  truncated: boolean;
+  queries: ListQueryDiagnostic[];
+  probes: ListProbeDiagnostic[];
+  timings: ListTimings;
+  unsupportedMetrics: UnsupportedMetric[];
 }
