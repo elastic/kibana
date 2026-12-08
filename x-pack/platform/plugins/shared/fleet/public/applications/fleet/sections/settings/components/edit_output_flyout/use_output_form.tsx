@@ -120,6 +120,7 @@ import {
   isOtlpAuthAvailable,
   isOtlpAuthSelected,
   useOtlpAuthInputs,
+  getOtlpAzureEndpoints,
   validateOtlpAuthInputs,
 } from './use_otlp_auth_inputs';
 import type { OtlpTlsInputs } from './use_otlp_tls_inputs';
@@ -961,7 +962,11 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
         validateOtlpTlsInputs(otlpTlsInputs),
         // an authentication that is kept for the managed OTLP endpoint has to be removed explicitly
         isOtlpAuthEnabled
-          ? validateOtlpAuthInputs(otlpAuthInputs, otlpInputs.otlpProtocolInput.value)
+          ? validateOtlpAuthInputs(otlpAuthInputs, {
+              protocol: otlpInputs.otlpProtocolInput.value,
+              endpoints: getOtlpAzureEndpoints(otlpInputs),
+              insecureSkipVerify: otlpTlsInputs.otlpTlsInsecureSkipVerifyInput.value,
+            })
           : !isOtlpAuthSelected(otlpAuthInputs),
       ].every(Boolean);
     }

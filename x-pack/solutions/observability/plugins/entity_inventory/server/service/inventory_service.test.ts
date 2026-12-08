@@ -12,7 +12,9 @@ import {
   k8sDeploymentOtelAndAgentFixture,
   k8sNodeFixture,
 } from '../inventory/__fixtures__/definitions';
+import { CLASSIC_ALERT_INDICES, MAX_ALERT_COUNT_ROWS } from '../inventory/alerts';
 import { buildColumns, getDynamicBlock } from '../inventory/generator';
+import { alertCountLimitReason } from '../inventory/reasons';
 import { InventoryService } from './inventory_service';
 
 jest.mock('../inventory/generator', () => {
@@ -29,7 +31,7 @@ const createService = (definitions: RegisteredDefinitions) => {
   );
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
   const logger = loggingSystemMock.createLogger();
-  const service = new InventoryService({ get, list }, esClient, logger);
+  const service = new InventoryService({ get, list }, esClient, logger, 'default');
   return { service, list, esClient, logger };
 };
 
@@ -140,6 +142,35 @@ describe('InventoryService.listTypes', () => {
       'Namespace'
     );
     expect(type.suggestedFilters).toStrictEqual(['kubernetes.namespace', 'paused']);
+  });
+
+  it('returns the default columns a definition declares', async () => {
+    const presented = {
+      ...k8sDeploymentOtelAndAgentFixture,
+      dynamic: {
+        ...getDynamicBlock(k8sDeploymentOtelAndAgentFixture),
+        defaultColumns: ['kubernetes.namespace', 'available_replicas', 'last_seen'],
+      },
+    };
+    const { service } = createService([presented]);
+
+    const {
+      types: [type],
+    } = await service.listTypes();
+
+    expect(type).toMatchObject({
+      defaultColumns: ['kubernetes.namespace', 'available_replicas', 'last_seen'],
+    });
+  });
+
+  it('leaves out the default columns a definition does not declare', async () => {
+    const { service } = createService([k8sDeploymentOtelAndAgentFixture]);
+
+    const {
+      types: [type],
+    } = await service.listTypes();
+
+    expect(type.defaultColumns).toBeUndefined();
   });
 
   it('omits definitions without a dynamic block', async () => {
@@ -1353,5 +1384,193 @@ describe('InventoryService.plan', () => {
       { signal },
       { signal },
     ]);
+  });
+});
+
+describe('InventoryService.list with includeAlertCounts', () => {
+  const CART = 'k8s.deployment:scout-cluster/checkout/cart-api';
+  const ORPHAN = 'k8s.deployment:scout-cluster/payments/not-listed';
+  const isAlertQuery = (query: string) => query.includes('kibana.alert.status');
+
+  // Answers probes, the two list plans and the alert count query, which `answerByPattern` cannot
+  // tell apart from the OpenTelemetry plan.
+  const answer = (
+    esClient: ReturnType<typeof createService>['esClient'],
+    alertAnswer: EsqlResponse | { throws: Error }
+  ) => {
+    esClient.esql.query.mockImplementation(async ({ query }) => {
+      if (isAlertQuery(query)) {
+        if ('throws' in alertAnswer) {
+          throw alertAnswer.throws;
+        }
+        return alertAnswer;
+      }
+      if (isProbe(query)) {
+        return probeResponse(false);
+      }
+      return patternOf(query) === STATE_PATTERN
+        ? esqlResponse(STATE_COLUMNS, [stateRow('cart-api', '2026-11-01T10:02:00.000Z')])
+        : esqlResponse(OTEL_COLUMNS, []);
+    });
+  };
+
+  const alertResponse = (rows: Array<[number, string]>) => ({
+    columns: [
+      { name: 'alerts', type: 'long' },
+      { name: 'entity.id', type: 'keyword' },
+    ],
+    values: rows,
+    is_partial: false,
+    took: 3,
+    documents_found: 40,
+  });
+
+  it('sends no alert query and returns no alert counts by default', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    answer(esClient, alertResponse([[2, CART]]));
+
+    const response = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
+
+    expect(esClient.esql.query.mock.calls.some(([{ query }]) => isAlertQuery(query))).toBe(false);
+    expect(response).not.toHaveProperty('alertCounts');
+  });
+
+  it('counts the alerts of the listed entities with one query for the space', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    answer(
+      esClient,
+      alertResponse([
+        [2, CART],
+        [5, ORPHAN],
+      ])
+    );
+
+    const { alertCounts, queries } = await service.list({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      limit: 10,
+      includeAlertCounts: true,
+    });
+
+    const alertQueries = esClient.esql.query.mock.calls
+      .map(([body]) => body)
+      .filter(({ query }) => isAlertQuery(query));
+    expect(alertQueries).toHaveLength(1);
+    expect(alertQueries[0].params).toEqual([{ spaceId: 'default' }]);
+    // An entity the list did not return is left out.
+    expect(alertCounts?.byEntityId).toEqual({ [CART]: 2 });
+    expect(alertCounts?.query).toMatchObject({ engine: 'FROM', rowCount: 2, took: 3 });
+    expect(alertCounts?.errors).toEqual([]);
+    expect(alertCounts?.query?.error).toBeNull();
+    expect(queries.every(({ error }) => error === null)).toBe(true);
+  });
+
+  it('reports a failed alert query in alertCounts.errors and still returns the entities', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    answer(esClient, esError(503, 'search_phase_execution_exception', 'shards failed'));
+
+    const { rows, alertCounts, queries } = await service.list({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      limit: 10,
+      includeAlertCounts: true,
+    });
+
+    expect(rows).toHaveLength(1);
+    expect(alertCounts?.byEntityId).toEqual({});
+    expect(alertCounts?.errors).toEqual([
+      expect.objectContaining({
+        indexPattern: '.alerts-stack.*,.alerts-observability.*',
+        kind: 'failed',
+        status: 503,
+      }),
+    ]);
+    expect(alertCounts?.query?.error).toMatchObject({ kind: 'failed', status: 503 });
+    expect(queries.every(({ error }) => error === null)).toBe(true);
+  });
+
+  it('reports a partial alert result in alertCounts.errors and keeps its counts', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    answer(esClient, { ...alertResponse([[2, CART]]), is_partial: true });
+
+    const { alertCounts, queries } = await service.list({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      limit: 10,
+      includeAlertCounts: true,
+    });
+
+    expect(alertCounts?.byEntityId).toEqual({ [CART]: 2 });
+    expect(alertCounts?.errors).toEqual([
+      expect.objectContaining({
+        kind: 'partial',
+        reason: expect.stringContaining('partial result'),
+      }),
+    ]);
+    expect(queries.every(({ error }) => error === null)).toBe(true);
+  });
+
+  it('reports reaching the alert count row limit and keeps the counts of the listed entities', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    const unlisted = Array.from(
+      { length: MAX_ALERT_COUNT_ROWS - 1 },
+      (_, index): [number, string] => [1, `k8s.deployment:scout-cluster/other/unlisted-${index}`]
+    );
+    answer(esClient, alertResponse([[7, CART], ...unlisted]));
+
+    const { alertCounts, queries } = await service.list({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      limit: 10,
+      includeAlertCounts: true,
+    });
+
+    expect(alertCounts?.errors).toContainEqual(
+      expect.objectContaining({
+        kind: 'limitReached',
+        reason: alertCountLimitReason(MAX_ALERT_COUNT_ROWS),
+      })
+    );
+    expect(alertCounts?.byEntityId).toEqual({ [CART]: 7 });
+    expect(queries.every(({ error }) => error === null)).toBe(true);
+  });
+
+  it('reports an identity with fieldEvaluations in alertCounts.errors without querying the alerts', async () => {
+    const { identityField } = k8sDeploymentOtelAndAgentFixture;
+    const withFieldEvaluations = {
+      ...k8sDeploymentOtelAndAgentFixture,
+      identityField: {
+        ...identityField,
+        fieldEvaluations: [
+          {
+            destination: 'entity.namespace',
+            sources: [{ field: 'event.module' }],
+            fallbackValue: 'local',
+            whenClauses: [],
+          },
+        ],
+      },
+    };
+    const { service, esClient } = createService([withFieldEvaluations]);
+    answer(esClient, alertResponse([[2, CART]]));
+
+    const { rows, alertCounts, queries } = await service.list({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      limit: 10,
+      includeAlertCounts: true,
+    });
+
+    expect(rows.length).toBeGreaterThan(0);
+    expect(alertCounts?.query).toBeNull();
+    expect(alertCounts?.errors).toHaveLength(1);
+    expect(alertCounts?.errors[0]).toMatchObject({
+      indexPattern: CLASSIC_ALERT_INDICES,
+      kind: 'unusable',
+    });
+    expect(
+      esClient.esql.query.mock.calls.some(([{ query }]) => query.includes(CLASSIC_ALERT_INDICES))
+    ).toBe(false);
+    expect(queries.every(({ error }) => error === null)).toBe(true);
   });
 });

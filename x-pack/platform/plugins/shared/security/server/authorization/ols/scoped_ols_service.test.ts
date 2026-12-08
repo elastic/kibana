@@ -31,6 +31,8 @@ import type {
 
 import { type AccessPolicyRegistry, OlsService } from './ols_service';
 import { Actions } from '..';
+import type { SecurityLicense } from '../../../common';
+import { licenseMock } from '../../../common/licensing/index.mock';
 import { userProfileMock } from '../../../common/model/user_profile.mock';
 import { auditLoggerMock, auditServiceMock } from '../../audit/mocks';
 import { userProfileServiceMock } from '../../user_profile/user_profile_service.mock';
@@ -123,11 +125,18 @@ describe('ScopedOlsService', () => {
 
   const createOlsService = ({
     enabled = true,
+    license = licenseMock.create(),
     spacesEnabled = true,
     getAuthenticatedPrincipal = jest.fn().mockReturnValue({ type: 'user', username: 'user' }),
-  }: { enabled?: boolean; spacesEnabled?: boolean; getAuthenticatedPrincipal?: jest.Mock } = {}) =>
+  }: {
+    enabled?: boolean;
+    license?: SecurityLicense;
+    spacesEnabled?: boolean;
+    getAuthenticatedPrincipal?: jest.Mock;
+  } = {}) =>
     new OlsService({
       enabled,
+      license,
       spacesEnabled,
       clusterClient: elasticsearchServiceMock.createClusterClient(),
       authz,
@@ -196,6 +205,135 @@ describe('ScopedOlsService', () => {
         createOlsService({ enabled: false }).asScoped(request).getPrincipal()
       ).resolves.toBeUndefined();
       expect(userProfiles.getCurrentProfileId).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('#getPolicy', () => {
+    it('returns the access policy of a type', () => {
+      expect(createOlsService().asScoped(request).getPolicy(TYPE)).toBe(POLICY);
+    });
+
+    it('returns no policy for a type without one', () => {
+      expect(createOlsService().asScoped(request).getPolicy('gadget')).toBeUndefined();
+    });
+  });
+
+  describe('#getAccessPrivilegeActions', () => {
+    const getActions = (access: EntryAccess, policy = POLICY) =>
+      createOlsService().asScoped(request).getAccessPrivilegeActions(policy, access);
+
+    it('returns the actions of the operations that an access permits', () => {
+      expect(getActions('view')).toEqual([VIEW_ACTION]);
+      expect(getActions('use')).toEqual([VIEW_ACTION, USE_ACTION]);
+    });
+
+    it('accepts an access that entries cannot grant', () => {
+      // `POLICY.entryAccess` doesn't include `edit`.
+      expect(getActions('edit')).toEqual([VIEW_ACTION, USE_ACTION, EDIT_ACTION, DELETE_ACTION]);
+    });
+
+    it('returns each action one time', () => {
+      const policy: AccessPolicy = {
+        ...POLICY,
+        operations: {
+          ...POLICY.operations,
+          delete: {
+            access: 'edit',
+            privileges: { savedObject: [{ type: TYPE, operation: 'update' }] },
+          },
+        },
+      };
+
+      expect(getActions('edit', policy)).toEqual([VIEW_ACTION, USE_ACTION, EDIT_ACTION]);
+    });
+
+    it('returns the actions of the policy for `manage`, without its reserved operation', () => {
+      // `manage` permits the reserved `manage_access` operation, which no policy defines.
+      const policy: AccessPolicy = { ...POLICY, entryAccess: ['use', 'manage'] };
+
+      expect(getActions('manage', policy)).toEqual([
+        VIEW_ACTION,
+        USE_ACTION,
+        EDIT_ACTION,
+        DELETE_ACTION,
+      ]);
+    });
+
+    it('ignores a reserved operation that the operations inherit', () => {
+      const policy: AccessPolicy = {
+        ...POLICY,
+        entryAccess: ['use', 'manage'],
+        operations: Object.assign(
+          Object.create({
+            manage_access: { access: 'edit', privileges: { api: ['manage-widget'] } },
+          }),
+          POLICY.operations
+        ),
+      };
+
+      expect(getActions('manage', policy)).toEqual([
+        VIEW_ACTION,
+        USE_ACTION,
+        EDIT_ACTION,
+        DELETE_ACTION,
+      ]);
+    });
+  });
+
+  describe('#getOperationPrivilegeActions', () => {
+    // A second operation at `view`, with privileges that the named `view` operation doesn't need.
+    const POLICY_WITH_EXPORT: AccessPolicy = {
+      ...POLICY,
+      operations: {
+        ...POLICY.operations,
+        export: { access: 'view', privileges: { api: ['export-widget'] } },
+      },
+    };
+    const getActions = (names: string[]) =>
+      createOlsService().asScoped(request).getOperationPrivilegeActions(POLICY_WITH_EXPORT, names);
+
+    it('returns the actions of the named operations only', () => {
+      expect(getActions(['view'])).toEqual([VIEW_ACTION]);
+      expect(getActions(['view', 'edit'])).toEqual([VIEW_ACTION, EDIT_ACTION]);
+      expect(
+        createOlsService().asScoped(request).getAccessPrivilegeActions(POLICY_WITH_EXPORT, 'view')
+      ).toEqual([VIEW_ACTION, 'api:export-widget']);
+    });
+
+    it('returns each action one time', () => {
+      expect(getActions(['view', 'view'])).toEqual([VIEW_ACTION]);
+    });
+
+    it('returns no actions for an operation without feature privileges', () => {
+      const policy: AccessPolicy = {
+        ...POLICY,
+        operations: { ...POLICY.operations, view: { access: 'view', privileges: {} } },
+      };
+
+      expect(
+        createOlsService().asScoped(request).getOperationPrivilegeActions(policy, ['view'])
+      ).toEqual([]);
+    });
+
+    it('throws for an operation that the policy does not define as its own', () => {
+      expect(() => getActions(['view', 'unknown'])).toThrow(
+        'Operation "unknown" is not defined by the access policy.'
+      );
+      // An inherited property of the operations object is not an operation.
+      expect(() => getActions(['toString'])).toThrow(
+        'Operation "toString" is not defined by the access policy.'
+      );
+      const inherited: AccessPolicy = {
+        ...POLICY,
+        operations: Object.assign(Object.create({ edit: POLICY.operations.edit }), {
+          view: POLICY.operations.view,
+          use: POLICY.operations.use,
+          delete: POLICY.operations.delete,
+        }),
+      };
+      expect(() =>
+        createOlsService().asScoped(request).getOperationPrivilegeActions(inherited, ['edit'])
+      ).toThrow('Operation "edit" is not defined by the access policy.');
     });
   });
 
@@ -583,6 +721,20 @@ describe('ScopedOlsService', () => {
       const decision = await evaluate(PRIVATE_ACL, createOlsService({ enabled: false }));
 
       expect(decision.operations.size).toBe(0);
+    });
+
+    // There are no feature privileges to check, and a privilege request would fail.
+    it('allows every operation without a privilege check while security is disabled in Elasticsearch', async () => {
+      const license = licenseMock.create();
+      license.isEnabled.mockReturnValue(false);
+      const olsService = createOlsService({ license });
+
+      const decision = await evaluate(PRIVATE_ACL, olsService);
+
+      expect(checkPrivileges.atSpace).not.toHaveBeenCalled();
+      expect([...decision.operations].sort()).toEqual(Object.keys(POLICY.operations).sort());
+      expect(decision.isOwner).toBe(false);
+      expect(decision.restricted).toBe(false);
     });
 
     it('drops operations the caller lacks feature privileges for', async () => {

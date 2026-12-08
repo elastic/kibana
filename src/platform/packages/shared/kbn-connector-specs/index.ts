@@ -49,6 +49,7 @@ export {
   type ConnectorOutboundState,
 } from './src/outbound_actions';
 export { connectorTypePublishesKeys } from './src/connector_type_publishes_keys';
+export { getConnectorSetupGuide } from './src/get_connector_setup_guide';
 export {
   INBOUND_WEBHOOK_CONNECTOR_TYPE_ID,
   MAX_HANDSHAKE_CHALLENGE_LENGTH,

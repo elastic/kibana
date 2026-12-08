@@ -1,0 +1,85 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import { errors as esErrors } from '@elastic/elasticsearch';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { retryTransientEsErrors } from './retry_transient_es_errors';
+
+const responseError = (statusCode: number) =>
+  new esErrors.ResponseError(elasticsearchClientMock.createApiResponse({ statusCode, body: {} }));
+
+const connectionError = () =>
+  new esErrors.ConnectionError('connect ECONNREFUSED', elasticsearchClientMock.createApiResponse());
+
+/** Fails with the given errors, one per call, then resolves with `'done'`. */
+const failingWith = (...failures: Error[]) => {
+  const remaining = [...failures];
+  const call = jest.fn(async () => {
+    const failure = remaining.shift();
+    if (failure) {
+      throw failure;
+    }
+    return 'done';
+  });
+  return call;
+};
+
+describe('retryTransientEsErrors', () => {
+  const logger = loggingSystemMock.createLogger();
+  const options = { logger, operation: 'create index .test', initialDelayMs: 1, maxDelayMs: 4 };
+
+  beforeEach(() => jest.clearAllMocks());
+
+  it('resolves with the result of a call that succeeds after transient errors', async () => {
+    const call = failingWith(connectionError(), responseError(503), responseError(429));
+
+    await expect(retryTransientEsErrors(call, options)).resolves.toBe('done');
+    expect(call).toHaveBeenCalledTimes(4);
+  });
+
+  it('warns before each retry, naming the operation', async () => {
+    await retryTransientEsErrors(failingWith(connectionError()), options);
+
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn.mock.calls[0][0]).toMatch(/^create index \.test failed .* retry 1 of 3/);
+  });
+
+  it('rethrows a non-transient error without retrying', async () => {
+    const conflict = responseError(409);
+    const call = failingWith(conflict);
+
+    await expect(retryTransientEsErrors(call, options)).rejects.toBe(conflict);
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  it('rethrows an error that does not come from the Elasticsearch client without retrying', async () => {
+    const call = failingWith(new Error('Index has 2 primary shards'));
+
+    await expect(retryTransientEsErrors(call, options)).rejects.toThrow('2 primary shards');
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  it('rethrows the last transient error once the retries are exhausted', async () => {
+    const last = responseError(503);
+    const call = failingWith(connectionError(), connectionError(), last);
+
+    await expect(retryTransientEsErrors(call, { ...options, maxRetries: 2 })).rejects.toBe(last);
+    expect(call).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not retry at all with `maxRetries: 0`', async () => {
+    const call = failingWith(connectionError());
+
+    await expect(retryTransientEsErrors(call, { ...options, maxRetries: 0 })).rejects.toThrow(
+      'ECONNREFUSED'
+    );
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+});

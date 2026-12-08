@@ -12,6 +12,14 @@ import type { ConnectorSpec } from '@kbn/connector-specs';
 import type { ActionType } from '../types';
 import { generateConfigSchema } from './single_file_connectors/generate_config_schema';
 
+export const OUTBOUND_ACTIONS_DISABLED_MESSAGE = i18n.translate(
+  'xpack.actions.serverSideErrors.outboundActionsDisabled',
+  {
+    defaultMessage:
+      'Outbound actions are turned off for this connector. Turn them on to run or test actions.',
+  }
+);
+
 /**
  * Rejects `is_outbound_actions_enabled` on types that are not dual.
  */
