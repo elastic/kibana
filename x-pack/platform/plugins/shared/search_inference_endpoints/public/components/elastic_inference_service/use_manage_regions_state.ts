@@ -21,6 +21,7 @@ import { computeSeedState } from '../../utils/compute_seed_state';
 import { useSetSelection } from '../../hooks/use_set_selection';
 import { useRegionTabState } from './use_region_tab_state';
 
+/** State decisions for this hook are recorded in ./adr_manage_regions_state.md. */
 export const useManageRegionsState = (onClose: () => void) => {
   const {
     data: policy,
