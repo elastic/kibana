@@ -204,6 +204,29 @@ const planList = (
   return remaining;
 };
 
+/**
+ * Reads the published (PUBLIC) rule and returns true when it does not have the requested state yet,
+ * for example when an earlier call changed only the working copy. A rule missing from the published
+ * policy has no source entries.
+ */
+const publishPending = async (
+  ctx: ActionContext,
+  action: string,
+  policy: PolicyName,
+  ruleId: string,
+  entries: (source: RuleSource) => string[],
+  value: string,
+  mode: 'add' | 'remove'
+): Promise<boolean> => {
+  const read = await readPolicy(ctx, action, policy, 'PUBLIC');
+  const rule = read.rules.find(({ rule: item }) => item?.id === ruleId)?.rule;
+  const present = rule ? entries(rule.source).includes(value) : false;
+  return present !== (mode === 'add');
+};
+
+const userIds = (source: RuleSource) => (source.user ?? []).map(({ id }) => id);
+const sourceIps = (source: RuleSource) => source.ip ?? [];
+
 const lockKey = (ctx: ActionContext) => `${getApiUrl(ctx)}|${getAccountId(ctx)}`;
 
 const USER_LIST = { list: 'source user', entry: 'user', placeholder: 'placeholder user' };
@@ -218,26 +241,36 @@ const editQuarantine = (
     const policy = 'clientConnectivity';
     const rule = findBlockRule(action, policy, await readPolicy(ctx, action, policy), ruleId);
     const { source } = rule;
-    const current = (source.user ?? []).map(({ id }) => id);
+    const current = userIds(source);
+    const mode = action === 'quarantineUser' ? 'add' : 'remove';
     const next = planList(
       action,
       USER_LIST,
       current,
       userId,
-      action === 'quarantineUser' ? 'add' : 'remove',
+      mode,
       `rule ${ruleId}`,
       otherSourcesEmpty(source, 'user')
     );
     if (!next) {
       const outcome: Outcome = 'alreadyInState';
+      const publishRequired = await publishPending(
+        ctx,
+        action,
+        policy,
+        ruleId,
+        userIds,
+        userId,
+        mode
+      );
       return {
         outcome,
         userId,
         ruleId,
         userCount: current.length,
         revisionId: null,
-        publishRequired: false,
-        policiesToPublish: [],
+        publishRequired,
+        policiesToPublish: publishRequired ? [policy] : [],
       };
     }
     const update = {
@@ -288,7 +321,20 @@ const editIsolation = (
         label,
         otherSourcesEmpty(source, 'ip')
       );
-      plans.push({ ...target, source, next });
+      plans.push({ ...target, source, next, unpublished: false });
+    }
+    // A rule already in the target state may still have that state only in the working copy.
+    for (const plan of plans) {
+      if (plan.next) continue;
+      plan.unpublished = await publishPending(
+        ctx,
+        action,
+        plan.policy,
+        plan.ruleId,
+        sourceIps,
+        ip,
+        mode
+      );
     }
     const results: Record<string, { ruleId: string; outcome: Outcome | 'failed' }> = {};
     for (const plan of plans) {
@@ -320,11 +366,12 @@ const editIsolation = (
       }
       results[plan.policy] = { ruleId: plan.ruleId, outcome: 'applied' };
     }
+    const applied = plans.some(({ policy }) => results[policy].outcome === 'applied');
     const policiesToPublish = plans
-      .filter(({ policy }) => results[policy].outcome === 'applied')
+      .filter(({ policy, unpublished }) => unpublished || results[policy].outcome === 'applied')
       .map(({ policy }) => policy);
     return {
-      outcome: policiesToPublish.length > 0 ? 'applied' : 'alreadyInState',
+      outcome: applied ? 'applied' : 'alreadyInState',
       ip,
       internetFirewall: results.internetFirewall,
       wanFirewall: results.wanFirewall,
@@ -338,7 +385,7 @@ export const policyActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Quarantine a Cato user: add the numeric user id to the source users of the given Client Connectivity block rule (the admin creates that rule once, with a placeholder user). A user already on the rule returns outcome alreadyInState without a change. Refuses without a change when the rule has no source entry at all (it then matches every user) or the rule action is not BLOCK. The rule change stays pending until the policy is published: after a change it returns publishRequired true and policiesToPublish [clientConnectivity], so run publishPolicy next. Returns outcome, ruleId, userCount, publishRequired and policiesToPublish. Reverse with unquarantineUser.',
+      'Quarantine a Cato user: add the numeric user id to the source users of the given Client Connectivity block rule (the admin creates that rule once, with a placeholder user). A user already on the rule returns outcome alreadyInState without a change. Refuses without a change when the rule has no source entry at all (it then matches every user) or the rule action is not BLOCK. The rule change stays pending until the policy is published: after a change, or while the published rule does not have the user yet, it returns publishRequired true and policiesToPublish [clientConnectivity], so run publishPolicy next. Returns outcome, ruleId, userCount, publishRequired and policiesToPublish. Reverse with unquarantineUser.',
     input: QuarantineUserInputSchema,
     handler: async (ctx, input: QuarantineUserInput) =>
       editQuarantine(ctx, 'quarantineUser', input),
@@ -348,7 +395,7 @@ export const policyActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Release a Cato user from quarantine: remove the user id from the source users of the given Client Connectivity block rule. Refuses without a change when the user is the last source entry of the rule (users, user groups and every other source; an empty source blocks every user) or the rule action is not BLOCK. A user not on the rule returns outcome alreadyInState. After a change it returns publishRequired true and policiesToPublish [clientConnectivity]: the change stays pending until publishPolicy runs for that policy.',
+      'Release a Cato user from quarantine: remove the user id from the source users of the given Client Connectivity block rule. Refuses without a change when the user is the last source entry of the rule (users, user groups and every other source; an empty source blocks every user) or the rule action is not BLOCK. A user not on the rule returns outcome alreadyInState. After a change, or while the published rule still has the user, it returns publishRequired true and policiesToPublish [clientConnectivity]: the change stays pending until publishPolicy runs for that policy.',
     input: QuarantineUserInputSchema,
     handler: async (ctx, input: QuarantineUserInput) =>
       editQuarantine(ctx, 'unquarantineUser', input),
@@ -358,7 +405,7 @@ export const policyActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Isolate a host: add its IPv4 address to the source IPs of the given Internet Firewall rule and WAN Firewall rule (Internet first, then WAN). A rule that already has the address is left unchanged (alreadyInState). Refuses before any change when a rule has no source entry at all or its action is not BLOCK. If the WAN change fails after the Internet change, the error names both rules; run the action again to finish. Rule changes stay pending until the policy is published: the result lists the changed policies in policiesToPublish (publishRequired true), so run publishPolicy for each next. Reverse with releaseHost.',
+      'Isolate a host: add its IPv4 address to the source IPs of the given Internet Firewall rule and WAN Firewall rule (Internet first, then WAN). A rule that already has the address is left unchanged (alreadyInState). Refuses before any change when a rule has no source entry at all or its action is not BLOCK. If the WAN change fails after the Internet change, the error names both rules; run the action again to finish. Rule changes stay pending until the policy is published: the result lists in policiesToPublish (publishRequired true) every policy whose published rule does not have the address yet, so run publishPolicy for each next. Reverse with releaseHost.',
     input: IsolateHostInputSchema,
     handler: async (ctx, input: IsolateHostInput) => editIsolation(ctx, 'isolateHost', input),
   },
@@ -367,7 +414,7 @@ export const policyActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Release an isolated host: remove its IPv4 address from the source IPs of the given Internet Firewall and WAN Firewall rules. Refuses before any change when the address is the last source entry (IPs, ranges, subnets and every other source) on either rule, or when the action of either rule is not BLOCK. A rule without the address returns alreadyInState. Rule changes stay pending until the policy is published: run publishPolicy for each policy in policiesToPublish (publishRequired true).',
+      'Release an isolated host: remove its IPv4 address from the source IPs of the given Internet Firewall and WAN Firewall rules. Refuses before any change when the address is the last source entry (IPs, ranges, subnets and every other source) on either rule, or when the action of either rule is not BLOCK. A rule without the address returns alreadyInState. Rule changes stay pending until the policy is published: policiesToPublish (publishRequired true) lists every policy whose published rule still has the address; run publishPolicy for each.',
     input: IsolateHostInputSchema,
     handler: async (ctx, input: IsolateHostInput) => editIsolation(ctx, 'releaseHost', input),
   },

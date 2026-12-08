@@ -114,7 +114,8 @@ describe('Cato Networks policy actions', () => {
       });
     });
 
-    it('does not write when the user is already on the rule', async () => {
+    it('does not write when the user is already on the published rule', async () => {
+      post.mockResolvedValueOnce(policyRead('clientConnectivity', [ccRule(['1', '12'])]));
       post.mockResolvedValueOnce(policyRead('clientConnectivity', [ccRule(['1', '12'])]));
       await expect(run('quarantineUser', quarantine)).resolves.toMatchObject({
         outcome: 'alreadyInState',
@@ -123,7 +124,20 @@ describe('Cato Networks policy actions', () => {
         publishRequired: false,
         policiesToPublish: [],
       });
-      expect(post).toHaveBeenCalledTimes(1);
+      expect(post).toHaveBeenCalledTimes(2);
+      expect(sent(1).variables).toEqual({ accountId: ACCOUNT_ID, revisionType: 'PUBLIC' });
+    });
+
+    it('asks for a publish when the user is on the rule only in the working copy', async () => {
+      post.mockResolvedValueOnce(policyRead('clientConnectivity', [ccRule(['1', '12'])]));
+      post.mockResolvedValueOnce(policyRead('clientConnectivity', [ccRule(['1'])]));
+      await expect(run('quarantineUser', quarantine)).resolves.toMatchObject({
+        outcome: 'alreadyInState',
+        revisionId: null,
+        publishRequired: true,
+        policiesToPublish: ['clientConnectivity'],
+      });
+      expect(post).toHaveBeenCalledTimes(2);
     });
 
     it('refuses without writing when the rule has no source user', async () => {
@@ -176,10 +190,13 @@ describe('Cato Networks policy actions', () => {
 
     it('does not write when the user is not on the rule', async () => {
       post.mockResolvedValueOnce(policyRead('clientConnectivity', [ccRule(['1'])]));
+      post.mockResolvedValueOnce(policyRead('clientConnectivity', [ccRule(['1'])]));
       await expect(run('unquarantineUser', quarantine)).resolves.toMatchObject({
         outcome: 'alreadyInState',
+        publishRequired: false,
+        policiesToPublish: [],
       });
-      expect(post).toHaveBeenCalledTimes(1);
+      expect(post).toHaveBeenCalledTimes(2);
     });
 
     it('refuses without writing when the rule is not a BLOCK rule', async () => {
@@ -231,6 +248,9 @@ describe('Cato Networks policy actions', () => {
         policyRead('internetFirewall', [fwRule('if-1', ['10.0.0.1', '192.0.2.10'])])
       );
       post.mockResolvedValueOnce(policyRead('wanFirewall', [fwRule('wan-1', ['10.0.0.1'])]));
+      post.mockResolvedValueOnce(
+        policyRead('internetFirewall', [fwRule('if-1', ['10.0.0.1', '192.0.2.10'])])
+      );
       post.mockResolvedValueOnce(updated('wanFirewall'));
       const result = await run('isolateHost', isolation);
       expect(result).toMatchObject({
@@ -239,12 +259,30 @@ describe('Cato Networks policy actions', () => {
         publishRequired: true,
         policiesToPublish: ['wanFirewall'],
       });
-      expect(post).toHaveBeenCalledTimes(3);
+      expect(post).toHaveBeenCalledTimes(4);
+      expect(sent(2).variables.revisionType).toBe('PUBLIC');
       // The next workflow step passes each listed policy to publishPolicy.
       for (const policy of result.policiesToPublish) {
         expect(Cato.actions.publishPolicy.input.parse({ policy })).toEqual({ policy });
       }
-      expect(sent(2).query).toContain('wanFirewall');
+      expect(sent(3).query).toContain('wanFirewall');
+    });
+
+    it('lists a policy whose rule has the address only in the working copy', async () => {
+      post.mockResolvedValueOnce(
+        policyRead('internetFirewall', [fwRule('if-1', ['10.0.0.1', '192.0.2.10'])])
+      );
+      post.mockResolvedValueOnce(policyRead('wanFirewall', [fwRule('wan-1', ['10.0.0.1'])]));
+      post.mockResolvedValueOnce(policyRead('internetFirewall', [fwRule('if-1', ['10.0.0.1'])]));
+      post.mockResolvedValueOnce(updated('wanFirewall'));
+      await expect(run('isolateHost', isolation)).resolves.toMatchObject({
+        outcome: 'applied',
+        internetFirewall: { outcome: 'alreadyInState' },
+        wanFirewall: { outcome: 'applied' },
+        publishRequired: true,
+        policiesToPublish: ['internetFirewall', 'wanFirewall'],
+      });
+      expect(post).toHaveBeenCalledTimes(4);
     });
 
     it('reports a partial result when the WAN write fails after the Internet write', async () => {
@@ -260,12 +298,14 @@ describe('Cato Networks policy actions', () => {
     it('changes nothing on a repeat call when both rules already have the address', async () => {
       post.mockResolvedValueOnce(policyRead('internetFirewall', [fwRule('if-1', ['192.0.2.10'])]));
       post.mockResolvedValueOnce(policyRead('wanFirewall', [fwRule('wan-1', ['192.0.2.10'])]));
+      post.mockResolvedValueOnce(policyRead('internetFirewall', [fwRule('if-1', ['192.0.2.10'])]));
+      post.mockResolvedValueOnce(policyRead('wanFirewall', [fwRule('wan-1', ['192.0.2.10'])]));
       await expect(run('isolateHost', isolation)).resolves.toMatchObject({
         outcome: 'alreadyInState',
         publishRequired: false,
         policiesToPublish: [],
       });
-      expect(post).toHaveBeenCalledTimes(2);
+      expect(post).toHaveBeenCalledTimes(4);
     });
 
     it('writes nothing when reading the WAN rule fails', async () => {
@@ -304,12 +344,16 @@ describe('Cato Networks policy actions', () => {
     it('succeeds without a write when neither rule has the address', async () => {
       post.mockResolvedValueOnce(policyRead('internetFirewall', [fwRule('if-1', ['10.0.0.1'])]));
       post.mockResolvedValueOnce(policyRead('wanFirewall', [fwRule('wan-1', ['10.0.0.1'])]));
+      post.mockResolvedValueOnce(policyRead('internetFirewall', [fwRule('if-1', ['10.0.0.1'])]));
+      post.mockResolvedValueOnce(policyRead('wanFirewall', [fwRule('wan-1', ['10.0.0.1'])]));
       await expect(run('releaseHost', isolation)).resolves.toMatchObject({
         outcome: 'alreadyInState',
         internetFirewall: { outcome: 'alreadyInState' },
         wanFirewall: { outcome: 'alreadyInState' },
+        publishRequired: false,
+        policiesToPublish: [],
       });
-      expect(post).toHaveBeenCalledTimes(2);
+      expect(post).toHaveBeenCalledTimes(4);
     });
 
     it('refuses before any write when the Internet rule is not a BLOCK rule', async () => {
