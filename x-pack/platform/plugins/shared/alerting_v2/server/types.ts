@@ -14,7 +14,6 @@ import type {
 
 import type { FeaturesPluginStart, FeaturesPluginSetup } from '@kbn/features-plugin/server';
 import type { SpacesPluginSetup, SpacesPluginStart } from '@kbn/spaces-plugin/server';
-import type { DataViewsServerPluginStart } from '@kbn/data-views-plugin/server';
 import type { PluginStart as DataPluginStart } from '@kbn/data-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import type {
@@ -142,7 +141,6 @@ export interface AlertingServerStartDependencies {
   taskManager: TaskManagerStartContract;
   features: FeaturesPluginStart;
   spaces: SpacesPluginStart;
-  dataViews: DataViewsServerPluginStart;
   data: DataPluginStart;
   security: SecurityPluginStart;
   encryptedSavedObjects: EncryptedSavedObjectsPluginStart;

@@ -217,7 +217,10 @@ function injectReferences(
             injectedLayer = {
               ...commonProps,
               ignoreGlobalFilters: annotationGroup.ignoreGlobalFilters,
-              indexPatternId: annotationGroup.indexPatternId,
+              // a group with only static and ES|QL annotations has no data view: use the chart's
+              indexPatternId:
+                annotationGroup.indexPatternId ??
+                getIndexPatternIdFromReferences(persistedLayer.layerId),
               annotations: structuredClone(annotationGroup.annotations),
             };
           } else {

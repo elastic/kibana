@@ -15,7 +15,11 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import type { OnSaveProps as SavedObjectOnSaveProps } from '@kbn/saved-objects-plugin/public';
 import { SavedObjectSaveModal } from '@kbn/saved-objects-plugin/public';
 import { KibanaRenderContextProvider } from '@kbn/react-kibana-context-render';
-import type { EventAnnotationGroupConfig } from '@kbn/event-annotation-common';
+import {
+  isQueryAnnotationConfig,
+  type EventAnnotationGroupConfig,
+} from '@kbn/event-annotation-common';
+import { ESQL_TYPE } from '@kbn/data-view-utils';
 import { EuiIcon, EuiLink } from '@elastic/eui';
 import { type SavedObjectTaggingPluginStart } from '@kbn/saved-objects-tagging-plugin/public';
 import type { DataViewsContract } from '@kbn/data-views-plugin/public';
@@ -125,18 +129,26 @@ const saveAnnotationGroupToLibrary = async (
 ): Promise<{ id: string; config: EventAnnotationGroupConfig }> => {
   let savedId: string;
 
-  const dataView = await dataViews.get(layer.indexPatternId);
+  // Only query annotations need the group's data view. A layer without them on an ES|QL chart
+  // (an ES|QL data view) is saved as a group with no data view, usable on any chart.
+  const hasQueryAnnotations = layer.annotations.some(isQueryAnnotationConfig);
+  const dataView = await dataViews.get(layer.indexPatternId).catch((error) => {
+    if (hasQueryAnnotations) throw error;
+    return undefined;
+  });
+  const withoutDataView = !hasQueryAnnotations && (!dataView || dataView.type === ESQL_TYPE);
 
   const saveAsNew = !isByReferenceAnnotationsLayer(layer) || newCopyOnSave;
 
   const groupConfig: EventAnnotationGroupConfig = {
     annotations: layer.annotations,
-    indexPatternId: layer.indexPatternId,
+    indexPatternId: withoutDataView ? undefined : layer.indexPatternId,
     ignoreGlobalFilters: layer.ignoreGlobalFilters,
     title: newTitle,
     description: newDescription,
     tags: newTags,
-    dataViewSpec: dataView.isPersisted() ? undefined : dataView.toSpec(false),
+    dataViewSpec:
+      withoutDataView || !dataView || dataView.isPersisted() ? undefined : dataView.toSpec(false),
   };
 
   if (saveAsNew) {

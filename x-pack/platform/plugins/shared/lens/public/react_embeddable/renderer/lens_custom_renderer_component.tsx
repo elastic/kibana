@@ -135,8 +135,10 @@ export function LensRenderer({
   // Re-render on changes
   // internally the embeddable will evaluate whether it is worth to actual render or not
   useEffect(() => {
-    // trigger a re-render if the attributes change
-    if (lensApi) {
+    // trigger a re-render if the attributes change. When the embeddable fails to build, the
+    // embeddable framework hands back a stand-in API that only reports the error, so skip it and
+    // let that error show instead of failing here.
+    if (lensApi && typeof lensApi.updateAttributes === 'function') {
       lensApi.updateAttributes({
         ...('attributes' in initialStateRef.current
           ? initialStateRef.current.attributes

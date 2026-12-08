@@ -40,6 +40,7 @@ import {
 } from './annotations.mock';
 import {
   esqlChart,
+  esqlChartWithByRefAnnotationLayer,
   esqlChartWithBreakdownColorMapping,
   esqlChartWithManualAnnotationLayer,
   esqlChartWithReferenceLineLayer,
@@ -577,8 +578,12 @@ describe('XY', () => {
                 ...annotationDataViewReferences,
               ],
             })
-          ).toThrow('Query-based and library annotations are not supported in ES|QL charts');
+          ).toThrow('Query-based annotations are not supported in ES|QL charts');
         });
+      });
+
+      it('should convert an ES|QL chart with a library annotation group layer', () => {
+        validator.xy.fromState(esqlChartWithByRefAnnotationLayer);
       });
 
       it('should convert an ES|QL chart with a form-based reference line layer', () => {
@@ -854,13 +859,12 @@ describe('XY', () => {
           });
         });
 
-        it('should reject by-reference annotation groups on ES|QL charts', () => {
-          const result = xyConfigSchema.safeParse({
+        it('should round-trip a library annotation group on an ES|QL chart', () => {
+          validator.xy.fromApi({
             type: 'xy',
             title: 'ES|QL chart with by-ref annotation group',
             layers: [esqlDataLayer, { type: 'annotation_group', group_id: 'my-group' }],
           });
-          expect(result.success).toBe(false);
         });
 
         it('should reject non-static reference line thresholds on ES|QL charts', () => {

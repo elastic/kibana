@@ -28,7 +28,7 @@ import { LENS_APP_NAME } from '../../../../../common/constants';
 import { DONT_CLOSE_DIMENSION_CONTAINER_ON_CLICK_CLASS, isEsqlChart } from '../../../../utils';
 import { getTimeRangeFilter } from '../../../../app_plugin/shared/edit_on_the_fly/get_time_range_filter';
 import { updateLayer } from '../../toolbar';
-import { isByReferenceAnnotationsLayer, isDataLayer } from '../../visualization_helpers';
+import { isDataLayer } from '../../visualization_helpers';
 import { getGridAttrs } from '../../../../app_plugin/shared/edit_on_the_fly/helpers';
 import { useLensSelector, selectProjectRouting } from '../../../../state_management';
 import { EsqlAnnotationControls } from './esql_annotation_controls';
@@ -76,9 +76,6 @@ export const AnnotationsPanel = (
   );
 
   const hideQueryBasedControls = isEsqlChart(frame.datasourceLayers);
-  // ES|QL annotations work on any chart, but library groups cannot hold them, and edits to a
-  // linked layer are saved to its library group.
-  const canUseEsqlAnnotations = !isByReferenceAnnotationsLayer(localLayer);
   const [esqlColumns, setEsqlColumns] = useState<DatatableColumn[]>();
 
   const [currentDataView, setCurrentDataView] = useState<DataView>();
@@ -169,25 +166,22 @@ export const AnnotationsPanel = (
         onAnnotationChange={(newAnnotation) => setAnnotation(newAnnotation)}
         dataView={currentDataView}
         hideQueryBasedControls={hideQueryBasedControls}
-        esql={
-          canUseEsqlAnnotations
-            ? {
-                columns: esqlColumns ?? [],
-                isLoadingColumns: esqlColumns === undefined,
-                renderControls: (annotation, onChange) => (
-                  <EsqlAnnotationControls
-                    key={annotation.id}
-                    annotation={annotation}
-                    onChange={onChange}
-                    fetchColumns={fetchColumns}
-                    onColumnsChange={setEsqlColumns}
-                    fetchResults={fetchResults}
-                    isApproximate={isApproximate}
-                  />
-                ),
-              }
-            : undefined
-        }
+        // ES|QL annotations work on any chart, and library groups hold them too
+        esql={{
+          columns: esqlColumns ?? [],
+          isLoadingColumns: esqlColumns === undefined,
+          renderControls: (annotation, onChange) => (
+            <EsqlAnnotationControls
+              key={annotation.id}
+              annotation={annotation}
+              onChange={onChange}
+              fetchColumns={fetchColumns}
+              onColumnsChange={setEsqlColumns}
+              fetchResults={fetchResults}
+              isApproximate={isApproximate}
+            />
+          ),
+        }}
         getDefaultRangeEnd={(rangeStart) =>
           getEndTimestamp(
             props.datatableUtilities,

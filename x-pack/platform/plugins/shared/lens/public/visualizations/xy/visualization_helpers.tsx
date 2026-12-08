@@ -408,7 +408,8 @@ const newLayerFn = {
         annotationGroupId,
 
         annotations: structuredClone(libraryGroupConfig.annotations),
-        indexPatternId: libraryGroupConfig.indexPatternId,
+        // a group with only static and ES|QL annotations has no data view: use the chart's
+        indexPatternId: libraryGroupConfig.indexPatternId ?? indexPatternId,
         ignoreGlobalFilters: libraryGroupConfig.ignoreGlobalFilters,
         __lastSaved: libraryGroupConfig,
       };

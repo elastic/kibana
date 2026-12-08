@@ -128,6 +128,37 @@ apiTest.describe('ES|QL annotations in dashboard panels', { tag: tags.deployment
   });
 
   apiTest(
+    'creates and reads back a library annotation group on an ES|QL chart',
+    async ({ apiClient }) => {
+      const headers = { ...HEADERS, ...editorCredentials.apiKeyHeader };
+      const groupLayer = { type: 'annotation_group', group_id: 'esql-annotation-group' };
+      const created = await apiClient.post(DASHBOARDS_API_PATH, {
+        headers,
+        body: {
+          title: `ES|QL annotation group - ${Date.now()} - ${Math.random()}`,
+          panels: [
+            {
+              grid: { x: 0, y: 0, w: 24, h: 15 },
+              type: 'vis',
+              config: { type: 'xy', layers: [ESQL_DATA_LAYER, groupLayer] },
+            },
+          ],
+        },
+        responseType: 'json',
+      });
+      expect(created).toHaveStatusCode(201);
+
+      const response = await apiClient.get(`${DASHBOARDS_API_PATH}/${created.body.id}`, {
+        headers,
+        responseType: 'json',
+      });
+      expect(response).toHaveStatusCode(200);
+      const [panel] = response.body.data.panels;
+      expect(panel.config.layers).toContainEqual(groupLayer);
+    }
+  );
+
+  apiTest(
     'creates and reads back ES|QL annotations on charts with data view layers',
     async ({ apiClient }) => {
       const headers = { ...HEADERS, ...editorCredentials.apiKeyHeader };

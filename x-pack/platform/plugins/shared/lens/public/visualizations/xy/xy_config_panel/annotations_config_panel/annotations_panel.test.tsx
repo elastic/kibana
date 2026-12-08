@@ -193,13 +193,13 @@ describe('AnnotationsPanel ES|QL annotations', () => {
       expect(EsqlAnnotationControls).toHaveBeenCalled();
     });
 
-    it('offers no ES|QL controls on a layer linked to a library group', () => {
+    it('offers ES|QL controls on a layer linked to a library group', () => {
       renderPanel(undefined, undefined, {
         datasourceId: 'formBased',
         layerOverrides: { annotationGroupId: 'group', __lastSaved: {} },
       });
 
-      expect(EsqlAnnotationControls).not.toHaveBeenCalled();
+      expect(EsqlAnnotationControls).toHaveBeenCalled();
     });
   });
 });

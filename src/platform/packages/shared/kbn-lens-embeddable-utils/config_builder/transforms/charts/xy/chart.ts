@@ -205,7 +205,7 @@ export function buildVisualizationState(
 }
 
 // The chart mode is derived from data layers only. Annotation layers on ES|QL charts are checked
-// separately (see hasDslOnlyAnnotations), and reference line layers may be ES|QL or data-view
+// separately (see hasQueryAnnotations), and reference line layers may be ES|QL or data-view
 // based alongside ES|QL data layers.
 function areAllDataLayersEsql(apiLayers: XYLayer[]): apiLayers is XYConfigESQL['layers'] {
   const dataLayers = apiLayers.filter(isAPIDataLayer);
@@ -217,15 +217,15 @@ function areAllDataLayersNoEsql(apiLayers: XYLayer[]): apiLayers is XYConfigNoES
   return dataLayers.length > 0 && dataLayers.every((l) => !isAPIesqlXYLayer(l));
 }
 
-// ES|QL charts have no data view, so they cannot hold query or library annotations. Data view
-// charts accept every annotation kind, ES|QL annotations included, as they carry their own query.
-function hasDslOnlyAnnotations(apiLayers: XYLayer[]): boolean {
-  return apiLayers.filter(isAPIAnnotationLayer).some((layer) => {
-    if (layer.type === 'annotation_group') {
-      return true;
-    }
-    return layer.events.some((event) => event.type === 'query');
-  });
+// ES|QL charts have no data view, so their by-value layers cannot hold query annotations. Library
+// groups are allowed: the API only knows the group id, so the Lens editor keeps groups with query
+// annotations off ES|QL charts. Data view charts accept every annotation kind.
+function hasQueryAnnotations(apiLayers: XYLayer[]): boolean {
+  return apiLayers
+    .filter(isAPIAnnotationLayer)
+    .some(
+      (layer) => layer.type === 'annotations' && layer.events.some(({ type }) => type === 'query')
+    );
 }
 
 export function buildVisualizationAPI(
@@ -264,8 +264,8 @@ export function buildVisualizationAPI(
   const legend = convertLegendToAPIFormat(config.legend);
 
   if (areAllDataLayersEsql(apiLayers)) {
-    if (hasDslOnlyAnnotations(apiLayers)) {
-      throw new Error('Query-based and library annotations are not supported in ES|QL charts');
+    if (hasQueryAnnotations(apiLayers)) {
+      throw new Error('Query-based annotations are not supported in ES|QL charts');
     }
     return {
       type: 'xy',

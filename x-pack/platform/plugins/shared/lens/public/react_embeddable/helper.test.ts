@@ -237,6 +237,34 @@ describe('Embeddable helpers', () => {
       );
     });
 
+    it('should not save the chart data view into a group that has none', async () => {
+      const groupWithoutDataView = {
+        ...lastSavedConfig,
+        annotations: [baseAnnotation],
+        indexPatternId: undefined,
+      };
+      const byRefLayer = makeByRefLayer({ __lastSaved: groupWithoutDataView });
+
+      await saveUpdatedLinkedAnnotationsToLibrary(
+        makeVisState([byRefLayer]),
+        mockEventAnnotationService
+      );
+      expect(mockEventAnnotationService.updateAnnotationGroup).not.toHaveBeenCalled();
+
+      const editedLayer = makeByRefLayer({
+        __lastSaved: groupWithoutDataView,
+        annotations: [{ ...baseAnnotation, label: 'Edited' }],
+      });
+      await saveUpdatedLinkedAnnotationsToLibrary(
+        makeVisState([editedLayer]),
+        mockEventAnnotationService
+      );
+      expect(mockEventAnnotationService.updateAnnotationGroup).toHaveBeenCalledWith(
+        expect.objectContaining({ indexPatternId: undefined }),
+        'group-1'
+      );
+    });
+
     it('should skip layers that have no unsaved changes', async () => {
       const unchangedLayer = makeByRefLayer({
         annotations: lastSavedConfig.annotations,

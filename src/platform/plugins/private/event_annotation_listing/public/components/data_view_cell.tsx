@@ -33,7 +33,8 @@ export interface DataViewCellProps {
  * Resolution order:
  *  1. If the group carries an ad-hoc `dataViewSpec`, use its name verbatim.
  *  2. Otherwise look up `indexPatternId` in `dataViewNameMap`.
- *  3. If neither resolves, render a danger-styled "No longer exists" marker.
+ *  3. Without an `indexPatternId`, the group has no data view by design: render "None".
+ *  4. If the id does not resolve, render a danger-styled "No longer exists" marker.
  */
 export const DataViewCell = ({ item, dataViewNameMap }: DataViewCellProps) => {
   const { dataViewSpec, indexPatternId } = item;
@@ -42,7 +43,16 @@ export const DataViewCell = ({ item, dataViewNameMap }: DataViewCellProps) => {
     return <div>{dataViewSpec.name}</div>;
   }
 
-  const name = indexPatternId ? dataViewNameMap[indexPatternId] : undefined;
+  // a group with only static and ES|QL annotations has no data view by design
+  if (!indexPatternId) {
+    return (
+      <EuiText size="s" color="subdued">
+        <FormattedMessage id="eventAnnotationListing.dataViewCell.none" defaultMessage="None" />
+      </EuiText>
+    );
+  }
+
+  const name = dataViewNameMap[indexPatternId];
   if (name) {
     return <div>{name}</div>;
   }

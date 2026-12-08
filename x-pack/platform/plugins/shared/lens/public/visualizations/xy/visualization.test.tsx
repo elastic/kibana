@@ -4359,7 +4359,7 @@ describe('xy_visualization', () => {
         ).toBeTruthy();
       });
 
-      it('should not show save to library action for annotations on an ES|QL chart', () => {
+      it('should show save to library action for annotations on an ES|QL chart', () => {
         const annotationLayer: XYByValueAnnotationLayerConfig = {
           layerId: 'annotation',
           layerType: layerTypes.ANNOTATIONS,
@@ -4385,10 +4385,10 @@ describe('xy_visualization', () => {
           actions?.some(
             (action) => action['data-test-subj'] === 'lnsXY_annotationLayer_saveToLibrary'
           )
-        ).toBeFalsy();
+        ).toBeTruthy();
       });
 
-      it('should not show save to library action for a data view chart layer with an ES|QL annotation', () => {
+      it('should show save to library action for a data view chart layer with an ES|QL annotation', () => {
         const annotationLayer: XYByValueAnnotationLayerConfig = {
           layerId: 'annotation',
           layerType: layerTypes.ANNOTATIONS,
@@ -4420,7 +4420,7 @@ describe('xy_visualization', () => {
           actions?.some(
             (action) => action['data-test-subj'] === 'lnsXY_annotationLayer_saveToLibrary'
           )
-        ).toBeFalsy();
+        ).toBeTruthy();
       });
 
       describe('by-ref layer', () => {

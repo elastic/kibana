@@ -30,7 +30,11 @@ import type { EventAnnotationGroupConfig } from '@kbn/event-annotation-common';
 import { css } from '@emotion/react';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import { i18n } from '@kbn/i18n';
-import { getLensAttributes } from './lens_attributes';
+import {
+  getEsqlPreviewLensAttributes,
+  getEsqlPreviewSource,
+  getLensAttributes,
+} from './lens_attributes';
 
 export const GroupPreview = ({
   group,
@@ -94,15 +98,25 @@ export const GroupPreview = ({
 
   const [currentTimeFieldName, setCurrentTimeFieldName] = useState<string>(defaultTimeFieldName);
 
-  const [lensAttributes, setLensAttributes] = useState<TypedLensByValueInput['attributes']>(
-    getLensAttributes(group, currentTimeFieldName)
+  // A group without a data view is previewed with an ES|QL chart over its first ES|QL annotation's source
+  const esqlPreviewSource = useMemo(
+    () => (group.indexPatternId ? undefined : getEsqlPreviewSource(group)),
+    [group]
   );
+  const buildLensAttributes = () =>
+    esqlPreviewSource
+      ? getEsqlPreviewLensAttributes(group, esqlPreviewSource)
+      : getLensAttributes(group, currentTimeFieldName);
+
+  const [lensAttributes, setLensAttributes] =
+    useState<TypedLensByValueInput['attributes']>(buildLensAttributes);
 
   // we don't use currentDataView directly to hide/show the missing prompt because we want to delay
   // the embeddable render until the lensAttributes have been updated in useDebounce
   // in the case that the user selects a new data view
-  const [showMissingDataViewPrompt, setShowMissingDataViewPrompt] =
-    useState<boolean>(!currentDataView);
+  const [showMissingDataViewPrompt, setShowMissingDataViewPrompt] = useState<boolean>(
+    !currentDataView && !esqlPreviewSource
+  );
 
   useEffect(() => {
     setCurrentTimeFieldName(defaultTimeFieldName);
@@ -110,8 +124,8 @@ export const GroupPreview = ({
 
   useDebounce(
     () => {
-      setLensAttributes(getLensAttributes(group, currentTimeFieldName));
-      setShowMissingDataViewPrompt(!currentDataView);
+      setLensAttributes(buildLensAttributes());
+      setShowMissingDataViewPrompt(!currentDataView && !esqlPreviewSource);
     },
     250,
     [group, currentTimeFieldName]
@@ -241,10 +255,17 @@ export const GroupPreview = ({
                 }
                 body={
                   <p>
-                    <FormattedMessage
-                      id="eventAnnotationListing.groupPreview.missingDataViewDescription"
-                      defaultMessage="The previously selected data view no longer exists. Please select a valid data view in order to preview and use this annotation group."
-                    />
+                    {group.indexPatternId ? (
+                      <FormattedMessage
+                        id="eventAnnotationListing.groupPreview.missingDataViewDescription"
+                        defaultMessage="The previously selected data view no longer exists. Please select a valid data view in order to preview and use this annotation group."
+                      />
+                    ) : (
+                      <FormattedMessage
+                        id="eventAnnotationListing.groupPreview.noDataViewDescription"
+                        defaultMessage="Select a data view, or add an ES|QL annotation, to preview this annotation group."
+                      />
+                    )}
                   </p>
                 }
               />

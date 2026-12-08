@@ -5,12 +5,7 @@
  * 2.0.
  */
 
-import type {
-  ElasticsearchClient,
-  ISavedObjectsRepository,
-  SavedObjectsClientContract,
-} from '@kbn/core/server';
-import { PluginStart } from '@kbn/core-di';
+import type { ISavedObjectsRepository } from '@kbn/core/server';
 import { CoreStart } from '@kbn/core-di-server';
 import type { RunContext, RunResult } from '@kbn/task-manager-plugin/server/task';
 import { inject, injectable } from 'inversify';
@@ -19,10 +14,7 @@ import { LoggerServiceToken } from '../../services/logger_service/logger_service
 import type { LoggerServiceContract } from '../../services/logger_service/logger_service';
 import type { AlertingTaskRunner } from '../../services/task_run_scope_service/create_task_runner';
 import { RULE_SAVED_OBJECT_TYPE } from '../../../saved_objects';
-import type { AlertingServerStartDependencies } from '../../../types';
-import { EsServiceInternalToken } from '../../services/es_service/tokens';
 import { buildAnnotationGroup } from './annotation_group_definition';
-import { ensureRuleEventsDataView } from './rule_events_data_view';
 import {
   ANNOTATION_GROUP_TASK_INTERVAL,
   EVENT_ANNOTATION_GROUP_SAVED_OBJECT_TYPE,
@@ -44,13 +36,7 @@ export class AnnotationGroupTaskRunner implements AlertingTaskRunner {
     @inject(CoreStart('savedObjects'))
     private readonly savedObjects: {
       createInternalRepository: (types?: string[]) => ISavedObjectsRepository;
-      getUnsafeInternalClient: () => SavedObjectsClientContract & {
-        asScopedToNamespace: (namespace: string) => SavedObjectsClientContract;
-      };
-    },
-    @inject(PluginStart<AlertingServerStartDependencies['dataViews']>('dataViews'))
-    private readonly dataViews: AlertingServerStartDependencies['dataViews'],
-    @inject(EsServiceInternalToken) private readonly esClient: ElasticsearchClient
+    }
   ) {
     this.logger = loggerService.forSubsystem('tasks');
     // `space` and the rule type are hidden, so the repository has to opt into them.
@@ -112,17 +98,11 @@ export class AnnotationGroupTaskRunner implements AlertingTaskRunner {
   }
 
   /**
-   * Makes sure the space's managed data view exists, then creates the group, or overwrites it
-   * with the current definition, so a change to the query reaches spaces that already have it.
+   * Creates the group, or overwrites it with the current definition, so a change to the query
+   * reaches spaces that already have it. Its ES|QL annotations need no data view.
    */
   private async upsertAnnotationGroup(spaceId: string): Promise<void> {
-    const dataViewId = await ensureRuleEventsDataView({
-      dataViews: this.dataViews,
-      savedObjectsClient: this.savedObjects.getUnsafeInternalClient().asScopedToNamespace(spaceId),
-      esClient: this.esClient,
-      spaceId,
-    });
-    const { attributes, references } = buildAnnotationGroup(spaceId, dataViewId);
+    const { attributes, references } = buildAnnotationGroup(spaceId);
 
     await this.repository.create(EVENT_ANNOTATION_GROUP_SAVED_OBJECT_TYPE, attributes, {
       id: getAnnotationGroupSavedObjectId(spaceId),

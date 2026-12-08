@@ -1141,6 +1141,7 @@ const xyLayerUnionESQL = lazySchema(() =>
       staticReferenceLineLayerSchemaForESQLCharts,
       esqlReferenceLineLayerSchema,
       annotationLayerESQLSchema,
+      annotationByRefLayerSchema,
     ])
     .meta({
       id: 'visXyLayersESQL',
@@ -1171,7 +1172,8 @@ export const xyConfigSchemaNoESQL = lazySchema(() =>
  * XY chart state for ES|QL data layers. Annotation and reference line layers may
  * accompany ES|QL data layers; annotation layers never use the chart's ES|QL datasource
  * (ES|QL annotations carry their own query, manual annotations need none). DSL query
- * annotations and library annotation groups are DSL-only.
+ * annotations are DSL-only. Library annotation groups are allowed; which groups an ES|QL chart can
+ * use (no query annotations) is enforced by the Lens editor, as the API only knows the group id.
  */
 export const xyConfigSchemaESQL = lazySchema(() =>
   z

@@ -70,9 +70,10 @@ export function getEventAnnotationService(
       description: savedObject.attributes.description,
       tags: savedObject.references.filter((ref) => ref.type === 'tag').map(({ id }) => id),
       ignoreGlobalFilters: savedObject.attributes.ignoreGlobalFilters,
-      indexPatternId: adHocDataViewSpec
-        ? adHocDataViewSpec.id!
-        : savedObject.references.find((ref) => ref.type === 'index-pattern')?.id!,
+      // a group without query annotations may have no data view at all
+      indexPatternId:
+        adHocDataViewSpec?.id ??
+        savedObject.references.find((ref) => ref.type === 'index-pattern')?.id,
       annotations: savedObject.attributes.annotations,
       dataViewSpec: adHocDataViewSpec,
     };
@@ -187,7 +188,7 @@ export function getEventAnnotationService(
         DataViewPersistableStateService.extract(dataViewSpec);
       dataViewSpec = state;
       references = refsFromDataView;
-    } else {
+    } else if (group.indexPatternId) {
       references = [
         {
           type: 'index-pattern',
@@ -195,6 +196,9 @@ export function getEventAnnotationService(
           name: `event-annotation-group_dataView-ref-${group.indexPatternId}`,
         },
       ];
+    } else {
+      // static and ES|QL annotations need no data view, so such a group stores none
+      references = [];
     }
 
     return { references, dataViewSpec };

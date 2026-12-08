@@ -6,7 +6,8 @@
  */
 
 import type { SavedObjectReference } from '@kbn/core/server';
-import type { QueryPointEventAnnotationConfig } from '@kbn/event-annotation-common';
+import type { EsqlEventAnnotationConfig } from '@kbn/event-annotation-common';
+import { ALERT_EVENTS_DATA_STREAM } from '@kbn/alerting-v2-constants';
 import { getAnnotationGroupSavedObjectId } from './constants';
 
 /** Attributes of an `event-annotation-group` saved object, as stored. */
@@ -14,8 +15,8 @@ export interface AnnotationGroupAttributes {
   title: string;
   description: string;
   ignoreGlobalFilters: boolean;
-  annotations: QueryPointEventAnnotationConfig[];
-  /** Null: the group points at a saved data view through its references. */
+  annotations: EsqlEventAnnotationConfig[];
+  /** Null with no data view reference: ES|QL annotations carry their own query. */
   dataViewSpec: null;
 }
 
@@ -24,48 +25,70 @@ export interface AnnotationGroup {
   references: SavedObjectReference[];
 }
 
-/**
- * Library groups only support manual and query annotations. A query annotation is a filter on
- * the group's data view that marks each matching document as a point. This one matches every
- * evaluation of an alert while it is `active`: the first evaluation of an episode cannot be told
- * apart, because `alert.status_count` is only written for the pending and recovering phases.
- * The data view spans every space, so the filter carries the space.
- */
-export const buildAlertTriggeredQuery = (spaceId: string): string =>
-  `type : "alert" and episode.status : "active" and space_id : ${JSON.stringify(spaceId)}`;
+const STARTED_AT = 'started_at';
+const ENDED_AT = 'ended_at';
+const EXTRA_COLUMNS = ['episode.id', 'episode_state'];
 
-export const buildAnnotationGroup = (spaceId: string, dataViewId: string): AnnotationGroup => ({
-  attributes: {
-    title: 'Alerting v2 alerts',
-    description:
-      'Marks when each alerting v2 alert of this space triggers. Managed by the alerting v2 annotation group task: edits are overwritten.',
-    // Dashboard filters and queries target the chart's data, not the rule events stream.
-    ignoreGlobalFilters: true,
-    annotations: [
-      {
-        id: `${getAnnotationGroupSavedObjectId(spaceId)}-triggered`,
-        type: 'query',
-        label: 'Alert triggered',
-        key: { type: 'point_in_time' },
-        filter: {
-          type: 'kibana_query',
-          language: 'kuery',
-          query: buildAlertTriggeredQuery(spaceId),
+/**
+ * The episodes of the space's alerts: each episode's first active event, its recovery, and an end
+ * that is the recovery or now while the episode is open. The rule events stream spans every space,
+ * so the query carries the space.
+ */
+export const buildEpisodesQuery = (spaceId: string): string =>
+  [
+    `FROM ${ALERT_EVENTS_DATA_STREAM}`,
+    `| WHERE type == "alert" AND space_id == ${JSON.stringify(spaceId)}`,
+    `| STATS ${STARTED_AT} = MIN(@timestamp) WHERE episode.status == "active",` +
+      ` recovered_at = MIN(@timestamp) WHERE episode.status == "inactive" BY episode.id, rule.id`,
+    `| WHERE ${STARTED_AT} IS NOT NULL`,
+    `| EVAL ${ENDED_AT} = COALESCE(recovered_at, NOW()),` +
+      ` episode_state = CASE(recovered_at IS NULL, "ongoing", "recovered")`,
+  ].join('\n');
+
+/**
+ * Two ES|QL annotations over the same query: a shaded range per episode and a marker where it
+ * started. They need no data view, so the group works on data view and ES|QL charts alike.
+ */
+export const buildAnnotationGroup = (spaceId: string): AnnotationGroup => {
+  const idPrefix = getAnnotationGroupSavedObjectId(spaceId);
+  const query = { esql: buildEpisodesQuery(spaceId) };
+  return {
+    attributes: {
+      title: 'Alerting v2 alerts',
+      description:
+        'Shows each alerting v2 alert episode of this space: a range while it is active and a marker where it started. Managed by the alerting v2 annotation group task: edits are overwritten.',
+      // Dashboard filters and queries target the chart's data, not the rule events stream.
+      ignoreGlobalFilters: true,
+      annotations: [
+        {
+          id: `${idPrefix}-episode`,
+          type: 'esql',
+          key: { type: 'range' },
+          label: 'Alert episode',
+          query,
+          timeColumn: STARTED_AT,
+          endTimeColumn: ENDED_AT,
+          textColumn: 'rule.id',
+          extraColumns: EXTRA_COLUMNS,
+          color: '#BD271E1A',
+          outside: false,
         },
-        timeField: '@timestamp',
-        textField: 'rule.id',
-        extraFields: ['severity', 'episode.id', 'reason'],
-        icon: 'alert',
-        color: '#BD271E',
-      },
-    ],
-    dataViewSpec: null,
-  },
-  references: [
-    {
-      type: 'index-pattern',
-      id: dataViewId,
-      name: `event-annotation-group_dataView-ref-${dataViewId}`,
+        {
+          id: `${idPrefix}-started`,
+          type: 'esql',
+          key: { type: 'point_in_time' },
+          label: 'Alert episode started',
+          query,
+          timeColumn: STARTED_AT,
+          textColumn: 'rule.id',
+          extraColumns: EXTRA_COLUMNS,
+          icon: 'alert',
+          color: '#BD271E',
+          textVisibility: false,
+        },
+      ],
+      dataViewSpec: null,
     },
-  ],
-});
+    references: [],
+  };
+};
