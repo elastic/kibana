@@ -47,7 +47,7 @@ describe('URL list actions', () => {
   });
 
   describe('appendToUrlList', () => {
-    it('appends with the given name and type, without reading the list', async () => {
+    it('appends with the given name and type in one request', async () => {
       mockClient.patch.mockResolvedValueOnce({ data: list });
       const result = await run('appendToUrlList', {
         listId: 7,
@@ -56,6 +56,7 @@ describe('URL list actions', () => {
         type: 'exact',
       });
       expect(mockClient.get).not.toHaveBeenCalled();
+      expect(mockClient.patch).toHaveBeenCalledTimes(1);
       expect(mockClient.patch).toHaveBeenCalledWith(`${LISTS}/7/append`, {
         name: 'Blocked',
         data: { urls: ['b.example.com', '*.c.example.com'], type: 'exact' },
@@ -63,35 +64,33 @@ describe('URL list actions', () => {
       expect(result).toEqual(list);
     });
 
-    it('reads the list first to keep its name and type when they are omitted', async () => {
-      mockClient.get.mockResolvedValueOnce({ data: list });
-      mockClient.patch.mockResolvedValueOnce({ data: list });
-      await run('appendToUrlList', { listId: 7, urls: ['b.example.com'] });
-      expect(mockClient.get).toHaveBeenCalledWith(`${LISTS}/7`);
-      expect(mockClient.patch).toHaveBeenCalledWith(`${LISTS}/7/append`, {
-        name: 'Blocked',
-        data: { urls: ['b.example.com'], type: 'exact' },
-      });
+    it.each([
+      ['name', { type: 'exact' }],
+      ['type', { name: 'Blocked' }],
+    ])('requires %s', (field, rest) => {
+      for (const action of ['appendToUrlList', 'updateUrlList']) {
+        const parsed = parse(action, { listId: 7, urls: ['b.example.com'], ...rest });
+        expect(parsed.error?.issues.map((issue) => issue.path)).toEqual([[field]]);
+      }
     });
 
-    it('refuses to write when the list read has no name or type', async () => {
-      mockClient.get.mockResolvedValueOnce({ data: { id: 7 } });
-      await expect(run('appendToUrlList', { listId: 7, urls: ['b.example.com'] })).rejects.toThrow(
-        'Netskope appendToUrlList failed: URL list 7 has no name or match type to keep; pass name and type'
-      );
-      expect(mockClient.patch).not.toHaveBeenCalled();
+    it('refuses a blank name and an unknown type', () => {
+      const valid = { listId: 7, urls: ['b.example.com'], name: 'Blocked', type: 'exact' };
+      expect(parse('appendToUrlList', { ...valid, name: '  ' }).success).toBe(false);
+      expect(parse('appendToUrlList', { ...valid, type: 'wildcard' }).success).toBe(false);
     });
 
     it('refuses an empty URL array and a blank URL', () => {
-      expect(parse('appendToUrlList', { listId: 7, urls: [] }).success).toBe(false);
-      expect(parse('appendToUrlList', { listId: 7, urls: ['  '] }).success).toBe(false);
+      const valid = { listId: 7, name: 'Blocked', type: 'exact' };
+      expect(parse('appendToUrlList', { ...valid, urls: [] }).success).toBe(false);
+      expect(parse('appendToUrlList', { ...valid, urls: ['  '] }).success).toBe(false);
     });
 
     it('throws when the list does not exist', async () => {
-      mockClient.get.mockRejectedValueOnce(httpError(404));
-      await expect(run('appendToUrlList', { listId: 9, urls: ['x.example.com'] })).rejects.toThrow(
-        'status code 404'
-      );
+      mockClient.patch.mockRejectedValueOnce(httpError(404));
+      await expect(
+        run('appendToUrlList', { listId: 9, urls: ['x.example.com'], name: 'Gone', type: 'exact' })
+      ).rejects.toThrow('Netskope appendToUrlList failed (status 404)');
     });
 
     it('sends a repeated append again; URLs already in the list are not an error', async () => {
@@ -105,7 +104,7 @@ describe('URL list actions', () => {
   });
 
   describe('updateUrlList', () => {
-    it('replaces the entries with one URL', async () => {
+    it('replaces the entries with one URL in one request', async () => {
       mockClient.patch.mockResolvedValueOnce({
         data: { ...list, data: { urls: ['b.example.com'] } },
       });
@@ -115,6 +114,8 @@ describe('URL list actions', () => {
         name: 'Blocked',
         type: 'regex',
       });
+      expect(mockClient.get).not.toHaveBeenCalled();
+      expect(mockClient.patch).toHaveBeenCalledTimes(1);
       expect(mockClient.patch).toHaveBeenCalledWith(`${LISTS}/7/replace`, {
         name: 'Blocked',
         data: { urls: ['b.example.com'], type: 'regex' },
@@ -123,7 +124,12 @@ describe('URL list actions', () => {
 
     it('refuses an empty URL array, which Netskope refuses', () => {
       expect(
-        parse('updateUrlList', { listId: 7, urls: [] }).error?.issues.map((issue) => issue.message)
+        parse('updateUrlList', {
+          listId: 7,
+          urls: [],
+          name: 'Blocked',
+          type: 'exact',
+        }).error?.issues.map((issue) => issue.message)
       ).toEqual(['Too small: expected array to have >=1 items']);
     });
 
@@ -135,12 +141,11 @@ describe('URL list actions', () => {
       expect(mockClient.patch).toHaveBeenCalledTimes(2);
     });
 
-    it('throws the error of a failed list read and sends no replace', async () => {
-      mockClient.get.mockRejectedValueOnce(httpError(403));
-      await expect(run('updateUrlList', { listId: 7, urls: ['a.example.com'] })).rejects.toThrow(
-        'status code 403'
-      );
-      expect(mockClient.patch).not.toHaveBeenCalled();
+    it('throws the error of a refused replace', async () => {
+      mockClient.patch.mockRejectedValueOnce(httpError(403));
+      await expect(
+        run('updateUrlList', { listId: 7, urls: ['a.example.com'], name: 'Blocked', type: 'exact' })
+      ).rejects.toThrow('Netskope updateUrlList failed (status 403)');
     });
   });
 

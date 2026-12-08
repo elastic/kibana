@@ -21,6 +21,12 @@ To keep these actions from running, enable only the read actions on the connecto
 
 The changes that `appendToUrlList`, `updateUrlList`, and `deleteUrlList` make stay pending until `deployUrlLists` runs. Agents can't run any of the actions that change data, including `deployUrlLists`, so a person or a workflow runs them.
 
+## Prerequisites [netskope-prerequisites]
+
+To use the Netskope connector, you need:
+
+- The predefined **Tenant Admin** role in the Netskope admin console, to create the service account and its API token. A copy of that role can't create service accounts.
+
 ## Create connectors in {{kib}} [define-netskope-ui]
 
 You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
@@ -29,7 +35,7 @@ You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
 The connector uses one Netskope REST API v2 token. The token belongs to a service account, and the role of the service account sets which endpoints the token can use.
 
-1. Sign in to the Netskope admin console with the predefined **Tenant Admin** role. A copy of that role can't create service accounts.
+1. Sign in to the Netskope admin console.
 2. Go to **Settings** → **Administration** → **Administrators & Roles** → **Roles** and create a role. Allow only the permissions that the actions you plan to use need, and set the other permissions to **None**. [Required permissions](#netskope-permissions) lists the endpoint of each action.
 3. Go to **Administrators** → **Service Account** and add a service account. Select the role and set how long the token is valid.
 4. Copy the token when it appears. It's shown only once.
@@ -37,7 +43,7 @@ The connector uses one Netskope REST API v2 token. The token belongs to a servic
 
 ### Required permissions [netskope-permissions]
 
-The role of the service account must allow the permissions that cover the endpoints in the following table. The read actions need **Read**; the actions that change data need **Read + Write**. To see which endpoints a permission covers, point to its information icon in the role editor.
+The role of the service account must allow the permissions that cover the endpoints in the following table. The read actions need **Read**, and the actions that change data need **Read + Write**. To see which endpoints a permission covers, point to its information icon in the role editor.
 
 | Action | Endpoint | Access |
 | --- | --- | --- |
@@ -96,7 +102,7 @@ The Netskope connector exposes the following actions:
     Returns `incidentId`, `field`, `newValue`, `ok`, and Netskope's response in `result`.
 
 `listEvents`
-:   Searches events of one `eventType` in a time range: `page`, `application`, or `network` (with an optional `query`), `audit` (filtered with `auditType`, without `query`), or `infrastructure`. Returns `result` and `status`.
+:   Searches events of one `eventType` in a time range. `eventType` is `page`, `application`, `network`, `audit`, or `infrastructure`. The `page`, `application`, and `network` types take an optional `query`. The `audit` type is filtered with `auditType`, without `query`. Returns `result` and `status`.
 
     For `audit` and `infrastructure`, Netskope needs a start and an end time, so the connector fills in a missing one. A missing `endTime` becomes the current time, and a missing `startTime` becomes 24 hours before `endTime`.
 
@@ -106,14 +112,14 @@ The Netskope connector exposes the following actions:
 `appendToUrlList`
 :   Adds URLs to an existing URL list and keeps its entries. Adding a URL that is already in the list changes nothing. The change stays pending until `deployUrlLists` runs.
 
-    Required inputs: `listId` and `urls` (at least 1 and at most 10,000 per call). Optional inputs: `name` and `type` (`exact` or `regex`). When you omit them, the list keeps its current name and match type.
+    Required inputs: `listId`, `urls` (at least 1 and at most 10,000 per call), and the list's current `name` and `type` (`exact` or `regex`, the list's `data.type`) as `listUrlLists` returns them.
 
     Returns the list.
 
 `updateUrlList`
 :   Replaces all entries of a URL list with `urls`. To remove an entry, read the current entries with `listUrlLists` first and send them without it. Netskope refuses an empty `urls` array, so this action can't empty a list. The change stays pending until `deployUrlLists` runs.
 
-    Required inputs: `listId` and `urls` (at least 1 and at most 10,000 per call). Optional inputs: `name` and `type` (`exact` or `regex`). When you omit them, the list keeps its current name and match type.
+    Required inputs: `listId`, `urls` (at least 1 and at most 10,000 per call), and the list's current `name` and `type` (`exact` or `regex`, the list's `data.type`) as `listUrlLists` returns them.
 
     Returns the list.
 
@@ -124,14 +130,16 @@ The Netskope connector exposes the following actions:
 :   Deletes a URL list by `listId` and returns `listId` and `deleted`. The list is removed only after `deployUrlLists` runs. Netskope doesn't document this endpoint in its public API reference, so it might change. A list that doesn't exist fails with a not-found error.
 
 `listScimUsers`
-:   Lists SCIM users with `id`, `userName`, `emails`, and `active`, optionally with a SCIM `filter` such as `userName eq "a@example.com"`. The `id` is the `userId` that `updateScimGroupMembership` needs. Returns `Resources` and `totalResults`. Netskope can return more users than `count`, so the connector keeps only the first `count` users. Netskope sends all the users before the connector keeps the first `count`, so on a tenant with many users the response can exceed the {{kib}} response size limit (`xpack.actions.maxResponseContentLength`, 1 MB by default) and the action fails. Narrow the response with a `filter`.
+:   Lists SCIM users with `id`, `userName`, `emails`, and `active`, optionally with a SCIM `filter` such as `userName eq "a@example.com"`. The `id` is the `userId` that `updateScimGroupMembership` needs. Returns `Resources` and `totalResults`.
+
+    Without `count`, Netskope returns all users, and on a tenant with many users the response can exceed the {{kib}} response size limit (`xpack.actions.maxResponseContentLength`, 1 MB by default), so the action fails. Use `count` and `startIndex` to page through the users, or narrow the response with a `filter`.
 
 `updateScimGroupMembership`
-:   Adds a user to a SCIM group or removes the user from it. The connector reads the group, replaces the whole member list, and then reads the group again to confirm the change. The read and the replace aren't atomic, so the connector might overwrite a change that someone else makes to the same group at the same time. Don't run two membership changes for the same group at the same time.
+:   Adds a user to a SCIM group or removes the user from it. Netskope applies the change at once.
 
     Required inputs: `groupId`, `userId`, and `operation` (`add` or `remove`).
 
-    When the user is already in the requested state, nothing is written and the action succeeds with `outcome` `alreadyMember` or `notMember`. Returns `outcome` (`added`, `removed`, `alreadyMember`, `notMember`, or `pending`) and `memberCount`, the number of members in the last read. The action returns `added` or `removed` only when the second read shows the change. When Netskope accepts the change but the second read doesn't show it yet, the action returns `pending` with a `message`. Run the action again to check: it returns `alreadyMember` or `notMember` once the group shows the change. If the second read fails, the action fails with an error that says the change was sent but not confirmed.
+    Adding a user who is already in the group, or removing a user who isn't, succeeds without a change. Returns `groupId`, `userId`, `operation`, and `ok`.
 
 ### Behavior of the actions [netskope-action-behavior]
 

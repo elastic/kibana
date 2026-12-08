@@ -201,11 +201,10 @@ const urlListChange = (minUrls: number, urlsDescription: string) =>
   z.strictObject({
     listId: listIdField(),
     urls: z.array(text(2048)).min(minUrls).max(URLS_MAX).describe(urlsDescription),
-    name: text(256).optional().describe('List name; the current name is kept when omitted.'),
+    name: text(256).describe('Current name of the list, from listUrlLists.'),
     type: z
       .enum(URL_LIST_TYPES)
-      .optional()
-      .describe('Match type; the current type is kept when omitted.'),
+      .describe('Current match type of the list (data.type), from listUrlLists.'),
   });
 
 export const AppendToUrlListInputSchema = lazySchema(() =>
@@ -235,9 +234,9 @@ export const ListScimUsersInputSchema = lazySchema(() =>
       .min(1)
       .max(OFFSET_MAX)
       .optional()
-      .describe('1-based index of the first user; add count to read the next page.'),
+      .describe('1-based index of the first user, default 1; add count to read the next page.'),
     count: limitField(PAGE_SIZE_MAX).describe(
-      `Users per call, 1 to ${PAGE_SIZE_MAX}. Netskope can return more; the connector keeps the first count.`
+      `The number of users to return, 1 to ${PAGE_SIZE_MAX}. Netskope applies it only together with startIndex, which the connector always sends.`
     ),
   })
 );

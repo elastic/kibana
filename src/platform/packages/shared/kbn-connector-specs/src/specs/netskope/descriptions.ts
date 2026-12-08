@@ -20,13 +20,13 @@ export const ACTION_DESCRIPTIONS = {
   listEvents: `Search Netskope events of one eventType in a time range (audit and infrastructure default to the last 24 hours): page, application or network (optional query), audit (filter with auditType; no query) or infrastructure. Returns result and status. ${PAGE}`,
   listUrlLists:
     'List Netskope policy URL lists (all, or pending 1 for lists with undeployed changes) with id, name, data.urls, data.type and pending, or read one list by listId.',
-  appendToUrlList: `Add URLs to an existing Netskope URL list, keeping its entries. Returns the list with id, name, data.urls and pending. ${PENDING}`,
-  updateUrlList: `Replace ALL entries of a Netskope URL list with the URLs given (the way to remove an entry); at least one URL, so a list can't be emptied. Read the current entries with listUrlLists first. Returns the list. ${PENDING}`,
+  appendToUrlList: `Add URLs to an existing Netskope URL list, keeping its entries. Pass the list's current name and type (data.type) from listUrlLists. Returns the list with id, name, data.urls and pending. ${PENDING}`,
+  updateUrlList: `Replace ALL entries of a Netskope URL list with the URLs given (the way to remove an entry); at least one URL, so a list can't be emptied. Read the current entries, name and type (data.type) with listUrlLists first. Returns the list. ${PENDING}`,
   deployUrlLists:
     'Deploy ALL pending Netskope URL list changes of the tenant (edits and deletions), including pending changes by other administrators; one list alone cannot be deployed. Returns all URL lists.',
   deleteUrlList: `Delete a Netskope URL list by listId. Returns listId and deleted. ${PENDING}`,
   listScimUsers:
-    'List Netskope SCIM users (id, userName, emails, active), optionally with a SCIM filter. The id is the SCIM user id. Page with startIndex and count; Netskope can return more than count, and the connector keeps the first count. totalResults is the total. On a tenant with many users the answer can exceed the response size limit of the platform and fail; narrow it with filter.',
+    'List Netskope SCIM users (id, userName, emails, active), optionally with a SCIM filter. The id is the SCIM user id. Page with startIndex and count; narrow with filter. totalResults is the total. Without count, on a tenant with many users the answer can exceed the response size limit of the platform and fail.',
   updateScimGroupMembership:
-    'Add a user to or remove a user from a Netskope SCIM group. Reads the group, writes back the whole member list and reads the group again to confirm the change. The read and the write are not atomic, so a concurrent change to the group can be lost. Returns outcome added, removed, alreadyMember, notMember or pending (Netskope accepted the change but the group does not show it yet, with a message; run the action again to check), and memberCount.',
+    'Add a user to or remove a user from a Netskope SCIM group in one call. Netskope applies the change at once; adding a user who is already in the group, or removing one who is not, succeeds without a change. Returns groupId, userId, operation and ok.',
 } as const;

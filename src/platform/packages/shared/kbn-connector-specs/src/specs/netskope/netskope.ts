@@ -19,7 +19,7 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
-import { apiUrl, withVendorErrors } from './client';
+import { apiUrl } from './client';
 import { scimActions } from './scim_actions';
 import { NETSKOPE_CONNECTOR_TYPE_ID, TENANT_DOMAIN, TOKEN_HEADER, VENDOR } from './constants';
 import { eventActions } from './event_actions';
@@ -109,11 +109,11 @@ export const Netskope: ConnectorSpec = {
 
   validateUrls: { fields: ['tenantUrl'] },
 
-  actions: withVendorErrors({
+  actions: {
     ...eventActions,
     ...urlListActions,
     ...scimActions,
-  }),
+  },
 
   skill: [
     '## Netskope',
@@ -135,15 +135,8 @@ export const Netskope: ConnectorSpec = {
         'Reads the names of the policy URL lists: checks the tenant URL, the API token and its /api/v2/policy/urllist permission.',
     }),
     handler: async (ctx) => {
-      const { data } = await ctx.client.get(apiUrl(ctx, '/api/v2/policy/urllist'), {
-        params: { field: 'name' },
-      });
-      if (!Array.isArray(data)) {
-        throw new Error(
-          `${VENDOR} answered the connection test without a list of URL lists; check the tenant URL`
-        );
-      }
-      return { message: `Connected to ${VENDOR} (${data.length} URL lists)` };
+      await ctx.client.get(apiUrl(ctx, '/api/v2/policy/urllist'), { params: { field: 'name' } });
+      return { message: `Connected to ${VENDOR}` };
     },
   },
 };

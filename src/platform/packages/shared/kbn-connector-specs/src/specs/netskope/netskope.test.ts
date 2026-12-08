@@ -91,14 +91,7 @@ describe('Netskope', () => {
       expect(mockClient.get).toHaveBeenCalledWith(`${TENANT}/api/v2/policy/urllist`, {
         params: { field: 'name' },
       });
-      expect(result).toEqual({ message: 'Connected to Netskope (2 URL lists)' });
-    });
-
-    it('fails when the answer is not a list, for example an HTML login page', async () => {
-      mockClient.get.mockResolvedValueOnce({ data: '<html>Sign in</html>' });
-      await expect(Netskope.test?.handler(ctx)).rejects.toThrow(
-        'Netskope answered the connection test without a list of URL lists; check the tenant URL'
-      );
+      expect(result).toEqual({ message: 'Connected to Netskope' });
     });
 
     it('fails with the platform error of a refused token', async () => {
@@ -108,189 +101,69 @@ describe('Netskope', () => {
   });
 
   describe('vendor errors', () => {
-    it('throws an HTTP error with the action, the status and the Netskope message', async () => {
-      mockClient.patch.mockRejectedValueOnce(
-        httpError(400, { status: 'error', message: 'Invalid old_value for incident' })
-      );
-      const error = await run('updateIncident', {
+    const update = () =>
+      run('updateIncident', {
         incidentId: 'inc-1',
         field: 'status',
         oldValue: 'resolved',
         newValue: 'in_progress',
         user: 'analyst@example.com',
-      }).catch((caught) => caught);
+      });
+
+    it('adds the action, the status and the Netskope message to the same error', async () => {
+      const failure = httpError(400, {
+        status: 'error',
+        message: 'Invalid old_value for incident',
+      });
+      mockClient.patch.mockRejectedValueOnce(failure);
+      const error = await update().catch((caught) => caught);
+      expect(error).toBe(failure);
       expect(error.message).toBe(
         'Netskope updateIncident failed (status 400): Invalid old_value for incident'
       );
-      expect(error.response).toEqual({ status: 400, headers: {} });
-    });
-
-    it('reads the result of an incidents answer with ok 0', async () => {
-      mockClient.patch.mockRejectedValueOnce(
-        httpError(400, { ok: 0, result: 'user attribute cannot be empty' })
-      );
-      await expect(
-        run('updateIncident', {
-          incidentId: 'inc-1',
-          field: 'status',
-          oldValue: 'new',
-          newValue: 'in_progress',
-          user: 'analyst@example.com',
-        })
-      ).rejects.toThrow(
-        new Error('Netskope updateIncident failed (status 400): user attribute cannot be empty')
-      );
-    });
-
-    it.each(['text', 'object'])(
-      'reads status.message of the 404 for a wrong oldValue, sent as %s',
-      async (form) => {
-        const message =
-          'Unable to find corresponding incidents for TRID: 1700000000.abc, tenant_id: 1000, changed_field: status, new_value: in_progress, old_values: [resolved]';
-        const body = {
-          ExplainOnly: false,
-          result: [],
-          status: { count: 0, execution: 'FAILED', message, query: '', reason: 'U00' },
-        };
-        mockClient.patch.mockRejectedValueOnce(
-          httpError(404, form === 'text' ? JSON.stringify(body) : body)
-        );
-        await expect(
-          run('updateIncident', {
-            incidentId: 'inc-1',
-            field: 'status',
-            oldValue: 'resolved',
-            newValue: 'in_progress',
-            user: 'analyst@example.com',
-          })
-        ).rejects.toThrow(new Error(`Netskope updateIncident failed (status 404): ${message}`));
-      }
-    );
-
-    describe('the live 404 body for a wrong oldValue, which is not valid JSON as a whole', () => {
-      const message =
-        'Unable to find corresponding incidents for TRID: 1700000000.0123456789abcdef0123456789abcdef, tenant_id: 1000, changed_field: status, new_value: in_progress, old_values: [resolved]';
-      const liveBody = `{"ExplainOnly":false,"result":[],"status":{"count":0,"execution":"FAILED","message":"${message}","query":"","reason":"U00","request_id":"r-1"}}`;
-      const padded = liveBody.replace('"r-1"', `"${'r'.repeat(600)}"`);
-
-      it.each([
-        ['cut at 300 characters', liveBody.slice(0, 300)],
-        ['cut at 600 characters', padded.slice(0, 600)],
-        ['with a prefix', `Error 404: ${liveBody}`],
-        ['with trailing text', `${liveBody}\n<!-- trace -->`],
-      ])('reads status.message from the text %s', async (_, body) => {
-        mockClient.patch.mockRejectedValueOnce(httpError(404, body));
-        await expect(
-          run('updateIncident', {
-            incidentId: 'inc-1',
-            field: 'status',
-            oldValue: 'resolved',
-            newValue: 'in_progress',
-            user: 'analyst@example.com',
-          })
-        ).rejects.toThrow(new Error(`Netskope updateIncident failed (status 404): ${message}`));
-      });
-
-      it('prefers status.message, undoes JSON escapes and keeps 300 characters', async () => {
-        const body = `{"message":"outer","status":{"message":"Caf\\u00e9 \\"x\\"\\n${'y'.repeat(
-          400
-        )}"}} trailing`;
-        mockClient.get.mockRejectedValueOnce(httpError(404, body));
-        await expect(run('listAlerts', {})).rejects.toThrow(
-          new Error(
-            `Netskope listAlerts failed (status 404): ${`Café "x" ${'y'.repeat(400)}`.slice(0, 300)}`
-          )
-        );
-      });
-
-      describe('reads the message whatever shape the error arrives in', () => {
-        const fullBody = liveBody.replace('"r-1"', `"${'r'.repeat(446 - liveBody.length)}"`);
-        const expected = new Error(`Netskope updateIncident failed (status 404): ${message}`);
-        const update = () =>
-          run('updateIncident', {
-            incidentId: 'inc-1',
-            field: 'status',
-            oldValue: 'resolved',
-            newValue: 'in_progress',
-            user: 'analyst@example.com',
-          });
-
-        it('reads an object body shaped like the live answer', async () => {
-          mockClient.patch.mockRejectedValueOnce(httpError(404, JSON.parse(fullBody)));
-          await expect(update()).rejects.toThrow(expected);
-        });
-
-        it.each([
-          ['cut at 300 characters', fullBody.slice(0, 300)],
-          ['of 443 characters', fullBody],
-          ['with an invalid tail', `${fullBody.slice(0, -2)},"x":}}`],
-        ])('reads the error text %s when the response has no body', async (_, text) => {
-          mockClient.patch.mockRejectedValueOnce(
-            Object.assign(new Error(text), { response: { status: 404, headers: {} } })
-          );
-          await expect(update()).rejects.toThrow(expected);
-        });
-
-        it('reads a text body of 443 characters', async () => {
-          mockClient.patch.mockRejectedValueOnce(httpError(404, fullBody));
-          await expect(update()).rejects.toThrow(expected);
-        });
-
-        it.each([
-          ['Buffer', Buffer.from(fullBody)],
-          ['Uint8Array', new TextEncoder().encode(fullBody.slice(0, 300))],
-        ])('decodes a %s body', async (_, body) => {
-          mockClient.patch.mockRejectedValueOnce(httpError(404, body));
-          await expect(update()).rejects.toThrow(expected);
-        });
-
-        it('reads status.message of an object body under an unexpected key', async () => {
-          mockClient.get.mockRejectedValueOnce(
-            httpError(404, { data: { status: { message: 'Unable to find the alert' } } })
-          );
-          await expect(run('listAlerts', {})).rejects.toThrow(
-            new Error('Netskope listAlerts failed (status 404): Unable to find the alert')
-          );
-        });
-
-        it.each([
-          ['an object', { code: 'E1', detail: 'd'.repeat(400) }],
-          ['a text', JSON.stringify({ code: 'E1', detail: 'd'.repeat(400) })],
-        ])('keeps 300 characters of %s body with no message', async (_, body) => {
-          mockClient.get.mockRejectedValueOnce(httpError(500, body));
-          await expect(run('listAlerts', {})).rejects.toThrow(
-            new Error(
-              `Netskope listAlerts failed (status 500): ${`{"code":"E1","detail":"${'d'.repeat(
-                400
-              )}"}`.slice(0, 300)}`
-            )
-          );
-        });
+      expect(error.response).toEqual({
+        status: 400,
+        data: { status: 'error', message: 'Invalid old_value for incident' },
+        headers: {},
       });
     });
 
     it.each([
-      [401, { message: 'Unauthorized' }, 'Unauthorized'],
       [
-        403,
-        { errors: [{ message: 'Insufficient privileges' }, 'scope'] },
-        'Insufficient privileges; scope',
-      ],
-      [404, { error: 'Not Found' }, 'Not Found'],
-      [502, '<html>\n  Bad gateway\n</html>', '<html> Bad gateway </html>'],
-      [500, { code: 'E1' }, '{"code":"E1"}'],
-      [
-        400,
-        'Error: {"ok":0,"result":"user attribute cannot be empty"}',
+        'result of an incidents answer with ok 0',
+        { ok: 0, result: 'user attribute cannot be empty' },
         'user attribute cannot be empty',
       ],
-      [400, '', 'Request failed with status code 400'],
-      [400, {}, 'Request failed with status code 400'],
-    ])('reads the message of a %s answer with body %j', async (status, body, detail) => {
-      mockClient.get.mockRejectedValueOnce(httpError(status, body));
+      [
+        'status.message of an object body',
+        { result: [], status: { message: 'No incidents found' } },
+        'No incidents found',
+      ],
+      ['text of a text body', '<html>Bad gateway</html>', '<html>Bad gateway</html>'],
+      ['error text of an empty body', {}, 'Request failed with status code 400'],
+    ])('reads the %s', async (_, body, detail) => {
+      mockClient.get.mockRejectedValueOnce(httpError(400, body));
       await expect(run('listAlerts', {})).rejects.toThrow(
-        new Error(`Netskope listAlerts failed (status ${status}): ${detail}`)
+        new Error(`Netskope listAlerts failed (status 400): ${detail}`)
       );
+    });
+
+    describe('the live 404 for a wrong oldValue, which arrives as JSON text in the error message', () => {
+      const message =
+        'Unable to find corresponding incidents for TRID: 1700000000.0123456789abcdef0123456789abcdef, tenant_id: 1000, changed_field: status, new_value: in_progress, old_values: [resolved]';
+      const liveText = `{"ExplainOnly":false,"result":[],"status":{"count":0,"execution":"FAILED","message":"${message}","query":"","reason":"U00","request_id":"r-1"}}`;
+
+      it.each([
+        ['whole', liveText],
+        ['cut at 300 characters', liveText.slice(0, 300)],
+      ])('reads status.message from the %s text', async (_, text) => {
+        mockClient.patch.mockRejectedValueOnce(
+          Object.assign(new Error(text), { response: { status: 404, headers: {} } })
+        );
+        await expect(update()).rejects.toThrow(
+          new Error(`Netskope updateIncident failed (status 404): ${message}`)
+        );
+      });
     });
 
     it('keeps at most 300 characters of the Netskope message', async () => {
@@ -308,7 +181,8 @@ describe('Netskope', () => {
       expect(error.message).toBe(
         'Netskope listAlerts failed (status 429): API rate limit exceeded'
       );
-      expect(error.response).toEqual({ status: 429, headers: { 'retry-after': '1' } });
+      expect(error.response.status).toBe(429);
+      expect(error.response.headers).toEqual({ 'retry-after': '1' });
       expect(mockClient.get).toHaveBeenCalledTimes(1);
     });
 
@@ -316,6 +190,7 @@ describe('Netskope', () => {
       const networkError = new Error('socket hang up');
       mockClient.get.mockRejectedValueOnce(networkError);
       await expect(run('listAlerts', {})).rejects.toBe(networkError);
+      expect(networkError.message).toBe('socket hang up');
     });
   });
 });

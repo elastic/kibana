@@ -8,7 +8,7 @@
  */
 
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
-import { apiUrl, checkDatasearch, defined, joinQuery, quote } from './client';
+import { apiUrl, checkDatasearch, defined, joinQuery, quote, vendorError } from './client';
 import { DEFAULT_WINDOW_SECONDS } from './constants';
 import { ACTION_DESCRIPTIONS } from './descriptions';
 import type {
@@ -31,7 +31,9 @@ const search = async (
   path: string,
   params: Record<string, unknown>
 ) => {
-  const { data } = await ctx.client.get(apiUrl(ctx, path), { params: defined(params) });
+  const { data } = await ctx.client
+    .get(apiUrl(ctx, path), { params: defined(params) })
+    .catch(vendorError(action));
   return checkDatasearch(action, data);
 };
 
@@ -110,17 +112,19 @@ export const eventActions: ConnectorSpec['actions'] = {
     input: UpdateIncidentInputSchema,
     handler: async (ctx, input: UpdateIncidentInput) => {
       const base = { incidentId: input.incidentId, field: input.field, newValue: input.newValue };
-      const { data } = await ctx.client.patch(apiUrl(ctx, '/api/v2/incidents/update'), {
-        payload: [
-          {
-            object_id: input.incidentId,
-            field: input.field,
-            old_value: input.oldValue,
-            new_value: input.newValue,
-            user: input.user,
-          },
-        ],
-      });
+      const { data } = await ctx.client
+        .patch(apiUrl(ctx, '/api/v2/incidents/update'), {
+          payload: [
+            {
+              object_id: input.incidentId,
+              field: input.field,
+              old_value: input.oldValue,
+              new_value: input.newValue,
+              user: input.user,
+            },
+          ],
+        })
+        .catch(vendorError('updateIncident'));
       return { ...base, ok: true, result: data };
     },
   },

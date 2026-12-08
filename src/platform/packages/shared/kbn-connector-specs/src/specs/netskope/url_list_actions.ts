@@ -8,8 +8,7 @@
  */
 
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
-import { apiUrl, defined, objectOrEmpty } from './client';
-import { VENDOR } from './constants';
+import { apiUrl, defined, vendorError } from './client';
 import { ACTION_DESCRIPTIONS } from './descriptions';
 import type {
   AppendToUrlListInput,
@@ -28,33 +27,19 @@ import {
 const URL_LIST_PATH = '/api/v2/policy/urllist';
 const listPath = (listId: number) => `${URL_LIST_PATH}/${encodeURIComponent(String(listId))}`;
 
-/**
- * Appends to or replaces the entries of a list. The body carries the list's name and match type;
- * when the caller leaves one out, the list is read first and its current value is sent.
- */
+/** Appends to or replaces the entries of a list; Netskope needs the list's name and match type. */
 const changeUrlList = async (
   ctx: ActionContext,
   action: 'appendToUrlList' | 'updateUrlList',
   input: AppendToUrlListInput | UpdateUrlListInput
 ) => {
   const mode = action === 'appendToUrlList' ? 'append' : 'replace';
-  let { name, type } = input;
-  if (name === undefined || type === undefined) {
-    const { data } = await ctx.client.get(apiUrl(ctx, listPath(input.listId)));
-    const current = objectOrEmpty(data);
-    name ??= typeof current.name === 'string' ? current.name : undefined;
-    const currentType = objectOrEmpty(current.data).type;
-    type ??= currentType === 'exact' || currentType === 'regex' ? currentType : undefined;
-    if (name === undefined || type === undefined) {
-      throw new Error(
-        `${VENDOR} ${action} failed: URL list ${input.listId} has no name or match type to keep; pass name and type`
-      );
-    }
-  }
-  const { data } = await ctx.client.patch(apiUrl(ctx, `${listPath(input.listId)}/${mode}`), {
-    name,
-    data: { urls: input.urls, type },
-  });
+  const { data } = await ctx.client
+    .patch(apiUrl(ctx, `${listPath(input.listId)}/${mode}`), {
+      name: input.name,
+      data: { urls: input.urls, type: input.type },
+    })
+    .catch(vendorError(action));
   return data;
 };
 
@@ -66,9 +51,9 @@ export const urlListActions: ConnectorSpec['actions'] = {
     input: ListUrlListsInputSchema,
     handler: async (ctx, input: ListUrlListsInput) => {
       const path = input.listId === undefined ? URL_LIST_PATH : listPath(input.listId);
-      const { data } = await ctx.client.get(apiUrl(ctx, path), {
-        params: defined({ pending: input.pending, field: input.field }),
-      });
+      const { data } = await ctx.client
+        .get(apiUrl(ctx, path), { params: defined({ pending: input.pending, field: input.field }) })
+        .catch(vendorError('listUrlLists'));
       return data;
     },
   },
@@ -96,7 +81,9 @@ export const urlListActions: ConnectorSpec['actions'] = {
     description: ACTION_DESCRIPTIONS.deployUrlLists,
     input: DeployUrlListsInputSchema,
     handler: async (ctx) => {
-      const { data } = await ctx.client.post(apiUrl(ctx, `${URL_LIST_PATH}/deploy`));
+      const { data } = await ctx.client
+        .post(apiUrl(ctx, `${URL_LIST_PATH}/deploy`))
+        .catch(vendorError('deployUrlLists'));
       return data;
     },
   },
@@ -107,7 +94,9 @@ export const urlListActions: ConnectorSpec['actions'] = {
     description: ACTION_DESCRIPTIONS.deleteUrlList,
     input: DeleteUrlListInputSchema,
     handler: async (ctx, input: DeleteUrlListInput) => {
-      await ctx.client.delete(apiUrl(ctx, listPath(input.listId)));
+      await ctx.client
+        .delete(apiUrl(ctx, listPath(input.listId)))
+        .catch(vendorError('deleteUrlList'));
       return { listId: input.listId, deleted: true };
     },
   },
