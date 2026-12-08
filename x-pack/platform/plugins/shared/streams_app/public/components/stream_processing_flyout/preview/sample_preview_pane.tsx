@@ -27,7 +27,7 @@ import type {
 import { KbnWarningCallout } from '@kbn/ui-callout';
 import { useActorRef, useSelector } from '@xstate/react';
 import { sortBy } from 'lodash';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ProcessingNodeRef } from '../../../services/unit_graph';
 import type { UnitSignal } from '../../../services/unit_pipeline';
 import type { Unit } from '../../../services/unit_repository';
@@ -225,11 +225,13 @@ function SamplePreview({
   session,
   target,
   canSample,
+  onNotConfigured,
 }: {
   client: UnitPreviewClient;
   session: UnitPreviewSession;
   target: PreviewRequestTarget | undefined;
   canSample: boolean;
+  onNotConfigured?: () => void;
 }) {
   const { euiTheme } = useEuiTheme();
   const signals = useMemo(
@@ -248,6 +250,16 @@ function SamplePreview({
     actorRef,
     ({ context }) => context.sessionStopped !== undefined
   );
+
+  const isNotConfigured = useSelector(
+    actorRef,
+    ({ context }) => context.sessionStopped?.kind === SAMPLE_FAILURE_KIND.notConfigured
+  );
+  useEffect(() => {
+    if (isNotConfigured) {
+      onNotConfigured?.();
+    }
+  }, [isNotConfigured, onNotConfigured]);
 
   const refresh = useCallback(() => {
     if (selectedSignal) {
@@ -457,10 +469,13 @@ export function SamplePreviewPane({
   unit,
   slot,
   readOnly,
+  onNotConfigured,
 }: {
   unit: Unit;
   slot: ProcessingNodeRef;
   readOnly: boolean;
+  /** Called when Kibana has no preview service (`xpack.streams.preview.url` is not set). */
+  onNotConfigured?: () => void;
 }) {
   const canSample = canSampleUnit({ readOnly });
   const target = useMemo(() => toPreviewRequestTarget(unit, slot), [unit, slot]);
@@ -473,6 +488,7 @@ export function SamplePreviewPane({
           session={session}
           target={target}
           canSample={canSample}
+          onNotConfigured={onNotConfigured}
         />
       )}
     </WithUnitPreview>

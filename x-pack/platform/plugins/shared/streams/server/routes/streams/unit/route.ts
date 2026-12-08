@@ -31,12 +31,6 @@ const unitPathSchema = lazySchema(() =>
   })
 );
 
-/** The stored unit, and whether this Kibana can preview it, so the UI knows before it asks. */
-export type StreamsUnitGetResponse = StreamsUnit.GetResponse & {
-  /** Whether `xpack.streams.preview.url` is set. The UI hides the preview when it is not. */
-  preview_configured: boolean;
-};
-
 export const getStreamsUnitRoute = createServerRoute({
   endpoint: 'GET /internal/streams/unit/{id}',
   options: {
@@ -53,8 +47,7 @@ export const getStreamsUnitRoute = createServerRoute({
     request,
     getScopedClients,
     logger,
-    unitPreview,
-  }): Promise<StreamsUnitGetResponse> => {
+  }): Promise<StreamsUnit.GetResponse> => {
     const { unitSoClient, uiSettingsClient } = await getScopedClients({
       request,
     });
@@ -68,7 +61,7 @@ export const getStreamsUnitRoute = createServerRoute({
 
     const { unit, ui_metadata: uiMetadata } = await streamsUnitService.getUnit(params.path.id);
 
-    return { unit, ui_metadata: uiMetadata, preview_configured: unitPreview.isConfigured };
+    return { unit, ui_metadata: uiMetadata };
   },
 });
 

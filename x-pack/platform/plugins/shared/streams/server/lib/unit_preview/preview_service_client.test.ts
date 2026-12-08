@@ -114,13 +114,11 @@ describe('createPreviewServiceClient', () => {
   it('answers 503 naming the setting, without a call, when the URL is not configured', async () => {
     const fetchImpl = jest.fn();
     const logger = loggerMock.create();
-    const { isConfigured, sample, simulate } = createPreviewServiceClient({
+    const { sample, simulate } = createPreviewServiceClient({
       config: { ssl: {} },
       logger,
       fetchImpl,
     });
-
-    expect(isConfigured).toBe(false);
 
     await expect(sample({ unitId: 'default', request: sampleRequest })).rejects.toMatchObject({
       statusCode: 503,
@@ -135,10 +133,6 @@ describe('createPreviewServiceClient', () => {
     // An unset URL is the normal state until the setting is rolled out, so the client stays quiet.
     expect(logger.warn).not.toHaveBeenCalled();
     expect(logger.error).not.toHaveBeenCalled();
-  });
-
-  it('says it is configured when the URL is set', () => {
-    expect(createClient(jest.fn()).isConfigured).toBe(true);
   });
 
   describe('sample', () => {

@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { EuiProvider } from '@elastic/eui';
+import { I18nProvider } from '@kbn/i18n-react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createActor, createMachine } from 'xstate';
 import type { ProcessingNodeRef } from '../../services/unit_graph';
@@ -14,7 +15,6 @@ import type { Unit } from '../../services/unit_repository';
 import { singleProcessorCatalogue } from '../component_definition_form/test_helpers';
 import { createFixtureUnitPreviewClient } from '../../services/unit_preview_client/fixture_unit_preview_client';
 import { ProcessingFlyout } from '.';
-import { PreviewConfiguredProvider } from './preview/preview_configured_context';
 import { UnitPreviewClientProvider } from './preview/unit_preview_client_provider';
 import { processingFlyoutMachine } from './state_management/processing_flyout_machine';
 
@@ -55,11 +55,7 @@ jest.mock('../stream_management/data_management/stream_detail_canvas/state_manag
 
 const slot: ProcessingNodeRef = { kind: 'pipeline', pipelineId: 'p-source' };
 
-const renderFlyout = ({
-  initialCreate = true,
-  readOnly = false,
-  isPreviewConfigured = true,
-} = {}) => {
+const renderFlyout = ({ initialCreate = true, readOnly = false, client = previewClient } = {}) => {
   const parentRef = createActor(createMachine({})).start();
   const ref = createActor(processingFlyoutMachine, {
     input: {
@@ -74,11 +70,9 @@ const renderFlyout = ({
   const flyout = { slot, ref };
   render(
     <EuiProvider>
-      <PreviewConfiguredProvider value={isPreviewConfigured}>
-        <UnitPreviewClientProvider client={previewClient}>
-          <ProcessingFlyout flyout={flyout} readOnly={readOnly} />
-        </UnitPreviewClientProvider>
-      </PreviewConfiguredProvider>
+      <UnitPreviewClientProvider client={client}>
+        <ProcessingFlyout flyout={flyout} readOnly={readOnly} />
+      </UnitPreviewClientProvider>
     </EuiProvider>
   );
 };
@@ -230,19 +224,51 @@ describe('preview pane', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows the processors alone, without sampling, when the preview is not configured', () => {
+  it('hides the preview once a sample says it is not configured, and does not ask again', async () => {
+    const client = createFixtureUnitPreviewClient({ scenario: 'notConfigured' });
+    const sample = jest.spyOn(client, 'sample');
     mockSavedUnit.current = connectedUnit;
     mockStagedUnit.current = connectedUnit;
-    renderFlyout({ initialCreate: false, isPreviewConfigured: false });
+    const createFlyout = () => ({
+      slot,
+      ref: createActor(processingFlyoutMachine, {
+        input: {
+          slot,
+          telemetry: ['logs'],
+          processors: connectedUnit.unit.processors ?? [],
+          editable: true,
+          parentRef: createActor(createMachine({})).start(),
+        },
+      }).start(),
+    });
+    // The provider is the page: it outlives the flyout, and so does what it learnt.
+    const page = (key: string) => (
+      <I18nProvider>
+        <EuiProvider>
+          <UnitPreviewClientProvider client={client}>
+            <ProcessingFlyout key={key} flyout={createFlyout()} />
+          </UnitPreviewClientProvider>
+        </EuiProvider>
+      </I18nProvider>
+    );
+    const { rerender } = render(page('first'));
 
+    await waitFor(() =>
+      expect(screen.queryByTestId('streamsSamplePreviewPane')).not.toBeInTheDocument()
+    );
+    expect(screen.queryByTestId('streamsProcessingFlyoutResize')).not.toBeInTheDocument();
     expect(
       within(screen.getByTestId('streamsProcessingFlyoutProcessors')).getByTestId(
         'streamsProcessingFlyoutStepTitle'
       )
     ).toBeInTheDocument();
+    expect(sample).toHaveBeenCalledTimes(1);
+
+    rerender(page('second'));
+
     expect(screen.queryByTestId('streamsSamplePreviewPane')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('streamsProcessingFlyoutResize')).not.toBeInTheDocument();
-    expect(mockSample).not.toHaveBeenCalled();
+    expect(screen.getByTestId('streamsProcessingFlyoutStepTitle')).toBeInTheDocument();
+    expect(sample).toHaveBeenCalledTimes(1);
   });
 
   it('does not sample for a node that is not in the unit yet', () => {

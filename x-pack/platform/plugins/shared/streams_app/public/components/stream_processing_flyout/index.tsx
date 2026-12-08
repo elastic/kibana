@@ -48,8 +48,10 @@ import {
   discardProcessingChangesPromptOptions,
 } from './prompt_options';
 import { ApplyToMapButton } from './apply_to_map_button';
-import { useIsPreviewConfigured } from './preview/preview_configured_context';
+import { SAMPLE_FAILURE_KIND } from '../../services/unit_preview_client/sample_failure';
 import { SamplePreviewPane } from './preview/sample_preview_pane';
+import type { UnitPreviewSession } from './preview/state_management/unit_sample_machine';
+import { WithUnitPreview } from './preview/unit_preview_client_provider';
 
 const deleteAllLabel = i18n.translate('xpack.streams.processingFlyout.deleteAll', {
   defaultMessage: 'Delete all processors',
@@ -87,17 +89,33 @@ const closeLabel = i18n.translate('xpack.streams.processingFlyout.close', {
   defaultMessage: 'Close',
 });
 
-export function ProcessingFlyout({
-  flyout,
-  readOnly = false,
-}: {
+interface ProcessingFlyoutProps {
   flyout: CanvasProcessingFlyout;
   /** Lists the processors without editing, for users without the V2 manage privilege. */
   readOnly?: boolean;
-}) {
+}
+
+export function ProcessingFlyout(props: ProcessingFlyoutProps) {
+  return (
+    <WithUnitPreview>
+      {({ session }) => <ProcessingFlyoutContent {...props} previewSession={session} />}
+    </WithUnitPreview>
+  );
+}
+
+function ProcessingFlyoutContent({
+  flyout,
+  readOnly = false,
+  previewSession,
+}: ProcessingFlyoutProps & { previewSession: UnitPreviewSession }) {
   const { euiTheme } = useEuiTheme();
   // Without a preview service the flyout is the list of processors alone, at the width it had.
-  const hasPreview = useIsPreviewConfigured();
+  // TODO: remove once `xpack.streams.preview.url` is set everywhere. The first sample of a page
+  // finds out (a 503) and the session remembers it, so later flyouts open without the preview.
+  const [hasPreview, setHasPreview] = useState(
+    () => previewSession.getStopped()?.kind !== SAMPLE_FAILURE_KIND.notConfigured
+  );
+  const hidePreview = useCallback(() => setHasPreview(false), []);
   const isNarrow = useIsWithinMaxBreakpoint('m');
   const isStacked = isNarrow || !hasPreview;
   // The panels take their first size in percent, so the width of the body is read before they
@@ -349,7 +367,14 @@ export function ProcessingFlyout({
       {renderProcessors()}
     </>
   );
-  const preview = <SamplePreviewPane unit={unit} slot={flyout.slot} readOnly={readOnly} />;
+  const preview = (
+    <SamplePreviewPane
+      unit={unit}
+      slot={flyout.slot}
+      readOnly={readOnly}
+      onNotConfigured={hidePreview}
+    />
+  );
 
   return (
     <EuiFlyout

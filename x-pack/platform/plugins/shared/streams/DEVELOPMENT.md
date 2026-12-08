@@ -571,7 +571,7 @@ The service is configured with `xpack.streams.preview.url`. The client presents 
 | `502` | The service could not be reached, rejected Kibana's client certificate (`401` or `403`), answered `5xx`, or returned a result Kibana cannot read. |
 | `503` | `xpack.streams.preview.url` is not set. A `503` of the service itself is answered as `502`. |
 
-The UI does not have to find that out from a `503`: `GET /internal/streams/unit/{id}` answers `preview_configured`, which is `true` when `xpack.streams.preview.url` is set. When it is `false` the processing flyout shows the processors alone, at its width without a preview, and does not call `_sample`. The field is not part of the unit and is not sent back on `PUT`. A default unit that was never saved has no `GET` answer (`404`), so until its first save the flyout shows the pane, which then reports the `503` itself.
+Until `xpack.streams.preview.url` is set everywhere, the processing flyout hides the preview pane when `_sample` answers `503`: the first flyout of a page load opens with the pane and drops it when the answer arrives, and later ones open without it and do not call. This is a workaround to remove once the setting is rolled out (`hasPreview` in `streams_app/public/components/stream_processing_flyout/index.tsx`).
 
 A `413` of the service keeps its status. Any other `4xx` of the service (for example `405` or `422`) is answered as `502`.
 
