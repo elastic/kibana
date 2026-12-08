@@ -193,22 +193,22 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
         await queryBar.setQuery('AvgTicketPrice <= 300 error');
         await queryBar.submitQuery();
         await header.waitUntilLoadingHasFinished();
-        const firstId = (await dashboardControls.getAllControlIds())[0];
-        await dashboardControls.checkForControlErrorStatus(firstId, true);
+        const secondId = (await dashboardControls.getAllControlIds())[1];
+        await dashboardControls.checkForControlErrorStatus(secondId, true);
       });
 
       it('Can recover from malformed query error', async () => {
         await queryBar.setQuery('AvgTicketPrice <= 300');
         await queryBar.submitQuery();
         await header.waitUntilLoadingHasFinished();
-        const firstId = (await dashboardControls.getAllControlIds())[0];
-        await dashboardControls.checkForControlErrorStatus(firstId, false);
+        const secondId = (await dashboardControls.getAllControlIds())[1];
+        await dashboardControls.checkForControlErrorStatus(secondId, false);
       });
 
       it('Applies dashboard query to range slider control', async () => {
-        const firstId = (await dashboardControls.getAllControlIds())[0];
-        await dashboardControls.rangeSliderWaitForLoading(firstId);
-        await dashboardControls.validateRange('placeholder', firstId, '100', '300');
+        const secondId = (await dashboardControls.getAllControlIds())[1];
+        await dashboardControls.rangeSliderWaitForLoading(secondId);
+        await dashboardControls.validateRange('placeholder', secondId, '100', '300');
         await queryBar.setQuery('');
         await queryBar.submitQuery();
       });
