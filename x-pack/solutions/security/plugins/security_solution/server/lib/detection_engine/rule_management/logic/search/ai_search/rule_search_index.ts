@@ -15,19 +15,10 @@ import type { MappingTypeMapping } from '@elastic/elasticsearch/lib/api/types';
 export const RULE_SEARCH_INDEX = '.kibana_security_rule_search';
 
 /**
- * The models on the Elastic Inference Service. A change of the embedding model needs a Rebuild of
+ * The embedding model on the Elastic Inference Service. A change of the model needs a Rebuild of
  * each space, because the model of `text.semantic` cannot change in an existing index.
  */
 export const RULE_SEARCH_EMBEDDING_MODEL = '.jina-embeddings-v5-text-small';
-export const RULE_SEARCH_RERANK_MODEL = '.jina-reranker-v3.5';
-
-/**
- * A rule stays when its reranker score is at least `max(min, relative × best score)`. Each
- * reranker has its own score range, so a new reranker needs new values. With
- * `.jina-reranker-v3.5`, the best relevant rule scored 0.34 to 0.58, and the best rule of a query
- * that matches no rule scored -0.15 to 0.14.
- */
-export const RULE_SEARCH_SCORE_CUT = { min: 0.15, relative: 0.6 } as const;
 
 /** One document for each rule in each space, `_id` = `rule:<space id>:<rule id>`. */
 export interface RuleSearchRuleDocument {
@@ -55,48 +46,6 @@ export const ruleSearchDocumentId = (spaceId: string, ruleId: string): string =>
   `rule:${spaceId}:${ruleId}`;
 
 export const ruleSearchMarkerId = (spaceId: string): string => `marker:${spaceId}`;
-
-const MODELS_CACHE_TTL_MS = 60_000;
-let modelsCache: { at: number; available: boolean } | undefined;
-
-const endpointExists = async (esClient: ElasticsearchClient, inferenceId: string) => {
-  try {
-    // Reads the endpoint definition only: it does not call the model.
-    await esClient.inference.get({ inference_id: inferenceId });
-    return true;
-  } catch (error) {
-    if (error?.meta?.statusCode === 404) {
-      return false;
-    }
-    throw error;
-  }
-};
-
-const getCachedModelsAvailable = (): boolean | undefined =>
-  modelsCache && Date.now() - modelsCache.at < MODELS_CACHE_TTL_MS
-    ? modelsCache.available
-    : undefined;
-
-const setCachedModelsAvailable = (available: boolean): void => {
-  modelsCache = { at: Date.now(), available };
-};
-
-/** Whether the cluster has both models. The answer is cached for 60 seconds. */
-export const areRuleSearchModelsAvailable = async (
-  esClient: ElasticsearchClient
-): Promise<boolean> => {
-  const cached = getCachedModelsAvailable();
-  if (cached !== undefined) {
-    return cached;
-  }
-  const [embedding, rerank] = await Promise.all([
-    endpointExists(esClient, RULE_SEARCH_EMBEDDING_MODEL),
-    endpointExists(esClient, RULE_SEARCH_RERANK_MODEL),
-  ]);
-  const available = embedding && rerank;
-  setCachedModelsAvailable(available);
-  return available;
-};
 
 const MAPPINGS: MappingTypeMapping = {
   dynamic: 'strict',
@@ -204,7 +153,6 @@ export const writeRuleSearchMarker = async (
   }
 };
 
-/** The number of rule documents of the space. */
 export const countRuleSearchDocuments = async (
   esClient: ElasticsearchClient,
   spaceId: string

@@ -12,7 +12,11 @@ import {
   GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR_DEFAULT_ONLY,
 } from '@kbn/management-settings-ids';
 import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
-import type { RuleAiSearchGate } from '../../../../../../../common/api/detection_engine/rule_management';
+import type { RuleAiSearchGateReason } from '../../../../../../../common/api/detection_engine/rule_management';
+
+export type RuleAiSearchGateResult =
+  | { open: true }
+  | { open: false; reason: RuleAiSearchGateReason };
 
 /** The values that "Use AI features: off" writes, depending on which settings page wrote them. */
 const AI_OFF_CONNECTORS = new Set(['NO_DEFAULT_MODEL', 'NO_DEFAULT_CONNECTOR']);
@@ -28,7 +32,7 @@ const areAiFeaturesOn = async (uiSettings: IUiSettingsClient): Promise<boolean> 
 
 export interface RuleAiSearchGateDeps {
   isFeatureFlagEnabled: boolean;
-  license: ILicense | undefined;
+  getLicense: () => Promise<ILicense | undefined>;
   isProductFeatureEnabled: (key: ProductFeatureSecurityKey) => boolean;
   uiSettings: IUiSettingsClient;
   areServiceAccountsEnabled: () => boolean;
@@ -41,17 +45,18 @@ export interface RuleAiSearchGateDeps {
  */
 export const checkRuleAiSearchGate = async ({
   isFeatureFlagEnabled,
-  license,
+  getLicense,
   isProductFeatureEnabled,
   uiSettings,
   areServiceAccountsEnabled,
   areModelsAvailable,
-}: RuleAiSearchGateDeps): Promise<RuleAiSearchGate> => {
+}: RuleAiSearchGateDeps): Promise<RuleAiSearchGateResult> => {
   if (!isFeatureFlagEnabled) {
     return { open: false, reason: 'feature_flag_off' };
   }
   // Enterprise on stateful. On Serverless the license is always Enterprise, and the product
   // feature is on only in the Security Complete tier.
+  const license = await getLicense();
   if (
     !license?.hasAtLeast('enterprise') ||
     !isProductFeatureEnabled(ProductFeatureSecurityKey.installedRulesAiSearch)

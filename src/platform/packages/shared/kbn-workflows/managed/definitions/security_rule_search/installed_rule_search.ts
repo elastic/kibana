@@ -12,6 +12,10 @@ import { defineBoundWorkflow } from '../../define_bound_workflow';
 
 export const SECURITY_INSTALLED_RULE_SEARCH_WORKFLOW_ID = 'system-security-installed-rule-search';
 
+/** Document id of the workflow installed in a space (installed with `workflowIdSuffix`). */
+export const getSecurityInstalledRuleSearchWorkflowId = (spaceId: string): string =>
+  `${SECURITY_INSTALLED_RULE_SEARCH_WORKFLOW_ID}-${spaceId}`;
+
 /**
  * Keeps the AI search index of the installed detection rules of one space up to date. Security
  * Solution installs it per space, with the space id as the id suffix, bound to the rule search

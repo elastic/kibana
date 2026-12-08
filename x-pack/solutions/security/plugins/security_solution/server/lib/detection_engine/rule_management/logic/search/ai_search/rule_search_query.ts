@@ -7,12 +7,23 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
-import { RULE_AI_SEARCH_MAX_RESULTS } from '../../../../../../../common/detection_engine/rule_management/ai_search';
-import { RULE_SEARCH_INDEX, RULE_SEARCH_RERANK_MODEL, RULE_SEARCH_SCORE_CUT } from './rule_search_index';
+import {
+  RULE_AI_SEARCH_MAX_RESULTS,
+  RULE_AI_SEARCH_TIMEOUT_MS,
+} from '../../../../../../../common/detection_engine/rule_management/ai_search';
+import { RULE_SEARCH_INDEX } from './rule_search_index';
 import type { RuleSearchRuleDocument } from './rule_search_index';
 
-/** The index request and the reranker call each fail when they take longer. */
-export const RULE_SEARCH_TIMEOUT_MS = 5_000;
+/** The reranker model on the Elastic Inference Service. */
+export const RULE_SEARCH_RERANK_MODEL = '.jina-reranker-v3.5';
+
+/**
+ * A rule stays when its reranker score is at least `max(min, relative × best score)`. Each
+ * reranker has its own score range, so a new reranker needs new values. With
+ * `.jina-reranker-v3.5`, the best relevant rule scored 0.34 to 0.58, and the best rule of a query
+ * that matches no rule scored -0.15 to 0.14.
+ */
+const RULE_SEARCH_SCORE_CUT = { min: 0.15, relative: 0.6 } as const;
 
 export interface RankedRule {
   ruleId: string;
@@ -51,7 +62,7 @@ export const rankRules = async ({
       index: RULE_SEARCH_INDEX,
       size: RULE_AI_SEARCH_MAX_RESULTS,
       _source: ['rule_id', 'text'],
-      timeout: `${RULE_SEARCH_TIMEOUT_MS}ms`,
+      timeout: `${RULE_AI_SEARCH_TIMEOUT_MS}ms`,
       retriever: {
         rrf: {
           rank_window_size: RULE_AI_SEARCH_MAX_RESULTS,
@@ -75,10 +86,10 @@ export const rankRules = async ({
         },
       },
     },
-    { requestTimeout: RULE_SEARCH_TIMEOUT_MS, maxRetries: 0 }
+    { requestTimeout: RULE_AI_SEARCH_TIMEOUT_MS, maxRetries: 0 }
   );
   if (result.timed_out) {
-    throw new Error(`The rule search request took more than ${RULE_SEARCH_TIMEOUT_MS} ms`);
+    throw new Error(`The rule search request took more than ${RULE_AI_SEARCH_TIMEOUT_MS} ms`);
   }
   return result.hits.hits.flatMap(({ _source: source }) =>
     source ? [{ ruleId: source.rule_id, text: source.text }] : []
@@ -95,17 +106,14 @@ export const rerankRules = async ({
   term: string;
   ranked: readonly RankedRule[];
 }): Promise<ScoredRule[]> => {
-  if (ranked.length === 0) {
-    return [];
-  }
   const response = await esClient.inference.rerank(
     {
       inference_id: RULE_SEARCH_RERANK_MODEL,
       query: term,
       input: ranked.map(({ text }) => text),
-      timeout: `${RULE_SEARCH_TIMEOUT_MS}ms`,
+      timeout: `${RULE_AI_SEARCH_TIMEOUT_MS}ms`,
     },
-    { requestTimeout: RULE_SEARCH_TIMEOUT_MS, maxRetries: 0 }
+    { requestTimeout: RULE_AI_SEARCH_TIMEOUT_MS, maxRetries: 0 }
   );
   return response.rerank
     .map(({ index, relevance_score: score }) => ({ ruleId: ranked[index].ruleId, score }))

@@ -142,6 +142,7 @@ export {
   SECURITY_ALERT_ANALYSIS_WORKFLOW_ID,
 } from './alert_analysis';
 export {
+  getSecurityInstalledRuleSearchWorkflowId,
   SECURITY_INSTALLED_RULE_SEARCH_WORKFLOW,
   SECURITY_INSTALLED_RULE_SEARCH_WORKFLOW_ID,
 } from './security_rule_search/installed_rule_search';

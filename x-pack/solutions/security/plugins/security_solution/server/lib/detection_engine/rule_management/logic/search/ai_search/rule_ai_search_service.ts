@@ -5,40 +5,42 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
 import type { AlertingServerStart, RulesClient } from '@kbn/alerting-plugin/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
-import { SECURITY_INSTALLED_RULE_SEARCH_WORKFLOW_ID } from '@kbn/workflows/managed';
+import {
+  getSecurityInstalledRuleSearchWorkflowId,
+  SECURITY_INSTALLED_RULE_SEARCH_WORKFLOW_ID,
+} from '@kbn/workflows/managed';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
-import type { AggregationsAggregationContainer } from '@elastic/elasticsearch/lib/api/types';
 import { APP_ID } from '../../../../../../../common/constants';
-import { RULE_AI_SEARCH_MAX_FILTERED_RULES } from '../../../../../../../common/detection_engine/rule_management/ai_search';
-import type {
-  GetRuleAiSearchStatusResponse,
-  RuleAiSearchGate,
-} from '../../../../../../../common/api/detection_engine/rule_management';
+import type { GetRuleAiSearchStatusResponse } from '../../../../../../../common/api/detection_engine/rule_management';
 import type { ProductFeaturesService } from '../../../../../product_features_service';
 import type { RuleAlertType } from '../../../../rule_schema';
 import { findRules } from '../find_rules';
 import { RuleAiSearchError } from './errors';
 import { checkRuleAiSearchGate } from './rule_ai_search_gate';
+import type { RuleAiSearchGateResult } from './rule_ai_search_gate';
 import {
-  areRuleSearchModelsAvailable,
+  RULE_SEARCH_EMBEDDING_MODEL,
   countRuleSearchDocuments,
   ensureRuleSearchIndex,
   readRuleSearchMarker,
   writeRuleSearchMarker,
 } from './rule_search_index';
-import { cutByScore, rankRules, rerankRules } from './rule_search_query';
-import type { RankedRule, ScoredRule } from './rule_search_query';
+import { RULE_SEARCH_RERANK_MODEL } from './rule_search_query';
 import { syncRuleSearch } from './rule_search_sync';
 import type { SyncRuleSearchResult } from './rule_search_sync';
+import { searchRulesWithAi } from './search_rules_with_ai';
+import type { SearchRulesWithAiParams } from './search_rules_with_ai';
 
 /** The one service account that the workflow of every space runs as. */
 const SERVICE_ACCOUNT_NAME = 'security_rule_search';
 /** No built-in role gives only "read detection rules". `viewer` is read-only and exists everywhere. */
 const SERVICE_ACCOUNT_ROLE = 'viewer';
+const MODELS_CACHE_TTL_MS = 60_000;
 
 interface RuleAiSearchSetupDeps {
   logger: Logger;
@@ -55,28 +57,9 @@ export interface RuleAiSearchStartDeps {
   workflowsManagement: WorkflowsServerPluginSetup['management'] | undefined;
 }
 
-export interface RuleAiSearchParams {
+export type RuleAiSearchParams = Omit<SearchRulesWithAiParams, 'esClient' | 'logger'> & {
   request: KibanaRequest;
-  spaceId: string;
-  /** The rules client of the user: it decides which rules exist, the filters and permissions. */
-  rulesClient: RulesClient;
-  term: string;
-  /** The KQL filter of the request. */
-  filter?: string;
-  /** Rule ids that another filter selected, such as the gap filter of the Rules table. */
-  filterRuleIds?: string[];
-  /** The fields to load for each rule. */
-  fields?: string[];
-  aggregations?: Record<string, AggregationsAggregationContainer>;
-}
-
-export interface RuleAiSearchResult {
-  /** The relevant rules, best first, 50 at most. */
-  rules: RuleAlertType[];
-  /** The reranker score of each returned rule, in the same order. */
-  scores: number[];
-  aggregations?: Awaited<ReturnType<typeof findRules>>['aggregations'];
-}
+};
 
 /** AI search for installed rules: everything that needs Kibana services. */
 export class RuleAiSearchService {
@@ -84,6 +67,7 @@ export class RuleAiSearchService {
   private managedClient?: Promise<
     Awaited<ReturnType<WorkflowsExtensionsServerPluginStart['initManagedWorkflowsClient']>>
   >;
+  private modelsCache?: { at: number; available: boolean };
 
   constructor(private readonly setupDeps: RuleAiSearchSetupDeps) {}
 
@@ -103,27 +87,20 @@ export class RuleAiSearchService {
     return this.deps.core.elasticsearch.client.asInternalUser;
   }
 
-  public getWorkflowId(spaceId: string): string {
-    return `${SECURITY_INSTALLED_RULE_SEARCH_WORKFLOW_ID}-${spaceId}`;
-  }
-
   private getWorkflowScope(spaceId: string) {
     return { spaceId, workflowIdSuffix: spaceId };
   }
 
   /** Whether AI search can run, for the space and the user of the request. */
-  public async checkGate(request: KibanaRequest): Promise<RuleAiSearchGate> {
-    if (!this.setupDeps.isFeatureFlagEnabled) {
-      return { open: false, reason: 'feature_flag_off' };
-    }
+  public async checkGate(request: KibanaRequest): Promise<RuleAiSearchGateResult> {
     const { core, licensing } = this.deps;
     return checkRuleAiSearchGate({
-      isFeatureFlagEnabled: true,
-      license: await licensing.getLicense(),
+      isFeatureFlagEnabled: this.setupDeps.isFeatureFlagEnabled,
+      getLicense: () => licensing.getLicense(),
       isProductFeatureEnabled: (key) => this.setupDeps.productFeaturesService.isEnabled(key),
       uiSettings: core.uiSettings.asScopedToClient(core.savedObjects.getScopedClient(request)),
       areServiceAccountsEnabled: () => core.security.serviceAccounts.isEnabled(),
-      areModelsAvailable: () => areRuleSearchModelsAvailable(this.esClient),
+      areModelsAvailable: () => this.areModelsAvailable(),
     });
   }
 
@@ -134,12 +111,57 @@ export class RuleAiSearchService {
     }
   }
 
+  /** Whether the cluster has both models. The answer is cached for 60 seconds. */
+  private async areModelsAvailable(): Promise<boolean> {
+    if (this.modelsCache && Date.now() - this.modelsCache.at < MODELS_CACHE_TTL_MS) {
+      return this.modelsCache.available;
+    }
+    const [embedding, rerank] = await Promise.all([
+      this.endpointExists(RULE_SEARCH_EMBEDDING_MODEL),
+      this.endpointExists(RULE_SEARCH_RERANK_MODEL),
+    ]);
+    const available = embedding && rerank;
+    this.modelsCache = { at: Date.now(), available };
+    return available;
+  }
+
+  private async endpointExists(inferenceId: string): Promise<boolean> {
+    try {
+      // Reads the endpoint definition only: it does not call the model.
+      await this.esClient.inference.get({ inference_id: inferenceId });
+      return true;
+    } catch (error) {
+      if (error?.meta?.statusCode === 404) {
+        return false;
+      }
+      this.setupDeps.logger.warn(
+        `AI search could not read the inference endpoint [${inferenceId}]: ${error.message}`
+      );
+      throw new RuleAiSearchError('index_failed');
+    }
+  }
+
+  /** Turning AI search on or off changes which service account a workflow runs as. */
+  private async assertCanManageServiceAccounts(request: KibanaRequest): Promise<void> {
+    const { has_all_requested: allowed } = await this.deps.core.elasticsearch.client
+      .asScoped(request)
+      .asCurrentUser.security.hasPrivileges({ cluster: ['manage_security'] });
+    if (!allowed) {
+      throw Boom.forbidden(
+        'Turning AI search for installed rules on or off requires the manage_security cluster privilege.'
+      );
+    }
+  }
+
   private getManagedClient() {
     const { workflowsExtensions } = this.deps;
     if (!workflowsExtensions) {
       throw new Error('Workflows is not available');
     }
-    this.managedClient ??= workflowsExtensions.initManagedWorkflowsClient(APP_ID);
+    this.managedClient ??= workflowsExtensions.initManagedWorkflowsClient(APP_ID).catch((error) => {
+      this.managedClient = undefined;
+      throw error;
+    });
     return this.managedClient;
   }
 
@@ -165,7 +187,7 @@ export class RuleAiSearchService {
     spaceId: string;
     rulesClient: RulesClient;
   }): Promise<GetRuleAiSearchStatusResponse> {
-    const workflowId = this.getWorkflowId(spaceId);
+    const workflowId = getSecurityInstalledRuleSearchWorkflowId(spaceId);
     const gate = await this.checkGate(request);
     // Without the license, the Workflows API rejects every call, and no sync can run.
     if (!gate.open && (gate.reason === 'feature_flag_off' || gate.reason === 'license')) {
@@ -241,10 +263,11 @@ export class RuleAiSearchService {
 
   /**
    * Turns AI search on in the space:
-   * 1. Finds or creates the service account.
-   * 2. Installs the workflow of the space, bound to the account, and checks the binding.
-   * 3. Sets the marker of the space to "first sync not done", and turns the workflow on.
-   * 4. Starts the first sync.
+   * 1. Checks that the admin has `manage_security`, before any write.
+   * 2. Finds or creates the service account.
+   * 3. Installs the workflow of the space, bound to the account, and checks the binding.
+   * 4. Sets the marker of the space to "first sync not done", and turns the workflow on.
+   * 5. Starts the first sync.
    * When AI search is already on, it changes nothing.
    */
   public async enable({
@@ -255,11 +278,12 @@ export class RuleAiSearchService {
     spaceId: string;
   }): Promise<{ workflowId: string; executionId?: string }> {
     await this.assertGateOpen(request);
+    await this.assertCanManageServiceAccounts(request);
     const { workflowsExtensions, workflowsManagement } = this.deps;
     if (!workflowsExtensions || !workflowsManagement) {
       throw new Error('Workflows is not available');
     }
-    const workflowId = this.getWorkflowId(spaceId);
+    const workflowId = getSecurityInstalledRuleSearchWorkflowId(spaceId);
     if (await this.isEnabledInSpace(spaceId)) {
       return { workflowId };
     }
@@ -298,7 +322,14 @@ export class RuleAiSearchService {
   }
 
   /** Turns the workflow of the space off. The documents of the space stay. */
-  public async disable(spaceId: string): Promise<void> {
+  public async disable({
+    request,
+    spaceId,
+  }: {
+    request: KibanaRequest;
+    spaceId: string;
+  }): Promise<void> {
+    await this.assertCanManageServiceAccounts(request);
     const managed = await this.getManagedClient();
     await managed.disable(
       SECURITY_INSTALLED_RULE_SEARCH_WORKFLOW_ID,
@@ -307,8 +338,9 @@ export class RuleAiSearchService {
   }
 
   /**
-   * Starts a sync now. With `rebuild`, the run first deletes the documents of the space, so it
-   * embeds every rule again. The run waits in the queue of the space like every sync.
+   * Starts a sync now. The run waits in the queue of the space like every sync. With `rebuild`,
+   * the run first deletes the documents of the space, so it embeds every rule again. The marker
+   * says "first sync not done" from this call, so Rule settings shows progress until the run ends.
    */
   public async run({
     request,
@@ -323,13 +355,24 @@ export class RuleAiSearchService {
     if (!(await this.isEnabledInSpace(spaceId))) {
       throw new RuleAiSearchError('not_enabled');
     }
-    const managed = await this.getManagedClient();
-    const executionId = await managed.execute(request, SECURITY_INSTALLED_RULE_SEARCH_WORKFLOW_ID, {
-      ...this.getWorkflowScope(spaceId),
-      triggeredBy: 'manual',
-      inputs: { rebuild },
-    });
-    return { executionId };
+    const marker = rebuild ? await readRuleSearchMarker(this.esClient, spaceId) : undefined;
+    if (marker) {
+      await writeRuleSearchMarker(this.esClient, { ...marker, first_sync_complete: false });
+    }
+    try {
+      const managed = await this.getManagedClient();
+      const executionId = await managed.execute(
+        request,
+        SECURITY_INSTALLED_RULE_SEARCH_WORKFLOW_ID,
+        { ...this.getWorkflowScope(spaceId), triggeredBy: 'manual', inputs: { rebuild } }
+      );
+      return { executionId };
+    } catch (error) {
+      if (marker) {
+        await writeRuleSearchMarker(this.esClient, marker);
+      }
+      throw error;
+    }
   }
 
   /**
@@ -349,10 +392,7 @@ export class RuleAiSearchService {
     abortSignal?: AbortSignal;
     deadline?: Date;
   }): Promise<SyncRuleSearchResult> {
-    const gate = await this.checkGate(request);
-    if (!gate.open) {
-      throw new RuleAiSearchError(gate.reason);
-    }
+    await this.assertGateOpen(request);
     const principal = this.deps.core.security.authc.getPrincipal(request);
     if (principal?.type !== 'service_account') {
       throw new Error(
@@ -372,112 +412,14 @@ export class RuleAiSearchService {
   }
 
   /**
-   * One AI search:
-   * 1. With a filter, the rules client returns the ids of the matching rules (10,000 at most).
-   * 2. One request on the index: full-text and vector search, merged by rank. Best 50.
-   * 3. The rules client loads these rules as the user. A rule that the user cannot read drops out.
-   * 4. The reranker scores the loaded rules, and the score cut keeps the relevant ones.
-   * Throws a `RuleAiSearchError` when AI search cannot run.
+   * One AI search in the space of the request. Throws a `RuleAiSearchError` when AI search cannot
+   * run or is off in the space. Returns the relevant rules, best first, 50 at most.
    */
-  public async search(params: RuleAiSearchParams): Promise<RuleAiSearchResult> {
-    const { request, spaceId, rulesClient, term, filter, filterRuleIds, fields, aggregations } =
-      params;
-    const { logger } = this.setupDeps;
-
+  public async search({ request, ...params }: RuleAiSearchParams): Promise<RuleAlertType[]> {
     await this.assertGateOpen(request);
-    if (!(await this.isEnabledInSpace(spaceId))) {
+    if (!(await this.isEnabledInSpace(params.spaceId))) {
       throw new RuleAiSearchError('not_enabled');
     }
-    let marker;
-    try {
-      marker = await readRuleSearchMarker(this.esClient, spaceId);
-    } catch (error) {
-      logger.warn(`AI search could not read the marker of space [${spaceId}]: ${error.message}`);
-      throw new RuleAiSearchError('index_failed');
-    }
-    if (marker?.first_sync_complete !== true) {
-      throw new RuleAiSearchError('first_sync_running');
-    }
-
-    let filteredRuleIds: string[] | undefined;
-    if (filter || filterRuleIds) {
-      const filtered = await findRules({
-        rulesClient,
-        filter,
-        ruleIds: filterRuleIds,
-        fields: ['updatedAt'],
-        page: 1,
-        perPage: RULE_AI_SEARCH_MAX_FILTERED_RULES,
-        sortField: undefined,
-        sortOrder: undefined,
-      });
-      if (filtered.total > RULE_AI_SEARCH_MAX_FILTERED_RULES) {
-        throw new RuleAiSearchError('too_many_filtered_rules');
-      }
-      filteredRuleIds = filtered.data.map(({ id }) => id);
-      if (filteredRuleIds.length === 0) {
-        return { rules: [], scores: [] };
-      }
-    }
-
-    let ranked: RankedRule[];
-    try {
-      ranked = await rankRules({ esClient: this.esClient, spaceId, term, filteredRuleIds });
-    } catch (error) {
-      logger.warn(`AI search request of space [${spaceId}] failed: ${error.message}`);
-      throw new RuleAiSearchError('index_failed');
-    }
-    if (ranked.length === 0) {
-      return { rules: [], scores: [] };
-    }
-
-    // The load comes before the rerank: a document of a deleted rule must not raise the score cut
-    // and push a live rule out.
-    const found = await findRules({
-      rulesClient,
-      filter,
-      ruleIds: ranked.map(({ ruleId }) => ruleId),
-      fields,
-      page: 1,
-      perPage: ranked.length,
-      sortField: undefined,
-      sortOrder: undefined,
-    });
-    const rulesById = new Map(found.data.map((rule) => [rule.id, rule]));
-    const existing = ranked.filter(({ ruleId }) => rulesById.has(ruleId));
-    if (existing.length === 0) {
-      return { rules: [], scores: [] };
-    }
-
-    let kept: ScoredRule[];
-    try {
-      kept = cutByScore(await rerankRules({ esClient: this.esClient, term, ranked: existing }));
-    } catch (error) {
-      logger.warn(`AI search reranker of space [${spaceId}] failed: ${error.message}`);
-      throw new RuleAiSearchError('rerank_failed');
-    }
-    if (kept.length === 0) {
-      return { rules: [], scores: [] };
-    }
-
-    const keptAggregations = aggregations
-      ? (
-          await findRules({
-            rulesClient,
-            filter,
-            ruleIds: kept.map(({ ruleId }) => ruleId),
-            aggregations,
-            page: 1,
-            perPage: 0,
-            sortField: undefined,
-            sortOrder: undefined,
-          })
-        ).aggregations
-      : undefined;
-    return {
-      rules: kept.flatMap(({ ruleId }) => rulesById.get(ruleId) ?? []),
-      scores: kept.map(({ score }) => score),
-      ...(keptAggregations ? { aggregations: keptAggregations } : {}),
-    };
+    return searchRulesWithAi({ ...params, esClient: this.esClient, logger: this.setupDeps.logger });
   }
 }

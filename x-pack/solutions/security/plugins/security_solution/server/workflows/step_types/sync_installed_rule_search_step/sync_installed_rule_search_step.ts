@@ -6,6 +6,7 @@
  */
 
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
+import { getSecurityInstalledRuleSearchWorkflowId } from '@kbn/workflows/managed';
 import { ExecutionError } from '@kbn/workflows/server';
 import { syncInstalledRuleSearchStepCommonDefinition } from '../../../../common/workflows/step_types/sync_installed_rule_search_step/sync_installed_rule_search_step_common';
 import {
@@ -22,7 +23,7 @@ export const createSyncInstalledRuleSearchStepDefinition = (ruleAiSearch: RuleAi
     handler: async (context) => {
       const { workflow, execution } = context.contextManager.getContext();
       const { spaceId } = workflow;
-      if (workflow.id !== ruleAiSearch.getWorkflowId(spaceId)) {
+      if (workflow.id !== getSecurityInstalledRuleSearchWorkflowId(spaceId)) {
         throw new ExecutionError({
           type: 'RuleSearchWrongWorkflow',
           message: 'This step runs only in the AI search workflow of the space.',
