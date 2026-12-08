@@ -80,9 +80,9 @@ interface EnrolledAgents {
   /**
    * Agents that checked in within STALE_CHECKIN_MS. Offline leftovers of a
    * re-enrolled agent stay enrolled for days and must not make a single-agent
-   * location look multi-agent. Defaults to all enrolled agents.
+   * location look multi-agent.
    */
-  checkedInAgentIds?: string[];
+  checkedInAgentIds: string[];
 }
 
 type BulkCreatedPolicies = Awaited<ReturnType<PackagePolicyService['bulkCreate']>>;
@@ -271,7 +271,7 @@ export class SyntheticsPrivateLocation {
         // A location with one agent that can run the monitor stays unpinned, like
         // 9.5 (see toConditionUpdates). A browser monitor whose only agent is not
         // browser-capable still needs a pin, and a pinned monitor stays pinned.
-        const checkedInAgentIds = conditionHosts?.checkedInAgentIds ?? agentIds;
+        const checkedInAgentIds = conditionHosts?.checkedInAgentIds ?? [];
         const isSingleAgent =
           checkedInAgentIds.length <= 1 &&
           checkedInAgentIds.every((agentId) => eligibleAgentIds.includes(agentId));
@@ -969,10 +969,7 @@ export class SyntheticsPrivateLocation {
     recoveryAgentIds?: string[];
     browserAgentIds: string[];
     capacities?: ReadonlyMap<string, number>;
-    /**
-     * False while the location has a single agent. A location that already has
-     * pins keeps pinning anyway, so it never goes back to unpinned.
-     */
+    /** False while the location has a single agent: see {@link toConditionUpdates}. */
     allowFirstPins?: boolean;
     signal: AbortSignal;
   }): Promise<RebalanceShardsResult> {
@@ -997,13 +994,7 @@ export class SyntheticsPrivateLocation {
       recoveryAgentIds,
       browserAgentIds,
     });
-    const hasPins = pkgPolicies.some(({ condition }) => agentIdFromCondition(condition));
-    const updatesBySpace = toConditionUpdates(
-      pkgPolicies,
-      assignment,
-      location.id,
-      allowFirstPins || hasPins
-    );
+    const updatesBySpace = toConditionUpdates(pkgPolicies, assignment, location.id, allowFirstPins);
     const unpinnedIds = new Set(
       pkgPolicies.filter(({ condition }) => typeof condition !== 'string').map(({ id }) => id)
     );

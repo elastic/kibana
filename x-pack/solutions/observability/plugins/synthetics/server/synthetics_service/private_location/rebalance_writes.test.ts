@@ -283,19 +283,30 @@ describe('toConditionUpdates on a single-agent location', () => {
       .flat()
       .map(({ update }) => [update.id, update.attributes.condition]);
 
-  it('moves existing pins but never adds a first one', () => {
+  const assignment = new Map([
+    ['m1', 'agent-a'],
+    ['m2', 'agent-a'],
+  ]);
+
+  it('adds no first pin to a location without pins', () => {
+    expect(
+      conditions([policy({ id: `m1-${LOCATION}` }), policy({ id: `m2-${LOCATION}` })], assignment)
+    ).toEqual([]);
+  });
+
+  it('keeps pinning a location that already has a pin', () => {
     expect(
       conditions(
         [
           policy({ id: `m1-${LOCATION}`, condition: agentIdCondition('gone') }),
           policy({ id: `m2-${LOCATION}` }),
         ],
-        new Map([
-          ['m1', 'agent-a'],
-          ['m2', 'agent-a'],
-        ])
+        assignment
       )
-    ).toEqual([[`m1-${LOCATION}`, agentIdCondition('agent-a')]]);
+    ).toEqual([
+      [`m1-${LOCATION}`, agentIdCondition('agent-a')],
+      [`m2-${LOCATION}`, agentIdCondition('agent-a')],
+    ]);
   });
 
   it('still parks an unpinned browser monitor without a browser-capable agent', () => {

@@ -178,18 +178,20 @@ export const toConditionUpdate = (
  * updated (they map to the same config id); only the cost accounting in
  * {@link toMonitorPlacements} dedupes them.
  *
- * With `pinUnpinned` false (a location with a single agent and no pins yet)
- * monitors without an agent pin get none, so the location runs like 9.5.
- * Parking is not a pin (Fleet Server strips the unassigned condition from every
- * agent), so a browser monitor is still parked without a browser-capable agent
- * and unparked once one exists.
+ * With `allowFirstPins` false (a single-agent location) a location that has no
+ * pins yet gets none, so it runs like 9.5; one that already has pins keeps
+ * pinning, so it never goes back to unpinned. Parking is not a pin (Fleet Server
+ * strips the unassigned condition from every agent), so a browser monitor is
+ * still parked without a browser-capable agent and unparked once one exists.
  */
 export const toConditionUpdates = (
   pkgPolicies: ShardedPackagePolicy[],
   assignment: ReadonlyMap<string, string>,
   locationId: string,
-  pinUnpinned = true
+  allowFirstPins = true
 ): Map<string, ConditionUpdate[]> => {
+  const pinUnpinned =
+    allowFirstPins || pkgPolicies.some(({ condition }) => agentIdFromCondition(condition));
   const bySpace = new Map<string, ConditionUpdate[]>();
   for (const pkgPolicy of pkgPolicies) {
     const configId = configIdOf(pkgPolicy.id, locationId);
@@ -201,11 +203,7 @@ export const toConditionUpdates = (
       continue; // unplaceable (no healthy target) → leave as-is, no write
     }
     let desiredCondition: string | null = agentIdCondition(desiredAgentId);
-    if (
-      !pinUnpinned &&
-      !agentIdFromCondition(pkgPolicy.condition) &&
-      desiredAgentId !== UNASSIGNED_AGENT_ID
-    ) {
+    if (!pinUnpinned && desiredAgentId !== UNASSIGNED_AGENT_ID) {
       if (pkgPolicy.condition !== UNASSIGNED_CONDITION) {
         continue;
       }

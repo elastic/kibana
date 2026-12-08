@@ -544,7 +544,7 @@ describe('SyntheticsPrivateLocation', () => {
           [],
           undefined,
           undefined,
-          { agentIds, completeAgentIds },
+          { agentIds, completeAgentIds, checkedInAgentIds: agentIds },
           pinned ? agentIdCondition(pinned) : undefined,
           'active'
         );
@@ -705,7 +705,7 @@ describe('SyntheticsPrivateLocation', () => {
         [],
         undefined,
         undefined,
-        { agentIds },
+        { agentIds, checkedInAgentIds: agentIds },
         undefined,
         'active'
       );
@@ -731,7 +731,7 @@ describe('SyntheticsPrivateLocation', () => {
         [],
         undefined,
         undefined,
-        { agentIds },
+        { agentIds, checkedInAgentIds: agentIds },
         existingCondition,
         'active'
       );
@@ -752,7 +752,7 @@ describe('SyntheticsPrivateLocation', () => {
         [],
         undefined,
         undefined,
-        { agentIds },
+        { agentIds, checkedInAgentIds: agentIds },
         agentIdCondition('departed-agent'),
         'active'
       );
@@ -842,7 +842,11 @@ describe('SyntheticsPrivateLocation', () => {
         [],
         undefined,
         undefined,
-        { agentIds: ['basic', ...completeAgentIds], completeAgentIds },
+        {
+          agentIds: ['basic', ...completeAgentIds],
+          completeAgentIds,
+          checkedInAgentIds: ['basic', ...completeAgentIds],
+        },
         undefined,
         'active'
       );
@@ -869,7 +873,11 @@ describe('SyntheticsPrivateLocation', () => {
         [],
         undefined,
         undefined,
-        { agentIds: ['basic', ...completeAgentIds], completeAgentIds },
+        {
+          agentIds: ['basic', ...completeAgentIds],
+          completeAgentIds,
+          checkedInAgentIds: ['basic', ...completeAgentIds],
+        },
         agentIdCondition('basic'),
         'active'
       );
@@ -895,7 +903,7 @@ describe('SyntheticsPrivateLocation', () => {
         [],
         undefined,
         undefined,
-        { agentIds: ['basic'], completeAgentIds: [] },
+        { agentIds: ['basic'], completeAgentIds: [], checkedInAgentIds: ['basic'] },
         undefined,
         'active'
       );
@@ -916,7 +924,7 @@ describe('SyntheticsPrivateLocation', () => {
         [],
         undefined,
         undefined,
-        { agentIds, completeAgentIds: ['complete'] },
+        { agentIds, completeAgentIds: ['complete'], checkedInAgentIds: agentIds },
         undefined,
         'active'
       );
@@ -936,7 +944,7 @@ describe('SyntheticsPrivateLocation', () => {
         [],
         undefined,
         undefined,
-        { agentIds: [], completeAgentIds: [] },
+        { agentIds: [], completeAgentIds: [], checkedInAgentIds: [] },
         undefined,
         'active'
       );
@@ -956,7 +964,7 @@ describe('SyntheticsPrivateLocation', () => {
         [],
         undefined,
         undefined,
-        { agentIds: ['agent-a', 'agent-b'] },
+        { agentIds: ['agent-a', 'agent-b'], checkedInAgentIds: ['agent-a', 'agent-b'] },
         undefined,
         'inactive'
       );
@@ -977,7 +985,7 @@ describe('SyntheticsPrivateLocation', () => {
         [],
         undefined,
         undefined,
-        { agentIds: ['agent-a', 'agent-b'] },
+        { agentIds: ['agent-a', 'agent-b'], checkedInAgentIds: ['agent-a', 'agent-b'] },
         existingCondition,
         'inactive'
       );
@@ -997,7 +1005,7 @@ describe('SyntheticsPrivateLocation', () => {
         [],
         undefined,
         undefined,
-        { agentIds: ['agent-a'] }
+        { agentIds: ['agent-a'], checkedInAgentIds: ['agent-a'] }
       );
 
       expect(policy?.condition).toBeUndefined();
