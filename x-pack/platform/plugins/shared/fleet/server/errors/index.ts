@@ -128,6 +128,13 @@ export class PackageAssetsVerificationError extends FleetError<
     };
   }
 }
+/**
+ * Thrown when ES assets went missing during the install, compared to a pre-install baseline.
+ * Its name (unlike the one recorded by 9.6.0, which also failed on stale references) is what
+ * Fleet setup backs off on.
+ */
+export class PackageAssetsMissingDuringInstallError extends PackageAssetsVerificationError {}
+export class PackageInstallBackoffError extends FleetError {}
 export class ConcurrentInstallOperationError extends FleetError {}
 export class PackageSavedObjectConflictError extends FleetError {}
 export class KibanaSOReferenceError extends FleetError {}
