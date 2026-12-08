@@ -29,7 +29,9 @@ describe('bulkRemoveSourceOperationsFactory', () => {
 
     expect(ops).toHaveLength(4);
 
-    expect(ops[0]).toEqual({ update: { _index: targetIndex, _id: 'doc-1' } });
+    expect(ops[0]).toEqual({
+      update: { _index: targetIndex, _id: 'doc-1', retry_on_conflict: 3 },
+    });
     expect(ops[1]).toEqual(
       expect.objectContaining({
         script: expect.objectContaining({
@@ -42,7 +44,9 @@ describe('bulkRemoveSourceOperationsFactory', () => {
       })
     );
 
-    expect(ops[2]).toEqual({ update: { _index: targetIndex, _id: 'doc-2' } });
+    expect(ops[2]).toEqual({
+      update: { _index: targetIndex, _id: 'doc-2', retry_on_conflict: 3 },
+    });
     expect(ops[3]).toEqual(
       expect.objectContaining({
         script: expect.objectContaining({

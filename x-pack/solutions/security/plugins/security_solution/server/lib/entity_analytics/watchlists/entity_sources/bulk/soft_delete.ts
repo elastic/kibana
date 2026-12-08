@@ -62,7 +62,7 @@ export const bulkRemoveSourceOperationsFactory =
     );
     for (const entity of staleEntities) {
       ops.push(
-        { update: { _index: targetIndex, _id: entity.docId } },
+        { update: { _index: targetIndex, _id: entity.docId, retry_on_conflict: 3 } },
         {
           script: {
             source: REMOVE_SOURCE_SCRIPT,
