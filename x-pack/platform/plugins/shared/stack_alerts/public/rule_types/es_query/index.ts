@@ -10,7 +10,7 @@ import { i18n } from '@kbn/i18n';
 import type { RuleTypeModel } from '@kbn/triggers-actions-ui-plugin/public';
 import type { PluginSetupContract as AlertingSetup } from '@kbn/alerting-plugin/public';
 import type { SanitizedRule } from '@kbn/alerting-plugin/common';
-import { ES_QUERY_ID, STACK_ALERTS_FEATURE_ID } from '@kbn/rule-data-utils';
+import { AlertConsumers, ES_QUERY_ID, STACK_ALERTS_FEATURE_ID } from '@kbn/rule-data-utils';
 import type { EsQueryRuleParams, SearchType } from './types';
 import { validateExpression } from './validation';
 import { isSearchSourceRule } from './util';
@@ -79,6 +79,14 @@ function registerNavigation(alerting: AlertingSetup) {
   );
   alerting.registerNavigation(
     'observability',
+    ES_QUERY_ID,
+    (rule: SanitizedRule<EsQueryRuleParams<SearchType.searchSource>>) => {
+      if (isSearchSourceRule(rule.params)) return `/app/discover#/viewAlert/${rule.id}`;
+      return;
+    }
+  );
+  alerting.registerNavigation(
+    AlertConsumers.ALERTS,
     ES_QUERY_ID,
     (rule: SanitizedRule<EsQueryRuleParams<SearchType.searchSource>>) => {
       if (isSearchSourceRule(rule.params)) return `/app/discover#/viewAlert/${rule.id}`;
