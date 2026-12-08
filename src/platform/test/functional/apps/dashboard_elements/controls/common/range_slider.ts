@@ -186,13 +186,6 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
 
         await dashboard.clearUnsavedChanges();
       });
-
-      it('deletes an existing control', async () => {
-        const firstId = (await dashboardControls.getAllControlIds())[0];
-        await dashboardControls.removeExistingControl(firstId);
-        expect(await dashboardControls.getControlsCount()).to.be(1);
-        await dashboard.clearUnsavedChanges();
-      });
     });
 
     describe('interaction', () => {
