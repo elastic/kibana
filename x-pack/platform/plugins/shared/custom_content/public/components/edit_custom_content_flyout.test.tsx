@@ -200,6 +200,12 @@ describe('EditCustomContentFlyout', () => {
       );
     });
 
+    it('is disabled on a panel saved with a template of only whitespace, when nothing was edited', () => {
+      mockUseEditFlyoutState.mockReturnValue({ ...baseFlyoutState, draftTemplate: ' \n ' });
+      render(<EditCustomContentFlyout {...defaultProps} template={' \n '} />);
+      expect(screen.getByRole('button', { name: 'Apply and close' })).toBeDisabled();
+    });
+
     it('is disabled when the only edit is whitespace in a panel with no template', () => {
       mockUseEditFlyoutState.mockReturnValue({ ...baseFlyoutState, draftTemplate: '   ' });
       render(<EditCustomContentFlyout {...defaultProps} />);

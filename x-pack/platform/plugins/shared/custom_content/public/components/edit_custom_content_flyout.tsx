@@ -115,8 +115,8 @@ export const EditCustomContentFlyout = ({
   // A blank draft is not a query. A new panel has neither, so both sections start open.
   const hasQuery = draftQueries.some(({ text }) => text.trim().length > 0);
   const hasTemplate = draftTemplate.trim().length > 0;
-  // A template of only whitespace renders as an empty panel, so it is saved and sent as none.
   const templateToSave = hasTemplate ? draftTemplate : undefined;
+  const savedTemplate = template?.trim() ? template : undefined;
 
   const handleGenerateWithChat = useCallback(() => {
     getTelemetry().trackGenerateWithChatClicked({
@@ -127,7 +127,7 @@ export const EditCustomContentFlyout = ({
   }, [onGenerateWithChat, hasTemplate, templateToSave, queriesToSave]);
 
   const hasChanges =
-    (templateToSave ?? '') !== (template ?? '') ||
+    templateToSave !== savedTemplate ||
     queriesToSave.length !== esqlQueries.length ||
     queriesToSave.some((text, index) => text !== esqlQueries[index]);
 
