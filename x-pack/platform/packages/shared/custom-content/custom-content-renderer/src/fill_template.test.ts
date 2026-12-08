@@ -118,3 +118,41 @@ describe('fillTemplate', () => {
     jest.dontMock('liquidjs');
   });
 });
+
+// Templates have no partials: a tag that would load another template fails to parse.
+describe('fillTemplate with file-loading tags', () => {
+  it.each([
+    ['include', '{% include some/partial %}'],
+    ['include with a quoted path', '{% include "partial.liquid" %}'],
+    ['include inside a liquid block', '{% liquid\ninclude some/partial\n%}'],
+    ['render', '{% render some/partial %}'],
+    ['render with a quoted path', "{% render 'partial.liquid' %}"],
+    ['layout', '{% layout layouts/base %}x'],
+    ['layout with a quoted path', "{% layout 'layouts/base' %}x"],
+    ['block', '{% block x %}y{% endblock %}'],
+  ])('rejects the %s tag as a parse error', async (_, template) => {
+    await expect(fillTemplate(template, columns, rows)).rejects.toThrow(/tag ".+" not found/);
+  });
+
+  it('rejects a tag the templates may not use', async () => {
+    await expect(fillTemplate('{% increment x %}', [], [])).rejects.toThrow(
+      'tag "increment" not found'
+    );
+  });
+
+  it('still renders the tags templates use', async () => {
+    await expect(
+      fillTemplate(
+        [
+          '{% assign n = rows.size %}{% capture c %}{{ n }}{% endcapture %}{{ c }}',
+          '{% comment %}x{% endcomment %}{% # note %}',
+          '{% for row in rows %}{% if row["count"].value > 60 %}{{ row["host"].value }}{% endif %}{% endfor %}',
+          '{% unless false %}|{% endunless %}{% case n %}{% when 2 %}two{% endcase %}',
+          '{% raw %}{{ text }}{% endraw %}{% echo "!" %}{% cycle "a", "b" %}',
+        ].join(''),
+        columns,
+        rows
+      )
+    ).resolves.toBe('2web-1|two{{ text }}!a');
+  });
+});
