@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import pRetry from 'p-retry';
+import pRetry, { AbortError } from 'p-retry';
 import type { Logger } from '@kbn/core/server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
@@ -70,7 +70,7 @@ export class MaintenanceWindowSyncTasks {
             await taskManager.runSoon(taskId);
           } catch (error) {
             if (!(error instanceof TaskAlreadyRunningError)) {
-              throw new pRetry.AbortError(error as Error);
+              throw new AbortError(error as Error);
             }
             // Retry so an MW mutation that lands as the run finishes still wakes
             // the task once Task Manager marks it idle.

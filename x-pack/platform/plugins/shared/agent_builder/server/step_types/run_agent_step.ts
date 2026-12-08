@@ -36,7 +36,7 @@ import {
   resolveFeatureIdFromFeatures,
 } from '@kbn/search-inference-endpoints/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
-import pRetry from 'p-retry';
+import pRetry, { AbortError } from 'p-retry';
 import { firstValueFrom, tap, toArray } from 'rxjs';
 import { v4 as uuidv4 } from 'uuid';
 import type { ServiceManager } from '../services';
@@ -510,7 +510,7 @@ export const getRunAgentStepDefinition = (serviceManager: ServiceManager) => {
           pRetry(
             async (attempt) => {
               if (attempt > 1 && context.abortSignal.aborted) {
-                throw new pRetry.AbortError(createRequestAbortedError('ai.agent step aborted'));
+                throw new AbortError(createRequestAbortedError('ai.agent step aborted'));
               }
               return executeAgentOnce();
             },

@@ -10,7 +10,7 @@ import type { Agent as HttpAgent } from 'http';
 
 import fetch, { FetchError } from 'node-fetch';
 import type { RequestInit, Response } from 'node-fetch';
-import pRetry from 'p-retry';
+import pRetry, { AbortError, type FailedAttemptError } from 'p-retry';
 
 import { streamToString } from '../streams';
 import { appContextService } from '../../app_context';
@@ -21,7 +21,7 @@ import { airGappedUtils } from '../airgapped';
 
 import { getProxyAgent, getRegistryProxyUrl } from './proxy';
 
-type FailedAttemptErrors = pRetry.FailedAttemptError | FetchError | Error;
+type FailedAttemptErrors = FailedAttemptError | FetchError | Error;
 
 // not sure what to call this function, but we're not exporting it
 async function registryFetch(url: string) {
@@ -41,7 +41,7 @@ async function registryFetch(url: string) {
     if (status >= 500) {
       throw responseError;
     }
-    throw new pRetry.AbortError(responseError);
+    throw new AbortError(responseError);
   }
 }
 

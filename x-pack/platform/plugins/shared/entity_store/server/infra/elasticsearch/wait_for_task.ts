@@ -8,7 +8,7 @@
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { TaskId } from '@elastic/elasticsearch/lib/api/types';
 import { setTimeout as sleep } from 'timers/promises';
-import pRetry from 'p-retry';
+import pRetry, { AbortError } from 'p-retry';
 
 export interface WaitForTaskOptions {
   esClient: ElasticsearchClient;
@@ -41,7 +41,7 @@ export const waitForTaskToComplete = async <T>({
   return pRetry(
     async () => {
       if (signal?.aborted) {
-        throw new pRetry.AbortError('Task polling aborted');
+        throw new AbortError('Task polling aborted');
       }
 
       const taskResponse = await esClient.tasks.get(
@@ -50,7 +50,7 @@ export const waitForTaskToComplete = async <T>({
       );
 
       if (taskResponse.error) {
-        throw new pRetry.AbortError(
+        throw new AbortError(
           `Task "${taskId}" failed: ${
             taskResponse.error.reason ?? JSON.stringify(taskResponse.error)
           }`

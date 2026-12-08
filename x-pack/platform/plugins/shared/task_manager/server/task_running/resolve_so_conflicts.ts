@@ -8,7 +8,7 @@
 import type { Logger } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { isEqual } from 'lodash';
-import pRetry, { type Options as PRetryOptions } from 'p-retry';
+import pRetry, { type Options as PRetryOptions, AbortError } from 'p-retry';
 import type {
   ConcreteTaskInstance,
   IntervalSchedule,
@@ -187,7 +187,7 @@ interface ResolveTaskDocumentConflictsOnceOpts extends ResolveTaskDocumentConfli
 
 function throwNotRetryableError(message: string): never {
   const error = new NotRetryableError(message);
-  throw new pRetry.AbortError(error);
+  throw new AbortError(error);
 }
 class NotRetryableError extends Error {
   constructor(message: string) {

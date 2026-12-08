@@ -23,10 +23,8 @@ import { EndpointAppContentServicesNotStartedError } from '../../errors';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 jest.mock('p-retry', () => {
-  const originalPRetry = jest.requireActual('p-retry');
-  return jest.fn().mockImplementation((fn, options) => {
-    return originalPRetry(fn, options);
-  });
+  const actual = jest.requireActual<typeof import('p-retry')>('p-retry');
+  return { ...actual, __esModule: true, default: jest.fn(actual.default) };
 });
 
 const pRetryMock = jest.mocked(pRetry);
@@ -151,7 +149,7 @@ describe('Policy-Changing license watcher', () => {
   });
 
   describe('when stopped', () => {
-    const actualPRetry = jest.requireActual<typeof pRetry>('p-retry');
+    const { default: actualPRetry } = jest.requireActual<typeof import('p-retry')>('p-retry');
 
     /** Mirrors plugin shutdown: the watcher stops, then `EndpointAppContextService.stop()` drops its start dependencies */
     const shutdown = (pw: PolicyWatcher) => {

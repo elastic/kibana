@@ -11,7 +11,7 @@ import type { ElasticsearchClient, ElasticsearchServiceStart, Logger } from '@kb
 import type { PackagePolicy, UpdatePackagePolicyWithId } from '@kbn/fleet-plugin/common';
 import { PACKAGE_POLICY_SAVED_OBJECT_TYPE } from '@kbn/fleet-plugin/common';
 import type { PackagePolicyClient } from '@kbn/fleet-plugin/server';
-import pRetry from 'p-retry';
+import pRetry, { AbortError, type Options } from 'p-retry';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { TelemetryConfigProvider } from '../../../../common/telemetry_config/telemetry_config_provider';
 import type { PolicyData } from '../../../../common/endpoint/types';
@@ -35,7 +35,7 @@ export class TelemetryConfigWatcher {
   private endpointAppContextService: EndpointAppContextService;
   private subscription: Subscription | undefined;
   private isStopped = false;
-  private retryOptions: Partial<pRetry.Options>;
+  private retryOptions: Partial<Options>;
 
   constructor(
     policyService: PackagePolicyClient,
@@ -88,7 +88,7 @@ export class TelemetryConfigWatcher {
         response = await pRetry(
           (attemptCount) => {
             if (this.isStopped) {
-              throw new pRetry.AbortError(STOPPED_MESSAGE);
+              throw new AbortError(STOPPED_MESSAGE);
             }
 
             const soClient =
@@ -174,7 +174,7 @@ export class TelemetryConfigWatcher {
           const updateResult = await pRetry(
             () => {
               if (this.isStopped) {
-                throw new pRetry.AbortError(STOPPED_MESSAGE);
+                throw new AbortError(STOPPED_MESSAGE);
               }
 
               return this.policyService.bulkUpdate(soClientForSpace, this.esClient, spaceUpdates);

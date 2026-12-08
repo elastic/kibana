@@ -6,7 +6,7 @@
  */
 
 import { v5 } from 'uuid';
-import pRetry from 'p-retry';
+import pRetry, { AbortError } from 'p-retry';
 import type { HttpHandler } from '@kbn/core/public';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { getStatusCode } from './retry_utils';
@@ -43,7 +43,7 @@ export async function createStackConnectorFixture({
         return res?.is_preconfigured === true;
       } catch (error) {
         if (getStatusCode(error) === 404) throw error;
-        throw new pRetry.AbortError(error instanceof Error ? error : new Error(String(error)));
+        throw new AbortError(error instanceof Error ? error : new Error(String(error)));
       }
     },
     { retries, minTimeout: 3000, factor: 1 }

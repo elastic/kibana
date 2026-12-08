@@ -32,10 +32,8 @@ jest.mock('./agent_policy');
 const agentPolicySvcMock = agentPolicyService as jest.Mocked<typeof agentPolicyService>;
 
 jest.mock('p-retry', () => {
-  const originalPRetry = jest.requireActual('p-retry');
-  return jest.fn().mockImplementation((fn, options) => {
-    return originalPRetry(fn, options);
-  });
+  const actual = jest.requireActual<typeof import('p-retry')>('p-retry');
+  return { ...actual, __esModule: true, default: jest.fn(actual.default) };
 });
 
 const pRetryMock = jest.mocked(pRetry);
