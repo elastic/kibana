@@ -9,6 +9,9 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { AuthTypeSpec } from '../connector_spec';
+import { configureAxiosInstanceWithSsl } from '../lib/configure_axios_instance_with_ssl';
+import { pemCaTlsSslOverrides } from './pem_ca_tls_helpers';
+import { pemCaTlsSchemaFields } from './pem_ca_tls_schema';
 import * as i18n from './translations';
 
 const authSchema = lazySchema(() =>
@@ -32,7 +35,7 @@ const authSchema = lazySchema(() =>
         .min(1)
         .max(4096)
         .meta({ label: i18n.BASIC_AUTH_PASSWORD_LABEL, sensitive: true }),
-      clientId: z.string().min(1).max(4096).meta({ label: i18n.OAUTH_CLIENT_ID_LABEL }),
+      clientId: z.string().min(1).max(4096).optional().meta({ label: i18n.OAUTH_CLIENT_ID_LABEL }),
       scope: z.string().max(4096).optional().meta({ label: i18n.OAUTH_SCOPE_LABEL }),
       usernameField: z
         .enum(['username', 'email'])
@@ -48,6 +51,7 @@ const authSchema = lazySchema(() =>
         .max(128)
         .optional()
         .meta({ label: i18n.OAUTH_TOKEN_TYPE_LABEL, hidden: true }),
+      ...pemCaTlsSchemaFields(),
     })
     .meta({ label: i18n.OAUTH_PASSWORD_LABEL })
 );
@@ -65,7 +69,11 @@ export const OAuthPassword: AuthTypeSpec<z.infer<typeof authSchema>> = {
       usernameField,
       requestBodyFormat,
       tokenType,
+      caCert,
+      verificationMode,
     } = secrets;
+    const sslOverrides = pemCaTlsSslOverrides({ caCert, verificationMode });
+    const hasSslOverrides = Object.keys(sslOverrides).length > 0;
     const token = await ctx.getToken({
       authType: 'oauth_password',
       tokenUrl,
@@ -76,11 +84,15 @@ export const OAuthPassword: AuthTypeSpec<z.infer<typeof authSchema>> = {
       usernameField,
       requestBodyFormat,
       tokenType,
+      ...(hasSslOverrides ? { sslOverrides } : {}),
     });
     if (!token) {
       throw new Error('Unable to retrieve an OAuth password access token.');
     }
-    client.defaults.headers.common.Authorization = token;
-    return client;
+    const configured = hasSslOverrides
+      ? configureAxiosInstanceWithSsl(ctx, client, sslOverrides)
+      : client;
+    configured.defaults.headers.common.Authorization = token;
+    return configured;
   },
 };
