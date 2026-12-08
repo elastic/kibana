@@ -241,7 +241,7 @@ steps:
               - **Packaging:** {{ steps.package_report.output.summary | strip }}
               - **What this means:** no search ran, so this says nothing about whether the environment is clean. The report will not be swept again on its own; a manual run targeting this report replays it.
               {% elsif steps.resolve_run_outcome.output.outcome == 'completed' and steps.hunt.output.status == 'retired_incomplete' -%}
-              ### Hunt Watch run completed: the report is retired without a full search
+              {% if unfinished > 0 %}### Hunt Watch run did not finish the hunt: the report is retired without a finished hunt{% else %}### Hunt Watch run completed: the report is retired without a full search{% endif %}
               - **Report:** `{{ foreach.item }}`
               - **Hunt:** {{ steps.hunt.output.headline }}. {{ steps.hunt.output.reason }}
               - **Packaging:** {{ steps.package_report.output.summary | strip }}
@@ -262,7 +262,7 @@ steps:
               - **Report:** `{{ foreach.item }}`
               - **Hunt:** {{ steps.hunt.output.headline }}.{% if steps.hunt.output.status == 'retired_incomplete' %} {{ steps.hunt.output.reason }}{% endif %}
               - **Packaging:** did not complete. {{ steps.package_report.output.reason }}.
-              - **What this means:** packaging stopped early, so some or all proposals from this run may be missing. The hunt evidence was recorded, so the report will not be re-hunted automatically; the Investigation stays open for a manual rerun or review.
+              - **What this means:** {% if unfinished > 0 %}packaging stopped early. The hunt did not finish, so only the attempt was recorded and this run could not raise any proposals. The report is retired, so it will not be re-hunted automatically; the Investigation stays open for a manual rerun or review.{% else %}packaging stopped early, so some or all proposals from this run may be missing. The hunt evidence was recorded, so the report will not be re-hunted automatically; the Investigation stays open for a manual rerun or review.{% endif %}
               {% else -%}
               ### Hunt Watch run failed: the hunt did not complete
               - **Report:** `{{ foreach.item }}`

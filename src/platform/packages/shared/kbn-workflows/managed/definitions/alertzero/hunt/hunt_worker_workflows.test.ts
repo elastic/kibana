@@ -1730,6 +1730,9 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
     expect(message).toContain(
       '**Hunt:** No confirmed hits. The hunt left a gap a later run could not close.'
     );
+    expect(message).toContain(
+      '- **What this means:** packaging stopped early, so some or all proposals from this run may be missing. The hunt evidence was recorded,'
+    );
   });
 
   it('adds no hunt reason to that note when the hunt itself was not retired', () => {
@@ -1784,6 +1787,7 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
     expect(message).toContain('no confirmed hits, but part of the report could not be searched');
     expect(message).toContain('The report will not be swept again on its own');
     expect(message).toContain('Closed this Investigation as benign.');
+    expect(message).not.toContain('did not finish');
   });
 
   it('names a confirmed hit when the retired run packaged one', () => {
@@ -1918,10 +1922,31 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
       });
 
       expect(message).toContain(
+        '### Hunt Watch run did not finish the hunt: the report is retired without a finished hunt\n'
+      );
+      expect(message).not.toContain('run completed');
+      expect(message).toContain(
         '- **What this means:** the hunt did not finish, so no result was recorded and it is unknown whether the environment has a hit. The report will not be swept again on its own; a manual run targeting this report replays it.'
       );
       expect(message).not.toContain('no confirmed hits');
       expect(message).not.toContain('part of the report could not be searched');
+    });
+
+    it('says only the attempt was recorded when packaging did not complete on a retired run', () => {
+      const message = conclusion({
+        steps: {
+          resolve_run_outcome: { output: { outcome: 'partial' } },
+          hunt: { output: huntOutput('retired_incomplete', RETIRED_REASON, [unfinishedGap]) },
+          package_report: { output: { status: 'run_incomplete', reason: 'patch rejected' } },
+        },
+      });
+
+      expect(message).toContain('### Hunt Watch run partial: packaging did not complete');
+      expect(message).toContain(
+        '- **What this means:** packaging stopped early. The hunt did not finish, so only the attempt was recorded and this run could not raise any proposals. The report is retired, so it will not be re-hunted automatically; the Investigation stays open for a manual rerun or review.'
+      );
+      expect(message).not.toContain('The hunt evidence was recorded');
+      expect(message).not.toContain('may be missing');
     });
 
     it('says a counted attempt recorded no result, without denying the attempt was recorded', () => {
@@ -2026,6 +2051,76 @@ describe('Hunt Watch packaging summary for a settled no-hit run', () => {
       'No confirmed hits, so packaging closed this Investigation as benign and recorded 3 coverage knowledge items for Detection Watch.'
     );
   });
+});
+
+describe('Hunt Watch packaging summary for a no-hit run that leaves the Investigation open', () => {
+  const template = (
+    stepIn(packageReportSteps, 'resolve_package_summary')?.with as Record<string, string>
+  ).package_summary;
+  const UNKNOWN_LEAD =
+    'The hunt did not finish, so it is unknown whether the environment has a hit.';
+  const summary = (
+    output: Record<string, unknown>,
+    coverageGaps: unknown[],
+    closeFailed: boolean
+  ): string =>
+    createWorkflowLiquidEngine()
+      .parseAndRenderSync(template, {
+        inputs: { huntStatus: 'retired_incomplete', coverageGaps },
+        steps: {
+          decide_and_package: {
+            output: { status: 'packaged', converged: [], proposals: [], ...output },
+          },
+          ...(closeFailed
+            ? { dismiss_investigation_if_clean: { error: { message: 'patch rejected' } } }
+            : {}),
+        },
+        variables: { package_status: 'run_incomplete', dismiss_close_failed: closeFailed },
+      })
+      .trim();
+
+  const cases: Array<[string, Record<string, unknown>, boolean, string]> = [
+    [
+      'an open Proposal holds the close',
+      { dismiss: false, dismissHold: 'open_proposal' },
+      false,
+      'The Investigation still has a Proposal from an earlier run that is pending or executing, so packaging left it open rather than closing it. Decide the existing Proposal first.',
+    ],
+    [
+      'the open Proposal check failed',
+      { dismiss: false, dismissHold: 'check_failed' },
+      false,
+      'Packaging could not verify whether the Investigation has an open Proposal, so it left the Investigation open rather than risk closing it over one.',
+    ],
+    [
+      'the close failed',
+      { dismiss: true },
+      true,
+      'Packaging could not close this Investigation (patch rejected), so it is still open. A manual run targeting this reportId retries the close.',
+    ],
+  ];
+
+  it.each(cases)(
+    'says the outcome is unknown when the hunt did not finish and %s',
+    (_label, output, closeFailed, rest) => {
+      const text = summary(
+        output,
+        [{ reason: 'hunt_unfinished', detail: 'no result was recorded' }],
+        closeFailed
+      );
+      expect(text).toBe(`${UNKNOWN_LEAD} ${rest}`);
+      expect(text).not.toContain('No confirmed hits');
+    }
+  );
+
+  it.each(cases)(
+    'says there were no confirmed hits when the hunt finished and %s',
+    (_label, output, closeFailed, rest) => {
+      const text = summary(output, [{ reason: 'input_truncated', detail: 'x' }], closeFailed);
+      expect(text).toBe(`No confirmed hits this run. ${rest}`);
+      expect(text).not.toContain('unknown whether');
+    }
+  );
 });
 
 describe('Hunt Watch packaging summary for an incomplete run', () => {

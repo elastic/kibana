@@ -501,6 +501,7 @@ describe('runPackageReport', () => {
       expect(result.closureSummary).toContain(
         'Not searched: T9999 (unknown technique id), input truncated.'
       );
+      expect(result.closureSummary).not.toContain('unknown whether');
       expect(result.coverage.written.length).toBeGreaterThan(0);
     });
 
@@ -550,6 +551,7 @@ describe('runPackageReport', () => {
       expect(result.dismissHold).toBe('open_proposal');
       expect(result.closureSummary).toContain('part of the report could not be searched');
       expect(result.closureSummary).toContain('Leaving the Investigation open');
+      expect(result.closureSummary).not.toContain('unknown whether');
       expect(result.coverage.written.length).toBeGreaterThan(0);
     });
 
@@ -658,6 +660,22 @@ describe('runPackageReport', () => {
           `Hunt for report ${reportId} did not finish, so it is unknown whether the environment has a hit. Leaving the Investigation open: it still has a pending or executing Proposal from an earlier run.`
         );
       });
+
+      it('holds the dismissal when the Proposal lookup fails, and says the outcome is unknown', async () => {
+        const result = await retiredRun({
+          coverageGaps: [unfinishedGap],
+          hasOpenProposal: async () => {
+            throw new Error('search unavailable');
+          },
+        });
+
+        expect(result.status).toBe('packaged');
+        if (result.status !== 'packaged') return;
+        expect(result.dismissHold).toBe('check_failed');
+        expect(result.closureSummary).toBe(
+          `Hunt for report ${reportId} did not finish, so it is unknown whether the environment has a hit. Leaving the Investigation open: could not verify whether it has an open Proposal.`
+        );
+      });
     });
 
     it('holds the dismissal when the Proposal lookup fails', async () => {
@@ -669,6 +687,12 @@ describe('runPackageReport', () => {
 
       expect(result.status === 'packaged' && result.dismissHold).toBe('check_failed');
       expect(result.status === 'packaged' && result.dismiss).toBe(false);
+      expect(result.status === 'packaged' && result.closureSummary).toContain(
+        'found no confirmed hits'
+      );
+      expect(result.status === 'packaged' && result.closureSummary).not.toContain(
+        'unknown whether'
+      );
     });
 
     it('sends a confirmed hit through the SSE path and names the gaps', async () => {
