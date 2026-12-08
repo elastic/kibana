@@ -121,6 +121,23 @@ describe('getActionOptions', () => {
     }
   });
 
+  it('should add the page trigger with includePageTrigger', () => {
+    const result = getActionOptions(mockEuiTheme, mockWorkflowsExtensions, {
+      includePageTrigger: true,
+    });
+    const triggersGroup = result.find((group) => group.id === 'triggers');
+
+    expect(triggersGroup && isActionGroup(triggersGroup)).toBe(true);
+    if (triggersGroup && isActionGroup(triggersGroup)) {
+      expect(triggersGroup.options.map((opt) => opt.id)).toEqual([
+        'manual',
+        'alert',
+        'scheduled',
+        'page',
+      ]);
+    }
+  });
+
   it('should set stability tech_preview for registered event-driven trigger options', () => {
     (triggerSchemas.getTriggerDefinitions as jest.Mock).mockReturnValueOnce([
       {
@@ -223,7 +240,7 @@ describe('getActionOptions', () => {
 
     expect(flowControlGroup).toBeDefined();
     if (flowControlGroup && 'options' in flowControlGroup) {
-      expect(flowControlGroup.options).toHaveLength(12);
+      expect(flowControlGroup.options).toHaveLength(13);
       const labels = flowControlGroup.options.map((opt) => opt.label);
       expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b)));
       expect(flowControlGroup.options.map((opt) => opt.id).sort()).toEqual(
@@ -238,6 +255,7 @@ describe('getActionOptions', () => {
           'while',
           'workflow.execute',
           'workflow.executeAsync',
+          'workflow.awaitExecutions',
           'workflow.fail',
           'workflow.output',
         ].sort()

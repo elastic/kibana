@@ -8,11 +8,14 @@
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { EntityDefinitionsClient } from '@kbn/entity-store/server';
 import {
+  entityIdFixture,
   hostLikeFixture,
   k8sDeploymentOtelAndAgentFixture,
   k8sNodeFixture,
 } from '../inventory/__fixtures__/definitions';
+import { CLASSIC_ALERT_INDICES, MAX_ALERT_COUNT_ROWS } from '../inventory/alerts';
 import { buildColumns, getDynamicBlock } from '../inventory/generator';
+import { alertCountLimitReason } from '../inventory/reasons';
 import { InventoryService } from './inventory_service';
 
 jest.mock('../inventory/generator', () => {
@@ -29,7 +32,7 @@ const createService = (definitions: RegisteredDefinitions) => {
   );
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
   const logger = loggingSystemMock.createLogger();
-  const service = new InventoryService({ get, list }, esClient, logger);
+  const service = new InventoryService({ get, list }, esClient, logger, 'default');
   return { service, list, esClient, logger };
 };
 
@@ -53,7 +56,7 @@ describe('InventoryService.listTypes', () => {
           'kubernetes.deployment.name',
         ],
         columns: [
-          { name: 'entity.id', kind: 'id' },
+          { name: 'entity.id', kind: 'id', label: 'ID' },
           { name: 'k8s.cluster.name', kind: 'identity' },
           { name: 'k8s.namespace.name', kind: 'identity' },
           { name: 'k8s.deployment.name', kind: 'identity' },
@@ -65,7 +68,7 @@ describe('InventoryService.listTypes', () => {
           { name: 'paused', kind: 'attribute' },
           { name: 'app', kind: 'attribute' },
           { name: 'resource_id', kind: 'attribute' },
-          { name: 'last_seen', kind: 'last_seen' },
+          { name: 'last_seen', kind: 'last_seen', label: 'Last seen' },
         ],
         suggestedFilters: [],
         sources: [
@@ -76,6 +79,31 @@ describe('InventoryService.listTypes', () => {
           { indexPattern: 'metrics-k8sclusterreceiver.otel-*' },
         ],
       },
+    ]);
+  });
+
+  it('labels the columns of an identity field and an attribute from the display labels', async () => {
+    const labelled = {
+      ...k8sDeploymentOtelAndAgentFixture,
+      dynamic: {
+        ...getDynamicBlock(k8sDeploymentOtelAndAgentFixture),
+        displayLabels: [
+          { name: 'kubernetes.namespace', label: 'Namespace' },
+          { name: 'available_replicas', label: 'Available replicas' },
+        ],
+      },
+    };
+    const { service } = createService([labelled]);
+
+    const {
+      types: [type],
+    } = await service.listTypes();
+
+    expect(type.columns.filter(({ label }) => label !== undefined)).toEqual([
+      { name: 'entity.id', kind: 'id', label: 'ID' },
+      { name: 'kubernetes.namespace', kind: 'identity', label: 'Namespace' },
+      { name: 'available_replicas', kind: 'attribute', label: 'Available replicas' },
+      { name: 'last_seen', kind: 'last_seen', label: 'Last seen' },
     ]);
   });
 
@@ -94,6 +122,56 @@ describe('InventoryService.listTypes', () => {
     } = await service.listTypes();
 
     expect(type.suggestedFilters).toStrictEqual(['paused', 'k8s.cluster.name']);
+  });
+
+  it('returns the labelled columns and the suggested filters of a definition that declares both', async () => {
+    const both = {
+      ...k8sDeploymentOtelAndAgentFixture,
+      dynamic: {
+        ...getDynamicBlock(k8sDeploymentOtelAndAgentFixture),
+        displayLabels: [{ name: 'kubernetes.namespace', label: 'Namespace' }],
+        suggestedFilters: ['kubernetes.namespace', 'paused'],
+      },
+    };
+    const { service } = createService([both]);
+
+    const {
+      types: [type],
+    } = await service.listTypes();
+
+    expect(type.columns.find(({ name }) => name === 'kubernetes.namespace')?.label).toBe(
+      'Namespace'
+    );
+    expect(type.suggestedFilters).toStrictEqual(['kubernetes.namespace', 'paused']);
+  });
+
+  it('returns the default columns a definition declares', async () => {
+    const presented = {
+      ...k8sDeploymentOtelAndAgentFixture,
+      dynamic: {
+        ...getDynamicBlock(k8sDeploymentOtelAndAgentFixture),
+        defaultColumns: ['kubernetes.namespace', 'available_replicas', 'last_seen'],
+      },
+    };
+    const { service } = createService([presented]);
+
+    const {
+      types: [type],
+    } = await service.listTypes();
+
+    expect(type).toMatchObject({
+      defaultColumns: ['kubernetes.namespace', 'available_replicas', 'last_seen'],
+    });
+  });
+
+  it('leaves out the default columns a definition does not declare', async () => {
+    const { service } = createService([k8sDeploymentOtelAndAgentFixture]);
+
+    const {
+      types: [type],
+    } = await service.listTypes();
+
+    expect(type.defaultColumns).toBeUndefined();
   });
 
   it('omits definitions without a dynamic block', async () => {
@@ -226,7 +304,7 @@ const esqlResponse = (
 ) => ({
   columns: names.map((name) => ({
     name,
-    type: nullTyped.includes(name) ? 'null' : COLUMN_TYPES[name] ?? 'keyword',
+    type: nullTyped.includes(name) ? 'null' : (COLUMN_TYPES[name] ?? 'keyword'),
   })),
   values: rows.map((row) => names.map((name) => row[name] ?? null)),
   is_partial: isPartial ?? false,
@@ -356,7 +434,7 @@ describe('InventoryService.list', () => {
     ]);
   });
 
-  it('reports a failed probe in errors and runs no plan of that source', async () => {
+  it('reports a failed probe on the probe and runs no plan of that source', async () => {
     const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
     answerByPattern(
       esClient,
@@ -371,8 +449,15 @@ describe('InventoryService.list', () => {
 
     const response = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
 
-    expect(response.errors).toEqual([
-      { indexPattern: STATE_PATTERN, status: 503, reason: 'timeout_exception: timed out' },
+    expect(response.probes.map(({ indexPattern, error }) => ({ indexPattern, error }))).toEqual([
+      {
+        indexPattern: STATE_PATTERN,
+        error: { kind: 'failed', status: 503, reason: 'timeout_exception: timed out' },
+      },
+      { indexPattern: OTEL_PATTERN, error: null },
+    ]);
+    expect(response.queries.map(({ indexPattern, error }) => ({ indexPattern, error }))).toEqual([
+      { indexPattern: OTEL_PATTERN, error: null },
     ]);
     expect(response.rows).toHaveLength(1);
     expect(response).toMatchObject({ truncated: false });
@@ -405,12 +490,13 @@ describe('InventoryService.list', () => {
     expect(response.columns.map(({ name }) => name)).toEqual(ALL_COLUMNS);
     expect(response).toMatchObject({
       truncated: false,
-      errors: [],
       unavailableColumns: [],
+      unsupportedMetrics: [],
     });
+    expect(response.queries.map(({ error }) => error)).toEqual([null, null]);
   });
 
-  it('returns the same columns as listTypes for the type', async () => {
+  it('returns the same columns as listTypes for the type, without the labels', async () => {
     const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
     answerByPattern(
       esClient,
@@ -426,7 +512,50 @@ describe('InventoryService.list', () => {
       types: [type],
     } = await service.listTypes();
 
-    expect(columns).toEqual(type.columns);
+    expect(columns).toEqual(type.columns.map(({ label, ...rest }) => rest));
+  });
+
+  it('returns metric columns in definition order when a filtered metric is declared before an unfiltered one', async () => {
+    const withFilteredMetricFirst = {
+      ...k8sNodeFixture,
+      dynamic: {
+        sources: [
+          {
+            indexPattern: OTEL_PATTERN,
+            metrics: [
+              {
+                name: 'cpu_idle',
+                field: 'system.cpu.utilization',
+                agg: 'last' as const,
+                filter: 'state == "idle"',
+              },
+              { name: 'memory', field: 'system.memory.utilization', agg: 'last' as const },
+            ],
+          },
+        ],
+      },
+    };
+    const { service, esClient } = createService([withFilteredMetricFirst]);
+    answerByPattern(esClient, {
+      [OTEL_PATTERN]: esqlResponse(
+        ['entity.id', 'kubernetes.node.name', 'cpu_idle', 'memory', 'last_seen'],
+        []
+      ),
+    });
+
+    const { columns } = await service.list({
+      type: withFilteredMetricFirst.type,
+      window: WINDOW,
+      limit: 10,
+    });
+    const {
+      types: [type],
+    } = await service.listTypes();
+
+    const metricNames = (names: Array<{ name: string; kind: string }>) =>
+      names.filter(({ kind }) => kind === 'metric').map(({ name }) => name);
+    expect(metricNames(type.columns)).toEqual(['cpu_idle', 'memory']);
+    expect(metricNames(columns)).toEqual(['cpu_idle', 'memory']);
   });
 
   it.each([
@@ -448,7 +577,7 @@ describe('InventoryService.list', () => {
     expect(response.rows.map((row) => row['entity.id'])).toEqual([
       'k8s.deployment:scout-cluster/checkout/cart-api',
     ]);
-    expect(response).toMatchObject({ errors: [] });
+    expect(response.queries.map(({ error }) => error)).toEqual([null, null]);
   });
 
   it('starts every list query before any resolves', async () => {
@@ -471,7 +600,7 @@ describe('InventoryService.list', () => {
     await expect(listing).resolves.toMatchObject({ rows: [] });
   });
 
-  it('reports a failed query in errors with its status and reason and returns the other source', async () => {
+  it('reports a failed query on the query with its status and reason and returns the other source', async () => {
     const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
     answerByPattern(esClient, {
       [STATE_PATTERN]: esError(400, 'verification_exception', 'Unknown column [x]'),
@@ -481,14 +610,11 @@ describe('InventoryService.list', () => {
     const response = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
 
     expect(response.rows).toHaveLength(1);
-    expect(response.errors).toEqual([
-      {
-        indexPattern: STATE_PATTERN,
-        status: 400,
-        reason: 'verification_exception: Unknown column [x]',
-      },
+    expect(response.queries.map(({ error }) => error)).toEqual([
+      { kind: 'failed', status: 400, reason: 'verification_exception: Unknown column [x]' },
+      null,
     ]);
-    expect(JSON.stringify(response.errors)).not.toContain('at ');
+    expect(JSON.stringify(response.queries[0].error)).not.toContain('at ');
     expect(response).toMatchObject({ truncated: false });
   });
 
@@ -502,14 +628,14 @@ describe('InventoryService.list', () => {
     const response = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
 
     expect(response.rows).toEqual([]);
-    expect(response.errors).toEqual([
+    expect(response.queries.map(({ error }) => error)).toEqual([
       {
-        indexPattern: STATE_PATTERN,
+        kind: 'unusable',
         status: null,
         reason: `no readable index behind "${STATE_PATTERN}" maps @timestamp`,
       },
       {
-        indexPattern: OTEL_PATTERN,
+        kind: 'unusable',
         status: null,
         reason: expect.stringContaining(`no index behind "${OTEL_PATTERN}" maps every field`),
       },
@@ -526,7 +652,8 @@ describe('InventoryService.list', () => {
 
     const response = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
 
-    expect(response).toMatchObject({ rows: [], truncated: false, errors: [] });
+    expect(response).toMatchObject({ rows: [], truncated: false });
+    expect(response.queries.map(({ error }) => error)).toEqual([null, null]);
     expect(response.columns).toHaveLength(13);
   });
 
@@ -542,9 +669,15 @@ describe('InventoryService.list', () => {
     expect(response).toMatchObject({
       rows: [],
       truncated: false,
-      errors: [
-        { indexPattern: STATE_PATTERN, status: 403, reason: 'security_exception: unauthorized' },
-        { indexPattern: OTEL_PATTERN, status: null, reason: 'connect ECONNREFUSED' },
+      queries: [
+        {
+          indexPattern: STATE_PATTERN,
+          error: { kind: 'failed', status: 403, reason: 'security_exception: unauthorized' },
+        },
+        {
+          indexPattern: OTEL_PATTERN,
+          error: { kind: 'failed', status: null, reason: 'connect ECONNREFUSED' },
+        },
       ],
     });
   });
@@ -569,6 +702,97 @@ describe('InventoryService.list', () => {
     expect(response.columns.find(({ name }) => name === 'resource_id')).toEqual({
       name: 'resource_id',
       kind: 'attribute',
+    });
+  });
+
+  it('lists only the computed metric in unavailableColumns when a rate omitted under FROM shares its unmapped field', async () => {
+    const withRateOnSharedField = {
+      ...k8sNodeFixture,
+      dynamic: {
+        sources: [
+          {
+            indexPattern: OTEL_PATTERN,
+            metrics: [
+              { name: 'network_bytes', field: 'host.network.bytes', agg: 'last' as const },
+              { name: 'network_rate', field: 'host.network.bytes', agg: 'sum_rate' as const },
+            ],
+          },
+        ],
+      },
+    };
+    const { service, esClient } = createService([withRateOnSharedField]);
+    answerByPattern(esClient, {
+      [OTEL_PATTERN]: esqlResponse(
+        ['entity.id', 'kubernetes.node.name', 'network_bytes', 'last_seen'],
+        [],
+        { nullTyped: ['network_bytes'] }
+      ),
+    });
+
+    const response = await service.list({
+      type: withRateOnSharedField.type,
+      window: WINDOW,
+      limit: 10,
+    });
+
+    expect(response.unsupportedMetrics).toEqual([
+      {
+        indexPattern: OTEL_PATTERN,
+        engine: 'FROM',
+        column: 'network_rate',
+        field: 'host.network.bytes',
+        agg: 'sum_rate',
+      },
+    ]);
+    expect(response.unavailableColumns).toEqual([
+      { column: 'network_bytes', indexPattern: OTEL_PATTERN, field: 'host.network.bytes' },
+    ]);
+  });
+
+  it('lists rates omitted under FROM in unsupportedMetrics on list and plan', async () => {
+    const withRate = {
+      ...k8sNodeFixture,
+      dynamic: {
+        sources: [
+          {
+            indexPattern: OTEL_PATTERN,
+            metrics: [
+              { name: 'cpu', field: 'system.cpu.pct', agg: 'last' as const },
+              { name: 'network_bytes', field: 'host.network.bytes', agg: 'sum_rate' as const },
+            ],
+          },
+        ],
+      },
+    };
+    const { service, esClient } = createService([withRate]);
+    answerByPattern(
+      esClient,
+      {
+        [OTEL_PATTERN]: esqlResponse(
+          ['entity.id', 'kubernetes.node.name', 'cpu', 'network_bytes', 'last_seen'],
+          []
+        ),
+      },
+      { timeSeries: [OTEL_PATTERN] }
+    );
+
+    const list = await service.list({ type: withRate.type, window: WINDOW, limit: 10 });
+    const plan = await service.plan({ type: withRate.type, window: WINDOW, limit: 10 });
+
+    expect(list.unsupportedMetrics).toEqual([
+      {
+        indexPattern: OTEL_PATTERN,
+        engine: 'FROM',
+        column: 'network_bytes',
+        field: 'host.network.bytes',
+        agg: 'sum_rate',
+      },
+    ]);
+    expect(plan.unsupportedMetrics).toEqual(list.unsupportedMetrics);
+    expect(list.columns.find(({ name }) => name === 'network_bytes')).toEqual({
+      name: 'network_bytes',
+      kind: 'metric',
+      agg: 'sum_rate',
     });
   });
 
@@ -605,7 +829,7 @@ describe('InventoryService.list', () => {
     expect(response).toMatchObject({ truncated: true });
   });
 
-  it('reports a partial result in errors, keeping its rows and not truncating', async () => {
+  it('marks a partial result partial, keeping its rows, not truncating and with no error', async () => {
     const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
     answerByPattern(esClient, {
       [STATE_PATTERN]: esqlResponse(
@@ -621,17 +845,64 @@ describe('InventoryService.list', () => {
     const response = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
 
     expect(response.rows).toHaveLength(2);
-    expect(response).toMatchObject({
-      truncated: false,
-      errors: [
-        {
-          indexPattern: STATE_PATTERN,
-          status: null,
-          reason: 'partial result: some shards or clusters did not answer, so rows may be missing',
-        },
-      ],
+    expect(response).toMatchObject({ truncated: false });
+    expect(response.queries[0]).toMatchObject({
+      indexPattern: STATE_PATTERN,
+      isPartial: true,
+      error: null,
     });
-    expect(response.queries[0]).toMatchObject({ indexPattern: STATE_PATTERN, isPartial: true });
+  });
+
+  it('marks a partial result that is also unusable partial, with an unusable error', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    answerByPattern(esClient, {
+      [STATE_PATTERN]: esqlResponse(STATE_COLUMNS, [], {
+        nullTyped: STATE_COLUMNS,
+        isPartial: true,
+      }),
+      [OTEL_PATTERN]: esqlResponse(OTEL_COLUMNS, []),
+    });
+
+    const response = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
+
+    expect(response.queries[0]).toMatchObject({
+      isPartial: true,
+      error: { kind: 'unusable', status: null, reason: expect.any(String) },
+    });
+  });
+
+  it('puts each query error on its own query when one pattern backs two sources', async () => {
+    const [stateSource, otelSource] = k8sDeploymentOtelAndAgentFixture.dynamic?.sources ?? [];
+    const legacyFilter = 'metricset.name == "state_deployment_legacy"';
+    const definition = {
+      ...k8sDeploymentOtelAndAgentFixture,
+      dynamic: { sources: [stateSource, otelSource, { ...stateSource, filter: legacyFilter }] },
+    };
+    const { service, esClient } = createService([definition]);
+    esClient.esql.query.mockImplementation(async ({ query }) => {
+      if (isProbe(query)) {
+        return probeResponse(false);
+      }
+      if (query.includes('state_deployment_legacy')) {
+        throw esError(403, 'security_exception', 'unauthorized').throws;
+      }
+      return patternOf(query) === STATE_PATTERN
+        ? esqlResponse(STATE_COLUMNS, [stateRow('payments', '2026-11-01T10:01:00.000Z')])
+        : esqlResponse(OTEL_COLUMNS, []);
+    });
+
+    const response = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
+
+    const failed = response.queries.filter(({ error }) => error !== null);
+    expect(failed).toHaveLength(1);
+    expect(failed[0]).toMatchObject({
+      indexPattern: STATE_PATTERN,
+      rowCount: 0,
+      error: { kind: 'failed', status: 403, reason: 'security_exception: unauthorized' },
+    });
+    expect(failed[0].esql).toContain('state_deployment_legacy');
+    expect(response.queries[0]).toMatchObject({ indexPattern: STATE_PATTERN, error: null });
+    expect(response.rows).toHaveLength(1);
   });
 
   it.each([
@@ -775,6 +1046,7 @@ describe('InventoryService.list diagnostics', () => {
       shards: null,
       isPartial: false,
       rowCount: 1,
+      error: null,
     });
   });
 
@@ -907,6 +1179,7 @@ describe('InventoryService.list diagnostics', () => {
       bytesRead: null,
       shards: null,
       isPartial: false,
+      error: null,
     });
   });
 
@@ -1031,10 +1304,10 @@ describe('InventoryService.plan', () => {
       { indexPattern: OTEL_PATTERN, engine: 'TS' },
       { indexPattern: OTEL_PATTERN, engine: 'FROM' },
     ]);
-    expect(plan.errors).toEqual([]);
+    expect(plan.probes.map(({ error }) => error)).toEqual([null, null]);
   });
 
-  it('reports a failed probe in errors, with no time-series answer and none of its queries', async () => {
+  it('reports a failed probe on the probe, with no time-series answer and none of its queries', async () => {
     const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
     answerByPattern(esClient, answers, {
       timeSeries: [OTEL_PATTERN],
@@ -1044,13 +1317,18 @@ describe('InventoryService.plan', () => {
     const plan = await service.plan({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
 
     expect(
-      plan.probes.map(({ indexPattern, hasTimeSeries }) => ({ indexPattern, hasTimeSeries }))
+      plan.probes.map(({ indexPattern, hasTimeSeries, error }) => ({
+        indexPattern,
+        hasTimeSeries,
+        error,
+      }))
     ).toEqual([
-      { indexPattern: STATE_PATTERN, hasTimeSeries: null },
-      { indexPattern: OTEL_PATTERN, hasTimeSeries: true },
-    ]);
-    expect(plan.errors).toEqual([
-      { indexPattern: STATE_PATTERN, status: 503, reason: 'timeout_exception: timed out' },
+      {
+        indexPattern: STATE_PATTERN,
+        hasTimeSeries: null,
+        error: { kind: 'failed', status: 503, reason: 'timeout_exception: timed out' },
+      },
+      { indexPattern: OTEL_PATTERN, hasTimeSeries: true, error: null },
     ]);
     expect(plan.queries.map(({ indexPattern, engine }) => ({ indexPattern, engine }))).toEqual([
       { indexPattern: OTEL_PATTERN, engine: 'TS' },
@@ -1107,5 +1385,600 @@ describe('InventoryService.plan', () => {
       { signal },
       { signal },
     ]);
+  });
+});
+
+describe('InventoryService.details', () => {
+  const deploymentWithMetrics = {
+    ...k8sDeploymentOtelAndAgentFixture,
+    dynamic: {
+      sources: [
+        {
+          indexPattern: STATE_PATTERN,
+          metrics: [
+            {
+              name: 'available_replicas',
+              field: 'kubernetes.deployment.replicas.available',
+              agg: 'last' as const,
+            },
+          ],
+        },
+        {
+          indexPattern: OTEL_PATTERN,
+          metrics: [
+            { name: 'available_replicas', field: 'k8s.deployment.available', agg: 'last' as const },
+            { name: 'desired_replicas', field: 'k8s.deployment.desired', agg: 'last' as const },
+          ],
+        },
+      ],
+    },
+  };
+  const AGENT_ENTITY = {
+    'orchestrator.cluster.name': 'scout-cluster',
+    'kubernetes.namespace': 'checkout',
+    'kubernetes.deployment.name': 'payments',
+  };
+  const OTEL_ENTITY = {
+    'k8s.cluster.name': 'scout-cluster',
+    'k8s.namespace.name': 'checkout',
+    'k8s.deployment.name': 'cart-api',
+  };
+  const PAYMENTS_ID = 'k8s.deployment:scout-cluster/checkout/payments';
+  const CART_API_ID = 'k8s.deployment:scout-cluster/checkout/cart-api';
+  const FIRST_BUCKET = '2026-11-01T00:00:00.000Z';
+  const SECOND_BUCKET = '2026-11-01T00:14:24.000Z';
+  const STATE_DETAILS_COLUMNS = ['entity.id', 'available_replicas', 'tbucket'];
+  const OTEL_DETAILS_COLUMNS = ['entity.id', 'available_replicas', 'desired_replicas', 'tbucket'];
+
+  const sentDetailsQueries = (esClient: ReturnType<typeof createService>['esClient']) =>
+    esClient.esql.query.mock.calls.map(([body]) => body).filter(({ query }) => !isProbe(query));
+
+  it('runs one details query per plan and returns the series of each entity', async () => {
+    const { service, esClient } = createService([deploymentWithMetrics]);
+    answerByPattern(esClient, {
+      [STATE_PATTERN]: esqlResponse(STATE_DETAILS_COLUMNS, [
+        { 'entity.id': PAYMENTS_ID, available_replicas: 2, tbucket: FIRST_BUCKET },
+        { 'entity.id': PAYMENTS_ID, available_replicas: 3, tbucket: SECOND_BUCKET },
+      ]),
+      [OTEL_PATTERN]: esqlResponse(OTEL_DETAILS_COLUMNS, [
+        {
+          'entity.id': CART_API_ID,
+          available_replicas: 1,
+          desired_replicas: 2,
+          tbucket: FIRST_BUCKET,
+        },
+      ]),
+    });
+
+    const response = await service.details({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      entities: [AGENT_ENTITY, OTEL_ENTITY],
+    });
+
+    expect(response.timeseries).toEqual({
+      [PAYMENTS_ID]: {
+        available_replicas: [
+          { x: FIRST_BUCKET, y: 2 },
+          { x: SECOND_BUCKET, y: 3 },
+        ],
+      },
+      [CART_API_ID]: {
+        available_replicas: [{ x: FIRST_BUCKET, y: 1 }],
+        desired_replicas: [{ x: FIRST_BUCKET, y: 2 }],
+      },
+    });
+    expect(response).toMatchObject({ truncated: false, unsupportedMetrics: [] });
+    expect(
+      response.queries.map(({ indexPattern, engine, rowCount, error }) => ({
+        indexPattern,
+        engine,
+        rowCount,
+        error,
+      }))
+    ).toEqual([
+      { indexPattern: STATE_PATTERN, engine: 'FROM', rowCount: 2, error: null },
+      { indexPattern: OTEL_PATTERN, engine: 'FROM', rowCount: 1, error: null },
+    ]);
+    expect(response.probes.map(({ indexPattern, error }) => ({ indexPattern, error }))).toEqual([
+      { indexPattern: STATE_PATTERN, error: null },
+      { indexPattern: OTEL_PATTERN, error: null },
+    ]);
+
+    const sent = sentDetailsQueries(esClient);
+    expect(sent.map(({ query }) => query.split('\n')[1])).toEqual([
+      `FROM ${STATE_PATTERN} METADATA _index_mode`,
+      `FROM ${OTEL_PATTERN} METADATA _index_mode`,
+    ]);
+    sent.forEach(({ query, params }) => {
+      expect(query).toContain('`tbucket` = TBUCKET(100, ?from, ?to)');
+      expect(query).toContain('| LIMIT 10000');
+      expect(params).toEqual([
+        { from: WINDOW.from },
+        { to: WINDOW.to },
+        { id_0_3: 'scout-cluster' },
+        { id_0_4: 'checkout' },
+        { id_0_5: 'payments' },
+        { id_1_0: 'scout-cluster' },
+        { id_1_1: 'checkout' },
+        { id_1_2: 'cart-api' },
+      ]);
+    });
+    expect(response.queries.map(({ esql, params }) => ({ query: esql, params }))).toEqual(
+      sent.map(({ query, params }) => ({ query, params }))
+    );
+  });
+
+  it('takes the series of an entity in two plans from the first plan that has a value', async () => {
+    const { service, esClient } = createService([deploymentWithMetrics]);
+    answerByPattern(esClient, {
+      [STATE_PATTERN]: esqlResponse(STATE_DETAILS_COLUMNS, [
+        { 'entity.id': PAYMENTS_ID, available_replicas: 2, tbucket: FIRST_BUCKET },
+      ]),
+      [OTEL_PATTERN]: esqlResponse(OTEL_DETAILS_COLUMNS, [
+        {
+          'entity.id': PAYMENTS_ID,
+          available_replicas: 5,
+          desired_replicas: 6,
+          tbucket: FIRST_BUCKET,
+        },
+      ]),
+    });
+
+    const { timeseries } = await service.details({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      entities: [AGENT_ENTITY],
+    });
+
+    expect(timeseries).toEqual({
+      [PAYMENTS_ID]: {
+        available_replicas: [{ x: FIRST_BUCKET, y: 2 }],
+        desired_replicas: [{ x: FIRST_BUCKET, y: 6 }],
+      },
+    });
+  });
+
+  it('reports a failed query on its queries entry and returns the series of the other plan', async () => {
+    const { service, esClient } = createService([deploymentWithMetrics]);
+    answerByPattern(esClient, {
+      [STATE_PATTERN]: esError(500, 'illegal_state_exception', 'shard failed'),
+      [OTEL_PATTERN]: esqlResponse(OTEL_DETAILS_COLUMNS, [
+        {
+          'entity.id': CART_API_ID,
+          available_replicas: 1,
+          desired_replicas: 2,
+          tbucket: FIRST_BUCKET,
+        },
+      ]),
+    });
+
+    const response = await service.details({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      entities: [AGENT_ENTITY, OTEL_ENTITY],
+    });
+
+    expect(
+      response.queries.map(({ indexPattern, rowCount, error }) => ({
+        indexPattern,
+        rowCount,
+        error,
+      }))
+    ).toEqual([
+      {
+        indexPattern: STATE_PATTERN,
+        rowCount: 0,
+        error: { kind: 'failed', status: 500, reason: 'illegal_state_exception: shard failed' },
+      },
+      { indexPattern: OTEL_PATTERN, rowCount: 1, error: null },
+    ]);
+    expect(response.timeseries).toEqual({
+      [CART_API_ID]: {
+        available_replicas: [{ x: FIRST_BUCKET, y: 1 }],
+        desired_replicas: [{ x: FIRST_BUCKET, y: 2 }],
+      },
+    });
+  });
+
+  it('runs no query for a source whose probe failed and reports the failure on its probe', async () => {
+    const { service, esClient } = createService([deploymentWithMetrics]);
+    answerByPattern(
+      esClient,
+      {
+        [STATE_PATTERN]: esqlResponse(STATE_DETAILS_COLUMNS, []),
+        [OTEL_PATTERN]: esqlResponse(OTEL_DETAILS_COLUMNS, []),
+      },
+      { probeFails: { [STATE_PATTERN]: esError(503, 'timeout_exception', 'timed out') } }
+    );
+
+    const response = await service.details({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      entities: [AGENT_ENTITY],
+    });
+
+    expect(sentDetailsQueries(esClient).map(({ query }) => patternOf(query))).toEqual([
+      OTEL_PATTERN,
+    ]);
+    expect(response.queries.map(({ indexPattern }) => indexPattern)).toEqual([OTEL_PATTERN]);
+    expect(response.probes.map(({ indexPattern, error }) => ({ indexPattern, error }))).toEqual([
+      {
+        indexPattern: STATE_PATTERN,
+        error: { kind: 'failed', status: 503, reason: 'timeout_exception: timed out' },
+      },
+      { indexPattern: OTEL_PATTERN, error: null },
+    ]);
+  });
+
+  it('runs no query for a plan without a computable metric and lists its metrics in unsupportedMetrics', async () => {
+    const withRateOnlySource = {
+      ...deploymentWithMetrics,
+      dynamic: {
+        sources: [
+          {
+            indexPattern: STATE_PATTERN,
+            metrics: [
+              {
+                name: 'restart_rate',
+                field: 'kubernetes.container.restarts',
+                agg: 'sum_rate' as const,
+              },
+            ],
+          },
+          deploymentWithMetrics.dynamic.sources[1],
+        ],
+      },
+    };
+    const { service, esClient } = createService([withRateOnlySource]);
+    answerByPattern(esClient, {
+      [OTEL_PATTERN]: esqlResponse(OTEL_DETAILS_COLUMNS, []),
+    });
+
+    const response = await service.details({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      entities: [AGENT_ENTITY],
+    });
+
+    expect(sentDetailsQueries(esClient).map(({ query }) => patternOf(query))).toEqual([
+      OTEL_PATTERN,
+    ]);
+    expect(response.queries.map(({ indexPattern }) => indexPattern)).toEqual([OTEL_PATTERN]);
+    expect(response.unsupportedMetrics).toEqual([
+      {
+        indexPattern: STATE_PATTERN,
+        engine: 'FROM',
+        column: 'restart_rate',
+        field: 'kubernetes.container.restarts',
+        agg: 'sum_rate',
+      },
+    ]);
+  });
+
+  it('reports truncated when a details query returns 10,000 rows', async () => {
+    const { service, esClient } = createService([deploymentWithMetrics]);
+    const tenThousandRows = Array.from({ length: 10000 }, (_unused, position) => ({
+      'entity.id': PAYMENTS_ID,
+      available_replicas: position,
+      tbucket: new Date(Date.parse(FIRST_BUCKET) + position * 1000).toISOString(),
+    }));
+    answerByPattern(esClient, {
+      [STATE_PATTERN]: esqlResponse(STATE_DETAILS_COLUMNS, tenThousandRows),
+      [OTEL_PATTERN]: esqlResponse(OTEL_DETAILS_COLUMNS, []),
+    });
+
+    const response = await service.details({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      entities: [AGENT_ENTITY],
+    });
+
+    expect(response.truncated).toBe(true);
+    expect(response.queries.map(({ rowCount }) => rowCount)).toEqual([10000, 0]);
+  });
+
+  it.each([
+    [
+      'a field that is not an identity field of the type',
+      deploymentWithMetrics,
+      [{ ...AGENT_ENTITY, 'kubernetes.pod.name': 'payments-1' }],
+      '"kubernetes.pod.name" is not an identity field of type "k8s.deployment"',
+    ],
+    [
+      'an entity without a non-null identity value',
+      deploymentWithMetrics,
+      [AGENT_ENTITY, { 'kubernetes.namespace': null }],
+      'The entity at position 1 does not have a non-null value for every field of any identity of type "k8s.deployment"',
+    ],
+    [
+      'an empty entity',
+      deploymentWithMetrics,
+      [{}],
+      'The entity at position 0 does not have a non-null value for every field of any identity of type "k8s.deployment"',
+    ],
+    [
+      'an entity with only some fields of each identity',
+      deploymentWithMetrics,
+      [AGENT_ENTITY, { 'kubernetes.namespace': 'partner-api' }],
+      'The entity at position 1 does not have a non-null value for every field of any identity of type "k8s.deployment"',
+    ],
+    [
+      'a type whose identity is the entity.id field',
+      entityIdFixture,
+      [{ 'entity.id': 'inventory_generic:node-1' }],
+      'Details are not available for type "inventory_generic"',
+    ],
+  ])(
+    'throws InventoryRequestError for %s without querying',
+    async (_label, definition, entities, message) => {
+      const { service, esClient } = createService([definition]);
+
+      await expect(
+        service.details({ type: definition.type, window: WINDOW, entities })
+      ).rejects.toMatchObject({
+        name: 'InventoryRequestError',
+        statusCode: 400,
+        message: expect.stringContaining(message),
+      });
+      expect(esClient.esql.query).not.toHaveBeenCalled();
+    }
+  );
+
+  it('accepts an entity that fills one identity of a ranking and leaves the other null', async () => {
+    const { service, esClient } = createService([deploymentWithMetrics]);
+    answerByPattern(esClient, {
+      [STATE_PATTERN]: esqlResponse(STATE_DETAILS_COLUMNS, [
+        { 'entity.id': PAYMENTS_ID, available_replicas: 2, tbucket: FIRST_BUCKET },
+      ]),
+      [OTEL_PATTERN]: esqlResponse(OTEL_DETAILS_COLUMNS, []),
+    });
+
+    const response = await service.details({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      entities: [{ ...AGENT_ENTITY, 'k8s.cluster.name': null, 'k8s.namespace.name': 'checkout' }],
+    });
+
+    expect(sentDetailsQueries(esClient)).toHaveLength(2);
+    expect(response.timeseries).toEqual({
+      [PAYMENTS_ID]: { available_replicas: [{ x: FIRST_BUCKET, y: 2 }] },
+    });
+  });
+
+  it('throws InventoryRequestError for no entities without querying', async () => {
+    const { service, esClient } = createService([deploymentWithMetrics]);
+
+    await expect(
+      service.details({ type: 'k8s.deployment', window: WINDOW, entities: [] })
+    ).rejects.toMatchObject({
+      name: 'InventoryRequestError',
+      statusCode: 400,
+      message: 'At least one entity is required to get the details of type "k8s.deployment"',
+    });
+    expect(esClient.esql.query).not.toHaveBeenCalled();
+  });
+
+  it('throws InventoryTypeNotFoundError for an unknown type without querying', async () => {
+    const { service, esClient } = createService([deploymentWithMetrics]);
+
+    await expect(
+      service.details({ type: 'k8s.unknown', window: WINDOW, entities: [AGENT_ENTITY] })
+    ).rejects.toMatchObject({ name: 'InventoryTypeNotFoundError', statusCode: 404 });
+    expect(esClient.esql.query).not.toHaveBeenCalled();
+  });
+});
+
+describe('InventoryService.list with includeAlertCounts', () => {
+  const CART = 'k8s.deployment:scout-cluster/checkout/cart-api';
+  const ORPHAN = 'k8s.deployment:scout-cluster/payments/not-listed';
+  const isAlertQuery = (query: string) => query.includes('kibana.alert.status');
+
+  // Answers probes, the two list plans and the alert count query, which `answerByPattern` cannot
+  // tell apart from the OpenTelemetry plan.
+  const answer = (
+    esClient: ReturnType<typeof createService>['esClient'],
+    alertAnswer: EsqlResponse | { throws: Error }
+  ) => {
+    esClient.esql.query.mockImplementation(async ({ query }) => {
+      if (isAlertQuery(query)) {
+        if ('throws' in alertAnswer) {
+          throw alertAnswer.throws;
+        }
+        return alertAnswer;
+      }
+      if (isProbe(query)) {
+        return probeResponse(false);
+      }
+      return patternOf(query) === STATE_PATTERN
+        ? esqlResponse(STATE_COLUMNS, [stateRow('cart-api', '2026-11-01T10:02:00.000Z')])
+        : esqlResponse(OTEL_COLUMNS, []);
+    });
+  };
+
+  // A row is [total, in a maintenance window, entity id], in the column order of the query's STATS.
+  const alertResponse = (rows: Array<[number, number, string]>) => ({
+    columns: [
+      { name: 'alerts', type: 'long' },
+      { name: 'in_maintenance', type: 'long' },
+      { name: 'entity.id', type: 'keyword' },
+    ],
+    values: rows,
+    is_partial: false,
+    took: 3,
+    documents_found: 40,
+  });
+
+  it('sends no alert query and returns no alert counts by default', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    answer(esClient, alertResponse([[2, 0, CART]]));
+
+    const response = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
+
+    expect(esClient.esql.query.mock.calls.some(([{ query }]) => isAlertQuery(query))).toBe(false);
+    expect(response).not.toHaveProperty('alertCounts');
+  });
+
+  it('counts the alerts of the listed entities with one query for the space', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    answer(
+      esClient,
+      alertResponse([
+        [2, 1, CART],
+        [5, 4, ORPHAN],
+      ])
+    );
+
+    const { alertCounts, queries } = await service.list({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      limit: 10,
+      includeAlertCounts: true,
+    });
+
+    const alertQueries = esClient.esql.query.mock.calls
+      .map(([body]) => body)
+      .filter(({ query }) => isAlertQuery(query));
+    expect(alertQueries).toHaveLength(1);
+    expect(alertQueries[0].params).toEqual([{ spaceId: 'default' }]);
+    // An entity the list did not return is left out of both maps.
+    expect(alertCounts?.byEntityId).toEqual({ [CART]: 2 });
+    expect(alertCounts?.inMaintenanceByEntityId).toEqual({ [CART]: 1 });
+    expect(alertCounts?.query).toMatchObject({ engine: 'FROM', rowCount: 2, took: 3 });
+    expect(alertCounts?.errors).toEqual([]);
+    expect(alertCounts?.query?.error).toBeNull();
+    expect(queries.every(({ error }) => error === null)).toBe(true);
+  });
+
+  it('leaves an entity without alerts in a maintenance window out of the maintained counts', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    answer(esClient, alertResponse([[2, 0, CART]]));
+
+    const { alertCounts } = await service.list({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      limit: 10,
+      includeAlertCounts: true,
+    });
+
+    expect(alertCounts?.byEntityId).toEqual({ [CART]: 2 });
+    expect(alertCounts?.inMaintenanceByEntityId).toEqual({});
+  });
+
+  it('reports a failed alert query in alertCounts.errors and still returns the entities', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    answer(esClient, esError(503, 'search_phase_execution_exception', 'shards failed'));
+
+    const { rows, alertCounts, queries } = await service.list({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      limit: 10,
+      includeAlertCounts: true,
+    });
+
+    expect(rows).toHaveLength(1);
+    expect(alertCounts?.byEntityId).toEqual({});
+    expect(alertCounts?.inMaintenanceByEntityId).toEqual({});
+    expect(alertCounts?.errors).toEqual([
+      expect.objectContaining({
+        indexPattern: '.alerts-stack.*,.alerts-observability.*',
+        kind: 'failed',
+        status: 503,
+      }),
+    ]);
+    expect(alertCounts?.query?.error).toMatchObject({ kind: 'failed', status: 503 });
+    expect(queries.every(({ error }) => error === null)).toBe(true);
+  });
+
+  it('reports a partial alert result in alertCounts.errors and keeps its counts', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    answer(esClient, { ...alertResponse([[2, 0, CART]]), is_partial: true });
+
+    const { alertCounts, queries } = await service.list({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      limit: 10,
+      includeAlertCounts: true,
+    });
+
+    expect(alertCounts?.byEntityId).toEqual({ [CART]: 2 });
+    expect(alertCounts?.errors).toEqual([
+      expect.objectContaining({
+        kind: 'partial',
+        reason: expect.stringContaining('partial result'),
+      }),
+    ]);
+    expect(queries.every(({ error }) => error === null)).toBe(true);
+  });
+
+  it('reports reaching the alert count row limit and keeps the counts of the listed entities', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    const unlisted = Array.from(
+      { length: MAX_ALERT_COUNT_ROWS - 1 },
+      (_, index): [number, number, string] => [
+        1,
+        1,
+        `k8s.deployment:scout-cluster/other/unlisted-${index}`,
+      ]
+    );
+    answer(esClient, alertResponse([[7, 3, CART], ...unlisted]));
+
+    const { alertCounts, queries } = await service.list({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      limit: 10,
+      includeAlertCounts: true,
+    });
+
+    expect(alertCounts?.errors).toContainEqual(
+      expect.objectContaining({
+        kind: 'limitReached',
+        reason: alertCountLimitReason(MAX_ALERT_COUNT_ROWS),
+      })
+    );
+    expect(alertCounts?.byEntityId).toEqual({ [CART]: 7 });
+    expect(alertCounts?.inMaintenanceByEntityId).toEqual({ [CART]: 3 });
+    expect(queries.every(({ error }) => error === null)).toBe(true);
+  });
+
+  it('reports an identity with fieldEvaluations in alertCounts.errors without querying the alerts', async () => {
+    const { identityField } = k8sDeploymentOtelAndAgentFixture;
+    const withFieldEvaluations = {
+      ...k8sDeploymentOtelAndAgentFixture,
+      identityField: {
+        ...identityField,
+        fieldEvaluations: [
+          {
+            destination: 'entity.namespace',
+            sources: [{ field: 'event.module' }],
+            fallbackValue: 'local',
+            whenClauses: [],
+          },
+        ],
+      },
+    };
+    const { service, esClient } = createService([withFieldEvaluations]);
+    answer(esClient, alertResponse([[2, 0, CART]]));
+
+    const { rows, alertCounts, queries } = await service.list({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      limit: 10,
+      includeAlertCounts: true,
+    });
+
+    expect(rows.length).toBeGreaterThan(0);
+    expect(alertCounts?.byEntityId).toEqual({});
+    expect(alertCounts?.inMaintenanceByEntityId).toEqual({});
+    expect(alertCounts?.query).toBeNull();
+    expect(alertCounts?.errors).toHaveLength(1);
+    expect(alertCounts?.errors[0]).toMatchObject({
+      indexPattern: CLASSIC_ALERT_INDICES,
+      kind: 'unusable',
+    });
+    expect(
+      esClient.esql.query.mock.calls.some(([{ query }]) => query.includes(CLASSIC_ALERT_INDICES))
+    ).toBe(false);
+    expect(queries.every(({ error }) => error === null)).toBe(true);
   });
 });

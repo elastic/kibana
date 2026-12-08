@@ -136,6 +136,8 @@ export {
 
 export { toFromSourceQuery } from './src/sources/to_from_source_query';
 
+export { SOURCE_TIMESTAMP_FIELD, getTimestampColumnProblem } from './src/sources/timestamp_column';
+
 export {
   NIGHTSHIFT_USAGE_PARENT_ID,
   NIGHTSHIFT_USAGE_PRODUCT_FEATURE,
@@ -151,6 +153,8 @@ export {
 } from './src/nightshift_usage_ids';
 
 export { conditionToESQLFilterAst } from './src/condition_to_esql_filter';
+
+export { withTimeRange } from './src/with_time_range';
 
 export {
   DEFAULT_RUN_QUOTA_TIME_ZONE,
@@ -201,3 +205,5 @@ export {
   type NightshiftInvestigationAccountKind,
   type NightshiftServiceAccountKind,
 } from './src/service_accounts/service_account';
+
+export { APPLIED_WRITE_STORES, type AppliedWriteStore } from './src/applied_write_stores';
