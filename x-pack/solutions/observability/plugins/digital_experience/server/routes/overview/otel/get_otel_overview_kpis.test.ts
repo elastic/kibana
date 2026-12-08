@@ -318,7 +318,10 @@ describe('getOtelOverviewKpis', () => {
     expect(load.query).toBe(loadPrevious.query);
     expect(counts.query).toBe(countsPrevious.query);
     expect(load.query).toContain(
-      'PERCENTILE(attributes.browser.navigation_timing.load_event_end, 95)'
+      'PERCENTILE(TO_DOUBLE(attributes.browser.navigation_timing.load_event_end), 95)'
+    );
+    expect(load.query).toContain(
+      'COUNT(TO_DOUBLE(attributes.browser.navigation_timing.load_event_end))'
     );
     for (const { query } of [load, counts]) {
       expect(query).toContain('WHERE filter_browser IN ("Chrome")');

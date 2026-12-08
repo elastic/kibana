@@ -121,6 +121,7 @@ import {
   WorkflowCrudService,
 } from '../services/workflow_crud_service';
 import type {
+  DescendantExecutionStatusCountsParams,
   ProcessedWaitForInputFacets,
   ProcessedWaitForInputFilters,
   WaitForInputListResult,
@@ -709,6 +710,14 @@ export class WorkflowsService {
   ): Promise<WorkflowExecutionStatusItem[]> {
     await this.ensureInitialized();
     return this.executionQueryService.getWorkflowExecutionStatuses(executionIds, spaceId);
+  }
+
+  public async getDescendantExecutionStatusCounts(
+    params: DescendantExecutionStatusCountsParams,
+    spaceId: string
+  ): Promise<WorkflowExecutionStatusCounts> {
+    await this.ensureInitialized();
+    return this.executionQueryService.getDescendantExecutionStatusCounts(params, spaceId);
   }
 
   public async getChildWorkflowExecutions(
