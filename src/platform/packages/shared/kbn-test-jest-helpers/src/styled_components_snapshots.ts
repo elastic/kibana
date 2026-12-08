@@ -82,6 +82,6 @@ export const setupStyledComponentsSnapshots = (): void => {
 
   expect.addSnapshotSerializer({
     test: serializer.test,
-    print: (val, ...args) => sortStyleBlocks(serializer.print(val, ...args)),
+    serialize: (...args) => sortStyleBlocks(serializer.serialize(...args)),
   });
 };
