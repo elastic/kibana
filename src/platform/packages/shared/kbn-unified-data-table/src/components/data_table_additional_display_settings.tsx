@@ -90,9 +90,26 @@ const SampleSizeSettings = ({
     defaultMessage: 'Sample size',
   });
 
+  const isInvalid =
+    activeSampleSize !== '' && !isSampleSizeInAllowedRange(activeSampleSize, maxAllowedSampleSize);
+
+  const sampleSizeRangeError = i18n.translate(
+    'unifiedDataTable.sampleSizeSettings.sampleSizeRangeError',
+    {
+      defaultMessage: 'Sample size must be between {min} and {max}.',
+      values: { min: MIN_ALLOWED_SAMPLE_SIZE, max: maxAllowedSampleSize },
+    }
+  );
+
   return (
-    <EuiFormRow label={sampleSizeLabel} display="columnCompressed">
+    <EuiFormRow
+      label={sampleSizeLabel}
+      display="columnCompressed"
+      isInvalid={isInvalid}
+      error={isInvalid ? sampleSizeRangeError : undefined}
+    >
       <EuiRange
+        isInvalid={isInvalid}
         compressed
         fullWidth
         min={minRangeSampleSize}
@@ -306,13 +323,17 @@ export const UnifiedDataTableAdditionalDisplaySettings: React.FC<
         return;
       }
 
-      const newSampleSize = parseInt(event.target.value, 10) ?? RANGE_MIN_SAMPLE_SIZE;
+      const newSampleSize = parseInt(event.target.value, 10);
 
-      if (newSampleSize >= MIN_ALLOWED_SAMPLE_SIZE) {
-        setActiveSampleSize(newSampleSize);
-        if (newSampleSize <= maxAllowedSampleSize) {
-          debouncedOnChangeSampleSize(newSampleSize);
-        }
+      if (Number.isNaN(newSampleSize)) {
+        setActiveSampleSize('');
+        return;
+      }
+
+      // Keep out-of-range values in the input so the validation error can explain why they are not applied
+      setActiveSampleSize(newSampleSize);
+      if (isSampleSizeInAllowedRange(newSampleSize, maxAllowedSampleSize)) {
+        debouncedOnChangeSampleSize(newSampleSize);
       }
     },
     [maxAllowedSampleSize, setActiveSampleSize, debouncedOnChangeSampleSize]
@@ -386,6 +407,10 @@ export const UnifiedDataTableAdditionalDisplaySettings: React.FC<
     </>
   );
 };
+
+function isSampleSizeInAllowedRange(sampleSize: number, maxAllowedSampleSize: number) {
+  return sampleSize >= MIN_ALLOWED_SAMPLE_SIZE && sampleSize <= maxAllowedSampleSize;
+}
 
 function checkIfValueIsMultipleOfStep(value: number, step: number) {
   return value % step === 0;

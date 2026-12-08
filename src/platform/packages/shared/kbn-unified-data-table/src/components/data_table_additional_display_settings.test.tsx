@@ -87,6 +87,73 @@ describe('UnifiedDataTableAdditionalDisplaySettings', () => {
       expect(onChangeSampleSizeMock).not.toHaveBeenCalled();
     });
 
+    it('should explain the allowed range when the input is above the maximum', async () => {
+      renderDisplaySettings({
+        maxAllowedSampleSize: 500,
+        onChangeSampleSize: jest.fn(),
+        sampleSize: 50,
+      });
+
+      const input = getSampleSizeNumberInput();
+      expect(input).not.toBeInvalid();
+      expect(screen.queryByText(/Sample size must be between/)).not.toBeInTheDocument();
+
+      await replaceNumberInputValue(input, '502');
+
+      expect(screen.getByText('Sample size must be between 1 and 500.')).toBeVisible();
+      expect(input).toBeInvalid();
+      expect(input).toHaveAccessibleDescription('Sample size must be between 1 and 500.');
+    });
+
+    it('should show the error and not apply a value below the minimum', async () => {
+      const onChangeSampleSizeMock = jest.fn();
+
+      renderDisplaySettings({
+        maxAllowedSampleSize: 500,
+        onChangeSampleSize: onChangeSampleSizeMock,
+        sampleSize: 50,
+      });
+
+      const input = getSampleSizeNumberInput();
+      await replaceNumberInputValue(input, '0');
+
+      expect(input).toHaveValue(0);
+      expect(screen.getByText('Sample size must be between 1 and 500.')).toBeVisible();
+      expect(onChangeSampleSizeMock).not.toHaveBeenCalled();
+    });
+
+    it('should clear the error once the value is back in range', async () => {
+      const onChangeSampleSizeMock = jest.fn();
+
+      renderDisplaySettings({
+        maxAllowedSampleSize: 500,
+        onChangeSampleSize: onChangeSampleSizeMock,
+        sampleSize: 50,
+      });
+
+      const input = getSampleSizeNumberInput();
+      await replaceNumberInputValue(input, '502');
+      expect(screen.getByText('Sample size must be between 1 and 500.')).toBeVisible();
+
+      await replaceNumberInputValue(input, '200');
+
+      expect(screen.queryByText(/Sample size must be between/)).not.toBeInTheDocument();
+      expect(input).not.toBeInvalid();
+      expect(onChangeSampleSizeMock).toHaveBeenLastCalledWith(200);
+    });
+
+    it('should not show an error while the input is cleared', async () => {
+      renderDisplaySettings({
+        maxAllowedSampleSize: 500,
+        onChangeSampleSize: jest.fn(),
+        sampleSize: 50,
+      });
+
+      await userEvent.clear(getSampleSizeNumberInput());
+
+      expect(screen.queryByText(/Sample size must be between/)).not.toBeInTheDocument();
+    });
+
     it('should render value changes correctly', async () => {
       const onChangeSampleSizeMock = jest.fn();
 

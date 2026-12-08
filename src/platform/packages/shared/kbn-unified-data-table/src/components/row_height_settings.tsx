@@ -15,6 +15,7 @@ import {
   EuiFieldNumber,
   EuiFlexGroup,
   htmlIdGenerator,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 
 export const RowHeightMode = {
@@ -35,6 +36,11 @@ export interface RowHeightSettingsProps {
   fullWidth?: boolean;
 }
 
+const MIN_ROW_HEIGHT_LINES = 1;
+
+const isLineCountValid = (lineCount: number, maxRowHeight: number) =>
+  Number.isInteger(lineCount) && lineCount >= MIN_ROW_HEIGHT_LINES && lineCount <= maxRowHeight;
+
 const idPrefix = htmlIdGenerator()();
 
 export function RowHeightSettings({
@@ -47,6 +53,19 @@ export function RowHeightSettings({
   ['data-test-subj']: dataTestSubj,
   fullWidth,
 }: RowHeightSettingsProps) {
+  const formRowId = useGeneratedHtmlId({ prefix: 'unifiedDataTableRowHeight' });
+  // The form row only links its error text to its direct child, so the number field is linked explicitly
+  const errorId = `${formRowId}-error-0`;
+  const isCustomMode = rowHeight === RowHeightMode.custom;
+  const isLineCountInvalid =
+    isCustomMode &&
+    (lineCountInput === undefined || !isLineCountValid(lineCountInput, maxRowHeight));
+
+  const lineCountError = i18n.translate('unifiedDataTable.rowHeight.lineCountError', {
+    defaultMessage: 'Enter a whole number between {min} and {max}.',
+    values: { min: MIN_ROW_HEIGHT_LINES, max: maxRowHeight },
+  });
+
   const rowHeightModeOptions = [
     {
       id: `${idPrefix}${RowHeightMode.auto}`,
@@ -67,9 +86,12 @@ export function RowHeightSettings({
   return (
     <>
       <EuiFormRow
+        id={formRowId}
         label={label}
         aria-label={label}
         display="columnCompressed"
+        isInvalid={isLineCountInvalid}
+        error={isLineCountInvalid ? lineCountError : undefined}
         data-test-subj={dataTestSubj}
         fullWidth
       >
@@ -92,11 +114,14 @@ export function RowHeightSettings({
             value={lineCountInput}
             onChange={(e) => {
               const lineCount = Number(e.currentTarget.value);
-              onChangeLineCountInput(lineCount, e.target.checkValidity());
+              // Not `checkValidity()`: EUI marks an invalid field as custom-invalid, so it would never recover
+              onChangeLineCountInput(lineCount, isLineCountValid(lineCount, maxRowHeight));
             }}
-            min={1}
+            min={MIN_ROW_HEIGHT_LINES}
             max={maxRowHeight}
             required
+            isInvalid={isLineCountInvalid}
+            aria-describedby={isLineCountInvalid ? errorId : undefined}
             step={1}
             disabled={rowHeight !== RowHeightMode.custom}
             data-test-subj={`${dataTestSubj}_lineCountNumber`}
