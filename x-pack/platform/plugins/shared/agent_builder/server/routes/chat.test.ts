@@ -696,7 +696,9 @@ describe('registerChatRoutes', () => {
     expect(result).toEqual({
       status: 400,
       payload: {
-        attributes: {},
+        attributes: {
+          code: 'badRequest',
+        },
         message:
           'target url "https://disallowed.example.com/events" is not added to the Kibana config xpack.actions.allowedHosts',
       },
@@ -914,7 +916,7 @@ describe('registerChatRoutes', () => {
 
       expect(mockObservableIntoEventSourceStream).toHaveBeenCalledTimes(1);
       const [passedObservable] = mockObservableIntoEventSourceStream.mock.calls[0] as [
-        { pipe: (...operators: any[]) => any }
+        { pipe: (...operators: any[]) => any },
       ];
       const emitted = (await firstValueFrom(passedObservable.pipe(toArray()))) as Array<{
         type: string;

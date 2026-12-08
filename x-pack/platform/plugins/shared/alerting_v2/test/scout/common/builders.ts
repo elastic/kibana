@@ -6,6 +6,8 @@
  */
 
 import { createHash } from 'crypto';
+import { parse, stringify } from 'yaml';
+import { DEFAULT_EMAIL_PARAMS_TEMPLATE } from '@kbn/alerting-v2-constants';
 import type {
   CreateActionPolicyDataInput,
   CreateRuleData,
@@ -14,6 +16,7 @@ import type {
 import { noDataStrategy, recoveryStrategy } from '@kbn/alerting-v2-schemas';
 import { encodeSeriesId } from '@kbn/alerting-v2-utils';
 import type { AlertEvent } from '../../../server/resources/datastreams/alert_events';
+import type { ExternalSourceSavedObjectAttributes } from '../../../server/saved_objects';
 import { LOOKBACK_WINDOW, SCHEDULE_INTERVAL } from './constants';
 
 /**
@@ -155,6 +158,44 @@ steps:
         marker: ${JSON.stringify(marker)}
 `;
 
+/**
+ * Workflow YAML that a simple email workflow saves: the default email message, with
+ * `to` and `subject` filled in, sent through the `.email` connector `connectorId`.
+ */
+export const buildDefaultEmailWorkflowYaml = ({
+  name,
+  connectorId,
+}: {
+  name: string;
+  connectorId: string;
+}): string => {
+  const { message } = parse(DEFAULT_EMAIL_PARAMS_TEMPLATE) as { message: string };
+
+  return stringify({
+    name,
+    enabled: true,
+    description: 'Scout simple workflow built from the default email template',
+    triggers: [
+      {
+        type: 'manual',
+        inputs: {
+          type: 'object',
+          properties: { payload: { $ref: '#/kibana/definitions/alertingV2NotificationGroup' } },
+          required: ['payload'],
+        },
+      },
+    ],
+    steps: [
+      {
+        name: 'notify',
+        type: 'email',
+        'connector-id': connectorId,
+        with: { to: ['ops@example.com'], subject: 'Scout default email', message },
+      },
+    ],
+  });
+};
+
 export const buildActionPolicyDestinations = (count: number) =>
   Array.from({ length: count }, (_, i) => ({
     type: 'workflow' as const,
@@ -234,3 +275,24 @@ export const buildSeriesId = (event: AlertEvent): string => {
 
   return seriesId;
 };
+
+const EXTERNAL_SOURCE_TIMESTAMP = '2026-01-01T00:00:00.000Z';
+
+/**
+ * Stored attributes for an external source saved object, for specs that seed it directly. Only
+ * pass what makes each source unique; `metadata` replaces the default as a whole.
+ */
+export const buildExternalSourceAttributes = (
+  overrides: Partial<ExternalSourceSavedObjectAttributes> = {}
+): ExternalSourceSavedObjectAttributes => ({
+  type: 'datadog',
+  kind: 'alert',
+  metadata: { name: 'Scout external source' },
+  connector_id: 'scout-connector',
+  version: 1,
+  createdBy: null,
+  updatedBy: null,
+  createdAt: EXTERNAL_SOURCE_TIMESTAMP,
+  updatedAt: EXTERNAL_SOURCE_TIMESTAMP,
+  ...overrides,
+});

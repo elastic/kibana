@@ -36,11 +36,11 @@
     ],
     "requiredBundles": [
       "kibanaReact",
-      "kibanaUtils",
       "maps",
       "fieldFormats",
       "savedSearch",
-      "presentationUtil"
+      "presentationUtil",
+      "visTypeVega"
     ]
   }
 }

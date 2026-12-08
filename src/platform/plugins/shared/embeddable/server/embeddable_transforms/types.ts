@@ -9,12 +9,14 @@
 
 import type { ZodObjectType } from '@kbn/zod';
 import type { Reference } from '@kbn/content-management-utils';
+import type { MaybePromise } from '@kbn/utility-types';
+import type { StateComparators } from '@kbn/presentation-publishing';
 import type { DrilldownTransforms } from '../../common';
 import type { GetDrilldownsSchemaFnType } from '../drilldowns/types';
 
 export type EmbeddableTransforms<
   StoredEmbeddableState extends object = object,
-  EmbeddableState extends object = object
+  EmbeddableState extends object = object,
 > = {
   /**
    * Converts StoredEmbeddableState and injects references into EmbeddableState
@@ -45,7 +47,7 @@ export type EmbeddableTransforms<
 
 export type EmbeddableServerDefinition<
   StoredEmbeddableState extends object = object,
-  EmbeddableState extends object = object
+  EmbeddableState extends object = object,
 > = {
   /**
    * Title displayed in Open API documenation
@@ -76,7 +78,31 @@ export type EmbeddableServerDefinition<
   getSchema?: (getDrilldownsSchema: GetDrilldownsSchemaFnType) => ZodObjectType | undefined;
 
   /**
+   * Optional schema used instead of `getSchema` when the embeddable can be pinned.
+   * Only provide this when pinned panels support state that non-pinned panels do not
+   */
+  getPinnedSchema?: (getDrilldownsSchema: GetDrilldownsSchemaFnType) => ZodObjectType | undefined;
+
+  /**
+   * Returns comparators used to determine whether two states are equal.
+   * Containers, such as dashboard, use comparators to compare embeddable state.
+   * May be async so comparator code can be loaded on demand instead of with the plugin.
+   * Keep in sync with the comparators returned by the embeddable public definition.
+   */
+  getComparators?: (
+    embeddableState: EmbeddableState
+  ) => MaybePromise<StateComparators<EmbeddableState>>;
+
+  /**
    * Throws error when panel config is not supported.
    */
   throwOnUnmappedPanel?: (config: EmbeddableState) => void;
+
+  /**
+   * Returns the panel that replaces a panel of this type when containers, such as dashboard, read it.
+   * Receives the EmbeddableState that transformOut returns, and returns the replacement panel type and
+   * config, which the replacement type's schema validates, or `undefined` to leave the panel unchanged.
+   * Throwing drops the panel with a warning.
+   */
+  getReplacementPanel?: (state: EmbeddableState) => { type: string; config: object } | undefined;
 };

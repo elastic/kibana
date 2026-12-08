@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { errors } from '@elastic/elasticsearch';
+import { fromKueryExpression } from '@kbn/es-query';
 import { checkErrorDetails } from './check_error_details';
 
 describe('checkErrorDetails', () => {
@@ -49,6 +51,23 @@ describe('checkErrorDetails', () => {
 	Root causes:
 		parsing_exception: line 1:28: Use double quotes ["] to define string literals, not single quotes [']`;
       expect(checkErrorDetails(new Error(errorMessage))).toHaveProperty('isUserError', true);
+    });
+  });
+
+  describe('response size errors', () => {
+    it('should mark a response exceeding the maximum size as user error', () => {
+      const error = new errors.RequestAbortedError(
+        'The content length (104864532) is bigger than the maximum allowed string (104857600)'
+      );
+
+      expect(checkErrorDetails(error)).toHaveProperty('isUserError', true);
+    });
+
+    it('should not mark other aborted requests as user error', () => {
+      expect(checkErrorDetails(new errors.RequestAbortedError('Request aborted'))).toHaveProperty(
+        'isUserError',
+        false
+      );
     });
   });
 
@@ -162,10 +181,34 @@ line 1:45: invalid [test_not_lookup] resolution in lookup mode to an index in [s
       expect(checkErrorDetails(new Error(errorMessage))).toHaveProperty('isUserError', true);
     });
 
+    it('should mark a non-digit character in a numeric value as user error when only root causes are listed', () => {
+      const errorMessage = `Error searching events
+Error: ResponseError: search_phase_execution_exception
+	Caused by:
+		no_such_element_exception: null
+	Root causes:
+		query_shard_exception: failed to create query: Character   is neither a decimal digit number, decimal point, nor "e" notation exponential mark.`;
+      expect(checkErrorDetails(new Error(errorMessage))).toHaveProperty('isUserError', true);
+    });
+
     it('should mark IP string literal error as user error when wrapped in search_phase_execution_exception without illegal_argument_exception', () => {
       const errorMessage = `search_phase_execution_exception
 	Root causes:
 		query_shard_exception: failed to create query: 'exists' is not an IP string literal.`;
+      expect(checkErrorDetails(errorMessage)).toHaveProperty('isUserError', true);
+    });
+
+    it('should mark a wildcard query on a keyed flattened field as user error', () => {
+      const errorMessage = `Error while performing ES|QL search: query_shard_exception
+	Caused by:
+		illegal_argument_exception: [wildcard] queries are not currently supported on keyed [flattened] fields.
+	Root causes:
+		query_shard_exception: failed to create query: [wildcard] queries are not currently supported on keyed [flattened] fields.`;
+      expect(checkErrorDetails(new Error(errorMessage))).toHaveProperty('isUserError', true);
+    });
+
+    it('should mark a wildcard query on a keyed flattened field as user error when the error is a string', () => {
+      const errorMessage = `index: "logs-custom-default" reason: "failed to create query: [wildcard] queries are not currently supported on keyed [flattened] fields." type: "query_shard_exception" caused by reason: "[wildcard] queries are not currently supported on keyed [flattened] fields." caused by type: "illegal_argument_exception"`;
       expect(checkErrorDetails(errorMessage)).toHaveProperty('isUserError', true);
     });
 
@@ -182,6 +225,17 @@ line 1:45: invalid [test_not_lookup] resolution in lookup mode to an index in [s
     });
   });
 
+  describe('KQL syntax errors', () => {
+    it('should mark a KQLSyntaxError as user error', () => {
+      expect(() => fromKueryExpression('host.name: (a or')).toThrow();
+      try {
+        fromKueryExpression('host.name: (a or');
+      } catch (error) {
+        expect(checkErrorDetails(error)).toEqual({ isUserError: true });
+      }
+    });
+  });
+
   describe('authorization errors', () => {
     it('should mark security_exception from a shard failure string as user error', () => {
       const error =
@@ -194,6 +248,67 @@ line 1:45: invalid [test_not_lookup] resolution in lookup mode to an index in [s
         'security_exception: action [indices:data/read/search] is unauthorized for user [analyst]'
       );
       expect(checkErrorDetails(error)).toEqual({ isUserError: true });
+    });
+  });
+
+  describe('rule timeout errors', () => {
+    // These strings are copied verbatim from the Alerting Framework
+    // (x-pack/platform/plugins/shared/alerting/server/lib/wrap_scoped_cluster_client.ts) and from the
+    // ES|QL executor. They are not exported there, so these tests cannot catch a change upstream;
+    // they only pin what this classifier currently matches.
+    it.each([
+      'ES|QL search has been aborted due to cancelled execution',
+      'EQL search has been aborted due to cancelled execution',
+      'Search has been aborted due to cancelled execution',
+      'Rule execution cancelled due to timeout',
+    ])('should mark "%s" as user error', (errorMessage) => {
+      expect(checkErrorDetails(new Error(errorMessage))).toHaveProperty('isUserError', true);
+      expect(checkErrorDetails(errorMessage)).toHaveProperty('isUserError', true);
+    });
+
+    it('should mark the abort error logged by performEsqlRequest with its prefix as user error', () => {
+      const errorMessage =
+        'Error while performing ES|QL search: ES|QL search has been aborted due to cancelled execution';
+      expect(checkErrorDetails(new Error(errorMessage))).toHaveProperty('isUserError', true);
+    });
+
+    it('should mark the abort error logged by singleSearchAfter with its prefix as user error', () => {
+      const errorMessage =
+        'Error searching events\nError: Error: Search has been aborted due to cancelled execution';
+      expect(checkErrorDetails(new Error(errorMessage))).toHaveProperty('isUserError', true);
+    });
+
+    it('should mark the abort error logged by searchAfterAndBulkCreate with its prefix as user error', () => {
+      const errorMessage =
+        '1: Error extracting/processing events or creating alerts\nError: Error: Search has been aborted due to cancelled execution';
+      expect(checkErrorDetails(new Error(errorMessage))).toHaveProperty('isUserError', true);
+    });
+
+    it('should mark an ES client request timeout on an ES|QL rule search as user error', () => {
+      const errorMessage = 'Error while performing ES|QL search: Request timed out';
+      expect(checkErrorDetails(new Error(errorMessage))).toHaveProperty('isUserError', true);
+    });
+
+    it('should mark an ES client request timeout on a query rule search as user error', () => {
+      const errorMessage = 'Error searching events\nError: TimeoutError: Request timed out';
+      expect(checkErrorDetails(new Error(errorMessage))).toHaveProperty('isUserError', true);
+    });
+
+    // The bare text is what the rule type wrapper logs from the executor result, and the run is only
+    // a user error if every logged entry is, so it has to match without a prefix.
+    it('should mark a bare "Request timed out" as user error', () => {
+      expect(checkErrorDetails(new Error('Request timed out'))).toHaveProperty('isUserError', true);
+      expect(checkErrorDetails('TimeoutError: Request timed out')).toHaveProperty(
+        'isUserError',
+        true
+      );
+    });
+
+    it('should not mark the max alerts error as user error', () => {
+      expect(checkErrorDetails(new Error('Rule reported more than 1000 alerts.'))).toHaveProperty(
+        'isUserError',
+        false
+      );
     });
   });
 

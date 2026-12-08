@@ -16,7 +16,7 @@ import React from 'react';
 import { Observable } from 'rxjs';
 import { RouterProvider } from '@kbn/typed-react-router-config';
 import { notificationServiceMock } from '@kbn/core/public/mocks';
-import { PerformanceContextProvider } from '@kbn/ebt-tools';
+import { PerformanceContextProvider } from '@kbn/ebt-tools/react';
 import type { ProfilingDependencies } from './profiling_dependencies_context';
 import { ProfilingDependenciesContextProvider } from './profiling_dependencies_context';
 import { profilingRouter } from '../../../routing';
@@ -30,7 +30,7 @@ const urlService = new UrlService({
   getUrl: async ({ app, path }, { absolute }) => {
     return `${absolute ? 'http://localhost:8888' : ''}/app/${app}${path}`;
   },
-  shortUrls: () => ({ get: () => {} } as any),
+  shortUrls: () => ({ get: () => {} }) as any,
 });
 const locator = urlService.locators.create(new MlLocatorDefinition());
 

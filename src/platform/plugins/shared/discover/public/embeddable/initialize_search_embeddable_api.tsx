@@ -29,6 +29,7 @@ import type {
   JsonModeSettings,
   DocumentsDisplayMode,
 } from '@kbn/unified-data-table';
+import type { IDslPagination } from '@kbn/search-types';
 
 import {
   isOfAggregateQueryType,
@@ -38,7 +39,7 @@ import {
 } from '@kbn/es-query';
 import { getProjectRoutingFromEsqlQuery } from '@kbn/esql-utils';
 import type { PublishesWritableTimeRange } from '@kbn/presentation-publishing/interfaces/fetch/publishes_unified_search';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import { unregisterFromDataViewsCache, type EsqlSource } from '@kbn/data-source';
 import type { DiscoverServices } from '../build_services';
 import { resolveEsqlSource } from '../application/main/data_fetching/resolve_esql_source';
@@ -205,6 +206,8 @@ export const initializeSearchEmbeddableApi = async ({
   const resultDataSource$ = new BehaviorSubject<EsqlSource | undefined>(undefined);
   const totalHitCount$ = new BehaviorSubject<number | undefined>(undefined);
   const inspectorAdapters$ = new BehaviorSubject<Adapters>({});
+  const pagination$ = new BehaviorSubject<IDslPagination | undefined>(undefined);
+  const isLoadingMore$ = new BehaviorSubject<boolean>(false);
 
   /**
    * The state manager is used to modify the state of the saved search - this should never be
@@ -226,6 +229,8 @@ export const initializeSearchEmbeddableApi = async ({
     documentsDisplayMode: documentsDisplayMode$,
     jsonModeSettings: jsonModeSettings$,
     inspectorAdapters: inspectorAdapters$,
+    pagination: pagination$,
+    isLoadingMore: isLoadingMore$,
   };
 
   /** The saved search should be the source of truth for all state  */
