@@ -102,6 +102,16 @@ describe('useInvestigationDetailsFlyout', () => {
     );
   });
 
+  it('has three info blocks in row one, none empty, when only a below-blocks row is used', () => {
+    const descriptor = renderInvestigation({ renderSeverity: () => <div>Severity picker</div> });
+
+    expect(descriptor.header.infoBlocks?.map(({ id }) => id)).toEqual([
+      'status',
+      'severity',
+      'assignees',
+    ]);
+  });
+
   it('leaves the severity out for an investigation without one', () => {
     const renderSeverity = jest.fn(() => <div>Severity picker</div>);
     renderBlocks(

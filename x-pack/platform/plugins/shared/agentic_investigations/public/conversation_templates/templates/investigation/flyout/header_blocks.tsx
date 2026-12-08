@@ -5,28 +5,25 @@
  * 2.0.
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   EuiBadge,
   EuiButtonIcon,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiHorizontalRule,
-  EuiIcon,
   EuiLink,
+  EuiPanel,
   EuiPopover,
   EuiSelectable,
   EuiText,
-  EuiTitle,
+  useEuiTheme,
   type EuiSelectableOption,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
-import { ActionBadge } from './action_badge';
+import { EntityChip } from './entity_chip';
 import { i18n } from '@kbn/i18n';
 import { useQueryClient } from '@kbn/react-query';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { CoreStart } from '@kbn/core/public';
-import { investigationTeams, type InvestigationMetadata } from '../../../../../common';
+import { investigationTeams } from '../../../../../common';
 import { useInvestigation } from '../../../../investigations/hooks/use_investigation';
 import { useSetInvestigationTeam } from '../../../../investigations/hooks/use_investigations_api';
 import { useCanManageInvestigations } from '../../../../investigations/hooks/use_can_manage_investigations';
@@ -37,176 +34,22 @@ import {
   type TeamSummary,
 } from '../../../../investigations/team_provider';
 
-const EMPTY = '—';
+/** Chips wrap in a row that never outgrows its column; the add button is its last item. */
+const chipRowCss = css`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+`;
 
-/** The teams a person (or a confirmed owner) put the investigation in, and the ones suggested. */
-export const splitTeams = (metadata: InvestigationMetadata | undefined) => {
-  if (!metadata) {
-    return { added: [], suggested: [] };
-  }
-  const mainIsSuggestion =
-    metadata.team !== undefined &&
-    metadata.team_status === 'suggested' &&
-    metadata.team_set_by_person !== true;
-  const added = investigationTeams(metadata).filter(
-    (slug) => !(mainIsSuggestion && slug === metadata.team)
-  );
-  const removed = new Set(metadata.removed_teams ?? []);
-  const suggested = [
-    ...new Set([
-      ...(mainIsSuggestion && metadata.team ? [metadata.team] : []),
-      ...(metadata.team_suggestions ?? []),
-    ]),
-  ].filter((slug) => !added.includes(slug) && !removed.has(slug));
-  return { added, suggested };
-};
-
-/** Opens on hover or focus, with a short delay so the pointer can move into the panel. */
-const useHoverPopover = () => {
-  const [isOpen, setIsOpen] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>();
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const open = () => {
-    clearTimeout(timer.current);
-    setIsOpen(true);
-  };
-  const close = () => {
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setIsOpen(false), 150);
-  };
-  return { isOpen, open, close, setIsOpen };
-};
-
-/** Why a team is suggested: which impacted services it owns, how sure the records are. */
-const TeamEvidence = ({
-  team,
-  slug,
-  services,
-  teamSource,
-}: {
-  team: TeamSummary | undefined;
-  slug: string;
-  services: string[];
-  teamSource?: string;
-}) => {
-  const owned = (team?.owned ?? []).filter((service) => services.includes(service.name));
-  const lines: Array<{ key: string; icon: string; text: string }> = [
-    ...owned.map((service) => ({
-      key: `owns-${service.name}`,
-      icon: service.status === 'confirmed' ? 'checkCircleFill' : 'question',
-      text:
-        service.status === 'confirmed'
-          ? i18n.translate('xpack.agenticInvestigations.teams.evidence.ownsConfirmed', {
-              defaultMessage: 'Owns {service} (confirmed)',
-              values: { service: service.name },
-            })
-          : i18n.translate('xpack.agenticInvestigations.teams.evidence.ownsSuggested', {
-              defaultMessage: 'Owns {service}, suggested from {source}',
-              values: {
-                service: service.name,
-                source: service.source ?? team?.source ?? 'Nightshift',
-              },
-            }),
-    })),
-    ...(team?.aliases ?? []).slice(0, 2).map((alias) => ({
-      key: `alias-${alias}`,
-      icon: 'tag',
-      text: i18n.translate('xpack.agenticInvestigations.teams.evidence.alias', {
-        defaultMessage: 'Known as {alias}',
-        values: { alias },
-      }),
-    })),
-    ...(teamSource ? [{ key: 'source', icon: 'search', text: teamSource }] : []),
-  ];
-  return (
-    <div
-      css={css`
-        inline-size: 280px;
-      `}
-      data-test-subj="investigationTeamEvidence"
-    >
-      <EuiTitle size="xxs">
-        <h4>
-          {i18n.translate('xpack.agenticInvestigations.teams.evidence.title', {
-            defaultMessage: 'Why {team}?',
-            values: { team: team?.name ?? slug },
-          })}
-        </h4>
-      </EuiTitle>
-      <EuiHorizontalRule margin="s" />
-      {lines.length === 0 ? (
-        <EuiText size="xs" color="subdued">
-          {i18n.translate('xpack.agenticInvestigations.teams.evidence.none', {
-            defaultMessage: 'No evidence recorded',
-          })}
-        </EuiText>
-      ) : (
-        lines.map((line) => (
-          <EuiFlexGroup key={line.key} gutterSize="s" responsive={false} alignItems="flexStart">
-            <EuiFlexItem grow={false}>
-              <EuiIcon type={line.icon} size="s" color="subdued" aria-hidden />
-            </EuiFlexItem>
-            <EuiFlexItem>
-              <EuiText size="xs">{line.text}</EuiText>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        ))
-      )}
-    </div>
-  );
-};
-
-const SuggestedTeam = ({
-  slug,
-  team,
-  services,
-  teamSource,
-  canManage,
-  onAdd,
-  onDismiss,
-}: {
-  slug: string;
-  team: TeamSummary | undefined;
-  services: string[];
-  teamSource?: string;
-  canManage: boolean;
-  onAdd: () => void;
-  onDismiss: () => void;
-}) => {
-  const { isOpen, open, close, setIsOpen } = useHoverPopover();
-  const name = team?.name ?? slug;
-  return (
-    <EuiPopover
-      isOpen={isOpen}
-      closePopover={() => setIsOpen(false)}
-      ownFocus={false}
-      anchorPosition="downLeft"
-      panelProps={{ onMouseEnter: open, onMouseLeave: close }}
-      button={
-        <span onMouseEnter={open} onMouseLeave={close} onFocus={open} onBlur={close}>
-          <ActionBadge
-            dashed
-            testSubj={`investigationSuggestedTeam-${slug}`}
-            onClick={canManage ? onAdd : undefined}
-            onClickAriaLabel={i18n.translate('xpack.agenticInvestigations.teams.addAria', {
-              defaultMessage: 'Add team {team}',
-              values: { team: name },
-            })}
-            onRemove={canManage ? onDismiss : undefined}
-            removeAriaLabel={i18n.translate('xpack.agenticInvestigations.teams.dismissAria', {
-              defaultMessage: 'Dismiss suggested team {team}',
-              values: { team: name },
-            })}
-          >
-            {name}
-          </ActionBadge>
-        </span>
-      }
-    >
-      <TeamEvidence team={team} slug={slug} services={services} teamSource={teamSource} />
-    </EuiPopover>
-  );
-};
+const NO_TEAM = i18n.translate('xpack.agenticInvestigations.teams.empty', {
+  defaultMessage: 'No team yet',
+});
+const NO_SERVICES = i18n.translate('xpack.agenticInvestigations.services.empty', {
+  defaultMessage: 'No services found',
+});
 
 const AddTeamButton = ({
   exclude,
@@ -274,7 +117,7 @@ const AddTeamButton = ({
   );
 };
 
-/** The teams the investigation belongs to, and the teams owning its services, to add in a click. */
+/** The teams the investigation belongs to, as plain chips, with a button to add another. */
 export const InvestigationTeamsBlock: React.FC<{ conversationId: string }> = ({
   conversationId,
 }) => {
@@ -287,13 +130,15 @@ export const InvestigationTeamsBlock: React.FC<{ conversationId: string }> = ({
   const { teams } = useTeamList();
   const { mutateAsync } = useSetInvestigationTeam();
   const metadata = data?.metadata;
-  const { added, suggested } = splitTeams(metadata);
-  const services = metadata?.services ?? [];
   const removed = metadata?.removed_teams ?? [];
+  const added = metadata
+    ? investigationTeams(metadata).filter((slug) => !removed.includes(slug))
+    : [];
   const byslug = (slug: string) => teams.find((team) => team.slug === slug);
   const teamUrl = getTeamProvider()?.getTeamUrl;
 
-  const save = async (next: string[], dismissed: string[] = removed) => {
+  // A team a person removes is remembered, so the owner records do not add it back.
+  const save = async (next: string[], dismissed: string[]) => {
     try {
       await mutateAsync({
         investigationId: conversationId,
@@ -311,57 +156,50 @@ export const InvestigationTeamsBlock: React.FC<{ conversationId: string }> = ({
   };
 
   return (
-    <EuiFlexGroup
-      gutterSize="xs"
-      wrap
-      responsive={false}
-      alignItems="center"
-      data-test-subj="investigationTeamsBlock"
-    >
+    <div css={chipRowCss} data-test-subj="investigationTeamsBlock">
       {added.map((slug) => {
         const name = byslug(slug)?.name ?? slug;
         return (
-          <EuiFlexItem grow={false} key={slug}>
-            <ActionBadge
-              testSubj={`investigationTeam-${slug}`}
-              onRemove={
-                canManage ? () => void save(added.filter((other) => other !== slug)) : undefined
-              }
-              removeAriaLabel={i18n.translate('xpack.agenticInvestigations.teams.removeAria', {
-                defaultMessage: 'Remove team {team}',
-                values: { team: name },
-              })}
-            >
-              {teamUrl ? <EuiLink href={teamUrl(slug)}>{name}</EuiLink> : name}
-            </ActionBadge>
-          </EuiFlexItem>
+          <EntityChip
+            key={slug}
+            name={name}
+            testSubj={`investigationTeam-${slug}`}
+            onRemove={
+              canManage
+                ? () =>
+                    void save(
+                      added.filter((other) => other !== slug),
+                      [...new Set([...removed, slug])]
+                    )
+                : undefined
+            }
+            removeAriaLabel={i18n.translate('xpack.agenticInvestigations.teams.removeAria', {
+              defaultMessage: 'Remove team {team}',
+              values: { team: name },
+            })}
+          >
+            {teamUrl ? <EuiLink href={teamUrl(slug)}>{name}</EuiLink> : name}
+          </EntityChip>
         );
       })}
-      {suggested.map((slug) => (
-        <EuiFlexItem grow={false} key={slug}>
-          <SuggestedTeam
-            slug={slug}
-            team={byslug(slug)}
-            services={services}
-            teamSource={slug === metadata?.team ? metadata?.team_source : undefined}
-            canManage={canManage}
-            onAdd={() => void save([...added, slug])}
-            onDismiss={() => void save(added, [...removed, slug])}
-          />
-        </EuiFlexItem>
-      ))}
-      {canManage ? (
-        <EuiFlexItem grow={false}>
-          <AddTeamButton
-            exclude={added}
-            teams={teams}
-            onAdd={(slug) => void save([...added, slug])}
-          />
-        </EuiFlexItem>
-      ) : added.length === 0 && suggested.length === 0 ? (
-        <EuiText size="s">{EMPTY}</EuiText>
+      {added.length === 0 ? (
+        <EuiText size="s" color="subdued" data-test-subj="investigationTeamsEmpty">
+          {NO_TEAM}
+        </EuiText>
       ) : null}
-    </EuiFlexGroup>
+      {canManage ? (
+        <AddTeamButton
+          exclude={added}
+          teams={teams}
+          onAdd={(slug) =>
+            void save(
+              [...added, slug],
+              removed.filter((other) => other !== slug)
+            )
+          }
+        />
+      ) : null}
+    </div>
   );
 };
 
@@ -376,55 +214,140 @@ export const InvestigationServicesBlock: React.FC<{ conversationId: string }> = 
   const services = data?.metadata.services ?? [];
   const serviceUrl = getTeamProvider()?.getServiceUrl;
   if (services.length === 0) {
-    return <EuiText size="s">{EMPTY}</EuiText>;
+    return (
+      <EuiText size="s" color="subdued" data-test-subj="investigationServicesEmpty">
+        {NO_SERVICES}
+      </EuiText>
+    );
   }
-  const badge = (service: string) => (
-    <EuiBadge color="hollow" key={service} data-test-subj={`investigationService-${service}`}>
+  const chip = (service: string) => (
+    <EntityChip key={service} name={service} testSubj={`investigationService-${service}`}>
       {serviceUrl ? <EuiLink href={serviceUrl(service)}>{service}</EuiLink> : service}
-    </EuiBadge>
+    </EntityChip>
   );
   const hidden = services.slice(VISIBLE_SERVICES);
   return (
-    <EuiFlexGroup
-      gutterSize="xs"
-      wrap
-      responsive={false}
-      alignItems="center"
-      data-test-subj="investigationServicesBlock"
-    >
-      {services.slice(0, VISIBLE_SERVICES).map((service) => (
-        <EuiFlexItem grow={false} key={service}>
-          {badge(service)}
-        </EuiFlexItem>
-      ))}
+    <div css={chipRowCss} data-test-subj="investigationServicesBlock">
+      {services.slice(0, VISIBLE_SERVICES).map(chip)}
       {hidden.length > 0 ? (
-        <EuiFlexItem grow={false}>
-          <EuiPopover
-            isOpen={isOpen}
-            closePopover={() => setIsOpen(false)}
-            button={
-              <EuiBadge
-                color="hollow"
-                onClick={() => setIsOpen((current) => !current)}
-                onClickAriaLabel={i18n.translate('xpack.agenticInvestigations.services.moreAria', {
-                  defaultMessage: 'Show all services',
-                })}
-                data-test-subj="investigationServicesMore"
-              >
-                {`+${hidden.length}`}
-              </EuiBadge>
-            }
+        <EuiPopover
+          isOpen={isOpen}
+          closePopover={() => setIsOpen(false)}
+          button={
+            <EuiBadge
+              color="hollow"
+              onClick={() => setIsOpen((current) => !current)}
+              onClickAriaLabel={i18n.translate('xpack.agenticInvestigations.services.moreAria', {
+                defaultMessage: 'Show all services',
+              })}
+              data-test-subj="investigationServicesMore"
+            >
+              {`+${hidden.length}`}
+            </EuiBadge>
+          }
+        >
+          <div
+            css={[
+              chipRowCss,
+              css`
+                inline-size: 280px;
+              `,
+            ]}
           >
-            <EuiFlexGroup gutterSize="xs" wrap responsive={false} style={{ maxWidth: 280 }}>
-              {hidden.map((service) => (
-                <EuiFlexItem grow={false} key={service}>
-                  {badge(service)}
-                </EuiFlexItem>
-              ))}
-            </EuiFlexGroup>
-          </EuiPopover>
-        </EuiFlexItem>
+            {hidden.map(chip)}
+          </div>
+        </EuiPopover>
       ) : null}
-    </EuiFlexGroup>
+    </div>
+  );
+};
+
+export const TEAMS_TITLE = i18n.translate('xpack.agenticInvestigations.flyout.header.teams', {
+  defaultMessage: 'Teams',
+});
+export const SERVICES_TITLE = i18n.translate('xpack.agenticInvestigations.flyout.header.services', {
+  defaultMessage: 'Impacted services',
+});
+
+const CONTAINER = 'investigationOwnership';
+const STACK_BELOW = 480;
+
+/**
+ * Teams and Impacted services as two equal columns in a bordered row that reads as part of the
+ * info blocks above it, stacking to one column when its container is narrow.
+ */
+export const InvestigationOwnershipRow: React.FC<{ conversationId: string }> = ({
+  conversationId,
+}) => {
+  const { euiTheme } = useEuiTheme();
+  const cell = css`
+    position: relative;
+    min-inline-size: 0;
+    padding: ${euiTheme.size.m};
+  `;
+  const grid = css`
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    & > :first-of-type::after {
+      content: '';
+      position: absolute;
+      inset-inline-end: 0;
+      inset-block: ${euiTheme.size.base};
+      inline-size: ${euiTheme.border.width.thin};
+      background-color: ${euiTheme.border.color};
+    }
+    @container ${CONTAINER} (width < ${STACK_BELOW}px) {
+      grid-template-columns: minmax(0, 1fr);
+      & > :first-of-type::after {
+        inset-inline: ${euiTheme.size.base};
+        inset-block: auto 0;
+        inline-size: auto;
+        block-size: ${euiTheme.border.width.thin};
+      }
+    }
+  `;
+  const column = (title: string, subj: string, body: React.ReactNode) => (
+    <div css={cell} data-test-subj={subj}>
+      <EuiText size="xs" color="subdued">
+        {title}
+      </EuiText>
+      <div
+        css={css`
+          margin-block-start: ${euiTheme.size.xxs};
+          font-size: ${euiTheme.size.m};
+        `}
+      >
+        {body}
+      </div>
+    </div>
+  );
+  return (
+    <div
+      css={css`
+        container-type: inline-size;
+        container-name: ${CONTAINER};
+        margin-block-end: ${euiTheme.size.m};
+      `}
+    >
+      <EuiPanel
+        paddingSize="none"
+        hasShadow={false}
+        hasBorder
+        data-test-subj="investigationOwnershipRow"
+      >
+        <div css={grid} data-test-subj="investigationOwnershipGrid">
+          {column(
+            TEAMS_TITLE,
+            'investigationOwnershipTeams',
+            <InvestigationTeamsBlock conversationId={conversationId} />
+          )}
+          {column(
+            SERVICES_TITLE,
+            'investigationOwnershipServices',
+            <InvestigationServicesBlock conversationId={conversationId} />
+          )}
+        </div>
+      </EuiPanel>
+    </div>
   );
 };

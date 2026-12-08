@@ -197,6 +197,27 @@ describe('registerAgenticInvestigationTemplateUI', () => {
     expect(await screen.findByText('proposed actions for conversation-1')).toBeInTheDocument();
   });
 
+  it('renders the below-blocks row full width ahead of the overview, with the conversation id', async () => {
+    const { contract } = createFakeService();
+    const renderBelowBlocks = jest.fn(({ conversationId }: { conversationId: string }) => (
+      <span>below blocks for {conversationId}</span>
+    ));
+    register(contract, { renderBelowBlocks });
+
+    const OverviewTabContent = contract.getTab('investigation.overview')?.content;
+    if (!OverviewTabContent) {
+      throw new Error('Expected a registered overview tab');
+    }
+    renderWithKibanaRenderContext(
+      <OverviewTabContent conversation={conversation} isOpenedFromChat={false} />
+    );
+
+    const row = screen.getByTestId('investigationBelowBlocks');
+    expect(row).toHaveTextContent('below blocks for conversation-1');
+    expect(row.parentElement?.firstElementChild).toBe(row);
+    await screen.findByText('A second sign-in replayed the same session cookie.');
+  });
+
   it('omits the proposed actions section when no renderer is supplied', async () => {
     const { contract } = createFakeService();
     register(contract);

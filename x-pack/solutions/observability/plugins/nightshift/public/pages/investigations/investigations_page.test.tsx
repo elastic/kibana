@@ -70,9 +70,9 @@ const make = (
 });
 
 const investigations = [
-  make('a', { team: 'checkout', team_status: 'confirmed', services: ['cart', 'shipping'] }),
-  make('b', { team: 'checkout', team_status: 'suggested', services: ['cart'] }),
-  make('c', { team_suggestions: ['logistics'] }),
+  make('a', { team: 'checkout', services: ['cart', 'shipping'] }),
+  make('b', { team: 'checkout', services: ['cart'] }),
+  make('c', {}),
   make('d', {}),
 ];
 
@@ -131,20 +131,20 @@ describe('InvestigationsPage teams and services', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('counts investigations without an accepted team, and those with a suggested one', () => {
+  it('counts the investigations that have no team', () => {
     renderPage();
 
     expect(screen.getByTestId('nightshiftInvestigationsTeamBanner')).toHaveTextContent(
-      '3 have no accepted team · 2 have a suggested one'
+      '2 investigations have no team'
     );
   });
 
-  it('opens the first investigation without an accepted team from Review', () => {
+  it('opens the first investigation without a team from Review', () => {
     renderPage();
 
     fireEvent.click(screen.getByTestId('nightshiftInvestigationsTeamBannerReview'));
 
-    expect(screen.getByTestId('probe')).toHaveTextContent('b');
+    expect(screen.getByTestId('probe')).toHaveTextContent('c');
   });
 
   it('sets the team of every selected investigation from the bulk bar', async () => {

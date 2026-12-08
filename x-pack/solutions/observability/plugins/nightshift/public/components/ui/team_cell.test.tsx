@@ -1,0 +1,140 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { EuiProvider } from '@elastic/eui';
+import { I18nProvider } from '@kbn/i18n-react';
+import { TeamCell } from './team_cell';
+import { ServicesCell } from './service_link';
+import { useTeams } from '../../data/ownership/use_ownership';
+
+jest.mock('../../data/ownership/use_ownership');
+jest.mock('../../data/investigations/use_fetch_investigation_services', () => ({
+  useFetchInvestigationServices: () => ({ services: [], isLoading: false }),
+}));
+jest.mock('../../hooks/use_kibana', () => ({
+  useKibana: () => ({
+    services: {
+      application: {
+        navigateToUrl: jest.fn(),
+        getUrlForApp: (_app: string, { path }: { path: string }) => `/app/nightshift${path}`,
+      },
+    },
+  }),
+}));
+
+const wrap = (ui: React.ReactElement) =>
+  render(
+    <EuiProvider>
+      <I18nProvider>{ui}</I18nProvider>
+    </EuiProvider>
+  );
+
+const LONG = 'Obs - Streams - Managed Inputs';
+
+beforeEach(() => {
+  (useTeams as jest.Mock).mockReturnValue({
+    data: {
+      teams: [
+        { slug: 'streams', name: LONG, status: 'confirmed' },
+        { slug: 'cloud', name: 'Cloud', status: 'confirmed' },
+        { slug: 'platform', name: 'Platform', status: 'suggested' },
+      ],
+    },
+  });
+});
+
+describe('TeamCell on one line', () => {
+  it('truncates a long team name with an ellipsis and keeps the full name as a title', () => {
+    wrap(<TeamCell metadata={{ team: 'streams' }} />);
+
+    const first = screen.getByTestId('nightshiftTeamCellFirst');
+    expect(first).toHaveAttribute('title', LONG);
+    expect(first).toHaveStyle({
+      overflow: 'hidden',
+      whiteSpace: 'nowrap',
+      textOverflow: 'ellipsis',
+    });
+    expect(screen.queryByTestId('nightshiftTeamCellMore')).not.toBeInTheDocument();
+  });
+
+  it('does not wrap or overflow its cell', () => {
+    wrap(<TeamCell metadata={{ team: 'streams' }} />);
+
+    const cell = screen.getByTestId('nightshiftTeamCell');
+    expect(cell).toHaveStyle({ flexWrap: 'nowrap', overflow: 'hidden', minWidth: '0' });
+  });
+
+  it('shows +N for the other teams and lists their names in a plain tooltip', async () => {
+    wrap(<TeamCell metadata={{ team: 'streams', teams: ['streams', 'cloud', 'platform'] }} />);
+
+    const more = screen.getByTestId('nightshiftTeamCellMore');
+    expect(more).toHaveTextContent('+2');
+    fireEvent.mouseOver(more);
+
+    const list = await screen.findByTestId('nightshiftTeamCellAll');
+    expect(list).toHaveTextContent(LONG);
+    expect(list).toHaveTextContent('Cloud');
+    expect(list).toHaveTextContent('Platform');
+    expect(list).not.toHaveTextContent(/confirmed|suggested/);
+  });
+
+  it('shows a plain name link with no suggested styling or accept click', () => {
+    wrap(<TeamCell metadata={{ team: 'platform' }} />);
+
+    expect(screen.getByRole('link', { name: 'Platform' })).toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftTeamCellSuggested')).not.toBeInTheDocument();
+  });
+
+  it('skips a removed team', () => {
+    const { container } = wrap(
+      <TeamCell metadata={{ team: 'platform', removed_teams: ['platform'] }} />
+    );
+
+    expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('ServicesCell on one line', () => {
+  const services = ['agentless', 'cloudbeat', 'kibana', 'fleet', 'apm'];
+
+  it('truncates the links with an ellipsis and keeps the full list as a title', () => {
+    wrap(<ServicesCell services={services} />);
+
+    const list = screen.getByTestId('nightshiftServicesCellList');
+    expect(list).toHaveAttribute('title', services.join(', '));
+    expect(list).toHaveStyle({
+      overflow: 'hidden',
+      whiteSpace: 'nowrap',
+      textOverflow: 'ellipsis',
+    });
+    expect(screen.getByTestId('nightshiftInvestigationsPageServices')).toHaveStyle({
+      flexWrap: 'nowrap',
+      overflow: 'hidden',
+    });
+    expect(screen.queryByTestId('nightshiftServiceLink-fleet')).not.toBeInTheDocument();
+  });
+
+  it('shows +N and lists the rest in its tooltip', async () => {
+    wrap(<ServicesCell services={services} />);
+
+    const more = screen.getByTestId('nightshiftServicesCellMore');
+    expect(more).toHaveTextContent('+2');
+    fireEvent.mouseOver(more);
+
+    const rest = await screen.findByTestId('nightshiftServicesCellRest');
+    expect(rest).toHaveTextContent('fleet');
+    expect(rest).toHaveTextContent('apm');
+  });
+
+  it('has no +N when every service is shown', () => {
+    wrap(<ServicesCell services={['agentless', 'kibana']} />);
+
+    expect(screen.queryByTestId('nightshiftServicesCellMore')).not.toBeInTheDocument();
+  });
+});

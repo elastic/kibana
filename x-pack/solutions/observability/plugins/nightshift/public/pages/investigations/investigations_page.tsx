@@ -36,10 +36,9 @@ import { InvestigationCardActions } from '../../components/entities/investigatio
 import { FilterPopover } from '../../components/ui/filter_popover';
 import { SetTeamButton } from '../../components/ui/set_team_button';
 import { getTeamCoverage } from '../../components/ui/investigation_teams';
-import { useTeams } from '../../data/ownership/use_ownership';
 import { TeamCoverageBanner } from './team_coverage_banner';
 import { useUpdateInvestigationTeam } from '../../data/investigations/use_update_investigation_team';
-import { ServiceLink } from '../../components/ui/service_link';
+import { ServicesCell } from '../../components/ui/service_link';
 import { TeamCell } from '../../components/ui/team_cell';
 import { TeamFilter } from '../../components/ui/team_filter';
 import { ServiceFilter } from '../../components/ui/service_filter';
@@ -137,7 +136,6 @@ export function InvestigationsPage(): React.ReactElement {
   const { setTeam } = useUpdateInvestigationTeam();
   const [selectedRows, setSelectedRows] = useState<InvestigationSummary[]>([]);
   const tableRef = useRef<EuiBasicTable<InvestigationSummary>>(null);
-  const { data: teamData } = useTeams();
   const history = useHistory();
   const { search } = useLocation();
   const urlState = useMemo(() => parseInvestigationsSearch(search), [search]);
@@ -243,16 +241,9 @@ export function InvestigationsPage(): React.ReactElement {
     return sortInvestigationsForTable(inRange, sort);
   }, [filteredByAttributes, sort, urlState.rangeFrom, urlState.rangeTo]);
 
-  const teamCoverage = useMemo(
-    () =>
-      getTeamCoverage(
-        rows,
-        new Map((teamData?.teams ?? []).map((team) => [team.slug, team.status]))
-      ),
-    [rows, teamData?.teams]
-  );
+  const teamCoverage = useMemo(() => getTeamCoverage(rows), [rows]);
 
-  // One bulk action per investigation, using the same call as accepting a team on a row.
+  // One bulk action per investigation, using the same call as setting a team on one.
   const setTeamOnSelected = useCallback(
     async (team: string) => {
       const targets = selectedRows;
@@ -396,31 +387,21 @@ export function InvestigationsPage(): React.ReactElement {
       name: i18n.translate('xpack.nightshift.investigationsPage.teamColumn', {
         defaultMessage: 'Teams',
       }),
-      width: '180px',
+      width: '22%',
+      truncateText: true,
       render: (_value: unknown, investigation: InvestigationSummary) => (
-        <TeamCell
-          metadata={investigation.metadata}
-          onAccept={(team) => void setTeam(investigation.id, team)}
-        />
+        <TeamCell metadata={investigation.metadata} />
       ),
     },
     {
       name: i18n.translate('xpack.nightshift.investigationsPage.servicesColumn', {
         defaultMessage: 'Services',
       }),
-      width: '200px',
-      // Team and service names link to their wiki entries until team pages and the service
-      // flyout exist.
+      width: '22%',
+      truncateText: true,
       render: (investigation: InvestigationSummary) =>
         investigation.metadata.services?.length ? (
-          <EuiText size="xs" data-test-subj="nightshiftInvestigationsPageServices">
-            {investigation.metadata.services.map((service, index) => (
-              <React.Fragment key={service}>
-                {index > 0 ? ', ' : null}
-                <ServiceLink service={service} size="xs" />
-              </React.Fragment>
-            ))}
-          </EuiText>
+          <ServicesCell services={investigation.metadata.services} />
         ) : null,
     },
     {
@@ -571,8 +552,7 @@ export function InvestigationsPage(): React.ReactElement {
       <EuiSpacer size="s" />
 
       <TeamCoverageBanner
-        noAccepted={teamCoverage.noAccepted}
-        suggested={teamCoverage.suggested}
+        noTeam={teamCoverage.noTeam}
         onReview={() => {
           const first = rows.find(({ id }) => id === teamCoverage.firstToReview);
           if (first) {

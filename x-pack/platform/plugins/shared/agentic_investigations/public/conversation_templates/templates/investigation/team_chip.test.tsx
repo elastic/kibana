@@ -25,55 +25,23 @@ describe('TeamChip', () => {
   beforeEach(() => {
     refreshTeams();
     registerTeamProvider({
-      listTeams: async () => [
-        { slug: 'opex-team', name: 'Opex Team' },
-        { slug: 'maybe-team', name: 'Maybe Team', status: 'suggested' },
-      ],
+      listTeams: async () => [{ slug: 'opex-team', name: 'Opex Team' }],
       setServiceOwner: async () => undefined,
       applyOwnership: async () => undefined,
     });
   });
 
-  it('shows the team by its name', async () => {
-    renderChip({ team: 'opex-team', team_status: 'confirmed' });
+  it('shows the team by its name, plain', async () => {
+    renderChip({ team: 'opex-team' });
 
-    expect(await screen.findByText('Opex Team')).toBeInTheDocument();
-  });
-
-  // A suggested team says so in the tooltip, next to its dashed border.
-  const hoverChip = async () => {
-    fireEvent.mouseOver(await screen.findByTestId('investigationCardTeam'));
-  };
-
-  it('marks a team suggested when the investigation says so, not when it is accepted', async () => {
-    const { unmount } = renderChip({ team: 'opex-team', team_status: 'confirmed' });
-    await screen.findByText('Opex Team');
-    await hoverChip();
+    const chip = await screen.findByTestId('investigationCardTeam');
+    expect(chip).toHaveTextContent('Opex Team');
+    expect(chip).not.toHaveStyle({ borderStyle: 'dashed' });
+    fireEvent.mouseOver(chip);
     expect(screen.queryByText('Suggested')).not.toBeInTheDocument();
-    unmount();
-
-    renderChip({ team: 'opex-team', team_status: 'suggested' });
-    await hoverChip();
-    expect(await screen.findByText('Suggested')).toBeInTheDocument();
   });
 
-  it('marks a team suggested when its own record is not accepted yet', async () => {
-    renderChip({ team: 'maybe-team', team_status: 'confirmed' });
-    await screen.findByText('Maybe Team');
-    await hoverChip();
-
-    expect(await screen.findByText('Suggested')).toBeInTheDocument();
-  });
-
-  it('shows the first suggested team, marked suggested, when there is no team', async () => {
-    renderChip({ team_suggestions: ['opex-team'] });
-    await screen.findByText('Opex Team');
-    await hoverChip();
-
-    expect(await screen.findByText('Suggested')).toBeInTheDocument();
-  });
-
-  it('shows nothing without a team', () => {
+  it('shows nothing without a team, even when suggestions are stored', () => {
     const { container } = renderChip({});
 
     expect(container).toBeEmptyDOMElement();

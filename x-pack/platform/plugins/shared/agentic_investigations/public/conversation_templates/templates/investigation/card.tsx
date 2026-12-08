@@ -272,7 +272,7 @@ export const InvestigationCard: React.FC<InvestigationCardProps> = ({
             </EuiFlexItem>
           )}
 
-          {investigation.metadata.team || investigation.metadata.team_suggestions?.length ? (
+          {investigation.metadata.team ? (
             <EuiFlexItem grow={false}>
               <TeamChip metadata={investigation.metadata} />
             </EuiFlexItem>

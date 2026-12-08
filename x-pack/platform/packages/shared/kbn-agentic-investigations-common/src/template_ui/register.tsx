@@ -106,6 +106,13 @@ export interface RegisterAgenticInvestigationTemplateUIOptions {
   /** Extra header blocks after status, severity and assignees (teams, services, tags). */
   renderExtraBlocks?: InvestigationDetailsFlyoutOptions['renderExtraBlocks'];
   /**
+   * A full-width row directly under the header's info blocks. The shared flyout header only takes
+   * badges and info blocks, so the row renders at the top of the overview tab, which opens right
+   * under the header. For content that needs more than one info-block cell, such as two equal
+   * columns.
+   */
+  renderBelowBlocks?: (props: { conversationId: string }) => React.ReactNode;
+  /**
    * Card Agent Builder renders for conversations on this template. Must be self-contained; see
    * `ConversationTemplateUIDefinition.briefCard`.
    */
@@ -141,6 +148,7 @@ export const registerAgenticInvestigationTemplateUI = ({
   renderOverview,
   renderLiveState,
   renderExtraBlocks,
+  renderBelowBlocks,
   briefCard,
   onCopyLink,
 }: RegisterAgenticInvestigationTemplateUIOptions): void => {
@@ -149,16 +157,20 @@ export const registerAgenticInvestigationTemplateUI = ({
   conversationTemplates.registerTab(overviewTabId, () => ({
     label: DETAILS_FLYOUT_LABELS.tabs.overview,
     content: function OverviewTabContent({ conversation }) {
+      const below = renderBelowBlocks?.({ conversationId: conversation.id });
       return (
-        <Suspense fallback={<EuiSkeletonText lines={3} />}>
-          <LazyOverviewSlot
-            conversation={conversation}
-            groupedAttachments={groupedAttachments}
-            renderProposedActions={renderProposedActions}
-            renderOverview={renderOverview}
-            renderProposedActionsCount={renderProposedActionsCount}
-          />
-        </Suspense>
+        <>
+          {below ? <div data-test-subj="investigationBelowBlocks">{below}</div> : null}
+          <Suspense fallback={<EuiSkeletonText lines={3} />}>
+            <LazyOverviewSlot
+              conversation={conversation}
+              groupedAttachments={groupedAttachments}
+              renderProposedActions={renderProposedActions}
+              renderOverview={renderOverview}
+              renderProposedActionsCount={renderProposedActionsCount}
+            />
+          </Suspense>
+        </>
       );
     },
   }));

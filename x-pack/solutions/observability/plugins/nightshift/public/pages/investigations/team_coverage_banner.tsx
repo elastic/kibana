@@ -10,18 +10,13 @@ import { i18n } from '@kbn/i18n';
 import React from 'react';
 
 interface TeamCoverageBannerProps {
-  noAccepted: number;
-  suggested: number;
+  noTeam: number;
   onReview: () => void;
 }
 
-/** How many investigations still lack an accepted team; nothing is shown when none do. */
-export const TeamCoverageBanner = ({
-  noAccepted,
-  suggested,
-  onReview,
-}: TeamCoverageBannerProps) => {
-  if (noAccepted === 0) {
+/** How many investigations have no team; nothing is shown when none do. */
+export const TeamCoverageBanner = ({ noTeam, onReview }: TeamCoverageBannerProps) => {
+  if (noTeam === 0) {
     return null;
   }
   return (
@@ -34,8 +29,9 @@ export const TeamCoverageBanner = ({
       <EuiFlexItem grow={false}>
         <EuiText size="s" color="subdued">
           {i18n.translate('xpack.nightshift.investigationsPage.teamBanner', {
-            defaultMessage: '{noAccepted} have no accepted team · {suggested} have a suggested one',
-            values: { noAccepted, suggested },
+            defaultMessage:
+              '{noTeam, plural, one {# investigation has} other {# investigations have}} no team',
+            values: { noTeam },
           })}
         </EuiText>
       </EuiFlexItem>

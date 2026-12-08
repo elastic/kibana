@@ -30,13 +30,6 @@ const INVESTIGATION_TEMPLATE_NAME = i18n.translate(
   { defaultMessage: 'Investigation' }
 );
 
-const TEAMS_TITLE = i18n.translate('xpack.agenticInvestigations.flyout.header.teams', {
-  defaultMessage: 'Teams',
-});
-const SERVICES_TITLE = i18n.translate('xpack.agenticInvestigations.flyout.header.services', {
-  defaultMessage: 'Impacted services',
-});
-
 const OVERVIEW_LOADING_LABEL = i18n.translate(
   'xpack.agenticInvestigations.detailsFlyout.overview.loading',
   { defaultMessage: 'Loading investigation…' }
@@ -147,29 +140,10 @@ export const investigationTemplate: TemplateDefinition = {
       return ConnectedSeverityPicker;
     });
 
-    type HeaderBlockKind = 'teams' | 'services';
-    const LazyHeaderBlock = makeLazyWithSharedClient<{
-      conversationId: string;
-      kind: HeaderBlockKind;
-    }>(async () => {
-      const { InvestigationTeamsBlock, InvestigationServicesBlock } =
-        await import('./flyout/header_blocks');
-      const blocks = {
-        teams: InvestigationTeamsBlock,
-        services: InvestigationServicesBlock,
-      };
-      const HeaderBlock: React.FC<{ conversationId: string; kind: HeaderBlockKind }> = ({
-        conversationId,
-        kind,
-      }) => React.createElement(blocks[kind], { conversationId });
-      return HeaderBlock;
+    const LazyOwnershipRow = makeLazyWithSharedClient<{ conversationId: string }>(async () => {
+      const { InvestigationOwnershipRow } = await import('./flyout/header_blocks');
+      return InvestigationOwnershipRow;
     });
-    const headerBlock = (conversationId: string, kind: HeaderBlockKind) =>
-      React.createElement(
-        React.Suspense,
-        { fallback: null },
-        React.createElement(LazyHeaderBlock, { conversationId, kind })
-      );
 
     const LazyInvestigationBriefCard =
       makeLazyWithSharedClient<ConversationTemplateBriefCardRenderProps>(async () => {
@@ -221,10 +195,13 @@ export const investigationTemplate: TemplateDefinition = {
           { fallback: null },
           React.createElement(LazyInvestigationLiveState, props)
         ),
-      renderExtraBlocks: ({ conversationId }) => [
-        { id: 'teams', title: TEAMS_TITLE, value: headerBlock(conversationId, 'teams') },
-        { id: 'services', title: SERVICES_TITLE, value: headerBlock(conversationId, 'services') },
-      ],
+      // Teams and impacted services are two equal columns in a row under the info blocks.
+      renderBelowBlocks: ({ conversationId }) =>
+        React.createElement(
+          React.Suspense,
+          { fallback: null },
+          React.createElement(LazyOwnershipRow, { conversationId })
+        ),
       briefCard: InvestigationBriefCardWithFallback,
       // The flyout's Copy link button confirms success itself; only a failure needs a toast.
       onCopyLink: (url) => copyLink(core.notifications.toasts, url),

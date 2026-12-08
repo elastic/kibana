@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EuiLink } from '@elastic/eui';
+import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiLink, EuiToolTip } from '@elastic/eui';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import React from 'react';
 import { servicePath } from '../../common/ownership_urls';
@@ -52,5 +52,69 @@ export const ServiceLink = ({
     >
       {service}
     </EuiLink>
+  );
+};
+
+const MAX_SHOWN_SERVICES = 3;
+
+/**
+ * Services on one line: comma-separated links cut off with an ellipsis, then "+N" with the rest
+ * in a tooltip. The full list is the title.
+ */
+export const ServicesCell = ({ services }: { services: string[] }) => {
+  const shown = services.slice(0, MAX_SHOWN_SERVICES);
+  const rest = services.slice(MAX_SHOWN_SERVICES);
+  return (
+    <EuiFlexGroup
+      gutterSize="xs"
+      wrap={false}
+      responsive={false}
+      alignItems="center"
+      data-test-subj="nightshiftInvestigationsPageServices"
+      css={{ flexWrap: 'nowrap', overflow: 'hidden', minWidth: 0, maxWidth: '100%' }}
+    >
+      <EuiFlexItem grow={false} css={{ minWidth: 0, maxWidth: '100%', overflow: 'hidden' }}>
+        <span
+          title={services.join(', ')}
+          data-test-subj="nightshiftServicesCellList"
+          css={{
+            display: 'block',
+            overflow: 'hidden',
+            whiteSpace: 'nowrap',
+            textOverflow: 'ellipsis',
+            fontSize: '12px',
+          }}
+        >
+          {shown.map((service, index) => (
+            <React.Fragment key={service}>
+              {index > 0 ? ', ' : null}
+              <ServiceLink service={service} size="xs" />
+            </React.Fragment>
+          ))}
+        </span>
+      </EuiFlexItem>
+      {rest.length > 0 ? (
+        <EuiFlexItem grow={false} css={{ flexShrink: 0 }}>
+          <EuiToolTip
+            content={
+              <ul data-test-subj="nightshiftServicesCellRest">
+                {rest.map((service) => (
+                  <li key={service}>{service}</li>
+                ))}
+              </ul>
+            }
+          >
+            <EuiBadge
+              color="hollow"
+              tabIndex={0}
+              data-test-subj="nightshiftServicesCellMore"
+              css={{ borderColor: 'transparent', background: 'transparent' }}
+            >
+              +{rest.length}
+            </EuiBadge>
+          </EuiToolTip>
+        </EuiFlexItem>
+      ) : null}
+    </EuiFlexGroup>
   );
 };

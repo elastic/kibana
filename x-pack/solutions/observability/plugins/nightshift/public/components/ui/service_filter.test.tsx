@@ -11,10 +11,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { ServiceFilter } from './service_filter';
 import { useFetchInvestigationServices } from '../../data/investigations/use_fetch_investigation_services';
-import { useOwnershipServices } from '../../data/ownership/use_ownership_api';
 
 jest.mock('../../data/investigations/use_fetch_investigation_services');
-jest.mock('../../data/ownership/use_ownership_api');
 
 const wrap = (ui: React.ReactElement) =>
   render(
@@ -23,17 +21,9 @@ const wrap = (ui: React.ReactElement) =>
     </EuiProvider>
   );
 
-const records = [
-  { name: 'shipping', status: 'confirmed' },
-  { name: 'cart', status: 'suggested', seen_in_data: { last_seen: '2026-12-08T10:00:00Z' } },
-  { name: 'checkout', status: 'suggested' },
-  { name: 'gone', status: 'dismissed' },
-];
-
 const optionTexts = () => screen.getAllByRole('option').map((option) => option.textContent ?? '');
 
 beforeEach(() => {
-  (useOwnershipServices as jest.Mock).mockReturnValue({ data: { services: records } });
   (useFetchInvestigationServices as jest.Mock).mockReturnValue({
     services: [
       { service: 'checkout', count: 2 },
@@ -45,21 +35,18 @@ beforeEach(() => {
 });
 
 describe('ServiceFilter', () => {
-  it('lists Confirmed (confirmed and seen in data) first, then Suggested, busiest first, with badges', () => {
+  it('lists service names with their counts, busiest first, with no headings or marks', () => {
     wrap(<ServiceFilter selected={[]} onChange={jest.fn()} testSubject="services" />);
     fireEvent.click(screen.getByTestId('services'));
 
-    expect(screen.getByTestId('servicesOption-shipping')).toHaveTextContent(/shipping.*6$/);
-    const text = screen.getByTestId('servicesPanel').textContent ?? '';
-    expect(text.indexOf('Confirmed')).toBeLessThan(text.indexOf('Suggested'));
-    expect(text.indexOf('shipping')).toBeLessThan(text.indexOf('cart'));
-    expect(text.indexOf('cart')).toBeLessThan(text.indexOf('Suggested'));
-    expect(text.indexOf('Suggested')).toBeLessThan(text.indexOf('checkout'));
-    expect(text.indexOf('checkout')).toBeLessThan(text.indexOf('orphan'));
-    expect(screen.getByTestId('servicesOption-shipping')).toHaveTextContent('Confirmed');
-    expect(screen.getByTestId('servicesOption-cart')).toHaveTextContent('Seen in data');
-    expect(screen.getByTestId('servicesOption-checkout')).toHaveTextContent('Suggested');
-    expect(screen.queryByTestId('servicesOption-gone')).not.toBeInTheDocument();
+    expect(optionTexts().map((text) => text.split('.')[0] + text.slice(-1))).toEqual([
+      'shipping6',
+      'checkout2',
+      'orphan1',
+    ]);
+    const panel = screen.getByTestId('servicesPanel');
+    expect(panel.textContent).not.toMatch(/Confirmed|Suggested/);
+    expect(panel.querySelector('[role="img"]')).toBeNull();
   });
 
   it('is still multi-select: it adds to the selection and keeps a selected service listed', () => {
@@ -73,13 +60,12 @@ describe('ServiceFilter', () => {
     expect(onChange.mock.calls[0][0]).toHaveLength(2);
   });
 
-  it('searches across both groups', () => {
+  it('searches by name', () => {
     wrap(<ServiceFilter selected={[]} onChange={jest.fn()} testSubject="services" />);
     fireEvent.click(screen.getByTestId('services'));
-    fireEvent.change(screen.getByTestId('servicesSearch'), { target: { value: 'c' } });
+    fireEvent.change(screen.getByTestId('servicesSearch'), { target: { value: 'check' } });
 
     const rows = optionTexts().join('|');
-    expect(rows).toMatch(/cart/);
     expect(rows).toMatch(/checkout/);
     expect(rows).not.toMatch(/shipping/);
   });

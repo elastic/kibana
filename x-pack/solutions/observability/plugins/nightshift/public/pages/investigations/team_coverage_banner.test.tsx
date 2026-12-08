@@ -18,19 +18,17 @@ const renderBanner = (props: React.ComponentProps<typeof TeamCoverageBanner>) =>
   );
 
 describe('TeamCoverageBanner', () => {
-  it('says how many have no accepted team and how many have a suggested one', () => {
+  it('says how many investigations have no team', () => {
     const onReview = jest.fn();
-    renderBanner({ noAccepted: 128, suggested: 96, onReview });
+    renderBanner({ noTeam: 128, onReview });
 
-    expect(
-      screen.getByText('128 have no accepted team · 96 have a suggested one')
-    ).toBeInTheDocument();
+    expect(screen.getByText('128 investigations have no team')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('nightshiftInvestigationsTeamBannerReview'));
     expect(onReview).toHaveBeenCalledTimes(1);
   });
 
   it('is hidden at zero', () => {
-    const { container } = renderBanner({ noAccepted: 0, suggested: 0, onReview: jest.fn() });
+    const { container } = renderBanner({ noTeam: 0, onReview: jest.fn() });
 
     expect(container).toBeEmptyDOMElement();
   });

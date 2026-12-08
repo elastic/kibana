@@ -70,7 +70,7 @@ describe('TeamFilter', () => {
     expect(labels[2]).toMatch(/Opex Team.*2$/);
   });
 
-  it('lists Confirmed teams, then a Suggested heading with suggested teams, each with its badge', () => {
+  it('has no Confirmed or Suggested headings and no state marks', () => {
     (useTeams as jest.Mock).mockReturnValue({
       data: {
         teams: [
@@ -83,19 +83,10 @@ describe('TeamFilter', () => {
     wrap(<TeamFilter selected={[]} onChange={jest.fn()} testSubject="teams" />);
     fireEvent.click(screen.getByTestId('teams'));
 
-    const text = screen.getByTestId('teamsPanel').textContent ?? '';
-    expect(text.indexOf('Confirmed')).toBeLessThan(text.indexOf('Platform'));
-    expect(text.indexOf('Opex Team')).toBeLessThan(text.indexOf('Suggested'));
-    expect(text.indexOf('Suggested')).toBeLessThan(text.indexOf('Maybe Team'));
-    expect(screen.getByTestId('teamsOption-platform')).toHaveTextContent('Confirmed');
-    expect(screen.getByTestId('teamsOption-maybe')).toHaveTextContent(/Suggested.*Maybe Team.*0$/);
-  });
-
-  it('has no Suggested heading when no team is only suggested', () => {
-    wrap(<TeamFilter selected={[]} onChange={jest.fn()} testSubject="teams" />);
-    fireEvent.click(screen.getByTestId('teams'));
-
-    expect(screen.getByTestId('teamsPanel').textContent).not.toContain('Suggested');
+    const panel = screen.getByTestId('teamsPanel');
+    expect(panel.textContent).not.toMatch(/Confirmed|Suggested/);
+    expect(panel.querySelector('[role="img"]')).toBeNull();
+    expect(screen.queryByTestId('teamsOption-maybe')).not.toBeInTheDocument();
   });
 
   it('selects several teams by slug, and No team as none', () => {
@@ -112,46 +103,19 @@ describe('TeamFilter', () => {
 });
 
 describe('TeamCell', () => {
-  it('shows a sure team as its name', () => {
-    wrap(<TeamCell metadata={{ team: 'opex-team', team_status: 'confirmed' }} />);
+  it('shows a team as its name link', () => {
+    wrap(<TeamCell metadata={{ team: 'opex-team' }} />);
 
     expect(screen.getByText('Opex Team')).toBeInTheDocument();
-    expect(screen.queryByTestId('nightshiftTeamCellSuggested')).not.toBeInTheDocument();
   });
 
-  it('accepts a suggested team with a click', () => {
-    const onAccept = jest.fn();
-    wrap(
-      <TeamCell metadata={{ team: 'platform', team_status: 'suggested' }} onAccept={onAccept} />
-    );
-
-    fireEvent.click(screen.getByTestId('nightshiftTeamCellSuggested'));
-
-    expect(onAccept).toHaveBeenCalledWith('platform');
-  });
-
-  it('shows every team, accepted ones as links and suggested ones dashed', () => {
-    (useTeams as jest.Mock).mockReturnValue({
-      data: {
-        teams: [
-          { slug: 'opex-team', name: 'Opex Team', status: 'confirmed' },
-          { slug: 'platform', name: 'Platform', status: 'suggested' },
-        ],
-      },
-    });
-    wrap(
-      <TeamCell
-        metadata={{
-          team: 'opex-team',
-          teams: ['opex-team'],
-          team_status: 'confirmed',
-          team_suggestions: ['platform'],
-        }}
-      />
-    );
+  it('shows the first team, with the others behind +N', async () => {
+    wrap(<TeamCell metadata={{ team: 'opex-team', teams: ['opex-team', 'platform'] }} />);
 
     expect(screen.getByTestId('nightshiftTeamLink-opex-team')).toBeInTheDocument();
-    expect(screen.getByTestId('nightshiftTeamCellSuggested')).toHaveTextContent('Platform');
+    expect(screen.getByTestId('nightshiftTeamCellMore')).toHaveTextContent('+1');
+    fireEvent.mouseOver(screen.getByTestId('nightshiftTeamCellMore'));
+    expect(await screen.findByTestId('nightshiftTeamCellAll')).toHaveTextContent('Platform');
   });
 
   it('shows nothing without a team', () => {

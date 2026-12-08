@@ -6,59 +6,20 @@
  */
 
 import React from 'react';
-import { css } from '@emotion/react';
-import { EuiBadge, EuiToolTip } from '@elastic/eui';
-import { i18n } from '@kbn/i18n';
+import { EuiBadge } from '@elastic/eui';
 import type { InvestigationMetadata } from '../../../../common';
 import { useTeamList } from '../../../investigations/team_provider';
 
-/**
- * The team on a card. A team that is only suggested, whether the investigation says so or the
- * team's own record is not accepted yet, is dashed and says where it came from on hover. With no
- * team yet, the first suggested one stands in, dashed.
- */
-export const TeamChip = ({
-  metadata,
-}: {
-  metadata: Pick<
-    InvestigationMetadata,
-    'team' | 'team_status' | 'team_source' | 'team_suggestions'
-  >;
-}) => {
+/** The team on a card, as its plain name. */
+export const TeamChip = ({ metadata }: { metadata: Pick<InvestigationMetadata, 'team'> }) => {
   const { teams } = useTeamList();
-  const slug = metadata.team ?? metadata.team_suggestions?.[0];
-  if (!slug) {
+  if (!metadata.team) {
     return null;
   }
-  const record = teams.find((team) => team.slug === slug);
-  const name = record?.name ?? slug;
-  const isSuggested =
-    !metadata.team || metadata.team_status === 'suggested' || record?.status === 'suggested';
-  const badge = (
-    <EuiBadge
-      color="hollow"
-      iconType="users"
-      data-test-subj="investigationCardTeam"
-      css={
-        isSuggested
-          ? css`
-              border-style: dashed;
-            `
-          : undefined
-      }
-    >
+  const name = teams.find((team) => team.slug === metadata.team)?.name ?? metadata.team;
+  return (
+    <EuiBadge color="hollow" iconType="users" data-test-subj="investigationCardTeam">
       {name}
     </EuiBadge>
   );
-  const hint = [
-    metadata.team_source,
-    isSuggested
-      ? i18n.translate('xpack.agenticInvestigations.team.suggested', {
-          defaultMessage: 'Suggested',
-        })
-      : undefined,
-  ]
-    .filter(Boolean)
-    .join('. ');
-  return hint ? <EuiToolTip content={hint}>{badge}</EuiToolTip> : badge;
 };

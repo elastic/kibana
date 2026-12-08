@@ -491,7 +491,7 @@ export class InvestigationStatusService {
         conversationId,
         {
           team: '',
-          team_status: 'suggested',
+          team_status: 'confirmed',
           team_source: '',
           team_set_by_person: false,
           handover_team: '',

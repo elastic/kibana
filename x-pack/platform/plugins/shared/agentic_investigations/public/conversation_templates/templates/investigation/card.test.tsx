@@ -125,13 +125,10 @@ describe('InvestigationCard', () => {
     );
   });
 
-  it('shows the suggested team, dashed, when the investigation has no team yet', () => {
+  it('shows the team as a plain name, and nothing when there is none', () => {
     renderCard({
-      investigation: investigation({
-        metadata: { status: 'open', team_suggestions: ['platform'] },
-      }),
+      investigation: investigation({ metadata: { status: 'open', team: 'platform' } }),
     });
-
     expect(screen.getByTestId('investigationCardTeam')).toHaveTextContent('platform');
   });
 

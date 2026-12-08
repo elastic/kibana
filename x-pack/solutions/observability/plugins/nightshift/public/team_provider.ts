@@ -46,18 +46,10 @@ export const registerNightshiftTeamProvider = (
     },
     listTeams: async () =>
       (await http.get<ListTeamsResponse>('/internal/nightshift/ownership/teams')).teams.map(
-        ({ slug, name, status, services, source, aliases }) => ({
+        ({ slug, name, services }) => ({
           slug,
           name,
-          status,
           services: services.map((service) => service.name.trim().toLowerCase()),
-          owned: services.map((service) => ({
-            name: service.name.trim().toLowerCase(),
-            status: service.status,
-            ...(service.source ? { source: service.source } : {}),
-          })),
-          ...(source ? { source } : {}),
-          aliases,
         })
       ),
     setServiceOwner: async (service, team) => {
