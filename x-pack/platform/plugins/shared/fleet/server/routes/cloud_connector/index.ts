@@ -12,7 +12,7 @@ import type { FleetAuthzRouter } from '../../services/security';
 import { API_VERSIONS, CLOUD_CONNECTOR_API_ROUTES } from '../../../common/constants';
 import { FLEET_API_PRIVILEGES } from '../../constants/api_privileges';
 
-import { genericErrorResponse } from '../schema/errors';
+import { genericErrorResponse, notFoundResponse } from '../schema/errors';
 import {
   CreateCloudConnectorRequestSchema,
   CreateCloudConnectorResponseSchema,
@@ -181,6 +181,10 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
             400: {
               body: genericErrorResponse,
               description: 'A bad request.',
+            },
+            404: {
+              body: notFoundResponse,
+              description: 'The cloud connector was not found.',
             },
           },
         },

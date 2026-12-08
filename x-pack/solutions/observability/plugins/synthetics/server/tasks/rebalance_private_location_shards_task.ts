@@ -98,7 +98,7 @@ interface RebalanceTaskState extends Record<string, unknown> {
   shardingMode?: PrivateLocationShardingMode;
   /** Telemetry only: epoch ms of each location's last daily snapshot. */
   snapshotAt?: Record<string, number>;
-  /** Telemetry only: locations already reported as broken, so a persistent fault is reported once. */
+  /** Locations already reported as broken, so persistent faults are logged and reported once. */
   locationIssues?: Record<string, PrivateLocationRebalanceReason>;
 }
 
@@ -245,11 +245,10 @@ export class RebalancePrivateLocationShardsTask {
           if (healthyAgentIds.length === 0) {
             // Leave monitors pinned where they are rather than break at-most-once:
             // with no healthy target there is nowhere safe to move them to.
-            logger.warn(
-              `[RebalancePrivateLocationShardsTask] No healthy agents for private location ${location.id} (${location.label}); skipping rebalance.`
-            );
+            const message = `No healthy agents for private location ${location.id} (${location.label}); skipping rebalance.`;
             nextIssues[location.id] = 'no_healthy_agents';
             if (priorIssues[location.id] !== 'no_healthy_agents') {
+              logger.warn(`[RebalancePrivateLocationShardsTask] ${message}`);
               reportShardingEvent(
                 telemetry,
                 logger,
@@ -262,6 +261,8 @@ export class RebalancePrivateLocationShardsTask {
                   counts: { agentsTotal, agentsStale: agentsTotal },
                 })
               );
+            } else {
+              this.debugLog(message);
             }
             continue;
           }
