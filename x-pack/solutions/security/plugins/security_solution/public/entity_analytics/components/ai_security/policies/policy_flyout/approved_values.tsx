@@ -17,6 +17,7 @@ import {
 } from '@elastic/eui';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import {
+  getObservedValue,
   normalisePolicyValues,
   type AiPolicyDefinition,
 } from '../../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
@@ -67,7 +68,7 @@ const PreviewResult = ({
               {action.account ? i18n.THROUGH_ACCOUNT(action.account) : ''} ·{' '}
               {i18n.SOURCE_NAME(action.source)} · {OBSERVED_VALUE}{' '}
               <ObservedPolicyValue
-                value={action[definition.valueKind]}
+                value={getObservedValue(definition, action)}
                 cannotEvaluate={evaluation === 'cannot_evaluate'}
               />
             </EuiText>
@@ -109,11 +110,7 @@ export const ApprovedValues = ({
           <EuiComboBox
             fullWidth
             aria-label={definition.valuesLabel}
-            placeholder={
-              definition.valueKind === 'domain'
-                ? i18n.VALUES_PLACEHOLDER_DOMAIN
-                : i18n.VALUES_PLACEHOLDER_TOOL
-            }
+            placeholder={i18n.VALUES_PLACEHOLDER[definition.valueKind]}
             selectedOptions={options}
             onCreateOption={(value) => setValues([...edited, value])}
             onChange={(selected) => setValues(selected.map(({ label }) => label))}

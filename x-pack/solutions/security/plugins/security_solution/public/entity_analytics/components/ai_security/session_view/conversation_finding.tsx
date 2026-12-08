@@ -9,8 +9,8 @@ import React, { useMemo } from 'react';
 import { EuiLoadingSpinner, EuiFlexGroup, EuiFlexItem, EuiLink, EuiSpacer } from '@elastic/eui';
 import {
   getApprovedFromTags,
+  getObservedValue,
   getPolicy,
-  normalisePolicyValue,
 } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import { PreferenceFormattedDate } from '../../../../common/components/formatted_date';
@@ -18,6 +18,7 @@ import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
 import { usePolicyRevision } from '../hooks/use_policies';
 import { getRequesterKey, useRequesterPeople } from '../hooks/use_requester_people';
 import { DetectionLine } from './detection_line';
+import { MockBadge } from '../components/agent_status_badges';
 import { FindingRiskBadge } from '../policies/finding_risk_badge';
 import { PolicyCondition } from '../policies/policy_condition';
 import { returnToTrigger } from './return_to_trigger';
@@ -40,8 +41,6 @@ export const ConversationFinding = ({
   const policy = getPolicy(policyId);
   const evaluatedRevision = latestRevision ?? revision;
   const snapshot = usePolicyRevision(policyId, evaluatedRevision);
-  const matchInput = policy?.matchInputs[source];
-  const fixedValue = matchInput && 'value' in matchInput ? matchInput.value : undefined;
   const toolName = source === 'claude_code' ? 'claude_code' : tool;
   const accounts = useMemo(
     () => (account && toolName ? [{ toolName, accountEmail: account }] : []),
@@ -52,10 +51,7 @@ export const ConversationFinding = ({
     account && toolName
       ? people.data?.byAccount.get(getRequesterKey(toolName, account))
       : undefined;
-  const observedValue =
-    policy?.valueKind === 'domain'
-      ? finding.domain
-      : fixedValue ?? (tool ? normalisePolicyValue('tool', tool) : undefined);
+  const observedValue = policy ? getObservedValue(policy, finding) : undefined;
   const approved = snapshot.data ? getApprovedFromTags(snapshot.data.metadata.tags) : undefined;
   const openPolicy = (trigger: HTMLElement, version?: number) => {
     if (policy)
@@ -126,6 +122,11 @@ export const ConversationFinding = ({
       />
       <EuiSpacer size="xs" />
       <EuiFlexGroup gutterSize="s" responsive={false} alignItems="center" wrap>
+        {finding.isMock && (
+          <EuiFlexItem grow={false}>
+            <MockBadge />
+          </EuiFlexItem>
+        )}
         <EuiFlexItem grow={false}>
           <FindingRiskBadge
             finding={finding}

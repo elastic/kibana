@@ -82,7 +82,18 @@ const findingWho = (
 /** What a finding says was done: the tool's name for a call, the program for a launch. The finding carries no command. */
 const findingEvidence = (finding: PolicyFinding): Lead['evidence'] => {
   if (finding.source === 'claude_code') {
-    return finding.toolName ? { text: finding.toolName, isCommand: false } : undefined;
+    // A call through an MCP server names the server beside the tool.
+    return finding.toolName
+      ? {
+          text: finding.mcpServer ? `${finding.toolName} (${finding.mcpServer})` : finding.toolName,
+          isCommand: false,
+        }
+      : undefined;
+  }
+  if (finding.source === 'chatgpt_enterprise') {
+    return finding.connectorAction
+      ? { text: finding.connectorAction, isCommand: false }
+      : undefined;
   }
   return finding.executable
     ? { text: shortenCommand(finding.executable), isCommand: true }
@@ -144,7 +155,7 @@ export const buildLeads = ({
       machine: first.hostName ?? first.hostId,
       evidence: findingEvidence(first),
       when: first.time ?? '',
-      isMock: !!session?.isMock,
+      isMock: !!session?.isMock || !!first.isMock,
       target: { kind: 'finding', finding: first },
     };
   });

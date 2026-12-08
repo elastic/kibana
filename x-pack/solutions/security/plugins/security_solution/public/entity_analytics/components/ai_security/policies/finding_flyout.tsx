@@ -22,10 +22,12 @@ import {
 } from '@elastic/eui';
 import {
   getApprovedFromTags,
+  getObservedValue,
   getPolicy,
 } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import { useFindingEvidence, usePolicyRevision } from '../hooks/use_policies';
+import { MockBadge } from '../components/agent_status_badges';
 import { FindingRiskBadge } from './finding_risk_badge';
 import type { PolicyRule } from './policies_api';
 import { PolicyCondition } from './policy_condition';
@@ -91,7 +93,7 @@ const FindingPolicyCondition = ({
             i18n.FLYOUT_SNAPSHOT_MISSING
           )
         }
-        observation={{ source: finding.source, value: finding[policy.valueKind] }}
+        observation={{ source: finding.source, value: getObservedValue(policy, finding) }}
       />
       <EuiSpacer size="l" />
     </>
@@ -131,8 +133,14 @@ export const FindingEvidence = ({ finding }: { finding: PolicyFinding }) => {
           ...(finding.hostName ? [{ title: 'Machine', description: finding.hostName }] : []),
           ...(finding.osUser ? [{ title: 'Local account', description: finding.osUser }] : []),
           ...(finding.conversationId
-            ? [{ title: 'Conversation', description: finding.conversationId }]
+            ? [
+                {
+                  title: finding.source === 'chatgpt_enterprise' ? 'Run' : 'Conversation',
+                  description: finding.conversationId,
+                },
+              ]
             : []),
+          ...(finding.isMock ? [{ title: 'Data', description: <MockBadge /> }] : []),
           ...(finding.callId ? [{ title: 'Call', description: finding.callId }] : []),
           ...(finding.sourceRef
             ? [

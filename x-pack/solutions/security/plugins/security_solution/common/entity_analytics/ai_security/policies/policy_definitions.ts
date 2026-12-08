@@ -6,7 +6,7 @@
  */
 
 /**
- * The three AI security policies. Each is an alerting v2 (Universal Alerting) rule in the space:
+ * The AI security policies. Each is an alerting v2 (Universal Alerting) rule in the space:
  * its ES|QL reads source records, never a session summary, and returns the exact source reference
  * of every action it evaluates. The rule's version is the policy's revision.
  */
@@ -16,12 +16,18 @@ import { defaultRiskScoreBySeverity } from '../../../detection_engine/constants'
 export type AiPolicyId =
   | 'claude-code-outside-domain'
   | 'launch-outside-domain'
-  | 'tool-not-approved';
+  | 'tool-not-approved'
+  | 'permission-prompts-off-outside-host'
+  | 'connector-action-not-approved'
+  | 'mcp-server-not-approved';
 
-/** What a policy's approved values are: account domains, or tool names. */
-export type PolicyValueKind = 'domain' | 'tool';
+/**
+ * What a policy's approved values are: account domains, tool names, machine names, hosted connector actions
+ * (`connector:action`), or MCP server names.
+ */
+export type PolicyValueKind = 'domain' | 'tool' | 'host' | 'connector_action' | 'mcp_server';
 
-export type PolicySourceId = 'claude_code' | 'endpoint';
+export type PolicySourceId = 'claude_code' | 'endpoint' | 'chatgpt_enterprise';
 
 type PolicyMatchInput = { readonly field: string } | { readonly value: string };
 
@@ -29,6 +35,7 @@ const CLAUDE_ACCOUNT = 'user.email';
 const ENDPOINT_ACCOUNT = 'process.ai_agent.email';
 const ENDPOINT_TOOL = 'process.ai_agent.name';
 const CLAUDE_TOOL = 'claude_code';
+const CHATGPT_DETAILS = 'openai_chatgpt_enterprise.custom_agents_log.event_details';
 
 export interface AiPolicyDefinition {
   readonly id: AiPolicyId;
@@ -40,7 +47,7 @@ export interface AiPolicyDefinition {
   readonly sources: readonly PolicySourceId[];
   readonly matchInputs: Readonly<Partial<Record<PolicySourceId, PolicyMatchInput>>>;
   /** What one action is, for this policy. */
-  readonly unit: 'tool call' | 'launch' | 'tool call or launch';
+  readonly unit: 'tool call' | 'launch' | 'tool call or launch' | 'connector call';
   /** What the approved values are called on the page. */
   readonly valuesLabel: string;
   /** Approved values a new policy starts with. */
@@ -98,6 +105,44 @@ export const AI_POLICIES: readonly AiPolicyDefinition[] = [
     defaultApproved: ['claude_code'],
     severity: 'low',
   },
+  {
+    id: 'permission-prompts-off-outside-host',
+    name: 'AI tool launched with permission prompts off on a machine that is not approved',
+    purpose:
+      'An AI tool Elastic Defend saw launched with a flag that turns its permission prompts off, on a machine that is not approved.',
+    valueKind: 'host',
+    sources: ['endpoint'],
+    matchInputs: { endpoint: { field: 'host.name' } },
+    unit: 'launch',
+    valuesLabel: 'Approved machines',
+    defaultApproved: [],
+    severity: 'medium',
+  },
+  {
+    id: 'connector-action-not-approved',
+    name: 'Hosted agent connector action that is not approved',
+    purpose:
+      'A ChatGPT Enterprise agent run that called a connector action, such as Google Drive write, that is not approved.',
+    valueKind: 'connector_action',
+    sources: ['chatgpt_enterprise'],
+    matchInputs: { chatgpt_enterprise: { field: `${CHATGPT_DETAILS}.connector_id` } },
+    unit: 'connector call',
+    valuesLabel: 'Approved connector actions',
+    defaultApproved: ['jira:read'],
+    severity: 'medium',
+  },
+  {
+    id: 'mcp-server-not-approved',
+    name: 'Claude Code tool call through an MCP server that is not approved',
+    purpose: 'A Claude Code tool call made through an MCP server that is not on the approved list.',
+    valueKind: 'mcp_server',
+    sources: ['claude_code'],
+    matchInputs: { claude_code: { field: 'claude_code.events.mcp_server_name' } },
+    unit: 'tool call',
+    valuesLabel: 'Approved MCP servers',
+    defaultApproved: ['github', 'memory'],
+    severity: 'low',
+  },
 ];
 
 export const getPolicy = (id: string): AiPolicyDefinition | undefined =>
@@ -122,11 +167,56 @@ const POLICY_TAG_PREFIX = 'policy:';
 
 const DOMAIN_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 const TOOL_PATTERN = /^[a-z0-9][a-z0-9_.-]*$/;
+/** A machine name: a host name or a name from a cloud provider, which may carry dots and dashes. */
+const HOST_PATTERN = TOOL_PATTERN;
+/** A connector's ID and one of its actions, joined by one `:`, as `google_drive:write`. */
+const CONNECTOR_ACTION_PATTERN = /^[a-z0-9][a-z0-9_.-]*:[a-z0-9][a-z0-9_.-]*$/;
+/** An MCP server's name, which a user chooses and may hold a space or a dot. */
+const MCP_SERVER_PATTERN = /^[a-z0-9][a-z0-9 _.-]*$/;
+
+const VALUE_PATTERNS: Readonly<Record<PolicyValueKind, RegExp>> = {
+  domain: DOMAIN_PATTERN,
+  tool: TOOL_PATTERN,
+  host: HOST_PATTERN,
+  connector_action: CONNECTOR_ACTION_PATTERN,
+  mcp_server: MCP_SERVER_PATTERN,
+};
 
 /** A value as a policy stores it: trimmed and lower-cased, or undefined where it isn't one. */
 export const normalisePolicyValue = (kind: PolicyValueKind, value: string): string | undefined => {
   const trimmed = value.trim().toLowerCase();
-  return (kind === 'domain' ? DOMAIN_PATTERN : TOOL_PATTERN).test(trimmed) ? trimmed : undefined;
+  return VALUE_PATTERNS[kind].test(trimmed) ? trimmed : undefined;
+};
+
+/** What an action says of the value its policy compares, from a finding or a preview action. */
+export interface PolicyObservation {
+  readonly domain?: string;
+  readonly tool?: string;
+  readonly hostName?: string;
+  readonly connectorAction?: string;
+  readonly mcpServer?: string;
+}
+
+/**
+ * The value a policy compared for an action, in the form its approved values take. One way to read it for
+ * every kind of policy, so a page never picks the field by the kind's name.
+ */
+export const getObservedValue = (
+  { valueKind }: Pick<AiPolicyDefinition, 'valueKind'>,
+  observation: PolicyObservation
+): string | undefined => {
+  switch (valueKind) {
+    case 'domain':
+      return observation.domain;
+    case 'tool':
+      return observation.tool;
+    case 'host':
+      return observation.hostName?.trim().toLowerCase();
+    case 'connector_action':
+      return observation.connectorAction;
+    case 'mcp_server':
+      return observation.mcpServer;
+  }
 };
 
 export const normalisePolicyValues = (kind: PolicyValueKind, values: readonly string[]): string[] =>
@@ -147,7 +237,7 @@ interface PolicyQueryParts {
   /** Reads the source and works out `usable`, `action_key` and the value the policy compares. */
   readonly source: string[];
   /** The column the approved values are compared with. */
-  readonly valueColumn: 'domain' | 'tool';
+  readonly valueColumn: 'domain' | 'tool' | 'host_name' | 'connector_action' | 'mcp_server';
   /** The columns every returned row carries, so a finding can open its exact source record. */
   readonly keep: readonly string[];
 }
@@ -165,6 +255,33 @@ const ENDPOINT_FROM = (space: string): string =>
  */
 const ENDPOINT_LAUNCH =
   '(process.ai_agent.name IS NOT NULL AND (process.ai_agent.is_descendant IS NULL OR process.ai_agent.is_descendant == false) AND (process.parent.executable IS NULL OR process.parent.executable != process.executable) AND (MV_CONTAINS(event.action, "exec") OR MV_CONTAINS(event.action, "fork")))';
+
+/**
+ * The arguments that turn an AI tool's permission prompts off, as the demo's "GenAI CLI Started with Unsafe
+ * Permission Bypass" rule reads them, so the policy and the alert agree where they can. Only the arguments
+ * that stand alone are read, and the `--permission-mode` pair that Claude Code takes as two arguments. The
+ * rule's command-line patterns, its `-y` and its `--approval-mode` forms are left out.
+ */
+const BYPASS_ARGS = [
+  '--dangerously-skip-permissions',
+  '--allow-dangerously-skip-permissions',
+  '--permission-mode=bypassPermissions',
+  '--dangerously-bypass-approvals-and-sandbox',
+  '--full-auto',
+  '--yolo',
+  '--autopilot',
+  '--allow-all',
+  '--allow-all-tools',
+  '--allow-all-paths',
+  '--allow-all-urls',
+];
+const PERMISSION_BYPASS = `(${[
+  ...BYPASS_ARGS.map((arg) => `MV_CONTAINS(process.args, ${quote(arg)})`),
+  '(MV_CONTAINS(process.args, "--permission-mode") AND MV_CONTAINS(process.args, "bypassPermissions"))',
+].join(' OR ')})`;
+
+const CHATGPT_FROM = (space: string): string =>
+  `FROM logs-openai_chatgpt_enterprise.custom_agents_log*-${space} METADATA _index, _id`;
 
 const CLAUDE_ACTION_KEY =
   'CASE(claude_code.events.session.id IS NOT NULL AND gen_ai.tool.call.id IS NOT NULL, CONCAT(claude_code.events.session.id, "|", gen_ai.tool.call.id), CONCAT(_index, "|", _id))';
@@ -185,6 +302,98 @@ const riskEvals = (id: AiPolicyId, moduleExpr: string, emailExpr?: string): stri
 
 const getQueryParts = (id: AiPolicyId, space: string): PolicyQueryParts => {
   switch (id) {
+    case 'permission-prompts-off-outside-host':
+      return {
+        valueColumn: 'host_name',
+        source: [
+          ENDPOINT_FROM(space),
+          `| WHERE ${ENDPOINT_LAUNCH} AND ${PERMISSION_BYPASS}`,
+          '| EVAL host_name = TO_LOWER(TRIM(host.name))',
+          '| EVAL usable = host_name IS NOT NULL AND host_name != ""',
+          '| EVAL action_key = CONCAT(host.id, "|", process.entity_id)',
+          '| EVAL source = "endpoint"',
+          ...riskEvals(id, 'TO_LOWER(process.ai_agent.name)', 'process.ai_agent.email'),
+          '| EVAL os_user = user.name',
+        ],
+        keep: [
+          '@timestamp',
+          '_index',
+          '_id',
+          'action_key',
+          'source',
+          'process.entity_id',
+          'process.executable',
+          'host.id',
+          'host.name',
+          'host_name',
+          'os_user',
+          'user.email',
+          'event.module',
+          'severity',
+          'risk_score',
+        ],
+      };
+    case 'connector-action-not-approved':
+      return {
+        valueColumn: 'connector_action',
+        source: [
+          CHATGPT_FROM(space),
+          '| WHERE event.action == "connector_call_requested"',
+          `| EVAL connector_action = TO_LOWER(CONCAT(TRIM(${CHATGPT_DETAILS}.connector_id), ":", TRIM(${CHATGPT_DETAILS}.action_name)))`,
+          '| EVAL usable = connector_action IS NOT NULL',
+          `| EVAL run_id = ${CHATGPT_DETAILS}.run_id`,
+          '| EVAL action_key = CASE(run_id IS NOT NULL AND gen_ai.tool.call.id IS NOT NULL, CONCAT(run_id, "|", gen_ai.tool.call.id), CONCAT(_index, "|", _id))',
+          '| EVAL source = "chatgpt_enterprise"',
+          '| EVAL is_mock = MV_CONTAINS(tags, "poc-mock")',
+          ...riskEvals(id, '"chatgpt_enterprise"', 'user.email'),
+        ],
+        keep: [
+          '@timestamp',
+          '_index',
+          '_id',
+          'action_key',
+          'source',
+          'run_id',
+          'gen_ai.tool.call.id',
+          'gen_ai.tool.name',
+          'event.outcome',
+          'connector_action',
+          'is_mock',
+          'user.email',
+          'event.module',
+          'severity',
+          'risk_score',
+        ],
+      };
+    case 'mcp-server-not-approved':
+      return {
+        valueColumn: 'mcp_server',
+        source: [
+          CLAUDE_CODE_FROM(space),
+          '| WHERE event.action == "tool_result" AND claude_code.events.mcp_server_name IS NOT NULL',
+          '| EVAL mcp_server = TO_LOWER(TRIM(claude_code.events.mcp_server_name))',
+          '| EVAL usable = mcp_server != ""',
+          `| EVAL action_key = ${CLAUDE_ACTION_KEY}`,
+          '| EVAL source = "claude_code"',
+          ...riskEvals(id, '"claude_code"', 'user.email'),
+        ],
+        keep: [
+          '@timestamp',
+          '_index',
+          '_id',
+          'action_key',
+          'source',
+          'claude_code.events.session.id',
+          'gen_ai.tool.call.id',
+          'gen_ai.tool.name',
+          'event.outcome',
+          'mcp_server',
+          'user.email',
+          'event.module',
+          'severity',
+          'risk_score',
+        ],
+      };
     case 'claude-code-outside-domain':
       return {
         valueColumn: 'domain',

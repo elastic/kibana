@@ -16,47 +16,69 @@ import type {
 } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import { NONE, SOURCE_NAME } from './translations';
 
-const matchKey = (kind: AiPolicyDefinition['valueKind']): string =>
-  kind === 'domain'
-    ? i18n.translate(
-        'xpack.securitySolution.entityAnalytics.aiSecurity.policies.condition.domain',
-        {
-          defaultMessage: 'Recorded account domain',
-        }
-      )
-    : i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.policies.condition.tool', {
-        defaultMessage: 'AI tool',
-      });
+const PREFIX = 'xpack.securitySolution.entityAnalytics.aiSecurity.policies.condition';
 
-const comparison = (kind: AiPolicyDefinition['valueKind']): string =>
-  kind === 'domain'
-    ? i18n.translate(
-        'xpack.securitySolution.entityAnalytics.aiSecurity.policies.condition.outsideApprovedDomains',
-        {
-          defaultMessage: 'Outside approved domains',
-        }
-      )
-    : i18n.translate(
-        'xpack.securitySolution.entityAnalytics.aiSecurity.policies.condition.outsideApprovedTools',
-        {
-          defaultMessage: 'Outside approved tools',
-        }
-      );
+/** What a policy compares and how, in words, for each kind of approved value. */
+const KIND_WORDS: Readonly<
+  Record<AiPolicyDefinition['valueKind'], { match: string; comparison: string; summary: string }>
+> = {
+  domain: {
+    match: i18n.translate(`${PREFIX}.domain`, { defaultMessage: 'Recorded account domain' }),
+    comparison: i18n.translate(`${PREFIX}.outsideApprovedDomains`, {
+      defaultMessage: 'Outside approved domains',
+    }),
+    summary: i18n.translate(`${PREFIX}.domainSummary`, {
+      defaultMessage: 'Recorded account domain outside approved domains',
+    }),
+  },
+  tool: {
+    match: i18n.translate(`${PREFIX}.tool`, { defaultMessage: 'AI tool' }),
+    comparison: i18n.translate(`${PREFIX}.outsideApprovedTools`, {
+      defaultMessage: 'Outside approved tools',
+    }),
+    summary: i18n.translate(`${PREFIX}.toolSummary`, {
+      defaultMessage: 'AI tool outside approved tools',
+    }),
+  },
+  host: {
+    match: i18n.translate(`${PREFIX}.host`, {
+      defaultMessage: 'Machine, for a launch with permission prompts off',
+    }),
+    comparison: i18n.translate(`${PREFIX}.outsideApprovedMachines`, {
+      defaultMessage: 'Outside approved machines',
+    }),
+    summary: i18n.translate(`${PREFIX}.hostSummary`, {
+      defaultMessage: 'Permission prompts off on a machine outside approved machines',
+    }),
+  },
+  connector_action: {
+    match: i18n.translate(`${PREFIX}.connectorAction`, {
+      defaultMessage: 'Connector and action',
+    }),
+    comparison: i18n.translate(`${PREFIX}.outsideApprovedConnectorActions`, {
+      defaultMessage: 'Outside approved connector actions',
+    }),
+    summary: i18n.translate(`${PREFIX}.connectorActionSummary`, {
+      defaultMessage: 'Connector action outside approved connector actions',
+    }),
+  },
+  mcp_server: {
+    match: i18n.translate(`${PREFIX}.mcpServer`, { defaultMessage: 'MCP server' }),
+    comparison: i18n.translate(`${PREFIX}.outsideApprovedMcpServers`, {
+      defaultMessage: 'Outside approved MCP servers',
+    }),
+    summary: i18n.translate(`${PREFIX}.mcpServerSummary`, {
+      defaultMessage: 'MCP server outside approved MCP servers',
+    }),
+  },
+};
+
+const matchKey = (kind: AiPolicyDefinition['valueKind']): string => KIND_WORDS[kind].match;
+
+const comparison = (kind: AiPolicyDefinition['valueKind']): string => KIND_WORDS[kind].comparison;
 
 export const policyConditionSummary = ({ valueKind }: AiPolicyDefinition): string =>
-  valueKind === 'domain'
-    ? i18n.translate(
-        'xpack.securitySolution.entityAnalytics.aiSecurity.policies.condition.domainSummary',
-        {
-          defaultMessage: 'Recorded account domain outside approved domains',
-        }
-      )
-    : i18n.translate(
-        'xpack.securitySolution.entityAnalytics.aiSecurity.policies.condition.toolSummary',
-        {
-          defaultMessage: 'AI tool outside approved tools',
-        }
-      );
+  KIND_WORDS[valueKind].summary;
 
 export const OBSERVED_VALUE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.policies.condition.observed',

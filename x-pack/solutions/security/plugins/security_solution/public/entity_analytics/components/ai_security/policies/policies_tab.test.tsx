@@ -11,6 +11,7 @@ import { AI_POLICIES } from '../../../../../common/entity_analytics/ai_security/
 import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
 import { usePolicies, usePolicyCoverage, usePolicyFindings } from '../hooks/use_policies';
 import { PoliciesTab, POLICIES_TEST_IDS } from './policies_tab';
+import { policyConditionSummary } from './policy_condition';
 import { useOpenPolicy } from './policy_focus';
 
 jest.mock('../../../../flyout_v2/use_flyout_api', () => ({ useFlyoutApi: jest.fn() }));
@@ -60,16 +61,11 @@ it('lists each policy once with its state, coverage and findings, and opens it b
     AI_POLICIES.length
   );
 
-  AI_POLICIES.forEach(({ id, name, valueKind, severity }) => {
+  AI_POLICIES.forEach((policy) => {
+    const { id, name, severity } = policy;
     const row = within(screen.getByTestId(POLICIES_TEST_IDS.row(id)));
     expect(row.getByRole('button', { name })).toBeInTheDocument();
-    expect(
-      row.getByText(
-        valueKind === 'domain'
-          ? 'Recorded account domain outside approved domains'
-          : 'AI tool outside approved tools'
-      )
-    ).toBeInTheDocument();
+    expect(row.getByText(policyConditionSummary(policy))).toBeInTheDocument();
     expect(row.getByText(`Severity: ${severity}`)).toBeInTheDocument();
     expect(row.getByText(/Revision 2/)).toBeInTheDocument();
     expect(row.getByText(/Last ran/)).toBeInTheDocument();

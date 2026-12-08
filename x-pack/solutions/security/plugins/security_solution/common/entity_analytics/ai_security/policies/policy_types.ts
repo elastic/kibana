@@ -57,7 +57,10 @@ export interface SourceRecordRef {
 export interface PolicyFinding {
   readonly policyId: AiPolicyId;
   readonly ruleId: string;
-  /** The action's identity: conversation and call for Claude Code, host and process for Elastic Defend. */
+  /**
+   * The action's identity: conversation and call for Claude Code, host and process for Elastic Defend, run and
+   * call for a ChatGPT Enterprise agent.
+   */
   readonly actionKey: string;
   /** The revision of the first evaluation that matched. */
   readonly revision: number;
@@ -75,6 +78,7 @@ export interface PolicyFinding {
   readonly sourceRef?: SourceRecordRef;
   /** When the action happened, as the source recorded it. */
   readonly time?: string;
+  /** The conversation, or for a hosted agent the run, that the action belongs to. */
   readonly conversationId?: string;
   readonly callId?: string;
   readonly toolName?: string;
@@ -83,6 +87,12 @@ export interface PolicyFinding {
   readonly domain?: string;
   /** The AI tool, for a launch or a policy on tools. */
   readonly tool?: string;
+  /** The connector and its action, as `google_drive:write`. */
+  readonly connectorAction?: string;
+  /** The MCP server a tool call went through, trimmed and lower-cased. */
+  readonly mcpServer?: string;
+  /** The record is mock data, as the source's own records are tagged. */
+  readonly isMock?: boolean;
   readonly hostId?: string;
   readonly hostName?: string;
   readonly osUser?: string;
@@ -112,6 +122,9 @@ export interface PolicyPreviewAction {
   readonly account?: string;
   readonly domain?: string;
   readonly tool?: string;
+  readonly connectorAction?: string;
+  readonly mcpServer?: string;
+  readonly isMock?: boolean;
   readonly hostName?: string;
   readonly osUser?: string;
 }

@@ -293,7 +293,11 @@ export const ActionsExplorer = ({
         findings: matchingFindings,
         alertsByProcess: alertSteps,
       }),
-      ...(chatGpt.data?.actions ?? []),
+      // A run's connector calls take the findings of their action, keyed by the run and the call.
+      ...(chatGpt.data?.actions ?? []).map((action) => ({
+        ...action,
+        policyFindings: matchingFindings.filter(({ actionKey }) => actionKey === action.key),
+      })),
     ];
   }, [
     steps,

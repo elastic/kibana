@@ -56,12 +56,14 @@ export const COULD_NOT_EVALUATE = (count: number) =>
   });
 export const COULD_NOT_EVALUATE_WHY = i18n.translate(`${ID}.couldNotEvaluateWhy`, {
   defaultMessage:
-    'A record with no usable account email, or no tool name, cannot be judged. The engine records nothing for it, so this count comes from reading the source.',
+    'A record with no usable account email, tool name, machine, connector action or MCP server cannot be judged. The engine records nothing for it, so this count comes from reading the source.',
 });
 export const SOURCES_LABEL = i18n.translate(`${ID}.sourcesLabel`, { defaultMessage: 'Sources' });
 export const SOURCE_NAME = (source: string) =>
   source === 'claude_code'
     ? i18n.translate(`${ID}.sourceClaudeCode`, { defaultMessage: 'Claude Code' })
+    : source === 'chatgpt_enterprise'
+    ? i18n.translate(`${ID}.sourceChatGptEnterprise`, { defaultMessage: 'ChatGPT Enterprise' })
     : i18n.translate(`${ID}.sourceEndpoint`, { defaultMessage: 'Elastic Defend' });
 export const NOT_IN_RISK_SCORE = i18n.translate(`${ID}.notInRiskScore`, {
   defaultMessage: 'Not in risk score',
@@ -79,6 +81,26 @@ export const VALUES_PLACEHOLDER_DOMAIN = i18n.translate(`${ID}.valuesPlaceholder
 export const VALUES_PLACEHOLDER_TOOL = i18n.translate(`${ID}.valuesPlaceholderTool`, {
   defaultMessage: 'Type a tool name such as cursor and press Enter',
 });
+export const VALUES_PLACEHOLDER_HOST = i18n.translate(`${ID}.valuesPlaceholderHost`, {
+  defaultMessage: 'Type a machine name such as ci-build-01 and press Enter',
+});
+export const VALUES_PLACEHOLDER_CONNECTOR_ACTION = i18n.translate(
+  `${ID}.valuesPlaceholderConnectorAction`,
+  { defaultMessage: 'Type a connector and action such as jira:read and press Enter' }
+);
+export const VALUES_PLACEHOLDER_MCP_SERVER = i18n.translate(`${ID}.valuesPlaceholderMcpServer`, {
+  defaultMessage: 'Type an MCP server name such as github and press Enter',
+});
+/** The hint a policy's approved values field shows, by the kind of value. */
+export const VALUES_PLACEHOLDER: Readonly<
+  Record<'domain' | 'tool' | 'host' | 'connector_action' | 'mcp_server', string>
+> = {
+  domain: VALUES_PLACEHOLDER_DOMAIN,
+  tool: VALUES_PLACEHOLDER_TOOL,
+  host: VALUES_PLACEHOLDER_HOST,
+  connector_action: VALUES_PLACEHOLDER_CONNECTOR_ACTION,
+  mcp_server: VALUES_PLACEHOLDER_MCP_SERVER,
+};
 export const PREVIEW_BUTTON = i18n.translate(`${ID}.previewButton`, { defaultMessage: 'Preview' });
 export const PUBLISH_BUTTON = i18n.translate(`${ID}.publishButton`, { defaultMessage: 'Publish' });
 export const UNCHANGED = i18n.translate(`${ID}.unchanged`, {
@@ -106,6 +128,11 @@ export const CONVERSATION = (id: string, count: number) =>
     values: { id, count },
   });
 export const LAUNCH = i18n.translate(`${ID}.launch`, { defaultMessage: 'Launch' });
+export const CONNECTOR_CALL = (connector: string) =>
+  i18n.translate(`${ID}.connectorCall`, {
+    defaultMessage: '{connector} call',
+    values: { connector },
+  });
 export const TOOL_CALL = (name: string) =>
   i18n.translate(`${ID}.toolCall`, { defaultMessage: '{name} call', values: { name } });
 export const OUTCOME_UNKNOWN = i18n.translate(`${ID}.outcomeUnknown`, {

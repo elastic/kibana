@@ -34,7 +34,7 @@ describe('policy rules for the risk engine', () => {
     });
     const rules = await getPolicyRiskRules({ client: { getRules }, spaceId: 'demo' });
     expect(getRules).toHaveBeenCalledWith(AI_POLICIES.map(({ id }) => `ai-security-demo-${id}`));
-    expect(rules).toHaveLength(3);
+    expect(rules).toHaveLength(AI_POLICIES.length);
     expect(rules[0]).toEqual({
       ruleId: expect.stringContaining('ai-security-demo-'),
       createdAt: '2026-12-04T10:00:00.000Z',

@@ -17,6 +17,8 @@ import {
   getPolicyIdFromRuleId,
   getPolicyRuleId,
   normalisePolicyValue,
+  getObservedValue,
+  getPolicy,
   normalisePolicyValues,
 } from './policy_definitions';
 
@@ -65,6 +67,9 @@ describe('policy definitions', () => {
       'claude-code-outside-domain': 'medium',
       'launch-outside-domain': 'medium',
       'tool-not-approved': 'low',
+      'permission-prompts-off-outside-host': 'medium',
+      'connector-action-not-approved': 'medium',
+      'mcp-server-not-approved': 'low',
     });
     AI_POLICIES.forEach(({ id, severity }) => {
       const query = buildPolicyBaseQuery(id, 'demo');
@@ -114,5 +119,79 @@ describe('policy definitions', () => {
     expect(query).toContain('"cannot_evaluate"');
     expect(query).toContain('domain IN ("example.org")');
     expect(query).toContain('logs-claude_code.events*-demo');
+  });
+
+  it('checks each kind of value for what it is', () => {
+    expect(normalisePolicyValue('host', ' CI-Build-01 ')).toBe('ci-build-01');
+    expect(normalisePolicyValue('host', 'ip-10-1-2-3.ec2.internal')).toBe(
+      'ip-10-1-2-3.ec2.internal'
+    );
+    expect(normalisePolicyValue('host', 'two words')).toBeUndefined();
+    expect(normalisePolicyValue('connector_action', ' Google_Drive:Write ')).toBe(
+      'google_drive:write'
+    );
+    expect(normalisePolicyValue('connector_action', 'jira')).toBeUndefined();
+    expect(normalisePolicyValue('connector_action', 'a:b:c')).toBeUndefined();
+    expect(normalisePolicyValue('mcp_server', ' Build-Helper ')).toBe('build-helper');
+    expect(normalisePolicyValue('mcp_server', 'claude.ai Gmail')).toBe('claude.ai gmail');
+    expect(normalisePolicyValue('mcp_server', '')).toBeUndefined();
+  });
+
+  it('reads the value a policy compared the one same way for every kind', () => {
+    const observation = {
+      domain: 'example.net',
+      tool: 'cursor',
+      hostName: ' CI-Build-01 ',
+      connectorAction: 'google_drive:write',
+      mcpServer: 'build-helper',
+    };
+    expect(AI_POLICIES.map((policy) => getObservedValue(policy, observation))).toEqual([
+      'example.net',
+      'example.net',
+      'cursor',
+      'ci-build-01',
+      'google_drive:write',
+      'build-helper',
+    ]);
+  });
+
+  it('starts each new policy with the approved values the demo needs', () => {
+    expect(getPolicy('permission-prompts-off-outside-host')?.defaultApproved).toEqual([]);
+    expect(getPolicy('connector-action-not-approved')?.defaultApproved).toEqual(['jira:read']);
+    expect(getPolicy('mcp-server-not-approved')?.defaultApproved).toEqual(['github', 'memory']);
+  });
+
+  it('reads only launches with a flag that turns prompts off, as the detection rule does', () => {
+    const query = buildPolicyBaseQuery('permission-prompts-off-outside-host', 'demo');
+    expect(query).toContain('process.ai_agent.is_descendant == false');
+    expect(query).toContain('MV_CONTAINS(process.args, "--dangerously-skip-permissions")');
+    expect(query).toContain('MV_CONTAINS(process.args, "--permission-mode=bypassPermissions")');
+    expect(query).toContain(
+      '(MV_CONTAINS(process.args, "--permission-mode") AND MV_CONTAINS(process.args, "bypassPermissions"))'
+    );
+    // The flags of a tool that no detection rule reads are not guessed at.
+    expect(query).not.toContain('--force');
+    expect(buildPolicyBreachSegment('permission-prompts-off-outside-host', ['ci-build-01'])).toBe(
+      'WHERE NOT (host_name IN ("ci-build-01"))'
+    );
+  });
+
+  it('keys a hosted connector action by the run and the call, and says the record is mock', () => {
+    const query = buildPolicyBaseQuery('connector-action-not-approved', 'demo');
+    expect(query).toContain('logs-openai_chatgpt_enterprise.custom_agents_log*-demo');
+    expect(query).toContain('event.action == "connector_call_requested"');
+    expect(query).toContain('CONCAT(run_id, "|", gen_ai.tool.call.id)');
+    expect(getPolicyColumns('connector-action-not-approved')).toEqual(
+      expect.arrayContaining(['run_id', 'connector_action', 'is_mock'])
+    );
+  });
+
+  it('judges a Claude Code tool call only where an MCP server is named', () => {
+    const query = buildPolicyBaseQuery('mcp-server-not-approved', 'demo');
+    expect(query).toContain('event.action == "tool_result"');
+    expect(query).toContain('claude_code.events.mcp_server_name IS NOT NULL');
+    expect(buildPolicyPreviewQuery('mcp-server-not-approved', 'demo', ['github'])).toContain(
+      'mcp_server IN ("github")'
+    );
   });
 });
