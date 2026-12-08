@@ -56,7 +56,7 @@ const withoutLeadingDefault = (
  * its first page whenever the rows, the sort or the page size change. `defaultSortingColumns`
  * applies only until the user sorts, and a sort chosen from a column header replaces it; a user who
  * clears the sort gets no sort. Adding a field in the toolbar's sort popover, where the default is
- * listed, also replaces the default. The default applies only while all its columns are visible.
+ * listed, also replaces the default. The default applies only while all its columns are visible, so showing or hiding one of them can change the sort and returns the table to its first page.
  */
 export const useEntityTableState = ({
   defaultVisibleColumns,
@@ -84,10 +84,13 @@ export const useEntityTableState = ({
   const { sortingColumns = shownDefaultSortingColumns } = preferences;
   const [pageIndex, setPageIndex] = useState(0);
 
-  // Adjusting state while rendering, rather than in an effect, avoids a frame at a stale page.
+  // Adjusting state while rendering, rather than in an effect, avoids a frame at a stale page. The
+  // sort can change without a sort being chosen, when showing or hiding a column turns the default on or off.
   const [pageRows, setPageRows] = useState(rows);
-  if (pageRows !== rows) {
+  const [pageSortingColumns, setPageSortingColumns] = useState(sortingColumns);
+  if (pageRows !== rows || pageSortingColumns !== sortingColumns) {
     setPageRows(rows);
+    setPageSortingColumns(sortingColumns);
     setPageIndex(0);
   }
 

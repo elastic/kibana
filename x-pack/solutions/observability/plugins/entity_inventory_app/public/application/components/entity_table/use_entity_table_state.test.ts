@@ -157,3 +157,44 @@ describe('useEntityTableState sorting', () => {
     expect(onPreferencesChange).toHaveBeenCalledWith({ sortingColumns: nextSort });
   });
 });
+
+describe('useEntityTableState paging', () => {
+  it('goes back to the first page when hiding a default sort column drops the default sort', () => {
+    const { result, rerender } = renderState(NO_PREFERENCES, DEFAULT_SORT);
+    act(() => result.current.setPageIndex(2));
+
+    rerender({ nextPreferences: { visibleColumns: ['name'] } });
+
+    expect(result.current.sortingColumns).toEqual([]);
+    expect(result.current.pageIndex).toBe(0);
+  });
+
+  it('goes back to the first page when showing the default sort column brings the default back', () => {
+    const { result, rerender } = renderState({ visibleColumns: ['name'] }, DEFAULT_SORT);
+    act(() => result.current.setPageIndex(2));
+
+    rerender({ nextPreferences: { visibleColumns: ['name', 'alert_count'] } });
+
+    expect(result.current.sortingColumns).toEqual(DEFAULT_SORT);
+    expect(result.current.pageIndex).toBe(0);
+  });
+
+  it('stays on the page when the visible columns change without changing the sort', () => {
+    const { result, rerender } = renderState({ sortingColumns: USER_SORT }, DEFAULT_SORT);
+    act(() => result.current.setPageIndex(2));
+
+    rerender({ nextPreferences: { sortingColumns: USER_SORT, visibleColumns: ['name'] } });
+
+    expect(result.current.pageIndex).toBe(2);
+  });
+
+  it('stays on the page when a column that does not drive the sort is hidden', () => {
+    const { result, rerender } = renderState(NO_PREFERENCES, DEFAULT_SORT);
+    act(() => result.current.setPageIndex(2));
+
+    rerender({ nextPreferences: { visibleColumns: ['alert_count'] } });
+
+    expect(result.current.sortingColumns).toEqual(DEFAULT_SORT);
+    expect(result.current.pageIndex).toBe(2);
+  });
+});
