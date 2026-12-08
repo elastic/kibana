@@ -28,13 +28,47 @@ function extractFieldsFromMatch(
   return extractedFields;
 }
 
+type ExtractedItem = Record<string, unknown> | Array<Record<string, unknown>> | null;
+
+function extractFromString(
+  item: string,
+  matchRegex: RegExp,
+  fields: Record<string, string>,
+  all: boolean
+): { item: ExtractedItem; matchCount: number; matched: boolean } {
+  if (all) {
+    const matches = [...item.matchAll(matchRegex)];
+    if (matches.length === 0) {
+      return { item: [], matchCount: 0, matched: false };
+    }
+    return {
+      item: matches.map((match) => extractFieldsFromMatch(match, fields)),
+      matchCount: matches.length,
+      matched: true,
+    };
+  }
+
+  const match = item.match(matchRegex);
+  if (!match) {
+    return { item: null, matchCount: 0, matched: false };
+  }
+  return { item: extractFieldsFromMatch(match, fields), matchCount: 1, matched: true };
+}
+
+function noMatchError(pattern: string, all: boolean): Error {
+  const fallback = all ? 'an empty list' : 'null';
+  return new Error(
+    `Pattern "${pattern}" did not match the source text. Set errorIfNoMatch to false to return ${fallback} instead.`
+  );
+}
+
 export const dataRegexExtractStepDefinition = createServerStepDefinition({
   ...dataRegexExtractStepCommonDefinition,
   handler: async (context) => {
     try {
       const source = context.config.source;
       const errorIfNoMatch = context.config.errorIfNoMatch || false;
-      const { pattern, fields, flags = '' } = context.input;
+      const { pattern, fields, flags = '', all = false } = context.input;
 
       const sourceValidation = validateSourceInput(source, context.logger);
       if (!sourceValidation.valid) {
@@ -66,12 +100,17 @@ export const dataRegexExtractStepDefinition = createServerStepDefinition({
         return { error: regexResult.error };
       }
 
-      // Remove global flag for matching to ensure match() returns capture groups instead of all matches
-      // When 'g' flag is present, match() returns array of all matches without groups
-      const normalizedFlags = flags?.replace(/g/g, '');
-      const matchRegex = new RegExp(pattern, normalizedFlags);
+      // The global flag makes String.match return full matches and drop capture groups.
+      // all: true uses matchAll, which needs that flag. Otherwise the flag is removed.
+      const matchFlags = all
+        ? flags.includes('g')
+          ? flags
+          : `${flags}g`
+        : flags.replace(/g/g, '');
+      const matchRegex = new RegExp(pattern, matchFlags);
 
-      const extractedItems: Array<Record<string, unknown> | null> = [];
+      const extractedItems: Array<Record<string, unknown> | Array<Record<string, unknown>> | null> =
+        [];
       let matchCount = 0;
 
       for (const item of sourceArray) {
@@ -92,23 +131,13 @@ export const dataRegexExtractStepDefinition = createServerStepDefinition({
           if (!lengthValidation.valid) {
             return { error: lengthValidation.error };
           }
-          const match = item.match(matchRegex);
-
-          if (!match) {
-            if (errorIfNoMatch) {
-              context.logger.error(`No match found for pattern: ${pattern}`);
-              return {
-                error: new Error(
-                  `Pattern "${pattern}" did not match the source text. Set errorIfNoMatch to false to return null instead.`
-                ),
-              };
-            }
-            extractedItems.push(null);
-          } else {
-            matchCount++;
-            const extractedFields = extractFieldsFromMatch(match, fields);
-            extractedItems.push(extractedFields);
+          const extracted = extractFromString(item, matchRegex, fields, all);
+          if (!extracted.matched && errorIfNoMatch) {
+            context.logger.error(`No match found for pattern: ${pattern}`);
+            return { error: noMatchError(pattern, all) };
           }
+          matchCount += extracted.matchCount;
+          extractedItems.push(extracted.item);
         }
       }
 
