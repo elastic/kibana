@@ -623,7 +623,7 @@ page seconds   = waves x batch latency (+ read and checkpoint time)
 pages / run    = min(100, max(1, ceil(1440 / page seconds) - 1))   drain budget 1440s, loop cap 100
 tokens / run   = pages x max_tokens          0 when the run or a batch times out
 in flight      = min(concurrency, 20, batches)
-peak tokens / min = in flight x batch_tokens x max(1, 60 / batch latency)    compare to the connector
+peak tokens / min = in flight x batch_tokens x ceil(60 / batch latency)    compare to the connector
 ```
 
 - The loop reads another page only while the time so far plus the slowest page stays under the
@@ -690,8 +690,8 @@ What this says:
   6 and at 8, and 1 wave at 12, so 8 costs a higher peak rate than 6 for the same time. Above 12 a
   default page gains nothing.
 - The peak does not fall with slower batches: from 60s a batch up, it is `concurrency x batch_tokens`,
-  200k tokens at the default 4 and 300k at 6. Faster batches raise it, as they start again within
-  the minute. A higher concurrency is only safe while that peak stays below the connector's tokens
+  200k tokens at the default 4 and 300k at 6. Batches under a minute start again within it, as many
+  times as whole starts fit (ceil of 60 over the latency: 2 for 45s, 4 for 15s). A higher concurrency is only safe while that peak stays below the connector's tokens
   per minute. `maxConcurrencyWithinRate` in the model solves this for a known connector rate; a
   connector that accepts 100k tokens per minute allows 2 batches at once, so even the default 4
   exceeds it.

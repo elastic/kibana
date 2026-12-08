@@ -116,6 +116,18 @@ describe('modelTraceDreamingThroughput', () => {
     expect(result.peakTokensPerMinute).toBe(400_000);
   });
 
+  it('counts whole starts in a minute, so 45s batches start twice', () => {
+    const result = modelTraceDreamingThroughput({
+      ...defaults,
+      pageTokens: 100_000,
+      batchLatencySeconds: 45,
+      connectorTokensPerMinute: 150_000,
+    });
+    expect(result.peakTokensPerMinute).toBe(200_000);
+    expect(result.withinConnectorRate).toBe(false);
+    expect(result.maxConcurrencyWithinRate).toBe(1);
+  });
+
   it('does not count more batches in flight than a page holds', () => {
     const result = modelTraceDreamingThroughput({ ...defaults, pageTokens: 100_000 });
     expect(result.batchesInFlight).toBe(2);

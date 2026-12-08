@@ -112,7 +112,7 @@ export const modelTraceDreamingThroughput = ({
   const tokensPerPage = Math.min(pageTokens, batchesPerPage * batchTokens);
 
   const batchesInFlight = Math.min(effectiveConcurrency, batchesPerPage);
-  const startsPerMinute = Math.max(1, 60 / batchLatencySeconds);
+  const startsPerMinute = Math.ceil(60 / batchLatencySeconds);
   const peakTokensPerMinute = batchesInFlight * batchTokens * startsPerMinute;
   const tokensPerRun = fitsTimeout && fitsBatchTimeout ? pagesPerRun * tokensPerPage : 0;
 
