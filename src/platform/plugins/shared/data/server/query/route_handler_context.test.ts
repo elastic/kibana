@@ -377,6 +377,44 @@ describe('saved query route handler context', () => {
       expect(response.savedQueries).toEqual([{ id: 'foo', attributes: savedQueryAttributes }]);
     });
 
+    describe('with non-ASCII search text (#309038)', () => {
+      const mockResponse: SavedObjectsFindResponse<SavedQueryAttributes> = {
+        page: 0,
+        per_page: 0,
+        saved_objects: [],
+        total: 0,
+      };
+
+      beforeEach(() => {
+        mockSavedObjectsClient.find.mockResolvedValue(mockResponse);
+      });
+
+      const findFilterFor = async (search: string) => {
+        await context.find({ search });
+        const [{ filter }] = mockSavedObjectsClient.find.mock.calls[0];
+        return filter;
+      };
+
+      it('should filter by an ideographic-only search instead of dropping the filter', async () => {
+        expect(await findFilterFor('通信障害')).toBe('query.attributes.title:("通信障害")');
+      });
+
+      it('should combine an ideographic run and an ASCII word', async () => {
+        expect(await findFilterFor('通信障害 OUT')).toBe(
+          'query.attributes.title:("通信障害" AND OUT*)'
+        );
+      });
+
+      it('should keep letters of other scripts and accented characters', async () => {
+        expect(await findFilterFor('Привет')).toBe('query.attributes.title:(*Привет*)');
+        expect(await findFilterFor('café')).toBe('query.attributes.title:(*café*)');
+      });
+
+      it('should not add a filter when the search only has punctuation', async () => {
+        expect(await findFilterFor('<> !?')).toBeUndefined();
+      });
+    });
+
     it('should find and return parsed filters and timefilters items', async () => {
       const mockResponse: SavedObjectsFindResponse<SavedQueryAttributes> = {
         page: 0,
