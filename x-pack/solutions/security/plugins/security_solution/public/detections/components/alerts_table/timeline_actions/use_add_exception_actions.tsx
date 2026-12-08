@@ -15,6 +15,7 @@ import { ACTION_ADD_ENDPOINT_EXCEPTION, ACTION_ADD_EXCEPTION } from '../translat
 import type { AlertTableContextMenuItem } from '../types';
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import { useRule } from '../../../../detection_engine/rule_management/logic/use_rule';
+import { retryUnlessNotFound } from '../../../../detection_engine/rule_management/logic/use_rule_with_fallback';
 
 export interface UseExceptionActionProps {
   isEndpointAlert: boolean;
@@ -36,6 +37,7 @@ export const useAlertExceptionActions = ({
   // flyout only has the rule data copied into the alert, which has no id to add the exception to.
   const { error: ruleError } = useRule(ruleId ?? '', false, {
     refetchOnWindowFocus: false,
+    retry: retryUnlessNotFound,
   });
   const isRuleDeleted = isNotFoundError(ruleError);
 

@@ -12,6 +12,7 @@ import { useUserData } from '../../user_info';
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import { useEndpointExceptionsCapability } from '../../../../exceptions/hooks/use_endpoint_exceptions_capability';
 import { useRule } from '../../../../detection_engine/rule_management/logic/use_rule';
+import { retryUnlessNotFound } from '../../../../detection_engine/rule_management/logic/use_rule_with_fallback';
 
 jest.mock('../../user_info');
 const mockUseUserData = useUserData as jest.Mock;
@@ -184,6 +185,29 @@ describe('useAlertExceptionActions', () => {
         ['add-endpoint-exception-menu-item', false],
         ['add-exception-menu-item', true],
       ]);
+    });
+
+    // useRule retries failures three times by default, which would keep the rule exception enabled for
+    // several seconds after the first 404 of a deleted rule.
+    it('should look up the rule without retrying a 404', () => {
+      mockUseUserPrivileges.mockReturnValue({ rulesPrivileges: { exceptions: { edit: true } } });
+      mockUseEndpointExceptionsCapability.mockReturnValue(true);
+
+      renderHook(
+        () =>
+          useAlertExceptionActions({
+            isEndpointAlert: true,
+            ruleId: 'rule-uuid',
+            onAddExceptionTypeClick: jest.fn(),
+          }),
+        { wrapper: TestProviders }
+      );
+
+      expect(mockUseRule).toHaveBeenCalledWith(
+        'rule-uuid',
+        false,
+        expect.objectContaining({ retry: retryUnlessNotFound })
+      );
     });
 
     it('should keep adding rule exceptions enabled when the rule still exists', () => {
