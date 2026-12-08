@@ -42,7 +42,7 @@ export const ProfilesTable = ({
   // Content List keeps the first render's cell renderers, so they read the latest getters.
   const latest = useLatest({ getProfileLinkProps, getProfileRulesLinkProps });
   const getProfile = useProfileItem();
-  const isCustomProfile = (item: ContentListItem) => getProfile(item)?.is_builtin === false;
+  const isCustomProfile = (item: ContentListItem) => getProfile(item)?.isManaged === false;
 
   return (
     <ContentListTable title={PROFILES_TABLE_CAPTION} data-test-subj="searchBoostProfilesTable">
@@ -52,7 +52,7 @@ export const ProfilesTable = ({
           <NameCell
             name={item.title}
             linkProps={latest.current.getProfileLinkProps(item.title)}
-            badge={getProfile(item)?.is_builtin ? MANAGED_PROFILE_BADGE_PROPS : undefined}
+            badge={getProfile(item)?.isManaged ? MANAGED_PROFILE_BADGE_PROPS : undefined}
             data-test-subj="searchBoostProfileLink"
           />
         )}
@@ -61,14 +61,12 @@ export const ProfilesTable = ({
         id="typeLabel"
         name={PROFILE_COLUMNS.type}
         width="9em"
-        sortable
         render={(item) => getProfile(item)?.typeLabel}
       />
       <Column
         id="minBoost"
         name={PROFILE_COLUMNS.minBoost}
         width="9em"
-        sortable
         render={(item) => {
           const profile = getProfile(item);
           return profile && formatBoost(profile.minBoost);
@@ -78,7 +76,6 @@ export const ProfilesTable = ({
         id="maxBoost"
         name={PROFILE_COLUMNS.maxBoost}
         width="9em"
-        sortable
         render={(item) => {
           const profile = getProfile(item);
           return profile && formatBoost(profile.maxBoost);
@@ -88,7 +85,6 @@ export const ProfilesTable = ({
         id="ruleCount"
         name={PROFILE_COLUMNS.rulesUsing}
         width="9.5em"
-        sortable
         render={(item) => {
           const profile = getProfile(item);
           if (!profile) {
@@ -108,7 +104,8 @@ export const ProfilesTable = ({
           );
         }}
       />
-      <Column.Actions>
+      {/* Content List caps the column at its icons' width, which cuts the header above one icon. */}
+      <Column.Actions maxWidth={undefined}>
         <Action.Edit />
         <Action {...DUPLICATE_ACTION_PROPS} data-test-subj="searchBoostDuplicateProfile" />
         <Action

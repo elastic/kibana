@@ -11,13 +11,15 @@ import {
   setPendingCloudConnectorIac,
   takePendingCloudConnectorIac,
 } from './pending_cloud_connector_iac';
-import { sendUpdateCloudConnector } from './cloud_connector';
+import { sendUpdateCloudConnector, sendVerifyCloudConnectorIacKey } from './cloud_connector';
 
 jest.mock('./cloud_connector', () => ({
   sendUpdateCloudConnector: jest.fn(),
+  sendVerifyCloudConnectorIacKey: jest.fn(),
 }));
 
 const mockedSendUpdateCloudConnector = jest.mocked(sendUpdateCloudConnector);
+const mockedSendVerifyCloudConnectorIacKey = jest.mocked(sendVerifyCloudConnectorIacKey);
 
 describe('pending cloud connector IaC', () => {
   afterEach(() => {
@@ -197,5 +199,141 @@ describe('pending cloud connector IaC', () => {
     });
 
     expect(onError).not.toHaveBeenCalled();
+  });
+});
+
+describe('guarded cloud connector IaC write', () => {
+  const guardDutyKey =
+    '[{"name":"aws","policyTemplates":[{"name":"guardduty","enabledInputs":["httpjson"]}]}]';
+  const guarded = {
+    iac: {
+      iac_key: 'sha256:updated-template',
+      iac_blueprint_id: 'aws/workload_identity_federation',
+      iac_blueprint_version: '1.4.0',
+    },
+    expected: { cloudConnectorId: 'connector-1', integrationsKey: guardDutyKey },
+  };
+
+  beforeEach(() => {
+    mockedSendUpdateCloudConnector.mockResolvedValue({ data: {}, error: null } as any);
+    mockedSendVerifyCloudConnectorIacKey.mockResolvedValue({ data: {}, error: null } as any);
+  });
+
+  afterEach(() => {
+    takePendingCloudConnectorIac('test-policy');
+    jest.clearAllMocks();
+  });
+
+  it('writes the template details to the saved identity, then re-checks it', async () => {
+    const onError = jest.fn();
+
+    await persistPendingCloudConnectorIac({
+      cloudConnectorId: 'connector-1',
+      integrationsKey: guardDutyKey,
+      guarded,
+      onError,
+    });
+
+    expect(mockedSendUpdateCloudConnector).toHaveBeenCalledWith('connector-1', guarded.iac);
+    expect(mockedSendVerifyCloudConnectorIacKey).toHaveBeenCalledWith('connector-1', {});
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the policy saved a different identity', 'connector-2', guardDutyKey],
+    ['the policy saved without an identity', undefined, guardDutyKey],
+    [
+      'the enabled inputs changed after the launch',
+      'connector-1',
+      '[{"name":"aws","policyTemplates":[{"name":"guardduty","enabledInputs":["aws-s3","httpjson"]}]}]',
+    ],
+  ])('writes nothing when %s', async (_case, cloudConnectorId, integrationsKey) => {
+    await persistPendingCloudConnectorIac({
+      cloudConnectorId,
+      integrationsKey,
+      guarded,
+      onError: jest.fn(),
+    });
+
+    expect(mockedSendUpdateCloudConnector).not.toHaveBeenCalled();
+    expect(mockedSendVerifyCloudConnectorIacKey).not.toHaveBeenCalled();
+  });
+
+  it('writes the guarded payload, not the IaC pending for the policy, and leaves that pending', async () => {
+    setPendingCloudConnectorIac('test-policy', { iac_key: 'sha256:pending' });
+
+    await persistPendingCloudConnectorIac({
+      policyName: 'test-policy',
+      cloudConnectorId: 'connector-1',
+      integrationsKey: guardDutyKey,
+      guarded,
+    });
+
+    expect(mockedSendUpdateCloudConnector).toHaveBeenCalledTimes(1);
+    expect(mockedSendUpdateCloudConnector).toHaveBeenCalledWith('connector-1', guarded.iac);
+    expect(takePendingCloudConnectorIac('test-policy')).toEqual({ iac_key: 'sha256:pending' });
+  });
+
+  it('reports a failed write once, drops it and does not re-check', async () => {
+    const failure = new Error('connector update failed');
+    mockedSendUpdateCloudConnector.mockResolvedValue({ data: undefined, error: failure } as any);
+    const onError = jest.fn();
+
+    await persistPendingCloudConnectorIac({
+      policyName: 'test-policy',
+      cloudConnectorId: 'connector-1',
+      integrationsKey: guardDutyKey,
+      guarded,
+      onError,
+    });
+
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith(failure);
+    expect(mockedSendVerifyCloudConnectorIacKey).not.toHaveBeenCalled();
+    // Dropped, not held for a retry: nothing is pending for the policy afterwards.
+    expect(takePendingCloudConnectorIac('test-policy')).toBeUndefined();
+  });
+
+  it('reports a write that throws and still resolves', async () => {
+    mockedSendUpdateCloudConnector.mockRejectedValue(new Error('network down'));
+    const onError = jest.fn();
+
+    await expect(
+      persistPendingCloudConnectorIac({
+        cloudConnectorId: 'connector-1',
+        integrationsKey: guardDutyKey,
+        guarded,
+        onError,
+      })
+    ).resolves.toBeUndefined();
+
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats a failed re-check as success: the details were written', async () => {
+    mockedSendVerifyCloudConnectorIacKey.mockRejectedValue(new Error('verify failed'));
+    const onError = jest.fn();
+
+    await persistPendingCloudConnectorIac({
+      cloudConnectorId: 'connector-1',
+      integrationsKey: guardDutyKey,
+      guarded,
+      onError,
+    });
+
+    expect(mockedSendUpdateCloudConnector).toHaveBeenCalledTimes(1);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('does not wait for the re-check before resolving', async () => {
+    mockedSendVerifyCloudConnectorIacKey.mockReturnValue(new Promise(() => {}) as any);
+
+    await persistPendingCloudConnectorIac({
+      cloudConnectorId: 'connector-1',
+      integrationsKey: guardDutyKey,
+      guarded,
+    });
+
+    expect(mockedSendVerifyCloudConnectorIacKey).toHaveBeenCalledWith('connector-1', {});
   });
 });

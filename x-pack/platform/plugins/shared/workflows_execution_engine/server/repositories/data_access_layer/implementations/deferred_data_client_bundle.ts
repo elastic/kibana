@@ -8,6 +8,7 @@
 import { withSpan } from '@kbn/apm-utils';
 import type { CoreSetup, CoreStart, Logger } from '@kbn/core/server';
 import { EntityPairDataClientBundle } from './entity_pair_data_client_bundle';
+import { WorkflowExecutionStorageStoppedError } from './workflow_execution_storage_stopped_error';
 import type {
   DataClient,
   DataClientBundle,
@@ -90,7 +91,7 @@ export class DeferredDataClientBundle implements DataClientBundle {
   /** Stops the active backend and cancels a switch that is still initializing. */
   stop(): Promise<void> {
     this.stopped = true;
-    this.failReady(new Error('Workflow execution storage has stopped'));
+    this.failReady(new WorkflowExecutionStorageStoppedError());
     const pending = this.pendingBundle?.stop() ?? Promise.resolve();
     const current = this.dataClientBundle.stop();
     return Promise.all([pending, current]).then(() => undefined);
@@ -184,7 +185,7 @@ export class DeferredDataClientBundle implements DataClientBundle {
     const get = (): Promise<{ client: DataClient<TExecution>; source: ExecutionStorageSource }> => {
       return this.ready.then(() => {
         if (this.stopped) {
-          throw new Error('Workflow execution storage has stopped');
+          throw new WorkflowExecutionStorageStoppedError();
         }
         const source = this.source;
         const client =

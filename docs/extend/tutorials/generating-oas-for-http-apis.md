@@ -6,7 +6,7 @@ description: "This tutorial demonstrates how to generate OpenAPI specification f
 # Generating OAS for HTTP APIs
 
 :::{note} OAS is required for all public routes
-If your route declares `access: 'public'` you **must** provide up-to-date OpenAPI specification for it. Docs for these routes get hosted on [on our docs site](https://www.elastic.co/docs/api/doc/serverless) and are used for client integrations. For example: our [Elastic stack terraform provider](https://github.com/elastic/terraform-provider-elasticstack).
+If your route declares `access: 'public'` you **must** provide up-to-date OpenAPI specification for it. Docs for these routes get hosted on [on our docs site](https://www.elastic.co/docs/api/kibana-serverless) and are used for client integrations. For example: our [Elastic stack terraform provider](https://github.com/elastic/terraform-provider-elasticstack).
 :::
 
 :::{warning} Designing good code-first APIs
@@ -366,7 +366,7 @@ At the time of writing we only capture OAS for a subset of Kibana's HTTP APIs to
 
 To publish OAS to our docs site create a pull request updating [this command](https://github.com/elastic/kibana/blob/970e9fe4a3c29df81ccff6761d4986d316338398/.buildkite/scripts/steps/checks/capture_oas_snapshot.sh#L11) to include your HTTP API path.
 
-The OAS will be pushed and published to our [stateful](https://www.elastic.co/docs/api/doc/kibana/) and [serverless](https://www.elastic.co/docs/api/doc/serverless/) docs hosted by bump.sh.
+The OAS will be pushed and published to our [stateful](https://www.elastic.co/docs/api/kibana/) and [serverless](https://www.elastic.co/docs/api/kibana-serverless/) docs hosted by bump.sh.
 
 If you would like to preview your docs before merging, you can do the following:
 

@@ -36,8 +36,8 @@ import type {
 } from '@kbn/data-plugin/public';
 import { syncGlobalQueryStateWithUrl } from '@kbn/data-plugin/public';
 import { css } from '@emotion/react';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
-import { createKbnUrlStateStorage, withNotifyOnErrors } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
+import { createKbnUrlStateStorage, withNotifyOnErrors } from '@kbn/kibana-utils-browser';
 import { AppHeader, type AppHeaderBadge } from '@kbn/app-header';
 import { getManagedContentBadge } from '@kbn/managed-content-badge';
 import {
@@ -62,7 +62,7 @@ import {
   MAP_EMBEDDABLE_NAME,
 } from '../../../../common/constants';
 import type { SavedMap } from '../saved_map';
-import { getMapClient } from '../../../content_management';
+import { mapsLibraryClient } from '../../../library';
 import {
   getInitialQuery,
   getInitialRefreshConfig,
@@ -461,15 +461,15 @@ export class MapApp extends React.Component<Props, State> {
       return;
     }
 
-    const sharingSavedObjectProps = this.props.savedMap.getSharingSavedObjectProps();
+    const resolve = this.props.savedMap.getResolve();
     const spaces = getSpacesApi();
-    if (spaces && sharingSavedObjectProps?.outcome === 'aliasMatch') {
+    if (spaces && resolve?.outcome === 'aliasMatch') {
       // We found this object by a legacy URL alias from its old ID; redirect the user to the page with its new ID, preserving any URL hash
-      const newObjectId = sharingSavedObjectProps.aliasTargetId!; // This is always defined if outcome === 'aliasMatch'
+      const newObjectId = resolve.aliasTargetId!; // This is always defined if outcome === 'aliasMatch'
       const newPath = `${getEditPath(newObjectId)}${this.props.history.location.hash}`;
       await spaces.ui.redirectLegacyUrl({
         path: newPath,
-        aliasPurpose: sharingSavedObjectProps.aliasPurpose,
+        aliasPurpose: resolve.aliasPurpose,
         objectNoun: MAP_EMBEDDABLE_NAME,
       });
       return;
@@ -496,9 +496,9 @@ export class MapApp extends React.Component<Props, State> {
     }
 
     try {
-      const results = await getMapClient().search({ limit: 1 });
+      const results = await mapsLibraryClient.search({ per_page: 1 });
       if (this._isMounted) {
-        this.setState({ hasSavedMaps: results.hits.length > 0 });
+        this.setState({ hasSavedMaps: results.data.length > 0 });
       }
     } catch {
       // Keep hasSavedMaps false so create-without-library does not render a looping back button.
@@ -623,14 +623,14 @@ export class MapApp extends React.Component<Props, State> {
   };
 
   _renderLegacyUrlConflict() {
-    const sharingSavedObjectProps = this.props.savedMap.getSharingSavedObjectProps();
+    const resolve = this.props.savedMap.getResolve();
     const spaces = getSpacesApi();
-    return spaces && sharingSavedObjectProps?.outcome === 'conflict'
+    return spaces && resolve?.outcome === 'conflict'
       ? spaces.ui.components.getLegacyUrlConflict({
           objectNoun: MAP_EMBEDDABLE_NAME,
           currentObjectId: this.props.savedMap.getSavedObjectId()!,
-          otherObjectId: sharingSavedObjectProps.aliasTargetId!,
-          otherObjectPath: `${getEditPath(sharingSavedObjectProps.aliasTargetId!)}${
+          otherObjectId: resolve.aliasTargetId!,
+          otherObjectPath: `${getEditPath(resolve.aliasTargetId!)}${
             this.props.history.location.hash
           }`,
         })

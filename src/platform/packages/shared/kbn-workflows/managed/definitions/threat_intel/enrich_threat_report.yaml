@@ -19,6 +19,8 @@ version: "1"
 # the internal user and uses the request's space to reject an id from another
 # space. Space-blind *selection* with space-pinned *writes* is deliberate --
 # dropping those prefixes would break enrichment outside the default space.
+# The related-reports search is the one read that is scoped to the report's space: it matches
+# only that space's reports and global ones.
 name: Enrich threat report
 description: Extract IOCs, taxonomy, severity, and Diamond from pending reports
 tags:
@@ -41,11 +43,10 @@ steps:
       # engine falls through to cluster-wide `_search`.
       index: .kibana-threat-reports
       size: 50
-      # Fingerprints only. Fetch bodies per item after the dedup skip (10 MB step cap).
+      # Ids and `space_id` only. Bodies are fetched per item (10 MB step cap).
       # `space_id` rides along because the `persist_*` steps address the report through its own
       # space, which is what lets the write route reject a cross-space id.
       _source:
-        - content_fingerprint
         - space_id
       query:
         bool:
@@ -62,42 +63,8 @@ steps:
     type: foreach
     foreach: "{{ steps.load_pending_reports.output.hits.hits }}"
     steps:
-      # Per-item fingerprint lookup. KQL `if` has no array-containment operator.
-      - name: check_already_extracted
-        type: elasticsearch.search
-        with:
-          index: .kibana-threat-reports
-          size: 0
-          track_total_hits: true
-          query:
-            bool:
-              must:
-                - term:
-                    content_fingerprint: "{{ foreach.item._source.content_fingerprint }}"
-              must_not:
-                # A different non-pending doc with this fingerprint means already extracted.
-                # Hard-rejected siblings must not count: they never completed extraction and
-                # would strand other Spaces' pending duplicates on skip_already_extracted.
-                - term:
-                    lineage.extraction_method: pending
-                # enrich_workflow_rejected is what this workflow writes now. workflow_v4_rejected is the
-                # legacy value on existing reports. Keep in sync with REJECTED_EXTRACTION_METHODS
-                # in kbn-alertzero-common.
-                - terms:
-                    lineage.extraction_method:
-                      - enrich_workflow_rejected
-                      - workflow_v4_rejected
-                # The editor schema requires the object form for non-string term values.
-                - term:
-                    extracted.gate.is_intelligence:
-                      value: false
-                - ids:
-                    values:
-                      - "{{ foreach.item._id }}"
-      - name: skip_already_extracted
-        type: loop.continue
-        if: "steps.check_already_extracted.output.hits.total.value > 0"
-
+      # Each pending report is enriched on its own, even when another report has the same
+      # fingerprint. A skip that writes nothing leaves the report pending forever.
       - name: load_full_doc
         type: elasticsearch.search
         with:
@@ -145,7 +112,7 @@ steps:
       # identity enabled this workflow and 403 for every non-superuser.
       - name: persist_gate_rejection
         type: kibana.request
-        if: "variables.gate_is_intelligence: false"
+        if: "variables.gate_is_intelligence: false OR variables.gate_quality_class: marketing"
         with:
           method: POST
           # Prefixed with the report's *own* space so `persist_report_fields` can reject an id from
@@ -162,7 +129,9 @@ steps:
             doc:
               extracted:
                 gate:
-                  is_intelligence: false
+                  # The rejection is recorded by lineage.extraction_method, not by this boolean:
+                  # a marketing verdict can carry is_intelligence true.
+                  is_intelligence: "${{ variables.gate_is_intelligence }}"
                   quality_class: "{{ variables.gate_quality_class }}"
                   evidence_tier: "{{ variables.gate_evidence_tier }}"
                   needs_render: "${{ variables.gate_needs_render }}"
@@ -183,7 +152,7 @@ steps:
 
       - name: stop_rejected_report
         type: loop.continue
-        if: "variables.gate_is_intelligence: false"
+        if: "variables.gate_is_intelligence: false OR variables.gate_quality_class: marketing"
 
       - name: extract_iocs
         type: kibana.request
@@ -314,7 +283,11 @@ steps:
           query:
             bool:
               minimum_should_match: 1
-              # Space-blind: relatedness is content-based, not space-scoped.
+              filter:
+                # A report's related list is readable in its own space, so it may only name reports that
+                # space can read: its own and global ones. A global report lists global reports only.
+                - terms:
+                    space_id: ["{{ foreach.item._source.space_id | default: '*' }}", "*"]
               must_not:
                 - ids:
                     values:
