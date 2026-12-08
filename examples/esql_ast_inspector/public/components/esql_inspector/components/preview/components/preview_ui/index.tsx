@@ -36,7 +36,7 @@ export const PreviewUi: React.FC = (props) => {
         <h2>ComposerQuery API: Pipe method</h2>
         <EuiSpacer />
         <EuiCodeBlock language="typescript" isCopyable>
-          {`import { esql } from '@kbn/esql-language';
+          {`import { esql } from '@elastic/esql';
           
 const query = esql\`${sourceCommand}\`;
 ${commands.map((command) => `query.pipe('${command}');`).join('\n')}

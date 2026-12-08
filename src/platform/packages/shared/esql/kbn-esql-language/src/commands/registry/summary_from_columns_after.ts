@@ -8,10 +8,11 @@
  */
 
 import type { ESQLCommand } from '@elastic/esql/types';
-import type { ESQLCommandSummary } from '../types';
-import { columnsAfter } from './columns_after';
+import type { ESQLColumnData, ESQLCommandSummary } from './types';
 
-export const summary = (command: ESQLCommand): ESQLCommandSummary => {
-  const newColumns = columnsAfter(command, []).map(({ name }) => name);
-  return { newColumns: new Set(newColumns) };
-};
+/** Builds the `summary` of a command whose new columns are exactly what its `columnsAfter` adds. */
+export const createSummaryFromColumnsAfter =
+  (columnsAfter: (command: ESQLCommand, previousColumns: ESQLColumnData[]) => ESQLColumnData[]) =>
+  (command: ESQLCommand): ESQLCommandSummary => ({
+    newColumns: new Set(columnsAfter(command, []).map(({ name }) => name)),
+  });

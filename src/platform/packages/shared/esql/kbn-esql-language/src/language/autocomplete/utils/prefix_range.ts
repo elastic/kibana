@@ -75,7 +75,7 @@ interface ScopedReplacementRangeOptions {
   replaceWholeScope?: boolean;
 }
 
-export interface AttachReplacementRangesOptions {
+interface AttachReplacementRangesOptions {
   /** Lexer tokens for `innerText`. */
   tokens: EsqlLexerToken[];
   /** Command context used to look up existing columns and resolve column-match rules. */

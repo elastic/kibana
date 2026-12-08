@@ -141,7 +141,8 @@ Each command definition is responsible for validating the AST command nodes of t
 
 There is a validation function called `validateCommandArguments` that performs some basic checks such as column existence and function validation. It may or may not do the right thing for your command, but most command validate methods call it on at least a subset of their arguments.
 
-- [ ] Create and export a validate method from a module within the command's directory.
+- [ ] If the generic checks are all the command needs (as for `KEEP`, `EVAL` or `WHERE`), set `validateCommandArguments` as the `validate` method of the command definition and skip the rest of this list except the tests.
+- [ ] Otherwise, create and export a validate method from a module within the command's directory.
 - [ ] Attach it as the validate method on the command definition.
 - [ ] Fill out the validate function
   - [ ] Probably call `validateCommandArguments` on the command AST

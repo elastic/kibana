@@ -7,15 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import type { ESQLFieldWithMetadata } from '@kbn/esql-types';
-import {
-  esqlCommandRegistry,
-  TIME_SYSTEM_PARAMS,
-  timeUnitsToSuggest,
-  withAutoSuggest,
-  METADATA_FIELDS,
-  ESQL_STRING_TYPES,
-  ESQL_COMMON_NUMERIC_TYPES,
-} from '../../..';
+import { esqlCommandRegistry } from '../../commands/registry';
+import { TIME_SYSTEM_PARAMS } from '../../commands/definitions/utils/literals';
+import { timeUnitsToSuggest } from '../../commands/definitions/constants';
+import { withAutoSuggest } from '../../commands/definitions/utils/autocomplete/helpers';
+import { METADATA_FIELDS } from '../../commands/registry/options/metadata/fields';
+import { ESQL_STRING_TYPES, ESQL_COMMON_NUMERIC_TYPES } from '../../commands/definitions/types';
 import { getSafeInsertText } from '../../commands/definitions/utils';
 import { scalarFunctionDefinitions } from '../../commands/definitions/generated/scalar_functions';
 import { getDateHistogramCompletionItem } from '../../commands/registry/complete_items';

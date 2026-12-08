@@ -21,10 +21,7 @@ import { escapeEsqlColumnName } from '../columns';
 import { buildConstantsDefinitions } from '../literals';
 import { getColumnByName } from '../shared';
 
-export const shouldBeQuotedText = (
-  text: string,
-  { dashSupported }: { dashSupported?: boolean } = {}
-) => {
+const shouldBeQuotedText = (text: string, { dashSupported }: { dashSupported?: boolean } = {}) => {
   return dashSupported ? /[^a-zA-Z\d_\.@-]/.test(text) : /[^a-zA-Z\d_\.@]/.test(text);
 };
 

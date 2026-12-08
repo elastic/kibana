@@ -209,11 +209,6 @@ function getWildcardPosition(name: string) {
   return 'middle';
 }
 
-/**
- * Type guard to check if the type is 'param'
- */
-export const isParamExpressionType = (type: string): type is 'param' => type === 'param';
-
 /** Counts commas at the top nesting level, respecting parens/brackets/braces/strings. */
 export function countTopLevelCommas(text: string, start: number, end: number): number {
   let commas = 0;

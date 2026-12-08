@@ -17,10 +17,7 @@ import type {
 } from '../../../../registry/types';
 import type {
   FunctionDefinition,
-  FunctionDefinitionTypes,
   FunctionParameter,
-  FunctionParameterType,
-  ParameterHint,
   Signature,
   SupportedDataType,
 } from '../../../types';
@@ -91,23 +88,6 @@ export interface FunctionParameterContext {
 export interface PartialOperatorDetection {
   operatorName: string;
   textBeforeCursor?: string;
-}
-
-export interface ParamDefinition {
-  type: FunctionParameterType;
-  hint?: ParameterHint;
-  fieldsOnly?: boolean;
-  name?: string;
-}
-
-export interface FunctionDef {
-  name: string;
-  type: FunctionDefinitionTypes;
-  signatures?: Array<{
-    params: Array<{ type: FunctionParameterType; name?: string }>;
-    minParams?: number;
-    returnType?: string;
-  }>;
 }
 
 export interface ExpressionComputedMetadata {

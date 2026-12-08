@@ -5067,7 +5067,6 @@
     "esqlLanguage.esql.autocomplete.noPoliciesLabelsFound": "クリックして作成",
     "esqlLanguage.esql.autocomplete.pipeDoc": "パイプ（|）",
     "esqlLanguage.esql.autocomplete.policyDefinition": "{count, plural, one {index} other {インデックス}}で定義されたポリシー：{indices}",
-    "esqlLanguage.esql.autocomplete.promql.addFunctionArguments": "関数の引数を追加",
     "esqlLanguage.esql.autocomplete.promql.addLabelSelector": "セレクターを追加",
     "esqlLanguage.esql.autocomplete.promql.addRangeSelector": "時間範囲を追加",
     "esqlLanguage.esql.autocomplete.promql.byDoc": "ラベルでグループ化",

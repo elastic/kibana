@@ -5046,7 +5046,6 @@
     "esqlLanguage.esql.autocomplete.noPoliciesLabelsFound": "Zum Erstellen klicken",
     "esqlLanguage.esql.autocomplete.pipeDoc": "Pipe (|)",
     "esqlLanguage.esql.autocomplete.policyDefinition": "Richtlinie definiert auf {count, plural, one {index} other {indices}}: {indices}",
-    "esqlLanguage.esql.autocomplete.promql.addFunctionArguments": "Funktionsargumente hinzufügen",
     "esqlLanguage.esql.autocomplete.promql.addLabelSelector": "Selektor hinzufügen",
     "esqlLanguage.esql.autocomplete.promql.addRangeSelector": "Zeitraum hinzufügen",
     "esqlLanguage.esql.autocomplete.promql.byDoc": "Nach Labels gruppieren",

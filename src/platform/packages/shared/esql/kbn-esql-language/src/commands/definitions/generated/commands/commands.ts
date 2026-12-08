@@ -9,7 +9,7 @@
 
 // This file is auto-generated. Do not edit it manually.
 
-import type { ElasticsearchCommandDefinition } from '../../../../..';
+import type { ElasticsearchCommandDefinition } from '../../types';
 
 export const commandsMetadata: Record<string, ElasticsearchCommandDefinition> = {
   change_point: {

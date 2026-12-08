@@ -5051,7 +5051,6 @@
     "esqlLanguage.esql.autocomplete.noPoliciesLabelsFound": "Cliquez pour créer",
     "esqlLanguage.esql.autocomplete.pipeDoc": "Barre verticale (|)",
     "esqlLanguage.esql.autocomplete.policyDefinition": "Politique définie sur {count, plural, one {index} other {index}} : {indices}",
-    "esqlLanguage.esql.autocomplete.promql.addFunctionArguments": "Ajouter des arguments de fonction",
     "esqlLanguage.esql.autocomplete.promql.addLabelSelector": "Ajouter un sélecteur",
     "esqlLanguage.esql.autocomplete.promql.addRangeSelector": "Ajouter une plage temporelle",
     "esqlLanguage.esql.autocomplete.promql.byDoc": "Regrouper par étiquettes",
