@@ -7,3 +7,4 @@
 
 export * from './test_providers';
 export * from './permissions';
+export * from './virtualized_list';
