@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { createHash } from 'crypto';
+import { createHash, getFips } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { createLocalDirDiskCacheStore } from '@kbn/cache-cli';
@@ -66,9 +66,9 @@ export const getCloudSessionCacheTtlMs = (log: ToolingLog): number => {
 };
 
 /**
- * Returns the disk cache for Cloud sessions, or nothing when caching is disabled or the cache
- * directory is not writable. Cache failures are logged and never thrown: a test run must work the
- * same way with and without the cache.
+ * Returns the disk cache for Cloud sessions, or nothing when caching is disabled, Node.js runs in
+ * FIPS mode or the cache directory is not writable. Cache failures are logged and never thrown: a
+ * test run must work the same way with and without the cache.
  */
 export const createCloudSessionCache = ({
   log,
@@ -79,6 +79,13 @@ export const createCloudSessionCache = ({
 }): CloudSessionCache | undefined => {
   const ttlMs = getCloudSessionCacheTtlMs(log);
   if (ttlMs === 0) {
+    return undefined;
+  }
+
+  // The disk store names its entries with an MD5 hash, which Node.js refuses to compute in FIPS
+  // mode: every write and read would fail and only show up as a cache miss.
+  if (getFips() === 1) {
+    log.debug('Cloud sessions are not cached, the disk store does not support FIPS mode');
     return undefined;
   }
 

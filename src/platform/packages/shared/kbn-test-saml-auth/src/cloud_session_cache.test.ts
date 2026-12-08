@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { randomBytes } from 'crypto';
+import crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { setTimeout as delay } from 'timers/promises';
@@ -37,11 +37,12 @@ describe('cloud_session_cache', () => {
   beforeEach(() => {
     delete process.env[CLOUD_SESSION_CACHE_TTL_ENV_VAR];
     logWriter.messages.length = 0;
-    dir = `cloud_sessions_test_${randomBytes(8).toString('hex')}`;
+    dir = `cloud_sessions_test_${crypto.randomBytes(8).toString('hex')}`;
     cacheDir = path.resolve(REPO_ROOT, 'data', dir);
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     delete process.env[CLOUD_SESSION_CACHE_TTL_ENV_VAR];
     fs.rmSync(cacheDir, { recursive: true, force: true });
   });
@@ -79,7 +80,10 @@ describe('cloud_session_cache', () => {
   });
 
   describe('createCloudSessionCache', () => {
-    test('stores the session and reads it back', async () => {
+    // the disk store is not created in FIPS mode, see the test below
+    const testWithDiskStore = crypto.getFips() === 1 ? test.skip : test;
+
+    testWithDiskStore('stores the session and reads it back', async () => {
       const cache = createCloudSessionCache({ log, dir });
 
       await cache?.set(key, 'mocked_token');
@@ -88,7 +92,7 @@ describe('cloud_session_cache', () => {
       expect(await createCloudSessionCache({ log, dir })?.get(key)).toBe('mocked_token');
     });
 
-    test('does not share the session between users or Cloud hosts', async () => {
+    testWithDiskStore('does not share the session between users or Cloud hosts', async () => {
       const cache = createCloudSessionCache({ log, dir });
       await cache?.set(key, 'mocked_token');
 
@@ -96,7 +100,7 @@ describe('cloud_session_cache', () => {
       expect(await cache?.get({ ...key, hostname: 'console.other.co' })).toBeUndefined();
     });
 
-    test('drops the session once the lifetime is over', async () => {
+    testWithDiskStore('drops the session once the lifetime is over', async () => {
       process.env[CLOUD_SESSION_CACHE_TTL_ENV_VAR] = '0.005'; // 300ms
       const cache = createCloudSessionCache({ log, dir });
 
@@ -107,7 +111,7 @@ describe('cloud_session_cache', () => {
       expect(await cache?.get(key)).toBeUndefined();
     });
 
-    test('removes the session on delete', async () => {
+    testWithDiskStore('removes the session on delete', async () => {
       const cache = createCloudSessionCache({ log, dir });
       await cache?.set(key, 'mocked_token');
 
@@ -131,8 +135,17 @@ describe('cloud_session_cache', () => {
       expect(logWriter.messages.join('\n')).toContain('Cloud sessions are not cached');
     });
 
+    // the disk store names its entries with an MD5 hash, which Node.js refuses to compute in FIPS mode
+    test('returns nothing in FIPS mode', () => {
+      jest.spyOn(crypto, 'getFips').mockReturnValue(1);
+
+      expect(createCloudSessionCache({ log, dir })).toBeUndefined();
+      expect(fs.existsSync(cacheDir)).toBe(false);
+      expect(logWriter.messages.join('\n')).toContain('does not support FIPS mode');
+    });
+
     // file permissions are not enforced the same way on Windows
-    const testOnPosix = process.platform === 'win32' ? test.skip : test;
+    const testOnPosix = process.platform === 'win32' ? test.skip : testWithDiskStore;
 
     testOnPosix('keeps the cached sessions readable by the current user only', async () => {
       await createCloudSessionCache({ log, dir })?.set(key, 'mocked_token');
