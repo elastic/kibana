@@ -142,51 +142,6 @@ export const getLivePrLabels = async (): Promise<string[]> => {
   return labels.map(({ name }) => name);
 };
 
-/** The PR's commit SHAs, oldest first (GitHub returns at most 250). */
-export const getPrCommitShas = async (): Promise<string[]> => {
-  const commits = await github.paginate(github.pulls.listCommits, {
-    ...getPrContext(),
-    per_page: 100,
-  });
-  return commits.map(({ sha }) => sha);
-};
-
-/** The latest commit status with `context` on `sha`, if any. */
-export const getCommitStatus = async (sha: string, context: string) => {
-  const { owner, repo } = getPrContext();
-  // The combined status holds the latest status per context, unlike the paginated history.
-  const { data } = await github.repos.getCombinedStatusForRef({
-    owner,
-    repo,
-    ref: sha,
-    per_page: 100,
-  });
-  return data.statuses.find((status) => status.context === context);
-};
-
-// GitHub truncates a comparison's file list at this many files.
-const COMPARE_FILES_LIMIT = 300;
-
-/** Files changed between two commits, or `undefined` when GitHub truncated the list. */
-export const getChangedFilesBetween = async (
-  baseSha: string,
-  headSha: string
-): Promise<string[] | undefined> => {
-  const { owner, repo } = getPrContext();
-  const { data } = await github.repos.compareCommitsWithBasehead({
-    owner,
-    repo,
-    basehead: `${baseSha}...${headSha}`,
-  });
-  const files = data.files ?? [];
-  if (files.length >= COMPARE_FILES_LIMIT) {
-    return undefined;
-  }
-  return files.flatMap(({ filename, previous_filename: previousFilename }) =>
-    previousFilename ? [filename, previousFilename] : [filename]
-  );
-};
-
 /** A text file's content on a branch of the repository, read through the API. */
 export const getFileOnBranch = async (
   path: string,
