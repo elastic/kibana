@@ -99,7 +99,7 @@ test.describe('Agent Builder — threads', { tag: [...tags.stateful.classic] }, 
       await expect(card.getByTestId('agentBuilderThreadCreatedLink')).toHaveText('Empty', {
         timeout: RUN_TIMEOUT_MS,
       });
-      await expect(card.getByTestId('agentBuilderThreadCreatedParticipants')).toHaveText('0');
+      await expect(card.getByTestId('agentBuilderThreadCreatedParticipants')).toHaveCount(0);
       await expect(card.getByTestId('agentBuilderThreadCreatedMessageCount')).toHaveText(
         '0 messages'
       );
@@ -136,7 +136,7 @@ test.describe('Agent Builder — threads', { tag: [...tags.stateful.classic] }, 
       await expect(card.getByTestId('agentBuilderThreadCreatedPreview')).toContainText(
         THREAD_MESSAGE
       );
-      await expect(card.getByTestId('agentBuilderThreadCreatedParticipants')).toHaveText('1');
+      await expect(card.getByTestId('agentBuilderThreadCreatedParticipants')).toHaveCount(0);
       await expect(card.getByTestId('agentBuilderThreadCreatedMessageCount')).toHaveText(
         '2 messages'
       );

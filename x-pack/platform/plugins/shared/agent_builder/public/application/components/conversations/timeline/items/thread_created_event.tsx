@@ -28,7 +28,7 @@ import type { ThreadCreatedEvent as ThreadCreatedEventData } from '@kbn/agent-bu
 import moment from 'moment';
 import type { ThreadSummary } from '../../../../../../common/http_api/conversations';
 import { AB_PANEL_RADIUS } from '../../../../../common.styles';
-import { useAgentId } from '../../../../hooks/use_conversation';
+import { useAgentId, useIsSharedConversation } from '../../../../hooks/use_conversation';
 import {
   type ConversationLink,
   useConversationLink,
@@ -177,23 +177,26 @@ const ThreadHeaderTitle = ({ summary, link }: ThreadHeaderTitleProps) => {
 
 interface ThreadFooterProps {
   summary: ThreadSummary;
+  showParticipants: boolean;
 }
 
-const ThreadFooter = ({ summary }: ThreadFooterProps) => (
+const ThreadFooter = ({ summary, showParticipants }: ThreadFooterProps) => (
   <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
-    <EuiFlexItem grow={false}>
-      <EuiBadge
-        color="hollow"
-        iconType="users"
-        aria-hidden={true}
-        data-test-subj="agentBuilderThreadCreatedParticipants"
-      >
-        {String(summary.participant_count)}
-      </EuiBadge>
-      <EuiScreenReaderOnly>
-        <span>{labels.participants(summary.participant_count)}</span>
-      </EuiScreenReaderOnly>
-    </EuiFlexItem>
+    {showParticipants && (
+      <EuiFlexItem grow={false}>
+        <EuiBadge
+          color="hollow"
+          iconType="users"
+          aria-hidden={true}
+          data-test-subj="agentBuilderThreadCreatedParticipants"
+        >
+          {String(summary.participant_count)}
+        </EuiBadge>
+        <EuiScreenReaderOnly>
+          <span>{labels.participants(summary.participant_count)}</span>
+        </EuiScreenReaderOnly>
+      </EuiFlexItem>
+    )}
     <EuiFlexItem grow={false}>
       <EuiText size="xs" color="subdued">
         <FormattedMessage
@@ -238,10 +241,12 @@ const ThreadCreatedEventComponent = ({
     isPendingCurrentRound: false,
   });
   const agentId = useAgentId();
+  const isSharedConversation = useIsSharedConversation();
   const link = useConversationLink({ agentId, conversationId: threadId });
 
   const preview = summary?.user_message?.data.message.trim();
   const showBody = (isSummaryLoading && !summary) || Boolean(summary);
+  const showParticipants = isSharedConversation || (summary?.participant_count ?? 0) > 1;
 
   return (
     <EuiFlexGroup
@@ -294,7 +299,9 @@ const ThreadCreatedEventComponent = ({
                     )}
                     <EuiFlexItem grow={false}>
                       <EuiSkeletonText lines={1} size="xs" isLoading={isSummaryLoading && !summary}>
-                        {summary && <ThreadFooter summary={summary} />}
+                        {summary && (
+                          <ThreadFooter summary={summary} showParticipants={showParticipants} />
+                        )}
                       </EuiSkeletonText>
                     </EuiFlexItem>
                   </EuiFlexGroup>

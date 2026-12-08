@@ -10,14 +10,17 @@ import type { PropsWithChildren } from 'react';
 import { EuiProvider } from '@elastic/eui';
 import { render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
-import { useAgentId } from '../../../../hooks/use_conversation';
+import { useAgentId, useIsSharedConversation } from '../../../../hooks/use_conversation';
 import { useConversationLink } from '../../../../hooks/use_conversation_link';
 import { useUserMessageAuthor } from '../../../../hooks/use_user_message_author';
 import { ThreadCreatedEvent } from './thread_created_event';
 import { createThreadCreatedEvent, createThreadSummary } from './thread_created_event.factory';
 import { createUserMessageEvent } from './user_message_event.factory';
 
-jest.mock('../../../../hooks/use_conversation', () => ({ useAgentId: jest.fn() }));
+jest.mock('../../../../hooks/use_conversation', () => ({
+  useAgentId: jest.fn(),
+  useIsSharedConversation: jest.fn(),
+}));
 jest.mock('../../../../hooks/use_conversation_link', () => ({ useConversationLink: jest.fn() }));
 jest.mock('../../../../hooks/use_user_message_author', () => ({
   useUserMessageAuthor: jest.fn(),
@@ -33,6 +36,7 @@ describe('ThreadCreatedEvent', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.mocked(useAgentId).mockReturnValue('agent-1');
+    jest.mocked(useIsSharedConversation).mockReturnValue(false);
     jest.mocked(useUserMessageAuthor).mockReturnValue({
       name: 'Cameron Diaz',
       isCurrentUser: false,
@@ -71,7 +75,7 @@ describe('ThreadCreatedEvent', () => {
     );
   });
 
-  it('renders the Empty state without a preview for a thread with no messages yet', () => {
+  it('renders the Empty state without a preview or participants badge on a private conversation', () => {
     render(
       <ThreadCreatedEvent
         event={createThreadCreatedEvent()}
@@ -89,11 +93,47 @@ describe('ThreadCreatedEvent', () => {
     expect(link).toHaveTextContent('Empty');
     expect(link).toHaveAccessibleName('Open empty thread');
     expect(screen.queryByTestId('agentBuilderThreadCreatedPreview')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('agentBuilderThreadCreatedParticipants')).not.toBeInTheDocument();
+    expect(screen.getByTestId('agentBuilderThreadCreatedMessageCount')).toHaveTextContent(
+      '0 messages'
+    );
+  });
+
+  it('shows the participant count badge on a shared conversation even when empty', () => {
+    jest.mocked(useIsSharedConversation).mockReturnValue(true);
+    render(
+      <ThreadCreatedEvent
+        event={createThreadCreatedEvent()}
+        summary={createThreadSummary({
+          title: '',
+          user_message: undefined,
+          message_count: 0,
+          participant_count: 0,
+        })}
+      />,
+      { wrapper }
+    );
+
     const participants = screen.getByTestId('agentBuilderThreadCreatedParticipants');
     expect(participants).toHaveTextContent('0');
     expect(screen.getByText('0 participants')).toBeInTheDocument();
+  });
+
+  it('hides the participant count badge on a private conversation with a single participant', () => {
+    render(
+      <ThreadCreatedEvent
+        event={createThreadCreatedEvent()}
+        summary={createThreadSummary({
+          message_count: 2,
+          participant_count: 1,
+        })}
+      />,
+      { wrapper }
+    );
+
+    expect(screen.queryByTestId('agentBuilderThreadCreatedParticipants')).not.toBeInTheDocument();
     expect(screen.getByTestId('agentBuilderThreadCreatedMessageCount')).toHaveTextContent(
-      '0 messages'
+      '2 messages'
     );
   });
 
