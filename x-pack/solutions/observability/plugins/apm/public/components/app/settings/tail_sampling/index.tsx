@@ -144,6 +144,18 @@ function clonePolicies(policies: SamplingPolicy[]): SamplingPolicy[] {
   }));
 }
 
+function initialVariant(restored: TailSamplingPersistedState | null): SamplingVariant {
+  if (restored?.variant === 'editMode' || restored?.variant === 'toggleUpfront') {
+    return restored.variant;
+  }
+  if (restored?.variant === 'footerOnChange') {
+    return 'footerOnChange';
+  }
+  const empty =
+    !restored || (restored.policies.length === 0 && restoredAppliedPolicies(restored).length === 0);
+  return empty ? 'footerOnChange' : 'current';
+}
+
 function restoredAppliedPolicies(restored: TailSamplingPersistedState | null): SamplingPolicy[] {
   if (!restored) {
     return [];
@@ -248,11 +260,7 @@ export function TailSamplingPolicies() {
   const [dismissedImpactKey, setDismissedImpactKey] = useState<string | null>(
     restored?.dismissedImpactKey ?? null
   );
-  const [variant, setVariant] = useState<SamplingVariant>(
-    restored?.variant === 'editMode' || restored?.variant === 'toggleUpfront'
-      ? restored.variant
-      : 'current'
-  );
+  const [variant, setVariant] = useState<SamplingVariant>(() => initialVariant(restored));
   const [appliedPolicies, setAppliedPolicies] = useState<SamplingPolicy[]>(() =>
     restoredAppliedPolicies(restored)
   );
@@ -278,32 +286,43 @@ export function TailSamplingPolicies() {
   });
   const editVariant = variant === 'editMode';
   const toggleVariant = variant === 'toggleUpfront';
+  const footerOnChange = variant === 'footerOnChange';
   const policyEditVariant = editVariant || toggleVariant;
-  const inEditMode = policyEditVariant && editing;
-  const showEditFooter = editVariant && inEditMode && policies.length > 0;
-  const livePolicyCount = policyEditVariant ? appliedPolicies.length : policies.length;
+  const policiesChanged = policiesSignature(policies) !== policiesSignature(appliedPolicies);
+  const switchDraftActive = (editVariant && editing) || footerOnChange;
+  const draftChanged =
+    policiesChanged || (switchDraftActive && draftSamplingEnabled !== samplingEnabled);
+  const inEditMode = (policyEditVariant && editing) || (footerOnChange && draftChanged);
+  const footerApplying = footerOnChange && samplingTransition !== null;
+  const showEditFooter =
+    policies.length > 0 &&
+    ((editVariant && editing) || (footerOnChange && (draftChanged || footerApplying)));
+  const livePolicyCount =
+    policyEditVariant || footerOnChange ? appliedPolicies.length : policies.length;
   const samplingOn = samplingEnabled && livePolicyCount > 0;
   const showFooter = step === 'setup' && !samplingOn;
   const policiesLocked = variant === 'current' && samplingTransition !== null;
-  const policiesLockedTooltip = policiesLocked
+  const rowActionsDisabled = samplingTransition !== null;
+  const rowActionsDisabledTooltip = rowActionsDisabled
     ? samplingTransition === 'disabling'
       ? i18n.translate('xpack.apm.settings.tailBasedSampling.policiesLocked.disabling', {
           defaultMessage: 'You cannot change policies while sampling is being disabled.',
         })
-      : i18n.translate('xpack.apm.settings.tailBasedSampling.policiesLocked.enabling', {
-          defaultMessage: 'You cannot change policies while sampling is being enabled.',
-        })
+      : samplingTransition === 'updating'
+        ? i18n.translate('xpack.apm.settings.tailBasedSampling.policiesLocked.updating', {
+            defaultMessage: 'You cannot change policies while sampling is being updated.',
+          })
+        : i18n.translate('xpack.apm.settings.tailBasedSampling.policiesLocked.enabling', {
+            defaultMessage: 'You cannot change policies while sampling is being enabled.',
+          })
     : undefined;
-  const policiesChanged = policiesSignature(policies) !== policiesSignature(appliedPolicies);
-  const draftChanged =
-    policiesChanged || (editVariant && inEditMode && draftSamplingEnabled !== samplingEnabled);
   const samplingSwitchChecked = toggleVariant
     ? appliedPolicies.length > 0 &&
       (samplingTransition === 'enabling' || (samplingTransition !== 'disabling' && samplingOn))
     : policies.length > 0 && draftSamplingEnabled;
   const samplingSwitchDisabled = toggleVariant
     ? appliedPolicies.length === 0 || samplingTransition !== null || (inEditMode && policiesChanged)
-    : policies.length === 0;
+    : policies.length === 0 || (footerOnChange && samplingTransition !== null);
   const samplingSwitchTooltip = (() => {
     if (!samplingSwitchDisabled || samplingTransition !== null) {
       return undefined;
@@ -402,7 +421,7 @@ export function TailSamplingPolicies() {
   }, [policyEditVariant, appliedPolicies.length, policies.length, editing]);
 
   const confirmSamplingChange = () => {
-    if (editVariant && editing) {
+    if ((editVariant && editing) || footerOnChange) {
       const nextPolicies = clonePolicies(policies);
       setPolicies(nextPolicies);
       setAppliedPolicies(nextPolicies);
@@ -412,7 +431,7 @@ export function TailSamplingPolicies() {
       if (confirmAction === 'enable') {
         pendingEnableRef.current = {
           signature: policiesSignature(nextPolicies),
-          policyCount: nextPolicies.length,
+          policyCount: enabledPolicyCount(nextPolicies),
         };
         setSamplingTransition('enabling');
       }
@@ -426,7 +445,7 @@ export function TailSamplingPolicies() {
     if (confirmAction === 'enable') {
       pendingEnableRef.current = {
         signature: policiesSignature(policies),
-        policyCount: policies.length,
+        policyCount: enabledPolicyCount(policies),
       };
       setSamplingTransition('enabling');
     }
@@ -486,7 +505,8 @@ export function TailSamplingPolicies() {
       setSamplingEnabled(false);
       setDraftSamplingEnabled(false);
       setAppliedImpact(null);
-      setEditing(policyEditVariant);
+      setVariant('footerOnChange');
+      setEditing(false);
       return;
     }
     const nextPolicies = clonePolicies(RECOMMENDED_POLICIES);
@@ -502,7 +522,7 @@ export function TailSamplingPolicies() {
     setSamplingEnabled(true);
     setAppliedImpact({
       signature: policiesSignature(nextPolicies),
-      policyCount: nextPolicies.length,
+      policyCount: enabledPolicyCount(nextPolicies),
     });
   };
 
@@ -512,14 +532,20 @@ export function TailSamplingPolicies() {
     }
     setSuggestEnable(false);
     setConfirmAction(null);
-    if (nextVariant === 'editMode' || nextVariant === 'toggleUpfront') {
+    if (
+      nextVariant === 'editMode' ||
+      nextVariant === 'toggleUpfront' ||
+      nextVariant === 'footerOnChange'
+    ) {
       const snapshot = clonePolicies(policies);
       setAppliedPolicies(snapshot);
       setPolicies(snapshot);
       setDraftSamplingEnabled(samplingEnabled);
-      setEditing(snapshot.length === 0);
+      setEditing(nextVariant !== 'footerOnChange' && snapshot.length === 0);
     } else {
-      const snapshot = clonePolicies(editing ? appliedPolicies : policies);
+      const snapshot = clonePolicies(
+        editing || variant === 'footerOnChange' ? appliedPolicies : policies
+      );
       setPolicies(snapshot);
       setAppliedPolicies(snapshot);
       setEditing(false);
@@ -567,7 +593,7 @@ export function TailSamplingPolicies() {
     }
     pendingEnableRef.current = {
       signature,
-      policyCount: nextPolicies.length,
+      policyCount: enabledPolicyCount(nextPolicies),
     };
     setSamplingTransition('updating');
   };
@@ -589,7 +615,7 @@ export function TailSamplingPolicies() {
     }
     pendingEnableRef.current = {
       signature: policiesSignature(nextPolicies),
-      policyCount: nextPolicies.length,
+      policyCount: enabledPolicyCount(nextPolicies),
     };
     setSamplingTransition('updating');
   };
@@ -659,7 +685,7 @@ export function TailSamplingPolicies() {
     }
     pendingEnableRef.current = {
       signature: policiesSignature(nextPolicies),
-      policyCount: nextPolicies.length,
+      policyCount: enabledPolicyCount(nextPolicies),
     };
     setSamplingTransition('enabling');
   };
@@ -718,6 +744,14 @@ export function TailSamplingPolicies() {
     }
   };
 
+  const setPolicyEnabled = (policy: SamplingPolicy, enabled: boolean) => {
+    const nextPolicies = policies.map((item) =>
+      item.id === policy.id ? { ...item, enabled } : item
+    );
+    setPolicies(nextPolicies);
+    noteCurrentLivePolicyChange(nextPolicies);
+  };
+
   return (
     <div
       css={
@@ -752,26 +786,29 @@ export function TailSamplingPolicies() {
                     </h2>
                   </EuiTitle>
                 </EuiFlexItem>
-                {step === 'setup' && (toggleVariant || !inEditMode || policies.length === 0) && (
-                  <EuiFlexItem grow={false}>
-                    <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-                      <EuiFlexItem grow={false}>
-                        <SamplingStatus
-                          policyCount={livePolicyCount}
-                          samplingEnabled={samplingOn}
-                          transition={samplingTransition}
-                        />
-                      </EuiFlexItem>
-                      {(editVariant ||
-                        (variant === 'current' && samplingTransition === 'updating')) &&
-                        samplingTransition !== null && (
-                          <EuiFlexItem grow={false}>
-                            <TransitionCancelLink onCancel={cancelSamplingTransition} />
-                          </EuiFlexItem>
-                        )}
-                    </EuiFlexGroup>
-                  </EuiFlexItem>
-                )}
+                {step === 'setup' &&
+                  (toggleVariant || footerOnChange || !inEditMode || policies.length === 0) && (
+                    <EuiFlexItem grow={false}>
+                      <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+                        <EuiFlexItem grow={false}>
+                          <SamplingStatus
+                            policyCount={livePolicyCount}
+                            samplingEnabled={samplingOn}
+                            transition={samplingTransition}
+                            unsaved={footerOnChange && draftChanged}
+                          />
+                        </EuiFlexItem>
+                        {(editVariant ||
+                          footerOnChange ||
+                          (variant === 'current' && samplingTransition === 'updating')) &&
+                          samplingTransition !== null && (
+                            <EuiFlexItem grow={false}>
+                              <TransitionCancelLink onCancel={cancelSamplingTransition} />
+                            </EuiFlexItem>
+                          )}
+                      </EuiFlexGroup>
+                    </EuiFlexItem>
+                  )}
                 {editVariant && inEditMode && policies.length > 0 && (
                   <EuiFlexItem grow={false}>
                     <EuiBadge color="primary" data-test-subj="apmTailBasedSamplingEditingBadge">
@@ -818,7 +855,7 @@ export function TailSamplingPolicies() {
                 </EuiFlexGroup>
               </EuiFlexItem>
             )}
-            {showEditFooter && !toggleVariant && (
+            {showEditFooter && !toggleVariant && !footerOnChange && (
               <EuiFlexItem grow={false}>
                 <EuiButton
                   data-test-subj="apmTailBasedSamplingApplyButtonHeader"
@@ -957,7 +994,7 @@ export function TailSamplingPolicies() {
           <EuiFlexGroup direction="column" gutterSize="none">
             <EuiFlexItem grow={false}>
               <EuiSpacer size="l" />
-              {editVariant && inEditMode && (
+              {((editVariant && editing) || footerOnChange) && (
                 <>
                   <EnableSamplingSwitch
                     checked={samplingSwitchChecked}
@@ -1102,13 +1139,17 @@ export function TailSamplingPolicies() {
                   <PolicyYaml
                     policies={policies}
                     onChange={setPolicies}
-                    readOnly={(policyEditVariant && !inEditMode) || policiesLocked}
+                    readOnly={
+                      (policyEditVariant && !inEditMode) ||
+                      policiesLocked ||
+                      (footerOnChange && samplingTransition !== null)
+                    }
                   />
                   <EuiSpacer size="m" />
                   <EstimatedImpact
                     samplingEnabled={samplingOn}
-                    policyCount={policies.length}
-                    chartPolicyCount={inEditMode ? policies.length : chartPolicyCount}
+                    policyCount={enabledPolicyCount(policies)}
+                    chartPolicyCount={inEditMode ? enabledPolicyCount(policies) : chartPolicyCount}
                     impactStale={inEditMode || samplingTransition !== null ? false : impactStale}
                     preview={inEditMode}
                     onDismissImpactLag={() => setDismissedImpactKey(impactKey)}
@@ -1118,18 +1159,19 @@ export function TailSamplingPolicies() {
                 <>
                   <PolicyList
                     policies={policies}
-                    readOnly={policyEditVariant && !inEditMode}
-                    actionsDisabled={policiesLocked}
-                    actionsDisabledTooltip={policiesLockedTooltip}
+                    readOnly={policyEditVariant && !inEditMode && samplingTransition === null}
+                    actionsDisabled={rowActionsDisabled}
+                    actionsDisabledTooltip={rowActionsDisabledTooltip}
                     onAddCustom={openAddPolicy}
                     onEdit={(policy) => setPolicyFlyout(policy)}
                     onRemove={(policy) => setPolicyPendingDelete(policy)}
+                    onEnabledChange={(policy, enabled) => setPolicyEnabled(policy, enabled)}
                   />
                   <EuiSpacer size="l" />
                   <EstimatedImpact
                     samplingEnabled={samplingOn}
-                    policyCount={policies.length}
-                    chartPolicyCount={inEditMode ? policies.length : chartPolicyCount}
+                    policyCount={enabledPolicyCount(policies)}
+                    chartPolicyCount={inEditMode ? enabledPolicyCount(policies) : chartPolicyCount}
                     impactStale={inEditMode || samplingTransition !== null ? false : impactStale}
                     preview={inEditMode}
                     onDismissImpactLag={() => setDismissedImpactKey(impactKey)}
@@ -1144,7 +1186,7 @@ export function TailSamplingPolicies() {
         <AddPolicyFlyout
           policy={policyFlyout === 'new' ? undefined : policyFlyout}
           estimatedKeptPercent={keptPercent(
-            policyFlyout === 'new' ? policies.length + 1 : policies.length
+            policyFlyout === 'new' ? enabledPolicyCount(policies) + 1 : enabledPolicyCount(policies)
           )}
           goesLive={variant === 'current' && samplingOn}
           onClose={() => setPolicyFlyout(null)}
@@ -1182,7 +1224,7 @@ export function TailSamplingPolicies() {
       {confirmAction && (
         <SamplingConfirmModal
           action={confirmAction}
-          policyCount={policies.length}
+          policyCount={enabledPolicyCount(policies)}
           onCancel={() => setConfirmAction(null)}
           onConfirm={confirmSamplingChange}
         />
@@ -1190,7 +1232,9 @@ export function TailSamplingPolicies() {
       {policyPendingDelete && (
         <DeletePolicyModal
           policyName={policyPendingDelete.name}
-          estimatedKeptPercent={keptPercent(Math.max(0, policies.length - 1))}
+          estimatedKeptPercent={keptPercent(
+            enabledPolicyCount(policies.filter((policy) => policy.id !== policyPendingDelete.id))
+          )}
           disablesSampling={policies.length === 1}
           goesLive={variant === 'current' && samplingOn}
           onCancel={() => setPolicyPendingDelete(null)}
@@ -1233,7 +1277,7 @@ export function TailSamplingPolicies() {
                 <p>
                   {i18n.translate('xpack.apm.settings.tailBasedSampling.editMode.estimate', {
                     defaultMessage: 'The estimated share of traces kept will be {percent}%.',
-                    values: { percent: keptPercent(policies.length) },
+                    values: { percent: keptPercent(enabledPolicyCount(policies)) },
                   })}
                 </p>
               </EuiText>
@@ -1245,6 +1289,7 @@ export function TailSamplingPolicies() {
                     <EuiButton
                       data-test-subj="apmTailBasedSamplingCancelButton"
                       color="text"
+                      disabled={footerApplying}
                       onClick={cancelEdits}
                     >
                       {i18n.translate(
@@ -1260,7 +1305,8 @@ export function TailSamplingPolicies() {
                   <EuiButton
                     data-test-subj="apmTailBasedSamplingApplyButton"
                     fill
-                    disabled={!draftChanged}
+                    isLoading={footerApplying}
+                    disabled={!draftChanged && !footerApplying}
                     onClick={applyEdits}
                   >
                     {i18n.translate('xpack.apm.settings.tailBasedSampling.editMode.applyButton', {
@@ -1660,10 +1706,12 @@ function SamplingStatus({
   policyCount,
   samplingEnabled,
   transition,
+  unsaved = false,
 }: {
   policyCount: number;
   samplingEnabled: boolean;
   transition: SamplingTransition | null;
+  unsaved?: boolean;
 }) {
   if (transition !== null) {
     return (
@@ -1688,6 +1736,16 @@ function SamplingStatus({
                   defaultMessage: 'Sampling being disabled...',
                 })}
         </span>
+      </EuiBadge>
+    );
+  }
+
+  if (unsaved) {
+    return (
+      <EuiBadge color="primary" data-test-subj="apmTailBasedSamplingUnsavedBadge">
+        {i18n.translate('xpack.apm.settings.tailBasedSampling.status.unsavedBadge', {
+          defaultMessage: 'Editing - Unsaved changes',
+        })}
       </EuiBadge>
     );
   }
@@ -1899,6 +1957,7 @@ function PolicyList({
   onAddCustom,
   onEdit,
   onRemove,
+  onEnabledChange,
   readOnly = false,
   actionsDisabled = false,
   actionsDisabledTooltip,
@@ -1907,6 +1966,7 @@ function PolicyList({
   onAddCustom: () => void;
   onEdit: (policy: SamplingPolicy) => void;
   onRemove: (policy: SamplingPolicy) => void;
+  onEnabledChange: (policy: SamplingPolicy, enabled: boolean) => void;
   readOnly?: boolean;
   actionsDisabled?: boolean;
   actionsDisabledTooltip?: string;
@@ -1939,6 +1999,7 @@ function PolicyList({
             actionsDisabledTooltip={actionsDisabledTooltip}
             onEdit={() => onEdit(policy)}
             onRemove={() => onRemove(policy)}
+            onEnabledChange={(enabled) => onEnabledChange(policy, enabled)}
           />
           <EuiSpacer size="s" />
         </Fragment>
@@ -2001,6 +2062,7 @@ function PolicyRow({
   policy,
   onEdit,
   onRemove,
+  onEnabledChange,
   readOnly = false,
   actionsDisabled = false,
   actionsDisabledTooltip,
@@ -2008,10 +2070,13 @@ function PolicyRow({
   policy: SamplingPolicy;
   onEdit: () => void;
   onRemove: () => void;
+  onEnabledChange: (enabled: boolean) => void;
   readOnly?: boolean;
   actionsDisabled?: boolean;
   actionsDisabledTooltip?: string;
 }) {
+  const policyEnabled = policy.enabled !== false;
+  const switchDisabled = readOnly || actionsDisabled;
   return (
     <EuiPanel paddingSize="m" hasBorder hasShadow={false}>
       <EuiFlexGroup alignItems="center" gutterSize="l" responsive={false}>
@@ -2029,7 +2094,7 @@ function PolicyRow({
         <EuiFlexItem grow={2}>
           <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
             <EuiFlexItem grow={false}>
-              <EuiText size="s">
+              <EuiText size="s" color={policyEnabled ? undefined : 'subdued'}>
                 <strong>{policy.name}</strong>
               </EuiText>
             </EuiFlexItem>
@@ -2041,9 +2106,25 @@ function PolicyRow({
           </EuiFlexGroup>
         </EuiFlexItem>
         <EuiFlexItem grow={3}>
-          <EuiText size="s">
+          <EuiText size="s" color={policyEnabled ? undefined : 'subdued'}>
             <p>{policy.detail}</p>
           </EuiText>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiToolTip content={switchDisabled ? actionsDisabledTooltip : undefined}>
+            <span>
+              <EuiSwitch
+                data-test-subj="apmTailBasedSamplingPolicyEnabledSwitch"
+                label={i18n.translate('xpack.apm.settings.tailBasedSampling.policyEnabled', {
+                  defaultMessage: 'Enabled',
+                })}
+                checked={policyEnabled}
+                compressed
+                disabled={switchDisabled}
+                onChange={(event) => onEnabledChange(event.target.checked)}
+              />
+            </span>
+          </EuiToolTip>
         </EuiFlexItem>
         {!readOnly && (
           <EuiFlexItem grow={false}>
@@ -2101,8 +2182,17 @@ const TRACE_TOTAL = 482082;
 
 function policiesSignature(policies: SamplingPolicy[]): string {
   return policies
-    .map((policy) => `${policy.id}\u0000${policy.name}\u0000${policy.action}\u0000${policy.detail}`)
+    .map(
+      (policy) =>
+        `${policy.id}\u0000${policy.name}\u0000${policy.action}\u0000${policy.detail}\u0000${
+          policy.enabled === false ? 'off' : 'on'
+        }`
+    )
     .join('\n');
+}
+
+function enabledPolicyCount(policies: SamplingPolicy[]): number {
+  return policies.filter((policy) => policy.enabled !== false).length;
 }
 
 function keptPercent(policyCount: number): number {
