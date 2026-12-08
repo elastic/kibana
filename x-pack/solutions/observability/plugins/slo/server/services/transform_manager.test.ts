@@ -66,8 +66,7 @@ describe('TransformManager', () => {
   describe('Install', () => {
     describe('Unhappy path', () => {
       it('throws when no generator exists for the slo indicator type', async () => {
-        // @ts-ignore defining only a subset of the possible SLI
-        const generators: Record<IndicatorTypes, TransformGenerator> = {
+        const generators: Partial<Record<IndicatorTypes, TransformGenerator>> = {
           'sli.apm.transactionDuration': new DummyTransformGenerator(spaceId, dataViewsService),
         };
         const service = new TransformManager(
@@ -85,8 +84,7 @@ describe('TransformManager', () => {
       });
 
       it('throws when transform generator fails', async () => {
-        // @ts-ignore defining only a subset of the possible SLI
-        const generators: Record<IndicatorTypes, TransformGenerator> = {
+        const generators: Partial<Record<IndicatorTypes, TransformGenerator>> = {
           'sli.apm.transactionDuration': new FailTransformGenerator(spaceId, dataViewsService),
         };
         const transformManager = new TransformManager(

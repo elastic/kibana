@@ -11,7 +11,7 @@ import type { ITransformParamsGenerator } from '../transform_manager';
 import type { TransformGenerator } from './transform_generator';
 
 export class RollupTransformGenerator implements ITransformParamsGenerator {
-  constructor(private readonly generators: Record<IndicatorTypes, TransformGenerator>) {}
+  constructor(private readonly generators: Partial<Record<IndicatorTypes, TransformGenerator>>) {}
 
   async generate(slo: SLODefinition): Promise<TransformPutTransformRequest> {
     const generator = this.generators[slo.indicator.type];
