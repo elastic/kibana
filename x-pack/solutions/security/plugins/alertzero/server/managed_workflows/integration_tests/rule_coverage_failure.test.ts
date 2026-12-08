@@ -115,6 +115,8 @@ const runWorker = async (sweep: EsWorkflowExecution): Promise<WorkflowRunFixture
     return { workflowExecutionId: CHILD_EXECUTION_ID };
   });
   await fixture.runWorkflow({ workflowYaml: workerYaml(), inputs: {} });
+  // On 9.6 the parent always parks in WAITING_FOR_CHILD; the finished child's task resumes it.
+  await fixture.resumeWorkflow();
   return fixture;
 };
 
