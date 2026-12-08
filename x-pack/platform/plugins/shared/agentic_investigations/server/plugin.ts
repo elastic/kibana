@@ -310,8 +310,6 @@ export class AgenticInvestigationsPlugin implements Plugin<
             security: coreStart.security,
             esClient: coreStart.elasticsearch.client.asScoped(request).asCurrentUser,
           }),
-        getAssignmentsService: () => this.requireAssignmentsService(),
-        investigationsPrivileges: startPrivileges,
       });
     }
 
