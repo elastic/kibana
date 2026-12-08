@@ -51,8 +51,7 @@ import {
   type DreamedKiAttributes,
   type DreamedKiReference,
 } from './dreamed_ki';
-import { memoryUri } from './ids';
-import { labelOf } from './labels';
+import { isMemoryKiId, memoryUri } from './ids';
 import {
   derivedPermissions,
   isVisibleInSpace,
@@ -109,8 +108,8 @@ export interface ApplyContext {
   written?: Map<string, StoredKi>;
 }
 
-const referenceKey = ({ uri, relation }: DreamedKiReference): string =>
-  `${relation ?? ''}\u0000${uri}`;
+const referenceKey = ({ uri, relation, description }: DreamedKiReference): string =>
+  `${relation ?? ''}\u0000${relation === 'relates_to' ? (description ?? '') : ''}\u0000${uri}`;
 
 /** Adds references without duplicates, dropping the oldest `derived_from` ones over the cap. */
 export const addReferences = (
@@ -145,7 +144,7 @@ const sourceReferences = (
   sourceMemoryIds: readonly string[]
 ): DreamedKiReference[] =>
   sourceMemoryIds.map((id) => {
-    const description = memoryLabels?.get(id);
+    const description = isMemoryKiId(id) ? undefined : memoryLabels?.get(id);
     return {
       uri: memoryUri(id),
       relation: 'derived_from',
@@ -447,22 +446,18 @@ export const relationshipTitle = ({
 export const relationshipContent = (title: string, description: string | undefined): string =>
   description !== undefined ? `${title}.\n${description}` : `${title}.`;
 
-const endReference = ({ id, title }: Pick<DreamedKi, 'id' | 'title'>): DreamedKiReference => {
-  const description = labelOf(title);
-  return {
-    uri: kiUri(id),
-    relation: 'relates_to',
-    ...(description !== undefined && { description }),
-  };
-};
+const endReference = ({ id }: Pick<DreamedKi, 'id'>): DreamedKiReference => ({
+  uri: kiUri(id),
+  relation: 'relates_to',
+});
 
 /**
- * The references of a relationship: its two ends labelled with their titles, replacing any it
- * had, then the rest of `current`, then `additions`.
+ * The references of a relationship: its two ends, replacing any it had, then the rest of
+ * `current`, then `additions`.
  */
 export const relationshipReferences = (
-  from: Pick<DreamedKi, 'id' | 'title'>,
-  to: Pick<DreamedKi, 'id' | 'title'>,
+  from: Pick<DreamedKi, 'id'>,
+  to: Pick<DreamedKi, 'id'>,
   current: readonly DreamedKiReference[] | undefined,
   additions: readonly DreamedKiReference[] = []
 ): DreamedKiReference[] =>

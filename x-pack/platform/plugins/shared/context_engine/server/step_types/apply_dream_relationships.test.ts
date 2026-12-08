@@ -179,9 +179,9 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
           'memory.key': `${customer.id}|lives_in|${montreal.id}`,
         },
         references: [
-          { uri: `ki://${customer.id}`, relation: 'relates_to', description: 'Customer 825464' },
-          { uri: `ki://${montreal.id}`, relation: 'relates_to', description: 'Montreal' },
-          { uri: 'ki://mem-1', relation: 'derived_from', description: 'Moved to Montreal' },
+          { uri: `ki://${customer.id}`, relation: 'relates_to' },
+          { uri: `ki://${montreal.id}`, relation: 'relates_to' },
+          { uri: 'ki://mem-1', relation: 'derived_from' },
         ],
       })
     );
@@ -266,8 +266,8 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
       expect.objectContaining({
         permissions: team,
         references: [
-          { uri: `ki://${customer.id}`, relation: 'relates_to', description: 'Customer 825464' },
-          { uri: `ki://${montreal.id}`, relation: 'relates_to', description: 'Montreal' },
+          { uri: `ki://${customer.id}`, relation: 'relates_to' },
+          { uri: `ki://${montreal.id}`, relation: 'relates_to' },
           {
             uri: 'session://round-1',
             relation: 'derived_from',
@@ -316,8 +316,8 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
         type: 'memory.relationship',
         permissions: team,
         references: [
-          { uri: `ki://${olderFact.id}`, relation: 'relates_to', description: 'Prefers email' },
-          { uri: `ki://${customer.id}`, relation: 'relates_to', description: 'Customer 825464' },
+          { uri: `ki://${olderFact.id}`, relation: 'relates_to' },
+          { uri: `ki://${customer.id}`, relation: 'relates_to' },
           { uri: 'ki://mem-2', relation: 'derived_from' },
           { uri: 'ki://mem-1', relation: 'derived_from' },
         ],

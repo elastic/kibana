@@ -165,7 +165,7 @@ describe('resolveMaintenanceChanges', () => {
           },
           references: [
             ...derivedFrom('m-e-1', 'm-e-2'),
-            { uri: 'ki://e-2', relation: 'supersedes', description: 'Entity e-2' },
+            { uri: 'ki://e-2', relation: 'supersedes' },
           ],
         })
       );
@@ -191,8 +191,8 @@ describe('resolveMaintenanceChanges', () => {
             title: 'Entity e-1 knows Entity e-3',
             attributes: { 'memory.key': key, 'relationship.relation': 'knows' },
             references: [
-              { uri: 'ki://e-1', relation: 'relates_to', description: 'Entity e-1' },
-              { uri: 'ki://e-3', relation: 'relates_to', description: 'Entity e-3' },
+              { uri: 'ki://e-1', relation: 'relates_to' },
+              { uri: 'ki://e-3', relation: 'relates_to' },
               ...derivedFrom('m-link'),
             ],
           }),
@@ -236,7 +236,7 @@ describe('resolveMaintenanceChanges', () => {
       expect(resolved.groups[1].moves.map(({ id }) => id)).toEqual([moved]);
     });
 
-    it('labels a moved relationship with the new title of an end that is rewritten', () => {
+    it('titles a moved relationship with the new title of an end that is rewritten', () => {
       const kis = [
         entity('e-1'),
         entity('e-2'),
@@ -261,8 +261,8 @@ describe('resolveMaintenanceChanges', () => {
           document: expect.objectContaining({
             title: 'Entity e-1 knows Carol',
             references: [
-              { uri: 'ki://e-1', relation: 'relates_to', description: 'Entity e-1' },
-              { uri: 'ki://e-3', relation: 'relates_to', description: 'Carol' },
+              { uri: 'ki://e-1', relation: 'relates_to' },
+              { uri: 'ki://e-3', relation: 'relates_to' },
               ...derivedFrom('m-link'),
             ],
           }),
@@ -453,7 +453,7 @@ describe('resolveMaintenanceChanges', () => {
           content: 'Plan is Pro as of May 2026, up from Basic in February 2026.',
           references: [
             ...derivedFrom('m-f-new', 'm-f-old'),
-            { uri: 'ki://f-old', relation: 'supersedes', description: 'Fact f-old' },
+            { uri: 'ki://f-old', relation: 'supersedes' },
           ],
         })
       );
@@ -503,10 +503,7 @@ describe('resolveMaintenanceChanges', () => {
       expect(build(resolved, [older, newer])).toEqual(
         expect.objectContaining({
           content: 'Plan is Pro.',
-          references: [
-            ...derivedFrom('m-f-new'),
-            { uri: 'ki://f-old', relation: 'supersedes', description: 'Fact f-old' },
-          ],
+          references: [...derivedFrom('m-f-new'), { uri: 'ki://f-old', relation: 'supersedes' }],
         })
       );
     });

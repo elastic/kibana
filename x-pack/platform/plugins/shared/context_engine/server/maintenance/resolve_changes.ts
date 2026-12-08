@@ -40,7 +40,6 @@ import {
   type DreamedKiReference,
 } from '../dreaming/dreamed_ki';
 import { memoryUri, relationshipId, relationshipKey } from '../dreaming/ids';
-import { labelOf } from '../dreaming/labels';
 import { derivedPermissions, isVisibleInSpace, samePermissions } from '../dreaming/permissions';
 import { audienceOf, isUserScoped, parseRelationship, toMaintenanceItem } from './gather';
 
@@ -160,15 +159,6 @@ const mergedOccurrences = (current: DreamedKi, absorbed: readonly DreamedKi[]): 
   return total;
 };
 
-const supersedesReference = ({ id, title }: DreamedKi): DreamedKiReference => {
-  const description = labelOf(title);
-  return {
-    uri: kiUri(id),
-    relation: 'supersedes',
-    ...(description !== undefined && { description }),
-  };
-};
-
 /** The kept item takes the memories and sightings of the others, and supersedes each. */
 const mergeInto =
   (absorbed: readonly DreamedKi[], text: Text): BuildDocument =>
@@ -193,7 +183,10 @@ const mergeInto =
         ...absorbed.flatMap(({ references }) =>
           (references ?? []).filter(({ relation }) => relation === 'derived_from')
         ),
-        ...absorbed.map(supersedesReference),
+        ...absorbed.map(({ id }): DreamedKiReference => ({
+          uri: kiUri(id),
+          relation: 'supersedes',
+        })),
       ]),
     };
   };
@@ -203,7 +196,9 @@ const supersede =
   (current) =>
     current && {
       ...current,
-      references: addReferences(current.references, [supersedesReference(loser)]),
+      references: addReferences(current.references, [
+        { uri: kiUri(loser.id), relation: 'supersedes' },
+      ]),
     };
 
 const rewrite =
