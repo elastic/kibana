@@ -321,7 +321,7 @@ describe('OnPreRouting', () => {
       (context, req, res) => res.ok()
     );
 
-    registerOnPreRouting((req, res, t) => ({} as any));
+    registerOnPreRouting((req, res, t) => ({}) as any);
     await server.start();
 
     const result = await supertest(innerServer.listener).get('/').expect(500);
@@ -482,7 +482,7 @@ describe('OnPreAuth', () => {
       (context, req, res) => res.ok()
     );
 
-    registerOnPreAuth((req, res, t) => ({} as any));
+    registerOnPreAuth((req, res, t) => ({}) as any);
     await server.start();
 
     const result = await supertest(innerServer.listener).get('/').expect(500);
@@ -670,7 +670,7 @@ describe('OnPostAuth', () => {
       { path: '/', validate: false, security: { authz: { enabled: false, reason: '' } } },
       (context, req, res) => res.ok()
     );
-    registerOnPostAuth((req, res, t) => ({} as any));
+    registerOnPostAuth((req, res, t) => ({}) as any);
     await server.start();
 
     const result = await supertest(innerServer.listener).get('/').expect(500);
@@ -958,9 +958,8 @@ describe('Auth', () => {
       (context, req, res) => res.ok()
     );
 
-    const sessionStorageFactory = await createCookieSessionStorageFactory<StorageData>(
-      cookieOptions
-    );
+    const sessionStorageFactory =
+      await createCookieSessionStorageFactory<StorageData>(cookieOptions);
     registerAuth((req, res, toolkit) => {
       const user = { id: '42' };
       const sessionStorage = sessionStorageFactory.asScoped(req);
@@ -996,9 +995,8 @@ describe('Auth', () => {
     } = await server.setup(setupDeps);
     const router = createRouter('/');
 
-    const sessionStorageFactory = await createCookieSessionStorageFactory<StorageData>(
-      cookieOptions
-    );
+    const sessionStorageFactory =
+      await createCookieSessionStorageFactory<StorageData>(cookieOptions);
     registerAuth((req, res, toolkit) => {
       const user = { id: '42' };
       const sessionStorage = sessionStorageFactory.asScoped(req);
@@ -1282,7 +1280,7 @@ describe('Auth', () => {
       { path: '/', validate: false, security: { authz: { enabled: false, reason: '' } } },
       (context, req, res) => res.ok()
     );
-    registerOnPostAuth((req, res, t) => ({} as any));
+    registerOnPostAuth((req, res, t) => ({}) as any);
     await server.start();
 
     const result = await supertest(innerServer.listener).get('/').expect(500);
@@ -1500,7 +1498,7 @@ describe('OnPreResponse', () => {
       { path: '/', validate: false, security: { authz: { enabled: false, reason: '' } } },
       (context, req, res) => res.ok()
     );
-    registerOnPreResponse((req, res, t) => ({} as any));
+    registerOnPreResponse((req, res, t) => ({}) as any);
     await server.start();
 
     const result = await supertest(innerServer.listener).get('/').expect(500);
@@ -1674,10 +1672,10 @@ describe('runs with default preResponse handlers', () => {
     expect(response.header.foo).toBe('bar');
     expect(response.header['kbn-name']).toBe('kibana');
     expect(response.header['content-security-policy']).toBe(
-      `script-src 'report-sample' 'self' 'unsafe-eval'; worker-src 'report-sample' 'self' blob:; style-src 'report-sample' 'self' 'unsafe-inline'; object-src 'report-sample' 'none'; form-action 'report-sample' 'self'; frame-src 'report-sample' 'self' kibana.estccdn.com play.vidyard.com videos.elastic.co ela.st`
+      `script-src 'report-sample' 'self' 'unsafe-eval'; worker-src 'report-sample' 'self' blob:; style-src 'report-sample' 'self' 'unsafe-inline'; object-src 'report-sample' 'none'; form-action 'report-sample' 'self'; frame-src 'report-sample' 'self' kibana.estccdn.com play.vidyard.com videos.elastic.co ela.st; font-src 'self' data:; img-src 'self' data: blob: https: http:; media-src 'self' kibana.estccdn.com`
     );
     expect(response.header['content-security-policy-report-only']).toBe(
-      `default-src 'report-sample' 'none'; font-src 'report-sample' 'self'; img-src 'report-sample' 'self' data: tiles.maps.elastic.co; connect-src 'report-sample' 'self' telemetry.elastic.co telemetry-staging.elastic.co feeds.elastic.co tiles.maps.elastic.co vector.maps.elastic.co; script-src 'report-sample' 'self' 'unsafe-eval'; worker-src 'report-sample' 'self' blob:; style-src 'report-sample' 'self' 'unsafe-inline'; object-src 'report-sample' 'none'; frame-src 'report-sample' 'self' kibana.estccdn.com play.vidyard.com videos.elastic.co ela.st`
+      `default-src 'report-sample' 'none'; font-src 'report-sample' 'self' data:; img-src 'report-sample' 'self' data: tiles.maps.elastic.co blob: https: http:; connect-src 'report-sample' 'self' telemetry.elastic.co telemetry-staging.elastic.co feeds.elastic.co tiles.maps.elastic.co vector.maps.elastic.co; script-src 'report-sample' 'self' 'unsafe-eval'; worker-src 'report-sample' 'self' blob:; style-src 'report-sample' 'self' 'unsafe-inline'; object-src 'report-sample' 'none'; frame-src 'report-sample' 'self' kibana.estccdn.com play.vidyard.com videos.elastic.co ela.st; media-src 'self' kibana.estccdn.com`
     );
   });
 });

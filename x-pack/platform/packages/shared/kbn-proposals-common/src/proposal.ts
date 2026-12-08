@@ -360,20 +360,29 @@ export const proposalFiltersSchema = z.object({
 });
 export type ProposalFilters = z.infer<typeof proposalFiltersSchema>;
 
-export const listProposalsQuerySchema = proposalFiltersSchema.extend({
-  /** Filters to proposals in the given action category. */
-  category: proposalCategorySchema.optional(),
-  /** Bounds the closed queue to a recency window rather than all decided history. */
-  decidedWithinHours: z.coerce.number().int().min(1).max(168).optional(),
-  /**
-   * `priority` (the default) ranks by impact, confidence and deadline, for a queue of open
-   * proposals. `newest` orders a conversation's history by when each proposal was decided, with
-   * an undecided one first, so paging stays consistent with the order shown.
-   */
-  order: z.enum(['priority', 'newest']).optional(),
-  size: z.coerce.number().int().min(1).max(MAX_PROPOSALS_PAGE_SIZE).default(50),
-  from: z.coerce.number().int().min(0).max(MAX_PROPOSALS_PAGE_OFFSET).default(0),
-});
+export const listProposalsQuerySchema = lazySchema(() =>
+  proposalFiltersSchema.extend({
+    /** Filters to proposals in the given action category. */
+    category: proposalCategorySchema.optional(),
+    /** Bounds the closed queue to a recency window rather than all decided history. */
+    decidedWithinHours: z.coerce.number().int().min(1).max(168).optional(),
+    /**
+     * `priority` (the default) ranks by impact, confidence and deadline, for a queue of open
+     * proposals. `newest` orders a conversation's history by creation time, newest first.
+     * Paging uses an offset, so a write between two page reads can skip or repeat a row: a
+     * decision drops a row from a filtered read, and a supersession changes a sort key.
+     */
+    order: z.enum(['priority', 'newest']).optional(),
+    /**
+     * `false` leaves out the action metadata of each proposal. That metadata costs one workflow
+     * lookup for each distinct action on the page, at every read. A caller that only needs the state
+     * of the proposals asks for this. Omitted means `true`, so existing callers do not change.
+     */
+    includeActionMetadata: z.stringbool().optional(),
+    size: z.coerce.number().int().min(1).max(MAX_PROPOSALS_PAGE_SIZE).default(50),
+    from: z.coerce.number().int().min(0).max(MAX_PROPOSALS_PAGE_OFFSET).default(0),
+  })
+);
 export type ListProposalsQuery = z.infer<typeof listProposalsQuerySchema>;
 
 export interface ListProposalsResponse {
