@@ -92,6 +92,23 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
       expect(() => engine.evalValueSync('payload | jwt_sign: nil', { payload: {} })).toThrow(
         'JWT secret is required'
       );
+      expect(() => engine.evalValueSync('payload | jwt_sign: ""', { payload: {} })).toThrow(
+        'JWT secret is required'
+      );
+      expect(() => engine.evalValueSync(`"${token}" | jwt_verify: ""`)).toThrow(
+        'JWT secret is required'
+      );
+    });
+
+    it('stops serializing a payload with shared references at the memory limit', () => {
+      const engine = createWorkflowLiquidEngine({ memoryLimit: 1000 });
+      let payload: unknown[] = ['leaf'];
+      for (let depth = 0; depth < 40; depth++) {
+        payload = [payload, payload];
+      }
+      expect(() => engine.evalValueSync('payload | jwt_sign: "secret"', { payload })).toThrow(
+        'memory alloc limit exceeded'
+      );
     });
 
     it('counts the payload against the memory limit', () => {

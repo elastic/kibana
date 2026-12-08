@@ -97,10 +97,11 @@ const verifyJwt = (token: string, secret: string): unknown => {
 
 const requireSecret = (secret: unknown): string => {
   const resolved: unknown = toValue(secret);
-  if (resolved == null) {
+  const secretText = resolved == null ? '' : String(resolved);
+  if (secretText.length === 0) {
     throw new Error('JWT secret is required');
   }
-  return String(resolved);
+  return secretText;
 };
 
 /** Registers HS256 jwt_sign and jwt_verify. Failures name the problem and never include the secret. */
@@ -111,8 +112,13 @@ export const registerJwtFilters = (engine: Liquid): void => {
       throw new Error('JWT payload is required');
     }
     const secretText = requireSecret(secret);
-    const payloadJson = JSON.stringify(payload);
-    this.context.memoryLimit.use(payloadJson.length + secretText.length);
+    const { memoryLimit } = this.context;
+    memoryLimit.use(secretText.length);
+    // Charge while serializing so a payload with shared references fails before it is fully expanded.
+    const payloadJson = JSON.stringify(payload, (_key, item: unknown) => {
+      memoryLimit.use(typeof item === 'string' ? item.length : 1);
+      return item;
+    });
     return signJwt(payloadJson, secretText);
   });
 
