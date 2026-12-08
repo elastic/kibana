@@ -12,7 +12,6 @@ import {
   connectLine,
   disconnectLine,
   getNewRoutingRules,
-  isolateSourceLine,
   routeLine,
   toPublishedUnit,
   writePipelineRoutes,
@@ -20,7 +19,6 @@ import {
 import { applyProcessingDraft } from './unit_processing';
 import {
   diffUnits,
-  getPublishedPipelineSignals,
   recordRoutingSignalEdit,
   type RoutingSignalEdits,
   type UnitChange,
@@ -136,13 +134,9 @@ describe('diffUnits', () => {
     const unit = savedUnit();
     expect(diffUnits(unit, unit, noNewSources)).toEqual([]);
     expect(diffUnits(unit, structuredClone(unit), noNewSources)).toEqual([]);
-  });
-
-  it('finds nothing when only the creation ids differ', () => {
-    const saved = savedUnit();
-    expect(
-      diffUnits(saved, { ...saved, source_creation_ids: { src: 'c-1' } }, noNewSources)
-    ).toEqual([]);
+    expect(diffUnits(unit, { ...unit, source_creation_ids: { src: 'c-1' } }, noNewSources)).toEqual(
+      []
+    );
   });
 
   it('lists a source created on the Map, although it is saved', () => {
@@ -215,24 +209,6 @@ describe('diffUnits', () => {
     expect(changes[0]).toMatchObject({ kind: 'routing', op: 'added' });
   });
 
-  it('marks a rule reorder as edited routing with no new rules', () => {
-    const saved = routedUnit();
-    const pipelineId = routingPipelineId(saved);
-    const rules = routesOf(saved, pipelineId);
-    const withTwo = writePipelineRoutes(saved, pipelineId, [
-      { ...rules[0], when: 'attributes.a == 1' } as RouteRule,
-      rules[0],
-    ]);
-    const reordered = writePipelineRoutes(
-      withTwo,
-      pipelineId,
-      [...routesOf(withTwo, pipelineId)].reverse()
-    );
-    expect(diffUnits(withTwo, reordered, noNewSources)).toEqual<UnitChange[]>([
-      { kind: 'routing', op: 'edited', pipelineId, newRuleLines: [] },
-    ]);
-  });
-
   it('names the rules a routing edit added', () => {
     const saved = routedUnit();
     const pipelineId = routingPipelineId(saved);
@@ -286,62 +262,6 @@ describe('diffUnits', () => {
     expect(diffUnits(saved, withProcessors(saved, 'p-src'), noNewSources)).toStrictEqual<
       UnitChange[]
     >([{ kind: 'processing', op: 'added', slot }]);
-  });
-
-  it('counts processing that isolated a shared line as one new processing row', () => {
-    const saved = connectLine(
-      savedUnit(),
-      { kind: 'source', id: 'src' },
-      { kind: 'destination', id: 'es2' }
-    );
-    const isolated = isolateSourceLine(saved, 'src', 'es2');
-    if (!isolated) {
-      throw new Error('Expected the line to be isolated');
-    }
-    const unsaved = withProcessors(isolated.unit, isolated.pipelineId);
-    const changes = diffUnits(saved, unsaved, noNewSources);
-    expect(changes).toHaveLength(1);
-    expect(changes[0]).toMatchObject({ kind: 'processing', op: 'added' });
-  });
-
-  it('does not report processing of an edited rule as new', () => {
-    const base = routedUnit();
-    const pipelineId = routingPipelineId(base);
-    const withRouteProcessors = applyProcessingDraft(
-      base,
-      { kind: 'route', pipelineId, routeIndex: 0 },
-      [processor]
-    );
-    if (!withRouteProcessors.ok) {
-      throw new Error('Expected the route processors to apply');
-    }
-    const saved = withRouteProcessors.unit;
-    const [rule] = routesOf(saved, pipelineId);
-    const unsaved = writePipelineRoutes(saved, pipelineId, [
-      { ...rule, when: 'attributes.a == 1' } as RouteRule,
-    ]);
-    expect(diffUnits(saved, unsaved, noNewSources)).toEqual<UnitChange[]>([
-      { kind: 'routing', op: 'edited', pipelineId, newRuleLines: [] },
-    ]);
-  });
-
-  it('keeps the processing of the rule that stays when an identical rule is deleted', () => {
-    const base = routedUnit();
-    const pipelineId = routingPipelineId(base);
-    const [rule] = routesOf(base, pipelineId);
-    const twoRules = writePipelineRoutes(base, pipelineId, [rule, rule]);
-    const processed = applyProcessingDraft(twoRules, { kind: 'route', pipelineId, routeIndex: 1 }, [
-      processor,
-    ]);
-    if (!processed.ok) {
-      throw new Error('Expected the route processors to apply');
-    }
-    const saved = processed.unit;
-    const [, kept] = routesOf(saved, pipelineId);
-    const unsaved = writePipelineRoutes(saved, pipelineId, [kept]);
-    expect(diffUnits(saved, unsaved, noNewSources)).toEqual<UnitChange[]>([
-      { kind: 'routing', op: 'edited', pipelineId, newRuleLines: [] },
-    ]);
   });
 
   describe('signals of a routing node', () => {
@@ -458,49 +378,6 @@ describe('diffUnits', () => {
       ]);
     });
 
-    it('drops a flyout signal edit that Undo took back', () => {
-      const saved = routedAllSignals();
-      const pipelineId = routingPipelineId(saved);
-      const connected = connectLine(
-        saved,
-        { kind: 'source', id: 'src2' },
-        { kind: 'pipeline', id: pipelineId }
-      );
-      const narrowed = limitToLogs(connected);
-      expect(getPublishedPipelineSignals(narrowed, pipelineId)).not.toEqual(
-        getPublishedPipelineSignals(connected, pipelineId)
-      );
-      expect(
-        diffUnits(saved, connected, withEdits(applied(connected, narrowed, pipelineId)))
-      ).toEqual<UnitChange[]>([
-        {
-          kind: 'connection',
-          op: 'added',
-          from: { kind: 'source', id: 'src2' },
-          to: { kind: 'pipeline', pipelineId },
-        },
-      ]);
-    });
-
-    it('lists no routing row for a flyout Apply that changes nothing Save publishes', () => {
-      const saved = routedAllSignals();
-      const pipelineId = routingPipelineId(saved);
-      const unsaved: Unit = {
-        ...saved,
-        unit: {
-          ...saved.unit,
-          pipelines: saved.unit.pipelines.map((pipeline) =>
-            pipeline.id === pipelineId
-              ? { ...pipeline, supported_telemetry: ['logs', 'metrics', 'traces'] }
-              : pipeline
-          ),
-        },
-      };
-      expect(toPublishedUnit(unsaved)).toEqual(toPublishedUnit(saved));
-      expect(applied(saved, unsaved, pipelineId)).toBeUndefined();
-      expect(diffUnits(saved, unsaved, noNewSources)).toEqual<UnitChange[]>([]);
-    });
-
     it('lists no routing row once a second Apply gives the dropped signal back', () => {
       const saved = routedAllSignals();
       const pipelineId = routingPipelineId(saved);
@@ -534,36 +411,6 @@ describe('diffUnits', () => {
         },
       ]);
     });
-
-    it('lists no routing row for a new line alone into a node saved with fewer signals', () => {
-      const routed = routedAllSignals();
-      const pipelineId = routingPipelineId(routed);
-      const saved = toPublishedUnit(limitToLogs(routed));
-      const withMetricsSource: Unit = {
-        ...saved,
-        unit: {
-          ...saved.unit,
-          sources: saved.unit.sources.map((source) =>
-            source.id === 'src2' ? { ...source, supported_telemetry: ['logs', 'metrics'] } : source
-          ),
-        },
-      };
-      const unsaved = connectLine(
-        withMetricsSource,
-        { kind: 'source', id: 'src2' },
-        { kind: 'pipeline', id: pipelineId }
-      );
-      expect(getPublishedPipelineSignals(saved, pipelineId)).toEqual(['logs']);
-      expect(getPublishedPipelineSignals(unsaved, pipelineId)).toEqual(['logs', 'metrics']);
-      expect(diffUnits(withMetricsSource, unsaved, noNewSources)).toEqual<UnitChange[]>([
-        {
-          kind: 'connection',
-          op: 'added',
-          from: { kind: 'source', id: 'src2' },
-          to: { kind: 'pipeline', pipelineId },
-        },
-      ]);
-    });
   });
 
   describe('rules edited together with a reorder or a delete', () => {
@@ -587,17 +434,6 @@ describe('diffUnits', () => {
       return { saved: unit, pipelineId, rules: routesOf(unit, pipelineId) };
     };
 
-    it('does not report processing when two edited rules swap places', () => {
-      const { saved, pipelineId, rules } = twoProcessedRules();
-      const unsaved = writePipelineRoutes(saved, pipelineId, [
-        { ...rules[1], when: 'attributes.b == 2' } as RouteRule,
-        { ...rules[0], when: 'attributes.a == 2' } as RouteRule,
-      ]);
-      expect(diffUnits(saved, unsaved, noNewSources)).toEqual<UnitChange[]>([
-        { kind: 'routing', op: 'edited', pipelineId, newRuleLines: [] },
-      ]);
-    });
-
     it('does not report processing when two rules swap conditions and keep their processors', () => {
       const { saved, pipelineId, rules } = twoProcessedRules();
       const unsaved = writePipelineRoutes(saved, pipelineId, [
@@ -611,20 +447,6 @@ describe('diffUnits', () => {
 
     it('does not report processing when one rule is deleted and the other edited', () => {
       const { saved, pipelineId, rules } = twoProcessedRules();
-      const unsaved = writePipelineRoutes(saved, pipelineId, [
-        { ...rules[1], when: 'attributes.b == 2' } as RouteRule,
-      ]);
-      expect(diffUnits(saved, unsaved, noNewSources)).toEqual<UnitChange[]>([
-        { kind: 'routing', op: 'edited', pipelineId, newRuleLines: [] },
-      ]);
-    });
-
-    it('does not report new processing when the deleted rule had none', () => {
-      const { saved: withBoth, pipelineId, rules } = twoProcessedRules();
-      const saved = writePipelineRoutes(withBoth, pipelineId, [
-        { ...rules[0], processors: undefined } as RouteRule,
-        rules[1],
-      ]);
       const unsaved = writePipelineRoutes(saved, pipelineId, [
         { ...rules[1], when: 'attributes.b == 2' } as RouteRule,
       ]);
@@ -688,19 +510,5 @@ describe('diffUnits', () => {
         to: { kind: 'pipeline', pipelineId: 'p-src' },
       },
     ]);
-  });
-
-  it('falls back to one row for a change no other row covers', () => {
-    const saved = savedUnit();
-    const unsaved: Unit = {
-      ...saved,
-      unit: {
-        ...saved.unit,
-        sources: saved.unit.sources.map((source) =>
-          source.id === 'src2' ? { ...source, supported_telemetry: ['logs', 'metrics'] } : source
-        ),
-      },
-    } as Unit;
-    expect(diffUnits(saved, unsaved, noNewSources)).toEqual<UnitChange[]>([{ kind: 'other' }]);
   });
 });

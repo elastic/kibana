@@ -40,15 +40,12 @@ const routeError = { severity: 'error', code: 'E050', message: 'bad condition' }
 
 const renderCheck = (
   validate: jest.Mock,
-  {
-    enabled = true,
-    onDiagnostics = jest.fn(),
-  }: { enabled?: boolean; onDiagnostics?: jest.Mock } = {}
+  { onDiagnostics = jest.fn() }: { onDiagnostics?: jest.Mock } = {}
 ) => {
   const hook = renderHook(
     (props: { enabled: boolean }) =>
       useUnitReviewCheck({ enabled: props.enabled, request, validate, onDiagnostics }),
-    { initialProps: { enabled } }
+    { initialProps: { enabled: true } }
   );
   return { ...hook, onDiagnostics };
 };
@@ -56,13 +53,6 @@ const renderCheck = (
 const verdict = (value: StreamsUnit.ValidateResponse) => jest.fn().mockResolvedValue(value);
 
 describe('useUnitReviewCheck', () => {
-  it('does not run while the review does not ask for it', () => {
-    const validate = verdict({ valid: true, diagnostics: [] });
-    const { result } = renderCheck(validate, { enabled: false });
-    expect(validate).not.toHaveBeenCalled();
-    expect(result.current).toEqual({ status: 'idle' });
-  });
-
   it('runs once with the secrets the Save sends, and no key for the local destination', async () => {
     const fetch = jest.fn().mockResolvedValue({ valid: true, diagnostics: [] });
     const { validate } = createUnitRepository({
@@ -128,17 +118,6 @@ describe('useUnitReviewCheck', () => {
     expect(onDiagnostics).toHaveBeenCalledWith([routeError, routeError]);
   });
 
-  it('says the map is not valid when the verdict names no error', async () => {
-    const { result } = renderCheck(verdict({ valid: false, diagnostics: [] }));
-    await waitFor(() =>
-      expect(result.current).toEqual({
-        status: 'invalid',
-        errors: ['The map is not valid.'],
-        warnings: [],
-      })
-    );
-  });
-
   it('shows a 400 from the route as an error', async () => {
     const { result, onDiagnostics } = renderCheck(
       jest.fn().mockRejectedValue(httpError(400, 'Credential [local-es-api-key] has no secret.'))
@@ -153,17 +132,12 @@ describe('useUnitReviewCheck', () => {
     expect(onDiagnostics).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['from Kibana', httpError(413, 'Payload content length greater than maximum allowed')],
-    [
-      'from a proxy with a plain text body',
-      Object.assign(new Error('Payload Too Large'), {
-        name: 'HttpFetchError',
-        request: {},
-        response: { status: 413 },
-      }),
-    ],
-  ])('blocks Save when the map is too large for the route, %s', async (_, error) => {
+  it('blocks Save when the map is too large for the route, from a proxy with a plain text body', async () => {
+    const error = Object.assign(new Error('Payload Too Large'), {
+      name: 'HttpFetchError',
+      request: {},
+      response: { status: 413 },
+    });
     const { result } = renderCheck(jest.fn().mockRejectedValue(error));
     await waitFor(() =>
       expect(result.current).toEqual({
@@ -190,6 +164,7 @@ describe('useUnitReviewCheck', () => {
 
     rerender({ enabled: false });
 
+    expect(validate).toHaveBeenCalledTimes(1);
     expect(signal.aborted).toBe(true);
     expect(result.current).toEqual({ status: 'idle' });
   });

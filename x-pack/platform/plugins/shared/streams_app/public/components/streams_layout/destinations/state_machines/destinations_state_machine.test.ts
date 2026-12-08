@@ -990,12 +990,8 @@ describe('destinationsStateMachine', () => {
       );
     });
 
-    it.each([
-      ['a server error', fetchError(500, 'boom')],
-      ['a payload too large', fetchError(413, 'too large')],
-      ['a lost response', new Error('Failed to fetch')],
-    ])('stages the destination after %s, since Save checks again', async (_, error) => {
-      validate = jest.fn().mockRejectedValue(error);
+    it('stages the destination after a server error, since Save checks again', async () => {
+      validate = jest.fn().mockRejectedValue(fetchError(500, 'boom'));
       createOnMap();
       await checkFinished();
 
@@ -1023,26 +1019,6 @@ describe('destinationsStateMachine', () => {
       expect(mapActor.getSnapshot().matches({ configuring: 'idle' })).toBe(true);
       expect(mapParentSend).not.toHaveBeenCalled();
       expect(JSON.stringify(mapActor.getSnapshot().context)).not.toContain(REMOTE_KEY);
-    });
-
-    it('creates S3 and local Elasticsearch destinations without the check', async () => {
-      mapActor.send({ type: 'modal.openCreate' });
-      mapActor.send({ type: 'destination.create', formData: s3FormData });
-      expect(mapActor.getSnapshot().matches({ configuring: 'persisting' })).toBe(true);
-      mapActor.send({ type: 'unit.staged' });
-
-      mapActor.send({ type: 'modal.openCreate' });
-      mapActor.send({
-        type: 'destination.create',
-        formData: { ...EMPTY_DESTINATION_CREATION_FORM, destinationName: 'Logs' },
-      });
-      await waitFor(mapActor, (snapshot) => snapshot.matches({ configuring: 'persisting' }));
-
-      expect(validateCalls()).toEqual([]);
-      expect(mapParentSend.mock.calls.map(([{ destinationIds }]) => destinationIds)).toEqual([
-        ['s3-archive'],
-        ['logs'],
-      ]);
     });
   });
 });

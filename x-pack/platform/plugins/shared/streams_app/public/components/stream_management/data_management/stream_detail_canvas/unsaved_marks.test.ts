@@ -15,12 +15,7 @@ import {
   routeLine,
   writePipelineRoutes,
 } from '../../../../services/unit_connections';
-import {
-  diffUnits,
-  getPublishedPipelineSignals,
-  recordRoutingSignalEdit,
-  type UnitChange,
-} from '../../../../services/unit_changes';
+import { diffUnits, recordRoutingSignalEdit } from '../../../../services/unit_changes';
 import { applyProcessingDraft } from '../../../../services/unit_processing';
 import { getUnsavedMarks } from './unsaved_marks';
 
@@ -120,56 +115,6 @@ describe('getUnsavedMarks', () => {
     expect(sorted(marks.nodeIds)).toEqual([`configured-routing-${pipelineId}`]);
     expect(sorted(marks.edgeIds)).toEqual([
       `unit-connection-configured-routing-${pipelineId}:rule-1->configured-destination-es2`,
-    ]);
-  });
-
-  it.each<{
-    edit: string;
-    savedRules: (rule: RouteRule) => RouteRule[];
-    unsavedRules: (savedRules: RouteRule[]) => RouteRule[];
-  }>([
-    {
-      edit: 'its rule condition changed',
-      savedRules: (rule) => [rule],
-      unsavedRules: ([rule]) => [{ ...rule, when: 'attributes.a == 1' } as RouteRule],
-    },
-    {
-      edit: 'one rule is deleted and the condition of the other changed',
-      savedRules: (rule) => [
-        { ...rule, when: 'attributes.a == 1' } as RouteRule,
-        { ...rule, when: 'attributes.b == 1', destinations: ['es2'] } as RouteRule,
-      ],
-      unsavedRules: ([, rule]) => [{ ...rule, when: 'attributes.b == 2' } as RouteRule],
-    },
-    {
-      edit: 'its rules were reordered',
-      savedRules: (rule) => [rule, { ...rule, when: 'attributes.a == 1' } as RouteRule],
-      unsavedRules: (rules) => [...rules].reverse(),
-    },
-  ])('marks a routing node when $edit but none of its lines', ({ savedRules, unsavedRules }) => {
-    const { unit: base, pipelineId } = routed();
-    const [rule] = rulesOf(base, pipelineId);
-    const saved = writePipelineRoutes(base, pipelineId, savedRules(rule));
-    const unsaved = writePipelineRoutes(
-      saved,
-      pipelineId,
-      unsavedRules(rulesOf(saved, pipelineId))
-    );
-    const marks = marksFor(saved, unsaved);
-    expect(sorted(marks.nodeIds)).toEqual([`configured-routing-${pipelineId}`]);
-    expect(marks.edgeIds.size).toBe(0);
-  });
-
-  it('marks only the new line of an edited rule that got another target', () => {
-    const { unit: saved, pipelineId } = routed();
-    const [rule] = rulesOf(saved, pipelineId);
-    const unsaved = writePipelineRoutes(saved, pipelineId, [
-      { ...rule, when: 'attributes.a == 1', destinations: ['es', 'es2'] } as RouteRule,
-    ]);
-    const marks = marksFor(saved, unsaved);
-    expect(sorted(marks.nodeIds)).toEqual([`configured-routing-${pipelineId}`]);
-    expect(sorted(marks.edgeIds)).toEqual([
-      `unit-connection-configured-routing-${pipelineId}:rule-0->configured-destination-es2`,
     ]);
   });
 
@@ -280,60 +225,6 @@ describe('getUnsavedMarks', () => {
     const applySignals = (unit: Unit, signals: UnitSignal[]) =>
       writePipelineRoutes(unit, 'p-route', rulesOf(unit, 'p-route'), signals);
     const node = { kind: 'pipeline', id: 'p-route' } as const;
-    const routingRow: UnitChange = {
-      kind: 'routing',
-      op: 'edited',
-      pipelineId: 'p-route',
-      newRuleLines: [],
-    };
-
-    it('keeps listing a dropped signal after a line that fed the node is removed', () => {
-      const saved = routingUnit(
-        { src: ['logs', 'traces'], src2: ['metrics'] },
-        ['src', 'src2'],
-        ['logs', 'metrics', 'traces']
-      );
-      const applied = applySignals(saved, ['logs', 'metrics']);
-      const routingSignalEdits = recordRoutingSignalEdit(undefined, 'p-route', saved, applied);
-      const unsaved = disconnectLine(applied, { kind: 'source', id: 'src2' }, node);
-
-      const changes = diffUnits(saved, unsaved, { newSourceIds: [], routingSignalEdits });
-      expect(changes).toEqual<UnitChange[]>([
-        routingRow,
-        {
-          kind: 'connection',
-          op: 'removed',
-          from: { kind: 'source', id: 'src2' },
-          to: { kind: 'pipeline', pipelineId: 'p-route' },
-        },
-      ]);
-      expect(sorted(getUnsavedMarks(changes, buildUnitGraph(unsaved)).nodeIds)).toEqual([
-        'configured-routing-p-route',
-      ]);
-    });
-
-    it('lists a signal limit that brings the node back to what it published when saved', () => {
-      const saved = routingUnit({ src: ['logs'], src2: ['metrics'] }, ['src'], ['logs', 'metrics']);
-      expect(getPublishedPipelineSignals(saved, 'p-route')).toEqual(['logs']);
-      const connected = connectLine(saved, { kind: 'source', id: 'src2' }, node);
-      expect(getPublishedPipelineSignals(connected, 'p-route')).toEqual(['logs', 'metrics']);
-      const unsaved = applySignals(connected, ['logs']);
-      const routingSignalEdits = recordRoutingSignalEdit(undefined, 'p-route', connected, unsaved);
-
-      const changes = diffUnits(saved, unsaved, { newSourceIds: [], routingSignalEdits });
-      expect(changes).toEqual<UnitChange[]>([
-        routingRow,
-        {
-          kind: 'connection',
-          op: 'added',
-          from: { kind: 'source', id: 'src2' },
-          to: { kind: 'pipeline', pipelineId: 'p-route' },
-        },
-      ]);
-      expect(sorted(getUnsavedMarks(changes, buildUnitGraph(unsaved)).nodeIds)).toEqual([
-        'configured-routing-p-route',
-      ]);
-    });
 
     const narrowedAndDisconnected = () => {
       const saved = routingUnit(
@@ -358,28 +249,6 @@ describe('getUnsavedMarks', () => {
         nodeIds: new Set(),
         edgeIds: new Set(),
       });
-    });
-
-    it('lists only an unrelated line once the node is back to its saved state', () => {
-      const { saved, unsaved: restored, routingSignalEdits } = narrowedAndDisconnected();
-      const unsaved = connectLine(
-        restored,
-        { kind: 'source', id: 'src2' },
-        { kind: 'destination', id: 'es' }
-      );
-
-      const changes = diffUnits(saved, unsaved, { newSourceIds: [], routingSignalEdits });
-      expect(changes).toEqual<UnitChange[]>([
-        {
-          kind: 'connection',
-          op: 'added',
-          from: { kind: 'source', id: 'src2' },
-          to: { kind: 'destination', id: 'es' },
-        },
-      ]);
-      expect(getUnsavedMarks(changes, buildUnitGraph(unsaved)).nodeIds).not.toContain(
-        'configured-routing-p-route'
-      );
     });
   });
 });

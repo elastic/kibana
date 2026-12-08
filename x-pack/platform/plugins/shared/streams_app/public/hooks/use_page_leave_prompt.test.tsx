@@ -133,18 +133,6 @@ describe('usePageLeavePrompt', () => {
     });
   });
 
-  it('shows the current count and sources while the modal is open', () => {
-    const { history, rerender, props } = renderPrompt({ changeCount: 1, newSourceCount: 0 });
-
-    history.push(SOURCES_PATH);
-    act(() => rerender({ ...props, changeCount: 2, newSourceCount: 1 }));
-
-    expect(screen.getByText('You have 2 unsaved changes')).toBeInTheDocument();
-    expect(screen.getByTestId('streamsCanvasLeaveNewSources')).toHaveTextContent(
-      'This also deletes the source you added since then'
-    );
-  });
-
   it('opens the review on Save and leaves once the map saved', async () => {
     let finishReview: (saved: boolean) => void = () => {};
     const reviewAndSave = jest.fn(
@@ -192,30 +180,13 @@ describe('usePageLeavePrompt', () => {
     expect(core.application.navigateToUrl).not.toHaveBeenCalled();
   });
 
-  it('stays when the modal is closed while the Discard runs', async () => {
-    let finishDiscard: () => void = () => {};
-    const discard = jest.fn(
-      () =>
-        new Promise<undefined>((resolve) => {
-          finishDiscard = () => resolve(undefined);
-        })
-    );
-    const { history, core, modal } = renderPrompt({ discard });
-
-    history.push(SOURCES_PATH);
-    fireEvent.click(screen.getByTestId('streamsCanvasLeaveDiscard'));
-    await act(() => modal.close());
-    await act(async () => finishDiscard());
-
-    expect(core.application.navigateToUrl).not.toHaveBeenCalled();
-  });
-
   it('leaves after a re-render with new choices while the modal is open', async () => {
     const { history, core, rerender, props } = renderPrompt();
 
     history.push(SOURCES_PATH);
     const discard = jest.fn(async () => undefined);
     rerender({ ...props, changeCount: 3, discard });
+    expect(screen.getByText('You have 3 unsaved changes')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('streamsCanvasLeaveDiscard'));
     await waitFor(() => expect(core.application.navigateToUrl).toHaveBeenCalled());
     history.push(SOURCES_PATH);

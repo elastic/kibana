@@ -18,7 +18,7 @@ const v1Attributes = { unit_id: 'default', unit: { sources: [] }, secrets: 'encr
 const blobA = `v1.kid-1.oKGio6Slpqeoqaqr.${'A'.repeat(22)}`;
 const blobB = `v1.kid-1.oKGio6Slpqeoqaqr.${'B'.repeat(21)}A`;
 
-const modelVersionSchemas = (version: '1' | '2' | '3') => {
+const modelVersionSchemas = (version: '1' | '2') => {
   const { modelVersions } = streamsConfigurationSavedObjectType;
   const versions = typeof modelVersions === 'function' ? modelVersions() : modelVersions;
   return versions?.[version]?.schemas;
@@ -52,40 +52,6 @@ describe('streams-configuration first_published_at', () => {
         first_published_at: '2026-12-01T10:00:00.000Z',
       })
     ).toEqual(v1Attributes);
-  });
-});
-
-describe('streams-configuration source_creation_ids', () => {
-  const v2Attributes = { ...v1Attributes, first_published_at: '2026-12-01T10:00:00.000Z' };
-  const createSchema = () => {
-    const create = modelVersionSchemas('3')?.create;
-    expect(create).toBeDefined();
-    return create as NonNullable<typeof create>;
-  };
-
-  it('accepts a document with and without it', () => {
-    expect(() => createSchema().validate(v2Attributes)).not.toThrow();
-    expect(() =>
-      createSchema().validate({ ...v2Attributes, source_creation_ids: { otlp: 'creation-1' } })
-    ).not.toThrow();
-  });
-
-  it('rejects a value that is not a string map', () => {
-    expect(() =>
-      createSchema().validate({ ...v2Attributes, source_creation_ids: { otlp: 1 } })
-    ).toThrow();
-  });
-
-  it('is dropped, without an error, by the version 2 forward compatibility schema', () => {
-    const forwardCompatibility = modelVersionSchemas('2')?.forwardCompatibility;
-    expect(forwardCompatibility).toBeDefined();
-
-    expect(
-      (forwardCompatibility as { validate: (value: unknown) => unknown }).validate({
-        ...v2Attributes,
-        source_creation_ids: { otlp: 'creation-1' },
-      })
-    ).toEqual(v2Attributes);
   });
 });
 

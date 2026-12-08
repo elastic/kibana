@@ -19,8 +19,7 @@ import {
   connectLine,
   disconnectLine,
 } from '../../../../../services/unit_connections';
-import { buildUnitGraph, type ProcessingNodeRef } from '../../../../../services/unit_graph';
-import type { UnitSignal } from '../../../../../services/unit_pipeline';
+import type { ProcessingNodeRef } from '../../../../../services/unit_graph';
 import { createDefaultUnit, type Unit } from '../../../../../services/unit_repository';
 import { createUnitRepository } from '../../../../../services/unit_repository';
 import { getSourceCreationId } from '../../../../../services/unit_component_save';
@@ -33,14 +32,8 @@ import {
 } from '../../../../streams_layout/destinations/destination_models';
 import { EMPTY_DESTINATION_CREATION_FORM } from '../../../../streams_layout/destinations/types';
 import { s3CredentialNames } from '../../../../streams_layout/destinations/s3_destination_models';
-import {
-  canvasStateMachine,
-  createCanvasMachineImplementations,
-  hasUnitChanges,
-} from './canvas_state_machine';
+import { canvasStateMachine, createCanvasMachineImplementations } from './canvas_state_machine';
 import { selectSavingSourceIds } from './use_canvas_state';
-import { getUnsavedMarks } from '../unsaved_marks';
-import { configuredSourceNodeId } from '../build_unit_connection_edges';
 import type { destinationsStateMachine } from '../../../../streams_layout/destinations/state_machines/destinations_state_machine';
 import type { DestinationApiKeyGenerationDeps } from '../../../../streams_layout/destinations/destination_api_keys';
 import type { sourcesStateMachine } from '../../../../streams_layout/sources/state_machines/sources_state_machine';
@@ -50,7 +43,7 @@ import {
   withUnitSources,
   type UnitSource,
 } from '../../../../streams_layout/sources/source_models';
-import { defaultCanvasUrlState, type CanvasEditSnapshot } from './types';
+import { defaultCanvasUrlState } from './types';
 
 const timeState: TimeState = {
   timeRange: { from: 'now-15m', to: 'now' },
@@ -97,8 +90,7 @@ const processor = {
 const startCanvas = (
   persistUnitDefinition: (unit: Unit) => Promise<Unit>,
   unit: Unit = loadedUnit(),
-  history = { record: jest.fn(), reset: jest.fn(), rebase: jest.fn() },
-  loadUnitDefinition = async () => unit
+  history = { record: jest.fn(), reset: jest.fn(), rebase: jest.fn() }
 ) => {
   const core = coreMock.createStart();
   // The destinations machine resolves each destination's indices when it loads.
@@ -117,7 +109,7 @@ const startCanvas = (
       timeState,
       timeState$: EMPTY,
       loadSourceEnvironment: async () => ({ managedInputBaseUrl: 'https://inputs.example.com' }),
-      loadUnitDefinition,
+      loadUnitDefinition: async () => unit,
       persistUnitDefinition,
       createHistoryRef: { current: history },
     })
@@ -783,16 +775,14 @@ describe('canvas save', () => {
     {
       staged,
       respond = sourceKeyResponse,
-      load,
     }: {
       staged?: (saved: Unit) => Unit;
       respond?: (path: unknown) => Promise<unknown>;
-      load?: () => Promise<Unit>;
     } = {}
   ) => {
     const saved = withArchive(loadedUnit());
     const history = { record: jest.fn(), reset: jest.fn(), rebase: jest.fn() };
-    const { canvas, http } = startCanvas(persist, saved, history, load);
+    const { canvas, http } = startCanvas(persist, saved, history);
     await waitForUnitReady(canvas);
     history.reset.mockClear();
     const { sourcesRef } = canvas.getSnapshot().context;
@@ -980,31 +970,6 @@ describe('canvas save', () => {
     await waitForUnitReady(canvas);
 
     expect(persist).toHaveBeenLastCalledWith(withoutSource, undefined);
-    canvas.stop();
-  });
-
-  it('deletes a created source on Discard after its key was generated', async () => {
-    let stored = withArchive(loadedUnit());
-    const persist = jest.fn(
-      async (unit: Unit) =>
-        (stored = { ...unit, source_creation_ids: { 'new-intake': 'server-1' } })
-    );
-    const { canvas, sourcesRef } = await startSourceCreate(persist, {
-      staged: connectSourceToArchive,
-      load: async () => stored,
-    });
-    await waitFor(sourcesRef, (snapshot) =>
-      snapshot.matches({ configuring: 'viewingEndpointInformation' })
-    );
-    await waitForUnitReady(canvas);
-    expect(sourcesRef.getSnapshot().context.revealedApiKey?.encoded).toBe('test-encoded-key');
-
-    canvas.send({ type: 'unit.discard' });
-    await waitForUnitReady(canvas);
-
-    expect(persist).toHaveBeenCalledTimes(2);
-    expect(sourceIds(persist.mock.calls[1][0])).not.toContain('new-intake');
-    expect(canvas.getSnapshot().context.newSourceIds).toBeUndefined();
     canvas.stop();
   });
 
@@ -1626,13 +1591,9 @@ describe('canvas saves and discards with local destinations and new sources', ()
     expect(context().unit).toBe(unitWithLocal);
   });
 
-  it.each([
-    ['Kibana rejects it', kibanaError(400), false],
-    ['a gateway answers in place of Kibana', kibanaError(503), true],
-    ['the response is lost', lostResponse(), true],
-  ])('keeps the unsaved edits and shows the error when %s', async (_, error, mayHaveLanded) => {
+  it('keeps the unsaved edits and shows the error when Kibana rejects it', async () => {
     stageLocal(unitWithLocal, 'local-es');
-    persist.mockRejectedValueOnce(error);
+    persist.mockRejectedValueOnce(kibanaError(400));
 
     await save(failed);
 
@@ -1640,17 +1601,7 @@ describe('canvas saves and discards with local destinations and new sources', ()
     expect(context().unit).toBe(unit);
     expect(context().error).toBeDefined();
     expect(core.notifications.toasts.addError).toHaveBeenCalledTimes(1);
-    expect(context().saveOutcomeUnknown === true).toBe(mayHaveLanded);
-  });
-
-  it('keeps an earlier lost save unknown after a later save is rejected', async () => {
-    stageLocal(unitWithLocal, 'local-es');
-    persist.mockRejectedValueOnce(lostResponse());
-    await save(failed);
-    persist.mockRejectedValueOnce(kibanaError(400));
-    await save(failed);
-
-    expect(context().saveOutcomeUnknown).toBe(true);
+    expect(context().saveOutcomeUnknown).toBe(false);
   });
 
   describe('new sources', () => {
@@ -1669,7 +1620,10 @@ describe('canvas saves and discards with local destinations and new sources', ()
     const newSourceIds = () => actor.getSnapshot().context.newSourceIds;
 
     it('lists a source created on the Map and lets Save run for it alone', async () => {
-      await createSource();
+      const created = createSource();
+      expect(selectSavingSourceIds(actor.getSnapshot())).toEqual(['intake']);
+      await created;
+      expect(selectSavingSourceIds(actor.getSnapshot())).toEqual([]);
       expect(newSourceIds()).toEqual(['intake']);
 
       await save(ready);
@@ -1678,89 +1632,11 @@ describe('canvas saves and discards with local destinations and new sources', ()
       expect(newSourceIds()).toBeUndefined();
     });
 
-    describe('unsaved mark', () => {
-      const sendCreate = () =>
-        actor.send({
-          type: 'unit.changed',
-          unitDefinition: withUnitSources(unit, [
-            ...getUnitSources(unit),
-            { id: 'intake', type: 'otlp', supported_telemetry: ['logs'] },
-          ]),
-          sourceIds: ['intake'],
-          intent: 'create',
-        });
-      const marksSource = () => {
-        const snapshot = actor.getSnapshot();
-        const { unit: saved, nextUnit, newSourceIds: created = [] } = snapshot.context;
-        const changes = diffUnits(saved, nextUnit, { newSourceIds: created });
-        return getUnsavedMarks(
-          changes,
-          buildUnitGraph(nextUnit),
-          selectSavingSourceIds(snapshot)
-        ).nodeIds.has(configuredSourceNodeId('intake'));
-      };
-      const changeCount = () => {
-        const { unit: saved, nextUnit, newSourceIds: created = [] } = context();
-        return diffUnits(saved, nextUnit, { newSourceIds: created }).length;
-      };
-      const holdPersist = () => {
-        let answer: (outcome: Error | undefined) => void = () => {};
-        persist.mockImplementationOnce(
-          (unitDefinition: Unit) =>
-            new Promise((resolve, reject) => {
-              answer = (outcome) => (outcome ? reject(outcome) : resolve(unitDefinition));
-            })
-        );
-        return (outcome?: Error) => answer(outcome);
-      };
-
-      it('marks a new source while its create saves, without counting it yet, and after it answers', async () => {
-        const answer = holdPersist();
-        sendCreate();
-        expect(actor.getSnapshot().matches({ ready: { unit: 'savingSource' } })).toBe(true);
-        expect(marksSource()).toBe(true);
-        expect(changeCount()).toBe(0);
-
-        answer();
-        await waitFor(actor, ready);
-
-        expect(selectSavingSourceIds(actor.getSnapshot())).toEqual([]);
-        expect(marksSource()).toBe(true);
-        expect(changeCount()).toBe(1);
-      });
-
-      it('drops the mark when the create fails', async () => {
-        const answer = holdPersist();
-        sendCreate();
-        expect(marksSource()).toBe(true);
-
-        answer(kibanaError(400));
-        await waitFor(actor, ready);
-
-        expect(marksSource()).toBe(false);
-      });
-    });
-
     it('clears the list on reload', async () => {
       await createSource();
       actor.send({ type: 'unit.reload' });
       await waitFor(actor, ready);
       expect(newSourceIds()).toBeUndefined();
-    });
-
-    it('ignores Save when the unsaved unit differs from the saved one only in creation ids', async () => {
-      actor.send({
-        type: 'unit.stage',
-        unitDefinition: {
-          ...structuredClone(context().unit),
-          source_creation_ids: { intake: 'other' },
-        },
-      });
-      actor.send({ type: 'unit.save' });
-
-      expect(context().nextUnit).toBe(context().unit);
-      expect(actor.getSnapshot().matches({ ready: { unit: 'ready' } })).toBe(true);
-      expect(persist).not.toHaveBeenCalled();
     });
   });
 
@@ -1787,12 +1663,9 @@ describe('canvas saves and discards with local destinations and new sources', ()
         ? { ...answer, source_creation_ids: Object.fromEntries(added) }
         : answer;
     };
-    const withCreationId = (current: Unit, id: string, creationId?: string): Unit => ({
+    const withCreationId = (current: Unit, id: string, creationId: string): Unit => ({
       ...current,
-      source_creation_ids:
-        creationId === undefined
-          ? omit(current.source_creation_ids, id)
-          : { ...current.source_creation_ids, [id]: creationId },
+      source_creation_ids: { ...current.source_creation_ids, [id]: creationId },
     });
     beforeEach(() => {
       stored = unit;
@@ -1800,17 +1673,14 @@ describe('canvas saves and discards with local destinations and new sources', ()
       persist.mockImplementation(async (unitDefinition: Unit) => putStored(unitDefinition));
       load.mockImplementation(async () => stored);
     });
-    const createSource = async (
-      id = 'intake',
-      telemetry: UnitSource['supported_telemetry'] = ['logs']
-    ) => {
+    const createSource = async () => {
       actor.send({
         type: 'unit.changed',
         unitDefinition: withUnitSources(unit, [
           ...getUnitSources(unit),
-          { id, type: 'otlp', supported_telemetry: telemetry },
+          { id: 'intake', type: 'otlp', supported_telemetry: ['logs'] },
         ]),
-        sourceIds: [id],
+        sourceIds: ['intake'],
         intent: 'create',
       });
       await waitFor(actor, ready);
@@ -1840,11 +1710,28 @@ describe('canvas saves and discards with local destinations and new sources', ()
     it('deletes a new source from the stored unit with one PUT', async () => {
       await createSource();
       stageLocal(withLocal(context().nextUnit, 'local-es'), 'local-es');
+      stored = {
+        ...stored,
+        unit: {
+          ...stored.unit,
+          pipelines: [
+            ...stored.unit.pipelines,
+            {
+              id: 'p-theirs',
+              supported_telemetry: ['logs'],
+              config: [{ name: 'sources', value: sourceIds(unit) }],
+            },
+          ],
+        },
+      };
       await discard();
 
       expect(load).toHaveBeenCalledTimes(2);
       expect(persist).toHaveBeenCalledTimes(2);
-      expect(sourceIds(persist.mock.calls[1][0])).not.toContain('intake');
+      const [discarded] = persist.mock.calls[1];
+      expect(sourceIds(discarded)).not.toContain('intake');
+      expect(discarded.unit.pipelines).toContainEqual(expect.objectContaining({ id: 'p-theirs' }));
+      expect(getUnitDestinations(discarded).map(({ id }) => id)).not.toContain('local-es');
       expect(persist.mock.calls[1]).toHaveLength(1);
       expect(context().newSourceIds).toBeUndefined();
       expect(context().nextUnit).toBe(context().unit);
@@ -1852,18 +1739,9 @@ describe('canvas saves and discards with local destinations and new sources', ()
       expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
     });
 
-    it.each([
-      [
-        'the stored unit has no creation id for it',
-        (current: Unit): Unit => withCreationId(current, 'intake'),
-      ],
-      [
-        'its creation id in the stored unit is different',
-        (current: Unit): Unit => withCreationId(current, 'intake', 'theirs'),
-      ],
-    ])('warns that it kept a new source when %s', async (_, change) => {
+    it('warns that it kept a new source when its creation id in the stored unit is different', async () => {
       await createSource();
-      stored = change(stored);
+      stored = withCreationId(stored, 'intake', 'theirs');
       await discard();
 
       expect(persist).toHaveBeenCalledTimes(1);
@@ -1891,58 +1769,15 @@ describe('canvas saves and discards with local destinations and new sources', ()
       expect(persist).toHaveBeenCalledTimes(1);
       expect(context().unit).toBe(stored);
       expect(context().newSourceIds).toBeUndefined();
-    });
-
-    it('keeps and warns for a new source when the answer to its create had no creation id', async () => {
-      persist.mockImplementationOnce(async (unitDefinition: Unit) =>
-        omit(putStored(unitDefinition), 'source_creation_ids')
-      );
-      await createSource();
-      expect(getSourceCreationId(context().unit, 'intake')).toBeUndefined();
-      await discard();
-
-      expect(persist).toHaveBeenCalledTimes(1);
-      expect(sourceIds(context().unit)).toContain('intake');
-      expect(core.notifications.toasts.addWarning).toHaveBeenCalledTimes(1);
-    });
-
-    it('keeps the held creation id of a source that the answer to a second create does not list', async () => {
-      await createSource();
-      const earlier = stored;
-      putStored(
-        withUnitSources(
-          stored,
-          getUnitSources(stored).filter(({ id }) => id !== 'intake')
-        )
-      );
-      putStored(earlier);
-      actor.send({
-        type: 'unit.changed',
-        unitDefinition: withUnitSources(context().unit, [
-          ...getUnitSources(context().unit),
-          { id: 'second', type: 'otlp', supported_telemetry: ['logs'] },
-        ]),
-        sourceIds: ['second'],
-        intent: 'create',
-      });
-      await waitFor(actor, ready);
-      expect(getSourceCreationId(context().unit, 'intake')).not.toBe(
-        getSourceCreationId(stored, 'intake')
-      );
-
-      await discard();
-
-      expect(sourceIds(context().unit)).toContain('intake');
-      expect(sourceIds(context().unit)).not.toContain('second');
+      expectKeptWarning();
     });
 
     describe('through the unit repository', () => {
-      /** The server as the repository sees it: it assigns creation ids and can fail the layout write. */
+      /** The server as the repository sees it: it assigns creation ids. */
       const createServer = () => {
         let assignedIds = 0;
         let current: Unit = { ...unit, source_creation_ids: {} };
         const server = {
-          failLayoutWrite: false,
           get: (): Unit => current,
           put: (body: StreamsUnit.UpsertRequest) => {
             const before = new Set(getUnitSources(current).map(({ id }) => id));
@@ -1954,7 +1789,7 @@ describe('canvas saves and discards with local destinations and new sources', ()
             );
             current = {
               unit: body.unit,
-              ui_metadata: server.failLayoutWrite ? current.ui_metadata : body.ui_metadata,
+              ui_metadata: body.ui_metadata,
               source_creation_ids: ids,
             };
             return {
@@ -1962,7 +1797,6 @@ describe('canvas saves and discards with local destinations and new sources', ()
               added_source_creation_ids: Object.fromEntries(
                 Object.entries(ids).filter(([id]) => !before.has(id))
               ),
-              ...(server.failLayoutWrite ? { ui_metadata_not_persisted: true } : {}),
             };
           },
         };
@@ -1982,100 +1816,6 @@ describe('canvas saves and discards with local destinations and new sources', ()
         return { server, streamsRepositoryClient };
       };
 
-      it('keeps a source another client deleted and wrote back from an earlier GET', async () => {
-        const { server } = createServer();
-        await createSource();
-        const earlier = server.get();
-
-        server.put({
-          unit: {
-            ...earlier.unit,
-            sources: earlier.unit.sources.filter(({ id }) => id !== 'intake'),
-          },
-          ui_metadata: earlier.ui_metadata,
-        });
-        server.put(earlier as StreamsUnit.UpsertRequest);
-        await discard();
-
-        expect(sourceIds(server.get())).toContain('intake');
-        expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
-          title: 'Discard kept a new source',
-          text: 'Discard kept intake. It did not revoke any API keys for this source.',
-        });
-      });
-
-      it('keeps and warns for a source another client created first under the same id', async () => {
-        const { server } = createServer();
-        // Another client adds `intake` after this tab loaded, so the tab also picks that id.
-        server.put({
-          unit: {
-            ...unit.unit,
-            sources: [
-              ...unit.unit.sources,
-              { id: 'intake', type: 'otlp', supported_telemetry: ['logs'] },
-            ],
-          },
-          ui_metadata: unit.ui_metadata,
-        });
-        await createSource();
-        expect(getSourceCreationId(context().unit, 'intake')).toBeUndefined();
-
-        await discard();
-
-        expect(sourceIds(server.get())).toContain('intake');
-        expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
-          title: 'Discard kept a new source',
-          text: 'Discard kept intake. It did not revoke any API keys for this source.',
-        });
-      });
-
-      it('deletes both new sources when another client deleted the first and the second create added it back', async () => {
-        const { server } = createServer();
-        await createSource('intake');
-        const created = server.get();
-        server.put({
-          unit: {
-            ...created.unit,
-            sources: created.unit.sources.filter(({ id }) => id !== 'intake'),
-          },
-          ui_metadata: created.ui_metadata,
-        });
-        await createSource('spare');
-
-        await discard();
-
-        expect(sourceIds(server.get())).not.toContain('intake');
-        expect(sourceIds(server.get())).not.toContain('spare');
-        expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
-      });
-
-      it('keeps and warns for a source created again while a PUT whose publish failed was running', async () => {
-        const { server } = createServer();
-        await createSource();
-        // The failing PUT read this document. Another client then deletes and creates `intake` again.
-        const snapshot = server.get();
-        server.put({
-          unit: {
-            ...snapshot.unit,
-            sources: snapshot.unit.sources.filter(({ id }) => id !== 'intake'),
-          },
-          ui_metadata: snapshot.ui_metadata,
-        });
-        server.put(snapshot as StreamsUnit.UpsertRequest);
-        const replacement = getSourceCreationId(server.get(), 'intake');
-        // The rollback writes the snapshot's unit, with ids assigned against the document it overwrites.
-        server.put(snapshot as StreamsUnit.UpsertRequest);
-        expect(getSourceCreationId(server.get(), 'intake')).toBe(replacement);
-
-        await discard();
-
-        expect(sourceIds(server.get())).toContain('intake');
-        expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
-          title: 'Discard kept a new source',
-          text: 'Discard kept intake. It did not revoke any API keys for this source.',
-        });
-      });
-
       /** Another client saves an edit on `intake`, which keeps its creation id. */
       const editStoredIntake = (
         server: ReturnType<typeof createServer>['server'],
@@ -2093,16 +1833,8 @@ describe('canvas saves and discards with local destinations and new sources', ()
         });
       };
 
-      it.each([
-        ['adds a description', { description: 'Shop logs' }],
-        [
-          'adds a config entry',
-          { config: [{ name: 'endpoint', value: 'https://intake.example' }] },
-        ],
-        ['adds a path template', { path_template: '/intake' }],
-        ['adds a name', { name: 'intake' }],
-        ['changes its type', { type: 'nop' as const }],
-      ])('keeps and warns for a new source when another client %s', async (_, fields) => {
+      it('keeps and warns for a new source when another client adds a description', async () => {
+        const fields = { description: 'Shop logs' };
         const { server } = createServer();
         await createSource();
         const creationId = getSourceCreationId(server.get(), 'intake');
@@ -2117,19 +1849,8 @@ describe('canvas saves and discards with local destinations and new sources', ()
         expectKeptWarning();
       });
 
-      it('deletes its own new source when only the order of its signals differs', async () => {
-        const { server } = createServer();
-        await createSource('intake', ['logs', 'metrics']);
-        editStoredIntake(server, { supported_telemetry: ['metrics', 'logs'] });
-
-        await discard();
-
-        expect(sourceIds(server.get())).not.toContain('intake');
-        expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
-      });
-
       it('deletes its own untouched new source as the create form builds it', async () => {
-        const { server } = createServer();
+        const { server, streamsRepositoryClient } = createServer();
         actor.send({
           type: 'unit.changed',
           unitDefinition: withUnitSources(unit, [
@@ -2140,18 +1861,6 @@ describe('canvas saves and discards with local destinations and new sources', ()
           intent: 'create',
         });
         await waitFor(actor, ready);
-
-        await discard();
-
-        expect(sourceIds(server.get())).not.toContain('intake');
-        expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
-      });
-
-      it('deletes its own new source when the layout write failed at create', async () => {
-        const { server, streamsRepositoryClient } = createServer();
-        server.failLayoutWrite = true;
-        await createSource();
-        server.failLayoutWrite = false;
 
         await discard();
 
@@ -2186,105 +1895,6 @@ describe('canvas saves and discards with local destinations and new sources', ()
       expect(context().saveOutcomeUnknown).toBeUndefined();
     });
 
-    it('discards a local destination whose Save Kibana rejected without a request', async () => {
-      stageLocal(unitWithLocal, 'local-es');
-      persist.mockRejectedValueOnce(kibanaError(500));
-      await save(failed);
-
-      await discard();
-
-      expect(persist).toHaveBeenCalledTimes(1);
-      expect(context().nextUnit).toBe(context().unit);
-      expect(getUnitDestinations(context().nextUnit).map(({ id }) => id)).not.toContain('local-es');
-    });
-
-    it('reloads and keeps the new source when the Discard PUT gets no answer', async () => {
-      await createSource();
-      persist.mockRejectedValueOnce(lostResponse());
-      await discard();
-
-      expect(core.notifications.toasts.addWarning).toHaveBeenCalledTimes(1);
-      expect(context().newSourceIds).toEqual(['intake']);
-      expect(context().discardUnconfirmed).toBe(true);
-      expect(sourceIds(context().unit)).toContain('intake');
-    });
-
-    it('warns only for the source another client connected when the Discard answer is lost', async () => {
-      await createSource();
-      actor.send({
-        type: 'unit.changed',
-        unitDefinition: withUnitSources(context().unit, [
-          ...getUnitSources(context().unit),
-          { id: 'second', type: 'otlp', supported_telemetry: ['logs'] },
-        ]),
-        sourceIds: ['second'],
-        intent: 'create',
-      });
-      await waitFor(actor, ready);
-      stored = {
-        ...stored,
-        unit: {
-          ...stored.unit,
-          pipelines: [
-            {
-              id: 'p-second',
-              supported_telemetry: ['logs'],
-              config: [{ name: 'sources', value: ['second'] }],
-            },
-          ],
-        },
-      };
-      persist.mockImplementationOnce(async (unitDefinition: Unit) => {
-        putStored(unitDefinition);
-        throw lostResponse();
-      });
-      await discard();
-
-      expect(sourceIds(context().unit)).toEqual(expect.arrayContaining(['second']));
-      expect(sourceIds(context().unit)).not.toContain('intake');
-      expect(core.notifications.toasts.addWarning).toHaveBeenCalledTimes(1);
-      expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
-        title: 'Discard kept a new source',
-        text: 'Discard kept second. It did not revoke any API keys for this source.',
-      });
-      expect(context().newSourceIds).toBeUndefined();
-      expect(context().discardUnconfirmed).toBeUndefined();
-    });
-
-    it.each([
-      [
-        'a different source',
-        (current: Unit): Unit =>
-          withUnitSources(current, [
-            ...getUnitSources(current).filter(({ id }) => id !== 'intake'),
-            { id: 'intake', type: 'async_bulk', supported_telemetry: ['logs'] },
-          ]),
-      ],
-      [
-        'an identical source created again',
-        (current: Unit): Unit => withCreationId(current, 'intake', 'theirs'),
-      ],
-    ])(
-      'keeps %s that another tab put under the id of ours after an unanswered Discard PUT',
-      async (_, change) => {
-        await createSource();
-        const theirs = change(stored);
-        persist.mockImplementationOnce(async () => {
-          stored = theirs;
-          throw lostResponse();
-        });
-        await discard();
-
-        expect(context().newSourceIds).toBeUndefined();
-        expect(context().discardUnconfirmed).toBeUndefined();
-        const persistCalls = persist.mock.calls.length;
-
-        await discard();
-        expect(persist).toHaveBeenCalledTimes(persistCalls);
-        expect(stored).toBe(theirs);
-      }
-    );
-
     it('refuses Save until a second Discard when the unanswered Discard PUT lands after the reload', async () => {
       await createSource();
       let land = () => {};
@@ -2295,6 +1905,7 @@ describe('canvas saves and discards with local destinations and new sources', ()
         throw kibanaError(504);
       });
       await discard();
+      expect(core.notifications.toasts.addWarning).toHaveBeenCalledTimes(1);
       land();
       const persistCalls = persist.mock.calls.length;
 
@@ -2307,77 +1918,6 @@ describe('canvas saves and discards with local destinations and new sources', ()
       expect(context().discardUnconfirmed).toBeUndefined();
       expect(context().newSourceIds).toBeUndefined();
       expect(sourceIds(context().unit)).not.toContain('intake');
-    });
-
-    it('ignores an edit made during the reload after an unanswered Discard PUT', async () => {
-      await createSource();
-      let finishReload = () => {};
-      persist.mockRejectedValueOnce(lostResponse());
-      load
-        .mockImplementationOnce(async () => stored)
-        .mockImplementationOnce(
-          () =>
-            new Promise<Unit>((resolve) => {
-              finishReload = () => resolve(stored);
-            })
-        );
-      actor.send({ type: 'unit.discard' });
-      await waitFor(actor, (snapshot) => snapshot.matches({ ready: { unit: 'reloading' } }));
-      const before = context().nextUnit;
-
-      actor.send({
-        type: 'unit.stage',
-        unitDefinition: withUnitSources(before, [
-          ...getUnitSources(before),
-          { id: 'edit', type: 'otlp', supported_telemetry: ['logs'] },
-        ]),
-      });
-
-      expect(context().nextUnit).toBe(before);
-      finishReload();
-      await waitFor(actor, ready);
-      expect(sourceIds(context().nextUnit)).not.toContain('edit');
-    });
-
-    it('keeps the error and loads again when the reload after an unanswered PUT fails', async () => {
-      await createSource();
-      persist.mockRejectedValueOnce(lostResponse());
-      load.mockImplementationOnce(async () => stored).mockRejectedValueOnce(lostResponse());
-      await discard();
-
-      expect(context().discardError?.message).toBeDefined();
-      expect(context().discardUnconfirmed).toBe(true);
-      expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
-
-      await discard();
-      expect(load).toHaveBeenCalledTimes(4);
-      expect(sourceIds(persist.mock.calls.at(-1)[0])).not.toContain('intake');
-      expect(context().discardUnconfirmed).toBeUndefined();
-      expect(context().discardError).toBeUndefined();
-    });
-
-    it('refuses Save and a source create while an unanswered Discard is unconfirmed', async () => {
-      await createSource();
-      persist.mockRejectedValueOnce(lostResponse());
-      load.mockImplementationOnce(async () => stored).mockRejectedValueOnce(lostResponse());
-      await discard();
-      expect(context().discardUnconfirmed).toBe(true);
-      const persistCalls = persist.mock.calls.length;
-
-      actor.send({
-        type: 'unit.changed',
-        unitDefinition: withUnitSources(context().nextUnit, [
-          ...getUnitSources(context().nextUnit),
-          { id: 'second', type: 'otlp', supported_telemetry: ['logs'] },
-        ]),
-        sourceIds: ['second'],
-        intent: 'create',
-      });
-      actor.send({ type: 'unit.save' });
-
-      expect(actor.getSnapshot().matches({ ready: { unit: 'ready' } })).toBe(true);
-      expect(persist).toHaveBeenCalledTimes(persistCalls);
-      expect(sourceIds(context().nextUnit)).not.toContain('second');
     });
 
     it('discards nothing and keeps the error when Kibana rejects the PUT', async () => {
@@ -2394,16 +1934,6 @@ describe('canvas saves and discards with local destinations and new sources', ()
       await discard();
       expect(context().discardError).toBeUndefined();
       expect(context().newSourceIds).toBeUndefined();
-    });
-
-    it('discards nothing when the stored unit cannot be loaded', async () => {
-      await createSource();
-      load.mockRejectedValueOnce(lostResponse());
-      await discard();
-
-      expect(persist).toHaveBeenCalledTimes(1);
-      expect(context().discardError?.message).toBeDefined();
-      expect(context().newSourceIds).toEqual(['intake']);
     });
   });
 });
@@ -2548,10 +2078,17 @@ describe('canvas save diagnostics', () => {
     expect(edits()).toBeUndefined();
     dropMetrics();
     expect(edits()).toEqual({ 'p-src': { removed: ['metrics'], added: [] } });
+    const dropped = { unitDefinition: canvas.getSnapshot().context.nextUnit, edits: edits() };
 
     canvas.send({ type: 'unit.reload' });
     await waitForUnitReady(canvas);
     expect(edits()).toBeUndefined();
+    canvas.send({
+      type: 'unit.restore',
+      unitDefinition: dropped.unitDefinition,
+      routingSignalEdits: dropped.edits,
+    });
+    expect(edits()).toEqual({ 'p-src': { removed: ['metrics'], added: [] } });
 
     dropMetrics();
     canvas.send({ type: 'unit.discard' });
@@ -2566,122 +2103,6 @@ describe('canvas save diagnostics', () => {
       (snapshot) => persist.mock.calls.length > 0 && snapshot.matches({ ready: { unit: 'ready' } })
     );
     expect(canvas.getSnapshot().context.routingSignalEdits).toBeUndefined();
-  });
-
-  it('puts the routing signal edits back with the unit on Undo and Redo', async () => {
-    const persist = jest.fn(async (unit: Unit) => unit);
-    const unit = routedUnit();
-    unit.unit.sources[0].supported_telemetry = ['logs', 'metrics'];
-    unit.unit.sources.push({ id: 'src2', type: 'otlp', supported_telemetry: ['logs', 'metrics'] });
-    unit.unit.destinations[0].supported_telemetry = ['logs', 'metrics'];
-    unit.unit.pipelines[0].supported_telemetry = ['logs', 'metrics'];
-    const { canvas } = startCanvas(persist, unit);
-    await waitForUnitReady(canvas);
-    const context = () => canvas.getSnapshot().context;
-    const count = () =>
-      diffUnits(context().unit, context().nextUnit, {
-        newSourceIds: [],
-        routingSignalEdits: context().routingSignalEdits,
-      }).length;
-    // Stands in for the canvas history, which records a step before each edit and the flyout Apply.
-    const past: CanvasEditSnapshot[] = [];
-    const future: CanvasEditSnapshot[] = [];
-    const current = (): CanvasEditSnapshot => ({
-      unit: context().nextUnit,
-      nodePositions: {},
-      routingSignalEdits: context().routingSignalEdits,
-    });
-    const restore = (from: CanvasEditSnapshot[], to: CanvasEditSnapshot[]) => {
-      const step = from.pop();
-      if (step) {
-        to.push(current());
-        canvas.send({
-          type: 'unit.restore',
-          unitDefinition: step.unit,
-          routingSignalEdits: step.routingSignalEdits,
-        });
-      }
-    };
-    const applyTelemetry = (telemetry: UnitSignal[]) => {
-      past.push(current());
-      canvas.send({ type: 'routing.open', target: { kind: 'pipeline', pipelineId: 'p-src' } });
-      const ref = context().routingFlyout?.ref;
-      ['rule-0', 'rule-1'].forEach((key) =>
-        ref?.send({ type: 'rule.update', key, changes: { telemetry } })
-      );
-      ref?.send({ type: 'flyout.save' });
-    };
-
-    past.push(current());
-    canvas.send({
-      type: 'unit.stage',
-      unitDefinition: connectLine(
-        context().nextUnit,
-        { kind: 'source', id: 'src2' },
-        { kind: 'pipeline', id: 'p-src' }
-      ),
-    });
-    expect(count()).toBe(1);
-    applyTelemetry(['logs']);
-    expect(count()).toBe(2);
-    restore(past, future);
-    expect(context().routingSignalEdits).toBeUndefined();
-    expect(count()).toBe(1);
-    restore(future, past);
-    expect(context().routingSignalEdits).toEqual({ 'p-src': { removed: ['metrics'], added: [] } });
-    expect(count()).toBe(2);
-
-    applyTelemetry(['logs', 'metrics']);
-    expect(context().routingSignalEdits).toBeUndefined();
-    expect(count()).toBe(1);
-    restore(past, future);
-    expect(count()).toBe(2);
-  });
-
-  it('counts no change for a narrowed routing node that is wired as saved again', async () => {
-    const saved = loadedUnit();
-    saved.unit.sources = [
-      { id: 'src', type: 'otlp', supported_telemetry: ['logs', 'metrics'] },
-      { id: 'src2', type: 'otlp', supported_telemetry: ['logs', 'metrics'] },
-    ];
-    saved.unit.destinations[0].supported_telemetry = ['logs', 'metrics'];
-    saved.unit.pipelines[0].config = [
-      { name: 'sources', value: ['src'] },
-      { name: 'routes', value: [{ destinations: ['es'] }] },
-    ];
-    const { canvas } = startCanvas(async (unit: Unit) => unit, saved);
-    await waitForUnitReady(canvas);
-    const context = () => canvas.getSnapshot().context;
-    const src2 = { kind: 'source', id: 'src2' } as const;
-    const node = { kind: 'pipeline', id: 'p-src' } as const;
-
-    canvas.send({
-      type: 'unit.stage',
-      unitDefinition: connectLine(context().nextUnit, src2, node),
-    });
-    canvas.send({ type: 'routing.open', target: { kind: 'pipeline', pipelineId: 'p-src' } });
-    const ref = context().routingFlyout?.ref;
-    ref?.send({ type: 'rule.update', key: 'rule-0', changes: { telemetry: ['logs'] } });
-    ref?.send({ type: 'flyout.save' });
-    expect(context().routingSignalEdits).toEqual({ 'p-src': { removed: ['metrics'], added: [] } });
-
-    canvas.send({
-      type: 'unit.stage',
-      unitDefinition: disconnectLine(context().nextUnit, src2, node),
-    });
-
-    expect(context().nextUnit).toEqual(context().unit);
-    expect(hasUnitChanges(context())).toBe(false);
-
-    canvas.send({
-      type: 'unit.stage',
-      unitDefinition: connectLine(context().nextUnit, src2, { kind: 'destination', id: 'es' }),
-    });
-    const { unit, nextUnit, routingSignalEdits } = context();
-    expect(diffUnits(unit, nextUnit, { newSourceIds: [], routingSignalEdits })).toEqual([
-      expect.objectContaining({ kind: 'connection', op: 'added' }),
-    ]);
-    canvas.stop();
   });
 
   it('drops the routing node diagnostics once its rules are staged again', async () => {

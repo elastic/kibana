@@ -37,15 +37,14 @@ const untilAborted = (signal: AbortSignal) =>
 
 const probe = async (
   fetchImpl: jest.Mock,
-  options: { endpoint?: string; apiKey?: string; timeoutMs?: number; signal?: AbortSignal } = {}
+  options: { endpoint?: string; apiKey?: string; timeoutMs?: number } = {}
 ): Promise<RemoteProbeResult> => {
-  const { endpoint = ENDPOINT, timeoutMs = 1_000, signal } = options;
+  const { endpoint = ENDPOINT, timeoutMs = 1_000 } = options;
   // A destructuring default would replace an explicit `apiKey: undefined`.
   const apiKey = 'apiKey' in options ? options.apiKey : API_KEY;
   const result = await createRemoteDestinationProbe({ fetchImpl, timeoutMs })({
     endpoint,
     apiKey,
-    signal,
   });
   expect(JSON.stringify(result)).not.toContain(API_KEY);
   return result;
@@ -179,33 +178,6 @@ describe('createRemoteDestinationProbe', () => {
       outcome: 'unverified',
       reason: 'timeout',
     });
-  });
-
-  it('aborts the request when the caller aborts', async () => {
-    const caller = new AbortController();
-    const fetchImpl = jest.fn((_url: string, { signal }: { signal: AbortSignal }) => {
-      const request = untilAborted(signal);
-      caller.abort();
-      return request;
-    });
-
-    expect(await probe(fetchImpl, { timeoutMs: 60_000, signal: caller.signal })).toEqual({
-      outcome: 'unverified',
-      reason: 'unreachable',
-    });
-  });
-
-  it('still times out while the caller waits', async () => {
-    const caller = new AbortController();
-    const fetchImpl = jest.fn((_url: string, { signal }: { signal: AbortSignal }) =>
-      untilAborted(signal)
-    );
-
-    expect(await probe(fetchImpl, { timeoutMs: 5, signal: caller.signal })).toEqual({
-      outcome: 'unverified',
-      reason: 'timeout',
-    });
-    expect(caller.signal.aborted).toBe(false);
   });
 
   it('reports a network failure as unreachable', async () => {

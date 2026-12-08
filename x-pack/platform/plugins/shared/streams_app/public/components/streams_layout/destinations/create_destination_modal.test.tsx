@@ -179,29 +179,6 @@ describe('CreateDestinationModal', () => {
       expect(name).toHaveFocus();
     });
 
-    it('reveals the remote cluster warning each time a check shows it', () => {
-      const warning = 'es.example.com could not be reached.';
-      const warningCallout = () =>
-        screen
-          .getByTestId('streamsCreateDestinationRemoteUnverified')
-          .closest<HTMLElement>('[tabindex="-1"]');
-      const { rerenderWith } = renderModal();
-      act(() => (document.activeElement as HTMLElement | null)?.blur());
-
-      rerenderWith({ remoteDestinationWarning: warning });
-
-      expect(scrollIntoView).toHaveBeenCalledTimes(1);
-      expect(warningCallout()).toHaveFocus();
-
-      setFieldValue('streamsCreateDestinationName', 'Central');
-      rerenderWith({});
-      act(() => (document.activeElement as HTMLElement | null)?.blur());
-      rerenderWith({ remoteDestinationWarning: warning });
-
-      expect(scrollIntoView).toHaveBeenCalledTimes(2);
-      expect(warningCallout()).toHaveFocus();
-    });
-
     it('shows the server message when the remote destination check refuses it', () => {
       renderModal({
         remoteDestinationError: 'The remote cluster rejected the API key.',

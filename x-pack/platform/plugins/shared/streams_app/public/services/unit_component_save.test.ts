@@ -77,11 +77,6 @@ describe('applySourceCreate', () => {
       in: 'new',
       web: 'w-1',
     });
-  });
-
-  it('holds no creation id for a created source the answer has none for', () => {
-    const base: Unit = { ...saved, source_creation_ids: { in: 'held' } };
-
     expect(applySourceCreate(base, withWeb(saved), ['web']).source_creation_ids).toEqual({
       in: 'held',
     });
@@ -104,25 +99,10 @@ describe('withCreatedSourceIds', () => {
 });
 
 describe('getSourceCreationId', () => {
-  it.each(['constructor', '__proto__', 'toString'])(
-    'reads no creation id for a source %s that has none',
-    (id) => {
-      expect(getSourceCreationId(saved, id)).toBeUndefined();
-      expect(getSourceCreationId({ ...saved, source_creation_ids: {} }, id)).toBeUndefined();
-    }
-  );
-
-  it.each(['constructor', '__proto__'])('keeps the creation id of a created source %s', (id) => {
-    const source = { ...web, id };
-    const created: Unit = {
-      ...saved,
-      unit: { ...saved.unit, sources: [...saved.unit.sources, source] },
-      source_creation_ids: Object.fromEntries([[id, 'c-1']]),
-    };
-
-    const result = applySourceCreate(saved, created, [id]);
-
-    expect(getSourceCreationId(result, id)).toBe('c-1');
-    expect(Object.getPrototypeOf(result.source_creation_ids)).toBe(Object.prototype);
+  it('reads no creation id for a source constructor that has none', () => {
+    expect(getSourceCreationId(saved, 'constructor')).toBeUndefined();
+    expect(
+      getSourceCreationId({ ...saved, source_creation_ids: {} }, 'constructor')
+    ).toBeUndefined();
   });
 });

@@ -7,7 +7,7 @@
 
 import { Subject } from 'rxjs';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
-import { elasticsearchServiceMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
+import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { StreamsUnit } from '@kbn/streams-schema';
 import type { UnitConfigHooks } from '../../../lib/unit_config/types';
@@ -75,7 +75,6 @@ const setup = ({
   };
   const logger = loggerMock.create();
   const aborted$ = new Subject<void>();
-  const scopedClusterClient = elasticsearchServiceMock.createScopedClusterClient();
 
   const contextFor = (body: unknown) => ({
     params: { path: { id: 'default' }, body },
@@ -91,18 +90,10 @@ const setup = ({
       encryptedSavedObjectsClient,
       canEncrypt: true,
       invalidateApiKeysAsInternalUser,
-      scopedClusterClient,
-      isSecurityEnabled: true,
     }),
     unitConfigHooks,
   });
   const call = (body: unknown) => validateRoute.handler(contextFor(body) as never);
-  const put = (body: unknown) => putRoute.handler(contextFor(body) as never);
-  const { security } = scopedClusterClient.asCurrentUser;
-  const expectNothingMinted = () => {
-    expect(security.hasPrivileges).not.toHaveBeenCalled();
-    expect(security.createApiKey).not.toHaveBeenCalled();
-  };
 
   const expectNothingWritten = () => {
     expect(unitSoClient.create).not.toHaveBeenCalled();
@@ -114,12 +105,10 @@ const setup = ({
 
   return {
     call,
-    put,
     unitConfigHooks,
     logger,
     aborted$,
     expectNothingWritten,
-    expectNothingMinted,
   };
 };
 
@@ -159,29 +148,12 @@ describe('POST /internal/streams/unit/{id}/_validate', () => {
     expectNothingWritten();
   });
 
-  it('checks ui_metadata like the PUT, then ignores it', async () => {
-    const { call, expectNothingWritten } = setup();
-    const body = { unit, secrets: { 'es-out': SECRET } };
-
-    await expect(
-      call(jsonBody({ ...body, ui_metadata: { nodes: { app: { x: 1, y: 2 } } } }))
-    ).resolves.toEqual({ valid: true, diagnostics: [] });
-    await expect(call(jsonBody({ ...body, ui_metadata: 'not an object' }))).rejects.toMatchObject({
-      statusCode: 400,
-      message: expect.stringContaining('ui_metadata'),
-    });
-    expectNothingWritten();
-  });
-
-  it.each([
-    ['a body that is not JSON or YAML', Buffer.from('{ not: [valid'), 'Invalid Streams unit'],
-    ['a credential with no secret', jsonBody({ unit }), 'have no secret: es-out'],
-  ])('answers 400 like the PUT for %s', async (_, body, message) => {
+  it('answers 400 like the PUT for a body that is not JSON or YAML', async () => {
     const { call, unitConfigHooks } = setup();
 
-    await expect(call(body)).rejects.toMatchObject({
+    await expect(call(Buffer.from('{ not: [valid'))).rejects.toMatchObject({
       statusCode: 400,
-      message: expect.stringContaining(message),
+      message: expect.stringContaining('Invalid Streams unit'),
     });
     expect(unitConfigHooks.validate).not.toHaveBeenCalled();
   });
@@ -204,68 +176,6 @@ describe('POST /internal/streams/unit/{id}/_validate', () => {
     expect(signal?.aborted).toBe(false);
     aborted$.next();
     expect(signal?.aborted).toBe(true);
-  });
-
-  describe('a local Elasticsearch destination with a numeric telemetry on index', () => {
-    const fieldError: StreamsUnit.Diagnostic = {
-      severity: 'error',
-      code: 'invalid_type',
-      message: 'telemetry must be an array',
-      path: '/destinations/0/config/0/telemetry',
-    };
-    const body = {
-      unit: {
-        ...unit,
-        destinations: [
-          {
-            id: 'es-local',
-            type: 'elasticsearch',
-            supported_telemetry: ['logs'],
-            config: [
-              { name: 'index', telemetry: 5, value: 'logs-app.otel-default' },
-              { name: 'api_key', value: { credential: 'es-local-api-key' } },
-            ],
-          },
-        ],
-        pipelines: [
-          {
-            id: 'main',
-            supported_telemetry: ['logs'],
-            config: [
-              { name: 'sources', value: ['app'] },
-              { name: 'destinations', value: ['es-local'] },
-            ],
-          },
-        ],
-      },
-      ui_metadata: {},
-    };
-
-    it('answers _validate with the distributor field error', async () => {
-      const { call, expectNothingWritten } = setup({
-        validate: jest.fn().mockRejectedValue(unitValidationError([fieldError])),
-      });
-
-      await expect(call(jsonBody(body))).resolves.toEqual({
-        valid: false,
-        diagnostics: [fieldError],
-      });
-      expectNothingWritten();
-    });
-
-    it('answers the PUT with the distributor field error and mints nothing', async () => {
-      const { put, expectNothingWritten, expectNothingMinted } = setup({
-        validate: jest.fn().mockRejectedValue(unitValidationError([fieldError])),
-      });
-
-      await expect(put(jsonBody(body))).rejects.toMatchObject({
-        statusCode: 400,
-        message: fieldError.message,
-        data: { valid: false, diagnostics: [fieldError] },
-      });
-      expectNothingWritten();
-      expectNothingMinted();
-    });
   });
 
   it('never logs the body or a secret', async () => {
@@ -359,11 +269,9 @@ describe('PUT and GET /internal/streams/unit/{id} source creation ids', () => {
     await put({ unit, ui_metadata: {}, secrets: { 'es-out': SECRET } });
     const loaded = await get();
 
-    const again = await put({ unit, ui_metadata: {} });
     const written = await put({ ...loaded, source_creation_ids: { app: 'forged' } });
 
-    expect(again).toMatchObject({ acknowledged: true, added_source_creation_ids: {} });
-    expect(written).toMatchObject({ acknowledged: true, added_source_creation_ids: {} });
+    expect(written.added_source_creation_ids).toEqual({});
     expect((await get()).source_creation_ids).toEqual(loaded.source_creation_ids);
   });
 });

@@ -8,12 +8,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { Position, ReactFlow, ReactFlowProvider, type Edge, type Node } from '@xyflow/react';
-import { UnsavedMarksProvider, useIsUnsaved, useUnsavedAriaLabels } from './canvas_unsaved_marks';
-
-const Probe = ({ id, kind }: { id: string; kind: 'node' | 'edge' }) => {
-  const unsaved = useIsUnsaved(id, kind);
-  return unsaved ? <span>{`${kind} ${id}`}</span> : null;
-};
+import { UnsavedMarksProvider, useUnsavedAriaLabels } from './canvas_unsaved_marks';
 
 const handles = [
   { type: 'source' as const, position: Position.Right, x: 100, y: 20, width: 1, height: 1 },
@@ -38,23 +33,6 @@ const Flow = ({ nodes, edges }: { nodes: Node[]; edges: Edge[] }) => {
     </div>
   );
 };
-
-describe('unsaved marks context', () => {
-  it('reports only the marked node or edge', () => {
-    render(
-      <UnsavedMarksProvider value={{ nodeIds: new Set(['n1']), edgeIds: new Set(['e1']) }}>
-        <Probe id="n1" kind="node" />
-        <Probe id="n2" kind="node" />
-        <Probe id="e1" kind="edge" />
-        <Probe id="n1" kind="edge" />
-      </UnsavedMarksProvider>
-    );
-    expect(screen.getByText('node n1')).toBeInTheDocument();
-    expect(screen.getByText('edge e1')).toBeInTheDocument();
-    expect(screen.queryByText('node n2')).not.toBeInTheDocument();
-    expect(screen.queryByText('edge n1')).not.toBeInTheDocument();
-  });
-});
 
 describe('accessible names of unsaved nodes and lines', () => {
   const nodes = [

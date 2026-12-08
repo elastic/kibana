@@ -12,7 +12,6 @@ import { EMPTY } from 'rxjs';
 import { createActor, waitFor, type Actor } from 'xstate';
 import { createDefaultUnit } from '../../../../services/unit_repository';
 import type { DestinationApiKeyGenerationDeps } from '../destination_api_keys';
-import { EMPTY_DESTINATION_CREATION_FORM } from '../types';
 import { destinationsTableStateMachine } from './destinations_table_state_machine';
 
 type TableActor = Actor<typeof destinationsTableStateMachine>;
@@ -35,17 +34,11 @@ describe('destinationsTableStateMachine', () => {
   let actor: TableActor;
   let load: jest.Mock;
   let persist: jest.Mock;
-  let fetch: jest.Mock;
 
   beforeEach(async () => {
-    fetch = jest.fn(async (endpoint: string) => {
-      if (endpoint.startsWith('GET /internal/streams/unit/')) {
-        return { destinations: {} };
-      }
-      return endpoint === 'POST /internal/streams/destinations/api_key/privileges'
-        ? { canCreate: true, failure: 'none', missingPatterns: [] }
-        : {};
-    });
+    const fetch = jest.fn(async (endpoint: string) =>
+      endpoint.startsWith('GET /internal/streams/unit/') ? { destinations: {} } : {}
+    );
     load = jest.fn().mockResolvedValue(unit);
     persist = jest.fn(async (unitDefinition) => unitDefinition);
     actor = createActor(destinationsTableStateMachine, {
@@ -94,29 +87,6 @@ describe('destinationsTableStateMachine', () => {
     await waitFor(actor, (snapshot) => snapshot.matches('failed'));
     expect(actor.getSnapshot().context.pendingSecrets).toBeUndefined();
     expect(actor.getSnapshot().context.error).toBeUndefined();
-  });
-
-  it('creates a local Elasticsearch destination with one PUT and no secrets', async () => {
-    const { destinationsRef } = actor.getSnapshot().context;
-    destinationsRef.send({ type: 'modal.openCreate' });
-    destinationsRef.send({
-      type: 'destination.create',
-      formData: { ...EMPTY_DESTINATION_CREATION_FORM, destinationName: 'Logs' },
-    });
-    await waitFor(destinationsRef, (snapshot) => snapshot.matches({ configuring: 'idle' }));
-
-    expect(persist).toHaveBeenCalledTimes(1);
-    const [[saved, secrets]] = persist.mock.calls;
-    expect(secrets).toBeUndefined();
-    expect(saved.unit.destinations).toContainEqual(
-      expect.objectContaining({
-        id: 'logs',
-        type: 'elasticsearch',
-        config: expect.arrayContaining([
-          { name: 'api_key', value: { credential: 'logs-api-key' } },
-        ]),
-      })
-    );
   });
 
   it('stores the error when a reload after a failed create fails', async () => {

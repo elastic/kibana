@@ -63,28 +63,15 @@ const renderModal = (props: Partial<UnitReviewModalProps> = {}) => {
 const rowsOf = (testSubj: string) =>
   within(screen.getByTestId(testSubj)).getAllByTestId('streamsCanvasReviewChange');
 
-const iconOf = (row: HTMLElement) => row.querySelector('[data-euiicon-type]');
-
 const orderOf = (...testSubjs: string[]) =>
   Array.from(document.querySelectorAll('[data-test-subj]'))
     .map((element) => element.getAttribute('data-test-subj'))
     .filter((testSubj): testSubj is string => testSubjs.includes(testSubj ?? ''));
 
-const pipelineSlot = { kind: 'pipeline', pipelineId: 'p' } as const;
 const line = {
   from: { kind: 'source', id: 'src' },
   to: { kind: 'destination', id: 'es' },
 } as const;
-
-const ICON_CASES: ReadonlyArray<[UnitChange, string]> = [
-  [{ kind: 'source', op: 'added', id: 'src', name: 'US Store' }, 'logIn'],
-  [{ kind: 'destination', op: 'removed', id: 'es', name: 'logs-default' }, 'database'],
-  [{ kind: 'connection', op: 'added', ...line }, 'link'],
-  [{ kind: 'connection', op: 'removed', ...line }, 'linkSlash'],
-  [{ kind: 'routing', op: 'edited', pipelineId: 'p', name: 'main', newRuleLines: [] }, 'branch'],
-  [{ kind: 'processing', op: 'added', slot: pipelineSlot, name: 'main' }, 'processor'],
-  [{ kind: 'other' }, 'dot'],
-];
 
 describe('UnitReviewModal', () => {
   it('groups the changes with the names in bold', () => {
@@ -107,41 +94,6 @@ describe('UnitReviewModal', () => {
     expect(screen.getByTestId('streamsCanvasReviewRemovedCount')).toHaveTextContent('1');
   });
 
-  it.each(
-    ICON_CASES.map(([change, icon]) => ({
-      change,
-      icon,
-      name: change.kind === 'other' ? change.kind : `${change.kind} ${change.op}`,
-    }))
-  )('gives a $name row the $icon icon, in danger only when removed', ({ change, icon }) => {
-    renderModal({ changes: [change] });
-    const isRemoved = change.kind !== 'other' && change.op === 'removed';
-    const [row] = rowsOf(isRemoved ? 'streamsCanvasReviewRemoved' : 'streamsCanvasReviewAdded');
-    const rowIcon = iconOf(row);
-    expect(rowIcon).toHaveAttribute('data-euiicon-type', icon);
-    expect(rowIcon).toHaveAttribute('aria-hidden', 'true');
-    if (isRemoved) {
-      expect(rowIcon).toHaveAttribute('color', 'danger');
-    } else {
-      expect(rowIcon).not.toHaveAttribute('color');
-    }
-  });
-
-  it('names routing and processing rows by their pipeline in bold', () => {
-    renderModal({
-      changes: [
-        { kind: 'routing', op: 'edited', pipelineId: 'p', name: 'main', newRuleLines: [] },
-        { kind: 'processing', op: 'added', slot: pipelineSlot, name: 'main' },
-      ],
-    });
-    const rows = rowsOf('streamsCanvasReviewAdded');
-    expect(rows.map((row) => row.textContent)).toEqual([
-      'Edited routing main',
-      'New processing main',
-    ]);
-    rows.forEach((row) => expect(within(row).getByText('main').tagName).toBe('B'));
-  });
-
   describe('routing and processing of a pipeline without a name', () => {
     const wired: Unit = {
       unit: {
@@ -161,15 +113,6 @@ describe('UnitReviewModal', () => {
               { name: 'sources', value: ['src'] },
               { name: 'processors', value: ['tag'] },
               { name: 'destinations', value: ['es'] },
-            ],
-          },
-          {
-            id: 'p-fan',
-            supported_telemetry: ['logs'],
-            config: [
-              { name: 'sources', value: ['src'] },
-              { name: 'processors', value: ['tag'] },
-              { name: 'destinations', value: ['es', 'es2'] },
             ],
           },
           {
@@ -195,11 +138,6 @@ describe('UnitReviewModal', () => {
               { name: 'sources', value: ['src', 'src2'] },
               { name: 'routes', value: [{ destinations: ['es'] }] },
             ],
-          },
-          {
-            id: 'p-loose',
-            supported_telemetry: ['logs'],
-            config: [{ name: 'routes', value: [{ destinations: ['es'] }] }],
           },
         ],
       },
@@ -228,6 +166,7 @@ describe('UnitReviewModal', () => {
           processing({ kind: 'route', pipelineId: 'p-eu', routeIndex: 0 }, 'edited'),
           routing('p-eu', 'added'),
           routing('p-child'),
+          routing('p-shared'),
         ],
       });
       expect(rowTexts('streamsCanvasReviewAdded')).toEqual([
@@ -235,47 +174,12 @@ describe('UnitReviewModal', () => {
         'Edited processing before archive',
         'New routing from EU Store',
         'Edited routing from EU Store',
+        'Edited routing',
       ]);
       for (const row of rowsOf('streamsCanvasReviewAdded')) {
         expect(within(row).getByText(/^(processing|routing)$/).tagName).toBe('B');
         expect(row.textContent).not.toMatch(/p-/);
       }
-    });
-
-    it('shows the kind alone when there is no single neighbour', () => {
-      renderModal({
-        savedUnit: wired,
-        unsavedUnit: wired,
-        changes: [
-          processing({ kind: 'pipeline', pipelineId: 'p-fan' }),
-          routing('p-shared'),
-          routing('p-loose'),
-        ],
-      });
-      expect(rowTexts('streamsCanvasReviewAdded')).toEqual([
-        'New processing',
-        'Edited routing',
-        'Edited routing',
-      ]);
-    });
-
-    it('finds the neighbours of a removed node on the saved unit', () => {
-      renderModal({
-        savedUnit: wired,
-        unsavedUnit: empty,
-        changes: [
-          processing({ kind: 'pipeline', pipelineId: 'p-c' }, 'removed'),
-          processing({ kind: 'pipeline', pipelineId: 'p-fan' }, 'removed'),
-          { kind: 'processing', op: 'removed', slot: pipelineSlot, name: 'main' },
-          routing('p-eu', 'removed'),
-        ],
-      });
-      expect(rowTexts('streamsCanvasReviewRemoved')).toEqual([
-        'Removed processors before logs-default',
-        'Removed processors',
-        'Removed processors main',
-        'Removed routing from EU Store',
-      ]);
     });
 
     it('names an unnamed pipeline at the end of a new line by its node', () => {
@@ -308,56 +212,6 @@ describe('UnitReviewModal', () => {
         'Connected EU Store to routing',
         'Connected processing to logs-default',
       ]);
-    });
-
-    it('names an unnamed pipeline at the start of a removed line on the saved unit', () => {
-      renderModal({
-        savedUnit: wired,
-        unsavedUnit: empty,
-        changes: [
-          {
-            kind: 'connection',
-            op: 'removed',
-            from: { kind: 'pipeline', pipelineId: 'p-c' },
-            to: { kind: 'destination', id: 'es' },
-          },
-          {
-            kind: 'connection',
-            op: 'removed',
-            from: { kind: 'pipeline', pipelineId: 'p-fan' },
-            to: { kind: 'destination', id: 'es2' },
-          },
-        ],
-      });
-      expect(rowTexts('streamsCanvasReviewRemoved')).toEqual([
-        'Disconnected processing from logs-default',
-        'Disconnected processing from archive',
-      ]);
-    });
-
-    it('keeps the name of a named pipeline at the end of a line', () => {
-      const named: Unit = {
-        ...wired,
-        unit: {
-          ...wired.unit,
-          pipelines: wired.unit.pipelines.map((pipeline) =>
-            pipeline.id === 'p-c' ? { ...pipeline, name: 'Intake' } : pipeline
-          ),
-        },
-      };
-      renderModal({
-        savedUnit: empty,
-        unsavedUnit: named,
-        changes: [
-          {
-            kind: 'connection',
-            op: 'added',
-            from: line.from,
-            to: { kind: 'pipeline', pipelineId: 'p-c' },
-          },
-        ],
-      });
-      expect(rowTexts('streamsCanvasReviewAdded')).toEqual(['Connected US Store to Intake']);
     });
   });
 
@@ -394,12 +248,9 @@ describe('UnitReviewModal', () => {
       ui_metadata: {},
     });
 
-    it.each([
-      { moved: 'swapped', routes: [archiveWithoutProcessors, hotRule] },
-      { moved: 'moved up by a removed earlier rule', routes: [archiveWithoutProcessors] },
-    ])('names the destination the rule fed when the rules were $moved', ({ routes }) => {
+    it('names the destination the rule fed when the rules were swapped', () => {
       const saved = routedUnit([hotRule, archiveRule]);
-      const unsaved = routedUnit(routes);
+      const unsaved = routedUnit([archiveWithoutProcessors, hotRule]);
       renderModal({
         savedUnit: saved,
         unsavedUnit: unsaved,

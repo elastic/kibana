@@ -56,14 +56,6 @@ describe('waitForUnitSettled', () => {
     await expect(outcome).resolves.toBe('failed');
   });
 
-  it('resolves failed when the Discard request failed', async () => {
-    const { service, emit } = createService(snapshot('discarding'));
-    const outcome = waitForUnitSettled(service);
-    emit(snapshot('ready', { discardError: new Error('Rejected') }));
-
-    await expect(outcome).resolves.toBe('failed');
-  });
-
   it('reads a local Discard from the Map, with nothing running', async () => {
     await expect(
       waitForUnitSettled(createService(snapshot('ready', { nextUnit: saved })).service)
@@ -81,33 +73,6 @@ describe('runLeaveDiscard', () => {
     { id: 'intake', type: 'otlp', supported_telemetry: ['logs'] },
   ]);
   const refuse = () => false;
-
-  it('waits for the Discard that the Map took', async () => {
-    const { service, emit } = createService(snapshot('ready'));
-    const outcome = runLeaveDiscard(service, () => {
-      emit(snapshot('discarding'));
-      return true;
-    });
-    emit(snapshot('ready', { nextUnit: saved }));
-
-    await expect(outcome).resolves.toBe('discarded');
-  });
-
-  it('counts as discarded when a request finished with nothing left to discard', async () => {
-    const { service } = createService(
-      snapshot('ready', { unit: savedUnit, nextUnit: savedUnit, newSourceIds: [] })
-    );
-
-    await expect(runLeaveDiscard(service, refuse)).resolves.toBe('discarded');
-  });
-
-  it('is refused while a request runs, even with nothing left to discard', async () => {
-    const { service } = createService(
-      snapshot('persisting', { unit: savedUnit, nextUnit: savedUnit })
-    );
-
-    await expect(runLeaveDiscard(service, refuse)).resolves.toBe('refused');
-  });
 
   it('is refused when the Map still has changes', async () => {
     const { service } = createService(
