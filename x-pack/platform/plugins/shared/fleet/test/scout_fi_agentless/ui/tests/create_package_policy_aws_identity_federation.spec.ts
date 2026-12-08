@@ -176,9 +176,24 @@ function expectIdentityOnSavedPolicy(saved: Record<string, any>, connectorId: st
   expect(JSON.stringify(saved)).not.toContain('external_id');
 }
 
+/**
+ * Budget for the add-integration page to render its Setup Access selector. The page waits for the
+ * aws package info and the Fleet status, both of which read Elasticsearch; in CI those reads stay
+ * slow for minutes after the preconfigured aws install, and the selector rendered just past the
+ * 10s assertion timeout. One readiness gate covers navigation and first render.
+ */
+const CREATE_FORM_READY_TIMEOUT_MS = 60_000;
+
+/** Opens an add-integration page and waits until its Setup Access selector has rendered. */
+async function gotoAddIntegration(page: ScoutPage, path: string) {
+  await page.gotoApp(path, {
+    readyWhen: page.getByTestId(credentialSelector),
+    readyTimeout: CREATE_FORM_READY_TIMEOUT_MS,
+  });
+}
+
 async function openAgentlessGuardDuty(page: ScoutPage) {
-  await page.gotoApp('integrations/detail/aws/add-integration/guardduty');
-  await expect(page.getByTestId(credentialSelector)).toBeVisible();
+  await gotoAddIntegration(page, 'integrations/detail/aws/add-integration/guardduty');
   // Every case here is agentless: an agent-based form hides Identity Federation on its own.
   const agentless = page.getByRole('radio', { name: /Elastic Managed Integration/ });
   await expect(agentless).toBeVisible();
@@ -217,8 +232,7 @@ async function selectIdentityFederation(page: ScoutPage) {
 
 /** Opens the agentless create page for every aws policy template, with Identity Federation. */
 async function openAgentlessAwsWithIdentityFederation(page: ScoutPage) {
-  await page.gotoApp('integrations/detail/aws/add-integration');
-  await expect(page.getByTestId(credentialSelector)).toBeVisible();
+  await gotoAddIntegration(page, 'integrations/detail/aws/add-integration');
   const agentless = page.getByRole('radio', { name: /Elastic Managed Integration/ });
   await expect(agentless).toBeVisible();
   if (!(await agentless.isChecked())) {
