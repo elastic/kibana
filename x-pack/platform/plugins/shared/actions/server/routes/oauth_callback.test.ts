@@ -851,6 +851,7 @@ describe('oauthCallbackRoute', () => {
       );
       expect(res.redirected).toHaveBeenCalledWith({
         headers: {
+          ...SECURITY_HEADERS,
           location: expect.stringContaining('status_code=400'),
         },
       });
