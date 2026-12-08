@@ -14,7 +14,7 @@ import { z } from '@kbn/zod/v4';
 import type { ActionContext } from '../../connector_spec';
 import { BearerAuth } from '../../auth_types/bearer';
 import { OAuth } from '../../auth_types/oauth';
-import { OAuthPassword } from '../../auth_types/oauth_password';
+import { OAuthPassword } from '../../auth_types/oauth_password_server';
 import { generateSecretsSchemaFromSpec } from '../../lib/generate_secrets_schema_from_spec';
 import type { JsonValue } from './types';
 import { ThreatQ } from './threatq';
