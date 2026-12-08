@@ -136,6 +136,21 @@ describe('Metric', () => {
     ])('should write %s back as %s', (palette, expected) => {
       expect(getComparePalette(palette)).toBe(expected);
     });
+
+    it('should normalise a very long run of _reversed suffixes quickly', () => {
+      const start = Date.now();
+      expect(getComparePalette('compare_to' + '_reversed'.repeat(10000))).toBe(
+        'compare_to_reversed'
+      );
+      expect(Date.now() - start).toBeLessThan(2000);
+    });
+
+    it('should not strip _reversed tokens that are followed by another character', () => {
+      const palette = '_reversed'.repeat(10000) + 'x';
+      const start = Date.now();
+      expect(getComparePalette(palette)).toBe(`${palette}_reversed`);
+      expect(Date.now() - start).toBeLessThan(2000);
+    });
   });
 
   describe('trendline persistence', () => {

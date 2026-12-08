@@ -138,13 +138,25 @@ function getCompareVisualsState(compare: MetricApiCompareType) {
   return 'both';
 }
 
+const REVERSED_SUFFIX = '_reversed';
+
+// Linear-time on purpose: the palette is an unbounded API string, so avoid a backtracking regex.
+function stripReversedSuffix(palette: string | undefined): string | undefined {
+  if (palette == null) return palette;
+  let end = palette.length;
+  while (end >= REVERSED_SUFFIX.length && palette.endsWith(REVERSED_SUFFIX, end)) {
+    end -= REVERSED_SUFFIX.length;
+  }
+  return palette.slice(0, end);
+}
+
 function fromCompareAPIToLensState(compareToConfig: MetricApiCompareType): {
   secondaryTrend: Extract<MetricVisualizationState['secondaryTrend'], { type: 'dynamic' }>;
 } {
   // The API palette carries a `_reversed` suffix, which Lens state stores separately in `reversed`.
   // Strip every trailing suffix so values that were already doubled by earlier writes normalise.
   const apiPalette = compareToConfig.palette;
-  const paletteId = apiPalette?.replace(/(_reversed)+$/, '');
+  const paletteId = stripReversedSuffix(apiPalette);
   return {
     secondaryTrend: {
       type: 'dynamic',
