@@ -81,7 +81,7 @@ export const getOpenInDiscoverAction = (
   return {
     id: OPEN_IN_DISCOVER_ACTION_ID,
     type: OPEN_IN_DISCOVER_ACTION_ID,
-    order: 20, // right before Inspect, as in Lens
+    order: 20,
     getIconType: () => 'productDiscover',
     getDisplayName: () =>
       i18n.translate('xpack.customContent.openInDiscover.displayName', {
