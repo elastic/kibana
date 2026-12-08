@@ -148,6 +148,7 @@ export const AGENT_BUILDER_BUILTIN_TOOLS = [
   // Nightshift – Investigation
   'nightshift_time_converter_tool',
   `${internalNamespaces.platformNightshift}.slack_read`,
+  `${internalNamespaces.platformNightshift}.ownership.report`,
 
   // Nightshift – Decision trees
   'nightshift_submit_optimizer_result',

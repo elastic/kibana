@@ -1,0 +1,198 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { ServiceRecord } from '../../common/ownership';
+import {
+  buildSeenInDataSearch,
+  createSeenInDataLookup,
+  mapObservedServices,
+  mergeSeenInData,
+} from './seen_in_data';
+
+const bucket = (key: string, at: number | null, signals?: unknown[]) =>
+  ({
+    key,
+    last_seen: { value: at },
+    ...(signals ? { signals: { buckets: signals } } : {}),
+  }) as never;
+const signal = (type: string, at: number, datasets: Array<[string, number, string?]>) => ({
+  key: type,
+  last_seen: { value: at },
+  datasets: {
+    buckets: datasets.map(([dataset, when, index]) => ({
+      key: dataset,
+      last_seen: { value: when },
+      index: { buckets: index ? [{ key: index }] : [] },
+    })),
+  },
+});
+const t1 = Date.parse('2026-12-07T10:00:00Z');
+const t2 = Date.parse('2026-12-08T10:00:00Z');
+
+describe('mapObservedServices', () => {
+  it('maps buckets to lower-case names with the latest time, merging names that differ by case', () => {
+    expect(
+      mapObservedServices({
+        aggregations: {
+          services: {
+            buckets: [bucket('Checkout', t1), bucket('checkout', t2), bucket('cart', t1)],
+          },
+        },
+      })
+    ).toEqual([
+      { name: 'checkout', last_seen: '2026-12-08T10:00:00.000Z', signals: [] },
+      { name: 'cart', last_seen: '2026-12-07T10:00:00.000Z', signals: [] },
+    ]);
+  });
+
+  it('skips buckets with no time and copes with no aggregation', () => {
+    expect(mapObservedServices({})).toEqual([]);
+    expect(
+      mapObservedServices({ aggregations: { services: { buckets: [bucket('a', null)] } } })
+    ).toEqual([]);
+  });
+});
+
+describe('mapObservedServices: where it was seen', () => {
+  it('returns each signal and dataset with its last time, newest first, index as the fallback label', () => {
+    const [cart] = mapObservedServices({
+      aggregations: {
+        services: {
+          buckets: [
+            bucket('cart', t2, [
+              signal('logs', t1, [['generic.otel', t1]]),
+              signal('traces', t2, [
+                ['apm', t2],
+                ['', t1, '.ds-traces-custom-2026'],
+              ]),
+            ]),
+          ],
+        },
+      },
+    });
+    expect(cart.signals).toEqual([
+      {
+        type: 'traces',
+        last_seen: '2026-12-08T10:00:00.000Z',
+        datasets: [
+          { dataset: 'apm', last_seen: '2026-12-08T10:00:00.000Z' },
+          { dataset: '.ds-traces-custom-2026', last_seen: '2026-12-07T10:00:00.000Z' },
+        ],
+      },
+      {
+        type: 'logs',
+        last_seen: '2026-12-07T10:00:00.000Z',
+        datasets: [{ dataset: 'generic.otel', last_seen: '2026-12-07T10:00:00.000Z' }],
+      },
+    ]);
+  });
+
+  it('merges the signals of names that differ only by case, keeping the latest time', () => {
+    const [cart] = mapObservedServices({
+      aggregations: {
+        services: {
+          buckets: [
+            bucket('Cart', t1, [signal('logs', t1, [['a', t1]])]),
+            bucket('cart', t2, [signal('logs', t2, [['a', t2]])]),
+          ],
+        },
+      },
+    });
+    expect(cart.signals).toEqual([
+      {
+        type: 'logs',
+        last_seen: '2026-12-08T10:00:00.000Z',
+        datasets: [{ dataset: 'a', last_seen: '2026-12-08T10:00:00.000Z' }],
+      },
+    ]);
+  });
+});
+
+describe('buildSeenInDataSearch', () => {
+  it('is a read of service.name over 7 days that ignores missing indices', () => {
+    const search = buildSeenInDataSearch();
+    expect(search.index).toBe('traces-*,logs-*,metrics-*');
+    expect(search.ignore_unavailable).toBe(true);
+    expect(search.query.range['@timestamp'].gte).toBe('now-7d');
+    expect(search.aggs.services.terms.field).toBe('service.name');
+    expect(search.aggs.services.aggs.last_seen).toEqual({ max: { field: '@timestamp' } });
+    expect(search.aggs.services.aggs.signals.terms.field).toBe('data_stream.type');
+    expect(search.aggs.services.aggs.signals.aggs.datasets.terms.field).toBe('data_stream.dataset');
+  });
+});
+
+describe('mergeSeenInData', () => {
+  const record = (name: string, extra: Partial<ServiceRecord> = {}): ServiceRecord => ({
+    id: name,
+    name,
+    status: 'accepted',
+    ...extra,
+  });
+
+  it('marks records matched by name or telemetry name, adds rows for unmatched names', () => {
+    const merged = mergeSeenInData(
+      [
+        record('checkout'),
+        record('payments', { telemetry_names: ['Payments-API'] }),
+        record('billing'),
+      ],
+      [
+        { name: 'checkout', last_seen: 'a', signals: [] },
+        { name: 'payments-api', last_seen: 'b', signals: [] },
+        { name: 'ghost', last_seen: 'c', signals: [] },
+      ]
+    );
+
+    expect(merged.map(({ name }) => name)).toEqual(['billing', 'checkout', 'ghost', 'payments']);
+    expect(merged.find(({ name }) => name === 'checkout')?.seen_in_data).toEqual({
+      last_seen: 'a',
+      signals: [],
+    });
+    expect(merged.find(({ name }) => name === 'payments')?.seen_in_data).toEqual({
+      last_seen: 'b',
+      signals: [],
+    });
+    expect(merged.find(({ name }) => name === 'billing')?.seen_in_data).toBeUndefined();
+    expect(merged.find(({ name }) => name === 'ghost')).toMatchObject({
+      no_record: true,
+      seen_in_data: { last_seen: 'c', signals: [] },
+    });
+    expect(merged.find(({ name }) => name === 'ghost')?.owner).toBeUndefined();
+  });
+});
+
+describe('createSeenInDataLookup', () => {
+  const response = { aggregations: { services: { buckets: [bucket('cart', t1)] } } };
+
+  it('caches per user and space for the ttl', async () => {
+    let time = 0;
+    const search = jest.fn().mockResolvedValue(response);
+    const lookup = createSeenInDataLookup({ logger: { debug: jest.fn() }, now: () => time });
+    const es = { search } as never;
+
+    await lookup('default', 'ana', es);
+    await lookup('default', 'ana', es);
+    expect(search).toHaveBeenCalledTimes(1);
+    await lookup('other', 'ana', es);
+    expect(search).toHaveBeenCalledTimes(2);
+    // Another user in the same space does not share the first user's cache.
+    await lookup('default', 'bo', es);
+    expect(search).toHaveBeenCalledTimes(3);
+    time = 6 * 60 * 1000;
+    await lookup('default', 'ana', es);
+    expect(search).toHaveBeenCalledTimes(4);
+  });
+
+  it('fails soft: no names and a debug line', async () => {
+    const debug = jest.fn();
+    const lookup = createSeenInDataLookup({ logger: { debug } });
+    const es = { search: jest.fn().mockRejectedValue(new Error('security_exception')) } as never;
+
+    await expect(lookup('default', 'ana', es)).resolves.toEqual([]);
+    expect(debug).toHaveBeenCalledWith(expect.stringContaining('security_exception'));
+  });
+});

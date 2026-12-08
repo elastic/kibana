@@ -17,6 +17,7 @@ import {
   NIGHTSHIFT_INVESTIGATION_AGENT_TYPE_ID,
 } from '.';
 import { TIME_CONVERTER_TOOL_ID } from '../../tools/time_converter/tool';
+import { OWNERSHIP_REPORT_TOOL_ID } from '../../tools/ownership_report/tool';
 import { SLACK_READ_TOOL_ID } from '../../tools/slack_read/tool';
 import { SANDBOX_BASH_TOOL_ID } from '../../tools/sandbox_bash/tool';
 import { SANDBOX_VIEW_FILE_TOOL_ID } from '../../tools/sandbox_bash/view_file_tool';
@@ -71,6 +72,7 @@ describe('Nightshift investigation agent type', () => {
       TIME_CONVERTER_TOOL_ID,
       platformSignificantEventsTools.searchEvent,
       SLACK_READ_TOOL_ID,
+      OWNERSHIP_REPORT_TOOL_ID,
     ]);
     expect(base.tools?.[0]?.tool_ids).not.toContain(platformCoreTools.executeEsql);
     expect(base.tools?.[0]?.tool_ids).not.toContain(platformCoreTools.executeConnectorSubAction);
@@ -84,6 +86,18 @@ describe('Nightshift investigation agent type', () => {
       'Read its pages with `nightshift_sandbox_view_file`, and search or list it with `grep` or `ls` through `nightshift_sandbox_bash`.'
     );
     expect(base.instructions).not.toContain('{{knowledge_wiki_section}}');
+  });
+
+  it('tells the investigator to report differing ownership once and never accept it', async () => {
+    const base = await baseFor(
+      getInvestigationAgentType({ sandboxEnabled: true, wikiEnabled: true })
+    );
+
+    expect(base.instructions).toContain('report it with `ownership.report`');
+    expect(base.instructions).toContain('/workspace/.connector-docs/ownership.md');
+    expect(base.instructions).toContain('tell the person once');
+    expect(base.instructions).toContain('quoting the evidence and both values');
+    expect(base.instructions).toContain('Never accept, change or dismiss anything yourself');
   });
 
   it('tells the investigator to fetch the impact and per-service time series', async () => {
@@ -232,6 +246,7 @@ describe('Nightshift investigation agent type', () => {
       TIME_CONVERTER_TOOL_ID,
       platformSignificantEventsTools.searchEvent,
       SLACK_READ_TOOL_ID,
+      OWNERSHIP_REPORT_TOOL_ID,
     ]);
   });
 
@@ -256,6 +271,7 @@ describe('Nightshift investigation agent type', () => {
       TIME_CONVERTER_TOOL_ID,
       platformSignificantEventsTools.searchEvent,
       SLACK_READ_TOOL_ID,
+      OWNERSHIP_REPORT_TOOL_ID,
     ]);
   });
 

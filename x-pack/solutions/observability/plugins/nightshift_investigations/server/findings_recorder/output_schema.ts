@@ -87,7 +87,6 @@ export const findingsOutputSchema = lazySchema(() => {
     summary: z.string().min(1),
     verdict: z.string().optional(),
     severity: z.enum(FINDINGS_SEVERITIES).optional(),
-    // `key:value` tags the agent's answer supports. Only the final pass records them.
     // The services the problem concerns, the most likely cause first. Only the final pass records them.
     services: z.array(z.string().min(1)).max(10).optional(),
     // The service where the root cause sits, when it is not the alerted one.

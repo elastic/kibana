@@ -7,6 +7,7 @@
 
 import { reapplyOwnership } from './ownership/reapply_ownership';
 import { createOwnershipClient, type OwnershipClient } from './ownership/ownership_client';
+import { createSeenInDataLookup } from './ownership/seen_in_data';
 import { getInvestigationRoundJudges } from '@kbn/nightshift-investigation-evaluators';
 import type {
   CoreSetup,
@@ -112,6 +113,7 @@ import { registerDecisionTreeReinforcementAgentType } from './agents/decision_tr
 import { registerAssistantAgentType } from './agents/assistant';
 import { getInvestigatorConnectorIds } from './agents/assistant/inherited_connectors';
 import { createDecisionTreeTools } from './tools/decision_tree';
+import { createOwnershipReportTool } from './tools/ownership_report/tool';
 import { createTimeConverterTool } from './tools/time_converter/tool';
 import { createSlackReadTool } from './tools/slack_read/tool';
 import { createSandboxBashTool } from './tools/sandbox_bash/tool';
@@ -329,6 +331,9 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     });
     this.investigationQuotaCallback = (trigger) => investigationQuotaClient.consume(trigger);
 
+    const lookupSeenServices = createSeenInDataLookup({
+      logger: this.logger.get('ownership', 'seen_in_data'),
+    });
     const ownershipClient = createOwnershipClient({
       getDeps: () => ({
         savedObjects: this.savedObjects,
@@ -492,6 +497,9 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         });
       }
       plugins.agentBuilder.tools.register(createTimeConverterTool());
+      plugins.agentBuilder.tools.register(
+        createOwnershipReportTool({ getOwnership: () => this.ownershipClient })
+      );
       const sandboxToolAvailability = createSandboxToolAvailability({
         getDeps: () => ({ featureFlags: this.featureFlags, security: this.securityStart }),
       });
@@ -837,6 +845,21 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           sandboxAllowlistClient,
           customContextClient,
           ownershipClient,
+          getSeenServices: (request: KibanaRequest) => {
+            if (!this.elasticsearch) {
+              throw new Error(
+                'elasticsearch is not available — plugin start() has not been called'
+              );
+            }
+            return lookupSeenServices(
+              this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+              // Without a user (an API key or a service), the cache is shared by none.
+              this.security?.authc.getCurrentUser(request)?.profile_uid ??
+                this.security?.authc.getCurrentUser(request)?.username ??
+                `anonymous-${request.id}`,
+              this.elasticsearch.client.asScoped(request).asCurrentUser
+            );
+          },
           reapplyOwnership: async (request: KibanaRequest, services?: string[]) => {
             if (!this.agentBuilder || !this.agenticInvestigations) {
               return { examined: 0, updated: 0, skipped_person_set: 0, no_owner: 0 };

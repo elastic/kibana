@@ -1,0 +1,227 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { ElasticsearchClient, Logger } from '@kbn/core/server';
+import { splitServices, type SeenSignal, type ServiceRecord } from '../../common/ownership';
+
+/**
+ * Services the data shows: `service.name` values in logs, traces and metrics over the last 7 days.
+ * Read-only, run as the caller so it only sees what they may read. Nothing here writes.
+ */
+
+/** There is no shared setting for observability indices in this plugin, so the data stream defaults. */
+export const SEEN_IN_DATA_INDICES = 'traces-*,logs-*,metrics-*';
+export const SEEN_IN_DATA_WINDOW = 'now-7d';
+const MAX_OBSERVED_SERVICES = 500;
+const CACHE_TTL_MS = 5 * 60 * 1000;
+
+export interface ObservedService {
+  /** Lower-case, as ownership names are. */
+  name: string;
+  last_seen: string;
+  signals: SeenSignal[];
+}
+
+interface MaxAgg {
+  value?: number | null;
+}
+interface DatasetBucket {
+  key: string | number;
+  last_seen?: MaxAgg;
+  index?: { buckets?: Array<{ key: string | number }> };
+}
+interface SignalBucket {
+  key: string | number;
+  last_seen?: MaxAgg;
+  datasets?: { buckets?: DatasetBucket[] };
+}
+interface ServiceNameBucket {
+  key: string | number;
+  last_seen?: MaxAgg;
+  signals?: { buckets?: SignalBucket[] };
+}
+
+/** Stands in for a missing `data_stream.type` / `data_stream.dataset` in the aggregation. */
+const NO_TYPE = 'unknown';
+const NO_DATASET = '';
+
+export const buildSeenInDataSearch = () => ({
+  index: SEEN_IN_DATA_INDICES,
+  ignore_unavailable: true,
+  allow_no_indices: true,
+  size: 0,
+  query: { range: { '@timestamp': { gte: SEEN_IN_DATA_WINDOW } } },
+  aggs: {
+    services: {
+      terms: { field: 'service.name', size: MAX_OBSERVED_SERVICES },
+      aggs: {
+        last_seen: { max: { field: '@timestamp' } },
+        // Where: the signal (traces, logs, metrics) and the dataset in it, with the index to fall
+        // back on for data that is not in a data stream.
+        signals: {
+          terms: { field: 'data_stream.type', missing: NO_TYPE, size: 5 },
+          aggs: {
+            last_seen: { max: { field: '@timestamp' } },
+            datasets: {
+              terms: { field: 'data_stream.dataset', missing: NO_DATASET, size: 5 },
+              aggs: {
+                last_seen: { max: { field: '@timestamp' } },
+                index: { terms: { field: '_index', size: 1 } },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+});
+
+const iso = (at: number) => new Date(at).toISOString();
+
+const signalsOf = (buckets: SignalBucket[] = []): SeenSignal[] =>
+  buckets
+    .flatMap((bucket) => {
+      const at = bucket.last_seen?.value;
+      if (typeof at !== 'number') {
+        return [];
+      }
+      const datasets = (bucket.datasets?.buckets ?? [])
+        .flatMap((dataset) => {
+          const when = dataset.last_seen?.value;
+          const label = String(dataset.key) || String(dataset.index?.buckets?.[0]?.key ?? '');
+          return typeof when === 'number' && label
+            ? [{ dataset: label, last_seen: iso(when) }]
+            : [];
+        })
+        .sort((a, b) => b.last_seen.localeCompare(a.last_seen));
+      return [{ type: String(bucket.key), last_seen: iso(at), datasets }];
+    })
+    .sort((a, b) => b.last_seen.localeCompare(a.last_seen));
+
+/** Joins the signals of names that are one service, keeping the latest time of each. */
+export const mergeSignals = (lists: SeenSignal[][]): SeenSignal[] => {
+  const byType = new Map<string, SeenSignal>();
+  for (const signal of lists.flat()) {
+    const have = byType.get(signal.type);
+    if (!have) {
+      byType.set(signal.type, { ...signal, datasets: [...signal.datasets] });
+      continue;
+    }
+    have.last_seen = have.last_seen > signal.last_seen ? have.last_seen : signal.last_seen;
+    for (const dataset of signal.datasets) {
+      const same = have.datasets.find(({ dataset: name }) => name === dataset.dataset);
+      if (!same) {
+        have.datasets.push({ ...dataset });
+      } else if (same.last_seen < dataset.last_seen) {
+        same.last_seen = dataset.last_seen;
+      }
+    }
+    have.datasets.sort((a, b) => b.last_seen.localeCompare(a.last_seen));
+  }
+  return [...byType.values()].sort((a, b) => b.last_seen.localeCompare(a.last_seen));
+};
+
+/** The terms buckets as names and the time each was last seen. Names are lower-cased and merged. */
+export const mapObservedServices = (response: {
+  aggregations?: { services?: { buckets?: ServiceNameBucket[] } };
+}): ObservedService[] => {
+  const latest = new Map<string, { at: number; signals: SeenSignal[][] }>();
+  for (const bucket of response.aggregations?.services?.buckets ?? []) {
+    const [name] = splitServices(String(bucket.key));
+    const at = bucket.last_seen?.value;
+    if (name && typeof at === 'number') {
+      const have = latest.get(name) ?? { at: 0, signals: [] };
+      latest.set(name, {
+        at: Math.max(have.at, at),
+        signals: [...have.signals, signalsOf(bucket.signals?.buckets)],
+      });
+    }
+  }
+  return [...latest].map(([name, { at, signals }]) => ({
+    name,
+    last_seen: iso(at),
+    signals: mergeSignals(signals),
+  }));
+};
+
+/**
+ * Adds `seen_in_data` to the records whose name or telemetry names are in the data (any case),
+ * plus a row with no owner for each observed name no record matches.
+ */
+export const mergeSeenInData = (
+  records: ServiceRecord[],
+  observed: ObservedService[]
+): ServiceRecord[] => {
+  const byName = new Map(observed.map((entry) => [entry.name, entry]));
+  const matched = new Set<string>();
+  const merged = records.map((record) => {
+    const names = [
+      ...new Set([
+        ...splitServices(record.name),
+        ...splitServices(record.telemetry_names),
+        ...splitServices((record as { aliases?: string[] }).aliases),
+      ]),
+    ].filter((name) => byName.has(name));
+    names.forEach((name) => matched.add(name));
+    if (names.length === 0) {
+      return record;
+    }
+    const seen = names.map((name) => byName.get(name)!);
+    const last_seen = seen.map((entry) => entry.last_seen).sort()[seen.length - 1];
+    return {
+      ...record,
+      seen_in_data: { last_seen, signals: mergeSignals(seen.map((entry) => entry.signals)) },
+    };
+  });
+  const unmatched = observed
+    .filter(({ name }) => !matched.has(name))
+    .map(({ name, last_seen, signals }): ServiceRecord => ({
+      id: name,
+      name,
+      // Nobody has said anything about it, so it is not an accepted record.
+      status: 'suggested',
+      seen_in_data: { last_seen, signals },
+      no_record: true,
+    }));
+  return [...merged, ...unmatched].sort((a, b) => a.name.localeCompare(b.name));
+};
+
+/**
+ * Looks the names up for a user in a space at most every few minutes. The cache is per user so
+ * nobody sees names only someone else may read. Fails soft: no names, a debug line.
+ */
+export const createSeenInDataLookup = ({
+  logger,
+  now = Date.now,
+  ttlMs = CACHE_TTL_MS,
+}: {
+  logger: Pick<Logger, 'debug'>;
+  now?: () => number;
+  ttlMs?: number;
+}) => {
+  const cache = new Map<string, { at: number; observed: ObservedService[] }>();
+  return async (
+    spaceId: string,
+    userId: string,
+    esClient: ElasticsearchClient
+  ): Promise<ObservedService[]> => {
+    const key = `${spaceId}\u0000${userId}`;
+    const cached = cache.get(key);
+    if (cached && now() - cached.at < ttlMs) {
+      return cached.observed;
+    }
+    try {
+      const response = await esClient.search(buildSeenInDataSearch());
+      const observed = mapObservedServices(response as never);
+      cache.set(key, { at: now(), observed });
+      return observed;
+    } catch (error) {
+      logger.debug(`Could not look up service.name in the data: ${(error as Error).message}`);
+      return [];
+    }
+  };
+};

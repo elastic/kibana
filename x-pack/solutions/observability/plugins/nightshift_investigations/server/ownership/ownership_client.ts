@@ -12,25 +12,57 @@ import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import { getUserDisplayName } from '@kbn/user-profile-components/server';
 import {
-  MAX_ALIASES,
-  MAX_HISTORY,
-  MAX_NAME_LENGTH,
-  MAX_SERVICES_PER_TEAM,
   MAX_TEAMS,
+  TEAM_FIELDS,
+  isAccepted,
+  splitServices,
   teamSlug,
+  type OwnedService,
   type OwnershipStatus,
-  type ServiceOwnerResponse,
+  type ServiceOwners,
+  type ServiceRecord,
   type Team,
-  type TeamDestinations,
 } from '../../common/ownership';
 import {
   NIGHTSHIFT_OWNERSHIP_SO_ID,
   NIGHTSHIFT_OWNERSHIP_SO_TYPE,
   type NightshiftOwnershipAttributes,
 } from '../saved_objects/ownership_saved_object';
+import { observe, observeOwner, type ObservationInput, type ObservationResult } from './observe';
+import {
+  OwnershipNotFoundError,
+  OwnershipValidationError,
+  acceptFieldSuggestion,
+  acceptServiceOwner,
+  acceptStandaloneService,
+  acceptTeam,
+  allServiceNames,
+  deleteTeamRecord,
+  dismissFieldSuggestion,
+  dismissServiceOwner,
+  dismissStandaloneService,
+  dismissTeam,
+  entriesOf,
+  findStandalone,
+  findTeam,
+  matchTeam,
+  newContext,
+  normalizeState,
+  patchService as patchServiceRecord,
+  createService as createServiceRecord,
+  removeService as removeServiceRecord,
+  sameService,
+  setServiceOwner as setServiceOwnerRecord,
+  toServiceRecord,
+  upsertTeam as upsertTeamRecord,
+  type OwnershipState,
+  type ServiceInput,
+  type TeamInput,
+  type WriteContext,
+} from './ownership_state';
 
-export class OwnershipNotFoundError extends Error {}
-export class OwnershipValidationError extends Error {}
+export { OwnershipNotFoundError, OwnershipValidationError };
+export type { ServiceInput, TeamInput };
 
 export interface OwnershipClientDeps {
   savedObjects?: CoreStart['savedObjects'];
@@ -38,24 +70,32 @@ export interface OwnershipClientDeps {
   security?: CoreStart['security'];
 }
 
-export interface TeamInput {
-  name?: string;
-  aliases?: string[];
-  reached_via?: string;
-  destinations?: TeamDestinations;
-  status?: OwnershipStatus;
-  source?: string;
+export interface TeamImport extends TeamInput {
+  name: string;
+  services?: string[];
+  /** What the source read and where, kept with each value it reports (text with its link). */
+  evidence?: string;
 }
 
 export interface OwnershipClient {
   listTeams(request: KibanaRequest): Promise<Team[]>;
   getTeam(request: KibanaRequest, slug: string): Promise<Team>;
-  /** Creates the team (from `name`) or updates the given fields. */
+  /** Creates the team (from `name`) or updates the given fields. A write by a person is accepted. */
   upsertTeam(request: KibanaRequest, slug: string | undefined, input: TeamInput): Promise<Team>;
   deleteTeam(request: KibanaRequest, slug: string): Promise<void>;
+  acceptTeam(
+    request: KibanaRequest,
+    slug: string,
+    options?: { suggestionId?: string }
+  ): Promise<Team>;
+  dismissTeam(
+    request: KibanaRequest,
+    slug: string,
+    options?: { suggestionId?: string }
+  ): Promise<Team>;
   /**
-   * Makes `team` an owner of `service`. A confirmed owner replaces other owners of the service;
-   * a suggestion is added next to them.
+   * Makes `team` an owner of `service`. An accepted owner replaces other owners of the service; a
+   * suggestion is added next to them.
    */
   setServiceOwner(
     request: KibanaRequest,
@@ -65,24 +105,38 @@ export interface OwnershipClient {
   ): Promise<Team>;
   confirmService(request: KibanaRequest, team: string, service: string): Promise<Team>;
   removeService(request: KibanaRequest, team: string, service: string): Promise<Team>;
-  ownersOf(request: KibanaRequest, service: string): Promise<ServiceOwnerResponse>;
+  ownersOf(request: KibanaRequest, service: string): Promise<ServiceOwners>;
   /**
    * Adds teams and the services they own in one write, for seeding from another tool or a file.
-   * Nothing a person confirmed is changed: an existing team keeps its status and details, and a
-   * service already owned (confirmed or not) by a team is left where it is.
+   * Each is an observation from `source`: it creates suggestions, and nothing a person accepted is
+   * changed.
    */
   importTeams(
     request: KibanaRequest,
     teams: TeamImport[]
   ): Promise<{ teams: number; services: number }>;
-}
 
-export interface TeamImport extends TeamInput {
-  name: string;
-  services?: string[];
-}
+  listServices(
+    request: KibanaRequest,
+    filter?: { status?: OwnershipStatus; team?: string }
+  ): Promise<ServiceRecord[]>;
+  getService(request: KibanaRequest, id: string): Promise<ServiceRecord>;
+  createService(request: KibanaRequest, input: ServiceInput): Promise<ServiceRecord>;
+  patchService(request: KibanaRequest, id: string, input: ServiceInput): Promise<ServiceRecord>;
+  acceptService(
+    request: KibanaRequest,
+    id: string,
+    options?: { team?: string; suggestionId?: string }
+  ): Promise<ServiceRecord>;
+  dismissService(
+    request: KibanaRequest,
+    id: string,
+    options?: { team?: string; suggestionId?: string }
+  ): Promise<ServiceRecord>;
 
-const sameService = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  /** What a source or agent saw: a suggestion or an observation, never an accepted change. */
+  observe(request: KibanaRequest, input: ObservationInput): Promise<ObservationResult>;
+}
 
 export const createOwnershipClient = ({
   getDeps,
@@ -122,36 +176,60 @@ export const createOwnershipClient = ({
     }
   };
 
-  const actor = (request: KibanaRequest): string => {
+  /** What is stored, upgraded on read. Nothing is written by reading. */
+  const readState = async (request: KibanaRequest) =>
+    normalizeState((await read(request))?.attributes ?? {});
+
+  /** Who is writing: a person by name, or an API key by its name. */
+  const writer = (request: KibanaRequest, source?: string) => {
     const user = getDeps().security?.authc.getCurrentUser(request);
-    return user ? getUserDisplayName(user) : 'unknown';
+    const viaKey = user?.authentication_type === 'api_key';
+    return {
+      by: user
+        ? viaKey && user.api_key?.name
+          ? user.api_key.name
+          : getUserDisplayName(user)
+        : 'unknown',
+      via: viaKey ? ('api' as const) : ('ui' as const),
+      ...(source ? { source } : {}),
+    };
   };
 
   /** Read, change, write with the version read, retrying once if someone wrote in between. */
-  const update = async (
+  const update = async <T>(
     request: KibanaRequest,
-    mutate: (teams: Team[], by: string) => Team | undefined
-  ): Promise<Team | undefined> => {
-    const by = actor(request);
+    mutate: (state: OwnershipState, ctx: WriteContext) => T,
+    options: { source?: string } = {}
+  ): Promise<T> => {
     for (let attempt = 0; attempt < 2; attempt++) {
       const existing = await read(request);
-      const teams: Team[] = structuredClone(existing?.attributes.teams ?? []);
-      const result = mutate(teams, by);
-      if (teams.length > MAX_TEAMS) {
+      const state = normalizeState(structuredClone(existing?.attributes ?? {}));
+      const unchanged = JSON.stringify(state);
+      const ctx = newContext(writer(request, options.source));
+      const result = mutate(state, ctx);
+      if (state.teams.length > MAX_TEAMS) {
         throw new OwnershipValidationError(`At most ${MAX_TEAMS} teams.`);
       }
+      // Nothing changed (an observation that agrees): nothing to write.
+      if (JSON.stringify(state) === unchanged) {
+        return result;
+      }
+      const attributes: NightshiftOwnershipAttributes = {
+        teams: state.teams,
+        ...(state.services.length > 0 ? { services: state.services } : {}),
+      };
       try {
         if (existing) {
           await getClient(request).update<NightshiftOwnershipAttributes>(
             NIGHTSHIFT_OWNERSHIP_SO_TYPE,
             NIGHTSHIFT_OWNERSHIP_SO_ID,
-            { teams },
+            attributes,
             { version: existing.version, refresh: 'wait_for' }
           );
         } else {
           await getClient(request).create<NightshiftOwnershipAttributes>(
             NIGHTSHIFT_OWNERSHIP_SO_TYPE,
-            { teams },
+            attributes,
             { id: NIGHTSHIFT_OWNERSHIP_SO_ID, refresh: 'wait_for' }
           );
         }
@@ -163,183 +241,84 @@ export const createOwnershipClient = ({
         throw error;
       }
     }
-    return undefined;
+    throw new Error('Could not save the ownership records.');
   };
 
-  const find = (teams: Team[], slug: string): Team => {
-    const team = teams.find((t) => t.slug === slug);
-    if (!team) {
-      throw new OwnershipNotFoundError(`No team "${slug}".`);
+  /** The owner entry a suggestion id points at. */
+  const locateSuggestion = (state: OwnershipState, suggestionId: string) => {
+    for (const t of state.teams) {
+      if (t.suggestions?.some((s) => s.id === suggestionId)) {
+        return { team: t };
+      }
+      const owned = t.services.find((s) => s.suggestions?.some((x) => x.id === suggestionId));
+      if (owned) {
+        return { team: t, service: owned };
+      }
     }
-    return team;
-  };
-
-  const record = (team: Team, by: string, change: string) => {
-    team.history = [{ at: new Date().toISOString(), by, change }, ...(team.history ?? [])].slice(
-      0,
-      MAX_HISTORY
+    const standalone = state.services.find((s) =>
+      s.suggestions?.some((x) => x.id === suggestionId)
     );
+    if (standalone) {
+      return { service: standalone };
+    }
+    throw new OwnershipNotFoundError(`No suggestion "${suggestionId}".`);
   };
 
-  const cleanAliases = (aliases: string[] | undefined) =>
-    [...new Set((aliases ?? []).map((a) => a.trim()).filter(Boolean))].slice(0, MAX_ALIASES);
+  const serviceOrThrow = (state: OwnershipState, id: string) => {
+    const [name] = splitServices(id);
+    const record = name ? toServiceRecord(state, name) : undefined;
+    if (!record) {
+      throw new OwnershipNotFoundError(`No service "${id}".`);
+    }
+    return record;
+  };
 
   return {
     listTeams: async (request) =>
-      [...((await read(request))?.attributes.teams ?? [])].sort((a, b) =>
-        a.name.localeCompare(b.name)
-      ),
+      (await readState(request)).teams.sort((a, b) => a.name.localeCompare(b.name)),
 
-    getTeam: async (request, slug) => find((await read(request))?.attributes.teams ?? [], slug),
+    getTeam: async (request, slug) => findTeam(await readState(request), slug),
 
     upsertTeam: async (request, slug, input) =>
-      (await update(request, (teams, by) => {
-        const key = slug ?? (input.name ? teamSlug(input.name) : '');
-        if (!key) {
-          throw new OwnershipValidationError('A team needs a name.');
-        }
-        let team = teams.find((t) => t.slug === key);
-        if (!team) {
-          if (!input.name?.trim()) {
-            throw new OwnershipValidationError('A new team needs a name.');
-          }
-          team = {
-            slug: key,
-            name: input.name.trim().slice(0, MAX_NAME_LENGTH),
-            status: input.status ?? 'confirmed',
-            ...(input.source ? { source: input.source } : {}),
-            aliases: cleanAliases(input.aliases),
-            ...(input.reached_via ? { reached_via: input.reached_via.trim() } : {}),
-            services: [],
-            history: [],
-          };
-          teams.push(team);
-          record(team, by, `created the team${input.status === 'suggested' ? ' (suggested)' : ''}`);
-          return team;
-        }
-        const changes: string[] = [];
-        if (input.name !== undefined && input.name.trim() && input.name.trim() !== team.name) {
-          changes.push(`renamed from "${team.name}" to "${input.name.trim()}"`);
-          team.name = input.name.trim().slice(0, MAX_NAME_LENGTH);
-        }
-        if (input.aliases !== undefined) {
-          team.aliases = cleanAliases(input.aliases);
-          changes.push('updated the other names');
-        }
-        if (input.reached_via !== undefined && input.reached_via.trim() !== team.reached_via) {
-          team.reached_via = input.reached_via.trim() || undefined;
-          changes.push('changed where the team is reached');
-        }
-        if (input.destinations !== undefined) {
-          const next: TeamDestinations = {
-            ...(input.destinations.slack_channel?.trim()
-              ? { slack_channel: input.destinations.slack_channel.trim() }
-              : {}),
-            ...(input.destinations.pagerduty_routing_key?.trim()
-              ? { pagerduty_routing_key: input.destinations.pagerduty_routing_key.trim() }
-              : {}),
-          };
-          team.destinations = Object.keys(next).length > 0 ? next : undefined;
-          changes.push('changed where its investigations are sent');
-        }
-        if (input.status !== undefined && input.status !== team.status) {
-          team.status = input.status;
-          changes.push(
-            input.status === 'confirmed' ? 'confirmed the team' : 'marked the team as suggested'
-          );
-        }
-        if (changes.length > 0) {
-          record(team, by, changes.join('; '));
-        }
-        return team;
-      }))!,
+      update(request, (state, ctx) => upsertTeamRecord(state, ctx, slug, input)),
 
     deleteTeam: async (request, slug) => {
-      await update(request, (teams) => {
-        find(teams, slug);
-        teams.splice(
-          teams.findIndex((t) => t.slug === slug),
-          1
-        );
-        return undefined;
-      });
+      await update(request, (state) => deleteTeamRecord(state, slug));
     },
 
+    acceptTeam: async (request, slug, options = {}) =>
+      update(request, (state, ctx) => {
+        if (options.suggestionId) {
+          const found = findTeam(state, slug);
+          acceptFieldSuggestion(state, ctx, { team: found }, options.suggestionId);
+          return found;
+        }
+        return acceptTeam(state, ctx, slug);
+      }),
+
+    dismissTeam: async (request, slug, options = {}) =>
+      update(request, (state, ctx) => {
+        const found = findTeam(state, slug);
+        if (options.suggestionId) {
+          dismissFieldSuggestion(ctx, found, options.suggestionId);
+          return found;
+        }
+        return dismissTeam(state, ctx, slug);
+      }),
+
     setServiceOwner: async (request, service, slug, options = {}) =>
-      (await update(request, (teams, by) => {
-        const name = service.trim();
-        if (!name) {
-          throw new OwnershipValidationError('A service needs a name.');
-        }
-        const status = options.status ?? 'confirmed';
-        const team = find(teams, slug);
-        // A confirmed owner is the owner: it replaces whoever else held the service.
-        if (status === 'confirmed') {
-          for (const other of teams) {
-            if (other.slug !== slug && other.services.some((s) => sameService(s.name, name))) {
-              other.services = other.services.filter((s) => !sameService(s.name, name));
-              record(other, by, `${name} moved to ${team.name}`);
-            }
-          }
-        }
-        const existing = team.services.find((s) => sameService(s.name, name));
-        if (existing) {
-          if (status === 'confirmed' && existing.status !== 'confirmed') {
-            existing.status = 'confirmed';
-            existing.source = 'person';
-            record(team, by, `confirmed ${existing.name}`);
-          }
-        } else {
-          if (team.services.length >= MAX_SERVICES_PER_TEAM) {
-            throw new OwnershipValidationError(
-              `A team can own at most ${MAX_SERVICES_PER_TEAM} services.`
-            );
-          }
-          team.services.push({
-            name,
-            status,
-            source: options.source ?? (status === 'confirmed' ? 'person' : undefined),
-          });
-          team.services.sort((a, b) => a.name.localeCompare(b.name));
-          record(team, by, `${status === 'confirmed' ? 'added' : 'suggested'} ${name}`);
-        }
-        return team;
-      }))!,
+      update(request, (state, ctx) => setServiceOwnerRecord(state, ctx, service, slug, options)),
 
     confirmService: async (request, slug, service) =>
-      (await update(request, (teams, by) => {
-        const team = find(teams, slug);
-        const owned = team.services.find((s) => sameService(s.name, service));
-        if (!owned) {
-          throw new OwnershipNotFoundError(`${team.name} does not list ${service}.`);
-        }
-        owned.status = 'confirmed';
-        owned.source = 'person';
-        // Confirming settles the service: other teams' suggestions for it are dropped.
-        for (const other of teams) {
-          if (other.slug !== slug) {
-            other.services = other.services.filter((s) => !sameService(s.name, service));
-          }
-        }
-        record(team, by, `confirmed ${owned.name}`);
-        return team;
-      }))!,
+      update(request, (state, ctx) => acceptServiceOwner(state, ctx, slug, service)),
 
     removeService: async (request, slug, service) =>
-      (await update(request, (teams, by) => {
-        const team = find(teams, slug);
-        const before = team.services.length;
-        team.services = team.services.filter((s) => !sameService(s.name, service));
-        if (team.services.length !== before) {
-          record(team, by, `removed ${service}`);
-        }
-        return team;
-      }))!,
+      update(request, (state, ctx) => removeServiceRecord(state, ctx, slug, service)),
 
     importTeams: async (request, incoming) => {
       let addedTeams = 0;
       let addedServices = 0;
-      await update(request, (teams, by) => {
+      await update(request, (state, ctx) => {
         addedTeams = 0;
         addedServices = 0;
         for (const input of incoming) {
@@ -347,50 +326,49 @@ export const createOwnershipClient = ({
           if (!slug) {
             continue;
           }
-          let team = teams.find((t) => t.slug === slug);
+          const source = input.source ?? 'import';
+          const known = matchTeam(state, input.name);
+          let team = known;
           if (!team) {
-            team = {
-              slug,
-              name: input.name.trim().slice(0, MAX_NAME_LENGTH),
-              status: input.status ?? 'suggested',
-              ...(input.source ? { source: input.source } : {}),
-              aliases: cleanAliases(input.aliases),
-              ...(input.reached_via ? { reached_via: input.reached_via.trim() } : {}),
-              services: [],
-              history: [],
-            };
-            teams.push(team);
-            record(team, by, `imported the team${input.source ? ` from ${input.source}` : ''}`);
+            // A new team is a suggestion from this source, whatever status the caller sent.
+            team = upsertTeamRecord(state, ctx, undefined, {
+              name: input.name,
+              status: 'suggested',
+              source: input.source,
+              aliases: input.aliases,
+              reached_via: input.reached_via,
+            });
             addedTeams += 1;
           } else {
             // A team that is already there keeps its status and services; it only learns the
             // other names it goes by (e.g. "Rootly: Opex Team").
-            const merged = cleanAliases([...team.aliases, ...(input.aliases ?? [])]);
+            observe(state, ctx, { entity: 'team', name: team.name, source });
+            const merged = [...new Set([...team.aliases, ...(input.aliases ?? [])])];
             if (merged.length > team.aliases.length) {
-              team.aliases = merged;
-              record(team, by, `added names from ${input.source ?? 'an import'}`);
+              upsertTeamRecord(state, ctx, team.slug, { aliases: merged });
+              team.history[0].change = `added names from ${input.source ?? 'an import'}`;
             }
           }
-          const owned = (name: string) =>
-            teams.some((t) => t.services.some((s) => sameService(s.name, name)));
-          const fresh = [...new Set((input.services ?? []).map((s) => s.trim()).filter(Boolean))]
-            .filter((name) => !owned(name))
-            .slice(0, MAX_SERVICES_PER_TEAM - team.services.length);
-          for (const name of fresh) {
-            team.services.push({
-              name,
-              status: input.status ?? 'suggested',
-              ...(input.source ? { source: input.source } : {}),
-            });
+          // Each contact field the source knows is an observation, through the same code as the
+          // observe route: the same value refreshes it, a different one becomes a suggestion.
+          for (const field of TEAM_FIELDS) {
+            const value = input[field]?.trim();
+            if (value) {
+              observe(state, ctx, {
+                entity: 'team',
+                name: team.name,
+                field,
+                value,
+                source,
+                evidence: input.evidence,
+              });
+            }
           }
-          if (fresh.length > 0) {
-            team.services.sort((a, b) => a.name.localeCompare(b.name));
-            record(
-              team,
-              by,
-              `imported ${fresh.length} services${input.source ? ` from ${input.source}` : ''}`
-            );
-            addedServices += fresh.length;
+          for (const name of splitServices(input.services)) {
+            const result = observeOwner(state, ctx, name, input.name, source, input.evidence);
+            if (result.linked) {
+              addedServices += 1;
+            }
           }
         }
         return undefined;
@@ -399,18 +377,101 @@ export const createOwnershipClient = ({
     },
 
     ownersOf: async (request, service) => {
-      const teams = (await read(request))?.attributes.teams ?? [];
-      const owners = teams.flatMap((team) =>
-        team.services
-          .filter((s) => sameService(s.name, service))
+      const state = await readState(request);
+      const wanted = splitServices(service);
+      const owners = state.teams.flatMap((t) =>
+        t.services
+          .filter((s) => wanted.some((name) => sameService(s.name, name)))
           .map((s) => ({
-            team: team.slug,
-            name: team.name,
+            team: t.slug,
+            name: t.name,
             status: s.status,
             ...(s.source ? { source: s.source } : {}),
           }))
       );
       return { service, owners };
     },
+
+    listServices: async (request, filter = {}) => {
+      const state = await readState(request);
+      return allServiceNames(state)
+        .map((name) => toServiceRecord(state, name)!)
+        .filter((record) => {
+          const status = record.owner?.status ?? record.status;
+          return (
+            (!filter.status ||
+              (filter.status === 'accepted' ? isAccepted(status) : status === filter.status)) &&
+            (!filter.team || record.owner?.team === filter.team)
+          );
+        })
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
+
+    getService: async (request, id) => serviceOrThrow(await readState(request), id),
+
+    createService: async (request, input) =>
+      update(request, (state, ctx) => createServiceRecord(state, ctx, input)),
+
+    patchService: async (request, id, input) =>
+      update(request, (state, ctx) => patchServiceRecord(state, ctx, id, input)),
+
+    acceptService: async (request, id, options = {}) =>
+      update(request, (state, ctx) => {
+        const [name] = splitServices(id);
+        serviceOrThrow(state, id);
+        if (options.suggestionId) {
+          const target = locateSuggestion(state, options.suggestionId);
+          acceptFieldSuggestion(
+            state,
+            ctx,
+            target as { team?: Team; service: OwnedService },
+            options.suggestionId
+          );
+        } else if (options.team) {
+          acceptServiceOwner(state, ctx, options.team, name);
+        } else {
+          const pending = entriesOf(state, name).filter(
+            ({ owned }) => owned.status === 'suggested'
+          );
+          if (pending.length === 1) {
+            acceptServiceOwner(state, ctx, pending[0].team.slug, name);
+          } else if (pending.length > 1) {
+            throw new OwnershipValidationError(`Say which team to accept for ${name}.`);
+          } else if (findStandalone(state, name)?.status === 'suggested') {
+            acceptStandaloneService(state, ctx, name);
+          } else {
+            throw new OwnershipValidationError(`${name} has nothing to accept.`);
+          }
+        }
+        return toServiceRecord(state, name)!;
+      }),
+
+    dismissService: async (request, id, options = {}) =>
+      update(request, (state, ctx) => {
+        const [name] = splitServices(id);
+        serviceOrThrow(state, id);
+        if (options.suggestionId) {
+          const target = locateSuggestion(state, options.suggestionId);
+          dismissFieldSuggestion(ctx, target.service ?? target.team!, options.suggestionId);
+        } else if (options.team) {
+          dismissServiceOwner(state, ctx, options.team, name);
+        } else {
+          const pending = entriesOf(state, name).filter(
+            ({ owned }) => owned.status === 'suggested'
+          );
+          if (pending.length === 1) {
+            dismissServiceOwner(state, ctx, pending[0].team.slug, name);
+          } else if (pending.length > 1) {
+            throw new OwnershipValidationError(`Say which team to dismiss for ${name}.`);
+          } else if (findStandalone(state, name)) {
+            dismissStandaloneService(state, ctx, name);
+          } else {
+            throw new OwnershipValidationError(`${name} has nothing to dismiss.`);
+          }
+        }
+        return toServiceRecord(state, name)!;
+      }),
+
+    observe: async (request, input) => update(request, (state, ctx) => observe(state, ctx, input)),
   };
 };

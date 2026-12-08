@@ -7,8 +7,8 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { MetadataFieldValue } from '@kbn/agent-builder-common';
-import type { Team } from '../../common/ownership';
-import { normalizeService, resolveTeam, suggestTeams } from './resolve_team';
+import { splitServices, type Team } from '../../common/ownership';
+import { resolveTeam, suggestTeams } from './resolve_team';
 
 /** The part of Agent Builder's conversation client this needs. */
 export interface OwnershipConversations {
@@ -50,13 +50,11 @@ export const applyOwnership = async ({
   logger?: Logger;
 }): Promise<AppliedOwnership> => {
   const { metadata = {} } = await conversations.get(conversationId);
-  const known = asList(metadata.services);
-  const services = [
-    ...new Set([...incoming, ...known].map(normalizeService).filter(Boolean)),
-  ].slice(0, MAX_SERVICES);
+  const known = splitServices(asList(metadata.services));
+  const services = splitServices([...incoming, ...known]).slice(0, MAX_SERVICES);
 
   const patch: Record<string, MetadataFieldValue> = {};
-  if (services.join('\n') !== known.join('\n')) {
+  if (services.join('\n') !== asList(metadata.services).join('\n')) {
     patch.services = services;
   }
 

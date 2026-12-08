@@ -984,6 +984,7 @@ const runTrackedFindingsPass = async (
           ownership,
           request,
           suggestions: record?.ownership ?? [],
+          services: record?.services ?? [],
         });
         await applyOwnership({
           conversations,

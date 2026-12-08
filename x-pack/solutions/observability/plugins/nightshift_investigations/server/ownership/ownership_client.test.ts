@@ -46,7 +46,10 @@ const setup = () => {
         security: { authc: { getCurrentUser: () => ({ username: 'ana', full_name: 'Ana' }) } },
       }) as never,
   });
-  return { client, so };
+  const seed = (initial: Team[]) => {
+    teams = initial;
+  };
+  return { client, so, seed };
 };
 
 describe('ownership client', () => {
@@ -55,7 +58,7 @@ describe('ownership client', () => {
 
     const team = await client.upsertTeam(request, undefined, { name: 'Opex Team' });
 
-    expect(team).toMatchObject({ slug: 'opex-team', name: 'Opex Team', status: 'confirmed' });
+    expect(team).toMatchObject({ slug: 'opex-team', name: 'Opex Team', status: 'accepted' });
     expect(team.history[0]).toMatchObject({ by: 'Ana', change: 'created the team' });
   });
 
@@ -69,7 +72,7 @@ describe('ownership client', () => {
 
     const { owners } = await client.ownersOf(request, 'AutoOps');
     expect(owners).toEqual([
-      expect.objectContaining({ team: 'platform', status: 'confirmed', source: 'person' }),
+      expect.objectContaining({ team: 'platform', status: 'accepted', source: 'person' }),
     ]);
     expect((await client.getTeam(request, 'opex')).history[0].change).toContain(
       'moved to Platform'
@@ -86,7 +89,7 @@ describe('ownership client', () => {
 
     const { owners } = await client.ownersOf(request, 'autoops');
     expect(owners.map(({ team, status }) => [team, status])).toEqual([
-      ['opex', 'confirmed'],
+      ['opex', 'accepted'],
       ['platform', 'suggested'],
     ]);
   });
@@ -101,13 +104,13 @@ describe('ownership client', () => {
     await client.confirmService(request, 'opex', 'autoops');
 
     expect((await client.ownersOf(request, 'autoops')).owners).toEqual([
-      expect.objectContaining({ team: 'opex', status: 'confirmed' }),
+      expect.objectContaining({ team: 'opex', status: 'accepted' }),
     ]);
   });
 
   it('import adds teams and services but never moves a service or changes a confirmed team', async () => {
     const { client } = setup();
-    await client.upsertTeam(request, undefined, { name: 'Opex', status: 'confirmed' });
+    await client.upsertTeam(request, undefined, { name: 'Opex', status: 'accepted' });
     await client.setServiceOwner(request, 'autoops', 'opex');
 
     const result = await client.importTeams(request, [
@@ -116,7 +119,7 @@ describe('ownership client', () => {
     ]);
 
     expect(result).toEqual({ teams: 1, services: 2 });
-    expect((await client.getTeam(request, 'opex')).status).toBe('confirmed');
+    expect((await client.getTeam(request, 'opex')).status).toBe('accepted');
     expect((await client.ownersOf(request, 'autoops')).owners).toHaveLength(1);
     expect((await client.getTeam(request, 'platform')).services.map((s) => s.name)).toEqual([
       'billing',
@@ -127,7 +130,7 @@ describe('ownership client', () => {
     const { client } = setup();
     await client.upsertTeam(request, undefined, {
       name: 'Opex',
-      status: 'confirmed',
+      status: 'accepted',
       aliases: ['PagerDuty: Opex'],
     });
 
@@ -137,7 +140,7 @@ describe('ownership client', () => {
     await client.importTeams(request, [{ name: 'Opex', aliases: ['Rootly: Opex'] }]);
 
     const team = await client.getTeam(request, 'opex');
-    expect(team.status).toBe('confirmed');
+    expect(team.status).toBe('accepted');
     expect(team.aliases).toEqual(['PagerDuty: Opex', 'Rootly: Opex']);
     expect(team.history.filter((entry) => entry.change.startsWith('added names'))).toHaveLength(1);
   });
@@ -171,5 +174,39 @@ describe('ownership client', () => {
       destinations: { slack_channel: '', pagerduty_routing_key: '' },
     });
     expect(cleared.destinations).toBeUndefined();
+  });
+
+  it('splits comma-separated services, lower-cases them and drops duplicates', async () => {
+    const { client } = setup();
+    await client.upsertTeam(request, undefined, { name: 'Opex' });
+
+    await client.setServiceOwner(request, 'Payment, Email,, payment', 'opex');
+    await client.importTeams(request, [{ name: 'Opex', services: ['cart, Email'] }]);
+
+    expect((await client.getTeam(request, 'opex')).services.map((s) => s.name)).toEqual([
+      'cart',
+      'email',
+      'payment',
+    ]);
+    expect((await client.ownersOf(request, 'payment, email')).owners).toHaveLength(2);
+  });
+
+  it('reads an old record holding "payment, email" as separate services', async () => {
+    const { client, seed } = setup();
+    seed([
+      {
+        slug: 'opex',
+        name: 'Opex',
+        status: 'accepted',
+        aliases: [],
+        history: [],
+        services: [{ name: 'payment, email', status: 'accepted' }],
+      },
+    ]);
+
+    expect((await client.getTeam(request, 'opex')).services.map((s) => s.name)).toEqual([
+      'payment',
+      'email',
+    ]);
   });
 });

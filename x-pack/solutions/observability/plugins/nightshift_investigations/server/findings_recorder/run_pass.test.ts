@@ -377,6 +377,7 @@ describe('runFindingsPass', () => {
           name: input.name,
         })),
         setServiceOwner: jest.fn().mockResolvedValue({}),
+        observe: jest.fn().mockResolvedValue({ status: 'suggested' }),
       };
       base.deps.getOwnership = () => ownership as never;
       base.deps.getAgentBuilder = () =>
@@ -457,17 +458,39 @@ describe('runFindingsPass', () => {
 
       await run(deps, memory, { answer: 'Root cause: bad deploy' });
 
-      expect(ownership.upsertTeam).toHaveBeenCalledWith(
-        request,
-        undefined,
-        expect.objectContaining({ name: 'Inference Team', status: 'suggested' })
-      );
-      expect(ownership.setServiceOwner).toHaveBeenCalledWith(
-        request,
-        'eis-serve',
-        'new',
-        expect.objectContaining({ status: 'suggested' })
-      );
+      // An observation from the investigation, which never accepts anything.
+      expect(ownership.observe).toHaveBeenCalledWith(request, {
+        entity: 'service',
+        name: 'eis-serve',
+        field: 'owner',
+        value: 'Inference Team',
+        source: 'investigation',
+        evidence: 'PagerDuty service EIS',
+      });
+      expect(ownership.upsertTeam).not.toHaveBeenCalled();
+      expect(ownership.setServiceOwner).not.toHaveBeenCalled();
+    });
+
+    it('reports the services on its Services line as seen, not as owned', async () => {
+      const { deps, memory, ownership } = withOwnership({
+        answers: [
+          answerWith({ ...output, services: ['Ingress-Proxy, Fleet-Server'] }),
+        ] as unknown[],
+        teams: [],
+      });
+
+      await run(deps, memory, { answer: 'Root cause: bad deploy' });
+
+      expect(ownership.observe).toHaveBeenCalledWith(request, {
+        entity: 'service',
+        name: 'ingress-proxy',
+        source: 'investigation',
+      });
+      expect(ownership.observe).toHaveBeenCalledWith(request, {
+        entity: 'service',
+        name: 'fleet-server',
+        source: 'investigation',
+      });
     });
 
     it('offers the team of the cause service as a handover without switching', async () => {

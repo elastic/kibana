@@ -7,6 +7,7 @@
 
 import type { ReapplyResult } from '../ownership/reapply_ownership';
 import type { OwnershipClient } from '../ownership/ownership_client';
+import type { ObservedService } from '../ownership/seen_in_data';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { CoreStart, ElasticsearchClient, SavedObjectsClientContract } from '@kbn/core/server';
 import type { RulesClientApi } from '@kbn/alerting-v2-plugin/server';
@@ -93,6 +94,8 @@ export interface NightshiftInvestigationsRouteHandlerResources extends DefaultRo
   sandboxAllowlistClient: SandboxAllowlistClient;
   customContextClient: CustomContextClient;
   ownershipClient: OwnershipClient;
+  /** Names in `service.name` over the last 7 days, as the caller (cached; none on any error). */
+  getSeenServices: (request: KibanaRequest) => Promise<ObservedService[]>;
   /** Sets the team of existing investigations from the ownership records (see reapplyOwnership). */
   reapplyOwnership: (request: KibanaRequest, services?: string[]) => Promise<ReapplyResult>;
   investigationQuotaClient: InvestigationQuotaClient;

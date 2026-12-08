@@ -7,10 +7,10 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 import type { AgenticInvestigationsPluginStart } from '@kbn/agentic-investigations-plugin/server';
-import { teamSlug } from '../../common/ownership';
+import { splitServices, teamSlug } from '../../common/ownership';
 import type { OwnershipClient } from './ownership_client';
 import type { OwnershipConversations } from './apply_ownership';
-import { normalizeService, resolveTeam } from './resolve_team';
+import { resolveTeam } from './resolve_team';
 
 /**
  * Service names the alerts of an investigation carry on their own rule tags (`service.name:x`),
@@ -25,7 +25,7 @@ export const serviceNamesFromSubjects = (
     for (const tag of Array.isArray(tags) ? tags : []) {
       const match = typeof tag === 'string' ? /^service\.name:(.+)$/.exec(tag) : null;
       if (match) {
-        names.add(match[1].trim());
+        splitServices(match[1]).forEach((name) => names.add(name));
       }
     }
   }
@@ -47,45 +47,49 @@ export const readAlertServices = async (
   }
 };
 
+/** The label an investigation's observations carry. */
+export const INVESTIGATION_SOURCE = 'investigation';
+
 /**
- * Ownership an investigation read from a source becomes a suggestion: the team is created as
- * suggested when it is new, and the service is added to it as suggested. Nothing a person
- * confirmed is changed, and a service the team already holds is left alone.
+ * What an investigation read, reported as observations: each service on the agent's `Services:`
+ * line was seen, and each `Ownership:` line says a team owns a service. A new team or service
+ * becomes a suggestion, a different owner a suggestion on the accepted one, and what agrees only
+ * keeps the field fresh. Nothing a person accepted is changed, and a value a person dismissed from
+ * this source is not suggested again.
  */
 export const suggestOwnership = async ({
   ownership,
   request,
   suggestions,
+  services = [],
 }: {
   ownership: OwnershipClient;
   request: KibanaRequest;
   suggestions: ReadonlyArray<{ service: string; team: string; evidence?: string }>;
+  /** The agent's `Services:` line. */
+  services?: readonly string[];
 }): Promise<void> => {
-  for (const { service, team, evidence } of suggestions) {
-    const slug = teamSlug(team);
-    if (!slug) {
-      continue;
-    }
-    const teams = await ownership.listTeams(request);
-    const known = teams.find(
-      (t) =>
-        t.slug === slug ||
-        t.aliases.some((alias) => teamSlug(alias.replace(/^[^:]*:/, '')) === slug)
-    );
-    if (known?.services.some((s) => normalizeService(s.name) === normalizeService(service))) {
-      continue;
-    }
-    const target =
-      known ??
-      (await ownership.upsertTeam(request, undefined, {
-        name: team,
-        status: 'suggested',
-        source: 'investigation',
-      }));
-    await ownership.setServiceOwner(request, service, target.slug, {
-      status: 'suggested',
-      source: evidence ? `investigation: ${evidence}`.slice(0, 100) : 'investigation',
+  for (const name of splitServices(services)) {
+    await ownership.observe(request, {
+      entity: 'service',
+      name,
+      source: INVESTIGATION_SOURCE,
     });
+  }
+  for (const { service, team, evidence } of suggestions) {
+    if (!teamSlug(team)) {
+      continue;
+    }
+    for (const name of splitServices(service)) {
+      await ownership.observe(request, {
+        entity: 'service',
+        name,
+        field: 'owner',
+        value: team,
+        source: INVESTIGATION_SOURCE,
+        ...(evidence ? { evidence: evidence.slice(0, 500) } : {}),
+      });
+    }
   }
 };
 
