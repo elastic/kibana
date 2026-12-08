@@ -165,6 +165,14 @@ function RequestFailures({
       {otherStatuses.length > 0 && (
         <>
           <EuiHorizontalRule margin="m" />
+          <EuiTitle size="xxs">
+            <h4 data-test-subj="streamsSourceRequestsOtherStatusesTitle">
+              {i18n.translate('xpack.streams.sources.requests.otherStatusesTitle', {
+                defaultMessage: 'Other failures',
+              })}
+            </h4>
+          </EuiTitle>
+          <EuiSpacer size="s" />
           <EuiBasicTable
             data-test-subj="streamsSourceRequestsOtherStatuses"
             tableCaption={i18n.translate('xpack.streams.sources.requests.otherStatusesCaption', {
