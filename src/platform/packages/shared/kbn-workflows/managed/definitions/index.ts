@@ -8,7 +8,6 @@
  */
 
 import { SECURITY_ALERT_ANALYSIS_WORKFLOW } from './alert_analysis';
-import { SECURITY_INSTALLED_RULE_SEARCH_WORKFLOW } from './security_rule_search/installed_rule_search';
 import {
   ALERTZERO_ACTION_ADD_RULE_EXCEPTION_WORKFLOW,
   ALERTZERO_ACTION_CLOSE_ALERTS_FP_WORKFLOW,
@@ -98,6 +97,7 @@ import { NIGHTSHIFT_SANDBOX_MATERIALIZE_WORKSPACE_WORKFLOW } from './nightshift_
 import { NIGHTSHIFT_SLACK_THREAD_WORKFLOW } from './nightshift_investigations/slack_thread';
 import { NIGHTSHIFT_BOUND_SLACK_THREAD_WORKFLOW } from './nightshift_investigations/slack_thread/bound_slack_thread';
 import { CREATE_PROPOSAL_WORKFLOW, RESOLVE_PROPOSAL_WORKFLOW } from './proposals';
+import { SECURITY_INSTALLED_RULE_SEARCH_WORKFLOW } from './security_rule_search/installed_rule_search';
 import {
   SIGNIFICANT_EVENTS_CLEANUP_WORKFLOW,
   SIGNIFICANT_EVENTS_DETECTION_WORKFLOW,
