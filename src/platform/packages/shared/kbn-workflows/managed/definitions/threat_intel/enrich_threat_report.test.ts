@@ -47,6 +47,11 @@ describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
     steps: unknown[];
   };
 
+  // Installed spaces only pick up YAML edits when managedVersion goes up (WF-12).
+  it('bumps the managed definition version for the dedup-skip removal and related-reports space filter', () => {
+    expect(THREAT_INTEL_ENRICH_REPORT_WORKFLOW.version).toBe(8);
+  });
+
   /** Steps whose failure must leave the report retryable. */
   const GATED_STEPS = ['extract_iocs', 'enrich_report_core'] as const;
 
