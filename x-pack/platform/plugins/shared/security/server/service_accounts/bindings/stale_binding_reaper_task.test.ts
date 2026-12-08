@@ -7,6 +7,7 @@
 
 import { Subject } from 'rxjs';
 
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { MockedLogger } from '@kbn/logging-mocks';
 import type { ConcreteTaskInstance, RunContext } from '@kbn/task-manager-plugin/server';
@@ -41,6 +42,27 @@ describe('StaleBindingCleanupTask', () => {
       } as RunContext)
       .run();
 
+  const SCHEDULED = 'Scheduled the stale binding cleanup to run every 3600s.';
+
+  const notFound = () =>
+    SavedObjectsErrorHelpers.createGenericNotFoundError(
+      'task',
+      SERVICE_ACCOUNT_BINDING_CLEANUP_TASK_TYPE
+    );
+
+  const storedTask = ({
+    status = TaskStatus.Idle,
+    interval,
+  }: {
+    status?: TaskStatus;
+    interval: string;
+  }): ConcreteTaskInstance =>
+    taskManagerMock.createTask({
+      id: SERVICE_ACCOUNT_BINDING_CLEANUP_TASK_TYPE,
+      status,
+      schedule: { interval },
+    });
+
   const start = (overrides: { reaper?: unknown; isAvailable?: () => boolean } = {}) =>
     task.start({
       taskManager: taskManagerStart,
@@ -55,15 +77,10 @@ describe('StaleBindingCleanupTask', () => {
     task = new StaleBindingCleanupTask(logger);
     taskManagerSetup = taskManagerMock.createSetup();
     taskManagerStart = taskManagerMock.createStart();
-    taskManagerStart.get.mockResolvedValue(
-      taskManagerMock.createTask({
-        id: SERVICE_ACCOUNT_BINDING_CLEANUP_TASK_TYPE,
-        schedule: { interval: '3600s' },
-      })
-    );
+    taskManagerStart.get.mockResolvedValue(storedTask({ interval: '3600s' }));
     online$ = new Subject();
     reaper = {
-      run: jest.fn().mockResolvedValue({ state: { firstSeenRetired: {} } }),
+      run: jest.fn().mockResolvedValue({ state: {} }),
       stop: jest.fn().mockResolvedValue(undefined),
     };
     task.setup({ taskManager: taskManagerSetup });
@@ -80,11 +97,13 @@ describe('StaleBindingCleanupTask', () => {
     });
   });
 
-  it('schedules the task by ID once Elasticsearch is available, keeping any state it has', async () => {
+  it('creates the task by ID once Elasticsearch is available', async () => {
+    taskManagerStart.get.mockRejectedValueOnce(notFound());
+    const scheduleRetry = jest.fn();
     start();
-    expect(taskManagerStart.ensureScheduled).not.toHaveBeenCalled();
+    expect(taskManagerStart.get).not.toHaveBeenCalled();
 
-    online$.next({ scheduleRetry: jest.fn() });
+    online$.next({ scheduleRetry });
     await new Promise(process.nextTick);
 
     expect(taskManagerStart.ensureScheduled).toHaveBeenCalledWith({
@@ -93,39 +112,77 @@ describe('StaleBindingCleanupTask', () => {
       scope: ['security'],
       schedule: { interval: '3600s' },
       params: {},
-      state: { firstSeenRetired: {} },
+      state: {},
     });
-    expect(taskManagerStart.get).toHaveBeenCalledWith(SERVICE_ACCOUNT_BINDING_CLEANUP_TASK_TYPE);
+    // Read again after creating it, since another node may have created it first.
+    expect(taskManagerStart.get).toHaveBeenCalledTimes(2);
     expect(taskManagerStart.bulkUpdateSchedules).not.toHaveBeenCalled();
+    expect(scheduleRetry).not.toHaveBeenCalled();
+    expect(logger.debug).toHaveBeenCalledWith(SCHEDULED);
   });
 
-  it.each([TaskStatus.Claiming, TaskStatus.Running])(
-    'corrects the stored interval of a %s task',
+  it('only reads an existing task whose interval already matches', async () => {
+    const scheduleRetry = jest.fn();
+    start();
+    online$.next({ scheduleRetry });
+    await new Promise(process.nextTick);
+
+    expect(taskManagerStart.get).toHaveBeenCalledTimes(1);
+    expect(taskManagerStart.get).toHaveBeenCalledWith(SERVICE_ACCOUNT_BINDING_CLEANUP_TASK_TYPE);
+    expect(taskManagerStart.ensureScheduled).not.toHaveBeenCalled();
+    expect(taskManagerStart.bulkUpdateSchedules).not.toHaveBeenCalled();
+    expect(scheduleRetry).not.toHaveBeenCalled();
+    expect(logger.debug).toHaveBeenCalledWith(SCHEDULED);
+  });
+
+  it('checks a task that another node created first', async () => {
+    taskManagerStart.get
+      .mockRejectedValueOnce(notFound())
+      .mockResolvedValueOnce(storedTask({ status: TaskStatus.Running, interval: '120s' }));
+    taskManagerStart.bulkUpdateSchedules.mockResolvedValue({
+      tasks: [storedTask({ status: TaskStatus.Running, interval: '3600s' })],
+      errors: [],
+    });
+    const scheduleRetry = jest.fn();
+    start();
+    online$.next({ scheduleRetry });
+    await new Promise(process.nextTick);
+
+    expect(taskManagerStart.ensureScheduled).toHaveBeenCalledTimes(1);
+    expect(taskManagerStart.bulkUpdateSchedules).toHaveBeenCalledTimes(1);
+    expect(scheduleRetry).not.toHaveBeenCalled();
+    expect(logger.debug).toHaveBeenCalledWith(SCHEDULED);
+  });
+
+  it.each([TaskStatus.Idle, TaskStatus.Claiming, TaskStatus.Running])(
+    'corrects the stored interval of a %s task without recreating it',
     async (status) => {
       const id = SERVICE_ACCOUNT_BINDING_CLEANUP_TASK_TYPE;
-      const stored = taskManagerMock.createTask({ id, status, schedule: { interval: '120s' } });
-      const updated = { ...stored, schedule: { interval: '3600s' } };
-      taskManagerStart.get.mockResolvedValueOnce(stored).mockResolvedValueOnce(updated);
-      taskManagerStart.bulkUpdateSchedules.mockResolvedValue({ tasks: [updated], errors: [] });
+      taskManagerStart.get.mockResolvedValue(storedTask({ status, interval: '120s' }));
+      taskManagerStart.bulkUpdateSchedules.mockResolvedValue({
+        tasks: [storedTask({ status, interval: '3600s' })],
+        errors: [],
+      });
       const scheduleRetry = jest.fn();
       start();
       online$.next({ scheduleRetry });
       await new Promise(process.nextTick);
 
-      expect(taskManagerStart.bulkUpdateSchedules).toHaveBeenCalledWith([id], updated.schedule, {
-        includeRunningTasks: true,
-      });
-      expect(scheduleRetry).not.toHaveBeenCalled();
-      expect(logger.debug).toHaveBeenCalledWith(
-        'Scheduled the stale binding cleanup to run every 3600s.'
+      expect(taskManagerStart.bulkUpdateSchedules).toHaveBeenCalledWith(
+        [id],
+        { interval: '3600s' },
+        { includeRunningTasks: true }
       );
+      expect(taskManagerStart.get).toHaveBeenCalledTimes(1);
+      expect(taskManagerStart.ensureScheduled).not.toHaveBeenCalled();
+      expect(taskManagerStart.remove).not.toHaveBeenCalled();
+      expect(scheduleRetry).not.toHaveBeenCalled();
+      expect(logger.debug).toHaveBeenCalledWith(SCHEDULED);
     }
   );
 
-  it('retries when the update is filtered and the stored interval is still wrong', async () => {
-    taskManagerStart.get.mockResolvedValue(
-      taskManagerMock.createTask({ schedule: { interval: '120s' } })
-    );
+  it('retries when the task changes before the schedule update', async () => {
+    taskManagerStart.get.mockResolvedValue(storedTask({ interval: '120s' }));
     taskManagerStart.bulkUpdateSchedules.mockResolvedValue({ tasks: [], errors: [] });
     const scheduleRetry = jest.fn();
     start();
@@ -134,14 +191,13 @@ describe('StaleBindingCleanupTask', () => {
 
     expect(scheduleRetry).toHaveBeenCalledTimes(1);
     expect(logger.error).toHaveBeenCalledWith(
-      expect.stringContaining('Expected interval [3600s], found [120s]')
+      'Failed to schedule the stale binding cleanup: Task Manager skipped the schedule update from interval [120s].'
     );
+    expect(logger.debug).not.toHaveBeenCalledWith(SCHEDULED);
   });
 
   it('schedules again on the next online retry after a bulk conflict', async () => {
-    taskManagerStart.get.mockResolvedValueOnce(
-      taskManagerMock.createTask({ schedule: { interval: '120s' } })
-    );
+    taskManagerStart.get.mockResolvedValueOnce(storedTask({ interval: '120s' }));
     taskManagerStart.bulkUpdateSchedules.mockResolvedValueOnce({
       tasks: [],
       errors: [
@@ -158,25 +214,89 @@ describe('StaleBindingCleanupTask', () => {
     await new Promise(process.nextTick);
     expect(scheduleRetry).toHaveBeenCalledTimes(1);
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('version conflict'));
+    expect(logger.debug).not.toHaveBeenCalledWith(SCHEDULED);
 
     online$.next({ scheduleRetry });
     await new Promise(process.nextTick);
-    expect(taskManagerStart.ensureScheduled).toHaveBeenCalledTimes(2);
+    expect(taskManagerStart.get).toHaveBeenCalledTimes(2);
+    expect(taskManagerStart.bulkUpdateSchedules).toHaveBeenCalledTimes(1);
     expect(scheduleRetry).toHaveBeenCalledTimes(1);
-    expect(logger.debug).toHaveBeenCalledWith(
-      'Scheduled the stale binding cleanup to run every 3600s.'
+    expect(logger.debug).toHaveBeenCalledWith(SCHEDULED);
+  });
+
+  it('creates the task again on the next online retry after it disappears', async () => {
+    taskManagerStart.get.mockResolvedValueOnce(storedTask({ interval: '120s' }));
+    taskManagerStart.bulkUpdateSchedules.mockResolvedValueOnce({
+      tasks: [],
+      errors: [
+        {
+          id: SERVICE_ACCOUNT_BINDING_CLEANUP_TASK_TYPE,
+          type: 'task',
+          error: { statusCode: 404, message: 'Not Found', error: 'Not Found' },
+        },
+      ],
+    });
+    const scheduleRetry = jest.fn();
+    start();
+    online$.next({ scheduleRetry });
+    await new Promise(process.nextTick);
+    expect(scheduleRetry).toHaveBeenCalledTimes(1);
+
+    taskManagerStart.get.mockRejectedValueOnce(notFound());
+    online$.next({ scheduleRetry });
+    await new Promise(process.nextTick);
+    expect(taskManagerStart.ensureScheduled).toHaveBeenCalledTimes(1);
+    expect(scheduleRetry).toHaveBeenCalledTimes(1);
+    expect(logger.debug).toHaveBeenCalledWith(SCHEDULED);
+  });
+
+  it.each([
+    [TaskStatus.Failed, '120s'],
+    [TaskStatus.Failed, '3600s'],
+    [TaskStatus.Unrecognized, '120s'],
+  ])('logs a %s task with interval %s once and does not retry', async (status, interval) => {
+    taskManagerStart.get.mockResolvedValue(storedTask({ status, interval }));
+    const scheduleRetry = jest.fn();
+    start();
+    online$.next({ scheduleRetry });
+    await new Promise(process.nextTick);
+
+    expect(taskManagerStart.bulkUpdateSchedules).not.toHaveBeenCalled();
+    expect(taskManagerStart.ensureScheduled).not.toHaveBeenCalled();
+    expect(scheduleRetry).not.toHaveBeenCalled();
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledWith(
+      `The stale binding cleanup will not run, because its task has status [${status}].`
+    );
+    expect(logger.debug).not.toHaveBeenCalledWith(SCHEDULED);
+  });
+
+  it('retries when the task cannot be read', async () => {
+    const scheduleRetry = jest.fn();
+    taskManagerStart.get.mockRejectedValue(new Error('unavailable'));
+    start();
+
+    online$.next({ scheduleRetry });
+    await new Promise(process.nextTick);
+
+    expect(scheduleRetry).toHaveBeenCalledTimes(1);
+    expect(taskManagerStart.ensureScheduled).not.toHaveBeenCalled();
+    expect(logger.error).toHaveBeenCalledWith(
+      'Failed to schedule the stale binding cleanup: unavailable'
     );
   });
 
-  it('retries scheduling when it fails', async () => {
+  it('retries when the task cannot be created', async () => {
     const scheduleRetry = jest.fn();
+    taskManagerStart.get.mockRejectedValue(notFound());
     taskManagerStart.ensureScheduled.mockRejectedValue(new Error('unavailable'));
     start();
 
     online$.next({ scheduleRetry });
     await new Promise(process.nextTick);
 
-    expect(scheduleRetry).toHaveBeenCalled();
+    expect(scheduleRetry).toHaveBeenCalledTimes(1);
+    expect(logger.debug).not.toHaveBeenCalledWith(SCHEDULED);
   });
 
   it('is not scheduled without a reaper, and a run does nothing', async () => {
@@ -185,59 +305,59 @@ describe('StaleBindingCleanupTask', () => {
     await new Promise(process.nextTick);
 
     expect(taskManagerStart.ensureScheduled).not.toHaveBeenCalled();
-    await expect(runTask({ firstSeenRetired: { a: 'b' } })).resolves.toEqual({
-      state: { firstSeenRetired: { a: 'b' } },
-    });
+    const state = { afterKey: 'a' };
+    await expect(runTask(state)).resolves.toEqual({ state });
   });
 
-  it('runs the reaper with the stored V1 cursor, retry hint and retirement clock', async () => {
+  it('runs the reaper with the stored V1 cursor', async () => {
     start();
     const signal = new AbortController().signal;
-    const firstSeenRetired = {
-      '["workflows","workflow"]': '2026-09-01T00:00:00.000Z',
-    };
-    const next = {
-      sweep: { cutoff: '2026-10-25T00:00:00.000Z', afterKey: 'b', retryWithHeadroom: true },
-      firstSeenRetired,
-    };
+    const next = { afterKey: 'b' };
     reaper.run.mockResolvedValue({ state: next });
+    const stored = { afterKey: 'a' };
 
-    await expect(
-      runTask(
-        {
-          sweep: { cutoff: '2026-10-25T00:00:00.000Z', afterKey: 'a', retryWithHeadroom: true },
-          firstSeenRetired,
-        },
-        signal
-      )
-    ).resolves.toEqual({ state: next });
-    expect(reaper.run).toHaveBeenCalledWith(
-      {
-        sweep: { cutoff: '2026-10-25T00:00:00.000Z', afterKey: 'a', retryWithHeadroom: true },
-        firstSeenRetired,
-      },
-      signal
-    );
+    await expect(runTask(stored, signal)).resolves.toEqual({ state: next });
+    expect(reaper.run).toHaveBeenCalledWith(stored, signal);
+  });
+
+  it('reads the state an earlier build wrote as the start of a new pass', () => {
+    // Task Manager validates stored state against the latest schema, ignoring unknown keys.
+    const schema = definition().stateSchemaByVersion?.[1]?.schema;
+    const stored = {
+      sweep: { cutoff: '2026-10-25T00:00:00.000Z', afterKey: 'a', retryWithHeadroom: true },
+    };
+
+    expect(schema?.extendsDeep({ unknowns: 'ignore' }).validate(stored)).toEqual({});
   });
 
   it('skips a run while security or encryption is unavailable', async () => {
     start({ isAvailable: () => false });
 
-    await expect(runTask({ firstSeenRetired: {} })).resolves.toEqual({
-      state: { firstSeenRetired: {} },
-    });
+    await expect(runTask({})).resolves.toEqual({ state: {} });
     expect(reaper.run).not.toHaveBeenCalled();
   });
 
   it('reports a transient read failure with its last complete checkpoint to Task Manager', async () => {
     start();
-    const state = {
-      sweep: { cutoff: '2026-10-25T00:00:00.000Z', afterKey: 'checkpoint' },
-      firstSeenRetired: {},
-    };
+    const state = { afterKey: 'checkpoint' };
     const error = new Error('unavailable');
     reaper.run.mockResolvedValue({ state, error });
-    await expect(runTask({})).resolves.toEqual({ state, error });
+
+    const result = await runTask({});
+    expect(result).toEqual({ state, error });
+    expect(result).toHaveProperty('error', error);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(
+      'The stale binding cleanup run failed and continues from its last checkpoint on the next run: unavailable'
+    );
+  });
+
+  it('does not warn when a run finishes without an error', async () => {
+    start();
+    reaper.run.mockResolvedValue({ state: { afterKey: 'b' } });
+
+    await expect(runTask({ afterKey: 'a' })).resolves.toEqual({ state: { afterKey: 'b' } });
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
   it('waits for reaper shutdown', async () => {
@@ -250,12 +370,14 @@ describe('StaleBindingCleanupTask', () => {
     await stopped;
   });
 
-  it('keeps the state it had when a run fails', async () => {
+  it('passes an unexpected error to Task Manager without logging it', async () => {
     start();
-    reaper.run.mockRejectedValue(new Error('search failed'));
-    const state = { sweep: { cutoff: '2026-10-25T00:00:00.000Z' }, firstSeenRetired: {} };
+    const error = new Error('search failed');
+    reaper.run.mockRejectedValue(error);
 
-    await expect(runTask(state)).resolves.toEqual({ state });
-    expect(logger.warn).toHaveBeenCalledWith('The stale binding cleanup failed: search failed');
+    await expect(runTask({ afterKey: 'a' })).rejects.toBe(error);
+    // Task Manager logs the failure itself.
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(logger.error).not.toHaveBeenCalled();
   });
 });

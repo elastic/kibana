@@ -362,15 +362,6 @@ export const ConfigSchema = schema.object({
           }
         },
       }),
-      // How long an explicitly retired workload type must be observed before its bindings are removed.
-      retiredTypeGracePeriod: schema.duration({
-        defaultValue: '7d',
-        validate(value) {
-          if (value.asMilliseconds() < 0) {
-            return 'the value must not be negative.';
-          }
-        },
-      }),
       // Logs and counts what would be removed, without removing anything.
       dryRun: schema.boolean({ defaultValue: false }),
     }),

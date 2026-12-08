@@ -32,7 +32,6 @@ const NOW = Date.parse('2026-10-26T12:00:00.000Z');
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const GRACE = DAY;
-const RETIRED_TYPE_GRACE = 7 * DAY;
 const OLD = new Date(NOW - 2 * DAY).toISOString();
 
 interface StoredBinding extends ServiceAccountWorkloadBinding {
@@ -171,9 +170,8 @@ const createMeterMock = () => {
   return { meter: meter as unknown as Meter, added };
 };
 
-const EMPTY_STATE: StaleBindingReaperState = { firstSeenRetired: {} };
+const EMPTY_STATE: StaleBindingReaperState = {};
 const WORKFLOW_TYPE_KEY = JSON.stringify(['workflows', 'workflow']);
-const RETIRED_WORKFLOW_TYPE = [{ pluginId: 'workflows', workloadType: 'workflow' }] as const;
 
 describe('StaleBindingReaper', () => {
   let store: InMemoryStore;
@@ -200,7 +198,6 @@ describe('StaleBindingReaper', () => {
       workloadTypes,
       audit,
       gracePeriodMs: GRACE,
-      retiredTypeGracePeriodMs: RETIRED_TYPE_GRACE,
       dryRun: false,
       now: () => now,
       meter: meterMock.meter,
@@ -336,45 +333,35 @@ describe('StaleBindingReaper', () => {
     it('keeps a binding when a UI node registers its type but the background node does not', async () => {
       uiWorkloadTypes.getWorkloadTypeName.mockReturnValue('Workflow');
       registeredTypes.clear();
-      store.add(binding('w-1'));
-      const agedClock = new Date(NOW - 30 * DAY).toISOString();
+      // Bound 30 days ago, long past the grace period.
+      store.add(binding('w-1', { boundAt: new Date(NOW - 30 * DAY).toISOString() }));
 
       expect(uiWorkloadTypes.getWorkloadTypeName('workflows', 'workflow')).toBe('Workflow');
       expect(workloadTypes.getWorkloadTypeName('workflows', 'workflow')).toBeUndefined();
 
-      const next = await run({ firstSeenRetired: { [WORKFLOW_TYPE_KEY]: agedClock } });
+      const next = await run();
 
       expect(store.deleted).toEqual([]);
       expect(store.verifyUnchanged).not.toHaveBeenCalled();
       expect(workloadTypes.resolveBoundWorkloads).not.toHaveBeenCalled();
       expect(audit.withoutRequest.log).not.toHaveBeenCalled();
-      expect(next.firstSeenRetired).toEqual({});
+      expect(next).toEqual({});
     });
 
-    it('starts a fresh clock before removing a binding of an explicitly retired type', async () => {
-      registeredTypes.clear();
-      store.add(binding('w-1'));
-      const reaper = () =>
-        createReaper({
-          retiredWorkloadTypes: RETIRED_WORKFLOW_TYPE,
-        });
+    it('resolves only the registered types on a page that mixes them', async () => {
+      const unregistered = binding('unregistered-gone', { pluginId: 'other', workloadType: 'job' });
+      store.add(binding('registered-gone'), unregistered);
+      workloads.set('registered-gone', { status: 'missing' });
+      workloads.set('unregistered-gone', { status: 'missing' });
 
-      const { state: first } = await reaper().run(EMPTY_STATE, new AbortController().signal);
-      expect(store.deleted).toEqual([]);
-      expect(first.firstSeenRetired).toEqual({
-        [WORKFLOW_TYPE_KEY]: new Date(NOW).toISOString(),
-      });
+      await run();
 
-      now = NOW + RETIRED_TYPE_GRACE;
-      const { state: second } = await reaper().run(first, new AbortController().signal);
-      expect(store.deleted).toEqual([]);
-
-      now = NOW + RETIRED_TYPE_GRACE + 1;
-      await reaper().run(second, new AbortController().signal);
-      expect(store.deleted).toEqual(['w-1']);
-      expect(auditedUnbinds()[0].message).toContain(
-        'because no plugin registers the workload type any more'
-      );
+      expect(workloadTypes.resolveBoundWorkloads).toHaveBeenCalledTimes(1);
+      expect(
+        workloadTypes.resolveBoundWorkloads.mock.calls[0][0].map(({ workloadId }) => workloadId)
+      ).toEqual(['registered-gone']);
+      expect(store.deleted).toEqual(['registered-gone']);
+      expect(store.bindings.has(getWorkloadBindingId(unregistered))).toBe(true);
     });
 
     it('still removes a missing account when the workload type is not registered on this node', async () => {
@@ -402,12 +389,8 @@ describe('StaleBindingReaper', () => {
       registeredTypes.clear();
       store.add(binding('live'), binding('missing-account', { serviceAccountId: 'gone' }));
       accounts.set('gone', { status: 'missing' });
-      const agedClock = new Date(NOW - 30 * DAY).toISOString();
 
-      await createReaper({ dryRun: true }).run(
-        { firstSeenRetired: { [WORKFLOW_TYPE_KEY]: agedClock } },
-        new AbortController().signal
-      );
+      await createReaper({ dryRun: true }).run(EMPTY_STATE, new AbortController().signal);
 
       expect(store.delete).not.toHaveBeenCalled();
       expect(store.verifyUnchanged).toHaveBeenCalledTimes(1);
@@ -528,25 +511,6 @@ describe('StaleBindingReaper', () => {
     });
   });
 
-  it('keeps clocks only for types that remain explicitly retired', async () => {
-    const otherKey = JSON.stringify(['other', 'job']);
-
-    const { state } = await createReaper({
-      retiredWorkloadTypes: [{ pluginId: 'other', workloadType: 'job' }],
-    }).run(
-      {
-        firstSeenRetired: {
-          [WORKFLOW_TYPE_KEY]: new Date(NOW - 30 * DAY).toISOString(),
-          [otherKey]: new Date(NOW - DAY).toISOString(),
-          'not json': new Date(NOW).toISOString(),
-        },
-      },
-      new AbortController().signal
-    );
-
-    expect(state.firstSeenRetired).toEqual({ [otherKey]: new Date(NOW - DAY).toISOString() });
-  });
-
   describe('sweep', () => {
     const addMany = (count: number) =>
       store.add(...Array.from({ length: count }, (_, index) => binding(`w-${index}`)));
@@ -562,72 +526,62 @@ describe('StaleBindingReaper', () => {
 
       const first = await run();
       expect(resolvedIds()).toHaveLength(1000);
-      expect(first.sweep).toEqual({
-        cutoff: new Date(NOW - GRACE).toISOString(),
-        afterKey: expect.any(String),
-      });
+      expect(first).toEqual({ afterKey: expect.any(String) });
 
       const second = await run(first);
-      expect(second.sweep).toBeUndefined();
+      expect(second).toEqual({});
       expect(resolvedIds()).toHaveLength(1500);
       expect(new Set(resolvedIds()).size).toBe(1500);
       expect(logger.info).toHaveBeenCalledWith(
-        `Finished a pass over service account workload bindings made before [${new Date(
-          NOW - GRACE
-        ).toISOString()}].`
+        'Finished a pass over service account workload bindings.'
       );
     });
 
-    it('applies a longer grace period on resume without reopening the pass when it gets shorter', async () => {
-      const old = new Date(NOW - 8 * DAY).toISOString();
+    it('applies the grace period of each run to both reads, with an exclusive boundary', async () => {
       const cutoff = new Date(NOW - 7 * DAY).toISOString();
       accounts.set('gone', { status: 'missing' });
       store.add(
-        binding('first', { bindingKey: 'a', boundAt: old }),
         binding('young', { bindingKey: 'b', serviceAccountId: 'gone' }),
         binding('boundary', { bindingKey: 'c', serviceAccountId: 'gone', boundAt: cutoff }),
-        binding('last', { bindingKey: 'd', boundAt: old })
+        binding('stale', {
+          bindingKey: 'd',
+          serviceAccountId: 'gone',
+          boundAt: new Date(NOW - 8 * DAY).toISOString(),
+        }),
+        binding('legacy', { bindingKey: undefined, serviceAccountId: 'gone' })
       );
-      const runOne = async (gracePeriodMs: number, state: StaleBindingReaperState) =>
-        (
-          await createReaper({ gracePeriodMs, limits: { scanBudget: 1 } }).run(
-            state,
-            new AbortController().signal
-          )
-        ).state;
 
-      const first = await runOne(DAY, EMPTY_STATE);
-      expect(first.sweep?.afterKey).toBe('a');
-      store.add(binding('legacy', { bindingKey: undefined, serviceAccountId: 'gone' }));
-      const second = await runOne(7 * DAY, first);
-      expect(store.findUnkeyedPage).toHaveBeenLastCalledWith(expect.objectContaining({ cutoff }));
-      expect(store.findPageForSweep).toHaveBeenLastCalledWith({ afterKey: 'a', cutoff, size: 1 });
-      expect(second.sweep).toEqual({ cutoff, afterKey: 'd' });
-
-      const finished = await runOne(DAY, second);
-      expect(store.findPageForSweep).toHaveBeenLastCalledWith({ afterKey: 'd', cutoff, size: 1 });
-      expect(finished.sweep).toBeUndefined();
-      expect(store.deleted).toEqual([]);
+      const resumed = await createReaper({ gracePeriodMs: 7 * DAY }).run(
+        { afterKey: 'a' },
+        new AbortController().signal
+      );
+      expect(store.findUnkeyedPage).toHaveBeenCalledWith({ cutoff, size: 100 });
+      expect(store.findPageForSweep).toHaveBeenCalledWith({ afterKey: 'a', cutoff, size: 100 });
+      expect(resumed.state).toEqual({});
+      expect(store.deleted).toEqual(['stale']);
       expect(store.setBindingKey).not.toHaveBeenCalled();
-      await run(finished);
-      expect(store.deleted.sort()).toEqual(['boundary', 'legacy', 'young']);
+
+      await run();
+      expect(store.deleted.sort()).toEqual(['boundary', 'legacy', 'stale', 'young']);
     });
 
-    it('keeps the cutoff of a pass in progress, and leaves bindings made since to the next pass', async () => {
+    it('computes the cutoff again on every run of a pass', async () => {
       addMany(1500);
       const first = await run();
+      const callsBefore = store.findPageForSweep.mock.calls.length;
 
-      // Made after the first cutoff, and old enough for the second run's own cutoff.
+      // Too young for the first run, old enough for the second, and after its cursor.
       now = NOW + 2 * DAY;
-      store.add(binding('late', { boundAt: new Date(NOW).toISOString() }));
+      store.add(binding('late', { bindingKey: 'zzz', boundAt: new Date(NOW).toISOString() }));
       workloads.set('late', { status: 'missing' });
 
       const second = await run(first);
-      expect(second.sweep).toBeUndefined();
-      expect(store.deleted).toEqual([]);
-
-      const third = await run(second);
-      expect(third.sweep).toBeDefined();
+      expect(store.findPageForSweep.mock.calls[callsBefore][0]).toEqual({
+        cutoff: new Date(NOW + 2 * DAY - GRACE).toISOString(),
+        afterKey: first.afterKey,
+        size: 100,
+      });
+      expect(second).toEqual({});
       expect(store.deleted).toEqual(['late']);
     });
 
@@ -640,30 +594,28 @@ describe('StaleBindingReaper', () => {
 
     it.each([
       [
+        'too many requests',
+        SavedObjectsErrorHelpers.createTooManyRequestsError('service-account-workload-binding', ''),
+      ],
+      [
         'unavailable',
         SavedObjectsErrorHelpers.decorateEsUnavailableError(new Error('search unavailable')),
       ],
       ['502 from a gateway', gatewayError(502)],
       ['504 from a gateway', gatewayError(504)],
     ] as const)(
-      'returns a recoverable page error (%s) with the latest cursor and retirement observations',
+      'returns a recoverable page error (%s) with the latest cursor',
       async (_description, error) => {
         const cutoff = new Date(NOW - GRACE).toISOString();
         const row = binding('seen');
         store.findPageForSweep
           .mockResolvedValueOnce([{ binding: row, sortKey: 'stored-key' }])
           .mockRejectedValueOnce(error);
-        const result = await createReaper({
-          retiredWorkloadTypes: RETIRED_WORKFLOW_TYPE,
-          limits: { pageSize: 1 },
-        }).run(EMPTY_STATE, new AbortController().signal);
-        expect(result).toEqual({
-          error,
-          state: {
-            sweep: { cutoff, afterKey: 'stored-key' },
-            firstSeenRetired: { [WORKFLOW_TYPE_KEY]: new Date(NOW).toISOString() },
-          },
-        });
+        const result = await createReaper({ limits: { pageSize: 1 } }).run(
+          EMPTY_STATE,
+          new AbortController().signal
+        );
+        expect(result).toEqual({ error, state: { afterKey: 'stored-key' } });
         expect(store.findPageForSweep).toHaveBeenLastCalledWith({
           cutoff,
           afterKey: 'stored-key',
@@ -680,6 +632,25 @@ describe('StaleBindingReaper', () => {
       );
     });
 
+    it('reports a failed run when no account lookup in it succeeds', async () => {
+      store.add(binding('w-1'), binding('w-2'));
+      accounts.set('sa-1', { status: 'unknown' });
+
+      const result = await createReaper().run(EMPTY_STATE, new AbortController().signal);
+
+      expect(result).toEqual({
+        state: {},
+        error: new Error(
+          'Unable to look up any of the 1 service account(s) the run checked. Their bindings wait for the next pass.'
+        ),
+      });
+      // The task logs the returned error. The reaper does not log it again.
+      expect(logger.warn).not.toHaveBeenCalled();
+      expect(logger.info).toHaveBeenCalledWith(
+        'Finished a pass over service account workload bindings.'
+      );
+    });
+
     describe('when the run reaches its time budget', () => {
       beforeEach(() => {
         jest.useFakeTimers();
@@ -689,7 +660,7 @@ describe('StaleBindingReaper', () => {
         jest.useRealTimers();
       });
 
-      it('stops, returns its progress, and reads the unfinished group again next time', async () => {
+      it('stops, returns its progress, and reads the unfinished page again next time', async () => {
         addMany(300);
         let calls = 0;
         workloadTypes.resolveBoundWorkloads.mockImplementation(async (bindings, options) => {
@@ -709,7 +680,7 @@ describe('StaleBindingReaper', () => {
         const { state } = await pending;
 
         const pages = workloadTypes.resolveBoundWorkloads.mock.calls.map(([bindings]) => bindings);
-        expect(state.sweep?.afterKey).toBe(getWorkloadBindingId(pages[1][pages[1].length - 1]));
+        expect(state.afterKey).toBe(getWorkloadBindingId(pages[1][pages[1].length - 1]));
         expect(jest.getTimerCount()).toBe(0);
 
         await createReaper().run(state, new AbortController().signal);
@@ -738,7 +709,7 @@ describe('StaleBindingReaper', () => {
           const pending = reaper.run(state, new AbortController().signal);
           await jest.advanceTimersByTimeAsync(120_000);
           ({ state } = await pending);
-          expect(state.sweep?.afterKey).toBe(expected);
+          expect(state.afterKey).toBe(expected);
           await jest.advanceTimersByTimeAsync(10_000);
         }
         expect(store.findPageForSweep).toHaveBeenCalledTimes(3);
@@ -751,7 +722,7 @@ describe('StaleBindingReaper', () => {
         expect(store.delete).not.toHaveBeenCalled();
       });
 
-      it('resumes with smaller groups when ten 11-second account reads time out before workload resolution', async () => {
+      it('keeps going in the same run when ten account reads outlive their timeout', async () => {
         const jobs = Array.from({ length: 11 }, (_, i) => `job-${String(i).padStart(2, '0')}`);
         store.add(...jobs.map((id) => binding(id, { bindingKey: id, serviceAccountId: id })));
         let active = 0;
@@ -788,26 +759,45 @@ describe('StaleBindingReaper', () => {
         const remove = store.delete;
         store.delete = jest.fn((coords, version) => observe(() => remove(coords, version)));
 
-        const first = createReaper().run(EMPTY_STATE, new AbortController().signal);
-        await jest.advanceTimersByTimeAsync(10_000);
-        const { state } = await first;
-        expect(state.sweep).toEqual({
-          cutoff: new Date(NOW - GRACE).toISOString(),
-          retryWithHeadroom: true,
-        });
-        expect(active).toBe(10);
-        expect(workloadTypes.resolveBoundWorkloads).not.toHaveBeenCalled();
-        await jest.advanceTimersByTimeAsync(1000);
-        expect(active).toBe(0);
+        const pending = createReaper().run(EMPTY_STATE, new AbortController().signal);
+        await jest.advanceTimersByTimeAsync(30_000);
 
-        // Another node can claim the retry. Only the persisted state survives.
-        const retry = createReaper().run(state, new AbortController().signal);
-        await jest.advanceTimersByTimeAsync(120_000);
-        await expect(retry).resolves.toEqual({ state: EMPTY_STATE });
+        // Every lookup timed out, so the run reports an error.
+        await expect(pending).resolves.toEqual({
+          state: EMPTY_STATE,
+          error: new Error(
+            'Unable to look up any of the 11 service account(s) the run checked. Their bindings wait for the next pass.'
+          ),
+        });
+        expect(workloadTypes.resolveBoundWorkloads).toHaveBeenCalledTimes(1);
         expect(resolvedIds()).toEqual(jobs);
         expect(store.deleted).toEqual([jobs[0], jobs[10]]);
+        expect(meterMock.added('account_lookup.unknown')).toHaveLength(11);
+        // The checks waited for slots held by the timed-out reads, and did not time out themselves.
+        expect(meterMock.added('retained')).toEqual([]);
         expect(peak).toBe(10);
-        expect(store.findPageForSweep.mock.calls.map(([{ size }]) => size)).toEqual([100, 100]);
+        expect(store.findPageForSweep.mock.calls.map(([{ size }]) => size)).toEqual([100]);
+      });
+
+      it('starts the time limit of a call only once the call has a slot', async () => {
+        store.add(
+          ...['a', 'b', 'c'].map((key) =>
+            binding(key, { bindingKey: key, serviceAccountId: 'gone' })
+          )
+        );
+        accounts.set('gone', { status: 'missing' });
+        // One slot, so the third check starts 120ms after it was asked for.
+        store.beforeVerify = () => new Promise<void>((resolve) => setTimeout(resolve, 60));
+
+        const pending = createReaper({ limits: { concurrency: 1, callTimeoutMs: 100 } }).run(
+          EMPTY_STATE,
+          new AbortController().signal
+        );
+        await jest.advanceTimersByTimeAsync(1000);
+
+        await expect(pending).resolves.toEqual({ state: EMPTY_STATE });
+        expect([...store.deleted].sort()).toEqual(['a', 'b', 'c']);
+        expect(meterMock.added('retained')).toEqual([]);
       });
 
       it('does not checkpoint beyond an unfinished row even when a later row finishes', async () => {
@@ -819,19 +809,19 @@ describe('StaleBindingReaper', () => {
         accounts.set('gone', { status: 'missing' });
         const hold = Promise.withResolvers<void>();
         store.beforeVerify = ({ workloadId }) => (workloadId === 'c' ? hold.promise : undefined);
-        const reaper = createReaper({ limits: { concurrency: 2, timeBudgetMs: 100 } });
+        const reaper = createReaper({ limits: { chunkSize: 2, timeBudgetMs: 100 } });
         const pending = reaper.run(EMPTY_STATE, new AbortController().signal);
         await jest.advanceTimersByTimeAsync(100);
         const { state } = await pending;
         expect(store.deleted).toEqual(['a', 'b', 'd']);
-        expect(state.sweep?.afterKey).toBe('b');
+        expect(state).toEqual({ afterKey: 'b' });
         hold.resolve();
         await jest.advanceTimersByTimeAsync(0);
         await reaper.run(state, new AbortController().signal);
         expect(store.deleted).toEqual(['a', 'b', 'd', 'c', 'e']);
       });
 
-      it('retains permits after timeouts across runs and uses a slot again only after settlement', async () => {
+      it('keeps the slot of a timed-out call until it settles, across runs, then hands it to the next waiter', async () => {
         store.add(
           ...['a', 'b', 'c'].map((key) =>
             binding(key, { bindingKey: key, serviceAccountId: 'gone' })
@@ -845,18 +835,26 @@ describe('StaleBindingReaper', () => {
             : workloadId === 'b'
               ? new Promise<void>(() => {})
               : undefined;
-        const reaper = createReaper({ limits: { concurrency: 2, callTimeoutMs: 100 } });
-        const pending = reaper.run(EMPTY_STATE, new AbortController().signal);
-        await jest.advanceTimersByTimeAsync(100);
-        const { state } = await pending;
-        expect(state.sweep?.afterKey).toBe('b');
+        const reaper = createReaper({
+          limits: { concurrency: 2, chunkSize: 2, callTimeoutMs: 100, timeBudgetMs: 1000 },
+        });
+
+        const first = reaper.run(EMPTY_STATE, new AbortController().signal);
+        await jest.advanceTimersByTimeAsync(1000);
+        await expect(first).resolves.toEqual({ state: { afterKey: 'b' } });
         expect(store.verifyUnchanged).toHaveBeenCalledTimes(2);
-        await expect(reaper.run(state, new AbortController().signal)).resolves.toEqual({ state });
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.stringContaining('reached its time budget while waiting for an I/O slot')
+        );
+
+        // Both slots are still held, so the next run cannot start its first read.
+        const second = reaper.run({ afterKey: 'b' }, new AbortController().signal);
+        await jest.advanceTimersByTimeAsync(500);
         expect(store.findUnkeyedPage).toHaveBeenCalledTimes(1);
-        expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('all 2 I/O slots'));
+
         hold.reject(new Error('late failure'));
-        await jest.advanceTimersByTimeAsync(0);
-        await reaper.run(state, new AbortController().signal);
+        await expect(second).resolves.toEqual({ state: EMPTY_STATE });
+        expect(store.findUnkeyedPage).toHaveBeenCalledTimes(2);
         expect(store.deleted).toEqual(['c']);
       });
 
@@ -864,17 +862,23 @@ describe('StaleBindingReaper', () => {
         store.add(binding('legacy', { bindingKey: undefined }));
         const write = Promise.withResolvers<boolean>();
         store.setBindingKey.mockReturnValueOnce(write.promise);
-        const reaper = createReaper({ limits: { concurrency: 1, callTimeoutMs: 100 } });
-        const first = reaper.run(EMPTY_STATE, new AbortController().signal);
-        await jest.advanceTimersByTimeAsync(100);
-        const { state } = await first;
-        await reaper.run(state, new AbortController().signal);
+        const reaper = createReaper({
+          limits: { concurrency: 1, callTimeoutMs: 100, timeBudgetMs: 1000 },
+        });
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const pending = reaper.run(EMPTY_STATE, new AbortController().signal);
+          await jest.advanceTimersByTimeAsync(1000);
+          await expect(pending).resolves.toEqual({ state: EMPTY_STATE });
+        }
         expect(store.findUnkeyedPage).toHaveBeenCalledTimes(1);
         expect(store.setBindingKey).toHaveBeenCalledTimes(1);
         expect(store.findPageForSweep).not.toHaveBeenCalled();
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.stringContaining('reached its time budget while waiting for an I/O slot')
+        );
         write.resolve(false);
         await jest.advanceTimersByTimeAsync(0);
-        await reaper.run(state, new AbortController().signal);
+        await reaper.run(EMPTY_STATE, new AbortController().signal);
         expect(store.setBindingKey).toHaveBeenCalledTimes(2);
         expect(store.findPageForSweep).toHaveBeenCalledTimes(1);
       });
@@ -896,7 +900,7 @@ describe('StaleBindingReaper', () => {
         const { state } = await pending;
 
         expect(store.deleted).toHaveLength(1);
-        expect(state.sweep).toBeUndefined();
+        expect(state).toEqual({});
         expect(meterMock.added('retained')).toEqual([
           [
             1,
@@ -933,26 +937,33 @@ describe('StaleBindingReaper', () => {
       expect(store.findUnkeyedPage).not.toHaveBeenCalled();
     });
 
-    it('returns the input state if Task Manager cancels after one group finishes', async () => {
-      const controller = new AbortController();
-      const input = {
-        sweep: { cutoff: new Date(NOW - GRACE).toISOString(), afterKey: 'a' },
-        firstSeenRetired: {},
-      };
-      store.add(
-        ...['b', 'c'].map((key) => binding(key, { bindingKey: key, serviceAccountId: 'gone' }))
-      );
-      accounts.set('gone', { status: 'missing' });
-      store.beforeVerify = ({ workloadId }) => {
-        if (workloadId === 'c') controller.abort();
-      };
-      const result = await createReaper({ limits: { concurrency: 1 } }).run(
-        input,
-        controller.signal
-      );
-      expect(store.deleted).toEqual(['b']);
-      expect(result).toEqual({ state: input });
-    });
+    it.each([
+      ['Task Manager cancels the run', 'cancel'],
+      ['the service stops', 'stop'],
+    ] as const)(
+      'returns the last finished chunk when %s, and replays the rest',
+      async (_description, interruption) => {
+        const controller = new AbortController();
+        const reaper = createReaper({ limits: { chunkSize: 1 } });
+        store.add(
+          ...['b', 'c'].map((key) => binding(key, { bindingKey: key, serviceAccountId: 'gone' }))
+        );
+        accounts.set('gone', { status: 'missing' });
+        store.beforeVerify = ({ workloadId }) => {
+          if (workloadId !== 'c') return;
+          if (interruption === 'cancel') controller.abort();
+          else void reaper.stop();
+        };
+
+        const result = await reaper.run({ afterKey: 'a' }, controller.signal);
+        expect(store.deleted).toEqual(['b']);
+        expect(result).toEqual({ state: { afterKey: 'b' } });
+
+        store.beforeVerify = undefined;
+        await createReaper().run(result.state, new AbortController().signal);
+        expect(store.deleted).toEqual(['b', 'c']);
+      }
+    );
 
     it('does not send a verified delete once the service starts stopping', async () => {
       const reaper = createReaper();
@@ -1068,7 +1079,7 @@ describe('StaleBindingReaper', () => {
         new AbortController().signal
       );
       expect(store.setBindingKey).toHaveBeenCalledTimes(1);
-      expect(result.state.sweep?.afterKey).toBe(getWorkloadBindingId(binding('legacy')));
+      expect(result.state.afterKey).toBe(getWorkloadBindingId(binding('legacy')));
       expect(store.delete).not.toHaveBeenCalled();
       expect(audit.withoutRequest.log).not.toHaveBeenCalled();
     });
@@ -1272,7 +1283,7 @@ describe('StaleBindingReaper', () => {
           },
         ],
       ]);
-      expect(state.sweep).toBeUndefined();
+      expect(state).toEqual({});
       expect(logger.warn).toHaveBeenCalledWith(
         expect.stringContaining('Unable to check the binding of workload')
       );

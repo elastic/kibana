@@ -19,14 +19,7 @@ import { isResponseError } from '@kbn/es-errors';
 import type { AuditServiceSetup } from '@kbn/security-plugin-types-server';
 import { timeoutSignal } from '@kbn/std';
 
-import type { RetiredWorkloadType } from './retired_workload_types';
-import { RETIRED_WORKLOAD_TYPES } from './retired_workload_types';
-import {
-  isReaperInterruption,
-  REAPER_AT_CAPACITY,
-  REAPER_INTERRUPTED,
-  StaleBindingReaperWork,
-} from './stale_binding_reaper_work';
+import { anySignal, REAPER_INTERRUPTED, StaleBindingReaperWork } from './stale_binding_reaper_work';
 import type { WorkloadBindingStore, WorkloadBindingVerification } from './workload_binding_store';
 import type { ServiceAccountAuditReason } from '../../audit';
 import { ServiceAccountAuditAction, serviceAccountAuditEvent } from '../../audit';
@@ -43,17 +36,12 @@ export type StaleBindingReason = ServiceAccountAuditReason;
 /**
  * What a run carries over to the next one. Task Manager stores it with the task.
  *
- * `sweep` is the pass in progress. Its `cutoff` never moves forward. A longer grace period can
- * move it back on resume; bindings that no longer qualify wait for a later pass. `afterKey` is
- * the Elasticsearch sort key of the last binding in the last group that finished. After a run
- * fills all its I/O slots, `retryWithHeadroom` reduces group width for the rest of this pass.
- *
- * `firstSeenRetired` maps an explicitly retired workload type, as
- * `JSON.stringify([pluginId, workloadType])`, to when cleanup first found one of its bindings.
+ * `afterKey` is the Elasticsearch sort key of the last binding in the last chunk that finished.
+ * Without it, the next run starts a new pass. Each run computes its own cutoff from the grace
+ * period, so a pass does not keep one.
  */
 export interface StaleBindingReaperState {
-  sweep?: { cutoff: string; afterKey?: string; retryWithHeadroom?: boolean };
-  firstSeenRetired: Record<string, string>;
+  afterKey?: string;
 }
 
 export interface StaleBindingReaperResult {
@@ -66,6 +54,8 @@ export interface StaleBindingReaperLimits {
   scanBudget: number;
   /** Bindings read per page. */
   pageSize: number;
+  /** Bindings checked between two checkpoints. */
+  chunkSize: number;
   /** How long a run keeps starting work before it stops and saves its progress. */
   timeBudgetMs: number;
   /**
@@ -73,13 +63,17 @@ export interface StaleBindingReaperLimits {
    * leaves its binding as it is, so one stuck call cannot hold up the rest of its page.
    */
   callTimeoutMs: number;
-  /** How many lookups, checks and deletes run at once. */
+  /**
+   * How many reads, lookups, checks and deletes run at once on this node. Further calls wait for
+   * a slot. A call that ran out of time keeps its slot until it settles.
+   */
   concurrency: number;
 }
 
 export const DEFAULT_STALE_BINDING_REAPER_LIMITS: StaleBindingReaperLimits = {
   scanBudget: 1000,
   pageSize: 100,
+  chunkSize: 10,
   timeBudgetMs: 2 * 60 * 1000,
   callTimeoutMs: 10 * 1000,
   concurrency: 10,
@@ -95,8 +89,6 @@ export interface StaleBindingReaperOptions {
   workloadTypes: CoreSecurityDelegateServiceAccounts;
   audit: Pick<AuditServiceSetup, 'withoutRequest'>;
   gracePeriodMs: number;
-  retiredTypeGracePeriodMs: number;
-  retiredWorkloadTypes?: readonly RetiredWorkloadType[];
   dryRun: boolean;
   limits?: Partial<StaleBindingReaperLimits>;
   now?: () => number;
@@ -132,17 +124,6 @@ const createReaperMetrics = (meter: Meter): ReaperMetrics => ({
   ),
 });
 
-const anySignal = (signals: AbortSignal[]) => {
-  const controller = new AbortController();
-  const listeners = signals.map((signal) => {
-    const abort = () => controller.abort(signal.reason);
-    if (signal.aborted) abort();
-    else signal.addEventListener('abort', abort, { once: true });
-    return () => signal.removeEventListener('abort', abort);
-  });
-  return { signal: controller.signal, dispose: () => listeners.forEach((remove) => remove()) };
-};
-
 // A failed member must not detach its siblings: some may already have sent a delete.
 const finishGroup = async (operations: Array<Promise<void>>): Promise<void> => {
   for (const result of await Promise.allSettled(operations)) {
@@ -150,35 +131,20 @@ const finishGroup = async (operations: Array<Promise<void>>): Promise<void> => {
   }
 };
 
-/** What {@link StaleBindingReaper.callWithTimeout} resolves to. */
-type CallResult<T> = { timedOut: true } | { timedOut: false; value: T };
+const toState = (afterKey: string | undefined): StaleBindingReaperState =>
+  afterKey === undefined ? {} : { afterKey };
 
-const typeKey = ({
-  pluginId,
-  workloadType,
-}: Pick<ServiceAccountWorkloadBinding, 'pluginId' | 'workloadType'>): string =>
-  JSON.stringify([pluginId, workloadType]);
+const isRetryableSearchError = (error: unknown): error is Error =>
+  error instanceof Error &&
+  (SavedObjectsErrorHelpers.isTooManyRequestsError(error) ||
+    SavedObjectsErrorHelpers.isEsUnavailableError(error) ||
+    (isResponseError(error) && isRetryableEsClientError(error)));
 
-/** Reads a key written by {@link typeKey}. Returns `undefined` for one that is not. */
-const parseTypeKey = (key: string): [pluginId: string, workloadType: string] | undefined => {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(key);
-  } catch {
-    return undefined;
-  }
-  return Array.isArray(parsed) &&
-    parsed.length === 2 &&
-    typeof parsed[0] === 'string' &&
-    typeof parsed[1] === 'string'
-    ? [parsed[0], parsed[1]]
-    : undefined;
-};
-
-/** Totals for one run, for its summary log line. */
+/** Totals for one run, for its summary log line and to tell whether any account lookup worked. */
 interface RunCounts {
   scanned: number;
   reaped: Partial<Record<StaleBindingReason, number>>;
+  lookups: { answered: number; failed: number };
 }
 
 /**
@@ -192,8 +158,6 @@ export class StaleBindingReaper {
   private readonly workloadTypes: CoreSecurityDelegateServiceAccounts;
   private readonly audit: StaleBindingReaperOptions['audit'];
   private readonly gracePeriodMs: number;
-  private readonly retiredTypeGracePeriodMs: number;
-  private readonly retiredWorkloadTypeKeys: ReadonlySet<string>;
   private readonly dryRun: boolean;
   private readonly limits: StaleBindingReaperLimits;
   private readonly now: () => number;
@@ -207,8 +171,6 @@ export class StaleBindingReaper {
     workloadTypes,
     audit,
     gracePeriodMs,
-    retiredTypeGracePeriodMs,
-    retiredWorkloadTypes = RETIRED_WORKLOAD_TYPES,
     dryRun,
     limits = {},
     now = Date.now,
@@ -220,8 +182,6 @@ export class StaleBindingReaper {
     this.workloadTypes = workloadTypes;
     this.audit = audit;
     this.gracePeriodMs = gracePeriodMs;
-    this.retiredTypeGracePeriodMs = retiredTypeGracePeriodMs;
-    this.retiredWorkloadTypeKeys = new Set(retiredWorkloadTypes.map(typeKey));
     this.dryRun = dryRun;
     this.limits = { ...DEFAULT_STALE_BINDING_REAPER_LIMITS, ...limits };
     this.work = new StaleBindingReaperWork(this.limits.concurrency);
@@ -230,33 +190,31 @@ export class StaleBindingReaper {
   }
 
   /**
-   * Runs one bounded slice of the sweep and returns the last completed group’s checkpoint.
-   * A cancelled run does not publish a new checkpoint. An interrupted group can be replayed.
+   * Runs one bounded slice of the sweep. Returns the sort key of the last chunk whose checks all
+   * finished, on every path that returns, so a later run replays any chunk this one did not finish.
+   * Returns an `error` as well when no account lookup in the run succeeded, so Task Manager does
+   * not record it as a success.
    */
   async run(
     state: StaleBindingReaperState,
     taskSignal: AbortSignal
   ): Promise<StaleBindingReaperResult> {
-    const counts: RunCounts = { scanned: 0, reaped: {} };
+    const counts: RunCounts = { scanned: 0, reaped: {}, lookups: { answered: 0, failed: 0 } };
+    const cutoff = new Date(this.now() - this.gracePeriodMs).toISOString();
+    let { afterKey } = state;
 
-    const firstSeenRetired = Object.fromEntries(
-      Object.entries(state.firstSeenRetired).filter(([key]) => {
-        const type = parseTypeKey(key);
-        return type !== undefined && this.isRetired({ pluginId: type[0], workloadType: type[1] });
-      })
-    );
-
-    const ageCutoff = this.now() - this.gracePeriodMs;
-    let sweep = {
-      ...state.sweep,
-      cutoff: new Date(
-        state.sweep ? Math.min(Date.parse(state.sweep.cutoff), ageCutoff) : ageCutoff
-      ).toISOString(),
-    };
-
+    let starved = false;
     let runSignal: ReturnType<typeof anySignal> | undefined;
     const deadline = timeoutSignal(this.limits.timeBudgetMs);
     try {
+      // Added before the run signal's listener, so it sees the waiters before the abort removes them.
+      deadline.addEventListener(
+        'abort',
+        () => {
+          starved = this.work.waiting > 0;
+        },
+        { once: true }
+      );
       runSignal = anySignal([taskSignal, deadline, this.work.stopSignal]);
       const { signal } = runSignal;
       const accounts = new Map<string, ServiceAccountLookup>();
@@ -264,67 +222,63 @@ export class StaleBindingReaper {
       // Bindings an older node wrote during an upgrade have no binding key, so the sweep cannot
       // reach them. Each run gives one page of them their key, which the next pass then reads.
       // Writing the key also takes them out of this query, so every run gets further through them.
-      const unkeyed = await this.work.readOrBackfill(signal, () =>
+      const unkeyed = await this.work.run(signal, () =>
         this.store.findUnkeyedPage({
-          cutoff: sweep.cutoff,
+          cutoff,
           size: Math.min(this.limits.pageSize, this.limits.scanBudget),
         })
       );
       if (unkeyed.length > 0) {
         counts.scanned += unkeyed.length;
-        await this.forEachGroup(unkeyed, signal, (group) => this.backfillKeys(group, signal));
+        await this.backfillKeys(unkeyed, signal);
       }
 
       while (counts.scanned < this.limits.scanBudget) {
         const size = Math.min(this.limits.pageSize, this.limits.scanBudget - counts.scanned);
-        const page = await this.work.readOrBackfill(signal, () =>
-          this.store.findPageForSweep({ cutoff: sweep.cutoff, afterKey: sweep.afterKey, size })
+        const page = await this.work.run(signal, () =>
+          this.store.findPageForSweep({ cutoff, afterKey, size })
         );
-        await this.forEachGroup(
-          page,
-          signal,
-          async (group) => {
-            await this.processGroup(
-              group.map(({ binding }) => binding),
-              { accounts, firstSeenRetired, counts },
-              signal
-            );
-            counts.scanned += group.length;
-            sweep = { ...sweep, afterKey: group[group.length - 1].sortKey };
-          },
-          sweep.retryWithHeadroom
+        const workloads = await this.resolveWorkloads(
+          page.map(({ binding }) => binding),
+          signal
         );
-        if (signal.aborted) throw REAPER_INTERRUPTED;
+
+        // Checkpoint after each chunk, so slow calls cannot keep a whole page from counting.
+        for (let offset = 0; offset < page.length; offset += this.limits.chunkSize) {
+          const chunk = page.slice(offset, offset + this.limits.chunkSize);
+          await this.processChunk(
+            chunk.map(({ binding }) => binding),
+            { accounts, workloads, counts },
+            signal
+          );
+          counts.scanned += chunk.length;
+          afterKey = chunk[chunk.length - 1].sortKey;
+        }
 
         if (page.length < size) {
           this.logger.info(
-            `Finished a pass over service account workload bindings made before [${sweep.cutoff}]${
+            `Finished a pass over service account workload bindings${
               this.dryRun ? ' (dry run)' : ''
             }.`
           );
-          return { state: { firstSeenRetired } };
+          return this.toResult({}, counts);
         }
       }
     } catch (e) {
-      if (taskSignal.aborted || this.work.stopSignal.aborted) return { state };
-      if (e === REAPER_AT_CAPACITY) {
-        sweep = { ...sweep, retryWithHeadroom: true };
+      if (e !== REAPER_INTERRUPTED && !runSignal?.signal.aborted) {
+        if (!isRetryableSearchError(e)) {
+          throw e;
+        }
+        return { state: toState(afterKey), error: e };
+      }
+      if (starved) {
         this.logger.warn(
-          `Paused the stale binding cleanup: all ${this.limits.concurrency} I/O slots are still in use.`
+          `Stopped the stale binding cleanup after ${counts.scanned} binding(s): the run reached its time budget while waiting for an I/O slot. Earlier calls still hold all ${this.limits.concurrency} of them.`
         );
-      } else if (e === REAPER_INTERRUPTED) {
+      } else if (deadline.aborted) {
         this.logger.debug(
           `Stopped the stale binding cleanup after ${counts.scanned} binding(s): the run reached its time budget.`
         );
-      } else if (
-        e instanceof Error &&
-        (SavedObjectsErrorHelpers.isTooManyRequestsError(e) ||
-          SavedObjectsErrorHelpers.isEsUnavailableError(e) ||
-          (isResponseError(e) && isRetryableEsClientError(e)))
-      ) {
-        return { state: { sweep, firstSeenRetired }, error: e };
-      } else {
-        throw e;
       }
     } finally {
       deadline.dispose();
@@ -332,123 +286,130 @@ export class StaleBindingReaper {
       this.logSummary(counts);
     }
 
-    return {
-      state:
-        taskSignal.aborted || this.work.stopSignal.aborted ? state : { sweep, firstSeenRetired },
-    };
+    return this.toResult(toState(afterKey), counts);
   }
 
   async stop(): Promise<void> {
     const outstanding = await this.work.stop();
     if (outstanding > 0) {
       this.logger.warn(
-        `Stopped waiting for ${outstanding} outstanding binding delete(s) at shutdown; their outcomes are not yet known.`
+        `Stopped waiting for ${outstanding} outstanding binding delete(s) at shutdown. Their outcomes are not yet known.`
       );
-    }
-  }
-
-  private async forEachGroup<T>(
-    items: T[],
-    signal: AbortSignal,
-    process: (group: T[]) => Promise<void>,
-    retryWithHeadroom = false
-  ): Promise<void> {
-    for (let offset = 0; offset < items.length;) {
-      const slots = this.work.availableSlots(signal);
-      // Slow account reads can time out while still holding their slots. On retry, leave room
-      // for workload resolution and verification instead of repeating the same full group.
-      const width = retryWithHeadroom ? Math.max(1, Math.floor(slots / 2)) : slots;
-      const group = items.slice(offset, offset + width);
-      await process(group);
-      offset += group.length;
     }
   }
 
   /**
-   * Verifies and reaps one contiguous group before the caller advances its cursor.
+   * Reports a run in which no account lookup succeeded as failed. It may have read every binding,
+   * but it could check none of them against its account. The task logs the error, so it is not
+   * logged here.
    */
-  private async processGroup(
-    page: ServiceAccountWorkloadBinding[],
+  private toResult(
+    state: StaleBindingReaperState,
+    { lookups: { answered, failed } }: RunCounts
+  ): StaleBindingReaperResult {
+    if (failed === 0 || answered > 0) {
+      return { state };
+    }
+    const error = new Error(
+      `Unable to look up any of the ${failed} service account(s) the run checked. Their bindings wait for the next pass.`
+    );
+    return { state, error };
+  }
+
+  /**
+   * Resolves the workloads of a page's registered bindings in one call. The answers are used for
+   * the rest of the page, as the account lookups are used for the rest of the run.
+   */
+  private async resolveWorkloads(
+    bindings: ServiceAccountWorkloadBinding[],
+    signal: AbortSignal
+  ): Promise<Map<ServiceAccountWorkloadBinding, ResolvedServiceAccountWorkload>> {
+    const resolved = new Map<ServiceAccountWorkloadBinding, ResolvedServiceAccountWorkload>();
+    const registered = bindings.filter((binding) => this.isRegistered(binding));
+    if (registered.length === 0) {
+      return resolved;
+    }
+
+    const results = await this.work.run(signal, (callSignal) =>
+      this.workloadTypes.resolveBoundWorkloads(registered, {
+        signal: callSignal,
+        purpose: 'cleanup',
+      })
+    );
+    // An abort turns every unanswered workload into `unknown`, which would make this page look
+    // checked when it was not.
+    if (signal.aborted) throw REAPER_INTERRUPTED;
+
+    registered.forEach((binding, index) => resolved.set(binding, results[index]));
+    return resolved;
+  }
+
+  /**
+   * Verifies and reaps one contiguous chunk before the caller advances its cursor.
+   */
+  private async processChunk(
+    chunk: ServiceAccountWorkloadBinding[],
     {
       accounts,
-      firstSeenRetired,
+      workloads,
       counts,
     }: {
       accounts: Map<string, ServiceAccountLookup>;
-      firstSeenRetired: Record<string, string>;
+      workloads: Map<ServiceAccountWorkloadBinding, ResolvedServiceAccountWorkload>;
       counts: RunCounts;
     },
     signal: AbortSignal
   ): Promise<void> {
-    await this.lookUpAccounts(page, accounts, signal);
+    await this.lookUpAccounts(chunk, accounts, counts.lookups, signal);
 
-    const registered = page.filter((binding) => this.isRegistered(binding));
-    for (const binding of page) {
-      if (this.isRetired(binding)) {
-        firstSeenRetired[typeKey(binding)] ??= new Date(this.now()).toISOString();
-      }
-    }
-
-    const resolved = new Map<ServiceAccountWorkloadBinding, ResolvedServiceAccountWorkload>();
-    if (registered.length > 0) {
-      const results = await this.work.readOrBackfill(signal, () =>
-        this.workloadTypes.resolveBoundWorkloads(registered, {
-          signal,
-          purpose: 'cleanup',
-        })
-      );
-      registered.forEach((binding, index) => resolved.set(binding, results[index]));
-    }
-    // An abort turns every unanswered workload into `unknown`, which would make this page look
-    // complete without having been checked.
-    if (signal.aborted) throw REAPER_INTERRUPTED;
-
-    const candidates = page.flatMap((binding) => {
+    const candidates = chunk.flatMap((binding) => {
       const reason = this.getReason(binding, {
         account: accounts.get(binding.serviceAccountId),
-        workload: resolved.get(binding),
-        firstSeenRetired: firstSeenRetired[typeKey(binding)],
+        workload: workloads.get(binding),
       });
       return reason ? [{ binding, reason }] : [];
     });
 
-    await this.forEachGroup(candidates, signal, (group) =>
-      finishGroup(
-        group.map(async ({ binding, reason }) => {
-          const removed = await this.reap(binding, reason, signal);
-          if (removed) counts.reaped[reason] = (counts.reaped[reason] ?? 0) + 1;
-        })
-      )
+    await finishGroup(
+      candidates.map(async ({ binding, reason }) => {
+        const removed = await this.reap(binding, reason, signal);
+        if (removed) counts.reaped[reason] = (counts.reaped[reason] ?? 0) + 1;
+      })
     );
 
     if (signal.aborted) throw REAPER_INTERRUPTED;
   }
 
-  /** Looks up each account of the page that this run has not looked up yet. */
+  /** Looks up each account of the chunk that this run has not looked up yet. */
   private async lookUpAccounts(
-    page: ServiceAccountWorkloadBinding[],
+    chunk: ServiceAccountWorkloadBinding[],
     accounts: Map<string, ServiceAccountLookup>,
+    lookups: RunCounts['lookups'],
     signal: AbortSignal
   ): Promise<void> {
-    const ids = [...new Set(page.map(({ serviceAccountId }) => serviceAccountId))].filter(
+    const ids = [...new Set(chunk.map(({ serviceAccountId }) => serviceAccountId))].filter(
       (id) => !accounts.has(id)
     );
 
     await finishGroup(
       ids.map(async (id) => {
-        const result = await this.callWithTimeout(
-          (callSignal) => this.backend.lookupAccountAsInternalUser(id, { signal: callSignal }),
-          signal
-        ).catch((e): CallResult<ServiceAccountLookup> => {
+        let lookup: ServiceAccountLookup;
+        try {
+          lookup = await this.work.run(
+            signal,
+            (callSignal) => this.backend.lookupAccountAsInternalUser(id, { signal: callSignal }),
+            this.limits.callTimeoutMs
+          );
+        } catch (e) {
           // The run is stopping. Anything else is a failed lookup, which says nothing.
-          if (isReaperInterruption(e)) {
-            throw e;
-          }
-          return { timedOut: true };
-        });
-        const lookup: ServiceAccountLookup = result.timedOut ? { status: 'unknown' } : result.value;
+          if (e === REAPER_INTERRUPTED) throw e;
+          lookup = { status: 'unknown' };
+        }
         if (lookup.status === 'unknown') {
+          lookups.failed++;
           this.metrics.accountLookupUnknown.add(1);
+        } else {
+          lookups.answered++;
         }
         accounts.set(id, lookup);
       })
@@ -464,11 +425,9 @@ export class StaleBindingReaper {
     {
       account,
       workload,
-      firstSeenRetired,
     }: {
       account: ServiceAccountLookup | undefined;
       workload: ResolvedServiceAccountWorkload | undefined;
-      firstSeenRetired: string | undefined;
     }
   ): StaleBindingReason | undefined {
     if (account?.status === 'missing') {
@@ -493,13 +452,6 @@ export class StaleBindingReaper {
       return 'workload_missing';
     }
 
-    if (
-      firstSeenRetired !== undefined &&
-      this.now() - Date.parse(firstSeenRetired) > this.retiredTypeGracePeriodMs
-    ) {
-      return 'workload_type_unregistered';
-    }
-
     // A registration only exists in this process. Another node can register the type while this
     // background-task node cannot see it, so a local registry miss is not evidence of staleness.
     return undefined;
@@ -520,18 +472,13 @@ export class StaleBindingReaper {
 
     let verification: WorkloadBindingVerification;
     try {
-      const result = await this.callWithTimeout(
+      verification = await this.work.run(
+        signal,
         () => this.store.verifyUnchanged(coordinates, binding),
-        signal
+        this.limits.callTimeoutMs
       );
-      if (result.timedOut) {
-        this.logger.warn(
-          `Unable to check the binding of workload ${label} again: timed out after ${this.limits.callTimeoutMs}ms`
-        );
-      }
-      verification = result.timedOut ? 'unverified' : result.value;
     } catch (e) {
-      if (isReaperInterruption(e)) throw e;
+      if (e === REAPER_INTERRUPTED) throw e;
       this.logger.warn(
         `Unable to check the binding of workload ${label} again: ${getDetailedErrorMessage(e)}`
       );
@@ -616,7 +563,7 @@ export class StaleBindingReaper {
   }
 
   /**
-   * Gives one group of unkeyed bindings their key. A binding whose write fails or runs out of time
+   * Gives a page of unkeyed bindings their key. A binding whose write fails or runs out of time
    * stays unkeyed, and a later run tries it again.
    */
   private async backfillKeys(
@@ -628,15 +575,16 @@ export class StaleBindingReaper {
       bindings.map(async ({ pluginId, workloadType, workloadId, spaceId }) => {
         const label = `[${pluginId}/${workloadType}/${workloadId}] in space [${spaceId}]`;
         try {
-          const result = await this.callWithTimeout(
+          const keyed = await this.work.run(
+            signal,
             () => this.store.setBindingKey({ pluginId, workloadType, workloadId, spaceId }),
-            signal
+            this.limits.callTimeoutMs
           );
-          if (!result.timedOut && result.value) {
+          if (keyed) {
             written++;
           }
         } catch (e) {
-          if (isReaperInterruption(e)) throw e;
+          if (e === REAPER_INTERRUPTED) throw e;
           this.logger.warn(
             `Unable to add a binding key to the binding of workload ${label}: ${getDetailedErrorMessage(
               e
@@ -650,47 +598,11 @@ export class StaleBindingReaper {
     );
   }
 
-  /**
-   * Runs one call with its own time limit. Resolves `{ timedOut: true }` when that limit runs out,
-   * and throws an interrupted error when `signal` aborts first, so the caller can tell a stuck
-   * call from a run that is stopping. The call itself is not stopped unless it uses the signal it
-   * is given.
-   */
-  private async callWithTimeout<T>(
-    call: (callSignal: AbortSignal) => Promise<T>,
-    signal: AbortSignal
-  ): Promise<CallResult<T>> {
-    let combined: ReturnType<typeof anySignal> | undefined;
-    const timeout = timeoutSignal(this.limits.callTimeoutMs);
-    try {
-      combined = anySignal([signal, timeout]);
-      const callSignal = combined.signal;
-      return {
-        timedOut: false,
-        value: await this.work.readOrBackfill(callSignal, () => call(callSignal)),
-      };
-    } catch (e) {
-      if (e === REAPER_INTERRUPTED && !signal.aborted && timeout.aborted) {
-        return { timedOut: true };
-      }
-      throw e;
-    } finally {
-      timeout.dispose();
-      combined?.dispose();
-    }
-  }
-
   private isRegistered({
     pluginId,
     workloadType,
   }: Pick<ServiceAccountWorkloadBinding, 'pluginId' | 'workloadType'>): boolean {
     return this.workloadTypes.getWorkloadTypeName(pluginId, workloadType) !== undefined;
-  }
-
-  private isRetired(
-    type: Pick<ServiceAccountWorkloadBinding, 'pluginId' | 'workloadType'>
-  ): boolean {
-    return this.retiredWorkloadTypeKeys.has(typeKey(type));
   }
 
   private logSummary({ scanned, reaped }: RunCounts): void {

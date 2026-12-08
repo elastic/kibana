@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { SPACES_EXTENSION_ID } from '@kbn/core-saved-objects-server';
 import {
@@ -22,7 +23,7 @@ import {
 } from '../service_accounts/bindings/binding_saved_object';
 import { WorkloadBindingStore } from '../service_accounts/bindings/workload_binding_store';
 
-describe('workload binding sweep pagination', () => {
+describe('workload binding sweep', () => {
   const { hostname } = esTestConfig.getUrlParts();
   if (hostname !== 'localhost' && hostname !== '127.0.0.1' && hostname !== '::1') {
     throw new Error('The workload binding sweep test requires a local Elasticsearch endpoint.');
@@ -49,12 +50,18 @@ describe('workload binding sweep pagination', () => {
       );
     }
     const start = await root.start();
+    const client = start.savedObjects.getUnsafeInternalClient({
+      includedHiddenTypes: [SERVICE_ACCOUNT_WORKLOAD_BINDING_TYPE],
+      excludedExtensions: [SPACES_EXTENSION_ID],
+    });
+    const encryptedClient = encryptedSavedObjectsMock.createClient();
+    // The mock returns the stored binding as it is, without decrypting it.
+    encryptedClient.getDecryptedAsInternalUser.mockImplementation((type, id, options) =>
+      client.get(type, id, options)
+    );
     store = new WorkloadBindingStore({
-      client: start.savedObjects.getUnsafeInternalClient({
-        includedHiddenTypes: [SERVICE_ACCOUNT_WORKLOAD_BINDING_TYPE],
-        excludedExtensions: [SPACES_EXTENSION_ID],
-      }),
-      encryptedClient: encryptedSavedObjectsMock.createClient(),
+      client,
+      encryptedClient,
       isEncryptionError: () => false,
       logger: loggingSystemMock.createLogger(),
     });
@@ -92,5 +99,41 @@ describe('workload binding sweep pagination', () => {
     expect(second.map(({ binding }) => getWorkloadBindingId(binding))).toEqual(expected.slice(2));
     expect(second.map(({ sortKey }) => sortKey)).toEqual(expected.slice(2));
     expect(await store.findPageForSweep({ ...query, afterKey: second[1].sortKey })).toEqual([]);
+  });
+
+  it('deletes a binding only at the version that passed verification', async () => {
+    const row = {
+      pluginId: 'test',
+      workloadType: 'job',
+      workloadId: 'rewritten',
+      spaceId: 'default',
+      serviceAccountId: 'account',
+      boundBy: { type: 'user' as const, username: 'alice' },
+      boundAt: '2026-01-01T00:00:00.000Z',
+      canary: 'test',
+    };
+    const getVerifiedVersion = async (): Promise<string> => {
+      const verification = await store.verifyUnchanged(row, row);
+      if (typeof verification === 'string') {
+        throw new Error(`The binding did not verify: ${verification}`);
+      }
+      return verification.version;
+    };
+
+    expect(await store.bulkSet([row])).toEqual([expect.objectContaining({ ok: true })]);
+    const staleVersion = await getVerifiedVersion();
+    expect(await store.bulkSet([row])).toEqual([expect.objectContaining({ ok: true })]);
+    const currentVersion = await getVerifiedVersion();
+    expect(currentVersion).not.toEqual(staleVersion);
+
+    const conflict = await store.delete(row, staleVersion).then(
+      () => new Error('The delete at the stale version resolved.'),
+      (error: Error) => error
+    );
+    expect(SavedObjectsErrorHelpers.isConflictError(conflict)).toBe(true);
+    expect(await getVerifiedVersion()).toEqual(currentVersion);
+
+    expect(await store.delete(row, currentVersion)).toBe(true);
+    expect(await store.verifyUnchanged(row, row)).toBe('absent');
   });
 });

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ApiClientFixture } from '@kbn/scout';
+import type { ApiClientFixture, EsClient } from '@kbn/scout';
 import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
@@ -22,17 +22,51 @@ import {
 
 const SERVICE_ACCOUNT_ENDPOINT = 'internal/security/service_account';
 const CLEANUP_ENDPOINT = 'internal/service_accounts_test/_binding_cleanup';
+const CLEANUP_TASK_ID = 'service_account_binding_cleanup';
+const TASK_MANAGER_INDEX = '.kibana_task_manager';
 const HEADERS = { 'kbn-xsrf': 'true', 'x-elastic-internal-origin': 'kibana' };
 /** How long to keep running the cleanup before the binding must be gone. */
 const CLEANUP_TIMEOUT_MS = 60_000;
-/** Task Manager claims tasks every few seconds, so there is no point in asking sooner. */
-const CLEANUP_POLL_INTERVAL_MS = 3_000;
+const CLEANUP_POLL_INTERVAL_MS = 1_000;
+/** How long one cleanup run may take, from the request to the end of the run. */
+const CLEANUP_RUN_TIMEOUT_MS = 30_000;
+/**
+ * Longer than the delay Task Manager adds to the first run at startup, and much shorter than the
+ * config set's cleanup interval.
+ */
+const NEXT_RUN_MARGIN_MS = 10 * 60_000;
 
 const unique = () => `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 const accountPath = (id: string) => `${SERVICE_ACCOUNT_ENDPOINT}/${encodeURIComponent(id)}`;
 
-// The stateful config set sets the cleanup's grace period to zero, so a binding is considered as
-// soon as it exists. The task runs when the spec asks it to.
+/**
+ * Whether the cleanup task is idle, with no run pending. A pending run has a `runAt` at or before
+ * now, and a running one keeps it. A finished run moves `runAt` a whole interval ahead.
+ */
+const isCleanupIdle = async (esClient: EsClient) => {
+  const { _source } = await esClient.get<{ task: { status: string; runAt: string } }>(
+    { index: TASK_MANAGER_INDEX, id: `task:${CLEANUP_TASK_ID}` },
+    { ignore: [404] }
+  );
+  return (
+    _source?.task.status === 'idle' &&
+    Date.parse(_source.task.runAt) > Date.now() + NEXT_RUN_MARGIN_MS
+  );
+};
+
+const waitForIdleCleanup = async (esClient: EsClient, timeout = CLEANUP_RUN_TIMEOUT_MS) => {
+  await expect
+    .poll(async () => isCleanupIdle(esClient), {
+      timeout,
+      intervals: [CLEANUP_POLL_INTERVAL_MS],
+    })
+    .toBe(true);
+};
+
+// The config set sets the cleanup's grace period to zero, so a run considers a binding as soon as
+// it exists. It also sets a day-long interval, so after its first run at startup the task only
+// runs when this spec asks. Every test leaves the task idle, so no run is left to remove a binding
+// that the next test checks.
 apiTest.describe(
   'Stale service account binding cleanup',
   { tag: ['@local-stateful-classic'] },
@@ -84,17 +118,24 @@ apiTest.describe(
         .sort();
     };
 
-    /** Runs the cleanup until the account's bound workloads match `expected`. */
+    /**
+     * Runs the cleanup until the account's bound workloads match `expected`. Every attempt waits
+     * for its run to finish, so the task is idle when this returns.
+     */
     const cleanUpUntil = async (
       apiClient: ApiClientFixture,
+      esClient: EsClient,
       account: ServiceAccountPrincipal,
       expected: string[]
     ) => {
       await expect
         .poll(
           async () => {
+            // 409 means a run is in progress. It may have started before the binding changed, so
+            // the next attempt asks for another one.
             const run = await apiClient.post(CLEANUP_ENDPOINT, { headers: adminHeaders });
             expect([204, 409]).toContain(run.statusCode);
+            await waitForIdleCleanup(esClient);
             return boundWorkloadIds(apiClient, account);
           },
           { timeout: CLEANUP_TIMEOUT_MS, intervals: [CLEANUP_POLL_INTERVAL_MS] }
@@ -103,15 +144,23 @@ apiTest.describe(
     };
 
     apiTest.beforeAll(async ({ esClient }) => {
+      apiTest.setTimeout(2 * CLEANUP_TIMEOUT_MS);
       await esClient.security.putRole({
         name: workloadRole,
         cluster: ['monitor'],
         refresh: 'wait_for',
       });
+      // Task Manager can delay the first run after startup by up to 30 seconds.
+      await waitForIdleCleanup(esClient, CLEANUP_TIMEOUT_MS);
     });
 
     apiTest.beforeEach(async ({ samlAuth }) => {
       adminHeaders = { ...(await samlAuth.asInteractiveUser('admin')).cookieHeader, ...HEADERS };
+    });
+
+    // A test that fails partway can leave a run pending.
+    apiTest.afterEach(async ({ esClient }) => {
+      await waitForIdleCleanup(esClient);
     });
 
     apiTest.afterAll(async ({ esClient, kbnClient, config }) => {
@@ -134,7 +183,7 @@ apiTest.describe(
 
     apiTest(
       'removes the binding of a workload its type reports missing, and keeps the others',
-      async ({ apiClient }) => {
+      async ({ apiClient, esClient }) => {
         const account = await createAccount(apiClient);
         const gone = `missing-${unique()}`;
         const live = `job-${unique()}`;
@@ -142,13 +191,13 @@ apiTest.describe(
         await bind(apiClient, live, account);
         expect(await boundWorkloadIds(apiClient, account)).toStrictEqual([live, gone].sort());
 
-        await cleanUpUntil(apiClient, account, [live]);
+        await cleanUpUntil(apiClient, esClient, account, [live]);
       }
     );
 
     apiTest(
       'removes the bindings of an account that was deleted while still bound',
-      async ({ apiClient }) => {
+      async ({ apiClient, esClient }) => {
         const account = await createAccount(apiClient);
         const workloadId = `job-${unique()}`;
         await bind(apiClient, workloadId, account);
@@ -161,7 +210,7 @@ apiTest.describe(
         // Force delete leaves the binding behind on purpose. The cleanup is what removes it.
         expect(await boundWorkloadIds(apiClient, account)).toStrictEqual([workloadId]);
 
-        await cleanUpUntil(apiClient, account, []);
+        await cleanUpUntil(apiClient, esClient, account, []);
       }
     );
   }

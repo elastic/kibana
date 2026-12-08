@@ -79,7 +79,6 @@ describe('config schema', () => {
             "dryRun": false,
             "gracePeriod": "PT24H",
             "interval": "PT1H",
-            "retiredTypeGracePeriod": "P7D",
           },
           "enabled": true,
           "requestLifetime": "PT10M",
@@ -152,7 +151,6 @@ describe('config schema', () => {
             "dryRun": false,
             "gracePeriod": "PT24H",
             "interval": "PT1H",
-            "retiredTypeGracePeriod": "P7D",
           },
           "enabled": true,
           "requestLifetime": "PT10M",
@@ -224,7 +222,6 @@ describe('config schema', () => {
             "dryRun": false,
             "gracePeriod": "PT24H",
             "interval": "PT1H",
-            "retiredTypeGracePeriod": "P7D",
           },
           "enabled": true,
           "requestLifetime": "PT10M",
@@ -300,7 +297,6 @@ describe('config schema', () => {
             "dryRun": false,
             "gracePeriod": "PT24H",
             "interval": "PT1H",
-            "retiredTypeGracePeriod": "P7D",
           },
           "enabled": false,
           "requestLifetime": "PT10M",
@@ -1867,21 +1863,14 @@ describe('config schema', () => {
       expect(bindingCleanup.interval.asSeconds()).toBe(seconds);
     });
 
-    it('accepts a configured retired workload type grace period', () => {
-      expect(
-        ConfigSchema.validate({
-          serviceAccounts: { bindingCleanup: { retiredTypeGracePeriod: '14d' } },
-        }).serviceAccounts.bindingCleanup.retiredTypeGracePeriod.asMilliseconds()
-      ).toBe(14 * 24 * 60 * 60 * 1000);
-    });
-
-    it('does not accept the replaced unregistered workload type setting as an alias', () => {
-      expect(() =>
-        ConfigSchema.validate({
-          serviceAccounts: { bindingCleanup: { unregisteredTypeGracePeriod: '14d' } },
-        })
-      ).toThrow('unregisteredTypeGracePeriod');
-    });
+    it.each(['retiredTypeGracePeriod', 'unregisteredTypeGracePeriod'])(
+      'does not accept %s',
+      (setting) => {
+        expect(() =>
+          ConfigSchema.validate({ serviceAccounts: { bindingCleanup: { [setting]: '14d' } } })
+        ).toThrow(setting);
+      }
+    );
   });
 
   describe('session', () => {
