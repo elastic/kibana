@@ -68,6 +68,7 @@ export type {
   DynamicTool,
   DynamicToolSource,
   SyncDynamicToolsInput,
+  RemoveDynamicToolsInput,
   ToolManager,
 } from './tool_manager';
 export type { ToolScope, ToolScopeExecuteParams } from './tool_scope';

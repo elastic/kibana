@@ -53,6 +53,7 @@ import { createPromptFactory } from './prompts';
 import { createImageResolver } from './utils/image_resolver';
 import { AttachmentDynamicTools } from './utils/attachment_dynamic_tools';
 import { describedDynamicToolIds } from './utils/described_dynamic_tools';
+import { ToolManager } from '../runner/utils/tool_manager';
 import { RunTracker } from './run_tracker';
 import { CycleHookRuntime } from './cycle_hooks/cycle_hook_runtime';
 import { steps as nodeNames } from './constants';
@@ -2043,5 +2044,103 @@ describe('runDefaultAgentMode attachment bound tools', () => {
         sync.mock.invocationCallOrder.at(-1)!
       );
     });
+  });
+});
+
+describe('runDefaultAgentMode persisted dynamic tool ids', () => {
+  const dynamicTool = (id: string): ExecutableToolWithOrigin => ({
+    ...createMockedExecutableTool({ id }),
+    origin: ToolOrigin.registry,
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    createPreExecutionStepsMock.mockReturnValue([]);
+  });
+
+  /** Runs with the given skill and attachment tools; returns the state the round would persist. */
+  const run = async ({
+    skillToolIds,
+    attachmentToolIds,
+  }: {
+    skillToolIds: string[];
+    attachmentToolIds: string[];
+  }) => {
+    const context = createAgentHandlerContextMock();
+    // The real tool manager, as the persisted ids come from its registry. Only the dynamic tools
+    // are added: the mocked native ones do not convert.
+    const toolManager = new ToolManager();
+    const addTools = toolManager.addTools.bind(toolManager);
+    jest.spyOn(toolManager, 'addTools').mockImplementation(async (input) => {
+      if (input.type === ToolManagerToolType.dynamic) {
+        await addTools(input);
+      }
+    });
+    context.toolManager = toolManager as unknown as typeof context.toolManager;
+    jest.spyOn(context.modelProvider, 'getDefaultModel').mockResolvedValue({
+      connector: { name: 'test-connector' },
+      chatModel: {} as any,
+    } as any);
+    getPendingTurnMock.mockReturnValue(undefined);
+    selectToolsMock.mockResolvedValue({
+      staticTools: [],
+      dynamicTools: skillToolIds.map(dynamicTool),
+    } as any);
+    mockAttachmentDynamicTools.sync.mockImplementationOnce((manager: ToolManager) =>
+      manager.syncDynamicTools({ source: 'attachments', tools: attachmentToolIds.map(dynamicTool) })
+    );
+    prepareConversationMock.mockResolvedValue({
+      timeline: [],
+      nextInput: { message: 'hello', attachments: [] },
+      attachments: [],
+      attachmentTypes: [],
+      attachmentStateManager: context.attachmentStateManager,
+    } as any);
+    extractRoundMock.mockResolvedValue(createRound({ id: 'round-1' }));
+    // the state is built from the last one the graph streamed
+    createAgentGraphMock.mockReturnValue({
+      streamEvents: jest.fn(() => [
+        createRootStateChunkEvent('default-agent-builder-agent', { steps: [] }),
+      ]),
+    } as any);
+
+    await runDefaultAgentMode(
+      { nextInput: { message: 'hello' }, agentConfiguration: { tools: [] } as any },
+      context
+    );
+    const [{ getConversationState }] = addRoundCompleteEventMock.mock.calls[0];
+    return { toolManager, getConversationState };
+  };
+
+  it('persists a skill tool id the active attachments also provide', async () => {
+    const { getConversationState } = await run({
+      skillToolIds: ['security.alerts', 'skill.tool'],
+      attachmentToolIds: ['security.alerts'],
+    });
+
+    expect(new Set(getConversationState().dynamic_tool_ids)).toEqual(
+      new Set(['security.alerts', 'skill.tool'])
+    );
+  });
+
+  it('persists a skill tool id the attachments provided and no longer do', async () => {
+    const { toolManager, getConversationState } = await run({
+      skillToolIds: ['security.alerts'],
+      attachmentToolIds: ['security.alerts'],
+    });
+
+    // the attachment is removed during the run
+    toolManager.syncDynamicTools({ source: 'attachments', tools: [] });
+
+    expect(getConversationState().dynamic_tool_ids).toEqual(['security.alerts']);
+  });
+
+  it('does not persist a tool id only the attachments provide', async () => {
+    const { getConversationState } = await run({
+      skillToolIds: ['skill.tool'],
+      attachmentToolIds: ['attachment.tool'],
+    });
+
+    expect(getConversationState().dynamic_tool_ids).toEqual(['skill.tool']);
   });
 });

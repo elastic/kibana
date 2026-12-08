@@ -740,15 +740,9 @@ const getConversationState = ({
   subagents?: Record<string, SubagentEntry>;
 }): ConversationInternalState => {
   const bgState = backgroundExecutionService.getPendingState();
-  // The attachments' tools are left out: each run registers them from the attachments active
-  // then, while a restored tool would stay registered once its attachment is gone.
-  const dynamicToolIds = toolManager
-    .listDynamicTools()
-    .filter(({ source }) => source !== 'attachments')
-    .map(({ id }) => id);
   return {
     prompt: promptManager.dump(),
-    dynamic_tool_ids: dynamicToolIds,
+    dynamic_tool_ids: toolManager.getDynamicToolIds(),
     ...(compactionSummary ? { compaction_summary: compactionSummary } : {}),
     ...(Object.keys(bgState).length > 0 ? { background_executions: bgState } : {}),
     ...(subagents && Object.keys(subagents).length > 0 ? { subagents } : {}),

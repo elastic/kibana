@@ -24,6 +24,7 @@ import type {
   DynamicTool,
   DynamicToolInput,
   SyncDynamicToolsInput,
+  RemoveDynamicToolsInput,
 } from '@kbn/agent-builder-server/runner/tool_manager';
 import { ToolManagerToolType } from '@kbn/agent-builder-server/runner/tool_manager';
 import { browserToolsToLangchain } from '../../../tools/browser_tool_adapter';
@@ -113,11 +114,11 @@ export class ToolManager implements IToolManager {
   }
 
   /**
-   * Removes dynamic tools from the registry. Natively bound and unknown ids are ignored.
-   * @param toolIds - The internal ids of the dynamic tools to remove
+   * Removes the dynamic tools a source provides under the ids. An id another source provides too
+   * stays registered, with that source's tool. Natively bound and unknown ids are ignored.
    */
-  public removeDynamicTools(toolIds: string[]): void {
-    this.dynamicToolRegistry.unregister(toolIds);
+  public removeDynamicTools({ source, toolIds }: RemoveDynamicToolsInput): void {
+    this.dynamicToolRegistry.unregister(source, toolIds);
   }
 
   /**
@@ -125,13 +126,8 @@ export class ToolManager implements IToolManager {
    * source registered before and no longer provides.
    */
   public syncDynamicTools({ source, tools, logger }: SyncDynamicToolsInput): void {
-    const registeredIds = this.registerDynamicTools({ source, tools, logger });
-    // Only the ids the source still owns: another source may have registered one since
-    const droppedIds = this.dynamicToolRegistry
-      .list()
-      .filter((tool) => tool.source === source && !registeredIds.has(tool.id))
-      .map(({ id }) => id);
-    this.removeDynamicTools(droppedIds);
+    // Only the source's own tools go: an id another source provides too stays, with its tool
+    this.dynamicToolRegistry.replace(source, this.toDynamicTools({ source, tools, logger }));
   }
 
   /**
@@ -209,11 +205,19 @@ export class ToolManager implements IToolManager {
   }
 
   /**
-   * Gets the internal tool IDs of the dynamic tools, for persistence.
+   * Gets the internal tool IDs of the dynamic tools to persist: the ones a source other than the
+   * attachments provides, also when an attachment's tool is the one registered under the id. The
+   * attachments' own tools are left out: each run registers them from the attachments active then.
    * @returns array of internal tool IDs
    */
   public getDynamicToolIds(): string[] {
-    return this.dynamicToolRegistry.ids();
+    const persistedIds = new Set(
+      this.dynamicToolRegistry
+        .listEntries()
+        .filter(({ source }) => source !== 'attachments')
+        .map(({ id }) => id)
+    );
+    return persistedIds.values().toArray();
   }
 
   private getMaxToolTokens(tool: ExecutableTool, dynamicToolId?: string): number {
@@ -273,14 +277,16 @@ export class ToolManager implements IToolManager {
   }
 
   private addDynamicTools({ source, tools, logger }: DynamicToolInput): void {
-    this.registerDynamicTools({ source, tools: Array.isArray(tools) ? tools : [tools], logger });
+    this.dynamicToolRegistry.register(
+      this.toDynamicTools({ source, tools: Array.isArray(tools) ? tools : [tools], logger })
+    );
   }
 
   /**
-   * Registers the tools with the source on each and returns the ids that landed in the registry.
-   * An id given twice keeps its last tool; an id another source registered is taken over.
+   * The tools to register for a source, with the source on each: without the ids bound natively,
+   * and an id given twice keeps its last tool.
    */
-  private registerDynamicTools({ source, tools, logger }: SyncDynamicToolsInput): Set<string> {
+  private toDynamicTools({ source, tools, logger }: SyncDynamicToolsInput): DynamicTool[] {
     const registered = new Map<string, DynamicTool>();
     for (const tool of tools) {
       if (this.hasExecutableTool(tool.id)) {
@@ -298,7 +304,6 @@ export class ToolManager implements IToolManager {
         registered.set(tool.id, { ...tool, source });
       }
     }
-    this.dynamicToolRegistry.register(registered.values().toArray());
-    return new Set(registered.keys());
+    return registered.values().toArray();
   }
 }
