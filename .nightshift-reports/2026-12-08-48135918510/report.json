@@ -1,0 +1,136 @@
+{
+  "verdict": "partial",
+  "summary": "Triaged 99 merged pull requests and tested three charters on `e2d149a025` against a serverless observability stack with real EIS and ORCA. A manual investigation completed with a genuine, evidence-based answer, the workflow connector-type check from #309165 rejects mismatched connectors and runs matching ones, the `_recall` token budget from #309357 limits results, and the new SLO empty-index cleanup task from #309184 deleted only the old empty index. Two Kibana log warnings appeared during the run (a managed-workflow install after `ready()` and rejected decision-tree submissions) and are recorded as concerns, so the verdict is partial.",
+  "approach": "Charter 1 (workflows connector resolution, #309165, #309424): run a Nightshift investigation end to end (Agent Builder, LLM via EIS, ORCA, sandbox, workflows) and run a custom workflow with a matching and a mismatching connector type. Charter 2 (Context Engine recall, #309357): Nightshift registers its memory AI index with the Context Engine, so call `_recall` with token budgets 1000, 25000 and an out-of-range value. Charter 3 (SLO and Task Manager, #309184, tagged nightshift:e2e): check task registration and the cleanup run on seeded SLI indices. All other pull requests (Fleet, Security Solution, Maps, docs, CI, deps re-locks, connectors) have no import path into Nightshift.",
+  "setup": [
+    "Deleted 0 old nightshift-e2e/* branches (none existed).",
+    "`pnpm es serverless` first failed because mise could not verify GitHub artifact attestations for pnpm 12.17.0 (TLS error to the sigstore TUF CDN in the sandbox). I set MISE_AQUA_GITHUB_ATTESTATIONS=false (and related MISE_* verification variables), ran `mise install pnpm@12.17.0`, and re-ran /tmp/stack-up.sh, which then passed every step.",
+    "Enabled the `contextEngine:enabled` advanced setting through the settings API (it was off) so `_recall` could be called. Created the workflow `e2e-connector-type-check`, three empty `.slo-observability.sli-v3.6.*` indices, and moved the cleanup task's runAt forward."
+  ],
+  "checks": [
+    {
+      "title": "Charter 1 \u00b7 Stack comes up with Nightshift available",
+      "status": "pass",
+      "via": [
+        "script",
+        "api"
+      ],
+      "details": "Elasticsearch, EIS, Kibana, the ORCA connector and Nightshift setup all finished (`STACK READY`), and `/internal/nightshift/investigations/availability` returned `{\"available\":true}`. Wiki, memory and decision-tree availability endpoints returned `enabled: true`."
+    },
+    {
+      "title": "Charter 1 \u00b7 Manual investigation completes with a real answer",
+      "status": "pass",
+      "via": [
+        "api",
+        "ui"
+      ],
+      "details": "`POST /internal/nightshift/investigations` returned an id. Within about 2 minutes the Agent Builder conversation was `completed` with a pre_execution_workflow step, sandbox bash/view_file tool calls, and 7 calls against connector `orcabench-es`. The answer names concrete evidence: `accounting` at 407/814 error logs (flat 50%, `ArgumentOutOfRangeException \u2026 EntityState: Detached` at `Consumer.cs:90`), `load-generator` at 59.4% as a client-side Playwright fault, and `cart` Redis errors, and it states what was not confirmed. The expected 403 on `GET /_remote/info` was reported by the agent and ignored. The investigation shows in the Nightshift app and in Agent Builder with a proposal.",
+      "screenshots": [
+        {
+          "file": "shots/01-investigation-conversation.png",
+          "caption": "Completed investigation with its proposal in Agent Builder"
+        },
+        {
+          "file": "shots/02-nightshift-app.png",
+          "caption": "Nightshift overview listing the investigation"
+        }
+      ]
+    },
+    {
+      "title": "Charter 1 \u00b7 Workflow step with matching connector type runs (#309165)",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "Workflow `e2e-connector-type-check`, step `match` (`ai.prompt` with `connector-id: Anthropic-Claude-Haiku-4-5`, an `.inference` connector) completed and reported token usage (14 in, 5 out)."
+    },
+    {
+      "title": "Charter 1 \u00b7 Workflow step with mismatching connector type fails clearly (#309165)",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "Step `mismatch` (`type: slack`, `connector-id: orcabench-es`, an `.elasticsearch` connector) failed with `Connector orcabench-es has type \".elasticsearch\", but the step expects type \"slack\"`, and `on-failure: continue` let the next step run, so the workflow ended `completed`."
+    },
+    {
+      "title": "Charter 2 \u00b7 Context Engine `_recall` honours token_budget (#309357)",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "With `contextEngine:enabled` on, `POST /api/context_engine/_recall` with `include: [\"ai_index:*\"]` returned 1 result (2,991 chars) for `token_budget: 1000` and 6 results (9,912 chars) for `25000`, including Nightshift's `nightshift-semantic-memory` index. A budget of 999 returned a 400 naming the minimum of 1000. Before the setting was turned on the route returned 404, which the route documents for a disabled Context Engine."
+    },
+    {
+      "title": "Charter 3 \u00b7 SLO empty-index cleanup task is registered (#309184)",
+      "status": "pass",
+      "via": [
+        "es",
+        "log"
+      ],
+      "details": "Task Manager holds `slo:sli-empty-index-cleanup-task` (idle, enabled, runAt +1 day) beside the retention task, and Kibana started with no error from the SLO plugin."
+    },
+    {
+      "title": "Charter 3 \u00b7 Cleanup deletes only old empty dated SLI indices (#309184)",
+      "status": "pass",
+      "via": [
+        "es",
+        "log"
+      ],
+      "details": "Seeded `.slo-observability.sli-v3.6.2026-03-10` (empty), `...2026-03-17` (1 document) and `...2026-12-01` (empty, recent), next to the base index. After forcing the task to run, the log said `Deleting empty dated SLI indices (count: 1)` and `Deleted SLI indices: [.slo-observability.sli-v3.6.2026-03-10]`. The other three indices remained."
+    },
+    {
+      "title": "Kibana log scan for errors and warnings during the run",
+      "status": "warn",
+      "via": [
+        "log"
+      ],
+      "details": "Two Nightshift-related warnings appeared: (1) `Managed workflows: 'system-nightshift-investigation-failure-sweep-default' ... installed by plugin 'nightshiftInvestigations' after ready(). Static workflows should be installed before calling ready()` and (2) `Rejected decision-tree submission symptom:service-high-error-rate: Decision tree ... has no edge D2 --> E4` (and `X2 --> E4`) during the investigation. Other errors (`ProductDocBase:InstallAll` fetch failed, Synthetics manifestUrl, Fleet package verification) come from sandbox network limits or local-dev configuration.",
+      "evidence": "[WARN ][plugins.workflowsManagement] Managed workflows: ... installed by plugin 'nightshiftInvestigations' after ready().\n[WARN ][plugins.nightshiftInvestigations.decision_trees] Rejected decision-tree submission symptom:service-high-error-rate: Decision tree symptom:service-high-error-rate has no edge D2 --> E4"
+    }
+  ],
+  "findings": [
+    {
+      "kind": "concern",
+      "short": "Managed workflow installed after ready",
+      "title": "Nightshift failure-sweep workflow is installed after the managed-workflows service is ready",
+      "details": "On every start the log shows a WARN from `plugins.workflowsManagement`: the static workflow `system-nightshift-investigation-failure-sweep` is installed by `nightshiftInvestigations` after `ready()` and the message suggests `lifecycle: 'dynamic'` or installing during `start()`. `nightshift_investigations/server/plugin.ts` calls `installManagedWorkflows` without awaiting it. I did not check whether this warning predates the merged pull requests, and the workflow ran fine in this session.",
+      "area": "workflows",
+      "suspectedPrs": [
+        309424
+      ],
+      "introducedBy": "unknown"
+    },
+    {
+      "kind": "concern",
+      "short": "Decision-tree submissions rejected",
+      "title": "Investigation agent's decision-tree submissions were rejected for missing edges",
+      "details": "While the investigation's memory/decision-tree extraction ran, Nightshift logged two WARNs: `Rejected decision-tree submission symptom:service-high-error-rate: ... has no edge D2 --> E4` and `... X2 --> E4`. The guard works, but the model produced structurally invalid trees in this run, so no decision tree was stored (`/internal/nightshift/decision_trees` is empty). It is unclear whether the model output or the prompt/tool schema is at fault, and I did not repeat the run.",
+      "area": "investigations",
+      "introducedBy": "unknown"
+    },
+    {
+      "kind": "positive",
+      "title": "End-to-end investigation produced an evidence-backed answer",
+      "details": "The model answer cites concrete counts, error text and source line, separates a test-client fault from a service fault, and states what remains unconfirmed. ORCA data came back through `orcabench-es` on 7 tool calls."
+    },
+    {
+      "kind": "note",
+      "title": "pnpm install through mise needed attestation verification turned off",
+      "details": "`pnpm es serverless` failed in the sandbox until mise's GitHub attestation verification was disabled, because the sigstore TUF CDN is not reachable. This comes from the sandbox network, not Kibana."
+    }
+  ],
+  "environmentChanges": [
+    "Stack still running (Elasticsearch, EIS, Kibana).",
+    "Advanced setting contextEngine:enabled=true; workflow e2e-connector-type-check; one investigation conversation; indices .slo-observability.sli-v3.6.2026-03-17 and ...2026-12-01 left in place."
+  ],
+  "notCovered": [
+    "Slack delivery of investigation notifications and the Slack thread workflow (no Slack workspace; connector-type check from #309165 was tested with a non-Slack mismatch instead).",
+    "#309002, #309717 and other Security Solution, Fleet, Maps, Dashboards, APM, Entity Analytics, Cases, Synthetics, Docs, CI and dependency re-lock pull requests (no import path into Nightshift).",
+    "#302936, #308140, #306617, #306618, #306619 AlertZero managed workflows and #309850, #309634 Security Solution (other solution's workflows; Nightshift detection was not exercised).",
+    "#308880 Alerting V2 reason template validation (Nightshift detection depends on alertingVTwo but no rule was created).",
+    "#309705, #309707, #309629, #309787, #309788, #310001 dependency re-locks (axios, undici, glob, tar-fs, es-toolkit, fflate): Kibana started and investigations ran on them, but no dedicated test of each.",
+    "#308642 kbn-jest lazy module loading and #303473 chromedriver removal (test tooling).",
+    "Nightshift detection (`xpack.nightshiftDetection.enabled`) reconcile and tick routes."
+  ],
+  "smoke": false
+}
