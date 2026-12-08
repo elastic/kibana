@@ -88,6 +88,7 @@
 - [PingOne](/reference/connectors-kibana/pingone-action-type.md): Look up users, sessions, group memberships, MFA devices, and audit activity, and contain compromised identities.
 - [Google Cloud IAM](/reference/connectors-kibana/gcp-iam-action-type.md): Disable service accounts, revoke leaked keys, and grant or revoke IAM role bindings.
 - [Google Cloud Secret Manager](/reference/connectors-kibana/gcp-secret-manager-action-type.md): Inspect secrets, add and disable secret versions, and read access policy.
+- [Google Workspace Admin](/reference/connectors-kibana/google-workspace-admin-action-type.md): Search audit events and investigate users, OAuth grants, app passwords, groups, admin roles, and mobile devices in Google Workspace.
 
 **Endpoint security**
 - [Bitdefender GravityZone](/reference/connectors-kibana/bitdefender-gravityzone-action-type.md): Find and isolate endpoints, scan them for malware, and manage quarantined files and blocklist entries.
@@ -107,6 +108,7 @@
 - [Forescout DEX](/reference/connectors-kibana/forescout-dex-action-type.md): Update host properties and add or remove values in Forescout lists to drive policy enforcement.
 - [Cisco ISE](/reference/connectors-kibana/cisco-ise-action-type.md): Look up network sessions, quarantine endpoints with ANC policies, disconnect or re-authenticate sessions, and read endpoints, groups, and network devices in Cisco Identity Services Engine.
 - [Fortinet FortiGate](/reference/connectors-kibana/fortigate-action-type.md): Block addresses, domains and URLs, quarantine hosts, and read firewall addresses, groups and policies on a FortiGate unit.
+- [Zscaler Internet Access](/reference/connectors-kibana/zscaler-action-type.md): Block or allow URLs and IP addresses, edit custom URL categories, and look up URL classifications in Zscaler Internet Access.
 
 **Threat intelligence**
 

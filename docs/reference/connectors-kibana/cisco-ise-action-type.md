@@ -49,7 +49,7 @@ Password
 :   The password of that account.
 
 CA certificate (PEM)
-:   Optional. The PEM-encoded certificate of the authority that issued the admin certificate of the ISE node. Most ISE nodes use a certificate from a private authority. In that case, paste that authority's certificate here.
+:   Optional. The PEM-encoded certificate of the authority that issued the admin certificate of the ISE node. Most ISE nodes use a certificate from a private authority. In that case, upload that authority's certificate as a `.pem` or `.crt` file.
 
 Verification mode
 :   How strictly to check the ISE certificate. Use `full` when the ISE URL is the host name on the certificate. Use `certificate` when you reach the node by IP address or by another name, because the host name then does not match the certificate. `none` turns certificate checking off.

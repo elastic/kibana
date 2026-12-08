@@ -504,6 +504,16 @@ export const ConnectorIconsMap: Map<
   ],
 
   [
+    '.google_workspace_admin',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconGoogleWorkspaceAdmin" */ './specs/google_workspace_admin/icon'
+        )
+    ),
+  ],
+
+  [
     '.oracle',
     lazy(() => import(/* webpackChunkName: "connectorIconOracle" */ './specs/oracle/icon')),
   ],
@@ -551,6 +561,10 @@ export const ConnectorIconsMap: Map<
     lazy(
       () => import(/* webpackChunkName: "connectorIconforescoutdex" */ './specs/forescout_dex/icon')
     ),
+  ],
+  [
+    '.zscaler',
+    lazy(() => import(/* webpackChunkName: "connectorIconzscaler" */ './specs/zscaler/icon')),
   ],
   [
     '.fortigate',
