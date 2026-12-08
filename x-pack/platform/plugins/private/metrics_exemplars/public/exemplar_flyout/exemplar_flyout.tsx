@@ -7,7 +7,7 @@
 
 import React, { useMemo } from 'react';
 import useAsync from 'react-use/lib/useAsync';
-import { EuiLoadingSpinner } from '@elastic/eui';
+import { EuiDelayRender, EuiSkeletonText } from '@elastic/eui';
 import type { CoreStart } from '@kbn/core/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { ObservabilityIndexes } from '@kbn/discover-utils';
@@ -89,7 +89,11 @@ const ExemplarDocViewer = ({ exemplar, indexes, dataViews }: ExemplarFlyoutProps
   const { value: dataView } = useAdHocExemplarsDataView(dataViews);
 
   if (!dataView) {
-    return <EuiLoadingSpinner />;
+    return (
+      <EuiDelayRender delay={300}>
+        <EuiSkeletonText />
+      </EuiDelayRender>
+    );
   }
 
   return (

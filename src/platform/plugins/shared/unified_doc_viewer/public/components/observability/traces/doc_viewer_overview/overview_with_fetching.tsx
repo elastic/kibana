@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { EuiEmptyPrompt, EuiLoadingSpinner } from '@elastic/eui';
+import { EuiDelayRender, EuiEmptyPrompt, EuiSkeletonText } from '@elastic/eui';
 import type { ObservabilityIndexes } from '@kbn/discover-utils/src';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
@@ -52,7 +52,11 @@ export const OverviewWithFetching = ({
   const { dataView, error } = useAdhocDataView({ index: index ?? null });
 
   if (loading || (index && !dataView && !error)) {
-    return <EuiLoadingSpinner />;
+    return (
+      <EuiDelayRender delay={300}>
+        <EuiSkeletonText />
+      </EuiDelayRender>
+    );
   }
 
   if (!hit || !dataView) {
