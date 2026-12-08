@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import type { IKibanaResponse, Logger } from '@kbn/core/server';
+import type { IKibanaResponse, KibanaRequest, Logger } from '@kbn/core/server';
+import type { RulesClient } from '@kbn/alerting-plugin/server';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { RULES_API_READ } from '@kbn/security-solution-features/constants';
@@ -13,6 +14,7 @@ import type { GapReasonType } from '@kbn/alerting-plugin/common/constants/gap_re
 import { MAX_RESULTS_WINDOW } from '../../../../../../usage/constants';
 import { EXCLUDED_GAP_REASONS_KEY } from '../../../../../../../common/constants';
 import type { SearchRulesResponse } from '../../../../../../../common/api/detection_engine/rule_management';
+import type { GranularRulesFacetCategory } from '../../../../../../../common/api/detection_engine/rule_management/granular_rules/granular_rules_contract.gen';
 import type { WarningSchema } from '../../../../../../../common/api/detection_engine';
 import { RULE_MANAGEMENT_RULES_URL_SEARCH } from '../../../../../../../common/api/detection_engine/rule_management/urls';
 import { SearchRulesRequestBody } from '../../../../../../../common/api/detection_engine/rule_management';
@@ -28,6 +30,7 @@ import { buildGranularRulesKql } from '../../../logic/search/build_granular_rule
 import {
   buildAggregations,
   expandRawAggregationResult,
+  fetchGranularFacetCountsChunked,
 } from '../../../logic/search/granular_facet_aggregations';
 import { buildSiemResponse } from '../../../../routes/utils';
 import { resolveGapPreFilter, transformFindAlerts } from '../../../utils/utils';
@@ -39,7 +42,7 @@ import { translateSearchFieldsToSoFields } from '../../../logic/search/search_ru
 export const searchRulesRoute = (
   router: SecuritySolutionPluginRouter,
   _logger: Logger,
-  ruleAiSearch?: RuleAiSearchService
+  ruleAiSearch: RuleAiSearchService
 ) => {
   router.versioned
     .post({
@@ -106,6 +109,10 @@ export const searchRulesRoute = (
           const ruleIdsWithGaps: string[] = [];
           const warnings: WarningSchema[] = [];
 
+          // AI search: the term ranks the rules that the filter keeps. At most 50 rules, best
+          // first, with no paging and no sort. An empty term returns the same rules as `legacy`.
+          const aiSearchTerm = search?.mode === 'ai' ? search.term.trim() : '';
+
           if (hasGapFilters) {
             const uiSettingsClient = ctx.core.uiSettings.client;
             const excludedReasons =
@@ -123,7 +130,8 @@ export const searchRulesRoute = (
               schedulerId,
             });
 
-            if (gapPreFilter.ruleIds.length === 0) {
+            // AI search must still report when it cannot run, so it handles no rules itself.
+            if (gapPreFilter.ruleIds.length === 0 && !aiSearchTerm) {
               return response.ok({
                 body: {
                   page,
@@ -140,49 +148,29 @@ export const searchRulesRoute = (
           }
 
           const categoryCounts = aggregations?.counts ?? [];
+          const effectiveFields = translateSearchFieldsToSoFields(fields);
+
+          if (aiSearchTerm) {
+            const body = await handleAiSearch({
+              ruleAiSearch,
+              request,
+              rulesClient,
+              spaceId: ctx.securitySolution.getSpaceId(),
+              term: aiSearchTerm,
+              filter: combinedKql,
+              filterRuleIds: hasGapFilters ? ruleIdsWithGaps : undefined,
+              fields: effectiveFields,
+              categoryCounts,
+            });
+            return response.ok({
+              body: { ...body, ...(warnings.length > 0 ? { warnings } : {}) },
+            });
+          }
 
           const aggs =
             categoryCounts.length > 0
               ? buildAggregations({ categories: categoryCounts })
               : undefined;
-
-          const effectiveFields = translateSearchFieldsToSoFields(fields);
-
-          // AI search: the term ranks the rules that the filter keeps. At most 50 rules, best
-          // first, with no paging and no sort. An empty term returns the same rules as `legacy`.
-          const aiSearchTerm = search?.mode === 'ai' ? search.term.trim() : '';
-          if (aiSearchTerm) {
-            if (!ruleAiSearch) {
-              throw new RuleAiSearchError('feature_flag_off');
-            }
-            const aiResult = await ruleAiSearch.search({
-              request,
-              spaceId: ctx.securitySolution.getSpaceId(),
-              rulesClient,
-              term: aiSearchTerm,
-              filter: combinedKql,
-              filterRuleIds: hasGapFilters ? ruleIdsWithGaps : undefined,
-              fields: effectiveFields,
-              aggregations: aggs,
-            });
-            const aiCounts = aiResult.aggregations
-              ? expandRawAggregationResult(aiResult.aggregations, categoryCounts)
-              : undefined;
-            return response.ok({
-              body: {
-                ...transformFindAlerts(
-                  {
-                    page: 1,
-                    perPage: aiResult.rules.length,
-                    total: aiResult.rules.length,
-                    data: aiResult.rules,
-                  },
-                  warnings.length > 0 ? warnings : undefined
-                ),
-                ...(aiCounts ? { counts: aiCounts } : {}),
-              },
-            });
-          }
 
           const rules = await findRules({
             rulesClient,
@@ -225,4 +213,37 @@ export const searchRulesRoute = (
         }
       }
     );
+};
+
+const handleAiSearch = async ({
+  ruleAiSearch,
+  categoryCounts,
+  ...params
+}: {
+  ruleAiSearch: RuleAiSearchService;
+  request: KibanaRequest;
+  rulesClient: RulesClient;
+  spaceId: string;
+  term: string;
+  filter: string | undefined;
+  filterRuleIds: string[] | undefined;
+  fields: string[] | undefined;
+  categoryCounts: GranularRulesFacetCategory[];
+}): Promise<SearchRulesResponse> => {
+  const rules = await ruleAiSearch.search(params);
+  const counts =
+    categoryCounts.length > 0
+      ? {
+          ...Object.fromEntries(categoryCounts.map((category) => [category, {}])),
+          ...(await fetchGranularFacetCountsChunked({
+            rulesClient: params.rulesClient,
+            ruleIds: rules.map((rule) => rule.id),
+            categories: categoryCounts,
+          })),
+        }
+      : undefined;
+  return {
+    ...transformFindAlerts({ page: 1, perPage: rules.length, total: rules.length, data: rules }),
+    ...(counts ? { counts } : {}),
+  };
 };

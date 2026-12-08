@@ -6,7 +6,7 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
-import type { StartServicesAccessor } from '@kbn/core/server';
+import type { KibanaRequest, StartServicesAccessor } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
 import { type as detectionRuleType } from '@kbn/securitysolution-io-ts-alerting-types';
 import type { Type } from '@kbn/securitysolution-io-ts-alerting-types';
@@ -269,28 +269,26 @@ const errorResult = (message: string) => ({
 
 const createHandler =
   ({ getStartServices, logger, ruleAiSearch }: FindRulesToolDeps) =>
-  async (
-    input: FindRulesToolInput,
-    { request }: { request: Parameters<RuleAiSearchService['search']>[0]['request'] }
-  ) => {
+  async (input: FindRulesToolInput, { request }: { request: KibanaRequest }) => {
     try {
       const [, startPlugins] = await getStartServices();
       const rulesClient = await startPlugins.alerting.getRulesClientWithRequest(request);
 
       const kqlFilter = buildToolFilter(input);
-      const { perPage, sortField, sortOrder, query } = input;
+      const { perPage, sortField, sortOrder } = input;
+      const query = input.query?.trim();
 
       let findResult: Pick<Awaited<ReturnType<typeof findRules>>, 'data' | 'total'>;
       if (query && ruleAiSearch) {
         // The same AI search as the Rules table: the filters keep the rules, the query ranks them.
-        const aiResult = await ruleAiSearch.search({
+        const aiRules = await ruleAiSearch.search({
           request,
           spaceId: startPlugins.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
           rulesClient,
           term: query,
           filter: kqlFilter,
         });
-        findResult = { total: aiResult.rules.length, data: aiResult.rules.slice(0, perPage) };
+        findResult = { total: aiRules.length, data: aiRules.slice(0, perPage) };
       } else {
         findResult = await findRules({
           rulesClient,
@@ -360,9 +358,7 @@ export const createFindRulesInlineTool = (
     return {
       id: FIND_RULES_INLINE_TOOL_ID,
       type: ToolType.builtin,
-      description:
-        `${TOOL_DESCRIPTION 
-        } To find rules by what they detect, use \`query\`: it searches by meaning and by words, in any language.`,
+      description: `${TOOL_DESCRIPTION} To find rules by what they detect, use \`query\`: it searches by meaning and by words, in any language.`,
       schema: findRulesWithQuerySchema,
       handler,
     };
