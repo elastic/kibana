@@ -104,7 +104,6 @@ export async function stepVerifyAssets(context: InstallContext) {
     // This installation restarted one whose saved object was still `installing`. If that one is
     // still running, it may have deleted assets this one created before it stopped. It may also
     // have been interrupted (e.g. by a Kibana restart), which can't be told apart here, so only warn.
-    // one created before it stopped.
     if (mode === 'enforce' && restartedRunningInstall) {
       logger.warn(
         'stepVerifyAssets: this installation restarted one that was still in progress (a concurrent installation, or one interrupted by a Kibana restart), only reporting missing assets'
