@@ -55,10 +55,23 @@ apiTest.describe(
   { tag: [...tags.stateful.classic] },
   () => {
     let cookieHeader: Record<string, string>;
+    let indexName: string;
     const createdIds: string[] = [];
 
-    apiTest.beforeAll(async ({ apiClient, samlAuth }) => {
+    apiTest.beforeAll(async ({ apiClient, esClient, samlAuth }) => {
       ({ cookieHeader } = await samlAuth.asInteractiveUser('admin'));
+
+      // The index the index source reads from
+      indexName = `auditbeat-scout-entity-source-update-${Date.now()}`;
+      await esClient.indices.create({
+        index: indexName,
+        mappings: {
+          properties: {
+            '@timestamp': { type: 'date' },
+            user: { properties: { name: { type: 'keyword' } } },
+          },
+        },
+      });
 
       // The Privileged Users watchlist and its managed Okta and Active Directory sources
       const install = await apiClient.post(WATCHLISTS_PREBUILT_INSTALL_URL.replace(/^\//, ''), {
@@ -68,12 +81,13 @@ apiTest.describe(
       expect(install).toHaveStatusCode(200);
     });
 
-    apiTest.afterAll(async ({ apiClient }) => {
+    apiTest.afterAll(async ({ apiClient, esClient }) => {
       for (const id of createdIds) {
         await apiClient.delete(`${WATCHLISTS_URL.replace(/^\//, '')}/${id}`, {
           headers: { ...cookieHeader, ...PUBLIC_HEADERS },
         });
       }
+      await esClient.indices.delete({ index: indexName, ignore_unavailable: true });
     });
 
     const createWatchlist = async (
@@ -216,5 +230,39 @@ apiTest.describe(
       const updated = await getSource(apiClient, watchlistId, source.id);
       expect(updated.queryRule).toBe(queryRule);
     });
+
+    apiTest(
+      'creates an index source for a custom watchlist and updates it',
+      async ({ apiClient }) => {
+        const name = uniqueName('index');
+        const watchlistId = await createWatchlist(apiClient, name);
+        const created = await apiClient.post(sourcesUrl(watchlistId), {
+          headers: { ...cookieHeader, ...PUBLIC_HEADERS },
+          responseType: 'json',
+          body: {
+            type: 'index',
+            name: `${name}-index`,
+            indexPattern: indexName,
+            identifierField: 'user.name',
+          },
+        });
+        expect(created).toHaveStatusCode(200);
+        const source = created.body as EntitySource;
+        expect(source.managed).toBe(false);
+        expect(await listSources(apiClient, watchlistId)).toStrictEqual([
+          expect.objectContaining({ id: source.id, type: 'index', name: `${name}-index` }),
+        ]);
+
+        const changes = { name: `${name}-index-renamed`, queryRule: 'user.name: "someone"' };
+        const response = await updateSource(apiClient, watchlistId, source.id, changes);
+
+        expect(response).toHaveStatusCode(200);
+        const updated = await getSource(apiClient, watchlistId, source.id);
+        expect(editableAttributes(updated)).toStrictEqual({
+          ...editableAttributes(source),
+          ...changes,
+        });
+      }
+    );
   }
 );

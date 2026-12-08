@@ -462,15 +462,82 @@ describe('WatchlistEntitySourceClient', () => {
       expect(mockValidateIndexPermissions).toHaveBeenCalledWith(esClient, 'logs-*');
     });
 
-    describe('sources owned by the system', () => {
-      const mockStoredSource = (attributes: Record<string, unknown>) =>
-        soClient.get.mockResolvedValue({
-          id: 'source-id',
-          type: watchlistEntitySourceTypeName,
-          references: [],
-          attributes,
-        } as never);
+    const mockStoredSource = (attributes: Record<string, unknown>) =>
+      soClient.get.mockResolvedValue({
+        id: 'source-id',
+        type: watchlistEntitySourceTypeName,
+        references: [],
+        attributes,
+      } as never);
 
+    describe('sources that are not managed', () => {
+      it.each([
+        [
+          'a store source',
+          { type: 'store', name: 'Mine', queryRule: 'entity.id: *', managed: false },
+        ],
+        [
+          'an index source',
+          { type: 'index', name: 'Mine', indexPattern: 'logs-*', apiKeyId: 'kid', managed: false },
+        ],
+        [
+          'a source saved without the managed attribute',
+          { type: 'store', name: 'Mine', queryRule: 'entity.id: *' },
+        ],
+      ])('updates %s and returns the update', async (_description, attributes) => {
+        const changes = { name: 'Renamed', queryRule: 'user.name: "someone"', enabled: false };
+        mockStoredSource(attributes);
+        soClient.find.mockResolvedValue({ saved_objects: [], total: 0 } as never);
+        soClient.update.mockResolvedValue({ id: 'source-id', attributes: changes } as never);
+
+        const result = await client.update({ id: 'source-id', ...changes });
+
+        expect(soClient.update).toHaveBeenCalledTimes(1);
+        expect(soClient.update).toHaveBeenCalledWith(
+          watchlistEntitySourceTypeName,
+          'source-id',
+          changes,
+          { refresh: 'wait_for' }
+        );
+        expect(result).toEqual({ ...changes, id: 'source-id' });
+      });
+
+      it.each([
+        {
+          from: { type: 'store', name: 'Mine', queryRule: 'entity.id: *', managed: false },
+          to: { type: 'index' as const, indexPattern: 'logs-*' },
+        },
+        {
+          from: {
+            type: 'index',
+            name: 'Mine',
+            indexPattern: 'logs-*',
+            apiKeyId: 'kid',
+            managed: false,
+          },
+          to: { type: 'store' as const, queryRule: 'entity.id: *' },
+        },
+      ])('changes the type from $from.type to $to.type', async ({ from, to }) => {
+        mockStoredSource(from);
+        soClient.find.mockResolvedValue({ saved_objects: [], total: 0 } as never);
+        soClient.update.mockResolvedValue({ id: 'source-id', attributes: to } as never);
+
+        const result = await client.update(
+          { id: 'source-id', ...to },
+          httpServerMock.createKibanaRequest()
+        );
+
+        expect(soClient.update).toHaveBeenCalledWith(
+          watchlistEntitySourceTypeName,
+          'source-id',
+          expect.objectContaining(to),
+          { refresh: 'wait_for' }
+        );
+        expect(result).toEqual({ ...to, id: 'source-id' });
+      });
+    });
+
+    describe('sources owned by the system', () => {
       const expectNothingWritten = () => {
         expect(soClient.update).not.toHaveBeenCalled();
         expect(mockGrantEntitySourceApiKey).not.toHaveBeenCalled();
