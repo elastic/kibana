@@ -13,7 +13,7 @@ import { EXPORT_PROVIDER_KEY_ROUTE } from '../../../common/endpoint/constants';
 import type { PolicyConfig } from '../../../common/endpoint/types';
 import { getExportProviderKeyIds } from '../../../common/endpoint/models/export_providers';
 import {
-  EXPORT_PROVIDER_KEY_MIN_AGE_MS,
+  getExportProviderKeyDestinationMismatch,
   type ExportProviderKeyClientInterface,
   type ExportProviderKeyMetadata,
 } from '../../endpoint/lib/export_provider_keys';
@@ -226,14 +226,16 @@ const dropExportProviderKeyReferencesFromOs = <OsConfig extends PolicyOsConfig>(
     return os;
   }
 
-  const responseActions = (os as unknown as Record<string, unknown>).response_actions;
+  // Non-empty `providers` means `response_actions` is a plain object (see `getOsExportProviders`).
+  // The OS config may come from an unvalidated API payload, so the result is asserted back to
+  // `OsConfig` rather than inferred.
+  const responseActions = (os as unknown as Record<string, Record<string, unknown>>)
+    .response_actions;
 
-  // The OS config may come from an unvalidated API payload, so the shape is rebuilt tolerantly
-  // and the result is asserted back to `OsConfig` rather than inferred.
   return {
     ...os,
     response_actions: {
-      ...(isPlainObject(responseActions) ? (responseActions as Record<string, unknown>) : {}),
+      ...responseActions,
       export_providers: providers.map((provider) =>
         dropKeyReferenceIfMatching(provider, keyIdsToDrop)
       ),
@@ -253,13 +255,13 @@ const dropExportProviderKeyReferences = (
 });
 
 /**
- * Whether any provider (on any OS list) that references `keyId` has an `account_name` other than
- * `accountName`. A non-string `account_name` counts as different.
+ * Whether any provider (on any OS list) that references `keyId` points at a destination
+ * (`account_name`, `container` or `service_url`) other than the one `key` was saved for.
  */
-const isReferencedForAnotherAccount = (
+const isReferencedForAnotherDestination = (
   policy: PolicyConfig,
   keyId: string,
-  accountName: string
+  key: ExportProviderKeyMetadata
 ): boolean =>
   POLICY_OPERATING_SYSTEMS.some((os) =>
     getOsExportProviders(policy[os]).some((provider) => {
@@ -273,7 +275,10 @@ const isReferencedForAnotherAccount = (
         ? (credentials as Record<string, unknown>).key_id
         : undefined;
 
-      return referencedKeyId === keyId && record.account_name !== accountName;
+      return (
+        referencedKeyId === keyId &&
+        getExportProviderKeyDestinationMismatch(key, record) !== undefined
+      );
     })
   );
 
@@ -284,16 +289,17 @@ export interface FilterExportProviderKeyReferencesOptions {
   getStoredPolicy: () => Promise<Pick<PackagePolicy, 'inputs'> | undefined>;
   keyClient: ExportProviderKeyClientInterface;
   logger: Logger;
-  /** Injected so tests can use a fixed clock */
-  now: number;
+  /** Whether the key route is saving a reference to `keyId` in this update */
+  isNewKey: (keyId: string) => boolean;
 }
 
 /**
  * Drops an export provider `credentials` reference this package policy may not keep: the key
- * object must exist, belong to this package policy, and either already be referenced by the stored
- * policy or be new enough that the key route could have just created it, and have been saved for the
- * `account_name` of every provider that references it. Everything else about the
- * provider is kept. Returns `policy` unchanged, without reading anything, when it references no key.
+ * object must exist, belong to this package policy, either already be referenced by the stored
+ * policy or be the key the key route is saving in this update (`isNewKey`), and have been saved for
+ * the destination (`account_name`, `container` and `service_url`) of every provider that references
+ * it. Everything else about the provider is kept. Returns `policy` unchanged, without reading
+ * anything, when it references no key.
  */
 export const filterExportProviderKeyReferences = async ({
   policy,
@@ -301,7 +307,7 @@ export const filterExportProviderKeyReferences = async ({
   getStoredPolicy,
   keyClient,
   logger,
-  now,
+  isNewKey,
 }: FilterExportProviderKeyReferencesOptions): Promise<PolicyConfig> => {
   const keyIds = getExportProviderKeyIds(policy);
 
@@ -340,13 +346,10 @@ export const filterExportProviderKeyReferences = async ({
   for (const keyId of keyIds) {
     const metadata = keyMetadata.get(keyId);
     const isOwned = metadata !== undefined && metadata.package_policy_id === packagePolicyId;
-    const isStoredOrYoung =
-      isOwned &&
-      (storedKeyIds.has(keyId) ||
-        now - Date.parse(metadata.created_at) < EXPORT_PROVIDER_KEY_MIN_AGE_MS);
-    const isForAnotherAccount =
-      isStoredOrYoung && isReferencedForAnotherAccount(policy, keyId, metadata.account_name);
-    const isKept = isStoredOrYoung && !isForAnotherAccount;
+    const isStoredOrNew = isOwned && (storedKeyIds.has(keyId) || isNewKey(keyId));
+    const isForAnotherDestination =
+      isStoredOrNew && isReferencedForAnotherDestination(policy, keyId, metadata);
+    const isKept = isStoredOrNew && !isForAnotherDestination;
 
     if (!isKept) {
       keyIdsToDrop.add(keyId);
@@ -357,9 +360,9 @@ export const filterExportProviderKeyReferences = async ({
               ? 'key object not found'
               : !isOwned
                 ? 'key object belongs to another package policy'
-                : isForAnotherAccount
-                  ? 'key object was saved for another storage account'
-                  : 'reference is not yet in the stored policy and the key is older than the minimum age'
+                : isForAnotherDestination
+                  ? 'key object was saved for another destination'
+                  : "reference is not in the stored policy and wasn't set by the key route"
           }`
       );
     }

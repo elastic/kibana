@@ -61,11 +61,14 @@ const createKeyObject = (
     package_policy_id: PACKAGE_POLICY_ID,
     type: 'account_key',
     account_name: 'mystorageaccount',
+    container: 'exports',
     account_key: ACCOUNT_KEY,
     created_at: CREATED_AT,
     ...overrides,
   },
 });
+
+const SERVICE_URL = 'https://mystorageaccount.blob.core.windows.net';
 
 const createErrorObject = (id: string, statusCode: number): SavedObjectErrorResult => ({
   id,
@@ -135,6 +138,40 @@ describe('ExportProviderKeyClient', () => {
       expect(createClient({ encryptedSavedObjects: undefined }).isEncryptionAvailable()).toBe(
         false
       );
+    });
+  });
+
+  describe('keys being saved by the key route', () => {
+    it('sees a marked key on the same context only, until it is cleared', () => {
+      const client = createClient();
+      const context = {};
+
+      client.markKeyBeingSaved(context, 'key-1');
+
+      expect(client.isKeyBeingSaved(context, 'key-1')).toBe(true);
+      expect(client.isKeyBeingSaved(context, 'key-2')).toBe(false);
+      expect(client.isKeyBeingSaved({}, 'key-1')).toBe(false);
+
+      client.clearKeyBeingSaved(context, 'key-1');
+
+      expect(client.isKeyBeingSaved(context, 'key-1')).toBe(false);
+    });
+
+    it('keeps the other keys marked on a context when one is cleared', () => {
+      const client = createClient();
+      const context = {};
+
+      client.markKeyBeingSaved(context, 'key-1');
+      client.markKeyBeingSaved(context, 'key-2');
+      client.clearKeyBeingSaved(context, 'key-1');
+
+      expect(client.isKeyBeingSaved(context, 'key-2')).toBe(true);
+    });
+
+    it('ignores clearing a key that was never marked', () => {
+      const client = createClient();
+
+      expect(() => client.clearKeyBeingSaved({}, 'key-1')).not.toThrow();
     });
   });
 
@@ -233,15 +270,44 @@ describe('ExportProviderKeyClient', () => {
       expectKeyNotLogged();
     });
 
-    it('returns undefined when the object was saved for another storage account', async () => {
+    it.each<[string, Partial<ExportProviderKeyAttributes>, Partial<AzureBlobExportProvider>]>([
+      ['another storage account', { account_name: 'anotheraccount' }, {}],
+      ['another container', { container: 'other-container' }, {}],
+      [
+        'another service URL',
+        { service_url: SERVICE_URL },
+        { service_url: 'https://mystorageaccount.blob.core.usgovcloudapi.net' },
+      ],
+      ['a service URL the provider no longer has', { service_url: SERVICE_URL }, {}],
+      ['no service URL while the provider has one', {}, { service_url: SERVICE_URL }],
+    ])(
+      'returns undefined when the object was saved for %s',
+      async (_, keyAttributes, providerOverrides) => {
+        esoClient.getDecryptedAsInternalUser.mockResolvedValue(
+          createKeyObject(KEY_ID, keyAttributes)
+        );
+
+        await expect(
+          createClient().getAccountKey(PACKAGE_POLICY_ID, createProvider(providerOverrides))
+        ).resolves.toBeUndefined();
+        expect(logger.debug).toHaveBeenCalledWith(
+          expect.stringContaining(`key [id=${KEY_ID}] was saved for another destination`)
+        );
+        expectKeyNotLogged();
+      }
+    );
+
+    it('returns the key when the object was saved for the same service URL', async () => {
       esoClient.getDecryptedAsInternalUser.mockResolvedValue(
-        createKeyObject(KEY_ID, { account_name: 'anotheraccount' })
+        createKeyObject(KEY_ID, { service_url: SERVICE_URL })
       );
 
       await expect(
-        createClient().getAccountKey(PACKAGE_POLICY_ID, createProvider())
-      ).resolves.toBeUndefined();
-      expectKeyNotLogged();
+        createClient().getAccountKey(
+          PACKAGE_POLICY_ID,
+          createProvider({ service_url: SERVICE_URL })
+        )
+      ).resolves.toBe(ACCOUNT_KEY);
     });
   });
 
@@ -258,6 +324,7 @@ describe('ExportProviderKeyClient', () => {
         createClient().createAccountKey({
           packagePolicyId: PACKAGE_POLICY_ID,
           accountName: 'mystorageaccount',
+          container: 'exports',
           accountKey: ACCOUNT_KEY,
         })
       ).resolves.toBe('new-key-id');
@@ -266,10 +333,30 @@ describe('ExportProviderKeyClient', () => {
         package_policy_id: PACKAGE_POLICY_ID,
         type: 'account_key',
         account_name: 'mystorageaccount',
+        container: 'exports',
         account_key: ACCOUNT_KEY,
         created_at: '2026-11-23T10:00:00.000Z',
       });
+      // Absent, not `undefined`: the attribute is in the AAD
+      expect(soClient.create.mock.calls[0][1]).not.toHaveProperty('service_url');
       expectKeyNotLogged();
+    });
+
+    it('stores the service URL when the provider has one', async () => {
+      soClient.create.mockResolvedValue(createKeyObject('new-key-id'));
+
+      await createClient().createAccountKey({
+        packagePolicyId: PACKAGE_POLICY_ID,
+        accountName: 'mystorageaccount',
+        container: 'exports',
+        serviceUrl: SERVICE_URL,
+        accountKey: ACCOUNT_KEY,
+      });
+
+      expect(soClient.create).toHaveBeenCalledWith(
+        EXPORT_PROVIDER_KEY_SAVED_OBJECT_TYPE,
+        expect.objectContaining({ container: 'exports', service_url: SERVICE_URL })
+      );
     });
 
     it.each<[string, Partial<ExportProviderKeyClientOptions>]>([
@@ -280,6 +367,7 @@ describe('ExportProviderKeyClient', () => {
         createClient(options).createAccountKey({
           packagePolicyId: PACKAGE_POLICY_ID,
           accountName: 'mystorageaccount',
+          container: 'exports',
           accountKey: ACCOUNT_KEY,
         })
       ).rejects.toThrow(
@@ -309,6 +397,7 @@ describe('ExportProviderKeyClient', () => {
               id: 'key-1',
               package_policy_id: PACKAGE_POLICY_ID,
               account_name: 'mystorageaccount',
+              container: 'exports',
               created_at: CREATED_AT,
             },
           ],
@@ -336,7 +425,12 @@ describe('ExportProviderKeyClient', () => {
         find: async function* find() {
           yield createFindResponse([createKeyObject('key-1')], 2, 1);
           yield createFindResponse(
-            [createKeyObject('key-2', { package_policy_id: 'package-policy-2' })],
+            [
+              createKeyObject('key-2', {
+                package_policy_id: 'package-policy-2',
+                service_url: SERVICE_URL,
+              }),
+            ],
             2,
             2
           );
@@ -359,6 +453,7 @@ describe('ExportProviderKeyClient', () => {
             id: 'key-1',
             package_policy_id: PACKAGE_POLICY_ID,
             account_name: 'mystorageaccount',
+            container: 'exports',
             created_at: CREATED_AT,
           },
         ],
@@ -367,10 +462,13 @@ describe('ExportProviderKeyClient', () => {
             id: 'key-2',
             package_policy_id: 'package-policy-2',
             account_name: 'mystorageaccount',
+            container: 'exports',
+            service_url: SERVICE_URL,
             created_at: CREATED_AT,
           },
         ],
       ]);
+      expect(batches[0][0]).not.toHaveProperty('service_url');
       expect(close).toHaveBeenCalled();
     });
   });
@@ -468,6 +566,28 @@ describe('ExportProviderKeyClient', () => {
         ['key-2', 'failure'],
       ]);
       expect(auditLogger.log).not.toHaveBeenCalled();
+    });
+
+    it('stops before the next delete once the signal is aborted', async () => {
+      const abortController = new AbortController();
+      soClient.delete.mockImplementation(async () => {
+        // Simulates Task Manager aborting the signal while the first delete is in flight.
+        abortController.abort();
+        return {};
+      });
+
+      await expect(
+        createClient().deleteKeys(
+          [
+            { id: 'key-1', package_policy_id: PACKAGE_POLICY_ID },
+            { id: 'key-2', package_policy_id: PACKAGE_POLICY_ID },
+          ],
+          { signal: abortController.signal }
+        )
+      ).resolves.toEqual(['key-1']);
+
+      expect(soClient.delete).toHaveBeenCalledTimes(1);
+      expect(soClient.delete).toHaveBeenCalledWith(EXPORT_PROVIDER_KEY_SAVED_OBJECT_TYPE, 'key-1');
     });
   });
 

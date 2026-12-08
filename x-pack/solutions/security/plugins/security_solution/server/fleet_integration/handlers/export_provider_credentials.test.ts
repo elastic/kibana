@@ -16,10 +16,7 @@ import {
 } from './export_provider_credentials';
 import { EndpointIntegrationFleetError } from './errors';
 import { EXPORT_PROVIDER_KEY_ROUTE } from '../../../common/endpoint/constants';
-import {
-  EXPORT_PROVIDER_KEY_MIN_AGE_MS,
-  type ExportProviderKeyMetadata,
-} from '../../endpoint/lib/export_provider_keys';
+import type { ExportProviderKeyMetadata } from '../../endpoint/lib/export_provider_keys';
 import { exportProviderKeyMocks } from '../../endpoint/lib/export_provider_keys/mocks';
 import { policyFactory } from '../../../common/endpoint/models/policy_config';
 import { setExportProviders } from '../../../common/endpoint/models/export_providers';
@@ -278,6 +275,7 @@ describe('filterExportProviderKeyReferences()', () => {
     id: 'key-1',
     package_policy_id: PACKAGE_POLICY_ID,
     account_name: 'acct',
+    container: 'dumps',
     created_at: new Date(NOW).toISOString(),
     ...overrides,
   });
@@ -288,6 +286,8 @@ describe('filterExportProviderKeyReferences()', () => {
       metadata?: Map<string, ExportProviderKeyMetadata>;
       storedPolicy?: Pick<PackagePolicy, 'inputs'> | undefined;
       getStoredPolicy?: () => Promise<Pick<PackagePolicy, 'inputs'> | undefined>;
+      /** Defaults to no key being saved by the key route */
+      isNewKey?: (keyId: string) => boolean;
     } = {}
   ): Promise<PolicyConfig> => {
     if (options.metadata) {
@@ -300,9 +300,14 @@ describe('filterExportProviderKeyReferences()', () => {
       getStoredPolicy: options.getStoredPolicy ?? (async () => options.storedPolicy),
       keyClient,
       logger,
-      now: NOW,
+      isNewKey: options.isNewKey ?? (() => false),
     });
   };
+
+  const getDebugMessages = () =>
+    logger.debug.mock.calls.map(([message]) =>
+      typeof message === 'function' ? message() : message
+    );
 
   beforeEach(() => {
     logger = loggingSystemMock.create().get() as jest.Mocked<Logger>;
@@ -318,18 +323,15 @@ describe('filterExportProviderKeyReferences()', () => {
     expect(keyClient.getKeyMetadata).not.toHaveBeenCalled();
   });
 
-  it('keeps a reference that is owned and already in the stored policy, even if old', async () => {
+  it('keeps a reference that is owned and already in the stored policy, without the key route', async () => {
     const providerWithKey = {
       ...buildProvider(),
       credentials: { type: 'account_key', key_id: 'key-1' },
     };
     const policy = buildPolicy([providerWithKey]);
-    const oldMetadata = buildMetadata({
-      created_at: new Date(NOW - EXPORT_PROVIDER_KEY_MIN_AGE_MS * 10).toISOString(),
-    });
 
     const result = await run(policy, {
-      metadata: new Map([['key-1', oldMetadata]]),
+      metadata: new Map([['key-1', buildMetadata()]]),
       storedPolicy: buildStoredPolicy(policy),
     });
 
@@ -338,22 +340,49 @@ describe('filterExportProviderKeyReferences()', () => {
     }
   });
 
-  it('keeps a reference that is owned, new, and not yet in the stored policy', async () => {
+  it('keeps an owned reference that is not yet in the stored policy when the key route is saving it', async () => {
     const providerWithKey = {
       ...buildProvider(),
       credentials: { type: 'account_key', key_id: 'key-1' },
     };
     const policy = buildPolicy([providerWithKey]);
-    const freshMetadata = buildMetadata({ created_at: new Date(NOW - 1000).toISOString() });
+    const isNewKey = jest.fn((keyId: string) => keyId === 'key-1');
 
     const result = await run(policy, {
-      metadata: new Map([['key-1', freshMetadata]]),
+      metadata: new Map([['key-1', buildMetadata()]]),
       storedPolicy: buildStoredPolicy(buildPolicy([buildProvider()])),
+      isNewKey,
     });
 
     for (const os of ['windows', 'mac', 'linux'] as const) {
       expect(result[os].response_actions?.export_providers?.[0]).toEqual(providerWithKey);
     }
+    expect(isNewKey).toHaveBeenCalledWith('key-1');
+  });
+
+  it('drops a just-created, owned reference that is not in the stored policy when the key route is not saving it', async () => {
+    const providerWithKey = {
+      ...buildProvider(),
+      credentials: { type: 'account_key', key_id: 'key-1' },
+    };
+    const policy = buildPolicy([providerWithKey]);
+    // Created a second ago, e.g. by a key route request whose own update failed
+    const youngMetadata = buildMetadata({ created_at: new Date(NOW - 1000).toISOString() });
+
+    const result = await run(policy, {
+      metadata: new Map([['key-1', youngMetadata]]),
+      storedPolicy: buildStoredPolicy(buildPolicy([buildProvider()])),
+      isNewKey: (keyId) => keyId === 'another-key',
+    });
+
+    for (const os of ['windows', 'mac', 'linux'] as const) {
+      expect(result[os].response_actions?.export_providers?.[0]).toEqual(buildProvider());
+    }
+    expect(getDebugMessages()).toContainEqual(
+      expect.stringContaining(
+        "reference is not in the stored policy and wasn't set by the key route"
+      )
+    );
   });
 
   it('drops a reference owned by a different package policy, on every OS', async () => {
@@ -391,26 +420,7 @@ describe('filterExportProviderKeyReferences()', () => {
     expect(result.windows.response_actions!.export_providers![0]).not.toHaveProperty('credentials');
   });
 
-  it('drops a retired reference: owned, not in the stored policy, and older than the minimum age', async () => {
-    const providerWithKey = {
-      ...buildProvider(),
-      credentials: { type: 'account_key', key_id: 'key-1' },
-    };
-    const policy = buildPolicy([providerWithKey]);
-    const retiredMetadata = buildMetadata({
-      created_at: new Date(NOW - EXPORT_PROVIDER_KEY_MIN_AGE_MS - 1).toISOString(),
-    });
-
-    const result = await run(policy, {
-      metadata: new Map([['key-1', retiredMetadata]]),
-      storedPolicy: buildStoredPolicy(buildPolicy([buildProvider()])),
-    });
-
-    expect(result.windows.response_actions!.export_providers![0]).not.toHaveProperty('credentials');
-    expect(logger.debug).toHaveBeenCalled();
-  });
-
-  describe('when the provider account_name differs from the key object account_name', () => {
+  describe('when the provider destination differs from the key object destination', () => {
     const providerWithKey = {
       ...buildProvider(),
       credentials: { type: 'account_key', key_id: 'key-1' },
@@ -418,10 +428,7 @@ describe('filterExportProviderKeyReferences()', () => {
 
     it('drops a stored, owned reference on every OS and keeps the rest of the provider', async () => {
       const policy = buildPolicy([providerWithKey]);
-      const metadata = buildMetadata({
-        account_name: 'previous-account',
-        created_at: new Date(NOW - EXPORT_PROVIDER_KEY_MIN_AGE_MS * 10).toISOString(),
-      });
+      const metadata = buildMetadata({ account_name: 'previous-account' });
 
       const result = await run(policy, {
         metadata: new Map([['key-1', metadata]]),
@@ -434,16 +441,14 @@ describe('filterExportProviderKeyReferences()', () => {
       expect(logger.debug).toHaveBeenCalled();
     });
 
-    it('drops a young, owned reference', async () => {
+    it('drops an owned reference the key route is saving', async () => {
       const policy = buildPolicy([providerWithKey]);
-      const metadata = buildMetadata({
-        account_name: 'previous-account',
-        created_at: new Date(NOW - 1000).toISOString(),
-      });
+      const metadata = buildMetadata({ account_name: 'previous-account' });
 
       const result = await run(policy, {
         metadata: new Map([['key-1', metadata]]),
         storedPolicy: buildStoredPolicy(buildPolicy([buildProvider()])),
+        isNewKey: () => true,
       });
 
       for (const os of ['windows', 'mac', 'linux'] as const) {
@@ -463,35 +468,65 @@ describe('filterExportProviderKeyReferences()', () => {
         'credentials'
       );
     });
+
+    it.each<[string, Partial<ExportProvider>, Partial<ExportProviderKeyMetadata>]>([
+      ['the container changes', { container: 'other-container' }, {}],
+      [
+        'the service_url changes',
+        { service_url: 'https://acct.blob.core.usgovcloudapi.net' },
+        { service_url: 'https://acct.blob.core.windows.net' },
+      ],
+      ['a service_url is added', { service_url: 'https://acct.blob.core.windows.net' }, {}],
+      ['the service_url is removed', {}, { service_url: 'https://acct.blob.core.windows.net' }],
+    ])(
+      'drops a stored, owned reference when %s',
+      async (_, providerOverrides, metadataOverrides) => {
+        const changedProvider = {
+          ...buildProvider(providerOverrides),
+          credentials: { type: 'account_key', key_id: 'key-1' },
+        };
+        const policy = buildPolicy([changedProvider]);
+
+        const result = await run(policy, {
+          metadata: new Map([['key-1', buildMetadata(metadataOverrides)]]),
+          storedPolicy: buildStoredPolicy(
+            buildPolicy([
+              {
+                ...buildProvider(metadataOverrides),
+                credentials: { type: 'account_key', key_id: 'key-1' },
+              },
+            ])
+          ),
+        });
+
+        for (const os of ['windows', 'mac', 'linux'] as const) {
+          expect(result[os].response_actions?.export_providers?.[0]).toEqual(
+            buildProvider(providerOverrides)
+          );
+        }
+        expect(getDebugMessages()).toContainEqual(
+          expect.stringContaining('key object was saved for another destination')
+        );
+      }
+    );
   });
 
-  it.each<[string, Partial<ExportProvider>]>([
-    ['container', { container: 'other-container' }],
-    ['service_url', { service_url: 'https://acct.blob.core.usgovcloudapi.net' }],
-  ])('keeps a reference when only the %s changes', async (_, overrides) => {
-    const changedProvider = {
-      ...buildProvider(overrides),
+  it('keeps a stored, owned reference when a field outside the destination changes', async () => {
+    const renamedProvider = {
+      ...buildProvider({ id: 'azure-renamed' }),
       credentials: { type: 'account_key', key_id: 'key-1' },
     };
-    const policy = buildPolicy([changedProvider]);
     const storedPolicy = buildStoredPolicy(
       buildPolicy([{ ...buildProvider(), credentials: { type: 'account_key', key_id: 'key-1' } }])
     );
 
-    const result = await run(policy, {
-      metadata: new Map([
-        [
-          'key-1',
-          buildMetadata({
-            created_at: new Date(NOW - EXPORT_PROVIDER_KEY_MIN_AGE_MS * 10).toISOString(),
-          }),
-        ],
-      ]),
+    const result = await run(buildPolicy([renamedProvider]), {
+      metadata: new Map([['key-1', buildMetadata()]]),
       storedPolicy,
     });
 
     for (const os of ['windows', 'mac', 'linux'] as const) {
-      expect(result[os].response_actions?.export_providers?.[0]).toEqual(changedProvider);
+      expect(result[os].response_actions?.export_providers?.[0]).toEqual(renamedProvider);
     }
   });
 
@@ -501,12 +536,9 @@ describe('filterExportProviderKeyReferences()', () => {
       credentials: { type: 'account_key', key_id: 'key-1' },
     };
     const policy = buildPolicy([providerWithKey]);
-    const retiredMetadata = buildMetadata({
-      created_at: new Date(NOW - EXPORT_PROVIDER_KEY_MIN_AGE_MS - 1).toISOString(),
-    });
 
     const result = await run(policy, {
-      metadata: new Map([['key-1', retiredMetadata]]),
+      metadata: new Map([['key-1', buildMetadata()]]),
       storedPolicy: undefined,
     });
 

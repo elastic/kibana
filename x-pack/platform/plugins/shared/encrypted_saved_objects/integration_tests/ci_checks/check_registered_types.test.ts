@@ -85,7 +85,7 @@ describe('checking changes on all registered encrypted SO types', () => {
         "oauth_state": "b01289e5c133db9d4d802a2b838e43cce4a8399566dedb21de551da57c88894a",
         "privmon-api-key": "7d7b76b3bc5287a784518731ba66d4f761052177fc04b1a85e5605846ab9de42",
         "secret": "19968be7613bec09fe516cc675842fe699878bbee9415c399a2831abb2ea987d",
-        "security:endpoint-export-provider-key": "237fd40cec9b52f7752d8c838b98fd71b83ee80c9c1170b2e2e8420743a8f215",
+        "security:endpoint-export-provider-key": "3ea9f6e7a9850d39a64d0f4e6fb55998123bda740236054d1a78c6c38721c77a",
         "service-account-credential": "5d9f328d92718249b324fbd5d01332bcef80be980003d510a3bd24af230244ff",
         "service-account-workload-binding": "bdac5e0e6513a9644fcd9e2195d0fe3a105629dd798f2b23fe7d8b33d2d41d2b",
         "synthetics-monitor": "de18413761b36881d871e677c248336a70c90f0508e58f4162ee4cd579be2148",

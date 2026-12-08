@@ -40,6 +40,7 @@ const createKeyMetadata = (
   id: KEY_ID,
   package_policy_id: PACKAGE_POLICY_ID,
   account_name: 'mystorageaccount',
+  container: 'my-container',
   created_at: OLD_ENOUGH_CREATED_AT,
   ...overrides,
 });
@@ -181,7 +182,9 @@ describe('runExportProviderKeyCleanup()', () => {
       [PACKAGE_POLICY_ID],
       { ignoreMissing: true, spaceIds: ['*'] }
     );
-    expect(keyClientMock.deleteKeys).toHaveBeenCalledWith([key]);
+    expect(keyClientMock.deleteKeys).toHaveBeenCalledWith([key], {
+      signal: expect.any(AbortSignal),
+    });
   });
 
   it("deletes a key the owner's providers no longer reference", async () => {
@@ -194,7 +197,9 @@ describe('runExportProviderKeyCleanup()', () => {
 
     await run();
 
-    expect(keyClientMock.deleteKeys).toHaveBeenCalledWith([key]);
+    expect(keyClientMock.deleteKeys).toHaveBeenCalledWith([key], {
+      signal: expect.any(AbortSignal),
+    });
   });
 
   it("keeps a key the owner's provider still references", async () => {
@@ -237,7 +242,9 @@ describe('runExportProviderKeyCleanup()', () => {
 
     await run();
 
-    expect(keyClientMock.deleteKeys).toHaveBeenCalledWith([key]);
+    expect(keyClientMock.deleteKeys).toHaveBeenCalledWith([key], {
+      signal: expect.any(AbortSignal),
+    });
   });
 
   it('skips a batch whose owner read fails, but still processes the next batch', async () => {
@@ -253,7 +260,9 @@ describe('runExportProviderKeyCleanup()', () => {
     await run();
 
     expect(keyClientMock.deleteKeys).toHaveBeenCalledTimes(1);
-    expect(keyClientMock.deleteKeys).toHaveBeenCalledWith([readableKey]);
+    expect(keyClientMock.deleteKeys).toHaveBeenCalledWith([readableKey], {
+      signal: expect.any(AbortSignal),
+    });
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('missing-1'));
   });
 
@@ -272,6 +281,26 @@ describe('runExportProviderKeyCleanup()', () => {
     await run(abortController.signal);
 
     expect(keyClientMock.deleteKeys).toHaveBeenCalledTimes(1);
-    expect(keyClientMock.deleteKeys).toHaveBeenCalledWith([firstKey]);
+    expect(keyClientMock.deleteKeys).toHaveBeenCalledWith([firstKey], {
+      signal: abortController.signal,
+    });
+  });
+
+  it("passes the run's signal to deleteKeys, so an abort during a batch stops its deletes", async () => {
+    const abortController = new AbortController();
+    const keys = [
+      createKeyMetadata({ id: 'key-1', package_policy_id: 'missing-1' }),
+      createKeyMetadata({ id: 'key-2', package_policy_id: 'missing-2' }),
+    ];
+    keyClientMock.findAllKeys.mockImplementation(async function* () {
+      yield keys;
+    });
+    packagePolicyServiceMock.getByIDs.mockResolvedValue([]);
+
+    await run(abortController.signal);
+
+    expect(keyClientMock.deleteKeys).toHaveBeenCalledWith(keys, {
+      signal: abortController.signal,
+    });
   });
 });

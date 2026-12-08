@@ -110,7 +110,10 @@ export const KEY_MISSING_TOOLTIP = i18n.translate(
   { defaultMessage: 'Exports to this provider fail until you add a key' }
 );
 
-/** D23, D25: shown in the delete modal and next to the flyout's Replace key button */
+/**
+ * Shown in the delete modal and next to the flyout's Replace key button: removing a key from Kibana
+ * doesn't revoke it in Azure, and exports already sent keep working until they expire
+ */
 export const KEY_REVOCATION_NOTICE = i18n.translate(
   'xpack.securitySolution.endpoint.policy.storageProviders.keyRevocationNotice',
   {
@@ -339,10 +342,13 @@ export const ACCOUNT_KEY_FIELD_HELP_TEXT = i18n.translate(
   { defaultMessage: "Stored encrypted in Kibana. You can't view it again." }
 );
 
-/** Shown instead of `ACCOUNT_KEY_FIELD_HELP_TEXT` while the storage account name is changed */
-export const ACCOUNT_KEY_ACCOUNT_CHANGED_HELP_TEXT = i18n.translate(
-  'xpack.securitySolution.endpoint.policy.storageProviders.flyout.accountKeyAccountChangedHelpDescription',
-  { defaultMessage: 'A different storage account needs its own key.' }
+/**
+ * Shown instead of `ACCOUNT_KEY_FIELD_HELP_TEXT` while the account name, container or service URL
+ * is changed
+ */
+export const ACCOUNT_KEY_DESTINATION_CHANGED_HELP_TEXT = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.flyout.accountKeyDestinationChangedHelpDescription',
+  { defaultMessage: 'A new destination needs the key entered again.' }
 );
 
 export const STORED_KEY_HIDDEN_TEXT = i18n.translate(
@@ -355,12 +361,12 @@ export const REPLACE_KEY_BUTTON_LABEL = i18n.translate(
   { defaultMessage: 'Replace key' }
 );
 
-export const ACCOUNT_KEY_REQUIRED_ERROR_MESSAGE = i18n.translate(
+const ACCOUNT_KEY_REQUIRED_ERROR_MESSAGE = i18n.translate(
   'xpack.securitySolution.endpoint.policy.storageProviders.flyout.accountKeyRequiredErrorMessage',
   { defaultMessage: 'Enter the storage account key.' }
 );
 
-export const ACCOUNT_KEY_INVALID_FORMAT_ERROR_MESSAGE = i18n.translate(
+const ACCOUNT_KEY_INVALID_FORMAT_ERROR_MESSAGE = i18n.translate(
   'xpack.securitySolution.endpoint.policy.storageProviders.flyout.accountKeyInvalidFormatErrorMessage',
   { defaultMessage: "Enter the storage account's access key: 88 characters, base64." }
 );

@@ -13,25 +13,18 @@ import {
 } from '../../../endpoint/service/response_actions/export_providers';
 import type { PolicyData } from '../../../endpoint/types';
 
-/** Package policy ids and saved object versions are short; the bound only stops oversized input. */
-const PACKAGE_POLICY_ID_MAX_LENGTH = 1024;
-const PACKAGE_POLICY_VERSION_MAX_LENGTH = 1024;
-
 /** Request schema of `PUT EXPORT_PROVIDER_KEY_ROUTE` */
 export const SetExportProviderKeyRequestSchema = {
   params: schema.object({
-    package_policy_id: schema.string({ minLength: 1, maxLength: PACKAGE_POLICY_ID_MAX_LENGTH }),
-    provider_id: schema.string({ minLength: 1, maxLength: EXPORT_PROVIDER_ID_MAX_LENGTH }),
+    package_policy_id: schema.savedObjectId(),
+    provider_id: schema.boundedString({ minLength: 1, maxLength: EXPORT_PROVIDER_ID_MAX_LENGTH }),
   }),
   body: schema.object({
     type: schema.literal('account_key'),
     // The format is checked by the handler, so the error never repeats the value
-    account_key: schema.string({ maxLength: EXPORT_PROVIDER_ACCOUNT_KEY_MAX_LENGTH }),
+    account_key: schema.boundedString({ maxLength: EXPORT_PROVIDER_ACCOUNT_KEY_MAX_LENGTH }),
     /** The package policy `version` the caller last saw */
-    package_policy_version: schema.string({
-      minLength: 1,
-      maxLength: PACKAGE_POLICY_VERSION_MAX_LENGTH,
-    }),
+    package_policy_version: schema.savedObjectVersion(),
   }),
 };
 

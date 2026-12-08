@@ -40,6 +40,7 @@ const PROVIDER: ExportProvider = {
 
 /** Syntactically valid (88 base64 characters, padded) storage account key; never a real secret. */
 const KEY = `${'A'.repeat(86)}==`;
+const OTHER_KEY = `${'B'.repeat(86)}==`;
 
 export default function ({ getService }: FtrProviderContext) {
   const endpointPolicyTestResources = getService('endpointPolicyTestResources');
@@ -134,6 +135,28 @@ export default function ({ getService }: FtrProviderContext) {
       }
 
       return keyId;
+    };
+
+    /** Saved-object `_id`s of the key objects the current test's package policy owns */
+    const findKeyObjectIdsOfThisPolicy = async (): Promise<string[]> => {
+      const { hits } = await es.search({
+        index: '.kibana_security_solution*',
+        query: {
+          bool: {
+            filter: [
+              { term: { type: EXPORT_PROVIDER_KEY_SAVED_OBJECT_TYPE } },
+              {
+                term: {
+                  [`${EXPORT_PROVIDER_KEY_SAVED_OBJECT_TYPE}.package_policy_id`]:
+                    testData.packagePolicy.id,
+                },
+              },
+            ],
+          },
+        },
+      });
+
+      return hits.hits.flatMap(({ _id }) => (_id ? [_id] : []));
     };
 
     beforeEach(async () => {
@@ -271,6 +294,97 @@ export default function ({ getService }: FtrProviderContext) {
       expect(attributes.account_key).to.not.be(KEY);
     });
 
+    it('should delete the replaced key object when a new key is set', async () => {
+      const { status } = await updatePolicyConfig((policy) =>
+        setExportProviders(policy, [PROVIDER])
+      );
+      expect(status).to.be(200);
+
+      const setKey = async (accountKey: string): Promise<string> => {
+        const { data } = await setProviderKey(PROVIDER.id, {
+          type: 'account_key',
+          account_key: accountKey,
+          package_policy_version: await getStoredVersion(),
+        });
+
+        if (!('item' in data)) {
+          throw new Error(`Expected a successful response, got: ${JSON.stringify(data)}`);
+        }
+
+        return getKeyId(data.item.inputs[0].config.policy.value);
+      };
+
+      const firstKeyId = await setKey(KEY);
+      const secondKeyId = await setKey(OTHER_KEY);
+      expect(secondKeyId).to.not.be(firstKeyId);
+
+      await retry.try(async () => {
+        const keyObjectIds = await findKeyObjectIdsOfThisPolicy();
+        expect(keyObjectIds.length).to.be(1);
+        expect(keyObjectIds[0].endsWith(secondKeyId)).to.be(true);
+      });
+    });
+
+    it('should drop the key reference when the container changes through a policy update', async () => {
+      const { status } = await updatePolicyConfig((policy) =>
+        setExportProviders(policy, [PROVIDER])
+      );
+      expect(status).to.be(200);
+
+      const { data } = await setProviderKey(PROVIDER.id, {
+        type: 'account_key',
+        account_key: KEY,
+        package_policy_version: await getStoredVersion(),
+      });
+
+      if (!('item' in data)) {
+        throw new Error(`Expected a successful response, got: ${JSON.stringify(data)}`);
+      }
+
+      const providerWithKey = getExportProvider(data.item.inputs[0].config.policy.value, 'windows');
+      expect(providerWithKey.credentials).to.be.ok();
+
+      const { status: updateStatus } = await updatePolicyConfig((policy) =>
+        setExportProviders(policy, [{ ...providerWithKey, container: 'other-container' }])
+      );
+      expect(updateStatus).to.be(200);
+
+      const { value } = (await fetchStoredPolicy()).inputs[0].config.policy;
+      for (const os of ['windows', 'mac', 'linux'] as const) {
+        expect(getExportProvider(value, os)).to.eql({ ...PROVIDER, container: 'other-container' });
+      }
+    });
+
+    it('should keep the key reference when a policy update renames the provider', async () => {
+      const { status } = await updatePolicyConfig((policy) =>
+        setExportProviders(policy, [PROVIDER])
+      );
+      expect(status).to.be(200);
+
+      const { data } = await setProviderKey(PROVIDER.id, {
+        type: 'account_key',
+        account_key: KEY,
+        package_policy_version: await getStoredVersion(),
+      });
+
+      if (!('item' in data)) {
+        throw new Error(`Expected a successful response, got: ${JSON.stringify(data)}`);
+      }
+
+      const providerWithKey = getExportProvider(data.item.inputs[0].config.policy.value, 'windows');
+      expect(providerWithKey.credentials).to.be.ok();
+
+      const { status: updateStatus } = await updatePolicyConfig((policy) =>
+        setExportProviders(policy, [{ ...providerWithKey, id: 'azure-renamed' }])
+      );
+      expect(updateStatus).to.be(200);
+
+      const { value } = (await fetchStoredPolicy()).inputs[0].config.policy;
+      for (const os of ['windows', 'mac', 'linux'] as const) {
+        expect(getExportProvider(value, os)).to.eql({ ...providerWithKey, id: 'azure-renamed' });
+      }
+    });
+
     it("should reject a key that isn't the storage account's access key", async () => {
       const { status } = await updatePolicyConfig((policy) =>
         setExportProviders(policy, [PROVIDER])
@@ -307,27 +421,8 @@ export default function ({ getService }: FtrProviderContext) {
 
       const keyId = getKeyId(data.item.inputs[0].config.policy.value);
 
-      // Reused as-is: both searches look for this policy's key object, before and after the delete.
-      const keysOfThisPolicyQuery = {
-        index: '.kibana_security_solution*',
-        query: {
-          bool: {
-            filter: [
-              { term: { type: EXPORT_PROVIDER_KEY_SAVED_OBJECT_TYPE } },
-              {
-                term: {
-                  [`${EXPORT_PROVIDER_KEY_SAVED_OBJECT_TYPE}.package_policy_id`]:
-                    testData.packagePolicy.id,
-                },
-              },
-            ],
-          },
-        },
-      };
-
       // The key object exists before the package policy is deleted.
-      const { hits: hitsBeforeDelete } = await es.search(keysOfThisPolicyQuery);
-      expect(hitsBeforeDelete.hits.some((hit) => hit._id?.endsWith(keyId))).to.be(true);
+      expect((await findKeyObjectIdsOfThisPolicy()).some((id) => id.endsWith(keyId))).to.be(true);
 
       await kbnClient.request({
         method: 'POST',
@@ -337,8 +432,7 @@ export default function ({ getService }: FtrProviderContext) {
       });
 
       await retry.try(async () => {
-        const { hits } = await es.search(keysOfThisPolicyQuery);
-        expect(hits.hits.length).to.be(0);
+        expect(await findKeyObjectIdsOfThisPolicy()).to.eql([]);
       });
     });
   });

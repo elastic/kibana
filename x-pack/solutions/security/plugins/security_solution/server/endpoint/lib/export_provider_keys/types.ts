@@ -16,6 +16,10 @@ export interface ExportProviderKeyAttributes {
   type: 'account_key';
   /** The Azure storage account the key was saved for. In AAD */
   account_name: string;
+  /** The container the key was saved for. In AAD */
+  container: string;
+  /** The provider's `service_url` when the key was saved; absent when it had none. In AAD */
+  service_url?: string;
   /** Encrypted */
   account_key: string;
   /** ISO timestamp; not in AAD */
@@ -26,18 +30,21 @@ export interface ExportProviderKeyAttributes {
 export interface ExportProviderKeyMetadata {
   id: string;
   package_policy_id: string;
-  /** The storage account the key was saved for (in AAD, so stored in clear) */
+  /** The destination the key was saved for (in AAD, so stored in clear) */
   account_name: string;
+  container: string;
+  service_url?: string;
   created_at: string;
 }
 
-/** Read side for response actions (elastic/security-team#19494 part 2) */
+/** Read side, for the response actions that upload files to the provider */
 export interface ExportProviderKeyService {
   /**
    * The decrypted key for `provider`, or `undefined` when the provider has no reference, the object is
-   * missing or can't be decrypted, it belongs to another package policy, its `account_name` differs from
-   * the provider's, or encryption is unavailable. Logs those cases at debug. Any other read error
-   * (e.g. Elasticsearch unavailable) is thrown.
+   * missing or can't be decrypted (`EncryptionError`), it belongs to another package policy, its
+   * destination (`account_name`, `container` or `service_url`) differs from the provider's, or
+   * encryption is unavailable. Logs those cases at debug. A corrupt object (e.g. a non-string
+   * attribute) and other read errors (e.g. Elasticsearch unavailable) are thrown.
    */
   getAccountKey(packagePolicyId: string, provider: ExportProvider): Promise<string | undefined>;
 }
@@ -57,8 +64,25 @@ export interface ExportProviderKeyClientInterface extends ExportProviderKeyServi
   createAccountKey(options: {
     packagePolicyId: string;
     accountName: string;
+    container: string;
+    /** Stored only when given */
+    serviceUrl?: string;
     accountKey: string;
   }): Promise<string>;
+
+  /**
+   * Records that the key route is saving a reference to `keyId` in the request with this handler
+   * `context`, so the update callback of that same request accepts the reference before the stored
+   * policy holds it. Fleet passes the context given to `packagePolicy.update` to the update callbacks
+   * as is; no other request has the same context object.
+   */
+  markKeyBeingSaved(context: object, keyId: string): void;
+
+  /** Whether `markKeyBeingSaved(context, keyId)` was called and not cleared since */
+  isKeyBeingSaved(context: object, keyId: string): boolean;
+
+  /** Undoes `markKeyBeingSaved`, once the route's policy update succeeded or failed */
+  clearKeyBeingSaved(context: object, keyId: string): void;
 
   /** Metadata of the given key objects. Ids that don't exist are left out; other errors throw. */
   getKeyMetadata(ids: readonly string[]): Promise<Map<string, ExportProviderKeyMetadata>>;
@@ -87,4 +111,6 @@ export interface ExportProviderKeyClientInterface extends ExportProviderKeyServi
 export interface ExportProviderKeyDeleteOptions {
   /** Audits the deletes for this logger's user, e.g. `security.audit.asScoped(request)` */
   auditLogger?: AuditLogger;
+  /** Stops before the next delete once aborted; returns the ids deleted so far */
+  signal?: AbortSignal;
 }

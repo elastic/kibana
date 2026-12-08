@@ -106,7 +106,6 @@ import { FleetPackagePolicyGenerator } from '../../common/endpoint/data_generato
 import { RESPONSE_ACTIONS_SUPPORTED_INTEGRATION_TYPES } from '../../common/endpoint/service/response_actions/constants';
 import { merge, pick } from 'lodash';
 import { ENDPOINT_ACTIONS_INDEX, EXPORT_PROVIDER_KEY_ROUTE } from '../../common/endpoint/constants';
-import { EXPORT_PROVIDER_KEY_MIN_AGE_MS } from '../endpoint/lib/export_provider_keys';
 import type { ExportProviderKeyMetadata } from '../endpoint/lib/export_provider_keys';
 import type { ExperimentalFeatures } from '../../common';
 import type { IRequestContextFactory } from '../request_context_factory';
@@ -2566,11 +2565,21 @@ describe('Fleet integrations', () => {
           id: 'key-1',
           package_policy_id: PACKAGE_POLICY_ID,
           account_name: 'acct',
+          container: 'dumps',
           created_at: new Date(NOW).toISOString(),
           ...overrides,
         });
 
-        const runUpdateWithId = async (policy: PolicyConfig): Promise<PolicyConfig> => {
+        /**
+         * Runs the update callback with `context`: a new request context by default, none when
+         * `null` (an update Fleet makes on its own, e.g. a package upgrade)
+         */
+        const runUpdateWithId = async (
+          policy: PolicyConfig,
+          context: ReturnType<
+            typeof requestContextMock.convertContext
+          > | null = requestContextMock.convertContext(ctx)
+        ): Promise<PolicyConfig> => {
           const callback = getPackagePolicyUpdateCallback(
             endpointAppContextServiceMock,
             cloudService,
@@ -2585,20 +2594,19 @@ describe('Fleet integrations', () => {
             policyConfig,
             soClient,
             esClient,
-            requestContextMock.convertContext(ctx),
-            req
+            context ?? undefined,
+            context ? req : undefined
           );
 
           return updated.inputs[0]!.config!.policy.value;
         };
 
-        beforeEach(() => {
-          jest.useFakeTimers().setSystemTime(NOW);
-        });
-
-        afterEach(() => {
-          jest.useRealTimers();
-        });
+        /** The stored policy holds the providers without any key reference */
+        const mockStoredPolicyWithoutReference = () => {
+          (
+            endpointAppContextServiceMock.getInternalFleetServices().packagePolicy.get as jest.Mock
+          ).mockResolvedValue(createMockPolicyData());
+        };
 
         it('rejects two providers that reference the same key_id', async () => {
           const policy = setExportProviders(policyFactory(), [
@@ -2619,47 +2627,85 @@ describe('Fleet integrations', () => {
           });
         });
 
-        it('keeps a reference that is owned and already referenced by the stored policy, even if old', async () => {
+        it.each([
+          ['with a request context', true],
+          ['without a request context', false],
+        ])(
+          'keeps a reference that is owned and already referenced by the stored policy, %s',
+          async (_, withContext) => {
+            const policy = setExportProviders(policyFactory(), [providerWithKey]);
+            const keyClient = endpointAppContextServiceMock.getExportProviderKeyClient();
+
+            (keyClient.getKeyMetadata as jest.Mock).mockResolvedValue(
+              new Map([['key-1', buildMetadata()]])
+            );
+            (
+              endpointAppContextServiceMock.getInternalFleetServices().packagePolicy
+                .get as jest.Mock
+            ).mockResolvedValue({ inputs: [{ config: { policy: { value: policy } } }] });
+
+            const result = await runUpdateWithId(
+              policy,
+              withContext ? requestContextMock.convertContext(ctx) : null
+            );
+
+            for (const os of ['windows', 'mac', 'linux'] as const) {
+              expect(result[os].response_actions?.export_providers?.[0]).toEqual(providerWithKey);
+            }
+          }
+        );
+
+        it('keeps an owned reference not yet in the stored policy when the key route marked it on the same request context', async () => {
+          const policy = setExportProviders(policyFactory(), [providerWithKey]);
+          const keyClient = endpointAppContextServiceMock.getExportProviderKeyClient();
+          const context = requestContextMock.convertContext(ctx);
+
+          (keyClient.getKeyMetadata as jest.Mock).mockResolvedValue(
+            new Map([['key-1', buildMetadata()]])
+          );
+          mockStoredPolicyWithoutReference();
+          keyClient.markKeyBeingSaved(context, 'key-1');
+
+          const result = await runUpdateWithId(policy, context);
+
+          for (const os of ['windows', 'mac', 'linux'] as const) {
+            expect(result[os].response_actions?.export_providers?.[0]).toEqual(providerWithKey);
+          }
+          expect(keyClient.isKeyBeingSaved).toHaveBeenCalledWith(context, 'key-1');
+        });
+
+        it('drops an owned reference not yet in the stored policy when the key route marked it on another request context', async () => {
           const policy = setExportProviders(policyFactory(), [providerWithKey]);
           const keyClient = endpointAppContextServiceMock.getExportProviderKeyClient();
 
           (keyClient.getKeyMetadata as jest.Mock).mockResolvedValue(
-            new Map([
-              [
-                'key-1',
-                buildMetadata({
-                  created_at: new Date(NOW - EXPORT_PROVIDER_KEY_MIN_AGE_MS * 10).toISOString(),
-                }),
-              ],
-            ])
+            new Map([['key-1', buildMetadata()]])
           );
-          (
-            endpointAppContextServiceMock.getInternalFleetServices().packagePolicy.get as jest.Mock
-          ).mockResolvedValue({ inputs: [{ config: { policy: { value: policy } } }] });
+          mockStoredPolicyWithoutReference();
+          keyClient.markKeyBeingSaved(requestContextMock.convertContext(ctx), 'key-1');
 
-          const result = await runUpdateWithId(policy);
+          const result = await runUpdateWithId(policy, requestContextMock.convertContext(ctx));
 
           for (const os of ['windows', 'mac', 'linux'] as const) {
-            expect(result[os].response_actions?.export_providers?.[0]).toEqual(providerWithKey);
+            expect(result[os].response_actions!.export_providers![0]).toEqual(provider);
           }
         });
 
-        it('keeps a reference that is owned, new, and not yet referenced by the stored policy', async () => {
+        it('drops an owned reference not yet in the stored policy when there is no request context', async () => {
           const policy = setExportProviders(policyFactory(), [providerWithKey]);
           const keyClient = endpointAppContextServiceMock.getExportProviderKeyClient();
 
           (keyClient.getKeyMetadata as jest.Mock).mockResolvedValue(
-            new Map([['key-1', buildMetadata({ created_at: new Date(NOW - 1000).toISOString() })]])
+            new Map([['key-1', buildMetadata()]])
           );
-          (
-            endpointAppContextServiceMock.getInternalFleetServices().packagePolicy.get as jest.Mock
-          ).mockResolvedValue(createMockPolicyData());
+          mockStoredPolicyWithoutReference();
 
-          const result = await runUpdateWithId(policy);
+          const result = await runUpdateWithId(policy, null);
 
           for (const os of ['windows', 'mac', 'linux'] as const) {
-            expect(result[os].response_actions?.export_providers?.[0]).toEqual(providerWithKey);
+            expect(result[os].response_actions!.export_providers![0]).toEqual(provider);
           }
+          expect(keyClient.isKeyBeingSaved).not.toHaveBeenCalled();
         });
 
         it('drops a reference owned by another package policy, on every OS', async () => {
@@ -2713,23 +2759,14 @@ describe('Fleet integrations', () => {
           );
         });
 
-        it('drops a retired reference: owned, not yet referenced by the stored policy, and older than the minimum age', async () => {
+        it('drops a just-created, owned reference not yet in the stored policy that the key route did not mark', async () => {
           const policy = setExportProviders(policyFactory(), [providerWithKey]);
           const keyClient = endpointAppContextServiceMock.getExportProviderKeyClient();
 
           (keyClient.getKeyMetadata as jest.Mock).mockResolvedValue(
-            new Map([
-              [
-                'key-1',
-                buildMetadata({
-                  created_at: new Date(NOW - EXPORT_PROVIDER_KEY_MIN_AGE_MS - 1).toISOString(),
-                }),
-              ],
-            ])
+            new Map([['key-1', buildMetadata({ created_at: new Date(NOW - 1000).toISOString() })]])
           );
-          (
-            endpointAppContextServiceMock.getInternalFleetServices().packagePolicy.get as jest.Mock
-          ).mockResolvedValue(createMockPolicyData());
+          mockStoredPolicyWithoutReference();
 
           const result = await runUpdateWithId(policy);
 

@@ -383,13 +383,13 @@ describe('When rendering the StorageProvidersLayout', () => {
       expect(JSON.stringify(policyItem)).not.toContain(VALID_ACCOUNT_KEY);
     });
 
-    it('should edit a provider', async () => {
+    it('should edit a provider: a new container requires the key again, saved after the Fleet update with its returned version', async () => {
       const first = createProvider('azure-1');
       const second = createProvider('azure-2', {
         container: 'files',
         credentials: { type: 'account_key', key_id: 'key-2' },
       });
-      await render([first, second]);
+      await render([first, second], 'policy-version-20');
 
       await clickRowAction('azure-2', 'storageProvidersEditAction');
       expect(await renderResult.findByTestId('storageProviderFlyout-nameInput')).toHaveValue(
@@ -399,19 +399,115 @@ describe('When rendering the StorageProvidersLayout', () => {
       expect(renderResult.getByTestId('storageProviderFlyout')).toHaveTextContent(
         'Used in the response console as --export <name>.'
       );
+      const saveButton = renderResult.getByTestId('storageProviderFlyout-saveButton');
       // Nothing changed yet
-      expect(renderResult.getByTestId('storageProviderFlyout-saveButton')).toBeDisabled();
+      expect(saveButton).toBeDisabled();
 
       await setFieldValue('storageProviderFlyout-containerInput', 'newfiles');
-      await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
-      await waitForUpdateRequest();
 
-      // The key reference is carried through unchanged; the key route is never called
-      expect(getSentProviders()).toEqual([first, { ...second, container: 'newfiles' }]);
-      expect(mockedContext.coreStart.notifications.toasts.addSuccess).toHaveBeenCalledWith(
-        expect.objectContaining({ title: 'Updated storage provider azure-2' })
+      // The key is bound to the old destination: the stored-key text and Replace key are gone
+      expect(renderResult.queryByTestId('storageProviderFlyout-storedKey')).not.toBeInTheDocument();
+      expect(
+        renderResult.queryByTestId('storageProviderFlyout-replaceKeyButton')
+      ).not.toBeInTheDocument();
+      expect(renderResult.getByTestId('storageProviderFlyout-accountKeyInput')).toHaveValue('');
+      expect(renderResult.getByTestId('storageProviderFlyout')).toHaveTextContent(
+        'A new destination needs the key entered again.'
       );
-      expect(keyApiMocks.responseProvider.setExportProviderKey).not.toHaveBeenCalled();
+      expect(saveButton).toBeDisabled();
+
+      // The request still carries the old reference; the server drops it
+      const droppedProvider = createProvider('azure-2', { container: 'newfiles' });
+      mockPolicyUpdateResponse([first, droppedProvider], 'policy-version-21');
+      mockKeyRouteResponse([
+        first,
+        { ...droppedProvider, credentials: { type: 'account_key', key_id: 'key-3' } },
+      ]);
+
+      await setFieldValue('storageProviderFlyout-accountKeyInput', VALID_ACCOUNT_KEY);
+      expect(saveButton).toBeEnabled();
+
+      await userEvent.click(saveButton);
+      await waitForUpdateRequest();
+      await waitForKeyRequest();
+
+      expect(getSentProviders()).toEqual([first, { ...second, container: 'newfiles' }]);
+      expect(getSentKeyRequest()).toEqual({
+        packagePolicyId: policy.id,
+        providerId: 'azure-2',
+        packagePolicyVersion: 'policy-version-21',
+        accountKey: VALID_ACCOUNT_KEY,
+      });
+      await waitFor(() => {
+        expect(mockedContext.coreStart.notifications.toasts.addSuccess).toHaveBeenCalledWith(
+          expect.objectContaining({ title: 'Updated storage provider azure-2' })
+        );
+      });
+    });
+
+    it('should require the key again when the service URL changes, and save the Fleet update before the key', async () => {
+      const existing = createProvider('azure-1', {
+        service_url: 'https://acct1.blob.core.windows.net',
+        credentials: { type: 'account_key', key_id: 'key-1' },
+      });
+      await render([existing], 'policy-version-30');
+
+      await clickRowAction('azure-1', 'storageProvidersEditAction');
+      const saveButton = await renderResult.findByTestId('storageProviderFlyout-saveButton');
+      // A saved URL opens the advanced settings
+      await setFieldValue(
+        'storageProviderFlyout-serviceUrlInput',
+        'https://acct1.blob.core.usgovcloudapi.net'
+      );
+
+      expect(renderResult.queryByTestId('storageProviderFlyout-storedKey')).not.toBeInTheDocument();
+      expect(renderResult.getByTestId('storageProviderFlyout')).toHaveTextContent(
+        'A new destination needs the key entered again.'
+      );
+      expect(saveButton).toBeDisabled();
+
+      const droppedProvider = createProvider('azure-1', {
+        service_url: 'https://acct1.blob.core.usgovcloudapi.net',
+      });
+      mockPolicyUpdateResponse([droppedProvider], 'policy-version-31');
+      mockKeyRouteResponse([
+        { ...droppedProvider, credentials: { type: 'account_key', key_id: 'key-2' } },
+      ]);
+
+      await setFieldValue('storageProviderFlyout-accountKeyInput', VALID_ACCOUNT_KEY);
+      await userEvent.click(saveButton);
+      await waitForUpdateRequest();
+      await waitForKeyRequest();
+
+      expect(getSentProviders()).toEqual([
+        { ...existing, service_url: 'https://acct1.blob.core.usgovcloudapi.net' },
+      ]);
+      expect(getSentKeyRequest()).toEqual({
+        packagePolicyId: policy.id,
+        providerId: 'azure-1',
+        packagePolicyVersion: 'policy-version-31',
+        accountKey: VALID_ACCOUNT_KEY,
+      });
+    });
+
+    it('should restore the stored key and disable Save when the container is changed back', async () => {
+      await render([
+        createProvider('azure-1', { credentials: { type: 'account_key', key_id: 'key-1' } }),
+      ]);
+
+      await clickRowAction('azure-1', 'storageProvidersEditAction');
+      const saveButton = await renderResult.findByTestId('storageProviderFlyout-saveButton');
+
+      await setFieldValue('storageProviderFlyout-containerInput', 'other-dumps');
+      expect(renderResult.queryByTestId('storageProviderFlyout-storedKey')).not.toBeInTheDocument();
+
+      await setFieldValue('storageProviderFlyout-containerInput', 'dumps');
+
+      expect(renderResult.getByTestId('storageProviderFlyout-storedKey')).toBeInTheDocument();
+      expect(
+        renderResult.getByTestId('storageProviderFlyout-replaceKeyButton')
+      ).toBeInTheDocument();
+      expect(saveButton).toBeDisabled();
     });
 
     it('should rename a provider in place, in one update', async () => {
@@ -557,7 +653,7 @@ describe('When rendering the StorageProvidersLayout', () => {
       ).not.toBeInTheDocument();
       expect(renderResult.getByTestId('storageProviderFlyout-accountKeyInput')).toHaveValue('');
       expect(renderResult.getByTestId('storageProviderFlyout')).toHaveTextContent(
-        'A different storage account needs its own key.'
+        'A new destination needs the key entered again.'
       );
       // The account changed, but no key was entered yet: Save stays disabled
       expect(saveButton).toBeDisabled();
@@ -629,7 +725,7 @@ describe('When rendering the StorageProvidersLayout', () => {
       await setFieldValue('storageProviderFlyout-accountNameInput', 'acct2');
 
       expect(renderResult.getByTestId('storageProviderFlyout')).toHaveTextContent(
-        'A different storage account needs its own key.'
+        'A new destination needs the key entered again.'
       );
       expect(saveButton).toBeDisabled();
 
@@ -641,7 +737,7 @@ describe('When rendering the StorageProvidersLayout', () => {
       const first = createProvider('azure-1');
       await render([first]);
       await clickRowAction('azure-1', 'storageProvidersEditAction');
-      await setFieldValue('storageProviderFlyout-containerInput', 'other-dumps');
+      await setFieldValue('storageProviderFlyout-nameInput', 'azure-edited');
 
       // An earlier rename of this provider finishes now
       setStorePolicy(createPolicy(policy.id, [{ ...first, id: 'azure-renamed' }]));
@@ -662,8 +758,8 @@ describe('When rendering the StorageProvidersLayout', () => {
       const first = createProvider('azure-1');
       await render([first]);
       await clickRowAction('azure-1', 'storageProvidersEditAction');
-      // Not the account name: that would also require a new key before Save is enabled
-      await setFieldValue('storageProviderFlyout-containerInput', 'other-container');
+      // Not a destination field: that would also require a new key before Save is enabled
+      await setFieldValue('storageProviderFlyout-nameInput', 'azure-edited');
 
       // An earlier save of this provider (same name, other container) finishes now
       setStorePolicy(createPolicy(policy.id, [{ ...first, container: 'changed-elsewhere' }]));
@@ -673,6 +769,7 @@ describe('When rendering the StorageProvidersLayout', () => {
         PROVIDER_CHANGED_MESSAGE
       );
       // The user's edit is replaced by the latest version, so there is nothing to save yet
+      expect(renderResult.getByTestId('storageProviderFlyout-nameInput')).toHaveValue(first.id);
       expect(renderResult.getByTestId('storageProviderFlyout-accountNameInput')).toHaveValue(
         first.account_name
       );
@@ -709,6 +806,8 @@ describe('When rendering the StorageProvidersLayout', () => {
       await clickRowAction('azure-1', 'storageProvidersEditAction');
       // A saved URL opens the advanced settings
       await setFieldValue('storageProviderFlyout-serviceUrlInput', '');
+      // The default endpoint is another destination, so the key is required again
+      await setFieldValue('storageProviderFlyout-accountKeyInput', VALID_ACCOUNT_KEY);
       await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
       await waitForUpdateRequest();
 
@@ -819,10 +918,10 @@ describe('When rendering the StorageProvidersLayout', () => {
       await clickRowAction('azure-1', 'storageProvidersEditAction');
       const saveButton = await renderResult.findByTestId('storageProviderFlyout-saveButton');
 
-      await setFieldValue('storageProviderFlyout-containerInput', 'other-dumps');
+      await setFieldValue('storageProviderFlyout-nameInput', 'azure-renamed');
       expect(saveButton).toBeEnabled();
 
-      await setFieldValue('storageProviderFlyout-containerInput', 'dumps');
+      await setFieldValue('storageProviderFlyout-nameInput', 'azure-1');
       expect(saveButton).toBeDisabled();
     });
 
@@ -1033,6 +1132,7 @@ describe('When rendering the StorageProvidersLayout', () => {
 
         await clickRowAction('azure-1', 'storageProvidersEditAction');
         await setFieldValue('storageProviderFlyout-containerInput', 'other-dumps');
+        await setFieldValue('storageProviderFlyout-accountKeyInput', VALID_ACCOUNT_KEY);
         await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
 
         expect(
@@ -1042,6 +1142,9 @@ describe('When rendering the StorageProvidersLayout', () => {
         );
         expect(renderResult.getByTestId('storageProviderFlyout-containerInput')).toHaveValue(
           'other-dumps'
+        );
+        expect(renderResult.getByTestId('storageProviderFlyout-accountKeyInput')).toHaveValue(
+          VALID_ACCOUNT_KEY
         );
 
         await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
@@ -1060,6 +1163,7 @@ describe('When rendering the StorageProvidersLayout', () => {
 
         await clickRowAction('azure-1', 'storageProvidersEditAction');
         await setFieldValue('storageProviderFlyout-containerInput', 'other-dumps');
+        await setFieldValue('storageProviderFlyout-accountKeyInput', VALID_ACCOUNT_KEY);
         await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
 
         expect(
@@ -1071,10 +1175,12 @@ describe('When rendering the StorageProvidersLayout', () => {
         expect(renderResult.getByTestId('storageProviderFlyout-containerInput')).toHaveValue(
           edited.container
         );
+        expect(renderResult.getByTestId('storageProviderFlyout-accountKeyInput')).toHaveValue('');
         expect(renderResult.getByTestId('storageProviderFlyout-saveButton')).toBeDisabled();
 
         // The user makes the change again, on top of the latest version
         await setFieldValue('storageProviderFlyout-containerInput', 'other-dumps');
+        await setFieldValue('storageProviderFlyout-accountKeyInput', VALID_ACCOUNT_KEY);
         await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
 
         expect(await getRetry()).toEqual({
@@ -1095,8 +1201,8 @@ describe('When rendering the StorageProvidersLayout', () => {
         mockPolicyUpdateResponse(savedProviders, 'WzMsMV0=');
 
         await clickRowAction('azure-1', 'storageProvidersEditAction');
+        // A new container makes the key required, so the key field shows without Replace key
         await setFieldValue('storageProviderFlyout-containerInput', 'other-dumps');
-        await userEvent.click(renderResult.getByTestId('storageProviderFlyout-replaceKeyButton'));
         await setFieldValue('storageProviderFlyout-accountKeyInput', VALID_ACCOUNT_KEY);
         await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
 
@@ -1135,7 +1241,6 @@ describe('When rendering the StorageProvidersLayout', () => {
 
         await clickRowAction('azure-1', 'storageProvidersEditAction');
         await setFieldValue('storageProviderFlyout-containerInput', 'other-dumps');
-        await userEvent.click(renderResult.getByTestId('storageProviderFlyout-replaceKeyButton'));
         await setFieldValue('storageProviderFlyout-accountKeyInput', VALID_ACCOUNT_KEY);
         await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
 
@@ -1204,6 +1309,33 @@ describe('When rendering the StorageProvidersLayout', () => {
           version: 'WzIsMV0=',
           providers: [second, addedElsewhere],
         });
+      });
+
+      it('should show the key notice in the delete modal when a key was set on the provider elsewhere', async () => {
+        const [first, second] = [createProvider('azure-1'), createProvider('azure-2')];
+        await render([first, second]);
+        const firstWithKey = {
+          ...first,
+          credentials: { type: 'account_key' as const, key_id: 'key-1' },
+        };
+        saveElsewhere([firstWithKey, second]);
+
+        await clickRowAction('azure-1', 'storageProvidersDeleteAction');
+        expect(
+          renderResult.queryByTestId('deleteStorageProviderModal-keyRevocationNotice')
+        ).not.toBeInTheDocument();
+        await userEvent.click(renderResult.getByTestId('confirmModalConfirmButton'));
+
+        expect(
+          await renderResult.findByTestId('deleteStorageProviderModal-error')
+        ).toBeInTheDocument();
+        expect(
+          renderResult.getByTestId('deleteStorageProviderModal-keyRevocationNotice')
+        ).toBeInTheDocument();
+
+        await userEvent.click(renderResult.getByTestId('confirmModalConfirmButton'));
+
+        expect(await getRetry()).toEqual({ version: 'WzIsMV0=', providers: [second] });
       });
 
       it('should close the delete modal when the provider was removed elsewhere', async () => {
@@ -1526,6 +1658,42 @@ describe('When rendering the StorageProvidersLayout', () => {
       });
     });
 
+    it('should save a key-only change on the latest policy version when the policy changed since the flyout opened but the provider did not', async () => {
+      const existing = createProvider('azure-1', {
+        credentials: { type: 'account_key', key_id: 'key-1' },
+      });
+      await render([existing], 'policy-version-40');
+      const latestProviders = [existing, createProvider('azure-2')];
+      // The key route refuses any other version, as the server does once the policy moved on
+      keyApiMocks.responseProvider.setExportProviderKey.mockImplementation(({ body }) => {
+        if (JSON.parse(body as string).package_policy_version !== 'policy-version-41') {
+          throw createConflictError();
+        }
+        return { item: createPolicy(policy.id, latestProviders, 'policy-version-42') };
+      });
+
+      await clickRowAction('azure-1', 'storageProvidersEditAction');
+      await renderResult.findByTestId('storageProviderFlyout');
+      // Another save finishes meanwhile: a new version, with this provider unchanged
+      setStorePolicy(createPolicy(policy.id, latestProviders, 'policy-version-41'));
+
+      await userEvent.click(renderResult.getByTestId('storageProviderFlyout-replaceKeyButton'));
+      await setFieldValue('storageProviderFlyout-accountKeyInput', VALID_ACCOUNT_KEY);
+      await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
+      await waitForKeyRequest();
+
+      expect(getSentKeyRequest()).toEqual({
+        packagePolicyId: policy.id,
+        providerId: 'azure-1',
+        packagePolicyVersion: 'policy-version-41',
+        accountKey: VALID_ACCOUNT_KEY,
+      });
+      expect(apiMocks.responseProvider.updateEndpointPolicy).not.toHaveBeenCalled();
+      await waitFor(() => {
+        expect(renderResult.queryByTestId('storageProviderFlyout')).not.toBeInTheDocument();
+      });
+    });
+
     it('should rename a provider and replace its key in one save: the Fleet update keeps the reference under the new id, then the key uses the new id and the returned version', async () => {
       const existing = createProvider('azure-1', {
         credentials: { type: 'account_key', key_id: 'key-1' },
@@ -1622,7 +1790,6 @@ describe('When rendering the StorageProvidersLayout', () => {
 
       await clickRowAction('azure-1', 'storageProvidersEditAction');
       await setFieldValue('storageProviderFlyout-containerInput', 'new-container');
-      await userEvent.click(renderResult.getByTestId('storageProviderFlyout-replaceKeyButton'));
       await setFieldValue('storageProviderFlyout-accountKeyInput', VALID_ACCOUNT_KEY);
       await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
       await waitForUpdateRequest();
@@ -1652,7 +1819,7 @@ describe('When rendering the StorageProvidersLayout', () => {
         createPolicy(policy.id, [existing, createProvider('azure-2')], 'policy-version-6')
       );
       keyApiMocks.responseProvider.setExportProviderKey.mockImplementationOnce(() => {
-        throw Object.assign(new Error('Conflict'), { body: { statusCode: 409 } });
+        throw createConflictError();
       });
 
       await clickRowAction('azure-1', 'storageProvidersEditAction');
@@ -1698,7 +1865,7 @@ describe('When rendering the StorageProvidersLayout', () => {
         createPolicy(policy.id, [{ ...saved, container: 'changed-elsewhere' }], 'policy-version-7')
       );
       keyApiMocks.responseProvider.setExportProviderKey.mockImplementationOnce(() => {
-        throw Object.assign(new Error('Conflict'), { body: { statusCode: 409 } });
+        throw createConflictError();
       });
 
       await clickRowAction('azure-1', 'storageProvidersEditAction');

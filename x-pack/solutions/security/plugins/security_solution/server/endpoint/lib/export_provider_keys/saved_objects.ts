@@ -15,6 +15,8 @@ const exportProviderKeyAttributesSchemaV1 = schema.object({
   package_policy_id: schema.string(),
   type: schema.literal('account_key'),
   account_name: schema.string(),
+  container: schema.string(),
+  service_url: schema.maybe(schema.string()),
   account_key: schema.string(),
   created_at: schema.string(),
 });
@@ -46,11 +48,17 @@ export const exportProviderKeySavedObjectType: SavedObjectsType = {
 };
 
 /**
- * `account_name` is in the AAD from the start: adding an existing attribute to the AAD later isn't
- * supported on serverless.
+ * The key is bound to one destination, so `account_name`, `container` and `service_url` are in the
+ * AAD from the start: adding an existing attribute to the AAD later isn't supported on serverless.
  */
 export const exportProviderKeyEncryptionParams: EncryptedSavedObjectTypeRegistration = {
   type: EXPORT_PROVIDER_KEY_SAVED_OBJECT_TYPE,
   attributesToEncrypt: new Set(['account_key']),
-  attributesToIncludeInAAD: new Set(['package_policy_id', 'type', 'account_name']),
+  attributesToIncludeInAAD: new Set([
+    'package_policy_id',
+    'type',
+    'account_name',
+    'container',
+    'service_url',
+  ]),
 };
