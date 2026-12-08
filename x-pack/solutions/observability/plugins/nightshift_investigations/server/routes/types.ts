@@ -27,6 +27,7 @@ import type { KnowledgePurgeClient } from '../purge/purge_client';
 import type { KnowledgePurgeTasks } from '../purge/purge_task';
 import type { GetTriggerEmitter, SlackChannelBindingChecker } from '../types';
 import type { InvestigatorServiceAccountService } from '../lib/service_account/investigator_service_account';
+import type { AlertContextProviderRegistry } from '../lib/alert_context_providers';
 
 export type GetInvestigationsClient = (
   request: KibanaRequest,
@@ -65,6 +66,7 @@ export interface NightshiftInvestigationsRouteHandlerResources extends DefaultRo
   getTriggerEmitter: GetTriggerEmitter;
   getAlertsClient: GetAlertsClient;
   getEpisodeLookup: GetEpisodeLookup;
+  alertContextProviders?: AlertContextProviderRegistry;
   getAutomationsSoClient: GetAutomationsSoClient;
   getWorkflowsManagement: GetWorkflowsManagement;
   getUserProfileService: () => Promise<CoreStart['userProfile']>;

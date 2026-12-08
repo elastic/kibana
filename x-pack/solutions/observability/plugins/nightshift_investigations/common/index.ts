@@ -56,6 +56,7 @@ export {
   investigationSubjectSchema,
   MAX_ALERTS_PER_INVESTIGATION,
   MAX_INVESTIGATION_NOTIFICATIONS,
+  MAX_RULE_TYPE_CONTEXT_LENGTH,
   MAX_V2_ALERT_DATA_LENGTH,
   notificationPhaseSchema,
   v2AlertSnapshotSchema,

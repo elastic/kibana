@@ -15,7 +15,7 @@ import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import { SLACK_MESSAGE_EVENT_ID, toSlackPlainText } from '@kbn/connector-specs';
 import { isBoom, serverUnavailable } from '@hapi/boom';
 import pRetry, { AbortError } from 'p-retry';
-import type { KibanaRequest } from '@kbn/core/server';
+import type { ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { NightshiftSettingsLocator } from '../../common/locators';
 import {
@@ -23,7 +23,12 @@ import {
   notifyInvestigationNotStarted,
   type LimitNoticeReason,
 } from '../lib/notifications/notify_investigation_not_started';
-import { DEFAULT_MANUAL_INVESTIGATION_SUBJECT_ID, toSlackThreadSubjectId } from '../../common';
+import {
+  alertSnapshotSchema,
+  DEFAULT_MANUAL_INVESTIGATION_SUBJECT_ID,
+  toSlackThreadSubjectId,
+  type InvestigationAlertSnapshot,
+} from '../../common';
 import {
   triggerInvestigationStepCommonDefinition,
   triggerInvestigationStepInputSchema,
@@ -45,7 +50,13 @@ import {
   getSlackThreadSubjectIdConflictMessage,
   getSubjectIdRequiredMessage,
 } from '../routes/error_messages';
-import { fetchInvestigationAlertSnapshots } from '../lib/alert_snapshot';
+import {
+  fetchClassicAlertSourceAsInternalUser,
+  fetchInvestigationAlertSnapshots,
+  parseAlertSnapshot,
+  type EnrichAlertSnapshot,
+} from '../lib/alert_snapshot';
+import type { AlertContextProviderRegistry } from '../lib/alert_context_providers';
 import {
   isScheduleOnlyAutomation,
   MANUAL_AUTOMATION_TRIGGER_SOURCE,
@@ -65,12 +76,14 @@ const resolveAlerts = async ({
   spaceId,
   getAlertsClient,
   getEpisodeLookup,
+  enrich,
 }: {
   subjectId: string;
   request: KibanaRequest;
   spaceId: string;
   getAlertsClient: GetAlertsClient;
   getEpisodeLookup: GetEpisodeLookup;
+  enrich?: EnrichAlertSnapshot;
 }) => {
   const alertsClient = await getAlertsClient(request);
   if (!alertsClient) {
@@ -82,6 +95,7 @@ const resolveAlerts = async ({
       return await fetchInvestigationAlertSnapshots({
         alertsClient,
         alertIds: [subjectId],
+        enrich,
         ...episodeLookup,
       });
     } catch (error) {
@@ -89,6 +103,54 @@ const resolveAlerts = async ({
       throw new AbortError(error instanceof Error ? error : String(error));
     }
   }, ALERT_VISIBILITY_RETRY_OPTIONS);
+};
+
+export interface TriggerAlertContextDeps {
+  registry: AlertContextProviderRegistry;
+  getInternalEsClient: () => ElasticsearchClient;
+}
+
+const resolveAlertWithContext = async ({
+  alertContext,
+  suppliedAlerts,
+  subjectId,
+  spaceId,
+  logger,
+}: {
+  alertContext: TriggerAlertContextDeps | undefined;
+  suppliedAlerts: NonNullable<
+    z.infer<typeof triggerInvestigationStepInputSchema>['context']
+  >[string];
+  subjectId: string;
+  spaceId: string;
+  logger: Pick<Logger, 'warn'>;
+}): Promise<InvestigationAlertSnapshot[] | undefined> => {
+  if (!alertContext || !Array.isArray(suppliedAlerts)) return undefined;
+  const supplied = alertSnapshotSchema.safeParse(suppliedAlerts[0]);
+  if (!supplied.success || !alertContext.registry.has(supplied.data.rule_type_id)) {
+    return undefined;
+  }
+  try {
+    const source = await fetchClassicAlertSourceAsInternalUser({
+      esClient: alertContext.getInternalEsClient(),
+      spaceId,
+      alertId: subjectId,
+      ruleTypeId: supplied.data.rule_type_id,
+    });
+    const snapshot = source ? parseAlertSnapshot(source) : undefined;
+    if (!source || !snapshot) {
+      logger.warn(`Could not add the rule type context to alert ${subjectId}: alert not found`);
+      return undefined;
+    }
+    return [await alertContext.registry.enrich({ snapshot, alert: source, spaceId })];
+  } catch (error) {
+    logger.warn(
+      `Could not add the rule type context to alert ${subjectId}: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+    return undefined;
+  }
 };
 
 const nonEmptyString = (value: unknown): string | undefined =>
@@ -139,7 +201,8 @@ export const triggerInvestigationStepDefinition = (
   getEpisodeLookup: GetEpisodeLookup,
   getActions: () => ActionsPluginStart | undefined,
   settingsLocator: NightshiftSettingsLocator,
-  telemetry: NightshiftTelemetryClient
+  telemetry: NightshiftTelemetryClient,
+  alertContext?: TriggerAlertContextDeps
 ) =>
   createServerStepDefinition({
     ...triggerInvestigationStepCommonDefinition,
@@ -189,8 +252,19 @@ export const triggerInvestigationStepDefinition = (
               spaceId,
               getAlertsClient,
               getEpisodeLookup,
+              enrich: alertContext
+                ? (snapshot, alert) => alertContext.registry.enrich({ snapshot, alert, spaceId })
+                : undefined,
             })
-          : undefined;
+          : input.subject_type === 'alert'
+            ? await resolveAlertWithContext({
+                alertContext,
+                suppliedAlerts: input.context?.alerts,
+                subjectId,
+                spaceId,
+                logger: context.logger,
+              })
+            : undefined;
       const significantEventData = alerts?.flatMap((snapshot) =>
         snapshot.alert_version === 'v2' &&
         snapshot.source === SIGNIFICANT_EVENTS_ALERT_SOURCE &&

@@ -6,6 +6,8 @@
  */
 
 import { InvalidNotificationDestinationError } from '../client/errors';
+import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { createAlertContextProviderRegistry } from '../lib/alert_context_providers';
 import { startInvestigationRoute } from './start_investigation';
 
 const { handler, params } = startInvestigationRoute['POST /internal/nightshift/investigations'];
@@ -52,6 +54,38 @@ it('loads the alert and builds the investigation context server-side', async () 
       context: { alerts: [expect.objectContaining({ id: 'alert-1', rule_id: 'rule-1' })] },
       trigger_type: 'manual',
     },
+    { entryPoint: 'start_api' }
+  );
+});
+
+it('adds the context of the provider registered for the alert rule type', async () => {
+  const alertContextProviders = createAlertContextProviderRegistry(
+    loggingSystemMock.createLogger()
+  );
+  const provide = jest.fn().mockResolvedValue('<rule_context>…</rule_context>');
+  alertContextProviders.register({ ruleTypeIds: ['test.rule'], provide });
+
+  await handler({
+    request: { spaceId: 'default' },
+    getInvestigationsClient,
+    getAlertsClient,
+    getEpisodeLookup: jest.fn().mockReturnValue({ spaceId: 'default' }),
+    alertContextProviders,
+    params: { body: { subject: { type: 'alert', ids: ['alert-1'] } } },
+  } as never);
+
+  expect(provide).toHaveBeenCalledWith({ alert, spaceId: 'default' });
+  expect(start).toHaveBeenCalledWith(
+    expect.objectContaining({
+      context: {
+        alerts: [
+          expect.objectContaining({
+            id: 'alert-1',
+            rule_type_context: '<rule_context>…</rule_context>',
+          }),
+        ],
+      },
+    }),
     { entryPoint: 'start_api' }
   );
 });
