@@ -14,6 +14,7 @@ import {
 import { alertsMock } from '@kbn/alerting-plugin/server/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import { licenseMock } from '@kbn/licensing-plugin/common/licensing.mock';
+import { securityMock } from '@kbn/security-plugin/server/mocks';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 import type { ProductFeaturesService } from '../../../../../product_features_service';
 import { RuleAiSearchService } from './rule_ai_search_service';
@@ -31,11 +32,9 @@ describe('RuleAiSearchService', () => {
     const elasticsearch = elasticsearchServiceMock.createStart();
     const core = { ...coreMock.createStart(), elasticsearch };
     const esClient = elasticsearch.client.asInternalUser;
-    const scopedClient = elasticsearchServiceMock.createScopedClusterClient();
-    elasticsearch.client.asScoped.mockReturnValue(scopedClient);
-    scopedClient.asCurrentUser.security.hasPrivileges.mockResolvedValue({
-      has_all_requested: true,
-    } as Awaited<ReturnType<typeof scopedClient.asCurrentUser.security.hasPrivileges>>);
+    const security = securityMock.createStart();
+    const checkPrivileges = { globally: jest.fn().mockResolvedValue({ hasAllRequested: true }) };
+    security.authz.checkPrivilegesWithRequest.mockReturnValue(checkPrivileges as never);
     jest.mocked(core.security.serviceAccounts.isEnabled).mockReturnValue(true);
     esClient.get.mockResolvedValue({ _index: '', _id: '', found: true, _source: MARKER });
 
@@ -62,13 +61,14 @@ describe('RuleAiSearchService', () => {
       core,
       licensing,
       alerting: alertsMock.createStart(),
+      security,
       workflowsExtensions,
       workflowsManagement: undefined,
     });
     return {
       service,
       esClient,
-      scopedClient,
+      checkPrivileges,
       managed,
       workflowsExtensions,
       request: httpServerMock.createKibanaRequest(),
@@ -107,9 +107,7 @@ describe('RuleAiSearchService', () => {
   describe('without the manage_security privilege', () => {
     const setupWithoutPrivilege = () => {
       const context = setup();
-      context.scopedClient.asCurrentUser.security.hasPrivileges.mockResolvedValue({
-        has_all_requested: false,
-      } as Awaited<ReturnType<typeof context.scopedClient.asCurrentUser.security.hasPrivileges>>);
+      context.checkPrivileges.globally.mockResolvedValue({ hasAllRequested: false });
       return context;
     };
 

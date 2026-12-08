@@ -9,6 +9,7 @@ import Boom from '@hapi/boom';
 import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
 import type { AlertingServerStart, RulesClient } from '@kbn/alerting-plugin/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
+import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import {
   getSecurityInstalledRuleSearchWorkflowId,
   SECURITY_INSTALLED_RULE_SEARCH_WORKFLOW_ID,
@@ -52,6 +53,7 @@ export interface RuleAiSearchStartDeps {
   core: CoreStart;
   licensing: LicensingPluginStart;
   alerting: AlertingServerStart;
+  security: SecurityPluginStart;
   workflowsExtensions: WorkflowsExtensionsServerPluginStart | undefined;
   /** Reads a workflow and turns it on with the request of the admin. */
   workflowsManagement: WorkflowsServerPluginSetup['management'] | undefined;
@@ -139,14 +141,17 @@ export class RuleAiSearchService {
     }
   }
 
-  /** Turning AI search on or off changes which service account a workflow runs as. */
+  /**
+   * The same check as the service account binding of Workflows, so a user that the binding would
+   * refuse gets the 403 before any write. It needs a Kibana privilege in all spaces too.
+   */
   private async assertCanManageServiceAccounts(request: KibanaRequest): Promise<void> {
-    const { has_all_requested: allowed } = await this.deps.core.elasticsearch.client
-      .asScoped(request)
-      .asCurrentUser.security.hasPrivileges({ cluster: ['manage_security'] });
-    if (!allowed) {
+    const { hasAllRequested } = await this.deps.security.authz
+      .checkPrivilegesWithRequest(request)
+      .globally({ elasticsearch: { cluster: ['manage_security'], index: {} } });
+    if (!hasAllRequested) {
       throw Boom.forbidden(
-        'Turning AI search for installed rules on or off requires the manage_security cluster privilege.'
+        'Turning AI search for installed rules on or off requires the manage_security cluster privilege and a Kibana privilege in all spaces.'
       );
     }
   }
