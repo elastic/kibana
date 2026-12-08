@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { expect } from '@kbn/scout-security/api';
 import { createToolCallMessage, type LlmProxy, type LLMMessage } from '@kbn/ftr-llm-proxy';
 import type { ToolingLog } from '@kbn/tooling-log';
 
@@ -125,6 +126,53 @@ export const startScriptedModel = ({
     stop: () => {
       stopped = true;
       proxy.clear();
+    },
+  };
+};
+
+const UNANSWERED_MESSAGE =
+  'The review forced tool calls the scripted model has no reply for. Add a reply to FIXED_TOOL_ARGS in fixtures/review_harness/scripted_model.ts.';
+const UNMATCHED_MESSAGE =
+  'Model calls arrived while every scripted model interceptor was busy. Raise CONCURRENT_REQUESTS in fixtures/review_harness/scripted_model.ts.';
+
+export interface ScriptedReview {
+  /** Starts the scripted model once the space points at the proxy, and returns what stops it. */
+  start: (structuredAnswer: object) => () => void;
+  /** The started model. Throws before `start`. */
+  model: () => ScriptedModel;
+  /** Fails a wait as soon as a forced tool call goes unanswered, since that fails the review. */
+  onPoll: () => void;
+  /** Checks, before the review status, that every model call got the answer the test scripted. */
+  verifyModelCalls: () => void;
+}
+
+/** Tracks the scripted model of one review case and the checks only a scripted model allows. */
+export const scriptedReview = ({
+  proxy,
+  log,
+}: {
+  proxy: LlmProxy;
+  log: ToolingLog;
+}): ScriptedReview => {
+  let started: ScriptedModel | undefined;
+  const model = (): ScriptedModel => {
+    if (!started) {
+      throw new Error('The scripted model has not started');
+    }
+    return started;
+  };
+  return {
+    start: (structuredAnswer) => {
+      started = startScriptedModel({ proxy, log, structuredAnswer });
+      return () => started?.stop();
+    },
+    model,
+    onPoll: () => {
+      expect(model().unansweredToolCalls, UNANSWERED_MESSAGE).toStrictEqual([]);
+    },
+    verifyModelCalls: () => {
+      expect(model().unansweredToolCalls, UNANSWERED_MESSAGE).toStrictEqual([]);
+      expect(model().unmatchedRequestCount(), UNMATCHED_MESSAGE).toBe(0);
     },
   };
 };
