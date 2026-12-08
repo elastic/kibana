@@ -23,10 +23,6 @@ export {
   toQueryList,
 } from './visualization_types';
 
-export {
-  buildVegaSavedVis,
-  extractVegaSpecFromSavedVis,
-  normalizeVegaConfig,
-  VEGA_VIS_TYPE,
-  type VegaConfig,
-} from './vega_saved_vis';
+export { getLensConfigLabel, getVisualizationLabel } from './visualization_label';
+
+export { buildVegaSavedVis, normalizeVegaConfig, type VegaConfig } from './vega_saved_vis';

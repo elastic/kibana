@@ -79,6 +79,22 @@ export const accessPatternsOf = (ki: DreamedKi | undefined): AccessPattern[] => 
   });
 };
 
+/** Content without a trailing access patterns section rendered from these patterns. */
+export const withoutPatternsSection = (
+  content: string,
+  patterns: readonly AccessPattern[]
+): string => {
+  const section = renderContent(undefined, patterns);
+  if (section === undefined) {
+    return content;
+  }
+  if (content === section) {
+    return '';
+  }
+  const suffix = `\n\n${section}`;
+  return content.endsWith(suffix) ? content.slice(0, -suffix.length) : content;
+};
+
 /** Attributes carrying the access patterns. */
 export const accessPatternAttributes = (patterns: readonly AccessPattern[]): DreamedKiAttributes =>
   patterns.length > 0

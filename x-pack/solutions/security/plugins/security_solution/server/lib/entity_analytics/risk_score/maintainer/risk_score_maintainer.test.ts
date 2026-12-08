@@ -9,7 +9,7 @@ import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mo
 import type { AnalyticsServiceSetup } from '@kbn/core/server';
 import { createRiskScoreMaintainer, type RiskScoreMaintainerDeps } from './risk_score_maintainer';
 import { RiskScoreDataClient } from '../risk_score_data_client';
-import { getConfiguration } from '../../risk_engine/utils/saved_object_configuration';
+import { getConfiguration } from '../configuration/saved_object_configuration';
 import { scoreBaseEntities } from './steps/score_base_entities';
 import { runResolutionScoringStep } from './steps/run_resolution_scoring_step';
 import { resetToZero } from './steps/reset_to_zero';
@@ -17,9 +17,10 @@ import { buildLookupIndex } from './steps/build_lookup_index';
 import { fetchWatchlistConfigs } from './utils/fetch_watchlist_configs';
 import { ensureLookupIndex } from './lookup/lookup_index';
 import { pruneLookupIndex } from './lookup/prune_lookup_index';
+import { RISK_SCORE_MAINTAINER_STAGE_SUMMARY_EVENT } from '../../../telemetry/event_based/events';
 
 jest.mock('../risk_score_data_client');
-jest.mock('../../risk_engine/utils/saved_object_configuration');
+jest.mock('../configuration/saved_object_configuration');
 jest.mock('../../utils/internal_saved_objects_client');
 jest.mock('./steps/score_base_entities');
 jest.mock('./steps/run_resolution_scoring_step');
@@ -40,6 +41,7 @@ describe('createRiskScoreMaintainer run', () => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
   const logger = loggingSystemMock.createLogger();
   const callOrder: string[] = [];
+  const reportEvent = jest.fn();
   let crudClient: { latestIndexName: jest.Mock };
   let abortController: AbortController;
 
@@ -55,6 +57,7 @@ describe('createRiskScoreMaintainer run', () => {
     entitiesCreated: 0,
     entityCreationsSkipped: 0,
     entityCreationsFailed: 0,
+    alertSources: {},
   };
 
   const runMaintainer = async () => {
@@ -75,7 +78,7 @@ describe('createRiskScoreMaintainer run', () => {
       logger,
       auditLogger: undefined,
       productFeaturesService: { isEnabled: jest.fn().mockReturnValue(true) },
-      telemetry: { reportEvent: jest.fn() } as unknown as AnalyticsServiceSetup,
+      telemetry: { reportEvent } as unknown as AnalyticsServiceSetup,
     } as unknown as RiskScoreMaintainerDeps;
 
     const maintainer = createRiskScoreMaintainer(deps);
@@ -100,7 +103,7 @@ describe('createRiskScoreMaintainer run', () => {
           init: jest.fn(),
           getRiskInputsIndex: jest.fn().mockResolvedValue({ index: '.alerts-default' }),
           getWriter: jest.fn().mockResolvedValue({}),
-        } as unknown as RiskScoreDataClient)
+        }) as unknown as RiskScoreDataClient
     );
     jest.mocked(getConfiguration).mockResolvedValue({
       identifierType: 'host',
@@ -178,6 +181,24 @@ describe('createRiskScoreMaintainer run', () => {
       expect.stringContaining('Failed to refresh the entity store after scoring'),
       expect.anything()
     );
+  });
+
+  it('reports a failed resolution stage as an error and resets only the base scores', async () => {
+    jest
+      .mocked(runResolutionScoringStep)
+      .mockRejectedValue(new Error('verification_exception: Unknown index'));
+
+    await runMaintainer();
+
+    expect(reportEvent).toHaveBeenCalledWith(
+      RISK_SCORE_MAINTAINER_STAGE_SUMMARY_EVENT.eventType,
+      expect.objectContaining({
+        stage: 'phase2_resolution_scoring',
+        status: 'error',
+        errorKind: 'unexpected',
+      })
+    );
+    expect(resetToZero).toHaveBeenCalledWith(expect.objectContaining({ skipResolution: true }));
   });
 
   it('skips the entity store refresh when the run is aborted after the base stage', async () => {
