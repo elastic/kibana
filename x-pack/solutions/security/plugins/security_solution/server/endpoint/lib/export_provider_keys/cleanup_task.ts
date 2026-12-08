@@ -58,18 +58,21 @@ const isStillReferencedBy = (owner: PackagePolicy, keyId: string): boolean => {
 
 /**
  * Deletes the `candidates` whose owner package policy is gone from every space or no longer
- * references them, and returns how many were deleted. Deletes nothing when the owners can't be read.
+ * references them, and returns how many were deleted. Deletes nothing when the owners can't be read,
+ * and stops before the next delete once `signal` is aborted.
  */
 const deleteUnreferencedKeys = async ({
   candidates,
   fleetServices,
   keyClient,
   logger,
+  signal,
 }: {
   candidates: ExportProviderKeyMetadata[];
   fleetServices: EndpointInternalFleetServicesInterface;
   keyClient: ExportProviderKeyClientInterface;
   logger: Logger;
+  signal: AbortSignal;
 }): Promise<number> => {
   if (candidates.length === 0) {
     return 0;
@@ -102,7 +105,7 @@ const deleteUnreferencedKeys = async ({
     return 0;
   }
 
-  return (await keyClient.deleteKeys(toDelete)).length;
+  return (await keyClient.deleteKeys(toDelete, { signal })).length;
 };
 
 export interface RunExportProviderKeyCleanupOptions {
@@ -141,6 +144,7 @@ export const runExportProviderKeyCleanup = async ({
       fleetServices,
       keyClient,
       logger,
+      signal,
     });
 
     scanned += batch.length;

@@ -87,4 +87,6 @@ export interface ExportProviderKeyClientInterface extends ExportProviderKeyServi
 export interface ExportProviderKeyDeleteOptions {
   /** Audits the deletes for this logger's user, e.g. `security.audit.asScoped(request)` */
   auditLogger?: AuditLogger;
+  /** Stops before the next delete once aborted; returns the ids deleted so far */
+  signal?: AbortSignal;
 }

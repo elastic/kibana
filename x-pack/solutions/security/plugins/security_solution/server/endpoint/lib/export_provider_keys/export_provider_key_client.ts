@@ -232,6 +232,10 @@ export class ExportProviderKeyClient implements ExportProviderKeyClientInterface
     const deletedIds: string[] = [];
 
     for (const { id, package_policy_id: packagePolicyId } of keys) {
+      if (options?.signal?.aborted) {
+        break;
+      }
+
       try {
         await this.soClient.delete(EXPORT_PROVIDER_KEY_SAVED_OBJECT_TYPE, id);
         deletedIds.push(id);

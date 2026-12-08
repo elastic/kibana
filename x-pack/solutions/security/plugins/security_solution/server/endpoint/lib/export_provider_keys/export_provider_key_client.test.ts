@@ -469,6 +469,28 @@ describe('ExportProviderKeyClient', () => {
       ]);
       expect(auditLogger.log).not.toHaveBeenCalled();
     });
+
+    it('stops before the next delete once the signal is aborted', async () => {
+      const abortController = new AbortController();
+      soClient.delete.mockImplementation(async () => {
+        // Simulates Task Manager aborting the signal while the first delete is in flight.
+        abortController.abort();
+        return {};
+      });
+
+      await expect(
+        createClient().deleteKeys(
+          [
+            { id: 'key-1', package_policy_id: PACKAGE_POLICY_ID },
+            { id: 'key-2', package_policy_id: PACKAGE_POLICY_ID },
+          ],
+          { signal: abortController.signal }
+        )
+      ).resolves.toEqual(['key-1']);
+
+      expect(soClient.delete).toHaveBeenCalledTimes(1);
+      expect(soClient.delete).toHaveBeenCalledWith(EXPORT_PROVIDER_KEY_SAVED_OBJECT_TYPE, 'key-1');
+    });
   });
 
   describe('#deleteKeysForPackagePolicies()', () => {
