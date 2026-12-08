@@ -439,12 +439,9 @@ describe('Tab', () => {
     expect(screen.getByTestId(tabButtonTestSubj)).toHaveFocus();
   });
 
-  it('moves focus to the selected tab on Escape from an inactive tab actions button', async () => {
+  it('asks to focus the selected tab on Escape from the actions of an inactive tab', async () => {
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
-    const selectedTab = document.createElement('div');
-    selectedTab.tabIndex = 0;
-    selectedTab.setAttribute('data-test-subj', 'unifiedTabs_selectTabBtn_selected-tab');
-    document.body.appendChild(selectedTab);
+    const focusSelectedTab = jest.fn();
 
     render(
       <Tab
@@ -452,22 +449,52 @@ describe('Tab', () => {
         tabsSizeConfig={tabsSizeConfig}
         item={tabItem}
         isSelected={false}
-        selectedItemId="selected-tab"
         services={servicesMock}
         getTabMenuItems={() => []}
         getPreviewData={getPreviewDataMock}
         onLabelEdited={jest.fn()}
         onSelect={jest.fn()}
         onClose={jest.fn()}
+        focusSelectedTab={focusSelectedTab}
       />
     );
 
-    const button = screen.getByTestId(`unifiedTabs_tabMenuBtn_${tabItem.id}`);
-    act(() => button.focus());
+    act(() => screen.getByTestId(`unifiedTabs_tabMenuBtn_${tabItem.id}`).focus());
     await user.keyboard('{Escape}');
 
-    expect(selectedTab).toHaveFocus();
-    selectedTab.remove();
+    expect(focusSelectedTab).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId(tabButtonTestSubj)).not.toHaveFocus();
+  });
+
+  it('leaves Escape inside the open actions menu to the menu', async () => {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const focusSelectedTab = jest.fn();
+
+    render(
+      <Tab
+        tabContentId={tabContentId}
+        tabsSizeConfig={tabsSizeConfig}
+        item={tabItem}
+        isSelected={false}
+        services={servicesMock}
+        getTabMenuItems={() => [
+          { 'data-test-subj': 'test-menu-item', name: 'test', label: 'Test', onClick: jest.fn() },
+        ]}
+        getPreviewData={getPreviewDataMock}
+        onLabelEdited={jest.fn()}
+        onSelect={jest.fn()}
+        onClose={jest.fn()}
+        focusSelectedTab={focusSelectedTab}
+      />
+    );
+
+    await user.click(screen.getByTestId(`unifiedTabs_tabMenuBtn_${tabItem.id}`));
+    const menuItem = await screen.findByTestId('test-menu-item');
+    act(() => menuItem.focus());
+    await user.keyboard('{Escape}');
+
+    expect(focusSelectedTab).not.toHaveBeenCalled();
+    expect(screen.getByTestId(tabButtonTestSubj)).not.toHaveFocus();
   });
 
   it('renders custom menu button when customMenuButton is provided', () => {

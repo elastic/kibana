@@ -53,6 +53,8 @@ export interface TabProps {
   onSelect: (item: TabItem) => Promise<void>;
   onClose: ((item: TabItem) => Promise<void>) | undefined;
   onSelectedTabKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => Promise<void>;
+  /** Moves focus to the selected tab, the only one that handles tab keyboard navigation. */
+  focusSelectedTab?: () => void;
   disableCloseButton?: boolean;
   disableInlineLabelEditing?: boolean;
   disableDragAndDrop?: boolean;
@@ -81,6 +83,7 @@ export const Tab: React.FC<TabProps> = (props) => {
     onSelect,
     onClose,
     onSelectedTabKeyDown,
+    focusSelectedTab,
     disableCloseButton = false,
     disableInlineLabelEditing = false,
     disableDragAndDrop = false,
@@ -184,25 +187,27 @@ export const Tab: React.FC<TabProps> = (props) => {
     [isSelected, isDragging, onSelectEvent, setActionPopover, onSelectedTabKeyDown]
   );
 
-  // The actions are not part of the tab element, so Escape returns focus to the tab,
-  // where the arrow keys switch between tabs.
-  // Only the selected tab handles arrow keys, so an inactive tab hands focus to the selected one.
-  // The event keeps propagating so that an open tab preview can still be dismissed by Escape.
-  const onActionsKeyDown = useCallback(
+  // The Actions and Close buttons sit outside the tab, so Escape returns focus to the tablist,
+  // where the arrow keys switch tabs. The event keeps propagating so that Escape also dismisses
+  // an open tab preview.
+  const onTabActionsKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
-      // ignore events bubbling from portaled content, e.g. the actions popover
-      if (event.key !== keys.ESCAPE || !event.currentTarget.contains(event.target as Node)) {
+      const { key, target, currentTarget } = event;
+      // Escape inside portaled content, e.g. the open Actions menu, is handled by that content
+      const isFromTabActions = target instanceof Node && currentTarget.contains(target);
+
+      if (key !== keys.ESCAPE || !isFromTabActions) {
         return;
       }
-      const selectedTab = selectedItemId
-        ? document.querySelector<HTMLElement>(
-            `[data-test-subj="unifiedTabs_selectTabBtn_${CSS.escape(selectedItemId)}"]`
-          )
-        : null;
-      const focusTarget = isSelected ? tabInteractiveElementRef.current : selectedTab;
-      (focusTarget ?? tabInteractiveElementRef.current)?.focus();
+
+      if (isSelected || !focusSelectedTab) {
+        tabInteractiveElementRef.current?.focus();
+        return;
+      }
+
+      focusSelectedTab();
     },
-    [isSelected, selectedItemId]
+    [isSelected, focusSelectedTab]
   );
 
   const fontWeight = isSelected ? euiTheme.font.weight.semiBold : euiTheme.font.weight.regular;
@@ -315,7 +320,7 @@ export const Tab: React.FC<TabProps> = (props) => {
         </div>
       </div>
       {!isInlineEditActive && (
-        <div className="unifiedTabs__tabActions" onKeyDown={onActionsKeyDown}>
+        <div className="unifiedTabs__tabActions" onKeyDown={onTabActionsKeyDown}>
           <EuiFlexGroup responsive={false} direction="row" gutterSize="none">
             {!!getTabMenuItems && (
               <EuiFlexItem grow={false} className="unifiedTabs__tabMenuBtn">

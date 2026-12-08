@@ -172,21 +172,35 @@ export const TabsBar = forwardRef<TabsBarApi, TabsBarProps>(
       }
     }, [hasReachedMaxItemsCount, onTabsLimitReached]);
 
-    useEffect(() => {
-      if (selectedItem && tabsContainerRef.current) {
-        const selectedTab = tabsContainerRef.current.querySelector(
-          `#${getTabIdAttribute(selectedItem)}`
-        );
-        if (selectedTab) {
-          selectedTab.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-
-          if (moveFocusToItemIdRef.current === selectedItem.id) {
-            (selectedTab as HTMLDivElement).focus();
-            moveFocusToItemIdRef.current = null;
-          }
-        }
+    const getSelectedTabElement = useCallback((): HTMLDivElement | null => {
+      if (!selectedItem) {
+        return null;
       }
+
+      return (
+        tabsContainerRef.current?.querySelector<HTMLDivElement>(
+          `#${getTabIdAttribute(selectedItem)}`
+        ) ?? null
+      );
     }, [selectedItem]);
+
+    const focusSelectedTab = useCallback(() => {
+      getSelectedTabElement()?.focus();
+    }, [getSelectedTabElement]);
+
+    useEffect(() => {
+      const selectedTab = getSelectedTabElement();
+      if (!selectedItem || !selectedTab) {
+        return;
+      }
+
+      selectedTab.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+
+      if (moveFocusToItemIdRef.current === selectedItem.id) {
+        selectedTab.focus();
+        moveFocusToItemIdRef.current = null;
+      }
+    }, [selectedItem, getSelectedTabElement]);
 
     const onDragStart = useCallback(() => {
       setHoveredTabId(null);
@@ -356,6 +370,7 @@ export const TabsBar = forwardRef<TabsBarApi, TabsBarProps>(
                             onLabelEdited={onLabelEdited}
                             onSelect={onSelect}
                             onSelectedTabKeyDown={onSelectedTabKeyDown}
+                            focusSelectedTab={focusSelectedTab}
                             onClose={items.length > 1 ? onClose : undefined} // prevents closing the last tab
                             disableCloseButton={disableCloseButton}
                             disableInlineLabelEditing={disableInlineLabelEditing}
