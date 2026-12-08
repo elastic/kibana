@@ -28,6 +28,7 @@ export const FILTER_KEYS = [
   'service',
   'owner',
   'source',
+  'investigation',
   'confidence',
   'status',
   'tag',
@@ -37,9 +38,28 @@ export const FILTER_KEYS = [
 export type FilterKey = (typeof FILTER_KEYS)[number];
 export type FilterValues = Partial<Record<FilterKey, string[]>>;
 
+/** Several selected values of one key: any of them (union) or all of them (intersection). */
+export type MatchMode = 'any' | 'all';
+export type MatchModes = Partial<Record<FilterKey, MatchMode>>;
+
+/** The keys where an entry can have several values, so "all of them" means something. */
+export const MULTI_VALUED_KEYS: readonly FilterKey[] = [
+  'team',
+  'service',
+  'source',
+  'investigation',
+];
+
 /** The dimensions the composition strip can group by. */
-export type Dimension = 'type' | 'team' | 'service' | 'confidence' | 'source';
-export const DIMENSIONS: readonly Dimension[] = ['type', 'team', 'service', 'confidence', 'source'];
+export type Dimension = 'type' | 'team' | 'service' | 'confidence' | 'source' | 'investigation';
+export const DIMENSIONS: readonly Dimension[] = [
+  'type',
+  'team',
+  'service',
+  'confidence',
+  'source',
+  'investigation',
+];
 
 export interface Breakdown {
   count: number;
@@ -133,6 +153,8 @@ export const valuesOf = (
       return [index.levelOf.get(node.id) ?? 'low'];
     case 'source':
       return node.sources ?? [];
+    case 'investigation':
+      return node.foundIn ?? [];
   }
 };
 
@@ -150,6 +172,7 @@ export const matchesValue = (
     case 'service':
     case 'confidence':
     case 'source':
+    case 'investigation':
       return valuesOf(index, node, key).includes(value);
     case 'owner':
       return node.kind === 'service' && (index.ownersOf.get(node.id) ?? []).includes(value);
@@ -165,14 +188,16 @@ export const matchesValue = (
 };
 
 /**
- * Faceted search over the graph. A key's own selection is left out when counting that key, so its
- * numbers say what each option would give with every other filter in place.
+ * Search over the graph with drill-down counts: every number is how many of the entries on screen
+ * (all filters applied, including the section's own) have that value. Values chosen under one key
+ * are ORed unless its mode is "all", which asks for entries that have every one of them.
  */
 export const createFacets = (
   graph: KnowledgeGraph,
   index: FacetIndex,
   filters: FilterValues,
-  scope: WikiScope
+  scope: WikiScope,
+  modes: MatchModes = {}
 ) => {
   const related = scope.related ? relatedScope(graph, scope.related) : undefined;
   const base = graph.nodes.filter(
@@ -182,22 +207,21 @@ export const createFacets = (
   const passes = (node: KnowledgeNode, skip?: FilterKey) =>
     FILTER_KEYS.every((key) => {
       const values = filters[key] ?? [];
-      return (
-        key === skip ||
-        values.length === 0 ||
-        values.some((value) => matchesValue(graph, index, node, key, value))
-      );
+      if (key === skip || values.length === 0) {
+        return true;
+      }
+      const test = (value: string) => matchesValue(graph, index, node, key, value);
+      return modes[key] === 'all' && MULTI_VALUED_KEYS.includes(key)
+        ? values.every(test)
+        : values.some(test);
     });
 
   const matching = base.filter((node) => passes(node));
 
-  /** Per value: how many entries it would give, and how sure we are about them. */
+  /** Per value: how many of the current results have it, and how sure we are about them. */
   const breakdownFor = (dimension: Dimension): Map<string, Breakdown> => {
     const breakdown = new Map<string, Breakdown>();
-    for (const node of base) {
-      if (!passes(node, dimension)) {
-        continue;
-      }
+    for (const node of matching) {
       const level = index.levelOf.get(node.id) ?? 'low';
       for (const value of new Set(valuesOf(index, node, dimension))) {
         const entry = breakdown.get(value) ?? { count: 0, high: 0, medium: 0, low: 0 };
@@ -216,12 +240,7 @@ export const createFacets = (
   const countWith = (key: FilterKey, value: string): number =>
     base.filter((node) => passes(node, key) && matchesValue(graph, index, node, key, value)).length;
 
-  /** How many entries there would be with a key's selection removed, e.g. for "All teams". */
-  const matchingWithout = (key: FilterKey): KnowledgeNode[] =>
-    base.filter((node) => passes(node, key));
-  const countWithout = (key: FilterKey): number => matchingWithout(key).length;
-
-  return { base, matching, breakdownFor, countsFor, countWith, countWithout, matchingWithout };
+  return { base, matching, breakdownFor, countsFor, countWith };
 };
 
 /** Options with results first, by count; options that would give nothing last. */

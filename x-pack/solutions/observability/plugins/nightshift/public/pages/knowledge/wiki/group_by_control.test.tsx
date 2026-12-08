@@ -51,6 +51,7 @@ describe('GroupByControl', () => {
       'Service',
       'Confidence',
       'Source',
+      'Investigation',
     ]);
     expect(screen.getByTestId('nightshiftKnowledgeGroupByOption-type')).toHaveAttribute(
       'aria-selected',

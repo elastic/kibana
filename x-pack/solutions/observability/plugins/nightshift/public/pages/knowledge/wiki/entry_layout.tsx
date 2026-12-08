@@ -5,9 +5,8 @@
  * 2.0.
  */
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  EuiBadge,
   EuiButton,
   EuiButtonEmpty,
   EuiButtonIcon,
@@ -28,6 +27,7 @@ import {
   EuiText,
   EuiTextArea,
   EuiTitle,
+  EuiToolTip,
   useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/css';
@@ -35,15 +35,18 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage, FormattedRelative } from '@kbn/i18n-react';
 import { pageMarkdownCss } from '../page_markdown';
 import type { KnowledgeGraph, KnowledgeNode, KnowledgeNodeKind } from './knowledge_graph';
-import { getKindLabel, getKindSingularLabel } from './kind_labels';
+import { getKindSingularLabel } from './kind_labels';
 import { KIND_ICONS, useKindColors } from './kind_style';
 import { ConfidenceIndicator } from './confidence_indicator';
-import { relatedOf } from './knowledge_list';
+import { RelatedPanel } from './related_panel';
+import { buildRelatedSections, relatedCount } from './related_sections';
+import type { FilterActions } from './filter_chips';
+import { useElementWidth } from './use_element_width';
 import { useInvestigationUrl } from './details_panel';
-import { SourceBadges, SourceLogos } from './sources';
+import { SourceLogos } from './sources';
 
-/** Items per related group before "Show all". */
-const RELATED_PER_GROUP = 5;
+/** Wider than this and the related sections sit beside the content. */
+export const WIDE_FROM = 900;
 
 export interface EntryAction {
   key: string;
@@ -64,8 +67,16 @@ export interface EntryLayoutProps {
   node: KnowledgeNode;
   onOpen: (node: KnowledgeNode) => void;
   onAsk?: (node: KnowledgeNode) => void;
-  /** Narrows the wiki to this entry and what it links to. */
-  onShowRelated?: (node: KnowledgeNode) => void;
+  /** Narrows the list to this entry and what it links to. */
+  onShowInList?: (node: KnowledgeNode) => void;
+  /** Turns a click on a value in the flyout into a wiki filter. */
+  filters?: FilterActions;
+  /** The entry this one was opened from, for "← Back to …". */
+  backTo?: KnowledgeNode;
+  onBack?: () => void;
+  onFilterType?: (kind: KnowledgeNodeKind) => void;
+  /** Sends a drafted message to Nightshift, for gaps with no entry to ask about. */
+  onAskGap?: (message: string) => void;
   summary?: string;
   /** Markdown, with any heading that repeats the title already removed. */
   content?: string;
@@ -74,8 +85,6 @@ export interface EntryLayoutProps {
   investigations: string[];
   /** The title of the first one, when known. */
   investigationTitle?: string;
-  /** Systems it was read from, e.g. PagerDuty, when only a name is known. */
-  connectors: string[];
   /** Source ids the store recorded: connector ids, `slack`, `pagerduty-import`, `person`. */
   sources?: string[];
   /** What this kind of entry is about, shown before Related: owners, owned services and so on. */
@@ -129,97 +138,6 @@ const Section = ({
   </section>
 );
 
-export const RelatedGroups = ({
-  related,
-  onOpen,
-}: {
-  related: KnowledgeNode[];
-  onOpen: (node: KnowledgeNode) => void;
-}) => {
-  const { euiTheme } = useEuiTheme();
-  const colors = useKindColors();
-  const [expanded, setExpanded] = useState<Set<KnowledgeNodeKind>>(new Set());
-  const groups = new Map<KnowledgeNodeKind, KnowledgeNode[]>();
-  for (const node of related) {
-    groups.set(node.kind, [...(groups.get(node.kind) ?? []), node]);
-  }
-  return (
-    <EuiFlexGroup direction="column" gutterSize="m">
-      {[...groups.entries()].map(([kind, nodes]) => {
-        const isExpanded = expanded.has(kind);
-        const shown = isExpanded ? nodes : nodes.slice(0, RELATED_PER_GROUP);
-        return (
-          <EuiFlexItem key={kind} data-test-subj={`nightshiftKnowledgeRelatedGroup-${kind}`}>
-            <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
-              <EuiFlexItem grow={false}>
-                <EuiIcon type={KIND_ICONS[kind]} color={colors[kind]} aria-hidden />
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiText size="s">
-                  <strong>{getKindLabel(kind)}</strong>
-                </EuiText>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiBadge color="hollow">{nodes.length}</EuiBadge>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-            <ul
-              className={css`
-                padding-inline-start: ${euiTheme.size.l};
-                margin-block-start: ${euiTheme.size.xs};
-              `}
-            >
-              {shown.map((node) => (
-                <li
-                  key={node.id}
-                  className={css`
-                    padding: 2px 0;
-                  `}
-                >
-                  <EuiLink
-                    onClick={() => onOpen(node)}
-                    data-test-subj={`nightshiftKnowledgeRelated-${node.id}`}
-                  >
-                    {node.label}
-                  </EuiLink>
-                </li>
-              ))}
-            </ul>
-            {nodes.length > RELATED_PER_GROUP ? (
-              <EuiButtonEmpty
-                size="xs"
-                className={css`
-                  margin-inline-start: ${euiTheme.size.m};
-                `}
-                onClick={() =>
-                  setExpanded((current) => {
-                    const next = new Set(current);
-                    if (next.has(kind)) {
-                      next.delete(kind);
-                    } else {
-                      next.add(kind);
-                    }
-                    return next;
-                  })
-                }
-              >
-                {isExpanded
-                  ? i18n.translate('xpack.nightshift.knowledge.entry.relatedFewer', {
-                      defaultMessage: 'Show fewer',
-                    })
-                  : i18n.translate('xpack.nightshift.knowledge.entry.relatedAll', {
-                      defaultMessage: 'Show all {count}',
-                      values: { count: nodes.length },
-                    })}
-              </EuiButtonEmpty>
-            ) : null}
-          </EuiFlexItem>
-        );
-      })}
-    </EuiFlexGroup>
-  );
-};
-
 /**
  * One layout for every wiki entry, whatever its kind: what it is, how sure we are and how fresh it
  * is up top; what it says and what it relates to in the body; and a way to say it is right or wrong.
@@ -229,13 +147,17 @@ export const EntryLayout = ({
   node,
   onOpen,
   onAsk,
-  onShowRelated,
+  onShowInList,
+  filters,
+  backTo,
+  onBack,
+  onFilterType,
+  onAskGap,
   summary,
   content,
   isLoading = false,
   investigations,
   investigationTitle,
-  connectors,
   sources = [],
   kindBody,
   details,
@@ -251,7 +173,12 @@ export const EntryLayout = ({
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isReporting, setIsReporting] = useState(false);
   const [note, setNote] = useState('');
-  const related = relatedOf(graph, node);
+  const sections = useMemo(() => buildRelatedSections(graph, node), [graph, node]);
+  const relatedTotal = relatedCount(sections, sources.length);
+  const [body, setBody] = useState<HTMLDivElement | null>(null);
+  const bodyWidth = useElementWidth(body);
+  // Dragged wide, the sections move beside the content instead of below it.
+  const isWide = (bodyWidth ?? 0) >= WIDE_FROM;
   const confirmation = node.confirmedBy?.[node.confirmedBy.length - 1];
   // Headings in the content sit below the entry's own title.
   const markdownCss = css`
@@ -268,9 +195,36 @@ export const EntryLayout = ({
     }
   `;
 
+  const relatedPanel =
+    relatedTotal > 0 ? (
+      <RelatedPanel
+        data={sections}
+        node={node}
+        onOpen={onOpen}
+        filters={filters}
+        sources={sources}
+        onFilterType={onFilterType}
+        onAskGap={onAskGap}
+      />
+    ) : null;
+
   return (
     <>
       <EuiFlyoutHeader hasBorder data-test-subj="nightshiftKnowledgeEntryHeader">
+        {backTo && onBack ? (
+          <EuiButtonEmpty
+            size="xs"
+            flush="left"
+            iconType="sortLeft"
+            onClick={onBack}
+            data-test-subj="nightshiftKnowledgeBackTo"
+          >
+            {i18n.translate('xpack.nightshift.knowledge.entry.backTo', {
+              defaultMessage: 'Back to {title}',
+              values: { title: backTo.label },
+            })}
+          </EuiButtonEmpty>
+        ) : null}
         {/* Row 1: what it is. The close button sits to the right. */}
         <EuiFlexGroup
           gutterSize="xs"
@@ -291,16 +245,63 @@ export const EntryLayout = ({
         </EuiFlexGroup>
         {/* Row 2: the name, on its own line. */}
         <EuiSpacer size="xs" />
-        <EuiTitle size="s">
-          <h2
-            data-test-subj="nightshiftKnowledgeEntryTitle"
-            className={css`
-              overflow-wrap: anywhere;
-            `}
-          >
-            {node.label}
-          </h2>
-        </EuiTitle>
+        <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+          <EuiFlexItem>
+            <EuiTitle size="s">
+              <h2
+                data-test-subj="nightshiftKnowledgeEntryTitle"
+                className={css`
+                  overflow-wrap: anywhere;
+                `}
+              >
+                {node.label}
+              </h2>
+            </EuiTitle>
+          </EuiFlexItem>
+          {filters && (node.kind === 'team' || node.kind === 'service') ? (
+            <EuiFlexItem grow={false}>
+              <EuiToolTip
+                content={
+                  node.kind === 'team'
+                    ? i18n.translate('xpack.nightshift.knowledge.entry.filterTeam', {
+                        defaultMessage: 'Filter the wiki by this team',
+                      })
+                    : i18n.translate('xpack.nightshift.knowledge.entry.filterService', {
+                        defaultMessage: 'Filter the wiki by this service',
+                      })
+                }
+              >
+                <EuiButtonIcon
+                  iconType="filter"
+                  size="s"
+                  color={
+                    filters.isActive(
+                      node.kind === 'team' ? 'team' : 'service',
+                      node.teamSlug ?? node.service ?? node.label
+                    )
+                      ? 'primary'
+                      : 'text'
+                  }
+                  aria-pressed={filters.isActive(
+                    node.kind === 'team' ? 'team' : 'service',
+                    node.teamSlug ?? node.service ?? node.label
+                  )}
+                  aria-label={i18n.translate('xpack.nightshift.knowledge.entry.filterName', {
+                    defaultMessage: 'Filter the wiki by {name}',
+                    values: { name: node.label },
+                  })}
+                  onClick={() =>
+                    filters.toggle(
+                      node.kind === 'team' ? 'team' : 'service',
+                      node.teamSlug ?? node.service ?? node.label
+                    )
+                  }
+                  data-test-subj="nightshiftKnowledgeFilterByEntry"
+                />
+              </EuiToolTip>
+            </EuiFlexItem>
+          ) : null}
+        </EuiFlexGroup>
         {/* Row 3: how sure, how fresh, where from. */}
         <EuiSpacer size="s" />
         <EuiFlexGroup
@@ -373,6 +374,28 @@ export const EntryLayout = ({
               </EuiText>
             </EuiFlexItem>
           ) : null}
+          {investigations.length > 0 && filters ? (
+            <EuiFlexItem grow={false}>
+              <EuiToolTip
+                content={i18n.translate('xpack.nightshift.knowledge.entry.filterByInvestigation', {
+                  defaultMessage: 'Filter wiki by this investigation',
+                })}
+              >
+                <EuiButtonIcon
+                  iconType="filter"
+                  size="xs"
+                  color={filters.isActive('investigation', investigations[0]) ? 'primary' : 'text'}
+                  aria-pressed={filters.isActive('investigation', investigations[0])}
+                  aria-label={i18n.translate(
+                    'xpack.nightshift.knowledge.entry.filterByInvestigation',
+                    { defaultMessage: 'Filter wiki by this investigation' }
+                  )}
+                  onClick={() => filters.toggle('investigation', investigations[0])}
+                  data-test-subj="nightshiftKnowledgeFilterByInvestigation"
+                />
+              </EuiToolTip>
+            </EuiFlexItem>
+          ) : null}
           {sources.length > 0 ? (
             <EuiFlexItem grow={false}>
               <SourceLogos sources={sources} size="s" />
@@ -397,19 +420,38 @@ export const EntryLayout = ({
               </EuiButton>
             </EuiFlexItem>
           ) : null}
-          {onShowRelated ? (
+          {onShowInList ? (
             <EuiFlexItem grow={false}>
               <EuiButton
                 size="s"
                 color="text"
-                iconType="graphApp"
-                onClick={() => onShowRelated(node)}
+                iconType="list"
+                onClick={() => onShowInList(node)}
                 data-test-subj="nightshiftKnowledgeShowRelated"
               >
-                {i18n.translate('xpack.nightshift.knowledge.entry.showRelated', {
-                  defaultMessage: 'Show related',
+                {i18n.translate('xpack.nightshift.knowledge.entry.showInList', {
+                  defaultMessage: 'Show in list',
                 })}
               </EuiButton>
+            </EuiFlexItem>
+          ) : null}
+          {!isWide && relatedTotal > 0 ? (
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="s"
+                iconType="sortDown"
+                onClick={() =>
+                  document
+                    .querySelector('[data-test-subj=nightshiftKnowledgeRelated]')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                }
+                data-test-subj="nightshiftKnowledgeJumpToRelated"
+              >
+                {i18n.translate('xpack.nightshift.knowledge.entry.jumpToRelated', {
+                  defaultMessage: 'Related ({count})',
+                  values: { count: relatedTotal },
+                })}
+              </EuiButtonEmpty>
             </EuiFlexItem>
           ) : null}
           {actions.length > 0 ? (
@@ -460,91 +502,76 @@ export const EntryLayout = ({
         </EuiFlexGroup>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
-        {summary ? (
-          <>
-            <EuiText size="s" color="subdued" data-test-subj="nightshiftKnowledgeEntrySummary">
-              <p>{summary}</p>
-            </EuiText>
-            <EuiSpacer size="m" />
-          </>
-        ) : null}
-        {isLoading ? (
-          <>
-            <EuiLoadingSpinner size="m" />
-            <EuiSpacer size="l" />
-          </>
-        ) : content && content.trim().length > 0 ? (
-          <Section testSubj="nightshiftKnowledgeEntryContent">
-            <div className={`${pageMarkdownCss} ${markdownCss}`}>
-              <EuiMarkdownFormat textSize="s">{content}</EuiMarkdownFormat>
-            </div>
-          </Section>
-        ) : null}
-        {kindBody ? (
-          <Section testSubj="nightshiftKnowledgeEntryKindBody">{kindBody}</Section>
-        ) : null}
-        {related.length > 0 ? (
-          <Section
-            title={i18n.translate('xpack.nightshift.knowledge.entry.related', {
-              defaultMessage: 'Related',
-            })}
-            testSubj="nightshiftKnowledgeRelated"
-          >
-            <RelatedGroups related={related} onOpen={onOpen} />
-          </Section>
-        ) : null}
-        {investigations.length > 1 || connectors.length > 0 || sources.length > 0 ? (
-          <Section
-            title={i18n.translate('xpack.nightshift.knowledge.entry.sources', {
-              defaultMessage: 'Sources',
-            })}
-            testSubj="nightshiftKnowledgeEntrySources"
-          >
-            <EuiFlexGroup gutterSize="s" wrap responsive={false} alignItems="center">
-              {investigations.map((id) => (
-                <EuiFlexItem grow={false} key={id}>
-                  <EuiBadge
-                    color="hollow"
-                    iconType="search"
-                    href={investigationUrl(id)}
-                    data-test-subj="nightshiftKnowledgeEntrySourceInvestigation"
+        <div ref={setBody} data-test-subj="nightshiftKnowledgeEntryBody">
+          <EuiFlexGroup gutterSize="l" alignItems="flexStart" responsive={false}>
+            <EuiFlexItem
+              className={css`
+                min-width: 0;
+              `}
+            >
+              {summary ? (
+                <>
+                  <EuiText
+                    size="s"
+                    color="subdued"
+                    data-test-subj="nightshiftKnowledgeEntrySummary"
                   >
-                    {i18n.translate('xpack.nightshift.knowledge.entry.investigation', {
-                      defaultMessage: 'Investigation {id}',
-                      values: { id: id.slice(0, 8) },
-                    })}
-                  </EuiBadge>
-                </EuiFlexItem>
-              ))}
-              {sources.length > 0 ? <SourceBadges sources={sources} /> : null}
-              {connectors.map((connector) => (
-                <EuiFlexItem grow={false} key={connector}>
-                  <EuiBadge color="hollow" iconType="plugs">
-                    {connector}
-                  </EuiBadge>
-                </EuiFlexItem>
-              ))}
-            </EuiFlexGroup>
-          </Section>
-        ) : null}
-        {details.length > 0 ? (
-          <Section
-            title={i18n.translate('xpack.nightshift.knowledge.entry.details', {
-              defaultMessage: 'Details',
-            })}
-            testSubj="nightshiftKnowledgeEntryDetails"
-          >
-            <EuiDescriptionList
-              type="column"
-              compressed
-              columnWidths={[1, 3]}
-              listItems={details.map((detail) => ({
-                title: detail.label,
-                description: detail.value,
-              }))}
-            />
-          </Section>
-        ) : null}
+                    <p>{summary}</p>
+                  </EuiText>
+                  <EuiSpacer size="m" />
+                </>
+              ) : null}
+              {isLoading ? (
+                <>
+                  <EuiLoadingSpinner size="m" />
+                  <EuiSpacer size="l" />
+                </>
+              ) : content && content.trim().length > 0 ? (
+                <Section testSubj="nightshiftKnowledgeEntryContent">
+                  <div className={`${pageMarkdownCss} ${markdownCss}`}>
+                    <EuiMarkdownFormat textSize="s">{content}</EuiMarkdownFormat>
+                  </div>
+                </Section>
+              ) : null}
+              {kindBody ? (
+                <Section testSubj="nightshiftKnowledgeEntryKindBody">{kindBody}</Section>
+              ) : null}
+              {isWide ? null : relatedPanel}
+              {details.length > 0 ? (
+                <Section
+                  title={i18n.translate('xpack.nightshift.knowledge.entry.details', {
+                    defaultMessage: 'Details',
+                  })}
+                  testSubj="nightshiftKnowledgeEntryDetails"
+                >
+                  <EuiDescriptionList
+                    type="column"
+                    compressed
+                    columnWidths={[1, 3]}
+                    listItems={details.map((detail) => ({
+                      title: detail.label,
+                      description: detail.value,
+                    }))}
+                  />
+                </Section>
+              ) : null}
+            </EuiFlexItem>
+            {isWide ? (
+              <EuiFlexItem
+                grow={false}
+                className={css`
+                  inline-size: 340px;
+                  position: sticky;
+                  top: 0;
+                  align-self: flex-start;
+                `}
+                data-test-subj="nightshiftKnowledgeSideColumn"
+              >
+                {relatedPanel}
+              </EuiFlexItem>
+            ) : null}
+          </EuiFlexGroup>
+        </div>
       </EuiFlyoutBody>
       {onConfirm || onWithdraw || onReport ? (
         <EuiFlyoutFooter data-test-subj="nightshiftKnowledgeEntryFooter">

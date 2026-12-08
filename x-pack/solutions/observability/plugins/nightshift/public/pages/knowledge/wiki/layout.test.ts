@@ -11,18 +11,18 @@ import { flyoutWidths } from './entry_flyout';
 describe('columnLayout', () => {
   it('shows every column when there is room', () => {
     expect(columnLayout(1100)).toEqual({
-      columns: ['title', 'type', 'confidence', 'sources', 'updated', 'related'],
+      columns: ['title', 'type', 'confidence', 'sources', 'foundIn', 'updated', 'related'],
       compact: false,
     });
   });
 
-  it('drops related, then updated, then sources as the panel narrows, never starving the title', () => {
+  it('drops related, updated, found in and sources, in that order, as the panel narrows, never starving the title', () => {
     expect(columnLayout(800).columns).toEqual([
       'title',
       'type',
       'confidence',
       'sources',
-      'updated',
+      'foundIn',
     ]);
     expect(columnLayout(700).columns).toEqual(['title', 'type', 'confidence', 'sources']);
     expect(columnLayout(560).columns).toEqual(['title', 'type', 'confidence']);
@@ -42,12 +42,17 @@ describe('columnLayout', () => {
 });
 
 describe('flyoutWidths', () => {
-  it('is about 40% of the window, at least 520 where there is room', () => {
-    expect(flyoutWidths(1600)).toMatchObject({ size: 640, minWidth: 520, maxWidth: 800 });
+  it('starts at about 40% of the window, at least 520 where there is room', () => {
+    expect(flyoutWidths(1600)).toMatchObject({ size: 640, minWidth: 520 });
   });
 
-  it('never leaves the content under about 420px', () => {
-    const { maxWidth } = flyoutWidths(1270);
-    expect(1270 - 380 - maxWidth).toBeGreaterThanOrEqual(410);
+  it('never starts so wide that the content beside it keeps under about 420px', () => {
+    const { size } = flyoutWidths(1270);
+    expect(1270 - 380 - size).toBeGreaterThanOrEqual(420);
+  });
+
+  it('can be dragged wide enough for the related sections to move beside the content', () => {
+    // The side column needs a body of about 900px; at 1600px the flyout may reach 1000.
+    expect(flyoutWidths(1600).maxWidth).toBeGreaterThan(900);
   });
 });

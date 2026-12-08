@@ -66,6 +66,12 @@ export const TREEMAP_DIMENSIONS: Array<{ id: Dimension; label: string }> = [
       defaultMessage: 'Source',
     }),
   },
+  {
+    id: 'investigation',
+    label: i18n.translate('xpack.nightshift.knowledge.treemap.investigation', {
+      defaultMessage: 'Investigation',
+    }),
+  },
 ];
 
 export interface TreemapTile {

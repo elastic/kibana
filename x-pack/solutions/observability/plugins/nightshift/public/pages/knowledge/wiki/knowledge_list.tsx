@@ -7,12 +7,14 @@
 
 import React, { useMemo, useState } from 'react';
 import {
+  EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
   EuiInMemoryTable,
   EuiLink,
   EuiText,
+  EuiToolTip,
   type EuiBasicTableColumn,
 } from '@elastic/eui';
 import { css } from '@emotion/css';
@@ -24,6 +26,7 @@ import { KIND_ICONS, useKindColors } from './kind_style';
 import { confidenceOf } from './confidence';
 import { ConfidenceIndicator } from './confidence_indicator';
 import { SourceLogos } from './sources';
+import { investigationLabel, useInvestigationInfo } from './use_investigation_infos';
 import { useElementWidth } from './use_element_width';
 
 const MAX_RELATED = 3;
@@ -83,7 +86,14 @@ export const KindLabel = ({ node, plural = false }: { node: KnowledgeNode; plura
   );
 };
 
-export type ColumnKey = 'title' | 'type' | 'confidence' | 'sources' | 'updated' | 'related';
+export type ColumnKey =
+  | 'title'
+  | 'type'
+  | 'confidence'
+  | 'sources'
+  | 'foundIn'
+  | 'updated'
+  | 'related';
 
 export const COLUMN_WIDTH = {
   /** The title never gets less than this; columns drop out before it shrinks. */
@@ -91,6 +101,7 @@ export const COLUMN_WIDTH = {
   type: 140,
   confidence: 120,
   sources: 110,
+  foundIn: 90,
   updated: 130,
   related: 170,
 };
@@ -120,6 +131,7 @@ export const columnLayout = (width: number): ColumnLayout => {
     add('type', COLUMN_WIDTH.type);
     add('confidence', COLUMN_WIDTH.confidence);
     add('sources', COLUMN_WIDTH.sources);
+    add('foundIn', COLUMN_WIDTH.foundIn);
     add('updated', COLUMN_WIDTH.updated);
     add('related', COLUMN_WIDTH.related);
   }
@@ -132,10 +144,52 @@ export interface KnowledgeListProps {
   onOpen: (node: KnowledgeNode) => void;
   /** Page the table; off inside an accordion, which has its own "Show more". */
   paginated?: boolean;
+  /** Filters the wiki by the investigation that found a row's entry. */
+  onFilterInvestigation?: (id: string) => void;
 }
 
+/** A small button on a row: "Found in <title> — filter the wiki by it". */
+const InvestigationFilterButton = ({
+  id,
+  count,
+  onFilter,
+}: {
+  id: string;
+  /** How many investigations found the entry. */
+  count: number;
+  onFilter?: (id: string) => void;
+}) => {
+  const title = investigationLabel(useInvestigationInfo(id), id);
+  const label = i18n.translate('xpack.nightshift.knowledge.list.foundInTooltip', {
+    defaultMessage:
+      '{count, plural, one {Found in {title}} other {Found in {title} and # more}}. Click to filter the wiki by it',
+    values: { title, count },
+  });
+  return (
+    <EuiToolTip content={label}>
+      <EuiButtonEmpty
+        size="xs"
+        iconType="search"
+        color="text"
+        isDisabled={!onFilter}
+        aria-label={label}
+        onClick={() => onFilter?.(id)}
+        data-test-subj={`nightshiftKnowledgeRowInvestigation-${id}`}
+      >
+        {count}
+      </EuiButtonEmpty>
+    </EuiToolTip>
+  );
+};
+
 /** Every entry matching the filters, as a table to browse and open. */
-export const KnowledgeList = ({ graph, nodes, onOpen, paginated = true }: KnowledgeListProps) => {
+export const KnowledgeList = ({
+  graph,
+  nodes,
+  onOpen,
+  paginated = true,
+  onFilterInvestigation,
+}: KnowledgeListProps) => {
   // Newest first; the table's own sorting only applies once someone clicks a header.
   const rows = useMemo(() => sortByUpdated(buildRows(graph, nodes)), [graph, nodes]);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
@@ -222,6 +276,20 @@ export const KnowledgeList = ({ graph, nodes, onOpen, paginated = true }: Knowle
       render: (_sources: unknown, row: KnowledgeRow) => (
         <SourceLogos sources={row.node.sources} size="s" />
       ),
+    },
+    foundIn: {
+      name: i18n.translate('xpack.nightshift.knowledge.list.foundIn', {
+        defaultMessage: 'Found in',
+      }),
+      width: `${COLUMN_WIDTH.foundIn}px`,
+      render: (row: KnowledgeRow) =>
+        row.node.foundIn?.[0] ? (
+          <InvestigationFilterButton
+            id={row.node.foundIn[0]}
+            count={row.node.foundIn.length}
+            onFilter={onFilterInvestigation}
+          />
+        ) : null,
     },
     updated: {
       field: 'updated',

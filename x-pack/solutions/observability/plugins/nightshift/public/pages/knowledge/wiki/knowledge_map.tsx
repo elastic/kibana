@@ -12,6 +12,7 @@ import { i18n } from '@kbn/i18n';
 import { UNOWNED_CLUSTER, type KnowledgeGraph, type KnowledgeNode } from './knowledge_graph';
 import type { GraphLayout } from './graph_layout';
 import { useKindColors } from './kind_style';
+import { HOVER_DELAY } from './node_hover_card';
 import {
   CONFIDENCE_LEVELS,
   confidenceOf,
@@ -67,6 +68,8 @@ export interface KnowledgeMapProps {
   focusKey?: number;
   onSelect: (id: string | undefined) => void;
   height: number;
+  /** The content of the card that opens when the pointer rests on a node. */
+  renderHoverCard?: (node: KnowledgeNode) => React.ReactNode;
 }
 
 export function KnowledgeMap({
@@ -78,6 +81,7 @@ export function KnowledgeMap({
   focusKey,
   onSelect,
   height,
+  renderHoverCard,
 }: KnowledgeMapProps) {
   const { euiTheme } = useEuiTheme();
   const colors = useKindColors();
@@ -86,7 +90,19 @@ export function KnowledgeMap({
   const [width, setWidth] = useState(900);
   const [transform, setTransform] = useState<Transform | undefined>();
   const [hoverId, setHoverId] = useState<string | undefined>();
+  // The card opens a moment after the pointer settles, and goes when it leaves or the map moves.
+  const [cardId, setCardId] = useState<string | undefined>();
+  const cardTimer = useRef<ReturnType<typeof setTimeout>>();
+  const showCard = (id: string) => {
+    clearTimeout(cardTimer.current);
+    cardTimer.current = setTimeout(() => setCardId(id), HOVER_DELAY);
+  };
+  const hideCard = () => {
+    clearTimeout(cardTimer.current);
+    setCardId(undefined);
+  };
   const drag = useRef<{ x: number; y: number; moved: boolean } | undefined>();
+  useEffect(() => () => clearTimeout(cardTimer.current), []);
   // Until someone pans or zooms, the map keeps fitting itself as teams and services load in.
   const interacted = useRef(false);
 
@@ -238,6 +254,7 @@ export function KnowledgeMap({
           defaultMessage: 'Knowledge map',
         })}
         onPointerDown={(event) => {
+          hideCard();
           drag.current = { x: event.clientX, y: event.clientY, moved: false };
           (event.target as Element).setPointerCapture?.(event.pointerId);
         }}
@@ -379,10 +396,32 @@ export function KnowledgeMap({
                     cursor: pointer;
                     transition: opacity 150ms;
                   `}
-                  onPointerEnter={() => setHoverId(node.id)}
-                  onPointerLeave={() => setHoverId(undefined)}
+                  tabIndex={0}
+                  role="button"
+                  aria-label={node.label}
+                  onPointerEnter={() => {
+                    setHoverId(node.id);
+                    showCard(node.id);
+                  }}
+                  onPointerLeave={() => {
+                    setHoverId(undefined);
+                    hideCard();
+                  }}
+                  onFocus={() => {
+                    setHoverId(node.id);
+                    showCard(node.id);
+                  }}
+                  onBlur={() => {
+                    setHoverId(undefined);
+                    hideCard();
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      onSelect(node.id);
+                    }
+                  }}
                 >
-                  <title>{node.label}</title>
                   {selected && (
                     <circle
                       cx={position.x}
@@ -484,10 +523,76 @@ export function KnowledgeMap({
           data-test-subj="nightshiftKnowledgeMapFit"
         />
       </EuiPanel>
+      {renderHoverCard && cardId && !drag.current?.moved ? (
+        <HoverCardShell
+          node={graph.byId.get(cardId)}
+          position={layout.positions.get(cardId)}
+          transform={t}
+          width={width}
+          height={height}
+          render={renderHoverCard}
+        />
+      ) : null}
       <LegendCard />
     </div>
   );
 }
+
+const CARD_WIDTH = 280;
+const CARD_GAP = 10;
+
+/**
+ * Places the hover card above the node (below when there is no room), centred on it and kept inside
+ * the map, a gap clear of the node so it never covers what you are pointing at.
+ */
+const HoverCardShell = ({
+  node,
+  position,
+  transform,
+  width,
+  height,
+  render,
+}: {
+  node?: KnowledgeNode;
+  position?: { x: number; y: number; r: number };
+  transform: Transform;
+  width: number;
+  height: number;
+  render: (node: KnowledgeNode) => React.ReactNode;
+}) => {
+  const { euiTheme } = useEuiTheme();
+  if (!node || !position) {
+    return null;
+  }
+  const x = position.x * transform.k + transform.x;
+  const y = position.y * transform.k + transform.y;
+  const radius = position.r * transform.k;
+  const left = Math.min(Math.max(x, CARD_WIDTH / 2 + 8), Math.max(width - CARD_WIDTH / 2 - 8, 0));
+  const above = y > height * 0.45;
+  return (
+    <div
+      role="tooltip"
+      data-test-subj="nightshiftKnowledgeHoverCardShell"
+      data-placement={above ? 'above' : 'below'}
+      className={css`
+        position: absolute;
+        pointer-events: none;
+        z-index: 2;
+        inline-size: ${CARD_WIDTH}px;
+        left: ${left}px;
+        top: ${above ? y - radius - CARD_GAP : y + radius + CARD_GAP}px;
+        transform: translate(-50%, ${above ? '-100%' : '0'});
+        padding: ${euiTheme.size.s} ${euiTheme.size.m};
+        background: ${euiTheme.colors.backgroundBasePlain};
+        border: ${euiTheme.border.thin};
+        border-radius: ${euiTheme.border.radius.medium};
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+      `}
+    >
+      {render(node)}
+    </div>
+  );
+};
 
 /** How to read the map: the same three confidence levels as the list and the entries. */
 const LegendCard = () => {

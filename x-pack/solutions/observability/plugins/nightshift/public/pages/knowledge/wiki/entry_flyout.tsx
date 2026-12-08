@@ -50,11 +50,18 @@ import {
   type EntryAction,
   type EntryDetail,
 } from './entry_layout';
-import { nameKey, serviceNodeId, type KnowledgeGraph, type KnowledgeNode } from './knowledge_graph';
+import {
+  nameKey,
+  serviceNodeId,
+  type KnowledgeGraph,
+  type KnowledgeNode,
+  type KnowledgeNodeKind,
+} from './knowledge_graph';
 import { getKindSingularLabel } from './kind_labels';
 import { RUNBOOK_KINDS } from './facets';
 import { ConfidenceIndicator } from './confidence_indicator';
-import { useInvestigationTitle } from './use_investigation_title';
+import { useInvestigationInfo } from './use_investigation_infos';
+import { FilterChip, type FilterActions } from './filter_chips';
 import { useWindowWidth } from './use_element_width';
 
 const percent = (value: number | undefined) =>
@@ -88,7 +95,14 @@ interface EntryFlyoutProps {
   onOpen: (node: KnowledgeNode) => void;
   onAsk?: (node: KnowledgeNode) => void;
   onAskMessage?: (message: string) => void;
-  onShowRelated?: (node: KnowledgeNode) => void;
+  /** Narrows the list to this entry and what it links to. */
+  onShowInList?: (node: KnowledgeNode) => void;
+  /** Filters the wiki behind the flyout by a clicked value. */
+  filters?: FilterActions;
+  /** The entry this one was opened from, for the Back link. */
+  backTo?: KnowledgeNode;
+  onBack?: () => void;
+  onFilterType?: (kind: KnowledgeNodeKind) => void;
 }
 
 /**
@@ -100,10 +114,18 @@ export const FLYOUT_LEFT_CONTENT = 420;
 /** The page chrome (navigation and gutters) that is not content. */
 const PAGE_CHROME = 380;
 
-/** About 40% of the window, never less than 520 and never so wide the content keeps under 420. */
+/**
+ * About 40% of the window to start with, never so wide that the list beside it keeps under about
+ * 420px. It can be dragged wider than that, up to the point the list is nearly gone, which is when
+ * the related sections move into a column beside the content.
+ */
 export const flyoutWidths = (windowWidth: number) => {
-  const maxWidth = Math.max(440, windowWidth - PAGE_CHROME - FLYOUT_LEFT_CONTENT);
-  return { maxWidth, minWidth: Math.min(520, maxWidth), size: Math.round(windowWidth * 0.4) };
+  const size = Math.min(
+    Math.round(windowWidth * 0.4),
+    windowWidth - PAGE_CHROME - FLYOUT_LEFT_CONTENT
+  );
+  const maxWidth = Math.max(440, windowWidth - PAGE_CHROME - 220);
+  return { size, maxWidth, minWidth: Math.min(520, size) };
 };
 
 export const EntryFlyout = ({ node, onClose, ...rest }: EntryFlyoutProps) => {
@@ -111,7 +133,7 @@ export const EntryFlyout = ({ node, onClose, ...rest }: EntryFlyoutProps) => {
   return (
     <EuiFlyout
       type="push"
-      size={Math.min(widths.size, widths.maxWidth)}
+      size={widths.size}
       maxWidth={widths.maxWidth}
       resizable
       minWidth={widths.minWidth}
@@ -302,7 +324,11 @@ const EntryContent = ({
   onOpen,
   onAsk,
   onAskMessage,
-  onShowRelated,
+  onShowInList,
+  filters,
+  backTo,
+  onBack,
+  onFilterType,
 }: EntryFlyoutProps & { node: KnowledgeNode }) => {
   const { application, http } = useKibana().services;
   const { canManage, canManageAndConfigure } = getNightshiftCapabilities(
@@ -340,7 +366,7 @@ const EntryContent = ({
     memoryDetail?.page.conversation_id,
     node.conversationId,
   ]);
-  const investigationTitle = useInvestigationTitle(investigations[0]);
+  const investigationTitle = useInvestigationInfo(investigations[0])?.title;
 
   // Team and service pages say no more than their ownership records, so they are not shown.
   const rawContent = isOwnership
@@ -361,7 +387,6 @@ const EntryContent = ({
         ? undefined
         : page?.description || undefined;
 
-  const connectors = unique([node.source, memoryDetail?.page.source]);
   const sources = unique([...(page?.sources ?? node.sources ?? [])]);
   const confirmedBy = page?.confirmed_by ?? node.confirmedBy;
   const shownNode: KnowledgeNode = confirmedBy?.length ? { ...node, confirmedBy } : node;
@@ -396,7 +421,19 @@ const EntryContent = ({
           <EuiFlexGroup gutterSize="xs" wrap responsive={false}>
             {tags.map((tag) => (
               <EuiFlexItem grow={false} key={tag}>
-                <EuiBadge color="hollow">{tag}</EuiBadge>
+                {filters ? (
+                  <FilterChip
+                    label={tag}
+                    tooltip={i18n.translate('xpack.nightshift.knowledge.chip.filterTag', {
+                      defaultMessage: 'Filter the wiki by this tag',
+                    })}
+                    active={filters.isActive('tag', tag)}
+                    onToggle={() => filters.toggle('tag', tag)}
+                    testSubj={`nightshiftKnowledgeChip-tag-${tag}`}
+                  />
+                ) : (
+                  <EuiBadge color="hollow">{tag}</EuiBadge>
+                )}
               </EuiFlexItem>
             ))}
           </EuiFlexGroup>
@@ -472,6 +509,27 @@ const EntryContent = ({
         value: page.corroborations,
       }
     );
+    if (confirmedBy && confirmedBy.length > 0) {
+      details.push({
+        key: 'confirmedBy',
+        label: i18n.translate('xpack.nightshift.knowledge.entry.confirmedByDetail', {
+          defaultMessage: 'Confirmed by',
+        }),
+        value: confirmedBy.map((entry) => entry.user).join(', '),
+      });
+    }
+    if ((page.authored_by ?? []).length > 0) {
+      details.push({
+        key: 'authors',
+        label: i18n.translate('xpack.nightshift.knowledge.entry.authors', {
+          defaultMessage: 'Written in',
+        }),
+        value: i18n.translate('xpack.nightshift.knowledge.entry.authorsCount', {
+          defaultMessage: '{count, plural, one {# investigation} other {# investigations}}',
+          values: { count: page.authored_by?.length ?? 0 },
+        }),
+      });
+    }
   }
 
   const kindBody =
@@ -680,13 +738,17 @@ const EntryContent = ({
         node={shownNode}
         onOpen={onOpen}
         onAsk={onAsk}
-        onShowRelated={onShowRelated}
+        onShowInList={onShowInList}
+        filters={filters}
+        backTo={backTo}
+        onBack={onBack}
+        onFilterType={onFilterType}
+        onAskGap={onAskMessage}
         summary={summary}
         content={content}
         isLoading={isLoading}
         investigations={investigations}
         investigationTitle={investigationTitle}
-        connectors={connectors}
         sources={sources}
         kindBody={kindBody}
         details={details}

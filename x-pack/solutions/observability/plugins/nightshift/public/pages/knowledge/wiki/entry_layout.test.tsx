@@ -70,7 +70,7 @@ describe('withoutLeadingTitle', () => {
 });
 
 describe('EntryLayout', () => {
-  it('shows one title, confidence with its reason, recency, content, related, sources and details', () => {
+  it('shows one title, confidence with its reason, recency, content, related and details', () => {
     const onOpen = jest.fn();
     const onArchive = jest.fn();
     const node = graph.byId.get(memoryNodeId('m1'))!;
@@ -83,7 +83,6 @@ describe('EntryLayout', () => {
         summary="The ingress proxy returned 502s in us-east-2."
         content={'## Alert\n\nRead the proxy logs.'}
         investigations={['conv-12345678']}
-        connectors={['PagerDuty']}
         details={[{ key: 'usefulness', label: 'Usefulness', value: '67%' }]}
         actions={[{ key: 'archive', label: 'Archive', icon: 'archive', onClick: onArchive }]}
       />
@@ -104,13 +103,12 @@ describe('EntryLayout', () => {
     expect(screen.getByTestId('nightshiftKnowledgeEntryContent')).toHaveTextContent(
       'Read the proxy logs.'
     );
-    expect(screen.getByTestId('nightshiftKnowledgeEntrySources')).toHaveTextContent('PagerDuty');
     expect(screen.getByTestId('nightshiftKnowledgeEntryDetails')).toHaveTextContent('67%');
 
-    // Related is grouped by type; following an item opens it.
-    const services = screen.getByTestId('nightshiftKnowledgeRelatedGroup-service');
-    expect(services).toHaveTextContent('Services');
-    fireEvent.click(within(services).getByText('ingress-proxy'));
+    // The proxy is only named in the text, so it is a "possibly related" name match, collapsed.
+    expect(screen.queryByTestId('nightshiftKnowledgeRelated-service:ingress-proxy')).toBeNull();
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgePossiblyToggle'));
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeRelated-service:ingress-proxy'));
     expect(onOpen).toHaveBeenCalledWith(
       expect.objectContaining({ id: serviceNodeId('ingress-proxy') })
     );
@@ -132,7 +130,6 @@ describe('EntryLayout', () => {
         node={{ ...node, confirmedBy: [{ user: 'ana', at: '2026-12-07T00:00:00.000Z' }] }}
         onOpen={jest.fn()}
         investigations={[]}
-        connectors={[]}
         details={[]}
         actions={[]}
         onConfirm={onConfirm}
@@ -166,7 +163,6 @@ describe('EntryLayout', () => {
         node={node}
         onOpen={jest.fn()}
         investigations={[]}
-        connectors={[]}
         details={[]}
         actions={[]}
       />

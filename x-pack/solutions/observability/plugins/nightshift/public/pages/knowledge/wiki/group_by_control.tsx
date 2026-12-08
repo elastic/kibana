@@ -26,6 +26,9 @@ export const GROUP_LABELS: Record<GroupBy, string> = {
     defaultMessage: 'Confidence',
   }),
   source: i18n.translate('xpack.nightshift.knowledge.group.source', { defaultMessage: 'Source' }),
+  investigation: i18n.translate('xpack.nightshift.knowledge.group.investigation', {
+    defaultMessage: 'Investigation',
+  }),
 };
 
 /** The icon of a grouping, matching the icons its group headers carry. */
@@ -41,7 +44,9 @@ const groupIcon = (dimension: Dimension) =>
             ? KIND_ICONS.team
             : dimension === 'service'
               ? KIND_ICONS.service
-              : 'plugs'
+              : dimension === 'investigation'
+                ? 'search'
+                : 'plugs'
       }
       aria-hidden
     />

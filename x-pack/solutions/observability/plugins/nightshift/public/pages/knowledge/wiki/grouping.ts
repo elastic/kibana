@@ -18,6 +18,7 @@ export const GROUP_OPTIONS: readonly GroupBy[] = [
   'service',
   'confidence',
   'source',
+  'investigation',
 ];
 
 /** Entries with nothing on the dimension (no team, no source) sit under this value. */

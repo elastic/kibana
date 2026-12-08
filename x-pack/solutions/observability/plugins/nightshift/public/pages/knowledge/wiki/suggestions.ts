@@ -49,6 +49,10 @@ export const getKeyLabel = (key: FilterKey): string => {
       return i18n.translate('xpack.nightshift.knowledge.search.key.source', {
         defaultMessage: 'source',
       });
+    case 'investigation':
+      return i18n.translate('xpack.nightshift.knowledge.search.key.investigation', {
+        defaultMessage: 'investigation',
+      });
     case 'confidence':
       return i18n.translate('xpack.nightshift.knowledge.search.key.confidence', {
         defaultMessage: 'confidence',
@@ -74,7 +78,8 @@ export const getKeyLabel = (key: FilterKey): string => {
 export const buildVocabulary = (
   graph: KnowledgeGraph,
   teams: Team[],
-  resolveSource: (id: string) => string
+  resolveSource: (id: string) => string,
+  resolveInvestigation: (id: string) => string = (id) => id
 ): Map<FilterKey, SuggestionValue[]> => {
   const vocabulary = new Map<FilterKey, SuggestionValue[]>();
   const add = (entry: SuggestionValue) => {
@@ -96,6 +101,9 @@ export const buildVocabulary = (
     }
     for (const source of node.sources ?? []) {
       add({ key: 'source', value: source, label: resolveSource(source) });
+    }
+    for (const id of node.foundIn ?? []) {
+      add({ key: 'investigation', value: id, label: resolveInvestigation(id) });
     }
     for (const tag of node.tags ?? []) {
       add({ key: 'tag', value: tag, label: tag });

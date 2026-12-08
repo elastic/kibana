@@ -17,7 +17,7 @@ import {
 import { buildFacetIndex, createFacets, hasKnowledge, sortOptions } from './facets';
 import { buildSuggestions, buildVocabulary, parseKeyPrefix } from './suggestions';
 import { decodePill, encodePill, filtersFromPills, pillsFromFilters } from './search_bar';
-import { filtersFromParams } from './tab';
+import { filtersFromParams, modesFromParams } from './tab';
 import type { WikiPageSummary } from './types';
 
 const teams: Team[] = [
@@ -99,18 +99,52 @@ describe('createFacets', () => {
     expect(createFacets(graph, index, {}, { showEmpty: true }).matching).toContain(quiet);
   });
 
-  it('counts each dimension without its own selection, so alternatives can still be added', () => {
-    const facets = createFacets(graph, index, { type: ['runbook'], source: ['slack'] }, scope);
-    expect(facets.matching.map((node) => node.id)).toEqual([pageNodeId('wiki_runbook_quote')]);
-    // Type counts ignore the type selection but keep source=slack.
-    const types = facets.countsFor('type');
-    expect(types.get('runbook')).toBe(1);
-    expect(types.get('alert')).toBe(1);
-    expect(types.get('query')).toBeUndefined();
-    // Source counts ignore the source selection but keep type=runbook.
-    const sources = facets.countsFor('source');
-    expect(sources.get('elastic-pagerduty')).toBe(1);
+  it('counts what is on screen: choosing a value narrows every other count, and its own too', () => {
+    // Slack has two entries, one of which also came from PagerDuty.
+    const all = createFacets(graph, index, {}, scope);
+    expect(all.countsFor('source').get('slack')).toBe(2);
+    expect(all.countsFor('source').get('elastic-pagerduty')).toBe(1);
+
+    const narrowed = createFacets(graph, index, { source: ['elastic-pagerduty'] }, scope);
+    expect(narrowed.matching.map((node) => node.id)).toEqual([pageNodeId('wiki_runbook_quote')]);
+    const sources = narrowed.countsFor('source');
+    // Slack drops to the overlap with PagerDuty; the selected source is what is on screen.
     expect(sources.get('slack')).toBe(1);
+    expect(sources.get('elastic-pagerduty')).toBe(1);
+    // Types follow the same results: only runbooks are left.
+    const types = narrowed.countsFor('type');
+    expect(types.get('runbook')).toBe(1);
+    expect(types.get('alert')).toBeUndefined();
+  });
+
+  it('gives a value that no result has no count at all, so the panel can dim it', () => {
+    const narrowed = createFacets(graph, index, { type: ['alert'] }, scope);
+    expect(narrowed.countsFor('source').get('elastic-pagerduty')).toBeUndefined();
+    expect(narrowed.countsFor('source').get('slack')).toBe(1);
+  });
+
+  it('counts recover when a filter is removed', () => {
+    const filtered = createFacets(graph, index, { type: ['alert'] }, scope);
+    expect(filtered.countsFor('type').get('runbook')).toBeUndefined();
+    const cleared = createFacets(graph, index, {}, scope);
+    expect(cleared.countsFor('type').get('runbook')).toBe(1);
+    expect(cleared.countsFor('type').get('alert')).toBe(1);
+  });
+
+  it('matches any selected value by default and every one of them in "all" mode', () => {
+    const any = createFacets(graph, index, { source: ['slack', 'elastic-pagerduty'] }, scope);
+    expect(any.matching.map((node) => node.id).sort()).toEqual(
+      [pageNodeId('wiki_alert_alloc'), pageNodeId('wiki_runbook_quote')].sort()
+    );
+    const all = createFacets(graph, index, { source: ['slack', 'elastic-pagerduty'] }, scope, {
+      source: 'all',
+    });
+    expect(all.matching.map((node) => node.id)).toEqual([pageNodeId('wiki_runbook_quote')]);
+    // Type has no "all": an entry has one type, so asking for all of two would give nothing.
+    const types = createFacets(graph, index, { type: ['runbook', 'alert'] }, scope, {
+      type: 'all',
+    });
+    expect(types.matching).toHaveLength(2);
   });
 
   it('counts a team, its services and their knowledge, and a service with what it links to', () => {
@@ -118,7 +152,6 @@ describe('createFacets', () => {
     expect(facets.countsFor('team').get('sre')).toBe(5);
     expect(facets.countsFor('service').get('shipping')).toBe(2);
     expect(facets.countWith('service', 'payment')).toBe(2);
-    expect(facets.countWithout('team')).toBe(facets.matching.length);
   });
 
   it('breaks counts down by confidence for the strip', () => {
@@ -150,11 +183,12 @@ describe('options', () => {
     ).toEqual(['b', 'c', 'a']);
   });
 
-  it('counts the confidence breakdown without its own selection', () => {
+  it('counts the confidence breakdown of what is on screen', () => {
     const facets = createFacets(graph, index, { confidence: ['high'] }, scope);
-    const levels = facets.matchingWithout('confidence');
-    expect(levels.length).toBeGreaterThan(facets.matching.length);
     expect(facets.matching.every((node) => index.levelOf.get(node.id) === 'high')).toBe(true);
+    const confidence = facets.countsFor('confidence');
+    expect(confidence.get('high')).toBe(facets.matching.length);
+    expect(confidence.get('low')).toBeUndefined();
   });
 });
 
@@ -197,6 +231,15 @@ describe('suggestions', () => {
     });
     expect(results.map((s) => s.value)).not.toContain('runbook');
     expect(suggest('')).toEqual([]);
+  });
+});
+
+describe('match mode in the URL', () => {
+  it('reads "all" for the keys that have several values, and ignores the rest', () => {
+    expect(
+      modesFromParams(new URLSearchParams('match.source=all&match.team=any&match.type=all'))
+    ).toEqual({ source: 'all' });
+    expect(modesFromParams(new URLSearchParams(''))).toEqual({});
   });
 });
 

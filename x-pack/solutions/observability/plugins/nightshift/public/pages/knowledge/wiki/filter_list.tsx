@@ -8,6 +8,7 @@
 import React, { useState } from 'react';
 import {
   EuiButtonEmpty,
+  EuiButtonGroup,
   EuiButtonIcon,
   EuiCheckbox,
   EuiFieldSearch,
@@ -43,6 +44,8 @@ export interface FilterOption {
   icon?: IconType;
   iconColor?: string;
   count: number;
+  /** Extra detail for the tooltip, e.g. when an investigation ran. */
+  hint?: string;
 }
 
 export interface FilterSection {
@@ -52,6 +55,8 @@ export interface FilterSection {
   selected: string[];
   onToggle: (value: string) => void;
   onClear: () => void;
+  /** Several selected values: any of them or all of them. Only for keys an entry can have many of. */
+  match?: { mode: 'any' | 'all'; onChange: (mode: 'any' | 'all') => void };
   /** Keep the options in the order given (High, Medium, Low) instead of sorting by count. */
   fixedOrder?: boolean;
   /** Shown beside the title, even when collapsed: the confidence bar. */
@@ -209,8 +214,12 @@ const Row = ({ section, option }: { section: FilterSection; option: FilterOption
               {option.icon ? (
                 <EuiIcon type={option.icon} color={option.iconColor} size="s" aria-hidden />
               ) : null}
-              {option.label.length > LONG_LABEL ? (
-                <EuiToolTip content={option.label} position="right" anchorClassName={labelAnchor}>
+              {option.label.length > LONG_LABEL || option.hint ? (
+                <EuiToolTip
+                  content={option.hint ? `${option.label} · ${option.hint}` : option.label}
+                  position="right"
+                  anchorClassName={labelAnchor}
+                >
                   <span className={ellipsis}>{option.label}</span>
                 </EuiToolTip>
               ) : (
@@ -221,9 +230,25 @@ const Row = ({ section, option }: { section: FilterSection; option: FilterOption
         />
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
-        <EuiNotificationBadge color="subdued" size="s">
-          {option.count}
-        </EuiNotificationBadge>
+        <span
+          title={
+            checked
+              ? i18n.translate('xpack.nightshift.knowledge.filters.countSelected', {
+                  defaultMessage: '{count} of the current results',
+                  values: { count: option.count },
+                })
+              : i18n.translate('xpack.nightshift.knowledge.filters.countOption', {
+                  defaultMessage:
+                    '{count} of the current results. Ticking it adds to what is shown unless the section matches all',
+                  values: { count: option.count },
+                })
+          }
+          data-test-subj={`nightshiftKnowledgeFilterCount-${section.id}-${option.value}`}
+        >
+          <EuiNotificationBadge color="subdued" size="s">
+            {option.count}
+          </EuiNotificationBadge>
+        </span>
       </EuiFlexItem>
     </EuiFlexGroup>
   );
@@ -291,6 +316,35 @@ const Section = ({
         >
           {section.headerExtra}
         </EuiFlexItem>
+        {section.match && section.selected.length > 1 ? (
+          <EuiFlexItem grow={false}>
+            <EuiButtonGroup
+              buttonSize="compressed"
+              isIconOnly={false}
+              legend={i18n.translate('xpack.nightshift.knowledge.filters.match', {
+                defaultMessage: 'Match',
+              })}
+              options={[
+                {
+                  id: 'any',
+                  label: i18n.translate('xpack.nightshift.knowledge.filters.matchAny', {
+                    defaultMessage: 'Any',
+                  }),
+                  'data-test-subj': `nightshiftKnowledgeMatch-${section.id}-any`,
+                },
+                {
+                  id: 'all',
+                  label: i18n.translate('xpack.nightshift.knowledge.filters.matchAll', {
+                    defaultMessage: 'All',
+                  }),
+                  'data-test-subj': `nightshiftKnowledgeMatch-${section.id}-all`,
+                },
+              ]}
+              idSelected={section.match.mode}
+              onChange={(id) => section.match?.onChange(id as 'any' | 'all')}
+            />
+          </EuiFlexItem>
+        ) : null}
         {section.selected.length > 0 ? (
           <EuiFlexItem grow={false}>
             <EuiLink
@@ -375,9 +429,12 @@ export const FilterList = ({
   sections,
   onClearAll,
   headerAction,
+  summary,
 }: {
   sections: FilterSection[];
   onClearAll: () => void;
+  /** How many entries match all the filters, out of how many there are. */
+  summary?: { matching: number; total: number };
   /** Sits at the right of the header, e.g. the collapse button. */
   headerAction?: React.ReactNode;
 }) => {
@@ -446,6 +503,24 @@ export const FilterList = ({
         ) : null}
         {headerAction ? <EuiFlexItem grow={false}>{headerAction}</EuiFlexItem> : null}
       </EuiFlexGroup>
+      {summary ? (
+        <EuiText
+          size="xs"
+          color="subdued"
+          className={css`
+            flex: none;
+          `}
+          data-test-subj="nightshiftKnowledgeFilterSummary"
+        >
+          {i18n.translate('xpack.nightshift.knowledge.filters.summary', {
+            defaultMessage: '{matching} of {total} entries match',
+            values: {
+              matching: summary.matching.toLocaleString(),
+              total: summary.total.toLocaleString(),
+            },
+          })}
+        </EuiText>
+      ) : null}
       <EuiSpacer size="s" />
       <div
         className={css`

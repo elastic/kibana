@@ -41,6 +41,8 @@ export interface KnowledgeNode {
    * `pagerduty-import`. Undefined until the store records it.
    */
   sources?: string[];
+  /** Ids of the investigations that found this entry, newest evidence first. */
+  foundIn?: string[];
   /** Memory tags, without the store's own `memory` tag. */
   tags?: string[];
   /** People who said a wiki page is correct, newest last. */
@@ -66,6 +68,8 @@ export interface KnowledgeEdge {
   target: string;
   kind: KnowledgeEdgeKind;
   certainty: Certainty;
+  /** Ownership, or a name that appears in the entry's title; a name only in its text is weaker. */
+  direct: boolean;
 }
 
 export interface KnowledgeGraph {
@@ -119,6 +123,11 @@ const excerptOf = (text: string | undefined): string | undefined => {
   return clean.length > EXCERPT_LENGTH ? `${clean.slice(0, EXCERPT_LENGTH - 1)}…` : clean;
 };
 
+const uniqueIds = (ids: Array<string | undefined>): string[] | undefined => {
+  const unique = [...new Set(ids.filter((id): id is string => Boolean(id)))];
+  return unique.length > 0 ? unique : undefined;
+};
+
 /** Reads `sources` where a store has started to send it; older documents have none. */
 const sourcesOf = (entry: object): string[] | undefined => {
   const sources = (entry as { sources?: unknown }).sources;
@@ -149,7 +158,8 @@ export const buildKnowledgeGraph = ({
     source: string,
     target: string,
     kind: KnowledgeEdgeKind,
-    certainty: Certainty
+    certainty: Certainty,
+    direct = true
   ) => {
     if (source === target || !byId.has(source) || !byId.has(target)) {
       return;
@@ -157,7 +167,7 @@ export const buildKnowledgeGraph = ({
     const id = `${source}->${target}`;
     const existing = edges.get(id);
     if (!existing || (existing.certainty !== 'confirmed' && certainty === 'confirmed')) {
-      edges.set(id, { id, source, target, kind, certainty });
+      edges.set(id, { id, source, target, kind, certainty, direct: direct || !!existing?.direct });
     }
   };
 
@@ -221,6 +231,7 @@ export const buildKnowledgeGraph = ({
     const established = page.status === 'established';
     const pageFacts = {
       pageId: page.id,
+      foundIn: uniqueIds([page.conversation_id, ...(page.authored_by ?? [])]),
       corroborations: page.corroborations,
       sources: sourcesOf(page),
       confirmedBy: page.confirmed_by?.length ? page.confirmed_by : undefined,
@@ -287,6 +298,7 @@ export const buildKnowledgeGraph = ({
       certainty: 'learned',
       cluster: KNOWLEDGE_CLUSTER,
       memoryId: memory.id,
+      foundIn: uniqueIds([memory.conversation_id]),
       sources: sourcesOf(memory),
       tags: (memory.tags ?? []).filter((tag) => tag !== 'memory'),
       memoryConfidence: memory.confidence,
@@ -337,6 +349,7 @@ export const buildKnowledgeGraph = ({
       continue;
     }
     const text = words(matchTexts.get(node.id) ?? `${node.label} ${node.description ?? ''}`);
+    const titleText = words(node.label);
     let linked = 0;
     for (const { node: target, pattern } of patterns) {
       if (linked >= MAX_MENTIONS) {
@@ -344,7 +357,8 @@ export const buildKnowledgeGraph = ({
       }
       if (pattern.test(text)) {
         linked += 1;
-        addEdge(node.id, target.id, 'mentions', node.certainty);
+        // A name in the title means the entry is about it; one only in the text may be a passing mention.
+        addEdge(node.id, target.id, 'mentions', node.certainty, pattern.test(titleText));
         if (node.cluster === KNOWLEDGE_CLUSTER) {
           node.cluster = target.cluster;
         }

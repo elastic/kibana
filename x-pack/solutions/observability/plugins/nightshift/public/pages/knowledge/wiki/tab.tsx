@@ -22,6 +22,7 @@ import {
   EuiPanel,
   EuiSpacer,
   EuiToolTip,
+  useEuiTheme,
   type IconType,
 } from '@elastic/eui';
 import { css } from '@emotion/css';
@@ -60,11 +61,14 @@ import {
   FILTER_KEYS,
   buildFacetIndex,
   createFacets,
+  MULTI_VALUED_KEYS,
   hasKnowledge,
   valuesOf,
   type Dimension,
   type FilterKey,
   type FilterValues,
+  type MatchMode,
+  type MatchModes,
 } from './facets';
 import {
   ConfidenceBar,
@@ -74,10 +78,12 @@ import {
   type FilterSection,
 } from './filter_list';
 import { StatsRow, type WikiStats } from './stats_row';
+import { NodeHoverCard } from './node_hover_card';
 import { TreemapView, type TreemapTile } from './treemap_view';
 import { SearchPills } from './search_bar';
 import { buildVocabulary } from './suggestions';
 import { useSourceResolver } from './sources';
+import { useInvestigationInfos } from './use_investigation_infos';
 
 type WikiView = 'map' | 'list' | 'treemap';
 
@@ -100,6 +106,7 @@ export const FILTER_URL_KEYS: Record<FilterKey, string> = {
   service: 'svc',
   owner: 'owner',
   source: 'source',
+  investigation: 'investigation',
   confidence: 'confidence',
   status: 'status',
   tag: 'tag',
@@ -166,6 +173,17 @@ export const filtersFromParams = (params: URLSearchParams): FilterValues => {
   return filters;
 };
 
+/** `?match.source=all` asks for entries that have every selected source, not any of them. */
+export const modesFromParams = (params: URLSearchParams): MatchModes => {
+  const modes: MatchModes = {};
+  for (const key of MULTI_VALUED_KEYS) {
+    if (params.get(`match.${key}`) === 'all') {
+      modes[key] = 'all';
+    }
+  }
+  return modes;
+};
+
 const filterChanges = (filters: FilterValues): UrlChanges =>
   Object.fromEntries(FILTER_KEYS.map((key) => [FILTER_URL_KEYS[key], filters[key] ?? []]));
 
@@ -182,6 +200,7 @@ export function WikiTab() {
   const relatedTo = params.get('related') ?? undefined;
   const showEmpty = params.get('empty') === '1';
   const filters = useMemo(() => filtersFromParams(params), [params]);
+  const modes = useMemo(() => modesFromParams(params), [params]);
   const viewParam = params.get('view');
   const view: WikiView = viewParam === 'map' || viewParam === 'treemap' ? viewParam : 'list';
   const groupParam = params.get('group');
@@ -191,7 +210,11 @@ export function WikiTab() {
     : 'type';
   const byParam = params.get('by');
   const groupBy: Dimension =
-    byParam === 'team' || byParam === 'service' || byParam === 'confidence' || byParam === 'source'
+    byParam === 'team' ||
+    byParam === 'service' ||
+    byParam === 'confidence' ||
+    byParam === 'source' ||
+    byParam === 'investigation'
       ? byParam
       : 'type';
 
@@ -207,6 +230,7 @@ export function WikiTab() {
   const fillHeight = useFillHeight(root);
   const scrollerHeight = useElementHeight(scroller);
   const colors = useKindColors();
+  const { euiTheme } = useEuiTheme();
   const resolveSource = useSourceResolver();
 
   const { data, isLoading, isError } = useWikiPages();
@@ -226,8 +250,13 @@ export function WikiTab() {
   );
   const index = useMemo(() => buildFacetIndex(graph, teams), [graph, teams]);
   const facets = useMemo(
-    () => createFacets(graph, index, filters, { related: relatedTo, showEmpty }),
-    [graph, index, filters, relatedTo, showEmpty]
+    () => createFacets(graph, index, filters, { related: relatedTo, showEmpty }, modes),
+    [graph, index, filters, relatedTo, showEmpty, modes]
+  );
+  // Every entry in scope with no filter on, for "N of M entries match".
+  const totalEntries = useMemo(
+    () => createFacets(graph, index, {}, { related: relatedTo, showEmpty }).matching.length,
+    [graph, index, relatedTo, showEmpty]
   );
   const results = facets.matching;
   const resultsGraph = useMemo(() => {
@@ -235,9 +264,15 @@ export function WikiTab() {
     return filterGraph(graph, (node) => ids.has(node.id));
   }, [graph, results]);
   const layout = useMemo(() => layoutKnowledgeGraph(resultsGraph), [resultsGraph]);
+  const investigationIds = useMemo(
+    () => [...new Set(graph.nodes.flatMap((node) => node.foundIn ?? []))],
+    [graph]
+  );
+  const { infos: investigationInfos, labelOf: investigationTitle } =
+    useInvestigationInfos(investigationIds);
   const vocabulary = useMemo(
-    () => buildVocabulary(graph, teams, (id) => resolveSource(id).name),
-    [graph, teams, resolveSource]
+    () => buildVocabulary(graph, teams, (id) => resolveSource(id).name, investigationTitle),
+    [graph, teams, resolveSource, investigationTitle]
   );
 
   /** Changes some URL keys and keeps the rest; every change is a history entry. */
@@ -264,7 +299,16 @@ export function WikiTab() {
     );
   };
 
-  const open = useCallback(
+  const filterActions = useMemo(
+    () => ({
+      isActive: (key: FilterKey, value: string) => (filters[key] ?? []).includes(value),
+      toggle: (key: FilterKey, value: string) => toggleFilter(key, value),
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [filters, search]
+  );
+
+  const openEntry = useCallback(
     (node: KnowledgeNode) =>
       navigate({
         ...CLEAR_ARTICLE,
@@ -272,6 +316,16 @@ export function WikiTab() {
         ...articleChanges(node),
       }),
     [navigate, view]
+  );
+  // The entries you came through inside the flyout, so "Back to …" steps back through them.
+  const [trail, setTrail] = useState<string[]>([]);
+  /** From the list, map or treemap: a fresh start. */
+  const open = useCallback(
+    (node: KnowledgeNode) => {
+      setTrail([]);
+      openEntry(node);
+    },
+    [openEntry]
   );
   const openFromMap = useCallback(
     (id: string) => {
@@ -345,6 +399,20 @@ export function WikiTab() {
     ),
   ];
   const sourceOptions = [...new Set(graph.nodes.flatMap((node) => node.sources ?? []))];
+  // Newest first, so the investigations people are working on are on top.
+  const investigationOptions = [...investigationIds].sort((a, b) =>
+    (investigationInfos.get(b)?.createdAt ?? '').localeCompare(
+      investigationInfos.get(a)?.createdAt ?? ''
+    )
+  );
+  const severityColor = (severity?: string): string | undefined =>
+    severity === 'critical' || severity === 'high'
+      ? euiTheme.colors.danger
+      : severity === 'medium'
+        ? euiTheme.colors.warning
+        : severity === 'low'
+          ? euiTheme.colors.primary
+          : euiTheme.colors.mediumShade;
 
   const labelOf = (key: FilterKey, value: string): string => {
     switch (key) {
@@ -359,6 +427,8 @@ export function WikiTab() {
           : value;
       case 'source':
         return resolveSource(value).name;
+      case 'investigation':
+        return investigationTitle(value);
       default:
         return value;
     }
@@ -379,6 +449,8 @@ export function WikiTab() {
         return { icon: KIND_ICONS.service, color: colors.service };
       case 'source':
         return { icon: resolveSource(value).icon };
+      case 'investigation':
+        return { icon: 'dot', color: severityColor(investigationInfos.get(value)?.severity) };
       case 'text':
       case 'title':
         return { icon: 'search' };
@@ -387,9 +459,8 @@ export function WikiTab() {
     }
   };
 
-  // The breakdown follows every filter except Confidence itself, so a level that is
-  // switched off can still be switched back on.
-  const levelTotals = facets.matchingWithout('confidence').reduce(
+  // The same drill-down counts as the filter panel: how sure we are about what is on screen.
+  const levelTotals = facets.matching.reduce(
     (totals, node) => {
       totals[index.levelOf.get(node.id) ?? 'low'] += 1;
       return totals;
@@ -422,6 +493,10 @@ export function WikiTab() {
         icon: icon.icon,
         iconColor: icon.color,
         count: counts.get(value) ?? 0,
+        hint:
+          key === 'investigation'
+            ? (investigationInfos.get(value)?.createdAt ?? undefined)
+            : undefined,
       };
     });
   };
@@ -437,6 +512,15 @@ export function WikiTab() {
     selected: filters[id] ?? [],
     onToggle: (value: string) => toggleFilter(id, value),
     onClear: () => setFilter(id, []),
+    ...(MULTI_VALUED_KEYS.includes(id)
+      ? {
+          match: {
+            mode: modes[id] ?? 'any',
+            onChange: (mode: MatchMode) =>
+              navigate({ [`match.${id}`]: mode === 'all' ? 'all' : undefined }),
+          },
+        }
+      : {}),
     ...extra,
   });
   const sections: FilterSection[] = [
@@ -479,6 +563,18 @@ export function WikiTab() {
         ),
       }
     ),
+    ...(investigationOptions.length > 0
+      ? [
+          section(
+            'investigation',
+            i18n.translate('xpack.nightshift.knowledge.filters.investigation', {
+              defaultMessage: 'Investigation',
+            }),
+            investigationOptions,
+            { fixedOrder: true }
+          ),
+        ]
+      : []),
     ...(sourceOptions.length > 0
       ? [
           section(
@@ -498,6 +594,7 @@ export function WikiTab() {
     service: serviceOptions,
     confidence: [...CONFIDENCE_LEVELS],
     source: sourceOptions,
+    investigation: investigationOptions,
   };
   const treemapTiles: TreemapTile[] = treemapValues[groupBy].map((value) => {
     const icon = iconOf(groupBy, value);
@@ -517,8 +614,22 @@ export function WikiTab() {
   });
   const activeFilters = sections.reduce((total, item) => total + item.selected.length, 0);
   const clearAll = () =>
-    setFilters({ ...filters, type: [], team: [], service: [], confidence: [], source: [] });
-  const filterList = <FilterList sections={sections} onClearAll={clearAll} />;
+    navigate({
+      ...filterChanges({
+        ...filters,
+        type: [],
+        team: [],
+        service: [],
+        confidence: [],
+        source: [],
+        investigation: [],
+      }),
+      ...Object.fromEntries(MULTI_VALUED_KEYS.map((key) => [`match.${key}`, undefined])),
+    });
+  const panelSummary = { matching: facets.matching.length, total: totalEntries };
+  const filterList = (
+    <FilterList sections={sections} onClearAll={clearAll} summary={panelSummary} />
+  );
 
   const isEntryOpen = articleNodeId !== undefined;
   const sidebarOpen =
@@ -653,6 +764,7 @@ export function WikiTab() {
               <FilterList
                 sections={sections}
                 onClearAll={clearAll}
+                summary={panelSummary}
                 headerAction={
                   <EuiButtonIcon
                     iconType="chevronDoubleLeft"
@@ -826,6 +938,7 @@ export function WikiTab() {
                   selectedId={articleNode?.id ?? selected?.id}
                   focusKey={focusKey}
                   onSelect={(id) => (id ? openFromMap(id) : undefined)}
+                  renderHoverCard={(node) => <NodeHoverCard graph={graph} node={node} />}
                   height={Math.max(320, (scrollerHeight ?? MAP_HEIGHT) - 4)}
                 />
               ) : group !== 'none' ? (
@@ -833,13 +946,19 @@ export function WikiTab() {
                   graph={graph}
                   nodes={results}
                   onOpen={open}
+                  onFilterInvestigation={(id) => toggleFilter('investigation', id)}
                   dimension={group}
                   index={index}
                   describe={describeGroup}
                   expandSignal={expandSignal}
                 />
               ) : (
-                <KnowledgeList graph={graph} nodes={results} onOpen={open} />
+                <KnowledgeList
+                  graph={graph}
+                  nodes={results}
+                  onOpen={open}
+                  onFilterInvestigation={(id) => toggleFilter('investigation', id)}
+                />
               )}
             </div>
           </EuiPanel>
@@ -871,11 +990,30 @@ export function WikiTab() {
         <EntryFlyout
           graph={graph}
           node={articleNode}
-          onClose={() => navigate({ ...CLEAR_ARTICLE, node: undefined })}
-          onOpen={open}
+          onClose={() => {
+            setTrail([]);
+            navigate({ ...CLEAR_ARTICLE, node: undefined });
+          }}
+          onOpen={(node) => {
+            // A link inside the flyout swaps its content and remembers where you were.
+            if (articleNode) {
+              setTrail((current) => [...current, articleNode.id]);
+            }
+            openEntry(node);
+          }}
+          backTo={trail.length > 0 ? graph.byId.get(trail[trail.length - 1]) : undefined}
+          onBack={() => {
+            const previous = graph.byId.get(trail[trail.length - 1]);
+            setTrail((current) => current.slice(0, -1));
+            if (previous) {
+              openEntry(previous);
+            }
+          }}
           onAsk={ask}
           onAskMessage={askMessage}
-          onShowRelated={(node) => navigate({ related: node.id })}
+          filters={filterActions}
+          onFilterType={(kind) => toggleFilter('type', kind)}
+          onShowInList={(node) => navigate({ related: node.id, view: undefined })}
         />
       ) : null}
     </div>

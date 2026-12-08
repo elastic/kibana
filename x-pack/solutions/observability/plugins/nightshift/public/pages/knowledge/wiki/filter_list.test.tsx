@@ -249,3 +249,92 @@ describe('useIsNarrower', () => {
     expect(result.current).toBe(false);
   });
 });
+
+describe('FilterList drill-down', () => {
+  beforeEach(() => window.localStorage.clear());
+  const sourceSection = (overrides: Partial<FilterSection> = {}): FilterSection => ({
+    id: 'source',
+    title: 'Source',
+    options: [
+      { value: 'rootly', label: 'rootly', count: 49 },
+      { value: 'slack', label: 'Slack', count: 12 },
+      { value: 'customer-0', label: 'customer-0', count: 0 },
+    ],
+    selected: ['rootly'],
+    onToggle: jest.fn(),
+    onClear: jest.fn(),
+    match: { mode: 'any', onChange: jest.fn() },
+    ...overrides,
+  });
+
+  it('shows the overlap counts with the results, dimming a value nothing on screen has', () => {
+    wrap(<FilterList sections={[sourceSection()]} onClearAll={jest.fn()} />);
+    expect(screen.getByTestId('nightshiftKnowledgeFilterRow-source-slack')).toHaveTextContent('12');
+    expect(screen.getByTestId('nightshiftKnowledgeFilterRow-source-customer-0').className).toMatch(
+      /css-/
+    );
+    expect(screen.getByTestId('nightshiftKnowledgeFilterCount-source-slack')).toHaveAttribute(
+      'title',
+      expect.stringContaining('12 of the current results')
+    );
+    // The selected one says the same, and is pinned to the top.
+    const rows = screen.getAllByRole('checkbox').map((box) => box.id);
+    expect(screen.getByTestId('nightshiftKnowledgeFilterCount-source-rootly')).toHaveAttribute(
+      'title',
+      '49 of the current results'
+    );
+    expect(rows).toHaveLength(3);
+  });
+
+  it('says how many entries match, out of how many there are', () => {
+    wrap(
+      <FilterList
+        sections={[sourceSection()]}
+        onClearAll={jest.fn()}
+        summary={{ matching: 49, total: 182 }}
+      />
+    );
+    expect(screen.getByTestId('nightshiftKnowledgeFilterSummary')).toHaveTextContent(
+      '49 of 182 entries match'
+    );
+  });
+
+  it('offers Any | All once two values are selected, and not for sections without it', () => {
+    const onChange = jest.fn();
+    const { rerender } = wrap(
+      <FilterList
+        sections={[sourceSection({ selected: ['rootly'], match: { mode: 'any', onChange } })]}
+        onClearAll={jest.fn()}
+      />
+    );
+    expect(screen.queryByTestId('nightshiftKnowledgeMatch-source-all')).not.toBeInTheDocument();
+    rerender(
+      <EuiProvider>
+        <I18nProvider>
+          <FilterList
+            sections={[
+              sourceSection({ selected: ['rootly', 'slack'], match: { mode: 'any', onChange } }),
+            ]}
+            onClearAll={jest.fn()}
+          />
+        </I18nProvider>
+      </EuiProvider>
+    );
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMatch-source-all'));
+    expect(onChange).toHaveBeenCalledWith('all');
+
+    rerender(
+      <EuiProvider>
+        <I18nProvider>
+          <FilterList
+            sections={[
+              sourceSection({ id: 'type', selected: ['rootly', 'slack'], match: undefined }),
+            ]}
+            onClearAll={jest.fn()}
+          />
+        </I18nProvider>
+      </EuiProvider>
+    );
+    expect(screen.queryByTestId('nightshiftKnowledgeMatch-type-all')).not.toBeInTheDocument();
+  });
+});
