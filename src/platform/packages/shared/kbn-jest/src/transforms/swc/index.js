@@ -1238,7 +1238,13 @@ const MATERIALIZING_SETTER =
 const TDZ_SAFE_GETTER =
   '((getter) => function() { try { return getter(); } ' +
   'catch (error) { if (error instanceof ReferenceError) return undefined; throw error; } })';
-const BINDING_EXPRESSION = String.raw`[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*`;
+const IDENTIFIER = String.raw`[A-Za-z_$][\w$]*`;
+const PROPERTY_ACCESS = String.raw`(?:\.${IDENTIFIER})`;
+// Lazy requires read re-exports through the loader function: SWC 1.15 prints `_dep().name`,
+// SWC 1.16 `(_dep()).name`.
+const BINDING_EXPRESSION =
+  String.raw`(?:${IDENTIFIER}${PROPERTY_ACCESS}*|` +
+  String.raw`(?:${IDENTIFIER}\(\)|\(${IDENTIFIER}\(\)\))${PROPERTY_ACCESS}+)`;
 const SINGLE_EXPORT = new RegExp(
   String.raw`^Object\.defineProperty\(exports, ("(?:[^"\\\n]|\\.)+"), \{\n` +
     String.raw`    enumerable: true,\n` +
