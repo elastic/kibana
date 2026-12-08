@@ -476,7 +476,7 @@ describe('extractAndAddObservables', () => {
 
   describe('when new observables are saved as cases-observables objects', () => {
     beforeEach(() => {
-      clientArgs.getObservablesWriteMode.mockReturnValue(toObservablesWriteMode(true));
+      clientArgs.getObservablesWriteMode.mockResolvedValue(toObservablesWriteMode(true));
     });
 
     it('saves the extracted observables as objects and leaves the case field as it is', async () => {

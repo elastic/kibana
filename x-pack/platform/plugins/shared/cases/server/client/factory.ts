@@ -90,7 +90,7 @@ interface CasesClientFactoryArgs {
   filesPluginStart: FilesStart;
   usageCounter?: IUsageCounter;
   config: ConfigType;
-  getObservablesWriteMode: () => ObservablesWriteMode;
+  getObservablesWriteMode: () => Promise<ObservablesWriteMode>;
   casesEventBus?: CasesEventBus;
   closeReasonValidator?: (
     closeReason: string,
