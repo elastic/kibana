@@ -7,7 +7,9 @@
 
 import { EntityType } from '../definitions/entity_schema';
 import { getBuiltInEntityDefinition } from '../definitions/registry';
+import { getEuidFromObject, getEuidFromObjectForSearch } from './memory';
 import {
+  getEuidSourceEvaluationFields,
   getEuidSourceFields,
   getEuidNamespaceSourceFields,
   getEuidNamespaceSourcePrefix,
@@ -146,5 +148,84 @@ describe('getEuidNamespaceSourcePrefix', () => {
         'okta.system'
       )
     ).toBeUndefined();
+  });
+});
+
+describe('getEuidSourceEvaluationFields', () => {
+  it('returns the single field of a single-field identity', () => {
+    expect(
+      getEuidSourceEvaluationFields(getBuiltInEntityDefinition(EntityType.enum.service))
+    ).toEqual(['service.name']);
+  });
+
+  it('includes the fields of conditions, evaluations and gates, not only the ranking fields', () => {
+    const result = getEuidSourceEvaluationFields(getBuiltInEntityDefinition(EntityType.enum.user));
+
+    expect(result).toEqual(
+      expect.arrayContaining([
+        'user.name',
+        'host.id',
+        'user.entity.id',
+        'event.module',
+        'data_stream.dataset',
+        'event.kind',
+        'cloud.provider',
+      ])
+    );
+    expect(result).toEqual(
+      expect.arrayContaining(
+        getEuidSourceFields(getBuiltInEntityDefinition(EntityType.enum.user)).identitySourceFields
+      )
+    );
+    expect(result).toHaveLength(new Set(result).size);
+  });
+
+  const docs: Record<string, Array<Record<string, unknown>>> = {
+    host: [
+      { 'host.id': 'h1', 'host.name': 'n1', 'host.hostname': 'hn1', 'os.name': 'x' },
+      { 'host.name': 'n1', 'host.hostname': 'hn1' },
+      { 'host.hostname': 'hn1' },
+    ],
+    user: [
+      { 'user.name': 'alice', 'host.id': 'h1', 'host.name': 'n1', 'event.module': 'system' },
+      {
+        'user.name': 'alice',
+        'user.domain': 'corp',
+        'event.module': 'okta',
+        'event.kind': 'event',
+      },
+      { 'user.email': 'a@b.c', 'user.id': 'u1', 'data_stream.dataset': 'okta.system' },
+      { 'user.name': 'alice', 'event.kind': 'asset', 'event.module': 'entityanalytics_okta' },
+      {
+        'user.entity.id': 'arn:aws:iam::1:user/a',
+        'user.name': 'alice',
+        'cloud.provider': 'aws',
+        'event.module': 'aws',
+        'event.outcome': 'failure',
+        message: 'noise',
+      },
+      { 'user.name': 'Administrator', 'host.id': 'h2', 'data_stream.dataset': 'windows.security' },
+    ],
+    service: [{ 'service.name': 'svc', 'host.id': 'h1' }],
+    generic: [{ 'entity.id': 'e1', 'host.id': 'h1' }],
+  };
+
+  describe.each(Object.keys(docs))('for %s', (type) => {
+    const definition = getBuiltInEntityDefinition(type as typeof EntityType.enum.host);
+    const fields = getEuidSourceEvaluationFields(definition);
+    const trim = (doc: Record<string, unknown>) =>
+      Object.fromEntries(Object.entries(doc).filter(([field]) => fields.includes(field)));
+
+    it.each(docs[type].map((doc, index) => [index, doc] as const))(
+      'gives the same EUID from a document trimmed to those fields (doc %i)',
+      (_index, doc) => {
+        expect(getEuidFromObjectForSearch(definition, trim(doc))).toEqual(
+          getEuidFromObjectForSearch(definition, doc)
+        );
+        expect(getEuidFromObject(definition, trim(doc))).toEqual(
+          getEuidFromObject(definition, doc)
+        );
+      }
+    );
   });
 });

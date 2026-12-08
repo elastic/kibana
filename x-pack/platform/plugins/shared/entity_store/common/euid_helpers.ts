@@ -65,6 +65,9 @@ export const euid = {
    */
   getEuidSourceFields: euidModule.getEuidSourceFields,
 
+  /** Returns every document field the in-memory EUID evaluation can read, to request a minimal `_source`. */
+  getEuidSourceEvaluationFields: euidModule.getEuidSourceEvaluationFields,
+
   /**
    * Returns the namespace source fields for an entity definition, split by match kind.
    * `exactMatchFields` are matched with a term query (e.g. `event.module`).
