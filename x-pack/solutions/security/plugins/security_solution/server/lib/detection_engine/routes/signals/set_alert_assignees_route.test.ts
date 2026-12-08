@@ -7,6 +7,7 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import { getSetAlertAssigneesRequestMock } from '../../../../../common/api/detection_engine/alert_assignees/mocks';
+import { SetAlertAssigneesRequestBody } from '../../../../../common/api/detection_engine/alert_assignees';
 import { DETECTION_ENGINE_ALERT_ASSIGNEES_URL } from '../../../../../common/constants';
 import { requestContextMock, serverMock, requestMock } from '../__mocks__';
 import type { SecuritySolutionRequestHandlerContextMock } from '../__mocks__/request_context';
@@ -47,6 +48,21 @@ describe('setAlertAssigneesRoute', () => {
   afterEach(() => {
     jest.clearAllMocks();
     jest.restoreAllMocks();
+  });
+
+  describe('OpenAPI metadata', () => {
+    test('keeps the body validator readable by the OpenAPI generator', () => {
+      // Encoding WHY: the generator recovers the Zod schema from `_sourceSchema` on the
+      // validator. The selector check wraps that validator, so the wrapper must carry the
+      // property, or the route documents an empty request body.
+      const route = server.router.versioned.getRoute('post', DETECTION_ENGINE_ALERT_ASSIGNEES_URL);
+      const { validate } = Object.values(route.versions)[0].config;
+      if (!validate || typeof validate === 'function' || !validate.request) {
+        throw new Error('Expected an inline validation object on the route');
+      }
+
+      expect(validate.request.body).toHaveProperty('_sourceSchema', SetAlertAssigneesRequestBody);
+    });
   });
 
   describe('happy path', () => {

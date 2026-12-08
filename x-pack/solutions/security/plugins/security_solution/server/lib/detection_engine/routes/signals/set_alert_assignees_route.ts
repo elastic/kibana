@@ -47,6 +47,10 @@ const validateBody: RouteValidationFunction<SetAlertAssigneesRequestBody> = (bod
     ? validation.badRequest(ALERT_SELECTOR_VALIDATION_ERROR)
     : validateWithZod(body, validation);
 
+// The OpenAPI generator recovers the Zod schema from `_sourceSchema` on the validator.
+// The wrapper must carry the property, or the route documents an empty request body.
+Object.assign(validateBody, { _sourceSchema: SetAlertAssigneesRequestBody });
+
 export const setAlertAssigneesRoute = (
   router: SecuritySolutionPluginRouter,
   eventBus?: SecuritySolutionEventBus
