@@ -11,7 +11,7 @@ import {
   ICON_SOURCE,
   STYLE_TYPE,
   SYMBOLIZE_AS_TYPES,
-} from '../../../../../../common/constants';
+} from '../../../../../common/constants';
 import { fieldMetaOptionsSchema } from './field_meta_options_schema';
 import { styleFieldSchema } from './style_field_schema';
 

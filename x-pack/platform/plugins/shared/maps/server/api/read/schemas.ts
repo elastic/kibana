@@ -8,7 +8,7 @@
 import { z, lazySchema } from '@kbn/zod';
 import { asCodeMetaSchema, getAsCodeTagsSchema } from '@kbn/as-code-shared-schemas';
 import { MAX_SAVED_OBJECT_ID_LENGTH } from '@kbn/core-saved-objects-server';
-import { mapAttributesSchema } from '../../content_management/schema/v1/map_attributes_schema/map_attributes_schema';
+import { mapAttributesSchema } from '../schemas/map_attributes_schema/map_attributes_schema';
 
 export const readResponseBodySchema = lazySchema(() =>
   z

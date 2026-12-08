@@ -6,10 +6,10 @@
  */
 
 import type { SavedObject, SavedObjectReference } from '@kbn/core-saved-objects-api-server';
-import type { MapItem } from '../../../../common/content_management';
-import type { MapAttributes } from './map_attributes_schema';
-import type { StoredMapAttributes } from '../../../saved_objects/types';
-import { transformMapAttributesOut } from '../../../../common/content_management/transform_map_attributes_out';
+import type { MapItem } from '../../common/content_management';
+import type { MapAttributes } from '../api/schemas/map_attributes_schema';
+import type { StoredMapAttributes } from '../saved_objects/types';
+import { transformMapAttributesOut } from '../../common/content_management/transform_map_attributes_out';
 
 type PartialSavedObject<T> = Omit<SavedObject<Partial<T>>, 'references'> & {
   references: SavedObjectReference[] | undefined;

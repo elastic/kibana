@@ -37,7 +37,7 @@ import type {
   labelStaticOptions,
   labelZoomRangeSchema,
 } from './label_schemas';
-import type { STYLE_TYPE } from '../../../../../../common/constants';
+import type { STYLE_TYPE } from '../../../../../common/constants';
 import type { fieldMetaOptionsSchema } from './field_meta_options_schema';
 import type { styleFieldSchema } from './style_field_schema';
 

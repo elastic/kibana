@@ -7,8 +7,8 @@
 
 import { z, lazySchema } from '@kbn/zod';
 
-import { SOURCE_TYPES } from '../../../../../common';
-import { AGG_TYPE, MASK_OPERATOR, RENDER_AS } from '../../../../../common/constants';
+import { SOURCE_TYPES } from '../../../../common';
+import { AGG_TYPE, MASK_OPERATOR, RENDER_AS } from '../../../../common/constants';
 import { BaseESSourceSchema, gridResolutionSchema } from './es_source_schemas';
 
 const aggMaskSchema = lazySchema(() =>

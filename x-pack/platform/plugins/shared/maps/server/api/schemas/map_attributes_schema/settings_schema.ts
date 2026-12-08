@@ -6,7 +6,7 @@
  */
 
 import { z, lazySchema } from '@kbn/zod';
-import { INITIAL_LOCATION } from '../../../../../common';
+import { INITIAL_LOCATION } from '../../../../common';
 
 export const customIconSchema = lazySchema(() =>
   z

@@ -6,7 +6,7 @@
  */
 
 import { z, lazySchema } from '@kbn/zod';
-import { LAYER_STYLE_TYPE } from '../../../../../common/constants';
+import { LAYER_STYLE_TYPE } from '../../../../common/constants';
 import { vectorStyleSchema } from './vector_style_schemas/vector_style_schemas';
 
 export const EMSVectorTileStyleSchema = lazySchema(() =>

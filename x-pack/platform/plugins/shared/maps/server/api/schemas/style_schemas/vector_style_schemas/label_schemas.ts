@@ -12,7 +12,7 @@ import {
   MAX_ZOOM,
   MIN_ZOOM,
   STYLE_TYPE,
-} from '../../../../../../common/constants';
+} from '../../../../../common/constants';
 import { styleFieldSchema } from './style_field_schema';
 
 export const labelBorderSizeOptions = lazySchema(() =>

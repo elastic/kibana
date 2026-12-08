@@ -6,7 +6,7 @@
  */
 
 import { z, lazySchema } from '@kbn/zod';
-import { FIELD_ORIGIN } from '../../../../../../common/constants';
+import { FIELD_ORIGIN } from '../../../../../common/constants';
 
 export const styleFieldSchema = lazySchema(() =>
   z

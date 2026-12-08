@@ -6,8 +6,8 @@
  */
 
 import { z, lazySchema } from '@kbn/zod';
-import { VECTOR_STYLES } from '../../../../../../common';
-import { LAYER_STYLE_TYPE } from '../../../../../../common/constants';
+import { VECTOR_STYLES } from '../../../../../common';
+import { LAYER_STYLE_TYPE } from '../../../../../common/constants';
 import {
   labelBorderColorSchema,
   fillColorSchema,
