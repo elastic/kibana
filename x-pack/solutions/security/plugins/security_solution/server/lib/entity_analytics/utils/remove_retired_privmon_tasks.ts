@@ -6,24 +6,17 @@
  */
 
 import type { ISavedObjectsRepository, Logger } from '@kbn/core/server';
-import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 
 const RETIRED_PRIVMON_TASK_TYPE = 'entity_analytics:monitoring:privileges:engine';
 const PAGE_SIZE = 100;
+const NOT_FOUND_STATUS_CODE = 404;
 
-type TaskRepository = Pick<ISavedObjectsRepository, 'find' | 'delete'>;
-
-type DeleteOutcome =
-  | { outcome: 'deleted' }
-  | { outcome: 'gone' }
-  | { outcome: 'failed'; error: unknown };
-
-const getErrorMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
+type TaskRepository = Pick<ISavedObjectsRepository, 'find' | 'bulkDelete'>;
 
 /**
  * Deletes leftover Task Manager documents of the retired privilege monitoring task, one page at a
- * time, and returns how many it deleted. The legacy engine scheduled one task per space.
+ * time with a single bulk request per page, and returns how many it deleted. The legacy engine
+ * scheduled one task per space.
  */
 export const removeRetiredPrivmonTasks = async ({
   taskRepo,
@@ -43,31 +36,26 @@ export const removeRetiredPrivmonTasks = async ({
       perPage: PAGE_SIZE,
     });
 
-    const results = await Promise.all(
-      tasks.map(async ({ id }): Promise<DeleteOutcome> => {
-        try {
-          await taskRepo.delete('task', id);
-          return { outcome: 'deleted' };
-        } catch (error) {
-          // Another node may have deleted it first.
-          return SavedObjectsErrorHelpers.isNotFoundError(error)
-            ? { outcome: 'gone' }
-            : { outcome: 'failed', error };
-        }
-      })
-    );
+    if (tasks.length === 0) {
+      break;
+    }
 
-    const deleted = results.filter(({ outcome }) => outcome === 'deleted').length;
-    const gone = results.filter(({ outcome }) => outcome === 'gone').length;
-    const failures = results.flatMap((result) =>
-      result.outcome === 'failed' ? [result.error] : []
+    const { statuses } = await taskRepo.bulkDelete(tasks.map(({ id }) => ({ type: 'task', id })));
+
+    const deleted = statuses.filter(({ success }) => success).length;
+    // Another node may have deleted a document first.
+    const gone = statuses.filter(
+      ({ success, error }) => !success && error?.statusCode === NOT_FOUND_STATUS_CODE
+    ).length;
+    const failures = statuses.flatMap(({ success, error }) =>
+      !success && error?.statusCode !== NOT_FOUND_STATUS_CODE
+        ? [error?.message ?? 'unknown error']
+        : []
     );
 
     if (failures.length > 0) {
       logger.warn(
-        `Failed to delete ${
-          failures.length
-        } leftover privilege monitoring task document(s): ${getErrorMessage(failures[0])}`
+        `Failed to delete ${failures.length} leftover privilege monitoring task document(s): ${failures[0]}`
       );
     }
 

@@ -11,7 +11,7 @@ paths:
       operationId: ScheduleMonitoringEngine
       deprecated: true
       summary: Schedule the Privilege Monitoring Engine
-      description: '**Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle. **Retired:** the engine no longer runs, so this API responds with 410.'
+      description: '**Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.'
 
       responses:
         "200":

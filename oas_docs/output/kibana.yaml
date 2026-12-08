@@ -39231,7 +39231,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine. **Retired:** the engine no longer runs, so this API responds with 410.
+        **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
       operationId: InitMonitoringEngine
       responses:
         '200':
@@ -39291,7 +39291,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle. **Retired:** the engine no longer runs, so this API responds with 410.
+        **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
       operationId: ScheduleMonitoringEngine
       responses:
         '200':

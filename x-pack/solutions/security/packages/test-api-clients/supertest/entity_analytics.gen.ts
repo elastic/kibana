@@ -501,7 +501,7 @@ Get an entity source configuration by ID.
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
   },
   /**
-   * **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine. **Retired:** the engine no longer runs, so this API responds with 410.
+   * **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
    */
   initMonitoringEngine(kibanaSpace: string = 'default') {
     return supertest
@@ -653,7 +653,7 @@ Check if the current user has all required permissions for Privilege Monitoring.
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
   },
   /**
-   * **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle. **Retired:** the engine no longer runs, so this API responds with 410.
+   * **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
    */
   scheduleMonitoringEngine(kibanaSpace: string = 'default') {
     return supertest
