@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   EuiButton,
   EuiButtonIcon,
@@ -20,10 +20,8 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { useHomeServices, useTelemetryId } from '../../../context';
-import {
-  SAMPLE_APP_CLUSTER_DESCRIPTION,
-  SAMPLE_APP_PROJECT_DESCRIPTION,
-} from '../../translations';
+import { SAMPLE_APP_CLUSTER_DESCRIPTION, SAMPLE_APP_PROJECT_DESCRIPTION } from '../../translations';
+import { ReferenceAppPromptModal } from './prompt_modal';
 import { REFERENCE_APP_REPO_URL } from '../../constants';
 
 const REPO_URL_ARIA_LABEL = i18n.translate(
@@ -55,21 +53,32 @@ const REFERENCE_APP_FEATURES = [
 export const Intro = () => {
   const { cloud } = useHomeServices();
   const getTelemetryId = useTelemetryId();
+  const [isPromptModalOpen, setIsPromptModalOpen] = useState(false);
 
   return (
-    <EuiFlexGroup alignItems="stretch" gutterSize="xl">
-      <EuiFlexItem>
-        <EuiText color="subdued" grow={false}>
-          <p>
-            {cloud?.isServerlessEnabled
-              ? SAMPLE_APP_PROJECT_DESCRIPTION
-              : SAMPLE_APP_CLUSTER_DESCRIPTION}
-          </p>
-        </EuiText>
-        <EuiSpacer size="m" />
-            <EuiFieldText
+    <>
+      <EuiFlexGroup alignItems="stretch" gutterSize="xl">
+        <EuiFlexItem>
+          <EuiText color="subdued" grow={false}>
+            <p>
+              {cloud?.isServerlessEnabled
+                ? SAMPLE_APP_PROJECT_DESCRIPTION
+                : SAMPLE_APP_CLUSTER_DESCRIPTION}
+            </p>
+          </EuiText>
+          <EuiSpacer size="m" />
+          <EuiText size="s">
+            <ul>
+              {REFERENCE_APP_FEATURES.map((feature) => (
+                <li key={feature}>{feature}</li>
+              ))}
+            </ul>
+          </EuiText>
+          <EuiSpacer size="m" />
+          <EuiFlexGroup gutterSize="s">
+            <EuiFlexItem>
+              <EuiFieldText
               compressed
-              fullWidth
               readOnly
               value={REFERENCE_APP_REPO_URL}
               aria-label={REPO_URL_ARIA_LABEL}
@@ -91,48 +100,49 @@ export const Intro = () => {
                 </EuiCopy>
               }
             />
-        <EuiSpacer size="m" />
-        <EuiText size="s">
-          <ul>
-            {REFERENCE_APP_FEATURES.map((feature) => (
-              <li key={feature}>{feature}</li>
-            ))}
-          </ul>
-        </EuiText>
-        <EuiSpacer size="m" />
-        <EuiCopy textToCopy={AGENT_PROMPT}>
-              {(copy) => (
-                <EuiButton
-                  size="s"
-                  color="text"
-                  iconType="copy"
-                  onClick={copy}
-                  data-test-subj="elasticsearchHomeReferenceAppCopyAgentPrompt"
-                  data-telemetry-id={getTelemetryId('referenceApp-copyAgentPrompt')}
-                >
-                  {i18n.translate('xpack.elasticsearchHome.referenceAppWizard.copyAgentPrompt', {
-                    defaultMessage: 'Copy agent prompt',
-                  })}
-                </EuiButton>
-              )}
-            </EuiCopy>
-      </EuiFlexItem>
-      <EuiFlexItem>
-        <EuiPanel
-          color="subdued"
-          hasShadow={false}
-          paddingSize="m"
-          data-test-subj="elasticsearchHomeReferenceAppScreenshot"
-        >
-          <EuiText size="s" color="subdued">
-            <p>
-              {i18n.translate('xpack.elasticsearchHome.referenceAppWizard.screenshotPlaceholder', {
-                defaultMessage: 'Screenshot coming soon',
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+              <EuiButton
+              size="s"
+              fill
+              iconType="sparkles"
+              onClick={() => setIsPromptModalOpen(true)}
+              data-test-subj="elasticsearchHomeReferenceAppPromptAgentButton"
+              data-telemetry-id={getTelemetryId('referenceApp-promptAgent')}
+            >
+              {i18n.translate('xpack.elasticsearchHome.referenceAppWizard.promptAgent', {
+                defaultMessage: 'Prompt your agent',
               })}
-            </p>
-          </EuiText>
-        </EuiPanel>
-      </EuiFlexItem>
-    </EuiFlexGroup>
+            </EuiButton>
+          </EuiFlexItem>
+        </EuiFlexGroup>    
+        </EuiFlexItem>
+        <EuiFlexItem>
+          <EuiPanel
+            color="subdued"
+            hasShadow={false}
+            paddingSize="m"
+            data-test-subj="elasticsearchHomeReferenceAppScreenshot"
+          >
+            <EuiText size="s" color="subdued">
+              <p>
+                {i18n.translate(
+                  'xpack.elasticsearchHome.referenceAppWizard.screenshotPlaceholder',
+                  {
+                    defaultMessage: 'Screenshot coming soon',
+                  }
+                )}
+              </p>
+            </EuiText>
+          </EuiPanel>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+      {isPromptModalOpen && (
+        <ReferenceAppPromptModal
+          prompt={AGENT_PROMPT}
+          onClose={() => setIsPromptModalOpen(false)}
+        />
+      )}
+    </>
   );
 };
