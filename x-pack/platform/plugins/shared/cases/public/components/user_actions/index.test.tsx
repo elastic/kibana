@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { UserActions } from '.';
@@ -318,6 +318,42 @@ describe('UserActions (redesign)', () => {
       expect(getToggle('First old comment')).toHaveAttribute('aria-expanded', 'true');
       expect(getToggle('Second old comment')).toHaveAttribute('aria-expanded', 'true');
       expect(getToggle('Third old comment')).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('keeps the row element and keyboard focus of an activity when "Show more" loads activities above it', async () => {
+      useFindCaseUserActionsMock.mockReturnValue({ data: buildPage([latest]), isLoading: false });
+      useInfiniteFindCaseUserActionsMock.mockReturnValue({
+        data: { pages: [buildPage([firstOld])] },
+        isLoading: false,
+        hasNextPage: true,
+        fetchNextPage: jest.fn(),
+        isFetchingNextPage: false,
+      });
+
+      const unifiedAttachmentTypeRegistry = new UnifiedAttachmentTypeRegistry();
+      unifiedAttachmentTypeRegistry.register(getCommentAttachmentType());
+
+      const { rerender } = renderWithTestingProviders(<UserActions {...defaultProps} />, {
+        wrapperProps: { unifiedAttachmentTypeRegistry },
+      });
+
+      await screen.findByText('Latest comment');
+      const latestRowBefore = getRow('Latest comment');
+      act(() => getToggle('Latest comment').focus());
+      expect(getToggle('Latest comment')).toHaveFocus();
+
+      useInfiniteFindCaseUserActionsMock.mockReturnValue({
+        data: { pages: [buildPage([firstOld]), buildPage([secondOld, thirdOld])] },
+        isLoading: false,
+        hasNextPage: false,
+        fetchNextPage: jest.fn(),
+        isFetchingNextPage: false,
+      });
+      rerender(<UserActions {...defaultProps} userActionsStats={{ ...userActionsStats }} />);
+
+      expect(await screen.findByText('Third old comment')).toBeInTheDocument();
+      expect(getToggle('Latest comment')).toHaveFocus();
+      expect(getRow('Latest comment')).toBe(latestRowBefore);
     });
   });
 });
