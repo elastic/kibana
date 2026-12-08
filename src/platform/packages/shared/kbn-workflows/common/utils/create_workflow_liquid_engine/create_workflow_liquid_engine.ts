@@ -9,6 +9,7 @@
 
 import type { FS, LiquidOptions } from 'liquidjs';
 import { Liquid } from 'liquidjs';
+import { registerDigestFilters } from './digest';
 import { pickObjectFields } from '../pick_object_fields/pick_object_fields';
 
 /**
@@ -112,6 +113,8 @@ export const createWorkflowLiquidEngine = (options?: LiquidOptions): Liquid => {
  * eliminates the risk of divergence (e.g. a no-op stub instead of the real function).
  */
 export const registerWorkflowLiquidFilters = (engine: Liquid): void => {
+  registerDigestFilters(engine);
+
   // Decodes Base64 without interpreting binary data as UTF-8 text.
   engine.registerFilter('base64_decode_bytes', function (value: unknown): Uint8Array {
     const encoded = String(value ?? '');
