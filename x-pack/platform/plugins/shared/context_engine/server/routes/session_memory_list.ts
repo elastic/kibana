@@ -8,6 +8,7 @@
 import path from 'node:path';
 import { schema } from '@kbn/config-schema';
 import type { IRouter, KibanaRequest, RouteSecurity } from '@kbn/core/server';
+import { isResponseError } from '@kbn/es-errors';
 import { MAX_MEMORY_ID_LENGTH } from '@kbn/context-engine-common';
 import {
   AI_INDEX_API_VERSION,
@@ -19,6 +20,7 @@ import {
 import { apiPrivileges } from '../../common/features';
 import { validateNonBlank } from '../../common/validation';
 import type { SessionMemoryClient } from '../session_memory_client/client';
+import { formatEsError } from '../utils/format_es_error';
 import { CONTEXT_ENGINE_DOCS_NOTE } from './constants';
 import { toMemoryErrorResponse } from './memory_write';
 import { errorResponseSchema } from './schemas/ai_indices_schema';
@@ -110,6 +112,7 @@ export const registerSessionMemoryListRoute = ({
         "Requires the `contextEngine:read` privilege. Without `user_id` the route lists the caller's own memories, keyed by its user profile, or by `service_account:<id>` for a service account. Any other caller without a user profile gets a 403. Naming another user in `user_id` also requires `contextEngine:manage_memory`.",
         'After route authorization (`contextEngine:read`), validation, and feature-flag checks pass, the route writes one `memory_list` audit event per request, including failures such as a forbidden `user_id`.',
         'A memory shows up after its background write completes and Elasticsearch refreshes, usually within a second.',
+        'Returns 429 when Elasticsearch rejects the request because it is overloaded; retry with backoff.',
         'Returns a 404 response when Context Engine is turned off in this space (`contextEngine:enabled`) or memory is turned off (`contextEngine:memoryEnabled`).',
         CONTEXT_ENGINE_DOCS_NOTE,
       ].join('\n\n'),
@@ -137,6 +140,11 @@ export const registerSessionMemoryListRoute = ({
               body: errorResponseSchema,
               description: 'Context Engine or memory is turned off in this space.',
             },
+            429: {
+              body: errorResponseSchema,
+              description:
+                'Elasticsearch rejected the request because it is overloaded; retry with backoff.',
+            },
           },
         },
         options: {
@@ -163,6 +171,12 @@ export const registerSessionMemoryListRoute = ({
             },
           });
         } catch (error) {
+          if (isResponseError(error) && error.statusCode === 429) {
+            return response.customError({
+              statusCode: 429,
+              body: { message: formatEsError(error) },
+            });
+          }
           return toMemoryErrorResponse(error, response);
         }
       }

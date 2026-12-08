@@ -55,6 +55,24 @@ responses:
               statusCode: 404
               error: Not Found
               message: Not Found
+          memoryDisabledExample:
+            summary: "Memory turned off"
+            description: "Context Engine memory is turned off in this space"
+            value:
+              statusCode: 404
+              error: Not Found
+              message: Context Engine memory is turned off.
+  429:
+    content:
+      application/json:
+        examples:
+          overloadedExample:
+            summary: "Elasticsearch overloaded"
+            description: "Elasticsearch rejected the search because it is overloaded. Retry with backoff"
+            value:
+              statusCode: 429
+              error: Too Many Requests
+              message: "es_rejected_execution_exception: too many requests"
 x-codeSamples:
   - lang: curl
     source: |

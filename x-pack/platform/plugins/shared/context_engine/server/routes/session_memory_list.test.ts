@@ -5,8 +5,10 @@
  * 2.0.
  */
 
+import { errors } from '@elastic/elasticsearch';
 import type { IRouter, RequestHandler } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core/server/mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { AI_INDEX_API_VERSION, SESSION_MEMORY_LIST_PATH } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
 import type { SessionMemoryClient } from '../session_memory_client/client';
@@ -21,10 +23,21 @@ interface QuerySchema {
   validate: (query: unknown) => unknown;
 }
 
+const esResponseError = (statusCode: number) =>
+  new errors.ResponseError(
+    elasticsearchClientMock.createApiResponse({
+      statusCode,
+      body: { error: { type: 'es_rejected_execution_exception', reason: 'too many requests' } },
+    })
+  );
+
 describe('session memory list route', () => {
   let client: jest.Mocked<Pick<SessionMemoryClient, 'listMemories'>>;
   let config: { path: string; access: string; security: unknown };
-  let version: { version: string; validate: { request: { query: QuerySchema } } };
+  let version: {
+    version: string;
+    validate: { request: { query: QuerySchema }; response: Record<string, unknown> };
+  };
   let handler: RequestHandler;
 
   const call = async (query: Record<string, unknown>) => {
@@ -64,6 +77,10 @@ describe('session memory list route', () => {
       },
     });
     expect(version.version).toBe(AI_INDEX_API_VERSION);
+  });
+
+  it('declares 200, 403, 404 and 429 responses', () => {
+    expect(Object.keys(version.validate.response)).toEqual(['200', '403', '404', '429']);
   });
 
   it('takes only an optional session and user', () => {
@@ -152,9 +169,27 @@ describe('session memory list route', () => {
     expect(contextEngineOff.notFound).toHaveBeenCalledWith({ body: { message: 'Not Found' } });
   });
 
+  it('answers 429 when Elasticsearch rejects the search as overloaded', async () => {
+    client.listMemories.mockRejectedValueOnce(esResponseError(429));
+
+    const overloaded = await call({});
+
+    expect(overloaded.customError).toHaveBeenCalledWith({
+      statusCode: 429,
+      body: { message: 'es_rejected_execution_exception: too many requests' },
+    });
+  });
+
   it('rethrows an error it does not know', async () => {
     client.listMemories.mockRejectedValueOnce(new Error('boom'));
 
     await expect(call({})).rejects.toThrow('boom');
+  });
+
+  it('rethrows an Elasticsearch error that is not a 429', async () => {
+    const unavailable = esResponseError(503);
+    client.listMemories.mockRejectedValueOnce(unavailable);
+
+    await expect(call({})).rejects.toBe(unavailable);
   });
 });
