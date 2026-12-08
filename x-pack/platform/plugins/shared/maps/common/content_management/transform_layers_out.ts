@@ -23,7 +23,10 @@ import type {
   StoredVectorLayer,
 } from '../../server';
 
-type LayerIn = { type?: string; [key: string]: unknown };
+interface LayerIn {
+  type?: string;
+  [key: string]: unknown;
+}
 
 // Stored state is not validated, so sourceDescriptor may be missing
 type WithOptionalSource<T extends { sourceDescriptor: unknown }> = Omit<T, 'sourceDescriptor'> & {
