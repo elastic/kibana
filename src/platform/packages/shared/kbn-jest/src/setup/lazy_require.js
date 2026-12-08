@@ -7,6 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ChromeNavigationProps } from './navigation/navigation';
+// Loaded only when lazy requires are on. A lazily required module can first load inside a test,
+// so modules that register Jest hooks (Jest rejects hooks registered inside a test) or capture
+// globals that tests replace (lodash keeps `Date.now`) when they load are loaded here, before the
+// tests run.
+require('lodash');
 
-export type NavigationProps = Omit<ChromeNavigationProps, 'isCollapsed' | 'setWidth'>;
+if (typeof document !== 'undefined') {
+  require('@testing-library/user-event');
+}
