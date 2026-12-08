@@ -5,13 +5,18 @@
  * 2.0.
  */
 
-import { BASE_SCORE_ROW_COLUMNS } from '../../calculate_esql_risk_scores';
+import {
+  BASE_SCORE_ROW_COLUMNS,
+  RESOLUTION_SCORE_ROW_COLUMNS,
+} from '../../calculate_esql_risk_scores';
 import { extractModifiersFromEntity } from '../../modifiers/apply_modifiers_from_entities';
-import { readBaseStoreJoin } from './base_store_join';
+import { readStoreJoin } from './store_join';
 import { parseEsqlBaseScoreRow } from './parse_esql_row';
-import { JOINED_ROW_COLUMNS, inStoreRow, joinedRow } from './base_score_rows.mock';
+import { JOINED_ROW_COLUMNS, inStoreRow, joinedRow, targetRow } from './base_score_rows.mock';
 
-describe('readBaseStoreJoin', () => {
+describe('readStoreJoin', () => {
+  const readBaseStoreJoin = (rows: unknown[][]) => readStoreJoin(rows, BASE_SCORE_ROW_COLUMNS);
+
   it('reads the criticality and the watchlist array of an entity in the store', () => {
     const entities = readBaseStoreJoin([
       inStoreRow('host:a', { criticality: 'high_impact', watchlists: ['wl-1', 'wl-2'] }),
@@ -84,5 +89,16 @@ describe('readBaseStoreJoin', () => {
     });
     expect(entities.get('host:h1')?.asset).toStrictEqual({ criticality: 'extreme_impact' });
     expect(entities.get('host:h1')?.entity?.attributes?.watchlists).toStrictEqual(['wl-9']);
+  });
+
+  it('reads resolved_to from the resolution columns', () => {
+    const entities = readStoreJoin(
+      [targetRow('host:t', { resolvedTo: 'host:root' })],
+      RESOLUTION_SCORE_ROW_COLUMNS
+    );
+
+    expect(entities.get('host:t')?.entity?.relationships?.resolution?.resolved_to).toBe(
+      'host:root'
+    );
   });
 });

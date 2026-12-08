@@ -17,6 +17,7 @@ const USER_ERRORS_EXCEPTIONS = [
   'number_format_exception',
   // Raised when the rule owner's credentials are not authorized for the search, e.g. a missing
   // `read` index privilege or a cross-project search linked project that rejects the request.
+  // this also occurs when api keys expire or are deleted.
   'security_exception',
 ];
 
