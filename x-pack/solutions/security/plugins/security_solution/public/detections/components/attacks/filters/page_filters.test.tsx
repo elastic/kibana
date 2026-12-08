@@ -17,7 +17,10 @@ import { createKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type { Filter } from '@kbn/es-query';
 
 jest.mock('@kbn/alerts-ui-shared/src/alert_filter_controls/alert_filter_controls');
-jest.mock('@kbn/kibana-utils-browser');
+jest.mock('@kbn/kibana-utils-browser', () => ({
+  ...jest.requireActual('@kbn/kibana-utils-browser'),
+  createKbnUrlStateStorage: jest.fn(),
+}));
 jest.mock('../../../../common/hooks/use_space_id');
 jest.mock('../../../../common/hooks/use_experimental_features');
 
