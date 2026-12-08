@@ -49,11 +49,14 @@ export const registerContextEngineAgentBuilderIntegration = ({
         request,
       })
       .list(ids);
+    const memoryWritableIds = await contextEngine
+      .getSessionMemoryClient(request)
+      .getMemoryWritableAiIndexIds(aiIndices);
     return aiIndices.map((aiIndex) => ({
       id: aiIndex.id,
       esqlTarget: aiIndex.dest.value,
       description: aiIndex.description,
-      memoryEnabled: !aiIndex.managed,
+      canWriteMemories: memoryWritableIds.has(aiIndex.id),
     }));
   });
 
