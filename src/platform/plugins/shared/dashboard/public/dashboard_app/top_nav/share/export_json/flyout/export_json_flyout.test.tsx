@@ -80,7 +80,7 @@ describe('DashboardPanelExportJsonFlyout', () => {
     getLatestSharedProps().getExportJson();
     expect(getExportJson).toHaveBeenLastCalledWith(false);
     expect(screen.getByTestId('dashboardPanelExportJsonImportHint')).toHaveTextContent(
-      'To add this panel to another dashboard, copy this JSON and paste it in Add > From JSON.'
+      'To add this panel to another dashboard, copy this JSON and paste it in Add > Import.'
     );
     expect(screen.getByText(/This panel is linked to the library/)).toBeInTheDocument();
 

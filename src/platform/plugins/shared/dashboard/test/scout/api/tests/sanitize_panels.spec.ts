@@ -76,7 +76,7 @@ const PANELS = {
   'a Markdown panel': { type: 'markdown', grid, config: { content: '# Notes' } },
 };
 
-// Export JSON and the "From JSON" tab both send panels through the sanitize route, so a panel
+// Export JSON and the "Import" tab both send panels through the sanitize route, so a panel
 // survives copying to another dashboard when sanitizing its exported JSON changes nothing.
 apiTest.describe(
   'dashboards - sanitize panels copied as JSON',

@@ -221,7 +221,7 @@ describe('usePanelClipboardShortcuts', () => {
         }),
       ]);
       expect(mockToasts.addSuccess).toHaveBeenCalledWith(
-        expect.objectContaining({ title: 'Pasted was added' })
+        expect.objectContaining({ title: 'Panel "Pasted" imported successfully.' })
       );
     });
 

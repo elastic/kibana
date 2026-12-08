@@ -102,7 +102,7 @@ export const DashboardPanelExportJsonFlyout = <State extends object, PreparedSta
             <p>
               <FormattedMessage
                 id="dashboard.exportJson.importHint"
-                defaultMessage="To add {panelCount, plural, one {this panel} other {these panels}} to another dashboard, copy this JSON and paste it in {addLabel} > {fromJsonLabel}."
+                defaultMessage="To add {panelCount, plural, one {this panel} other {these panels}} to another dashboard, copy this JSON and paste it in {addLabel} > {importLabel}."
                 values={{
                   panelCount,
                   addLabel: (
@@ -112,10 +112,10 @@ export const DashboardPanelExportJsonFlyout = <State extends object, PreparedSta
                       })}
                     </strong>
                   ),
-                  fromJsonLabel: (
+                  importLabel: (
                     <strong>
-                      {i18n.translate('dashboard.exportJson.importHint.fromJsonLabel', {
-                        defaultMessage: 'From JSON',
+                      {i18n.translate('dashboard.exportJson.importHint.importLabel', {
+                        defaultMessage: 'Import',
                       })}
                     </strong>
                   ),

@@ -32,12 +32,11 @@ import { panelJsonStrings } from '../../../../panel_json/_panel_json_strings';
 import { addImportedPanels, sanitizeImportedPanels } from '../../../../panel_json/import_panels';
 import type { ImportedPanels } from '../../../../panel_json/types';
 import { coreServices } from '../../../../services/kibana_services';
-import { getPanelAddedSuccessString } from '../../../_dashboard_app_strings';
 
 const DATA_TEST_SUBJ_PREFIX = 'dashboardPanelJson';
 
-/** Why the Add button is disabled, shown in its tooltip */
-const getAddDisabledReason = ({
+/** Why the Import button is disabled, shown in its tooltip */
+const getImportDisabledReason = ({
   jsonText,
   hasError,
   isValid,
@@ -52,23 +51,20 @@ const getAddDisabledReason = ({
   return undefined;
 };
 
-/** Content of the "From JSON" tab of the add panel flyout, which adds panels from pasted or uploaded JSON. */
-export const FromJsonTab = ({ dashboardApi }: { dashboardApi: DashboardApi }) => {
-  const addedPanelCount = useRef(0);
+/** Content of the "Import" tab of the add panel flyout, which adds panels from pasted or uploaded JSON. */
+export const ImportTab = ({ dashboardApi }: { dashboardApi: DashboardApi }) => {
+  const importedPanelCount = useRef(0);
   const closeFlyout = useCallback(() => dashboardApi.clearOverlays(), [dashboardApi]);
   const createFromJson = useCallback(
     async (data: ImportedPanels) => {
-      addedPanelCount.current = data.panels.length;
+      importedPanelCount.current = data.panels.length;
       return addImportedPanels(dashboardApi, data);
     },
     [dashboardApi]
   );
   const onImportSuccess = useCallback((_id: string, title: string) => {
     coreServices.notifications.toasts.addSuccess({
-      title:
-        addedPanelCount.current > 1
-          ? panelJsonStrings.getPanelsAddedSuccess(addedPanelCount.current)
-          : getPanelAddedSuccessString(title),
+      title: panelJsonStrings.getImportSuccess(importedPanelCount.current, title),
       'data-test-subj': 'addEmbeddableToDashboardSuccess',
     });
   }, []);
@@ -89,7 +85,7 @@ export const FromJsonTab = ({ dashboardApi }: { dashboardApi: DashboardApi }) =>
     onTextChange,
     onImport,
   } = useImportJsonFlyoutState<ImportedPanels>({
-    title: panelJsonStrings.getAddPanelErrorTitle(),
+    title: panelJsonStrings.getImportPanelErrorTitle(),
     closeFlyout,
     services: coreServices,
     sanitizeImportJson: sanitizeImportedPanels,
@@ -97,7 +93,7 @@ export const FromJsonTab = ({ dashboardApi }: { dashboardApi: DashboardApi }) =>
     onImportSuccess,
   });
 
-  const disabledReason = getAddDisabledReason({
+  const disabledReason = getImportDisabledReason({
     jsonText,
     hasError: Boolean(inputError || serverError),
     isValid: Boolean(sanitizedState) && !isValidating,
@@ -109,16 +105,6 @@ export const FromJsonTab = ({ dashboardApi }: { dashboardApi: DashboardApi }) =>
         <EuiText size="s">
           <p>{panelJsonStrings.getTabDescription()}</p>
         </EuiText>
-        <EuiSpacer size="m" />
-        <ImportJsonEditor
-          dataTestSubjPrefix={DATA_TEST_SUBJ_PREFIX}
-          label={panelJsonStrings.getEditorLabel()}
-          value={jsonText}
-          error={inputError}
-          isValidating={isValidating}
-          onTextChange={onTextChange}
-          onFileChange={onFileChange}
-        />
         <EuiSpacer size="m" />
         {serverError && (
           <ImportJsonServerErrorCallout
@@ -134,8 +120,17 @@ export const FromJsonTab = ({ dashboardApi }: { dashboardApi: DashboardApi }) =>
           warnings={warnings}
           relatedItems={relatedItems}
           relatedItemsCount={relatedItemsCount}
-          getWarningsSummary={panelJsonStrings.getWarningsSummary}
+          getWarningsSummary={panelJsonStrings.getImportWarningsSummary}
           getMissingRelatedItemsSummary={panelJsonStrings.getMissingDataViewsSummary}
+        />
+        <ImportJsonEditor
+          dataTestSubjPrefix={DATA_TEST_SUBJ_PREFIX}
+          label={panelJsonStrings.getEditorLabel()}
+          value={jsonText}
+          error={inputError}
+          isValidating={isValidating}
+          onTextChange={onTextChange}
+          onFileChange={onFileChange}
         />
       </EuiFlyoutBody>
       <EuiFlyoutFooter>
@@ -152,7 +147,7 @@ export const FromJsonTab = ({ dashboardApi }: { dashboardApi: DashboardApi }) =>
           <EuiFlexItem grow={false}>
             <EuiToolTip
               content={isImporting ? undefined : disabledReason}
-              data-test-subj={`${DATA_TEST_SUBJ_PREFIX}AddButtonTooltip`}
+              data-test-subj={`${DATA_TEST_SUBJ_PREFIX}ImportButtonTooltip`}
             >
               <EuiButton
                 fill
@@ -160,9 +155,11 @@ export const FromJsonTab = ({ dashboardApi }: { dashboardApi: DashboardApi }) =>
                 hasAriaDisabled
                 isLoading={isImporting}
                 onClick={onImport}
-                data-test-subj={`${DATA_TEST_SUBJ_PREFIX}AddButton`}
+                data-test-subj={`${DATA_TEST_SUBJ_PREFIX}ImportButton`}
               >
-                {panelJsonStrings.getAddButtonLabel(sanitizedState?.panels.length ?? 1)}
+                {isImporting
+                  ? panelJsonStrings.getImportingLabel()
+                  : panelJsonStrings.getImportButtonLabel(sanitizedState?.panels.length ?? 1)}
               </EuiButton>
             </EuiToolTip>
           </EuiFlexItem>

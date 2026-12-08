@@ -99,7 +99,7 @@ describe('sanitizeImportedPanels', () => {
     });
 
     expect(await getValidationError(esqlChart)).toBe(
-      'This panel can’t be added: Lens "lnsChoropleth" chart type is not supported'
+      'This panel can’t be imported: Lens "lnsChoropleth" chart type is not supported'
     );
   });
 });

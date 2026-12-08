@@ -13,7 +13,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { DashboardApi } from '../../../../dashboard_api/types';
-import { FromJsonTab } from './from_json_tab';
+import { ImportTab } from './import_tab';
 
 const mockPost = jest.fn();
 const mockAddSuccess = jest.fn();
@@ -58,12 +58,12 @@ const createDashboardApi = () =>
   ({
     addIncomingEmbeddables: jest.fn(),
     clearOverlays: jest.fn(),
-  } as unknown as DashboardApi);
+  }) as unknown as DashboardApi;
 
 const renderTab = (dashboardApi = createDashboardApi()) => {
   render(
     <I18nProvider>
-      <FromJsonTab dashboardApi={dashboardApi} />
+      <ImportTab dashboardApi={dashboardApi} />
     </I18nProvider>
   );
   return dashboardApi;
@@ -76,7 +76,7 @@ const paste = (value: unknown) => {
   });
 };
 
-describe('FromJsonTab', () => {
+describe('ImportTab', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockGetEmbeddableDefinition.mockResolvedValue({ type: 'vis' });
@@ -84,9 +84,9 @@ describe('FromJsonTab', () => {
     respondWithSanitizedPanels();
   });
 
-  it('adds a pasted panel to the dashboard', async () => {
+  it('imports a pasted panel to the dashboard', async () => {
     const dashboardApi = renderTab();
-    expect(screen.getByTestId('dashboardPanelJsonAddButton')).toHaveAttribute(
+    expect(screen.getByTestId('dashboardPanelJsonImportButton')).toHaveAttribute(
       'aria-disabled',
       'true'
     );
@@ -94,9 +94,12 @@ describe('FromJsonTab', () => {
     paste(lensPanel);
 
     await waitFor(() =>
-      expect(screen.getByTestId('dashboardPanelJsonAddButton')).not.toHaveAttribute('aria-disabled')
+      expect(screen.getByTestId('dashboardPanelJsonImportButton')).not.toHaveAttribute(
+        'aria-disabled'
+      )
     );
-    await userEvent.click(screen.getByTestId('dashboardPanelJsonAddButton'));
+    expect(screen.getByTestId('dashboardPanelJsonImportButton')).toHaveTextContent('Import');
+    await userEvent.click(screen.getByTestId('dashboardPanelJsonImportButton'));
 
     await waitFor(() =>
       expect(dashboardApi.addIncomingEmbeddables).toHaveBeenCalledWith([
@@ -110,11 +113,11 @@ describe('FromJsonTab', () => {
     );
     expect(dashboardApi.clearOverlays).toHaveBeenCalled();
     expect(mockAddSuccess).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Requests was added' })
+      expect.objectContaining({ title: 'Panel "Requests" imported successfully.' })
     );
   });
 
-  it('warns about data views that do not exist in this space but still allows adding the panel', async () => {
+  it('warns about data views that do not exist in this space but still allows importing the panel', async () => {
     respondWithSanitizedPanels([
       { type: 'index-pattern', type_label: 'Data view', id: 'logs-data-view' },
     ]);
@@ -128,7 +131,15 @@ describe('FromJsonTab', () => {
         'This panel uses a data view that doesn’t exist in this space.'
       )
     );
-    expect(screen.getByTestId('dashboardPanelJsonAddButton')).not.toHaveAttribute('aria-disabled');
+    // Warnings are shown above the editor, like in the import dashboard flyout
+    expect(
+      screen
+        .getAllByTestId(/^dashboardPanelJson(Warnings|Editor)$/)
+        .map((element) => element.getAttribute('data-test-subj'))
+    ).toEqual(['dashboardPanelJsonWarnings', 'dashboardPanelJsonEditor']);
+    expect(screen.getByTestId('dashboardPanelJsonImportButton')).not.toHaveAttribute(
+      'aria-disabled'
+    );
   });
 
   it('explains what is missing when only the panel config is pasted', async () => {
@@ -140,7 +151,7 @@ describe('FromJsonTab', () => {
       expect(screen.getByText(/The JSON doesn’t describe a dashboard panel/)).toBeInTheDocument()
     );
     expect(mockPost).not.toHaveBeenCalled();
-    expect(screen.getByTestId('dashboardPanelJsonAddButton')).toHaveAttribute(
+    expect(screen.getByTestId('dashboardPanelJsonImportButton')).toHaveAttribute(
       'aria-disabled',
       'true'
     );

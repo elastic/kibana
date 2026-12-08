@@ -17,7 +17,6 @@ import {
   getPanelsJsonEntries,
   type ExportJSONActionApi,
 } from '../../dashboard_actions/export_json_action';
-import { getPanelAddedSuccessString } from '../../dashboard_app/_dashboard_app_strings';
 import { panelJsonStrings } from '../../panel_json/_panel_json_strings';
 import { addImportedPanels, sanitizeImportedPanels } from '../../panel_json/import_panels';
 import { normalizeImportedPanels } from '../../panel_json/normalize_imported_panels';
@@ -121,7 +120,7 @@ export const copySelectedPanels = async (dashboardApi: DashboardApi): Promise<vo
   });
 };
 
-/** Adds panels from clipboard panel JSON, the same way as the "From JSON" tab of the add panel flyout. */
+/** Adds panels from clipboard panel JSON, the same way as the "Import" tab of the add panel flyout. */
 export const pastePanels = async (dashboardApi: DashboardApi, raw: unknown): Promise<void> => {
   const { toasts } = coreServices.notifications;
   try {
@@ -129,15 +128,12 @@ export const pastePanels = async (dashboardApi: DashboardApi, raw: unknown): Pro
     const { title } = addImportedPanels(dashboardApi, data);
     const missingDataViewCount = relatedItems.filter(({ isMissing }) => isMissing).length;
     const details = [
-      ...(warnings.length > 0 ? [panelJsonStrings.getWarningsSummary(warnings.length)] : []),
+      ...(warnings.length > 0 ? [panelJsonStrings.getImportWarningsSummary(warnings.length)] : []),
       ...(missingDataViewCount > 0
         ? [panelJsonStrings.getMissingDataViewsSummary(missingDataViewCount)]
         : []),
     ];
-    const successTitle =
-      data.panels.length > 1
-        ? panelJsonStrings.getPanelsAddedSuccess(data.panels.length)
-        : getPanelAddedSuccessString(title);
+    const successTitle = panelJsonStrings.getImportSuccess(data.panels.length, title);
     if (details.length === 0) {
       toasts.addSuccess({
         title: successTitle,
@@ -152,11 +148,11 @@ export const pastePanels = async (dashboardApi: DashboardApi, raw: unknown): Pro
     });
   } catch (error) {
     if (error instanceof ImportJsonValidationError) {
-      toasts.addDanger({ title: panelJsonStrings.getAddPanelErrorTitle(), text: error.message });
+      toasts.addDanger({ title: panelJsonStrings.getImportPanelErrorTitle(), text: error.message });
       return;
     }
     toasts.addError(error instanceof Error ? error : new Error(String(error)), {
-      title: panelJsonStrings.getAddPanelErrorTitle(),
+      title: panelJsonStrings.getImportPanelErrorTitle(),
     });
   }
 };

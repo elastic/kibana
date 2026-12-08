@@ -107,7 +107,7 @@ describe('normalizeImportedPanels', () => {
 
   it('rejects more panels than can be added at a time', () => {
     expect(getValidationError(Array.from({ length: 101 }, () => lensPanel))).toBe(
-      'The JSON contains 101 panels. You can add up to 100 panels at a time.'
+      'The JSON contains 101 panels. You can import up to 100 panels at a time.'
     );
   });
 });

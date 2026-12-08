@@ -42,8 +42,8 @@ jest.mock('../../../../services/kibana_services', () => {
   };
 });
 
-jest.mock('./from_json_tab', () => ({
-  FromJsonTab: () => <div data-test-subj="mockFromJsonTab">From JSON content</div>,
+jest.mock('./import_tab', () => ({
+  ImportTab: () => <div data-test-subj="mockImportTab">Import content</div>,
 }));
 
 const mockUseFeaturedItems = jest.fn((): { featuredItems: MenuItem[]; loading: boolean } => ({
@@ -81,7 +81,7 @@ describe('AddPanelFlyout', () => {
       require('../use_menu_item_groups').useMenuItemGroups = () => ({});
     });
 
-    test('renders "New", "From library" and "From JSON" tabs', async () => {
+    test('renders "New", "From library" and "Import" tabs', async () => {
       render(<AddPanelFlyout dashboardApi={mockDashboardApi} ariaLabelledBy="addPanelFlyout" />, {
         wrapper: ContextWrapper,
       });
@@ -90,19 +90,22 @@ describe('AddPanelFlyout', () => {
       });
       expect(screen.getByTestId('addToDashboardTab-new')).toBeInTheDocument();
       expect(screen.getByTestId('addToDashboardTab-library')).toBeInTheDocument();
-      expect(screen.getByTestId('addToDashboardTab-json')).toBeInTheDocument();
+      expect(screen.getByTestId('addToDashboardTab-import')).toBeInTheDocument();
     });
 
-    test('switches to "From JSON" tab on click', async () => {
+    test('switches to "Import" tab on click', async () => {
       render(<AddPanelFlyout dashboardApi={mockDashboardApi} ariaLabelledBy="addPanelFlyout" />, {
         wrapper: ContextWrapper,
       });
       await waitFor(async () => {
-        expect(screen.getByTestId('addToDashboardTab-json')).toBeInTheDocument();
+        expect(screen.getByTestId('addToDashboardTab-import')).toBeInTheDocument();
       });
-      await userEvent.click(screen.getByTestId('addToDashboardTab-json'));
-      expect(screen.getByTestId('mockFromJsonTab')).toBeInTheDocument();
-      expect(screen.getByTestId('addToDashboardTab-json')).toHaveAttribute('aria-selected', 'true');
+      await userEvent.click(screen.getByTestId('addToDashboardTab-import'));
+      expect(screen.getByTestId('mockImportTab')).toBeInTheDocument();
+      expect(screen.getByTestId('addToDashboardTab-import')).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
     });
 
     test('defaults to "New" tab', async () => {
