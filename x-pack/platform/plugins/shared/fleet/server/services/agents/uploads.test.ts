@@ -152,6 +152,27 @@ describe('getAgentUploads', () => {
         expect(response.map((i) => [i.status, i.error])).toEqual([['FAILED', 'agent failed']]);
       }
     );
+
+    it.each(['AWAITING_UPLOAD', 'UPLOADING'])(
+      'should report FAILED when a non expired action with a %s file has an error',
+      async (fileStatus) => {
+        mockSearch(notExpired(), fileStatus, 'agent failed');
+        const response = await getAgentUploads(esClient, 'agent-1');
+        expect(response.map((i) => [i.status, i.error])).toEqual([['FAILED', 'agent failed']]);
+      }
+    );
+
+    it('should report EXPIRED when an expired action with an error has no file', async () => {
+      mockSearch(expired(), undefined, 'agent failed');
+      const response = await getAgentUploads(esClient, 'agent-1');
+      expect(response.map((i) => i.status)).toEqual(['EXPIRED']);
+    });
+
+    it('should report FAILED when a non expired action with an error has no file', async () => {
+      mockSearch(notExpired(), undefined, 'agent failed');
+      const response = await getAgentUploads(esClient, 'agent-1');
+      expect(response.map((i) => i.status)).toEqual(['FAILED']);
+    });
   });
 });
 
