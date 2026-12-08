@@ -5,6 +5,16 @@
  * 2.0.
  */
 
+import {
+  elasticsearchServiceMock,
+  httpServerMock,
+  httpServiceMock,
+  loggingSystemMock,
+  savedObjectsClientMock,
+} from '@kbn/core/server/mocks';
+import { licenseMock } from '@kbn/licensing-plugin/common/licensing.mock';
+import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
+import { createSloClient } from '../client';
 import { SLOResourcesNotInstalled } from '../errors';
 import { createSLORoute } from './create_slo';
 import { resetSLORoute } from './reset_slo';
@@ -21,8 +31,27 @@ describe.each(WRITE_ROUTES)('%s SLO route install gate', (_name, routes) => {
     const [route] = Object.values(routes);
     const getScopedClients = jest.fn();
     const ensureInstalled = jest.fn().mockRejectedValue(new SLOResourcesNotInstalled('not ready'));
+    const request = httpServerMock.createKibanaRequest();
+    const licensing = licensingMock.createStart();
+    licensing.getLicense.mockResolvedValue(
+      licenseMock.createLicense({ license: { type: 'platinum' } })
+    );
+    const getSloClient = async () =>
+      createSloClient({
+        request,
+        logger: loggingSystemMock.createLogger(),
+        spaceId: 'default',
+        esClient: elasticsearchServiceMock.createElasticsearchClient(),
+        scopedClusterClient: elasticsearchServiceMock.createScopedClusterClient(),
+        soClient: savedObjectsClientMock.create(),
+        getScopedClients,
+        resourceInstallState: { ensureInstalled },
+        licensing,
+        basePath: httpServiceMock.createBasePath(),
+      });
     const resources = {
-      request: {},
+      request,
+      params: { path: { id: 'my-slo-id' }, body: {} },
       logger: { debug: jest.fn() },
       plugins: {
         licensing: {
@@ -31,6 +60,7 @@ describe.each(WRITE_ROUTES)('%s SLO route install gate', (_name, routes) => {
       },
       resourceInstallState: { ensureInstalled },
       getScopedClients,
+      getSloClient,
     };
 
     await expect(

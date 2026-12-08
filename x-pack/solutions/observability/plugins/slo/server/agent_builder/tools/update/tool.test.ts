@@ -1,0 +1,44 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { sloDefinitionResponseSchema } from '@kbn/slo-schema';
+import { createSLO } from '../../../services/fixtures/slo';
+import { createSloClientMock, createSloToolDeps, createToolHandlerContext } from '../test_helpers';
+import { createSloUpdateTool } from './tool';
+
+describe('SLO update tool', () => {
+  it('updates only the given fields of the SLO', async () => {
+    const sloClient = createSloClientMock();
+    const updated = sloDefinitionResponseSchema.encode(
+      createSLO({ id: 'my-slo-id', name: 'new name' })
+    );
+    sloClient.update.mockResolvedValue(updated);
+    const tool = createSloUpdateTool(createSloToolDeps(sloClient));
+
+    const result = await tool.handler(
+      { id: 'my-slo-id', changes: { name: 'new name' } },
+      createToolHandlerContext()
+    );
+
+    expect(sloClient.update).toHaveBeenCalledWith('my-slo-id', { name: 'new name' });
+    expect(result).toMatchObject({ results: [{ type: 'other', data: updated }] });
+  });
+
+  it('asks the user to confirm with the changed fields', async () => {
+    const tool = createSloUpdateTool(createSloToolDeps(createSloClientMock()));
+
+    expect(tool.confirmation?.askUser).toBe('always');
+    const confirmation = await tool.confirmation?.getConfirmation?.({
+      toolParams: { id: 'my-slo-id', changes: { name: 'new name', tags: ['prod'] } },
+      context: createToolHandlerContext(),
+    });
+
+    expect(confirmation).toMatchObject({
+      message: 'Update the name, tags of the SLO "my-slo-id"?',
+    });
+  });
+});

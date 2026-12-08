@@ -50,6 +50,7 @@ export {
   platformCoreCasesTools,
   platformSignificantEventsTools,
   observabilityNightshiftSourceTools,
+  observabilitySloTools,
   attachmentTools,
   internalTools,
   defaultAgentToolIds,
