@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import type { StartServicesAccessor } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
 import { type as detectionRuleType } from '@kbn/securitysolution-io-ts-alerting-types';
@@ -13,6 +13,7 @@ import type { Type } from '@kbn/securitysolution-io-ts-alerting-types';
 import { ToolType } from '@kbn/agent-builder-common';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { BuiltinSkillBoundedTool } from '@kbn/agent-builder-server/skills';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { prepareKQLStringParam } from '../../../../common/utils/kql';
 import {
   convertRulesFilterToKQL,
@@ -25,6 +26,11 @@ import {
   TAGS_FIELD,
 } from '../../../../common/detection_engine/rule_management/rule_fields';
 import { findRules } from '../../../lib/detection_engine/rule_management/logic/search/find_rules';
+import {
+  RuleAiSearchError,
+  type RuleAiSearchService,
+} from '../../../lib/detection_engine/rule_management/logic/search/ai_search';
+import { RULE_AI_SEARCH_MAX_RESULTS } from '../../../../common/detection_engine/rule_management/ai_search';
 import type { SecuritySolutionPluginStartDependencies } from '../../../plugin_contract';
 
 export const FIND_RULES_INLINE_TOOL_ID = 'security.find_rules';
@@ -126,6 +132,23 @@ export const findRulesSchema = z
   })
   .strict();
 
+/** With AI search for installed rules: the same parameters and `query`. */
+export const findRulesWithQuerySchema = lazySchema(() =>
+  findRulesSchema.extend({
+    query: z
+      .string()
+      .min(1)
+      .max(1000)
+      .optional()
+      .describe(
+        'What the rules should detect, in plain words and in any language, e.g. "credential theft on Windows hosts". ' +
+          `Finds installed rules by meaning and by words (name, description, MITRE ATT&CK, integrations, index patterns), best match first, at most ${RULE_AI_SEARCH_MAX_RESULTS} relevant rules. ` +
+          'The other filters narrow the result. `sortField` is ignored. ' +
+          'When AI search cannot run, the tool returns an error with the reason.'
+      ),
+  })
+);
+
 // ---- Filter building ----
 //
 // Delegates to convertRulesFilterToKQL() for parameters it supports
@@ -201,7 +224,11 @@ export function buildToolFilter(params: FilterInput): string | undefined {
 interface FindRulesToolDeps {
   getStartServices: StartServicesAccessor<SecuritySolutionPluginStartDependencies>;
   logger: Logger;
+  /** Set when AI search for installed rules is on: the tool gets the `query` parameter. */
+  ruleAiSearch?: RuleAiSearchService;
 }
+
+type FindRulesToolInput = z.infer<typeof findRulesSchema> & { query?: string };
 
 type RuleFromFind = Awaited<ReturnType<typeof findRules>>['data'][number];
 
@@ -236,37 +263,45 @@ function buildNoResultsHint(total: number, hasTagFilter: boolean): string {
     : ' Consider broadening the filter or calling `security.discover_rule_tags` to explore available tag values.';
 }
 
-export const createFindRulesInlineTool = ({
-  getStartServices,
-  logger,
-}: FindRulesToolDeps): BuiltinSkillBoundedTool<typeof findRulesSchema> => ({
-  id: FIND_RULES_INLINE_TOOL_ID,
-  type: ToolType.builtin,
-  description:
-    'Find, list, and sort Security detection rules using structured filters. ' +
-    'Returns rule names, metadata, and total count. ' +
-    'Always call `security.discover_rule_tags` in the same turn immediately before calling this tool — every turn, not just the first. ' +
-    'Do NOT call this tool without a preceding `security.discover_rule_tags` call in the same response. ' +
-    'Use the freshly discovered tag list to decide which tag values (if any) to include in the filter. ' +
-    'Read-only: never suggest enabling, disabling, editing, or deleting rules.',
-  schema: findRulesSchema,
-  handler: async (input, { request }) => {
+const errorResult = (message: string) => ({
+  results: [{ type: ToolResultType.error, data: { message } }],
+});
+
+const createHandler =
+  ({ getStartServices, logger, ruleAiSearch }: FindRulesToolDeps) =>
+  async (
+    input: FindRulesToolInput,
+    { request }: { request: Parameters<RuleAiSearchService['search']>[0]['request'] }
+  ) => {
     try {
       const [, startPlugins] = await getStartServices();
       const rulesClient = await startPlugins.alerting.getRulesClientWithRequest(request);
 
       const kqlFilter = buildToolFilter(input);
-      const { perPage, sortField, sortOrder } = input;
+      const { perPage, sortField, sortOrder, query } = input;
 
-      const findResult = await findRules({
-        rulesClient,
-        filter: kqlFilter,
-        perPage,
-        page: 1,
-        sortField,
-        sortOrder: sortField ? sortOrder : undefined,
-        fields: undefined,
-      });
+      let findResult: Pick<Awaited<ReturnType<typeof findRules>>, 'data' | 'total'>;
+      if (query && ruleAiSearch) {
+        // The same AI search as the Rules table: the filters keep the rules, the query ranks them.
+        const aiResult = await ruleAiSearch.search({
+          request,
+          spaceId: startPlugins.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+          rulesClient,
+          term: query,
+          filter: kqlFilter,
+        });
+        findResult = { total: aiResult.rules.length, data: aiResult.rules.slice(0, perPage) };
+      } else {
+        findResult = await findRules({
+          rulesClient,
+          filter: kqlFilter,
+          perPage,
+          page: 1,
+          sortField,
+          sortOrder: sortField ? sortOrder : undefined,
+          fields: undefined,
+        });
+      }
 
       const rules = findResult.data.map(summarizeRule);
       const hasTagFilter = Boolean(input.tags?.length || input.excludeTags?.length);
@@ -293,21 +328,50 @@ export const createFindRulesInlineTool = ({
         ],
       };
     } catch (error) {
+      if (error instanceof RuleAiSearchError) {
+        return errorResult(
+          `AI search cannot run (status ${error.statusCode}, reason: ${error.reason}): ${error.message}`
+        );
+      }
       logger.error(
         `find_rules tool failed: ${error instanceof Error ? error.message : String(error)}`
       );
-      return {
-        results: [
-          {
-            type: ToolResultType.error,
-            data: {
-              message: `Failed to find rules: ${
-                error instanceof Error ? error.message : String(error)
-              }`,
-            },
-          },
-        ],
-      };
+      return errorResult(
+        `Failed to find rules: ${error instanceof Error ? error.message : String(error)}`
+      );
     }
-  },
-});
+  };
+
+const TOOL_DESCRIPTION =
+  'Find, list, and sort Security detection rules using structured filters. ' +
+  'Returns rule names, metadata, and total count. ' +
+  'Always call `security.discover_rule_tags` in the same turn immediately before calling this tool — every turn, not just the first. ' +
+  'Do NOT call this tool without a preceding `security.discover_rule_tags` call in the same response. ' +
+  'Use the freshly discovered tag list to decide which tag values (if any) to include in the filter. ' +
+  'Read-only: never suggest enabling, disabling, editing, or deleting rules.';
+
+export const createFindRulesInlineTool = (
+  deps: FindRulesToolDeps
+):
+  | BuiltinSkillBoundedTool<typeof findRulesSchema>
+  | BuiltinSkillBoundedTool<typeof findRulesWithQuerySchema> => {
+  const handler = createHandler(deps);
+  if (deps.ruleAiSearch) {
+    return {
+      id: FIND_RULES_INLINE_TOOL_ID,
+      type: ToolType.builtin,
+      description:
+        `${TOOL_DESCRIPTION 
+        } To find rules by what they detect, use \`query\`: it searches by meaning and by words, in any language.`,
+      schema: findRulesWithQuerySchema,
+      handler,
+    };
+  }
+  return {
+    id: FIND_RULES_INLINE_TOOL_ID,
+    type: ToolType.builtin,
+    description: TOOL_DESCRIPTION,
+    schema: findRulesSchema,
+    handler,
+  };
+};

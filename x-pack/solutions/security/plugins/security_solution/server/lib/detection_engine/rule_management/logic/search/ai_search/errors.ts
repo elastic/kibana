@@ -1,0 +1,65 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { KibanaResponseFactory } from '@kbn/core/server';
+import type {
+  RuleAiSearchErrorReason,
+  RuleAiSearchErrorResponse,
+} from '../../../../../../../common/detection_engine/rule_management/ai_search';
+
+/** 503 means try again later. 400 means a setting or the request must change. */
+const STATUS_CODES: Record<RuleAiSearchErrorReason, 400 | 503> = {
+  feature_flag_off: 400,
+  license: 400,
+  ai_features_off: 400,
+  service_accounts_off: 400,
+  models_missing: 400,
+  not_enabled: 400,
+  too_many_filtered_rules: 400,
+  first_sync_running: 503,
+  index_failed: 503,
+  rerank_failed: 503,
+};
+
+const MESSAGES: Record<RuleAiSearchErrorReason, string> = {
+  feature_flag_off: 'AI search for installed rules is not available.',
+  license: 'AI search for installed rules needs an Enterprise license.',
+  ai_features_off: 'AI features are off in this space.',
+  service_accounts_off: 'Service accounts are off in this deployment.',
+  models_missing: 'The models of AI search for installed rules are not available.',
+  not_enabled: 'AI search for installed rules is off in this space.',
+  too_many_filtered_rules: 'The filter keeps more than 10,000 rules. Make the filter narrower.',
+  first_sync_running: 'The first sync of AI search in this space has not finished yet.',
+  index_failed: 'The AI search index request failed or took more than 5 seconds.',
+  rerank_failed: 'The AI search reranker failed or took more than 5 seconds.',
+};
+
+/** AI search for installed rules cannot do what was asked. */
+export class RuleAiSearchError extends Error {
+  public readonly statusCode: 400 | 503;
+
+  constructor(public readonly reason: RuleAiSearchErrorReason, details?: string) {
+    super(details ? `${MESSAGES[reason]} ${details}` : MESSAGES[reason]);
+    this.statusCode = STATUS_CODES[reason];
+  }
+}
+
+export const buildRuleAiSearchErrorResponse = (
+  response: KibanaResponseFactory,
+  error: RuleAiSearchError
+) => {
+  const body: RuleAiSearchErrorResponse = {
+    message: error.message,
+    status_code: error.statusCode,
+    reason: error.reason,
+  };
+  return response.custom({
+    statusCode: error.statusCode,
+    headers: { 'content-type': 'application/json' },
+    body: Buffer.from(JSON.stringify(body)),
+  });
+};

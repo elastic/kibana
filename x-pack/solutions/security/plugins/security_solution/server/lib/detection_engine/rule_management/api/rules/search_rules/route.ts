@@ -18,6 +18,11 @@ import { RULE_MANAGEMENT_RULES_URL_SEARCH } from '../../../../../../../common/ap
 import { SearchRulesRequestBody } from '../../../../../../../common/api/detection_engine/rule_management';
 import { validateSearchRulesRequestBody } from './request_schema_validation';
 import type { SecuritySolutionPluginRouter } from '../../../../../../types';
+import {
+  RuleAiSearchError,
+  buildRuleAiSearchErrorResponse,
+  type RuleAiSearchService,
+} from '../../../logic/search/ai_search';
 import { findRules } from '../../../logic/search/find_rules';
 import { buildGranularRulesKql } from '../../../logic/search/build_granular_rules_kql';
 import {
@@ -31,7 +36,11 @@ import { translateSearchFieldsToSoFields } from '../../../logic/search/search_ru
 /**
  * Internal route for listing rules with facets and deep pagination. To be made public in a future release.
  */
-export const searchRulesRoute = (router: SecuritySolutionPluginRouter, _logger: Logger) => {
+export const searchRulesRoute = (
+  router: SecuritySolutionPluginRouter,
+  _logger: Logger,
+  ruleAiSearch?: RuleAiSearchService
+) => {
   router.versioned
     .post({
       access: 'internal',
@@ -139,6 +148,42 @@ export const searchRulesRoute = (router: SecuritySolutionPluginRouter, _logger: 
 
           const effectiveFields = translateSearchFieldsToSoFields(fields);
 
+          // AI search: the term ranks the rules that the filter keeps. At most 50 rules, best
+          // first, with no paging and no sort. An empty term returns the same rules as `legacy`.
+          const aiSearchTerm = search?.mode === 'ai' ? search.term.trim() : '';
+          if (aiSearchTerm) {
+            if (!ruleAiSearch) {
+              throw new RuleAiSearchError('feature_flag_off');
+            }
+            const aiResult = await ruleAiSearch.search({
+              request,
+              spaceId: ctx.securitySolution.getSpaceId(),
+              rulesClient,
+              term: aiSearchTerm,
+              filter: combinedKql,
+              filterRuleIds: hasGapFilters ? ruleIdsWithGaps : undefined,
+              fields: effectiveFields,
+              aggregations: aggs,
+            });
+            const aiCounts = aiResult.aggregations
+              ? expandRawAggregationResult(aiResult.aggregations, categoryCounts)
+              : undefined;
+            return response.ok({
+              body: {
+                ...transformFindAlerts(
+                  {
+                    page: 1,
+                    perPage: aiResult.rules.length,
+                    total: aiResult.rules.length,
+                    data: aiResult.rules,
+                  },
+                  warnings.length > 0 ? warnings : undefined
+                ),
+                ...(aiCounts ? { counts: aiCounts } : {}),
+              },
+            });
+          }
+
           const rules = await findRules({
             rulesClient,
             perPage,
@@ -169,6 +214,9 @@ export const searchRulesRoute = (router: SecuritySolutionPluginRouter, _logger: 
 
           return response.ok({ body: responseBody });
         } catch (err) {
+          if (err instanceof RuleAiSearchError) {
+            return buildRuleAiSearchErrorResponse(response, err);
+          }
           const error = transformError(err);
           return siemResponse.error({
             body: error.message,

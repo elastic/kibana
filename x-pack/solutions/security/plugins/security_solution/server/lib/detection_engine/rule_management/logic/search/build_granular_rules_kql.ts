@@ -8,18 +8,20 @@
 import type {
   GranularRulesFilter,
   GranularRulesSearch,
+  SearchRulesSearch,
 } from '../../../../../../common/api/detection_engine/rule_management';
 import { convertRuleSearchTermToKQL } from '../../../../../../common/detection_engine/rule_management/rule_filtering';
 
 /**
- * Combines the KQL filter with search into a unified query.
+ * Combines the KQL filter with search into a unified query. An `ai` search term is not part of the
+ * query: AI search ranks the rules that the filter keeps.
  */
 export const buildGranularRulesKql = ({
   filter,
   search,
 }: {
   filter: GranularRulesFilter | undefined;
-  search: GranularRulesSearch | undefined;
+  search: GranularRulesSearch | SearchRulesSearch | undefined;
 }): string | undefined => {
   const parts: string[] = [];
   const trimmedFilter = filter?.term?.trim();
