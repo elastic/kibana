@@ -77,7 +77,5 @@ function _formatSecrets(
 // Elasticsearch exporter takes `encodedApiKey`, the base64 encoded form.
 function replaceApiKey(ymlText: string, apiKey: string, encodedApiKey?: string) {
   const replaced = ymlText.replace(/\$\{API_KEY}/g, `'${apiKey}'`);
-  return encodedApiKey
-    ? replaced.replace(/\$\{ENCODED_API_KEY}/g, `'${encodedApiKey}'`)
-    : replaced;
+  return encodedApiKey ? replaced.replace(/\$\{ENCODED_API_KEY}/g, `'${encodedApiKey}'`) : replaced;
 }
