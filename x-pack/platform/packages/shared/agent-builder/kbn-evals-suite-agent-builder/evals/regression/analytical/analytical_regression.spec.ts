@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+// No-op marker (throwaway PR): exercises the regression report rendering end to end.
 import { tags } from '@kbn/scout';
 import {
   createQuantitativeCorrectnessEvaluators,
