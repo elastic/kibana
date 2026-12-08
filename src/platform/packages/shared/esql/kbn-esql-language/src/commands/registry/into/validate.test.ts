@@ -41,6 +41,12 @@ describe('INTO validation', () => {
     ]);
   });
 
+  it('rejects a quoted destination that is a list', () => {
+    check('FROM index | INTO "dest-a,dest-b"', [
+      'INTO needs a single index, alias or data stream, not a wildcard or a list ["dest-a,dest-b"]',
+    ]);
+  });
+
   it('rejects an unknown option', () => {
     check('FROM index | INTO dest WITH { "unknown": true }', ['Unknown parameter "unknown".']);
   });

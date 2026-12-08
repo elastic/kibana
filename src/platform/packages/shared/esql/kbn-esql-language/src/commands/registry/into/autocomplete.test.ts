@@ -14,21 +14,26 @@ const complete = (query: string, expected: string[]) =>
   expectSuggestions(query, expected, mockContext, 'into', undefined, autocomplete);
 
 describe('INTO autocomplete', () => {
-  it('suggests sources for the destination', async () => {
+  it('suggests sources for the destination, each followed by a single space', async () => {
+    const context = {
+      ...mockContext,
+      sources: [
+        { name: 'logs-app', hidden: false },
+        { name: 'metrics-app', hidden: false },
+      ],
+    };
     const suggestions = await suggest(
       'FROM index | INTO ',
-      mockContext,
+      context,
       'into',
       undefined,
       autocomplete
     );
-    const visibleSources = (mockContext.sources ?? []).filter(({ hidden }) => !hidden);
 
-    expect(visibleSources.length).toBeGreaterThan(0);
-    expect(suggestions.map(({ label }) => label)).toEqual(
-      expect.arrayContaining(visibleSources.map(({ name }) => name))
-    );
-    expect(suggestions.every(({ text }) => text.endsWith(' '))).toBe(true);
+    expect(suggestions.map(({ label, text }) => [label, text])).toEqual([
+      ['logs-app', 'logs-app '],
+      ['metrics-app', 'metrics-app '],
+    ]);
   });
 
   it('leaves remote sources and integrations out of the destination', async () => {
@@ -64,9 +69,20 @@ describe('INTO autocomplete', () => {
     await complete('FROM index | INTO dest WITH ', ['{ $0 }']);
   });
 
+  it('keeps the typed WITH and adds the space before the placeholder when the cursor is right after it', async () => {
+    await complete('FROM index | INTO dest WITH', ['WITH { $0 }']);
+  });
+
   it('suggests option names inside the map', async () => {
     await complete('FROM index | INTO dest WITH { ', [
       '"collisions": "$0"',
+      '"refresh": ',
+      '"keep_going": ',
+    ]);
+  });
+
+  it('suggests the unused options after a value that contains a closing brace', async () => {
+    await complete('FROM index | INTO dest WITH { "collisions": "}", ', [
       '"refresh": ',
       '"keep_going": ',
     ]);

@@ -9,7 +9,7 @@
 import type { ESQLCommand } from '@elastic/esql/types';
 import type { ESQLColumnData } from '../types';
 
-export const INTO_FIELDS: ESQLColumnData[] = [
+const INTO_FIELDS: ESQLColumnData[] = [
   { name: 'total', type: 'long', userDefined: false },
   { name: 'created', type: 'long', userDefined: false },
   { name: 'updated', type: 'long', userDefined: false },
