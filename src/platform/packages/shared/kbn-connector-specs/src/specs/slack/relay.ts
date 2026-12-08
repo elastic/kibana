@@ -73,10 +73,6 @@ const getStatusCode = (error: unknown): number | undefined => {
   return typeof statusCode === 'number' ? statusCode : undefined;
 };
 
-/**
- * Restates the Relay failures a rule author can act on. Status is enough: 403 is "not connected"
- * whether the name was unbound or the walk ran out, 409 is uninstalled, 429 is throttled.
- */
 function toUserFacingError(error: unknown): unknown {
   switch (getStatusCode(error)) {
     case 403:
@@ -212,6 +208,11 @@ const fetchBindingsPage = async (
     });
   } catch (error) {
     ctx.log.error(`Slack bindings lookup through relay failed: ${(error as Error).message}`);
+    if (getStatusCode(error) === 403) {
+      throw new Error(
+        'Not allowed to read the connected channels. Reconnect the Elastic Slack app.'
+      );
+    }
     throw toUserFacingError(error);
   }
 };

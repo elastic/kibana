@@ -394,11 +394,11 @@ describe('relayListChannels', () => {
     });
   });
 
-  it('restates a 403 without naming a channel', async () => {
+  it('recommends reconnecting the app when the bindings lookup returns 403', async () => {
     const listBindings = jest.fn().mockRejectedValue(relayError(403));
 
     await expect(list({}, listBindings)).rejects.toThrow(
-      'This channel is not connected. Connect it in the Elastic Slack app settings.'
+      new Error('Not allowed to read the connected channels. Reconnect the Elastic Slack app.')
     );
   });
 
