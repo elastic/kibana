@@ -9,6 +9,7 @@ import { css } from '@emotion/react';
 import { euiTextTruncate, useEuiFontSize, useEuiTheme } from '@elastic/eui';
 import {
   IMAGE_PLACEHOLDER_ATTRIBUTE,
+  IMAGE_PLACEHOLDER_LABEL_CLASS_NAME,
   IMAGE_PLACEHOLDER_ICON_ATTRIBUTE,
   IMAGE_PLACEHOLDER_REMOVE_ATTRIBUTE,
 } from './image_placeholder';
@@ -20,7 +21,7 @@ import {
 /** Returns CSS for the image placeholder chip inside the contenteditable editor. */
 export const useImagePlaceholderStyles = () => {
   const { euiTheme } = useEuiTheme();
-  const xsFontStyles = useEuiFontSize('m');
+  const labelFontStyles = useEuiFontSize('s');
   return css`
     [${IMAGE_PLACEHOLDER_ATTRIBUTE}] {
       display: inline-flex;
@@ -64,11 +65,11 @@ export const useImagePlaceholderStyles = () => {
     [${IMAGE_PLACEHOLDER_ATTRIBUTE}]:hover > [${IMAGE_PLACEHOLDER_REMOVE_ATTRIBUTE}] {
       display: inline-flex;
     }
-    [${IMAGE_PLACEHOLDER_ATTRIBUTE}] > .image-placeholder-label {
+    [${IMAGE_PLACEHOLDER_ATTRIBUTE}] > .${IMAGE_PLACEHOLDER_LABEL_CLASS_NAME} {
       min-width: 0;
       ${euiTextTruncate('100%')}
       color: ${euiTheme.colors.textPrimary};
-      ${xsFontStyles}
+      ${labelFontStyles}
       font-weight: ${euiTheme.font.weight.regular};
     }
     [${IMAGE_PLACEHOLDER_ATTRIBUTE}] > .image-placeholder-progress-track {

@@ -27,6 +27,7 @@ const titleOf = (content: string): string => {
     : firstLine;
 };
 
+/** A session memory shaped as the memories dreaming reads, visible in the space. */
 export const toMemory = (
   { id, sessionId, content, attributes, revisedAt }: SessionMemory,
   spaceId: string
