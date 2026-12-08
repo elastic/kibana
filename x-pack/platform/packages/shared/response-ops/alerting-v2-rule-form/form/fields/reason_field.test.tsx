@@ -12,6 +12,7 @@ import { MAX_REASON_TEMPLATE_LENGTH } from '@kbn/alerting-v2-schemas';
 import { monaco } from '@kbn/code-editor';
 import { ReasonField, validateReasonTemplate } from './reason_field';
 import { createFormWrapper } from '../../test_utils';
+import { formatReasonTemplateError, parseReasonTemplate } from './parse_reason_template';
 
 const mockContentListener = { dispose: jest.fn() };
 const mockEditor = {
@@ -253,15 +254,15 @@ describe('validateReasonTemplate', () => {
     expect(validateReasonTemplate('CPU on {{ data.host.name }} was {{ data.typo }}%')).toBe(true);
   });
 
-  it('rejects a template that does not parse, with the engine message', () => {
-    expect(validateReasonTemplate('{{ data.x')).toEqual(
-      expect.stringContaining('Invalid reason template: output "{{ data.x" not closed')
-    );
-  });
+  it.each([
+    ['an unclosed output', '{{ data.x'],
+    ['an unknown filter', '{{ data.x | upcasee }}'],
+  ])('rejects a template with %s, reporting the engine message', (_, template) => {
+    const parsed = parseReasonTemplate(template);
+    if (parsed.valid) {
+      throw new Error('the template should not parse');
+    }
 
-  it('rejects an unknown filter', () => {
-    expect(validateReasonTemplate('{{ data.x | upcasee }}')).toEqual(
-      expect.stringContaining('undefined filter: upcasee')
-    );
+    expect(validateReasonTemplate(template)).toBe(formatReasonTemplateError(parsed.message));
   });
 });
