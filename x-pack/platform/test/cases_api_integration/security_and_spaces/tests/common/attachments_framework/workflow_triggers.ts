@@ -11,6 +11,8 @@ import {
   AttachmentsDeletedTriggerId,
 } from '@kbn/cases-plugin/common/workflows/triggers';
 import type { AttachmentRequestV2 } from '@kbn/cases-plugin/common/types/api';
+import type { EventAttachmentPayload } from '@kbn/cases-plugin/common/types/domain';
+import { AttachmentType } from '@kbn/cases-plugin/common/types/domain';
 import type { FtrProviderContext } from '../../../../common/ftr_provider_context';
 import {
   postCaseReq,
@@ -39,12 +41,12 @@ const EVENTS_INDEX = 'workflow-triggers-events-index';
 const LEGACY_EVENT_ID = 'legacy-event-1';
 const STEP_EVENT_ID = 'step-event-1';
 
-const postCommentEventReq = {
-  type: 'event',
+const postCommentEventReq: EventAttachmentPayload = {
+  type: AttachmentType.event,
   eventId: LEGACY_EVENT_ID,
   index: EVENTS_INDEX,
   owner: 'securitySolutionFixture',
-} as AttachmentRequestV2;
+};
 
 const warmupWorkflowYaml = `
 name: cases-attachment-triggers-warmup
@@ -126,8 +128,8 @@ export default ({ getService }: FtrProviderContext): void => {
 
   describe('workflow triggers', () => {
     before(async () => {
-      // Cases skips the emit while the workflows index has no active shard, which can happen
-      // right after Kibana starts. Creating a workflow waits for that shard.
+      // The workflows emit fails, and is only logged, until its index is ready right after
+      // Kibana starts. Creating a workflow waits for that index.
       workflowIds.push(await createWorkflow({ supertest, yaml: warmupWorkflowYaml }));
       await seedEvent(LEGACY_EVENT_ID);
       await seedEvent(STEP_EVENT_ID);
@@ -148,14 +150,14 @@ export default ({ getService }: FtrProviderContext): void => {
 
     describe(AttachmentsAddedTriggerId, () => {
       describe('POST /comments', () => {
-        const cases: Array<[string, AttachmentRequestV2, string]> = [
+        const bodies: Array<[string, AttachmentRequestV2, string]> = [
           // The workflows bridge maps `user` to `comment` on every path.
           ['user', postCommentUserReq, 'comment'],
           ['alert', postCommentAlertReq, 'alert'],
           ['event', postCommentEventReq, 'event'],
         ];
 
-        for (const [requestType, params, expectedType] of cases) {
+        for (const [requestType, params, expectedType] of bodies) {
           it(`reports \`${expectedType}\` for a \`${requestType}\` body`, async () => {
             const since = new Date().toISOString();
             const theCase = await createCase(supertest, postCaseReq);

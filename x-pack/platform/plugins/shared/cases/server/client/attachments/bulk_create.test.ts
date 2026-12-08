@@ -165,7 +165,7 @@ describe('bulkCreate', () => {
     );
   });
 
-  it('emits attachmentAdded event per attachment after bulk creating', async () => {
+  it('emits attachmentsAdded event per attachment after bulk creating', async () => {
     if (!clientArgs.unifiedAttachmentTypeRegistry.has(commentAttachmentType.id)) {
       clientArgs.unifiedAttachmentTypeRegistry.register(commentAttachmentType);
     }
@@ -202,7 +202,7 @@ describe('bulkCreate', () => {
     );
   });
 
-  it('does not emit attachmentAdded for attachments that failed to save', async () => {
+  it('does not emit attachmentsAdded for attachments that failed to save', async () => {
     registerCommentType();
     userActionService.getMultipleCasesUserActionsTotal.mockResolvedValue({ [caseId]: 0 });
 
