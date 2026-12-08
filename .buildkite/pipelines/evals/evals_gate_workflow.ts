@@ -20,7 +20,6 @@ import {
   EVALS_SKIP_LABEL,
   combineDecisions,
   decideSuite,
-  findReusableVerdict,
   getDecisionPathMatches,
   getSuiteRunLabels,
   getVerdictStatusContext,
@@ -35,8 +34,6 @@ const COMMENT_MARKER = '<!-- evals-gate-comment -->';
 const ERROR_DESCRIPTION = 'Evals gate errored, not enforced (see the workflow logs)';
 const MAX_LISTED_FILES = 20;
 const GATED_BASE_BRANCH = 'main';
-// GitHub truncates a comparison's file list at this many files.
-const COMPARE_FILES_LIMIT = 300;
 // GitHub lists at most this many files for a PR, even with pagination.
 const PR_FILES_LIMIT = 3000;
 const TOO_MANY_FILES_DESCRIPTION =
@@ -57,12 +54,10 @@ export interface GateApi {
   findOpenPullRequestNumbers: (sha: string) => Promise<number[]>;
   /** The PR's changed files, or `undefined` when GitHub capped the list. */
   listChangedFiles: (prNumber: number) => Promise<string[] | undefined>;
-  listCommitShas: (prNumber: number) => Promise<string[]>;
   getStatus: (
     sha: string,
     context: string
   ) => Promise<{ state: string; description: string | null } | undefined>;
-  listFilesBetween: (baseSha: string, headSha: string) => Promise<string[] | undefined>;
   setStatus: (status: { sha: string; state: GateState; description: string }) => Promise<void>;
   findComment: (prNumber: number) => Promise<number | undefined>;
   upsertComment: (prNumber: number, commentId: number | undefined, body: string) => Promise<void>;
@@ -147,15 +142,6 @@ export const createGateApi = (
     });
     return files.length >= PR_FILES_LIMIT ? undefined : withRenames(files);
   },
-  listCommitShas: async (prNumber) =>
-    (
-      await github.paginate(github.rest.pulls.listCommits, {
-        owner,
-        repo,
-        pull_number: prNumber,
-        per_page: 100,
-      })
-    ).map(({ sha }) => sha),
   getStatus: async (sha, context) => {
     // The combined status holds the latest status per context, so a verdict can't be pushed off
     // the page by newer statuses the way it can in the full status history.
@@ -166,15 +152,6 @@ export const createGateApi = (
       per_page: 100,
     });
     return data.statuses.find((status) => status.context === context);
-  },
-  listFilesBetween: async (baseSha, headSha) => {
-    const { data } = await github.rest.repos.compareCommitsWithBasehead({
-      owner,
-      repo,
-      basehead: `${baseSha}...${headSha}`,
-    });
-    const files = data.files ?? [];
-    return files.length >= COMPARE_FILES_LIMIT ? undefined : withRenames(files);
   },
   setStatus: async ({ sha, state, description }) => {
     await github.rest.repos.createCommitStatus({
@@ -325,13 +302,6 @@ const evaluatePullRequest = async ({
     }
     return;
   }
-  const lookup = {
-    listPullRequestCommitShas: () => api.listCommitShas(pr.number),
-    getVerdict: async (sha: string, context: string) =>
-      toVerdict(sha, await api.getStatus(sha, context)),
-    listFilesBetween: api.listFilesBetween,
-  };
-
   const reports: SuiteReport[] = [];
   for (const suite of suites) {
     const files = getDecisionPathMatches(changedFiles, suite);
@@ -339,24 +309,19 @@ const evaluatePullRequest = async ({
       continue;
     }
 
-    // A gated suite's head verdict is read even when skipped: a regression measured on the head
-    // keeps blocking after a skip. Earlier verdicts only stand in for a run that was requested.
-    const headVerdict = suite.regressionGate
-      ? await lookup.getVerdict(pr.headSha, getVerdictStatusContext(suite.id))
+    // A gated suite's verdict is read even when skipped: a regression measured on the head keeps
+    // blocking after a skip.
+    const verdict = suite.regressionGate
+      ? toVerdict(await api.getStatus(pr.headSha, getVerdictStatusContext(suite.id)))
       : undefined;
     const awaitsVerdict =
       suite.regressionGate !== undefined &&
       isSuiteRunRequested(pr.labels, suite) &&
       !isSuiteSkipped(pr.labels, suite);
-    const verdict =
-      headVerdict ??
-      (awaitsVerdict
-        ? await findReusableVerdict({ lookup, headSha: pr.headSha, suite })
-        : undefined);
     // Only a pending verdict on the head proves the suite started there; a finished build without
     // one may have run other suites only (e.g. before the run label was added).
     const evalsBuildFinished =
-      awaitsVerdict && headVerdict?.state === 'pending'
+      awaitsVerdict && verdict?.state === 'pending'
         ? await isEvalsBuildFinished(api, pr.headSha)
         : false;
 
@@ -367,7 +332,6 @@ const evaluatePullRequest = async ({
         suite,
         labels: pr.labels,
         verdict,
-        headSha: pr.headSha,
         evalsBuildFinished,
       }),
     });

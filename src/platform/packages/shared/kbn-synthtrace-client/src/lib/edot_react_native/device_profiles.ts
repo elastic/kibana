@@ -31,6 +31,8 @@ export interface DeviceProfile {
   readonly weight: number;
   /** Slower devices take longer to launch the app and show screens. */
   readonly slowdown: number;
+  /** Devices short on memory and CPU freeze more often, with proposed signals. */
+  readonly freezeFactor: number;
   readonly resourceAttributes: Readonly<Record<string, string>>;
 }
 
@@ -91,6 +93,7 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceProfileId, DeviceProfile>> =
     platform: MOBILE_PLATFORM.ANDROID,
     weight: 15,
     slowdown: 1,
+    freezeFactor: 1,
     resourceAttributes: androidAttributes({
       version: '15',
       apiLevel: 35,
@@ -104,6 +107,7 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceProfileId, DeviceProfile>> =
     platform: MOBILE_PLATFORM.ANDROID,
     weight: 20,
     slowdown: 1,
+    freezeFactor: 1,
     resourceAttributes: androidAttributes({
       version: '14',
       apiLevel: 34,
@@ -117,6 +121,7 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceProfileId, DeviceProfile>> =
     platform: MOBILE_PLATFORM.ANDROID,
     weight: 15,
     slowdown: 1.8,
+    freezeFactor: 3,
     resourceAttributes: androidAttributes({
       version: '13',
       apiLevel: 33,
@@ -130,6 +135,7 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceProfileId, DeviceProfile>> =
     platform: MOBILE_PLATFORM.IOS,
     weight: 25,
     slowdown: 0.8,
+    freezeFactor: 1,
     resourceAttributes: iosAttributes({
       osName: 'iOS',
       version: '18.1',
@@ -142,6 +148,7 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceProfileId, DeviceProfile>> =
     platform: MOBILE_PLATFORM.IOS,
     weight: 15,
     slowdown: 1.3,
+    freezeFactor: 1.5,
     resourceAttributes: iosAttributes({
       osName: 'iOS',
       version: '17.6.1',
@@ -154,6 +161,7 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceProfileId, DeviceProfile>> =
     platform: MOBILE_PLATFORM.IOS,
     weight: 10,
     slowdown: 1,
+    freezeFactor: 1,
     resourceAttributes: iosAttributes({
       osName: 'iPadOS',
       version: '18.1',

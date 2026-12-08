@@ -394,6 +394,7 @@ describe('rollbackInstallation', () => {
       pkgkey: `${pkgName}-${oldPkgVersion}`,
       spaceId,
       force: true,
+      skipAssetVerification: true,
     });
     expect(packagePolicyServiceMock.restoreRollback).toHaveBeenCalled();
     expect(packagePolicyServiceMock.cleanupRollbackSavedObjects).not.toHaveBeenCalled();
@@ -467,6 +468,7 @@ describe('rollbackInstallation', () => {
       pkgkey: `${pkgName}-${oldPkgVersion}`,
       spaceId,
       force: true,
+      skipAssetVerification: true,
     });
     expect(packagePolicyServiceMock.restoreRollback).not.toHaveBeenCalled();
     expect(packagePolicyServiceMock.cleanupRollbackSavedObjects).toHaveBeenCalled();
@@ -731,7 +733,11 @@ describe('rollbackInstallation - dependency rollback (enableResolveDependencies=
     await rollbackInstallation({ esClient, currentUserPolicyIds: [], pkgName, spaceId });
 
     expect(installPackage).toHaveBeenCalledWith(
-      expect.objectContaining({ pkgkey: `${depName}-${depPreviousVersion}`, force: true })
+      expect.objectContaining({
+        pkgkey: `${depName}-${depPreviousVersion}`,
+        force: true,
+        skipAssetVerification: true,
+      })
     );
     expect(savedObjectsClient.update).toHaveBeenCalledWith(PACKAGES_SAVED_OBJECT_TYPE, pkgName, {
       previous_dependency_versions: null,
