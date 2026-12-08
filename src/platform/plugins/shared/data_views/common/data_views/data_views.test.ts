@@ -25,7 +25,7 @@ import { DataViewMissingIndices } from '../lib';
 const createFieldsFetcher = () =>
   ({
     getFieldsForWildcard: jest.fn(async () => ({ fields: [], indices: ['test'] })),
-  } as any as IDataViewsApiClient);
+  }) as any as IDataViewsApiClient;
 
 const fieldFormats = fieldFormatsMock;
 let object: any = {};
@@ -290,6 +290,7 @@ describe('IndexPatterns', () => {
 
     // eslint-disable-next-line dot-notation
     const createFromSpecOriginal = indexPatterns['createFromSpec'];
+    // eslint-disable-next-line prefer-const
     let mockedCreateFromSpec: jest.Mock;
 
     set(
@@ -334,6 +335,7 @@ describe('IndexPatterns', () => {
 
     // eslint-disable-next-line dot-notation
     const createFromSpecOriginal = indexPatterns['createFromSpecLazy'];
+    // eslint-disable-next-line prefer-const
     let mockedCreateFromSpec: jest.Mock;
 
     set(
