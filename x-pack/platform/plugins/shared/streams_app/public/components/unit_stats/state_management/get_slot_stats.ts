@@ -25,12 +25,27 @@ interface SlotNumbers {
  *   to arrive.
  * - `ready`: every processor has a result. A missing value is `null`.
  * - `stale`: the numbers are shown, but the last refresh of a processor failed.
- * - `error`: the stats of a processor could not be loaded, so there are no numbers. The reason is
- *   the one of the first processor that failed.
+ * - `error`: the stats of a processor could not be loaded, so there are no numbers. The code and
+ *   the reason are the ones of the first processor that failed.
  */
+export const SLOT_STATS_STATUS = {
+  unknown: 'unknown',
+  ready: 'ready',
+  stale: 'stale',
+  error: 'error',
+} as const;
+
 export type SlotStats =
-  | ({ status: 'unknown' | 'ready' | 'stale' } & SlotNumbers)
-  | ({ status: 'error'; errorReason: string } & { eventsRate: null; durationAverage: null });
+  | ({
+      status:
+        | typeof SLOT_STATS_STATUS.unknown
+        | typeof SLOT_STATS_STATUS.ready
+        | typeof SLOT_STATS_STATUS.stale;
+    } & SlotNumbers)
+  | ({ status: typeof SLOT_STATS_STATUS.error; errorCode: string; errorReason: string } & {
+      eventsRate: null;
+      durationAverage: null;
+    });
 
 const UNKNOWN: SlotStats = { status: 'unknown', eventsRate: null, durationAverage: null };
 
@@ -56,6 +71,7 @@ export const getSlotStats = (
       status: 'error',
       eventsRate: null,
       durationAverage: null,
+      errorCode: failed.error.code,
       errorReason: failed.error.reason,
     };
   }
