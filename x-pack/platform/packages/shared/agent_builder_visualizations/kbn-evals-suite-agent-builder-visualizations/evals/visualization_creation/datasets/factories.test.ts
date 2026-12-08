@@ -7,6 +7,7 @@
 
 import {
   categoricalQuery,
+  dataTableExample,
   metricExample,
   timeSeriesQuery,
   totalsQuery,
@@ -133,6 +134,46 @@ describe('metricExample', () => {
           { type: 'secondary', column: 'Count' },
         ],
         breakdown_by: { column: 'os' },
+      })
+    );
+  });
+});
+
+describe('dataTableExample', () => {
+  it('binds plain columns when no badge is asked for', () => {
+    const example = dataTableExample({
+      question: 'q',
+      query: 'FROM a',
+      rows: ['os'],
+      metrics: ['Count'],
+    });
+
+    expect(example.metadata).toEqual({ chartFamily: 'data_table' });
+    expect(example.output?.config).toEqual(
+      expect.objectContaining({ rows: [{ column: 'os' }], metrics: [{ column: 'Count' }] })
+    );
+  });
+
+  it('pins every named column plain and adds one unnamed badged metric', () => {
+    const example = dataTableExample({
+      question: 'q',
+      query: 'FROM a',
+      rows: ['os'],
+      metrics: ['Count'],
+      badge: { type: 'distributed_palette', palette: 'negative' },
+    });
+
+    expect(example.metadata).toEqual({
+      chartFamily: 'data_table',
+      configFeatures: ['color_badge'],
+    });
+    expect(example.output?.config).toEqual(
+      expect.objectContaining({
+        rows: [{ column: 'os', apply_color_to: null }],
+        metrics: [
+          { column: 'Count', apply_color_to: null },
+          { apply_color_to: 'badge', color: { type: 'distributed_palette', palette: 'negative' } },
+        ],
       })
     );
   });

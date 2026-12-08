@@ -45,8 +45,9 @@ const mergeReports = (target: MatchReport, source: MatchReport): void => {
 /**
  * CODE evaluator: subset-matches gold Config API against the generated
  * visualization and scores the fraction of gold leaf assertions that hold.
- * Leaves are `column` / `field` bindings (alias-tolerant) and string / number /
- * boolean / null values (strict equality). The chart form (root `type`,
+ * Leaves are `column` / `field` bindings (alias-tolerant), string / number /
+ * boolean values (strict equality), and `null`, which holds when the key is
+ * unset or `null`. The chart form (root `type`,
  * `layers[].type`, `spec.mark`, `spec.layer[].mark`) is left to the Chart Type
  * vs Intent judge.
  * Keys absent from gold are never checked, so
@@ -183,7 +184,9 @@ function matchValue(
   }
   if (isPrimitiveLeaf(gold) || typeof gold === 'string') {
     report.checked += 1;
-    if (actual !== gold) {
+    // Lens configs omit a setting they do not use, so a `null` gold leaf asserts the key is unset.
+    const holds = gold === null ? actual === undefined || actual === null : actual === gold;
+    if (!holds) {
       report.mismatches.push(
         `${path || 'value'}: expected ${JSON.stringify(gold)}, got ${JSON.stringify(actual)}`
       );

@@ -334,6 +334,37 @@ describe('createVisualizationConfigVsIntentEvaluator', () => {
     expect(mismatchesOf(result)).toEqual(['ignore_global_filters: expected false, got undefined']);
   });
 
+  it('treats a null gold leaf as a key that must stay unset', async () => {
+    const esql = `FROM kibana_sample_data_logs | STATS \`Request Count\` = COUNT(*) BY machine.os.keyword`;
+    const config: VisualizationGoldConfig = {
+      type: 'data_table',
+      rows: [{ column: 'machine.os.keyword', apply_color_to: null }],
+    };
+
+    const plain = await evaluate({
+      config,
+      visualizations: [
+        { esql, visualization: { type: 'data_table', rows: [{ column: 'machine.os.keyword' }] } },
+      ],
+    });
+    expect(plain.score).toBe(1);
+
+    const decorated = await evaluate({
+      config,
+      visualizations: [
+        {
+          esql,
+          visualization: {
+            type: 'data_table',
+            rows: [{ column: 'machine.os.keyword', apply_color_to: 'badge' }],
+          },
+        },
+      ],
+    });
+    expect(decorated.score).toBe(0.5);
+    expect(mismatchesOf(decorated)).toEqual(['rows[0].apply_color_to: expected null, got "badge"']);
+  });
+
   it('scores 0 when no visualization was produced but a structural config was expected', async () => {
     const result = await evaluate({
       config: { type: 'metric', metrics: [{ column: 'Total Requests' }] },
