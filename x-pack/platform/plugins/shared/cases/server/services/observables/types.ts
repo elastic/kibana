@@ -63,14 +63,16 @@ export interface ObservablesPreview {
 
 export interface ObservablesPageItem {
   observable: Observable;
-  /** The sort values of the item; pass the last item's as `searchAfter` to get the next page. */
-  sort: estypes.SortResults;
+  /** The indexed sort values; items with identical values are ordered by observable ID. */
+  sort: ObservableSortValues;
 }
 
 export interface FindObservablesPageArgs {
   caseId: string;
   perPage: number;
   searchAfter?: ObservableSortValues;
+  /** Resume within a split group of equal sort values, after this saved-object ID. */
+  afterTieId?: string;
   sortField: ObservableSortField;
   sortOrder: estypes.SortOrder;
   typeKeys?: string[];

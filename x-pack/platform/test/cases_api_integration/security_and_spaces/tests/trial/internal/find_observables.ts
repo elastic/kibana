@@ -223,33 +223,27 @@ export default ({ getService }: FtrProviderContext): void => {
       expect(await matches('i')).to.eql(['istanbul']);
     });
 
-    it('pages past type objects whose values are too long to sort, which come last', async () => {
+    it('pages through a tie between unindexed values at the same timestamp without skipping an object', async () => {
       const longValue = `host-${'a'.repeat(MAX_OBSERVABLE_VALUE_LENGTH)}`;
       const theCase = await createCaseWithBothStores([
         ...TYPE_OBSERVABLES,
-        {
-          id: 'type-long-1',
+        ...[4, 2, 5, 1, 3].map((suffix) => ({
+          id: `type-long-${suffix}`,
           typeKey: HOSTNAME,
-          value: `${longValue}1`,
+          value: `${longValue}${suffix}`,
           createdAt: '2020-01-05T00:00:00.000Z',
-        },
-        {
-          id: 'type-long-2',
-          typeKey: HOSTNAME,
-          value: `${longValue}2`,
-          createdAt: '2020-01-06T00:00:00.000Z',
-        },
+        })),
       ]);
 
       for (const sortOrder of ['asc', 'desc'] as const) {
-        const observables = await findAll(theCase.id, {
-          sortField: 'value',
-          sortOrder,
-          perPage: 1,
-        });
+        for (const perPage of [1, 3]) {
+          const observables = await findAll(theCase.id, { sortField: 'value', sortOrder, perPage });
 
-        expect(observables.length).to.be(10);
-        expect(observables.slice(8).map(({ id }) => id)).to.eql(['type-long-1', 'type-long-2']);
+          expect(observables.length).to.be(13);
+          expect(observables.slice(8).map(({ id }) => id)).to.eql(
+            [1, 2, 3, 4, 5].map((suffix) => `type-long-${suffix}`)
+          );
+        }
       }
     });
 

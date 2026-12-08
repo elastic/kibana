@@ -33,11 +33,11 @@ const queryResult = (
 const lastParams = () => useFindCaseObservablesMock.mock.calls.at(-1)?.[0];
 
 describe('useObservablesList', () => {
+  const firstPage = queryResult({ observables: mockObservables, total: 120, cursor: 'page-2' });
+
   beforeEach(() => {
     jest.clearAllMocks();
-    useFindCaseObservablesMock.mockReturnValue(
-      queryResult({ observables: mockObservables, total: 120, cursor: 'page-2' })
-    );
+    useFindCaseObservablesMock.mockReturnValue(firstPage);
   });
 
   it('requests the first page, newest first, 50 to a page', () => {
@@ -196,6 +196,53 @@ describe('useObservablesList', () => {
     rerender();
 
     expect(result.current.pageIndex).toBe(1);
+  });
+
+  describe('when the next page has a cached empty result', () => {
+    const emptyPage = { observables: [], total: 50, cursor: null };
+    let nextPage: ReturnType<typeof queryResult>;
+
+    beforeEach(() => {
+      nextPage = queryResult(emptyPage, { isFetching: true });
+      useFindCaseObservablesMock.mockImplementation(({ params }) =>
+        params.cursor === 'page-2' ? nextPage : firstPage
+      );
+    });
+
+    it('stays on the requested page and shows the row returned by the refetch', () => {
+      const { result, rerender } = renderHook(() =>
+        useObservablesList({ caseId: CASE_ID, enabled: true })
+      );
+      act(() => result.current.goToNextPage());
+      expect(result.current.pageIndex).toBe(1);
+
+      const observables = mockObservables.slice(0, 1);
+      nextPage = queryResult({ observables, total: 51, cursor: null });
+      rerender();
+
+      expect(result.current.pageIndex).toBe(1);
+      expect(result.current.observables).toEqual(observables);
+    });
+
+    it('shows the refetch error and lets the user return to the previous page', () => {
+      const { result, rerender } = renderHook(() =>
+        useObservablesList({ caseId: CASE_ID, enabled: true })
+      );
+      act(() => result.current.goToNextPage());
+
+      nextPage = queryResult(emptyPage, { isError: true });
+      rerender();
+
+      expect(result.current.pageIndex).toBe(1);
+      expect(result.current.isError).toBe(true);
+      expect(result.current.hasPreviousPage).toBe(true);
+
+      act(() => result.current.goToPreviousPage());
+
+      expect(lastParams().params.cursor).toBeUndefined();
+      expect(result.current.pageIndex).toBe(0);
+      expect(result.current.observables).toEqual(mockObservables);
+    });
   });
 
   it('does not request a search longer than any stored value, and finds nothing', () => {

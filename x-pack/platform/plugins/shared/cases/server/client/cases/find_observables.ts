@@ -20,6 +20,7 @@ import { decodeOrThrowZod, decodeWithExcessOrThrowZod } from '../../common/runti
 import type { ObservableSortField, ObservableSortValues } from '../../services/observables';
 import {
   compareSortValues,
+  compareIds,
   getSortValues,
   isSortValues,
   startsWithIgnoringCase,
@@ -39,6 +40,7 @@ interface ObservablePosition {
 interface ObservablesCursor extends ObservablePosition {
   sortField: ObservableSortField;
   sortOrder: estypes.SortOrder;
+  moreTiedObjects?: true;
 }
 
 interface PageItem extends ObservablePosition {
@@ -47,8 +49,6 @@ interface PageItem extends ObservablePosition {
 
 /** On equal sort values an object of the type comes first, so a page after it can be found. */
 const STORE_ORDER: Readonly<Record<ObservableStore, number>> = { type: 0, field: 1 };
-
-const compareIds = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 const comparePositions = (
   a: ObservablePosition,
@@ -91,24 +91,22 @@ const decodeCursor = (
     !isSortValues(decoded.values, sortField) ||
     !('store' in decoded) ||
     (decoded.store !== 'field' && decoded.store !== 'type') ||
+    ('moreTiedObjects' in decoded &&
+      (decoded.moreTiedObjects !== true || decoded.store !== 'type')) ||
     !('id' in decoded) ||
     typeof decoded.id !== 'string'
   ) {
     throw Boom.badRequest(INVALID_CURSOR_MESSAGE);
   }
 
-  return { sortField, sortOrder, values: decoded.values, store: decoded.store, id: decoded.id };
-};
-
-const toTypeSortValues = (
-  sort: estypes.SortResults,
-  sortField: ObservableSortField
-): ObservableSortValues => {
-  if (!isSortValues(sort, sortField)) {
-    throw Boom.internal(`Unexpected sort values of a cases-observables object: ${sort}`);
-  }
-
-  return sort;
+  return {
+    sortField,
+    sortOrder,
+    values: decoded.values,
+    store: decoded.store,
+    id: decoded.id,
+    ...('moreTiedObjects' in decoded && { moreTiedObjects: true }),
+  };
 };
 
 const matchesFilters = (
@@ -175,6 +173,7 @@ export const findObservables = async (
       caseId: theCase.id,
       perPage: perPage + 1,
       searchAfter: cursor?.values,
+      ...(cursor?.moreTiedObjects && { afterTieId: cursor.id }),
       sortField,
       sortOrder,
       typeKeys,
@@ -182,7 +181,7 @@ export const findObservables = async (
     });
     const typeItems: PageItem[] = typePage.items.map(({ observable, sort }) => ({
       observable,
-      values: toTypeSortValues(sort, sortField),
+      values: sort,
       store: 'type' as const,
       id: observable.id,
     }));
@@ -190,18 +189,24 @@ export const findObservables = async (
     const merged = [...fieldItems, ...typeItems].sort((a, b) => comparePositions(a, b, sortOrder));
     const page = merged.slice(0, perPage);
     const last = page[page.length - 1];
+    const next = merged[perPage];
 
     return decodeOrThrowZod(FindObservablesResponseSchema)({
       observables: page.map(({ observable }) => observable),
       total: fieldMatches.length + typePage.total,
       cursor:
-        merged.length > perPage && last != null
+        next != null && last != null
           ? encodeCursor({
               sortField,
               sortOrder,
               values: last.values,
               store: last.store,
               id: last.id,
+              ...(last.store === 'type' &&
+                next.store === 'type' &&
+                compareSortValues(last.values, next.values, sortOrder) === 0 && {
+                  moreTiedObjects: true,
+                }),
             })
           : null,
     });

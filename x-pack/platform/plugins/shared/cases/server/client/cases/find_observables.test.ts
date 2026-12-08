@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { estypes } from '@elastic/elasticsearch';
 import { MAX_OBSERVABLE_VALUE_LENGTH } from '../../../common/constants';
 import type { FindObservablesRequest } from '../../../common/types/api';
 import type { Observable } from '../../../common/types/domain';
@@ -13,7 +12,7 @@ import { Operations } from '../../authorization';
 import type { CaseError } from '../../common/error';
 import { mockCases } from '../../mocks';
 import type { FindObservablesPageArgs, ObservableSortValues } from '../../services/observables';
-import { compareSortValues, getSortValues } from '../../services/observables/utils';
+import { compareIds, compareSortValues, getSortValues } from '../../services/observables/utils';
 import { createCasesClientMockArgs } from '../mocks';
 import { findObservables } from './find_observables';
 
@@ -50,6 +49,7 @@ const holdInType = (stored: Observable[]) => {
     async ({
       perPage,
       searchAfter,
+      afterTieId,
       sortField,
       sortOrder,
       typeKeys,
@@ -71,18 +71,20 @@ const holdInType = (stored: Observable[]) => {
       );
       const sorted = matches
         .map((item) => ({ observable: item, sort: sortValuesOf(item) }))
-        .sort((a, b) => compareSortValues(a.sort, b.sort, sortOrder));
+        .sort(
+          (a, b) =>
+            compareSortValues(a.sort, b.sort, sortOrder) ||
+            compareIds(a.observable.id, b.observable.id)
+        );
 
       return {
         items: sorted
-          .filter(
-            ({ sort }) => searchAfter == null || compareSortValues(sort, searchAfter, sortOrder) > 0
-          )
-          .slice(0, perPage)
-          .map(({ observable: item, sort }) => ({
-            observable: item,
-            sort: sort as estypes.SortResults,
-          })),
+          .filter(({ sort, observable: { id } }) => {
+            if (searchAfter == null) return true;
+            const compared = compareSortValues(sort, searchAfter, sortOrder);
+            return compared > 0 || (compared === 0 && afterTieId != null && id > afterTieId);
+          })
+          .slice(0, perPage),
         total: matches.length,
       };
     }
@@ -219,11 +221,15 @@ describe('findObservables', () => {
         observable('field-a', IPV4, '10.0.0.1', createdAt),
       ])
     );
-    holdInType([observable('type-a', IPV4, '10.0.0.1', createdAt)]);
+    holdInType([
+      observable('type-b', IPV4, '10.0.0.1', createdAt),
+      observable('type-a', IPV4, '10.0.0.1', createdAt),
+    ]);
 
     for (const sortField of ['createdAt', 'value', 'typeKey'] as const) {
       expect(ids(await findAll({ sortField, sortOrder: 'asc', perPage: 1 }))).toEqual([
         'type-a',
+        'type-b',
         'field-a',
         'field-b',
       ]);
@@ -357,14 +363,5 @@ describe('findObservables', () => {
         clientArgs
       )
     ).rejects.toThrow('Excess keys are not allowed');
-  });
-
-  it('fails when the type returns sort values it cannot page with', async () => {
-    getter.findPage.mockResolvedValueOnce({
-      items: [{ observable: typeObservables[0], sort: ['not a time', HOSTNAME, 'host-a'] }],
-      total: 1,
-    });
-
-    expect(await statusCodeOf(findObservables(mockCases[0].id, {}, clientArgs))).toBe(500);
   });
 });
