@@ -20,7 +20,7 @@ const unique = (values: ReadonlyArray<string | undefined>): string[] => [
  * The text of a rule: name, description, MITRE ATT&CK tactic and technique names, related
  * integrations and index patterns.
  */
-export const buildRuleSearchText = (rule: RuleAlertType): string => {
+const buildRuleSearchText = (rule: RuleAlertType): string => {
   const { params } = rule;
   const threat = params.threat ?? [];
   const techniques = threat.flatMap(({ technique }) => technique ?? []);
@@ -48,7 +48,7 @@ export const buildRuleSearchText = (rule: RuleAlertType): string => {
     .join('\n');
 };
 
-export const hashRuleSearchText = (text: string): string =>
+const hashRuleSearchText = (text: string): string =>
   createHash('sha256').update(`${RULE_TEXT_VERSION}\n${text}`).digest('hex');
 
 export const buildRuleSearchDocument = (

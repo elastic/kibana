@@ -45,7 +45,7 @@ export interface RuleSearchMarkerDocument {
 export const ruleSearchDocumentId = (spaceId: string, ruleId: string): string =>
   `rule:${spaceId}:${ruleId}`;
 
-export const ruleSearchMarkerId = (spaceId: string): string => `marker:${spaceId}`;
+const ruleSearchMarkerId = (spaceId: string): string => `marker:${spaceId}`;
 
 const MAPPINGS: MappingTypeMapping = {
   dynamic: 'strict',

@@ -24,7 +24,7 @@ import {
 import type { RuleSearchRuleDocument } from './rule_search_index';
 
 /** Rules read, compared and written in one page. */
-export const SYNC_PAGE_SIZE = 200;
+const SYNC_PAGE_SIZE = 200;
 /** Rules with the same `updatedAt` that one run can read. A larger group fails the run. */
 const MAX_SAME_TIME_RULES = 10_000;
 /** Retries of a page after a 429 error, before the run fails. */
@@ -58,8 +58,8 @@ export interface SyncRuleSearchResult {
   completed: boolean;
 }
 
-/** The run must stop now. The documents written so far stay, and the next run continues. */
-class SyncStoppedError extends Error {}
+/** The cause of an error that stops the run. The documents written so far stay, and the next run continues. */
+const SYNC_STOPPED = Symbol('syncStopped');
 
 type DocumentVersion = Pick<RuleSearchRuleDocument, 'text_hash' | 'source_updated_at'>;
 
@@ -121,7 +121,7 @@ class RuleSearchSync {
 
   private throwIfAborted(): void {
     if (this.params.abortSignal?.aborted) {
-      throw new SyncStoppedError('the run timed out or was cancelled');
+      throw new Error('the run timed out or was cancelled', { cause: SYNC_STOPPED });
     }
   }
 
@@ -150,7 +150,7 @@ class RuleSearchSync {
       } while (searchAfter);
       this.throwIfAborted();
     } catch (error) {
-      if (error instanceof SyncStoppedError) {
+      if (error instanceof Error && error.cause === SYNC_STOPPED) {
         logger.warn(
           `AI search sync of space [${spaceId}] stopped after ${this.ruleIds.size} rules: ${error.message}. The next run continues.`
         );
@@ -373,8 +373,9 @@ class RuleSearchSync {
     const delayMs = getRetryDelayMs(attempt, retryAfterMs);
     const seconds = Math.ceil(delayMs / 1000);
     if (deadline && Date.now() + delayMs >= deadline.getTime()) {
-      throw new SyncStoppedError(
-        `the rate limit (429) asks to wait ${seconds} s, which ends after the run times out`
+      throw new Error(
+        `the rate limit (429) asks to wait ${seconds} s, which ends after the run times out`,
+        { cause: SYNC_STOPPED }
       );
     }
     logger.warn(
