@@ -45,18 +45,24 @@ export const getUniversalAlertingFailureDiagnosisSkillBadge = (): string =>
   `[/${UNIVERSAL_ALERTING_FAILURE_DIAGNOSIS_SKILL_ID}](skill://${UNIVERSAL_ALERTING_FAILURE_DIAGNOSIS_SKILL_ID})`;
 
 /**
+ * Markdown skill badge that invokes the `rule-authoring` skill. The Agent Builder chat renders it
+ * as a skill chip and the model treats it as an explicit request to load the skill.
+ */
+export const getRuleAuthoringSkillBadge = (): string =>
+  `[/${RULE_AUTHORING_SKILL_ID}](skill://${RULE_AUTHORING_SKILL_ID})`;
+
+/**
  * Initial message sent to the Agent Builder when the user clicks "Create with
  * AI Agent" on the Alerting V2 rules list page / create-rule flyout.
  */
-export const CREATE_WITH_AGENT_INITIAL_PROMPT =
-  'Load the rule-authoring skill and help me create a new alerting v2 rule. Ask me what I want to monitor and guide me through the setup.';
+export const CREATE_WITH_AGENT_INITIAL_PROMPT = `${getRuleAuthoringSkillBadge()} Help me create a new universal alerting rule. Ask me what I want to monitor and guide me through the setup.`;
 
 /**
  * Initial message sent to the Agent Builder when the user sends their text from the
  * create rule search. It embeds the user's request instead of asking what to monitor.
  */
 export const getCreateRuleWithAgentPrompt = (request: string): string =>
-  `Load the rule-authoring skill and help me create a new alerting v2 rule. This is what I want to monitor: ${request}`;
+  `${getRuleAuthoringSkillBadge()} Help me create a new universal alerting rule. This is what I want to monitor: ${request}`;
 
 /**
  * Initial message sent to the Agent Builder when the user clicks "Create with
