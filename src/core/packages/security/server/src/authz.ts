@@ -9,12 +9,18 @@
 
 import type { AllRequiredCondition, AnyRequiredCondition, Privileges } from '@kbn/core-http-server';
 
+import type { CoreOlsService } from './ols';
 import type { CoreUiamAuthorizationService } from './uiam';
 
 /**
  * Core's authorization service contract.
  */
 export interface CoreAuthorizationService {
+  /**
+   * Object-level security (OLS), or `null` when OLS is disabled in configuration. Whether OLS is
+   * enforced for a request is `ols.asScoped(request).enabled`.
+   */
+  ols: CoreOlsService | null;
   /** Cloud privileges evaluated by UIAM, or `null` when Kibana isn't configured to use UIAM. */
   uiam: CoreUiamAuthorizationService | null;
 }
@@ -22,6 +28,11 @@ export interface CoreAuthorizationService {
 export enum AuthzOptOutReason {
   DelegateToESClient = 'Route delegates authorization to the scoped ES client',
   DelegateToSOClient = 'Route delegates authorization to the scoped SO client',
+  /**
+   * The route handler checks the access policy of the type and the feature privileges of the
+   * caller through the object-level security (OLS) service.
+   */
+  DelegateToOls = 'Route delegates authorization to the object-level security (OLS) service',
   ServeStaticFiles = 'Route serves static files that do not require authorization',
 }
 
@@ -39,6 +50,11 @@ export class AuthzDisabled {
   static readonly delegateToSOClient = AuthzDisabled.fromReason(
     AuthzOptOutReason.DelegateToSOClient
   );
+  /**
+   * The route handler checks the access policy of the type and the feature privileges of the
+   * caller through the object-level security (OLS) service.
+   */
+  static readonly delegateToOls = AuthzDisabled.fromReason(AuthzOptOutReason.DelegateToOls);
   static readonly serveStaticFiles = AuthzDisabled.fromReason(AuthzOptOutReason.ServeStaticFiles);
 }
 

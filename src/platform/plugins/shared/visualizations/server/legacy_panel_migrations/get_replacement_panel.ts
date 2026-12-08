@@ -1,0 +1,29 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import type { VisualizeEmbeddableState } from '../../common/embeddable/types';
+import type { LegacyPanelMigration } from './types';
+
+/**
+ * The legacy visualization panel's `getReplacementPanel`: replaces a by-value panel using the
+ * migration registered for its vis type. By-reference panels are left unchanged.
+ */
+export const getLegacyVisReplacementPanel =
+  (getLegacyPanelMigration: (visType: string) => LegacyPanelMigration | undefined) =>
+  (config: VisualizeEmbeddableState) => {
+    if ('savedObjectId' in config && config.savedObjectId) return;
+    if (!('savedVis' in config) || !config.savedVis) return;
+    const { savedVis, ...state } = config;
+
+    const migration = getLegacyPanelMigration(savedVis.type);
+    if (!migration) return;
+
+    const migratedConfig = migration.migrate({ savedVis, panelConfig: state });
+    return migratedConfig && { type: migration.to, config: migratedConfig };
+  };

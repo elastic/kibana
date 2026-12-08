@@ -23,7 +23,7 @@ import { KbnWarningCallout } from '@kbn/ui-callout';
 
 import { reportPerformanceMetricEvent } from '@kbn/ebt-tools';
 import { ProgressControls } from '@kbn/aiops-components';
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
 import { cancelStream, startStream } from '@kbn/ml-response-stream/client';
 import type { RequestCancellationManager } from '@kbn/ml-cancellable-search';
 import {

@@ -26,7 +26,7 @@ import type {
   DataView,
 } from '@kbn/data-views-plugin/public';
 
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/public';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-browser';
 import type { OptionWithValue } from '../components/edit_index_pattern/tabs/utils';
 import { convertToEuiSelectableOptionsFromArray } from '../components/edit_index_pattern/tabs/utils';
 import { getTags } from '../components/utils';

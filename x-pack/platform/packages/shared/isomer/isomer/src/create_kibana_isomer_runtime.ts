@@ -45,8 +45,10 @@ const styledReactSurface = ({
   validating,
   render,
   renderNode,
+  createLiveRenderContext,
 }: ReactSurface<StyledRenderContext>): ReactSurface<StyledRenderContext> => ({
   validating,
+  ...(createLiveRenderContext ? { createLiveRenderContext } : {}),
   render: (composition, options) => render(composition, withStyleDefaults(options)),
   renderNode: (node, options) => renderNode(node, withStyleDefaults(options)),
 });

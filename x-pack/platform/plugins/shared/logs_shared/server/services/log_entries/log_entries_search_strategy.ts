@@ -15,7 +15,7 @@ import type {
   IEsSearchRequest,
 } from '@kbn/search-types';
 import type { ISearchStrategy, PluginStart as DataPluginStart } from '@kbn/data-plugin/server';
-import { KbnServerError } from '@kbn/kibana-utils-plugin/server';
+import { KbnServerError } from '@kbn/kibana-utils-server';
 import type {
   LogColumn,
   LogEntry,

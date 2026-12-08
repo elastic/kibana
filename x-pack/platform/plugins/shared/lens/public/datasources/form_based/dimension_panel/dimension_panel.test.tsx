@@ -17,7 +17,7 @@ import type { FormBasedDimensionEditorProps } from './dimension_panel';
 import { FormBasedDimensionEditorComponent } from './dimension_panel';
 import type { IUiSettingsClient, HttpSetup, CoreStart, NotificationsStart } from '@kbn/core/public';
 import { kqlPluginMock } from '@kbn/kql/public/mocks';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import { useExistingFieldsReader } from '@kbn/unified-field-list/src/hooks/use_existing_fields';
 import { generateId } from '../../../id_generator';
 import { LayerTypes } from '@kbn/expression-xy-plugin/public';
