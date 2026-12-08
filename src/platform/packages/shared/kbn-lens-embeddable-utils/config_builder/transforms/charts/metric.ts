@@ -141,14 +141,18 @@ function getCompareVisualsState(compare: MetricApiCompareType) {
 function fromCompareAPIToLensState(compareToConfig: MetricApiCompareType): {
   secondaryTrend: Extract<MetricVisualizationState['secondaryTrend'], { type: 'dynamic' }>;
 } {
+  // The API palette carries a `_reversed` suffix, which Lens state stores separately in `reversed`.
+  // Strip every trailing suffix so values that were already doubled by earlier writes normalise.
+  const apiPalette = compareToConfig.palette;
+  const paletteId = apiPalette?.replace(/(_reversed)+$/, '');
   return {
     secondaryTrend: {
       type: 'dynamic',
       baselineValue:
         compareToConfig.to === 'primary' ? compareToConfig.to : compareToConfig.baseline,
       visuals: getCompareVisualsState(compareToConfig),
-      reversed: compareToConfig.palette?.includes('reversed') ?? LENS_METRIC_COMPARE_TO_REVERSED,
-      paletteId: (compareToConfig.palette as KbnPaletteId) ?? DEFAULT_SECONDARY_COMPARE_TO_PALETTE,
+      reversed: apiPalette?.includes('reversed') ?? LENS_METRIC_COMPARE_TO_REVERSED,
+      paletteId: (paletteId as KbnPaletteId) ?? DEFAULT_SECONDARY_COMPARE_TO_PALETTE,
     },
   };
 }
@@ -355,7 +359,10 @@ function fromCompareLensStateToAPI(
   compare: Extract<MetricVisualizationState['secondaryTrend'], { type: 'dynamic' }>
 ): MetricApiCompareType {
   const sharedProps = {
-    palette: `${compare.paletteId}${compare.reversed ? '_reversed' : ''}`,
+    palette:
+      compare.reversed && !compare.paletteId.endsWith('_reversed')
+        ? `${compare.paletteId}_reversed`
+        : compare.paletteId,
     icon: compare.visuals === 'icon' || compare.visuals === 'both',
     value: compare.visuals === 'value' || compare.visuals === 'both',
   };
