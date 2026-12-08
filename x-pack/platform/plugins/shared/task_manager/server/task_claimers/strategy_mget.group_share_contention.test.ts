@@ -20,10 +20,10 @@ import {
 } from '../kibana_discovery_service/mock_kibana_discovery_service';
 import type { TaskClaim } from '../task_events';
 
-// PoC: this suite exercises the per-node 'group_share' contention state in strategy_mget.ts
-// (groupShareContended / groupShareContendedExitStreak). That state lives at module scope, so
-// this file keeps every scenario in a single test with sequential claim cycles rather than
-// splitting into separate `it`s, which would otherwise interfere with each other's state.
+// PoC: this suite exercises the per-node claim fairness contention state in strategy_mget.ts
+// (groupShareContended). That state lives at module scope, so this file keeps every scenario
+// in a single test with sequential claim cycles rather than splitting into separate `it`s,
+// which would otherwise interfere with each other's state.
 
 const logger = mockLogger();
 
@@ -41,8 +41,8 @@ function buildOpts(capacity: number): TaskClaimerOpts {
   });
 
   const claimGroupResolver = new ClaimGroupResolver({
-    a: { types: ['a1', 'a2'] },
-    b: { types: ['b1'] },
+    a: { prefixes: ['a1', 'a2'] },
+    b: { prefixes: ['b1'] },
   });
 
   const taskPartitioner = new TaskPartitioner({
@@ -64,8 +64,6 @@ function buildOpts(capacity: number): TaskClaimerOpts {
     taskMaxAttempts: {},
     logger,
     taskPartitioner,
-    claimFairness: 'group_share',
-    getUsedCapacityByType: () => 0,
     claimGroupResolver,
     getUsedCapacityByGroup: () => 0,
   };
@@ -74,10 +72,7 @@ function buildOpts(capacity: number): TaskClaimerOpts {
 // capacity 2, TaskCost.Tiny (1) * SIZE_MULTIPLIER_FOR_TASK_FETCH (4) = page size of 8
 const PAGE_SIZE = 8;
 
-function mockMsearchOnce(
-  taskStore: TaskClaimerOpts['taskStore'],
-  rawHitCounts: number[]
-) {
+function mockMsearchOnce(taskStore: TaskClaimerOpts['taskStore'], rawHitCounts: number[]) {
   (taskStore.msearch as jest.Mock).mockResolvedValueOnce({
     docs: [],
     versionMap: new Map(),
@@ -85,8 +80,8 @@ function mockMsearchOnce(
   });
 }
 
-describe('group_share claim contention', () => {
-  it('switches to per-group searches once a cycle is full, and back once it drains', async () => {
+describe('claim fairness group contention', () => {
+  it('switches to per-group searches once a cycle is full, and back on the first cycle that is not', async () => {
     const opts = buildOpts(2);
     const msearch = opts.taskStore.msearch as jest.Mock;
 
@@ -99,59 +94,22 @@ describe('group_share claim contention', () => {
     mockMsearchOnce(opts.taskStore, [PAGE_SIZE, 0]);
     await claimAvailableTasksMget(opts);
     expect(msearch.mock.calls[1][0]).toHaveLength(2);
-    const groupSearchTypes = msearch.mock.calls[1][0].map(
-      (search: { query: unknown }) => JSON.stringify(search.query)
+    const groupSearchTypes = msearch.mock.calls[1][0].map((search: { query: unknown }) =>
+      JSON.stringify(search.query)
     );
     expect(groupSearchTypes[0]).toContain('a1');
     expect(groupSearchTypes[0]).toContain('a2');
     expect(groupSearchTypes[1]).toContain('b1');
 
-    // cycles 3-5: still contended, but now draining (combined hits below page size) for the
-    // 3 cycles needed to exit (GROUP_SHARE_CONTENDED_EXIT_CYCLES)
+    // cycle 3: still contended, combined hits below page size; the single search returns right
+    // away, since the per-group searches cover exactly the same types it would
     mockMsearchOnce(opts.taskStore, [1, 0]);
     await claimAvailableTasksMget(opts);
-    expect(msearch.mock.calls[2][0]).toHaveLength(2); // still contended after 1 draining cycle
+    expect(msearch.mock.calls[2][0]).toHaveLength(2); // this cycle still used the per-group searches
 
-    mockMsearchOnce(opts.taskStore, [1, 0]);
-    await claimAvailableTasksMget(opts);
-    expect(msearch.mock.calls[3][0]).toHaveLength(2); // still contended after 2 draining cycles
-
-    mockMsearchOnce(opts.taskStore, [1, 0]);
-    await claimAvailableTasksMget(opts);
-    expect(msearch.mock.calls[4][0]).toHaveLength(2); // the 3rd draining cycle clears the flag...
-
-    // cycle 6: back to a single search
+    // cycle 4: back to a single search
     mockMsearchOnce(opts.taskStore, [1]);
     await claimAvailableTasksMget(opts);
-    expect(msearch.mock.calls[5][0]).toHaveLength(1);
-  });
-
-  it('resets the drain streak if a group spikes back to a full page while contended', async () => {
-    const opts = buildOpts(2);
-    const msearch = opts.taskStore.msearch as jest.Mock;
-
-    mockMsearchOnce(opts.taskStore, [PAGE_SIZE]); // cycle 1: enters contention
-    await claimAvailableTasksMget(opts);
-
-    mockMsearchOnce(opts.taskStore, [1, 0]); // cycle 2: draining (streak 1)
-    await claimAvailableTasksMget(opts);
-    mockMsearchOnce(opts.taskStore, [1, 0]); // cycle 3: draining (streak 2)
-    await claimAvailableTasksMget(opts);
-
-    mockMsearchOnce(opts.taskStore, [PAGE_SIZE, 0]); // cycle 4: spikes again, streak resets
-    await claimAvailableTasksMget(opts);
-
-    // two more draining cycles are not enough to exit, since the streak was reset
-    mockMsearchOnce(opts.taskStore, [1, 0]);
-    await claimAvailableTasksMget(opts);
-    mockMsearchOnce(opts.taskStore, [1, 0]);
-    await claimAvailableTasksMget(opts);
-    expect(msearch.mock.calls[5][0]).toHaveLength(2); // still contended, one more cycle needed
-
-    mockMsearchOnce(opts.taskStore, [1, 0]);
-    await claimAvailableTasksMget(opts);
-    mockMsearchOnce(opts.taskStore, [1]); // now back to a single search
-    await claimAvailableTasksMget(opts);
-    expect(msearch.mock.calls[7][0]).toHaveLength(1);
+    expect(msearch.mock.calls[3][0]).toHaveLength(1);
   });
 });

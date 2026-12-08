@@ -113,13 +113,7 @@ export interface SearchOpts {
   sort?: estypes.Sort;
   query?: estypes.QueryDslQueryContainer;
   seq_no_primary_term?: boolean;
-  aggs?: Record<string, estypes.AggregationsAggregationContainer>;
 }
-
-// Name of the terms aggregation (by task type) with a top_hits sub-aggregation that a claim
-// search can use to also fetch the next due tasks of every task type
-export const CLAIM_HEADS_BY_TYPE_AGG = 'by_type';
-export const CLAIM_HEADS_AGG = 'heads';
 
 export interface AggregationOpts {
   aggs: Record<string, estypes.AggregationsAggregationContainer>;
@@ -136,12 +130,10 @@ export interface FetchResult {
 export interface ClaimCandidateFetchResult {
   docs: TaskClaimCandidate[];
   versionMap: Map<string, ConcreteTaskInstanceVersion>;
-  // number of task types with due tasks, when a claim search asked for the heads by type
-  typesWithDueTasks?: number;
   // number of hits returned by each search, in the same order as the SearchOpts passed to
   // msearch(). A search whose hit count equals its requested `size` returned a full page,
   // meaning there may be more matching documents than the search surfaced (used to detect
-  // when a node's claim search is hiding candidates behind a flooded task type or group).
+  // when a node's claim search is hiding candidates behind a flooded feature group).
   // Optional so existing mocked msearch() results in tests don't all need updating.
   rawHitCounts?: number[];
 }
@@ -149,7 +141,7 @@ export interface ClaimCandidateFetchResult {
 // The claim phase only needs metadata to version-check, cost and select candidates, and the
 // winners are hydrated again by bulkGet afterwards. Excluding the API key fields also keeps
 // decryption off the candidate path entirely.
-export const CLAIM_CANDIDATE_SOURCE_EXCLUDES = [
+const CLAIM_CANDIDATE_SOURCE_EXCLUDES = [
   'task.state',
   'task.params',
   'task.apiKey',
@@ -1708,8 +1700,6 @@ export class TaskStore {
 
     const versionMap = this.createVersionMap([]);
     let allTasks = new Array<TaskClaimCandidate>();
-    const seenIds = new Set<string>();
-    let typesWithDueTasks: number | undefined;
     const rawHitCounts: number[] = [];
 
     for (const response of responses) {
@@ -1719,43 +1709,16 @@ export class TaskStore {
         throw err;
       }
 
-      const { hits, aggregations } = response as estypes.MsearchMultiSearchItem<
-        SavedObjectsRawDoc['_source']
-      >;
-      rawHitCounts.push(hits.hits.length);
-      const tasks = [...hits.hits];
-
-      // heads by type, from the optional terms + top_hits claim aggregation
-      const buckets = (
-        aggregations?.[CLAIM_HEADS_BY_TYPE_AGG] as
-          | { buckets?: Array<Record<string, unknown>> }
-          | undefined
-      )?.buckets;
-      if (buckets) {
-        typesWithDueTasks = buckets.length;
-        for (const bucket of buckets) {
-          const heads = bucket[CLAIM_HEADS_AGG] as
-            | { hits?: { hits?: Array<estypes.SearchHit<SavedObjectsRawDoc['_source']>> } }
-            | undefined;
-          tasks.push(...(heads?.hits?.hits ?? []));
-        }
-      }
-
-      // a task can be returned by more than one search of the msearch
-      const newTasks = tasks.filter((task) => {
-        if (task._id == null) return true;
-        if (seenIds.has(task._id)) return false;
-        seenIds.add(task._id);
-        return true;
-      });
-      this.addTasksToVersionMap(versionMap, newTasks);
-      allTasks = allTasks.concat(this.filterClaimCandidates(newTasks));
+      const { hits } = response as estypes.MsearchMultiSearchItem<SavedObjectsRawDoc['_source']>;
+      const { hits: tasks } = hits;
+      rawHitCounts.push(tasks.length);
+      this.addTasksToVersionMap(versionMap, tasks);
+      allTasks = allTasks.concat(this.filterClaimCandidates(tasks));
     }
 
     return {
       docs: claimSort(this.definitions, allTasks),
       versionMap,
-      typesWithDueTasks,
       rawHitCounts,
     };
   }

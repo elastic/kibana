@@ -55,7 +55,7 @@ import { intervalFromNow } from './lib/intervals';
 import type { ConcreteTaskInstance, TaskEventLogger } from './task';
 import { createTaskPoller, PollingError, PollingErrorType } from './polling';
 import { TaskPool, TaskPoolRunResult } from './task_pool';
-import { ClaimGroupResolver, mergeClaimGroups } from './task_claimers/lib/claim_groups';
+import { ClaimGroupResolver } from './task_claimers/lib/claim_groups';
 import type { TaskRunner } from './task_running';
 import { TaskManagerRunner } from './task_running';
 import type { TaskStore } from './task_store';
@@ -306,11 +306,9 @@ export class TaskPollingLifecycle implements ITaskEventEmitter<TaskLifecycleEven
       getEffectiveCapacity: () => this.currentCapacity,
     });
 
-    // PoC: resolves task types into claim fairness feature groups for the 'group_share' mode.
-    // Created once at startup since the group config doesn't change at runtime.
-    const claimGroupResolver = new ClaimGroupResolver(
-      mergeClaimGroups(config.unsafe.claim_fairness_groups)
-    );
+    // PoC: resolves task types into claim fairness feature groups. Created once at startup
+    // since the groups don't change at runtime.
+    const claimGroupResolver = new ClaimGroupResolver();
 
     this.taskClaiming = new TaskClaiming({
       taskStore,
@@ -320,8 +318,6 @@ export class TaskPollingLifecycle implements ITaskEventEmitter<TaskLifecycleEven
       definitions,
       logger: this.logger,
       getAvailableCapacity: (taskType?: string) => this.pool.availableCapacity(taskType),
-      claimFairness: config.unsafe.claim_fairness,
-      getUsedCapacityByType: (taskType: string) => this.pool.getUsedCapacityByType(taskType),
       claimGroupResolver,
       getUsedCapacityByGroup: (group: string) =>
         this.pool.getUsedCapacityByGroup((taskType) => claimGroupResolver.getGroup(taskType), group),

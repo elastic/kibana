@@ -5,23 +5,18 @@
  * 2.0.
  */
 
-// PoC benchmark for per task type fairness when claiming. Skipped unless CLAIM_FAIRNESS_BENCH=1.
+// PoC benchmark for group_share claim fairness. Skipped unless CLAIM_FAIRNESS_BENCH=1.
 //
-//   CLAIM_FAIRNESS_BENCH=1 CLAIM_FAIRNESS_MODE=type_guarantee \
+//   CLAIM_FAIRNESS_BENCH=1 \
 //     node scripts/jest_integration x-pack/platform/plugins/shared/task_manager/server/integration_tests/claim_fairness_bench.test.ts
 //
-// CLAIM_FAIRNESS_MODE: none (default, today's claim order), type_guarantee, type_guarantee_capped,
-//   type_equal_share, or group_share. One mode per run, because the claimer keeps module level state.
-// CLAIM_FAIRNESS_SCENARIOS: comma separated list, default 1,2,3,4,5. Add 6 (priority) and 7
-//   (mode-switch / search cost) to exercise group_share's priority-tier and contention behavior;
-//   they're excluded by default since they're only meaningful for group_share.
-// CLAIM_FAIRNESS_GROUPS_MODE: single (default) or many. Only used when MODE is group_share: how
-//   the 50 "T" bench types used by scenario 5 are mapped to groups. 'single' puts all of them in
-//   one group (as a real deployment would, e.g. "workflows"), to show that a group's claim search
-//   cost doesn't grow with how many task types share it. 'many' puts each T type in its own group,
-//   to show the cost that *does* grow directly with the number of distinct groups in contention.
+// Results are written under CLAIM_FAIRNESS_OUTPUT/<git short sha>, so a run on this branch and a
+// baseline run on main (git checkout main, run the same harness) land in separate directories.
+//
+// CLAIM_FAIRNESS_SCENARIOS: comma separated list, default 1,2,3,4,5,6,7.
 // CLAIM_FAIRNESS_OUTPUT: result directory, default ~/tm-claim-fairness-results.
 
+import { execSync } from 'child_process';
 import { promises as fs } from 'fs';
 import os from 'os';
 import path from 'path';
@@ -34,12 +29,38 @@ import type { TaskClaimingOpts } from '../queries/task_claiming';
 import { TaskStore } from '../task_store';
 import { injectTaskBulk, setupTestServers } from './lib';
 
+// group_share's groups, swapped in for the bench's synthetic "_fair_*" task types. Each of
+// X/Y/Z/W/P/A is its own group (scenarios 1-4 are already written as one fairness-relevant type
+// per "feature"). S, R and T stay bundled as single groups (eleven, eight and fifty synthetic
+// sub-types of one feature, the way e.g. alerting's rule types are today) to show grouping many
+// types together doesn't change the group's share.
+jest.mock('../task_claimers/lib/claim_groups', () => ({
+  ...jest.requireActual('../task_claimers/lib/claim_groups'),
+  DEFAULT_CLAIM_GROUPS: {
+    x: { prefixes: ['_fair_X'] },
+    y: { prefixes: ['_fair_Y'] },
+    z: { prefixes: ['_fair_Z'] },
+    w: { prefixes: ['_fair_W'] },
+    p: { prefixes: ['_fair_P'] },
+    a: { prefixes: ['_fair_A'] },
+    s: { prefixes: ['_fair_S'] },
+    r: { prefixes: ['_fair_R'] },
+    t: { prefixes: ['_fair_T'] },
+    default: { prefixes: [] },
+  },
+}));
+
 const BENCH = process.env.CLAIM_FAIRNESS_BENCH === '1';
-const MODE = process.env.CLAIM_FAIRNESS_MODE ?? 'none';
-const SCENARIOS = (process.env.CLAIM_FAIRNESS_SCENARIOS ?? '1,2,3,4,5').split(',');
-const GROUPS_MODE = process.env.CLAIM_FAIRNESS_GROUPS_MODE ?? 'single';
+const SCENARIOS = (process.env.CLAIM_FAIRNESS_SCENARIOS ?? '1,2,3,4,5,6,7').split(',');
 const OUTPUT =
   process.env.CLAIM_FAIRNESS_OUTPUT ?? path.join(os.homedir(), 'tm-claim-fairness-results');
+const RUN_ID = (() => {
+  try {
+    return execSync('git rev-parse --short HEAD', { cwd: __dirname }).toString().trim();
+  } catch {
+    return 'unknown';
+  }
+})();
 
 const TASK_INDEX = '.kibana_task_manager';
 const TYPE_PREFIX = '_fair_';
@@ -59,30 +80,6 @@ const mockBenchTypeNames = [
   ...numbered('R', 8),
   ...numbered('T', 50),
 ];
-
-// maps the bench's synthetic task types to the feature groups group_share fans out over. Each of
-// X/Y/Z/W/P/A is its own group (scenarios 1-4 are already written as one fairness-relevant type
-// per "feature"). S and R stay bundled as single groups (eleven and eight synthetic sub-types of
-// one feature, the way e.g. alerting's rule types are today) to show grouping many types together
-// doesn't change the group's share. T's grouping depends on GROUPS_MODE (see header comment).
-function buildBenchGroups(): Record<string, { types?: string[]; prefixes?: string[] }> {
-  const groups: Record<string, { types?: string[]; prefixes?: string[] }> = {
-    x: { types: [`${TYPE_PREFIX}X`] },
-    y: { types: [`${TYPE_PREFIX}Y`] },
-    z: { types: [`${TYPE_PREFIX}Z`] },
-    w: { types: [`${TYPE_PREFIX}W`] },
-    p: { types: [`${TYPE_PREFIX}P`] },
-    a: { types: [`${TYPE_PREFIX}A`] },
-    s: { prefixes: [`${TYPE_PREFIX}S`] },
-    r: { prefixes: [`${TYPE_PREFIX}R`] },
-  };
-  if (GROUPS_MODE === 'many') {
-    for (const type of numbered('T', 50)) groups[`t_${type}`] = { types: [`${TYPE_PREFIX}${type}`] };
-  } else {
-    groups.t = { prefixes: [`${TYPE_PREFIX}T`] };
-  }
-  return groups;
-}
 
 interface BenchRun {
   type: string;
@@ -205,7 +202,7 @@ function buildTask(
 
 const describeBench = BENCH ? describe : describe.skip;
 
-describeBench(`claim fairness bench (${MODE})`, () => {
+describeBench(`claim fairness bench (${RUN_ID})`, () => {
   let esServer: TestElasticsearchUtils;
   let kibanaServer: TestKibanaUtils;
   let esClient: ElasticsearchClient;
@@ -446,8 +443,6 @@ describeBench(`claim fairness bench (${MODE})`, () => {
           poll_interval: POLL_INTERVAL,
           unsafe: {
             exclude_task_types: ['[A-Za-z]*'],
-            ...(MODE === 'none' ? {} : { claim_fairness: MODE }),
-            ...(MODE === 'group_share' ? { claim_fairness_groups: buildBenchGroups() } : {}),
           },
         },
       },
@@ -470,7 +465,7 @@ describeBench(`claim fairness bench (${MODE})`, () => {
         mockBench.msearchMs.push(performance.now() - started);
       }
     });
-    await fs.mkdir(path.join(OUTPUT, MODE), { recursive: true });
+    await fs.mkdir(path.join(OUTPUT, RUN_ID), { recursive: true });
   }, 300_000);
 
   afterAll(async () => {
@@ -480,12 +475,12 @@ describeBench(`claim fairness bench (${MODE})`, () => {
   }, 300_000);
 
   for (const name of SCENARIOS) {
-    it(`scenario ${name} (${MODE})`, async () => {
+    it(`scenario ${name} (${RUN_ID})`, async () => {
       await reset();
       const started = Date.now();
       const result = await scenarios[name]();
       const out = {
-        mode: MODE,
+        runId: RUN_ID,
         scenario: name,
         capacity: CAPACITY,
         pollIntervalMs: POLL_INTERVAL,
@@ -493,10 +488,10 @@ describeBench(`claim fairness bench (${MODE})`, () => {
         result,
       };
       await fs.writeFile(
-        path.join(OUTPUT, MODE, `scenario-${name}.json`),
+        path.join(OUTPUT, RUN_ID, `scenario-${name}.json`),
         JSON.stringify(out, null, 2)
       );
-      process.stdout.write(`claim fairness ${MODE} scenario ${name}: ${JSON.stringify(result)}\n`);
+      process.stdout.write(`claim fairness ${RUN_ID} scenario ${name}: ${JSON.stringify(result)}\n`);
     }, 600_000);
   }
 });

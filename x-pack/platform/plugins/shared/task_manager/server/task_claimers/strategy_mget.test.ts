@@ -427,12 +427,17 @@ describe('TaskClaiming', () => {
       store.msearch.mockResolvedValueOnce({ docs: fetchedTasks, versionMap });
       store.getDocVersions.mockResolvedValueOnce(docLatestVersions);
 
-      store.bulkGet.mockResolvedValueOnce(
-        [fetchedTasks[0], fetchedTasks[1], fetchedTasks[2]].map(asOk)
-      );
-      store.bulkPartialUpdate.mockResolvedValueOnce(
-        [fetchedTasks[0], fetchedTasks[1], fetchedTasks[2]].map(getPartialUpdateResult)
-      );
+      // fits id-1, id-2, id-3 (cost 2+2+1=5), skips id-4 (cost 10 would overflow),
+      // then keeps packing the smaller id-5, id-6 (cost 2 each) into the remaining capacity
+      const claimedTasks = [
+        fetchedTasks[0],
+        fetchedTasks[1],
+        fetchedTasks[2],
+        fetchedTasks[4],
+        fetchedTasks[5],
+      ];
+      store.bulkGet.mockResolvedValueOnce(claimedTasks.map(asOk));
+      store.bulkPartialUpdate.mockResolvedValueOnce(claimedTasks.map(getPartialUpdateResult));
 
       const taskClaiming = new TaskClaiming({
         logger: taskManagerLogger,
@@ -462,7 +467,7 @@ describe('TaskClaiming', () => {
       expect(mockApmTrans.end).toHaveBeenCalledWith('success');
 
       expect(taskManagerLogger.debug).toHaveBeenCalledWith(
-        'task claimer claimed: 3; stale: 0; conflicts: 0; missing: 0; capacity reached: 3; updateErrors: 0; getErrors: 0; malformed data errors: 0',
+        'task claimer claimed: 5; stale: 0; conflicts: 0; missing: 0; capacity reached: 1; updateErrors: 0; getErrors: 0; malformed data errors: 0; reordered slots: 0; group contention: no; group searches: 1',
         { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
       );
 
@@ -479,49 +484,29 @@ describe('TaskClaiming', () => {
         'task:id-6',
       ]);
       expect(store.bulkPartialUpdate).toHaveBeenCalledTimes(1);
-      expect(store.bulkPartialUpdate).toHaveBeenCalledWith([
-        {
-          id: fetchedTasks[0].id,
-          version: fetchedTasks[0].version,
-          scheduledAt: fetchedTasks[0].runAt,
+      expect(store.bulkPartialUpdate).toHaveBeenCalledWith(
+        claimedTasks.map((task) => ({
+          id: task.id,
+          version: task.version,
+          scheduledAt: task.runAt,
           attempts: 1,
           ownerId: 'test-test',
           retryAt: new Date('1970-01-01T00:05:30.000Z'),
           status: 'running',
           startedAt: new Date('1970-01-01T00:00:00.000Z'),
-        },
-        {
-          id: fetchedTasks[1].id,
-          version: fetchedTasks[1].version,
-          scheduledAt: fetchedTasks[1].runAt,
-          attempts: 1,
-          ownerId: 'test-test',
-          retryAt: new Date('1970-01-01T00:05:30.000Z'),
-          status: 'running',
-          startedAt: new Date('1970-01-01T00:00:00.000Z'),
-        },
-        {
-          id: fetchedTasks[2].id,
-          version: fetchedTasks[2].version,
-          scheduledAt: fetchedTasks[2].runAt,
-          attempts: 1,
-          ownerId: 'test-test',
-          retryAt: new Date('1970-01-01T00:05:30.000Z'),
-          status: 'running',
-          startedAt: new Date('1970-01-01T00:00:00.000Z'),
-        },
-      ]);
-      expect(store.bulkGet).toHaveBeenCalledWith(['id-1', 'id-2', 'id-3']);
+        }))
+      );
+      expect(store.bulkGet).toHaveBeenCalledWith(['id-1', 'id-2', 'id-3', 'id-5', 'id-6']);
 
       expect(result.stats).toEqual({
-        tasksClaimed: 3,
+        tasksClaimed: 5,
         tasksConflicted: 0,
         tasksErrors: 0,
-        tasksUpdated: 3,
+        tasksUpdated: 5,
         staleTasks: 0,
-        tasksLeftUnclaimed: 3,
+        tasksLeftUnclaimed: 1,
       });
-      expect(result.docs.length).toEqual(3);
+      expect(result.docs.length).toEqual(5);
     });
 
     test('should claim from slim candidates and take state, params and API keys from bulkGet', async () => {
@@ -598,77 +583,6 @@ describe('TaskClaiming', () => {
         { paramsFor: 'id-2' },
       ]);
       expect(result.docs.map((doc) => doc.apiKey)).toEqual(['decryptedKey-0', 'decryptedKey-1']);
-    });
-
-    test('does not search for the next due task of every type unless claim fairness is set', async () => {
-      const { args } = await testClaimAvailableTasks({
-        storeOpts: {},
-        taskClaimingOpts: {},
-        claimingOpts: { claimOwnershipUntil: new Date() },
-        hits: [generateFakeTasks(1)],
-      });
-      expect(args.search.some((search) => 'aggs' in search)).toBe(false);
-    });
-
-    test('with claim fairness set, searches for the next due task of every type and claims a lone type first', async () => {
-      const store = taskStoreMock.create({ taskManagerId: 'test-test' });
-      store.convertToSavedObjectIds.mockImplementation((ids) => ids.map((id) => `task:${id}`));
-
-      // sorted by due time: the report tasks are all due before the only yawn task
-      const fetchedTasks = [
-        mockInstance({ id: `id-1`, taskType: 'report' }),
-        mockInstance({ id: `id-2`, taskType: 'report' }),
-        mockInstance({ id: `id-3`, taskType: 'report' }),
-        mockInstance({ id: `id-4`, taskType: 'yawn' }),
-      ];
-      const { versionMap, docLatestVersions } = getVersionMapsFromTasks(fetchedTasks);
-      store.msearch.mockResolvedValueOnce({ docs: fetchedTasks, versionMap, typesWithDueTasks: 2 });
-      store.getDocVersions.mockResolvedValueOnce(docLatestVersions);
-      const claimed = [fetchedTasks[0], fetchedTasks[3]];
-      store.bulkPartialUpdate.mockResolvedValueOnce(claimed.map(getPartialUpdateResult));
-      store.bulkGet.mockResolvedValueOnce(claimed.map(asOk));
-
-      const taskClaiming = new TaskClaiming({
-        logger: taskManagerLogger,
-        strategy: CLAIM_STRATEGY_MGET,
-        definitions: taskDefinitions,
-        taskStore: store,
-        excludedTaskTypes: [],
-        maxAttempts: 2,
-        // report costs 2 and yawn costs 1: capacity 3 fits one report task and the yawn task
-        getAvailableCapacity: () => 3,
-        claimFairness: 'type_guarantee',
-        getUsedCapacityByType: () => 0,
-        taskPartitioner,
-      });
-
-      const resultOrErr = await taskClaiming.claimAvailableTasksIfCapacityIsAvailable({
-        claimOwnershipUntil: new Date(),
-      });
-      const result = unwrap(resultOrErr) as ClaimOwnershipResult;
-
-      // without fairness yawn would stay behind the report tasks that are due before it
-      expect(store.bulkPartialUpdate.mock.calls[0][0].map((update) => update.id)).toEqual([
-        'id-1',
-        'id-4',
-      ]);
-      expect(result.docs.map((doc) => doc.id)).toEqual(['id-1', 'id-4']);
-
-      const searches = store.msearch.mock.calls[0][0] as SearchOpts[];
-      const aggSearch = searches.find((search) => 'aggs' in search);
-      expect(aggSearch).toMatchObject({
-        size: 0,
-        aggs: {
-          by_type: {
-            terms: { field: 'task.taskType' },
-            aggs: { heads: { top_hits: { size: 2, seq_no_primary_term: true } } },
-          },
-        },
-      });
-      expect(taskManagerLogger.debug).toHaveBeenCalledWith(
-        expect.stringContaining('fairness: type_guarantee; types with due tasks: 2'),
-        { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
-      );
     });
 
     test('should handle no tasks to claim', async () => {
@@ -774,7 +688,7 @@ describe('TaskClaiming', () => {
       expect(mockApmTrans.end).toHaveBeenCalledWith('success');
 
       expect(taskManagerLogger.debug).toHaveBeenCalledWith(
-        'task claimer claimed: 2; stale: 0; conflicts: 0; missing: 1; capacity reached: 0; updateErrors: 0; getErrors: 0; malformed data errors: 0',
+        'task claimer claimed: 2; stale: 0; conflicts: 0; missing: 1; capacity reached: 0; updateErrors: 0; getErrors: 0; malformed data errors: 0; reordered slots: 0; group contention: no; group searches: 1',
         { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
       );
 
@@ -867,7 +781,7 @@ describe('TaskClaiming', () => {
       expect(mockApmTrans.end).toHaveBeenCalledWith('success');
 
       expect(taskManagerLogger.debug).toHaveBeenCalledWith(
-        'task claimer claimed: 2; stale: 0; conflicts: 0; missing: 1; capacity reached: 0; updateErrors: 0; getErrors: 0; malformed data errors: 0',
+        'task claimer claimed: 2; stale: 0; conflicts: 0; missing: 1; capacity reached: 0; updateErrors: 0; getErrors: 0; malformed data errors: 0; reordered slots: 0; group contention: no; group searches: 1',
         { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
       );
 
@@ -960,7 +874,7 @@ describe('TaskClaiming', () => {
       expect(mockApmTrans.end).toHaveBeenCalledWith('success');
 
       expect(taskManagerLogger.debug).toHaveBeenCalledWith(
-        'task claimer claimed: 2; stale: 1; conflicts: 0; missing: 0; capacity reached: 0; updateErrors: 0; getErrors: 0; malformed data errors: 0',
+        'task claimer claimed: 2; stale: 1; conflicts: 0; missing: 0; capacity reached: 0; updateErrors: 0; getErrors: 0; malformed data errors: 0; reordered slots: 0; group contention: no; group searches: 1',
         { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
       );
 
@@ -1059,7 +973,7 @@ describe('TaskClaiming', () => {
       expect(mockApmTrans.end).toHaveBeenCalledWith('success');
 
       expect(taskManagerLogger.debug).toHaveBeenCalledWith(
-        'task claimer claimed: 4; stale: 0; conflicts: 0; missing: 0; capacity reached: 0; updateErrors: 0; getErrors: 0; malformed data errors: 0',
+        'task claimer claimed: 4; stale: 0; conflicts: 0; missing: 0; capacity reached: 0; updateErrors: 0; getErrors: 0; malformed data errors: 0; reordered slots: 0; group contention: no; group searches: 1',
         { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
       );
 
@@ -1185,7 +1099,7 @@ describe('TaskClaiming', () => {
       unwrap(resultOrErr) as ClaimOwnershipResult;
 
       expect(taskManagerLogger.debug).toHaveBeenCalledWith(
-        'task claimer claimed: 4; stale: 0; conflicts: 0; missing: 0; capacity reached: 0; updateErrors: 0; getErrors: 0; malformed data errors: 0',
+        'task claimer claimed: 4; stale: 0; conflicts: 0; missing: 0; capacity reached: 0; updateErrors: 0; getErrors: 0; malformed data errors: 0; reordered slots: 0; group contention: no; group searches: 1',
         { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
       );
 
@@ -1348,7 +1262,7 @@ describe('TaskClaiming', () => {
       expect(mockApmTrans.end).toHaveBeenCalledWith('success');
 
       expect(taskManagerLogger.debug).toHaveBeenCalledWith(
-        'task claimer claimed: 3; stale: 0; conflicts: 0; missing: 0; capacity reached: 0; updateErrors: 0; getErrors: 1; malformed data errors: 0',
+        'task claimer claimed: 3; stale: 0; conflicts: 0; missing: 0; capacity reached: 0; updateErrors: 0; getErrors: 1; malformed data errors: 0; reordered slots: 0; group contention: no; group searches: 1',
         { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
       );
       expect(taskManagerLogger.error).toHaveBeenCalledWith(
@@ -1593,7 +1507,7 @@ describe('TaskClaiming', () => {
       expect(mockApmTrans.end).toHaveBeenCalledWith('success');
 
       expect(taskManagerLogger.debug).toHaveBeenCalledWith(
-        'task claimer claimed: 3; stale: 0; conflicts: 1; missing: 0; capacity reached: 0; updateErrors: 0; getErrors: 0; malformed data errors: 0',
+        'task claimer claimed: 3; stale: 0; conflicts: 1; missing: 0; capacity reached: 0; updateErrors: 0; getErrors: 0; malformed data errors: 0; reordered slots: 0; group contention: no; group searches: 1',
         { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
       );
       expect(taskManagerLogger.warn).toHaveBeenCalledWith(
@@ -1830,7 +1744,7 @@ describe('TaskClaiming', () => {
       expect(mockApmTrans.end).toHaveBeenCalledWith('success');
 
       expect(taskManagerLogger.debug).toHaveBeenCalledWith(
-        'task claimer claimed: 3; stale: 0; conflicts: 0; missing: 0; capacity reached: 0; updateErrors: 1; getErrors: 0; malformed data errors: 0',
+        'task claimer claimed: 3; stale: 0; conflicts: 0; missing: 0; capacity reached: 0; updateErrors: 1; getErrors: 0; malformed data errors: 0; reordered slots: 0; group contention: no; group searches: 1',
         { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
       );
       expect(taskManagerLogger.error).toHaveBeenCalledWith(
@@ -1954,7 +1868,7 @@ describe('TaskClaiming', () => {
       const result = unwrap(resultOrErr) as ClaimOwnershipResult;
 
       expect(taskManagerLogger.debug).toHaveBeenCalledWith(
-        'task claimer claimed: 2; stale: 0; conflicts: 0; missing: 1; capacity reached: 0; updateErrors: 0; getErrors: 0; malformed data errors: 0',
+        'task claimer claimed: 2; stale: 0; conflicts: 0; missing: 1; capacity reached: 0; updateErrors: 0; getErrors: 0; malformed data errors: 0; reordered slots: 0; group contention: no; group searches: 1',
         { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
       );
       expect(taskManagerLogger.error).not.toHaveBeenCalled();
@@ -2020,7 +1934,7 @@ describe('TaskClaiming', () => {
       const result = unwrap(resultOrErr) as ClaimOwnershipResult;
 
       expect(taskManagerLogger.debug).toHaveBeenCalledWith(
-        'task claimer claimed: 2; stale: 0; conflicts: 0; missing: 0; capacity reached: 0; updateErrors: 1; getErrors: 0; malformed data errors: 0',
+        'task claimer claimed: 2; stale: 0; conflicts: 0; missing: 0; capacity reached: 0; updateErrors: 1; getErrors: 0; malformed data errors: 0; reordered slots: 0; group contention: no; group searches: 1',
         { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
       );
       expect(taskManagerLogger.error).toHaveBeenCalledWith(
@@ -2087,7 +2001,7 @@ describe('TaskClaiming', () => {
       const result = unwrap(resultOrErr) as ClaimOwnershipResult;
 
       expect(taskManagerLogger.debug).toHaveBeenCalledWith(
-        'task claimer claimed: 2; stale: 0; conflicts: 0; missing: 1; capacity reached: 0; updateErrors: 0; getErrors: 0; malformed data errors: 0',
+        'task claimer claimed: 2; stale: 0; conflicts: 0; missing: 1; capacity reached: 0; updateErrors: 0; getErrors: 0; malformed data errors: 0; reordered slots: 0; group contention: no; group searches: 1',
         { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
       );
       expect(taskManagerLogger.error).not.toHaveBeenCalled();
@@ -2163,7 +2077,7 @@ describe('TaskClaiming', () => {
       expect(mockApmTrans.end).toHaveBeenCalledWith('success');
 
       expect(taskManagerLogger.debug).toHaveBeenCalledWith(
-        'task claimer claimed: 3; stale: 0; conflicts: 1; missing: 0; capacity reached: 0; updateErrors: 0; getErrors: 0; malformed data errors: 0',
+        'task claimer claimed: 3; stale: 0; conflicts: 1; missing: 0; capacity reached: 0; updateErrors: 0; getErrors: 0; malformed data errors: 0; reordered slots: 0; group contention: no; group searches: 1',
         { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
       );
       expect(taskManagerLogger.error).not.toHaveBeenCalled();
@@ -2385,7 +2299,7 @@ describe('TaskClaiming', () => {
       expect(mockApmTrans.end).toHaveBeenCalledWith('success');
 
       expect(taskManagerLogger.debug).toHaveBeenCalledWith(
-        'task claimer claimed: 3; stale: 0; conflicts: 0; missing: 0; capacity reached: 0; updateErrors: 0; getErrors: 0; malformed data errors: 1',
+        'task claimer claimed: 3; stale: 0; conflicts: 0; missing: 0; capacity reached: 0; updateErrors: 0; getErrors: 0; malformed data errors: 1; reordered slots: 0; group contention: no; group searches: 1',
         { tags: ['taskClaiming', 'claimAvailableTasksMget'] }
       );
 

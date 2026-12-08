@@ -49,16 +49,11 @@ import {
 } from '../queries/mark_available_tasks_as_claimed';
 
 import type { TaskStore, SearchOpts } from '../task_store';
-import {
-  CLAIM_CANDIDATE_SOURCE_EXCLUDES,
-  CLAIM_HEADS_AGG,
-  CLAIM_HEADS_BY_TYPE_AGG,
-} from '../task_store';
 import { isOk, asOk } from '../lib/result_type';
 import { isUnreadableTaskError } from '../lib/errors';
 import { selectTasksByCapacity } from './lib/task_selector_by_capacity';
-import { selectTasksFairly } from './lib/select_tasks_fairly';
-import type { ClaimGroupResolver } from './lib/claim_groups';
+import { selectTasksByGroup } from './lib/select_tasks_by_group';
+import { ClaimGroupResolver } from './lib/claim_groups';
 import { getTaskCost } from './lib/get_task_cost';
 import type { TaskPartitioner } from '../lib/task_partitioner';
 import { getRetryAt } from '../lib/get_retry_at';
@@ -75,31 +70,26 @@ interface OwnershipClaimingOpts {
   taskMaxAttempts: Record<string, number>;
   taskPartitioner: TaskPartitioner;
   logger: Logger;
-  // PoC: also fetch the next due tasks of every unlimited task type, this many per type
-  headsPerType?: number;
-  // PoC: resolves task types into claim fairness feature groups, required for 'group_share'
+  // PoC: resolves task types into claim fairness feature groups
   claimGroupResolver?: ClaimGroupResolver;
   // PoC: when true, fetch one search per feature group instead of a single unlimited-types
-  // search. Only meaningful for claimFairness 'group_share'.
+  // search.
   groupShareContended?: boolean;
 }
 
 const SIZE_MULTIPLIER_FOR_TASK_FETCH = 4;
 
-// PoC: number of slots handed out on this node, so type_guarantee_capped can alternate
-let fairnessSlotCounter = 0;
-// heads per type fetched in the guarantee modes: the head plus one spare in case it is stale
-const GUARANTEE_HEADS_PER_TYPE = 2;
+// PoC: used when no resolver is passed in (e.g. by many existing tests that construct
+// TaskClaimerOpts directly), so claim fairness by group is always on.
+const DEFAULT_CLAIM_GROUP_RESOLVER = new ClaimGroupResolver();
 
-// PoC: per-node 'group_share' contention state. A node starts (and normally stays) with a
+// PoC: per-node claim fairness contention state. A node starts (and normally stays) with a
 // single unlimited-types search, same as today. It switches to one search per feature group
 // only once that single search comes back with a full page, since that's the only signal
-// that a group's backlog might be hiding another group's due work. It switches back once the
-// per-group searches would have fit in one page for GROUP_SHARE_CONTENDED_EXIT_CYCLES in a
-// row, so a brief spike doesn't thrash the claim strategy every other cycle.
+// that a group's backlog might be hiding another group's due work. It switches back to a
+// single search as soon as a cycle's combined per-group hits are below one page, since the
+// per-group searches cover exactly the same task types the single search would.
 let groupShareContended = false;
-let groupShareContendedExitStreak = 0;
-const GROUP_SHARE_CONTENDED_EXIT_CYCLES = 3;
 
 export async function claimAvailableTasksMget(
   opts: TaskClaimerOpts
@@ -131,18 +121,18 @@ export async function claimAvailableTasksMget(
 
 async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershipResult> {
   const { getCapacity, claimOwnershipUntil, batches, events$, taskStore, taskPartitioner } = opts;
-  const { definitions, excludedTaskTypes, taskMaxAttempts, claimFairness } = opts;
+  const { definitions, excludedTaskTypes, taskMaxAttempts } = opts;
   const logger = createWrappedLogger({ logger: opts.logger, tags: [claimAvailableTasksMget.name] });
   const initialCapacity = getCapacity();
   const stopTaskTimer = startTaskTimer();
-  const isGroupShare = claimFairness === 'group_share';
+  const claimGroupResolver = opts.claimGroupResolver ?? DEFAULT_CLAIM_GROUP_RESOLVER;
   // the size of the main claim search, and of each per-group search while contended: enough
   // to accommodate the possibility of retrieving all tasks with the smallest cost, with a
   // size multiplier to account for possible conflicts
   const claimSearchPageSize = initialCapacity * TaskCost.Tiny * SIZE_MULTIPLIER_FOR_TASK_FETCH;
 
   // get a list of candidate tasks to claim, with their version info
-  const { docs, versionMap, typesWithDueTasks, groupShare } = await searchAvailableTasks({
+  const { docs, versionMap, groupShare } = await searchAvailableTasks({
     definitions,
     taskTypes: new Set(definitions.getAllTypes()),
     excludedTaskTypePatterns: excludedTaskTypes,
@@ -154,33 +144,14 @@ async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershi
     taskMaxAttempts,
     taskPartitioner,
     logger,
-    headsPerType:
-      !claimFairness || isGroupShare
-        ? undefined
-        : claimFairness === 'type_equal_share'
-          ? initialCapacity
-          : GUARANTEE_HEADS_PER_TYPE,
-    claimGroupResolver: opts.claimGroupResolver,
-    groupShareContended: isGroupShare && groupShareContended,
+    claimGroupResolver,
+    groupShareContended,
   });
 
   // PoC: update the per-node contention state for the next claim cycle. See the
   // groupShareContended module doc above for the enter/exit rule.
-  if (isGroupShare && groupShare) {
-    if (groupShare.usedPerGroupSearches) {
-      if (groupShare.hitCount < groupShare.pageSize) {
-        groupShareContendedExitStreak++;
-        if (groupShareContendedExitStreak >= GROUP_SHARE_CONTENDED_EXIT_CYCLES) {
-          groupShareContended = false;
-          groupShareContendedExitStreak = 0;
-        }
-      } else {
-        groupShareContendedExitStreak = 0;
-      }
-    } else if (groupShare.hitCount >= groupShare.pageSize) {
-      groupShareContended = true;
-      groupShareContendedExitStreak = 0;
-    }
+  if (groupShare) {
+    groupShareContended = groupShare.hitCount >= groupShare.pageSize;
   }
 
   if (docs.length === 0)
@@ -225,39 +196,18 @@ async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershi
   const leftOverTasks: TaskClaimCandidate[] = [];
   const tasksWithMalformedData: TaskClaimCandidate[] = [];
 
-  let reorderedSlots = 0;
-  if (claimFairness) {
-    const fair = selectTasksFairly({
-      mode: claimFairness,
-      tasks: candidateTasks,
-      capacity: initialCapacity,
-      getCost: (task) => getTaskCost(task, definitions),
-      getPriority: (task) =>
-        task.priority ?? definitions.get(task.taskType)?.priority ?? TaskPriority.Standard,
-      getUsedCapacityByType: opts.getUsedCapacityByType ?? (() => 0),
-      getGroup: opts.claimGroupResolver
-        ? (taskType: string) => opts.claimGroupResolver!.getGroup(taskType)
-        : undefined,
-      getUsedCapacityByGroup: opts.getUsedCapacityByGroup ?? (() => 0),
-      slotCounter: fairnessSlotCounter,
-    });
-    fairnessSlotCounter = fair.slotCounter;
-    reorderedSlots = fair.reorderedSlots;
-    tasksToRun.push(...fair.selected);
-    leftOverTasks.push(...fair.leftOver);
-  } else {
-    let capacityAccumulator = 0;
-    for (const task of candidateTasks) {
-      const taskCost = getTaskCost(task, definitions);
-      if (capacityAccumulator + taskCost <= initialCapacity) {
-        tasksToRun.push(task);
-        capacityAccumulator += taskCost;
-      } else {
-        leftOverTasks.push(task);
-        capacityAccumulator = initialCapacity;
-      }
-    }
-  }
+  const fair = selectTasksByGroup({
+    tasks: candidateTasks,
+    capacity: initialCapacity,
+    getCost: (task) => getTaskCost(task, definitions),
+    getPriority: (task) =>
+      task.priority ?? definitions.get(task.taskType)?.priority ?? TaskPriority.Standard,
+    getGroup: (taskType: string) => claimGroupResolver.getGroup(taskType),
+    getUsedCapacityByGroup: opts.getUsedCapacityByGroup ?? (() => 0),
+  });
+  const reorderedSlots = fair.reorderedSlots;
+  tasksToRun.push(...fair.selected);
+  leftOverTasks.push(...fair.leftOver);
 
   // build the updated task objects we'll claim
   const now = new Date();
@@ -344,17 +294,9 @@ async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershi
 
   // TODO: need a better way to generate stats
   const missing = missingTasks.length + deletedDuringClaim;
-  const message = `task claimer claimed: ${fullTasksToRun.length}; stale: ${staleTasks.length}; conflicts: ${conflicts}; missing: ${missing}; capacity reached: ${leftOverTasks.length}; updateErrors: ${bulkUpdateErrors}; getErrors: ${bulkGetErrors}; malformed data errors: ${tasksWithMalformedData.length}${
-    claimFairness
-      ? `; fairness: ${claimFairness}; types with due tasks: ${typesWithDueTasks}; reordered slots: ${reorderedSlots}`
-      : ''
-  }${
-    isGroupShare
-      ? `; group contention: ${groupShareContended ? 'yes' : 'no'}; group searches: ${
-          groupShare?.searchCount ?? 1
-        }`
-      : ''
-  }`;
+  const message = `task claimer claimed: ${fullTasksToRun.length}; stale: ${staleTasks.length}; conflicts: ${conflicts}; missing: ${missing}; capacity reached: ${leftOverTasks.length}; updateErrors: ${bulkUpdateErrors}; getErrors: ${bulkGetErrors}; malformed data errors: ${tasksWithMalformedData.length}; reordered slots: ${reorderedSlots}; group contention: ${
+    groupShareContended ? 'yes' : 'no'
+  }; group searches: ${groupShare?.searchCount ?? 1}`;
   logger.debug(message);
 
   // build results
@@ -423,14 +365,11 @@ async function markUnreadableTasksAsFailed({
 interface SearchAvailableTasksResponse {
   docs: TaskClaimCandidate[];
   versionMap: Map<string, ConcreteTaskInstanceVersion>;
-  typesWithDueTasks?: number;
-  // PoC: present when claimFairness is 'group_share', used by the caller to update the
-  // per-node contention state (see groupShareContended module doc above)
+  // PoC: used by the caller to update the per-node contention state (see groupShareContended
+  // module doc above)
   groupShare?: {
-    // whether this cycle fetched one search per group rather than a single unlimited search
-    usedPerGroupSearches: boolean;
     // number of searches used for the unlimited-types portion of the claim (1 if a single
-    // search, one per non-empty group if usedPerGroupSearches)
+    // search, one per non-empty group if contended)
     searchCount: number;
     // combined hits across those searches
     hitCount: number;
@@ -451,7 +390,6 @@ async function searchAvailableTasks({
   size,
   taskPartitioner,
   logger,
-  headsPerType,
   claimGroupResolver,
   groupShareContended: isGroupShareContended,
 }: OwnershipClaimingOpts): Promise<SearchAvailableTasksResponse> {
@@ -490,7 +428,6 @@ async function searchAvailableTasks({
   // afterwards to read back how many hits it returned (see groupShare below)
   let unlimitedSearchStart: number | undefined;
   let unlimitedSearchCount = 0;
-  let usedPerGroupSearches = false;
 
   // add search(es) for unlimited types
   if (claimPartitions.unlimitedTypes.length > 0) {
@@ -517,7 +454,8 @@ async function searchAvailableTasks({
       // PoC fairness, contended: one search per feature group instead of a single search, so
       // a flood from one group cannot hide another group's due work behind a full page. Each
       // search is sized the same as the single search would be, since any one group could
-      // need the node's full capacity.
+      // need the node's full capacity. Groups partition the unlimited types, so these searches
+      // never overlap and a task can never come back twice.
       for (const groupName of claimGroupResolver.getGroupNames()) {
         const groupTypes = claimGroupResolver.filterTypesByGroup(
           claimPartitions.unlimitedTypes,
@@ -531,41 +469,15 @@ async function searchAvailableTasks({
           seq_no_primary_term: true,
         });
       }
-      usedPerGroupSearches = true;
       unlimitedSearchCount = searches.length - unlimitedSearchStart;
     } else {
-      const queryUnlimitedTasks = buildUnlimitedQuery(claimPartitions.unlimitedTypes);
       searches.push({
-        query: queryUnlimitedTasks,
+        query: buildUnlimitedQuery(claimPartitions.unlimitedTypes),
         sort, // note: we could optimize this to not sort on priority, for this case
         size,
         seq_no_primary_term: true,
       });
       unlimitedSearchCount = 1;
-
-      // PoC fairness: also fetch the next due tasks of every unlimited type, so that a type
-      // with few due tasks is not hidden behind a type with many
-      if (headsPerType) {
-        searches.push({
-          query: queryUnlimitedTasks,
-          size: 0,
-          aggs: {
-            [CLAIM_HEADS_BY_TYPE_AGG]: {
-              terms: { field: 'task.taskType', size: claimPartitions.unlimitedTypes.length },
-              aggs: {
-                [CLAIM_HEADS_AGG]: {
-                  top_hits: {
-                    size: headsPerType,
-                    sort,
-                    seq_no_primary_term: true,
-                    _source: { excludes: CLAIM_CANDIDATE_SOURCE_EXCLUDES },
-                  },
-                },
-              },
-            },
-          },
-        });
-      }
     }
   }
 
@@ -607,14 +519,11 @@ async function searchAvailableTasks({
   );
   return {
     ...result,
-    groupShare: claimGroupResolver
-      ? {
-          usedPerGroupSearches,
-          searchCount: unlimitedSearchCount,
-          hitCount: unlimitedHitCounts.reduce((sum, count) => sum + count, 0),
-          pageSize: size,
-        }
-      : undefined,
+    groupShare: {
+      searchCount: unlimitedSearchCount,
+      hitCount: unlimitedHitCounts.reduce((sum, count) => sum + count, 0),
+      pageSize: size,
+    },
   };
 }
 
