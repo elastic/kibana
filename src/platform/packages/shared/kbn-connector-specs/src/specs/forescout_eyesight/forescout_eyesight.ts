@@ -71,7 +71,7 @@ export const ForescoutEyesight: ConnectorSpec = {
                 'connectorSpecs.forescoutEyesight.auth.verificationMode.helpText',
                 {
                   defaultMessage:
-                    'How to verify the Forescout TLS certificate. For a self-signed or private CA certificate, paste the CA certificate above. Turning verification off is not recommended.',
+                    'How to verify the Forescout TLS certificate. For a self-signed or private CA certificate, upload the CA certificate file above. Turning verification off is not recommended.',
                 }
               ),
             },

@@ -34,7 +34,7 @@ Prepare Forescout so that {{kib}} can reach it and sign in:
 1. Connect to the Enterprise Manager, not to an appliance that it manages. A managed appliance refuses the login with a `503` error.
 2. In the Forescout Console, go to **Tools** → **Options** → **Web API**. In **User Settings**, add a Web API user with a username and password.
 3. On the **Client IPs** tab, add the outbound IP address of the {{kib}} host. Forescout refuses the login from an address that isn't in this list: the request fails with a `401` error and no message. On {{ech}} deployments on AWS or Azure, you can use the [egress static IPs](https://www.elastic.co/docs/deploy-manage/security/elastic-cloud-static-ips). Serverless projects and {{ech}} deployments on GCP don't have egress static IPs, so there's no fixed address to add. The connector can't sign in from them unless Forescout accepts a wider range of addresses that includes {{kib}}.
-4. Check the certificate of the Enterprise Manager or appliance. It's often self-signed. In that case, paste the certificate of the authority that issued it in **CA certificate (PEM)** when you create the connector.
+4. Check the certificate of the Enterprise Manager or appliance. It's often self-signed. In that case, upload the certificate of the authority that issued it as a `.pem` or `.crt` file in **CA certificate (PEM)** when you create the connector.
 
 ### Connector configuration [forescout-eyesight-connector-configuration]
 
@@ -50,10 +50,10 @@ Password
 :   The password of the Web API user.
 
 CA certificate (PEM)
-:   Optional. For a Forescout certificate that is self-signed or issued by a private certificate authority, paste the certificate of that authority in PEM format.
+:   Optional. For a Forescout certificate that is self-signed or issued by a private certificate authority, upload the certificate of that authority as a PEM file (`.pem` or `.crt`).
 
 Verification mode
-:   How the connector verifies the Forescout TLS certificate. Certificate verification is on by default. If the Forescout certificate is self-signed, keep verification on and paste the **CA certificate (PEM)**. With verification on and no CA certificate, the connector refuses the self-signed certificate with a certificate error. Setting the mode to `none` turns verification off and isn't recommended.
+:   How the connector verifies the Forescout TLS certificate. Certificate verification is on by default. If the Forescout certificate is self-signed, keep verification on and upload the **CA certificate (PEM)** file. With verification on and no CA certificate, the connector refuses the self-signed certificate with a certificate error. Setting the mode to `none` turns verification off and isn't recommended.
 
 ### Connector networking configuration [forescout-eyesight-connector-networking-configuration]
 

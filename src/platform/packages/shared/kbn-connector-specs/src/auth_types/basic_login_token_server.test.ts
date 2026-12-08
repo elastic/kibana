@@ -21,7 +21,6 @@ jest.mock('@kbn/actions-utils', () => ({
 }));
 
 const TOKEN = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ3ZWJhcGkifQ.c2lnbmF0dXJl';
-const NEW_TOKEN = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ3ZWJhcGkiLCJuIjoyfQ.bmV3c2lnbmF0dXJl';
 const SECRET = { username: 'webapi', password: 'p@ss&word', loginPath: '/api/login' };
 
 interface Reply {
@@ -176,30 +175,7 @@ describe('BasicLoginTokenAuth', () => {
     expect(received.map(({ url }) => url)).toEqual(['/api/login']);
   });
 
-  it('signs in again and repeats a request once after a 401', async () => {
-    const client = await configure();
-    let rejected = false;
-    answer = (req) => {
-      if (req.url === '/api/login') return { status: 200, body: TOKEN };
-      if (!rejected) {
-        rejected = true;
-        return { status: 401, body: '' };
-      }
-      return { status: 200, body: '{"ok":true}' };
-    };
-
-    await expect(client.get(`${baseUrl}/api/hostfields`)).resolves.toMatchObject({
-      data: { ok: true },
-    });
-    expect(received.map(({ url }) => url)).toEqual([
-      '/api/login',
-      '/api/hostfields',
-      '/api/login',
-      '/api/hostfields',
-    ]);
-  });
-
-  it('throws the second 401 without a third attempt', async () => {
+  it('throws a 401 after a fresh login without signing in again', async () => {
     const client = await configure();
     answer = (req) =>
       req.url === '/api/login' ? { status: 200, body: TOKEN } : { status: 401, body: '' };
@@ -207,18 +183,28 @@ describe('BasicLoginTokenAuth', () => {
     await expect(client.get(`${baseUrl}/api/hostfields`)).rejects.toMatchObject({
       response: { status: 401 },
     });
-    expect(received.filter(({ url }) => url === '/api/hostfields')).toHaveLength(2);
+    expect(received.map(({ url }) => url)).toEqual(['/api/login', '/api/hostfields']);
   });
 
-  it('signs in once more for parallel requests rejected with the same token', async () => {
+  it('keeps a failed login for the rest of the execution without signing in again', async () => {
     const client = await configure();
-    let logins = 0;
+    answer = () => ({ status: 401, body: '' });
+
+    await expect(client.get(`${baseUrl}/api/hostfields`)).rejects.toMatchObject({
+      response: { status: 401 },
+    });
+    await expect(client.get(`${baseUrl}/api/hostfields`)).rejects.toMatchObject({
+      response: { status: 401 },
+    });
+    expect(received.map(({ url }) => url)).toEqual(['/api/login']);
+  });
+
+  it('signs in once for parallel requests', async () => {
+    const client = await configure();
+    // Only a request that carries the token gets an answer, so each parallel request is checked.
     answer = (req) => {
-      if (req.url === '/api/login') {
-        logins += 1;
-        return { status: 200, body: logins === 1 ? TOKEN : NEW_TOKEN };
-      }
-      return req.headers.authorization === NEW_TOKEN
+      if (req.url === '/api/login') return { status: 200, body: TOKEN };
+      return req.headers.authorization === TOKEN
         ? { status: 200, body: '{"ok":true}' }
         : { status: 401, body: '' };
     };
@@ -228,48 +214,8 @@ describe('BasicLoginTokenAuth', () => {
     );
 
     expect(responses.map(({ data }) => data)).toEqual(Array(8).fill({ ok: true }));
-    expect(logins).toBe(2);
-    expect(received.filter(({ url }) => url?.startsWith('/api/hosts/'))).toHaveLength(16);
-  });
-
-  it('rejects parallel requests with the error of their shared failed login, then signs in again', async () => {
-    const client = await configure();
-    let logins = 0;
-    let rejectedRequests = 0;
-    let allRejected = () => {};
-    const eightRejected = new Promise<void>((resolve) => (allRejected = resolve));
-    answer = async (req) => {
-      if (req.url === '/api/login') {
-        logins += 1;
-        if (logins !== 2) return { status: 200, body: logins === 1 ? TOKEN : NEW_TOKEN };
-        // The second login fails only after every parallel request has had its 401.
-        await eightRejected;
-        await new Promise((resolve) => setTimeout(resolve, 50));
-        return { status: 401, body: '{"message":"Authentication failed for user"}' };
-      }
-      if (req.headers.authorization === NEW_TOKEN) return { status: 200, body: '{"ok":true}' };
-      rejectedRequests += 1;
-      if (rejectedRequests === 8) allRejected();
-      return { status: 401, body: '' };
-    };
-
-    const results = await Promise.allSettled(
-      Array.from({ length: 8 }, (_, index) => client.get(`${baseUrl}/api/hosts/id/${index}`))
-    );
-
-    const errors = results.map((result) => (result.status === 'rejected' ? result.reason : result));
-    expect(new Set(errors).size).toBe(1);
-    expect(errors[0]).toMatchObject({
-      message:
-        `The login at ${baseUrl}/api/login was refused (401): check the username and password, ` +
-        'and that the server accepts logins from the address Kibana connects from.',
-    });
-    expect(logins).toBe(2);
-
-    await expect(client.get(`${baseUrl}/api/hostfields`)).resolves.toMatchObject({
-      data: { ok: true },
-    });
-    expect(logins).toBe(3);
+    expect(received.filter(({ url }) => url === '/api/login')).toHaveLength(1);
+    expect(received.filter(({ url }) => url?.startsWith('/api/hosts/'))).toHaveLength(8);
   });
 
   it.each([302, 307, 308])(

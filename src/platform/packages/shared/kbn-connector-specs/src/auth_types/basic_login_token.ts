@@ -44,9 +44,10 @@ export type BasicLoginTokenAuthSchema = z.infer<typeof authSchema>;
 /**
  * Username and password exchanged for a session token at a login path of the API host.
  *
- * Before the first request of an execution, the server implementation posts the username and
- * password as a form body to `loginPath` on the origin of that request, and sends the raw response
- * body, a JWT, as the `Authorization` header (no prefix). The spec sets `loginPath` in its auth `defaults`
+ * This is the Forescout Web API login flow, not a generic one: before the first request of an
+ * execution, the server implementation posts the username and password as a form body to
+ * `loginPath` on the origin of that request, and sends the raw response body, a JWT, as the
+ * `Authorization` header (no `Bearer` prefix). The spec sets `loginPath` in its auth `defaults`
  * (the field is hidden). Optional PEM CA / verification mode cover self-signed appliances.
  */
 export const BasicLoginTokenAuth: AuthTypeDefinition = {
