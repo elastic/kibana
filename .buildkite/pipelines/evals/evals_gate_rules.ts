@@ -103,7 +103,6 @@ export type EvalsVerdictState = 'pending' | 'success' | 'failure' | 'error';
 export interface EvalsVerdict {
   state: EvalsVerdictState;
   description: string;
-  sha: string;
 }
 
 const VERDICT_STATES: readonly string[] = ['pending', 'success', 'failure', 'error'];
@@ -113,11 +112,10 @@ const isVerdictState = (state: string): state is EvalsVerdictState =>
 
 /** A verdict from a GitHub commit status, or `undefined` when there is none. */
 export const toVerdict = (
-  sha: string,
   status: { state: string; description?: string | null } | undefined
 ): EvalsVerdict | undefined =>
   status && isVerdictState(status.state)
-    ? { state: status.state, description: status.description ?? '', sha }
+    ? { state: status.state, description: status.description ?? '' }
     : undefined;
 
 export type SuiteDecisionKind =
@@ -172,28 +170,26 @@ const regressionDecision = (
       );
 
 /**
- * The gate's decision for one suite whose decision paths the PR touches. `evalsBuildFinished` says
- * the head commit's `kibana-evals` build reached a terminal state, so a verdict that is still
- * missing will never arrive.
+ * The gate's decision for one suite whose decision paths the PR touches, given the verdict measured
+ * on the head commit. `evalsBuildFinished` says the head commit's `kibana-evals` build reached a
+ * terminal state, so a verdict that is still missing will never arrive.
  */
 export const decideSuite = ({
   suite,
   labels,
   verdict,
-  headSha,
   evalsBuildFinished = false,
 }: {
   suite: EvalsDecisionSuite;
   labels: readonly string[];
   verdict: EvalsVerdict | undefined;
-  headSha: string;
   evalsBuildFinished?: boolean;
 }): SuiteDecision => {
   const { id } = suite;
 
-  // A regression measured on this very commit stands until it is fixed or accepted; skipping or
-  // dropping the run label afterwards doesn't clear it.
-  if (suite.regressionGate && verdict?.state === 'failure' && verdict.sha === headSha) {
+  // A regression measured on the head stands until it is fixed or accepted; skipping or dropping
+  // the run label afterwards doesn't clear it.
+  if (suite.regressionGate && verdict?.state === 'failure') {
     return regressionDecision(id, labels, verdict);
   }
   if (isSuiteSkipped(labels, suite)) {

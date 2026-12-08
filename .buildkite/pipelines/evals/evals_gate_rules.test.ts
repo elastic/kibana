@@ -16,8 +16,6 @@ import {
   truncateDescription,
 } from './evals_gate_rules.ts';
 
-const HEAD = 'ffffffffffffffffffffffffffffffffffffffff';
-
 const DECISION_SUITE: EvalsDecisionSuite = {
   id: 'agent',
   ciLabels: ['evals:agent'],
@@ -40,9 +38,8 @@ const GATED_SUITE: EvalsDecisionSuite = {
   },
 };
 
-const verdict = (state: EvalsVerdict['state'], sha = HEAD): EvalsVerdict => ({
+const verdict = (state: EvalsVerdict['state']): EvalsVerdict => ({
   state,
-  sha,
   description:
     state === 'failure' ? 'goal_pass 0.55 → 0.32 (p=0.001)' : 'no regression in goal_pass',
 });
@@ -81,7 +78,7 @@ describe('isSuiteSkipped', () => {
 
 describe('decideSuite', () => {
   const decide = (suite: EvalsDecisionSuite, labels: string[], v?: EvalsVerdict) =>
-    decideSuite({ suite, labels, verdict: v, headSha: HEAD });
+    decideSuite({ suite, labels, verdict: v });
 
   it('requires a decision when neither a run nor a skip label is present', () => {
     expect(decide(DECISION_SUITE, [])).toEqual({
@@ -98,7 +95,7 @@ describe('decideSuite', () => {
       kind: 'skipped',
       state: 'success',
     });
-    expect(decide(GATED_SUITE, ['evals:skip'], verdict('failure', 'abcdef0123'))).toMatchObject({
+    expect(decide(GATED_SUITE, ['evals:skip'], verdict('success'))).toMatchObject({
       kind: 'skipped',
     });
   });
@@ -132,7 +129,6 @@ describe('decideSuite', () => {
         suite: GATED_SUITE,
         labels: ['evals:gated'],
         verdict: undefined,
-        headSha: HEAD,
         evalsBuildFinished: true,
       })
     ).toMatchObject({
@@ -199,8 +195,8 @@ describe('combineDecisions', () => {
     };
     expect(
       combineDecisions([
-        decideSuite({ suite: customLabelSuite, labels: [], verdict: undefined, headSha: HEAD }),
-        decideSuite({ suite: GATED_SUITE, labels: [], verdict: undefined, headSha: HEAD }),
+        decideSuite({ suite: customLabelSuite, labels: [], verdict: undefined }),
+        decideSuite({ suite: GATED_SUITE, labels: [], verdict: undefined }),
       ]).description
     ).toBe('Evals decision required: add evals:agent-v2, evals:gated or evals:skip');
   });

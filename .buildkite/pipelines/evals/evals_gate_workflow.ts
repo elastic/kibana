@@ -312,7 +312,7 @@ const evaluatePullRequest = async ({
     // A gated suite's verdict is read even when skipped: a regression measured on the head keeps
     // blocking after a skip.
     const verdict = suite.regressionGate
-      ? toVerdict(pr.headSha, await api.getStatus(pr.headSha, getVerdictStatusContext(suite.id)))
+      ? toVerdict(await api.getStatus(pr.headSha, getVerdictStatusContext(suite.id)))
       : undefined;
     const awaitsVerdict =
       suite.regressionGate !== undefined &&
@@ -332,7 +332,6 @@ const evaluatePullRequest = async ({
         suite,
         labels: pr.labels,
         verdict,
-        headSha: pr.headSha,
         evalsBuildFinished,
       }),
     });
