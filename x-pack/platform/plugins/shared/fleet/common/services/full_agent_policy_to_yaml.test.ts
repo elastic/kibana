@@ -178,10 +178,10 @@ describe('fullAgentPolicyToYaml', () => {
       inputs: [],
     } as unknown as FullAgentPolicy;
 
-    const result = fullAgentPolicyToYaml(policy, yaml, 'key-id:key-secret');
+    const result = fullAgentPolicyToYaml(policy, yaml, 'key-id:key-secret', 'encoded-key');
 
     expect(result).toContain(`api_key: 'key-id:key-secret'`);
-    expect(result).toContain(`api_key: '${btoa('key-id:key-secret')}'`);
+    expect(result).toContain(`api_key: 'encoded-key'`);
     expect(result).not.toContain('API_KEY}');
   });
 
