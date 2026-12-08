@@ -230,7 +230,9 @@ export const readLiveQuery = async ({
 
     const failures = (state.deadline_read_failures ?? 0) + 1;
     if (failures <= DEADLINE_READ_GRACE_POLLS) {
-      return pendingResults({ ...state, deadline_read_failures: failures });
+      // Plain `pending`, not `pendingResults`: the 5 s grace cadence exists to wait for result
+      // documents, and would shrink the retries to a few seconds of a status outage.
+      return { type: 'pending', state: { ...state, deadline_read_failures: failures } };
     }
   }
 

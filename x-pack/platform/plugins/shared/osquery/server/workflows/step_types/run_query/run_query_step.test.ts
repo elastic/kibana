@@ -787,11 +787,10 @@ describe('osquery.runQuery step', () => {
         { deadline: new Date(Date.now() - 1000).toISOString() }
       );
 
-      // Inside the grace after the deadline, so the retry is asked for before the grace ends.
-      expect(await result).toEqual({
-        state: expect.objectContaining({ deadline_read_failures: 1 }),
-        nextPollDelayMs: RESULTS_GRACE_POLL_MS,
-      });
+      // The retry keeps the normal poll schedule: the grace cadence is for result documents.
+      const reading = await result;
+      expect(reading).toEqual({ state: expect.objectContaining({ deadline_read_failures: 1 }) });
+      expect(reading).not.toHaveProperty('nextPollDelayMs');
     });
 
     it('reports the real outcome when a read after the deadline succeeds on retry', async () => {

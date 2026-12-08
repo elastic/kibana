@@ -722,6 +722,7 @@ describe('osquery.runPack step', () => {
         { deadline: pastDeadline() }
       )) as { state: { deadline_read_failures?: number } };
       expect(first.state.deadline_read_failures).toBe(1);
+      expect(first).not.toHaveProperty('nextPollDelayMs');
 
       const last = (await poll(
         { [DETAILS]: () => apiError(500) },
