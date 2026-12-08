@@ -73,13 +73,12 @@ describe('toReplayMarkers', () => {
     expect(marker).toMatchObject({ label: UNKNOWN_PAGE, color: '#333333' });
   });
 
-  it('makes errors and clicks of the timeline, labelled by their detail or else their name', () => {
+  it('makes errors and clicks of the timeline, labelled by their detail', () => {
     const markers = toReplayMarkers(
       [],
       [
         event('error', 1_000, 'TypeError', 'cart is undefined'),
-        event('click', 2_000, 'click', 'button#add'),
-        event('click', 3_000, 'click'),
+        event('click', 2_000, 'browser.user_action.click', 'button#add'),
       ],
       colors
     );
@@ -87,8 +86,17 @@ describe('toReplayMarkers', () => {
     expect(markers).toEqual([
       { id: 'error-0', kind: 'error', timestamp: START + 1_000, label: 'cart is undefined' },
       { id: 'click-1', kind: 'click', timestamp: START + 2_000, label: 'button#add' },
-      { id: 'click-2', kind: 'click', timestamp: START + 3_000, label: 'click' },
     ]);
+  });
+
+  it('labels an error with no detail by its name, and a click with no detail as a click rather than by its event name', () => {
+    const markers = toReplayMarkers(
+      [],
+      [event('error', 1_000, 'TypeError'), event('click', 2_000, 'browser.user_action.click')],
+      colors
+    );
+
+    expect(markers.map(({ label }) => label)).toEqual(['TypeError', 'Click']);
   });
 
   it('gives every marker its own id when the errors and the clicks of a session come together', () => {
