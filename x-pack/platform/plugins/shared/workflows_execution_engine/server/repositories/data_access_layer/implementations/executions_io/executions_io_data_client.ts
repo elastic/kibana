@@ -360,7 +360,8 @@ export class ExecutionsIoDataClient implements ExecutionsIoClient {
   /**
    * Reads input and output from step documents through the step client.
    * That client follows the configured step store, including its legacy index.
-   * A failed request leaves those ids unresolved.
+   * A failed request is thrown. These documents are the only copy of the payload,
+   * so a miss here must not look like an absent input or output.
    */
   private async readStepExecutions(
     ioIds: string[],
@@ -395,22 +396,13 @@ export class ExecutionsIoDataClient implements ExecutionsIoClient {
     }
 
     const hitsByExecutionId = new Map<string, StepIoHit>();
-    try {
-      for (const group of groups.values()) {
-        const response = await this.deps.stepExecutionsDataClient.getByIds(group.executionIds, {
-          sourceIncludes: group.includes,
-        });
-        for (const item of response.items) {
-          hitsByExecutionId.set(item.document.id, item);
-        }
+    for (const group of groups.values()) {
+      const response = await this.deps.stepExecutionsDataClient.getByIds(group.executionIds, {
+        sourceIncludes: group.includes,
+      });
+      for (const item of response.items) {
+        hitsByExecutionId.set(item.document.id, item);
       }
-    } catch (error) {
-      this.deps.logger.warn(
-        `Failed to read step execution IO: ${
-          error instanceof Error ? error.message : String(error)
-        }`
-      );
-      return byId;
     }
 
     for (const entry of parsed) {

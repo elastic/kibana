@@ -256,6 +256,46 @@ describe('StepIoService', () => {
 
       expect(service.getOutputSizeStats()).toEqual({ totalBytes: 0, stepCount: 0 });
     });
+
+    it('counts an output loaded from storage when this process has not written it', async () => {
+      const { service, ioClient } = buildHarness();
+      ioClient.getByIds.mockResolvedValue({
+        items: [
+          {
+            document: {
+              ...storedIo('output', 'step-1', { result: 'ok' }),
+              size: 40,
+            },
+          },
+        ],
+        missing: [],
+      });
+
+      await readOutputs(service, ['step-1']);
+
+      expect(service.getOutputSizeStats()).toEqual({ totalBytes: 40, stepCount: 1 });
+    });
+
+    it('keeps the size measured on write when the stored output is read again', async () => {
+      const { service, ioClient } = buildHarness({ maxBytes: 0 });
+      writeOutput(service, 'step-1', { result: 'ok' }, 12);
+      await service.flush();
+      ioClient.getByIds.mockResolvedValue({
+        items: [
+          {
+            document: {
+              ...storedIo('output', 'step-1', { result: 'ok' }),
+              size: 99,
+            },
+          },
+        ],
+        missing: [],
+      });
+
+      await readOutputs(service, ['step-1']);
+
+      expect(service.getOutputSizeStats()).toEqual({ totalBytes: 12, stepCount: 1 });
+    });
   });
 
   describe('accessibility-keyed cache', () => {

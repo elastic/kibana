@@ -292,7 +292,7 @@ describe('ExecutionsIoDataClient', () => {
     expect(result.items[0]?.document.value).toEqual({ reasoning: { summary: 'why' } });
   });
 
-  it('keeps backing-index hits when the step client fails', async () => {
+  it('throws when the step client fails to read a payload', async () => {
     esClient.mget.mockResolvedValueOnce({
       docs: [
         {
@@ -313,18 +313,10 @@ describe('ExecutionsIoDataClient', () => {
     } as never);
     stepExecutionsDataClient.getByIds.mockRejectedValue(new Error('step store unavailable'));
 
-    const result = await client.getByIds(['input:step-1', 'output:step-2']);
-
-    expect(esClient.mget).toHaveBeenCalledTimes(1);
-    expect(result.items).toEqual([
-      expect.objectContaining({
-        document: expect.objectContaining({ id: 'input:step-1', size: 4 }),
-      }),
-    ]);
-    expect(result.missing).toEqual(['output:step-2']);
-    expect(logger.warn).toHaveBeenCalledWith(
-      'Failed to read step execution IO: step store unavailable'
+    await expect(client.getByIds(['input:step-1', 'output:step-2'])).rejects.toThrow(
+      'step store unavailable'
     );
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
   it('returns an empty bulk response without writing', async () => {

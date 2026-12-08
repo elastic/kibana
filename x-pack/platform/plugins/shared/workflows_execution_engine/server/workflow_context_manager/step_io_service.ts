@@ -180,6 +180,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
         const doc = docsMap.get(ioId);
         if (doc !== undefined) {
           result.set(ioId, doc.value);
+          this.recordFetchedOutputSize(executionId, doc);
           const size = doc.size ?? safeOutputSize(doc.value) ?? undefined;
           if (this.entryFitsCache(size)) {
             this.cache.set(composeStepIoCacheKey(type, contextId), doc);
@@ -308,6 +309,19 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
   }
 
   // ----- Telemetry ----------------------------------------------------------
+
+  /** Counts an output loaded from storage when this process has not measured it yet. */
+  private recordFetchedOutputSize(executionId: string, doc: EsExecutionIo): void {
+    if (doc.type !== 'output' || this.measuredSizes.has(executionId)) {
+      return;
+    }
+    const measured = doc.size !== undefined && doc.size > 0 ? doc.size : safeOutputSize(doc.value);
+    if (measured === null || !Number.isFinite(measured) || measured < 0) {
+      return;
+    }
+    this.measuredTotalBytes += measured;
+    this.measuredSizes.set(executionId, measured);
+  }
 
   public getOutputSizeStats(): OutputSizeStats {
     return {
