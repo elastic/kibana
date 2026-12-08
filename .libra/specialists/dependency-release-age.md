@@ -30,11 +30,11 @@ Review dependency changes for explicit overrides of this requirement first, then
 An explicit override is a change that lets a version skip the 14-day wait. Explicit overrides are the primary findings of this review. The explicit overrides are:
 
 - An entry added to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`. pnpm then installs the named version without its release-age wait. An entry without a version, such as `some-package` or `@scope/*`, covers every version of the package.
-- A change to `renovate.json` that removes `minimumReleaseAge` from a `packageRules` entry, lowers its value, or sets a value below `14 days`. Renovate then opens upgrades sooner.
+- A change to `renovate.json` that removes `minimumReleaseAge` from a `packageRules` entry, or sets a value below `14 days`. Renovate can then open upgrades before the version is 14 days old. A lowered value that is still `14 days` or more is not an explicit override.
 
 An explicit override says nothing about the release age of a version. Do not claim that a version is too new because of one.
 
-Judge a `renovate.json` change by its changed lines only. Do not report an entry because it has no `minimumReleaseAge`. Do not work out the merged settings of several entries.
+Judge a `renovate.json` change by its changed lines only. Do not report an entry because it has no `minimumReleaseAge`. Do not work out the merged settings of several entries for this check.
 
 ## Newly resolved versions
 
@@ -48,7 +48,7 @@ Take a publish date and the current date only from evidence, never from memory. 
 
 1. If you have a tool that can query the npm registry, run `npm view <package> "time[<version>]"`. The command prints the publish date of that version. Compare it with the current date from the same environment. Libra's review tools read only the repository, so a Libra review skips this step.
 2. If the title, the description, or a comment from the author states the publish date or the release age of the version, use that statement.
-3. If the author is the Renovate bot (`elastic-renovate-prod[bot]`), the versions that the description lists as updates meet the requirement. Renovate waits for its configured `minimumReleaseAge` before it opens the pull request. The other newly resolved versions get no answer from this step.
+3. If the author is the Renovate bot (`elastic-renovate-prod[bot]`), find the wait that applies to each package that the description lists as an update. Renovate waits for the configured `minimumReleaseAge` before it opens the pull request. Read the `packageRules` entries in `renovate.json` that match the package, and use the `minimumReleaseAge` of the last matching entry that sets one. If that wait is `14 days` or more, the version meets the requirement. If you cannot confirm a wait of at least 14 days, this step gives no answer. The other newly resolved versions get no answer from this step.
 
 If no step gives an answer, the release age of the version is unknown.
 
