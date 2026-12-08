@@ -16,8 +16,9 @@
  * enforces `xpack.actions.allowedHosts`.
  *
  * Username and password are declared under `auth: { types: ['basic'] }` so they are encrypted at rest. The
- * database is identified by service name only (no SID). `config.ssl` lets servers without TCPS turn TLS off; the
- * default is encrypted.
+ * database is identified by `config.database`: a service name (the default) or, for listeners that only register a
+ * SID, a SID; see `buildOracleConnectString`. `config.ssl` lets servers without TCPS turn TLS off; the default is
+ * encrypted.
  *
  * `query` accepts SELECT/WITH only (the shared `assertReadOnly` plus an Oracle guard) and runs in a READ ONLY
  * transaction. Results are streamed and retained only up to `maxRows` and the Actions maximum response size.
@@ -27,6 +28,14 @@ import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import { assertReadOnly, SELECT_OR_WITH_PREFIX } from '../../lib/generic_db_connector';
+import {
+  isSingleHost,
+  MAX_HOST_LENGTH,
+  MAX_SERVICE_NAME_LENGTH,
+  MAX_SID_LENGTH,
+  SERVICE_NAME_PATTERN,
+  SID_PATTERN,
+} from '../../lib/oracle_connect_string';
 import {
   blankNonCode,
   MAX_MAX_ROWS,
@@ -52,15 +61,6 @@ import {
   type SearchRowsInput,
   SearchRowsInputSchema,
 } from './types';
-
-const MAX_HOST_LENGTH = 253;
-const HOSTNAME_PATTERN = /^[A-Za-z0-9_.-]+$/;
-
-// A DNS name or IPv4 address, or an IPv6 literal without brackets (the client adds them). The length is checked
-// first because Zod still runs this check on a value that is over `.max()`, and the IPv6 check must not see it.
-const isSingleHost = (value: string): boolean =>
-  value.length <= MAX_HOST_LENGTH &&
-  (HOSTNAME_PATTERN.test(value) || z.ipv6().safeParse(value).success);
 
 const getCurrentSchema = async (ctx: ActionContext): Promise<string> => {
   const { rows } = await runQuery(
@@ -183,27 +183,87 @@ export const OracleConnector: ConnectorSpec = {
             defaultMessage: 'The port of the Oracle listener (default: 1521)',
           }),
         }),
-      serviceName: z
-        .string()
-        .min(1)
-        .max(128)
-        .regex(/^[A-Za-z0-9._-]+$/, {
-          message: 'Service name may contain only letters, digits, dots, underscores, and hyphens',
-        })
+      database: z
+        .discriminatedUnion('type', [
+          z
+            .object({
+              type: z.literal('serviceName'),
+              serviceName: z
+                .string()
+                .min(1)
+                .max(MAX_SERVICE_NAME_LENGTH)
+                .regex(SERVICE_NAME_PATTERN, {
+                  message:
+                    'Service name may contain only letters, digits, dots, underscores, and hyphens',
+                })
+                .describe(
+                  i18n.translate('connectorSpecs.oracle.config.database.serviceName.description', {
+                    defaultMessage: 'The Oracle service name to connect to',
+                  })
+                )
+                .meta({
+                  widget: 'text',
+                  label: i18n.translate('connectorSpecs.oracle.config.database.serviceName.label', {
+                    defaultMessage: 'Service name',
+                  }),
+                  placeholder: 'ORCLPDB1',
+                  helpText: i18n.translate(
+                    'connectorSpecs.oracle.config.database.serviceName.helpText',
+                    {
+                      defaultMessage:
+                        'The service name registered with the listener, such as the name of a pluggable database.',
+                    }
+                  ),
+                }),
+            })
+            .meta({
+              label: i18n.translate('connectorSpecs.oracle.config.database.serviceNameOption', {
+                defaultMessage: 'Service name',
+              }),
+              isRecommended: true,
+            }),
+          z
+            .object({
+              type: z.literal('sid'),
+              sid: z
+                .string()
+                .min(1)
+                .max(MAX_SID_LENGTH)
+                .regex(SID_PATTERN, {
+                  message:
+                    'SID must start with a letter and contain only letters, digits, underscores, dollar signs, and number signs',
+                })
+                .describe(
+                  i18n.translate('connectorSpecs.oracle.config.database.sid.description', {
+                    defaultMessage: 'The Oracle system identifier (SID) to connect to',
+                  })
+                )
+                .meta({
+                  widget: 'text',
+                  label: i18n.translate('connectorSpecs.oracle.config.database.sid.label', {
+                    defaultMessage: 'SID',
+                  }),
+                  placeholder: 'ORCL',
+                  helpText: i18n.translate('connectorSpecs.oracle.config.database.sid.helpText', {
+                    defaultMessage:
+                      'The system identifier of the database instance. Use a SID only for a listener that registers a SID and no service name. A pluggable database can only be reached by service name.',
+                  }),
+                }),
+            })
+            .meta({
+              label: i18n.translate('connectorSpecs.oracle.config.database.sidOption', {
+                defaultMessage: 'SID',
+              }),
+            }),
+        ])
         .describe(
-          i18n.translate('connectorSpecs.oracle.config.serviceName.description', {
-            defaultMessage: 'The Oracle service name to connect to',
+          i18n.translate('connectorSpecs.oracle.config.database.description', {
+            defaultMessage: 'How to identify the database: by service name or by SID',
           })
         )
         .meta({
-          widget: 'text',
-          label: i18n.translate('connectorSpecs.oracle.config.serviceName.label', {
-            defaultMessage: 'Service name',
-          }),
-          placeholder: 'ORCLPDB1',
-          helpText: i18n.translate('connectorSpecs.oracle.config.serviceName.helpText', {
-            defaultMessage:
-              'The service name registered with the listener, such as the name of a pluggable database. SIDs are not supported.',
+          label: i18n.translate('connectorSpecs.oracle.config.database.label', {
+            defaultMessage: 'Database identifier',
           }),
         }),
       ssl: z
