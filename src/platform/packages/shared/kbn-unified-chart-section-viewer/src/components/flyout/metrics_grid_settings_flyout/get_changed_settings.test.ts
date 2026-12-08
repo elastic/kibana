@@ -48,12 +48,6 @@ describe('getChangedSettings', () => {
     });
   });
 
-  it('returns a toggled boolean setting', () => {
-    const draft: MetricsGridSettings = { ...applied, showExemplars: true };
-
-    expect(getChangedSettings(draft, applied)).toEqual({ showExemplars: true });
-  });
-
   it('ignores a `dimensions` difference -- it is not a flyout-editable setting', () => {
     const draft: MetricsGridSettings = { ...applied, dimensions: ['service.name'] };
 

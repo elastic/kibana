@@ -41,7 +41,6 @@ export type LensWrapperProps = {
   disabledActions?: string[];
   extraDisabledActions?: string[];
   quickActionIds?: QuickActionIds;
-  /** Runtime switches for Lens XY overlay providers, e.g. to hide exemplars. */
   xyOverlayProviders?: LensXYOverlayProvidersConfig;
 } & Pick<UnifiedMetricsGridProps, 'services' | 'onBrushEnd' | 'onFilter'>;
 

@@ -112,21 +112,25 @@ describe('LensWrapper', () => {
       );
     });
 
-    it('forwards the XY overlay provider switches to EmbeddableComponent', () => {
-      const xyOverlayProviders = { 'metricsExemplars.exemplars': false };
+    it('passes xyOverlayProviders to EmbeddableComponent', () => {
       render(
         <EuiThemeProvider>
-          <LensWrapper {...defaultProps} xyOverlayProviders={xyOverlayProviders} />
+          <LensWrapper
+            {...defaultProps}
+            xyOverlayProviders={{ 'metricsExemplars.exemplars': false }}
+          />
         </EuiThemeProvider>
       );
 
       expect(mockEmbeddableComponent).toHaveBeenCalledWith(
-        expect.objectContaining({ xyOverlayProviders }),
+        expect.objectContaining({
+          xyOverlayProviders: { 'metricsExemplars.exemplars': false },
+        }),
         expect.anything()
       );
     });
 
-    it('leaves the XY overlay provider switches out when none are given', () => {
+    it('passes xyOverlayProviders when undefined', () => {
       render(
         <EuiThemeProvider>
           <LensWrapper {...defaultProps} />
