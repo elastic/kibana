@@ -92,13 +92,21 @@ export async function getAgentUploads(
         .format('YYYY-MM-DDTHH-mm-ss')}Z-00.zip`;
     const filePath = file ? agentRouteService.getAgentFileDownloadLink(file.id, file.name) : '';
     const isActionExpired = action.expiration ? Date.parse(action.expiration) < Date.now() : false;
-    // A file that is still awaiting upload or in progress after its action expired will never
-    // complete (e.g. the agent went offline mid-upload), so report it as expired.
-    const isFileUnfinished = file?.Status === 'AWAITING_UPLOAD' || file?.Status === 'IN_PROGRESS';
-    const status =
-      isActionExpired && (!file || isFileUnfinished)
-        ? 'EXPIRED'
-        : (file?.Status ?? (action.error ? 'FAILED' : 'IN_PROGRESS'));
+    // fleet-server only writes AWAITING_UPLOAD, UPLOADING, READY, UPLOAD_ERROR and DELETED to
+    // file.Status. A file that has not reached READY or UPLOAD_ERROR (or has no file doc at all)
+    // is unfinished: if the action reported an error it is FAILED (so the reason stays visible),
+    // otherwise once the action has expired it will never complete (e.g. the agent went offline
+    // mid-upload), so it is EXPIRED.
+    const isFileUnfinished =
+      !file || file.Status === 'AWAITING_UPLOAD' || file.Status === 'UPLOADING';
+    let status: AgentDiagnostics['status'];
+    if (isFileUnfinished && action.error) {
+      status = 'FAILED';
+    } else if (isFileUnfinished && isActionExpired) {
+      status = 'EXPIRED';
+    } else {
+      status = file?.Status ?? 'IN_PROGRESS';
+    }
     const result = {
       actionId: action.actionId,
       id: file?.id ?? action.actionId,

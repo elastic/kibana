@@ -42,7 +42,7 @@ Array [
     "error": "some diagnostics err",
     "filePath": "",
     "id": "expired-error-action",
-    "status": "EXPIRED",
+    "status": "FAILED",
   },
   Object {
     "actionId": "old-complete-action",

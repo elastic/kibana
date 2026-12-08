@@ -66,7 +66,7 @@ describe('getAgentUploads', () => {
   });
 
   describe('status of unfinished files', () => {
-    const mockSearch = (expiration: string, fileStatus: string) => {
+    const mockSearch = (expiration: string, fileStatus?: string, error?: string) => {
       esClient.search = jest.fn().mockImplementation(({ index }) => {
         if (index === AGENT_ACTIONS_INDEX) {
           return {
@@ -84,7 +84,9 @@ describe('getAgentUploads', () => {
           };
         }
         if (index === AGENT_ACTIONS_RESULTS_INDEX) {
-          return { hits: { hits: [] } };
+          return {
+            hits: { hits: error ? [{ _source: { action_id: 'action-1', error } }] : [] },
+          };
         }
         if (index === FILE_STORAGE_METADATA_AGENT_INDEX) {
           return {
@@ -97,7 +99,7 @@ describe('getAgentUploads', () => {
                     file: { name: 'file.zip', Status: fileStatus },
                   },
                 },
-              ],
+              ].slice(0, fileStatus ? 1 : 0),
             },
           };
         }
@@ -106,7 +108,7 @@ describe('getAgentUploads', () => {
     const expired = () => new Date(Date.now() - 3600 * 1000).toISOString();
     const notExpired = () => new Date(Date.now() + 3600 * 1000).toISOString();
 
-    it.each(['AWAITING_UPLOAD', 'IN_PROGRESS'])(
+    it.each(['AWAITING_UPLOAD', 'UPLOADING'])(
       'should report %s as EXPIRED when the action has expired',
       async (fileStatus) => {
         mockSearch(expired(), fileStatus);
@@ -115,7 +117,7 @@ describe('getAgentUploads', () => {
       }
     );
 
-    it.each(['AWAITING_UPLOAD', 'IN_PROGRESS'])(
+    it.each(['AWAITING_UPLOAD', 'UPLOADING'])(
       'should keep %s when the action has not expired',
       async (fileStatus) => {
         mockSearch(notExpired(), fileStatus);
@@ -129,6 +131,27 @@ describe('getAgentUploads', () => {
       const response = await getAgentUploads(esClient, 'agent-1');
       expect(response.map((i) => i.status)).toEqual(['READY']);
     });
+
+    it('should keep UPLOAD_ERROR when the action has expired', async () => {
+      mockSearch(expired(), 'UPLOAD_ERROR');
+      const response = await getAgentUploads(esClient, 'agent-1');
+      expect(response.map((i) => i.status)).toEqual(['UPLOAD_ERROR']);
+    });
+
+    it('should report EXPIRED when the action has expired and there is no file', async () => {
+      mockSearch(expired());
+      const response = await getAgentUploads(esClient, 'agent-1');
+      expect(response.map((i) => i.status)).toEqual(['EXPIRED']);
+    });
+
+    it.each(['AWAITING_UPLOAD', 'UPLOADING'])(
+      'should report FAILED with the error when an expired action with a %s file has an error',
+      async (fileStatus) => {
+        mockSearch(expired(), fileStatus, 'agent failed');
+        const response = await getAgentUploads(esClient, 'agent-1');
+        expect(response.map((i) => [i.status, i.error])).toEqual([['FAILED', 'agent failed']]);
+      }
+    );
   });
 });
 
