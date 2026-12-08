@@ -91,11 +91,10 @@ const toBuckets = <Bucket>(
   return Array.isArray(buckets) ? buckets : [];
 };
 
-/** One page of the stale binding sweep, unverified. */
-export interface WorkloadBindingSweepPage {
-  bindings: ServiceAccountWorkloadBinding[];
-  /** The binding key of the last binding on the page, to resume after. Absent when it is empty. */
-  nextAfterKey?: string;
+/** An unverified sweep hit and the Elasticsearch sort value to resume after it. */
+export interface WorkloadBindingSweepHit {
+  binding: ServiceAccountWorkloadBinding;
+  sortKey: string;
 }
 
 /**
@@ -513,7 +512,7 @@ export class WorkloadBindingStore {
     cutoff: string;
     afterKey?: string;
     size: number;
-  }): Promise<WorkloadBindingSweepPage> {
+  }): Promise<WorkloadBindingSweepHit[]> {
     // Bindings without a key would sort last and end the pass without a key to resume from.
     // `findUnkeyedPage` reads those instead.
     const filter = nodeBuilder.and([
@@ -527,20 +526,14 @@ export class WorkloadBindingStore {
       sortField: 'bindingKey',
       searchAfter: afterKey === undefined ? undefined : [afterKey],
     });
-    const lastHit = found.at(-1);
-    if (!lastHit) {
-      return { bindings: [] };
-    }
-    const { sort } = lastHit;
-    if (sort?.length !== 1 || typeof sort[0] !== 'string') {
-      throw new Error(
-        'The last workload binding in the sweep page has no valid binding key sort value.'
-      );
-    }
-    return {
-      bindings: found.map(({ attributes }) => toBinding(attributes)),
-      nextAfterKey: sort[0],
-    };
+    return found.map(({ attributes, sort }) => {
+      if (sort?.length !== 1 || typeof sort[0] !== 'string') {
+        throw new Error(
+          'A workload binding in the sweep page has no valid binding key sort value.'
+        );
+      }
+      return { binding: toBinding(attributes), sortKey: sort[0] };
+    });
   }
 
   /**

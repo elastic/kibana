@@ -105,6 +105,7 @@
     "@kbn/doc-links",
     "@kbn/core-capabilities-server",
     "@kbn/core-elasticsearch-server",
+    "@kbn/core-elasticsearch-server-utils",
     "@kbn/core-http-server-utils",
     "@kbn/core-user-profile-browser-mocks",
     "@kbn/react-kibana-context-theme",

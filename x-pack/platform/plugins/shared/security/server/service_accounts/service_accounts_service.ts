@@ -86,8 +86,8 @@ export class ServiceAccountsService {
     this.cleanupTask.setup({ taskManager });
   }
 
-  stop(): void {
-    this.cleanupTask.stop();
+  stop(): Promise<void> {
+    return this.cleanupTask.stop();
   }
 
   /**

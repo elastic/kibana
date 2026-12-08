@@ -344,8 +344,12 @@ export const ConfigSchema = schema.object({
       interval: schema.duration({
         defaultValue: '1h',
         validate(value) {
-          if (value.asMilliseconds() < 60_000) {
+          const milliseconds = value.asMilliseconds();
+          if (milliseconds < 60_000) {
             return 'the value must be at least 1 minute.';
+          }
+          if (!Number.isSafeInteger(milliseconds) || milliseconds % 1000 !== 0) {
+            return 'the value must be a whole number of seconds.';
           }
         },
       }),

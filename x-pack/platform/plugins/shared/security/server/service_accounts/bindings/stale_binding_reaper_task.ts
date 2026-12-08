@@ -16,7 +16,11 @@ import type {
 } from '@kbn/task-manager-plugin/server';
 import { TaskCost, TaskPriority } from '@kbn/task-manager-plugin/server';
 
-import type { StaleBindingReaper, StaleBindingReaperState } from './stale_binding_reaper';
+import type {
+  StaleBindingReaper,
+  StaleBindingReaperResult,
+  StaleBindingReaperState,
+} from './stale_binding_reaper';
 import type { OnlineStatusRetryScheduler } from '../../elasticsearch';
 import { createOnlineStatusTaskRunner } from '../../elasticsearch';
 import { getDetailedErrorMessage } from '../../errors';
@@ -31,6 +35,7 @@ const stateSchemaV1 = schema.object({
     schema.object({
       cutoff: schema.string(),
       afterKey: schema.maybe(schema.string()),
+      retryWithHeadroom: schema.maybe(schema.boolean()),
     })
   ),
   firstSeenRetired: schema.recordOf(schema.string(), schema.string(), { defaultValue: {} }),
@@ -76,8 +81,8 @@ export class StaleBindingCleanupTask {
         createTaskRunner: ({ taskInstance, signal }) => ({
           run: async () => {
             const state = stateSchemaV1.validate(taskInstance.state ?? {});
-            const { sweep, firstSeenRetired } = await this.runOnce(state, signal);
-            return { state: { sweep, firstSeenRetired } };
+            const result = await this.runOnce(state, signal);
+            return { ...result, state: { ...result.state } };
           },
         }),
       },
@@ -114,50 +119,69 @@ export class StaleBindingCleanupTask {
       .subscribe();
   }
 
-  stop(): void {
+  async stop(): Promise<void> {
     this.statusSubscription?.unsubscribe();
     this.statusSubscription = undefined;
+    await this.reaper?.stop();
   }
 
   /**
-   * Runs the reaper once. A failure is logged and the state kept as it was, so the next run picks
-   * up where the last one that finished left off.
+   * Passes recoverable failures and their checkpoints to Task Manager. Unexpected errors leave the input state unchanged.
    */
   private async runOnce(
     state: StaleBindingReaperState,
     signal: AbortSignal
-  ): Promise<StaleBindingReaperState> {
+  ): Promise<StaleBindingReaperResult> {
     if (!this.reaper) {
       this.logger.debug('Service accounts are not enabled, skipping the stale binding cleanup.');
-      return state;
+      return { state };
     }
     if (!this.isAvailable()) {
       this.logger.debug(
         'Security is disabled or saved object encryption is not available, skipping the stale binding cleanup.'
       );
-      return state;
+      return { state };
     }
 
     try {
       return await this.reaper.run(state, signal);
     } catch (e) {
       this.logger.warn(`The stale binding cleanup failed: ${getDetailedErrorMessage(e)}`);
-      return state;
+      return { state };
     }
   }
 
   private async schedule(taskManager: TaskManagerStartContract, interval: string): Promise<void> {
     try {
-      // Updates the interval of a task scheduled before and keeps its state, so a changed interval
-      // does not restart the sweep.
+      const schedule = { interval };
       await taskManager.ensureScheduled({
         id: TASK_ID,
         taskType: SERVICE_ACCOUNT_BINDING_CLEANUP_TASK_TYPE,
         scope: ['security'],
-        schedule: { interval },
+        schedule,
         params: {},
         state: EMPTY_STATE,
       });
+
+      // ensureScheduled can skip the interval update if another node has claimed the task.
+      const stored = await taskManager.get(TASK_ID);
+      if (stored.schedule?.interval !== interval) {
+        const { errors } = await taskManager.bulkUpdateSchedules([TASK_ID], schedule, {
+          includeRunningTasks: true,
+        });
+        if (errors.length > 0) {
+          throw new Error(
+            `Task Manager refused the schedule update: ${JSON.stringify(errors[0].error)}`
+          );
+        }
+        // A filtered bulk update can return neither a task nor an error.
+        const updated = await taskManager.get(TASK_ID);
+        if (updated.schedule?.interval !== interval) {
+          throw new Error(
+            `Expected interval [${interval}], found [${updated.schedule?.interval}].`
+          );
+        }
+      }
       this.logger.debug(`Scheduled the stale binding cleanup to run every ${interval}.`);
     } catch (e) {
       this.logger.error(

@@ -1840,6 +1840,33 @@ describe('config schema', () => {
       }
     );
 
+    it.each(['60500ms', 60001])(
+      'rejects a cleanup interval of %s with fractional seconds',
+      (interval) => {
+        expect(() =>
+          ConfigSchema.validate({ serviceAccounts: { bindingCleanup: { interval } } })
+        ).toThrow(
+          '[serviceAccounts.bindingCleanup.interval]: the value must be a whole number of seconds.'
+        );
+      }
+    );
+
+    it('requires a cleanup interval of at least one minute', () => {
+      expect(() =>
+        ConfigSchema.validate({ serviceAccounts: { bindingCleanup: { interval: '59s' } } })
+      ).toThrow('[serviceAccounts.bindingCleanup.interval]: the value must be at least 1 minute.');
+    });
+
+    it.each([
+      ['1m', 60],
+      ['61000ms', 61],
+    ] as const)('accepts the whole-second interval %s', (interval, seconds) => {
+      const { bindingCleanup } = ConfigSchema.validate({
+        serviceAccounts: { bindingCleanup: { interval } },
+      }).serviceAccounts;
+      expect(bindingCleanup.interval.asSeconds()).toBe(seconds);
+    });
+
     it('accepts a configured retired workload type grace period', () => {
       expect(
         ConfigSchema.validate({

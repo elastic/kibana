@@ -85,14 +85,12 @@ describe('workload binding sweep pagination', () => {
     const expected = rows.map(getWorkloadBindingId).sort();
     const query = { cutoff: '2026-01-02T00:00:00.000Z', size: 2 };
     const first = await store.findPageForSweep(query);
-    expect(first.bindings.map(getWorkloadBindingId)).toEqual(expected.slice(0, 2));
-    expect(first.nextAfterKey).toBe(expected[1]);
-    expect(await store.bulkDelete([first.bindings[1]])).toEqual([{ ok: true, value: true }]);
-    const second = await store.findPageForSweep({ ...query, afterKey: first.nextAfterKey });
-    expect(second.bindings.map(getWorkloadBindingId)).toEqual(expected.slice(2));
-    expect(second.nextAfterKey).toBe(expected[3]);
-    expect(
-      (await store.findPageForSweep({ ...query, afterKey: second.nextAfterKey })).bindings
-    ).toEqual([]);
+    expect(first.map(({ binding }) => getWorkloadBindingId(binding))).toEqual(expected.slice(0, 2));
+    expect(first.map(({ sortKey }) => sortKey)).toEqual(expected.slice(0, 2));
+    expect(await store.bulkDelete([first[1].binding])).toEqual([{ ok: true, value: true }]);
+    const second = await store.findPageForSweep({ ...query, afterKey: first[1].sortKey });
+    expect(second.map(({ binding }) => getWorkloadBindingId(binding))).toEqual(expected.slice(2));
+    expect(second.map(({ sortKey }) => sortKey)).toEqual(expected.slice(2));
+    expect(await store.findPageForSweep({ ...query, afterKey: second[1].sortKey })).toEqual([]);
   });
 });

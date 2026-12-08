@@ -548,16 +548,17 @@ describe('WorkloadBindingStore', () => {
     it('reads keyed bindings made before the cutoff, in binding key order, across all spaces', async () => {
       client.find.mockResolvedValue(findResponse([['a'], ['b']]));
 
-      const { bindings, nextAfterKey } = await store.findPageForSweep({
+      const hits = await store.findPageForSweep({
         cutoff: '2026-10-25T00:00:00.000Z',
         size: 100,
       });
 
+      const bindings = hits.map(({ binding }) => binding);
       expect(bindings).toEqual([
         expect.objectContaining(COORDINATES),
         expect.objectContaining(COORDINATES),
       ]);
-      expect(nextAfterKey).toBe('b');
+      expect(hits.map(({ sortKey }) => sortKey)).toEqual(['a', 'b']);
       // Neither the canary nor the key leaves the store on a binding.
       expect(bindings[0]).not.toHaveProperty('canary');
       expect(bindings[0]).not.toHaveProperty('bindingKey');
@@ -584,7 +585,7 @@ describe('WorkloadBindingStore', () => {
           afterKey: 'abc',
           size: 10,
         })
-      ).resolves.toEqual({ bindings: [], nextAfterKey: undefined });
+      ).resolves.toEqual([]);
 
       expect(client.find).toHaveBeenCalledWith(expect.objectContaining({ searchAfter: ['abc'] }));
       expect(filterOf()).toBe(
@@ -595,7 +596,7 @@ describe('WorkloadBindingStore', () => {
     it.each([undefined, [], [42], ['b', 'extra']].map((sort) => ({ sort })))(
       'refuses to advance a nonempty page with an invalid sort tuple: $sort',
       async ({ sort }) => {
-        client.find.mockResolvedValue(findResponse([sort]));
+        client.find.mockResolvedValue(findResponse([sort, ['valid-last-key']]));
         await expect(
           store.findPageForSweep({ cutoff: '2026-10-25T00:00:00.000Z', size: 10 })
         ).rejects.toThrow('sort value');

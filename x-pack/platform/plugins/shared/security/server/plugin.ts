@@ -676,8 +676,9 @@ export class SecurityPlugin implements Plugin<
     });
   }
 
-  public stop() {
+  public async stop() {
     this.logger.debug('Stopping plugin');
+    const cleanupStopped = this.serviceAccountsService.stop();
 
     if (this.configSubscription) {
       this.configSubscription.unsubscribe();
@@ -697,10 +698,10 @@ export class SecurityPlugin implements Plugin<
     }
 
     this.securityLicenseService.stop();
-    this.auditService.stop();
     this.authorizationService.stop();
     this.sessionManagementService.stop();
-    this.serviceAccountsService.stop();
+    await cleanupStopped;
+    this.auditService.stop();
   }
 
   private registerDeprecations(core: CoreSetup, license: SecurityLicense) {
