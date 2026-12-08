@@ -18,7 +18,7 @@ export const READ_SESSION_MEMORIES_STEP_ID = 'context-engine.readSessionMemories
 export const MAX_SESSION_MEMORIES_READ_SIZE = 1000;
 export const DEFAULT_SESSION_MEMORIES_READ_SIZE = 500;
 const MAX_TIMESTAMP_LENGTH = 64;
-const MAX_CURSOR_LENGTH = 512;
+export const MAX_SESSION_MEMORIES_CURSOR_LENGTH = 512;
 
 export const readSessionMemoriesInputSchema = lazySchema(() =>
   z.object({
@@ -30,7 +30,7 @@ export const readSessionMemoriesInputSchema = lazySchema(() =>
       .describe('Read the memories remembered or revised since this ISO 8601 time'),
     after: z
       .string()
-      .max(MAX_CURSOR_LENGTH)
+      .max(MAX_SESSION_MEMORIES_CURSOR_LENGTH)
       .optional()
       .describe(
         'The resume_after_id of the read that stopped at since: the memory id to continue after. Empty or omitted: read from since.'

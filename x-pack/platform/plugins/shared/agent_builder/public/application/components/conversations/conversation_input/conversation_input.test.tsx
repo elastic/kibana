@@ -35,7 +35,11 @@ import { useMessageEditor } from './message_editor';
 import { useAgentBuilderServices } from '../../../hooks/use_agent_builder_service';
 import { ChatTriggerMode } from '../../../../../common/http_api/chat';
 import { useInputDraft } from '../../../hooks/use_input_draft';
+import { useSlashCommands } from './slash_commands/use_slash_commands';
 
+jest.mock('./slash_commands/use_slash_commands', () => ({
+  useSlashCommands: jest.fn(),
+}));
 jest.mock('../../../hooks/use_conversation_stream', () => ({
   useConversationStream: jest.fn(),
 }));
@@ -245,6 +249,7 @@ const mockedUseToasts = jest.mocked(useToasts);
 const mockedUseMessageEditor = jest.mocked(useMessageEditor);
 const mockedUseAgentBuilderServices = jest.mocked(useAgentBuilderServices);
 const mockedUseInputDraft = jest.mocked(useInputDraft);
+const mockedUseSlashCommands = jest.mocked(useSlashCommands);
 
 const submitMessage = jest.fn();
 const sendUserMessage = jest.fn();
@@ -331,6 +336,10 @@ describe('ConversationInput', () => {
       controller: editorController,
       overLimitCharacterCount: 0,
     } as never);
+    mockedUseSlashCommands.mockReturnValue({
+      runSlashCommand: jest.fn().mockReturnValue(false),
+      isRunningSlashCommand: false,
+    });
   });
 
   it('calls onSubmitOverride with editor content and skips submitMessage when override is provided', () => {
@@ -1228,6 +1237,113 @@ describe('ConversationInput', () => {
       rerenderInput(rerender);
 
       expect(editorController.clear).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('slash commands', () => {
+    const runSlashCommand = jest.fn();
+    const clearDraft = jest.fn();
+    const saveDraft = jest.fn();
+
+    beforeEach(() => {
+      mockedUseConversationId.mockReturnValue('conv-1');
+      runSlashCommand.mockReturnValue(true);
+      mockedUseSlashCommands.mockReturnValue({
+        runSlashCommand,
+        isRunningSlashCommand: false,
+      });
+      mockedUseInputDraft.mockReturnValue({
+        draft: null,
+        saveDraft,
+        clearDraft,
+        keepUnsentFor: mockKeepUnsentFor,
+      });
+    });
+
+    it('delegates to runSlashCommand instead of sending a message', () => {
+      editorController.getContent.mockReturnValue('/thread dig into this');
+      renderInput(<ConversationInput />);
+
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+      expect(runSlashCommand).toHaveBeenCalledWith('/thread dig into this', {
+        onBeforeRun: expect.any(Function),
+        onRestore: expect.any(Function),
+      });
+      expect(submitMessage).not.toHaveBeenCalled();
+      expect(mockSendSteer).not.toHaveBeenCalled();
+    });
+
+    it('runs the command instead of steering a running agent', () => {
+      mockedUseConversationStream.mockReturnValue({
+        isResponseLoading: true,
+        canCancel: true,
+      } as never);
+      editorController.getContent.mockReturnValue('/thread dig into this');
+      renderInput(<ConversationInput />);
+
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+      expect(runSlashCommand).toHaveBeenCalledTimes(1);
+      expect(mockSendSteer).not.toHaveBeenCalled();
+    });
+
+    it('runs the command instead of posting to the team in trigger mode Never', () => {
+      mockedUseIsSharedConversation.mockReturnValue(true);
+      editorController.getContent.mockReturnValue('/thread dig into this');
+      renderInput(<ConversationInput />);
+      fireEvent.change(screen.getByTestId('mock-trigger-mode-selector'), {
+        target: { value: 'never' },
+      });
+
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+      expect(runSlashCommand).toHaveBeenCalledTimes(1);
+      expect(sendUserMessage).not.toHaveBeenCalled();
+    });
+
+    it('clears the editor and draft in onBeforeRun and restores and persists them in onRestore', () => {
+      editorController.getContent.mockReturnValue('/thread dig into this');
+      renderInput(<ConversationInput />);
+
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+      const { onBeforeRun, onRestore } = runSlashCommand.mock.calls[0][1];
+      onBeforeRun();
+      expect(editorController.clear).toHaveBeenCalledTimes(1);
+      expect(clearDraft).toHaveBeenCalledTimes(1);
+
+      onRestore('/thread dig into this');
+      expect(editorController.setContent).toHaveBeenCalledWith('/thread dig into this');
+      expect(saveDraft).toHaveBeenCalledWith('/thread dig into this');
+    });
+
+    it('holds further submits and disables the input while a slash command is running', () => {
+      mockedUseSlashCommands.mockReturnValue({
+        runSlashCommand,
+        isRunningSlashCommand: true,
+      });
+      editorController.getContent.mockReturnValue('/thread dig into this');
+      renderInput(<ConversationInput />);
+
+      expect(screen.getByTestId('agentBuilderConversationInputForm')).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+      expect(runSlashCommand).not.toHaveBeenCalled();
+      expect(submitMessage).not.toHaveBeenCalled();
+    });
+
+    it('sends the text as a message when runSlashCommand does not match', () => {
+      runSlashCommand.mockReturnValue(false);
+      editorController.getContent.mockReturnValue('/threads are great');
+      renderInput(<ConversationInput />);
+
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+      expect(runSlashCommand).toHaveBeenCalledTimes(1);
+      expect(submitMessage).toHaveBeenCalledWith('/threads are great', expect.anything());
     });
   });
 });

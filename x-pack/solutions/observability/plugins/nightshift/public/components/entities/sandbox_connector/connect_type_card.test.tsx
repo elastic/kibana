@@ -122,14 +122,14 @@ describe('ConnectTypeCard', () => {
       };
     };
 
-    it('hides the actions for External Elasticsearch', async () => {
-      const props = await openAddFlyoutProps('.elasticsearch');
+    it.each(['.elasticsearch', '.github'])('hides the actions for %s', async (typeId) => {
+      const props = await openAddFlyoutProps(typeId);
 
       expect(props.hiddenSections).toEqual(['actions']);
     });
 
     it('leaves the flyout of other spec connectors as is', async () => {
-      const props = await openAddFlyoutProps('.github');
+      const props = await openAddFlyoutProps('.new_relic');
 
       expect(props.hiddenSections).toBeUndefined();
     });

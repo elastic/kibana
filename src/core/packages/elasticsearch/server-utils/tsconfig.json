@@ -11,7 +11,9 @@
     "**/*.ts"
   ],
   "kbn_references": [
-    "@kbn/core-elasticsearch-client-server-mocks"
+    "@kbn/core-elasticsearch-client-server-mocks",
+    "@kbn/logging",
+    "@kbn/core-logging-server-mocks"
   ],
   "exclude": [
     "target/**/*",

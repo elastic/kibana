@@ -220,6 +220,19 @@ describe('useCommandMenuCommand', () => {
       expect(result.current.match.hasVisibleContent).toBe(false);
     });
 
+    it.each(['\n', '\t'])(
+      'is hidden by default once non-space whitespace (%j) is crossed',
+      (whitespace) => {
+        mockGetTextBeforeCursor.mockReturnValue(`/thread${whitespace}more`);
+        const { result } = renderHook(() => useCommandMenu());
+        act(() => {
+          result.current.checkInputForCommand(mockElement);
+        });
+
+        expect(result.current.match.hasVisibleContent).toBe(false);
+      }
+    );
+
     it('becomes visible once a confirmation matching the exact current query arrives', () => {
       mockGetTextBeforeCursor.mockReturnValue('/Skill With');
       const { result } = renderHook(() => useCommandMenu());
