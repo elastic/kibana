@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { getBreachEsqlQuery } from '@kbn/alerting-v2-schemas';
+import { getBreachEsqlQuery, getRecoverEsqlQuery } from '@kbn/alerting-v2-schemas';
 import { buildAlertRuleData } from '../../../../common/alert_templates';
 import type { DigitalExperienceServices } from '../../../types';
 import { createAlertRuleBuilder } from './alert_rule_builder';
@@ -35,7 +35,11 @@ describe('createAlertRuleBuilder', () => {
   });
 
   it('reopens a rule with its custom recovery', () => {
-    const { query, time_field: timeField } = buildAlertRuleData({
+    const {
+      query,
+      recovery,
+      time_field: timeField,
+    } = buildAlertRuleData({
       templateId: 'web_vital',
       serviceName: 'otel-shop',
       vital: 'lcp',
@@ -44,10 +48,26 @@ describe('createAlertRuleBuilder', () => {
       minSamples: 5,
     });
 
-    expect(builder.parseState({ query: getBreachEsqlQuery(query), timeField })).toMatchObject({
-      threshold: '4000',
-      recoveryThreshold: '3000',
+    expect(
+      builder.parseState({
+        query: getBreachEsqlQuery(query),
+        recoveryQuery: getRecoverEsqlQuery(query, recovery),
+        timeField,
+      })
+    ).toMatchObject({ threshold: '4000', recoveryThreshold: '3000' });
+  });
+
+  it('ignores a recovery threshold left in the settings of a rule saved without custom recovery', () => {
+    const { query, time_field: timeField } = buildAlertRuleData({
+      templateId: 'web_vital',
+      serviceName: 'otel-shop',
+      threshold: 4000,
+      recoveryThreshold: 3000,
     });
+
+    expect(builder.parseState({ query: getBreachEsqlQuery(query), timeField })).not.toHaveProperty(
+      'recoveryThreshold'
+    );
   });
 
   it('clears the recovery threshold when the rule stops using a custom recovery', () => {

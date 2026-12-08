@@ -85,9 +85,14 @@ export const createAlertRuleBuilder = (
       builderState
         ? toAlertRuleInput(builderState) !== null && isBuilderRecoveryValid(builderState)
         : false,
-    parseState: ({ query }) => {
+    parseState: ({ query, recoveryQuery }) => {
       const input = readAlertRuleInput(query);
-      return input ? fromAlertRuleInput(input) : null;
+      if (!input) {
+        return null;
+      }
+      // Clearing a custom recovery doesn't rewrite the query's settings, so the rule's strategy wins.
+      const { recoveryThreshold: _, ...withoutRecovery } = input;
+      return fromAlertRuleInput(recoveryQuery ? input : withoutRecovery);
     },
   };
 };
