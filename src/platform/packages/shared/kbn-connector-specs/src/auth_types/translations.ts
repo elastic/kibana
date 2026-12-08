@@ -116,6 +116,10 @@ export const OAUTH_TOKEN_TYPE_LABEL = i18n.translate('connectorSpecs.oauthTokenT
   defaultMessage: 'Token type',
 });
 
+export const OAUTH_AUDIENCE_LABEL = i18n.translate('connectorSpecs.oauthAudience.label', {
+  defaultMessage: 'Audience',
+});
+
 export const OAUTH_CLIENT_ID_LABEL = i18n.translate('connectorSpecs.oauthClientId.label', {
   defaultMessage: 'Client ID',
 });
