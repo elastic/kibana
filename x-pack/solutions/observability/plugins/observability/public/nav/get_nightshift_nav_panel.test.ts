@@ -22,7 +22,7 @@ const isActiveAt = (link: string, path: string): boolean =>
   } as Parameters<NonNullable<PanelOpenerChildDefinition['getIsActive']>>[0]) ?? false;
 
 describe('getNightshiftNavPanel', () => {
-  it('opens a panel with Home, then Investigations, Automations, Detections and Knowledge', () => {
+  it('opens a panel with Home | sections | Teams, Services | Settings, each group divided', () => {
     const panel = getNightshiftNavPanel();
 
     expect(panel).toMatchObject({
@@ -38,6 +38,7 @@ describe('getNightshiftNavPanel', () => {
         'nightshift:detections',
         'nightshift:knowledge',
       ],
+      ['nightshift:teams', 'nightshift:services'],
       ['nightshift:settings'],
     ]);
   });
@@ -55,5 +56,8 @@ describe('getNightshiftNavPanel', () => {
     expect(isActiveAt('nightshift:knowledge', '/app/nightshift/knowledge/memory')).toBe(true);
     expect(isActiveAt('nightshift:knowledge', '/app/nightshift/detections/events')).toBe(false);
     expect(isActiveAt('nightshift:settings', '/app/nightshift/settings/investigations')).toBe(true);
+    expect(isActiveAt('nightshift:teams', '/app/nightshift/teams/checkout')).toBe(true);
+    expect(isActiveAt('nightshift:services', '/app/nightshift/services')).toBe(true);
+    expect(isActiveAt('nightshift:teams', '/app/nightshift/services')).toBe(false);
   });
 });

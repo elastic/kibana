@@ -14,6 +14,8 @@ import path from 'path';
  */
 
 const ROOT = __dirname;
+/** Teams and Services grew out of Knowledge > Ownership; their icons are checked the same way. */
+const OWNERSHIP_ROOT = path.join(__dirname, '..', 'ownership');
 const JSX_ICON = /<(?:EuiIcon|EuiIconTip)\b[^>]*?\btype=(?:\{\s*)?(['"`])([A-Za-z0-9_]+)\1/gs;
 const ICON_PROP = /\b(?:iconType|icon)=(?:\{\s*)?(['"`])([A-Za-z0-9_]+)\1/g;
 /** `icon: 'name'` inside an object, and `KIND_ICONS`-style maps of name by key. */
@@ -96,6 +98,17 @@ describe('icon names in pages/knowledge', () => {
       .flatMap((file) => findIconNames(fs.readFileSync(file, 'utf8'), file))
       .filter(({ name }) => !known.has(name) && !NOT_ICONS.has(name))
       .map(({ name, file }) => `${name} (${path.relative(ROOT, file)})`);
+    expect([...new Set(unknown)]).toEqual([]);
+  });
+
+  it('only uses icons that exist in the EUI icon map on the Teams and Services pages', () => {
+    const found = listFiles(OWNERSHIP_ROOT).flatMap((file) =>
+      findIconNames(fs.readFileSync(file, 'utf8'), file)
+    );
+    expect(found.length).toBeGreaterThan(5);
+    const unknown = found
+      .filter(({ name }) => !known.has(name) && !NOT_ICONS.has(name))
+      .map(({ name, file }) => `${name} (${path.relative(OWNERSHIP_ROOT, file)})`);
     expect([...new Set(unknown)]).toEqual([]);
   });
 

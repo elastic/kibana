@@ -1,0 +1,177 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { i18n } from '@kbn/i18n';
+import { useMutation, useQuery, useQueryClient } from '@kbn/react-query';
+import type { ServiceKind } from '@kbn/nightshift-investigations-plugin/common';
+import { useKibana } from '../../hooks/use_kibana';
+import { getFormattedError } from '../../common/errors';
+
+/**
+ * Teams and services through `/internal/ownership/*`, the same routes scripts and GitOps call.
+ * Every write refreshes these lists and the older team list the rest of the app reads.
+ */
+
+const keys = {
+  all: ['nightshift.ownership'] as const,
+  teams: ['nightshift.ownership', 'api', 'teams'] as const,
+  team: (id: string) => ['nightshift.ownership', 'api', 'team', id] as const,
+  services: ['nightshift.ownership', 'api', 'services'] as const,
+  service: (id: string) => ['nightshift.ownership', 'api', 'service', id] as const,
+};
+
+/** Undefined when the plugin is not installed; the queries below stay disabled. */
+const useClient = () => useKibana().services.nightshiftInvestigations?.investigationsClient;
+
+export const useOwnershipTeams = () => {
+  const client = useClient();
+  return useQuery({
+    queryKey: keys.teams,
+    queryFn: ({ signal }) =>
+      client!.fetch('GET /internal/ownership/teams', { signal: signal ?? null }),
+    enabled: client !== undefined,
+  });
+};
+
+export const useOwnershipTeam = (id: string) => {
+  const client = useClient();
+  return useQuery({
+    queryKey: keys.team(id),
+    queryFn: ({ signal }) =>
+      client!.fetch('GET /internal/ownership/teams/{id}', {
+        signal: signal ?? null,
+        params: { path: { id } },
+      }),
+    enabled: client !== undefined && id.length > 0,
+    retry: false,
+  });
+};
+
+export const useOwnershipServices = () => {
+  const client = useClient();
+  return useQuery({
+    queryKey: keys.services,
+    queryFn: ({ signal }) =>
+      client!.fetch('GET /internal/ownership/services', { signal: signal ?? null }),
+    enabled: client !== undefined,
+  });
+};
+
+export const useOwnershipService = (id: string | undefined) => {
+  const client = useClient();
+  return useQuery({
+    queryKey: keys.service(id ?? ''),
+    queryFn: ({ signal }) =>
+      client!.fetch('GET /internal/ownership/services/{id}', {
+        signal: signal ?? null,
+        params: { path: { id: id! } },
+      }),
+    enabled: client !== undefined && Boolean(id),
+    retry: false,
+  });
+};
+
+export interface TeamWrite {
+  name?: string;
+  aliases?: string[];
+  slack_channel?: string;
+  email?: string;
+  pagerduty?: string;
+  fallback_team?: string;
+}
+
+export interface ServiceWrite {
+  kind?: ServiceKind;
+  telemetry_names?: string[];
+  /** The owning team's id. */
+  team?: string;
+}
+
+/** A decision on a suggestion: the whole record, one owner, or one suggested field value. */
+export interface Decision {
+  id: string;
+  team?: string;
+  suggestion_id?: string;
+}
+
+/** Every write, with one error toast and a refresh of everything that shows teams or services. */
+export const useOwnershipApiActions = () => {
+  const client = useClient();
+  const queryClient = useQueryClient();
+  const { toasts } = useKibana().services.notifications;
+
+  const useWrite = <T, R>(write: (c: NonNullable<typeof client>, input: T) => Promise<R>) =>
+    useMutation({
+      mutationFn: (input: T) => write(client!, input),
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.all }),
+      onError: (error) =>
+        toasts.addDanger({
+          title: i18n.translate('xpack.nightshift.ownershipApi.writeFailed', {
+            defaultMessage: 'Could not save the change',
+          }),
+          text: getFormattedError(error).message,
+        }),
+    });
+
+  return {
+    createTeam: useWrite((c, body: TeamWrite & { name: string }) =>
+      c.fetch('POST /internal/ownership/teams', { signal: null, params: { body } })
+    ),
+    patchTeam: useWrite((c, { id, body }: { id: string; body: TeamWrite }) =>
+      c.fetch('PATCH /internal/ownership/teams/{id}', {
+        signal: null,
+        params: { path: { id }, body },
+      })
+    ),
+    acceptTeam: useWrite((c, { id, suggestion_id }: Decision) =>
+      c.fetch('POST /internal/ownership/teams/{id}/_accept', {
+        signal: null,
+        params: { path: { id }, body: suggestion_id ? { suggestion_id } : {} },
+      })
+    ),
+    dismissTeam: useWrite((c, { id, suggestion_id }: Decision) =>
+      c.fetch('POST /internal/ownership/teams/{id}/_dismiss', {
+        signal: null,
+        params: { path: { id }, body: suggestion_id ? { suggestion_id } : {} },
+      })
+    ),
+    /** A name seen in the data becomes a (suggested) record. Safe to repeat: it makes one. */
+    recordSeenService: useWrite((c, body: { name: string; evidence: string; source: string }) =>
+      c.fetch('POST /internal/ownership/observations', {
+        signal: null,
+        params: { body: { entity: 'service', ...body } },
+      })
+    ),
+    createService: useWrite((c, body: ServiceWrite & { name: string }) =>
+      c.fetch('POST /internal/ownership/services', { signal: null, params: { body } })
+    ),
+    patchService: useWrite((c, { id, body }: { id: string; body: ServiceWrite }) =>
+      c.fetch('PATCH /internal/ownership/services/{id}', {
+        signal: null,
+        params: { path: { id }, body },
+      })
+    ),
+    acceptService: useWrite((c, { id, team, suggestion_id }: Decision) =>
+      c.fetch('POST /internal/ownership/services/{id}/_accept', {
+        signal: null,
+        params: {
+          path: { id },
+          body: { ...(team ? { team } : {}), ...(suggestion_id ? { suggestion_id } : {}) },
+        },
+      })
+    ),
+    dismissService: useWrite((c, { id, team, suggestion_id }: Decision) =>
+      c.fetch('POST /internal/ownership/services/{id}/_dismiss', {
+        signal: null,
+        params: {
+          path: { id },
+          body: { ...(team ? { team } : {}), ...(suggestion_id ? { suggestion_id } : {}) },
+        },
+      })
+    ),
+  };
+};

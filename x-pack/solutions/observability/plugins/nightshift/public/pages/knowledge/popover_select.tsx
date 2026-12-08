@@ -6,14 +6,30 @@
  */
 
 import React, { useState } from 'react';
-import { EuiButton, EuiPopover, EuiSelectable, type EuiSelectableOption } from '@elastic/eui';
+import {
+  EuiButton,
+  EuiPopover,
+  EuiSelectable,
+  EuiText,
+  type EuiSelectableOption,
+} from '@elastic/eui';
 import { css } from '@emotion/css';
+
+const DIMMED = css`
+  opacity: 0.55;
+`;
 
 export interface PopoverSelectOption<Value extends string> {
   value: Value;
   label: string;
   /** An icon, logo or dot shown before the label. */
   icon?: React.ReactNode;
+  /** How many records have it, shown at the end of the row. */
+  count?: number;
+  /** Text at the end of the row instead of a count, e.g. "14 values". */
+  note?: string;
+  /** Muted, for an option that would change nothing. Still selectable. */
+  dimmed?: boolean;
 }
 
 /** Wide enough for the longest label without stretching across the page. */
@@ -54,6 +70,14 @@ export const PopoverSelect = <Value extends string>({
     value: option.value,
     label: option.label,
     prepend: option.icon,
+    append:
+      option.note !== undefined || option.count !== undefined ? (
+        <EuiText size="xs" color="subdued">
+          {option.note ?? option.count}
+        </EuiText>
+      ) : undefined,
+    className: option.dimmed ? DIMMED : undefined,
+    title: option.label,
     checked: option.value === value ? 'on' : undefined,
     'data-test-subj': `${testSubject}Option-${option.value}`,
   }));

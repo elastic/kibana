@@ -18,14 +18,13 @@ import {
   getDefaultKnowledgeTab,
   isKnowledgeTabId,
   KNOWLEDGE_TAB_LABELS,
+  OLD_OWNERSHIP_TAB,
 } from './knowledge_tabs';
+import { TEAMS_PATH } from '../../common/ownership_urls';
 const KnowledgeIndicatorsTab = React.lazy(() =>
   import('./knowledge_indicators/tab').then((module) => ({
     default: module.KnowledgeIndicatorsTab,
   }))
-);
-const OwnershipTab = React.lazy(() =>
-  import('./ownership/tab').then((module) => ({ default: module.OwnershipTab }))
 );
 const WikiTab = React.lazy(() =>
   import('./wiki/tab').then((module) => ({ default: module.WikiTab }))
@@ -64,6 +63,10 @@ export function KnowledgePage({
   const history = useHistory();
   const availability = useKnowledgeTabsAvailability();
   const sectionPaddingSize = usePageSectionPaddingSize();
+
+  if (tab === OLD_OWNERSHIP_TAB) {
+    return <Redirect to={TEAMS_PATH} />;
+  }
 
   if (tab && isKnowledgeTabId(tab) && availability[tab].isLoading) {
     return <KnowledgePageLoading />;
@@ -107,7 +110,6 @@ export function KnowledgePage({
         <React.Suspense fallback={<KnowledgeLoadingSpinner />}>
           {tab === 'knowledge_indicators' && <KnowledgeIndicatorsTab />}
           {tab === 'wiki' && <WikiTab />}
-          {tab === 'ownership' && <OwnershipTab />}
           {tab === 'memory' && <MemoryTab />}
           {tab === 'decision_trees' && <DecisionTreesTab />}
         </React.Suspense>

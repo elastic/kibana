@@ -121,6 +121,8 @@ export type NightshiftLinkId =
   | 'knowledge_indicators'
   | 'rules'
   | 'sources'
+  | 'teams'
+  | 'services'
   | 'settings';
 
 export type ObservabilityAlertingLinkId =

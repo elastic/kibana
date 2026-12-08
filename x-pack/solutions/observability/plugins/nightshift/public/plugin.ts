@@ -124,6 +124,24 @@ export class NightshiftPlugin implements Plugin<
           visibleIn: [],
         },
         {
+          id: 'teams' satisfies NightshiftLinkId,
+          title: i18n.translate('xpack.nightshift.teamsDeepLinkTitle', {
+            defaultMessage: 'Teams',
+          }),
+          path: '/teams',
+          visibleIn: [],
+          keywords: ['teams', 'ownership', 'owners'],
+        },
+        {
+          id: 'services' satisfies NightshiftLinkId,
+          title: i18n.translate('xpack.nightshift.servicesDeepLinkTitle', {
+            defaultMessage: 'Services',
+          }),
+          path: '/services',
+          visibleIn: [],
+          keywords: ['services', 'ownership', 'owners'],
+        },
+        {
           id: 'knowledge' satisfies NightshiftLinkId,
           title: i18n.translate('xpack.nightshift.knowledgeDeepLinkTitle', {
             defaultMessage: 'Knowledge',

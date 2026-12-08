@@ -1,0 +1,108 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import {
+  SERVICE_GROUPS,
+  groupRows,
+  parseGroupBy,
+  readStoredGroupBy,
+  storeGroupBy,
+  valueCounts,
+} from './grouping';
+
+const names = {
+  stateLabel: (state: string) => state,
+  sourceName: (id: string) => id.toUpperCase(),
+};
+
+const row = (
+  name: string,
+  state: 'confirmed' | 'seen_in_data' | 'suggested',
+  owner?: { team: string; name: string; status: string },
+  connectors: string[] = []
+) => ({ name, state, owner, connectors });
+
+const rows = [
+  row('a', 'confirmed', { team: 'calm', name: 'Calm', status: 'accepted' }, ['pd']),
+  row('b', 'confirmed', { team: 'calm', name: 'Calm', status: 'accepted' }, ['pd', 'gh']),
+  row('c', 'seen_in_data', { team: 'checkout', name: 'Checkout', status: 'suggested' }),
+  row('d', 'suggested'),
+  row('e', 'suggested'),
+  row('f', 'suggested'),
+];
+
+describe('groupRows', () => {
+  it('groups by team, biggest first, with No owner last and each group counting its states', () => {
+    const groups = groupRows(rows, 'team', names);
+    expect(groups.map(({ label, rows: inGroup }) => [label, inGroup.length])).toEqual([
+      ['Calm', 2],
+      ['Checkout', 1],
+      ['No owner', 3],
+    ]);
+    expect(groups[0].states).toEqual({ confirmed: 2 });
+    expect(groups[2].isNone).toBe(true);
+    expect(groups[1].ownerConfirmed).toBe(false);
+  });
+
+  it('groups by connected source: a service in two sources is in both, the rest are No source', () => {
+    const groups = groupRows(rows, 'source', names);
+    expect(groups.map(({ label, rows: inGroup }) => [label, inGroup.length])).toEqual([
+      ['PD', 2],
+      ['GH', 1],
+      ['No source', 4],
+    ]);
+    // b is in PD and GH: the groups hold 3 placements of 6 services; the total stays 6.
+    expect(rows).toHaveLength(6);
+  });
+
+  it('groups by state, biggest first', () => {
+    expect(groupRows(rows, 'state', names).map(({ value }) => value)).toEqual([
+      'suggested',
+      'confirmed',
+      'seen_in_data',
+    ]);
+  });
+
+  it('makes no groups for None', () => {
+    expect(groupRows(rows, 'none', names)).toEqual([]);
+  });
+});
+
+describe('valueCounts', () => {
+  it('counts the values each option would make, leaving out No owner and No source', () => {
+    expect(valueCounts(rows, SERVICE_GROUPS, names)).toMatchObject({
+      team: 2,
+      source: 2,
+      state: 3,
+    });
+  });
+});
+
+describe('group by in the URL and storage', () => {
+  afterEach(() => window.localStorage.clear());
+
+  it('parses only the options a list allows', () => {
+    expect(parseGroupBy('team', SERVICE_GROUPS)).toBe('team');
+    expect(parseGroupBy('state', ['none', 'source'])).toBeUndefined();
+    expect(parseGroupBy(null, SERVICE_GROUPS)).toBeUndefined();
+  });
+
+  it('remembers the choice per list, and falls back to None', () => {
+    expect(readStoredGroupBy('services', SERVICE_GROUPS)).toBe('none');
+    storeGroupBy('services', 'team');
+    expect(readStoredGroupBy('services', SERVICE_GROUPS)).toBe('team');
+    expect(readStoredGroupBy('teams', ['none', 'source'])).toBe('none');
+  });
+
+  it('copes with storage that throws', () => {
+    const spy = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    expect(readStoredGroupBy('services', SERVICE_GROUPS)).toBe('none');
+    spy.mockRestore();
+  });
+});

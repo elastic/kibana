@@ -16,6 +16,8 @@ const SIDE_NAV_DEEP_LINK_IDS = new Set([
   'automations',
   'detections',
   'knowledge',
+  'teams',
+  'services',
   'settings',
 ]);
 

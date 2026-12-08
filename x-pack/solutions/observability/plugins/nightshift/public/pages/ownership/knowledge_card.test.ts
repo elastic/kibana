@@ -1,0 +1,82 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { Team } from '@kbn/nightshift-investigations-plugin/common';
+import { servicePath, teamPath, wikiFilterPath } from '../../common/ownership_urls';
+import { buildFacetIndex } from '../knowledge/wiki/facets';
+import { buildKnowledgeGraph } from '../knowledge/wiki/knowledge_graph';
+import { filtersFromParams } from '../knowledge/wiki/tab';
+import type { WikiPageSummary } from '../knowledge/wiki/types';
+import { knowledgeCounts } from './knowledge_card';
+
+const teams: Team[] = [
+  {
+    slug: 'sre',
+    name: 'SRE',
+    status: 'confirmed',
+    aliases: [],
+    history: [],
+    services: [
+      { name: 'shipping', status: 'confirmed' },
+      { name: 'payment', status: 'confirmed' },
+    ],
+  },
+];
+
+const page = (id: string, title: string, entityType: string) =>
+  ({
+    id,
+    title,
+    entity_type: entityType,
+    status: 'tentative',
+    corroborations: 0,
+    updated_at: '2026-12-01T00:00:00.000Z',
+  }) as WikiPageSummary;
+
+const graph = buildKnowledgeGraph({
+  teams,
+  serviceCounts: [{ service: 'shipping', count: 3 }],
+  pages: [
+    page('wiki_runbook_quote', 'Shipping quote failures', 'runbook'),
+    page('wiki_alert_other', 'Something unrelated', 'alert'),
+  ],
+});
+const index = buildFacetIndex(graph, teams);
+
+describe('knowledgeCounts', () => {
+  it("counts a team's entries by type, without the team's own entry and without zeros", () => {
+    const counts = knowledgeCounts(graph, index, { team: 'sre' });
+    expect(counts.find(({ kind }) => kind === 'runbook')?.count).toBe(1);
+    expect(counts.some(({ kind }) => kind === 'team')).toBe(false);
+    expect(counts.some(({ kind }) => kind === 'alert')).toBe(false);
+    expect(counts.every(({ count }) => count > 0)).toBe(true);
+  });
+
+  it("counts a service's entries without the service itself", () => {
+    const counts = knowledgeCounts(graph, index, { service: 'shipping' });
+    expect(counts.find(({ kind }) => kind === 'runbook')?.count).toBe(1);
+    expect(counts.some(({ kind }) => kind === 'service')).toBe(false);
+  });
+});
+
+describe('ownership URLs', () => {
+  it('the wiki links set the same filters the wiki reads from its URL', () => {
+    const params = (path: string) => new URLSearchParams(path.split('?')[1]);
+    expect(filtersFromParams(params(wikiFilterPath({ team: 'sre' }, 'runbook')))).toEqual({
+      team: ['sre'],
+      type: ['runbook'],
+    });
+    expect(filtersFromParams(params(wikiFilterPath({ service: 'shipping' })))).toEqual({
+      service: ['shipping'],
+    });
+  });
+
+  it('team and service links point at their page and flyout', () => {
+    expect(teamPath('opex team')).toBe('/teams/opex%20team');
+    expect(servicePath('payments-api')).toBe('/services?service=payments-api');
+  });
+});

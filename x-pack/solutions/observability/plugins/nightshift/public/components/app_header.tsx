@@ -40,6 +40,14 @@ export const KNOWLEDGE_PAGE_TITLE = i18n.translate('xpack.nightshift.knowledgePa
   defaultMessage: 'Knowledge',
 });
 
+export const TEAMS_PAGE_TITLE = i18n.translate('xpack.nightshift.teamsPage.title', {
+  defaultMessage: 'Teams',
+});
+
+export const SERVICES_PAGE_TITLE = i18n.translate('xpack.nightshift.servicesPage.title', {
+  defaultMessage: 'Services',
+});
+
 export const SOURCES_PAGE_TITLE = i18n.translate('xpack.nightshift.sourcesPage.title', {
   defaultMessage: 'Sources',
 });
@@ -92,7 +100,9 @@ export interface NightshiftAppHeaderProps {
     | 'detection'
     | 'knowledge'
     | 'settings'
-    | 'sources';
+    | 'sources'
+    | 'teams'
+    | 'services';
   hideMenu?: boolean;
   onSourcesClick?: () => void | Promise<void>;
   sourcesHref?: string;
@@ -216,7 +226,11 @@ export function NightshiftAppHeader({
                   ? SETTINGS_PAGE_TITLE
                   : page === 'sources'
                     ? SOURCES_PAGE_TITLE
-                    : nightshiftPageTitle
+                    : page === 'teams'
+                      ? TEAMS_PAGE_TITLE
+                      : page === 'services'
+                        ? SERVICES_PAGE_TITLE
+                        : nightshiftPageTitle
       }
       back={back}
       tabs={tabs}

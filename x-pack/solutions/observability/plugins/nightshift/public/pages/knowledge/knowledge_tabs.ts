@@ -11,7 +11,6 @@ import type { FeatureAvailability } from './feature_availability';
 export const KNOWLEDGE_TAB_IDS = [
   'knowledge_indicators',
   'wiki',
-  'ownership',
   'memory',
   'decision_trees',
 ] as const;
@@ -26,9 +25,6 @@ export const KNOWLEDGE_TAB_LABELS: Record<KnowledgeTabId, string> = {
   wiki: i18n.translate('xpack.nightshift.knowledgePage.tabs.wiki', {
     defaultMessage: 'Wiki',
   }),
-  ownership: i18n.translate('xpack.nightshift.knowledgePage.tabs.ownership', {
-    defaultMessage: 'Ownership',
-  }),
   memory: i18n.translate('xpack.nightshift.knowledgePage.tabs.memory', {
     defaultMessage: 'Memory',
   }),
@@ -36,6 +32,9 @@ export const KNOWLEDGE_TAB_LABELS: Record<KnowledgeTabId, string> = {
     defaultMessage: 'Decision Trees',
   }),
 };
+
+/** Ownership moved to Teams and Services; its old link redirects there. */
+export const OLD_OWNERSHIP_TAB = 'ownership';
 
 export const isKnowledgeTabId = (value: string): value is KnowledgeTabId =>
   KNOWLEDGE_TAB_IDS.includes(value as KnowledgeTabId);

@@ -1,0 +1,529 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { i18n } from '@kbn/i18n';
+import {
+  isAccepted,
+  teamSlug,
+  type FieldMeta,
+  type FieldSuggestion,
+  type LastSet,
+  type SeenSignal,
+  type OwnershipStatus,
+  type OwnershipTeam,
+  type ServiceRecord,
+} from '@kbn/nightshift-investigations-plugin/common';
+
+/**
+ * What the Teams and Services pages show, worked out from the records the API returns. Pure, so
+ * the lists, the team page and the service flyout agree, and tests need no rendering.
+ */
+
+/** One thing waiting for a person, with the call that answers it. */
+export type ReviewItem =
+  | {
+      kind: 'field';
+      key: string;
+      /** The record the suggestion sits on. */
+      entity: 'team' | 'service';
+      id: string;
+      field: string;
+      current?: string;
+      suggestion: FieldSuggestion;
+    }
+  | {
+      kind: 'owner_move';
+      key: string;
+      service: string;
+      from: string;
+      to: string;
+      suggestion: FieldSuggestion;
+    }
+  | {
+      kind: 'new_service';
+      key: string;
+      service: string;
+      team: string;
+      teamName: string;
+      source?: string;
+    }
+  | {
+      kind: 'suggested_service';
+      key: string;
+      service: string;
+      source?: string;
+    };
+
+type ServiceLike = Pick<
+  ServiceRecord,
+  'name' | 'status' | 'source' | 'suggestions' | 'kind' | 'telemetry_names'
+>;
+
+const isPending = (status: OwnershipStatus | undefined) => status === 'suggested';
+
+const fieldValue = (record: object, field: string): string | undefined => {
+  const value = (record as Record<string, unknown>)[field];
+  return Array.isArray(value) ? value.join(', ') : typeof value === 'string' ? value : undefined;
+};
+
+/** Field suggestions on a service, with owner suggestions as moves away from `ownerName`. */
+const serviceSuggestionItems = (service: ServiceLike, ownerName: string): ReviewItem[] =>
+  (service.suggestions ?? []).map((suggestion) =>
+    suggestion.field === 'owner'
+      ? {
+          kind: 'owner_move',
+          key: `move:${service.name}:${suggestion.id}`,
+          service: service.name,
+          from: ownerName,
+          to: suggestion.value,
+          suggestion,
+        }
+      : {
+          kind: 'field',
+          key: `field:${service.name}:${suggestion.id}`,
+          entity: 'service',
+          id: service.name,
+          field: suggestion.field,
+          current: fieldValue(service, suggestion.field),
+          suggestion,
+        }
+  );
+
+/**
+ * A team's "To confirm" list: values sources reported for its fields, services suggested as its
+ * own, and suggestions to move its services (to another team, or to it from another team).
+ */
+export const teamReviewItems = (
+  team: OwnershipTeam,
+  allTeams: readonly OwnershipTeam[] = []
+): ReviewItem[] => {
+  const fields: ReviewItem[] = (team.suggestions ?? []).map((suggestion) => ({
+    kind: 'field',
+    key: `field:${team.slug}:${suggestion.id}`,
+    entity: 'team',
+    id: team.slug,
+    field: suggestion.field,
+    current: fieldValue(team, suggestion.field),
+    suggestion,
+  }));
+  const services: ReviewItem[] = team.services
+    .filter(({ status }) => isPending(status))
+    .map((service) => ({
+      kind: 'new_service',
+      key: `service:${team.slug}:${service.name}`,
+      service: service.name,
+      team: team.slug,
+      teamName: team.name,
+      source: service.source,
+    }));
+  const movesAway = team.services
+    .filter(({ status }) => isAccepted(status))
+    .flatMap((service) => serviceSuggestionItems(service, team.name));
+  // Another team's service that a source says belongs here.
+  const movesHere: ReviewItem[] = allTeams
+    .filter((other) => other.slug !== team.slug)
+    .flatMap((other) =>
+      other.services
+        .filter(({ status }) => isAccepted(status))
+        .flatMap((service) =>
+          (service.suggestions ?? [])
+            .filter((s) => s.field === 'owner' && teamSlug(s.value) === team.slug)
+            .map((suggestion): ReviewItem => ({
+              kind: 'owner_move',
+              key: `move:${service.name}:${suggestion.id}`,
+              service: service.name,
+              from: other.name,
+              to: team.name,
+              suggestion,
+            }))
+        )
+    );
+  return [...fields, ...services, ...movesAway, ...movesHere];
+};
+
+/** A service's "To confirm" list: suggested owners, values sources reported, or the service itself. */
+export const serviceReviewItems = (service: ServiceRecord): ReviewItem[] => {
+  const owners: Array<{ team: string; name: string; status: OwnershipStatus; source?: string }> = [
+    ...(service.owner ? [service.owner] : []),
+    ...(service.other_owners ?? []),
+  ].filter(({ status }) => isPending(status));
+  const ownerItems: ReviewItem[] = owners.map((owner) => ({
+    kind: 'new_service',
+    key: `service:${owner.team}:${service.name}`,
+    service: service.name,
+    team: owner.team,
+    teamName: owner.name,
+    source: owner.source ?? service.source,
+  }));
+  const standalone: ReviewItem[] =
+    !service.owner && isPending(service.status) && !service.no_record && !service.seen_in_data
+      ? [
+          {
+            kind: 'suggested_service',
+            key: `suggested:${service.name}`,
+            service: service.name,
+            source: service.source,
+          },
+        ]
+      : [];
+  return [
+    ...standalone,
+    ...ownerItems,
+    ...serviceSuggestionItems(service, service.owner?.name ?? ''),
+  ];
+};
+
+// ---------------------------------------------------------------------------------------------
+// State: what we know is true, and what was only suggested
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Confirmed: a person accepted it. Seen in data (services only): its name is in `service.name`.
+ * Suggested: only a source (GitHub, PagerDuty, Rootly, an investigation) said so.
+ */
+export type KnownState = 'confirmed' | 'seen_in_data' | 'suggested';
+
+/** Confirmed beats seen in data beats suggested. A dismissed record stays hidden. */
+export const serviceState = (
+  service: Pick<ServiceRecord, 'status' | 'owner' | 'seen_in_data'>
+): KnownState | 'dismissed' => {
+  const status = service.owner?.status ?? service.status;
+  if (!service.owner && status === 'dismissed') {
+    return 'dismissed';
+  }
+  return isAccepted(status) ? 'confirmed' : service.seen_in_data ? 'seen_in_data' : 'suggested';
+};
+
+/** Teams are known only when accepted. */
+export const teamState = (team: Pick<OwnershipTeam, 'status'>): KnownState | 'dismissed' =>
+  team.status === 'dismissed' ? 'dismissed' : isAccepted(team.status) ? 'confirmed' : 'suggested';
+
+export const isKnownState = (state: KnownState) => state !== 'suggested';
+
+/** The latest "who set it" among a record's fields. */
+export const latestLastSet = (meta: Record<string, FieldMeta> | undefined): LastSet | undefined =>
+  Object.values(meta ?? {})
+    .flatMap((field) => (field.last_set ? [field.last_set] : []))
+    .sort((a, b) => b.at.localeCompare(a.at))[0];
+
+// ---------------------------------------------------------------------------------------------
+// Sources: where a record or its fields were seen
+// ---------------------------------------------------------------------------------------------
+
+const observedSources = (meta: Record<string, FieldMeta> | undefined) =>
+  Object.values(meta ?? {}).flatMap((field) =>
+    field.observation ? [field.observation.source] : []
+  );
+
+const unique = (values: Array<string | undefined>) => [
+  ...new Set(values.filter((value): value is string => Boolean(value) && value !== 'person')),
+];
+
+/** Sources that reported a team, its fields or its services. */
+export const teamSources = (team: OwnershipTeam): string[] =>
+  unique([
+    team.source,
+    ...observedSources(team.meta),
+    ...team.services.flatMap((service) => [service.source, ...observedSources(service.meta)]),
+  ]);
+
+/** Sources that reported a service or its fields. */
+export const serviceSources = (service: ServiceRecord): string[] =>
+  unique([
+    service.source,
+    ...(service.other_owners ?? []).map(({ source }) => source),
+    ...observedSources(service.meta),
+  ]);
+
+// ---------------------------------------------------------------------------------------------
+// Lists and their filters
+// ---------------------------------------------------------------------------------------------
+
+export interface TeamRow {
+  slug: string;
+  name: string;
+  status: OwnershipStatus;
+  state: KnownState;
+  lastSet?: LastSet;
+  /** Ids of the connected sources among `sources`. */
+  connectors: string[];
+  wikiCount?: number;
+  wikiByType?: Record<string, number>;
+  serviceCount: number;
+  /** Things to confirm, not counting the team itself being suggested. */
+  toReview: number;
+  reviewItems: ReviewItem[];
+  sources: string[];
+  team: OwnershipTeam;
+}
+
+/** Maps a stored source string to a connected source's id, if it is one. */
+export type ToConnector = (source: string) => string | undefined;
+
+const connectorsOf = (sources: string[], toConnector?: ToConnector) => [
+  ...new Set(sources.flatMap((source) => toConnector?.(source) ?? [])),
+];
+
+export const buildTeamRows = (
+  teams: readonly OwnershipTeam[],
+  toConnector?: ToConnector
+): TeamRow[] =>
+  teams
+    .filter(({ status }) => status !== 'dismissed')
+    .map((team) => ({
+      slug: team.slug,
+      name: team.name,
+      status: team.status,
+      state: teamState(team) as KnownState,
+      lastSet: latestLastSet(team.meta),
+      connectors: connectorsOf(teamSources(team), toConnector),
+      wikiCount: team.wiki_count,
+      wikiByType: team.wiki_by_type,
+      serviceCount: team.services.filter(({ status }) => status !== 'dismissed').length,
+      toReview: teamReviewItems(team, teams).length,
+      reviewItems: teamReviewItems(team, teams),
+      sources: teamSources(team),
+      team,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+/** A team needs review when something on it waits for a person: a differing value, a move, a suggested service. */
+export const teamNeedsReview = (row: TeamRow) => row.toReview > 0;
+
+export interface TeamFilters {
+  needsReview?: boolean;
+  source?: string;
+  status?: 'suggested' | 'accepted';
+  wiki?: 'with' | 'without';
+  query?: string;
+}
+
+const matchesWiki = (count: number | undefined, wiki: 'with' | 'without' | undefined) =>
+  !wiki || (wiki === 'with' ? (count ?? 0) > 0 : (count ?? 0) === 0);
+
+const matchesText = (query: string | undefined, values: Array<string | undefined>) => {
+  const wanted = query?.trim().toLowerCase();
+  return !wanted || values.some((value) => value?.toLowerCase().includes(wanted));
+};
+
+export const filterTeamRows = (rows: readonly TeamRow[], filters: TeamFilters): TeamRow[] =>
+  rows.filter(
+    (row) =>
+      (!filters.needsReview || teamNeedsReview(row)) &&
+      matchesWiki(row.wikiCount, filters.wiki) &&
+      (!filters.source || row.connectors.includes(filters.source)) &&
+      (!filters.status ||
+        (filters.status === 'accepted' ? isAccepted(row.status) : isPending(row.status))) &&
+      matchesText(filters.query, [row.name, row.slug, ...row.team.aliases])
+  );
+
+export interface ServiceRow {
+  name: string;
+  kind?: string;
+  owner?: ServiceRecord['owner'];
+  telemetryNames: string[];
+  sources: string[];
+  /** Ids of the connected sources among `sources`. */
+  connectors: string[];
+  state: KnownState;
+  wikiCount?: number;
+  wikiByType?: Record<string, number>;
+  seenAt?: string;
+  signals: SeenSignal[];
+  lastSet?: LastSet;
+  /** Seen in the data but nobody has recorded it: no owner, and nothing to accept. */
+  noRecord: boolean;
+  toReview: number;
+  reviewItems: ReviewItem[];
+  service: ServiceRecord;
+}
+
+export const buildServiceRows = (
+  services: readonly ServiceRecord[],
+  toConnector?: ToConnector
+): ServiceRow[] =>
+  services
+    .filter((service) => serviceState(service) !== 'dismissed')
+    .map((service) => ({
+      name: service.name,
+      kind: service.kind,
+      owner: service.owner,
+      telemetryNames: service.telemetry_names ?? [],
+      sources: serviceSources(service),
+      connectors: connectorsOf(serviceSources(service), toConnector),
+      state: serviceState(service) as KnownState,
+      wikiCount: service.wiki_count,
+      wikiByType: service.wiki_by_type,
+      seenAt: service.seen_in_data?.last_seen,
+      signals: service.seen_in_data?.signals ?? [],
+      lastSet: latestLastSet(service.meta),
+      noRecord: Boolean(service.no_record),
+      toReview: serviceReviewItems(service).length,
+      reviewItems: serviceReviewItems(service),
+      service,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+export interface ServiceFilters {
+  needsReview?: boolean;
+  /** An owning team's id, accepted or suggested. */
+  team?: string;
+  /** No accepted or suggested owner. */
+  unowned?: boolean;
+  /** One state, from a group's name. */
+  state?: KnownState;
+  wiki?: 'with' | 'without';
+  source?: string;
+  query?: string;
+}
+
+export const filterServiceRows = (
+  rows: readonly ServiceRow[],
+  filters: ServiceFilters
+): ServiceRow[] =>
+  rows.filter(
+    (row) =>
+      (!filters.needsReview || row.toReview > 0) &&
+      matchesWiki(row.wikiCount, filters.wiki) &&
+      (!filters.team || row.owner?.team === filters.team) &&
+      (!filters.unowned || !row.owner) &&
+      (!filters.state || row.state === filters.state) &&
+      (!filters.source || row.connectors.includes(filters.source)) &&
+      matchesText(filters.query, [row.name, row.owner?.name, ...row.telemetryNames])
+  );
+
+// ---------------------------------------------------------------------------------------------
+// Known and Suggestions views, and the banner counts
+// ---------------------------------------------------------------------------------------------
+
+export type ListView = 'known' | 'suggestions';
+
+export const parseView = (value: string | null | undefined): ListView =>
+  value === 'suggestions' ? 'suggestions' : 'known';
+
+export const inView = <Row extends { state: KnownState }>(
+  rows: readonly Row[],
+  view: ListView
+): Row[] =>
+  rows.filter((row) => (view === 'known' ? isKnownState(row.state) : !isKnownState(row.state)));
+
+/** How many suggestions each connected source reported (a row counts once per source). */
+export const suggestionCountsBySource = (
+  rows: ReadonlyArray<{ state: KnownState; connectors: string[] }>
+): Array<{ source: string; count: number }> => {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    if (!isKnownState(row.state)) {
+      row.connectors.forEach((id) => counts.set(id, (counts.get(id) ?? 0) + 1));
+    }
+  }
+  return [...counts]
+    .map(([source, count]) => ({ source, count }))
+    .sort((a, b) => b.count - a.count || a.source.localeCompare(b.source));
+};
+
+// ---------------------------------------------------------------------------------------------
+// Why a row needs review
+// ---------------------------------------------------------------------------------------------
+
+export interface ReviewReason {
+  /** A short label that fits one line: "Suggested owner: Kibana", "Slack differs". */
+  text: string;
+  /** The full sentence, with the source, for a tooltip. */
+  detail: string;
+  /** Accept answers it in place; Review opens the record. */
+  action: 'accept' | 'review';
+  /** The team to accept, for a suggested owner. */
+  team?: string;
+  /** The service a suggested owner or suggested service is about. */
+  service?: string;
+  /** What a field is called, for a differing value. */
+  item: ReviewItem;
+}
+
+/**
+ * What a source is, for a short label: a connector's name, or the kind of a free-text title
+ * ("investigation: PagerDuty services kibana-sdh ..." is just "investigation").
+ */
+export const sourceKind = (source: string | undefined): string | undefined => {
+  const kind = source?.split(':')[0].trim();
+  return kind ? (kind.length > 24 ? `${kind.slice(0, 23)}…` : kind) : undefined;
+};
+
+const withSource = (text: string, source: string | undefined) => {
+  const kind = sourceKind(source);
+  return kind ? `${text} (${kind})` : text;
+};
+
+/** One item as the reason shown in a list: "Suggested owner: Kibana (PagerDuty)", "Slack differs". */
+export const reviewReason = (
+  item: ReviewItem,
+  fieldLabel: (field: string) => string,
+  forTeam = false
+): ReviewReason => {
+  switch (item.kind) {
+    case 'new_service': {
+      const text = forTeam
+        ? i18n.translate('xpack.nightshift.ownershipPages.reason.suggestedServiceOf', {
+            defaultMessage: 'Suggested service: {service}',
+            values: { service: item.service },
+          })
+        : i18n.translate('xpack.nightshift.ownershipPages.reason.suggestedOwner', {
+            defaultMessage: 'Suggested owner: {team}',
+            values: { team: item.teamName },
+          });
+      return {
+        item,
+        action: 'accept',
+        team: item.team,
+        service: item.service,
+        text,
+        detail: withSource(text, item.source),
+      };
+    }
+    case 'suggested_service': {
+      const text = i18n.translate('xpack.nightshift.ownershipPages.reason.suggestedService', {
+        defaultMessage: 'Suggested service',
+      });
+      return { item, action: 'accept', text, detail: withSource(text, item.source) };
+    }
+    case 'owner_move':
+      return {
+        item,
+        action: 'review',
+        text: i18n.translate('xpack.nightshift.ownershipPages.reason.ownerDiffers', {
+          defaultMessage: 'Owner differs',
+        }),
+        detail: i18n.translate('xpack.nightshift.ownershipPages.reason.ownerDiffersDetail', {
+          defaultMessage: 'Owner differs: {source} says {to}',
+          values: { source: sourceKind(item.suggestion.source) ?? '', to: item.to },
+        }),
+      };
+    case 'field': {
+      const field = fieldLabel(item.field);
+      return {
+        item,
+        action: 'review',
+        text: i18n.translate('xpack.nightshift.ownershipPages.reason.fieldDiffers', {
+          defaultMessage: '{field} differs',
+          values: { field },
+        }),
+        detail: withSource(
+          i18n.translate('xpack.nightshift.ownershipPages.reason.fieldDiffersDetail', {
+            defaultMessage: '{field} differs: {current} → {value}',
+            values: {
+              field,
+              current: item.current || '—',
+              value: item.suggestion.value,
+            },
+          }),
+          item.suggestion.source
+        ),
+      };
+    }
+  }
+};

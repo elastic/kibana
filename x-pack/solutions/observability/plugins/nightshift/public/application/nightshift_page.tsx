@@ -27,8 +27,10 @@ import {
   INVESTIGATIONS_PAGE_TITLE,
   KNOWLEDGE_PAGE_TITLE,
   NightshiftAppHeader,
+  SERVICES_PAGE_TITLE,
   SETTINGS_PAGE_TITLE,
   SOURCES_PAGE_TITLE,
+  TEAMS_PAGE_TITLE,
 } from '../components/app_header';
 import { useIntroBannerDismissal } from '../components/use_intro_banner_dismissal';
 import { useSignificantEventsAvailability } from '../data/availability/use_significant_events_availability';
@@ -68,6 +70,10 @@ const getExecutionContextPage = (pathname: string, canUseAutomationsPage: boolea
       return withTab(SETTINGS_TAB_IDS);
     case 'sources':
       return 'sources';
+    case 'teams':
+      return tab ? 'teams/team' : 'teams';
+    case 'services':
+      return 'services';
     case 'investigations':
       return 'investigations';
     case 'automations':
@@ -168,6 +174,16 @@ const SourcesPage = dynamic(
   }
 );
 
+const OwnershipPage = dynamic(
+  () =>
+    import('../pages/ownership/page').then(({ OwnershipPage: Page }) => ({
+      default: Page,
+    })),
+  {
+    fallback: getPageSectionLoadingFallback('nightshiftOwnershipPageLazyLoading'),
+  }
+);
+
 const DetectionPage = dynamic(
   () =>
     import('../pages/detection/page').then(({ DetectionPage: Page }) => ({
@@ -256,6 +272,8 @@ export function NightshiftPage(): React.ReactElement | null {
   const isSourcesPage = pathname === '/sources' || pathname.startsWith('/sources/');
   const isDetectionPage = pathname === '/detections' || pathname.startsWith('/detections/');
   const isSettingsPage = pathname === '/settings' || pathname.startsWith('/settings/');
+  const isTeamsPage = pathname === '/teams' || pathname.startsWith('/teams/');
+  const isServicesPage = pathname === '/services' || pathname.startsWith('/services/');
   const canUseAutomationsPage = canUseAutomations && pathname.startsWith('/automations');
   const isInvestigationsPage =
     pathname === '/investigations' || pathname.startsWith('/investigations/');
@@ -356,6 +374,8 @@ export function NightshiftPage(): React.ReactElement | null {
       ...(isKnowledgePage ? [{ text: KNOWLEDGE_PAGE_TITLE }] : []),
       ...(isSourcesPage ? [{ text: SOURCES_PAGE_TITLE }] : []),
       ...(isDetectionPage ? [{ text: DETECTION_PAGE_TITLE }] : []),
+      ...(isTeamsPage ? [{ text: TEAMS_PAGE_TITLE }] : []),
+      ...(isServicesPage ? [{ text: SERVICES_PAGE_TITLE }] : []),
     ],
     { serverless }
   );
@@ -493,6 +513,8 @@ export function NightshiftPage(): React.ReactElement | null {
             <SourcesPage headerProps={{}} />
           </Route>
         </Routes>
+      ) : isTeamsPage || isServicesPage ? (
+        <OwnershipPage page={isTeamsPage ? 'teams' : 'services'} />
       ) : isKnowledgePage ? (
         <Routes>
           <Route path="/knowledge/:tab?">
