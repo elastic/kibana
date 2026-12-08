@@ -17,6 +17,7 @@ import type {
   EsqlEventAnnotationConfig,
   PointInTimeEventAnnotationConfig,
   PointStyleProps,
+  QueryPointEventAnnotationConfig,
   RangeEventAnnotationConfig,
 } from '@kbn/event-annotation-common';
 import type {
@@ -469,6 +470,28 @@ function getTextConfigurationForQueryAnnotation(
   return textConfig;
 }
 
+function buildAPIQueryAnnotation(
+  annotation: QueryPointEventAnnotationConfig
+): Extract<AnnotationLayerByValueType['events'][number], { type: 'query' }> {
+  return {
+    type: 'query',
+    label: annotation.label,
+    query: annotation.filter
+      ? {
+          language: toApiFilterLanguage(annotation.filter.language),
+          // it should never be a non-string here as schema ensures that
+          expression: typeof annotation.filter.query === 'string' ? annotation.filter.query : '',
+        }
+      : { language: 'kql', expression: '' },
+
+    time_field: annotation.timeField!,
+    ...(annotation.extraFields ? { extra_fields: annotation.extraFields } : {}),
+    ...toApiAnnotationAppearance(annotation),
+    ...getTextConfigurationForQueryAnnotation(annotation),
+    ...toApiIconAndLine(annotation),
+  };
+}
+
 export function buildAPIAnnotationsLayer(
   layer: XYPersistedAnnotationLayerConfig | XYAnnotationLayerConfig,
   adHocDataViews: Record<string, unknown>,
@@ -521,54 +544,20 @@ export function buildAPIAnnotationsLayer(
     throw new DataViewNotFoundError(layer.layerId);
   }
 
-  const esqlAnnotations = layer.annotations.filter(isEsqlAnnotationConfig);
-  const otherAnnotations = layer.annotations.filter(
-    (annotation): annotation is Exclude<typeof annotation, EsqlEventAnnotationConfig> =>
-      !isEsqlAnnotationConfig(annotation)
-  );
-
-  // ES|QL annotations carry their own query, so their layers use the ES|QL layer schema,
-  // which has no data view and no DSL query events.
-  if (esqlAnnotations.length > 0) {
-    return {
-      type: 'annotations',
-      ignore_global_filters: layer.ignoreGlobalFilters ?? LENS_IGNORE_GLOBAL_FILTERS_DEFAULT_VALUE,
-      events: layer.annotations.map((annotation) => {
-        if (isEsqlAnnotationConfig(annotation)) return buildAPIEsqlAnnotation(annotation);
-        if (isQueryAnnotationConfig(annotation)) {
-          throw new Error('ES|QL and DSL query annotations cannot share an annotation layer.');
-        }
-        return buildAPIManualAnnotation(annotation);
-      }),
-    };
-  }
-
+  // ES|QL annotations carry their own query, so a layer holding them and no query annotation emits
+  // no data source; on a data view chart the same layer may also hold query annotations.
   const dataSource: DataSourceTypeNoESQL | null =
     !hasQueryAnnotation || !dataViewId ? null : buildDataViewDataSource(dataViewId, adHocDataViews);
   return {
     type: 'annotations',
     ...(dataSource ? { data_source: dataSource } : {}),
     ignore_global_filters: layer.ignoreGlobalFilters ?? LENS_IGNORE_GLOBAL_FILTERS_DEFAULT_VALUE,
-    events: otherAnnotations.map((annotation) => {
+    events: layer.annotations.map((annotation) => {
+      if (isEsqlAnnotationConfig(annotation)) {
+        return buildAPIEsqlAnnotation(annotation);
+      }
       if (isQueryAnnotationConfig(annotation)) {
-        return {
-          type: 'query',
-          label: annotation.label,
-          query: annotation.filter
-            ? {
-                language: toApiFilterLanguage(annotation.filter.language),
-                // it should never be a non-string here as schema ensures that
-                expression:
-                  typeof annotation.filter.query === 'string' ? annotation.filter.query : '',
-              }
-            : { language: 'kql', expression: '' },
-
-          time_field: annotation.timeField!,
-          ...(annotation.extraFields ? { extra_fields: annotation.extraFields } : {}),
-          ...toApiAnnotationAppearance(annotation),
-          ...getTextConfigurationForQueryAnnotation(annotation),
-          ...toApiIconAndLine(annotation),
-        };
+        return buildAPIQueryAnnotation(annotation);
       }
       return buildAPIManualAnnotation(annotation);
     }),

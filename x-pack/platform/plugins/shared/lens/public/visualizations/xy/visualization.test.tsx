@@ -4388,6 +4388,41 @@ describe('xy_visualization', () => {
         ).toBeFalsy();
       });
 
+      it('should not show save to library action for a data view chart layer with an ES|QL annotation', () => {
+        const annotationLayer: XYByValueAnnotationLayerConfig = {
+          layerId: 'annotation',
+          layerType: layerTypes.ANNOTATIONS,
+          annotations: [
+            exampleAnnotation2,
+            {
+              id: 'esql-annotation',
+              type: 'esql',
+              key: { type: 'point_in_time' },
+              label: 'Deployments',
+              query: { esql: 'FROM deployments | KEEP @timestamp' },
+              timeColumn: '@timestamp',
+            },
+          ],
+          ignoreGlobalFilters: true,
+          indexPatternId: 'myIndexPattern',
+        };
+
+        const actions = xyVisualization.getSupportedActionsForLayer?.(
+          'annotation',
+          { ...exampleState(), layers: [annotationLayer] },
+          jest.fn(),
+          jest.fn(),
+          true,
+          createMockFramePublicAPI()
+        );
+
+        expect(
+          actions?.some(
+            (action) => action['data-test-subj'] === 'lnsXY_annotationLayer_saveToLibrary'
+          )
+        ).toBeFalsy();
+      });
+
       describe('by-ref layer', () => {
         const annotationLayer: XYByReferenceAnnotationLayerConfig = {
           annotationGroupId: 'some-group',

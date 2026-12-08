@@ -1000,22 +1000,31 @@ const annotationEsqlRange = lazySchema(() =>
 );
 
 /**
- * Annotation layer containing query-based, point, and range annotations (by-value)
+ * Annotation layer for data view charts: query-based, static and ES|QL annotations (by-value)
  */
 const annotationLayerByValueSchema = lazySchema(() =>
   z
     .object({
       ...ignoringGlobalFiltersSchema.shape,
-      // A by-value annotation layer does not require its own data source: manual
-      // point-in-time/range annotations carry no field references and the Lens XY
-      // renderer resolves the data view by falling back to the chart's data layers.
+      // A by-value annotation layer only needs a data source for query annotations: manual
+      // point-in-time/range annotations carry no field references, and ES|QL annotations carry
+      // their own query. The Lens XY renderer resolves the data view by falling back to the
+      // chart's data layers.
       // When omitted, the data view is re-derived from the sibling data layers when
       // converting back to Lens state. See
       // x-pack/.../lens/public/visualizations/xy/persistence.ts.
       data_source: dataSourceSchema.shape.data_source.optional(),
       type: z.literal('annotations'),
       events: z
-        .array(z.union([annotationQuery, annotationManualEvent, annotationManualRange]))
+        .array(
+          z.union([
+            annotationQuery,
+            annotationManualEvent,
+            annotationManualRange,
+            annotationEsqlPoint,
+            annotationEsqlRange,
+          ])
+        )
         .min(1)
         .max(100)
         .meta({ description: 'Array of annotation configurations' }),
@@ -1024,7 +1033,8 @@ const annotationLayerByValueSchema = lazySchema(() =>
     .meta({
       id: 'visXyAnnotationLayerNoESQL',
       title: 'Annotation Layer (DSL)',
-      description: 'Layer containing annotations (query-based, points, and ranges)',
+      description:
+        'Layer containing annotations: query-based, static, and ES|QL points and ranges. Query-based annotations need the layer data source.',
     })
 );
 

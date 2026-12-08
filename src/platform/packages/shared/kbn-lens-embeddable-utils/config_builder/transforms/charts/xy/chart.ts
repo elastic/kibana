@@ -204,9 +204,9 @@ export function buildVisualizationState(
   };
 }
 
-// The chart mode is derived from data layers only. Annotation layers are checked
-// against that mode separately (see hasDslOnlyAnnotations / hasEsqlAnnotations), and
-// reference line layers may be ES|QL or data-view based alongside ES|QL data layers.
+// The chart mode is derived from data layers only. Annotation layers on ES|QL charts are checked
+// separately (see hasDslOnlyAnnotations), and reference line layers may be ES|QL or data-view
+// based alongside ES|QL data layers.
 function areAllDataLayersEsql(apiLayers: XYLayer[]): apiLayers is XYConfigESQL['layers'] {
   const dataLayers = apiLayers.filter(isAPIDataLayer);
   return dataLayers.length > 0 && dataLayers.every(isAPIesqlXYLayer);
@@ -217,22 +217,14 @@ function areAllDataLayersNoEsql(apiLayers: XYLayer[]): apiLayers is XYConfigNoES
   return dataLayers.length > 0 && dataLayers.every((l) => !isAPIesqlXYLayer(l));
 }
 
-// A chart is either ES|QL or DSL; annotations must match the mode, like the API schema requires.
+// ES|QL charts have no data view, so they cannot hold query or library annotations. Data view
+// charts accept every annotation kind, ES|QL annotations included, as they carry their own query.
 function hasDslOnlyAnnotations(apiLayers: XYLayer[]): boolean {
   return apiLayers.filter(isAPIAnnotationLayer).some((layer) => {
     if (layer.type === 'annotation_group') {
       return true;
     }
     return layer.events.some((event) => event.type === 'query');
-  });
-}
-
-function hasEsqlAnnotations(apiLayers: XYLayer[]): boolean {
-  return apiLayers.filter(isAPIAnnotationLayer).some((layer) => {
-    if (layer.type === 'annotation_group') {
-      return false;
-    }
-    return layer.events.some((event) => event.type === 'esql');
   });
 }
 
@@ -284,9 +276,6 @@ export function buildVisualizationAPI(
     };
   }
   if (areAllDataLayersNoEsql(apiLayers)) {
-    if (hasEsqlAnnotations(apiLayers)) {
-      throw new Error('ES|QL annotations are not supported in non-ESQL charts');
-    }
     return {
       type: 'xy',
       layers: apiLayers,

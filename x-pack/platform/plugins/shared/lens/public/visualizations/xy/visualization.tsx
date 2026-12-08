@@ -27,7 +27,10 @@ import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';
 import { LayerTypes } from '@kbn/expression-xy-plugin/public';
 import type { SavedObjectTaggingPluginStart } from '@kbn/saved-objects-tagging-plugin/public';
-import type { EventAnnotationGroupConfig } from '@kbn/event-annotation-common';
+import {
+  isEsqlAnnotationConfig,
+  type EventAnnotationGroupConfig,
+} from '@kbn/event-annotation-common';
 import { type AccessorConfig, DimensionTrigger } from '@kbn/visualization-ui-components';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import { getColorsFromMapping } from '@kbn/coloring';
@@ -393,9 +396,11 @@ export const getXyVisualization = ({
           registerLibraryAnnotationGroup,
           core,
           isSaveable,
-          // Annotation library groups are data-view-based. Until the library supports
-          // ES|QL static annotations, hide both loading and saving library groups.
-          isAnnotationLibrarySupported: !isEsqlChart(framePublicAPI?.datasourceLayers ?? {}),
+          // Annotation library groups are data-view-based and cannot hold ES|QL annotations, so
+          // hide the library on ES|QL charts and for layers that hold an ES|QL annotation.
+          isAnnotationLibrarySupported:
+            !isEsqlChart(framePublicAPI?.datasourceLayers ?? {}) &&
+            !layer.annotations.some(isEsqlAnnotationConfig),
           eventAnnotationService,
           savedObjectsTagging,
           dataViews: data.dataViews,

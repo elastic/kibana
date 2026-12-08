@@ -168,24 +168,36 @@ const AnnotationEditorControls = ({
                   }),
                   'data-test-subj': 'lnsXY_annotation_manual',
                 },
-                esql
-                  ? {
-                      id: 'lens_xyChart_annotation_esql',
-                      label: i18n.translate(
-                        'eventAnnotationComponents.esqlAnnotation.placementLabel',
-                        {
-                          defaultMessage: 'ES|QL',
-                        }
-                      ),
-                      'data-test-subj': 'lnsXY_annotation_esql',
-                    }
-                  : {
-                      id: `lens_xyChart_annotation_query`,
-                      label: i18n.translate('eventAnnotationComponents.xyChart.annotation.query', {
-                        defaultMessage: 'Custom query',
-                      }),
-                      'data-test-subj': 'lnsXY_annotation_query',
-                    },
+                // Query annotations need a data view; ES|QL annotations carry their own query,
+                // so a data view chart can offer both.
+                ...(hideQueryBasedControls
+                  ? []
+                  : [
+                      {
+                        id: `lens_xyChart_annotation_query`,
+                        label: i18n.translate(
+                          'eventAnnotationComponents.xyChart.annotation.query',
+                          {
+                            defaultMessage: 'Custom query',
+                          }
+                        ),
+                        'data-test-subj': 'lnsXY_annotation_query',
+                      },
+                    ]),
+                ...(esql
+                  ? [
+                      {
+                        id: 'lens_xyChart_annotation_esql',
+                        label: i18n.translate(
+                          'eventAnnotationComponents.esqlAnnotation.placementLabel',
+                          {
+                            defaultMessage: 'ES|QL',
+                          }
+                        ),
+                        'data-test-subj': 'lnsXY_annotation_esql',
+                      },
+                    ]
+                  : []),
               ]}
               idSelected={`lens_xyChart_annotation_${currentAnnotation?.type}`}
               onChange={(id) => {
@@ -203,14 +215,16 @@ const AnnotationEditorControls = ({
                       type: 'esql',
                       query: { esql: '' },
                       timeColumn: '',
+                      // a query annotation's time field belongs to its data view, not to the new query
+                      timeField: undefined,
                       key: { type: 'point_in_time' },
                       ...(isRange ? getRangeToPointOverrides(currentAnnotation) : {}),
                     })
                   );
                 }
                 if (typeFromId === 'query') {
-                  // If coming from a range type, it requires some additional resets
-                  const additionalRangeResets = isRangeAnnotationConfig(currentAnnotation)
+                  // Coming from a range, manual or ES|QL, requires some additional resets
+                  const additionalRangeResets = isRange
                     ? getRangeToPointOverrides(currentAnnotation)
                     : {};
                   return update({
@@ -226,10 +240,11 @@ const AnnotationEditorControls = ({
                     ...additionalRangeResets,
                   });
                 }
-                // From query to manual annotation
+                // From query or ES|QL to manual annotation; an ES|QL range also resets its range styling
                 return update<PointInTimeEventAnnotationConfig>({
                   type: 'manual',
                   key: { type: 'point_in_time', timestamp: moment().toISOString() },
+                  ...(isRange ? getRangeToPointOverrides(currentAnnotation) : {}),
                 });
               }}
               isFullWidth
