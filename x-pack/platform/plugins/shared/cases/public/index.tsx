@@ -44,6 +44,7 @@ export type {
   WorkflowActivityLabelProps,
 } from './client/attachment_framework/types';
 export { AttachmentActionType, defineAttachment } from './client/attachment_framework/types';
+export { useGetFeatureIds } from './containers/use_get_feature_ids';
 export { getRemoveFromCaseActions } from './client/attachment_framework/remove_from_case_actions';
 export type { RemoveFromCaseActions } from './client/attachment_framework/remove_from_case_actions';
 export { useCasesContext } from './components/cases_context/use_cases_context';
