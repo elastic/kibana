@@ -589,7 +589,12 @@ describe('provisioningCallbackService', () => {
     /** The record, and the stored cloud connector its id (or `cloud_connector_id`) names, if any. */
     const mockRecord = (
       attributes: ProvisioningCallbackSOAttributes,
-      connector?: { name: string; cloudProvider?: string; vars?: unknown; iac_deployment_id?: string }
+      connector?: {
+        name: string;
+        cloudProvider?: string;
+        vars?: unknown;
+        iac_deployment_id?: string;
+      }
     ) => {
       soClient.get.mockImplementation(async (type, id) => {
         if (type === PROVISIONING_CALLBACK_SAVED_OBJECT_TYPE) {
@@ -1881,8 +1886,7 @@ describe('provisioningCallbackService', () => {
 
         expect(result).toEqual({
           outcome: 'invalid',
-          message:
-            'the report is not of the deployment of the identity the update belongs to',
+          message: 'the report is not of the deployment of the identity the update belongs to',
         });
         expect(soClient.update).not.toHaveBeenCalled();
         expect(cloudConnectorService.update).not.toHaveBeenCalled();
