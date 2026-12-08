@@ -98,6 +98,7 @@ const hitTier1 = (overrides: Partial<HuntForThreatResult> = {}): HuntCoordinator
       { type: 'email', value: 'dev-user@corp.example.cloud' },
     ],
     resolved_techniques: ['T1078.004', 'T1562.008'],
+    per_ioc: [{ type: 'ip', value: '192.0.2.30', field: 'source.ip', count: 20 }],
     counts: { total_hits: 121, returned_hits: 25, affected_hosts: 2, affected_users: 1 },
     hits: [
       {
@@ -257,6 +258,21 @@ describe('buildHuntNarrative', () => {
       '**Behavior Hunt: behaviors derived from the report**\nBehavior Hunt read the report text and derived no behaviors to hunt.'
     );
     expect(narrative).not.toMatch(TECHNOLOGY_WORD);
+  });
+
+  it('names a hit that only the technique lookup produced as alert tags even when indicators were searched', () => {
+    const narrative = buildHuntNarrative(
+      result({
+        tier1: hitTier1({ per_ioc: [] }),
+        tier2: tier2([]),
+        has_confirmed_hit: true,
+      }),
+      ctx
+    );
+
+    expect(narrative).toContain(
+      "IOC Hunt matched alerts tagged with the report's ATT&CK techniques. Behavior Hunt derived no executable behaviors from the report text."
+    );
   });
 
   it('names a Behavior Hunt only hit when IOC Hunt found nothing', () => {

@@ -394,11 +394,14 @@ const describeTier2Outcome = (result: HuntCoordinatorCoreResult): string => {
   return 'Behavior Hunt skipped';
 };
 
-/** IOC Hunt hit line: technique-only alert matches are not indicator matches. */
+/**
+ * IOC Hunt hit line: `per_ioc` only holds indicators that matched, so a report with both
+ * indicators and techniques only claims an indicator match when one actually hit.
+ */
 const describeTier1HitMatch = (tier1: HuntForThreatResult): string =>
-  (tier1.searched_ioc_count ?? 0) === 0
-    ? "IOC Hunt matched alerts tagged with the report's ATT&CK techniques"
-    : "IOC Hunt matched the report's indicators in the environment";
+  (tier1.per_ioc?.length ?? 0) > 0 || tier1.resolved_techniques.length === 0
+    ? "IOC Hunt matched the report's indicators in the environment"
+    : "IOC Hunt matched alerts tagged with the report's ATT&CK techniques";
 
 const describeOutcome = (
   result: HuntCoordinatorCoreResult,
