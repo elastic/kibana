@@ -387,8 +387,8 @@ export const scoreInvestigationOpened: CodeScorer = (_expected, artifacts) =>
       review.investigationLookupFailed
         ? missing(UNREADABLE_INVESTIGATION)
         : review.investigationOpened
-        ? pass('Investigation opened')
-        : fail('no Investigation exists for this attack'),
+          ? pass('Investigation opened')
+          : fail('no Investigation exists for this attack'),
     'no review ran'
   );
 

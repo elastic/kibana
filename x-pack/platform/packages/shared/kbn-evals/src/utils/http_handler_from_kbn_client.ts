@@ -149,10 +149,10 @@ export function httpHandlerFromKbnClient({
               response.data == null || NULL_BODY_STATUSES.has(response.status)
                 ? null
                 : typeof response.data === 'string'
-                ? response.data
-                : isParsedJson(response.data)
-                ? JSON.stringify(response.data)
-                : (response.data as BodyInit),
+                  ? response.data
+                  : isParsedJson(response.data)
+                    ? JSON.stringify(response.data)
+                    : (response.data as BodyInit),
               {
                 status: response.status,
                 statusText: response.statusText,

@@ -61,7 +61,10 @@ export class AttackDiscoveryWorkerClient {
   /** Failed cancels per execution id, so one that keeps failing is retried once, then dropped. */
   private readonly failedCancels = new Map<string, number>();
 
-  constructor(private readonly fetch: HttpHandler, private readonly log: ToolingLog) {}
+  constructor(
+    private readonly fetch: HttpHandler,
+    private readonly log: ToolingLog
+  ) {}
 
   private executionPath(spaceId: string, executionId: string, suffix = ''): string {
     return spacePath(

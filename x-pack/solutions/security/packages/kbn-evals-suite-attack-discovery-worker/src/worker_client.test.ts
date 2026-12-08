@@ -216,8 +216,8 @@ const fakeKibana = ({
         status: cancelled.has('floor-1')
           ? 'cancelled'
           : ++floorReads <= floorRunningReads
-          ? 'running'
-          : floorStatus,
+            ? 'running'
+            : floorStatus,
         stepExecutions: [],
       };
     }
@@ -696,7 +696,7 @@ const cancelFailing = (
     const cancel = /executions\/([^/]+)\/cancel/.exec(path);
     if (!cancel) {
       const id = /executions\/([^/?]+)/.exec(path)?.[1] ?? '';
-      const status = accepted.has(id) ? 'cancelled' : statuses[id] ?? 'running';
+      const status = accepted.has(id) ? 'cancelled' : (statuses[id] ?? 'running');
       if (typeof status === 'number')
         throw Object.assign(new Error(`status ${status}`), { status });
       return { id, status };

@@ -236,7 +236,9 @@ export const analysisUsageOf = (
     )
   );
   // A field no entry reported stays undefined: a summed 0 would read as "reported zero tokens".
-  const sum = (pick: (entry: (typeof entries)[number]) => number | undefined): number | undefined =>
+  const sum = (
+    pick: (entry: (typeof entries)[number]) => number | undefined
+  ): number | undefined =>
     entries.some((entry) => pick(entry) !== undefined)
       ? entries.reduce((total, entry) => total + (pick(entry) ?? 0), 0)
       : undefined;
@@ -574,12 +576,12 @@ export const readGenerationFault = async ({
     ...(kind
       ? { message: messages[0] }
       : nonModelError
-      ? { message: nonModelError }
-      : mixedModelKinds
-      ? { message: 'mixed model refusal and hallucination exhaustion' }
-      : messages.length !== failed
-      ? { message: `${messages.length} of ${failed} batch errors readable` }
-      : {}),
+        ? { message: nonModelError }
+        : mixedModelKinds
+          ? { message: 'mixed model refusal and hallucination exhaustion' }
+          : messages.length !== failed
+            ? { message: `${messages.length} of ${failed} batch errors readable` }
+            : {}),
   };
 };
 
@@ -594,8 +596,8 @@ const executionUuidList = (value: unknown): string[] | undefined => {
     typeof value === 'string'
       ? value.split(',')
       : Array.isArray(value)
-      ? strings(value)
-      : undefined;
+        ? strings(value)
+        : undefined;
   return raw?.map((uuid) => uuid.trim()).filter((uuid) => uuid !== '');
 };
 

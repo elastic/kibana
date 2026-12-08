@@ -33,10 +33,10 @@ const step = (
   status: string,
   output?: Record<string, unknown>
 ): WorkflowStepExecutionDto =>
-  ({ id: `${stepId}-1`, stepId, status, output } as unknown as WorkflowStepExecutionDto);
+  ({ id: `${stepId}-1`, stepId, status, output }) as unknown as WorkflowStepExecutionDto;
 
 const review = (status: string, steps: WorkflowStepExecutionDto[]): WorkflowExecutionDto =>
-  ({ id: 'review-1', status, stepExecutions: steps } as unknown as WorkflowExecutionDto);
+  ({ id: 'review-1', status, stepExecutions: steps }) as unknown as WorkflowExecutionDto;
 
 const escalate = step('resolve_escalation', 'completed', { escalate: true });
 const openGate = step('escalation_gate', 'waiting_for_input');
@@ -95,7 +95,7 @@ describe('collectReviewArtifact', () => {
       id: 'review-1',
       status: 'completed',
       stepExecutions: [step('emit_result', 'completed', output)],
-    } as unknown as WorkflowExecutionDto);
+    }) as unknown as WorkflowExecutionDto;
 
   const conversationFetch = (conversation: unknown): HttpHandler => {
     const fetch = jest.fn();
@@ -174,7 +174,7 @@ describe('isReviewSettled', () => {
 
 describe('analysisUsageOf', () => {
   const child = (stepUsage: unknown): WorkflowExecutionDto =>
-    ({ id: 'child-1', stepExecutions: [], stepUsage } as unknown as WorkflowExecutionDto);
+    ({ id: 'child-1', stepExecutions: [], stepUsage }) as unknown as WorkflowExecutionDto;
 
   it('reads the connector and tokens from the analyze step usage', () => {
     expect(
@@ -350,7 +350,7 @@ describe('toInsights', () => {
 
 describe('countIndexedAttacks', () => {
   const log = { warning: jest.fn() } as unknown as ToolingLog;
-  const esCounting = (count: jest.Mock): Client => ({ count } as unknown as Client);
+  const esCounting = (count: jest.Mock): Client => ({ count }) as unknown as Client;
 
   it('counts the space index by the run generation uuids, read separately from the runner', async () => {
     const count = jest.fn(async () => ({ count: 2 }));
@@ -463,7 +463,7 @@ const timedStep = (
   startedAt: string,
   extra: Record<string, unknown> = {}
 ): WorkflowStepExecutionDto =>
-  ({ id: `${stepId}-1`, stepId, startedAt, ...extra } as unknown as WorkflowStepExecutionDto);
+  ({ id: `${stepId}-1`, stepId, startedAt, ...extra }) as unknown as WorkflowStepExecutionDto;
 
 const timedRun = (overrides: Record<string, unknown>): WorkflowExecutionDto =>
   ({
@@ -471,7 +471,7 @@ const timedRun = (overrides: Record<string, unknown>): WorkflowExecutionDto =>
     status: 'completed',
     stepExecutions: [],
     ...overrides,
-  } as unknown as WorkflowExecutionDto);
+  }) as unknown as WorkflowExecutionDto;
 
 describe('extractStepTimings', () => {
   it('returns the steps in start order with only the fields the engine recorded', () => {
@@ -674,7 +674,7 @@ describe('collectWorkerArtifacts', () => {
         step('match_fingerprints', 'completed', { reviews, attachments: [] }),
         ...extra,
       ],
-    } as unknown as WorkflowExecutionDto);
+    }) as unknown as WorkflowExecutionDto;
 
   const collectEvicted = async (
     run: WorkflowExecutionDto,
@@ -895,7 +895,7 @@ describe('readGenerationFault', () => {
     })),
   });
   const clientWith = (getChildren: jest.Mock) =>
-    ({ getChildren } as unknown as AttackDiscoveryWorkerClient);
+    ({ getChildren }) as unknown as AttackDiscoveryWorkerClient;
   const read = (outcomes: WorkerOutcomeEvent[], getChildren = jest.fn()) =>
     readGenerationFault({ client: clientWith(getChildren), run, spaceId: 'space', outcomes, log });
 

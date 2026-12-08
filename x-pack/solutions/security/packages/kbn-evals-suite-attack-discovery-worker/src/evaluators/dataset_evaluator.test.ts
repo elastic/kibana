@@ -242,7 +242,7 @@ const realStyleExecutor = (
       return [];
     },
     getDatasetRunResults: async () => [],
-  } as unknown as EvalsExecutorClient);
+  }) as unknown as EvalsExecutorClient;
 
 const judgeStub = (): Evaluator => ({
   name: 'criteria',
@@ -1147,7 +1147,7 @@ describe('createEvaluateDataset', () => {
           evaluate: async () => {
             throw new Error('inference connector unavailable');
           },
-        } as unknown as Evaluator);
+        }) as unknown as Evaluator;
       const error = await rejectionOf(
         createEvaluateDataset({
           client,

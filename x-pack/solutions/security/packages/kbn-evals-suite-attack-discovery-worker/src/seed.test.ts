@@ -55,7 +55,7 @@ const esWith = (overrides: Record<string, unknown>): Client =>
       docs: ids.map((_id) => ({ _id, found: false })),
     })),
     ...overrides,
-  } as unknown as Client);
+  }) as unknown as Client;
 
 describe('assertCleanSpace', () => {
   it('names where in the run it was checked', async () => {
@@ -570,7 +570,7 @@ describe('seedScenario world documents', () => {
         }) => ({
           count: deleteByQuery.mock.calls.length
             ? 0
-            : (query?.ids ?? query?.bool?.filter?.[0]?.ids)?.values.length ?? 0,
+            : ((query?.ids ?? query?.bool?.filter?.[0]?.ids)?.values.length ?? 0),
         })
       ),
       search: jest.fn(async () => ({ hits: { hits: [] } })),
@@ -1421,7 +1421,7 @@ describe('seedScenario world indices', () => {
         count:
           index.startsWith('.alerts') || index.startsWith('.adhoc') || index.startsWith('ai-index')
             ? 0
-            : (query?.ids ?? query?.bool?.filter?.[0]?.ids)?.values.length ?? 0,
+            : ((query?.ids ?? query?.bool?.filter?.[0]?.ids)?.values.length ?? 0),
       })
     );
     await seedScenario({
