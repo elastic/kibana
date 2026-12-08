@@ -62,6 +62,7 @@ describe('getEsqlUnknownIndexNames', () => {
       'Unknown index [logs]x,pm-missing-b]',
       ['logs]x', 'pm-missing-b'],
     ],
+    ['a name with a bracket before a semicolon', 'Unknown index [logs];x]', ['logs];x']],
   ])('returns the names for %s', (_, reason, expectedNames) => {
     expect(getEsqlUnknownIndexNames(verificationError(reason))).toEqual(expectedNames);
   });
