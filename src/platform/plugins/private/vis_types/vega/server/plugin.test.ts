@@ -188,7 +188,7 @@ describe('VisTypeVegaPlugin (server)', () => {
         },
       };
 
-      test('returns a legacy-referencing vega panel with the panel settings unchanged', () => {
+      test('returns a legacy-referencing vega panel with the panel settings and uiState unchanged', () => {
         const { visualizations } = setupPlugin({ legacyVegaPanelReplacementEnabled: true });
         const { replaceByReference } = getReplacement(visualizations);
 
@@ -198,6 +198,7 @@ describe('VisTypeVegaPlugin (server)', () => {
           hide_title: true,
           time_range: { from: 'now-7d', to: 'now' },
           drilldowns,
+          legacy_ui_state: { vis: { legendOpen: false } },
         });
       });
 

@@ -14,8 +14,10 @@ import type {
   DefaultEmbeddableApi,
   EmbeddablePublicDefinition,
 } from '@kbn/embeddable-plugin/public';
-import type { VegaPanelState } from '@kbn/vis-type-vega-plugin/common/utils';
-import { getVegaPanelToSave } from '@kbn/vis-type-vega-plugin/public/embeddable/get_vega_panel_to_save';
+import {
+  getLegacyReferencePanelToSave,
+  toLegacyReferenceState,
+} from '@kbn/visualizations-plugin/common/utils';
 import { getReplacementPanel as getLegacyVisReplacementPanel } from '@kbn/visualizations-plugin/public/embeddable/get_replacement_panel';
 import { registerLegacyPanelReplacementGate } from '@kbn/visualizations-plugin/public/legacy_panel_replacement_gates';
 import { setHttp } from '@kbn/visualizations-plugin/public/services';
@@ -44,9 +46,9 @@ jest.mock('../save_modal/save_dashboard', () => ({
 }));
 
 /**
- * The real `legacy_vis` and `vega` panel members: a by-reference `legacy_vis` panel of a legacy Vega
- * visualization is replaced, through the replacement route, by a legacy-referencing `vega` panel,
- * which is stored as the `legacy_vis` panel.
+ * The real `legacy_vis` member, and the shared legacy-reference member of a replacing panel type: a
+ * by-reference `legacy_vis` panel of a legacy Vega visualization is replaced, through the
+ * replacement route, by a legacy-referencing `vega` panel, which is stored as the `legacy_vis` panel.
  */
 const definitions: Record<string, EmbeddablePublicDefinition> = {
   legacy_vis: {
@@ -58,7 +60,7 @@ const definitions: Record<string, EmbeddablePublicDefinition> = {
     type: 'vega',
     buildEmbeddable: jest.fn(),
     // The embeddable registry erases each definition's state type, as this map does.
-    getPanelToSave: (config) => getVegaPanelToSave(config as VegaPanelState),
+    getPanelToSave: getLegacyReferencePanelToSave,
   },
 };
 registerLegacyPanelReplacementGate(() => true);
@@ -67,12 +69,12 @@ registerLegacyPanelReplacementGate(() => true);
 const http = httpServiceMock.createStartContract();
 const replacementRoute = jest.mocked(http.post);
 const replaceLegacyVega = async (_path: string, { body }: { body: string }) => {
-  const { savedObjectId, uiState, ...panelSettings } = JSON.parse(body);
+  const { savedObjectId, ...panelConfig } = JSON.parse(body);
   return savedObjectId === 'legacy-vega'
     ? {
         replacementPanel: {
           type: 'vega',
-          config: { ...panelSettings, legacy_ref_id: savedObjectId },
+          config: toLegacyReferenceState(savedObjectId, panelConfig),
         },
       }
     : {};
@@ -80,17 +82,24 @@ const replaceLegacyVega = async (_path: string, { body }: { body: string }) => {
 
 const grid = { x: 0, y: 0, w: 12, h: 8 };
 const drilldowns = [{ label: 'Go to discover', trigger: 'on_apply_filter', type: 'discover' }];
+// Carried through the replacement unchanged, so saving stores it again.
+const uiState = { vis: { legendOpen: false } };
 const legacyPanel = {
   type: 'legacy_vis',
   id: 'legacyPanel',
   grid,
-  config: { savedObjectId: 'legacy-vega', title: 'Panel title', drilldowns },
+  config: { savedObjectId: 'legacy-vega', title: 'Panel title', drilldowns, uiState },
 };
 const replacedPanel = {
   type: 'vega',
   id: 'legacyPanel',
   grid,
-  config: { legacy_ref_id: 'legacy-vega', title: 'Panel title', drilldowns },
+  config: {
+    legacy_ref_id: 'legacy-vega',
+    title: 'Panel title',
+    drilldowns,
+    legacy_ui_state: uiState,
+  },
 };
 const keptPanel = {
   type: 'legacy_vis',

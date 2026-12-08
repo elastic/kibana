@@ -41,7 +41,7 @@ visualizations.registerLegacyPanelReplacement('my_vis_type', {
   to: 'my_panel_type',
   replace: ({ savedVis, panelConfig }) => toMyPanelConfig(savedVis, panelConfig),
   replaceByReference: ({ savedObjectId, savedVis, panelConfig }) =>
-    toMyLegacyReferencingPanelConfig(savedObjectId, savedVis, panelConfig),
+    canReplace(savedVis) ? toLegacyReferenceState(savedObjectId, panelConfig) : undefined,
 });
 ```
 
@@ -53,6 +53,18 @@ visualizations.registerLegacyPanelReplacement('my_vis_type', {
   Throwing keeps the panel too, with a warning log.
 - The replacement panel is never stored, so the `to` panel type's public embeddable definition must
   store it as the original `legacy_vis` panel with `getPanelToSave` (see the Embeddable README).
+
+`@kbn/visualizations-plugin/common/utils` provides this round trip for a **legacy-referencing panel**: a
+panel of the `to` type that renders the legacy visualization by its id.
+
+- `toLegacyReferenceState(savedObjectId, panelConfig)` returns the panel settings with
+  `legacy_ref_id`, and the legacy `uiState` unchanged as `legacy_ui_state`.
+- `getLegacyReferencePanelToSave` is a ready `getPanelToSave`: it stores a legacy-referencing panel
+  as the `legacy_vis` panel, with its current panel settings and its `uiState`, and other panels
+  unchanged.
+- `LegacyReferenceState<PanelSettings>` types the panel config, and `isLegacyReferenceState` tells
+  it from the type's stored configs. The `to` panel must keep `legacy_ref_id` and
+  `legacy_ui_state` when it serializes, and render from the legacy visualization.
 
 When the Dashboard app loads a dashboard, the `legacy_vis` public embeddable definition's
 `getReplacementPanel` sends each by-reference panel's config to

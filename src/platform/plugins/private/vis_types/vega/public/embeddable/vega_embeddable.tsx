@@ -67,6 +67,10 @@ import {
 } from '@kbn/presentation-publishing';
 import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 import { getEsqlQueriesFromSpec } from '@kbn/vega-utils';
+import {
+  getLegacyReferencePanelToSave,
+  isLegacyReferenceState,
+} from '@kbn/visualizations-plugin/common/utils';
 import { VEGA_SUPPORTED_TRIGGERS } from '../../common/constants';
 import { VEGA_EVENT_APPLY_FILTER } from '../constants';
 import type { VegaEvent } from '../types';
@@ -77,7 +81,6 @@ import { extractIndexPatternsFromSpec } from '../lib/extract_index_pattern';
 import { getDefaultDataView } from '../lib/get_default_data_view';
 import {
   isVegaByReferenceState,
-  isVegaLegacyReferenceState,
   type VegaLegacyReferenceState,
   type VegaPanelState,
 } from '../../common/utils';
@@ -96,7 +99,6 @@ import type { VegaByReferenceState, VegaByValueState } from '../../server/embedd
 // wait on `vega_editor_flyout` before the flyout can render.
 import { VegaEditorFlyout } from './vega_editor_flyout';
 import { openVegaEditor } from './open_vega_editor';
-import { getVegaPanelToSave } from './get_vega_panel_to_save';
 
 const LazyVegaVisComponent = lazy(() =>
   import('../async_services').then(({ VegaVisComponent }) => ({ default: VegaVisComponent }))
@@ -145,7 +147,7 @@ export type VegaEmbeddableApi = DefaultEmbeddableApi<VegaPanelState> &
 const getPanelSearch = (
   state: VegaPanelState
 ): { query?: Query | AggregateQuery; filters?: Filter[] } =>
-  isVegaByReferenceState(state) || isVegaLegacyReferenceState(state)
+  isVegaByReferenceState(state) || isLegacyReferenceState(state)
     ? {}
     : { query: toStoredQuery(state.query), filters: toPanelFilters(state.filters) };
 
@@ -165,7 +167,8 @@ export const vegaEmbeddableFactory = (
   deps: VegaEmbeddableDependencies
 ): EmbeddablePublicDefinition<VegaPanelState, VegaEmbeddableApi> => ({
   type: VEGA_EMBEDDABLE_TYPE,
-  getPanelToSave: getVegaPanelToSave,
+  // A legacy-referencing panel is never stored, so it is stored as the legacy panel it replaced.
+  getPanelToSave: getLegacyReferencePanelToSave,
   buildEmbeddable: async ({
     initializeDrilldownsManager,
     initialState,
@@ -176,9 +179,8 @@ export const vegaEmbeddableFactory = (
     const libraryClient = createVegaLibraryClient(core.http);
     // Linking and unlinking replace the panel, so a panel stays by value or by reference.
     const libraryId = isVegaByReferenceState(initialState) ? initialState.ref_id : undefined;
-    const legacyRefId = isVegaLegacyReferenceState(initialState)
-      ? initialState.legacy_ref_id
-      : undefined;
+    const legacyReference = isLegacyReferenceState(initialState) ? initialState : undefined;
+    const legacyRefId = legacyReference?.legacy_ref_id;
     // A legacy-referencing panel renders the legacy Vega visualization's content in place of a
     // library item, so it behaves like a by-reference panel.
     const isByReference = libraryId !== undefined || legacyRefId !== undefined;
@@ -285,9 +287,13 @@ export const vegaEmbeddableFactory = (
       ref_id: refId,
     });
 
+    // Keeps the legacy panel's `uiState`, so saving stores it again.
     const serializeByLegacyReference = (id: string): VegaLegacyReferenceState => ({
       ...serializePanelOwnedState(),
       legacy_ref_id: id,
+      ...(legacyReference?.legacy_ui_state !== undefined && {
+        legacy_ui_state: legacyReference.legacy_ui_state,
+      }),
     });
 
     const stateApi = initializeStateApi<VegaPanelState>({
@@ -318,6 +324,7 @@ export const vegaEmbeddableFactory = (
         spec: isByReference ? 'skip' : 'deepEquality',
         ref_id: 'skip',
         legacy_ref_id: 'skip',
+        legacy_ui_state: 'skip',
       }),
       applySerializedState: (nextState) => {
         titleManager.reinitializeState(nextState);

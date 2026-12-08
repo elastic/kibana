@@ -18,6 +18,7 @@ import type {
 import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
 import { VEGA_EMBEDDABLE_TYPE, VEGA_VIS_NAME } from '@kbn/vega-constants';
 import { getLegacyVegaReplacementPanel, getLegacyVegaUnsupportedReason } from '@kbn/vega-utils';
+import { toLegacyReferenceState } from '@kbn/visualizations-plugin/common/utils';
 import type { VegaLegacyReferenceState } from '../common/utils';
 import type {
   VisTypeVegaPluginSetupDependencies,
@@ -86,8 +87,6 @@ export class VisTypeVegaPlugin implements Plugin<VisTypeVegaPluginSetup, VisType
           return keepLegacyPanel(`${LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG} is off`, 'debug');
         }
 
-        // Vega ignores the legacy `uiState`, so the legacy-referencing panel doesn't carry it.
-        const { uiState, ...panelSettings } = panelConfig;
         // The panel loads and converts the content itself, so only the limits are checked here.
         let unsupportedReason: string | undefined;
         try {
@@ -100,10 +99,11 @@ export class VisTypeVegaPlugin implements Plugin<VisTypeVegaPluginSetup, VisType
         logger.debug(
           `By-reference legacy Vega panel [${savedObjectId}] was replaced with a vega panel`
         );
-        return {
-          ...panelSettings,
-          legacy_ref_id: savedObjectId,
-        } satisfies VegaLegacyReferenceState;
+        // Vega ignores the legacy `uiState`, but the panel keeps it so saving stores it again.
+        return toLegacyReferenceState(
+          savedObjectId,
+          panelConfig
+        ) satisfies VegaLegacyReferenceState;
       },
     });
 

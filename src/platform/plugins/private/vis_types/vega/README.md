@@ -58,7 +58,8 @@ renders the visualization's content from `GET /internal/vega/legacy_visualizatio
   `GET /internal/vega/legacy_visualization/{id}` use the same logger.
 - Saving the dashboard stores the panel as it was stored, a by-reference `legacy_vis` panel, with its
   current title, description, hidden title, time range and drilldowns, through the `vega` embeddable
-  definition's `getPanelToSave`. The legacy `uiState` isn't kept, because Vega ignores it.
+  definition's `getPanelToSave`. The legacy `uiState` is stored again unchanged, though Vega ignores
+  it. The panel uses the shared legacy-reference helpers, see the Visualizations README.
 - `legacy_ref_id` exists only in the browser. The `vega` panel schema rejects a stored panel with it.
 
 Editing a `vega` panel that references a legacy Vega visualization opens the Vega library editor,

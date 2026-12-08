@@ -958,6 +958,15 @@ describe('vegaEmbeddableFactory', () => {
       expect(serializedState).not.toHaveProperty('filters');
     });
 
+    it("keeps the legacy panel's uiState when serialized", async () => {
+      const uiState = { vis: { legendOpen: false } };
+      const { api } = await buildByLegacyReference({ legacy_ui_state: uiState });
+
+      expect(api.serializeState()).toEqual(
+        expect.objectContaining({ legacy_ref_id: 'legacy-vis', legacy_ui_state: uiState })
+      );
+    });
+
     it('fails to build when the legacy Vega visualization is missing', async () => {
       coreStart.http.get.mockRejectedValue({ response: { status: 404 } });
 
@@ -1108,9 +1117,16 @@ describe('vega panel to save', () => {
   };
 
   it('stores a legacy-referencing panel as the by-reference legacy visualization panel', () => {
-    expect(factory.getPanelToSave?.({ legacy_ref_id: 'legacy-vis', ...panelSettings })).toEqual({
+    const uiState = { vis: { legendOpen: false } };
+    expect(
+      factory.getPanelToSave?.({
+        legacy_ref_id: 'legacy-vis',
+        legacy_ui_state: uiState,
+        ...panelSettings,
+      })
+    ).toEqual({
       type: 'legacy_vis',
-      config: { savedObjectId: 'legacy-vis', ...panelSettings },
+      config: { savedObjectId: 'legacy-vis', uiState, ...panelSettings },
     });
   });
 

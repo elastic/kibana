@@ -146,8 +146,7 @@
     "@kbn/content-list-provider-client",
     "@kbn/kibana-utils-common",
     "@kbn/kibana-utils-browser",
-    "@kbn/visualizations-plugin",
-    "@kbn/vis-type-vega-plugin"
+    "@kbn/visualizations-plugin"
   ],
   "exclude": ["target/**/*"]
 }
