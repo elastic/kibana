@@ -14,7 +14,6 @@ import type { RouteProps } from 'react-router-dom';
 import type { CoreStart, AppMountParameters } from '@kbn/core/public';
 
 import type { FleetConfigType, FleetStartServices } from '../../plugin';
-import { licenseService } from '../../hooks';
 import type { UIExtensionsStorage } from '../../types';
 
 import { AppRoutes, IntegrationsAppContext } from './app';
@@ -96,5 +95,4 @@ export function renderApp(
 export const teardownIntegrations = (coreStart: CoreStart) => {
   coreStart.chrome.docTitle.reset();
   coreStart.chrome.setBreadcrumbs([]);
-  licenseService.stop();
 };
