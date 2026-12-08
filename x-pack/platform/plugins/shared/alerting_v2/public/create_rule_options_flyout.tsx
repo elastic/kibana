@@ -45,6 +45,8 @@ export interface CreateRuleOptionsFlyoutProps {
   initialQuery?: string;
   esqlVariables?: ESQLControlVariable[];
   legacyRuleTypes?: CreateRuleOptionsFlyoutLegacyItem[];
+  /** Opens straight on this rule form; navigating back still reaches the rule type picker. */
+  initialRuleType?: 'esql' | 'threshold';
   /**
    * When provided, the flyout reactively tracks the current ES|QL query
    * via `useSyncExternalStore`. Updates propagate into the compose form only
@@ -109,12 +111,13 @@ const CreateRuleOptionsFlyoutInner = ({
   initialQuery,
   esqlVariables: staticEsqlVariables,
   legacyRuleTypes,
+  initialRuleType,
   subscribe,
   getQuery,
   getEsqlVariables,
   history,
 }: CreateRuleOptionsFlyoutProps) => {
-  const [step, setStep] = useState<Step>({ type: 'selector' });
+  const [step, setStep] = useState<Step>({ type: initialRuleType ?? 'selector' });
   const [isSaving, setIsSaving] = useState(false);
 
   const snapshotRef = useRef<DiscoverQuerySnapshot>({

@@ -21,6 +21,8 @@ import { useRouteBreadcrumb } from '../../../breadcrumbs/use_route_breadcrumb';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS } from '../../../ebt_constants';
 import { useApplicationLinks } from '../../../hooks/use_application_links';
 import { useApplicationsHref } from '../../../hooks/use_applications_href';
+import { useEnvironment } from '../../../hooks/use_environment';
+import { useQueryParam } from '../../../hooks/use_query_param';
 import { useShareAction } from '../../../hooks/use_share_action';
 import {
   APPLICATIONS_LABEL,
@@ -29,6 +31,7 @@ import {
   PLATFORM_LABELS,
 } from '../../../labels';
 import { AlertsTab } from '../../alerts/alerts_tab';
+import { useCreateAlertMenuItem } from '../../alerts/use_create_alert_menu_item';
 import { MobileCrashesTab } from '../mobile_crashes/mobile_crashes_tab';
 import { MobileOverview } from './mobile_overview';
 import { useMobileDiscoverHref } from './use_mobile_discover_href';
@@ -77,6 +80,21 @@ export function MobileApplicationPage({
   const discoverHref = useMobileDiscoverHref(serviceName, tab);
   const kpisState = useMobileKpis(serviceName);
   const isUnsupportedTab = !isMobileTab(selectedTab);
+  const { environment } = useEnvironment();
+  const { value: osName } = useQueryParam('osName');
+  const { value: release } = useQueryParam('release');
+  const createAlertMenuItem = useCreateAlertMenuItem(
+    tab !== 'alerts' && !isUnsupportedTab
+      ? {
+          serviceName,
+          isMobile: true,
+          templateId: 'mobile_crash_free_sessions',
+          environment,
+          osName,
+          release,
+        }
+      : undefined
+  );
   useEffect(() => {
     if (isUnsupportedTab) {
       history.replace(overviewPath);
@@ -110,6 +128,7 @@ export function MobileApplicationPage({
                   },
                 ]
               : []),
+            ...(createAlertMenuItem ? [createAlertMenuItem] : []),
           ],
         }}
         tabs={MOBILE_APPLICATION_TAB_IDS.map((id) => ({

@@ -12,7 +12,9 @@ import { EuiEmptyPrompt, EuiLoadingLogo, EuiPageSection } from '@elastic/eui';
 import { AppHeader, type AppHeaderMenu } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
 import { useAbortableAsync } from '@kbn/react-hooks';
+import { omit } from 'lodash';
 import { APPLICATION_SOURCE, APPLICATION_TYPE } from '../../../common/application_source';
+import { URL_FILTER_NAMES, type OverviewFilters } from '../../../common/overview_filters';
 import {
   WEB_APPLICATION_TAB_IDS,
   type ApplicationSource,
@@ -29,9 +31,12 @@ import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { useQueryParam } from '../../hooks/use_query_param';
 import { useShareAction } from '../../hooks/use_share_action';
 import { useEnvironment } from '../../hooks/use_environment';
+import { useOverviewFilters } from '../../hooks/use_overview_filters';
 import { useTimeRange } from '../../hooks/use_time_range';
 import { APPLICATIONS_LABEL, APPLICATION_TAB_LABELS, COMPARE_LABEL } from '../../labels';
 import { AlertsTab } from '../alerts/alerts_tab';
+import type { CreateAlertPrefill } from '../alerts/create_alert_context';
+import { useCreateAlertMenuItem } from '../alerts/use_create_alert_menu_item';
 import { ErrorsTab } from '../errors/errors_tab';
 import { NetworkTab } from '../network/network_tab';
 import { REPORT_TEMPLATES } from '../reports/report_templates';
@@ -51,6 +56,23 @@ const tabsOf = (source: ApplicationSource): readonly WebApplicationTabId[] =>
 
 const isTabOf = (source: ApplicationSource, tab: ApplicationTabId): boolean =>
   tabsOf(source).some((id) => id === tab);
+
+/** The header's Create alert starts from the tab's own metric and the filters the tab applies. */
+const getTabAlertPrefill = (
+  tab: ApplicationTabId,
+  filters: OverviewFilters
+): Pick<CreateAlertPrefill, 'templateId' | 'vital' | 'metric' | 'filters'> => {
+  switch (tab) {
+    case 'errors':
+      return { templateId: 'js_error_rate', filters: omit(filters, URL_FILTER_NAMES) };
+    case 'network':
+      return { templateId: 'traffic_drop', metric: 'page_loads' };
+    case 'sessions':
+      return { templateId: 'traffic_drop', metric: 'sessions' };
+    default:
+      return { templateId: 'web_vital', vital: 'lcp', filters };
+  }
+};
 const sessionsUnavailablePrompt = (
   <EuiEmptyPrompt
     data-test-subj="digitalExperienceSessionsUnavailable"
@@ -214,6 +236,13 @@ function WebApplicationPage({
   // Classic RUM only has the Overview (and Sessions' unavailable prompt); any other tab's URL is
   // replaced by the Overview's.
   const isUnsupportedTab = selectedTab !== 'sessions' && !isTabOf(source, selectedTab);
+  const { environment } = useEnvironment();
+  const { filters } = useOverviewFilters();
+  const createAlertMenuItem = useCreateAlertMenuItem(
+    source === APPLICATION_SOURCE.otel && selectedTab !== 'alerts' && !isUnsupportedTab
+      ? { serviceName, environment, ...getTabAlertPrefill(selectedTab, filters) }
+      : undefined
+  );
   useEffect(() => {
     if (isUnsupportedTab) {
       history.replace(overviewPath);
@@ -299,11 +328,15 @@ function WebApplicationPage({
             testId: 'digitalExperienceOverviewCompareToggle',
             ebt: { action: DIGITAL_EXPERIENCE_EBT_ACTIONS.TOGGLE_COMPARE },
           },
+          ...(createAlertMenuItem ? [createAlertMenuItem] : []),
         ],
       };
     }
     // The settings serve every application, so they're in the menu rather than on the tab.
-    return sessionsSettings.menuItem ? { items: [sessionsSettings.menuItem] } : undefined;
+    const items = [createAlertMenuItem, sessionsSettings.menuItem].filter(
+      (item): item is NonNullable<typeof item> => item !== undefined
+    );
+    return items.length > 0 ? { items } : undefined;
   };
 
   return (

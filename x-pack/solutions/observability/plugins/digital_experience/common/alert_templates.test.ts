@@ -337,6 +337,28 @@ describe('template-specific ES|QL queries', () => {
     expect(createRuleDataSchema.safeParse(rule).success).toBe(true);
   });
 
+  it('does not repeat the release or environment in the view link when also grouped by them', () => {
+    const rule = buildAlertRuleData({
+      templateId: 'mobile_crash_free_sessions',
+      serviceName: 'shop-mobile',
+      release: '8.4.0',
+      environment: 'production',
+      groupBy: ['version', 'environment'],
+    });
+    expect(rule.query.base).toContain('release=8.4.0');
+    expect(rule.query.base).toContain('environment=production');
+    expect(rule.query.base).not.toContain('"&release=", version');
+    expect(rule.query.base).not.toContain('"&environment=", environment');
+
+    const unscoped = buildAlertRuleData({
+      templateId: 'mobile_crash_free_sessions',
+      serviceName: 'shop-mobile',
+      groupBy: ['version', 'environment'],
+    });
+    expect(unscoped.query.base).toContain('"&release=", version');
+    expect(unscoped.query.base).toContain('"&environment=", environment');
+  });
+
   it('builds mobile_freeze_rate for Android ANRs and iOS hangs per #67', () => {
     const anrRule = buildAlertRuleData({
       templateId: 'mobile_freeze_rate',

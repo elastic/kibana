@@ -163,6 +163,23 @@ describe('CreateAlertFlyout', () => {
     });
   });
 
+  it('keeps the previous preview on screen while a grouping change re-evaluates it', async () => {
+    await renderFlyout({ serviceName: 'otel-shop', templateId: 'web_vital', vital: 'lcp' });
+    await waitFor(() => {
+      expect(screen.getByTestId('digitalExperienceAlertPreviewTable')).toBeInTheDocument();
+    });
+    const table = screen.getByTestId('digitalExperienceAlertPreviewTable');
+    fetch.mockImplementation(() => new Promise(() => {}));
+
+    fireEvent.click(screen.getByTestId('digitalExperienceAlertGroupBy-environment'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('digitalExperienceAlertPreviewRefresh')).toBeDisabled();
+    });
+    expect(screen.getByTestId('digitalExperienceAlertPreviewTable')).toBe(table);
+    expect(screen.getByText('1 of 2 breaching (last 15m)')).toBeInTheDocument();
+  });
+
   it('links the generated query to Discover over the lookback window', async () => {
     await renderFlyout({ serviceName: 'otel-shop', templateId: 'web_vital', vital: 'lcp' });
 
@@ -230,7 +247,10 @@ describe('CreateAlertFlyout', () => {
     expect(screen.getByTestId('platformCreateRuleFlyout')).toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceCreateAlertFlyout')).not.toBeInTheDocument();
     expect(CreateRuleOptionsFlyout).toHaveBeenCalledWith(
-      expect.objectContaining({ initialQuery: expect.stringContaining('PERCENTILE') }),
+      expect.objectContaining({
+        initialQuery: expect.stringContaining('PERCENTILE'),
+        initialRuleType: 'esql',
+      }),
       expect.anything()
     );
     expect(CreateRuleOptionsFlyout).toHaveBeenCalledWith(

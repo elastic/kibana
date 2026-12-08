@@ -403,17 +403,19 @@ const buildViewUrlEsqlExpr = (
   groupBy: readonly AlertGroupByField[],
   isMobile: boolean
 ): string => {
-  const separator = baseViewUrl.includes('?') ? '&' : '?';
+  const queryIndex = baseViewUrl.indexOf('?');
+  const baseQuery = queryIndex === -1 ? {} : qs.parse(baseViewUrl.slice(queryIndex + 1));
   const parts: string[] = [
-    escapeStringValue(`${baseViewUrl}${separator}rangeFrom=`),
+    escapeStringValue(`${baseViewUrl}${queryIndex === -1 ? '?' : '&'}rangeFrom=`),
     'TO_STRING(?_tstart)',
     escapeStringValue('&rangeTo='),
     'TO_STRING(?_tend)',
   ];
-  if (groupBy.includes('environment')) {
+  // A rule scoped to an environment or release only produces that group value, already in the URL.
+  if (groupBy.includes('environment') && !baseQuery.environment) {
     parts.push(escapeStringValue('&environment='), 'environment');
   }
-  if (isMobile && groupBy.includes('version')) {
+  if (isMobile && groupBy.includes('version') && !baseQuery.release) {
     parts.push(escapeStringValue('&release='), 'version');
   }
   return `CONCAT(${parts.join(', ')})`;

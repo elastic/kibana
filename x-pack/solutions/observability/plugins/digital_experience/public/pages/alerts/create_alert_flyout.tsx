@@ -28,7 +28,6 @@ import {
   EuiFormRow,
   EuiHealth,
   EuiIconTip,
-  EuiLoadingSpinner,
   EuiPanel,
   EuiSelect,
   EuiSpacer,
@@ -339,7 +338,6 @@ export function CreateAlertFlyout({
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       setIsPreviewLoading(true);
-      setPreviewError(null);
       apiClient
         .fetch('POST /internal/digital_experience/alerts/preview', {
           params: { body: ruleInput },
@@ -348,6 +346,7 @@ export function CreateAlertFlyout({
         .then((response) => {
           if (!controller.signal.aborted) {
             setPreview(response);
+            setPreviewError(null);
           }
         })
         .catch((error: unknown) => {
@@ -675,12 +674,7 @@ export function CreateAlertFlyout({
                 </h3>
               </EuiTitle>
             </EuiFlexItem>
-            {isPreviewLoading && (
-              <EuiFlexItem grow={false}>
-                <EuiLoadingSpinner size="s" />
-              </EuiFlexItem>
-            )}
-            {!isPreviewLoading && preview && preview.rows.length > 0 && (
+            {preview && preview.rows.length > 0 && (
               <EuiFlexItem grow={false}>
                 <EuiBadge color={breachingCount > 0 ? 'danger' : 'success'}>
                   {i18n.translate('xpack.digitalExperience.alerts.preview.summaryBadge', {
@@ -700,6 +694,7 @@ export function CreateAlertFlyout({
           <EuiButtonEmpty
             size="xs"
             iconType="refresh"
+            isLoading={isPreviewLoading}
             onClick={() => setPreviewTick((tick) => tick + 1)}
             data-test-subj="digitalExperienceAlertPreviewRefresh"
           >
@@ -721,6 +716,7 @@ export function CreateAlertFlyout({
           })}
           items={preview.rows}
           columns={previewColumns}
+          loading={isPreviewLoading}
           compressed
           tableLayout="auto"
           data-test-subj="digitalExperienceAlertPreviewTable"
@@ -728,7 +724,7 @@ export function CreateAlertFlyout({
       ) : (
         <EuiText size="s" color="subdued">
           <p>
-            {isPreviewLoading
+            {isPreviewLoading && !preview
               ? i18n.translate('xpack.digitalExperience.alerts.preview.loading', {
                   defaultMessage: 'Evaluating recent telemetry against the threshold…',
                 })
@@ -781,7 +777,13 @@ export function CreateAlertFlyout({
   );
 
   if (isHandedOff && alertingVTwo) {
-    return <alertingVTwo.CreateRuleOptionsFlyout initialQuery={generatedQuery} onClose={onClose} />;
+    return (
+      <alertingVTwo.CreateRuleOptionsFlyout
+        initialQuery={generatedQuery}
+        initialRuleType="esql"
+        onClose={onClose}
+      />
+    );
   }
 
   return (

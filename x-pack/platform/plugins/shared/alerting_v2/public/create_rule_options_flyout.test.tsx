@@ -250,6 +250,24 @@ describe('CreateRuleOptionsFlyout', () => {
       expect(screen.queryByTestId('mockComposeDiscoverFlyout')).not.toBeInTheDocument();
       expect(screen.getByTestId('mockRuleCreateOptionsFlyout')).toBeInTheDocument();
     });
+
+    it('opens straight on the ES|QL form when initialRuleType is esql', async () => {
+      renderFlyout({ initialQuery: 'FROM logs-*', initialRuleType: 'esql' });
+      resolveServices(mockServices);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('mockComposeDiscoverFlyout')).toBeInTheDocument();
+      });
+      expect(capturedComposeProps.initialQuery).toBe('FROM logs-*');
+      expect(capturedComposeProps.builderType).toBeUndefined();
+
+      act(() => {
+        (capturedComposeProps.onHistoryBack as () => void)();
+      });
+
+      expect(screen.queryByTestId('mockComposeDiscoverFlyout')).not.toBeInTheDocument();
+      expect(screen.getByTestId('mockRuleCreateOptionsFlyout')).toBeInTheDocument();
+    });
   });
 
   describe('selector → threshold transition', () => {

@@ -14,6 +14,9 @@ import { openAppMenuOverflow } from '@kbn/app-header/test_helpers';
 import { useRouteBreadcrumb } from '../../../breadcrumbs/use_route_breadcrumb';
 import { useApplicationLinks } from '../../../hooks/use_application_links';
 import { useShareAction } from '../../../hooks/use_share_action';
+import { useEnvironment } from '../../../hooks/use_environment';
+import { useQueryParam } from '../../../hooks/use_query_param';
+import { useCreateAlertMenuItem } from '../../alerts/use_create_alert_menu_item';
 import { MobileApplicationPage } from './mobile_application_page';
 import { MobileCrashesTab } from '../mobile_crashes/mobile_crashes_tab';
 import { MobileOverview } from './mobile_overview';
@@ -36,6 +39,12 @@ jest.mock('../../../hooks/use_applications_href', () => ({
 }));
 jest.mock('../../../hooks/use_application_links');
 jest.mock('../../../hooks/use_share_action');
+jest.mock('../../../hooks/use_environment');
+jest.mock('../../../hooks/use_query_param');
+jest.mock('../../alerts/use_create_alert_menu_item');
+jest.mock('../../alerts/alerts_tab', () => ({
+  AlertsTab: () => <div data-test-subj="alertsTab" />,
+}));
 jest.mock('./use_mobile_discover_href');
 jest.mock('./use_mobile_kpis');
 jest.mock('./release_health/use_mobile_releases');
@@ -101,6 +110,14 @@ beforeEach(() => {
   });
   jest.mocked(useMobileDiscoverHref).mockReturnValue(DISCOVER_HREF);
   jest.mocked(useMobileKpis).mockReturnValue(KPIS_STATE);
+  jest
+    .mocked(useEnvironment)
+    .mockReturnValue({ environment: 'production', setEnvironment: jest.fn() });
+  jest.mocked(useQueryParam).mockImplementation((name) => ({
+    value: ({ osName: 'Android', release: '1.0.0' } as Record<string, string>)[name],
+    setValue: jest.fn(),
+  }));
+  jest.mocked(useCreateAlertMenuItem).mockReturnValue(undefined);
 });
 
 describe('MobileApplicationPage', () => {
@@ -234,6 +251,28 @@ describe('MobileApplicationPage', () => {
     expect(useMobileReleases).not.toHaveBeenCalled();
     expect(useMobileFreezes).not.toHaveBeenCalled();
     expect(useMobileAppStarts).not.toHaveBeenCalled();
+  });
+
+  it.each(['overview', 'crashes'] as const)(
+    'prefills the header Create alert with the crash-free sessions of the %s filters',
+    (tab) => {
+      render(<MobileApplicationPage serviceName="shop-mobile" selectedTab={tab} />);
+
+      expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith({
+        serviceName: 'shop-mobile',
+        isMobile: true,
+        templateId: 'mobile_crash_free_sessions',
+        environment: 'production',
+        osName: 'Android',
+        release: '1.0.0',
+      });
+    }
+  );
+
+  it('has no header Create alert on the Alerts tab', () => {
+    render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="alerts" />);
+
+    expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith(undefined);
   });
 
   it('runs no release health, stability or app starts query on the Crashes tab', () => {
