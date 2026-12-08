@@ -61,6 +61,7 @@ import { getDefaultActionSource } from '../common/get_default_action_source';
 import { LicensingService } from '../services/licensing';
 import { EmailNotificationService } from '../services/notifications/email_notification_service';
 import type { ConfigType } from '../config';
+import type { ObservablesWriteMode } from './cases/observables_write_mode';
 import type { CasesEventBus } from '../events/event_bus';
 import { getSavedObjectsTypes } from '../../common';
 import type { CasesWorkflowRunContext } from './workflows/operations';
@@ -88,6 +89,7 @@ interface CasesClientFactoryArgs {
   filesPluginStart: FilesStart;
   usageCounter?: IUsageCounter;
   config: ConfigType;
+  getObservablesWriteMode: () => ObservablesWriteMode;
   casesEventBus?: CasesEventBus;
   closeReasonValidator?: (
     closeReason: string,
@@ -231,6 +233,7 @@ export class CasesClientFactory {
       fileService,
       usageCounter: this.options.usageCounter,
       config: this.options.config,
+      getObservablesWriteMode: this.options.getObservablesWriteMode,
       casesEventBus: this.options.casesEventBus,
       request,
       closeReasonValidator: boundCloseReasonValidator,
