@@ -2532,7 +2532,7 @@ describe('Agent policy', () => {
         return { soClient, esClient };
       };
 
-      it('should not wait for a refresh when no searched field changes', async () => {
+      it('should wait for a refresh by default', async () => {
         const { soClient, esClient } = setup();
 
         await agentPolicyService.update(soClient, esClient, 'mocked', {
@@ -2541,17 +2541,33 @@ describe('Agent policy', () => {
           description: 'after',
         });
 
+        expect(soClient.update.mock.calls[0][3]).toEqual({});
+      });
+
+      it('should not wait for a refresh with skipRefreshWait when no searched field changes', async () => {
+        const { soClient, esClient } = setup();
+
+        await agentPolicyService.update(
+          soClient,
+          esClient,
+          'mocked',
+          { name: 'mocked', namespace: 'default', description: 'after' },
+          { skipRefreshWait: true }
+        );
+
         expect(soClient.update.mock.calls[0][3]).toEqual({ refresh: false });
       });
 
-      it('should wait for a refresh when a searched field changes', async () => {
+      it('should wait for a refresh with skipRefreshWait when a searched field changes', async () => {
         const { soClient, esClient } = setup();
 
-        await agentPolicyService.update(soClient, esClient, 'mocked', {
-          name: 'mocked',
-          namespace: 'default',
-          fleet_server_host_id: 'fleet-server-host-1',
-        });
+        await agentPolicyService.update(
+          soClient,
+          esClient,
+          'mocked',
+          { name: 'mocked', namespace: 'default', fleet_server_host_id: 'fleet-server-host-1' },
+          { skipRefreshWait: true }
+        );
 
         expect(soClient.update.mock.calls[0][3]).toEqual({});
       });

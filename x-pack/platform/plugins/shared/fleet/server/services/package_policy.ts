@@ -642,6 +642,8 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       createDatasetTemplates?: boolean;
       /** Proceed even if some active agents don't satisfy the package's agent version condition. */
       acknowledgeAgentVersionIncompatibility?: boolean;
+      /** Don't wait for the agent policy revision bumps to be searchable. See `update`. */
+      skipRefreshWait?: boolean;
     } = {},
     context?: RequestHandlerContext,
     request?: KibanaRequest
@@ -944,6 +946,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
           // An overwrite replaces a policy whose conditions may be removed.
           agentVersionConditionsUnchanged:
             !options?.overwrite && addsNoAgentVersionConditions(pkgInfo, assetsMap),
+          skipRefreshWait: options?.skipRefreshWait,
         }
       );
     }
@@ -1115,6 +1118,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       agentVersionConditionsUnchanged?: boolean;
       updatedPackageNames?: string[];
       asyncDeploy?: boolean;
+      skipRefreshWait?: boolean;
     } = {}
   ) {
     return runWithCache(() =>
@@ -1129,6 +1133,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
               : undefined,
             agentVersionConditionsUnchanged: options.agentVersionConditionsUnchanged,
             updatedPackageNames: options.updatedPackageNames,
+            skipRefreshWait: options.skipRefreshWait,
           }),
         {
           concurrency: MAX_CONCURRENT_AGENT_POLICIES_OPERATIONS_10,
@@ -1979,6 +1984,13 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       asyncDeploy?: boolean;
       /** Proceed even if some active agents don't satisfy the package's agent version condition. */
       acknowledgeAgentVersionIncompatibility?: boolean;
+      /**
+       * Return without waiting for the package policy and agent policy writes to be searchable.
+       * For Fleet's own save routes, whose follow-up reads get policies by ID. Callers that search
+       * package policies right after updating them (and then update with the version they found)
+       * should leave this unset. Updates that change a field Fleet searches on always wait.
+       */
+      skipRefreshWait?: boolean;
     },
     context?: RequestHandlerContext
   ): Promise<PackagePolicy> {
@@ -2267,11 +2279,12 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       .update<PackagePolicySOAttributes>(savedObjectType, id, updatedAttributes, {
         version,
         // The agent policies are rebuilt below with findAllForAgentPolicy, which reads by ID, so
-        // most updates don't need to wait for a refresh. Wait when a field that Fleet finds package
-        // policies by changes (including moving to other agent policies), so searches see it.
-        ...(changesSearchedPackagePolicyField(oldPackagePolicy, updatedAttributes)
-          ? {}
-          : { refresh: false as const }),
+        // callers that opt in don't need to wait for a refresh. Still wait when a field that Fleet
+        // finds package policies by changes (including moving to other agent policies).
+        ...(options?.skipRefreshWait &&
+        !changesSearchedPackagePolicyField(oldPackagePolicy, updatedAttributes)
+          ? { refresh: false as const }
+          : {}),
       })
       .catch(catchAndSetErrorStackTrace.withMessage(`update of package policy [${id}] failed`));
 
@@ -2334,6 +2347,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       ? this.bumpAgentPoliciesRevision({ soClient, esClient }, [...associatedPolicyIds], {
           user: options?.user,
           asyncDeploy: options?.asyncDeploy,
+          skipRefreshWait: options?.skipRefreshWait,
           agentVersionConditionsUnchanged:
             !clearedInputsForVersions &&
             keepsAgentVersionConditions({

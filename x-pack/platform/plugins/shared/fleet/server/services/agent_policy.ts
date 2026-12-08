@@ -294,6 +294,8 @@ class AgentPolicyService {
        */
       agentVersionConditions?: 'recompute' | 'keep';
       updatedPackageNames?: string[];
+      /** Don't wait for the saved object write to be searchable. See `skipRefreshWait` on `update`. */
+      skipRefreshWait?: boolean;
     } = {
       bumpRevision: true,
       removeProtection: false,
@@ -384,11 +386,12 @@ class AgentPolicyService {
         id,
         updatedAttributes,
         // Every read that follows (here, in the deploy, and in other saves) gets the agent policy
-        // by ID, which is realtime, so most updates don't need to wait for a refresh. Wait when a
-        // field that Fleet finds agent policies by changes, so those searches see the update.
-        changesSearchedAgentPolicyField(existingAgentPolicy, updatedAttributes)
-          ? {}
-          : { refresh: false }
+        // by ID, which is realtime, so callers that opt in don't need to wait for a refresh. Still
+        // wait when a field that Fleet finds agent policies by changes, so those searches see it.
+        options.skipRefreshWait &&
+          !changesSearchedAgentPolicyField(existingAgentPolicy, updatedAttributes)
+          ? { refresh: false }
+          : {}
       )
       .catch(catchAndSetErrorStackTrace.withMessage(`SO update to agent policy [${id}] failed`));
 
@@ -1147,6 +1150,13 @@ class AgentPolicyService {
       bumpRevision?: boolean;
       requestSpaceId?: string;
       isRequiredVersionsAuthorized?: boolean;
+      /**
+       * Return without waiting for the update to be searchable. For Fleet's own save routes,
+       * whose follow-up reads get the policy by ID. Callers that search agent policies right
+       * after updating them should leave this unset. Updates that change a field Fleet searches
+       * on always wait.
+       */
+      skipRefreshWait?: boolean;
     }
   ): Promise<AgentPolicy> {
     const logger = this.getLogger('update');
@@ -1231,6 +1241,7 @@ class AgentPolicyService {
       removeProtection: false,
       skipValidation: options?.skipValidation ?? false,
       agentVersionConditions: 'recompute',
+      skipRefreshWait: options?.skipRefreshWait,
     })
       .then((updatedAgentPolicy) => {
         return this.runExternalCallbacks(
@@ -1413,6 +1424,8 @@ class AgentPolicyService {
       agentVersionConditionsUnchanged?: boolean;
       /** Packages of the updated package policies; stored conditions listing one are recomputed. */
       updatedPackageNames?: string[];
+      /** See `skipRefreshWait` on `update`. */
+      skipRefreshWait?: boolean;
     }
   ): Promise<void> {
     return withSpan('bump_agent_policy_revision', async () => {
@@ -1424,6 +1437,7 @@ class AgentPolicyService {
         asyncDeploy: options?.asyncDeploy,
         agentVersionConditions: options?.agentVersionConditionsUnchanged ? 'keep' : 'recompute',
         updatedPackageNames: options?.updatedPackageNames,
+        skipRefreshWait: options?.skipRefreshWait,
       });
     });
   }

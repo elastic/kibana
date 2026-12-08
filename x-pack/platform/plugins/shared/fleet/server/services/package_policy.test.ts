@@ -4501,7 +4501,10 @@ describe('Package policy service', () => {
     });
 
     describe('refresh', () => {
-      const updateWith = async (changes: Partial<NewPackagePolicy>) => {
+      const updateWith = async (
+        changes: Partial<NewPackagePolicy>,
+        options: { skipRefreshWait?: boolean } = { skipRefreshWait: true }
+      ) => {
         const savedObjectsClient = createSavedObjectClientMock();
         const existing = createPackagePolicyMock();
         savedObjectsClient.bulkGet.mockResolvedValue({
@@ -4516,14 +4519,21 @@ describe('Package policy service', () => {
           return attrs;
         });
         const elasticsearchClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
-        await packagePolicyService.update(savedObjectsClient, elasticsearchClient, 'test', {
-          ...existing,
-          ...changes,
-        });
+        await packagePolicyService.update(
+          savedObjectsClient,
+          elasticsearchClient,
+          'test',
+          { ...existing, ...changes },
+          options
+        );
         return savedObjectsClient.update.mock.calls[0][3];
       };
 
-      it('should not wait for a refresh when no searched field changes', async () => {
+      it('should wait for a refresh by default', async () => {
+        expect(await updateWith({ description: 'after' }, {})).not.toHaveProperty('refresh');
+      });
+
+      it('should not wait for a refresh with skipRefreshWait when no searched field changes', async () => {
         expect(await updateWith({ description: 'after' })).toEqual(
           expect.objectContaining({ refresh: false })
         );
