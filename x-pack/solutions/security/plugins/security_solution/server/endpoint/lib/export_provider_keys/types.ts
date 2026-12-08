@@ -16,6 +16,10 @@ export interface ExportProviderKeyAttributes {
   type: 'account_key';
   /** The Azure storage account the key was saved for. In AAD */
   account_name: string;
+  /** The container the key was saved for. In AAD */
+  container: string;
+  /** The provider's `service_url` when the key was saved; absent when it had none. In AAD */
+  service_url?: string;
   /** Encrypted */
   account_key: string;
   /** ISO timestamp; not in AAD */
@@ -26,8 +30,10 @@ export interface ExportProviderKeyAttributes {
 export interface ExportProviderKeyMetadata {
   id: string;
   package_policy_id: string;
-  /** The storage account the key was saved for (in AAD, so stored in clear) */
+  /** The destination the key was saved for (in AAD, so stored in clear) */
   account_name: string;
+  container: string;
+  service_url?: string;
   created_at: string;
 }
 
@@ -35,9 +41,10 @@ export interface ExportProviderKeyMetadata {
 export interface ExportProviderKeyService {
   /**
    * The decrypted key for `provider`, or `undefined` when the provider has no reference, the object is
-   * missing or can't be decrypted, it belongs to another package policy, its `account_name` differs from
-   * the provider's, or encryption is unavailable. Logs those cases at debug. Any other read error
-   * (e.g. Elasticsearch unavailable) is thrown.
+   * missing or can't be decrypted, it belongs to another package policy, its destination
+   * (`account_name`, `container` or `service_url`) differs from the provider's, or encryption is
+   * unavailable. Logs those cases at debug. Any other read error (e.g. Elasticsearch unavailable) is
+   * thrown.
    */
   getAccountKey(packagePolicyId: string, provider: ExportProvider): Promise<string | undefined>;
 }
@@ -57,6 +64,9 @@ export interface ExportProviderKeyClientInterface extends ExportProviderKeyServi
   createAccountKey(options: {
     packagePolicyId: string;
     accountName: string;
+    container: string;
+    /** Stored only when given */
+    serviceUrl?: string;
     accountKey: string;
   }): Promise<string>;
 

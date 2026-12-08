@@ -262,6 +262,8 @@ export const getSetExportProviderKeyHandler = (
       createdKeyId = await keyClient.createAccountKey({
         packagePolicyId,
         accountName: provider.account_name,
+        container: provider.container,
+        serviceUrl: provider.service_url,
         accountKey: request.body.account_key,
       });
       // `const` so the non-null value stays narrowed inside the `.map()` callback below.

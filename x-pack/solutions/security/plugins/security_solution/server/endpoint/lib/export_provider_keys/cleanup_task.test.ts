@@ -40,6 +40,7 @@ const createKeyMetadata = (
   id: KEY_ID,
   package_policy_id: PACKAGE_POLICY_ID,
   account_name: 'mystorageaccount',
+  container: 'my-container',
   created_at: OLD_ENOUGH_CREATED_AT,
   ...overrides,
 });

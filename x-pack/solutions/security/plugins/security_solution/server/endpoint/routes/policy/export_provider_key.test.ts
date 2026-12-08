@@ -220,6 +220,8 @@ describe('PUT export provider key route', () => {
       expect(keyClient.createAccountKey).toHaveBeenCalledWith({
         packagePolicyId: PACKAGE_POLICY_ID,
         accountName: provider1.account_name,
+        container: provider1.container,
+        serviceUrl: undefined,
         accountKey: VALID_KEY,
       });
 
@@ -265,6 +267,19 @@ describe('PUT export provider key route', () => {
       expect(getAllLoggedText()).not.toContain(VALID_KEY);
     });
 
+    it("binds the key to the provider's service URL when it has one", async () => {
+      const serviceUrl = 'https://acct1.blob.core.windows.net';
+      fleetServices.packagePolicy.get.mockResolvedValue(
+        buildPolicy([{ ...provider1, service_url: serviceUrl }, provider2])
+      );
+
+      await callRoute();
+
+      expect(keyClient.createAccountKey).toHaveBeenCalledWith(
+        expect.objectContaining({ container: provider1.container, serviceUrl })
+      );
+    });
+
     it("doesn't look up or delete a key when the provider had none", async () => {
       await callRoute();
 
@@ -286,6 +301,7 @@ describe('PUT export provider key route', () => {
               id: OLD_KEY_ID,
               package_policy_id: packagePolicyId,
               account_name: provider1.account_name,
+              container: provider1.container,
               created_at: '2026-06-15T12:00:00.000Z',
             },
           ],

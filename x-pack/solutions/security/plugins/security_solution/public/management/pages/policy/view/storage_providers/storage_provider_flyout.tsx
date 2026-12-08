@@ -42,7 +42,7 @@ import type {
   ExportProviderType,
 } from '../../../../../../common/endpoint/types';
 import {
-  ACCOUNT_KEY_ACCOUNT_CHANGED_HELP_TEXT,
+  ACCOUNT_KEY_DESTINATION_CHANGED_HELP_TEXT,
   ACCOUNT_KEY_CREDENTIAL_TYPE_LABEL,
   ACCOUNT_KEY_FIELD_HELP_TEXT,
   ACCOUNT_KEY_FIELD_LABEL,
@@ -104,8 +104,8 @@ const isExportProviderType = (value: string): value is ExportProviderType =>
   (EXPORT_PROVIDER_TYPES as readonly string[]).includes(value);
 
 /**
- * The key is required on add, and on edit once the storage account name changed (the server drops
- * the old account's key reference); otherwise an empty value on edit means
+ * The key is required on add, and on edit once the destination (account name, container or service
+ * URL) changed (the server drops the old key reference); otherwise an empty value on edit means
  * "leave the stored key as is".
  */
 const getAccountKeyValidationError = (
@@ -206,12 +206,17 @@ export const StorageProviderFlyout = memo<StorageProviderFlyoutProps>(
 
     const fieldsDisabled = isSaving || isKeyOnlyRetry;
     const hasKeyReference = isEdit && Boolean(provider?.credentials);
-    // Changing the account points exports at a new destination (the warning below) and makes the
-    // key required: the server drops the old account's key reference
+    // The account, container and service URL are where exports to this name go. Changing one also
+    // redirects exports that haven't reached a host yet (the warnings below) and makes the key
+    // required: the key is bound to one destination, so the server drops the old reference
     const isAccountNameChanged =
       isEdit && !isKeyOnlyRetry && values.account_name !== provider.account_name;
+    const isContainerChanged = isEdit && !isKeyOnlyRetry && values.container !== provider.container;
+    const isServiceUrlChanged =
+      isEdit && !isKeyOnlyRetry && values.service_url !== (provider.service_url ?? '');
+    const isDestinationChanged = isAccountNameChanged || isContainerChanged || isServiceUrlChanged;
     const showKeyInput =
-      isKeyOnlyRetry || !hasKeyReference || isReplacingKey || isAccountNameChanged;
+      isKeyOnlyRetry || !hasKeyReference || isReplacingKey || isDestinationChanged;
     const trimmedAccountKey = accountKeyInput.trim();
     const hasKeyEntered = showKeyInput && trimmedAccountKey !== '';
 
@@ -237,7 +242,7 @@ export const StorageProviderFlyout = memo<StorageProviderFlyoutProps>(
       [otherIds, updatedProvider]
     );
     const keyError = showKeyInput
-      ? getAccountKeyValidationError(!isEdit || isAccountNameChanged, trimmedAccountKey)
+      ? getAccountKeyValidationError(!isEdit || isDestinationChanged, trimmedAccountKey)
       : undefined;
     const isValid = Object.keys(fieldErrors).length === 0 && !keyError;
     // Fields are read-only during a key-only retry, so they can never account for a change there
@@ -245,11 +250,6 @@ export const StorageProviderFlyout = memo<StorageProviderFlyoutProps>(
     const isChanged = isFieldsChanged || hasKeyEntered;
     const canSave = isValid && isChanged && !isSaving;
     const isRenamed = isEdit && !isKeyOnlyRetry && values.id !== provider.id;
-    // Container and service URL are where exports to this name go; a change also redirects
-    // exports that haven't reached a host yet
-    const isContainerChanged = isEdit && !isKeyOnlyRetry && values.container !== provider.container;
-    const isServiceUrlChanged =
-      isEdit && !isKeyOnlyRetry && values.service_url !== (provider.service_url ?? '');
 
     const getVisibleError = (field: ExportProviderFieldName): string | undefined => {
       const error = fieldErrors[field];
@@ -465,8 +465,8 @@ export const StorageProviderFlyout = memo<StorageProviderFlyoutProps>(
               <EuiFormRow
                 label={ACCOUNT_KEY_FIELD_LABEL}
                 helpText={
-                  isAccountNameChanged
-                    ? ACCOUNT_KEY_ACCOUNT_CHANGED_HELP_TEXT
+                  isDestinationChanged
+                    ? ACCOUNT_KEY_DESTINATION_CHANGED_HELP_TEXT
                     : ACCOUNT_KEY_FIELD_HELP_TEXT
                 }
                 isInvalid={Boolean(visibleKeyError)}

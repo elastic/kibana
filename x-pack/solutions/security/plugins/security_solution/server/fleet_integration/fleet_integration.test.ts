@@ -2566,6 +2566,7 @@ describe('Fleet integrations', () => {
           id: 'key-1',
           package_policy_id: PACKAGE_POLICY_ID,
           account_name: 'acct',
+          container: 'dumps',
           created_at: new Date(NOW).toISOString(),
           ...overrides,
         });

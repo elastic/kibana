@@ -26,6 +26,7 @@ import {
   EXPORT_PROVIDER_KEY_DELETE_AUDIT_ACTION,
   EXPORT_PROVIDER_KEY_SAVED_OBJECT_TYPE,
 } from './constants';
+import { getExportProviderKeyDestinationMismatch } from './key_destination';
 import type {
   ExportProviderKeyAttributes,
   ExportProviderKeyClientInterface,
@@ -51,12 +52,16 @@ const toMetadata = ({
   attributes: {
     package_policy_id: packagePolicyId,
     account_name: accountName,
+    container,
+    service_url: serviceUrl,
     created_at: createdAt,
   },
 }: SavedObject<ExportProviderKeyAttributes>): ExportProviderKeyMetadata => ({
   id,
   package_policy_id: packagePolicyId,
   account_name: accountName,
+  container,
+  ...(serviceUrl !== undefined ? { service_url: serviceUrl } : {}),
   created_at: createdAt,
 });
 
@@ -94,10 +99,14 @@ export class ExportProviderKeyClient implements ExportProviderKeyClientInterface
   public async createAccountKey({
     packagePolicyId,
     accountName,
+    container,
+    serviceUrl,
     accountKey,
   }: {
     packagePolicyId: string;
     accountName: string;
+    container: string;
+    serviceUrl?: string;
     accountKey: string;
   }): Promise<string> {
     if (!this.isEncryptionAvailable()) {
@@ -112,6 +121,8 @@ export class ExportProviderKeyClient implements ExportProviderKeyClientInterface
         package_policy_id: packagePolicyId,
         type: 'account_key',
         account_name: accountName,
+        container,
+        ...(serviceUrl !== undefined ? { service_url: serviceUrl } : {}),
         account_key: accountKey,
         created_at: new Date().toISOString(),
       }
@@ -169,9 +180,11 @@ export class ExportProviderKeyClient implements ExportProviderKeyClientInterface
       );
     }
 
-    if (attributes.account_name !== provider.account_name) {
+    const destinationMismatch = getExportProviderKeyDestinationMismatch(attributes, provider);
+
+    if (destinationMismatch) {
       return logNoKey(
-        `key [id=${keyId}] was saved for another storage account [${attributes.account_name}]`
+        `key [id=${keyId}] was saved for another destination (${destinationMismatch} differs)`
       );
     }
 
