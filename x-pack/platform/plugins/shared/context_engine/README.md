@@ -607,10 +607,13 @@ so a change to the engine defaults does not change what a dreaming run can carry
 The dreaming workflows (`dreaming`, `dreaming_transcripts`, `relationships` and
 `maintenance`) read what changed since they last got, and a run with nothing to
 resume from starts 7 days back (`default_hours: 168`). The window a run derives on
-its own, from the last successful run or a saved cursor, is never older than 30 days
-(`max_hours: 720`). A schedule that was paused or failing for longer resumes from 30
-days back, and a backlog older than that is not read automatically, so the first
-scheduled run has a bounded model cost.
+its own from the last successful run's time or a saved cursor is never older than 30
+days (`max_hours: 720`), so a schedule that was paused or failing for longer resumes
+from 30 days back, and the first scheduled run has a bounded model cost. The clamp
+does not apply to a resume point that `relationships` and `maintenance` load from the
+output of their last successful run: they prefer it to the clamped window, so a run
+that stopped at its read limit, followed by a pause longer than 30 days, still
+resumes from where it stopped.
 
 To read an older backlog once, run the workflow manually with the optional `since`
 input, an ISO 8601 time:
@@ -621,8 +624,11 @@ input, an ISO 8601 time:
 
 `since` replaces the derived window and is not clamped, so it can reach past 30 days.
 It ignores the saved cursor and the last run's resume point, and the run reads from
-`since` onward, up to the workflow's read limit. When it stops at that limit, the run
-it queues continues from where it stopped (see "Dreaming progress and failures").
+`since` onward, up to the workflow's read limit. When `dreaming` or
+`dreaming_transcripts` stops at that limit, the run it queues continues from where it
+stopped (see "Dreaming progress and failures"). `relationships` and `maintenance`
+queue nothing: a capped run only returns where it stopped, so reading the rest of the
+backlog takes another manual run with that `since` or a scheduled run.
 Use `dry_run` with `since` first to see what a catch-up would write. Setting `since`
 to `1970-01-01T00:00:00.000Z` reads the whole history.
 
