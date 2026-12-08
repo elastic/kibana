@@ -213,27 +213,24 @@ describe('isolate host step', () => {
       new Error('socket hang up'),
       'unexpected',
       null,
-    ])(
-      'should return unconfirmed dispatch for %p',
-      async (error) => {
-        callKibanaApi.mockRejectedValue(error);
-        expect(await start()).toMatchObject({
-          output: {
-            status: 'failed',
-            error_code: 'DISPATCH_UNCONFIRMED',
-            action_ids: [],
-            dropped_endpoint_ids: [],
-            results: initialInput.endpoint_ids.map((endpoint_id) => ({
-              endpoint_id,
-              agent_type: 'endpoint',
-              status: 'pending',
-            })),
-          },
-        });
-        expect(callKibanaApi).toHaveBeenCalledTimes(1);
-        expect(context.logger.warn).toHaveBeenCalledTimes(1);
-      }
-    );
+    ])('should return unconfirmed dispatch for %p', async (error) => {
+      callKibanaApi.mockRejectedValue(error);
+      expect(await start()).toMatchObject({
+        output: {
+          status: 'failed',
+          error_code: 'DISPATCH_UNCONFIRMED',
+          action_ids: [],
+          dropped_endpoint_ids: [],
+          results: initialInput.endpoint_ids.map((endpoint_id) => ({
+            endpoint_id,
+            agent_type: 'endpoint',
+            status: 'pending',
+          })),
+        },
+      });
+      expect(callKibanaApi).toHaveBeenCalledTimes(1);
+      expect(context.logger.warn).toHaveBeenCalledTimes(1);
+    });
     it.each([{}, { id: '' }, { id: 12 }])(
       'should return unconfirmed dispatch without an action id: %j',
       async (data) => {
