@@ -133,6 +133,19 @@ describe('ExecutionError', () => {
       expect(screen.getByText(/rejected the credentials/i)).toBeInTheDocument();
     });
 
+    it('points at the connector configuration when the inference endpoint is not found', () => {
+      renderWithIntl(
+        <ExecutionError
+          error={createConnectorError(
+            404,
+            "No connector or inference endpoint found for ID '.anthropic-claude-3.7-sonnet-chat_completion'"
+          )}
+        />
+      );
+
+      expect(screen.getByText(/inference endpoint could not be found/i)).toBeInTheDocument();
+    });
+
     it('describes rate limiting as retryable', () => {
       renderWithIntl(<ExecutionError error={createConnectorError(429)} />);
 

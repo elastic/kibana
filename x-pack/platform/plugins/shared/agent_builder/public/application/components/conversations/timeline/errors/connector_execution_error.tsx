@@ -26,6 +26,10 @@ const labels = {
     defaultMessage:
       'The model provider is rate limiting this request. Wait a moment before trying again, or select a different model.',
   }),
+  notFound: i18n.translate('xpack.agentBuilder.executionError.connector.notFound', {
+    defaultMessage:
+      'The model or its inference endpoint could not be found. Verify the connector configuration, or select a different model.',
+  }),
   serverError: i18n.translate('xpack.agentBuilder.executionError.connector.serverError', {
     defaultMessage:
       'The model provider is currently unavailable. Try again in a moment, or select a different model.',
@@ -41,6 +45,8 @@ const getDescription = (statusCode: number): string => {
       return labels.unauthorized;
     case 403:
       return labels.forbidden;
+    case 404:
+      return labels.notFound;
     case 429:
       return labels.rateLimited;
     default:
