@@ -11,7 +11,6 @@ import type { MlPluginSetup } from '@kbn/ml-plugin/server';
 import type { ModuleJob } from '@kbn/ml-common-types/modules';
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 import { parseDuration } from '@kbn/alerting-plugin/common/parse_duration';
-import { ML_GROUP_IDS } from '../../../../common/constants';
 import { resolveMitreBuckets } from '../../detection_engine/mitre/resolve_mitre_buckets';
 
 export interface JobConfig {
@@ -115,33 +114,34 @@ const getMitreNameMaps = async ({
   }
 };
 
-const isNotFoundError = (err: unknown): boolean =>
-  typeof err === 'object' && err !== null && 'statusCode' in err && err.statusCode === 404;
-
-// Looking jobs up by security group takes two requests however many job ids are requested.
-// A job whose security group was removed is therefore not returned.
-const getSecurityGroupJobs = async ({
+// Each job is looked up by id, so an installed job is found whatever its groups are. The
+// lookups share one provider, so ML capabilities are resolved once per request.
+const getInstalledJobs = async ({
+  jobIds,
+  logger,
   ml,
   request,
   soClient,
-}: Pick<GetJobConfigOpts, 'ml' | 'request' | 'soClient'>) => {
-  // One provider for both lookups, so ML capabilities are resolved once.
+}: Pick<GetJobConfigOpts, 'logger' | 'ml' | 'request' | 'soClient'> & { jobIds: string[] }) => {
   const anomalyDetectors = ml.anomalyDetectorsProvider(request, soClient);
-  const jobsByGroup = await Promise.all(
-    ML_GROUP_IDS.map(async (groupId) => {
-      try {
-        const { jobs = [] } = await anomalyDetectors.jobs(groupId);
-        return jobs;
-      } catch (err) {
-        // The ML client reports a group with no jobs in this space as not found.
-        if (isNotFoundError(err)) return [];
-        throw err;
-      }
+  const jobsSettled = await Promise.allSettled(
+    jobIds.map(async (jobId) => {
+      const { jobs = [] } = await anomalyDetectors.jobs(jobId);
+      return jobs;
     })
   );
 
-  // A job can belong to both groups.
-  return [...new Map(jobsByGroup.flat().map((job) => [job.job_id, job])).values()];
+  return jobsSettled.flatMap((settled) => {
+    if (settled.status === 'fulfilled') return settled.value;
+
+    // A job that is not installed in the current space is rejected as not found.
+    logger.debug(
+      `Failed to fetch job config: ${
+        settled.reason instanceof Error ? settled.reason.message : String(settled.reason)
+      }`
+    );
+    return [];
+  });
 };
 
 export const getJobConfig = async ({
@@ -156,7 +156,6 @@ export const getJobConfig = async ({
   if (!securityModuleJobs.length) return result;
 
   try {
-    const securityJobs = await getSecurityGroupJobs({ ml, request, soClient });
     // The caller's module jobs are reused here, so the modules are listed once per request.
     const moduleCustomSettingsByJobId = new Map(
       securityModuleJobs.map(({ id, config }) => [
@@ -164,7 +163,13 @@ export const getJobConfig = async ({
         config.custom_settings as JobCustomSettings | undefined,
       ])
     );
-    const jobs = securityJobs.filter(({ job_id: jobId }) => moduleCustomSettingsByJobId.has(jobId));
+    const jobs = await getInstalledJobs({
+      jobIds: [...moduleCustomSettingsByJobId.keys()],
+      logger,
+      ml,
+      request,
+      soClient,
+    });
     if (!jobs.length) return result;
 
     const { tacticNameById, techniqueNameById } = await getMitreNameMaps({

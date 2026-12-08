@@ -34,26 +34,15 @@ const makeJob = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-// The ML client reports a group with no jobs in the space as a 404.
-const makeGroupNotFoundError = (groupId: string) =>
-  Object.assign(new Error(`No known job with id '${groupId}'`), { statusCode: 404 });
-
-// Serves jobs per group id, rejecting like the ML client does for a group without jobs.
-const mockJobsByGroup = (jobsByGroup: Record<string, Array<ReturnType<typeof makeJob>>>) =>
-  mockJobsFn.mockImplementation(async (groupId: string) => {
-    const jobs = jobsByGroup[groupId];
-    if (!jobs) throw makeGroupNotFoundError(groupId);
-    return { jobs };
-  });
+// The ML client rejects a job id that is not installed in the current space.
+const makeJobNotFoundError = (jobId: string) =>
+  Object.assign(new Error(`No known job with id '${jobId}'`), { statusCode: 404 });
 
 beforeEach(() => {
   jest.clearAllMocks();
   resetResolveMitreBucketsCache();
   logger = loggingSystemMock.createLogger();
-  mockJobsFn = jest.fn();
-  // Only the `security` group has jobs by default. It is looked up first, so a
-  // `mockResolvedValueOnce` in a test replaces the `security` group's jobs.
-  mockJobsByGroup({ security: [makeJob()] });
+  mockJobsFn = jest.fn().mockResolvedValue({ jobs: [makeJob()] });
   mockListModulesFn = jest.fn().mockResolvedValue([]);
   mockMl = {
     anomalyDetectorsProvider: jest.fn().mockReturnValue({ jobs: mockJobsFn }),
@@ -75,7 +64,9 @@ describe('getJobConfig', () => {
     expect(mockJobsFn).not.toHaveBeenCalled();
   });
 
-  it('looks jobs up once per security group, however many module jobs are passed', async () => {
+  it('looks each job up by id on a single provider', async () => {
+    mockJobsFn.mockResolvedValue({ jobs: [] });
+
     await getJobConfig({
       securityModuleJobs: makeModuleJobs(['job-a', 'job-b', 'job-c']),
       logger,
@@ -86,13 +77,11 @@ describe('getJobConfig', () => {
 
     // One provider means one ML capability check for the whole request.
     expect(mockMl.anomalyDetectorsProvider).toHaveBeenCalledTimes(1);
-    expect(mockJobsFn.mock.calls).toEqual([['security'], ['siem']]);
+    expect(mockJobsFn.mock.calls).toEqual([['job-a'], ['job-b'], ['job-c']]);
   });
 
-  it('ignores security group jobs that were not requested', async () => {
-    mockJobsByGroup({
-      security: [makeJob({ job_id: 'job-a' }), makeJob({ job_id: 'custom-security-job' })],
-    });
+  it('returns an installed job whose groups no longer include a security group', async () => {
+    mockJobsFn.mockResolvedValue({ jobs: [makeJob({ job_id: 'job-a', groups: ['custom'] })] });
 
     const result = await getJobConfig({
       securityModuleJobs: makeModuleJobs(['job-a']),
@@ -103,42 +92,13 @@ describe('getJobConfig', () => {
     });
 
     expect([...result.keys()]).toEqual(['job-a']);
-  });
-
-  it('returns requested jobs from the legacy group and from both groups only once', async () => {
-    mockJobsByGroup({
-      security: [makeJob({ job_id: 'job-a' })],
-      siem: [makeJob({ job_id: 'job-a' }), makeJob({ job_id: 'job-b' })],
-    });
-
-    const result = await getJobConfig({
-      securityModuleJobs: makeModuleJobs(['job-a', 'job-b']),
-      logger,
-      ml: mockMl,
-      request,
-      soClient,
-    });
-
-    expect([...result.keys()]).toEqual(['job-a', 'job-b']);
-  });
-
-  it('returns an empty map without logging an error when neither group has jobs in the space', async () => {
-    mockJobsByGroup({});
-
-    const result = await getJobConfig({
-      securityModuleJobs: makeModuleJobs(['job-a']),
-      logger,
-      ml: mockMl,
-      request,
-      soClient,
-    });
-
-    expect(result.size).toBe(0);
-    expect(logger.error).not.toHaveBeenCalled();
+    expect(mockJobsFn.mock.calls).toEqual([['job-a']]);
   });
 
   it('does not read MITRE data when none of the requested jobs are installed', async () => {
-    mockJobsByGroup({});
+    mockJobsFn.mockImplementation(async (jobId: string) => {
+      throw makeJobNotFoundError(jobId);
+    });
     const mitreDataClient: MitreAttackDataClient = {
       list: jest.fn(),
       getById: jest.fn(),
@@ -576,7 +536,9 @@ describe('getJobConfig', () => {
   });
 
   it('returns entries for multiple jobs', async () => {
-    mockJobsByGroup({ security: [makeJob({ job_id: 'job-a' }), makeJob({ job_id: 'job-b' })] });
+    mockJobsFn
+      .mockResolvedValueOnce({ jobs: [makeJob({ job_id: 'job-a' })] })
+      .mockResolvedValueOnce({ jobs: [makeJob({ job_id: 'job-b' })] });
 
     const result = await getJobConfig({
       securityModuleJobs: makeModuleJobs(['job-a', 'job-b']),
@@ -591,9 +553,10 @@ describe('getJobConfig', () => {
     expect(result.has('job-b')).toBe(true);
   });
 
-  it('skips requested jobs that are not installed in the space and returns the rest', async () => {
-    // The space-aware ML client only returns jobs installed in the current space.
-    mockJobsByGroup({ security: [makeJob({ job_id: 'job-a' })] });
+  it('skips jobs that are not installed in the space and returns the rest', async () => {
+    mockJobsFn
+      .mockResolvedValueOnce({ jobs: [makeJob({ job_id: 'job-a' })] })
+      .mockRejectedValueOnce(makeJobNotFoundError('job-b'));
 
     const result = await getJobConfig({
       securityModuleJobs: makeModuleJobs(['job-a', 'job-b']),
@@ -604,9 +567,10 @@ describe('getJobConfig', () => {
     });
 
     expect([...result.keys()]).toEqual(['job-a']);
+    expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining("'job-b'"));
   });
 
-  it('logs an error and returns an empty map when the jobs request fails', async () => {
+  it('logs a debug message and returns empty map when all jobs fail', async () => {
     mockJobsFn.mockRejectedValue(new Error('cluster unavailable'));
 
     const result = await getJobConfig({
@@ -618,26 +582,7 @@ describe('getJobConfig', () => {
     });
 
     expect(result.size).toBe(0);
-    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('cluster unavailable'));
-  });
-
-  it('logs an error and returns an empty map when only one group lookup fails', async () => {
-    // A partial list would silently hide anomalies, so it is not returned.
-    mockJobsFn.mockImplementation(async (groupId: string) => {
-      if (groupId === 'siem') throw new Error('cluster unavailable');
-      return { jobs: [makeJob({ job_id: 'job-1' })] };
-    });
-
-    const result = await getJobConfig({
-      securityModuleJobs: makeModuleJobs(['job-1']),
-      logger,
-      ml: mockMl,
-      request,
-      soClient,
-    });
-
-    expect(result.size).toBe(0);
-    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('cluster unavailable'));
+    expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining('cluster unavailable'));
   });
 });
 
