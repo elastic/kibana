@@ -34,11 +34,11 @@ import React, { useCallback, useState } from 'react';
  * Prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.08';
+export const PROTOTYPE_VERSION = '1.09';
 
 export type SamplingScenario = 'empty' | 'policies' | 'active';
 
-export type SamplingVariant = 'current' | 'editMode' | 'toggleUpfront';
+export type SamplingVariant = 'current' | 'editMode' | 'toggleUpfront' | 'footerOnChange';
 
 const SCENARIOS: ReadonlyArray<{
   id: SamplingScenario;
@@ -127,6 +127,19 @@ const VARIANTS: ReadonlyArray<{
       }
     ),
   },
+  {
+    id: 'footerOnChange',
+    label: i18n.translate('xpack.apm.settings.tailBasedSampling.prototype.variant.footerOnChange', {
+      defaultMessage: 'Footer on change',
+    }),
+    description: i18n.translate(
+      'xpack.apm.settings.tailBasedSampling.prototype.variant.footerOnChangeDescription',
+      {
+        defaultMessage:
+          'Policies and the sampling switch can be changed directly. The Apply bar appears when something has changed. Apply while sampling is off suggests enabling. Apply while sampling is on shows Sampling being updated.',
+      }
+    ),
+  },
 ];
 
 /**
@@ -138,6 +151,12 @@ const PROTOTYPE_CHANGELOG: ReadonlyArray<{
   summary: string;
   details?: string;
 }> = [
+  {
+    date: '2026-12-08',
+    summary: 'Add a Footer on change variant, and an enable switch on each policy. Bump to v1.09.',
+    details:
+      'Footer on change lets you edit policies and the sampling switch directly. The status says Editing - Unsaved changes, and the Apply bar appears only when something has changed. Apply shows a loading state while sampling is being enabled, disabled, or updated. Each policy row has an Enabled switch in every variant. A disabled policy is left out of the estimated share of traces kept. While sampling is in that wait, edit and delete stay on the row but are inactive. The empty state opens on Footer on change.',
+  },
   {
     date: '2026-12-07',
     summary: 'Make the empty-state diagram easier to read. Bump to v1.08.',
@@ -207,7 +226,7 @@ function isSamplingScenario(id: string): id is SamplingScenario {
 }
 
 function isSamplingVariant(id: string): id is SamplingVariant {
-  return id === 'current' || id === 'editMode' || id === 'toggleUpfront';
+  return id === 'current' || id === 'editMode' || id === 'toggleUpfront' || id === 'footerOnChange';
 }
 
 const formatChangelogDate = (isoDate: string): string => {
@@ -307,7 +326,7 @@ export function PrototypeSwitcher({
   const [selectedTab, setSelectedTab] = useState<PopoverTabId>('settings');
   const activeScenario = SCENARIOS.find((item) => item.id === scenario);
   const activeVariant = VARIANTS.find((item) => item.id === variant);
-  const hasNonDefault = scenario !== 'empty' || variant !== 'current';
+  const hasNonDefault = scenario !== 'empty' || variant !== 'footerOnChange';
 
   const toggle = useCallback(() => setIsOpen((prev) => !prev), []);
   const close = useCallback(() => setIsOpen(false), []);
@@ -351,8 +370,8 @@ export function PrototypeSwitcher({
       >
         <div
           css={css`
-            min-width: 480px;
-            max-width: min(560px, calc(100vw - ${euiTheme.size.l} * 2));
+            min-width: 640px;
+            max-width: min(760px, calc(100vw - ${euiTheme.size.l} * 2));
             display: flex;
             flex-direction: column;
             max-height: min(75vh, calc(100vh - ${euiTheme.size.l} * 3));

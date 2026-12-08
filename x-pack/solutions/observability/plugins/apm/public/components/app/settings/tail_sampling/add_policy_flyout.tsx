@@ -61,6 +61,8 @@ export interface NewSamplingPolicy {
   detail: string;
   action: SamplingAction;
   draft: PolicyDraft;
+  /** Absent or true means the policy is applied. */
+  enabled?: boolean;
   warning?: PolicyWarning;
 }
 
@@ -174,6 +176,7 @@ export function AddPolicyFlyout({
       matchAction,
       sharePercent,
     },
+    enabled: policy?.enabled !== false,
     warning: warning ?? policy?.warning,
   });
 
@@ -722,6 +725,9 @@ export function policiesToYaml(policies: NewSamplingPolicy[]): string {
     const { draft } = policy;
     lines.push(`  - name: ${yamlScalar(policy.name)}`);
     lines.push(`    type: ${draft.type}`);
+    if (policy.enabled === false) {
+      lines.push('    enabled: false');
+    }
     if (draft.type === 'status') {
       const selected = STATUS_OPTIONS.filter((status) => draft.statuses[status]);
       lines.push(`    statuses: ${selected.join(', ')}`);
@@ -804,6 +810,7 @@ export function policiesFromYaml(
       id,
       name,
       action: draft.type === 'attribute' ? draft.matchAction : 'keep',
+      enabled: record.enabled !== 'false',
       draft,
       warning: match?.warning,
       detail: policyDetail({
