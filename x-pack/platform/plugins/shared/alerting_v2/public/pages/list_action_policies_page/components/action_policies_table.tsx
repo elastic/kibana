@@ -88,9 +88,7 @@ export const ActionPoliciesTable = () => {
 
   const { actionPolicyLocators } = useAlertingLocators();
   const canWrite = useService(UserCapabilities).canWrite('actionPolicies');
-  const createWithAgent = useCreateWithAgent(
-    CREATE_ACTION_POLICY_WITH_AGENT_INITIAL_PROMPT
-  );
+  const createWithAgent = useCreateWithAgent(CREATE_ACTION_POLICY_WITH_AGENT_INITIAL_PROMPT);
   const areAgentBuilderSkillsAvailable = useAreAgentBuilderSkillsAvailable();
   const abSkillRequirements = useAgentBuilderSkillsRequirements();
   const createWithAgentTooltipText = getCreateActionPolicyWithAgentTooltipText(abSkillRequirements);
