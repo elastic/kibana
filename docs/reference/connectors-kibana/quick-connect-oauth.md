@@ -6,7 +6,7 @@ applies_to:
   serverless: preview
   stack: preview 9.5+
   deployment:
-    ess: preview 9.5+
+    ech: preview
     self: unavailable
 ---
 
