@@ -37,9 +37,12 @@ export const OwnershipStateBadge = ({
   seenAt,
   signals,
   connectors,
+  tooltip,
   now,
 }: {
   state: KnownState;
+  /** How it got its state ("Confirmed by Ana in the UI · today"); replaces the default hover. */
+  tooltip?: string;
   /** Who last set it, for the Confirmed tooltip. */
   lastSet?: LastSet;
   /** When `service.name` was last seen, for the Seen in data tooltip. */
@@ -56,12 +59,15 @@ export const OwnershipStateBadge = ({
         {STATE_LABELS.confirmed}
       </EuiBadge>
     );
-    return lastSet?.by ? (
+    return tooltip || lastSet?.by ? (
       <EuiToolTip
-        content={i18n.translate('xpack.nightshift.ownershipPages.state.confirmedBy', {
-          defaultMessage: 'Confirmed by {by}',
-          values: { by: lastSet.by },
-        })}
+        content={
+          tooltip ??
+          i18n.translate('xpack.nightshift.ownershipPages.state.confirmedBy', {
+            defaultMessage: 'Confirmed by {by}',
+            values: { by: lastSet!.by },
+          })
+        }
       >
         {badge}
       </EuiToolTip>
@@ -93,18 +99,21 @@ export const OwnershipStateBadge = ({
       badge
     );
   }
+  const suggested = (
+    <EuiBadge
+      color="hollow"
+      css={css`
+        border-style: dashed;
+      `}
+      data-test-subj="nightshiftState-suggested"
+    >
+      {STATE_LABELS.suggested}
+    </EuiBadge>
+  );
   return (
     <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
       <EuiFlexItem grow={false}>
-        <EuiBadge
-          color="hollow"
-          css={css`
-            border-style: dashed;
-          `}
-          data-test-subj="nightshiftState-suggested"
-        >
-          {STATE_LABELS.suggested}
-        </EuiBadge>
+        {tooltip ? <EuiToolTip content={tooltip}>{suggested}</EuiToolTip> : suggested}
       </EuiFlexItem>
       {connectors && connectors.length > 0 ? (
         <EuiFlexItem grow={false}>

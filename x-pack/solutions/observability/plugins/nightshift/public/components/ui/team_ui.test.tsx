@@ -167,7 +167,7 @@ describe('TeamLink', () => {
 
     expect(screen.getByTestId('nightshiftTeamLink-opex-team')).toHaveAttribute(
       'href',
-      '/app/nightshift/teams/opex-team'
+      '/app/nightshift/teams?team=opex-team'
     );
   });
 
@@ -177,7 +177,7 @@ describe('TeamLink', () => {
 
     fireEvent.click(screen.getByTestId('nightshiftTeamLink-opex-team'));
 
-    expect(mockNavigateToUrl).toHaveBeenCalledWith('/app/nightshift/teams/opex-team');
+    expect(mockNavigateToUrl).toHaveBeenCalledWith('/app/nightshift/teams?team=opex-team');
   });
 
   it('leaves a new-tab click to the browser', () => {

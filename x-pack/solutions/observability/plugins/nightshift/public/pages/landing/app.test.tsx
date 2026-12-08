@@ -377,7 +377,7 @@ describe('NightshiftApp', () => {
       // Review opens the team's page, where the "To confirm" block lists each item.
       expect(screen.getByTestId('nightshiftHomeThingsToConfirmReview')).toHaveAttribute(
         'href',
-        '/app/nightshift/teams/checkout'
+        '/app/nightshift/teams?team=checkout'
       );
     });
 

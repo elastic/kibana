@@ -22,6 +22,10 @@ const daysSince = (iso: string, now: Date) =>
   Math.max(0, Math.floor((now.getTime() - Date.parse(iso)) / DAY_MS));
 
 /** "today", "1 day ago", "47 days ago": plain and the same everywhere on these pages. */
+const NOT_SET = i18n.translate('xpack.nightshift.ownershipPages.notSet', {
+  defaultMessage: 'Not set',
+});
+
 export const ago = (iso: string, now: Date = new Date()): string =>
   i18n.translate('xpack.nightshift.ownershipPages.ago', {
     defaultMessage: '{days, plural, =0 {today} one {# day ago} other {# days ago}}',
@@ -177,12 +181,39 @@ export const FieldWithFreshness = ({
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <EuiText size="s">
-            <strong>
-              {shown ||
-                i18n.translate('xpack.nightshift.ownershipPages.notSet', {
-                  defaultMessage: 'Not set',
-                })}
-            </strong>
+            <strong>{shown || NOT_SET}</strong>
+          </EuiText>
+        </EuiFlexItem>
+        {shown ? (
+          <EuiFlexItem grow={false}>
+            <FreshnessDot value={value} meta={meta} now={now} testSubject={`${testSubject}Dot`} />
+          </EuiFlexItem>
+        ) : null}
+      </EuiFlexGroup>
+      <LastSetLine lastSet={meta?.last_set} now={now} />
+    </div>
+  );
+};
+
+/** A field's value as a key fact: the value (or "Not set"), its freshness dot, and who set it. */
+export const FieldValue = ({
+  value,
+  meta,
+  now,
+  testSubject,
+}: {
+  value?: string | readonly string[];
+  meta?: FieldMeta;
+  now?: Date;
+  testSubject: string;
+}) => {
+  const shown = Array.isArray(value) ? value.join(', ') : (value as string | undefined);
+  return (
+    <div data-test-subj={testSubject}>
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+        <EuiFlexItem grow={false}>
+          <EuiText size="s">
+            {shown ? <strong>{shown}</strong> : <span style={{ opacity: 0.7 }}>{NOT_SET}</span>}
           </EuiText>
         </EuiFlexItem>
         {shown ? (

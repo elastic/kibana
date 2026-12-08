@@ -31,7 +31,11 @@ export const useUrlParams = () => {
   const history = useHistory();
   const params = useMemo(() => new URLSearchParams(search), [search]);
   const set = useCallback(
-    (changes: Record<string, string | undefined>) => {
+    (
+      changes: Record<string, string | undefined>,
+      /** Push a history entry (opening or closing a flyout), so Back undoes it. Filters replace. */
+      { push = false, hash }: { push?: boolean; hash?: string } = {}
+    ) => {
       const next = new URLSearchParams(history.location.search);
       for (const [key, value] of Object.entries(changes)) {
         if (value === undefined || value === '' || value === ANY) {
@@ -40,7 +44,12 @@ export const useUrlParams = () => {
           next.set(key, value);
         }
       }
-      history.replace({ search: next.toString() });
+      const location = { search: next.toString(), ...(hash !== undefined ? { hash } : {}) };
+      if (push) {
+        history.push(location);
+      } else {
+        history.replace(location);
+      }
     },
     [history]
   );

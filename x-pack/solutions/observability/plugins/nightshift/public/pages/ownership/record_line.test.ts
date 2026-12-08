@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { recordLine } from './record_line';
+import { evidenceSummary, recordLine, stateTooltip } from './record_line';
 
 const now = new Date('2026-12-08T12:00:00Z');
 const daysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
@@ -52,5 +52,55 @@ describe('recordLine', () => {
     expect(recordLine({ source: 'Jira' }, now)).toBe('Found by Jira');
     expect(recordLine({ source: 'person' }, now)).toBeUndefined();
     expect(recordLine({}, now)).toBeUndefined();
+  });
+});
+
+describe('stateTooltip', () => {
+  it('says who confirmed it, how and when', () => {
+    expect(
+      stateTooltip({ accepted: { by: 'elastic', via: 'ui', at: daysAgo(0) } }, 'confirmed', now)
+    ).toBe('Confirmed by elastic in the UI · today');
+  });
+
+  it('says a record confirmed before marks were kept has no known person', () => {
+    expect(stateTooltip({ source: 'PagerDuty' }, 'confirmed', now)).toBe(
+      'Confirmed before Nightshift recorded who confirmed it'
+    );
+  });
+
+  it('says Created via API for a record made accepted by a script', () => {
+    const at = daysAgo(2);
+    expect(
+      stateTooltip(
+        {
+          created: { by: 'gitops-sync', via: 'api', at },
+          accepted: { by: 'gitops-sync', via: 'api', at },
+        },
+        'confirmed',
+        now
+      )
+    ).toBe('Created via API by gitops-sync · 2 days ago');
+  });
+
+  it('says where a suggestion was found and that nobody confirmed it', () => {
+    expect(
+      stateTooltip(
+        { created: { by: 'import', via: 'api', source: 'PagerDuty', at: daysAgo(1) } },
+        'suggested',
+        now
+      )
+    ).toBe('Suggested · found by the PagerDuty import · not confirmed yet');
+    expect(stateTooltip({}, 'suggested', now)).toBe('Suggested · not confirmed yet');
+  });
+
+  it('the Evidence link summary adds where it was seen', () => {
+    expect(
+      evidenceSummary(
+        { accepted: { by: 'elastic', via: 'ui', at: daysAgo(0) } },
+        'confirmed',
+        ['PagerDuty', 'Rootly'],
+        now
+      )
+    ).toBe('Confirmed by elastic in the UI · today · seen in PagerDuty and Rootly');
   });
 });

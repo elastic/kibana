@@ -11,7 +11,7 @@ import { buildFacetIndex } from '../knowledge/wiki/facets';
 import { buildKnowledgeGraph } from '../knowledge/wiki/knowledge_graph';
 import { filtersFromParams } from '../knowledge/wiki/tab';
 import type { WikiPageSummary } from '../knowledge/wiki/types';
-import { knowledgeCounts } from './knowledge_card';
+import { entryTypeCounts, knowledgeCounts, knowledgeEntries } from './knowledge_card';
 
 const teams: Team[] = [
   {
@@ -63,6 +63,25 @@ describe('knowledgeCounts', () => {
   });
 });
 
+describe('knowledgeEntries', () => {
+  const many = buildKnowledgeGraph({
+    teams,
+    serviceCounts: [],
+    pages: [
+      page('pm_old', 'Shipping outage', 'postmortem'),
+      { ...page('q_new', 'Shipping error rate', 'query'), updated_at: '2026-12-05T00:00:00.000Z' },
+      page('alert_1', 'Shipping latency', 'alert'),
+      page('rb_1', 'Restart shipping', 'runbook'),
+    ],
+  });
+
+  it('lists runbooks, then alerts, then the newest of the rest, without teams or services', () => {
+    const entries = knowledgeEntries(many, buildFacetIndex(many, teams), { team: 'sre' });
+    expect(entries.map(({ kind }) => kind)).toEqual(['runbook', 'alert', 'query', 'postmortem']);
+    expect(entryTypeCounts(entries).map(({ kind }) => kind)).toHaveLength(4);
+  });
+});
+
 describe('ownership URLs', () => {
   it('the wiki links set the same filters the wiki reads from its URL', () => {
     const params = (path: string) => new URLSearchParams(path.split('?')[1]);
@@ -73,10 +92,13 @@ describe('ownership URLs', () => {
     expect(filtersFromParams(params(wikiFilterPath({ service: 'shipping' })))).toEqual({
       service: ['shipping'],
     });
+    expect(params(wikiFilterPath({ service: 'shipping' }, 'alert', 'type')).get('group')).toBe(
+      'type'
+    );
   });
 
   it('team and service links point at their page and flyout', () => {
-    expect(teamPath('opex team')).toBe('/teams/opex%20team');
+    expect(teamPath('opex team')).toBe('/teams?team=opex%20team');
     expect(servicePath('payments-api')).toBe('/services?service=payments-api');
   });
 });

@@ -8,6 +8,7 @@
 import {
   EuiButton,
   EuiButtonEmpty,
+  EuiComboBox,
   EuiFieldText,
   EuiFlexGroup,
   EuiFlexItem,
@@ -17,17 +18,24 @@ import {
   EuiFlyoutHeader,
   EuiForm,
   EuiFormRow,
+  EuiLink,
   EuiTitle,
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import type { OwnershipTeam } from '@kbn/nightshift-investigations-plugin/common';
 import { i18n } from '@kbn/i18n';
 import React, { useState } from 'react';
-import type { TeamWrite } from '../../data/ownership/use_ownership_api';
+import { useOwnershipTeams, type TeamWrite } from '../../data/ownership/use_ownership_api';
 import { LastSetLine } from './freshness';
 import { FIELD_LABELS } from './to_confirm';
 
-type FormField = 'name' | 'aliases' | 'slack_channel' | 'pagerduty' | 'email' | 'fallback_team';
+export type FormField =
+  | 'name'
+  | 'aliases'
+  | 'slack_channel'
+  | 'pagerduty'
+  | 'email'
+  | 'fallback_team';
 const FIELDS: FormField[] = [
   'name',
   'aliases',
@@ -40,12 +48,129 @@ const FIELDS: FormField[] = [
 const LABELS: Record<FormField, string> = {
   name: i18n.translate('xpack.nightshift.ownershipPages.form.name', { defaultMessage: 'Name' }),
   aliases: i18n.translate('xpack.nightshift.ownershipPages.form.aliases', {
-    defaultMessage: 'Aliases (comma separated)',
+    defaultMessage: 'Aliases',
   }),
   slack_channel: FIELD_LABELS.slack_channel,
   pagerduty: FIELD_LABELS.pagerduty,
   email: FIELD_LABELS.email,
   fallback_team: FIELD_LABELS.fallback_team,
+};
+
+/** An example of what to enter, shown muted in the empty field. */
+export const PLACEHOLDERS: Record<FormField, string> = {
+  name: i18n.translate('xpack.nightshift.ownershipPages.form.namePlaceholder', {
+    defaultMessage: 'Checkout',
+  }),
+  aliases: i18n.translate('xpack.nightshift.ownershipPages.form.aliasesPlaceholder', {
+    defaultMessage: 'Checkout Squad, team-checkout',
+  }),
+  slack_channel: i18n.translate('xpack.nightshift.ownershipPages.form.slackPlaceholder', {
+    defaultMessage: '#checkout-oncall',
+  }),
+  pagerduty: i18n.translate('xpack.nightshift.ownershipPages.form.pagerdutyPlaceholder', {
+    defaultMessage: 'https://your-company.pagerduty.com/teams/PABC123',
+  }),
+  email: i18n.translate('xpack.nightshift.ownershipPages.form.emailPlaceholder', {
+    defaultMessage: 'checkout-team@your-company.com',
+  }),
+  fallback_team: i18n.translate('xpack.nightshift.ownershipPages.form.fallbackPlaceholder', {
+    defaultMessage: 'Platform SRE',
+  }),
+};
+
+/** One line under each field: what it is for. */
+export const HELP_TEXT: Record<FormField, string> = {
+  name: i18n.translate('xpack.nightshift.ownershipPages.form.nameHelp', {
+    defaultMessage: 'What people call the team.',
+  }),
+  aliases: i18n.translate('xpack.nightshift.ownershipPages.form.aliasesHelp', {
+    defaultMessage:
+      'Other names for this team in PagerDuty, Rootly, GitHub or Slack, separated by commas. Imports use them to match the same team.',
+  }),
+  slack_channel: i18n.translate('xpack.nightshift.ownershipPages.form.slackHelp', {
+    defaultMessage: 'The channel to reach this team in. Start with #. Nothing is sent to it yet.',
+  }),
+  pagerduty: i18n.translate('xpack.nightshift.ownershipPages.form.pagerdutyHelp', {
+    defaultMessage: "The team's PagerDuty page, or its name there.",
+  }),
+  email: i18n.translate('xpack.nightshift.ownershipPages.form.emailHelp', {
+    defaultMessage: "A shared address for the team, not a person's.",
+  }),
+  fallback_team: i18n.translate('xpack.nightshift.ownershipPages.form.fallbackHelp', {
+    defaultMessage: "Another team to use when this team can't be reached. Pick from your teams.",
+  }),
+};
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** A light check on one field; an empty field is always fine. Undefined when the value is fine. */
+export const fieldError = (field: FormField, raw: string): string | undefined => {
+  const value = raw.trim();
+  if (!value) {
+    return undefined;
+  }
+  if (field === 'slack_channel' && !value.startsWith('#')) {
+    return i18n.translate('xpack.nightshift.ownershipPages.form.slackError', {
+      defaultMessage: 'Slack channels start with #.',
+    });
+  }
+  if (field === 'email' && !EMAIL.test(value)) {
+    return i18n.translate('xpack.nightshift.ownershipPages.form.emailError', {
+      defaultMessage: 'Enter an address like team@your-company.com.',
+    });
+  }
+  if (field === 'pagerduty' && /^http/i.test(value)) {
+    try {
+      const url = new URL(value);
+      if (!/^https?:$/.test(url.protocol) || !url.hostname.includes('.')) {
+        throw new Error('not a web address');
+      }
+    } catch {
+      return i18n.translate('xpack.nightshift.ownershipPages.form.pagerdutyError', {
+        defaultMessage:
+          'Enter a full web address, like https://your-company.pagerduty.com/teams/PABC123, or the name in PagerDuty.',
+      });
+    }
+  }
+  return undefined;
+};
+
+/** Fallback: one of the other teams, searchable. A stored value no team matches is still shown. */
+const FallbackSelect = ({
+  value,
+  self,
+  onChange,
+}: {
+  value: string;
+  self?: string;
+  onChange: (value: string) => void;
+}) => {
+  const { data } = useOwnershipTeams();
+  const options = (data?.teams ?? [])
+    .filter(({ slug, status }) => slug !== self && status !== 'dismissed')
+    .map(({ slug, name }) => ({ label: name, value: slug }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  const selected = value
+    ? [
+        options.find((option) => option.value === value || option.label === value) ?? {
+          label: value,
+          value,
+        },
+      ]
+    : [];
+  return (
+    <EuiComboBox
+      fullWidth
+      compressed
+      singleSelection={{ asPlainText: true }}
+      placeholder={PLACEHOLDERS.fallback_team}
+      options={options}
+      selectedOptions={selected}
+      onChange={(picked) => onChange(picked[0]?.value ?? '')}
+      aria-label={LABELS.fallback_team}
+      data-test-subj="nightshiftTeamForm-fallback_team"
+    />
+  );
 };
 
 const valuesOf = (team?: OwnershipTeam): Record<FormField, string> => ({
@@ -98,13 +223,21 @@ export const TeamFormFlyout = ({
   const [values, setValues] = useState(initial);
   const [isSaving, setIsSaving] = useState(false);
   const body = changedFields(initial, values);
-  const canSave = values.name.trim().length > 0 && Object.keys(body).length > 0;
+  const errors = Object.fromEntries(
+    FIELDS.map((field) => [field, fieldError(field, values[field])])
+  ) as Record<FormField, string | undefined>;
+  const canSave =
+    values.name.trim().length > 0 &&
+    Object.keys(body).length > 0 &&
+    FIELDS.every((field) => !errors[field]);
 
   return (
     <EuiFlyout
       onClose={onClose}
       size="s"
       ownFocus
+      // A form over the team's flyout stands on its own; it does not join that flyout's session.
+      session="never"
       aria-labelledby={titleId}
       data-test-subj="nightshiftTeamForm"
     >
@@ -125,16 +258,57 @@ export const TeamFormFlyout = ({
       <EuiFlyoutBody>
         <EuiForm component="form">
           {FIELDS.map((field) => (
-            <EuiFormRow key={field} label={LABELS[field]} fullWidth>
+            <EuiFormRow
+              key={field}
+              label={LABELS[field]}
+              helpText={HELP_TEXT[field]}
+              isInvalid={Boolean(errors[field])}
+              error={
+                errors[field] ? (
+                  <>
+                    {errors[field]}
+                    {field === 'slack_channel' ? (
+                      <>
+                        {' '}
+                        <EuiLink
+                          onClick={() =>
+                            setValues({
+                              ...values,
+                              slack_channel: `#${values.slack_channel.trim()}`,
+                            })
+                          }
+                          data-test-subj="nightshiftTeamFormAddHash"
+                        >
+                          {i18n.translate('xpack.nightshift.ownershipPages.form.addHash', {
+                            defaultMessage: 'Add #',
+                          })}
+                        </EuiLink>
+                      </>
+                    ) : null}
+                  </>
+                ) : undefined
+              }
+              fullWidth
+            >
               <>
                 <LastSetLine lastSet={team?.meta?.[field]?.last_set} />
-                <EuiFieldText
-                  fullWidth
-                  compressed
-                  value={values[field]}
-                  onChange={(event) => setValues({ ...values, [field]: event.target.value })}
-                  data-test-subj={`nightshiftTeamForm-${field}`}
-                />
+                {field === 'fallback_team' ? (
+                  <FallbackSelect
+                    value={values.fallback_team}
+                    self={team?.slug}
+                    onChange={(next) => setValues({ ...values, fallback_team: next })}
+                  />
+                ) : (
+                  <EuiFieldText
+                    fullWidth
+                    compressed
+                    placeholder={PLACEHOLDERS[field]}
+                    isInvalid={Boolean(errors[field])}
+                    value={values[field]}
+                    onChange={(event) => setValues({ ...values, [field]: event.target.value })}
+                    data-test-subj={`nightshiftTeamForm-${field}`}
+                  />
+                )}
               </>
             </EuiFormRow>
           ))}

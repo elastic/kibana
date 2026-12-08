@@ -6,9 +6,9 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryHistory, type MemoryHistory } from 'history';
-import { Route, Router } from '@kbn/shared-ux-router';
+import { Route, Router, Routes } from '@kbn/shared-ux-router';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { OwnershipTeam, ServiceRecord } from '@kbn/nightshift-investigations-plugin/common';
@@ -19,11 +19,13 @@ import {
   useOwnershipTeam,
   useOwnershipTeams,
 } from '../../data/ownership/use_ownership_api';
+import { OBJECT_SECTIONS } from './object_flyout';
 import { ServicesList } from './services_list';
 import { TeamPage } from './team_page';
 import { TeamsList } from './teams_list';
 
 const mockAddSuccess = jest.fn();
+const mockNavigateToUrl = jest.fn();
 jest.mock('../../data/ownership/use_ownership_api');
 jest.mock('../../data/investigations/use_fetch_investigation_services', () => ({
   useFetchInvestigationServices: () => ({
@@ -42,9 +44,23 @@ jest.mock('../../data/sandbox_connectors/use_fetch_sandbox_connectors', () => ({
   }),
 }));
 jest.mock('./knowledge_card', () => ({
-  KnowledgeCard: ({ filter }: { filter: object }) => (
+  KnowledgeSection: ({ filter }: { filter: object }) => (
     <div data-test-subj="knowledgeCard">{JSON.stringify(filter)}</div>
   ),
+}));
+jest.mock('../knowledge/wiki/entry_flyout', () => ({
+  EntryFlyout: ({ node, onBack }: { node?: { id: string }; onBack?: () => void }) => (
+    <div data-test-subj="nightshiftKnowledgeReader">
+      {node?.id}
+      <button data-test-subj="entryBack" onClick={onBack} />
+    </div>
+  ),
+}));
+jest.mock('../knowledge/wiki/use_wiki', () => ({
+  useWikiPages: () => ({ data: { pages: [] } }),
+}));
+jest.mock('../../data/ownership/use_ownership', () => ({
+  useTeams: () => ({ data: { teams: [] } }),
 }));
 jest.mock('../../components/ui/team_link', () => ({
   TeamLink: ({ name, slug }: { name?: string; slug: string }) => (
@@ -57,7 +73,7 @@ jest.mock('../../hooks/use_kibana', () => ({
       application: {
         capabilities: { nightshift: { show: true, manage: true } },
         getUrlForApp: (app: string, { path }: { path: string }) => `/app/${app}${path}`,
-        navigateToUrl: jest.fn(),
+        navigateToUrl: mockNavigateToUrl,
       },
       http: { basePath: { get: () => '' } },
       notifications: { toasts: { addSuccess: mockAddSuccess, addDanger: jest.fn() } },
@@ -202,6 +218,24 @@ const renderAt = (path: string, route: string, Component: React.ComponentType) =
   return history;
 };
 
+/** The Teams routes as the app has them: `/teams/:id` lands on the list with that team open. */
+const renderTeam = (path: string) => {
+  const history: MemoryHistory = createMemoryHistory({ initialEntries: [path] });
+  render(
+    <EuiProvider>
+      <I18nProvider>
+        <Router history={history}>
+          <Routes>
+            <Route path="/teams/:id" component={TeamPage} />
+            <Route path="/teams" component={TeamsList} />
+          </Routes>
+        </Router>
+      </I18nProvider>
+    </EuiProvider>
+  );
+  return history;
+};
+
 const rowNames = (testSubject: string) =>
   within(screen.getByTestId(testSubject))
     .getAllByRole('row')
@@ -223,10 +257,10 @@ describe('TeamsList', () => {
     expect(screen.getByTestId('nightshiftTeamsView-suggestions')).toHaveTextContent(
       'Suggestions (1)'
     );
+    // A field that differs and a suggested service: mixed, so the label counts them.
     expect(within(table).getByTestId('nightshiftReason-checkout')).toHaveTextContent(
-      'Slack differs'
+      '2 things to review'
     );
-    expect(within(table).getByTestId('nightshiftReason-checkout')).toHaveTextContent('+1');
     expect(within(table).queryByTestId('nightshiftReason-calm')).not.toBeInTheDocument();
   });
 
@@ -332,17 +366,17 @@ describe('TeamsList', () => {
 
 describe('TeamPage', () => {
   it('shows one Confirm for a suggested team, with Dismiss in a menu; Confirm calls the API', () => {
-    renderAt('/teams/opex', '/teams/:id', TeamPage);
+    renderTeam('/teams/opex');
     expect(screen.queryByTestId('nightshiftTeamAccept')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('nightshiftTeamConfirm'));
     expect(actions.acceptTeam.mutate).toHaveBeenCalledWith({ id: 'opex' });
-    fireEvent.click(screen.getByTestId('nightshiftTeamMore'));
-    fireEvent.click(screen.getByTestId('nightshiftTeamDismiss'));
+    fireEvent.click(screen.getByTestId('nightshiftTeamFlyoutMore'));
+    fireEvent.click(screen.getByTestId('nightshiftTeamFlyoutDismiss'));
     expect(actions.dismissTeam.mutate).toHaveBeenCalledWith({ id: 'opex' });
   });
 
   it('has no Accept for an accepted team, and keeps a small To confirm line for non-service items only', () => {
-    renderAt('/teams/checkout', '/teams/:id', TeamPage);
+    renderTeam('/teams/checkout');
     expect(screen.queryByTestId('nightshiftTeamConfirm')).not.toBeInTheDocument();
     const block = screen.getByTestId('nightshiftToConfirm');
     expect(block).toHaveTextContent('To confirm (1)');
@@ -356,12 +390,12 @@ describe('TeamPage', () => {
       isLoading: false,
       isError: false,
     });
-    renderAt('/teams/calm', '/teams/:id', TeamPage);
+    renderTeam('/teams/calm');
     expect(screen.queryByTestId('nightshiftToConfirm')).not.toBeInTheDocument();
   });
 
   it('shows each contact field with its freshness and who last set it', () => {
-    renderAt('/teams/checkout', '/teams/:id', TeamPage);
+    renderTeam('/teams/checkout');
     expect(screen.getByTestId('nightshiftTeamField-slack_channelDot')).toHaveAttribute(
       'data-freshness',
       'differs'
@@ -379,7 +413,7 @@ describe('TeamPage', () => {
   });
 
   it('splits services into Known and Suggested, links Knowledge, and opens a service in a flyout', () => {
-    const history = renderAt('/teams/checkout', '/teams/:id', TeamPage);
+    const history = renderTeam('/teams/checkout');
     expect(screen.getByText('Known services (1)')).toBeInTheDocument();
     expect(screen.getByText('Suggested services (1)')).toBeInTheDocument();
     expect(rowNames('nightshiftTeamServices')).toEqual(['checkout-api']);
@@ -393,8 +427,9 @@ describe('TeamPage', () => {
       )
     ).toBeInTheDocument();
     expect(screen.getByTestId('knowledgeCard')).toHaveTextContent('{"team":"checkout"}');
-    fireEvent.click(screen.getByTestId('nightshiftOpenService-checkout-api'));
-    expect(history.location.search).toBe('?service=checkout-api');
+    // A related service opens beside the team, as its child flyout.
+    fireEvent.click(screen.getByTestId('nightshiftRelated-service:checkout-api'));
+    expect(new URLSearchParams(history.location.search).get('child')).toBe('service:checkout-api');
   });
 
   it('a seen-in-data service on the team page is Known with the Seen in data badge', () => {
@@ -411,7 +446,7 @@ describe('TeamPage', () => {
       },
       isLoading: false,
     });
-    renderAt('/teams/checkout', '/teams/:id', TeamPage);
+    renderTeam('/teams/checkout');
     expect(rowNames('nightshiftTeamServices')).toEqual(['checkout-api', 'checkout-worker']);
     expect(screen.queryByText('Suggested services (0)')).not.toBeInTheDocument();
     expect(screen.queryByTestId('nightshiftTeamSuggestedServices')).not.toBeInTheDocument();
@@ -423,7 +458,7 @@ describe('TeamPage', () => {
       services: ['a', 'b', 'c'].map((name) => ({ name, status: 'suggested' as const })),
     };
     (useOwnershipTeam as jest.Mock).mockReturnValue({ data: many, isLoading: false });
-    renderAt('/teams/checkout', '/teams/:id', TeamPage);
+    renderTeam('/teams/checkout');
     fireEvent.click(screen.getByTestId('nightshiftSuggestionAdd-a'));
     expect(actions.acceptService.mutateAsync).toHaveBeenCalledWith({ id: 'a', team: 'checkout' });
     fireEvent.click(screen.getByTestId('nightshiftSuggestionDismiss-b'));
@@ -444,20 +479,20 @@ describe('TeamPage', () => {
       data: { ...checkout, services: names(6) },
       isLoading: false,
     });
-    renderAt('/teams/checkout', '/teams/:id', TeamPage);
+    renderTeam('/teams/checkout');
     const button = screen.getByText('Suggested services (6)').closest('button')!;
     expect(button).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('keeps Suggested services open at five or fewer', () => {
-    renderAt('/teams/checkout', '/teams/:id', TeamPage);
+    renderTeam('/teams/checkout');
     const button = screen.getByText('Suggested services (1)').closest('button')!;
     expect(button).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('edits a team, sending only the changed fields', async () => {
-    renderAt('/teams/checkout', '/teams/:id', TeamPage);
-    fireEvent.click(screen.getByTestId('nightshiftTeamEdit'));
+    renderTeam('/teams/checkout');
+    fireEvent.click(screen.getByTestId('nightshiftTeamFlyoutEdit'));
     expect(screen.getByTestId('nightshiftTeamForm')).toHaveTextContent(
       'Set via API by gitops-sync'
     );
@@ -473,7 +508,7 @@ describe('TeamPage', () => {
   });
 
   it('says when there is no such team', () => {
-    renderAt('/teams/nope', '/teams/:id', TeamPage);
+    renderTeam('/teams/nope');
     expect(screen.getByTestId('nightshiftTeamPageNotFound')).toBeInTheDocument();
   });
 });
@@ -646,12 +681,17 @@ describe('ServiceFlyout', () => {
       'data-freshness',
       'differs'
     );
-    expect(screen.getByTestId('nightshiftServiceViewInApm-payments-api')).toHaveAttribute(
-      'href',
-      '/app/apm/services/payments-api/overview'
+    // Telemetry and the empty "Seen in" row are gone: one Seen in data line, investigations under
+    // Related, and where it was reported in Evidence.
+    expect(screen.queryByTestId('nightshiftServiceTelemetry')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftServiceSeenIn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftServiceSeenInData')).toHaveTextContent(
+      'Not in service.name in the last 7 days'
     );
-    expect(screen.getByTestId('nightshiftServiceSeenIn')).toHaveTextContent('Rootly');
-    expect(screen.getByTestId('nightshiftServiceSeenIn')).toHaveTextContent('4 investigations');
+    expect(screen.getByTestId('nightshiftServiceInvestigations')).toHaveTextContent(
+      '4 investigations'
+    );
+    expect(screen.getByTestId('nightshiftEvidenceRow-source:Rootly')).toBeInTheDocument();
     expect(within(flyout).getByTestId('nightshiftToConfirm')).toHaveTextContent(
       'payments-api: owner Checkout → Payments'
     );
@@ -665,17 +705,20 @@ describe('ServiceFlyout', () => {
     );
   });
 
-  it('says a service without telemetry names is not seen in telemetry', () => {
+  it('has no Telemetry row, and says when service.name has not had it', () => {
     renderAt('/services?service=accounting', '/services', ServicesList);
-    expect(screen.getByTestId('nightshiftServiceTelemetry')).toHaveTextContent(
-      'Not seen in telemetry'
+    const flyout = screen.getByTestId('nightshiftServiceFlyout');
+    expect(within(flyout).queryByText('Telemetry')).not.toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftServiceSeenInData')).toHaveTextContent(
+      'Not in service.name in the last 7 days'
     );
   });
 
   it('opens Manage with the API filled in for the service', () => {
     renderAt('/services?service=cart', '/services', ServicesList);
     const flyout = screen.getByTestId('nightshiftServiceFlyout');
-    fireEvent.click(within(flyout).getByTestId('nightshiftManageWithApi'));
+    fireEvent.click(within(flyout).getByTestId('nightshiftServiceFlyoutMore'));
+    fireEvent.click(screen.getByTestId('nightshiftServiceFlyoutManageWithApi'));
     expect(screen.getByTestId('nightshiftApiFlyout')).toHaveTextContent(
       '/internal/ownership/services/cart/_accept'
     );
@@ -753,7 +796,7 @@ describe('Services: where it was seen, and opening a seen-only service', () => {
     }));
     renderAt('/services?service=ghost', '/services', ServicesList);
     expect(screen.getByTestId('nightshiftServiceSeenInData')).toHaveTextContent(
-      'Seen in traces (apm), logs (generic.otel)'
+      'Traces and logs · 2 min ago'
     );
     const traces = screen.getByTestId('nightshiftEvidenceRow-data:traces:apm');
     expect(traces).toHaveTextContent('Traces · apm · 5 min ago');
@@ -768,78 +811,36 @@ describe('Services: where it was seen, and opening a seen-only service', () => {
   });
 });
 
-describe('Wiki entries column and filter', () => {
-  const withWiki = (name: string, count: number, by: Record<string, number>): ServiceRecord => ({
-    id: name,
-    name,
-    status: 'accepted',
-    wiki_count: count,
-    wiki_by_type: by,
-  });
-  beforeEach(() => {
-    (useOwnershipServices as jest.Mock).mockReturnValue({
-      data: {
-        services: [
-          withWiki('alpha', 5, { runbook: 3, postmortem: 2 }),
-          withWiki('beta', 0, {}),
-          {
-            ...withWiki('gamma', 1, { runbook: 1 }),
-            status: 'suggested',
-            source: 'Rootly',
-          },
-        ],
-      },
-      isLoading: false,
-    });
-    (useOwnershipTeams as jest.Mock).mockReturnValue({
-      data: {
-        teams: [
-          { ...checkout, wiki_count: 2, wiki_by_type: { runbook: 2 } },
-          { ...calm, wiki_count: 0 },
-        ],
-      },
-      isLoading: false,
-    });
-  });
-
-  it('shows the count as a link to the wiki filtered to the service, and 0 muted', () => {
-    renderAt('/services', '/services', ServicesList);
-    const alpha = screen.getByTestId('nightshiftOpenService-alpha').closest('tr')!;
-    const link = within(alpha).getByTestId('nightshiftWikiCount');
-    expect(link).toHaveTextContent('5');
-    expect(link.getAttribute('href')).toContain('/knowledge/wiki?svc=alpha');
-    const beta = screen.getByTestId('nightshiftOpenService-beta').closest('tr')!;
-    expect(within(beta).getByTestId('nightshiftWikiCount-zero')).toHaveTextContent('0');
-  });
-
-  it('hover splits the count by type', async () => {
-    renderAt('/services', '/services', ServicesList);
-    fireEvent.mouseOver(screen.getAllByTestId('nightshiftWikiCount')[0]);
-    expect(await screen.findByText('Runbooks 3, Postmortems 2')).toBeInTheDocument();
-  });
-
-  it('Teams link to team:<id> in the wiki', () => {
-    renderAt('/teams', '/teams', TeamsList);
-    const link = screen.getByTestId('nightshiftWikiCount');
-    expect(link.getAttribute('href')).toContain('/knowledge/wiki?teamFilter=checkout');
-  });
-
-  it('With and Without entries narrow the list in Known and in Suggestions', () => {
+describe('No wiki entry counts on the lists (they made the list slow)', () => {
+  it('neither list has a Wiki entries column or filter, and ?wiki= is ignored', () => {
     renderAt('/services?wiki=with', '/services', ServicesList);
-    expect(rowNames('nightshiftServicesTable')).toEqual(['alpha']);
+    expect(screen.queryByText('Wiki entries')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftServicesFilter-wiki')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftWikiCount')).not.toBeInTheDocument();
+    expect(rowNames('nightshiftServicesTable')).toEqual(['accounting', 'cart', 'payments-api']);
+    cleanup();
+    renderAt('/teams', '/teams', TeamsList);
+    expect(screen.queryByText('Wiki entries')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftTeamsFilter-wiki')).not.toBeInTheDocument();
   });
 
-  it('Without entries keeps the ones with none', () => {
-    renderAt('/services?wiki=without', '/services', ServicesList);
-    expect(rowNames('nightshiftServicesTable')).toEqual(['beta']);
-  });
-
-  it('the filter works on Suggestions too, and is set from its dropdown into the URL', () => {
-    const history = renderAt('/services?view=suggestions&wiki=with', '/services', ServicesList);
-    expect(rowNames('nightshiftServicesTable')).toEqual(['gamma']);
-    fireEvent.click(screen.getByTestId('nightshiftServicesFilter-wiki'));
-    fireEvent.click(screen.getByTestId('nightshiftServicesFilter-wikiOption-without'));
-    expect(history.location.search).toContain('wiki=without');
+  it("wiki evidence in a flyout comes from the record's own route, not the list", () => {
+    const wiki = [{ page_id: 'r1', page_title: 'Cart runbook', source: 'Rootly' }];
+    (useOwnershipService as jest.Mock).mockImplementation((id?: string) => ({
+      data: { ...services.find((service) => service.name === id)!, wiki_evidence: wiki },
+      isLoading: false,
+      isError: false,
+    }));
+    renderAt('/services?service=cart', '/services', ServicesList);
+    expect(screen.getByTestId('nightshiftEvidenceRow-wiki:r1:0')).toHaveTextContent('Cart runbook');
+    cleanup();
+    (useOwnershipTeam as jest.Mock).mockReturnValue({
+      data: { ...calm, wiki_evidence: wiki },
+      isLoading: false,
+      isError: false,
+    });
+    renderTeam('/teams?team=calm');
+    expect(screen.getByTestId('nightshiftEvidenceRow-wiki:r1:0')).toHaveTextContent('Cart runbook');
   });
 });
 
@@ -875,11 +876,9 @@ describe('Marks, Confirm and Evidence', () => {
     renderAt(`/services?service=${record.name}`, '/services', ServicesList);
   };
 
-  it('a found service says so under the title, with one Confirm and no "New service" block', () => {
+  it('a found service has nothing under its title, one Confirm and no "New service" block', () => {
     openFlyout(marked);
-    expect(screen.getByTestId('nightshiftRecordLine')).toHaveTextContent(
-      'Found by the PagerDuty import · 3 days ago, not confirmed yet'
-    );
+    expect(screen.queryByTestId('nightshiftRecordLine')).not.toBeInTheDocument();
     expect(screen.queryByTestId('nightshiftToConfirm')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('nightshiftServiceFlyoutConfirm'));
     expect(actions.acceptService.mutate).toHaveBeenCalledWith({ id: 'found', team: undefined });
@@ -892,7 +891,11 @@ describe('Marks, Confirm and Evidence', () => {
     openFlyout(marked);
     const section = screen.getByTestId('nightshiftEvidence');
     expect(section.querySelector('button')).toHaveAttribute('aria-expanded', 'false');
-    expect(within(section).getByText('Evidence (2)')).toBeInTheDocument();
+    // The mark, one row per source (PagerDuty found it, Rootly reported its owner), the report.
+    expect(within(section).getByText('Evidence (4)')).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftEvidenceRow-source:PagerDuty')).toHaveTextContent(
+      'Found in PagerDuty'
+    );
     expect(screen.getByTestId('nightshiftEvidenceRow-mark')).toHaveTextContent(
       'Found by the PagerDuty import'
     );
@@ -912,7 +915,7 @@ describe('Marks, Confirm and Evidence', () => {
       created: { by: 'import', via: 'api', source: 'PagerDuty', at: daysAgo(9) },
       accepted: { by: 'Ana', via: 'ui', at: daysAgo(3) },
     });
-    expect(screen.getByTestId('nightshiftRecordLine')).toHaveTextContent(
+    expect(screen.getByTestId('nightshiftEvidenceRow-mark')).toHaveTextContent(
       'Confirmed by Ana in the UI · 3 days ago'
     );
     expect(screen.queryByTestId('nightshiftServiceFlyoutConfirm')).not.toBeInTheDocument();
@@ -925,9 +928,9 @@ describe('Marks, Confirm and Evidence', () => {
     );
   });
 
-  it('the team page has an Evidence section, closed, with the record line', () => {
-    renderAt('/teams/opex', '/teams/:id', TeamPage);
-    expect(screen.getByTestId('nightshiftRecordLine')).toHaveTextContent(
+  it('the team flyout has an Evidence section, closed, with the record line first', () => {
+    renderTeam('/teams/opex');
+    expect(screen.getByTestId('nightshiftEvidenceRow-mark')).toHaveTextContent(
       'Found by the PagerDuty import'
     );
     expect(screen.getByTestId('nightshiftEvidence').querySelector('button')).toHaveAttribute(
@@ -1054,7 +1057,7 @@ describe('Needs review: the reason and what to do', () => {
     expect(screen.getByText('No services match')).toBeInTheDocument();
   });
 
-  it('a suggested owner reads "Suggested owner: Kibana", the source on hover, with Accept for that team', async () => {
+  it('a suggested owner reads "Suggested owner: Kibana", the source on hover, accepted from the Review popover', async () => {
     set([
       rec('kibana', {
         status: 'suggested',
@@ -1069,16 +1072,24 @@ describe('Needs review: the reason and what to do', () => {
     expect(cell).toHaveTextContent('Suggested owner: Kibana');
     fireEvent.mouseOver(screen.getByTestId('nightshiftReason-kibanaLabel'));
     expect(await screen.findByText('Suggested owner: Kibana (PagerDuty)')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('nightshiftReason-kibanaAccept'));
-    expect(actions.acceptService.mutate).toHaveBeenCalledWith({ id: 'kibana', team: 'kibana' });
+    expect(screen.queryByTestId('nightshiftReason-kibanaAccept')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('nightshiftReason-kibanaReview'));
+    fireEvent.click(await screen.findByTestId('nightshiftReason-kibanaPopoverYes'));
+    await waitFor(() =>
+      expect(actions.acceptService.mutateAsync).toHaveBeenCalledWith({
+        id: 'kibana',
+        team: 'kibana',
+      })
+    );
   });
 
-  it('a differing owner or field says what differs with Review, and several reasons add "+N more"', () => {
+  it('a differing owner says what differs; Review opens the popover and Open service the flyout', async () => {
     const history = renderAt('/services', '/services', ServicesList);
     const row = screen.getByTestId('nightshiftReason-payments-api');
     expect(row).toHaveTextContent('Owner differs');
     expect(row).not.toHaveTextContent('Payments');
     fireEvent.click(screen.getByTestId('nightshiftReason-payments-apiReview'));
+    fireEvent.click(await screen.findByTestId('nightshiftReason-payments-apiOpen'));
     expect(history.location.search).toBe('?service=payments-api');
   });
 
@@ -1137,5 +1148,362 @@ describe('One-line To review and a quiet owner dot', () => {
     const dot = within(cart).getByTestId('nightshiftFreshnessDot');
     expect(dot).toHaveAttribute('data-freshness', 'not_seen');
     expect(dot.closest('.euiHealth')).toBeNull();
+  });
+});
+
+describe('One object flyout, with child flyouts', () => {
+  const sectionsOf = (flyout: HTMLElement) =>
+    Array.from(flyout.querySelectorAll('[data-test-subj="nightshiftObjectSection"]')).map(
+      (section) => section.getAttribute('data-section')
+    );
+  const params = (history: MemoryHistory) => new URLSearchParams(history.location.search);
+  // EUI's test build renders flyouts as plain dialogs; the header says which level it is.
+  const flyoutAt = (level: 'main' | 'child') =>
+    document
+      .querySelector<HTMLElement>(`[data-flyout-level="${level}"]`)
+      ?.closest<HTMLElement>('[role="dialog"]') ?? null;
+
+  it('a team opens as a flyout over the Teams list, with a history entry', () => {
+    const history = renderTeam('/teams');
+    fireEvent.click(screen.getByTestId('nightshiftOpenTeam-checkout'));
+    expect(params(history).get('team')).toBe('checkout');
+    expect(history.action).toBe('PUSH');
+    expect(screen.getByTestId('nightshiftTeamsList')).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftTeamFlyout')).toHaveTextContent('Checkout');
+  });
+
+  it('/teams/:id still works: it lands on the list with that team open, keeping #evidence', () => {
+    const history = renderTeam('/teams/checkout#evidence');
+    expect(history.location.pathname).toBe('/teams');
+    expect(params(history).get('team')).toBe('checkout');
+    expect(history.location.hash).toBe('#evidence');
+    expect(screen.getByTestId('nightshiftTeamsList')).toBeInTheDocument();
+    expect(flyoutAt('main')).toBe(screen.getByTestId('nightshiftTeamFlyout'));
+  });
+
+  it('teams and services show the same sections in the same order', () => {
+    renderTeam('/teams?team=checkout');
+    const team = sectionsOf(screen.getByTestId('nightshiftTeamFlyout'));
+    cleanup();
+    renderAt('/services?service=payments-api', '/services', ServicesList);
+    const service = sectionsOf(screen.getByTestId('nightshiftServiceFlyout'));
+    const order = (list: Array<string | null>) =>
+      list.map((name) => OBJECT_SECTIONS.indexOf(name as (typeof OBJECT_SECTIONS)[number]));
+    for (const list of [team, service]) {
+      expect(list).toEqual(
+        expect.arrayContaining(['keyFacts', 'related', 'knowledge', 'evidence'])
+      );
+      expect(order(list)).toEqual([...order(list)].sort((a, b) => a - b));
+      expect(list[list.length - 1]).toBe('evidence');
+    }
+    expect(team).toEqual(service);
+  });
+
+  it('a related object opens as a child beside the parent, and another replaces it', async () => {
+    const history = renderTeam('/teams?team=checkout');
+    fireEvent.click(screen.getByTestId('nightshiftRelated-service:checkout-api'));
+    expect(params(history).get('child')).toBe('service:checkout-api');
+    await waitFor(() => expect(flyoutAt('child')).not.toBeNull());
+    expect(flyoutAt('child')).toHaveTextContent('checkout-api');
+    fireEvent.click(
+      within(flyoutAt('main')!).getByTestId('nightshiftRelated-service:checkout-worker')
+    );
+    expect(params(history).get('child')).toBe('service:checkout-worker');
+    await waitFor(() => expect(flyoutAt('child')).toHaveTextContent('checkout-worker'));
+    expect(document.querySelectorAll('[data-flyout-level="child"]')).toHaveLength(1);
+  });
+
+  it('"Open as main" makes the child the main flyout', async () => {
+    const history = renderTeam('/teams?team=checkout&child=service:payments-api');
+    await waitFor(() => expect(flyoutAt('child')).not.toBeNull());
+    fireEvent.click(within(flyoutAt('child')!).getByTestId('nightshiftServiceFlyoutOpenAsMain'));
+    expect(params(history).get('service')).toBe('payments-api');
+    expect(params(history).get('team')).toBeNull();
+    expect(params(history).get('child')).toBeNull();
+    await waitFor(() =>
+      expect(flyoutAt('main')).toHaveAttribute('data-test-subj', 'nightshiftServiceFlyout')
+    );
+    expect(flyoutAt('child')).toBeNull();
+  });
+
+  it('the URL holds the main and the child, so a link opens both and Back closes the child', async () => {
+    const history = renderTeam('/teams?team=checkout');
+    fireEvent.click(screen.getByTestId('nightshiftRelated-service:checkout-api'));
+    await waitFor(() => expect(flyoutAt('child')).not.toBeNull());
+    act(() => history.goBack());
+    expect(params(history).get('child')).toBeNull();
+    expect(params(history).get('team')).toBe('checkout');
+    await waitFor(() => expect(flyoutAt('child')).toBeNull());
+    expect(flyoutAt('main')).not.toBeNull();
+  });
+
+  it('a service child opens its owner team as the next child', async () => {
+    const history = renderAt('/services?service=payments-api', '/services', ServicesList);
+    fireEvent.click(
+      within(screen.getByTestId('nightshiftServiceOwner')).getByTestId(
+        'nightshiftRelated-team:checkout'
+      )
+    );
+    expect(params(history).get('child')).toBe('team:checkout');
+    await waitFor(() => expect(flyoutAt('child')).toHaveTextContent('Checkout'));
+    // On the Services list `team` is a filter, so Open as main goes to the Teams list.
+    fireEvent.click(within(flyoutAt('child')!).getByTestId('nightshiftTeamFlyoutOpenAsMain'));
+    expect(mockNavigateToUrl).toHaveBeenCalledWith('/app/nightshift/teams?team=checkout');
+  });
+
+  it('closing the parent closes the child too', async () => {
+    const history = renderTeam('/teams?team=checkout&child=service:payments-api');
+    await waitFor(() => expect(flyoutAt('child')).not.toBeNull());
+    fireEvent.click(within(flyoutAt('main')!).getByTestId('euiFlyoutCloseButton'));
+    expect(params(history).get('team')).toBeNull();
+    expect(params(history).get('child')).toBeNull();
+    await waitFor(() => expect(flyoutAt('main')).toBeNull());
+    expect(flyoutAt('child')).toBeNull();
+  });
+});
+
+describe('A clean header, and Evidence one click away', () => {
+  it('the header has the type, the name, the badge and "Evidence · N", nothing else', () => {
+    renderTeam('/teams?team=checkout');
+    const header = screen.getByTestId('nightshiftTeamFlyoutHeader');
+    expect(within(header).getByTestId('nightshiftTeamFlyoutTypeLabel')).toHaveTextContent('Team');
+    expect(within(header).getByTestId('nightshiftState-confirmed')).toBeInTheDocument();
+    expect(within(header).getByTestId('nightshiftTeamFlyoutEvidenceLink')).toHaveTextContent(
+      /^Evidence · \d+$/
+    );
+    expect(within(header).queryByTestId('nightshiftRecordLine')).not.toBeInTheDocument();
+    expect(header).not.toHaveTextContent('aliases');
+    expect(header).not.toHaveTextContent('seen in');
+    // Manage with the API and Dismiss live in More, beside Edit.
+    expect(within(header).getByTestId('nightshiftTeamFlyoutEdit')).toBeInTheDocument();
+    expect(within(header).queryByTestId('nightshiftManageWithApi')).not.toBeInTheDocument();
+  });
+
+  it('the link opens Evidence, moves focus to its heading and sets #evidence', async () => {
+    const history = renderTeam('/teams?team=checkout');
+    const section = screen.getByTestId('nightshiftEvidence');
+    expect(section.querySelector('button')).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(screen.getByTestId('nightshiftTeamFlyoutEvidenceLink'));
+    expect(section.querySelector('button')).toHaveAttribute('aria-expanded', 'true');
+    expect(history.location.hash).toBe('#evidence');
+    await waitFor(() => expect(document.activeElement?.tagName).toBe('H3'));
+    expect(document.activeElement).toHaveTextContent(/^Evidence \(/);
+  });
+
+  it('a link with #evidence opens the flyout with Evidence open', () => {
+    renderAt('/services?service=payments-api#evidence', '/services', ServicesList);
+    expect(screen.getByTestId('nightshiftEvidence').querySelector('button')).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
+  });
+
+  it('aliases are in each source row of Evidence, not under the name', () => {
+    (useOwnershipTeam as jest.Mock).mockReturnValue({
+      data: { ...opex, aliases: ['PagerDuty: Opex Team', 'Rootly: Opex Squad'] },
+      isLoading: false,
+      isError: false,
+    });
+    renderTeam('/teams?team=opex');
+    expect(screen.getByTestId('nightshiftEvidenceRow-source:PagerDuty')).toHaveTextContent(
+      'Known as Opex Team in PagerDuty'
+    );
+    expect(screen.getByTestId('nightshiftEvidenceRow-source:Rootly')).toHaveTextContent(
+      'Known as Opex Squad in Rootly'
+    );
+    expect(screen.getByTestId('nightshiftTeamFlyoutHeader')).not.toHaveTextContent('Opex Squad');
+  });
+
+  it('the badge says how the team got its state', async () => {
+    (useOwnershipTeam as jest.Mock).mockReturnValue({
+      data: { ...opex, created: { by: 'import', via: 'api', source: 'PagerDuty', at: daysAgo(2) } },
+      isLoading: false,
+      isError: false,
+    });
+    renderTeam('/teams?team=opex');
+    fireEvent.mouseOver(
+      within(screen.getByTestId('nightshiftTeamFlyoutHeader')).getByTestId(
+        'nightshiftState-suggested'
+      )
+    );
+    expect(
+      await screen.findByText('Suggested · found by the PagerDuty import · not confirmed yet')
+    ).toBeInTheDocument();
+  });
+});
+
+describe('Review before accepting, from the list', () => {
+  const rec = (name: string, extra: Partial<ServiceRecord> = {}): ServiceRecord => ({
+    id: name,
+    name,
+    status: 'accepted',
+    ...extra,
+  });
+  const withSuggestedServices = (count: number) => ({
+    ...calm,
+    services: Array.from({ length: count }, (_, i) => ({
+      name: `svc-${i}`,
+      status: 'suggested' as const,
+      source: 'PagerDuty',
+    })),
+  });
+
+  it('one reason keeps its short label; several say how many of what', () => {
+    (useOwnershipTeams as jest.Mock).mockReturnValue({
+      data: { teams: [withSuggestedServices(8), checkout] },
+      isLoading: false,
+    });
+    renderTeam('/teams');
+    expect(screen.getByTestId('nightshiftReason-calmLabel')).toHaveTextContent(
+      '8 suggested services'
+    );
+    expect(screen.getByTestId('nightshiftReason-calm')).not.toHaveTextContent('+');
+    cleanup();
+    (useOwnershipTeams as jest.Mock).mockReturnValue({
+      data: { teams: [withSuggestedServices(1)] },
+      isLoading: false,
+    });
+    renderTeam('/teams');
+    expect(screen.getByTestId('nightshiftReason-calmLabel')).toHaveTextContent(
+      'Suggested service: svc-0'
+    );
+  });
+
+  it('the cell has Review and no Accept, and stays one line', () => {
+    renderTeam('/teams');
+    const cell = screen.getByTestId('nightshiftReason-checkout');
+    expect(within(cell).getByTestId('nightshiftReason-checkoutReview')).toHaveTextContent('Review');
+    expect(within(cell).queryByText('Accept')).not.toBeInTheDocument();
+    expect(cell).toHaveStyle({ flexWrap: 'nowrap' });
+    expect(screen.getByTestId('nightshiftReason-checkoutLabel')).toHaveStyle({
+      whiteSpace: 'nowrap',
+      textOverflow: 'ellipsis',
+    });
+  });
+
+  it('Review lists each item with its source, evidence link, time and both values of a difference', async () => {
+    (useOwnershipTeams as jest.Mock).mockReturnValue({
+      data: {
+        teams: [
+          {
+            ...checkout,
+            suggestions: [
+              {
+                id: 's1',
+                field: 'slack_channel',
+                value: '#checkout-oncall',
+                source: 'Rootly',
+                seen_at: daysAgo(1),
+                evidence: 'Seen at https://rootly.example/teams/1',
+              },
+            ],
+          },
+        ],
+      },
+      isLoading: false,
+    });
+    renderTeam('/teams');
+    fireEvent.click(screen.getByTestId('nightshiftReason-checkoutReview'));
+    const popover = await screen.findByTestId('nightshiftReason-checkoutPopover');
+    const field = within(popover).getByTestId(
+      'nightshiftReason-checkoutPopoverItem-field:checkout:s1'
+    );
+    expect(field).toHaveTextContent('Slack differs');
+    expect(within(field).getByTestId('nightshiftReason-checkoutPopoverSource')).toHaveTextContent(
+      'Rootly'
+    );
+    expect(within(field).getByTestId('nightshiftReason-checkoutPopoverEvidence')).toHaveAttribute(
+      'href',
+      'https://rootly.example/teams/1'
+    );
+    expect(field).toHaveTextContent('1 day ago');
+    const both = within(field).getByTestId('nightshiftReviewBothValues');
+    expect(both).toHaveTextContent('#checkout-alerts');
+    expect(both).toHaveTextContent('#checkout-oncall');
+    expect(within(popover).getByTestId('nightshiftReason-checkoutOpen')).toHaveTextContent(
+      'Open team'
+    );
+  });
+
+  it('per-item Accept and Dismiss call the right routes and update the count in place', async () => {
+    (useOwnershipTeams as jest.Mock).mockReturnValue({
+      data: { teams: [withSuggestedServices(3)] },
+      isLoading: false,
+    });
+    renderTeam('/teams');
+    fireEvent.click(screen.getByTestId('nightshiftReason-calmReview'));
+    const popover = await screen.findByTestId('nightshiftReason-calmPopover');
+    fireEvent.click(
+      within(
+        within(popover).getByTestId('nightshiftReason-calmPopoverItem-service:calm:svc-0')
+      ).getByTestId('nightshiftReason-calmPopoverYes')
+    );
+    await waitFor(() =>
+      expect(actions.acceptService.mutateAsync).toHaveBeenCalledWith({ id: 'svc-0', team: 'calm' })
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('nightshiftReason-calmLabel')).toHaveTextContent(
+        '2 suggested services'
+      )
+    );
+    expect(mockAddSuccess).toHaveBeenCalled();
+    fireEvent.click(
+      within(screen.getByTestId('nightshiftReason-calmPopoverItem-service:calm:svc-1')).getByTestId(
+        'nightshiftReason-calmPopoverNo'
+      )
+    );
+    await waitFor(() =>
+      expect(actions.dismissService.mutateAsync).toHaveBeenCalledWith({
+        id: 'svc-1',
+        team: 'calm',
+      })
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('nightshiftReason-calmLabel')).toHaveTextContent(
+        'Suggested service: svc-2'
+      )
+    );
+  });
+
+  it('Accept all is offered only when every item is the same kind', async () => {
+    (useOwnershipTeams as jest.Mock).mockReturnValue({
+      data: { teams: [withSuggestedServices(2), checkout] },
+      isLoading: false,
+    });
+    renderTeam('/teams');
+    fireEvent.click(screen.getByTestId('nightshiftReason-calmReview'));
+    fireEvent.click(await screen.findByTestId('nightshiftReason-calmAcceptAll'));
+    await waitFor(() => expect(actions.acceptService.mutateAsync).toHaveBeenCalledTimes(2));
+    // Checkout has a differing field and a suggested service: no Accept all.
+    fireEvent.click(screen.getByTestId('nightshiftReason-checkoutReview'));
+    await screen.findByTestId('nightshiftReason-checkoutPopover');
+    expect(screen.queryByTestId('nightshiftReason-checkoutAcceptAll')).not.toBeInTheDocument();
+  });
+
+  it('the Services list behaves the same, with Open service', async () => {
+    (useOwnershipServices as jest.Mock).mockReturnValue({
+      data: {
+        services: [
+          rec('kibana', {
+            status: 'suggested',
+            seen_in_data: { last_seen: daysAgo(0) },
+            owner: { team: 'kibana', name: 'Kibana', status: 'suggested' },
+            other_owners: [{ team: 'ops', name: 'Ops', status: 'suggested', source: 'Rootly' }],
+            source: 'PagerDuty',
+          }),
+        ],
+      },
+      isLoading: false,
+    });
+    renderAt('/services', '/services', ServicesList);
+    expect(screen.getByTestId('nightshiftReason-kibanaLabel')).toHaveTextContent(
+      '2 suggested owners'
+    );
+    fireEvent.click(screen.getByTestId('nightshiftReason-kibanaReview'));
+    const popover = await screen.findByTestId('nightshiftReason-kibanaPopover');
+    expect(within(popover).getByTestId('nightshiftReason-kibanaOpen')).toHaveTextContent(
+      'Open service'
+    );
+    expect(within(popover).getAllByTestId('nightshiftReason-kibanaPopoverYes')).toHaveLength(2);
   });
 });

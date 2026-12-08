@@ -251,8 +251,6 @@ export interface TeamRow {
   lastSet?: LastSet;
   /** Ids of the connected sources among `sources`. */
   connectors: string[];
-  wikiCount?: number;
-  wikiByType?: Record<string, number>;
   serviceCount: number;
   /** Things to confirm, not counting the team itself being suggested. */
   toReview: number;
@@ -281,8 +279,6 @@ export const buildTeamRows = (
       state: teamState(team) as KnownState,
       lastSet: latestLastSet(team.meta),
       connectors: connectorsOf(teamSources(team), toConnector),
-      wikiCount: team.wiki_count,
-      wikiByType: team.wiki_by_type,
       serviceCount: team.services.filter(({ status }) => status !== 'dismissed').length,
       toReview: teamReviewItems(team, teams).length,
       reviewItems: teamReviewItems(team, teams),
@@ -298,12 +294,8 @@ export interface TeamFilters {
   needsReview?: boolean;
   source?: string;
   status?: 'suggested' | 'accepted';
-  wiki?: 'with' | 'without';
   query?: string;
 }
-
-const matchesWiki = (count: number | undefined, wiki: 'with' | 'without' | undefined) =>
-  !wiki || (wiki === 'with' ? (count ?? 0) > 0 : (count ?? 0) === 0);
 
 const matchesText = (query: string | undefined, values: Array<string | undefined>) => {
   const wanted = query?.trim().toLowerCase();
@@ -314,7 +306,6 @@ export const filterTeamRows = (rows: readonly TeamRow[], filters: TeamFilters): 
   rows.filter(
     (row) =>
       (!filters.needsReview || teamNeedsReview(row)) &&
-      matchesWiki(row.wikiCount, filters.wiki) &&
       (!filters.source || row.connectors.includes(filters.source)) &&
       (!filters.status ||
         (filters.status === 'accepted' ? isAccepted(row.status) : isPending(row.status))) &&
@@ -330,8 +321,6 @@ export interface ServiceRow {
   /** Ids of the connected sources among `sources`. */
   connectors: string[];
   state: KnownState;
-  wikiCount?: number;
-  wikiByType?: Record<string, number>;
   seenAt?: string;
   signals: SeenSignal[];
   lastSet?: LastSet;
@@ -356,8 +345,6 @@ export const buildServiceRows = (
       sources: serviceSources(service),
       connectors: connectorsOf(serviceSources(service), toConnector),
       state: serviceState(service) as KnownState,
-      wikiCount: service.wiki_count,
-      wikiByType: service.wiki_by_type,
       seenAt: service.seen_in_data?.last_seen,
       signals: service.seen_in_data?.signals ?? [],
       lastSet: latestLastSet(service.meta),
@@ -376,7 +363,6 @@ export interface ServiceFilters {
   unowned?: boolean;
   /** One state, from a group's name. */
   state?: KnownState;
-  wiki?: 'with' | 'without';
   source?: string;
   query?: string;
 }
@@ -388,7 +374,6 @@ export const filterServiceRows = (
   rows.filter(
     (row) =>
       (!filters.needsReview || row.toReview > 0) &&
-      matchesWiki(row.wikiCount, filters.wiki) &&
       (!filters.team || row.owner?.team === filters.team) &&
       (!filters.unowned || !row.owner) &&
       (!filters.state || row.state === filters.state) &&

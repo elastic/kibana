@@ -57,13 +57,13 @@ describe('buildEvidenceRows', () => {
     now,
   });
 
-  it('starts with the record line, then data, reports, investigations and wiki evidence', () => {
+  it('starts with how it got its state, then where it was found, data, investigations and wiki', () => {
     expect(rows.map(({ key }) => key)).toEqual([
       'mark',
-      'data:traces:apm',
-      'data:logs:generic.otel',
       'observed:owner',
       'suggested:s',
+      'data:traces:apm',
+      'data:logs:generic.otel',
       'investigations',
       'wiki:r1:0',
     ]);
@@ -71,15 +71,50 @@ describe('buildEvidenceRows', () => {
   });
 
   it('gives data rows a Discover link, and an APM link for APM traces only', () => {
-    expect(rows[1].links.map(({ app }) => app)).toEqual(['discover', 'apm']);
-    expect(rows[2].links.map(({ app }) => app)).toEqual(['discover']);
-    expect(rows[1].text).toBe('Traces · apm · 5 min ago');
+    expect(rows[3].links.map(({ app }) => app)).toEqual(['discover', 'apm']);
+    expect(rows[4].links.map(({ app }) => app)).toEqual(['discover']);
+    expect(rows[3].text).toBe('Traces · apm · 5 min ago');
   });
 
   it("takes a link from an observation's evidence text, and links investigations by service", () => {
-    expect(rows[3].links[0].url).toBe('https://r.example/1');
+    expect(rows[1].links[0].url).toBe('https://r.example/1');
     expect(rows[5].links[0].path).toBe('/investigations?service=cart');
     expect(rows[6].links[0].url).toBe('https://pd/1');
+  });
+
+  it('has one row per source, with the name it has there; aliases with no source come last', () => {
+    const withSources = buildEvidenceRows({
+      record: { accepted: { by: 'Ana', via: 'ui', at: at(10) } },
+      sources: ['PagerDuty', 'Rootly', 'person'],
+      aliases: ['PagerDuty: CP Hosted Infra', 'GitHub: elastic/cp', 'cp-infra'],
+      meta: {
+        slack_channel: {
+          observation: {
+            value: '#cp',
+            source: 'Rootly',
+            seen_at: at(5),
+            evidence: 'https://rootly.example/t/1',
+          },
+        },
+      },
+      now,
+    });
+    expect(withSources.map(({ key }) => key)).toEqual([
+      'mark',
+      'source:PagerDuty',
+      'source:Rootly',
+      'source:GitHub',
+      'alias:cp-infra',
+      'observed:slack_channel',
+    ]);
+    expect(withSources[0].text).toBe('Confirmed by Ana in the UI · today');
+    expect(withSources[1].text).toBe('Known as CP Hosted Infra in PagerDuty');
+    expect(withSources[2].text).toBe('Found in Rootly');
+    expect(withSources[2].links).toEqual([
+      { label: 'View in Rootly', url: 'https://rootly.example/t/1' },
+    ]);
+    expect(withSources[3].text).toBe('Known as elastic/cp in GitHub');
+    expect(withSources[4].text).toBe('Also known as cp-infra');
   });
 
   it('has no rows for a record with nothing behind it', () => {

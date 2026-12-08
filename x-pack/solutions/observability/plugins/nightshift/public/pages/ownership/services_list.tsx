@@ -48,7 +48,7 @@ import {
   type ServiceFilters,
   type ServiceRow,
 } from './ownership_model';
-import { ServiceFlyoutFromUrl } from './service_flyout';
+import { OwnershipFlyouts } from './ownership_flyouts';
 import { DATA_SOURCE, SIGNAL_LABELS, seenInEvidence, sortSignals } from './seen_in_data';
 import { GroupedSections, ResultsToolbar, SourceIcon, groupKey } from './grouped_sections';
 import { NEEDS_REVIEW_TOOLTIP_SERVICES, ReviewCell } from './review_cell';
@@ -64,12 +64,6 @@ import {
 import { SetOwnerFlyout } from './set_owner_flyout';
 import { OwnershipStateBadge, STATE_LABELS } from './state_badge';
 import { useRunDecisions } from './use_run_decisions';
-import {
-  WIKI_FILTER_LABEL,
-  WIKI_FILTER_OPTIONS,
-  WikiCountCell,
-  parseWikiFilter,
-} from './wiki_count';
 
 const UNOWNED = i18n.translate('xpack.nightshift.servicesList.unowned', {
   defaultMessage: 'Unowned',
@@ -80,7 +74,7 @@ export const OpenServiceLink = ({ service }: { service: string }) => {
   const { set } = useUrlParams();
   return (
     <EuiLink
-      onClick={() => set({ [SERVICE_FLYOUT_PARAM]: service })}
+      onClick={() => set({ [SERVICE_FLYOUT_PARAM]: service, child: undefined }, { push: true })}
       data-test-subj={`nightshiftOpenService-${service}`}
     >
       {service}
@@ -117,7 +111,6 @@ export const ServicesList = () => {
     ),
     team: params.get('team') ?? undefined,
     source: params.get('source') ?? undefined,
-    wiki: parseWikiFilter(params.get('wiki')),
     query: params.get('q') ?? '',
   };
   const rows = useMemo(
@@ -184,7 +177,7 @@ export const ServicesList = () => {
                 source: DATA_SOURCE,
                 evidence: seenInEvidence(row.signals),
               });
-              set({ [SERVICE_FLYOUT_PARAM]: name });
+              set({ [SERVICE_FLYOUT_PARAM]: name, child: undefined }, { push: true });
             } catch {
               // The write's toast says what failed.
             }
@@ -256,22 +249,6 @@ export const ServicesList = () => {
         </EuiText>
       ),
   };
-  const wikiColumn: EuiBasicTableColumn<ServiceRow> = {
-    field: 'wikiCount',
-    name: WIKI_FILTER_LABEL,
-    width: '120px',
-    align: 'right',
-    render: (_count: unknown, row: ServiceRow) =>
-      row.noRecord ? (
-        '—'
-      ) : (
-        <WikiCountCell
-          count={row.wikiCount}
-          byType={row.wikiByType}
-          filter={{ service: row.name }}
-        />
-      ),
-  };
   const kindColumn: EuiBasicTableColumn<ServiceRow> = {
     field: 'kind',
     name: i18n.translate('xpack.nightshift.servicesList.kind', { defaultMessage: 'Kind' }),
@@ -304,8 +281,7 @@ export const ServicesList = () => {
       <ReviewCell
         items={row.reviewItems}
         canManage={canManage}
-        onAccept={(reason) => acceptService.mutate({ id: row.name, team: reason.team })}
-        onOpen={() => set({ [SERVICE_FLYOUT_PARAM]: row.name })}
+        onOpen={() => set({ [SERVICE_FLYOUT_PARAM]: row.name, child: undefined }, { push: true })}
         testSubject={`nightshiftReason-${row.name}`}
       />
     ),
@@ -368,11 +344,10 @@ export const ServicesList = () => {
           kindColumn,
           ownerColumn,
           telemetryColumn,
-          wikiColumn,
           toReviewColumn,
           setOwnerColumn,
         ]
-      : [serviceColumn, stateColumn, ownerColumn, telemetryColumn, wikiColumn, decideColumn];
+      : [serviceColumn, stateColumn, ownerColumn, telemetryColumn, decideColumn];
 
   // Inside a group the column it is grouped by is left out.
   const columnsIn = columns.filter(
@@ -505,12 +480,6 @@ export const ServicesList = () => {
                 grouped: teamOptions,
               },
               {
-                key: 'wiki',
-                label: WIKI_FILTER_LABEL,
-                value: filters.wiki,
-                options: WIKI_FILTER_OPTIONS,
-              },
-              {
                 key: 'source',
                 label: i18n.translate('xpack.nightshift.servicesList.source', {
                   defaultMessage: 'Source',
@@ -566,7 +535,7 @@ export const ServicesList = () => {
           onClose={() => setSettingOwnerOf(undefined)}
         />
       ) : null}
-      <ServiceFlyoutFromUrl />
+      <OwnershipFlyouts />
     </div>
   );
 };

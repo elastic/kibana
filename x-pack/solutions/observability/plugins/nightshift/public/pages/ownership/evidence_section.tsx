@@ -49,7 +49,19 @@ const Link = ({ link }: { link: EvidenceLink }) => {
  * "Evidence (N)", closed until opened: each thing that backs the record, with the source's logo,
  * what was seen, when, and a link where there is one. Hidden when there is nothing.
  */
-export const EvidenceSection = ({ rows }: { rows: EvidenceRow[] }) => {
+export const EvidenceSection = ({
+  rows,
+  isOpen,
+  onToggle,
+  headingRef,
+}: {
+  rows: EvidenceRow[];
+  /** Controlled by the flyout, so its "Evidence · N" link can open it; uncontrolled otherwise. */
+  isOpen?: boolean;
+  onToggle?: (isOpen: boolean) => void;
+  /** The heading, so the flyout's link can move focus to it. */
+  headingRef?: React.Ref<HTMLHeadingElement>;
+}) => {
   const id = useGeneratedHtmlId({ prefix: 'nightshiftEvidence' });
   const { toConnector, resolve } = useConnectedSources();
   if (rows.length === 0) {
@@ -71,9 +83,12 @@ export const EvidenceSection = ({ rows }: { rows: EvidenceRow[] }) => {
     <EuiAccordion
       id={id}
       initialIsOpen={false}
+      {...(isOpen !== undefined
+        ? { forceState: isOpen ? ('open' as const) : ('closed' as const), onToggle }
+        : {})}
       buttonContent={
         <EuiTitle size="xxs">
-          <h3>
+          <h3 ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
             {i18n.translate('xpack.nightshift.evidence.title', {
               defaultMessage: 'Evidence ({count})',
               values: { count: rows.length },

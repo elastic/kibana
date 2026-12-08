@@ -6,24 +6,19 @@
  */
 
 import {
-  EuiBadge,
   EuiButton,
   EuiButtonEmpty,
   EuiCallOut,
   EuiFieldText,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutHeader,
   EuiFormRow,
   EuiLink,
   EuiLoadingSpinner,
   EuiSpacer,
   EuiText,
-  EuiTitle,
-  useGeneratedHtmlId,
 } from '@elastic/eui';
+import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import {
   SERVICE_KINDS,
   type ServiceKind,
@@ -32,9 +27,7 @@ import {
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import { i18n } from '@kbn/i18n';
 import React, { useState } from 'react';
-import { SERVICE_FLYOUT_PARAM } from '../../common/ownership_urls';
 import { useInAppClick } from '../../components/ui/service_link';
-import { TeamLink } from '../../components/ui/team_link';
 import { useFetchInvestigationServices } from '../../data/investigations/use_fetch_investigation_services';
 import {
   useOwnershipApiActions,
@@ -44,10 +37,15 @@ import {
 } from '../../data/ownership/use_ownership_api';
 import { useKibana } from '../../hooks/use_kibana';
 import { PopoverSelect } from '../knowledge/popover_select';
-import { ManageWithApiButton } from './api_flyout';
-import { FreshnessDot, LastSetLine, ago } from './freshness';
-import { KnowledgeCard } from './knowledge_card';
-import { useUrlParams } from './list_controls';
+import { FreshnessDot, LastSetLine } from './freshness';
+import { KnowledgeSection } from './knowledge_card';
+import {
+  ObjectFlyout,
+  RelatedLink,
+  useEvidenceToggle,
+  type FlyoutLevel,
+  type KeyFact,
+} from './object_flyout';
 import {
   latestLastSet,
   serviceReviewItems,
@@ -55,17 +53,11 @@ import {
   serviceState,
   type KnownState,
 } from './ownership_model';
-import { describeSignals } from './seen_in_data';
+import { seenInDataLine } from './seen_in_data';
 import { buildEvidenceRows } from './evidence_rows';
-import { EvidenceSection } from './evidence_section';
-import { ConfirmButton } from './record_header_actions';
-import { recordLine } from './record_line';
+import { evidenceSummary, stateTooltip } from './record_line';
 import { OwnershipStateBadge } from './state_badge';
 import { FIELD_LABELS, ToConfirmBlock } from './to_confirm';
-
-const NOT_IN_TELEMETRY = i18n.translate('xpack.nightshift.serviceFlyout.notInTelemetry', {
-  defaultMessage: 'Not seen in telemetry',
-});
 
 /** Accepting a service whose only pending owner is one team names that team. */
 const decisionOf = (service: ServiceRecord) => ({
@@ -84,17 +76,6 @@ const reviewItemsBesidesConfirm = (service: ServiceRecord) => {
     ? items.filter((item) => !own.includes(item))
     : items;
 };
-
-const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
-  <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
-    <EuiFlexItem grow={false} css={{ minInlineSize: 90 }}>
-      <EuiText size="s" color="subdued">
-        {label}
-      </EuiText>
-    </EuiFlexItem>
-    <EuiFlexItem>{children}</EuiFlexItem>
-  </EuiFlexGroup>
-);
 
 /** The owner, kind and telemetry names, as one edit; each write is accepted and records who. */
 const ServiceEdit = ({ service, onDone }: { service: ServiceRecord; onDone: () => void }) => {
@@ -192,8 +173,22 @@ const ServiceEdit = ({ service, onDone }: { service: ServiceRecord; onDone: () =
   );
 };
 
-export const ServiceFlyout = ({ id, onClose }: { id: string; onClose: () => void }) => {
-  const titleId = useGeneratedHtmlId();
+const SERVICE_LABEL = i18n.translate('xpack.nightshift.serviceFlyout.type', {
+  defaultMessage: 'Service',
+});
+
+/** A service, in the one object layout: owner and data as key facts, its team, knowledge, evidence. */
+export const ServiceFlyout = ({
+  id,
+  level = 'main',
+  onClose,
+  onOpenAsMain,
+}: {
+  id: string;
+  level?: FlyoutLevel;
+  onClose: () => void;
+  onOpenAsMain?: () => void;
+}) => {
   const { application } = useKibana().services;
   const { canManage } = getNightshiftCapabilities(application.capabilities.nightshift);
   const inAppClick = useInAppClick();
@@ -206,88 +201,139 @@ export const ServiceFlyout = ({ id, onClose }: { id: string; onClose: () => void
   const { services: investigationCounts } = useFetchInvestigationServices();
   const { acceptService, dismissService } = useOwnershipApiActions();
   const [isEditing, setIsEditing] = useState(false);
+  const evidenceState = useEvidenceToggle(level);
 
   const investigations = investigationCounts.find(
     (entry) => entry.service.trim().toLowerCase() === id.trim().toLowerCase()
   )?.count;
-  const telemetryNames = service?.telemetry_names ?? [];
-  const apmHref = (name: string) =>
-    application.getUrlForApp('apm', { path: `/services/${encodeURIComponent(name)}/overview` });
+  const state = service ? (serviceState(service) as KnownState) : undefined;
+  const sources = service ? serviceSources(service) : [];
+  const evidence = service
+    ? buildEvidenceRows({
+        record: service,
+        meta: service.meta,
+        suggestions: service.suggestions,
+        seen: service.seen_in_data,
+        service: service.name,
+        investigations,
+        // From the service's own route: the list leaves wiki links out, to stay fast.
+        wiki: fetched?.wiki_evidence,
+        sources,
+      })
+    : [];
+  const investigationsHref = application.getUrlForApp(NIGHTSHIFT_APP_ID, {
+    path: `/investigations?service=${encodeURIComponent(id)}`,
+  });
+
+  const keyFacts: KeyFact[] = service
+    ? [
+        {
+          key: 'owner',
+          label: FIELD_LABELS.owner,
+          value: (
+            <div data-test-subj="nightshiftServiceOwner">
+              <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+                <EuiFlexItem grow={false}>
+                  {service.owner ? (
+                    <RelatedLink to={{ kind: 'team', id: service.owner.team }}>
+                      {service.owner.name}
+                    </RelatedLink>
+                  ) : (
+                    <EuiText size="s" color="subdued">
+                      {i18n.translate('xpack.nightshift.serviceFlyout.noOwner', {
+                        defaultMessage: 'No owner',
+                      })}
+                    </EuiText>
+                  )}
+                </EuiFlexItem>
+                {service.owner ? (
+                  <EuiFlexItem grow={false}>
+                    <FreshnessDot
+                      value={service.owner.name}
+                      meta={service.meta?.owner}
+                      testSubject="nightshiftServiceOwnerDot"
+                    />
+                  </EuiFlexItem>
+                ) : null}
+              </EuiFlexGroup>
+              <LastSetLine lastSet={service.meta?.owner?.last_set} />
+            </div>
+          ),
+        },
+        {
+          key: 'seenInData',
+          label: i18n.translate('xpack.nightshift.serviceFlyout.seenInData', {
+            defaultMessage: 'Seen in data',
+          }),
+          value: (
+            <EuiText size="s" data-test-subj="nightshiftServiceSeenInData">
+              {seenInDataLine(service.seen_in_data)}
+            </EuiText>
+          ),
+        },
+        ...(service.kind
+          ? [
+              {
+                key: 'kind',
+                label: FIELD_LABELS.kind,
+                value: <EuiText size="s">{service.kind}</EuiText>,
+              },
+            ]
+          : []),
+      ]
+    : [];
+
+  const toConfirmItems = service ? reviewItemsBesidesConfirm(service) : [];
 
   return (
-    <EuiFlyout
+    <ObjectFlyout
+      level={level}
       onClose={onClose}
-      size="m"
-      ownFocus={false}
-      aria-labelledby={titleId}
-      data-test-subj="nightshiftServiceFlyout"
-    >
-      <EuiFlyoutHeader hasBorder>
-        <EuiText size="xs" color="subdued">
-          {i18n.translate('xpack.nightshift.serviceFlyout.eyebrow', {
-            defaultMessage: 'Services',
-          })}
-        </EuiText>
-        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
-          <EuiFlexItem grow={false}>
-            <EuiTitle size="s">
-              <h2 id={titleId}>{id}</h2>
-            </EuiTitle>
-          </EuiFlexItem>
-          {service ? (
-            <EuiFlexItem grow={false}>
-              <OwnershipStateBadge
-                state={serviceState(service) as KnownState}
-                lastSet={latestLastSet(service.meta)}
-                seenAt={service.seen_in_data?.last_seen}
-                signals={service.seen_in_data?.signals}
-              />
-            </EuiFlexItem>
-          ) : null}
-          {service?.kind ? (
-            <EuiFlexItem grow={false}>
-              <EuiBadge color="default">{service.kind}</EuiBadge>
-            </EuiFlexItem>
-          ) : null}
-        </EuiFlexGroup>
-        {service && recordLine(service) ? (
-          <EuiText size="xs" color="subdued" data-test-subj="nightshiftRecordLine">
-            {recordLine(service)}
-          </EuiText>
-        ) : null}
-        <EuiSpacer size="s" />
-        <EuiFlexGroup gutterSize="s" responsive={false}>
-          {canManage && service && serviceState(service) !== 'confirmed' ? (
-            <EuiFlexItem grow={false}>
-              <ConfirmButton
-                label={i18n.translate('xpack.nightshift.serviceFlyout.confirm', {
-                  defaultMessage: 'Confirm',
-                })}
-                onConfirm={() => acceptService.mutate(decisionOf(service))}
-                onDismiss={() => dismissService.mutate(decisionOf(service))}
-                testSubject="nightshiftServiceFlyout"
-              />
-            </EuiFlexItem>
-          ) : null}
-          {canManage && service ? (
-            <EuiFlexItem grow={false}>
-              <EuiButton
-                size="s"
-                iconType="pencil"
-                onClick={() => setIsEditing(true)}
-                data-test-subj="nightshiftServiceEditButton"
-              >
-                {i18n.translate('xpack.nightshift.serviceFlyout.edit', { defaultMessage: 'Edit' })}
-              </EuiButton>
-            </EuiFlexItem>
-          ) : null}
-          <EuiFlexItem grow={false}>
-            <ManageWithApiButton target={{ entity: 'service', id }} />
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        {isLoading ? (
+      testSubject="nightshiftServiceFlyout"
+      evidence={evidence}
+      evidenceState={evidenceState}
+      header={{
+        typeLabel: SERVICE_LABEL,
+        name: id,
+        badge:
+          service && state ? (
+            <OwnershipStateBadge
+              state={state}
+              lastSet={latestLastSet(service.meta)}
+              seenAt={service.seen_in_data?.last_seen}
+              signals={service.seen_in_data?.signals}
+              tooltip={stateTooltip(service, state)}
+            />
+          ) : undefined,
+        evidenceCount: evidence.length,
+        evidenceSummary: service && state ? evidenceSummary(service, state, sources) : undefined,
+        onEvidence: evidenceState.reveal,
+        confirm:
+          canManage && service && state !== 'confirmed' ? (
+            <EuiButton
+              size="s"
+              fill
+              iconType="check"
+              onClick={() => acceptService.mutate(decisionOf(service))}
+              data-test-subj="nightshiftServiceFlyoutConfirm"
+            >
+              {i18n.translate('xpack.nightshift.serviceFlyout.confirm', {
+                defaultMessage: 'Confirm',
+              })}
+            </EuiButton>
+          ) : undefined,
+        onEdit: canManage && service ? () => setIsEditing(true) : undefined,
+        onDismiss:
+          canManage && service && state !== 'confirmed'
+            ? () => dismissService.mutate(decisionOf(service))
+            : undefined,
+        api: { entity: 'service', id },
+        level,
+        onOpenAsMain,
+        testSubject: 'nightshiftServiceFlyout',
+      }}
+      replaceBody={
+        isLoading ? (
           <EuiLoadingSpinner size="l" />
         ) : isError || !service ? (
           <EuiCallOut
@@ -302,157 +348,59 @@ export const ServiceFlyout = ({ id, onClose }: { id: string; onClose: () => void
           />
         ) : isEditing ? (
           <ServiceEdit service={service} onDone={() => setIsEditing(false)} />
-        ) : (
-          <>
-            <ToConfirmBlock
-              items={reviewItemsBesidesConfirm(service)}
-              canManage={canManage}
-              showService={false}
-            />
-            <EuiSpacer size="m" />
-            <Row label={FIELD_LABELS.owner}>
-              <div data-test-subj="nightshiftServiceOwner">
-                <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
-                  <EuiFlexItem grow={false}>
-                    {service.owner ? (
-                      <TeamLink slug={service.owner.team} name={service.owner.name} />
-                    ) : (
-                      <EuiText size="s" color="subdued">
-                        {i18n.translate('xpack.nightshift.serviceFlyout.noOwner', {
-                          defaultMessage: 'No owner',
-                        })}
-                      </EuiText>
-                    )}
-                  </EuiFlexItem>
-                  {service.owner ? (
-                    <EuiFlexItem grow={false}>
-                      <FreshnessDot
-                        value={service.owner.name}
-                        meta={service.meta?.owner}
-                        testSubject="nightshiftServiceOwnerDot"
-                      />
-                    </EuiFlexItem>
-                  ) : null}
-                </EuiFlexGroup>
-                <LastSetLine lastSet={service.meta?.owner?.last_set} />
-              </div>
-            </Row>
-            <EuiSpacer size="s" />
-            <Row
-              label={i18n.translate('xpack.nightshift.serviceFlyout.seenInData', {
-                defaultMessage: 'Seen in data',
-              })}
-            >
-              <EuiText size="s" data-test-subj="nightshiftServiceSeenInData">
-                {service.seen_in_data?.signals && service.seen_in_data.signals.length > 0
-                  ? i18n.translate('xpack.nightshift.serviceFlyout.seenSummary', {
-                      defaultMessage: 'Seen in {where}',
-                      values: { where: describeSignals(service.seen_in_data.signals) },
-                    })
-                  : i18n.translate('xpack.nightshift.serviceFlyout.notInData', {
-                      defaultMessage: 'Not in service.name in the last 7 days',
-                    })}
-              </EuiText>
-            </Row>
-            <EuiSpacer size="s" />
-            <Row
-              label={i18n.translate('xpack.nightshift.serviceFlyout.telemetry', {
-                defaultMessage: 'Telemetry',
-              })}
-            >
-              <div data-test-subj="nightshiftServiceTelemetry">
-                {telemetryNames.length === 0 ? (
-                  <EuiText size="s" color="subdued">
-                    {NOT_IN_TELEMETRY}
-                  </EuiText>
+        ) : undefined
+      }
+      keyFacts={keyFacts}
+      toConfirm={
+        toConfirmItems.length > 0 ? (
+          <ToConfirmBlock items={toConfirmItems} canManage={canManage} showService={false} />
+        ) : undefined
+      }
+      related={
+        service ? (
+          <div data-test-subj="nightshiftServiceRelated">
+            <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+              <EuiFlexItem grow={false} css={{ minInlineSize: 100 }}>
+                <EuiText size="s" color="subdued">
+                  {i18n.translate('xpack.nightshift.serviceFlyout.team', {
+                    defaultMessage: 'Team',
+                  })}
+                </EuiText>
+              </EuiFlexItem>
+              <EuiFlexItem>
+                {service.owner ? (
+                  <RelatedLink to={{ kind: 'team', id: service.owner.team }}>
+                    {service.owner.name}
+                  </RelatedLink>
                 ) : (
-                  telemetryNames.map((name) => (
-                    <EuiFlexGroup key={name} gutterSize="s" responsive={false} alignItems="center">
-                      <EuiFlexItem grow={false}>
-                        <EuiText size="s">
-                          <code>service.name {name}</code>
-                        </EuiText>
-                      </EuiFlexItem>
-                      <EuiFlexItem grow={false}>
-                        <EuiLink
-                          href={apmHref(name)}
-                          onClick={inAppClick(apmHref(name))}
-                          data-test-subj={`nightshiftServiceViewInApm-${name}`}
-                        >
-                          {i18n.translate('xpack.nightshift.serviceFlyout.viewInApm', {
-                            defaultMessage: 'View in APM',
-                          })}
-                        </EuiLink>
-                      </EuiFlexItem>
-                    </EuiFlexGroup>
-                  ))
+                  <EuiText size="s" color="subdued">
+                    {i18n.translate('xpack.nightshift.serviceFlyout.noTeam', {
+                      defaultMessage: 'None yet',
+                    })}
+                  </EuiText>
                 )}
-              </div>
-            </Row>
+              </EuiFlexItem>
+            </EuiFlexGroup>
             <EuiSpacer size="s" />
-            <Row
-              label={i18n.translate('xpack.nightshift.serviceFlyout.seenIn', {
-                defaultMessage: 'Seen in',
-              })}
+            <EuiLink
+              href={investigationsHref}
+              onClick={inAppClick(investigationsHref)}
+              data-test-subj="nightshiftServiceInvestigations"
             >
-              <EuiFlexGroup
-                gutterSize="xs"
-                wrap
-                responsive={false}
-                alignItems="center"
-                data-test-subj="nightshiftServiceSeenIn"
-              >
-                {serviceSources(service).map((source) => (
-                  <EuiFlexItem grow={false} key={source}>
-                    <EuiBadge color="hollow">{source}</EuiBadge>
-                  </EuiFlexItem>
-                ))}
-                {investigations ? (
-                  <EuiFlexItem grow={false}>
-                    <EuiBadge color="hollow">
-                      {i18n.translate('xpack.nightshift.serviceFlyout.investigations', {
-                        defaultMessage:
-                          '{count, plural, one {# investigation} other {# investigations}}',
-                        values: { count: investigations },
-                      })}
-                    </EuiBadge>
-                  </EuiFlexItem>
-                ) : null}
-                {service.last_seen_at ? (
-                  <EuiFlexItem grow={false}>
-                    <EuiText size="xs" color="subdued">
-                      {ago(service.last_seen_at)}
-                    </EuiText>
-                  </EuiFlexItem>
-                ) : null}
-              </EuiFlexGroup>
-            </Row>
-            <EuiSpacer size="m" />
-            <KnowledgeCard filter={{ service: service.name }} />
-            <EuiSpacer size="m" />
-            <EvidenceSection
-              rows={buildEvidenceRows({
-                record: service,
-                meta: service.meta,
-                suggestions: service.suggestions,
-                seen: service.seen_in_data,
-                service: service.name,
-                investigations,
-                wiki: listed?.wiki_evidence,
+              {i18n.translate('xpack.nightshift.serviceFlyout.investigations', {
+                defaultMessage:
+                  '{count, plural, =0 {Its investigations →} one {# investigation →} other {# investigations →}}',
+                values: { count: investigations ?? 0 },
               })}
-            />
-          </>
-        )}
-      </EuiFlyoutBody>
-    </EuiFlyout>
+            </EuiLink>
+          </div>
+        ) : undefined
+      }
+      knowledge={
+        service ? (
+          <KnowledgeSection filter={{ service: service.name }} name={service.name} />
+        ) : undefined
+      }
+    />
   );
-};
-
-/** Opens the flyout for `?service=<id>` on whichever page hosts it, and closes it by removing it. */
-export const ServiceFlyoutFromUrl = () => {
-  const { params, set } = useUrlParams();
-  const id = params.get(SERVICE_FLYOUT_PARAM);
-  return id ? (
-    <ServiceFlyout key={id} id={id} onClose={() => set({ [SERVICE_FLYOUT_PARAM]: undefined })} />
-  ) : null;
 };

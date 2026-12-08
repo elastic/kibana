@@ -114,3 +114,39 @@ export const apmPath = (service: string) => `/services/${encodeURIComponent(serv
 
 export const canLinkToApm = (signal: SeenSignal, dataset: string) =>
   signal.type === 'traces' && dataset.startsWith('apm');
+
+/**
+ * The one "Seen in data" line in a service's key facts: "Traces, logs and metrics · 1 min ago", or
+ * that `service.name` has not had it in the last 7 days.
+ */
+export const seenInDataLine = (
+  seen: { last_seen: string; signals?: readonly SeenSignal[] } | undefined,
+  now: Date = new Date()
+): string => {
+  if (!seen) {
+    return i18n.translate('xpack.nightshift.seenInData.notInData', {
+      defaultMessage: 'Not in service.name in the last 7 days',
+    });
+  }
+  const names = sortSignals(seen.signals ?? [])
+    .filter(({ type }) => type !== 'unknown')
+    .map(({ type }) => signalLabel(type));
+  const what =
+    names.length === 0
+      ? i18n.translate('xpack.nightshift.seenInData.inServiceName', {
+          defaultMessage: 'Seen in service.name',
+        })
+      : names.length === 1
+        ? names[0]
+        : i18n.translate('xpack.nightshift.seenInData.signalList', {
+            defaultMessage: '{first} and {last}',
+            values: {
+              first: names
+                .slice(0, -1)
+                .map((name, index) => (index === 0 ? name : name.toLowerCase()))
+                .join(', '),
+              last: names[names.length - 1].toLowerCase(),
+            },
+          });
+  return `${what} · ${relativeTime(seen.last_seen, now)}`;
+};

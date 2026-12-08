@@ -78,7 +78,7 @@ export const describeReviewItem = (item: ReviewItem, showService = true): string
 };
 
 /** Where the item came from, and the evidence when a source sent some. */
-const describeOrigin = (item: ReviewItem): string | undefined => {
+export const describeOrigin = (item: ReviewItem): string | undefined => {
   if (item.kind === 'field' || item.kind === 'owner_move') {
     const { source, evidence } = item.suggestion;
     return evidence ? `${source} · ${evidence}` : source;
@@ -106,15 +106,29 @@ const LABELS = {
 };
 
 type Actions = ReturnType<typeof useOwnershipApiActions>;
+type DecisionActions = Pick<
+  Actions,
+  'acceptTeam' | 'dismissTeam' | 'acceptService' | 'dismissService'
+>;
+/** What every accept and dismiss route hook has in common, whatever record it returns. */
+interface DecisionMutation {
+  mutate: (decision: Decision) => void;
+  mutateAsync: (decision: Decision) => Promise<unknown>;
+}
+interface Answer<R> {
+  label: string;
+  run: () => R;
+}
 
-/** The two answers to an item and the calls they make; every answer is an accept or a dismiss. */
-export const answersFor = (
+/** The two answers to an item, made with `call` (fire and forget, or awaited). */
+const answersWith = <R,>(
   item: ReviewItem,
-  actions: Pick<Actions, 'acceptTeam' | 'dismissTeam' | 'acceptService' | 'dismissService'>
-): { yes: { label: string; run: () => void }; no: { label: string; run: () => void } } => {
+  actions: DecisionActions,
+  call: (mutation: DecisionMutation, decision: Decision) => R
+): { yes: Answer<R>; no: Answer<R> } => {
   const service = (decision: Decision) => ({
-    accept: () => actions.acceptService.mutate(decision),
-    dismiss: () => actions.dismissService.mutate(decision),
+    accept: () => call(actions.acceptService, decision),
+    dismiss: () => call(actions.dismissService, decision),
   });
   switch (item.kind) {
     case 'field': {
@@ -122,8 +136,8 @@ export const answersFor = (
       const calls =
         item.entity === 'team'
           ? {
-              accept: () => actions.acceptTeam.mutate(decision),
-              dismiss: () => actions.dismissTeam.mutate(decision),
+              accept: () => call(actions.acceptTeam, decision),
+              dismiss: () => call(actions.dismissTeam, decision),
             }
           : service(decision);
       return {
@@ -154,6 +168,20 @@ export const answersFor = (
     }
   }
 };
+
+/** The two answers to an item and the calls they make; every answer is an accept or a dismiss. */
+export const answersFor = (
+  item: ReviewItem,
+  actions: DecisionActions
+): { yes: Answer<void>; no: Answer<void> } =>
+  answersWith(item, actions, (mutation, decision) => mutation.mutate(decision));
+
+/** The same answers, awaited, for places that update a count and say so when the call is done. */
+export const asyncAnswersFor = (
+  item: ReviewItem,
+  actions: DecisionActions
+): { yes: Answer<Promise<unknown>>; no: Answer<Promise<unknown>> } =>
+  answersWith(item, actions, (mutation, decision) => mutation.mutateAsync(decision));
 
 /** "To confirm (N)": each suggestion on a team or service, answered where it is shown. */
 export const ToConfirmBlock = ({

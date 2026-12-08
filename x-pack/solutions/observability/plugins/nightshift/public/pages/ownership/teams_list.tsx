@@ -9,6 +9,7 @@ import {
   EuiBasicTable,
   EuiButton,
   EuiFlexGroup,
+  EuiLink,
   EuiFlexItem,
   EuiSpacer,
   type EuiBasicTableColumn,
@@ -16,9 +17,7 @@ import {
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import { i18n } from '@kbn/i18n';
 import React, { useMemo, useState } from 'react';
-import { useHistory } from 'react-router-dom';
-import { teamPath } from '../../common/ownership_urls';
-import { TeamLink } from '../../components/ui/team_link';
+import { TEAM_FLYOUT_PARAM } from '../../common/ownership_urls';
 import { useOwnershipApiActions, useOwnershipTeams } from '../../data/ownership/use_ownership_api';
 import { useKibana } from '../../hooks/use_kibana';
 import { ManageWithApiButton } from './api_flyout';
@@ -31,6 +30,7 @@ import {
   ViewSwitch,
 } from './known_suggestions';
 import { NEEDS_REVIEW_LABEL, ListFilterBar, useUrlParams } from './list_controls';
+import { OwnershipFlyouts } from './ownership_flyouts';
 import {
   buildTeamRows,
   filterTeamRows,
@@ -55,32 +55,27 @@ import {
 import { OwnershipStateBadge, STATE_LABELS } from './state_badge';
 import { TeamFormFlyout } from './team_form';
 import { useRunDecisions } from './use_run_decisions';
-import {
-  WIKI_FILTER_LABEL,
-  WIKI_FILTER_OPTIONS,
-  WikiCountCell,
-  parseWikiFilter,
-} from './wiki_count';
 
 /** Teams: the ones a person confirmed, and suggestions found in GitHub, PagerDuty and Rootly. */
 export const TeamsList = () => {
   const { canManage } = getNightshiftCapabilities(
     useKibana().services.application.capabilities.nightshift
   );
-  const history = useHistory();
   const { data, isLoading } = useOwnershipTeams();
-  const { createTeam, acceptTeam, dismissTeam, acceptService } = useOwnershipApiActions();
+  const { createTeam, acceptTeam, dismissTeam } = useOwnershipApiActions();
   const runDecisions = useRunDecisions();
   const { toConnector, optionsFor, resolve } = useConnectedSources();
   const [isAdding, setIsAdding] = useState(false);
   const [selected, setSelected] = useState<TeamRow[]>([]);
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
   const { params, set } = useUrlParams();
+  /** A team opens as a flyout over the list, with a history entry so Back closes it. */
+  const openTeam = (slug: string) =>
+    set({ [TEAM_FLYOUT_PARAM]: slug, child: undefined }, { push: true });
   const view = parseView(params.get('view'));
   const filters: TeamFilters = {
     needsReview: params.get('review') === '1',
     source: params.get('source') ?? undefined,
-    wiki: parseWikiFilter(params.get('wiki')),
     query: params.get('q') ?? '',
   };
 
@@ -111,7 +106,11 @@ export const TeamsList = () => {
   const teamColumn: EuiBasicTableColumn<TeamRow> = {
     field: 'name',
     name: i18n.translate('xpack.nightshift.teamsList.team', { defaultMessage: 'Team' }),
-    render: (_name: string, row: TeamRow) => <TeamLink slug={row.slug} name={row.name} />,
+    render: (_name: string, row: TeamRow) => (
+      <EuiLink onClick={() => openTeam(row.slug)} data-test-subj={`nightshiftOpenTeam-${row.slug}`}>
+        {row.name}
+      </EuiLink>
+    ),
   };
   const stateColumn: EuiBasicTableColumn<TeamRow> = {
     field: 'state',
@@ -127,15 +126,6 @@ export const TeamsList = () => {
     width: '100px',
     align: 'right',
   };
-  const wikiColumn: EuiBasicTableColumn<TeamRow> = {
-    field: 'wikiCount',
-    name: WIKI_FILTER_LABEL,
-    width: '120px',
-    align: 'right',
-    render: (_count: unknown, row: TeamRow) => (
-      <WikiCountCell count={row.wikiCount} byType={row.wikiByType} filter={{ team: row.slug }} />
-    ),
-  };
   const toReviewColumn: EuiBasicTableColumn<TeamRow> = {
     field: 'toReview',
     name: i18n.translate('xpack.nightshift.teamsList.toReview', {
@@ -147,10 +137,7 @@ export const TeamsList = () => {
         forTeam
         items={row.reviewItems}
         canManage={canManage}
-        onAccept={(reason) =>
-          reason.service && acceptService.mutate({ id: reason.service, team: reason.team })
-        }
-        onOpen={() => history.push(teamPath(row.slug))}
+        onOpen={() => openTeam(row.slug)}
         testSubject={`nightshiftReason-${row.slug}`}
       />
     ),
@@ -189,8 +176,8 @@ export const TeamsList = () => {
   };
   const columns =
     view === 'known'
-      ? [teamColumn, stateColumn, servicesColumn, wikiColumn, toReviewColumn]
-      : [teamColumn, stateColumn, servicesColumn, wikiColumn, decideColumn];
+      ? [teamColumn, stateColumn, servicesColumn, toReviewColumn]
+      : [teamColumn, stateColumn, servicesColumn, decideColumn];
 
   const tableFor = (items: TeamRow[], testSubject: string) => (
     <EuiBasicTable<TeamRow>
@@ -315,12 +302,6 @@ export const TeamsList = () => {
             }
             dropdowns={[
               {
-                key: 'wiki',
-                label: WIKI_FILTER_LABEL,
-                value: filters.wiki,
-                options: WIKI_FILTER_OPTIONS,
-              },
-              {
                 key: 'source',
                 label: i18n.translate('xpack.nightshift.teamsList.source', {
                   defaultMessage: 'Source',
@@ -370,10 +351,11 @@ export const TeamsList = () => {
           onClose={() => setIsAdding(false)}
           onSave={async (body) => {
             const team = await createTeam.mutateAsync({ ...body, name: body.name ?? '' });
-            history.push(teamPath(team.slug));
+            openTeam(team.slug);
           }}
         />
       ) : null}
+      <OwnershipFlyouts allowTeamMain />
     </div>
   );
 };

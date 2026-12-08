@@ -192,6 +192,8 @@ export const ApiFlyout = ({ target, onClose }: { target: ApiTarget; onClose: () 
       onClose={onClose}
       size="m"
       ownFocus
+      // Opened from a team's or service's flyout too: it stands on its own, outside that session.
+      session="never"
       aria-labelledby={titleId}
       data-test-subj="nightshiftApiFlyout"
     >

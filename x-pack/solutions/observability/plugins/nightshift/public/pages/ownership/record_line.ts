@@ -77,3 +77,65 @@ export const recordLine = (record: MarkedRecord, now: Date = new Date()): string
   }
   return record.source && record.source !== 'person' ? foundBy(record.source) : undefined;
 };
+
+const importName = (source: string) =>
+  IMPORTS.includes(source.trim().toLowerCase())
+    ? i18n.translate('xpack.nightshift.recordLine.suggestedImport', {
+        defaultMessage: 'Suggested · found by the {source} import · not confirmed yet',
+        values: { source },
+      })
+    : i18n.translate('xpack.nightshift.recordLine.suggestedBy', {
+        defaultMessage: 'Suggested · found by {source} · not confirmed yet',
+        values: { source },
+      });
+
+/**
+ * What the state badge says on hover: how the record got its state. A confirmed record written
+ * before marks were kept says so, rather than repeating where it was first found.
+ */
+export const stateTooltip = (
+  record: MarkedRecord,
+  state: 'confirmed' | 'seen_in_data' | 'suggested',
+  now: Date = new Date()
+): string | undefined => {
+  if (state === 'confirmed') {
+    return record.accepted
+      ? recordLine({ created: record.created, accepted: record.accepted }, now)
+      : i18n.translate('xpack.nightshift.recordLine.confirmedBeforeMarks', {
+          defaultMessage: 'Confirmed before Nightshift recorded who confirmed it',
+        });
+  }
+  if (state === 'suggested') {
+    const source = record.created?.source ?? record.source;
+    return source && source !== 'person'
+      ? importName(source)
+      : i18n.translate('xpack.nightshift.recordLine.suggestedOnly', {
+          defaultMessage: 'Suggested · not confirmed yet',
+        });
+  }
+  return undefined;
+};
+
+/** The hover on the "Evidence · N" link: how it got its state, then where it was seen. */
+export const evidenceSummary = (
+  record: MarkedRecord,
+  state: 'confirmed' | 'seen_in_data' | 'suggested',
+  sources: readonly string[],
+  now: Date = new Date()
+): string =>
+  [
+    stateTooltip(record, state, now),
+    sources.length > 0
+      ? i18n.translate('xpack.nightshift.recordLine.seenInSources', {
+          defaultMessage: 'seen in {sources}',
+          values: {
+            sources:
+              sources.length === 1
+                ? sources[0]
+                : `${sources.slice(0, -1).join(', ')} and ${sources[sources.length - 1]}`,
+          },
+        })
+      : undefined,
+  ]
+    .filter(Boolean)
+    .join(' · ');

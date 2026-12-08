@@ -55,6 +55,83 @@ const linkFromText = (text: string | undefined): EvidenceLink[] => {
 
 const labelOf = (field: string) => FIELD_LABELS[field] ?? field;
 
+/** "PagerDuty: CP Hosted Infra" is the name the team has in PagerDuty; a bare alias has no source. */
+export const parseAlias = (alias: string): { source?: string; name: string } => {
+  const at = alias.indexOf(':');
+  return at > 0
+    ? { source: alias.slice(0, at).trim(), name: alias.slice(at + 1).trim() }
+    : { name: alias.trim() };
+};
+
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * Where it was found: one row per source with the name it has there ("Known as CP Hosted Infra in
+ * PagerDuty") and a link to it when a source sent one. Aliases with no source come last.
+ */
+const sourceRows = (
+  sources: readonly string[],
+  aliases: readonly string[],
+  meta: Record<string, FieldMeta> | undefined,
+  suggestions: FieldSuggestion[] | undefined
+): EvidenceRow[] => {
+  const parsed = aliases.map(parseAlias);
+  const named = [
+    ...sources.filter((source) => source !== 'person'),
+    ...parsed.flatMap(({ source }) => (source ? [source] : [])),
+  ];
+  const unique = named.filter(
+    (source, index) => named.findIndex((other) => same(other, source)) === index
+  );
+  const evidenceFrom = (source: string) =>
+    [
+      ...Object.values(meta ?? {}).flatMap(({ observation }) =>
+        observation && same(observation.source, source) ? [observation.evidence] : []
+      ),
+      ...(suggestions ?? []).filter((s) => same(s.source, source)).map((s) => s.evidence),
+    ].find((text) => text && URL_IN_TEXT.test(text));
+  const rows = unique.map((source): EvidenceRow => {
+    const names = parsed.filter((alias) => alias.source && same(alias.source, source));
+    const url = evidenceFrom(source)?.match(URL_IN_TEXT)?.[0];
+    return {
+      key: `source:${source}`,
+      source,
+      text:
+        names.length > 0
+          ? i18n.translate('xpack.nightshift.evidence.knownAs', {
+              defaultMessage: 'Known as {names} in {source}',
+              values: { names: names.map(({ name }) => name).join(', '), source },
+            })
+          : i18n.translate('xpack.nightshift.evidence.foundIn', {
+              defaultMessage: 'Found in {source}',
+              values: { source },
+            }),
+      links: url
+        ? [
+            {
+              label: i18n.translate('xpack.nightshift.evidence.viewIn', {
+                defaultMessage: 'View in {source}',
+                values: { source },
+              }),
+              url,
+            },
+          ]
+        : [],
+    };
+  });
+  const bare = parsed
+    .filter(({ source }) => !source)
+    .map(({ name }): EvidenceRow => ({
+      key: `alias:${name}`,
+      text: i18n.translate('xpack.nightshift.evidence.alsoKnownAs', {
+        defaultMessage: 'Also known as {name}',
+        values: { name },
+      }),
+      links: [],
+    }));
+  return [...rows, ...bare];
+};
+
 export const buildEvidenceRows = ({
   record,
   meta,
@@ -63,9 +140,15 @@ export const buildEvidenceRows = ({
   service,
   investigations,
   wiki,
+  sources = [],
+  aliases = [],
   now = new Date(),
 }: {
   record: MarkedRecord;
+  /** Every source that reported the record, for one "where it was found" row each. */
+  sources?: readonly string[];
+  /** Names it has elsewhere, "PagerDuty: CP Hosted Infra"; shown in that source's row. */
+  aliases?: readonly string[];
   meta?: Record<string, FieldMeta>;
   suggestions?: FieldSuggestion[];
   seen?: SeenInData;
@@ -86,6 +169,40 @@ export const buildEvidenceRows = ({
       at: (record.accepted ?? record.created)?.at,
       links: [],
     });
+  }
+
+  rows.push(...sourceRows(sources, aliases, meta, suggestions));
+
+  for (const [field, fieldMeta] of Object.entries(meta ?? {})) {
+    const observation = fieldMeta.observation;
+    if (observation) {
+      rows.push({
+        key: `observed:${field}`,
+        source: observation.source,
+        text: [
+          i18n.translate('xpack.nightshift.evidence.reported', {
+            defaultMessage: '{source} reported {field} {value}',
+            values: { source: observation.source, field: labelOf(field), value: observation.value },
+          }),
+          observation.evidence,
+        ]
+          .filter(Boolean)
+          .join(' — '),
+        at: observation.seen_at,
+        links: linkFromText(observation.evidence),
+      });
+    }
+  }
+  for (const suggestion of suggestions ?? []) {
+    if (suggestion.evidence) {
+      rows.push({
+        key: `suggested:${suggestion.id}`,
+        source: suggestion.source,
+        text: `${suggestion.source} suggested ${labelOf(suggestion.field)} ${suggestion.value} — ${suggestion.evidence}`,
+        at: suggestion.seen_at,
+        links: linkFromText(suggestion.evidence),
+      });
+    }
   }
 
   if (service && seen) {
@@ -125,38 +242,6 @@ export const buildEvidenceRows = ({
           ],
         });
       }
-    }
-  }
-
-  for (const [field, fieldMeta] of Object.entries(meta ?? {})) {
-    const observation = fieldMeta.observation;
-    if (observation) {
-      rows.push({
-        key: `observed:${field}`,
-        source: observation.source,
-        text: [
-          i18n.translate('xpack.nightshift.evidence.reported', {
-            defaultMessage: '{source} reported {field} {value}',
-            values: { source: observation.source, field: labelOf(field), value: observation.value },
-          }),
-          observation.evidence,
-        ]
-          .filter(Boolean)
-          .join(' — '),
-        at: observation.seen_at,
-        links: linkFromText(observation.evidence),
-      });
-    }
-  }
-  for (const suggestion of suggestions ?? []) {
-    if (suggestion.evidence) {
-      rows.push({
-        key: `suggested:${suggestion.id}`,
-        source: suggestion.source,
-        text: `${suggestion.source} suggested ${labelOf(suggestion.field)} ${suggestion.value} — ${suggestion.evidence}`,
-        at: suggestion.seen_at,
-        links: linkFromText(suggestion.evidence),
-      });
     }
   }
 
