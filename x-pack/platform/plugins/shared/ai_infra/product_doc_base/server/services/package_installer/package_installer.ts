@@ -18,6 +18,7 @@ import {
   DocumentationProduct,
   type ProductName,
   ResourceTypes,
+  validateInferenceId,
 } from '@kbn/product-doc-common';
 import { defaultInferenceEndpoints, InferenceEndpointProvider } from '@kbn/inference-common';
 import { cloneDeep } from 'lodash';
@@ -39,18 +40,23 @@ import {
   ArtifactNotFoundError,
   resolveArtifactsFolderPath,
   removeArtifactFile,
+  isInArtifactsFolder,
   logArtifactsFolderUsage,
   purgeArtifactsFolder,
 } from './utils';
 import { majorMinor, latestVersion } from './utils/semver';
 import {
   validateArtifactArchive,
+  validateEncryptedArtifactContent,
   validateOpenApiArtifactArchive,
   fetchArtifactVersions,
+  fetchSecurityLabsArtifacts,
   fetchSecurityLabsVersions,
+  fetchLocalRepositoryVersion,
   createIndex,
   populateIndex,
   type ArtifactRepositoryVersions,
+  type SecurityLabsArtifact,
 } from './steps';
 
 import { overrideInferenceSettings } from './steps/create_index';
@@ -118,6 +124,34 @@ export class PackageInstaller {
   }
 
   /**
+   * Version of the artifact repository this node reads: the newest entry of a local (bundled)
+   * repository's index, undefined for remote repositories.
+   */
+  getRepositoryVersion(): Promise<string | undefined> {
+    return fetchLocalRepositoryVersion(this.getArtifactRepositoryOptions());
+  }
+
+  /**
+   * Newest repository version (`LastModified` of a `latest-<LastModified>` version) that any product
+   * documentation or the OpenAPI spec of the inference ID was installed from, if any.
+   */
+  async getInstalledRepositoryVersion({
+    inferenceId,
+  }: {
+    inferenceId: string;
+  }): Promise<string | undefined> {
+    const [productStatuses, openapiStatus] = await Promise.all([
+      this.productDocClient.getInstallationStatusOrThrow({ inferenceId }),
+      this.productDocClient.getOpenapiSpecInstallationStatus({ inferenceId }),
+    ]);
+    const versions = [...Object.values(productStatuses), openapiStatus]
+      .filter(({ status }) => status === 'installed')
+      .map(({ version }) => extractLatestVersionLastModified(version))
+      .filter((version): version is string => Boolean(version));
+    return versions.length > 0 ? versions.sort().reverse()[0] : undefined;
+  }
+
+  /**
    * Deletes artifact files left behind by a previous process lifetime or a failed install.
    */
   async purgeArtifactsFolder(): Promise<void> {
@@ -129,8 +163,10 @@ export class PackageInstaller {
     await this.esClient.indices.delete({ index: indexName }, { ignore: [404] });
   }
 
+  // Only downloads in the artifacts folder are removed; an artifact read in place from a local
+  // repository (the serverless bundle) is left alone.
   private async cleanupArtifact(artifactFullPath: string | undefined): Promise<void> {
-    if (artifactFullPath) {
+    if (artifactFullPath && isInArtifactsFolder(this.artifactsFolderPath, artifactFullPath)) {
       await removeArtifactFile(artifactFullPath, this.log);
     }
     await logArtifactsFolderUsage(this.artifactsFolderPath, this.log);
@@ -697,6 +733,10 @@ export class PackageInstaller {
 
   async uninstallAll(params: { inferenceId?: string; resourceType?: ResourceType } = {}) {
     const { inferenceId, resourceType } = params;
+    const error = inferenceId !== undefined ? validateInferenceId(inferenceId) : undefined;
+    if (error) {
+      throw new Error(error);
+    }
     const allProducts = Object.values(DocumentationProduct);
     for (const productName of allProducts) {
       await this.productDocClient.setUninstallationStarted(productName, inferenceId);
@@ -715,9 +755,12 @@ export class PackageInstaller {
   async installSecurityLabs({
     version,
     inferenceId,
+    availableArtifacts: knownArtifacts,
   }: {
     version?: string;
     inferenceId?: string;
+    /** Artifacts the caller already listed for this inference ID, to avoid listing them again */
+    availableArtifacts?: SecurityLabsArtifact[];
   }): Promise<void> {
     const effectiveInferenceId = inferenceId || this.elserInferenceId;
 
@@ -738,23 +781,34 @@ export class PackageInstaller {
     try {
       await this.ensureInferenceEndpointReady({ inferenceId: effectiveInferenceId });
 
+      const availableArtifacts =
+        knownArtifacts ??
+        (await fetchSecurityLabsArtifacts({
+          ...this.getArtifactRepositoryOptions(),
+          inferenceId: effectiveInferenceId,
+        }));
+
       // Determine version to install
       selectedVersion = version;
       if (!selectedVersion) {
-        const availableVersions = await fetchSecurityLabsVersions({
-          ...this.getArtifactRepositoryOptions(),
-          inferenceId: effectiveInferenceId,
-        });
-        if (availableVersions.length === 0) {
+        if (availableArtifacts.length === 0) {
           throw new Error('No Security Labs versions available');
         }
         // Select the latest version for this inference ID
-        selectedVersion = availableVersions.sort().reverse()[0];
+        selectedVersion = availableArtifacts
+          .map((artifact) => artifact.version)
+          .sort()
+          .reverse()[0];
       }
 
+      // Prefer the encrypted artifact, which antivirus software does not flag
+      const encrypted = availableArtifacts.some(
+        (artifact) => artifact.version === selectedVersion && artifact.encrypted
+      );
       const artifactFileName = getSecurityLabsArtifactName({
         version: selectedVersion,
         inferenceId: effectiveInferenceId,
+        encrypted,
       });
       const artifactUrl = `${this.artifactRepositoryUrl}/${artifactFileName}`;
       const artifactPath = `${this.artifactsFolder}/${artifactFileName}`;
@@ -769,6 +823,12 @@ export class PackageInstaller {
 
       zipArchive = await openZipArchive(artifactFullPath);
       this.assertValidArtifactArchive(zipArchive, artifactFullPath);
+      const decryptionResult = await validateEncryptedArtifactContent(zipArchive, {
+        archivePath: artifactFullPath,
+      });
+      if (!decryptionResult.valid) {
+        throw new Error(`Artifact archive validation failed: ${decryptionResult.error}`);
+      }
 
       const [manifest, mappings] = await Promise.all([
         loadManifestFile(zipArchive),
@@ -928,21 +988,25 @@ export class PackageInstaller {
       return;
     }
 
-    const availableVersions = await fetchSecurityLabsVersions({
+    const availableArtifacts = await fetchSecurityLabsArtifacts({
       ...this.getArtifactRepositoryOptions(),
       inferenceId,
     });
-    if (availableVersions.length === 0) {
+    if (availableArtifacts.length === 0) {
       return;
     }
-    const latest = availableVersions.sort().reverse()[0];
+    const latest = availableArtifacts
+      .map((artifact) => artifact.version)
+      .sort()
+      .reverse()[0];
     const installedVersion = status.version;
 
-    if (!forceUpdate && installedVersion && installedVersion === latest) {
+    // Never downgrade: an older node's repository may lag behind what a newer one installed
+    if (!forceUpdate && installedVersion && installedVersion >= latest) {
       return;
     }
 
-    await this.installSecurityLabs({ version: latest, inferenceId });
+    await this.installSecurityLabs({ version: latest, inferenceId, availableArtifacts });
   }
 
   // OpenAPI Spec methods
@@ -958,7 +1022,8 @@ export class PackageInstaller {
     inferenceId?: string;
   }): Promise<void> {
     const effectiveInferenceId = inferenceId || this.elserInferenceId;
-    const selectedVersion = version || this.currentVersion;
+    const selectedVersion =
+      version || (await this.selectDefaultOpenApiVersion(effectiveInferenceId));
     const stackVersion = await this.findInstallableOpenApiVersion({
       selectedVersion,
       inferenceId: effectiveInferenceId,
@@ -1233,6 +1298,19 @@ export class PackageInstaller {
     }
 
     throw new Error(`No candidate versions available for product [${productName}]`);
+  }
+
+  // Same selection as product installs: on serverless the newest `latest-<LastModified>` of the
+  // repository (the only version a bundled repository has), otherwise the stack version
+  private async selectDefaultOpenApiVersion(inferenceId: string): Promise<string> {
+    if (!this.isServerless) {
+      return this.currentVersion;
+    }
+    const { versions } = await this.fetchArtifactVersionsWithRetry(inferenceId);
+    const { openapi } = versions;
+    return openapi?.length
+      ? selectVersion(this.currentVersion, openapi, true)
+      : this.currentVersion;
   }
 
   /**
@@ -1540,12 +1618,15 @@ const getPreviousVersions = (selectedVersion: string, availableVersions: string[
     .sort((a, b) => Semver.rcompare(Semver.coerce(a)!, Semver.coerce(b)!));
 };
 
+const extractLatestVersionLastModified = (version?: string): string | undefined =>
+  version?.match(/^latest-(.+)$/)?.[1];
+
 const extractLatestVersionTimestamp = (version: string): number | undefined => {
-  const latestWithTimestampMatch = version.match(/^latest-(.+)$/);
-  if (!latestWithTimestampMatch) {
+  const lastModified = extractLatestVersionLastModified(version);
+  if (!lastModified) {
     return undefined;
   }
-  const timestamp = Date.parse(latestWithTimestampMatch[1]);
+  const timestamp = Date.parse(lastModified);
   return Number.isNaN(timestamp) ? undefined : timestamp;
 };
 

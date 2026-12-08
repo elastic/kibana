@@ -24,9 +24,9 @@ const CanvasCreateHistoryContext =
   React.createContext<React.MutableRefObject<CanvasCreateHistoryHandlers> | null>(null);
 
 const noopCreateHistory: CanvasCreateHistoryHandlers = {
-  hold: () => {},
+  record: () => {},
   reset: () => {},
-  discard: () => {},
+  rebase: () => {},
 };
 
 const useCanvasStateSelector = CanvasStateContext.useSelector;
@@ -84,6 +84,9 @@ export const useCanvasIsSaving = () => {
   );
 };
 
+export const useCanvasFlyoutStagedUnit = (): Unit | undefined =>
+  useCanvasStateSelector((state) => state.context.flyoutStagedUnit);
+
 export const useCanvasIsInitializing = () => {
   return useCanvasStateSelector(
     (state) => state.matches('initializingFromUrl') || state.matches({ ready: { unit: 'loading' } })
@@ -140,6 +143,9 @@ export const useCanvasEvents = () => {
       },
       updateNodePositions: (positions: Record<string, XYPosition>) => {
         service.send({ type: 'nodes.positions.change', positions });
+      },
+      restoreNodePositions: (positions: Record<string, XYPosition>) => {
+        service.send({ type: 'nodes.positions.restore', positions });
       },
       saveUnit: () => {
         service.send({ type: 'unit.save' });

@@ -21,7 +21,6 @@ import { useSelector } from '@xstate/react';
 import {
   useEdgesState,
   useNodesState,
-  type IsValidConnection,
   type NodeChange,
   type NodeMouseHandler,
   type OnConnect,
@@ -31,6 +30,7 @@ import {
 } from '@xyflow/react';
 import type { ResolvedDestinationIndex } from '@kbn/streams-plugin/common';
 import { useKibana } from '../../../../hooks/use_kibana';
+import { usePageLeavePrompt } from '../../../../hooks/use_page_leave_prompt';
 import { useStreamsPrivileges } from '../../../../hooks/use_streams_privileges';
 import { useTimefilter } from '../../../../hooks/use_timefilter';
 import { useUnitId } from '../../../../hooks/use_unit_id';
@@ -49,18 +49,23 @@ import {
   type ContextMenuPosition,
 } from './canvas_context_menu';
 import { CanvasEmptyState } from './canvas_empty_state';
+import { FlowHighlightProvider, useHoveredFlow } from './canvas_flow_highlight';
 import { applyCanvasSearch, resolveCanvasSearch } from './canvas_search';
 import { CanvasSearchBar } from './canvas_search_bar';
 import { CanvasSearchOverlay } from './canvas_search_overlay';
+import { CanvasConnectionTip } from './canvas_connection_tip';
 import { CanvasShell, getCanvasContainerStyles } from './canvas_shell';
-import { ConnectionTargetsProvider } from './nodes/connection_handle';
+import { PendingConnectionProvider } from './canvas_connection_highlight';
+import { usePendingConnection } from './use_pending_connection';
 import { CanvasToolbar } from './canvas_toolbar';
 import { CanvasReadOnlyProvider } from './canvas_read_only_context';
 import { UnitReadOnlyCallout } from '../../../streams_layout/unit_read_only_callout';
 import { applyLayout } from './layout';
-import { getGraphNodeIds, syncCanvasNodeMetadata, syncCanvasEdgeData } from './sync_graph_nodes';
 import { useCanvasKeyboardShortcuts } from './use_canvas_a11y';
 import { useCanvasHistory } from './use_canvas_history';
+import { useCloseRemovedDestinationFlyout } from './use_close_removed_destination_flyout';
+import { useSyncCanvasGraph } from './use_sync_canvas_graph';
+import { useStagedSourceConnectedDestinationIds } from './use_staged_source_connected_destination_ids';
 import { useSyncStatsWithSavedUnit } from './use_sync_stats_with_saved_unit';
 import { IndexInspectFlyout } from '../../../index_inspect/index_inspect_flyout';
 import type { IndexInspectTabId } from '../../../index_inspect/types';
@@ -83,9 +88,11 @@ import {
   useCanvasHasUnsavedChanges,
   useCanvasIsInitializing,
   useCanvasIsSaving,
+  useCanvasFlyoutStagedUnit,
   useCanvasIsUnitUnavailable,
   useCanvasNodePositions,
   useCanvasUnitDefinition,
+  useCanvasPersistedUnit,
   useCanvasDestinationsRef,
   useCanvasSourcesRef,
   useCanvasUrlRef,
@@ -93,6 +100,7 @@ import {
   useCanvasRoutingFlyout,
   useCanvasProcessingFlyout,
 } from './state_management';
+import type { CanvasEditSnapshot } from './state_management/types';
 import {
   useSourceApiKeyGenerationDeps,
   useSourceEnvironmentLoader,
@@ -102,6 +110,7 @@ import { createUnitRepository, type Unit } from '../../../../services/unit_repos
 import type { SourceType, SourceViewModel } from '../../../streams_layout/sources/types';
 import { SOURCE_TYPE_CONFIG_BY_TYPE } from '../../../streams_layout/sources/source_type_config';
 import {
+  connectedDestinations,
   getSourceDisplaySignals,
   getUnitSources,
   withUnitSources,
@@ -115,22 +124,20 @@ import type {
   DestinationViewModel,
   ElasticsearchDestinationViewModel,
 } from '../../../streams_layout/destinations/types';
-import { DESTINATION_SIGNAL_LABELS } from '../../../streams_layout/destinations/destination_type_config';
+import {
+  DESTINATION_SIGNAL_LABELS,
+  getDestinationTypeIcon,
+} from '../../../streams_layout/destinations/destination_type_config';
 import {
   getDestinationIndices,
   getUnitDestinations,
   withUnitDestinations,
 } from '../../../streams_layout/destinations/destination_models';
 import {
-  canConnectLine,
-  canMoveLine,
   connectLine,
   disconnectLine,
   moveLine,
   removeComponentFromPipelines,
-  type UnitLineMove,
-  type UnitLineOrigin,
-  type UnitLineTarget,
 } from '../../../../services/unit_connections';
 import { RoutingFlyout } from '../../../stream_routing_flyout';
 import { ProcessingFlyout } from '../../../stream_processing_flyout';
@@ -217,6 +224,7 @@ function StreamsCanvasInner() {
     selectTab,
     changeSearchQuery,
     updateNodePositions,
+    restoreNodePositions,
     saveUnit,
     changeUnitConnection,
     openProcessingFlyout,
@@ -224,7 +232,9 @@ function StreamsCanvasInner() {
   } = useCanvasEvents();
   const unitDefinition = useCanvasUnitDefinition();
   const hasUnsavedChanges = useCanvasHasUnsavedChanges();
+  usePageLeavePrompt({ hasUnsavedChanges: hasUnsavedChanges && !readOnly });
   const isSaving = useCanvasIsSaving();
+  const flyoutStagedUnit = useCanvasFlyoutStagedUnit();
   const isInitializing = useCanvasIsInitializing();
   const isUnitUnavailable = useCanvasIsUnitUnavailable();
   const nodePositions = useCanvasNodePositions();
@@ -280,6 +290,19 @@ function StreamsCanvasInner() {
     [openFlyout]
   );
 
+  // Stats describe the deployed unit, so the saved unit decides which destinations are requested.
+  const savedUnit = useCanvasPersistedUnit();
+  const savedConnectedDestinationIds = useMemo(
+    () =>
+      new Set(
+        Object.values(connectedDestinations(savedUnit))
+          .flat()
+          .map(({ id }) => id)
+      ),
+    [savedUnit]
+  );
+  const stagedSourceConnectedDestinationIds = useStagedSourceConnectedDestinationIds();
+
   const graph = useMemo<ClassicCanvasGraph>(() => {
     const { processingNodes, routingNodes, edges } = buildUnitCanvasGraph(
       unitDefinition,
@@ -297,7 +320,8 @@ function StreamsCanvasInner() {
       buildConfiguredDestinationNode(
         destination,
         connectedDestinationIds.has(destination.id),
-        resolvedIndicesByDestination.get(destination.id)?.map((index) => index.name) ?? []
+        resolvedIndicesByDestination.get(destination.id)?.map((index) => index.name) ?? [],
+        savedConnectedDestinationIds.has(destination.id)
       )
     );
     const graphNodes = [
@@ -310,7 +334,14 @@ function StreamsCanvasInner() {
       nodes: applyLayout(graphNodes, edges),
       edges,
     };
-  }, [destinations, resolvedIndicesByDestination, routingDiagnostics, sources, unitDefinition]);
+  }, [
+    destinations,
+    resolvedIndicesByDestination,
+    routingDiagnostics,
+    savedConnectedDestinationIds,
+    sources,
+    unitDefinition,
+  ]);
 
   // Local (non-persisted) node state so nodes can be dragged around the canvas.
   // Metadata-only updates (e.g. index count after resolved indices reload) are
@@ -318,8 +349,12 @@ function StreamsCanvasInner() {
   // not wiped.
   const [nodes, setNodes, applyNodesChange] = useNodesState(graph.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(graph.edges);
+  const liveNodesRef = useRef(nodes);
+  liveNodesRef.current = nodes;
   const [contextMenu, setContextMenu] = useState<CanvasContextMenuState | null>(null);
 
+  const { hoveredFlow, onNodeMouseEnter, onNodeMouseLeave, clearHoveredFlow } =
+    useHoveredFlow(graph);
   const searchedFlow = useMemo(() => resolveCanvasSearch(graph, query), [graph, query]);
   const visible = useMemo(
     () => applyCanvasSearch(nodes, edges, searchedFlow),
@@ -339,49 +374,52 @@ function StreamsCanvasInner() {
       if (extra.unit !== unitDefinition) {
         changeUnitConnection(extra.unit);
       }
+      // Stored positions go back with the unit, or the graph sync below would
+      // re-apply the ones written after this snapshot was taken.
+      if (extra.nodePositions !== nodePositions) {
+        restoreNodePositions(extra.nodePositions);
+      }
     },
-    [changeUnitConnection, unitDefinition]
+    [changeUnitConnection, nodePositions, restoreNodePositions, unitDefinition]
   );
-  const { record, hold, reset, discard, undo, redo, canUndo, canRedo } = useCanvasHistory({
+  const { record, reset, rebase, undo, redo, canUndo, canRedo, restoreCount } = useCanvasHistory({
     nodes,
     edges,
     extra: {
       unit: unitDefinition,
+      nodePositions,
     },
     setNodes,
     setEdges,
     onRestore: restoreHistory,
   });
-  // The machine holds this canvas when a create save starts, then resets the
-  // stack on persist success so undo cannot restore a destination / source whose key was revoked.
-  useBindCanvasCreateHistory({ hold, reset, discard });
-  const graphNodeIdsRef = useRef('');
-  const graphEdgeIdsRef = useRef('');
+  useBindCanvasCreateHistory({ record, reset, rebase });
 
-  useEffect(() => {
-    const nextNodeIds = getGraphNodeIds(graph.nodes);
-    const nextEdgeIds = graph.edges.map((edge) => edge.id).join('\n');
-    if (graphNodeIdsRef.current === nextNodeIds) {
-      setNodes((current) => syncCanvasNodeMetadata(current, graph.nodes));
-      if (graphEdgeIdsRef.current !== nextEdgeIds) {
-        graphEdgeIdsRef.current = nextEdgeIds;
-        setEdges(graph.edges);
-      } else {
-        setEdges((current) => syncCanvasEdgeData(current, graph.edges));
-      }
-      return;
-    }
-    graphNodeIdsRef.current = nextNodeIds;
-    graphEdgeIdsRef.current = nextEdgeIds;
+  // The unit an edit on this canvas last staged, until the graph sync below sees
+  // it. This is how the sync tells a node the user just placed from one that
+  // undo, redo or a reload brought in.
+  const userEditUnitRef = useRef<Unit>();
+  const stageUserEdit = useCallback(
+    (next: Unit) => {
+      record();
+      userEditUnitRef.current = next;
+      changeUnitConnection(next);
+    },
+    [changeUnitConnection, record]
+  );
 
-    setNodes(
-      graph.nodes.map((node) => {
-        const storedPosition = nodePositionsRef.current[node.id];
-        return storedPosition ? { ...node, position: storedPosition } : node;
-      })
-    );
-    setEdges(graph.edges);
-  }, [graph, setNodes, setEdges]);
+  useSyncCanvasGraph({
+    graph,
+    unitDefinition,
+    flyoutStagedUnit,
+    restoreCount,
+    nodePositionsRef,
+    liveNodesRef,
+    userEditUnitRef,
+    setNodes,
+    setEdges,
+    updateNodePositions,
+  });
 
   // Tracks whether a pointer drag is in progress so we snapshot each gesture
   // exactly once.
@@ -462,7 +500,14 @@ function StreamsCanvasInner() {
     [closeContextMenu]
   );
 
-  const [connectionTargetIds, setConnectionTargetIds] = useState<ReadonlySet<string> | null>(null);
+  const {
+    pendingConnection,
+    startConnection,
+    endConnection,
+    startReconnect,
+    endReconnect,
+    isValidConnection,
+  } = usePendingConnection(graph.nodes, unitDefinition);
 
   const readConnectionOrigin = useCallback(
     (nodeId: string | null | undefined, handleId: string | null | undefined) =>
@@ -474,32 +519,15 @@ function StreamsCanvasInner() {
     [graph.nodes]
   );
 
-  // The line being moved, if any. Drops are then checked as a move of that line,
-  // so a rule can swap its one connection for another target.
-  const reconnectingRef = useRef<Pick<UnitLineMove, 'previousOrigin' | 'previousTarget'> | null>(
-    null
-  );
-
-  const canDropConnection = useCallback(
-    (origin: UnitLineOrigin, target: UnitLineTarget): boolean => {
-      const reconnecting = reconnectingRef.current;
-      return reconnecting
-        ? canMoveLine(unitDefinition, { ...reconnecting, origin, target })
-        : canConnectLine(unitDefinition, origin, target);
-    },
-    [unitDefinition]
-  );
-
   const onReconnectStart = useCallback<
     NonNullable<React.ComponentProps<typeof CanvasShell>['onReconnectStart']>
   >(
     (_event, edge) => {
-      const previousOrigin = readConnectionOrigin(edge.source, edge.sourceHandle);
-      const previousTarget = readConnectionTarget(edge.target);
-      reconnectingRef.current =
-        previousOrigin && previousTarget ? { previousOrigin, previousTarget } : null;
+      // A line grabbed next to a hovered node would otherwise keep the drop targets faded.
+      clearHoveredFlow();
+      startReconnect(edge);
     },
-    [readConnectionOrigin, readConnectionTarget]
+    [clearHoveredFlow, startReconnect]
   );
 
   const onConnect = useCallback<OnConnect>(
@@ -509,44 +537,18 @@ function StreamsCanvasInner() {
       if (!origin || !target) {
         return;
       }
-      record();
-      changeUnitConnection(connectLine(unitDefinition, origin, target));
+      stageUserEdit(connectLine(unitDefinition, origin, target));
     },
-    [changeUnitConnection, readConnectionOrigin, readConnectionTarget, record, unitDefinition]
+    [readConnectionOrigin, readConnectionTarget, stageUserEdit, unitDefinition]
   );
 
   const onConnectStart = useCallback<OnConnectStart>(
-    (_event, params) => {
-      const origin =
-        params.handleType === 'source'
-          ? readConnectionOrigin(params.nodeId, params.handleId)
-          : undefined;
-      if (!origin) {
-        setConnectionTargetIds(null);
-        return;
-      }
-      const targets = graph.nodes
-        .map(({ id }) => id)
-        .filter((id) => {
-          const target = readConnectionTarget(id);
-          return target && canDropConnection(origin, target);
-        });
-      setConnectionTargetIds(new Set(targets));
+    (event, params) => {
+      // The line starts on a hovered node, whose highlight would fade the drop targets.
+      clearHoveredFlow();
+      startConnection(event, params);
     },
-    [canDropConnection, graph.nodes, readConnectionOrigin, readConnectionTarget]
-  );
-
-  const clearConnectionTargets = useCallback(() => {
-    setConnectionTargetIds(null);
-  }, []);
-
-  const isValidConnection = useCallback<IsValidConnection>(
-    (connection) => {
-      const origin = readConnectionOrigin(connection.source, connection.sourceHandle);
-      const target = readConnectionTarget(connection.target);
-      return origin !== undefined && target !== undefined && canDropConnection(origin, target);
-    },
-    [canDropConnection, readConnectionOrigin, readConnectionTarget]
+    [clearHoveredFlow, startConnection]
   );
 
   const onReconnect = useCallback<OnReconnect>(
@@ -566,24 +568,16 @@ function StreamsCanvasInner() {
       if (next === unitDefinition) {
         return;
       }
-      record();
-      changeUnitConnection(next);
+      stageUserEdit(next);
     },
-    [
-      canEditConnections,
-      changeUnitConnection,
-      readConnectionOrigin,
-      readConnectionTarget,
-      record,
-      unitDefinition,
-    ]
+    [canEditConnections, readConnectionOrigin, readConnectionTarget, stageUserEdit, unitDefinition]
   );
 
   const onReconnectEnd = useCallback<
     NonNullable<React.ComponentProps<typeof CanvasShell>['onReconnectEnd']>
   >(
     (_event, edge, _handleType, connectionState) => {
-      reconnectingRef.current = null;
+      endReconnect();
       // Dropping on a handle keeps or moves the line. Releasing on the canvas unhooks it.
       if (!canEditConnections || connectionState.toHandle) {
         return;
@@ -598,17 +592,26 @@ function StreamsCanvasInner() {
       if (next === unitDefinition) {
         return;
       }
-      record();
-      changeUnitConnection(next);
+      stageUserEdit(next);
     },
     [
       canEditConnections,
-      changeUnitConnection,
+      endReconnect,
       readConnectionOrigin,
       readConnectionTarget,
-      record,
+      stageUserEdit,
       unitDefinition,
     ]
+  );
+
+  const stageComponentDeletes = useCallback(
+    (sourceIds: readonly string[], destinationIds: readonly string[]): void => {
+      if (isSaving || (sourceIds.length === 0 && destinationIds.length === 0)) {
+        return;
+      }
+      stageUserEdit(withoutDeletedComponents(unitDefinition, sourceIds, destinationIds));
+    },
+    [isSaving, stageUserEdit, unitDefinition]
   );
 
   const onNodesDelete = useCallback<OnNodesDelete<ClassicCanvasNode>>(
@@ -624,18 +627,9 @@ function StreamsCanvasInner() {
           removedDestinationIds.push(node.data.destinationId);
         }
       }
-      if (removedSourceIds.length === 0 && removedDestinationIds.length === 0) {
-        return;
-      }
-      record();
-      changeUnitConnection(
-        withoutDeletedComponents(unitDefinition, removedSourceIds, removedDestinationIds)
-      );
-      if (flyoutName && removedDestinationIds.includes(flyoutName)) {
-        closeFlyout();
-      }
+      stageComponentDeletes(removedSourceIds, removedDestinationIds);
     },
-    [changeUnitConnection, closeFlyout, flyoutName, record, unitDefinition]
+    [stageComponentDeletes]
   );
 
   const onNodeClick = useCallback<NodeMouseHandler<ClassicCanvasNode>>(
@@ -756,6 +750,14 @@ function StreamsCanvasInner() {
     onEnter,
   });
 
+  const stagedDestinationIds = useMemo(() => destinations.map(({ id }) => id), [destinations]);
+  const resolvedFlyoutKind = useCloseRemovedDestinationFlyout({
+    flyoutName,
+    flyoutKind,
+    destinationIds: stagedDestinationIds,
+    closeFlyout,
+  });
+
   // Hold the spinner until the unit, the source environment, and the first
   // unit.loaded sync have settled. Resolved indices refresh in the background.
   const isCanvasLoading =
@@ -781,15 +783,10 @@ function StreamsCanvasInner() {
   }
 
   const flyoutDestination =
-    flyoutName && flyoutKind !== 'index'
+    resolvedFlyoutKind === 'destination'
       ? destinations.find((destination) => destination.id === flyoutName)
       : undefined;
-  const flyoutIndexName =
-    flyoutName && flyoutKind === 'index'
-      ? flyoutName
-      : flyoutName && !flyoutKind && !flyoutDestination
-      ? flyoutName
-      : undefined;
+  const flyoutIndexName = resolvedFlyoutKind === 'index' ? flyoutName : null;
 
   return (
     <div css={canvasColumnStyles}>
@@ -830,146 +827,156 @@ function StreamsCanvasInner() {
         </EuiFlexGroup>
       )}
       <CanvasReadOnlyProvider value={readOnly}>
-        <ConnectionTargetsProvider value={connectionTargetIds}>
-          <CanvasShell<ClassicCanvasNode, ClassicCanvasEdge>
-            nodes={visible.nodes}
-            edges={visibleEdges}
-            onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
-            onNodesDelete={onNodesDelete}
-            deleteKeyCode={
-              readOnly ||
-              isSaving ||
-              sourcesController.isCreatingSource ||
-              destinationsController.isCreatingDestination
-                ? null
-                : ['Backspace', 'Delete']
-            }
-            onConnect={onConnect}
-            onConnectStart={onConnectStart}
-            onConnectEnd={clearConnectionTargets}
-            onReconnect={onReconnect}
-            onReconnectStart={onReconnectStart}
-            onReconnectEnd={onReconnectEnd}
-            isValidConnection={isValidConnection}
-            nodesConnectable={canEditConnections}
-            edgesReconnectable={canEditConnections}
-            nodesDraggable={!readOnly}
-            connectionLineStyle={{ stroke: euiTheme.colors.primary, strokeWidth: 1 }}
-            onNodeClick={onNodeClick}
-            onNodeContextMenu={readOnly ? undefined : onNodeContextMenu}
-            onPaneContextMenu={readOnly ? undefined : onPaneContextMenu}
-            onSelectionContextMenu={readOnly ? undefined : onSelectionContextMenu}
-            ariaLabel={i18n.translate('xpack.streams.canvas.regionAriaLabel', {
-              defaultMessage: 'Streams map',
-            })}
-            ariaDescribedById={KEYBOARD_INSTRUCTIONS_ID}
-          >
-            {resolvedIndicesStatus === 'loading' && (
-              <EuiProgress
-                size="xs"
-                color="primary"
-                position="absolute"
-                data-test-subj="streamsCanvasRefreshing"
-                aria-label={i18n.translate('xpack.streams.canvas.refreshingLabel', {
-                  defaultMessage: 'Refreshing indices',
-                })}
-              />
-            )}
-            {nodes.length === 0 && <CanvasEmptyState />}
-            <CanvasSearchOverlay flow={searchedFlow} />
-            {flyoutDestination ? (
-              <UnitDestinationFlyout
-                destination={flyoutDestination}
-                indices={
-                  resolvedIndicesByDestination.get(flyoutDestination.id) ?? NO_DESTINATION_INDICES
-                }
-                indicesStatus={resolvedIndicesStatus}
-                indicesError={resolvedIndicesError}
-                destinationDetailRef={destinationsController.destinationDetailRefs.get(
-                  flyoutDestination.id
-                )}
-                onShowDestinationDetail={destinationsController.showDestinationDetail}
-                onHideDestinationDetail={destinationsController.hideDestinationDetail}
-                onClose={closeFlyout}
-                isDeleteDisabled={isSaving}
-                readOnly={readOnly}
-                onIndexClick={openIndexFlyout}
-                onDelete={() => {
-                  destinationsController.deleteDestination(flyoutDestination.id);
-                  closeFlyout();
-                }}
-              />
-            ) : (
-              flyoutIndexName && (
-                <IndexInspectFlyout
-                  indexName={flyoutIndexName}
-                  onClose={closeFlyout}
-                  selectedTab={flyoutTab}
-                  onSelectTab={selectTab}
+        <PendingConnectionProvider value={pendingConnection}>
+          <FlowHighlightProvider value={hoveredFlow}>
+            <CanvasShell<ClassicCanvasNode, ClassicCanvasEdge>
+              nodes={visible.nodes}
+              edges={visibleEdges}
+              onNodesChange={onNodesChange}
+              onEdgesChange={onEdgesChange}
+              onNodesDelete={onNodesDelete}
+              deleteKeyCode={
+                readOnly ||
+                isSaving ||
+                sourcesController.isCreatingSource ||
+                destinationsController.isCreatingDestination
+                  ? null
+                  : ['Backspace', 'Delete']
+              }
+              onConnect={onConnect}
+              onConnectStart={onConnectStart}
+              onConnectEnd={endConnection}
+              onReconnect={onReconnect}
+              onReconnectStart={onReconnectStart}
+              onReconnectEnd={onReconnectEnd}
+              isValidConnection={isValidConnection}
+              nodesConnectable={canEditConnections}
+              edgesReconnectable={canEditConnections}
+              nodesDraggable={!readOnly && !isSaving}
+              zoomControlsDisabled={isSaving}
+              connectionLineStyle={{ stroke: euiTheme.colors.primary, strokeWidth: 1 }}
+              onNodeClick={onNodeClick}
+              onNodeMouseEnter={onNodeMouseEnter}
+              onNodeMouseLeave={onNodeMouseLeave}
+              onNodeDragStart={clearHoveredFlow}
+              onNodeContextMenu={readOnly ? undefined : onNodeContextMenu}
+              onPaneContextMenu={readOnly ? undefined : onPaneContextMenu}
+              onSelectionContextMenu={readOnly ? undefined : onSelectionContextMenu}
+              ariaLabel={i18n.translate('xpack.streams.canvas.regionAriaLabel', {
+                defaultMessage: 'Streams map',
+              })}
+              ariaDescribedById={KEYBOARD_INSTRUCTIONS_ID}
+            >
+              {resolvedIndicesStatus === 'loading' && (
+                <EuiProgress
+                  size="xs"
+                  color="primary"
+                  position="absolute"
+                  data-test-subj="streamsCanvasRefreshing"
+                  aria-label={i18n.translate('xpack.streams.canvas.refreshingLabel', {
+                    defaultMessage: 'Refreshing indices',
+                  })}
                 />
-              )
-            )}
-            {selectedSource && (
-              <SourceDetailsFlyout
-                sources={sourcesController}
-                source={selectedSource}
-                onClose={closeSourceFlyout}
-                readOnly={readOnly}
+              )}
+              {nodes.length === 0 && <CanvasEmptyState onAddSource={addSource} />}
+              <CanvasSearchOverlay flow={searchedFlow} />
+              <CanvasConnectionTip
+                connection={pendingConnection}
+                shownNodeIds={searchedFlow?.nodeIds}
               />
-            )}
-            {!readOnly && isCreateModalOpen && (
-              <CreateSourceModal sources={sourcesController} onClose={closeCreateModal} />
-            )}
-            {!readOnly && isCreateDestinationModalOpen && (
-              <CreateDestinationModal
-                destinations={destinationsController}
-                onClose={closeCreateDestinationModal}
+              {flyoutDestination ? (
+                <UnitDestinationFlyout
+                  destination={flyoutDestination}
+                  indices={
+                    resolvedIndicesByDestination.get(flyoutDestination.id) ?? NO_DESTINATION_INDICES
+                  }
+                  indicesStatus={resolvedIndicesStatus}
+                  indicesError={resolvedIndicesError}
+                  hasConnectedSource={stagedSourceConnectedDestinationIds.has(flyoutDestination.id)}
+                  destinationDetailRef={destinationsController.destinationDetailRefs.get(
+                    flyoutDestination.id
+                  )}
+                  onShowDestinationDetail={destinationsController.showDestinationDetail}
+                  onHideDestinationDetail={destinationsController.hideDestinationDetail}
+                  onClose={closeFlyout}
+                  isDeleteDisabled={isSaving}
+                  readOnly={readOnly}
+                  onIndexClick={openIndexFlyout}
+                  onDelete={() => stageComponentDeletes([], [flyoutDestination.id])}
+                />
+              ) : (
+                flyoutIndexName && (
+                  <IndexInspectFlyout
+                    indexName={flyoutIndexName}
+                    onClose={closeFlyout}
+                    selectedTab={flyoutTab}
+                    onSelectTab={selectTab}
+                  />
+                )
+              )}
+              {selectedSource && (
+                <SourceDetailsFlyout
+                  sources={sourcesController}
+                  source={selectedSource}
+                  onClose={closeSourceFlyout}
+                  onDelete={(id) => stageComponentDeletes([id], [])}
+                  isDeleteDisabled={isSaving}
+                  readOnly={readOnly}
+                />
+              )}
+              {!readOnly && isCreateModalOpen && (
+                <CreateSourceModal sources={sourcesController} onClose={closeCreateModal} />
+              )}
+              {!readOnly && isCreateDestinationModalOpen && (
+                <CreateDestinationModal
+                  destinations={destinationsController}
+                  onClose={closeCreateDestinationModal}
+                />
+              )}
+              {routingFlyout ? (
+                <RoutingFlyout
+                  key={routingFlyout.ref?.sessionId}
+                  flyout={routingFlyout}
+                  onBeforeSave={record}
+                  readOnly={readOnly}
+                />
+              ) : null}
+              {processingFlyout ? (
+                <ProcessingFlyout
+                  key={processingFlyout.ref.sessionId}
+                  flyout={processingFlyout}
+                  readOnly={readOnly}
+                />
+              ) : null}
+              <EuiScreenReaderOnly>
+                <p id={KEYBOARD_INSTRUCTIONS_ID}>
+                  {i18n.translate('xpack.streams.canvas.keyboardInstructions', {
+                    defaultMessage:
+                      'Use Tab to move between nodes. Use the arrow keys to reposition the focused node. Press Delete to remove a selected source or destination. Press Control or Command plus Z to undo, add Shift to redo. Press Escape to close menus and clear the selection.',
+                  })}
+                </p>
+              </EuiScreenReaderOnly>
+              {!readOnly && (
+                <CanvasToolbar
+                  onUndo={handleUndo}
+                  onRedo={handleRedo}
+                  onAddSource={addSource}
+                  onAddDestination={addDestination}
+                  canUndo={canUndo && !isSaving}
+                  canRedo={canRedo && !isSaving}
+                  canAdd={!isSaving}
+                />
+              )}
+              <CanvasContextMenu
+                position={contextMenu?.position ?? null}
+                target={contextMenu?.target ?? 'pane'}
+                onTidyUp={onTidyUp}
+                onReopen={reopenContextMenu}
+                onClose={closeContextMenu}
               />
-            )}
-            {routingFlyout ? (
-              <RoutingFlyout
-                key={routingFlyout.ref?.sessionId}
-                flyout={routingFlyout}
-                onBeforeSave={record}
-                readOnly={readOnly}
-              />
-            ) : null}
-            {processingFlyout ? (
-              <ProcessingFlyout
-                key={processingFlyout.ref.sessionId}
-                flyout={processingFlyout}
-                readOnly={readOnly}
-              />
-            ) : null}
-            <EuiScreenReaderOnly>
-              <p id={KEYBOARD_INSTRUCTIONS_ID}>
-                {i18n.translate('xpack.streams.canvas.keyboardInstructions', {
-                  defaultMessage:
-                    'Use Tab to move between nodes. Use the arrow keys to reposition the focused node. Press Delete to remove a selected source or destination. Press Control or Command plus Z to undo, add Shift to redo. Press Escape to close menus and clear the selection.',
-                })}
-              </p>
-            </EuiScreenReaderOnly>
-            {!readOnly && (
-              <CanvasToolbar
-                onUndo={handleUndo}
-                onRedo={handleRedo}
-                onAddSource={addSource}
-                onAddDestination={addDestination}
-                canUndo={canUndo && !isSaving}
-                canRedo={canRedo && !isSaving}
-                canAdd={!isSaving}
-              />
-            )}
-            <CanvasContextMenu
-              position={contextMenu?.position ?? null}
-              target={contextMenu?.target ?? 'pane'}
-              onTidyUp={onTidyUp}
-              onReopen={reopenContextMenu}
-              onClose={closeContextMenu}
-            />
-          </CanvasShell>
-        </ConnectionTargetsProvider>
+            </CanvasShell>
+          </FlowHighlightProvider>
+        </PendingConnectionProvider>
       </CanvasReadOnlyProvider>
     </div>
   );
@@ -1036,13 +1043,16 @@ const getEndpointHost = (endpoint: string): string => {
 export const buildConfiguredDestinationNode = (
   destination: DestinationViewModel,
   hasConnectedSource: boolean,
-  targetedIndexNames: string[]
+  targetedIndexNames: string[],
+  hasSavedSource: boolean
 ): DestinationNode => {
   const signal = destination.signals.map((value) => DESTINATION_SIGNAL_LABELS[value]).join(', ');
   const noSourceLabel = i18n.translate(
     'xpack.streams.canvas.configuredDestinationNode.noSourceLabel',
     { defaultMessage: 'No source' }
   );
+  // On its own line, so the description stays visible while the destination waits for a source.
+  const notice = hasConnectedSource ? {} : { notice: noSourceLabel };
   if (destination.type !== 'elasticsearch') {
     const location =
       destination.type === 's3'
@@ -1071,15 +1081,15 @@ export const buildConfiguredDestinationNode = (
       data: {
         destinationId: destination.id,
         destinationType: destination.type,
+        iconType: getDestinationTypeIcon(destination.type),
+        hasSavedSource,
         signals: destination.signals,
         ...location,
         title: destination.name,
-        subtitle: !hasConnectedSource
-          ? noSourceLabel
-          : destination.description ||
-            (destination.type === 's3'
-              ? destination.bucket
-              : getEndpointHost(destination.endpoint)),
+        subtitle:
+          destination.description ||
+          (destination.type === 's3' ? destination.bucket : getEndpointHost(destination.endpoint)),
+        ...notice,
       },
     };
   }
@@ -1110,21 +1120,18 @@ export const buildConfiguredDestinationNode = (
     data: {
       destinationId: destination.id,
       destinationType: destination.type,
+      iconType: getDestinationTypeIcon(destination.type),
+      hasSavedSource,
       signals: destination.signals,
       streamName: getDestinationIndices(destination).join(' ') || undefined,
       indexCount: targetedIndexNames.length,
       targetedIndexNames,
       title: destination.name,
-      subtitle: !hasConnectedSource
-        ? noSourceLabel
-        : destination.description || getDestinationSubtitle(destination),
+      subtitle: destination.description || getDestinationSubtitle(destination),
+      ...notice,
     },
   };
 };
-
-interface CanvasEditSnapshot {
-  unit: Unit;
-}
 
 const withoutDeletedComponents = (
   unit: Unit,

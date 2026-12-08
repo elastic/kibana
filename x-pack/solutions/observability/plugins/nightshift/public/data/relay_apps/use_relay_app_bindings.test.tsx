@@ -6,15 +6,16 @@
  */
 
 import React from 'react';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
-import type { SlackAppBindingsResponse } from '@kbn/significant-events-plugin/common';
 import {
+  type ChannelBindFailure,
   formatChannelValue,
   useAllRelayAppBindings,
-  useRelayAppBindings,
-  useBindChannel,
+  useAvailableChannels,
+  useBindChannels,
   useUnbindChannel,
+  useUnbindChannels,
 } from './use_relay_app_bindings';
 import { useKibana } from '../../hooks/use_kibana';
 
@@ -27,6 +28,7 @@ const mockUseKibana = useKibana as jest.MockedFunction<typeof useKibana>;
 const httpGet = jest.fn();
 const httpPost = jest.fn();
 const addError = jest.fn();
+const addSuccess = jest.fn();
 
 const createSetup = () => {
   const queryClient = new QueryClient({
@@ -40,95 +42,39 @@ const createSetup = () => {
 
 const flush = (ms = 0) => act(() => jest.advanceTimersByTimeAsync(ms));
 
-describe('useRelayAppBindings', () => {
+describe('useAvailableChannels', () => {
   beforeEach(() => {
-    jest.useFakeTimers();
     jest.clearAllMocks();
-    mockUseKibana.mockReturnValue({
-      services: {
-        http: { get: httpGet, post: httpPost },
-        notifications: { toasts: { addError } },
-      },
-    } as any);
+    mockUseKibana.mockReturnValue({ services: { http: { get: httpGet } } } as any);
   });
 
-  afterEach(() => {
-    jest.useRealTimers();
-  });
-
-  it('does not fetch when enabled is false', async () => {
-    httpGet.mockResolvedValue({ bindings: [] });
+  it('fetches the available channels and exposes truncated', async () => {
+    httpGet.mockResolvedValue({
+      channels: [{ channel: 'C1', displayName: 'alerts' }],
+      truncated: true,
+    });
     const { wrapper } = createSetup();
-    renderHook(() => useRelayAppBindings(false), { wrapper });
+    const { result } = renderHook(() => useAvailableChannels(), { wrapper });
 
-    await flush();
-    expect(httpGet).not.toHaveBeenCalled();
-  });
-
-  it('fetches the first page (no cursor) with a perPage query and exposes nextCursor', async () => {
-    const response: SlackAppBindingsResponse = {
-      bindings: [
-        { channel: 'C123', displayName: 'general', status: 'bound_to_self' },
-        { channel: 'C456', status: 'bound_to_self' },
-      ],
-      nextCursor: 'cursor-2',
-    };
-    httpGet.mockResolvedValue(response);
-    const { wrapper } = createSetup();
-    const { result } = renderHook(() => useRelayAppBindings(true), { wrapper });
-
-    await flush();
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(httpGet).toHaveBeenCalledWith(
-      '/internal/significant_events/apps/slack/bindings',
-      expect.objectContaining({
-        query: { perPage: 10 },
-        signal: expect.any(AbortSignal),
-      })
+      '/internal/elastic_apps/slack/available_channels',
+      expect.any(Object)
     );
-    expect(result.current.bindings).toEqual([
-      { channel: 'C123', displayName: 'general', status: 'bound_to_self' },
-      { channel: 'C456', status: 'bound_to_self' },
-    ]);
-    expect(result.current.nextCursor).toBe('cursor-2');
-    expect(result.current.isLoading).toBe(false);
+    expect(result.current).toMatchObject({
+      channels: [{ channel: 'C1', displayName: 'alerts' }],
+      isTruncated: true,
+      isError: false,
+    });
   });
 
-  it('includes the cursor in the query when paging past the first page', async () => {
-    httpGet.mockResolvedValue({ bindings: [], nextCursor: undefined });
+  it('reports an error without throwing, so the picker can fall back to an id', async () => {
+    httpGet.mockRejectedValue(new Error('boom'));
     const { wrapper } = createSetup();
-    renderHook(() => useRelayAppBindings(true, 'cursor-1'), { wrapper });
+    const { result } = renderHook(() => useAvailableChannels(), { wrapper });
 
-    await flush();
-    expect(httpGet).toHaveBeenCalledWith(
-      '/internal/significant_events/apps/slack/bindings',
-      expect.objectContaining({
-        query: { perPage: 10, cursor: 'cursor-1' },
-        signal: expect.any(AbortSignal),
-      })
-    );
-  });
-
-  it('returns isLoading true while the request is pending', async () => {
-    httpGet.mockReturnValue(new Promise(() => {}));
-    const { wrapper } = createSetup();
-    const { result } = renderHook(() => useRelayAppBindings(true), { wrapper });
-
-    await flush();
-    expect(result.current.isLoading).toBe(true);
-  });
-
-  it('returns empty bindings and shows an error toast on error without throwing', async () => {
-    httpGet.mockRejectedValue(new Error('relay error'));
-    const { wrapper } = createSetup();
-    const { result } = renderHook(() => useRelayAppBindings(true), { wrapper });
-
-    await flush();
-    expect(result.current.bindings).toEqual([]);
-    expect(result.current.isLoading).toBe(false);
-    expect(addError).toHaveBeenCalledWith(
-      expect.any(Error),
-      expect.objectContaining({ title: expect.stringContaining('channels') })
-    );
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.channels).toEqual([]);
   });
 });
 
@@ -143,6 +89,14 @@ describe('useAllRelayAppBindings', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  it('does not fetch when enabled is false', async () => {
+    const { wrapper } = createSetup();
+    renderHook(() => useAllRelayAppBindings({ enabled: false }), { wrapper });
+
+    await flush();
+    expect(httpGet).not.toHaveBeenCalled();
   });
 
   it('follows the cursor and returns every connected channel sorted by label', async () => {
@@ -163,7 +117,7 @@ describe('useAllRelayAppBindings', () => {
     await flush();
     expect(httpGet).toHaveBeenNthCalledWith(
       2,
-      '/internal/significant_events/apps/slack/bindings',
+      '/internal/elastic_apps/slack/bindings',
       expect.objectContaining({ query: { perPage: 200, cursor: 'cursor-2' } })
     );
     expect(result.current.bindings).toEqual([
@@ -215,61 +169,120 @@ describe('formatChannelValue', () => {
   });
 });
 
-describe('useBindChannel', () => {
+describe('useBindChannels', () => {
   beforeEach(() => {
-    jest.useFakeTimers();
     jest.clearAllMocks();
     mockUseKibana.mockReturnValue({
       services: {
         http: { get: httpGet, post: httpPost },
-        notifications: { toasts: { addError } },
+        notifications: { toasts: { addError, addSuccess } },
       },
     } as any);
-  });
-
-  afterEach(() => {
-    jest.useRealTimers();
-  });
-
-  it('POSTs to the bind route and invalidates the bindings query', async () => {
-    httpGet.mockResolvedValue({ bindings: [] });
-    httpPost.mockResolvedValue({ status: 'bound' });
-    const { wrapper } = createSetup();
-    const { result } = renderHook(() => useBindChannel(), { wrapper });
-
-    await act(async () => {
-      await result.current.bind('C123');
-    });
-
-    expect(httpPost).toHaveBeenCalledWith(
-      '/internal/significant_events/apps/slack/bindings/C123/bind'
-    );
   });
 
   it.each([
     ['private_channel_access_required', 'private_channel_access_required'],
     ['something_new', 'other'],
-  ])('exposes a %s rejection as the %s failure instead of a toast', async (sent, expected) => {
-    httpPost.mockRejectedValue({
-      body: { message: 'Elastic is not in this channel.', attributes: { data: { reason: sent } } },
-    });
+  ])(
+    'keeps going after a %s rejection, returns it as %s and toasts only the connected channels',
+    async (sent, expected) => {
+      httpPost
+        .mockResolvedValueOnce({ status: 'bound' })
+        .mockRejectedValueOnce({
+          body: {
+            message: 'Elastic is not in this channel.',
+            attributes: { data: { reason: sent } },
+          },
+        })
+        .mockResolvedValueOnce({ status: 'bound' });
+      const { wrapper } = createSetup();
+      const { result } = renderHook(() => useBindChannels(), { wrapper });
+
+      let failed: ChannelBindFailure[] = [];
+      await act(async () => {
+        failed = await result.current.bindAll([
+          { channelId: 'C1', label: '#alerts' },
+          { channelId: 'G2', label: 'G2' },
+          { channelId: 'C3', label: '#ops' },
+        ]);
+      });
+
+      expect(httpPost).toHaveBeenNthCalledWith(2, '/internal/elastic_apps/slack/bindings/G2/bind');
+      expect(failed).toEqual([
+        {
+          channelId: 'G2',
+          label: 'G2',
+          failure: { reason: expected, message: 'Elastic is not in this channel.' },
+        },
+      ]);
+      expect(addSuccess).toHaveBeenCalledTimes(1);
+      expect(addSuccess).toHaveBeenCalledWith(
+        expect.objectContaining({ title: '2 Slack channels connected' })
+      );
+      expect(addError).not.toHaveBeenCalled();
+    }
+  );
+
+  it('toasts a single connected channel by its label', async () => {
+    httpPost.mockResolvedValue({ status: 'bound' });
     const { wrapper } = createSetup();
-    const { result } = renderHook(() => useBindChannel(), { wrapper });
+    const { result } = renderHook(() => useBindChannels(), { wrapper });
 
     await act(async () => {
-      await result.current.bind('C123').catch(() => {});
+      await result.current.bindAll([{ channelId: 'C123', label: '#general' }]);
     });
 
-    await flush();
-    expect(result.current.failure).toEqual({
-      reason: expected,
-      message: 'Elastic is not in this channel.',
-    });
-    expect(addError).not.toHaveBeenCalled();
+    expect(addSuccess).toHaveBeenCalledWith(
+      expect.objectContaining({ title: '#general connected' })
+    );
+  });
 
-    act(() => result.current.clearFailure());
-    await flush();
-    expect(result.current.failure).toBeUndefined();
+  it('names a pasted private channel from the refetched bindings', async () => {
+    httpPost.mockResolvedValue({ status: 'bound' });
+    httpGet.mockResolvedValueOnce({ bindings: [] }).mockResolvedValueOnce({
+      bindings: [{ channel: 'G123', visibility: 'private', status: 'bound_to_self' }],
+    });
+    const { wrapper } = createSetup();
+    const { result } = renderHook(
+      () => {
+        useAllRelayAppBindings();
+        return useBindChannels();
+      },
+      { wrapper }
+    );
+    await waitFor(() => expect(httpGet).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      await result.current.bindAll([{ channelId: 'G123', label: 'G123' }]);
+    });
+
+    expect(addSuccess).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Private · G123 connected' })
+    );
+  });
+
+  it('sends the next bind only after the previous one settles', async () => {
+    let release: (value: unknown) => void = () => undefined;
+    httpPost
+      .mockReturnValueOnce(new Promise((resolve) => (release = resolve)))
+      .mockResolvedValueOnce({ status: 'bound' });
+    const { wrapper } = createSetup();
+    const { result } = renderHook(() => useBindChannels(), { wrapper });
+
+    let done: Promise<ChannelBindFailure[]> = Promise.resolve([]);
+    await act(async () => {
+      done = result.current.bindAll([
+        { channelId: 'C1', label: '#alerts' },
+        { channelId: 'C2', label: '#ops' },
+      ]);
+    });
+    expect(httpPost).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      release({ status: 'bound' });
+      await done;
+    });
+    expect(httpPost).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -298,9 +311,7 @@ describe('useUnbindChannel', () => {
       await result.current.unbind('C123');
     });
 
-    expect(httpPost).toHaveBeenCalledWith(
-      '/internal/significant_events/apps/slack/bindings/C123/unbind'
-    );
+    expect(httpPost).toHaveBeenCalledWith('/internal/elastic_apps/slack/bindings/C123/unbind');
   });
 
   it('shows an error toast when unbind fails', async () => {
@@ -332,6 +343,40 @@ describe('useUnbindChannel', () => {
     expect(addError).toHaveBeenCalledWith(
       expect.objectContaining({ message: 'owned by another deployment' }),
       expect.any(Object)
+    );
+  });
+});
+
+describe('useUnbindChannels', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockUseKibana.mockReturnValue({
+      services: {
+        http: { get: httpGet, post: httpPost },
+        notifications: { toasts: { addError } },
+      },
+    } as any);
+  });
+
+  it('keeps going after a failure, returns the failed ids and toasts once', async () => {
+    httpPost
+      .mockResolvedValueOnce({ status: 'unbound' })
+      .mockRejectedValueOnce(new Error('forbidden'))
+      .mockResolvedValueOnce({ status: 'unbound' });
+    const { wrapper } = createSetup();
+    const { result } = renderHook(() => useUnbindChannels(), { wrapper });
+
+    let failed: string[] = [];
+    await act(async () => {
+      failed = await result.current.unbindAll(['C1', 'C2', 'C3']);
+    });
+
+    expect(httpPost).toHaveBeenCalledTimes(3);
+    expect(failed).toEqual(['C2']);
+    expect(addError).toHaveBeenCalledTimes(1);
+    expect(addError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ title: 'Failed to disconnect 1 of 3 Slack channels' })
     );
   });
 });

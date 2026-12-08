@@ -67,10 +67,10 @@ node scripts/evals init
 
 #### Loading datasets from Golden Cluster
 
-Use `--datasets-profile` when dataset credentials should come from the shared golden cluster:
+Use `--evaluations-kbn-profile` when the Kibana holding datasets, scores and results should come from the shared golden cluster:
 
 ```bash
-node scripts/evals start --suite agent-builder --datasets-profile dev-vault
+node scripts/evals start --suite agent-builder --evaluations-kbn-profile dev-vault
 ```
 
 #### Filtering, model selection, judge, repetitions, concurrency
@@ -195,6 +195,8 @@ Add GitHub labels to trigger evals in PR CI:
 | `models:judge:<connector-id>` | Override the judge connector                                      |
 | `models:weekly-eis-models`    | Per-suite EIS model alias (resolves from `evals.suites.json`)     |
 | `evals:skip-<suite-id>`       | Skip a suite, e.g. `evals:skip-smoke-tests`                       |
+| `evals:skip`                  | Skip every suite that [requires an evals decision](#requiring-an-evals-decision-on-prs) |
+| `evals:accept-regression`     | Merge despite a [regression gate](#regression-gate) failure       |
 
 Model groups follow the pattern `eis/<modelId>` for EIS or `openrouter/<provider>-<model>` for OpenRouter.
 
@@ -220,10 +222,107 @@ results and triage.
 Every run logs a link to its experiments in the evals UI
 (`/app/management/ai/evals/experiments/<experiment-id>?execution_id=<execution-id>`) after the
 score table. The link points at the Kibana that received the scores: `EVAL_KBN_URL` when set
-(by CI, `--evaluations-kbn-url`, or the datasets profile's `evaluationsKbn.url`; `dev-vault` and a
+(by CI, `--evaluations-kbn-url`, or the evaluations-kbn profile's `evaluationsKbn.url`; `dev-vault` and a
 synced `config.json` point it at the golden cluster), otherwise the Kibana Scout ran against. On Buildkite (PR, weekly and on-demand builds) the same
 links are added to a `kbn-evals-experiments-<suite>` build annotation, one row per model and
 shard, so they show at the top of the build. Logged URLs never include credentials.
+
+#### Requiring an evals decision on PRs
+
+A suite can make PRs that touch its code decide whether to run its evals. Add
+`requireDecisionOnPaths` and `defaultModelGroups` to its
+[`evals.suites.json`](../../../../../.buildkite/pipelines/evals/evals.suites.json) entry:
+
+```json
+"defaultModelGroups": ["eis/anthropic-claude-5.5-sonnet"],
+"requireDecisionOnPaths": {
+  "include": ["x-pack/solutions/my_solution/plugins/my_plugin/server/**"],
+  "exclude": ["**/*.test.ts", "x-pack/solutions/my_solution/plugins/my_plugin/server/routes/**"]
+}
+```
+
+A matching PR gets a failing `evals gate` check until it has `evals:<suite-id>` (run) or
+`evals:skip` (skip every gated suite; doesn't affect `smoke-tests`). A run label counts if it's added
+before the PR's Kibana build finishes; after that, push or comment `/ci`.
+
+Include whole plugins and exclude only folders that don't change agent behaviour, so new folders are
+gated by default. Config tests fail if an include matches nothing or an exclude hides a prompt file.
+`**` skips dot folders and dotfiles, so list those separately. When you opt in, add a few real paths
+to [`evals_gate_scenarios.test.ts`](../../../../../.buildkite/pipelines/evals/evals_gate_scenarios.test.ts).
+See [Nightshift Investigations](../../../../solutions/observability/packages/kbn-evals-suite-nightshift-investigations/README.md#pr-evals-gate)
+for a worked example.
+
+##### Regression gate
+
+To also block merging on a regression, add `regressionGate` with one pre-registered metric:
+
+```json
+"regressionGate": {
+  "dataset": "my-golden-dataset",
+  "evaluator": "goal_pass",
+  "minAbsoluteDrop": 0.1,
+  "alpha": 0.05,
+  "maxBaselineAgeDays": 3
+}
+```
+
+The run is compared with the latest `main` baseline for the suite's first default model. It fails the
+`evals gate` check only if the metric drops by at least `minAbsoluteDrop` with p < `alpha`; fix it or
+add `evals:accept-regression` (`evals:skip` doesn't clear a regression on the same commit). A missing
+or stale baseline, too few examples, or an infra failure counts as inconclusive and never fails it.
+Other evaluators stay advisory. The check isn't required yet, so a failing verdict doesn't stop a
+merge on its own.
+
+A passing verdict carries over to later pushes that don't touch the suite's paths, unless the PR asks
+for models beyond the suite's defaults. `models:*` labels add to the default model rather than
+replace it.
+
+##### Pinned-baseline regression report
+
+> **Experimental**: `regressionReportGates` and `--report-gates` are a temporary path and
+> will be replaced by an extended `regressionGate`
+> ([elastic/search-team#17503](https://github.com/elastic/search-team/issues/17503)). Do not
+> adopt them in new suites; a suite cannot carry both configs. `--baseline-pinned` and the
+> pinning workflow below are not affected by that change.
+
+A regression suite can compare PR runs against a pinned baseline instead of the latest run on
+`main`: an immutable snapshot of one blessed execution's scores, stored on the evaluations
+cluster. Set `pinnedBaseline` on the suite entry, and optionally `regressionReportGates` to
+supply the report thresholds (without it the CLI's built-in placeholders apply):
+
+```json
+"pinnedBaseline": true,
+"regressionReportGates": {
+  "defaults": { "failRelativeChange": 0.15, "warnRelativeChange": 0.08, "alpha": 0.05 },
+  "evaluators": { "Factuality": { "warnRelativeChange": 0.05 } }
+}
+```
+
+The PR comment then opens with a report-only verdict over every (dataset, evaluator) slice:
+fail on a significant worsening of at least `failRelativeChange` of the baseline mean, warn at
+`warnRelativeChange` or on any significant worsening. Unlike the merge gate above, the report
+never blocks a PR. The thresholds are placeholders until the suite's noise floor is measured.
+
+**Who pins, and how.** A baseline exists per (suite, task model) and is only created or moved
+deliberately:
+
+- The scheduled baseline pipeline runs the suite with `EVAL_PIN_BASELINE=1`, which pins the
+  run's scores after a clean export (`run_suite.sh` refuses filtered, sharded, or
+  export-incomplete runs).
+- A suite owner can pin a specific green run by hand:
+  `node scripts/evals ext pin-baseline --suite <suite-id> --execution-id <bk-BUILD::suite::model> --reason "..."`
+  (needs `EVAL_KBN_URL`/`EVAL_KBN_API_KEY` for the evaluations cluster and the `manage_evals`
+  privilege). Pass `--expect-scores <n>` to refuse the pin unless the baseline holds exactly
+  that many scores.
+- Pinning an already-pinned execution re-promotes its stored snapshot: that is the rollback
+  path after a bad pin.
+
+Until a baseline is pinned for each of the suite's models, a PR that runs the suite (its
+own label, or `evals:all`) gets an informational "No pinned baseline" note instead of a
+comparison. Seed the baselines before flipping `pinnedBaseline` on; `agent-builder-regression`
+shipped with the flag on accepting that window, because the owner seeds its baselines as
+soon as the registry routes deploy and nothing consumes the suite's comparisons until the
+suite is announced.
 
 #### Per-spec model groups
 
@@ -253,11 +352,23 @@ fewer models, list it under `specModelGroups` in
 - Only the weekly run (`KBN_EVALS_WEEKLY=1`) applies this. PR and on-demand runs still run every
   model against every spec.
 
+On every run, a suite's fanout steps share one Buildkite concurrency group across builds, limited
+to `fanoutConcurrency` steps at once (4 when unset):
+
+- A shard can set `concurrencyGroup` to a key of the suite's `concurrencyGroups` (for example
+  `"concurrencyGroups": { "sandbox-heavy": 2 }`) to count against that limit instead, so expensive
+  shards can be capped without holding back the rest. A step that runs every spec (a grep run, or a
+  suite without shards) takes the group with the lowest limit.
+- `stepTimeoutInMinutes` bounds each fanout step (120 when unset); `shardStepTimeoutInMinutes`, when
+  set, bounds a one-shard step instead.
+- A shard id of the form `<base>-<index>-of-<count>` marks slices of one shard. Every slice lists
+  the same spec files, and the suite reads its part from the id.
+
 `spec_model_groups.test.js` fails PR CI if an entry points at a missing file, lists a file twice,
 names a model outside the weekly list, or leaves a spec on disk unlisted.
 
 **Preview the fanout locally.** `get_fanout_matrix.js` prints one `{ connectorId, shardId,
-specFiles, judge? }` line per CI step. It needs an endpoint for every weekly model, so fake them from the
+specFiles, judge?, concurrencyGroup? }` line per CI step. It needs an endpoint for every weekly model, so fake them from the
 suite config. Drop `KBN_EVALS_WEEKLY=1` to see the PR / on-demand fanout.
 
 ```bash
@@ -271,10 +382,10 @@ KBN_EVALS_WEEKLY=1 node $CI/get_fanout_matrix.js
 ```
 
 **Run it on real agents.** Start an [on-demand build](#13-on-demand-evals-buildkite) with
-`KBN_EVALS_WEEKLY=1` in the build environment. `KBN_EVALS_WEEKLY` also makes the notify step post
-to the suite's team Slack channel, so build from a branch name in `elastic/kibana` (not
-`refs/pull/<N>/head`) and leave `EVAL_SLACK_NOTIFICATION_CHANNEL` unset. Then no notify step is
-created.
+`KBN_EVALS_WEEKLY=1` in the build environment, from any branch other than `main`. On `main`,
+`KBN_EVALS_WEEKLY` makes the notify step post to the suite's team Slack channel, whether the run
+passes or fails. A build on another branch never posts to Slack; on `refs/pull/<N>/head` a failure
+is still posted as a comment on that PR.
 
 ---
 
@@ -369,7 +480,7 @@ Give the suite its own Vault secret with `vaultSecret`, so rotating its credenti
 | No `vaultSecret` (any place) | The general config (`--profile` config locally, `KBN_EVALS_CONFIG_B64` in CI)                 |
 
 CI forwards the initial hook input as `KBN_EVALS_SCOUT_HOOK_CONFIG_B64`. The native `evals run`
-command reuses it when no datasets profile is selected, so both hook invocations see the same
+command reuses it when no evaluations-kbn profile is selected, so both hook invocations see the same
 suite secret without another Vault read. Explicit profiles retain their own configuration.
 
 Manage the secret with the Vault scripts' `--suite` flag, which keeps the local copy in a gitignored `vault/config.json` next to the suite's `playwright.config.ts` (copy `vault/config.example.json` to start):

@@ -63,15 +63,29 @@ function RoutingDiagnosticsIcon({
   );
 }
 
+// Between EUI's thin (1px) and thick (2px) borders.
+const ROUTING_SEPARATOR_WIDTH = '1.5px';
+
 const getRoutingRowStyle = (euiTheme: UseEuiTheme['euiTheme']) => css`
   padding-left: ${euiTheme.size.xs};
-  border-top: 2px solid ${euiTheme.border.color};
+  border-top: ${ROUTING_SEPARATOR_WIDTH} solid ${euiTheme.border.color};
   &:first-child {
     border-top: 0;
   }
 `;
 
-function RoutingRuleRow({ rule }: { rule: RoutingNodeRule }) {
+const RULE_PREFIX = i18n.translate('xpack.streams.canvas.routingNode.rulePrefix', {
+  defaultMessage: 'rule',
+});
+
+const DEFAULT_RULE_LABEL = i18n.translate('xpack.streams.canvas.routingNode.defaultRuleLabel', {
+  defaultMessage: 'default',
+});
+
+const getRuleLabel = (rule: RoutingNodeRule, index: number) =>
+  rule.isCatchAll ? DEFAULT_RULE_LABEL : `${RULE_PREFIX} ${index}`;
+
+function RoutingRuleRow({ rule, id }: { rule: RoutingNodeRule; id: number }) {
   const { euiTheme } = useEuiTheme();
 
   const tooltipContent = (
@@ -118,7 +132,7 @@ function RoutingRuleRow({ rule }: { rule: RoutingNodeRule }) {
         <EuiFlexItem grow={false}>
           <EuiToolTip content={tooltipContent}>
             <EuiText tabIndex={0}>
-              <strong>{rule.handleId}</strong>
+              <strong>{getRuleLabel(rule, id)}</strong>
             </EuiText>
           </EuiToolTip>
         </EuiFlexItem>
@@ -175,14 +189,20 @@ export function RoutingNode({ data, selected, dragging }: NodeProps<RoutingNodeT
             grow={false}
             css={css`
               padding: ${euiTheme.size.m};
-              border-right: 2px solid ${euiTheme.border.color};
+              border-right: ${ROUTING_SEPARATOR_WIDTH} solid ${euiTheme.border.color};
             `}
           >
-            <EuiFlexGroup alignItems="center" direction="column" gutterSize="s">
+            <EuiFlexGroup
+              alignItems="center"
+              justifyContent="center"
+              direction="column"
+              gutterSize="s"
+            >
               <EuiFlexItem grow={false}>
                 <EuiIcon
                   type="branch"
                   size="m"
+                  color="primary"
                   aria-hidden={true}
                   css={css`
                     transform: translateZ(0) rotate(90deg);
@@ -202,9 +222,9 @@ export function RoutingNode({ data, selected, dragging }: NodeProps<RoutingNodeT
           </EuiFlexItem>
           <EuiFlexItem grow>
             <EuiFlexGroup gutterSize="none" direction="column">
-              {data.rules.map((rule) => (
+              {data.rules.map((rule, index) => (
                 <EuiFlexItem css={getRoutingRowStyle(euiTheme)}>
-                  <RoutingRuleRow key={rule.handleId} rule={rule} />
+                  <RoutingRuleRow key={rule.handleId} rule={rule} id={index + 1} />
                 </EuiFlexItem>
               ))}
             </EuiFlexGroup>

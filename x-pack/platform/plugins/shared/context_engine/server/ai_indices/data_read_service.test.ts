@@ -8,25 +8,27 @@
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { AuditLogger } from '@kbn/core-security-server';
-import type { AiIndexHttpItem } from '../../common/http_api/ai_indices';
+import type { AiIndexItem } from '../../common/http_api/ai_indices';
 import { buildAiIndexSpaceFilter } from '../../common/space_filter';
 import { AiIndexDataReadService } from './data_read_service';
 import { describeAiIndex } from './describe';
 import { AiIndexNotFoundError, AiIndexNotReadableError } from './errors';
 import { filterReadableAiIndices, probeAiIndices } from './filter_readable_ai_indices';
+import { searchAiIndices } from './search';
 
 jest.mock('./describe');
 jest.mock('./filter_readable_ai_indices');
+jest.mock('./search');
 
 const describeAiIndexMock = jest.mocked(describeAiIndex);
 const filterReadableAiIndicesMock = jest.mocked(filterReadableAiIndices);
 const probeAiIndicesMock = jest.mocked(probeAiIndices);
+const searchAiIndicesMock = jest.mocked(searchAiIndices);
 
-const aiIndex: AiIndexHttpItem = {
+const aiIndex: AiIndexItem = {
   id: 'support',
   dest: { type: 'index', value: 'ai-index-idx-support' },
   managed: false,
-  memory_enabled: true,
   automations: [],
   sources: [],
   traces: [],
@@ -61,6 +63,7 @@ describe('AiIndexDataReadService', () => {
     describeAiIndexMock.mockReset();
     filterReadableAiIndicesMock.mockReset();
     probeAiIndicesMock.mockReset();
+    searchAiIndicesMock.mockReset();
   });
 
   describe('query', () => {
@@ -163,6 +166,17 @@ describe('AiIndexDataReadService', () => {
       );
     });
 
+    it('passes the user scope through', async () => {
+      aiIndexService.get.mockResolvedValue(aiIndex);
+      describeAiIndexMock.mockResolvedValue(contextBlock);
+
+      await service.describe('support', { userId: 'alice' });
+
+      expect(describeAiIndexMock).toHaveBeenCalledWith(
+        expect.objectContaining({ spaceId: 'marketing', userId: 'alice' })
+      );
+    });
+
     it('does not describe an entry the caller cannot read', async () => {
       aiIndexService.get.mockResolvedValue(aiIndex);
       probeAiIndicesMock.mockResolvedValue([
@@ -218,7 +232,7 @@ describe('AiIndexDataReadService', () => {
   });
 
   describe('list', () => {
-    const withId = (id: string): AiIndexHttpItem => ({ ...aiIndex, id });
+    const withId = (id: string): AiIndexItem => ({ ...aiIndex, id });
     const registry = ['readable', 'forbidden'].map(withId);
 
     it('lists the space registry filtered to readable entries and audit-logs success', async () => {
@@ -267,6 +281,48 @@ describe('AiIndexDataReadService', () => {
       expect(auditLogger.log).toHaveBeenCalledWith(
         expect.objectContaining({
           event: expect.objectContaining({ action: 'ai_index_list', outcome: 'failure' }),
+          error: { code: 'Error', message: 'boom' },
+        })
+      );
+    });
+  });
+
+  describe('search', () => {
+    const request = { query: 'checkout latency', userId: 'alice', size: 10, aiIndexIds: ['ops'] };
+
+    it('searches in the service space as the caller and audit-logs success', async () => {
+      const results = [{ id: 'ki-1', aiIndexId: 'ops', content: 'Checkout is slow' }];
+      searchAiIndicesMock.mockResolvedValue(results);
+
+      await expect(service.search(request)).resolves.toBe(results);
+
+      expect(searchAiIndicesMock).toHaveBeenCalledWith({
+        esClient,
+        aiIndexService,
+        logger,
+        spaceId: 'marketing',
+        ...request,
+      });
+      expect(auditLogger.log).toHaveBeenCalledTimes(1);
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: 'User has queried an AI index',
+          event: expect.objectContaining({ action: 'ai_index_query', outcome: 'success' }),
+        })
+      );
+    });
+
+    it('audit-logs failure and rethrows', async () => {
+      const failure = new Error('boom');
+      searchAiIndicesMock.mockRejectedValue(failure);
+
+      await expect(service.search(request)).rejects.toBe(failure);
+
+      expect(auditLogger.log).toHaveBeenCalledTimes(1);
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: 'Failed attempt to query an AI index',
+          event: expect.objectContaining({ action: 'ai_index_query', outcome: 'failure' }),
           error: { code: 'Error', message: 'boom' },
         })
       );
