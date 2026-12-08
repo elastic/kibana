@@ -9,6 +9,7 @@ import { MAX_TAG_LENGTH } from '@kbn/alerting-v2-constants';
 import {
   createRuleDataSchema,
   getBreachEsqlQuery,
+  getRecoverEsqlQuery,
   validateEsqlQuery,
 } from '@kbn/alerting-v2-schemas';
 import {
@@ -159,6 +160,29 @@ describe('buildAlertRuleData schema and ES|QL validation', () => {
         expect(rule.query.breach?.segment).toContain(`LIMIT ${DEFAULT_ALERT_MAX_GROUPS}`);
       }
     );
+  });
+});
+
+describe('buildAlertRuleData recovery', () => {
+  it('recovers once a group stops breaching without a recovery threshold', () => {
+    expect(buildAlertRuleData(sampleInputFor('web_vital')).recovery).toEqual({
+      strategy: 'no_breach',
+    });
+  });
+
+  it.each([
+    ['web_vital' as const, 3000, 'WHERE value <= 3000'],
+    ['traffic_drop' as const, 150, 'WHERE value >= 150'],
+  ])('recovers a %s rule at its recovery threshold', (templateId, recoveryThreshold, where) => {
+    const rule = buildAlertRuleData({ ...sampleInputFor(templateId), recoveryThreshold });
+    expect(createRuleDataSchema.safeParse(rule).success).toBe(true);
+    expect(rule.recovery).toEqual({
+      strategy: 'condition',
+      segment: `${where} | DROP digital_experience_rule`,
+    });
+    const recoveryQuery = getRecoverEsqlQuery(rule.query, rule.recovery) ?? '';
+    expect(recoveryQuery).not.toBe('');
+    expect(validateEsqlQuery(recoveryQuery)).toBeUndefined();
   });
 });
 

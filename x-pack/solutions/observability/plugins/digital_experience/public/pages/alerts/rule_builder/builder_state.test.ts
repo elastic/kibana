@@ -9,6 +9,8 @@ import type { CreateAlertRuleInput } from '../../../../common/types/alerts';
 import {
   createDefaultBuilderState,
   fromAlertRuleInput,
+  isBuilderRecoveryValid,
+  parseBuilderRecoveryThreshold,
   parseBuilderThreshold,
   toAlertRuleInput,
   type AlertRuleBuilderState,
@@ -93,6 +95,42 @@ describe('builder_state', () => {
     });
     expect(toAlertRuleInput(state({ ...base, scopeToErrorGroup: false }))).not.toHaveProperty(
       'errorType'
+    );
+  });
+
+  it('round-trips a custom recovery threshold', () => {
+    const input: CreateAlertRuleInput = {
+      templateId: 'js_error_rate',
+      serviceName: 'otel-shop',
+      threshold: 0.05,
+      recoveryThreshold: 0.02,
+      minSamples: 50,
+    };
+    expect(fromAlertRuleInput(input).recoveryThreshold).toBe('2');
+    expect(toAlertRuleInput(fromAlertRuleInput(input))).toEqual(input);
+  });
+
+  it('accepts a recovery threshold only on the recovering side of the threshold', () => {
+    expect(parseBuilderRecoveryThreshold(state({ recoveryThreshold: '2000' }))).toBe(2000);
+    expect(parseBuilderRecoveryThreshold(state({ recoveryThreshold: '2500' }))).toBe(2500);
+    expect(parseBuilderRecoveryThreshold(state({ recoveryThreshold: '3000' }))).toBeUndefined();
+    expect(
+      parseBuilderRecoveryThreshold(
+        state({ templateId: 'traffic_drop', threshold: '100', recoveryThreshold: '50' })
+      )
+    ).toBeUndefined();
+    expect(
+      parseBuilderRecoveryThreshold(
+        state({ templateId: 'traffic_drop', threshold: '100', recoveryThreshold: '150' })
+      )
+    ).toBe(150);
+  });
+
+  it('is valid with no custom recovery, and leaves an invalid one out of the input', () => {
+    expect(isBuilderRecoveryValid(state({}))).toBe(true);
+    expect(isBuilderRecoveryValid(state({ recoveryThreshold: '' }))).toBe(false);
+    expect(toAlertRuleInput(state({ recoveryThreshold: '3000' }))).not.toHaveProperty(
+      'recoveryThreshold'
     );
   });
 

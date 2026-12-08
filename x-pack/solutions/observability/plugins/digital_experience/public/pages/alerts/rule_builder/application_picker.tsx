@@ -10,20 +10,43 @@ import { EuiComboBox, EuiFormRow } from '@elastic/eui';
 import type { EuiComboBoxOptionOption } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { useAbortableAsync } from '@kbn/react-hooks';
-import { APPLICATION_TYPE } from '../../../../common/application_source';
+import { APPLICATION_SOURCE, APPLICATION_TYPE } from '../../../../common/application_source';
 import { useApiClient } from '../../../hooks/use_api_client';
 import { toTimeRangeQuery } from '../../../utils/time_range_query';
 
 // Recent enough to list the applications worth alerting on without a heavy query.
 const RECENT_APPLICATIONS_RANGE = { rangeFrom: 'now-24h', rangeTo: 'now' };
 
-interface ApplicationPickerProps {
+interface PickedApplication {
   serviceName: string;
-  onChange: (application: { serviceName: string; isMobile: boolean }) => void;
+  isMobile: boolean;
 }
 
-/** Picks the application a rule watches, among those that reported in the last day. */
-export const ApplicationPicker = ({ serviceName, onChange }: ApplicationPickerProps) => {
+interface ApplicationPickerProps extends PickedApplication {
+  onChange: (application: PickedApplication) => void;
+}
+
+const MOBILE_SUFFIX = i18n.translate('xpack.digitalExperience.alerts.ruleBuilder.mobileSuffix', {
+  defaultMessage: '(mobile)',
+});
+
+const toOption = (
+  application: PickedApplication,
+  isNameShared: boolean
+): EuiComboBoxOptionOption<PickedApplication> => ({
+  key: `${application.isMobile ? 'mobile' : 'web'}:${application.serviceName}`,
+  label:
+    isNameShared && application.isMobile
+      ? `${application.serviceName} ${MOBILE_SUFFIX}`
+      : application.serviceName,
+  value: application,
+});
+
+/**
+ * Picks the application a rule watches, among those that reported in the last day. Rules only
+ * read EDOT data, so Classic RUM applications aren't offered.
+ */
+export const ApplicationPicker = ({ serviceName, isMobile, onChange }: ApplicationPickerProps) => {
   const apiClient = useApiClient();
   const { value, loading } = useAbortableAsync(
     ({ signal }) =>
@@ -34,23 +57,40 @@ export const ApplicationPicker = ({ serviceName, onChange }: ApplicationPickerPr
     [apiClient]
   );
 
-  const options = useMemo<Array<EuiComboBoxOptionOption<boolean>>>(() => {
-    const seen = new Set<string>();
-    return (value?.applications ?? []).flatMap((application) => {
-      if (seen.has(application.serviceName)) {
-        return [];
+  const applications = useMemo(() => {
+    const byKey = new Map<string, PickedApplication>();
+    for (const application of value?.applications ?? []) {
+      if (application.source !== APPLICATION_SOURCE.otel) {
+        continue;
       }
-      seen.add(application.serviceName);
-      return [
-        {
-          label: application.serviceName,
-          value: application.applicationType === APPLICATION_TYPE.mobile,
-        },
-      ];
-    });
+      const picked = {
+        serviceName: application.serviceName,
+        isMobile: application.applicationType === APPLICATION_TYPE.mobile,
+      };
+      byKey.set(`${picked.isMobile}:${picked.serviceName}`, picked);
+    }
+    return [...byKey.values()];
   }, [value]);
 
-  const selectedOptions = serviceName ? [{ label: serviceName }] : [];
+  const options = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const application of applications) {
+      counts.set(application.serviceName, (counts.get(application.serviceName) ?? 0) + 1);
+    }
+    return applications.map((application) =>
+      toOption(application, (counts.get(application.serviceName) ?? 0) > 1)
+    );
+  }, [applications]);
+
+  const selectedOptions = useMemo(() => {
+    if (!serviceName) {
+      return [];
+    }
+    const selected = options.find(
+      (option) => option.value?.serviceName === serviceName && option.value.isMobile === isMobile
+    );
+    return [selected ?? toOption({ serviceName, isMobile }, false)];
+  }, [options, serviceName, isMobile]);
 
   return (
     <EuiFormRow
@@ -70,8 +110,8 @@ export const ApplicationPicker = ({ serviceName, onChange }: ApplicationPickerPr
           { defaultMessage: 'Select an application' }
         )}
         onChange={([selected]) => {
-          if (selected) {
-            onChange({ serviceName: selected.label, isMobile: selected.value === true });
+          if (selected?.value) {
+            onChange(selected.value);
           }
         }}
         data-test-subj="digitalExperienceAlertApplicationPicker"

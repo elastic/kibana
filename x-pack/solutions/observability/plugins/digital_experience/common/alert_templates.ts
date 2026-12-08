@@ -81,9 +81,9 @@ import {
   MAX_ALERT_GROUPS,
   MAX_ALERT_SAMPLE_SESSIONS,
   TRAFFIC_DROP_DEFAULT_LOOKBACK,
+  getAlertTemplateComparison,
   type AlertGroupByField,
   type AlertTemplateId,
-  type AlertThresholdComparison,
   type AlertWebVital,
   type CreateAlertRuleInput,
   type MobileFreezeKind,
@@ -279,11 +279,6 @@ const mobileNormalizedSessionExpr = (): string =>
 
 export const isMobileAlertTemplate = (templateId: AlertTemplateId): boolean =>
   templateId === 'mobile_crash_free_sessions' || templateId === 'mobile_freeze_rate';
-
-export const getAlertTemplateComparison = (
-  templateId: AlertTemplateId
-): AlertThresholdComparison =>
-  templateId === 'traffic_drop' || templateId === 'mobile_crash_free_sessions' ? 'lt' : 'gt';
 
 export interface AlertViewUrlOptions {
   spaceId?: string;
@@ -546,6 +541,20 @@ const formatByClause = (
   groupBy: readonly AlertGroupByField[],
   extraGroupColumns: readonly string[] = []
 ): string => [`application = ${applicationField}`, ...groupBy, ...extraGroupColumns].join(', ');
+
+const buildRecovery = ({
+  templateId,
+  recoveryThreshold,
+}: CreateAlertRuleInput): CreateRuleData['recovery'] => {
+  if (recoveryThreshold === undefined || !Number.isFinite(recoveryThreshold)) {
+    return { strategy: recoveryStrategy.no_breach };
+  }
+  const operator = getAlertTemplateComparison(templateId) === 'gt' ? '<=' : '>=';
+  return {
+    strategy: recoveryStrategy.condition,
+    segment: `WHERE value ${operator} ${recoveryThreshold} | DROP ${ALERT_RULE_INPUT_FIELD}`,
+  };
+};
 
 /** Builds a Universal Alerting `CreateRuleData` payload for any Digital Experience alert template. */
 export const buildAlertRuleData = (
@@ -877,7 +886,7 @@ export const buildAlertRuleData = (
       // Keeps the settings column out of the alert data.
       breach: { segment: `${breachSegment} | DROP ${ALERT_RULE_INPUT_FIELD}` },
     },
-    recovery: { strategy: recoveryStrategy.no_breach },
+    recovery: buildRecovery(input),
     no_data: noData,
     grouping: { fields: groupingFields },
   };

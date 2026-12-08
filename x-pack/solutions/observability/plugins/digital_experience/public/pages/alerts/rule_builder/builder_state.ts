@@ -7,13 +7,14 @@
 
 import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
 import type { OverviewFilters } from '../../../../common/overview_filters';
-import type {
-  AlertGroupByField,
-  AlertTemplateId,
-  AlertWebVital,
-  CreateAlertRuleInput,
-  MobileFreezeKind,
-  TrafficDropMetric,
+import {
+  getAlertTemplateComparison,
+  type AlertGroupByField,
+  type AlertTemplateId,
+  type AlertWebVital,
+  type CreateAlertRuleInput,
+  type MobileFreezeKind,
+  type TrafficDropMetric,
 } from '../../../../common/types/alerts';
 import {
   MOBILE_ALERT_TEMPLATES,
@@ -34,6 +35,8 @@ export interface AlertRuleBuilderState {
   freezeKind: MobileFreezeKind;
   /** As typed, in the unit the form shows (a percentage for rates); empty until defaulted. */
   threshold: string;
+  /** Set only while the rule uses a custom recovery; in the same unit as `threshold`. */
+  recoveryThreshold?: string;
   minSamples: string;
   groupBy: AlertGroupByField[];
   maxGroups?: number;
@@ -85,6 +88,28 @@ export const parseBuilderThreshold = ({
   return isPercentageTemplate(templateId) && converted > 1 ? undefined : converted;
 };
 
+/**
+ * The recovery threshold in the rule's unit, or `undefined` when it isn't a valid number or is on
+ * the breaching side of the alert threshold, where a group would breach and recover at once.
+ */
+export const parseBuilderRecoveryThreshold = (
+  state: Pick<AlertRuleBuilderState, 'templateId' | 'threshold' | 'recoveryThreshold'>
+): number | undefined => {
+  const { templateId, recoveryThreshold = '' } = state;
+  const recovery = parseBuilderThreshold({ templateId, threshold: recoveryThreshold });
+  const threshold = parseBuilderThreshold(state);
+  if (recovery === undefined || threshold === undefined) {
+    return undefined;
+  }
+  const isOnRecoverySide =
+    getAlertTemplateComparison(templateId) === 'gt' ? recovery <= threshold : recovery >= threshold;
+  return isOnRecoverySide ? recovery : undefined;
+};
+
+/** Whether the custom recovery, when the rule has one, is valid. */
+export const isBuilderRecoveryValid = (state: AlertRuleBuilderState): boolean =>
+  state.recoveryThreshold === undefined || parseBuilderRecoveryThreshold(state) !== undefined;
+
 export const parseBuilderMinSamples = ({
   minSamples,
 }: Pick<AlertRuleBuilderState, 'minSamples'>): number | undefined => {
@@ -105,10 +130,12 @@ export const toAlertRuleInput = (state: AlertRuleBuilderState): CreateAlertRuleI
     state.environment && state.environment !== ENVIRONMENT_ALL_VALUE
       ? state.environment
       : undefined;
+  const recoveryThreshold = parseBuilderRecoveryThreshold(state);
   const base = {
     serviceName: state.serviceName,
     ...(environment ? { environment } : {}),
     threshold,
+    ...(recoveryThreshold !== undefined ? { recoveryThreshold } : {}),
     minSamples,
     ...(state.groupBy.length > 0 ? { groupBy: [...state.groupBy] } : {}),
     ...(state.maxGroups !== undefined ? { maxGroups: state.maxGroups } : {}),
@@ -161,6 +188,13 @@ export const fromAlertRuleInput = (input: CreateAlertRuleInput): AlertRuleBuilde
       input.threshold === undefined
         ? ''
         : String(thresholdToDisplayNumber(input.templateId, input.threshold)),
+    ...(input.recoveryThreshold !== undefined
+      ? {
+          recoveryThreshold: String(
+            thresholdToDisplayNumber(input.templateId, input.recoveryThreshold)
+          ),
+        }
+      : {}),
     minSamples: input.minSamples === undefined ? '' : String(input.minSamples),
     groupBy: input.groupBy ? [...input.groupBy] : [],
     maxGroups: input.maxGroups,

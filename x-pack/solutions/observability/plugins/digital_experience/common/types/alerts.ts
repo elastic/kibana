@@ -93,6 +93,11 @@ interface BaseAlertRuleInput {
   environment?: string;
   /** Optional threshold; template default is used when omitted. */
   threshold?: number;
+  /**
+   * The value a group must get back to, at or below the threshold (at or above it for templates
+   * that alert below), to recover; a group recovers as soon as it stops breaching when unset.
+   */
+  recoveryThreshold?: number;
   /** Minimum sample count required before alerting; template default is used when omitted. */
   minSamples?: number;
   /** Additional grouping dimensions beyond `application`. */
@@ -190,6 +195,11 @@ export interface DeleteAlertRuleResponse {
 }
 
 export type AlertThresholdComparison = 'gt' | 'lt';
+
+export const getAlertTemplateComparison = (
+  templateId: AlertTemplateId
+): AlertThresholdComparison =>
+  templateId === 'traffic_drop' || templateId === 'mobile_crash_free_sessions' ? 'lt' : 'gt';
 
 export interface AlertPreviewRow {
   application: string;

@@ -7,7 +7,7 @@
 
 import { useEffect, useState } from 'react';
 import { useFormContext, type UseFormGetValues } from 'react-hook-form';
-import type { CreateRuleData } from '@kbn/alerting-v2-schemas';
+import { recoveryStrategy, type CreateRuleData } from '@kbn/alerting-v2-schemas';
 import type { FormValues, RuleBuilderStepProps } from '@kbn/alerting-v2-rule-form';
 import {
   DIGITAL_EXPERIENCE_ALERT_APP_TAG_PREFIX,
@@ -26,6 +26,7 @@ interface GeneratedValues {
   description: string;
   every: string;
   lookback: string;
+  noData: string;
 }
 
 // Kept per form rather than per mount, as the step remounts when the user steps back to it.
@@ -48,6 +49,7 @@ const getGeneratedValues = (
       // The form's own schedule defaults count as generated, so the template's replace them.
       every: getValues('schedule.every'),
       lookback: getValues('schedule.lookback'),
+      noData: JSON.stringify(getValues('noData') ?? null),
     },
   };
   generatedValuesByForm.set(control, created);
@@ -61,9 +63,9 @@ interface SyncRuleFormOptions {
 }
 
 /**
- * Writes the rule the builder generates into the rule form: the query, grouping and our tags
- * always; the name, description and schedule only while the user hasn't changed them, and the
- * no-data handling and routing tags only on a new rule.
+ * Writes the rule the builder generates into the rule form: the query, grouping, custom recovery
+ * and our tags always; the name, description and schedule only while the user hasn't changed
+ * them, and the no-data handling and routing tags only on a new rule the user hasn't changed.
  */
 export const useSyncRuleForm = ({ rule, queryCommitted, dispatch }: SyncRuleFormOptions): void => {
   const { control, getValues, setValue } = useFormContext<FormValues>();
@@ -95,8 +97,12 @@ export const useSyncRuleForm = ({ rule, queryCommitted, dispatch }: SyncRuleForm
       ...(getValues('metadata.tags') ?? []).filter((tag) => !isManagedTag(tag)),
     ]);
 
+    if (rule.recovery?.strategy === recoveryStrategy.condition) {
+      setValue('recovery', rule.recovery);
+    }
+
     const replaceIfGenerated = (
-      key: 'name' | 'description' | 'every' | 'lookback',
+      key: 'name' | 'description' | 'every' | 'lookback' | 'noData',
       current: string,
       next: string,
       write: (value: string) => void
@@ -128,8 +134,14 @@ export const useSyncRuleForm = ({ rule, queryCommitted, dispatch }: SyncRuleForm
           (value) => setValue('schedule.lookback', value)
         );
       }
-      if (rule.no_data) {
-        setValue('noData', rule.no_data);
+      const { no_data: noData } = rule;
+      if (noData) {
+        replaceIfGenerated(
+          'noData',
+          JSON.stringify(getValues('noData') ?? null),
+          JSON.stringify(noData),
+          () => setValue('noData', noData)
+        );
       }
     }
 

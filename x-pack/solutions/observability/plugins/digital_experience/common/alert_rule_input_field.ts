@@ -43,15 +43,21 @@ const isAlertRuleInput = (value: unknown): value is CreateAlertRuleInput => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return false;
   }
-  const { templateId, serviceName, threshold, minSamples, groupBy, environment } = value as Record<
-    string,
-    unknown
-  >;
+  const {
+    templateId,
+    serviceName,
+    threshold,
+    recoveryThreshold,
+    minSamples,
+    groupBy,
+    environment,
+  } = value as Record<string, unknown>;
   return (
     ALERT_TEMPLATE_IDS.some((id) => id === templateId) &&
     typeof serviceName === 'string' &&
     serviceName.length > 0 &&
     isOptionalNumber(threshold) &&
+    isOptionalNumber(recoveryThreshold) &&
     isOptionalNumber(minSamples) &&
     isOptionalString(environment) &&
     (groupBy === undefined ||

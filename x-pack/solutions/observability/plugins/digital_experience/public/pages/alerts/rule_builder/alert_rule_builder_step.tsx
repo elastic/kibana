@@ -23,14 +23,9 @@ import {
 } from '@elastic/eui';
 import type { FormValues, RuleBuilderStepProps } from '@kbn/alerting-v2-rule-form';
 import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
-import { getSpaceIdFromPath } from '@kbn/core-spaces-common';
 import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
-import {
-  buildAlertRuleData,
-  getAlertTemplateComparison,
-  getAlertTemplateDefaults,
-} from '../../../../common/alert_templates';
+import { getAlertTemplateDefaults } from '../../../../common/alert_templates';
 import { CORE_WEB_VITAL_THRESHOLDS } from '../../../../common/core_web_vitals';
 import { OVERVIEW_FILTER_NAMES, type OverviewFilters } from '../../../../common/overview_filters';
 import {
@@ -40,6 +35,7 @@ import {
   MOBILE_FREEZE_KINDS,
   TRAFFIC_DROP_METRICS,
   durationToMs,
+  getAlertTemplateComparison,
   type AlertGroupByField,
   type AlertPreviewRow,
   type AlertTemplateId,
@@ -47,7 +43,6 @@ import {
   type MobileFreezeKind,
   type TrafficDropMetric,
 } from '../../../../common/types/alerts';
-import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import {
   ALERT_TEMPLATE_DESCRIPTIONS,
   ALERT_TEMPLATE_LABELS,
@@ -63,11 +58,12 @@ import { AlertRulePreviewPanel } from './alert_rule_preview_panel';
 import { ApplicationPicker } from './application_picker';
 import {
   getTemplateChoices,
+  isBuilderRecoveryValid,
   parseBuilderMinSamples,
   parseBuilderThreshold,
-  toAlertRuleInput,
   type AlertRuleBuilderState,
 } from './builder_state';
+import { useAlertRuleData } from './use_alert_rule_data';
 import { useAlertRulePreview } from './use_alert_rule_preview';
 import { useSyncRuleForm } from './use_sync_rule_form';
 
@@ -81,15 +77,34 @@ const withTemplateDefaults = (
     vital: state.vital,
     freezeKind: state.freezeKind,
   });
+  const threshold =
+    onlyMissing && state.threshold !== ''
+      ? state.threshold
+      : String(thresholdToDisplayNumber(state.templateId, defaults.threshold));
   return {
     ...state,
-    threshold:
-      onlyMissing && state.threshold !== ''
-        ? state.threshold
-        : String(thresholdToDisplayNumber(state.templateId, defaults.threshold)),
+    threshold,
+    // A recovery threshold of another template's unit or direction would be meaningless.
+    ...(state.recoveryThreshold !== undefined && !onlyMissing
+      ? { recoveryThreshold: threshold }
+      : {}),
     minSamples:
       onlyMissing && state.minSamples !== '' ? state.minSamples : String(defaults.minSamples),
   };
+};
+
+const getThresholdError = (state: AlertRuleBuilderState): string | undefined => {
+  if (parseBuilderThreshold(state) === undefined) {
+    return i18n.translate('xpack.digitalExperience.alerts.createFlyout.thresholdInvalid', {
+      defaultMessage: 'Enter a valid non-negative threshold.',
+    });
+  }
+  if (!isBuilderRecoveryValid(state)) {
+    return i18n.translate('xpack.digitalExperience.alerts.createFlyout.thresholdPastRecovery', {
+      defaultMessage: 'The threshold can’t be past the recovery threshold of this rule.',
+    });
+  }
+  return undefined;
 };
 
 const summarizeScope = (state: AlertRuleBuilderState): string[] => {
@@ -120,7 +135,6 @@ export const AlertRuleBuilderStep = ({
   setBuilderState,
   initBuilderState,
 }: RuleBuilderStepProps<AlertRuleBuilderState>) => {
-  const { http } = useKibanaServices();
   const { watch } = useFormContext<FormValues>();
   const lookback = watch('schedule.lookback');
 
@@ -141,18 +155,7 @@ export const AlertRuleBuilderStep = ({
     setBuilderState(withTemplateDefaults({ ...state, ...patch }));
 
   const { templateId, vital, metric, freezeKind, isMobile } = state;
-  const input = useMemo(() => toAlertRuleInput(state), [state]);
-  const spaceId = useMemo(
-    () => getSpaceIdFromPath(http.basePath.get(), http.basePath.serverBasePath).spaceId,
-    [http.basePath]
-  );
-  const rule = useMemo(
-    () =>
-      input
-        ? buildAlertRuleData(input, { spaceId, publicBaseUrl: http.basePath.publicBaseUrl })
-        : null,
-    [input, spaceId, http.basePath.publicBaseUrl]
-  );
+  const { input, rule } = useAlertRuleData(state);
   useSyncRuleForm({ rule, queryCommitted: flyoutState.queryCommitted, dispatch });
 
   const lookbackMs = lookback ? durationToMs(lookback) : undefined;
@@ -160,16 +163,19 @@ export const AlertRuleBuilderStep = ({
     lookbackMs !== undefined && lookbackMs <= MAX_PREVIEW_LOOKBACK_MS
       ? lookback
       : MAX_ALERT_PREVIEW_LOOKBACK;
-  const previewInput = useMemo(
-    () => (input ? { ...input, lookback: previewLookback } : null),
-    [input, previewLookback]
-  );
+  const previewInput = useMemo(() => {
+    if (!input) {
+      return null;
+    }
+    const { recoveryThreshold: _, ...breachInput } = input;
+    return { ...breachInput, lookback: previewLookback };
+  }, [input, previewLookback]);
   const preview = useAlertRulePreview(
     previewInput,
     `${templateId}:${vital}:${metric}:${freezeKind}`
   );
 
-  const parsedThreshold = parseBuilderThreshold(state);
+  const thresholdError = getThresholdError(state);
   const parsedMinSamples = parseBuilderMinSamples(state);
   const minSamplesCopy = getMinSamplesCopy(templateId, metric);
   const comparison = getAlertTemplateComparison(templateId);
@@ -334,8 +340,12 @@ export const AlertRuleBuilderStep = ({
     <>
       <ApplicationPicker
         serviceName={state.serviceName}
+        isMobile={isMobile}
         onChange={(application) => {
-          if (application.serviceName === state.serviceName) {
+          if (
+            application.serviceName === state.serviceName &&
+            application.isMobile === state.isMobile
+          ) {
             return;
           }
           // The view's scope belongs to the application it was opened from.
@@ -481,18 +491,12 @@ export const AlertRuleBuilderStep = ({
                   })
             }
             helpText={thresholdHelp}
-            isInvalid={parsedThreshold === undefined}
-            error={
-              parsedThreshold === undefined
-                ? i18n.translate('xpack.digitalExperience.alerts.createFlyout.thresholdInvalid', {
-                    defaultMessage: 'Enter a valid non-negative threshold.',
-                  })
-                : undefined
-            }
+            isInvalid={thresholdError !== undefined}
+            error={thresholdError}
             fullWidth
           >
             <EuiFieldNumber
-              isInvalid={parsedThreshold === undefined}
+              isInvalid={thresholdError !== undefined}
               fullWidth
               data-test-subj="digitalExperienceAlertThresholdInput"
               value={state.threshold}

@@ -34,6 +34,39 @@ describe('createAlertRuleBuilder', () => {
     });
   });
 
+  it('reopens a rule with its custom recovery', () => {
+    const { query, time_field: timeField } = buildAlertRuleData({
+      templateId: 'web_vital',
+      serviceName: 'otel-shop',
+      vital: 'lcp',
+      threshold: 4000,
+      recoveryThreshold: 3000,
+      minSamples: 5,
+    });
+
+    expect(builder.parseState({ query: getBreachEsqlQuery(query), timeField })).toMatchObject({
+      threshold: '4000',
+      recoveryThreshold: '3000',
+    });
+  });
+
+  it('clears the recovery threshold when the rule stops using a custom recovery', () => {
+    const state = { ...createDefaultBuilderState(), recoveryThreshold: '3000' };
+    expect(builder.clearRecovery?.(state)).not.toHaveProperty('recoveryThreshold');
+  });
+
+  it('is invalid while the custom recovery is on the breaching side', () => {
+    expect(
+      builder.validate?.(flyoutState, {
+        ...createDefaultBuilderState(),
+        serviceName: 'otel-shop',
+        threshold: '2500',
+        recoveryThreshold: '3000',
+        minSamples: '20',
+      })
+    ).toBe(false);
+  });
+
   it('falls back to ES|QL for a query it did not build', () => {
     expect(builder.parseState({ query: 'FROM logs-* | LIMIT 1', timeField: '@timestamp' })).toBe(
       null

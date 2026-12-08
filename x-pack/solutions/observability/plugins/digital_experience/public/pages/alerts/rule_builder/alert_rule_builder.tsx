@@ -7,7 +7,11 @@
 
 import React, { Suspense, lazy } from 'react';
 import { EuiLoadingSpinner } from '@elastic/eui';
-import type { RuleBuilderDefinition, RuleBuilderStepProps } from '@kbn/alerting-v2-rule-form';
+import type {
+  RuleBuilderDefinition,
+  RuleBuilderRecoveryStepProps,
+  RuleBuilderStepProps,
+} from '@kbn/alerting-v2-rule-form';
 import { i18n } from '@kbn/i18n';
 import { readAlertRuleInput } from '../../../../common/alert_rule_input_field';
 import { DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE } from '../../../../common/types/alerts';
@@ -15,6 +19,7 @@ import type { DigitalExperienceServices } from '../../../types';
 import {
   createDefaultBuilderState,
   fromAlertRuleInput,
+  isBuilderRecoveryValid,
   toAlertRuleInput,
   type AlertRuleBuilderState,
 } from './builder_state';
@@ -26,14 +31,20 @@ import {
 export const createAlertRuleBuilder = (
   getServices: () => Promise<DigitalExperienceServices>
 ): RuleBuilderDefinition<AlertRuleBuilderState> => {
+  const loadHosts = () => Promise.all([import('./alert_rule_builder_step_host'), getServices()]);
   const LazyStep = lazy(async () => {
-    const [{ AlertRuleBuilderStepHost }, services] = await Promise.all([
-      import('./alert_rule_builder_step_host'),
-      getServices(),
-    ]);
+    const [{ AlertRuleBuilderStepHost }, services] = await loadHosts();
     return {
       default: (props: RuleBuilderStepProps<AlertRuleBuilderState>) => (
         <AlertRuleBuilderStepHost {...props} digitalExperienceServices={services} />
+      ),
+    };
+  });
+  const LazyRecoveryStep = lazy(async () => {
+    const [{ AlertRuleRecoveryStepHost }, services] = await loadHosts();
+    return {
+      default: (props: RuleBuilderRecoveryStepProps<AlertRuleBuilderState>) => (
+        <AlertRuleRecoveryStepHost {...props} digitalExperienceServices={services} />
       ),
     };
   });
@@ -64,9 +75,16 @@ export const createAlertRuleBuilder = (
         <LazyStep {...props} />
       </Suspense>
     ),
-    renderRecoveryStep: () => null,
+    renderRecoveryStep: (props) => (
+      <Suspense fallback={<EuiLoadingSpinner size="l" />}>
+        <LazyRecoveryStep {...props} />
+      </Suspense>
+    ),
+    clearRecovery: ({ recoveryThreshold: _, ...state }) => state,
     validate: (_state, builderState) =>
-      builderState ? toAlertRuleInput(builderState) !== null : false,
+      builderState
+        ? toAlertRuleInput(builderState) !== null && isBuilderRecoveryValid(builderState)
+        : false,
     parseState: ({ query }) => {
       const input = readAlertRuleInput(query);
       return input ? fromAlertRuleInput(input) : null;
