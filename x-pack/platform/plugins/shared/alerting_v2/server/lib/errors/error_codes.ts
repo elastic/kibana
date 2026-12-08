@@ -791,6 +791,12 @@ export const ALERTING_LOG_CODES = {
    * for invalidation remain until the next scheduled run.
    */
   TASKS_API_KEY_INVALIDATION_RUN_FAILED: 'TASKS_API_KEY_INVALIDATION_RUN_FAILED',
+  /**
+   * The annotation group task failed to list spaces or to write the annotation group of a
+   * space. The group is retried on the next scheduled run. The space is carried in
+   * `labels.space_id` when it is a single-space failure.
+   */
+  TASKS_ANNOTATION_GROUP_RUN_FAILED: 'TASKS_ANNOTATION_GROUP_RUN_FAILED',
 
   // ─────────────────────────────── Routes ──────────────────────────────
   /** An alerting v2 HTTP route handler failed with an unexpected 5xx error. */

@@ -17,6 +17,8 @@ import { INVALIDATE_API_KEYS_TASK_ID } from '../lib/tasks/invalidate_pending_api
 import { ConfigService } from '../lib/services/config_service/config_service';
 import type { AlertingServerStartDependencies } from '../types';
 import { scheduleAlertActionsCleanupTask } from '../lib/tasks/alert_actions_cleanup/schedule_task';
+import { scheduleAnnotationGroupTask } from '../lib/tasks/annotation_group/schedule_task';
+import { ANNOTATION_GROUP_TASK_ID } from '../lib/tasks/annotation_group/constants';
 import { ALERT_ACTIONS_CLEANUP_TASK_ID } from '../lib/tasks/alert_actions_cleanup/constants';
 import { scheduleDispatcherTask } from '../lib/dispatcher/schedule_task';
 import { scheduleTelemetryTask } from '../lib/usage/schedule_task';
@@ -99,6 +101,17 @@ export function bindOnStart({ bind }: ContainerModuleLoadOptions) {
             error,
             code: ALERTING_LOG_CODES.TASKS_SCHEDULE_FAILED,
             labels: { task_id: ALERT_ACTIONS_CLEANUP_TASK_ID },
+          });
+        });
+
+        scheduleAnnotationGroupTask({
+          logger: tasksLogger,
+          taskManager,
+        }).catch((error) => {
+          tasksLogger.error({
+            error,
+            code: ALERTING_LOG_CODES.TASKS_SCHEDULE_FAILED,
+            labels: { task_id: ANNOTATION_GROUP_TASK_ID },
           });
         });
 
