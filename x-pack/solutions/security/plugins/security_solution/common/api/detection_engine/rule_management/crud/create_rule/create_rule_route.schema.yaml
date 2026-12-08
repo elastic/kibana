@@ -61,9 +61,9 @@ paths:
 
         For detailed information on Kibana actions and alerting, and additional API calls, see:
 
-        * [Alerting API](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-alerting)
+        * [Alerting API](https://www.elastic.co/docs/api/kibana/v8/group/endpoint-alerting)
         * [Alerting and Actions framework](https://www.elastic.co/guide/en/kibana/current/alerting-getting-started.html)
-        * [Connectors API](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-connectors)
+        * [Connectors API](https://www.elastic.co/docs/api/kibana/v8/group/endpoint-connectors)
       requestBody:
         required: true
         content:
