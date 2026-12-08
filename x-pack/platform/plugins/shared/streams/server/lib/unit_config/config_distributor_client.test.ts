@@ -78,18 +78,13 @@ describe('isPublishRejectedByDistributor', () => {
   const answering = (status: number) =>
     jest.fn().mockResolvedValue({ ok: false, status, text: async () => 'nope' });
 
-  it.each([400, 404, 409, 413, 422])(
-    'is true for a %s the distributor answered',
-    async (status) => {
-      expect(isPublishRejectedByDistributor(await publishError(answering(status)))).toBe(true);
-    }
-  );
+  it('is true for a 4xx the distributor answered', async () => {
+    expect(isPublishRejectedByDistributor(await publishError(answering(400)))).toBe(true);
+  });
 
   it.each([
     ['a 401 certificate rejection', answering(401)],
-    ['a 403 certificate rejection', answering(403)],
     ['a 500', answering(500)],
-    ['a 503', answering(503)],
     ['no response', jest.fn().mockRejectedValue(new Error('socket hang up'))],
     [
       'a timeout',

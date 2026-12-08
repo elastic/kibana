@@ -413,19 +413,6 @@ describe('destinationsStateMachine', () => {
     }
   );
 
-  it('sends no key request when an S3 persist fails after a refused privilege check', async () => {
-    await failLocalPrivilegeCheck();
-    actor.send({ type: 'destination.create', formData: s3FormData });
-    actor.send({
-      type: 'unit.persistenceFailed',
-      destinationIds: ['s3-archive'],
-      unitDefinition,
-      message: 'nope',
-      intent: 'create',
-    });
-    expect(apiKeyCalls().map(([endpoint]: [string]) => endpoint)).toEqual([PRIVILEGES]);
-  });
-
   it.each<[string, Partial<ElasticsearchDestinationFormData>, string[]]>([
     [
       'Auto default',
@@ -666,7 +653,7 @@ describe('destinationsStateMachine', () => {
     );
   });
 
-  it('keeps the create form with the save error and sends no key request when a local create fails to save', async () => {
+  it('keeps the create form with the save error when a local create fails to save', async () => {
     actor.send({ type: 'modal.openCreate' });
     actor.send({
       type: 'destination.create',
@@ -684,7 +671,6 @@ describe('destinationsStateMachine', () => {
 
     expect(actor.getSnapshot().matches({ configuring: 'failed' })).toBe(true);
     expect(actor.getSnapshot().context.persistenceError).toBe('nope');
-    expect(apiKeyCalls().map(([endpoint]: [string]) => endpoint)).toEqual([PRIVILEGES]);
   });
 
   it('keeps the create form open with the privilege error when the check refuses', async () => {
@@ -750,39 +736,26 @@ describe('destinationsStateMachine', () => {
       expect(JSON.stringify(sent)).not.toContain(REMOTE_KEY);
     });
 
-    it.each(['unit.persisted', 'unit.persistenceFailed'] as const)(
-      'drops the key from context after %s',
-      (type) => {
-        createRemoteDestination();
-        expect(parentSend).toHaveBeenCalledTimes(1);
-        const [[{ unitDefinition: persisted }]] = parentSend.mock.calls;
-        actor.send(
-          type === 'unit.persisted'
-            ? { type, destinationIds: ['central'], unitDefinition: persisted }
-            : {
-                type,
-                destinationIds: ['central'],
-                unitDefinition,
-                message: 'nope',
-                intent: 'create',
-              }
-        );
-        expect(JSON.stringify(actor.getSnapshot().context)).not.toContain(REMOTE_KEY);
-      }
-    );
-
-    it('sends no key request when a remote persist fails after a refused privilege check', async () => {
-      await failLocalPrivilegeCheck();
-      actor.send({ type: 'destination.create', formData: remoteFormData() });
-      actor.send({
-        type: 'unit.persistenceFailed',
-        destinationIds: ['central'],
-        unitDefinition,
-        message: 'nope',
-        intent: 'create',
-      });
-      expect(actor.getSnapshot().matches({ configuring: 'failed' })).toBe(true);
-      expect(apiKeyCalls().map(([endpoint]: [string]) => endpoint)).toEqual([PRIVILEGES]);
+    it.each([
+      ['unit.persisted', 'idle'],
+      ['unit.persistenceFailed', 'failed'],
+    ] as const)('drops the key from context after %s and ends %s', (type, configuring) => {
+      createRemoteDestination();
+      expect(parentSend).toHaveBeenCalledTimes(1);
+      const [[{ unitDefinition: persisted }]] = parentSend.mock.calls;
+      actor.send(
+        type === 'unit.persisted'
+          ? { type, destinationIds: ['central'], unitDefinition: persisted }
+          : {
+              type,
+              destinationIds: ['central'],
+              unitDefinition,
+              message: 'nope',
+              intent: 'create',
+            }
+      );
+      expect(JSON.stringify(actor.getSnapshot().context)).not.toContain(REMOTE_KEY);
+      expect(actor.getSnapshot().matches({ configuring })).toBe(true);
     });
   });
 

@@ -171,10 +171,7 @@ const contextForStoredUnit = ({ unit }: CanvasSaveResult): Partial<CanvasState> 
   error: undefined,
 });
 
-/**
- * Compares everything a caller can author on a source, so another caller's edit makes it not
- * ours. Signal order does not count.
- */
+/** Any authored field another caller changed makes the source not ours. Signal order does not count. */
 const isSameCreatedSource = (stored: UnitSource, created: UnitSource): boolean =>
   stored.id === created.id &&
   stored.type === created.type &&
@@ -429,9 +426,7 @@ export const canvasStateMachine = setup({
       discardError: ({ event }) =>
         event.type === 'xstate.error.actor.discardUnitChanges' ||
         event.type === 'xstate.error.actor.loadUnitDefinition'
-          ? getFormattedError(
-              event.error instanceof CanvasDiscardError ? event.error.cause : event.error
-            )
+          ? getFormattedError(event.error)
           : undefined,
     }),
     markDiscardUnconfirmed: assign({ discardUnconfirmed: true }),
@@ -860,7 +855,7 @@ export const canvasStateMachine = setup({
                   },
                 ],
                 onError: [
-                  // The Discard confirmation stays open with the error, and a retry loads again.
+                  // Keep the Discard error. A retry loads again.
                   {
                     guard: 'isDiscardUnconfirmed',
                     target: 'ready',

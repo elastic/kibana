@@ -59,7 +59,7 @@ export type UnitChange =
     }
   | { kind: 'other' };
 
-export interface UnitChangesOptions {
+interface UnitChangesOptions {
   /** Sources created on the Map since the last load or save. Stored, so only this list tells them apart. */
   newSourceIds: readonly string[];
   /** The signals routing flyout Applies took from or gave each routing node. */
@@ -67,7 +67,7 @@ export interface UnitChangesOptions {
 }
 
 /** Published signals the routing flyout took from a node and gave it, net over its Applies. */
-export interface RoutingSignalEdit {
+interface RoutingSignalEdit {
   removed: readonly UnitSignal[];
   added: readonly UnitSignal[];
 }
@@ -341,10 +341,7 @@ export const diffUnits = (
   let published: [Unit, Unit] | undefined;
   const getPublished = (): [Unit, Unit] =>
     (published ??= [withPublishedTelemetry(saved), withPublishedTelemetry(unsaved)]);
-  /**
-   * A flyout signal edit counts while the node differs from saved and the edit changes what the
-   * node publishes under the current lines.
-   */
+  // A flyout signal edit counts while the node differs from saved and changes what it publishes.
   const hasActiveSignalEdit = (pipelineId: string): boolean => {
     const edit = getSignalEdit(routingSignalEdits, pipelineId);
     if (!edit) {

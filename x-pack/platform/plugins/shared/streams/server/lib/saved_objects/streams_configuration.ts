@@ -80,7 +80,7 @@ export const streamsConfigurationSavedObjectAttributesV2 =
 // Not searched and not in AAD, same as `first_published_at`.
 export const streamsConfigurationSavedObjectAttributesV3 =
   streamsConfigurationSavedObjectAttributesV2.extends({
-    // Server-only: source id to the id assigned when a unit write added the source. Never sent to the distributor.
+    // Server-only. Never sent to the distributor.
     source_creation_ids: schema.maybe(
       schema.recordOf(schema.string({ maxLength: 256 }), schema.string({ maxLength: 64 }), {
         validate: (ids) =>

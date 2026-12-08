@@ -136,19 +136,20 @@ interface CredentialReference {
   entryName: unknown;
 }
 
-export interface SharedStoredRemoteKey {
+export interface SharedRemoteKey {
   credentialName: string;
-  /** The remote destination the stored key was entered for. */
-  destinationId: string;
+  /** The remote destinations that use the credential, or the one its stored key was entered for. */
+  destinationIds: string[];
   components: unknown[];
+  /** Whether only the stored unit binds the credential to a remote destination. */
+  isStoredKey: boolean;
 }
 
 /**
- * Stored remote destination keys that something other than the `api_key` of a remote destination
- * references, with those components. `findRemoteDestinationsReusingStoredKey` checks the remote
- * destinations, so together only the destination a key was entered for can use it.
+ * Credentials that the `api_key` of a remote destination uses and something else references. A
+ * stored remote key that no remote destination uses any more counts too, unless the request sends it.
  */
-export const findComponentsSharingStoredRemoteKey = ({
+export const findComponentsSharingRemoteKey = ({
   unit,
   references,
   suppliedSecrets,
@@ -158,26 +159,44 @@ export const findComponentsSharingStoredRemoteKey = ({
   references: ReadonlyMap<string, readonly CredentialReference[]>;
   suppliedSecrets: StreamsUnit.Secrets;
   previousUnit: StreamsUnit.Configuration | undefined;
-}): SharedStoredRemoteKey[] => {
-  const remoteDestinations = new Set(
-    destinationsOf(unit).filter((destination) => toKeyBinding(destination) !== undefined)
+}): SharedRemoteKey[] => {
+  const remoteIdByDestination = new Map(
+    destinationsOf(unit).flatMap((destination) => {
+      const binding = toKeyBinding(destination);
+      return binding ? [[destination, binding.id] as const] : [];
+    })
   );
-  const ownerByCredential = new Map<string, string>();
+  const storedOwnerByCredential = new Map<string, string>();
   for (const destination of destinationsOf(previousUnit)) {
     const binding = toKeyBinding(destination);
-    if (binding?.credentialName !== undefined && !ownerByCredential.has(binding.credentialName)) {
-      ownerByCredential.set(binding.credentialName, binding.id);
+    if (
+      binding?.credentialName !== undefined &&
+      !storedOwnerByCredential.has(binding.credentialName)
+    ) {
+      storedOwnerByCredential.set(binding.credentialName, binding.id);
     }
   }
-  return [...ownerByCredential].flatMap(([credentialName, destinationId]) => {
-    if (Object.hasOwn(suppliedSecrets, credentialName)) {
+  return [...references].flatMap(([credentialName, credentialReferences]): SharedRemoteKey[] => {
+    const destinationIds: string[] = [];
+    const components: unknown[] = [];
+    for (const { component, entryName } of credentialReferences) {
+      const remoteId = entryName === 'api_key' ? remoteIdByDestination.get(component) : undefined;
+      if (remoteId === undefined) {
+        components.push(component);
+      } else {
+        destinationIds.push(remoteId);
+      }
+    }
+    if (components.length === 0) {
       return [];
     }
-    const components = (references.get(credentialName) ?? []).flatMap(({ component, entryName }) =>
-      entryName === 'api_key' && remoteDestinations.has(component) ? [] : [component]
-    );
-    return components.length > 0
-      ? [{ credentialName, destinationId, components: [...new Set(components)] }]
+    const shared = { credentialName, components: [...new Set(components)] };
+    if (destinationIds.length > 0) {
+      return [{ ...shared, destinationIds: [...new Set(destinationIds)], isStoredKey: false }];
+    }
+    const storedOwner = storedOwnerByCredential.get(credentialName);
+    return storedOwner !== undefined && !Object.hasOwn(suppliedSecrets, credentialName)
+      ? [{ ...shared, destinationIds: [storedOwner], isStoredKey: true }]
       : [];
   });
 };

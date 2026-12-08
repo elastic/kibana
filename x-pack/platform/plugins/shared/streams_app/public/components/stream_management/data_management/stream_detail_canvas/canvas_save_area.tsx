@@ -51,7 +51,7 @@ export function CanvasSaveArea({
       ? SAVE_BLOCKED_BY_DISCARD_MESSAGE
       : undefined;
   return (
-    <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
+    <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
       <EuiFlexItem grow={false}>
         <EuiText
           size="s"

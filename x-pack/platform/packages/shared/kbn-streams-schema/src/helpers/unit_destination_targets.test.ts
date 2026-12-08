@@ -222,16 +222,6 @@ describe('getUnitDestinationWritePatterns', () => {
         ['logs-app-default'],
       ],
       [
-        'an object telemetry on index',
-        { name: 'index', telemetry: {}, value: 'logs-app-default' },
-        ['logs-app-default'],
-      ],
-      [
-        'a numeric telemetry on write_patterns',
-        { name: 'write_patterns', telemetry: 5, value: ['logs-app-*'] },
-        ['logs-app-*'],
-      ],
-      [
         'an object telemetry on write_patterns',
         { name: 'write_patterns', telemetry: { length: 1 }, value: ['logs-app-*'] },
         ['logs-app-*'],

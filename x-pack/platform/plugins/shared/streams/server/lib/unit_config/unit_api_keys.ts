@@ -40,8 +40,8 @@ export const PENDING_API_KEY_GRACE_PERIOD_MS = 10 * 60 * 1000;
 
 /**
  * Collectors may still write with a destination key no save stored, or with one a save replaced,
- * until a rollout or the republish task catches up. Provisional. Keep it longer than the 30 minute
- * republish interval.
+ * until a rollout or the republish task catches up. Keep it longer than the 30 minute republish
+ * interval.
  */
 export const REPLACED_API_KEY_RETIREMENT_PERIOD_MS = 60 * 60 * 1000;
 
@@ -55,7 +55,7 @@ export const getEncodedApiKeyId = (encoded: string): string | undefined => {
   return separator > 0 ? decoded.slice(0, separator) : undefined;
 };
 
-/** The ids of the encoded API keys among `secrets`. Other secrets have none. */
+/** The ids of the encoded API keys among `secrets`. */
 export const getSecretApiKeyIds = (secrets: Record<string, string>): Set<string> =>
   new Set(
     Object.values(secrets).flatMap((secret) => {

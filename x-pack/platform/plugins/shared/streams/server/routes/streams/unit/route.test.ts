@@ -173,23 +173,6 @@ describe('POST /internal/streams/unit/{id}/_validate', () => {
     expectNothingWritten();
   });
 
-  it('answers an invalid unit with its diagnostics instead of an error', async () => {
-    const error: StreamsUnit.Diagnostic = {
-      severity: 'error',
-      code: 'unknown_reference',
-      message: 'pipeline main references unknown destination missing',
-    };
-    const { call, expectNothingWritten } = setup({
-      validate: jest.fn().mockRejectedValue(unitValidationError([error, warning])),
-    });
-
-    await expect(call(jsonBody({ unit, secrets: { 'es-out': SECRET } }))).resolves.toEqual({
-      valid: false,
-      diagnostics: [error, warning],
-    });
-    expectNothingWritten();
-  });
-
   it.each([
     ['a body that is not JSON or YAML', Buffer.from('{ not: [valid'), 'Invalid Streams unit'],
     ['a credential with no secret', jsonBody({ unit }), 'have no secret: es-out'],
@@ -223,14 +206,14 @@ describe('POST /internal/streams/unit/{id}/_validate', () => {
     expect(signal?.aborted).toBe(true);
   });
 
-  describe('a local Elasticsearch destination with a malformed telemetry', () => {
+  describe('a local Elasticsearch destination with a numeric telemetry on index', () => {
     const fieldError: StreamsUnit.Diagnostic = {
       severity: 'error',
       code: 'invalid_type',
       message: 'telemetry must be an array',
       path: '/destinations/0/config/0/telemetry',
     };
-    const withEntry = (entry: Record<string, unknown>) => ({
+    const body = {
       unit: {
         ...unit,
         destinations: [
@@ -238,7 +221,10 @@ describe('POST /internal/streams/unit/{id}/_validate', () => {
             id: 'es-local',
             type: 'elasticsearch',
             supported_telemetry: ['logs'],
-            config: [entry, { name: 'api_key', value: { credential: 'es-local-api-key' } }],
+            config: [
+              { name: 'index', telemetry: 5, value: 'logs-app.otel-default' },
+              { name: 'api_key', value: { credential: 'es-local-api-key' } },
+            ],
           },
         ],
         pipelines: [
@@ -253,52 +239,32 @@ describe('POST /internal/streams/unit/{id}/_validate', () => {
         ],
       },
       ui_metadata: {},
+    };
+
+    it('answers _validate with the distributor field error', async () => {
+      const { call, expectNothingWritten } = setup({
+        validate: jest.fn().mockRejectedValue(unitValidationError([fieldError])),
+      });
+
+      await expect(call(jsonBody(body))).resolves.toEqual({
+        valid: false,
+        diagnostics: [fieldError],
+      });
+      expectNothingWritten();
     });
 
-    describe.each([
-      [
-        'a numeric telemetry on index',
-        { name: 'index', telemetry: 5, value: 'logs-app.otel-default' },
-      ],
-      [
-        'an object telemetry on index',
-        { name: 'index', telemetry: {}, value: 'logs-app.otel-default' },
-      ],
-      [
-        'a numeric telemetry on write_patterns',
-        { name: 'write_patterns', telemetry: 5, value: ['logs-app-*'] },
-      ],
-      [
-        'an object telemetry on write_patterns',
-        { name: 'write_patterns', telemetry: {}, value: ['logs-app-*'] },
-      ],
-    ])('with %s', (_, entry) => {
-      it('answers _validate with the distributor field error and mints nothing', async () => {
-        const { call, expectNothingWritten, expectNothingMinted } = setup({
-          validate: jest.fn().mockRejectedValue(unitValidationError([fieldError])),
-        });
-
-        await expect(call(jsonBody(withEntry(entry)))).resolves.toEqual({
-          valid: false,
-          diagnostics: [fieldError],
-        });
-        expectNothingWritten();
-        expectNothingMinted();
+    it('answers the PUT with the distributor field error and mints nothing', async () => {
+      const { put, expectNothingWritten, expectNothingMinted } = setup({
+        validate: jest.fn().mockRejectedValue(unitValidationError([fieldError])),
       });
 
-      it('answers the PUT with the distributor field error and mints nothing', async () => {
-        const { put, expectNothingWritten, expectNothingMinted } = setup({
-          validate: jest.fn().mockRejectedValue(unitValidationError([fieldError])),
-        });
-
-        await expect(put(jsonBody(withEntry(entry)))).rejects.toMatchObject({
-          statusCode: 400,
-          message: fieldError.message,
-          data: { valid: false, diagnostics: [fieldError] },
-        });
-        expectNothingWritten();
-        expectNothingMinted();
+      await expect(put(jsonBody(body))).rejects.toMatchObject({
+        statusCode: 400,
+        message: fieldError.message,
+        data: { valid: false, diagnostics: [fieldError] },
       });
+      expectNothingWritten();
+      expectNothingMinted();
     });
   });
 

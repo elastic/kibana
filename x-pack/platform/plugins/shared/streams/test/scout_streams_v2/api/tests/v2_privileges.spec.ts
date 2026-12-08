@@ -315,7 +315,7 @@ apiTest.describe('Streams V2 privileges', { tag: tags.serverless.observability.c
   );
 
   apiTest(
-    'V2 manager can create a destination key for its write patterns',
+    'V2 manager is told it can create a destination key for its write patterns',
     async ({ apiClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser(V2_MANAGER_ROLE);
 

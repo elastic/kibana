@@ -123,12 +123,38 @@ describe('getUnsavedMarks', () => {
     ]);
   });
 
-  it('marks a routing node whose rule condition changed but none of its lines', () => {
-    const { unit: saved, pipelineId } = routed();
-    const [rule] = rulesOf(saved, pipelineId);
-    const unsaved = writePipelineRoutes(saved, pipelineId, [
-      { ...rule, when: 'attributes.a == 1' } as RouteRule,
-    ]);
+  it.each<{
+    edit: string;
+    savedRules: (rule: RouteRule) => RouteRule[];
+    unsavedRules: (savedRules: RouteRule[]) => RouteRule[];
+  }>([
+    {
+      edit: 'its rule condition changed',
+      savedRules: (rule) => [rule],
+      unsavedRules: ([rule]) => [{ ...rule, when: 'attributes.a == 1' } as RouteRule],
+    },
+    {
+      edit: 'one rule is deleted and the condition of the other changed',
+      savedRules: (rule) => [
+        { ...rule, when: 'attributes.a == 1' } as RouteRule,
+        { ...rule, when: 'attributes.b == 1', destinations: ['es2'] } as RouteRule,
+      ],
+      unsavedRules: ([, rule]) => [{ ...rule, when: 'attributes.b == 2' } as RouteRule],
+    },
+    {
+      edit: 'its rules were reordered',
+      savedRules: (rule) => [rule, { ...rule, when: 'attributes.a == 1' } as RouteRule],
+      unsavedRules: (rules) => [...rules].reverse(),
+    },
+  ])('marks a routing node when $edit but none of its lines', ({ savedRules, unsavedRules }) => {
+    const { unit: base, pipelineId } = routed();
+    const [rule] = rulesOf(base, pipelineId);
+    const saved = writePipelineRoutes(base, pipelineId, savedRules(rule));
+    const unsaved = writePipelineRoutes(
+      saved,
+      pipelineId,
+      unsavedRules(rulesOf(saved, pipelineId))
+    );
     const marks = marksFor(saved, unsaved);
     expect(sorted(marks.nodeIds)).toEqual([`configured-routing-${pipelineId}`]);
     expect(marks.edgeIds.size).toBe(0);
@@ -165,38 +191,6 @@ describe('getUnsavedMarks', () => {
     expect(sorted(marks.edgeIds)).toEqual([
       `unit-connection-processing-route-${pipelineId}-0->configured-destination-es2`,
     ]);
-  });
-
-  it('marks no line when one rule is deleted and the condition of the other changed', () => {
-    const { unit: base, pipelineId } = routed();
-    const [rule] = rulesOf(base, pipelineId);
-    const saved = writePipelineRoutes(base, pipelineId, [
-      { ...rule, when: 'attributes.a == 1' } as RouteRule,
-      { ...rule, when: 'attributes.b == 1', destinations: ['es2'] } as RouteRule,
-    ]);
-    const unsaved = writePipelineRoutes(saved, pipelineId, [
-      { ...rule, when: 'attributes.b == 2', destinations: ['es2'] } as RouteRule,
-    ]);
-    const marks = marksFor(saved, unsaved);
-    expect(sorted(marks.nodeIds)).toEqual([`configured-routing-${pipelineId}`]);
-    expect(marks.edgeIds.size).toBe(0);
-  });
-
-  it('marks a reordered routing node but none of its lines', () => {
-    const { unit: base, pipelineId } = routed();
-    const [rule] = rulesOf(base, pipelineId);
-    const saved = writePipelineRoutes(base, pipelineId, [
-      rule,
-      { ...rule, when: 'attributes.a == 1' } as RouteRule,
-    ]);
-    const unsaved = writePipelineRoutes(
-      saved,
-      pipelineId,
-      [...rulesOf(saved, pipelineId)].reverse()
-    );
-    const marks = marksFor(saved, unsaved);
-    expect(sorted(marks.nodeIds)).toEqual([`configured-routing-${pipelineId}`]);
-    expect(marks.edgeIds.size).toBe(0);
   });
 
   it('dashes a new line into a node whose processing was edited', () => {

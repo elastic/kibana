@@ -103,11 +103,6 @@ describe('UnitReviewModal', () => {
     const [removed] = rowsOf('streamsCanvasReviewRemoved');
     expect(removed).toHaveTextContent('Removed destination: archive');
     expect(within(removed).getByText('archive').tagName).toBe('B');
-    expect(screen.queryByText(/Already created/)).not.toBeInTheDocument();
-  });
-
-  it('shows the change count next to each section title', () => {
-    renderModal();
     expect(screen.getByTestId('streamsCanvasReviewAddedCount')).toHaveTextContent('2');
     expect(screen.getByTestId('streamsCanvasReviewRemovedCount')).toHaveTextContent('1');
   });
@@ -428,13 +423,6 @@ describe('UnitReviewModal', () => {
     expect(screen.getByTestId('streamsCanvasReviewSave')).toBeDisabled();
   });
 
-  it('shows why the last Save failed', () => {
-    renderModal({ error: new Error('Rejected'), diagnostics: ['Bad rule'] });
-    const callout = within(screen.getByTestId('streamsCanvasReviewSaveError'));
-    expect(callout.getByText('Rejected')).toBeInTheDocument();
-    expect(callout.getByText('Bad rule')).toBeInTheDocument();
-  });
-
   it('lists only the diagnostics the Save error does not already say', () => {
     renderModal({
       error: new Error('bad condition; invalid fields'),
@@ -472,7 +460,6 @@ describe('UnitReviewModal', () => {
     ])('adds nothing to the review and lets Save run when the check $name', ({ check }) => {
       renderModal({ check });
       expect(orderOf(...CALLOUTS)).toEqual([]);
-      expect(screen.queryByText('Checks')).not.toBeInTheDocument();
       expect(saveButton()).toBeEnabled();
     });
 

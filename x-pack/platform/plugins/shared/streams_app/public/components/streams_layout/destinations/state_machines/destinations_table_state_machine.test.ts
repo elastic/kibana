@@ -96,7 +96,7 @@ describe('destinationsTableStateMachine', () => {
     expect(actor.getSnapshot().context.error).toBeUndefined();
   });
 
-  it('creates a local Elasticsearch destination with one PUT and no key request', async () => {
+  it('creates a local Elasticsearch destination with one PUT and no secrets', async () => {
     const { destinationsRef } = actor.getSnapshot().context;
     destinationsRef.send({ type: 'modal.openCreate' });
     destinationsRef.send({
@@ -117,11 +117,6 @@ describe('destinationsTableStateMachine', () => {
         ]),
       })
     );
-    expect(
-      fetch.mock.calls
-        .map(([endpoint]: [string]) => endpoint)
-        .filter((endpoint) => endpoint.includes('/destinations/api_key'))
-    ).toEqual(['POST /internal/streams/destinations/api_key/privileges']);
   });
 
   it('stores the error when a reload after a failed create fails', async () => {

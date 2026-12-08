@@ -71,10 +71,7 @@ const toFailedCheck = (error: Error): UnitReviewCheck => {
   }
 };
 
-/**
- * Runs the server checks of a Save on what the Save would send. The server validates a
- * destination key the Save would mint with a placeholder. Aborts when `enabled` turns false.
- */
+/** Runs the server checks of a Save on the body the Save would send, and aborts when `enabled` turns false. */
 export const useUnitReviewCheck = ({
   enabled,
   request,

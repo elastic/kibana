@@ -30,9 +30,6 @@ export const NO_UNSAVED_MARKS: UnsavedMarks = { nodeIds: new Set(), edgeIds: new
 
 type ChangedNode = Extract<UnitChange, { kind: 'routing' | 'processing' }>;
 
-const isChangedNode = (change: UnitChange): change is ChangedNode =>
-  (change.kind === 'routing' || change.kind === 'processing') && change.op !== 'removed';
-
 const touchesNewNode = (endpoint: UnitGraphEndpoint, change: ChangedNode): boolean => {
   if (change.kind === 'processing') {
     return (
@@ -109,7 +106,7 @@ export const getUnsavedMarks = (
         break;
       case 'routing':
       case 'processing':
-        if (isChangedNode(change)) {
+        if (change.op !== 'removed') {
           changedNodes.push(change);
           nodeIds.add(
             change.kind === 'routing'

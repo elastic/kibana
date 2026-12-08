@@ -124,7 +124,7 @@ export const putStreamsUnitRoute = createServerRoute({
     unitConfigHooks,
   }): Promise<{
     acknowledged: true;
-    // Only the sources this write added. A source already stored has no id here.
+    // Only the sources this write added.
     added_source_creation_ids: StreamsUnit.SourceCreationIds;
     compiled_config?: string;
     api_keys_may_remain?: true;

@@ -101,7 +101,7 @@ export interface DestinationsStateInput {
 }
 
 /** What the server check of a new remote Elasticsearch destination found. */
-export type RemoteDestinationCheck =
+type RemoteDestinationCheck =
   | { outcome: 'passed' }
   | { outcome: 'unverified'; warning: string }
   | { outcome: 'rejected'; message: string };
@@ -149,10 +149,7 @@ export interface DestinationsStateContext {
   apiKeyError?: string;
   /** The server refused the remote destination of the create form. */
   remoteDestinationError?: string;
-  /**
-   * The remote cluster did not answer the check. Submitting again adds the destination, until
-   * `destination.formChanged` clears this and the next submit checks again.
-   */
+  /** The remote cluster did not answer. The next submit adds the destination unless `destination.formChanged` cleared this. */
   remoteDestinationWarning?: string;
   checkRemoteBeforeStaging: boolean;
   hasReceivedUnit: boolean;
@@ -225,10 +222,7 @@ const allocateDestinationId = (context: DestinationsStateContext, name: string):
     ],
   });
 
-/**
- * Values for the unit PUT `secrets`. The created node references them by credential name. A local
- * Elasticsearch destination sends none: the save mints its key.
- */
+/** Unit PUT `secrets`, by credential name. Local Elasticsearch sends none: the save mints its key. */
 const getCreateSecrets = (
   { formData }: DestinationCreationContext,
   destinationId: string
@@ -878,7 +872,6 @@ export const destinationsStateMachine = setup({
             },
           },
         },
-        // Closing the modal stops the check, so a late answer changes nothing.
         checkingRemoteDestination: {
           invoke: {
             id: 'checkRemoteDestination',
@@ -1127,7 +1120,6 @@ function createNotifyDestinationDeletedAction({ toasts }: { toasts: Toasts }) {
   };
 }
 
-/** The unit save mints the key, so the form only checks that it will be allowed to. */
 function createPrepareApiKeyActor({ services }: { services: DestinationApiKeyServices }) {
   return fromPromise(
     async ({ input: { patterns } }: { input: { patterns: string[] } }): Promise<void> =>

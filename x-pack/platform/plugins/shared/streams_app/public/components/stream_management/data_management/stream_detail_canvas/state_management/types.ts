@@ -128,7 +128,7 @@ export interface CanvasState {
   newSourceIds?: readonly string[];
   /** Signal edits applied in the routing flyout since the last load or save, see `diffUnits`. */
   routingSignalEdits?: RoutingSignalEdits;
-  /** The last Discard failed with a clear error, so nothing was discarded. */
+  /** Why the last Discard, or the reload after an unanswered one, failed. */
   discardError?: Error;
   /** A Discard PUT got no answer. The reload keeps the new sources that may still be stored. */
   discardUnconfirmed?: boolean;

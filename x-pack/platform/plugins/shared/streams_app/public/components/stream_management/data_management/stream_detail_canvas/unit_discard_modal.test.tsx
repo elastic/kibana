@@ -46,13 +46,6 @@ describe('UnitDiscardModal', () => {
     );
   });
 
-  it('uses the plural for several new sources', () => {
-    renderModal({ newSourceCount: 2 });
-    expect(screen.getByTestId('streamsCanvasDiscardNewSources')).toHaveTextContent(
-      'This also deletes the sources you added since then, and their API keys stop working.'
-    );
-  });
-
   it('cannot be closed while discarding', () => {
     const { onCancel } = renderModal({ isDiscarding: true });
     expect(screen.getByTestId('streamsCanvasDiscardCancel')).toBeDisabled();

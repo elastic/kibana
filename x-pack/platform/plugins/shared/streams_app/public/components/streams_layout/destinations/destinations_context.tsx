@@ -56,7 +56,7 @@ export interface DestinationsController {
   remoteDestinationError?: string;
   remoteDestinationWarning?: string;
   isCreatingDestination: boolean;
-  /** The Map checks a new remote destination before it adds it. Closing the modal stops the check. */
+  /** The Map checks a new remote destination before adding it. */
   isCheckingDestination: boolean;
   isCreateFailed: boolean;
   refreshUnit: () => void;

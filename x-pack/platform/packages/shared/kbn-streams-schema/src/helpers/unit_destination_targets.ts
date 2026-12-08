@@ -44,9 +44,8 @@ const isUnitDestinationSignal = (value: unknown): value is UnitDestinationSignal
 
 /**
  * Value of a destination config entry. For a signal, a telemetry-scoped entry takes precedence
- * over an unscoped one, which applies to every signal. The Streams server reads units before
- * validating them, so this never throws: entries that are not objects are skipped, and a
- * `telemetry` that is not an array counts as unscoped.
+ * over an unscoped one, which applies to every signal. Never throws: the Streams server calls it on
+ * units it has not validated.
  */
 export const readUnitDestinationConfigValue = (
   destination: UnitDestination,

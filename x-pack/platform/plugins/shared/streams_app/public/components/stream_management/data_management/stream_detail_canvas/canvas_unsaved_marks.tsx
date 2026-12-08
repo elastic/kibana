@@ -38,7 +38,7 @@ export const useIsUnsaved = (id: string, kind: 'node' | 'edge'): boolean => {
   return (kind === 'node' ? nodeIds : edgeIds).has(id);
 };
 
-export const UNSAVED_LABEL = i18n.translate('xpack.streams.canvas.unsavedMark.label', {
+const UNSAVED_LABEL = i18n.translate('xpack.streams.canvas.unsavedMark.label', {
   defaultMessage: 'Unsaved',
 });
 
@@ -58,15 +58,13 @@ const getNodeName = (node: Node | undefined): string | undefined => {
 };
 
 const unsavedEdgeLabel = (edge: Edge, nodesById: ReadonlyMap<string, Node>): string =>
-  edge.ariaLabel
-    ? withUnsavedLabel(edge.ariaLabel)
-    : i18n.translate('xpack.streams.canvas.unsavedMark.edgeAriaLabel', {
-        defaultMessage: 'Unsaved line from {source} to {target}',
-        values: {
-          source: getNodeName(nodesById.get(edge.source)) ?? edge.source,
-          target: getNodeName(nodesById.get(edge.target)) ?? edge.target,
-        },
-      });
+  i18n.translate('xpack.streams.canvas.unsavedMark.edgeAriaLabel', {
+    defaultMessage: 'Unsaved line from {source} to {target}',
+    values: {
+      source: getNodeName(nodesById.get(edge.source)) ?? edge.source,
+      target: getNodeName(nodesById.get(edge.target)) ?? edge.target,
+    },
+  });
 
 /** Puts "Unsaved" into the accessible name React Flow gives each marked node and line. */
 export const useUnsavedAriaLabels = <N extends Node, E extends Edge>(
@@ -80,9 +78,7 @@ export const useUnsavedAriaLabels = <N extends Node, E extends Edge>(
     }
     const nodesById = new Map<string, Node>(nodes.map((node) => [node.id, node]));
     return edges.map((edge) =>
-      edgeIds.has(edge.id) && edge.ariaLabel !== null
-        ? { ...edge, ariaLabel: unsavedEdgeLabel(edge, nodesById) }
-        : edge
+      edgeIds.has(edge.id) ? { ...edge, ariaLabel: unsavedEdgeLabel(edge, nodesById) } : edge
     );
   }, [edgeIds, edges, nodes]);
   const markedNodes = useMemo(
@@ -105,7 +101,6 @@ export const CanvasUnsavedLegend = () => {
       hasShadow={false}
       hasBorder
       aria-hidden={true}
-      data-test-subj="streamsCanvasUnsavedLegend"
       css={css`
         position: absolute;
         top: ${euiTheme.size.l};

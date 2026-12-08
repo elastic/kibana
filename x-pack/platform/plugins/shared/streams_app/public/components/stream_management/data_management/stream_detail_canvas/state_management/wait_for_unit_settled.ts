@@ -10,7 +10,7 @@ import { hasUnitChanges, type canvasStateMachine } from './canvas_state_machine'
 import { selectIsDiscardRunning } from './use_canvas_state';
 
 export type CanvasService = ActorRefFrom<typeof canvasStateMachine>;
-export type UnitSettledOutcome = 'discarded' | 'failed';
+type UnitSettledOutcome = 'discarded' | 'failed';
 
 type CanvasSnapshot = SnapshotFrom<typeof canvasStateMachine>;
 
@@ -40,7 +40,7 @@ export const waitForUnitSettled = (service: CanvasService): Promise<UnitSettledO
     });
   });
 
-export type LeaveDiscardOutcome = 'discarded' | 'refused' | 'failed';
+type LeaveDiscardOutcome = 'discarded' | 'refused' | 'failed';
 
 const isNothingToDiscard = (snapshot: CanvasSnapshot): boolean => {
   const isIdle =

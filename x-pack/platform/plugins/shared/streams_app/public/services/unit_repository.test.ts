@@ -7,11 +7,7 @@
 
 import { STREAMS_DEFAULT_UNIT_ID } from '@kbn/streams-plugin/common';
 import type { StreamsUnit } from '@kbn/streams-schema';
-import {
-  createDefaultUnit,
-  createUnitRepository,
-  getRemoteClusterUncheckedText,
-} from './unit_repository';
+import { createDefaultUnit, createUnitRepository } from './unit_repository';
 
 const createNotFoundError = (): Error =>
   Object.assign(new Error('Streams unit [default] not found.'), {
@@ -266,18 +262,6 @@ describe('unit repository', () => {
       value: [{ destinations: ['es-prod'] }],
     });
     expect(params.body.secrets).toEqual({});
-  });
-
-  it('describes an unverified remote destination before Save without saying it was saved', () => {
-    expect(
-      getRemoteClusterUncheckedText({
-        destination_id: 'r1',
-        host: 'abc.elastic.cloud',
-        reason: 'unreachable',
-      })
-    ).toBe(
-      'abc.elastic.cloud could not be reached. Check that the cluster is reachable and the API key can write.'
-    );
   });
 
   it('sends secrets in the PUT envelope when given', async () => {

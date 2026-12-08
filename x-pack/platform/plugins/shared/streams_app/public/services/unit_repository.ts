@@ -208,7 +208,7 @@ const getRemoteClusterUnverifiedText = (
   }
 };
 
-/** The unverified remote destination as the review shows it, before anything is saved. */
+/** The unverified-remote text for a check before Save, which has saved nothing. */
 export const getRemoteClusterUncheckedText = (unverified: RemoteDestinationUnverified): string =>
   getRemoteClusterUnverifiedText(unverified, { saved: false });
 

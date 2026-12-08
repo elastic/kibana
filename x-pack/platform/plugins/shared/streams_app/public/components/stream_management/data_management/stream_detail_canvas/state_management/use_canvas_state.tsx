@@ -110,7 +110,7 @@ export const useCanvasUnitChanges = (): UnitChange[] => {
   );
 };
 
-/** The unit and secrets a Save would send now, before it mints any destination key. */
+/** The unit and secrets a Save would send now. */
 export const useCanvasUnitSaveRequest = (): UnitSaveRequest => {
   const nextUnit = useCanvasStateSelector((state) => state.context.nextUnit);
   const draftDestinations = useCanvasStateSelector((state) => state.context.draftDestinations);
@@ -219,17 +219,17 @@ export const useCanvasEvents = () => {
       restoreNodePositions: (positions: Record<string, XYPosition>) => {
         service.send({ type: 'nodes.positions.restore', positions });
       },
-      /** Resolves whether the Map started saving, which `canSaveUnit` can refuse. */
+      /** Returns whether the Map started saving. `canSaveUnit` can refuse. */
       saveUnit: (): boolean => {
         service.send({ type: 'unit.save' });
         return service.getSnapshot().matches({ ready: { unit: 'validating' } });
       },
-      /** Resolves whether the Map discarded locally or started the Discard request. */
+      /** Returns whether the Map discarded locally or started the Discard request. */
       discardUnit: (): boolean => {
         const before = service.getSnapshot().context;
         service.send({ type: 'unit.discard' });
         const after = service.getSnapshot();
-        // A local Discard puts back the saved unit, which only an edited Map does not already show.
+        // Only an edited Map changes when it discards locally.
         const discardedLocally =
           before.nextUnit !== before.unit && after.context.nextUnit === after.context.unit;
         return after.matches({ ready: { unit: 'discarding' } }) || discardedLocally;

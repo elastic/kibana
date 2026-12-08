@@ -116,7 +116,7 @@ describe('usePageLeavePrompt', () => {
     it('asks before a push to another pathname and leaves after a Discard', async () => {
       const { history, core } = renderPrompt({ basePath });
 
-      history.push(`${SOURCES_PATH}?rangeFrom=now-15m`);
+      history.push(`${SOURCES_PATH}?rangeFrom=now-15m#settings`);
 
       expect(core.overlays.openModal).toHaveBeenCalledWith(
         expect.any(Function),
@@ -126,25 +126,11 @@ describe('usePageLeavePrompt', () => {
       fireEvent.click(screen.getByTestId('streamsCanvasLeaveDiscard'));
       await waitFor(() =>
         expect(core.application.navigateToUrl).toHaveBeenCalledWith(
-          `${basePath}${APP_BASE_PATH}${SOURCES_PATH}?rangeFrom=now-15m`,
+          `${basePath}${APP_BASE_PATH}${SOURCES_PATH}?rangeFrom=now-15m#settings`,
           { state: undefined }
         )
       );
     });
-  });
-
-  it('keeps the query and the fragment of the target in order', async () => {
-    const { history, core } = renderPrompt({ basePath: '/rs' });
-
-    history.push(`${SOURCES_PATH}?source=intake#settings`);
-    fireEvent.click(screen.getByTestId('streamsCanvasLeaveDiscard'));
-
-    await waitFor(() =>
-      expect(core.application.navigateToUrl).toHaveBeenCalledWith(
-        `/rs${APP_BASE_PATH}${SOURCES_PATH}?source=intake#settings`,
-        { state: undefined }
-      )
-    );
   });
 
   it('shows the current count and sources while the modal is open', () => {

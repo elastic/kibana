@@ -69,7 +69,7 @@ describe('useUnitReviewCheck', () => {
       streamsRepositoryClient: { fetch } as never,
       unitId: STREAMS_DEFAULT_UNIT_ID,
     });
-    const { result } = renderCheck(jest.fn(validate));
+    const { result, onDiagnostics } = renderCheck(jest.fn(validate));
 
     expect(result.current).toEqual({ status: 'running' });
     await waitFor(() => expect(result.current).toEqual({ status: 'valid', warnings: [] }));
@@ -77,6 +77,7 @@ describe('useUnitReviewCheck', () => {
     const [[endpoint, { params }]] = fetch.mock.calls;
     expect(endpoint).toBe('POST /internal/streams/unit/{id}/_validate');
     expect(params.body.secrets).toEqual({ 'bucket-secret-key': 's3-secret' });
+    expect(onDiagnostics).toHaveBeenCalledWith([]);
   });
 
   it('lists warnings and unverified remote destinations once each', async () => {
@@ -136,12 +137,6 @@ describe('useUnitReviewCheck', () => {
         warnings: [],
       })
     );
-  });
-
-  it('clears the marks of an earlier check once the unit is valid', async () => {
-    const { result, onDiagnostics } = renderCheck(verdict({ valid: true, diagnostics: [] }));
-    await waitFor(() => expect(result.current).toEqual({ status: 'valid', warnings: [] }));
-    expect(onDiagnostics).toHaveBeenCalledWith([]);
   });
 
   it('shows a 400 from the route as an error', async () => {

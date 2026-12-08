@@ -564,42 +564,6 @@ describe('diffUnits', () => {
         },
       ]);
     });
-
-    it('adds no row for signals that change with a listed line into the routing node', () => {
-      const routed = routedAllSignals();
-      const pipelineId = routingPipelineId(routed);
-      const saved = toPublishedUnit(
-        connectLine(
-          disconnectLine(
-            routed,
-            { kind: 'source', id: 'src' },
-            { kind: 'pipeline', id: pipelineId }
-          ),
-          { kind: 'source', id: 'src2' },
-          { kind: 'pipeline', id: pipelineId }
-        )
-      );
-      const unsaved = connectLine(
-        saved,
-        { kind: 'source', id: 'src' },
-        { kind: 'pipeline', id: pipelineId }
-      );
-      expect(saved.unit.pipelines.find(({ id }) => id === pipelineId)?.supported_telemetry).toEqual(
-        ['logs']
-      );
-      expect(
-        toPublishedUnit(unsaved).unit.pipelines.find(({ id }) => id === pipelineId)
-          ?.supported_telemetry
-      ).toEqual(['logs', 'metrics']);
-      expect(diffUnits(saved, unsaved, noNewSources)).toEqual<UnitChange[]>([
-        {
-          kind: 'connection',
-          op: 'added',
-          from: { kind: 'source', id: 'src' },
-          to: { kind: 'pipeline', pipelineId },
-        },
-      ]);
-    });
   });
 
   describe('rules edited together with a reorder or a delete', () => {

@@ -103,12 +103,14 @@ export interface UnitConfigHooks {
   probeRemoteDestination?: ProbeRemoteDestination;
 }
 
-export type RemoteProbeUnverifiedReason = StreamsUnit.RemoteDestinationUnverifiedReason;
-
 export type RemoteProbeResult =
   | { outcome: 'ok' }
   | { outcome: 'rejected'; message: string; status?: number }
-  | { outcome: 'unverified'; reason: RemoteProbeUnverifiedReason; status?: number };
+  | {
+      outcome: 'unverified';
+      reason: StreamsUnit.RemoteDestinationUnverifiedReason;
+      status?: number;
+    };
 
 export type RemoteDestinationUnverified = StreamsUnit.RemoteDestinationUnverified;
 

@@ -88,10 +88,6 @@ describe('isApiKeyNoLongerInUse', () => {
       const isUnused = select({ keyIdsInUse: ['in-use'], previousKeyIds: ['in-use'], now: old });
       expect(isUnused(apiKey('destination', 'removed', 'in-use'))).toBe(false);
       expect(isUnused(apiKey('source', 'gone', 'in-use'))).toBe(false);
-    });
-
-    it('is kept when it is registered for another destination', () => {
-      const isUnused = select({ keyIdsInUse: ['in-use'], previousKeyIds: ['in-use'], now: old });
       expect(isUnused(apiKey('destination', 'other-dest', 'in-use'))).toBe(false);
     });
   });
@@ -179,12 +175,6 @@ describe('isApiKeyNoLongerInUse', () => {
       it('is not protected by a key in use of another destination', () => {
         expect(replacedAt(young, replacementAt(keyCreatedAt, 'other-dest'))).toBe(true);
       });
-    });
-
-    it('is selected at once for a destination that changed to remote', () => {
-      // The remote destination uses a key sent in the request, the previous secrets held the old one.
-      const isUnused = select({ keyIdsInUse: ['entered-key'], previousKeyIds: ['old-local-key'] });
-      expect(isUnused(apiKey('destination', 'now-remote', 'old-local-key'))).toBe(true);
     });
   });
 

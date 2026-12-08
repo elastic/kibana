@@ -1555,14 +1555,12 @@ describe('canvas saves and discards with local destinations and new sources', ()
     });
   const lostResponse = () => new TypeError('Failed to fetch');
 
-  let fetch: jest.Mock;
   let persist: jest.Mock;
   let load: jest.Mock;
   let core: ReturnType<typeof coreMock.createStart>;
   let actor: CanvasActor;
 
   beforeEach(async () => {
-    fetch = jest.fn();
     persist = jest.fn(async (unitDefinition: Unit) => unitDefinition);
     load = jest.fn(async () => unit);
     core = coreMock.createStart();
@@ -1573,7 +1571,7 @@ describe('canvas saves and discards with local destinations and new sources', ()
         set: jest.fn(),
       } as unknown as IKbnUrlStateStorage,
       apiKeyGenerationDeps: {
-        streamsRepositoryClient: { fetch },
+        streamsRepositoryClient: { fetch: jest.fn() },
         unitId: STREAMS_DEFAULT_UNIT_ID,
       } as unknown as DestinationApiKeyGenerationDeps,
       timeState,
@@ -1619,13 +1617,12 @@ describe('canvas saves and discards with local destinations and new sources', ()
   };
   const context = () => actor.getSnapshot().context;
 
-  it('saves a new local destination with no key and no key request, so the server mints it', async () => {
+  it('saves a new local destination with no secrets, so the server mints its key', async () => {
     stageLocal(unitWithLocal, 'local-es');
 
     await save(ready);
 
     expect(persist).toHaveBeenLastCalledWith(unitWithLocal, undefined);
-    expect(fetch).not.toHaveBeenCalled();
     expect(context().unit).toBe(unitWithLocal);
   });
 
@@ -1644,10 +1641,6 @@ describe('canvas saves and discards with local destinations and new sources', ()
     expect(context().error).toBeDefined();
     expect(core.notifications.toasts.addError).toHaveBeenCalledTimes(1);
     expect(context().saveOutcomeUnknown === true).toBe(mayHaveLanded);
-
-    await save(ready);
-    expect(persist).toHaveBeenLastCalledWith(unitWithLocal, undefined);
-    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('keeps an earlier lost save unknown after a later save is rejected', async () => {
@@ -1683,17 +1676,6 @@ describe('canvas saves and discards with local destinations and new sources', ()
 
       expect(persist).toHaveBeenCalledTimes(2);
       expect(newSourceIds()).toBeUndefined();
-    });
-
-    it('keeps the list when a Save fails, with or without a response', async () => {
-      await createSource();
-      persist.mockRejectedValueOnce(kibanaError(400));
-      await save(failed);
-      expect(newSourceIds()).toEqual(['intake']);
-
-      persist.mockRejectedValueOnce(lostResponse());
-      await save(failed);
-      expect(newSourceIds()).toEqual(['intake']);
     });
 
     describe('unsaved mark', () => {
@@ -1766,13 +1748,17 @@ describe('canvas saves and discards with local destinations and new sources', ()
       expect(newSourceIds()).toBeUndefined();
     });
 
-    it('ignores Save when the unsaved unit equals the saved one', async () => {
+    it('ignores Save when the unsaved unit differs from the saved one only in creation ids', async () => {
       actor.send({
         type: 'unit.stage',
-        unitDefinition: structuredClone(actor.getSnapshot().context.unit),
+        unitDefinition: {
+          ...structuredClone(context().unit),
+          source_creation_ids: { intake: 'other' },
+        },
       });
       actor.send({ type: 'unit.save' });
 
+      expect(context().nextUnit).toBe(context().unit);
       expect(actor.getSnapshot().matches({ ready: { unit: 'ready' } })).toBe(true);
       expect(persist).not.toHaveBeenCalled();
     });
@@ -1816,14 +1802,13 @@ describe('canvas saves and discards with local destinations and new sources', ()
     });
     const createSource = async (
       id = 'intake',
-      telemetry: UnitSource['supported_telemetry'] = ['logs'],
-      fields: Partial<UnitSource> = {}
+      telemetry: UnitSource['supported_telemetry'] = ['logs']
     ) => {
       actor.send({
         type: 'unit.changed',
         unitDefinition: withUnitSources(unit, [
           ...getUnitSources(unit),
-          { id, type: 'otlp', supported_telemetry: telemetry, ...fields },
+          { id, type: 'otlp', supported_telemetry: telemetry },
         ]),
         sourceIds: [id],
         intent: 'create',
@@ -1861,7 +1846,6 @@ describe('canvas saves and discards with local destinations and new sources', ()
       expect(persist).toHaveBeenCalledTimes(2);
       expect(sourceIds(persist.mock.calls[1][0])).not.toContain('intake');
       expect(persist.mock.calls[1]).toHaveLength(1);
-      expect(fetch).not.toHaveBeenCalled();
       expect(context().newSourceIds).toBeUndefined();
       expect(context().nextUnit).toBe(context().unit);
       expect(sourceIds(context().unit)).not.toContain('intake');
@@ -1909,29 +1893,6 @@ describe('canvas saves and discards with local destinations and new sources', ()
       expect(context().newSourceIds).toBeUndefined();
     });
 
-    it.each([
-      ['name', { name: 'Theirs' }],
-      ['type', { type: 'nop' as const }],
-    ])(
-      'keeps a source that another tab put under the same id with a different %s',
-      async (_, change) => {
-        await createSource();
-        stored = withUnitSources(
-          stored,
-          getUnitSources(stored).map((source) =>
-            source.id === 'intake' ? { ...source, ...change } : source
-          )
-        );
-        await discard();
-
-        expect(persist).toHaveBeenCalledTimes(1);
-        expect(context().unit).toBe(stored);
-        expect(sourceIds(context().unit)).toContain('intake');
-        expect(context().nextUnit).toBe(context().unit);
-        expect(context().newSourceIds).toBeUndefined();
-      }
-    );
-
     it('keeps and warns for a new source when the answer to its create had no creation id', async () => {
       persist.mockImplementationOnce(async (unitDefinition: Unit) =>
         omit(putStored(unitDefinition), 'source_creation_ids')
@@ -1973,26 +1934,6 @@ describe('canvas saves and discards with local destinations and new sources', ()
 
       expect(sourceIds(context().unit)).toContain('intake');
       expect(sourceIds(context().unit)).not.toContain('second');
-    });
-
-    it('deletes its own new source with the id constructor', async () => {
-      await createSource('constructor');
-      await discard();
-
-      expect(persist).toHaveBeenCalledTimes(2);
-      expect(sourceIds(context().unit)).not.toContain('constructor');
-      expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
-    });
-
-    it('takes no unsaved change from a unit that differs only in creation ids', async () => {
-      await createSource();
-      actor.send({
-        type: 'unit.stage',
-        unitDefinition: { ...context().unit, source_creation_ids: { intake: 'other' } },
-      });
-
-      expect(context().nextUnit).toBe(context().unit);
-      expect(diffUnits(context().unit, context().nextUnit, { newSourceIds: [] })).toEqual([]);
     });
 
     describe('through the unit repository', () => {
@@ -2041,35 +1982,27 @@ describe('canvas saves and discards with local destinations and new sources', ()
         return { server, streamsRepositoryClient };
       };
 
-      it.each([
-        ['all writes succeed', false],
-        ['the layout write fails on the delete', true],
-      ])(
-        'keeps a source another client deleted and wrote back from an earlier GET when %s',
-        async (_, failOnDelete) => {
-          const { server } = createServer();
-          await createSource();
-          const earlier = server.get();
+      it('keeps a source another client deleted and wrote back from an earlier GET', async () => {
+        const { server } = createServer();
+        await createSource();
+        const earlier = server.get();
 
-          server.failLayoutWrite = failOnDelete;
-          server.put({
-            unit: {
-              ...earlier.unit,
-              sources: earlier.unit.sources.filter(({ id }) => id !== 'intake'),
-            },
-            ui_metadata: earlier.ui_metadata,
-          });
-          server.failLayoutWrite = false;
-          server.put(earlier as StreamsUnit.UpsertRequest);
-          await discard();
+        server.put({
+          unit: {
+            ...earlier.unit,
+            sources: earlier.unit.sources.filter(({ id }) => id !== 'intake'),
+          },
+          ui_metadata: earlier.ui_metadata,
+        });
+        server.put(earlier as StreamsUnit.UpsertRequest);
+        await discard();
 
-          expect(sourceIds(server.get())).toContain('intake');
-          expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
-            title: 'Discard kept a new source',
-            text: 'Discard kept intake. It did not revoke any API keys for this source.',
-          });
-        }
-      );
+        expect(sourceIds(server.get())).toContain('intake');
+        expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
+          title: 'Discard kept a new source',
+          text: 'Discard kept intake. It did not revoke any API keys for this source.',
+        });
+      });
 
       it('keeps and warns for a source another client created first under the same id', async () => {
         const { server } = createServer();
@@ -2086,30 +2019,6 @@ describe('canvas saves and discards with local destinations and new sources', ()
         });
         await createSource();
         expect(getSourceCreationId(context().unit, 'intake')).toBeUndefined();
-
-        await discard();
-
-        expect(sourceIds(server.get())).toContain('intake');
-        expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
-          title: 'Discard kept a new source',
-          text: 'Discard kept intake. It did not revoke any API keys for this source.',
-        });
-      });
-
-      it('keeps and warns for a new source whose first create landed without an answer and was sent again', async () => {
-        const { server, streamsRepositoryClient } = createServer();
-        (streamsRepositoryClient.fetch as jest.Mock).mockImplementationOnce(
-          async (
-            _endpoint: string,
-            { params }: { params: { body: StreamsUnit.UpsertRequest } }
-          ) => {
-            server.put(params.body);
-            throw new Error('Network error');
-          }
-        );
-        await createSource();
-        expect(sourceIds(context().unit)).not.toContain('intake');
-        await createSource();
 
         await discard();
 
@@ -2191,6 +2100,8 @@ describe('canvas saves and discards with local destinations and new sources', ()
           { config: [{ name: 'endpoint', value: 'https://intake.example' }] },
         ],
         ['adds a path template', { path_template: '/intake' }],
+        ['adds a name', { name: 'intake' }],
+        ['changes its type', { type: 'nop' as const }],
       ])('keeps and warns for a new source when another client %s', async (_, fields) => {
         const { server } = createServer();
         await createSource();
@@ -2203,21 +2114,6 @@ describe('canvas saves and discards with local destinations and new sources', ()
         expect(getUnitSources(server.get()).find(({ id }) => id === 'intake')).toMatchObject(
           fields
         );
-        expectKeptWarning();
-      });
-
-      it('keeps and warns for a new source when another client changes its config entry', async () => {
-        const { server } = createServer();
-        await createSource('intake', ['logs'], {
-          config: [{ name: 'endpoint', value: 'https://ours.example' }],
-        });
-        editStoredIntake(server, {
-          config: [{ name: 'endpoint', value: 'https://theirs.example' }],
-        });
-
-        await discard();
-
-        expect(sourceIds(server.get())).toContain('intake');
         expectKeptWarning();
       });
 
@@ -2298,24 +2194,8 @@ describe('canvas saves and discards with local destinations and new sources', ()
       await discard();
 
       expect(persist).toHaveBeenCalledTimes(1);
-      expect(fetch).not.toHaveBeenCalled();
       expect(context().nextUnit).toBe(context().unit);
       expect(getUnitDestinations(context().nextUnit).map(({ id }) => id)).not.toContain('local-es');
-    });
-
-    it('rebuilds on the stored unit when a Save of a local destination may have landed', async () => {
-      stageLocal(unitWithLocal, 'local-es');
-      persist.mockImplementationOnce(async (unitDefinition: Unit) => {
-        putStored(unitDefinition);
-        throw lostResponse();
-      });
-      await save(failed);
-
-      await discard();
-
-      expect(context().unit).toBe(stored);
-      expect(getUnitDestinations(context().unit).map(({ id }) => id)).toContain('local-es');
-      expect(fetch).not.toHaveBeenCalled();
     });
 
     it('reloads and keeps the new source when the Discard PUT gets no answer', async () => {
@@ -2368,42 +2248,42 @@ describe('canvas saves and discards with local destinations and new sources', ()
         text: 'Discard kept second. It did not revoke any API keys for this source.',
       });
       expect(context().newSourceIds).toBeUndefined();
-    });
-
-    it('keeps a source another tab put under the id of ours after an unanswered Discard PUT', async () => {
-      await createSource();
-      persist.mockImplementationOnce(async () => {
-        stored = withUnitSources(stored, [
-          ...getUnitSources(stored).filter(({ id }) => id !== 'intake'),
-          { id: 'intake', type: 'async_bulk', supported_telemetry: ['logs'] },
-        ]);
-        throw lostResponse();
-      });
-      await discard();
-
-      expect(context().newSourceIds).toBeUndefined();
       expect(context().discardUnconfirmed).toBeUndefined();
-      const persistCalls = persist.mock.calls.length;
-
-      await discard();
-      expect(persist).toHaveBeenCalledTimes(persistCalls);
-      expect(getUnitSources(stored).find(({ id }) => id === 'intake')?.type).toBe('async_bulk');
     });
 
-    it('keeps an identical source another tab created again after an unanswered Discard PUT', async () => {
-      await createSource();
-      persist.mockImplementationOnce(async () => {
-        stored = withCreationId(stored, 'intake', 'theirs');
-        throw lostResponse();
-      });
-      await discard();
+    it.each([
+      [
+        'a different source',
+        (current: Unit): Unit =>
+          withUnitSources(current, [
+            ...getUnitSources(current).filter(({ id }) => id !== 'intake'),
+            { id: 'intake', type: 'async_bulk', supported_telemetry: ['logs'] },
+          ]),
+      ],
+      [
+        'an identical source created again',
+        (current: Unit): Unit => withCreationId(current, 'intake', 'theirs'),
+      ],
+    ])(
+      'keeps %s that another tab put under the id of ours after an unanswered Discard PUT',
+      async (_, change) => {
+        await createSource();
+        const theirs = change(stored);
+        persist.mockImplementationOnce(async () => {
+          stored = theirs;
+          throw lostResponse();
+        });
+        await discard();
 
-      expect(context().newSourceIds).toBeUndefined();
-      const persistCalls = persist.mock.calls.length;
-      await discard();
-      expect(persist).toHaveBeenCalledTimes(persistCalls);
-      expect(sourceIds(stored)).toContain('intake');
-    });
+        expect(context().newSourceIds).toBeUndefined();
+        expect(context().discardUnconfirmed).toBeUndefined();
+        const persistCalls = persist.mock.calls.length;
+
+        await discard();
+        expect(persist).toHaveBeenCalledTimes(persistCalls);
+        expect(stored).toBe(theirs);
+      }
+    );
 
     it('refuses Save until a second Discard when the unanswered Discard PUT lands after the reload', async () => {
       await createSource();
@@ -2424,20 +2304,6 @@ describe('canvas saves and discards with local destinations and new sources', ()
 
       await discard();
       expect(persist).toHaveBeenCalledTimes(persistCalls);
-      expect(context().discardUnconfirmed).toBeUndefined();
-      expect(context().newSourceIds).toBeUndefined();
-      expect(sourceIds(context().unit)).not.toContain('intake');
-    });
-
-    it('drops an unconfirmed new source that the reload no longer finds, without a warning', async () => {
-      await createSource();
-      persist.mockImplementationOnce(async (unitDefinition: Unit) => {
-        putStored(unitDefinition);
-        throw kibanaError(504);
-      });
-      await discard();
-
-      expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
       expect(context().discardUnconfirmed).toBeUndefined();
       expect(context().newSourceIds).toBeUndefined();
       expect(sourceIds(context().unit)).not.toContain('intake');

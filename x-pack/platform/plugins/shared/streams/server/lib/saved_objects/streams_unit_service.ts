@@ -49,10 +49,10 @@ import {
 } from '../unit_config/fixed_index_names';
 import {
   credentialReferenceName,
-  findComponentsSharingStoredRemoteKey,
+  findComponentsSharingRemoteKey,
   findRemoteDestinationsReusingStoredKey,
   selectRemoteDestinationsToProbe,
-  type SharedStoredRemoteKey,
+  type SharedRemoteKey,
 } from '../unit_config/remote_destinations_to_probe';
 import {
   getEncodedApiKeyId,
@@ -156,7 +156,7 @@ const assignSourceCreationIds = (
   for (const { id } of sources) {
     const storedId = Object.hasOwn(storedIds, id) ? storedIds[id] : undefined;
     ids[id] = storedSourceIds.has(id) && storedId ? storedId : uuidv4();
-    // A stored source without an id (written before ids existed) is not one this write adds.
+    // A stored source with no creation id yet gets one, but this write did not add it.
     if (!storedSourceIds.has(id)) {
       added[id] = ids[id];
     }
@@ -206,14 +206,13 @@ const pickReferencedSecrets = (
 
 type UnitDestination = NonNullable<StreamsUnit.Configuration['destinations']>[number];
 
-/** A local Elasticsearch destination API key the save creates, because no secret is stored for it. */
 interface DestinationKeyToMint {
   destinationId: string;
   credentialName: string;
   patterns: string[];
 }
 
-/** An encoded API key in shape only. `_validate` and the pre-write validation use it for a key to mint. */
+/** Shaped like an encoded API key, so validation passes for a key still to mint. */
 const DESTINATION_KEY_PLACEHOLDER = 'c3RyZWFtcy1yZXZpZXctY2hlY2s6cGxhY2Vob2xkZXI=';
 
 type MintedKey = Awaited<ReturnType<MintDestinationApiKey>>;
@@ -234,10 +233,7 @@ const isLocalElasticsearchDestination = (component: unknown): component is UnitD
 
 type CredentialReferences = Map<string, Array<{ component: unknown; entryName: unknown }>>;
 
-/**
- * The components and config entries that reference each credential. Only top-level config entries
- * of sources, processors, and destinations are scanned.
- */
+/** Only top-level config entries of sources, processors, and destinations are scanned. */
 const collectCredentialReferences = (unit: StreamsUnit.Configuration): CredentialReferences => {
   const components = [unit.sources, unit.processors, unit.destinations].flatMap((list) =>
     Array.isArray(list) ? list : []
@@ -277,7 +273,6 @@ const findMintableCredentials = (
   return mintable;
 };
 
-/** Splits credentials with no secret into the ones the save mints and the rest. */
 const findDestinationKeysToMint = (
   mintable: Map<string, UnitDestination>,
   unresolvedNames: string[]
@@ -303,9 +298,8 @@ const isSameScope = (left: string[], right: string[]): boolean =>
   left.length === right.length && left.every((pattern) => right.includes(pattern));
 
 /**
- * Whether a stored secret stays the key of `destination`. A key the registry records is kept only
- * for the destination it was minted for, while the stored unit has that destination with the same
- * write patterns. A key the registry does not know was supplied by a caller and is kept.
+ * A Kibana-minted key stays only while the stored unit has its destination with the same write
+ * patterns. An unregistered key was supplied by a caller and stays.
  */
 const isStoredKeyOfDestination = ({
   secret,
@@ -344,9 +338,8 @@ const componentIdOf = (component: unknown): string =>
     : '<no id>';
 
 /**
- * Credentials whose stored secret is a key Kibana created for a destination, but that something
- * other than the `api_key` of one local Elasticsearch destination references. Only that one
- * destination may use the key. Never names the key itself.
+ * Credentials holding a Kibana-minted destination key that something other than the `api_key` of
+ * one local Elasticsearch destination references. Never names the key.
  */
 const describeSharedDestinationKeys = ({
   secrets,
@@ -390,12 +383,17 @@ const describeSharedDestinationKeys = ({
 /** Never names the key itself. */
 const describeSharedRemoteKey = ({
   credentialName,
-  destinationId,
+  destinationIds,
   components,
-}: SharedStoredRemoteKey): string =>
-  `Credential [${credentialName}] holds the API key of remote Elasticsearch destination [${destinationId}], so only that destination can reference it. It is referenced by [${[
-    ...new Set(components.map(componentIdOf)),
-  ].join(', ')}]. Enter the API key again, or remove the other references.`;
+  isStoredKey,
+}: SharedRemoteKey): string => {
+  const componentIds = [...new Set(components.map(componentIdOf))].join(', ');
+  return isStoredKey
+    ? `Credential [${credentialName}] holds the API key saved for remote Elasticsearch destination [${destinationIds[0]}], so only the api_key of a remote Elasticsearch destination can reference it. It is referenced by [${componentIds}]. Enter a new secret for it, or remove the references.`
+    : `Credential [${credentialName}] is the API key of remote Elasticsearch destination [${destinationIds.join(
+        ', '
+      )}], so only the api_key of a remote Elasticsearch destination can reference it. It is also referenced by [${componentIds}]. Give them separate credential names.`;
+};
 
 const describeUnmintableKeyScopes = (toMint: DestinationKeyToMint[]): string[] =>
   toMint.flatMap(({ destinationId, patterns }) =>
@@ -580,7 +578,7 @@ export class StreamsUnitService {
     });
     const unverified = unverifiedField(remoteDestinationsUnverified);
 
-    // Validate before any write, with the credentials the publish sends or a placeholder for a key to mint.
+    // Validate before any write. A key to mint is validated with a placeholder.
     const validation = await this.validateUnit({ unit, credentials: validationCredentials });
 
     const mintedSecrets: StreamsUnit.Secrets = {};
@@ -620,8 +618,8 @@ export class StreamsUnitService {
 
       // Always overwrite the full document. Partial `soClient.update` must not touch
       // `secrets`, `unit_id` or `sealed_credentials` (ESO encrypted / AAD attributes).
-      // A conflict means keys were recorded meanwhile: re-read so they are kept. Minting recorded
-      // keys after `existingConfiguration` was read, so a save that minted re-reads before its first write.
+      // A conflict means keys were recorded meanwhile: re-read so they are kept.
+      // A minting save re-reads before its first write, so the keys it recorded are kept.
       let written: WrittenConfiguration = { apiKeys: [] };
       await this.retryOnConflict(async (attempt) => {
         const current =
@@ -634,7 +632,6 @@ export class StreamsUnitService {
         if (registeredKeyIdsToStore.some((keyId) => !currentKeyIds.has(keyId))) {
           throw new StatusError(REVOKED_KEY_CONFLICT_MESSAGE, 409);
         }
-        // Assigned against the document this attempt overwrites, never read from the request.
         const { ids, added } = assignSourceCreationIds(unit, overwrittenSourcesOf(current));
         const version = await this.writeConfiguration({
           savedObjectId: unitId,
@@ -755,8 +752,8 @@ export class StreamsUnitService {
   }
 
   /**
-   * The checks a save runs before validating, and the credentials it validates with. Those are the
-   * ones it publishes with, except for a placeholder in place of each key in `keysToMint`.
+   * The checks a save runs before validating, and its credentials, with a placeholder for each key
+   * to mint.
    */
   private async prepareUpsert({
     unitId,
@@ -862,7 +859,7 @@ export class StreamsUnitService {
       );
     }
 
-    const sharedRemoteKeys = findComponentsSharingStoredRemoteKey({
+    const sharedRemoteKeys = findComponentsSharingRemoteKey({
       unit,
       references,
       suppliedSecrets: secrets ?? {},
@@ -925,8 +922,8 @@ export class StreamsUnitService {
   }
 
   /**
-   * Revokes the stored keys the saved unit no longer uses. The unit is already published, so a
-   * failure is reported, not thrown. Without `invalidateApiKeys`, nothing is revoked.
+   * Revokes stored keys the saved unit no longer uses. The unit is already published, so a failure
+   * is reported, not thrown.
    */
   private async revokeApiKeysNoLongerInUse({
     unitId,
@@ -1401,8 +1398,8 @@ export class StreamsUnitService {
       const { apiKeys } = current;
 
       if (previousConfiguration) {
-        // Ids are assigned against the document this write overwrites, never taken from the snapshot,
-        // which may predate another client deleting and creating a source again.
+        // Ids come from the document being overwritten. The snapshot may predate a source being
+        // deleted and added again.
         const { source_creation_ids: _snapshotIds, ...previous } = previousConfiguration.attributes;
         const sourceCreationIds = isKeyOnly(previousConfiguration.attributes)
           ? undefined
