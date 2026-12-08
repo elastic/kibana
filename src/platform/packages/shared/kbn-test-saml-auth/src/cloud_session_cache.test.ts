@@ -20,7 +20,6 @@ import {
 } from './cloud_session_cache';
 
 const MINUTE_MS = 60_000;
-const DEFAULT_TTL_MS = 30 * MINUTE_MS;
 
 describe('cloud_session_cache', () => {
   const log = new ToolingLog();
@@ -47,8 +46,8 @@ describe('cloud_session_cache', () => {
   });
 
   describe('getCloudSessionCacheTtlMs', () => {
-    test('defaults to 30 minutes', () => {
-      expect(getCloudSessionCacheTtlMs(log)).toBe(DEFAULT_TTL_MS);
+    test('has no default expiry', () => {
+      expect(getCloudSessionCacheTtlMs(log)).toBeUndefined();
     });
 
     test('reads the lifetime in minutes from the environment', () => {
@@ -61,16 +60,16 @@ describe('cloud_session_cache', () => {
       expect(getCloudSessionCacheTtlMs(log)).toBe(0);
     });
 
-    test('warns and falls back to the default lifetime for an invalid value', async () => {
+    test('warns and falls back to no expiry for an invalid value', async () => {
       // the warning is only logged once per process, so the module is re-imported to assert it
       jest.resetModules();
       const { getCloudSessionCacheTtlMs: getTtlMs } = await import('./cloud_session_cache');
 
       process.env[CLOUD_SESSION_CACHE_TTL_ENV_VAR] = 'ten';
-      expect(getTtlMs(log)).toBe(DEFAULT_TTL_MS);
+      expect(getTtlMs(log)).toBeUndefined();
 
       process.env[CLOUD_SESSION_CACHE_TTL_ENV_VAR] = '-5';
-      expect(getTtlMs(log)).toBe(DEFAULT_TTL_MS);
+      expect(getTtlMs(log)).toBeUndefined();
 
       expect(logWriter.messages.filter((msg) => msg.includes('must be a positive number'))).toEqual(
         [expect.stringContaining(`got 'ten'`)]
@@ -86,6 +85,19 @@ describe('cloud_session_cache', () => {
 
       expect(await cache?.get(key)).toBe('mocked_token');
       expect(await createCloudSessionCache({ log, dir })?.get(key)).toBe('mocked_token');
+    });
+
+    test('keeps a default cached token beyond 30 minutes', async () => {
+      const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(0);
+      try {
+        const cache = createCloudSessionCache({ log, dir });
+        await cache?.set(key, 'mocked_token');
+        nowSpy.mockReturnValue(31 * MINUTE_MS);
+
+        expect(await createCloudSessionCache({ log, dir })?.get(key)).toBe('mocked_token');
+      } finally {
+        nowSpy.mockRestore();
+      }
     });
 
     test('does not share the session between users or Cloud hosts', async () => {

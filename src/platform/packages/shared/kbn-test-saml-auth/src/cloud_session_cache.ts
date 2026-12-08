@@ -22,10 +22,9 @@ import type { ToolingLog } from '@kbn/tooling-log';
  * and reused by every test process started from the same checkout.
  */
 
-/** Cache lifetime in minutes, '0' disables caching. */
+/** Optional cache lifetime in minutes, '0' disables caching. */
 export const CLOUD_SESSION_CACHE_TTL_ENV_VAR = 'TEST_CLOUD_SESSION_CACHE_TTL_MINS';
 
-const DEFAULT_TTL_MINUTES = 30;
 const MINUTE_MS = 60_000;
 const DEFAULT_CACHE_DIR = 'cloud_sessions';
 
@@ -43,12 +42,12 @@ export interface CloudSessionCache {
 let isInvalidTtlReported = false;
 
 /**
- * Reads the cache lifetime from the environment, returns 0 when caching is disabled.
+ * Reads the optional cache lifetime from the environment, returns 0 when caching is disabled.
  */
-export const getCloudSessionCacheTtlMs = (log: ToolingLog): number => {
+export const getCloudSessionCacheTtlMs = (log: ToolingLog): number | undefined => {
   const value = process.env[CLOUD_SESSION_CACHE_TTL_ENV_VAR];
   if (value === undefined || value.trim().length === 0) {
-    return DEFAULT_TTL_MINUTES * MINUTE_MS;
+    return undefined;
   }
 
   const minutes = Number(value);
@@ -56,10 +55,10 @@ export const getCloudSessionCacheTtlMs = (log: ToolingLog): number => {
     if (!isInvalidTtlReported) {
       isInvalidTtlReported = true;
       log.warning(
-        `'${CLOUD_SESSION_CACHE_TTL_ENV_VAR}' must be a positive number of minutes or 0 to disable the cache, got '${value}': using the default of ${DEFAULT_TTL_MINUTES} minutes`
+        `'${CLOUD_SESSION_CACHE_TTL_ENV_VAR}' must be a positive number of minutes or 0 to disable the cache, got '${value}': using no expiry`
       );
     }
-    return DEFAULT_TTL_MINUTES * MINUTE_MS;
+    return undefined;
   }
 
   return minutes * MINUTE_MS;
@@ -115,7 +114,9 @@ export const createCloudSessionCache = ({
       try {
         await cache.set(toCacheKey(key), token, ttlMs);
         log.debug(
-          `Cached the cloud session for '${key.email}' for the next ${ttlMs / MINUTE_MS} minute(s)`
+          `Cached the cloud session for '${key.email}'${
+            ttlMs === undefined ? ' until Cloud rejects it' : ` for ${ttlMs / MINUTE_MS} minute(s)`
+          }`
         );
       } catch (err) {
         log.debug(`Failed to cache the cloud session for '${key.email}': ${err.message}`);

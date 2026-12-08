@@ -356,11 +356,12 @@ Logging in to the Cloud console is a shared endpoint that starts responding with
 processes authenticate at once. The session token depends on the console hostname and the user
 credentials only, so it is cached in `data/cloud_sessions` and reused by every test process started
 from the same checkout. The cache is only used when running against Cloud, and a token rejected by
-Cloud is dropped and recreated.
+Cloud is replaced with a new login. Temporary Cloud failures leave the cached token in place.
 
 Set `TEST_CLOUD_SESSION_CACHE_TTL_MINS` to change the cache lifetime in minutes, e.g.
-`TEST_CLOUD_SESSION_CACHE_TTL_MINS=60`. The default is 30 minutes, `0` disables the cache and logs in
-for every session.
+`TEST_CLOUD_SESSION_CACHE_TTL_MINS=60`. By default tokens remain cached until Cloud rejects them;
+`0` disables the cache and logs in for every session. Scout gives Cloud login its own two-minute
+retry budget and adds only the actual login time to the current test timeout.
 
 ## Skipping tests for MKI run
 

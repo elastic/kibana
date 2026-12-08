@@ -8,9 +8,12 @@
  */
 
 import { SamlSessionManager } from '@kbn/test-saml-auth';
+import { test } from '@playwright/test';
 import type { ScoutTestConfig } from '../../types';
 import type { ScoutLogger } from './logger';
-import { createSamlSessionManager } from './saml_auth';
+import { beginCloudLogin, createSamlSessionManager } from './saml_auth';
+
+jest.mock('@playwright/test', () => ({ test: { info: jest.fn() } }));
 
 jest.mock('@kbn/test-saml-auth', () => ({
   SamlSessionManager: jest.fn(),
@@ -50,6 +53,8 @@ describe('createSamlSessionManager', () => {
     expect(SamlSessionManagerMock).toHaveBeenCalledWith(
       expect.objectContaining({
         customSamlRealm: { providerName: 'qaf', roles: ['custom_role_worker_1'] },
+        cloudLoginRetryBudgetMs: 120_000,
+        onCloudLoginStart: expect.any(Function),
       })
     );
   });
@@ -64,5 +69,32 @@ describe('createSamlSessionManager', () => {
     createSamlSessionManager({ ...echConfig, customSamlProviderName: 'qaf' }, log);
 
     expect(SamlSessionManagerMock.mock.calls[0][0].customSamlRealm).toBeUndefined();
+  });
+});
+
+describe('beginCloudLogin', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('adds only the time spent logging in to the test budget', () => {
+    const testInfo = {
+      timeout: 90_000,
+      setTimeout(timeout: number) {
+        this.timeout = timeout;
+      },
+    };
+    (test.info as jest.Mock).mockReturnValue(testInfo);
+    jest.spyOn(Date, 'now').mockReturnValueOnce(10_000).mockReturnValueOnce(52_000);
+
+    const finish = beginCloudLogin();
+    expect(testInfo.timeout).toBe(210_000);
+    finish();
+    expect(testInfo.timeout).toBe(132_000);
+  });
+
+  it('leaves non-Playwright callers alone', () => {
+    (test.info as jest.Mock).mockImplementation(() => {
+      throw new Error('no active test');
+    });
+    expect(beginCloudLogin()).not.toThrow();
   });
 });
