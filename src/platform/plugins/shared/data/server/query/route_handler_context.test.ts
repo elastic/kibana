@@ -370,7 +370,8 @@ describe('saved query route handler context', () => {
         type: 'query',
         page: 1,
         perPage: 50,
-        filter: 'query.attributes.title:(*Foo AND \\And AND Bar*)',
+        filter:
+          'query.attributes.title:((*Foo* OR "Foo") AND (*And* OR "And") AND (*Bar* OR "Bar"))',
         sortField: 'titleKeyword',
         sortOrder: 'asc',
       });
@@ -390,24 +391,35 @@ describe('saved query route handler context', () => {
       });
 
       const findFilterFor = async (search: string) => {
+        mockSavedObjectsClient.find.mockClear();
         await context.find({ search });
         const [{ filter }] = mockSavedObjectsClient.find.mock.calls[0];
         return filter;
       };
 
       it('should filter by an ideographic-only search instead of dropping the filter', async () => {
-        expect(await findFilterFor('通信障害')).toBe('query.attributes.title:("通信障害")');
+        expect(await findFilterFor('通信障害')).toBe(
+          'query.attributes.title:((*通信障害* OR "通信障害"))'
+        );
       });
 
-      it('should combine an ideographic run and an ASCII word', async () => {
+      it('should combine an ideographic word and an ASCII word', async () => {
         expect(await findFilterFor('通信障害 OUT')).toBe(
-          'query.attributes.title:("通信障害" AND OUT*)'
+          'query.attributes.title:((*通信障害* OR "通信障害") AND (*OUT* OR "OUT"))'
         );
       });
 
       it('should keep letters of other scripts and accented characters', async () => {
-        expect(await findFilterFor('Привет')).toBe('query.attributes.title:(*Привет*)');
-        expect(await findFilterFor('café')).toBe('query.attributes.title:(*café*)');
+        expect(await findFilterFor('Привет')).toBe(
+          'query.attributes.title:((*Привет* OR "Привет"))'
+        );
+        expect(await findFilterFor('café')).toBe('query.attributes.title:((*café* OR "café"))');
+      });
+
+      it('should not read standalone and/or words as operators', async () => {
+        expect(await findFilterFor('foo and bar')).toBe(
+          'query.attributes.title:((*foo* OR "foo") AND (*and* OR "and") AND (*bar* OR "bar"))'
+        );
       });
 
       it('should not add a filter when the search only has punctuation', async () => {

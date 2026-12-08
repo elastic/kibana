@@ -404,6 +404,42 @@ apiTest.describe('Saved queries API', { tag: tags.deploymentAgnostic }, () => {
       expected: ['caf\u00e9 noir'],
     },
     {
+      name: 'Thai substring',
+      search: 'ภาษา',
+      titles: ['ภาษาไทย', 'ชื่ออื่น', 'unrelated'],
+      expected: ['ภาษาไทย'],
+    },
+    {
+      name: 'partial middle word',
+      search: 'my itl 2',
+      titles: ['my title 2', 'my title 3', 'unrelated'],
+      expected: ['my title 2'],
+    },
+    {
+      name: 'a standalone and word',
+      search: 'foo and bar',
+      titles: ['foo and bar', 'foo bar', 'unrelated'],
+      expected: ['foo and bar'],
+    },
+    {
+      name: 'a standalone or word',
+      search: 'foo or bar',
+      titles: ['foo or bar', 'foo bar', 'unrelated'],
+      expected: ['foo or bar'],
+    },
+    {
+      name: 'a standalone not word',
+      search: 'not foo',
+      titles: ['not foo', 'foo', 'unrelated'],
+      expected: ['not foo'],
+    },
+    {
+      name: 'not inside a word',
+      search: 'cannot x',
+      titles: ['cannot x', 'can x', 'unrelated'],
+      expected: ['cannot x'],
+    },
+    {
       name: 'Arabic',
       search: 'استعلام',
       titles: ['استعلام محفوظ', 'اسم آخر', 'unrelated'],
