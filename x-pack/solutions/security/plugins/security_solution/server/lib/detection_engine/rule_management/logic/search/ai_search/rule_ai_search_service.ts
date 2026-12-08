@@ -166,7 +166,8 @@ export class RuleAiSearchService {
   }): Promise<RuleAiSearchStatusResponse> {
     const workflowId = this.getWorkflowId(spaceId);
     const gate = await this.checkGate(request);
-    if (!gate.open && gate.reason === 'feature_flag_off') {
+    // Without the license, the Workflows API rejects every call, and no sync can run.
+    if (!gate.open && (gate.reason === 'feature_flag_off' || gate.reason === 'license')) {
       return { gate, enabled: false, workflowId, firstSyncComplete: false };
     }
     const [enabled, marker] = await Promise.all([
