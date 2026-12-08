@@ -60,6 +60,13 @@ apiTest.describe(
     let originalSettings: Record<string, unknown>;
     const recorded: Record<string, ScenarioResult> = {};
 
+    // While updating, the original has just recorded its new result but the file is only written in
+    // afterAll, so a copy must be checked against that result, not the old file. The tests run in
+    // order on one worker, so the original runs first; a copy run on its own has nothing recorded
+    // and uses the file.
+    const expectedFor = (key: string): ScenarioResult | undefined =>
+      (UPDATE_EXPECTED ? recorded[key] : undefined) ?? readExpected()[key];
+
     apiTest.beforeAll(async ({ samlAuth, apiServices, apiClient }) => {
       const credentials = await samlAuth.asInteractiveUser('admin');
       headers = { ...credentials.cookieHeader, ...testData.COMMON_HEADERS };
@@ -106,7 +113,7 @@ apiTest.describe(
                 recorded[key] = result;
                 return;
               }
-              const expected = readExpected()[key];
+              const expected = expectedFor(key);
               expect(
                 expected,
                 `No expected result for ${key}; run with UPDATE_ALERT_ANALYSIS_CONTRACT=1`
