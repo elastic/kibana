@@ -19,7 +19,8 @@ export const installPrebuiltWatchlistsRoute = (
   router: EntityAnalyticsRoutesDeps['router'],
   logger: Logger,
   getStartServices: EntityAnalyticsRoutesDeps['getStartServices'],
-  hasEncryptionKey: EntityAnalyticsRoutesDeps['hasEncryptionKey']
+  hasEncryptionKey: EntityAnalyticsRoutesDeps['hasEncryptionKey'],
+  experimentalFeatures?: EntityAnalyticsRoutesDeps['config']['experimentalFeatures']
 ) => {
   router.versioned
     .post({
@@ -65,6 +66,7 @@ export const installPrebuiltWatchlistsRoute = (
             esClient,
             getStartServices,
             hasEncryptionKey,
+            experimentalFeatures,
           });
 
           return response.ok({

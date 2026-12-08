@@ -38,6 +38,13 @@ describe('policy watchlist', () => {
     expect(getPolicyWatchlistSourceSavedObjectId('demo')).not.toBe(
       getPolicyWatchlistSourceSavedObjectId('other')
     );
+    // a saved object with an encrypted attribute may only be given its own ID if it is a UUID
+    expect(getPolicyWatchlistSourceSavedObjectId('demo')).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+    );
+    expect(getPolicyWatchlistSourceSavedObjectId('demo')).toBe(
+      getPolicyWatchlistSourceSavedObjectId('demo')
+    );
   });
 
   it('matches the space and the rule ID of every policy and no other', () => {

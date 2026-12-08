@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { v5 as uuidV5 } from 'uuid';
 import { POLICY_SCHEDULE, getPolicyRuleIdPrefix } from './policy_definitions';
 
 /** The watchlist of users with a policy finding that matches now. One per space, found again by its name. */
@@ -27,10 +28,18 @@ export const getPolicyWatchlistRangeStart = (every: string = POLICY_SCHEDULE): s
 };
 
 /** A stable ID per space, made the way the Privileged Users watchlist makes its own. */
+export const POLICY_WATCHLIST_ID_PREFIX = 'ai-policy-findings-watchlist-id';
 export const getPolicyWatchlistSavedObjectId = (namespace: string): string =>
-  `ai-policy-findings-watchlist-id-${namespace}`;
+  `${POLICY_WATCHLIST_ID_PREFIX}-${namespace}`;
+
+/** Fixed, so the same space always gets the same source ID. */
+const POLICY_WATCHLIST_SOURCE_ID_NAMESPACE = '5d4c1f0e-6a2b-4e0d-9c3a-7b8e2f1a4d60';
+/**
+ * A UUID, because a saved object with an encrypted attribute may only be given its own ID if it is one.
+ * Made from the space, so each space has one and the installer can find it again.
+ */
 export const getPolicyWatchlistSourceSavedObjectId = (namespace: string): string =>
-  `ai-policy-findings-source-id-${namespace}`;
+  uuidV5(`ai-policy-findings-source-${namespace}`, POLICY_WATCHLIST_SOURCE_ID_NAMESPACE);
 
 /**
  * The watchlist's one index source. Fixed in code: the sync reads it as Kibana and not with a user's key, so

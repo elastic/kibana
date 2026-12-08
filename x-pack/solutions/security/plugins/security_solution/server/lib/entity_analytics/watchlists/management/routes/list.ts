@@ -23,7 +23,8 @@ export const listWatchlistsRoute = (
   router: EntityAnalyticsRoutesDeps['router'],
   logger: Logger,
   getStartServices: EntityAnalyticsRoutesDeps['getStartServices'],
-  hasEncryptionKey: EntityAnalyticsRoutesDeps['hasEncryptionKey']
+  hasEncryptionKey: EntityAnalyticsRoutesDeps['hasEncryptionKey'],
+  experimentalFeatures?: EntityAnalyticsRoutesDeps['config']['experimentalFeatures']
 ) => {
   router.versioned
     .get({
@@ -85,6 +86,7 @@ export const listWatchlistsRoute = (
                 esClient: internalEsClient,
                 getStartServices,
                 hasEncryptionKey,
+                experimentalFeatures,
               });
             } catch (installError) {
               const { message } = transformError(installError);
