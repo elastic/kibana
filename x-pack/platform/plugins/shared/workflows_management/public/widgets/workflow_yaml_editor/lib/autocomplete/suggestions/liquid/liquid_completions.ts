@@ -232,7 +232,8 @@ export const LIQUID_FILTERS = [
   },
   {
     name: 'jwt_verify',
-    description: 'Verifies an HS256 JWT with the given secret and returns the payload',
+    description:
+      'Verifies an HS256 JWT with the given secret, rejects it when exp or nbf is out of range, and returns the payload',
     insertText: 'jwt_verify: "${1:secret}"',
     example: '{{ token | jwt_verify: "secret" }} => {"sub": "123"}',
   },

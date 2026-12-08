@@ -68,6 +68,41 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
         'JWT algorithm must be HS256'
       );
     });
+
+    it('rejects expired, not yet active and malformed time claims', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      const now = Math.floor(Date.now() / 1000);
+      const verify = (payload: Record<string, unknown>) => () =>
+        engine.evalValueSync('token | jwt_verify: secret', {
+          token: engine.evalValueSync('payload | jwt_sign: secret', { payload, secret }),
+          secret,
+        });
+
+      expect(verify({ sub: '123', exp: now - 60 })).toThrow('JWT has expired');
+      expect(verify({ sub: '123', nbf: now + 60 })).toThrow('JWT is not active yet');
+      expect(verify({ sub: '123', exp: String(now + 60) })).toThrow('Invalid JWT');
+      expect(verify({ sub: '123', exp: now + 60, nbf: now - 60 })).not.toThrow();
+    });
+
+    it('requires a payload and secret, including the nil literal', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      expect(() => engine.evalValueSync('nil | jwt_sign: "secret"')).toThrow(
+        'JWT payload is required'
+      );
+      expect(() => engine.evalValueSync('payload | jwt_sign: nil', { payload: {} })).toThrow(
+        'JWT secret is required'
+      );
+    });
+
+    it('counts the payload against the memory limit', () => {
+      const engine = createWorkflowLiquidEngine({ memoryLimit: 100 });
+      expect(() =>
+        engine.evalValueSync('payload | jwt_sign: "secret"', { payload: { data: 'x' } })
+      ).not.toThrow();
+      expect(() =>
+        engine.evalValueSync('payload | jwt_sign: "secret"', { payload: { data: 'x'.repeat(200) } })
+      ).toThrow('memory alloc limit exceeded');
+    });
   });
 
   describe('base64_decode_bytes filter', () => {
