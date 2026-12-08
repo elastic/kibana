@@ -95,7 +95,6 @@ export {
   CHART_HIDDEN_KEY,
   TABLE_HIDDEN_KEY,
   HISTOGRAM_HEIGHT_KEY,
-  EXEMPLARS_OVERLAY_PROVIDER_ID,
   HISTOGRAM_BREAKDOWN_FIELD_KEY,
   HistogramPercentileValue,
   HistogramVisualizationValue,

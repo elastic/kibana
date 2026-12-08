@@ -1913,6 +1913,8 @@
       "@kbn/metrics-config/*": ["./src/platform/packages/private/opentelemetry/kbn-metrics-config/*"],
       "@kbn/metrics-data-access-plugin": ["./x-pack/solutions/observability/plugins/metrics_data_access"],
       "@kbn/metrics-data-access-plugin/*": ["./x-pack/solutions/observability/plugins/metrics_data_access/*"],
+      "@kbn/metrics-exemplars-common": ["./src/platform/packages/shared/kbn-metrics-exemplars-common"],
+      "@kbn/metrics-exemplars-common/*": ["./src/platform/packages/shared/kbn-metrics-exemplars-common/*"],
       "@kbn/metrics-exemplars-plugin": ["./x-pack/platform/plugins/private/metrics_exemplars"],
       "@kbn/metrics-exemplars-plugin/*": ["./x-pack/platform/plugins/private/metrics_exemplars/*"],
       "@kbn/migrator-test-kit": ["./src/platform/packages/private/kbn-migrator-test-kit"],

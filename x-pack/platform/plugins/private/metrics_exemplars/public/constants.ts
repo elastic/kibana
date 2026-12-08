@@ -6,8 +6,10 @@
  */
 
 export const METRICS_EXEMPLARS_PLUGIN_ID = 'metricsExemplars';
-export { EXEMPLARS_OVERLAY_PROVIDER_ID } from '@kbn/discover-utils';
-export const EXEMPLARS_FEATURE_FLAG = 'observability.metricsExemplarsEnabled';
+export {
+  EXEMPLARS_FEATURE_FLAG,
+  EXEMPLARS_OVERLAY_PROVIDER_ID,
+} from '@kbn/metrics-exemplars-common';
 
 export const TIMESTAMP_COLUMN = '@timestamp';
 export const VALUE_COLUMN = 'value';

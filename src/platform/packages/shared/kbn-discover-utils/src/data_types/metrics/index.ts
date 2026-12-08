@@ -8,7 +8,6 @@
  */
 
 export {
-  EXEMPLARS_OVERLAY_PROVIDER_ID,
   HistogramPercentileValue,
   HistogramVisualizationValue,
   METRICS_GRID_HISTOGRAM_PERCENTILES,

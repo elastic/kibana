@@ -18,9 +18,9 @@ import { ACTION_INSPECT_PANEL, type QuickActionIds } from '@kbn/embeddable-plugi
 import {
   DiscoverFlyouts,
   dismissAllFlyoutsExceptFor,
-  EXEMPLARS_OVERLAY_PROVIDER_ID,
   type MetricsGridSettings,
 } from '@kbn/discover-utils';
+import { EXEMPLARS_OVERLAY_PROVIDER_ID } from '@kbn/metrics-exemplars-common';
 import { getFieldSearchMatchingHighlight } from '@kbn/field-utils';
 import { stableStringify } from '@kbn/std';
 import type { Dimension, UnifiedMetricsGridProps, ParsedMetricItem } from '../../../types';

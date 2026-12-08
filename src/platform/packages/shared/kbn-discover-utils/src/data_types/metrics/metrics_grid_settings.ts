@@ -75,12 +75,6 @@ export const isHistogramVisualization = (value: unknown): value is HistogramVisu
 export const isHistogramHeatmapVisualization = (visualization: HistogramVisualization): boolean =>
   visualization === 'lnsHeatmap';
 
-/**
- * Id of the Lens XY overlay provider that `showExemplars` turns on and off. Declared here, next to
- * the setting, so the Metrics grid and the plugin registering the provider share one definition.
- */
-export const EXEMPLARS_OVERLAY_PROVIDER_ID = 'metricsExemplars.exemplars';
-
 export interface MetricsGridSettings extends SerializableRecord {
   counterAggregation: SimpleAggregation;
   gaugeAggregation: SimpleAggregation;
