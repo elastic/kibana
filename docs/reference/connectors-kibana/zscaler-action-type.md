@@ -1,5 +1,5 @@
 ---
-navigation_title: "Zscaler"
+navigation_title: "Zscaler Internet Access"
 type: reference
 description: "Block or allow URLs and IP addresses, edit custom URL categories, look up URL classifications, and read Sandbox reports in Zscaler Internet Access."
 applies_to:
@@ -7,13 +7,11 @@ applies_to:
   serverless: preview
 ---
 
-# Zscaler connector [zscaler-action-type]
+# Zscaler Internet Access connector [zscaler-action-type]
 
 Use the Zscaler connector to contain web threats in Zscaler Internet Access (ZIA). You can add URLs, domains, and IP addresses to the ZIA denylist or allowlist, add URLs to or remove URLs from a custom URL category, and activate the staged changes.
 
-To investigate, you can look up how ZIA classifies a URL, read the Cloud Sandbox report of a file, and read the denylist, the allowlist, the URL categories, and the activation status. The connector works with the ZIA cloud service through the Zscaler OneAPI, and signs in with an API client of Zscaler Authentication Service (ZIdentity).
-
-Tested with Zscaler Internet Access API v1 (SaaS).
+To investigate, you can look up how ZIA classifies a URL, read the Cloud Sandbox report of a file, and read the denylist, the allowlist, the URL categories, and the activation status. The connector uses the ZIA API v1 (SaaS) through the Zscaler OneAPI, and signs in with an API client of Zscaler Authentication Service (ZIdentity).
 
 You can use this connector in **Agent Builder** and **Workflows**. Agents in Agent Builder can use only these actions that read data: `lookupUrlClassification`, `getSandboxReport`, `listUrlCategories`, `getUrlCategory`, and `getActivationStatus`. The actions that change the ZIA configuration, and `getDenylist` and `getAllowlist`, aren't available to agents: run them in a workflow or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
@@ -48,13 +46,13 @@ The connector signs in as a Zscaler Authentication Service API client with the O
 3. Go to **Integration** → **API Clients** and add an API client with a client secret.
 4. On the client's **Resources** tab, open the **ZIA** list and select the role from step 1. A role change can take a few minutes to reach the API.
 5. Copy the **Client ID** and the client secret into the connector. Zscaler shows the secret only once.
-6. Note the vanity domain of your Zscaler Authentication Service sign-in address, for example `acme` in `https://acme.zslogin.net`. The token URL is `https://<vanity domain>.zslogin.net/oauth2/v1/token`, or `https://<vanity domain>.zsloginbeta.net/oauth2/v1/token` for the Beta cloud.
+6. Note the vanity domain of your Zscaler Authentication Service sign-in address, for example `acme` in `https://acme.zslogin.net`. You need it for the **Token URL** field.
 
 The connector adds no permission checks of its own: the ZIA API role is the control over what the connector can do.
 
 ### Permissions by action [zscaler-permissions]
 
-The connector was tested with a ZIA API role that has read and write access to the ZIA policy features.
+To run every action, use a ZIA API role that has read and write access to the ZIA policy features.
 
 With the ZIA role named **Read-Only API Role**, the actions that read data work: `lookupUrlClassification`, `getSandboxReport`, `listUrlCategories`, `getUrlCategory`, `getDenylist`, `getAllowlist`, and `getActivationStatus`. The actions that change data fail with a 403 error (`RBA_LIMITED`). ZIA names the access that is missing in the error message:
 
@@ -81,7 +79,7 @@ Client ID
 :   The client ID of the Zscaler Authentication Service API client.
 
 Client secret
-:   The client secret of the same API client. The connector sends the client ID and secret in the token request body and requests the audience `https://api.zscaler.com` that Zscaler documents for OneAPI. It requests no scope: the client's ZIA role decides what it can do.
+:   The client secret of the same API client. The connector requests no scope: the client's ZIA role decides what it can do.
 
 ### Connector networking configuration [zscaler-connector-networking-configuration]
 
@@ -91,7 +89,9 @@ Use the [Action configuration settings](/reference/configuration-reference/alert
 
 ### Test connectors [zscaler-connector-test]
 
-You can test connectors when you create or edit the connector in {{kib}}. The test gets an access token and reads the ZIA activation status. It confirms the token URL, the client credentials, the Zscaler cloud, and that the API client has a ZIA role. When the token endpoint rejects the credentials, the reason is in the test result. A 403 error (`RBA_LIMITED`) means the API client's role lacks the access the action needs. A 401 error right after you assign a role usually clears within a few minutes.
+You can test connectors when you create or edit the connector in {{kib}}. The test gets an access token and reads the ZIA activation status. It confirms the token URL, the client credentials, the Zscaler cloud, and that the API client has a ZIA role. When the token endpoint rejects the credentials, the reason is in the test result.
+
+A 403 error (`RBA_LIMITED`) means the API client's role lacks the access the action needs. A 401 error right after you assign a role usually clears within a few minutes.
 
 ## Connector actions [zscaler-connector-actions]
 
@@ -157,7 +157,7 @@ The Zscaler connector exposes the following actions:
 
 ### Behavior of the actions [zscaler-action-behavior]
 
-* **Activation.** The denylist, allowlist, and category actions save the change in ZIA but don't apply it. Run `activateChanges` after them, for example as the last step of a workflow, or activate in the ZIA Admin Portal.
+* **Activation.** Run `activateChanges` after the denylist, allowlist, and category actions, for example as the last step of a workflow.
 * **Inputs.** URLs, domains, and IP addresses are sent as you enter them, each at most 1,024 characters, with up to 25,000 entries per call, and ZIA validates them. One entry that isn't valid makes ZIA reject the whole allowlist save.
 * **Pagination.** None of the actions is paged: each list action returns the whole list in one call.
 * **Errors.** A failed request fails the action with the HTTP status that ZIA returned. In the response of [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute), check `status`, `message`, and `service_message`: `status` is `error` when the action fails. ZIA's HTTP status is in `error_meta.statusCode` when ZIA answered.
