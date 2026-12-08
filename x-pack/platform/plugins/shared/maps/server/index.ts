@@ -101,7 +101,7 @@ export type {
   RangeFieldMeta,
   VectorStyleDescriptor,
   VectorStylePropertiesDescriptor,
-} from './api/schemas';
+} from './api';
 
 export { MapsStorage } from './content_management';
 
