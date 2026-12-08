@@ -9,8 +9,11 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import type { FC, SetStateAction } from 'react';
 import { css } from '@emotion/react';
 import {
+  EuiAccordion,
   EuiBadge,
   EuiButton,
+  EuiButtonEmpty,
+  EuiButtonIcon,
   EuiDragDropContext,
   EuiDroppable,
   EuiFlexGroup,
@@ -20,6 +23,7 @@ import {
   EuiSpacer,
   EuiText,
   EuiTitle,
+  EuiToolTip,
   useEuiTheme,
   htmlIdGenerator,
 } from '@elastic/eui';
@@ -74,7 +78,7 @@ export interface MappingEditorValidationResult {
   fieldErrorsById: Record<string, FieldValidationErrors>;
 }
 
-export type PreviewMode = 'inline' | 'flyout' | 'integrated';
+export type PreviewMode = 'inline' | 'stacked' | 'flyout' | 'integrated';
 
 export interface MappingEditorProps {
   value: MappingEditorValue;
@@ -82,6 +86,11 @@ export interface MappingEditorProps {
   reservedFieldNames?: readonly string[];
   datasetFormat?: string;
   previewMode?: PreviewMode;
+  /**
+   * The schema can be fixed from a toggle outside the editor, so the header always keeps its
+   * default wording and never flags the field definitions as required.
+   */
+  hasFixSchemaToggle?: boolean;
 }
 
 export const buildDatasetMappings = (value: MappingEditorValue): DatasetMappings | undefined => {
@@ -130,6 +139,7 @@ export const MappingEditor: FC<MappingEditorProps> = ({
   reservedFieldNames,
   datasetFormat,
   previewMode = 'inline',
+  hasFixSchemaToggle = false,
 }) => {
   const { euiTheme } = useEuiTheme();
   const isDefineSchemaSelected = !value.dynamic;
@@ -241,6 +251,22 @@ export const MappingEditor: FC<MappingEditorProps> = ({
     },
     [onChange]
   );
+
+  const handleMapAllInferredFields = useCallback(() => {
+    onChange((prev) => {
+      const existingNames = new Set(prev.fields.map((f) => f.name.trim().toLowerCase()));
+      const newFields = previewItems
+        .filter((item) => !existingNames.has(item.name.trim().toLowerCase()))
+        .map<MappingEditorField>((item) => ({
+          id: generateFieldId(),
+          name: item.name,
+          path: '',
+          type: item.type as DatasetMappingFieldType,
+          format: '',
+        }));
+      return { ...prev, fields: [...prev.fields, ...newFields] };
+    });
+  }, [onChange, previewItems]);
 
   const handleDragEnd = useCallback(
     ({ source, destination }: DropResult) => {
@@ -426,6 +452,12 @@ export const MappingEditor: FC<MappingEditorProps> = ({
   }, [pendingRemoveField, removeField]);
 
   const hasFields = value.fields.length > 0;
+  const closeInferredPreviewLabel = i18n.translate(
+    'xpack.dataFederation.mappingEditor.dismissInferredFieldsButton',
+    {
+      defaultMessage: 'Close inferred preview',
+    }
+  );
   const isIntegratedPreviewOpen = isPreviewOpen && previewMode === 'integrated';
   const hasLoadedIntegratedInferredItems =
     isIntegratedPreviewOpen && !isPreviewLoading && previewItems.length > 0;
@@ -608,21 +640,6 @@ export const MappingEditor: FC<MappingEditorProps> = ({
               </EuiButton>
             </EuiFlexItem>
           ) : null}
-          {!isAddFieldFormOpen && hasIntegratedInferredRows ? (
-            <EuiFlexItem grow={false}>
-              <EuiButton
-                size="s"
-                color="text"
-                iconType="eyeSlash"
-                onClick={closePreview}
-                data-test-subj="dataFederationMappingEditorDismissInferredFields"
-              >
-                {i18n.translate('xpack.dataFederation.mappingEditor.dismissInferredFieldsButton', {
-                  defaultMessage: 'Dismiss inferred fields',
-                })}
-              </EuiButton>
-            </EuiFlexItem>
-          ) : null}
         </EuiFlexGroup>
       ) : null}
 
@@ -661,7 +678,7 @@ export const MappingEditor: FC<MappingEditorProps> = ({
         <EuiFlexItem grow={false}>
           <EuiTitle size="xxs">
             <h3>
-              {isInferSchemaSelected
+              {isInferSchemaSelected || hasFixSchemaToggle
                 ? i18n.translate('xpack.dataFederation.mappingEditor.fieldMappingsTitleOptional', {
                     defaultMessage: 'Field definitions (optional)',
                   })
@@ -671,7 +688,7 @@ export const MappingEditor: FC<MappingEditorProps> = ({
             </h3>
           </EuiTitle>
         </EuiFlexItem>
-        {isDefineSchemaSelected ? (
+        {isDefineSchemaSelected && !hasFixSchemaToggle ? (
           <EuiFlexItem grow={false}>
             <EuiBadge color="danger">
               {i18n.translate('xpack.dataFederation.mappingEditor.fieldMappingsRequiredBadge', {
@@ -683,9 +700,9 @@ export const MappingEditor: FC<MappingEditorProps> = ({
       </EuiFlexGroup>
       <EuiSpacer size="xs" />
       <EuiText size="s" color="subdued">
-        {isInferSchemaSelected
+        {isInferSchemaSelected || hasFixSchemaToggle
           ? i18n.translate('xpack.dataFederation.mappingEditor.fieldMappingsSubheadingInfer', {
-              defaultMessage: "Fields you don't define are inferred at query time.",
+              defaultMessage: "Fields you don't define are inferred at query time by default.",
             })
           : i18n.translate('xpack.dataFederation.mappingEditor.fieldMappingsSubheading', {
               defaultMessage:
@@ -703,10 +720,17 @@ export const MappingEditor: FC<MappingEditorProps> = ({
       color="transparent"
       data-test-subj="dataFederationMappingEditor"
     >
-      {isPreviewOpen && previewMode === 'inline' ? (
+      {isPreviewOpen && (previewMode === 'inline' || previewMode === 'stacked') ? (
         <EuiDragDropContext onDragStart={() => setIsDragging(true)} onDragEnd={handleDragEnd}>
-          <EuiFlexGroup gutterSize="m" alignItems="flexStart" wrap>
-            <EuiFlexItem style={{ paddingTop: euiTheme.size.m }}>
+          <EuiFlexGroup
+            direction={previewMode === 'stacked' ? 'column' : 'row'}
+            gutterSize="m"
+            alignItems={previewMode === 'stacked' ? 'stretch' : 'flexStart'}
+            wrap
+          >
+            <EuiFlexItem
+              style={previewMode === 'inline' ? { paddingTop: euiTheme.size.m } : undefined}
+            >
               {titleAndDescription}
               <EuiSpacer size="m" />
               {mappedFieldsDropZone}
@@ -859,85 +883,163 @@ export const MappingEditor: FC<MappingEditorProps> = ({
                       </EuiFlexItem>
                     );
                   })}
-                  {hasLoadedIntegratedInferredItems ? (
+                  {hasIntegratedInferredRows ? (
                     <EuiFlexItem grow={false}>
-                      <EuiSpacer size="s" />
-                      <EuiText
-                        size="s"
+                      <EuiPanel
+                        paddingSize="s"
                         color="subdued"
-                        data-test-subj="dataFederationInferredFieldsDescription"
+                        hasShadow={false}
+                        hasBorder={false}
+                        data-test-subj="dataFederationInferredFieldsSection"
                       >
-                        <p>
-                          {i18n.translate(
-                            'xpack.dataFederation.mappingEditor.inferredFieldsDescription',
-                            {
-                              defaultMessage:
-                                'The fields below are only preview of what would be inferred at query time based on current state of your data.',
-                            }
-                          )}
-                        </p>
-                      </EuiText>
-                      <EuiSpacer size="s" />
-                    </EuiFlexItem>
-                  ) : null}
-                  {hasIntegratedInferredRows && isPreviewLoading ? (
-                    <EuiFlexItem>
-                      <IntegratedInferredFieldCard name="" typeLabel="" onMap={() => {}}>
-                        <EuiFlexGroup
-                          gutterSize="s"
-                          alignItems="center"
-                          justifyContent="center"
-                          responsive={false}
-                        >
-                          <EuiFlexItem grow={false}>
-                            <EuiLoadingSpinner size="m" />
-                          </EuiFlexItem>
-                          <EuiFlexItem grow={false}>
-                            <EuiText size="s" color="subdued">
-                              {i18n.translate(
-                                'xpack.dataFederation.mappingEditor.inferringSchemaLoading',
-                                { defaultMessage: 'Inferring schema from dataset...' }
-                              )}
+                        <EuiAccordion
+                          id="dataFederationInferredFieldsAccordion"
+                          initialIsOpen
+                          paddingSize="s"
+                          buttonContent={
+                            <EuiText
+                              size="s"
+                              color="subdued"
+                              data-test-subj="dataFederationInferredFieldsDescription"
+                            >
+                              {hasLoadedIntegratedInferredItems
+                                ? i18n.translate(
+                                    'xpack.dataFederation.mappingEditor.inferredFieldsDescription',
+                                    {
+                                      defaultMessage:
+                                        'The fields below are only preview of what would be inferred at query time based on current state of your data.',
+                                    }
+                                  )
+                                : i18n.translate(
+                                    'xpack.dataFederation.mappingEditor.inferredFieldsTitle',
+                                    { defaultMessage: 'Inferred fields' }
+                                  )}
                             </EuiText>
-                          </EuiFlexItem>
-                        </EuiFlexGroup>
-                      </IntegratedInferredFieldCard>
+                          }
+                          extraAction={
+                            !isAddFieldFormOpen ? (
+                              <EuiToolTip
+                                content={closeInferredPreviewLabel}
+                                disableScreenReaderOutput
+                              >
+                                <EuiButtonIcon
+                                  iconType="cross"
+                                  color="text"
+                                  size="xs"
+                                  aria-label={closeInferredPreviewLabel}
+                                  onClick={closePreview}
+                                  data-test-subj="dataFederationMappingEditorDismissInferredFields"
+                                />
+                              </EuiToolTip>
+                            ) : undefined
+                          }
+                        >
+                          <EuiFlexGroup direction="column" gutterSize="s">
+                            {hasLoadedIntegratedInferredItems ? (
+                              <EuiFlexItem grow={false}>
+                                <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
+                                  <EuiFlexItem grow={false}>
+                                    <EuiButtonEmpty
+                                      size="xs"
+                                      iconType="check"
+                                      isDisabled={
+                                        editingFieldId !== null ||
+                                        isAddFieldFormOpen ||
+                                        mappingInferredName !== null
+                                      }
+                                      onClick={handleMapAllInferredFields}
+                                      data-test-subj="dataFederationInferredFieldsMapAllAsIs"
+                                    >
+                                      {i18n.translate(
+                                        'xpack.dataFederation.mappingEditor.mapAllAsIsButton',
+                                        {
+                                          defaultMessage: 'Map all as is ({count})',
+                                          values: { count: previewItems.length },
+                                        }
+                                      )}
+                                    </EuiButtonEmpty>
+                                  </EuiFlexItem>
+                                </EuiFlexGroup>
+                              </EuiFlexItem>
+                            ) : null}
+                            {hasIntegratedInferredRows && isPreviewLoading ? (
+                              <EuiFlexItem>
+                                <IntegratedInferredFieldCard
+                                  name=""
+                                  typeLabel=""
+                                  onConfirmAndMap={() => {}}
+                                  onEditAndMap={() => {}}
+                                >
+                                  <EuiFlexGroup
+                                    gutterSize="s"
+                                    alignItems="center"
+                                    justifyContent="center"
+                                    responsive={false}
+                                  >
+                                    <EuiFlexItem grow={false}>
+                                      <EuiLoadingSpinner size="m" />
+                                    </EuiFlexItem>
+                                    <EuiFlexItem grow={false}>
+                                      <EuiText size="s" color="subdued">
+                                        {i18n.translate(
+                                          'xpack.dataFederation.mappingEditor.inferringSchemaLoading',
+                                          { defaultMessage: 'Inferring schema from dataset...' }
+                                        )}
+                                      </EuiText>
+                                    </EuiFlexItem>
+                                  </EuiFlexGroup>
+                                </IntegratedInferredFieldCard>
+                              </EuiFlexItem>
+                            ) : null}
+                            {isIntegratedPreviewOpen && !isPreviewLoading
+                              ? previewItems.map((item) => (
+                                  <EuiFlexItem key={`inferred-${item.id}`}>
+                                    <IntegratedInferredFieldCard
+                                      name={item.name}
+                                      typeLabel={
+                                        TYPE_LABEL_BY_VALUE[item.type as DatasetMappingFieldType] ??
+                                        item.type
+                                      }
+                                      isMapDisabled={editingFieldId !== null || isAddFieldFormOpen}
+                                      onConfirmAndMap={() =>
+                                        handleMapField(
+                                          item.name,
+                                          item.type as DatasetMappingFieldType
+                                        )
+                                      }
+                                      onEditAndMap={() => startMappingInferredField(item.name)}
+                                    >
+                                      {mappingInferredName === item.name ? (
+                                        <FieldMappingForm
+                                          key={item.name}
+                                          mode="create"
+                                          value={{
+                                            type: item.type as DatasetMappingFieldType,
+                                            name: item.name,
+                                            path: '',
+                                            format: '',
+                                          }}
+                                          errors={inferredDraftErrors}
+                                          onDraftChange={() => {
+                                            if (Object.keys(inferredDraftErrors).length === 0)
+                                              return;
+                                            setInferredDraftErrors({});
+                                          }}
+                                          onSubmit={(draft) =>
+                                            submitInferredField(item.name, draft)
+                                          }
+                                          onCancel={cancelMappingInferredField}
+                                        />
+                                      ) : undefined}
+                                    </IntegratedInferredFieldCard>
+                                  </EuiFlexItem>
+                                ))
+                              : null}
+                          </EuiFlexGroup>
+                        </EuiAccordion>
+                      </EuiPanel>
                     </EuiFlexItem>
                   ) : null}
-                  {isIntegratedPreviewOpen && !isPreviewLoading
-                    ? previewItems.map((item) => (
-                        <EuiFlexItem key={`inferred-${item.id}`}>
-                          <IntegratedInferredFieldCard
-                            name={item.name}
-                            typeLabel={
-                              TYPE_LABEL_BY_VALUE[item.type as DatasetMappingFieldType] ?? item.type
-                            }
-                            isMapDisabled={editingFieldId !== null || isAddFieldFormOpen}
-                            onMap={() => startMappingInferredField(item.name)}
-                          >
-                            {mappingInferredName === item.name ? (
-                              <FieldMappingForm
-                                key={item.name}
-                                mode="create"
-                                value={{
-                                  type: item.type as DatasetMappingFieldType,
-                                  name: item.name,
-                                  path: '',
-                                  format: '',
-                                }}
-                                errors={inferredDraftErrors}
-                                onDraftChange={() => {
-                                  if (Object.keys(inferredDraftErrors).length === 0) return;
-                                  setInferredDraftErrors({});
-                                }}
-                                onSubmit={(draft) => submitInferredField(item.name, draft)}
-                                onCancel={cancelMappingInferredField}
-                              />
-                            ) : undefined}
-                          </IntegratedInferredFieldCard>
-                        </EuiFlexItem>
-                      ))
-                    : null}
                 </EuiFlexGroup>
               </div>
               <EuiSpacer size="m" />

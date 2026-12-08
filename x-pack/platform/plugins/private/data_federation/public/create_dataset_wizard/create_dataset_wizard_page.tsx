@@ -36,6 +36,8 @@ import { createDatasetWizardStrings } from './create_dataset_wizard_i18n';
 import { dataSetToFormValues, emptyDatasetFormValues } from './dataset_form_initial_values';
 import { StepAdditional } from './options_step/step_additional';
 import { StepDataset } from './define_step/step_dataset';
+import type { PreviewMode } from './mapping_step/mapping_editor';
+import { getPrototypeLayoutMenu, type StepLayout } from './mapping_step/prototype_layout_menu';
 import { StepMapping } from './mapping_step/step_mapping';
 import { StepPreview } from './preview_step/step_preview';
 import { StepReview } from './review_step/step_review';
@@ -103,6 +105,8 @@ export function CreateDatasetWizardPage({
   const [stepContent, setStepContent] = useState(INITIAL_STEP_CONTENT);
   const [isPreviewRequested, setIsPreviewRequested] = useState(false);
   const [isPreviewExpanded, setIsPreviewExpanded] = useState(false);
+  const [stepLayout, setStepLayout] = useState<StepLayout>('current');
+  const [mappingPreviewMode, setMappingPreviewMode] = useState<PreviewMode>('integrated');
   const [previewGridState, setPreviewGridState] = useState<ESQLDataGridState>({});
   // Field rules only run while their step is mounted, so a step can only be skipped over once it
   // has passed validation, and its result is re-recorded whenever it is left in either direction.
@@ -225,6 +229,16 @@ export function CreateDatasetWizardPage({
           href: history.createHref({ pathname: DATASETS_PATH }),
           label: createDatasetWizardStrings.backToListLabel,
         }}
+        menu={
+          activeStepId === 'mapping'
+            ? getPrototypeLayoutMenu({
+                stepLayout,
+                onStepLayoutChange: setStepLayout,
+                previewMode: mappingPreviewMode,
+                onPreviewModeChange: setMappingPreviewMode,
+              })
+            : undefined
+        }
         spacing="bleed"
       />
 
@@ -249,8 +263,8 @@ export function CreateDatasetWizardPage({
                     index === activeStepIndex
                       ? 'current'
                       : index < activeStepIndex
-                        ? 'complete'
-                        : 'incomplete',
+                      ? 'complete'
+                      : 'incomplete',
                   disabled: isStepDisabled(index),
                   onClick: () => goToStep(index),
                   'data-test-subj': `createDatasetWizardStep-${id}`,
@@ -275,7 +289,9 @@ export function CreateDatasetWizardPage({
                     />
                   )}
                   {activeStepId === 'settings' && <StepAdditional />}
-                  {activeStepId === 'mapping' && <StepMapping />}
+                  {activeStepId === 'mapping' && (
+                    <StepMapping previewMode={mappingPreviewMode} stepLayout={stepLayout} />
+                  )}
                   {activeStepId === 'preview' && (
                     <StepPreview
                       gridState={previewGridState}
@@ -323,8 +339,8 @@ export function CreateDatasetWizardPage({
                       ? isSaving
                         ? createDatasetWizardStrings.savingButton
                         : isEditMode
-                          ? createDatasetWizardStrings.saveButton
-                          : createDatasetWizardStrings.addDatasetButton
+                        ? createDatasetWizardStrings.saveButton
+                        : createDatasetWizardStrings.addDatasetButton
                       : createDatasetWizardStrings.nextButton}
                   </EuiButton>
                 </EuiFlexItem>

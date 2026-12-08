@@ -19,26 +19,28 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
-const MAP_ACTION_WIDTH = '56px';
-
 export interface IntegratedInferredFieldCardProps {
   name: string;
   typeLabel: string;
   isMapDisabled?: boolean;
-  onMap: () => void;
+  /** Maps the field as inferred, without opening the form. */
+  onConfirmAndMap: () => void;
+  /** Opens the field mapping form so the definition can be edited before mapping. */
+  onEditAndMap: () => void;
   /** When provided (e.g. the field mapping form), replaces the read-only row content. */
   children?: ReactNode;
 }
 
 /**
  * Dotted-outline card shown in the same list as mapped fields for a field that is only inferred.
- * Clicking "Map" is expected to swap the card content for the same form used by "Add field".
+ * Clicking "Edit & map" is expected to swap the card content for the same form used by "Add field".
  */
 export const IntegratedInferredFieldCard: FunctionComponent<IntegratedInferredFieldCardProps> = ({
   name,
   typeLabel,
   isMapDisabled = false,
-  onMap,
+  onConfirmAndMap,
+  onEditAndMap,
   children,
 }) => {
   const { euiTheme } = useEuiTheme();
@@ -82,30 +84,51 @@ export const IntegratedInferredFieldCard: FunctionComponent<IntegratedInferredFi
             <EuiBadge color="hollow">{typeLabel}</EuiBadge>
           </div>
         </EuiFlexItem>
-        <EuiFlexItem
-          grow={false}
-          css={css`
-            width: ${MAP_ACTION_WIDTH};
-            align-items: flex-end;
-          `}
-        >
-          <EuiButtonEmpty
-            size="xs"
-            isDisabled={isMapDisabled}
-            onClick={onMap}
-            aria-label={i18n.translate(
-              'xpack.dataFederation.inferredSchemaPreview.integrated.mapFieldAriaLabel',
-              {
-                defaultMessage: 'Map field {fieldName}',
-                values: { fieldName: name },
-              }
-            )}
-            data-test-subj={`dataFederationInferredFieldMap-${name}`}
-          >
-            {i18n.translate('xpack.dataFederation.inferredSchemaPreview.integrated.mapButton', {
-              defaultMessage: 'Map',
-            })}
-          </EuiButtonEmpty>
+        <EuiFlexItem grow={false}>
+          <EuiFlexGroup gutterSize="s" responsive={false} alignItems="center">
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="xs"
+                iconType="pencil"
+                isDisabled={isMapDisabled}
+                onClick={onEditAndMap}
+                aria-label={i18n.translate(
+                  'xpack.dataFederation.inferredSchemaPreview.integrated.editAndMapAriaLabel',
+                  {
+                    defaultMessage: 'Edit and map field {fieldName}',
+                    values: { fieldName: name },
+                  }
+                )}
+                data-test-subj={`dataFederationInferredFieldMap-${name}`}
+              >
+                {i18n.translate(
+                  'xpack.dataFederation.inferredSchemaPreview.integrated.editAndMapButton',
+                  { defaultMessage: 'Edit & map' }
+                )}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="xs"
+                iconType="check"
+                isDisabled={isMapDisabled}
+                onClick={onConfirmAndMap}
+                aria-label={i18n.translate(
+                  'xpack.dataFederation.inferredSchemaPreview.integrated.mapAsIsAriaLabel',
+                  {
+                    defaultMessage: 'Map field {fieldName} as is',
+                    values: { fieldName: name },
+                  }
+                )}
+                data-test-subj={`dataFederationInferredFieldMapAsIs-${name}`}
+              >
+                {i18n.translate(
+                  'xpack.dataFederation.inferredSchemaPreview.integrated.mapAsIsButton',
+                  { defaultMessage: 'Map as is' }
+                )}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+          </EuiFlexGroup>
         </EuiFlexItem>
       </EuiFlexGroup>
     </EuiPanel>
