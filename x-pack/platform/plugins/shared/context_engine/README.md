@@ -602,6 +602,113 @@ a batch.
 The workflow definitions set `max-step-size`, the Liquid limits and `max-iterations` themselves,
 so a change to the engine defaults does not change what a dreaming run can carry.
 
+## Transcript dreaming throughput
+
+`modelTraceDreamingThroughput` (`server/dreaming/throughput_model.ts`) estimates what one transcript
+dreaming run can process. It is a model, not a measurement: no run was timed against a live
+connector, and the batch latencies and connector limits below are assumptions to replace with
+measured values. The workflow settings it reads come from the managed definitions
+(`dreaming_transcripts.yaml`, `dreaming_transcripts_batch.yaml`).
+
+### How a run spends its time
+
+A run reads pages in a `drain` loop. Each page is one `readSessionTranscripts` read, which returns
+turn references in batches, and the batches run in a `parallel` step `concurrency` at a time, each in
+a `dreaming_transcripts_batch` workflow with one model call.
+
+```
+batches / page = min(ceil(max_tokens / batch_tokens), 100)   at most, when sessions pack fully
+waves / page   = ceil(batches / min(concurrency, 20))
+page seconds   = waves x batch latency (+ read and checkpoint time)
+pages / run    = max(1, ceil(drain budget / page seconds) - 1)    drain budget = 0.8 x run timeout
+tokens / run   = pages x max_tokens                                0 when the run times out
+peak tokens / min = min(concurrency, 20) x batch_tokens x 60 / batch latency   compare to the connector
+```
+
+- The loop reads another page only while the time so far plus the slowest page stays under the
+  drain budget, 1440s of the 30m run timeout. The first page always runs, so a page that alone
+  exceeds the timeout leaves the run timed out with its cursor where it was.
+- A run that stops at a cap queues the next run at once, so a backlog is drained by runs in a
+  row, not one run per schedule interval (24h by default). The rate that matters for a backlog is
+  the sustained tokens per minute, not the tokens of one run.
+- Batches are filled up to `batch_tokens` with whole sessions, so a page can hold more batches than
+  the formula, up to the 100 a read may return (the read halves its token budget when it would make
+  more). The formula counts every batch as full, so it overstates the latency of a page made of
+  smaller batches.
+- Tokens are the workflow's estimate of transcript size. The prompt (the instructions and the type
+  lists) and the output are on top of them and count against the connector's limits.
+
+### Settings the model reads
+
+| Setting | Value | Where |
+|---|---|---|
+| `concurrency` of the batches `parallel` step | 4, engine ceiling 20 | `dreaming_transcripts.yaml` |
+| `size`, `max_tokens`, `batch_tokens` | 1000 events, 600k, 50k | `dreaming_transcripts.yaml` |
+| Run `timeout`, `drain_budget_seconds` | 30m, 1440s | `dreaming_transcripts.yaml` |
+| Batch workflow `timeout` | 25m | `dreaming_transcripts_batch.yaml` |
+| Model call retries | 2 attempts, 30s apart | `dreaming_transcripts_batch.yaml` |
+| Batches per read, `parallel` fan-out | 100 | `MAX_SESSION_TRANSCRIPTS_BATCHES` |
+| Schedule interval | 24h, at least 15m | `DEFAULT_DREAMING_INTERVAL` |
+
+The read passes batches by reference, so a page's transcripts are not carried in a step output and
+the 10mb `max-step-size` does not cap `max_tokens`.
+
+### Estimate at the defaults and above
+
+A default page is 12 batches (600k tokens). Pages, tokens per run and the input rate by assumed
+batch latency and concurrency:
+
+| Batch latency (assumed) | Concurrency | Waves / page | Page seconds | Pages / run | Tokens / run | Peak tokens / min | Sustained tokens / min |
+|---|---|---|---|---|---|---|---|
+| 60s | 4 | 3 | 180 | 7 | 4.2M | 200k | 200k |
+| 60s | 6 | 2 | 120 | 11 | 6.6M | 300k | 300k |
+| 60s | 12 | 1 | 60 | 23 | 13.8M | 600k | 600k |
+| 120s | 4 | 3 | 360 | 3 | 1.8M | 100k | 100k |
+| 120s | 6 | 2 | 240 | 5 | 3.0M | 150k | 150k |
+| 120s | 8 | 2 | 240 | 5 | 3.0M | 200k | 150k |
+| 120s | 12 | 1 | 120 | 11 | 6.6M | 300k | 300k |
+| 240s | 4 | 3 | 720 | 1 | 0.6M | 50k | 50k |
+| 240s | 6 | 2 | 480 | 2 | 1.2M | 75k | 75k |
+| 240s | 12 | 1 | 240 | 5 | 3.0M | 150k | 150k |
+
+What this says:
+
+- Concurrency is the lever for tokens per run. The drain loop turns a faster page into more pages,
+  so raising concurrency from 4 to 8 at 120s latency takes a run from 1.8M to 3.0M tokens.
+- Concurrency should divide the page's batch count. A 12-batch page takes 3 waves at 4, 2 waves at
+  6 and at 8, and 1 wave at 12, so 8 costs a higher peak rate than 6 for the same time. Above 12 a
+  default page gains nothing.
+- A higher concurrency is only safe while the peak rate stays below the connector's tokens per
+  minute: `concurrency x batch_tokens x 60 / latency`. `maxConcurrencyWithinRate` in the model
+  solves this for a known connector rate.
+- At 240s a batch, the defaults read one page per run (720s). Above 480s a batch a page alone
+  exceeds the drain budget, so the run reads one page and ends close to the timeout, and above 600s
+  (3 waves of 600s is the 30m timeout) the run times out and processes nothing.
+- The timeout is not the limit at the defaults. Raising the 30m run timeout only matters for pages
+  that take longer than 1440s, and it delays noticing a stuck run.
+
+### Recommended defaults
+
+| Setting | Now | Recommended | Why |
+|---|---|---|---|
+| `concurrency` | 4 | 6 where the connector accepts `6 x 50k x 60 / latency` tokens per minute (150k at 120s) | Two waves per default page instead of three, 1.5x the pages per run. 8 gives the same waves as 6 at a higher rate. |
+| `max_tokens` | 600k | keep | A page is one fail-fast unit: a failed batch re-reads the whole page. A larger page lengthens the loss. |
+| `batch_tokens` | 50k | keep until latency by batch size is measured | Larger batches mean fewer, longer calls and fewer prompts. |
+| Run `timeout`, drain budget | 30m, 1440s | keep | Covers the defaults up to 600s per batch. |
+
+These are not applied to the workflow definitions. Changing them rewrites the managed workflows of
+every installed AI index on upgrade, the definition tests pin the current values, and the right
+concurrency depends on the batch latency and the connector rate, neither of which has been measured.
+
+### Still to measure
+
+The acceptance of the tuning work is a measurement, and this section does not meet it. Per-batch
+latency by model and `batch_tokens`, the connector's tokens-per-minute and requests-per-minute
+limits and how it fails when they are exceeded, the share of batches that retry, the time a page
+spends outside its batches, and the persisted execution history per run. Run the same backlog at
+concurrency 4, 6, 8, 12 and 20 against the target connector and compare the measured seconds and
+tokens per minute with the table above.
+
 ## Memory smoke tests
 
 Two runs of one scenario check the whole memory path: `_remember` stores a unique project fact under one session, dreaming promotes it into an AI index, and a fresh `_recall` that names no session returns it.
