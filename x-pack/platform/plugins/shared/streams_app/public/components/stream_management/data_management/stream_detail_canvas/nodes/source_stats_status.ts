@@ -25,8 +25,10 @@ export const SOURCE_TYPES_WITH_STATS: ReadonlyArray<SourceType> = [
 
 /**
  * - `live`: the accepted rate is above 0.
- * - `rejecting`: no item accepted, and a request failed other than with a 499 (client closed).
- * - `waiting`: the result has no data, or the accepted rate is `null` or 0 and nothing else failed.
+ * - `rejecting`: no item accepted, and a request failed authentication or authorization, or was
+ *   throttled.
+ * - `waiting`: the result has no data, or no item accepted and none of those failures. Other
+ *   failures do not count here.
  * - `unknown`: nothing is known yet, the request failed, or a partial result is neither of the
  *   above. The node shows no status, so a load or a failure never claims that it is waiting.
  *

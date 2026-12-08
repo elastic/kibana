@@ -15,60 +15,22 @@ import { hasFailures } from '../destinations/destination_failures';
 
 const CLASS_STATUS_CODES: readonly number[] = [401, 403, 429];
 
-const MAX_NAMED_OTHER_STATUSES = 3;
-
-/** A difference of shares this small is rounding, not a failure. */
-const ROUNDING_TOLERANCE = 1e-9;
-
 export const hasSourceFailures = ({ total }: SourceFailedView): boolean => hasFailures(total);
 
-/** `whole` minus `parts`, at least 0, and 0 when only rounding is left. */
-const remainder = (whole: number | null, parts: Array<number | null>): number | null => {
-  if (whole === null) return null;
-
-  const rest = whole - parts.reduce<number>((sum, part) => sum + (part ?? 0), 0);
-  return rest > ROUNDING_TOLERANCE * Math.max(1, whole) ? rest : 0;
-};
-
-/** Client closed the connection. A busy, healthy source has some too. */
-const CLIENT_CLOSED_STATUS = 499;
-
-/** Any failed request but a 499 (client closed the connection) marks the source on the Map. */
-export const shouldFlagSourceFailures = (failed: SourceFailedView): boolean => {
-  const closed = failed.breakdown.find(({ statusCode }) => statusCode === CLIENT_CLOSED_STATUS);
-
-  return hasFailures({
-    ...failed.total,
-    rate: remainder(failed.total.rate, [closed?.rate ?? null]),
-    percentage: remainder(failed.total.percentage, [closed?.percentage ?? null]),
-  });
-};
+/** Only authentication, authorization and throttled failures mark the source on the Map. */
+export const shouldFlagSourceFailures = ({
+  authentication,
+  authorization,
+  throttled,
+}: SourceFailedView): boolean =>
+  [authentication, authorization, throttled].some((failure) => hasFailures(failure));
 
 export const getOtherFailureStatuses = ({
   breakdown,
 }: SourceFailedView): SourceFailureStatusView[] =>
   breakdown.filter(({ statusCode }) => !CLASS_STATUS_CODES.includes(statusCode));
 
-export const getOtherFailures = (
-  failed: SourceFailedView
-): FailureRateView & { statusCodes: number[] } => {
-  const classes = [failed.authentication, failed.authorization, failed.throttled];
-
-  return {
-    rate: remainder(
-      failed.total.rate,
-      classes.map(({ rate }) => rate)
-    ),
-    unit: failed.total.unit,
-    percentage: remainder(
-      failed.total.percentage,
-      classes.map(({ percentage }) => percentage)
-    ),
-    statusCodes: getOtherFailureStatuses(failed).map(({ statusCode }) => statusCode),
-  };
-};
-
-export type SourceFailureClassKey = 'Authentication' | 'Authorization' | 'Throttled' | 'Other';
+export type SourceFailureClassKey = 'Authentication' | 'Authorization' | 'Throttled';
 
 export interface SourceFailureClass {
   key: SourceFailureClassKey;
@@ -77,18 +39,7 @@ export interface SourceFailureClass {
   failure: FailureRateView;
 }
 
-const getOtherCause = (statusCodes: number[]): string =>
-  statusCodes.length > 0
-    ? i18n.translate('xpack.streams.unitStats.sourceFailures.otherCause', {
-        defaultMessage: 'Status {codes}',
-        values: { codes: statusCodes.slice(0, MAX_NAMED_OTHER_STATUSES).join(' · ') },
-      })
-    : i18n.translate('xpack.streams.unitStats.sourceFailures.otherCauseUnknown', {
-        defaultMessage: 'Requests failed for other reasons.',
-      });
-
 export const getSourceFailureClasses = (failed: SourceFailedView): SourceFailureClass[] => {
-  const other = getOtherFailures(failed);
   const classes: SourceFailureClass[] = [
     {
       key: 'Authentication',
@@ -120,14 +71,6 @@ export const getSourceFailureClasses = (failed: SourceFailedView): SourceFailure
         defaultMessage: 'Requests are being throttled. The sender should retry later.',
       }),
       failure: failed.throttled,
-    },
-    {
-      key: 'Other',
-      title: i18n.translate('xpack.streams.unitStats.sourceFailures.other', {
-        defaultMessage: 'Other',
-      }),
-      cause: getOtherCause(other.statusCodes),
-      failure: other,
     },
   ];
 
