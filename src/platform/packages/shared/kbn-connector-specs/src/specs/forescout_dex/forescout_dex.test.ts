@@ -106,6 +106,16 @@ describe('ForescoutDex', () => {
       expect(parseConfig('http://forescout.example.com')).toBe(false);
     });
 
+    it('rejects a value that is not a URL with the URL message and does not throw', () => {
+      ['forescout.example.com', 'https://'].forEach((value) => {
+        const result = ForescoutDex.schema?.safeParse({ url: value });
+        expect(result?.success).toBe(false);
+        expect(result?.error?.issues.map((issue) => issue.message)).toEqual([
+          'Use an https:// URL.',
+        ]);
+      });
+    });
+
     it('rejects a URL with a path or query', () => {
       expect(parseConfig('https://forescout.example.com/fsapi')).toBe(false);
       expect(parseConfig('https://forescout.example.com?a=b')).toBe(false);

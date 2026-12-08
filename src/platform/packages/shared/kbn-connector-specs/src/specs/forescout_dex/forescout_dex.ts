@@ -38,6 +38,8 @@ import {
 } from './types';
 
 const isOriginOnly = (value: string) => {
+  // A value that is not a URL already failed z.url(); refinements still run, so do not throw on it.
+  if (!URL.canParse(value)) return true;
   const { pathname, search, hash, username, password } = new URL(value);
   return (pathname === '/' || pathname === '') && !search && !hash && !username && !password;
 };
