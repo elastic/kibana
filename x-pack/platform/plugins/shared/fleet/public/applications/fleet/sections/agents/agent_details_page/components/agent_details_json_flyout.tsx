@@ -36,16 +36,31 @@ export const AgentDetailsJsonFlyout = memo<{ agent: Agent; onClose: () => void }
         ? agent.local_metadata.host.hostname
         : agent.id;
 
+    const isCollector = agent.type === 'OPAMP';
+
     const downloadJson = () => {
       const link = document.createElement('a');
       link.href = `data:text/json;charset=utf-8,${encodeURIComponent(agentToJson)}`;
-      link.download = `${agentName}-agent-details.json`;
+      link.download = `${agentName}-${isCollector ? 'collector' : 'agent'}-details.json`;
       link.click();
     };
 
-    const isCollector = agent.type === 'OPAMP';
-
     const { docLinks } = useStartServices();
+
+    const docLink = (
+      <EuiLink
+        href={
+          isCollector
+            ? docLinks.links.fleet.edotCollectorTroubleshooting
+            : docLinks.links.fleet.troubleshooting
+        }
+      >
+        <FormattedMessage
+          id="xpack.fleet.agentDetails.jsonFlyoutDocLink"
+          defaultMessage="troubleshooting documentation"
+        />
+      </EuiLink>
+    );
 
     const flyoutTitleId = useGeneratedHtmlId();
 
@@ -81,31 +96,13 @@ export const AgentDetailsJsonFlyout = memo<{ agent: Agent; onClose: () => void }
                 <FormattedMessage
                   id="xpack.fleet.agentDetails.jsonFlyoutCollectorDescription"
                   defaultMessage="The JSON below is the raw collector data tracked by Fleet. This data can be useful for debugging or troubleshooting the OpenTelemetry collector. For more information, see the {doc}."
-                  values={{
-                    doc: (
-                      <EuiLink href={docLinks.links.fleet.troubleshooting}>
-                        <FormattedMessage
-                          id="xpack.fleet.agentDetails.jsonFlyoutDocLink"
-                          defaultMessage="troubleshooting documentation"
-                        />
-                      </EuiLink>
-                    ),
-                  }}
+                  values={{ doc: docLink }}
                 />
               ) : (
                 <FormattedMessage
                   id="xpack.fleet.agentDetails.jsonFlyoutDescription"
                   defaultMessage="The JSON below is the raw agent data tracked by Fleet. This data can be useful for debugging or troubleshooting Elastic Agent. For more information, see the {doc}."
-                  values={{
-                    doc: (
-                      <EuiLink href={docLinks.links.fleet.troubleshooting}>
-                        <FormattedMessage
-                          id="xpack.fleet.agentDetails.jsonFlyoutDocLink"
-                          defaultMessage="troubleshooting documentation"
-                        />
-                      </EuiLink>
-                    ),
-                  }}
+                  values={{ doc: docLink }}
                 />
               )}
             </p>
