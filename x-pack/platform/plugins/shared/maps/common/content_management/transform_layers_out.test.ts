@@ -131,6 +131,18 @@ describe('transformLayersOut', () => {
       ]);
     });
 
+    test('should drop keys not in schema and not throw when right is missing', () => {
+      const [layer] = transformLayersOut([
+        {
+          id: 'layer1',
+          type: 'GEOJSON_VECTOR',
+          sourceDescriptor: { type: 'MY_SOURCE' },
+          joins: [{ leftField: 'iso2', legacyKey: 1 }],
+        } as any,
+      ]);
+      expect((layer as any).joins).toEqual([{ leftField: 'iso2' }]);
+    });
+
     test('should pass non maps owned join right descriptors through unchanged', () => {
       const joins = [
         {

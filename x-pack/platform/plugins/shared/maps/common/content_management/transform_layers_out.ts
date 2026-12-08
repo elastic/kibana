@@ -142,11 +142,18 @@ function transformVectorLayerOut(
       disableTooltips: layer.disableTooltips,
     }),
     ...(Array.isArray(layer.joins) && {
-      joins: layer.joins.map((join) => ({
-        ...(join.leftField !== undefined && { leftField: join.leftField }),
-        right: transformSourceOut(join.right) as typeof join.right,
-      })),
+      joins: layer.joins.map(transformJoinOut),
     }),
     ...(layer.style && { style: transformVectorStyleOut(layer.style) }),
   };
+}
+
+type StoredJoin = NonNullable<StoredVectorLayer['joins']>[number];
+
+function transformJoinOut(join: MaybeLegacyCamelCased<StoredJoin>): StoredJoin {
+  // Stored state is not validated, so right may be missing
+  return {
+    ...(join.leftField !== undefined && { leftField: join.leftField }),
+    ...(join.right && { right: transformSourceOut(join.right) as StoredJoin['right'] }),
+  } as StoredJoin;
 }

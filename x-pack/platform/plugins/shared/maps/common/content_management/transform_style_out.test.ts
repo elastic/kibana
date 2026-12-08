@@ -7,14 +7,13 @@
 
 import { FIELD_ORIGIN, LAYER_STYLE_TYPE, STYLE_TYPE } from '../constants';
 import { transformVectorStyleOut } from './transform_style_out';
-
-// stored styles may be camelCase, which is not part of the VectorStyleDescriptor type
-const transform = (style: object) => transformVectorStyleOut(style as any);
+import type { MaybeLegacyCamelCased } from './types';
+import type { VectorStyleDescriptor } from '../../server';
 
 describe('transformVectorStyleOut', () => {
   // https://github.com/elastic/kibana/issues/304496
   test('should only return name and origin for style property fields', () => {
-    const style = transform({
+    const style = transformVectorStyleOut({
       type: LAYER_STYLE_TYPE.VECTOR,
       properties: {
         iconOrientation: {
@@ -31,7 +30,7 @@ describe('transformVectorStyleOut', () => {
           },
         },
       },
-    });
+    } as MaybeLegacyCamelCased<VectorStyleDescriptor>);
     expect(style).toEqual({
       type: LAYER_STYLE_TYPE.VECTOR,
       properties: {
@@ -48,7 +47,7 @@ describe('transformVectorStyleOut', () => {
 
   // Style from the Scout "MVT geotile grid (style meta from ES)" map. Client throws when is_enabled is undefined.
   test('should default field_meta_options.is_enabled to true when stored style has no fieldMetaOptions', () => {
-    const style = transform({
+    const style = transformVectorStyleOut({
       type: LAYER_STYLE_TYPE.VECTOR,
       properties: {
         fillColor: {
@@ -59,7 +58,7 @@ describe('transformVectorStyleOut', () => {
           },
         },
       },
-    });
+    } as MaybeLegacyCamelCased<VectorStyleDescriptor>);
     expect(style).toEqual({
       type: LAYER_STYLE_TYPE.VECTOR,
       properties: {
@@ -77,12 +76,12 @@ describe('transformVectorStyleOut', () => {
 
   test('should read snake_case keys before camelCase keys', () => {
     expect(
-      transform({
+      transformVectorStyleOut({
         type: LAYER_STYLE_TYPE.VECTOR,
         is_time_aware: false,
         isTimeAware: true,
         properties: {},
-      })
+      } as MaybeLegacyCamelCased<VectorStyleDescriptor>)
     ).toEqual({
       type: LAYER_STYLE_TYPE.VECTOR,
       is_time_aware: false,
