@@ -1252,7 +1252,7 @@ export const AdvancedPolicySchema: AdvancedPolicySchemaType[] = [
   },
   {
     key: 'mac.advanced.kernel.network_extension.enable_dns_loopback_monitoring',
-    first_supported_version: '8.19.27',
+    first_supported_version: '9.6.1',
     documentation: i18n.translate(
       'xpack.securitySolution.endpoint.policy.advanced.mac.advanced.kernel.network_extension.enable_dns_loopback_monitoring',
       {
