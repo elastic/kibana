@@ -65,20 +65,6 @@ This issue is resolved in {{stack}} 9.3.7 and 8.19.18.
 
 ::::
 
-::::{dropdown} Searching saved queries by name ignores non-ASCII characters
-
-Applies to: {{stack}} 9.0.0 and later
-
-**Details**
-
-In the **Load query** menu of the query bar (in Discover, Dashboards, and other apps that use it), searching saved queries by name only matches ASCII characters. Characters outside of the basic Latin alphabet, such as Japanese, Chinese, Korean, Cyrillic, Arabic, or accented Latin characters, are ignored. A search that contains only these characters returns every saved query instead of filtering the list. For more information, check [#309038](https://github.com/elastic/kibana/issues/309038).
-
-**Workaround**
-
-Scroll through the **Load query** list to find the query, or include an ASCII word in saved query names so that you can search for them.
-
-::::
-
 ::::{dropdown} Fleet bulk agent actions can affect agents in other spaces
 
 Applies to: {{stack}} 9.1.x, 9.2.0–9.2.7, 9.3.0–9.3.2
@@ -174,6 +160,20 @@ When agentless integrations are deployed in {{fleet}} in an {{ech}} deployment, 
 **Resolved**
 
 This issue is resolved in {{stack}} 9.1.6.
+
+::::
+
+::::{dropdown} Searching saved queries by name ignores non-ASCII characters
+
+Applies to: {{stack}} 9.0.0 and later
+
+**Details**
+
+In the **Load query** menu of the query bar (in Discover, Dashboards, and other apps that use it), searching saved queries by name only matches ASCII characters. Characters outside of the basic Latin alphabet, such as Japanese, Chinese, Korean, Cyrillic, Arabic, or accented Latin characters, are ignored. A search that contains only these characters returns every saved query instead of filtering the list. For more information, check [#309038](https://github.com/elastic/kibana/issues/309038).
+
+**Workaround**
+
+Scroll through the **Load query** list to find the query, or include an ASCII word in saved query names so that you can search for them.
 
 ::::
 
