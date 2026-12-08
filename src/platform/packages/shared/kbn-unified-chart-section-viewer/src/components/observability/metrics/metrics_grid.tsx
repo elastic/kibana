@@ -13,7 +13,6 @@ import { EuiFlexGrid, EuiFlexItem, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { css } from '@emotion/react';
 import type { EmbeddableComponentProps } from '@kbn/lens-plugin/public';
-import type { LensXYOverlayProvidersConfig } from '@kbn/lens-common';
 import { ACTION_INSPECT_PANEL, type QuickActionIds } from '@kbn/embeddable-plugin/public';
 import {
   DiscoverFlyouts,
@@ -81,9 +80,6 @@ const METRICS_QUICK_ACTION_IDS: QuickActionIds = [
   ACTION_VIEW_DETAILS,
   ACTION_COPY_TO_DASHBOARD,
 ];
-
-// Only an explicit `false` turns a provider off; leaving it out lets the provider's own rules decide.
-const HIDE_EXEMPLARS: LensXYOverlayProvidersConfig = { [EXEMPLARS_OVERLAY_PROVIDER_ID]: false };
 
 export type MetricsGridProps = Pick<
   UnifiedMetricsGridProps,
@@ -375,7 +371,11 @@ const ChartItem = React.memo(
       [euiTheme.colors.vis]
     );
     const color = useMemo(() => colorPalette[index % colorPalette.length], [index, colorPalette]);
-    const xyOverlayProviders = gridSettings.showExemplars ? undefined : HIDE_EXEMPLARS;
+    // `true` doesn't force exemplars on, it leaves the decision to the provider's own rules.
+    const xyOverlayProviders = useMemo(
+      () => ({ [EXEMPLARS_OVERLAY_PROVIDER_ID]: gridSettings.showExemplars }),
+      [gridSettings.showExemplars]
+    );
 
     const recordExploredMetric = useCallback<React.MouseEventHandler<HTMLDivElement>>(
       (event) => {
