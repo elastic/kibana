@@ -29,7 +29,7 @@ export const RULE_SEARCH_RERANK_MODEL = '.jina-reranker-v3.5';
  */
 export const RULE_SEARCH_SCORE_CUT = { min: 0.15, relative: 0.6 } as const;
 
-/** One document for each rule in each space, `_id` = `<space id>:<rule id>`. */
+/** One document for each rule in each space, `_id` = `rule:<space id>:<rule id>`. */
 export interface RuleSearchRuleDocument {
   type: 'rule';
   space_id: string;
@@ -46,12 +46,13 @@ export interface RuleSearchRuleDocument {
 export interface RuleSearchMarkerDocument {
   type: 'marker';
   space_id: string;
-  first_copy_complete: boolean;
-  last_compare_at?: string;
+  first_sync_complete: boolean;
+  last_sync_at?: string;
 }
 
+/** Space ids cannot contain `:`, so a rule document id never equals a marker id. */
 export const ruleSearchDocumentId = (spaceId: string, ruleId: string): string =>
-  `${spaceId}:${ruleId}`;
+  `rule:${spaceId}:${ruleId}`;
 
 export const ruleSearchMarkerId = (spaceId: string): string => `marker:${spaceId}`;
 
@@ -111,8 +112,8 @@ const MAPPINGS: MappingTypeMapping = {
       },
     },
     text_hash: { type: 'keyword' },
-    first_copy_complete: { type: 'boolean' },
-    last_compare_at: { type: 'date' },
+    first_sync_complete: { type: 'boolean' },
+    last_sync_at: { type: 'date' },
   },
 };
 

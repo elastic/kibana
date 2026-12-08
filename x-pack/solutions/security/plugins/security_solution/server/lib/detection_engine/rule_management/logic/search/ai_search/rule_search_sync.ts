@@ -123,7 +123,7 @@ class RuleSearchSync {
       await writeRuleSearchMarker(esClient, {
         type: 'marker',
         space_id: spaceId,
-        first_copy_complete: false,
+        first_sync_complete: false,
       });
     }
 
@@ -147,8 +147,8 @@ class RuleSearchSync {
     await writeRuleSearchMarker(esClient, {
       type: 'marker',
       space_id: spaceId,
-      first_copy_complete: true,
-      last_compare_at: new Date().toISOString(),
+      first_sync_complete: true,
+      last_sync_at: new Date().toISOString(),
     });
     this.result.completed = true;
     return this.result;
@@ -174,7 +174,10 @@ class RuleSearchSync {
       perPage: SYNC_PAGE_SIZE,
       searchAfter,
     });
-    const rules = page.data.map((rule) => ({ id: rule.id, updatedAt: toIsoString(rule.updatedAt) }));
+    const rules = page.data.map((rule) => ({
+      id: rule.id,
+      updatedAt: toIsoString(rule.updatedAt),
+    }));
     const read = page.data.length + (page.errors?.length ?? 0);
     if (read < SYNC_PAGE_SIZE || !page.searchAfter) {
       return { rules };
@@ -278,11 +281,13 @@ class RuleSearchSync {
       try {
         const response = await esClient.bulk({
           index: RULE_SEARCH_INDEX,
-          operations: batch.flatMap(
-            (entry): Array<BulkOperationContainer | object> =>
-              entry.action === 'index'
-                ? [{ index: { _id: entry.id } }, entry.document]
-                : [{ update: { _id: entry.id } }, { doc: { source_updated_at: entry.sourceUpdatedAt } }]
+          operations: batch.flatMap((entry): Array<BulkOperationContainer | object> =>
+            entry.action === 'index'
+              ? [{ index: { _id: entry.id } }, entry.document]
+              : [
+                  { update: { _id: entry.id } },
+                  { doc: { source_updated_at: entry.sourceUpdatedAt } },
+                ]
           ),
         });
         const failures: string[] = [];
@@ -333,12 +338,12 @@ class RuleSearchSync {
 }
 
 /**
- * One full compare of a space, page by page:
+ * One full sync of a space, page by page:
  * 1. The rules client gives the next page of 200 rules (id and `updatedAt`).
  * 2. One `mget` reads their documents. A rule with a new update time is loaded and its text is
  *    built. A new text is written with `_bulk` and embedded. The same text updates the time only.
  * 3. After the last page, one `delete_by_query` deletes the documents of rules not in the list.
- * 4. The marker of the space gets `first_copy_complete: true` and the time of this compare.
+ * 4. The marker of the space gets `first_sync_complete: true` and the time of this sync.
  */
 export const syncRuleSearch = (params: SyncRuleSearchParams): Promise<SyncRuleSearchResult> =>
   new RuleSearchSync(params).run();

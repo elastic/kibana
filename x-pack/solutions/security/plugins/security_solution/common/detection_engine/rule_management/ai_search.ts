@@ -23,8 +23,8 @@ export const RULE_AI_SEARCH_SERVICE_ACCOUNT_ROLE = 'viewer';
 export const RULE_AI_SEARCH_MAX_RESULTS = 50;
 /** An AI search with a Rules table filter that keeps more rules than this fails. */
 export const RULE_AI_SEARCH_MAX_FILTERED_RULES = 10_000;
-/** Rule settings warns when the last full compare is older than this. */
-export const RULE_AI_SEARCH_STALE_COMPARE_MS = 60 * 60 * 1000;
+/** Rule settings warns when the last full sync is older than this. */
+export const RULE_AI_SEARCH_STALE_SYNC_MS = 60 * 60 * 1000;
 
 /** Why AI search cannot run at all, in the order the gate checks it. */
 export type RuleAiSearchGateReason =
@@ -61,10 +61,10 @@ export interface RuleAiSearchStatusResponse {
   enabled: boolean;
   /** The id of the workflow of the space, for its run history in the Workflows UI. */
   workflowId: string;
-  /** The first full compare of the space, or the last Rebuild, ended with no error. */
+  /** The first full sync of the space, or the last Rebuild, ended with no error. */
   firstSyncComplete: boolean;
-  /** The time of the last full compare that ended with no error (ISO 8601). */
-  lastCompareAt?: string;
+  /** The time of the last full sync that ended with no error (ISO 8601). */
+  lastSyncAt?: string;
   /** While the first sync runs: the rule documents of the space, and the rules of the space. */
   progress?: { indexed: number; total: number };
 }

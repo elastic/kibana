@@ -24,7 +24,7 @@ import {
   RULE_AI_SEARCH_DISABLE_URL,
   RULE_AI_SEARCH_ENABLE_URL,
   RULE_AI_SEARCH_RUN_URL,
-  RULE_AI_SEARCH_STALE_COMPARE_MS,
+  RULE_AI_SEARCH_STALE_SYNC_MS,
 } from '../../../../../common/detection_engine/rule_management/ai_search';
 import type {
   RuleAiSearchRunRequestBody,
@@ -60,10 +60,10 @@ const getStatusText = (status: RuleAiSearchStatusResponse | undefined): string |
 
 /** The progress of the first sync, and the time of the last sync that compared every rule. */
 const StatusDetails = ({ status }: { status: RuleAiSearchStatusResponse }) => {
-  const { firstSyncComplete, progress, lastCompareAt } = status;
+  const { firstSyncComplete, progress, lastSyncAt } = status;
   const isStale =
-    lastCompareAt != null &&
-    Date.now() - new Date(lastCompareAt).getTime() > RULE_AI_SEARCH_STALE_COMPARE_MS;
+    lastSyncAt != null &&
+    Date.now() - new Date(lastSyncAt).getTime() > RULE_AI_SEARCH_STALE_SYNC_MS;
   return (
     <>
       {!firstSyncComplete && progress && (
@@ -74,19 +74,19 @@ const StatusDetails = ({ status }: { status: RuleAiSearchStatusResponse }) => {
           data-test-subj="ruleAiSearchProgress"
         />
       )}
-      {lastCompareAt && (
+      {lastSyncAt && (
         <EuiText
           size="s"
           color={isStale ? 'warning' : 'subdued'}
-          data-test-subj="ruleAiSearchLastCompare"
+          data-test-subj="ruleAiSearchLastSync"
         >
           <p>
             <FormattedMessage
-              id="xpack.securitySolution.detectionEngine.rules.aiSearch.settings.lastCompareTime"
+              id="xpack.securitySolution.detectionEngine.rules.aiSearch.settings.lastSyncTime"
               defaultMessage="Last sync: {time}."
-              values={{ time: <FormattedRelativePreferenceDate value={lastCompareAt} /> }}
+              values={{ time: <FormattedRelativePreferenceDate value={lastSyncAt} /> }}
             />
-            {isStale && ` ${i18n.LAST_COMPARE_STALE}`}
+            {isStale && ` ${i18n.LAST_SYNC_STALE}`}
           </p>
         </EuiText>
       )}

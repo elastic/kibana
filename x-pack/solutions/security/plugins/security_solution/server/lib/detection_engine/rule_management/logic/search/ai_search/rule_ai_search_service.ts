@@ -174,7 +174,7 @@ export class RuleAiSearchService {
       this.isEnabledInSpace(spaceId),
       readRuleSearchMarker(this.esClient, spaceId),
     ]);
-    const firstSyncComplete = marker?.first_copy_complete === true;
+    const firstSyncComplete = marker?.first_sync_complete === true;
     const progress =
       enabled && !firstSyncComplete
         ? await this.getFirstSyncProgress(spaceId, rulesClient)
@@ -184,7 +184,7 @@ export class RuleAiSearchService {
       enabled,
       workflowId,
       firstSyncComplete,
-      ...(marker?.last_compare_at ? { lastCompareAt: marker.last_compare_at } : {}),
+      ...(marker?.last_sync_at ? { lastSyncAt: marker.last_sync_at } : {}),
       ...(progress ? { progress } : {}),
     };
   }
@@ -282,8 +282,8 @@ export class RuleAiSearchService {
     await writeRuleSearchMarker(this.esClient, {
       type: 'marker',
       space_id: spaceId,
-      first_copy_complete: false,
-      ...(marker?.last_compare_at ? { last_compare_at: marker.last_compare_at } : {}),
+      first_sync_complete: false,
+      ...(marker?.last_sync_at ? { last_sync_at: marker.last_sync_at } : {}),
     });
     await workflowsManagement.updateWorkflow(workflowId, { enabled: true }, spaceId, request);
 
@@ -299,7 +299,10 @@ export class RuleAiSearchService {
   /** Turns the workflow of the space off. The documents of the space stay. */
   public async disable(spaceId: string): Promise<void> {
     const managed = await this.getManagedClient();
-    await managed.disable(SECURITY_INSTALLED_RULE_SEARCH_WORKFLOW_ID, this.getWorkflowScope(spaceId));
+    await managed.disable(
+      SECURITY_INSTALLED_RULE_SEARCH_WORKFLOW_ID,
+      this.getWorkflowScope(spaceId)
+    );
   }
 
   /**
@@ -329,7 +332,7 @@ export class RuleAiSearchService {
   }
 
   /**
-   * The sync step: one full compare of the space. `request` is the request of the workflow run,
+   * The sync step: one full sync of the space. `request` is the request of the workflow run,
    * which must be the service account.
    */
   public async sync({
@@ -388,7 +391,7 @@ export class RuleAiSearchService {
       logger.warn(`AI search could not read the marker of space [${spaceId}]: ${error.message}`);
       throw new RuleAiSearchError('index_failed');
     }
-    if (marker?.first_copy_complete !== true) {
+    if (marker?.first_sync_complete !== true) {
       throw new RuleAiSearchError('first_sync_running');
     }
 

@@ -51,8 +51,8 @@ export const STATUS_FIRST_SYNC_STARTING = i18n.translate(
   { defaultMessage: 'On. The first sync is starting.' }
 );
 
-export const LAST_COMPARE_STALE = i18n.translate(
-  'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.lastCompareStale',
+export const LAST_SYNC_STALE = i18n.translate(
+  'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.lastSyncStale',
   {
     defaultMessage:
       'The last sync is older than 1 hour. Open the workflow runs to see why it did not run.',
@@ -130,41 +130,42 @@ export const AI_SEARCH_PLACEHOLDER = i18n.translate(
   { defaultMessage: 'Describe what the rules should detect, then press Enter' }
 );
 
-const SEARCH_ERROR_REASONS: Record<Exclude<RuleAiSearchErrorReason, RuleAiSearchGateReason>, string> =
-  {
-    not_enabled: i18n.translate(
-      'xpack.securitySolution.detectionEngine.rules.aiSearch.reason.notEnabled',
-      { defaultMessage: 'AI search is off in this space. An admin can turn it on in Rule settings.' }
-    ),
-    first_sync_running: i18n.translate(
-      'xpack.securitySolution.detectionEngine.rules.aiSearch.reason.firstSyncRunning',
-      {
-        defaultMessage:
-          'The first sync or a rebuild of AI search in this space has not finished. Try again later.',
-      }
-    ),
-    too_many_filtered_rules: i18n.translate(
-      'xpack.securitySolution.detectionEngine.rules.aiSearch.reason.tooManyFilteredRules',
-      {
-        defaultMessage:
-          'The filters keep more than 10,000 rules. Add a filter, or search without AI.',
-      }
-    ),
-    index_failed: i18n.translate(
-      'xpack.securitySolution.detectionEngine.rules.aiSearch.reason.indexFailed',
-      {
-        defaultMessage:
-          'The search of the rule texts failed or took more than 5 seconds. Try again later.',
-      }
-    ),
-    rerank_failed: i18n.translate(
-      'xpack.securitySolution.detectionEngine.rules.aiSearch.reason.rerankFailed',
-      {
-        defaultMessage:
-          'The rerank model failed or took more than 5 seconds. Try again later.',
-      }
-    ),
-  };
+const SEARCH_ERROR_REASONS: Record<
+  Exclude<RuleAiSearchErrorReason, RuleAiSearchGateReason>,
+  string
+> = {
+  not_enabled: i18n.translate(
+    'xpack.securitySolution.detectionEngine.rules.aiSearch.reason.notEnabled',
+    { defaultMessage: 'AI search is off in this space. An admin can turn it on in Rule settings.' }
+  ),
+  first_sync_running: i18n.translate(
+    'xpack.securitySolution.detectionEngine.rules.aiSearch.reason.firstSyncRunning',
+    {
+      defaultMessage:
+        'The first sync or a rebuild of AI search in this space has not finished. Try again later.',
+    }
+  ),
+  too_many_filtered_rules: i18n.translate(
+    'xpack.securitySolution.detectionEngine.rules.aiSearch.reason.tooManyFilteredRules',
+    {
+      defaultMessage:
+        'The filters keep more than 10,000 rules. Add a filter, or search without AI.',
+    }
+  ),
+  index_failed: i18n.translate(
+    'xpack.securitySolution.detectionEngine.rules.aiSearch.reason.indexFailed',
+    {
+      defaultMessage:
+        'The search of the rule texts failed or took more than 5 seconds. Try again later.',
+    }
+  ),
+  rerank_failed: i18n.translate(
+    'xpack.securitySolution.detectionEngine.rules.aiSearch.reason.rerankFailed',
+    {
+      defaultMessage: 'The rerank model failed or took more than 5 seconds. Try again later.',
+    }
+  ),
+};
 
 export const SEARCH_ERROR_REASON = (reason: RuleAiSearchErrorReason): string =>
   reason in GATE_REASONS
