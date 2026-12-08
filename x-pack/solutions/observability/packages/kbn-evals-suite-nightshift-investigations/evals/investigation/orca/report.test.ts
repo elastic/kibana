@@ -6,11 +6,11 @@
  */
 
 import { AbortError } from 'p-retry';
-import { of, throwError } from 'rxjs';
+import { throwError } from 'rxjs';
 import type { BoundInferenceClient } from '@kbn/inference-common';
-import { ChatCompletionEventType } from '@kbn/inference-common';
 import { ToolingLog } from '@kbn/tooling-log';
 import type { InvestigationTaskOutput } from '../types';
+import { streamedToolCall } from '../judges/streamed_tool_call.mock';
 import { MISSING_CONVERSATION_ERROR_PREFIX, NO_CONCLUSION_ERROR } from '../task';
 import {
   addOrcaReport,
@@ -27,18 +27,8 @@ jest.mock('@kbn/inference-tracing', () => ({
     callback(),
 }));
 
-const streamedAnswer = (args: { incident_occurred: boolean; report: string }) =>
-  of(
-    { type: ChatCompletionEventType.ChatCompletionChunk, content: '', tool_calls: [] },
-    {
-      type: ChatCompletionEventType.ChatCompletionMessage,
-      content: '',
-      toolCalls: [{ function: { arguments: args } }],
-    }
-  );
-
 const writerReturning = (args: { incident_occurred: boolean; report: string }) => {
-  const prompt = jest.fn().mockImplementation(() => streamedAnswer(args));
+  const prompt = jest.fn().mockImplementation(() => streamedToolCall(args));
   return {
     prompt,
     deps: { inferenceClient: { prompt } as unknown as BoundInferenceClient, log: new ToolingLog() },
@@ -56,7 +46,7 @@ const output = (overrides: Partial<InvestigationTaskOutput> = {}): Investigation
 });
 
 describe('ORCA report.md', () => {
-  it('has the model under test write it, streamed, from the investigation record and trajectory', async () => {
+  it('has the model under test write it from the investigation record and trajectory', async () => {
     const { deps, prompt } = writerReturning({
       incident_occurred: true,
       report: '## Summary\n\nx',
@@ -94,8 +84,8 @@ describe('ORCA report.md', () => {
   it('retries a writer that finds an incident but returns an empty report', async () => {
     const prompt = jest
       .fn()
-      .mockReturnValueOnce(streamedAnswer({ incident_occurred: true, report: ' \n' }))
-      .mockReturnValueOnce(streamedAnswer({ incident_occurred: true, report: '# Report' }));
+      .mockReturnValueOnce(streamedToolCall({ incident_occurred: true, report: ' \n' }))
+      .mockReturnValueOnce(streamedToolCall({ incident_occurred: true, report: '# Report' }));
     const result = await addOrcaReport(
       { inferenceClient: { prompt } as unknown as BoundInferenceClient, log: new ToolingLog() },
       output()

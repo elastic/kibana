@@ -44,19 +44,15 @@ export const getModelFactory = (evaluationConnector: EvalConnector) => () => {
  * LLM evaluators, which get the same span via `executeUntilValid` → `withActiveInferenceSpan`.
  * Without this wrap the judge model call emits no queryable `gen_ai` span.
  *
- * `stream` sends the prompt through the streaming route, whose keep-alives let a call outlast
- * Kibana's 120 second idle-socket timeout on the non-streaming one.
+ * The prompt is streamed: the streaming route's keep-alives let a slow model outlast Kibana's
+ * 120 second idle-socket timeout on the non-streaming one.
  */
 export const invokeJudge = async <TArgs>(
   { inferenceClient, log }: Pick<JudgeDeps, 'inferenceClient' | 'log'>,
   name: string,
   prompt: Parameters<BoundInferenceClient['prompt']>[0]['prompt'],
   input: Record<string, unknown>,
-  {
-    tool = 'score',
-    validate,
-    stream = false,
-  }: { tool?: string; validate?: (args: TArgs) => void; stream?: boolean } = {}
+  { tool = 'score', validate }: { tool?: string; validate?: (args: TArgs) => void } = {}
 ): Promise<TArgs> =>
   withActiveInferenceSpan(
     name,
@@ -64,14 +60,11 @@ export const invokeJudge = async <TArgs>(
     () =>
       pRetry(
         async () => {
-          const promptOptions = { prompt, input, toolChoice: { function: tool } as ToolChoice };
-          const response = stream
-            ? await lastValueFrom(
-                inferenceClient
-                  .prompt({ ...promptOptions, stream: true })
-                  .pipe(filter(isChatCompletionMessageEvent))
-              )
-            : await inferenceClient.prompt(promptOptions);
+          const response = await lastValueFrom(
+            inferenceClient
+              .prompt({ prompt, input, toolChoice: { function: tool } as ToolChoice, stream: true })
+              .pipe(filter(isChatCompletionMessageEvent))
+          );
           const toolCall = response.toolCalls[0];
           if (!toolCall) throw new Error(`No tool call returned by the ${name} judge`);
           const args = toolCall.function.arguments as TArgs;

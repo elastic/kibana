@@ -114,8 +114,6 @@ export const writeOrcaReport = async (
     },
     {
       tool: 'write_report',
-      // The model under test writes it, and a slow one takes longer than the non-streaming route allows.
-      stream: true,
       validate: (args) => {
         if (typeof args?.incident_occurred !== 'boolean' || typeof args.report !== 'string') {
           throw new Error('The report writer returned no report');
