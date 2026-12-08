@@ -18,6 +18,7 @@ import type { ConnectorProbeExample, ConnectorProbeTaskOutput } from './types';
 
 /** The parts of the converse stream's events a probe reads. */
 interface ConverseStreamEvent {
+  [key: string]: unknown;
   type: string;
   data?: {
     round?: Pick<ConversationRound, 'steps' | 'response' | 'trace_id'>;
