@@ -13,43 +13,9 @@ import { ZodError } from '@kbn/zod/v4';
 import { parseYamlToJSONWithoutValidation } from './parse_workflow_yaml_to_json_without_validation';
 import { getYamlDocumentErrors } from './validate_yaml_document';
 import { InvalidYamlSchemaError, InvalidYamlSyntaxError } from '../errors';
-import { isDynamicValue, isLiquidTagValue, isVariableValue } from '../regex';
+import { isIssueOnTemplateValue } from '../regex';
 import type { ConnectorParamsSchemaResolver } from '../zod/enrich_error_message';
 import { formatZodError } from '../zod/format_zod_error';
-
-const getValueAtPath = (root: unknown, path: PropertyKey[]): { found: boolean; value: unknown } => {
-  let value = root;
-  for (const segment of path) {
-    if (value == null || typeof value !== 'object') {
-      return { found: false, value: undefined };
-    }
-    value = (value as Record<PropertyKey, unknown>)[segment];
-  }
-  return { found: true, value };
-};
-
-/**
- * True when the issue is at a template value (`${{ }}`, `{{ }}`, `{% %}`), which resolves at run time.
- * A failed union reports one issue on the parent, so it counts when one branch fails only at template values.
- */
-const isTemplateValueIssue = (issue: ZodError['issues'][number], root: unknown): boolean => {
-  // An empty path is the value itself, for example a union nested in a union branch.
-  const { found, value } = getValueAtPath(root, issue.path ?? []);
-  if (!found) {
-    return false;
-  }
-  if (isDynamicValue(value) || isVariableValue(value) || isLiquidTagValue(value)) {
-    return true;
-  }
-  return (
-    issue.code === 'invalid_union' &&
-    issue.errors.some(
-      (branchIssues) =>
-        branchIssues.length > 0 &&
-        branchIssues.every((branchIssue) => isTemplateValueIssue(branchIssue, value))
-    )
-  );
-};
 
 export type ParseWorkflowYamlToJSONResult<T extends ZodType> = (
   | ZodSafeParseResult<T>
@@ -89,7 +55,7 @@ export function parseWorkflowYamlToJSON<T extends ZodType>(
     // Filter out validation errors for dynamic values (${{ }}), variable values ({{ }}), and Liquid tags ({% ... %})
     // An empty path here is the whole document, which a template value must not replace.
     const filteredIssues = result.error.issues.filter(
-      (issue) => issue.path.length === 0 || !isTemplateValueIssue(issue, parseResult.json)
+      (issue) => issue.path.length === 0 || !isIssueOnTemplateValue(issue, parseResult.json)
     );
 
     if (filteredIssues.length === 0) {

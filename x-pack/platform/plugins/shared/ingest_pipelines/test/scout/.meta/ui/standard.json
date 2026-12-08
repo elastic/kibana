@@ -1,5 +1,5 @@
 {
-  "sha1": "0f801fd5790c565f53254fe3ba6295f204b73c35",
+  "sha1": "b36d68d7971ead3fbeb1c6070f83845fa94627c8",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -79,20 +79,6 @@
       }
     },
     {
-      "id": "a50f7d61466a71e-8c01f3e7c7d3f9c",
-      "title": "Ingest pipelines Manage Processors shows the empty list prompt",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/manage_processors.spec.ts",
-        "line": 61,
-        "column": 23
-      }
-    },
-    {
       "id": "a50f7d61466a71e-5cd6998af641813",
       "title": "Ingest pipelines Manage Processors creates MaxMind and IPinfo databases and deletes them",
       "expectedStatus": "passed",
@@ -102,8 +88,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/manage_processors.spec.ts",
-        "line": 67,
-        "column": 74
+        "line": 61,
+        "column": 23
       }
     },
     {
