@@ -124,8 +124,10 @@ const EuiDataGridContainer = styled.div<GridContainerProps>`
   width: 100%;
 `;
 
-interface AlertTableProps
-  extends SetOptional<SecurityAlertsTableProps, 'id' | 'ruleTypeIds' | 'query'> {
+interface AlertTableProps extends SetOptional<
+  SecurityAlertsTableProps,
+  'id' | 'ruleTypeIds' | 'query'
+> {
   inputFilters?: Filter[];
   tableType?: TableId;
   pageScope?: PageScope;
@@ -185,7 +187,8 @@ const AlertsTableComponent: FC<Omit<AlertTableProps, 'services' | 'isMutedAlerts
     enableIpDetailsFlyout: true,
     onRuleChange,
   });
-  const { dataView } = useDataView(pageScope);
+  const dataViewState = useDataView(pageScope);
+  const { dataView } = dataViewState;
   const browserFields = useBrowserFields(pageScope);
   const runtimeMappings = useMemo(() => dataView.getRuntimeMappings(), [dataView]);
 
@@ -255,7 +258,7 @@ const AlertsTableComponent: FC<Omit<AlertTableProps, 'services' | 'isMutedAlerts
         fontSize: 's',
         header: 'underline',
         stripes: isEventRenderedView,
-      } as EuiDataGridStyle),
+      }) as EuiDataGridStyle,
     [isEventRenderedView]
   );
 
@@ -430,12 +433,12 @@ const AlertsTableComponent: FC<Omit<AlertTableProps, 'services' | 'isMutedAlerts
       isEventRenderedView
         ? `${DEFAULT_DATA_GRID_HEIGHT}px`
         : /*
-         * We keep fixed height in Event rendered because of the row height issue
-         * as mentioned here
-         */
-        count > 20
-        ? `${DEFAULT_DATA_GRID_HEIGHT}px`
-        : undefined,
+           * We keep fixed height in Event rendered because of the row height issue
+           * as mentioned here
+           */
+          count > 20
+          ? `${DEFAULT_DATA_GRID_HEIGHT}px`
+          : undefined,
     [count, isEventRenderedView]
   );
 
@@ -465,7 +468,11 @@ const AlertsTableComponent: FC<Omit<AlertTableProps, 'services' | 'isMutedAlerts
     <FullWidthFlexGroupTable gutterSize="none">
       <StatefulEventContext.Provider value={activeStatefulEventContext}>
         <EuiDataGridContainer hideLastPage={false}>
-          <AlertTableCellContextProvider tableId={tableType} sourcererScope={pageScope}>
+          <AlertTableCellContextProvider
+            tableId={tableType}
+            sourcererScope={pageScope}
+            dataViewState={dataViewState}
+          >
             <ResponseOpsAlertsTable<SecurityAlertsTableContext>
               key={isEventRenderedView ? 'eventRenderedView' : 'defaultView'}
               ref={alertsTableRef}
