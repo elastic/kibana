@@ -6,6 +6,7 @@
  */
 
 import type { CoreSetup } from '@kbn/core/server';
+import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { AgentBuilderPluginSetup, AiIndexResolver } from '@kbn/agent-builder-server';
 import { registerContextEngineAgentBuilderIntegration } from './register_agent_builder_integration';
@@ -80,6 +81,7 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
 
     let resolver: AiIndexResolver | undefined;
     const register = jest.fn();
+    const logger = loggingSystemMock.createLogger();
     const agentBuilder = {
       agents: {
         register,
@@ -94,6 +96,7 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
       coreSetup,
       agentBuilder,
       workflowsManagement: {} as any,
+      logger,
     });
 
     if (!resolver) {
@@ -110,6 +113,7 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
       asCurrentUser,
       security,
       checkPrivileges,
+      logger,
     };
   };
 
@@ -181,13 +185,16 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
     expect(getMemoryWritableAiIndexIds).toHaveBeenCalledWith(aiIndices);
   });
 
-  it('propagates a failed memory write check so callers fail closed', async () => {
-    const { resolver, getMemoryWritableAiIndexIds } = setup({
+  it('keeps the readable AI indices but reports no memory when the memory write check fails', async () => {
+    const { resolver, getMemoryWritableAiIndexIds, logger } = setup({
       aiIndices: [{ id: 'my-custom', managed: false, dest: { type: 'index', value: 'idx' } }],
     });
     getMemoryWritableAiIndexIds.mockRejectedValue(new Error('cluster unreachable'));
 
-    await expect(resolver({ ids: ['my-custom'], request })).rejects.toThrow('cluster unreachable');
+    expect(await resolver({ ids: ['my-custom'], request })).toEqual([
+      { id: 'my-custom', esqlTarget: 'idx', canWriteMemories: false },
+    ]);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('cluster unreachable'));
   });
 
   it('asks the service for the requested ids only, so just those are probed', async () => {
