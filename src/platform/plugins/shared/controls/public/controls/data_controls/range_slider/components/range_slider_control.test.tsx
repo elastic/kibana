@@ -144,17 +144,19 @@ describe('RangeSliderControl', () => {
   });
 
   describe('popover', () => {
-    const openPopover = async (rangeSliderControl: ReturnType<typeof render>) => {
-      // the popover positions itself asynchronously once it is open
+    const lowerBoundTestSubj = 'rangeSlider__lowerBoundFieldNumber';
+
+    const focusLowerBound = async (rangeSliderControl: ReturnType<typeof render>) => {
+      // the popover will open on focus
       await act(async () => {
-        fireEvent.focus(rangeSliderControl.getByTestId('rangeSlider__lowerBoundFieldNumber'));
+        fireEvent.focus(rangeSliderControl.getByTestId(lowerBoundTestSubj));
       });
     };
 
     it('opens the slider popover when there is a range of values to select from', async () => {
       const rangeSliderControl = render(<RangeSliderControl {...defaultProps} />);
-      await openPopover(rangeSliderControl);
-
+      expect(rangeSliderControl.queryByTestId('rangeSlider__slider')).not.toBeInTheDocument();
+      await focusLowerBound(rangeSliderControl);
       expect(rangeSliderControl.queryByTestId('rangeSlider__slider')).toBeInTheDocument();
     });
 
@@ -162,9 +164,9 @@ describe('RangeSliderControl', () => {
       const rangeSliderControl = render(
         <RangeSliderControl {...defaultProps} min={undefined} max={undefined} />
       );
-      await openPopover(rangeSliderControl);
-
+      await focusLowerBound(rangeSliderControl);
       expect(rangeSliderControl.queryByTestId('rangeSlider__slider')).not.toBeInTheDocument();
+
       // the inputs stay usable, so that a selection with no results can be corrected
       expect(rangeSliderControl.getByTestId('rangeSlider__lowerBoundFieldNumber')).toHaveAttribute(
         'placeholder',
@@ -177,15 +179,13 @@ describe('RangeSliderControl', () => {
 
     it('cannot open the slider popover when the only value is a single number', async () => {
       const rangeSliderControl = render(<RangeSliderControl {...defaultProps} min={5} max={5} />);
-      await openPopover(rangeSliderControl);
-
+      await focusLowerBound(rangeSliderControl);
       expect(rangeSliderControl.queryByTestId('rangeSlider__slider')).not.toBeInTheDocument();
     });
 
     it('cannot open the slider popover while loading', async () => {
       const rangeSliderControl = render(<RangeSliderControl {...defaultProps} isLoading />);
-      await openPopover(rangeSliderControl);
-
+      await focusLowerBound(rangeSliderControl);
       expect(rangeSliderControl.queryByTestId('rangeSlider__slider')).not.toBeInTheDocument();
     });
   });

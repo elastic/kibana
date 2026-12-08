@@ -26,6 +26,14 @@ const render = (ui: React.ReactElement) => {
   return rtlRender(ui, { wrapper: EuiThemeProvider });
 };
 
+const renderPrependComponent = (api: TimeSliderControlApi) => {
+  const { CustomPrependComponent } = api;
+  if (!CustomPrependComponent) {
+    throw new Error('API does not return CustomPrependComponent');
+  }
+  return render(<CustomPrependComponent />);
+};
+
 describe('TimeSliderControlApi', () => {
   const uuid = 'myControl1';
 
@@ -137,10 +145,7 @@ describe('TimeSliderControlApi', () => {
       uuid,
       parentApi: dashboardApi,
     });
-    if (!api.CustomPrependComponent) {
-      throw new Error('API does not return CustomPrependComponent');
-    }
-    const { findByTestId } = render(<api.CustomPrependComponent />);
+    const { findByTestId } = renderPrependComponent(api);
     fireEvent.click(await findByTestId('timeSlider-previousTimeWindow'));
 
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -165,10 +170,7 @@ describe('TimeSliderControlApi', () => {
       uuid,
       parentApi: dashboardApi,
     });
-    if (!api.CustomPrependComponent) {
-      throw new Error('API does not return CustomPrependComponent');
-    }
-    const { findByTestId } = render(<api.CustomPrependComponent />);
+    const { findByTestId } = renderPrependComponent(api);
     fireEvent.click(await findByTestId('timeSlider-previousTimeWindow'));
     fireEvent.click(await findByTestId('timeSlider-previousTimeWindow'));
 
@@ -194,10 +196,7 @@ describe('TimeSliderControlApi', () => {
       uuid,
       parentApi: dashboardApi,
     });
-    if (!api.CustomPrependComponent) {
-      throw new Error('API does not return CustomPrependComponent');
-    }
-    const { findByTestId } = render(<api.CustomPrependComponent />);
+    const { findByTestId } = renderPrependComponent(api);
     fireEvent.click(await findByTestId('timeSlider-nextTimeWindow'));
 
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -222,10 +221,7 @@ describe('TimeSliderControlApi', () => {
       uuid,
       parentApi: dashboardApi,
     });
-    if (!api.CustomPrependComponent) {
-      throw new Error('API does not return CustomPrependComponent');
-    }
-    const { findByTestId } = render(<api.CustomPrependComponent />);
+    const { findByTestId } = renderPrependComponent(api);
     fireEvent.click(await findByTestId('timeSlider-nextTimeWindow'));
     fireEvent.click(await findByTestId('timeSlider-nextTimeWindow'));
     fireEvent.click(await findByTestId('timeSlider-nextTimeWindow'));
@@ -254,12 +250,9 @@ describe('TimeSliderControlApi', () => {
       uuid,
       parentApi: dashboardApi,
     });
-    if (!api.CustomPrependComponent) {
-      throw new Error('API does not return CustomPrependComponent');
-    }
 
     // advance time by clicking next
-    const { findByTestId } = render(<api.CustomPrependComponent />);
+    const { findByTestId } = renderPrependComponent(api);
     fireEvent.click(await findByTestId('timeSlider-nextTimeWindow'));
     await new Promise((resolve) => setTimeout(resolve, 0));
     // ensure time advanced
@@ -333,12 +326,9 @@ describe('TimeSliderControlApi', () => {
           getLastSavedStateForChild: () => lastSavedState,
         },
       });
-      if (!api.CustomPrependComponent) {
-        throw new Error('API does not return CustomPrependComponent');
-      }
       expect(await firstValueFrom(api.hasUnsavedChanges$)).toBe(false);
 
-      const { findByTestId } = render(<api.CustomPrependComponent />);
+      const { findByTestId } = renderPrependComponent(api);
       fireEvent.click(await findByTestId('timeSlider-nextTimeWindow'));
       expect(await firstValueFrom(api.hasUnsavedChanges$)).toBe(true);
 

@@ -93,7 +93,6 @@ describe('createDataControlOfType', () => {
 
   test('adds a new control as a pinned panel when the parent can pin panels', () => {
     const embeddable = getContainerWithPinning();
-
     createDataControlOfType(OPTIONS_LIST_CONTROL, { embeddable, state });
 
     expect(embeddable.addPinnedPanel).toHaveBeenCalledWith(newControl);
@@ -103,7 +102,6 @@ describe('createDataControlOfType', () => {
 
   test('adds a new control as a regular panel when the parent cannot pin panels', () => {
     const embeddable = getContainer();
-
     createDataControlOfType(OPTIONS_LIST_CONTROL, { embeddable, state });
 
     expect(embeddable.addNewPanel).toHaveBeenCalledWith(newControl, {
@@ -112,9 +110,8 @@ describe('createDataControlOfType', () => {
     expect(embeddable.replacePanel).not.toHaveBeenCalled();
   });
 
-  test('replaces the existing control, keeping its state, when given the id of a control', () => {
+  test('replaces the existing control, keeping its state, when given the ID of a control', () => {
     const embeddable = getContainerWithPinning();
-
     createDataControlOfType(OPTIONS_LIST_CONTROL, { embeddable, state, controlId: 'control1' });
 
     expect(embeddable.replacePanel).toHaveBeenCalledWith('control1', newControl);

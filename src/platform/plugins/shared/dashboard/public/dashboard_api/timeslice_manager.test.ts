@@ -161,6 +161,7 @@ describe('timeslice manager', () => {
         autoApplyFilters: false,
       });
       mountTimeSlider();
+
       appliedTimeslice$.next(firstSlice);
       expect(timeslice$.value).toEqual(fullRange);
 
@@ -172,8 +173,10 @@ describe('timeslice manager', () => {
       const { appliedTimeslice$, forcePublish$, mountTimeSlider, publishTimeslice, timeslice$ } =
         buildSetup({ autoApplyFilters: false });
       mountTimeSlider();
+
       appliedTimeslice$.next(firstSlice);
       publishTimeslice();
+
       // a further change is staged, but not applied
       appliedTimeslice$.next(secondSlice);
       expect(timeslice$.value).toEqual(firstSlice);

@@ -368,6 +368,7 @@ describe('RangeSliderControlApi', () => {
       data_view_id: 'myDataViewId',
       field_name: 'myFieldName',
     });
+
     const buildWithSelection = () =>
       factory.buildEmbeddable({
         initializeDrilldownsManager: jest.fn(),

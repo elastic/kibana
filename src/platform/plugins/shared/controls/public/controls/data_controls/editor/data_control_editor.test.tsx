@@ -296,63 +296,68 @@ describe('Data control editor', () => {
       return action.execute as jest.Mock;
     };
 
-    const mountExistingRangeSlider = async (title?: string) => {
-      getCreateAction('optionsList').mockClear();
-      getCreateAction('rangeSlider').mockClear();
-      const onUpdate = jest.fn();
-      const controlEditor = await mountComponent({
-        initialState: { field_name: 'bytes', title },
-        controlType: 'rangeSlider',
-        controlId: 'testId',
-        onUpdate,
-      });
-      const save = () =>
-        act(async () => {
-          fireEvent.click(controlEditor.getByTestId('control-editor-save'));
-        });
-      return { controlEditor, onUpdate, save };
-    };
-
-    test('updates the control in place when its type stays the same', async () => {
-      const { onUpdate, save } = await mountExistingRangeSlider('Custom title');
-      await save();
-
-      expect(onUpdate).toHaveBeenCalledWith(
-        expect.objectContaining({ field_name: 'bytes', title: 'Custom title' })
-      );
-      expect(getCreateAction('rangeSlider')).not.toHaveBeenCalled();
-      expect(getCreateAction('optionsList')).not.toHaveBeenCalled();
-    });
-
-    test('replaces the control, keeping its custom title, when its type changes', async () => {
-      const { controlEditor, onUpdate, save } = await mountExistingRangeSlider('Custom title');
-      await act(async () => {
-        fireEvent.click(controlEditor.getByTestId('create__optionsList'));
-      });
-      await save();
-
-      // the id of the existing control tells the action of the new type which control to replace
-      expect(getCreateAction('optionsList')).toHaveBeenCalledWith(
-        expect.objectContaining({
-          embeddable: dashboardApi,
+    describe.each([
+      { controlType: 'optionsList', otherControlType: 'rangeSlider' },
+      { controlType: 'rangeSlider', otherControlType: 'optionsList' },
+    ])('existing $controlType control', ({ controlType, otherControlType }) => {
+      const mountExistingControl = async (title?: string) => {
+        getCreateAction(controlType).mockClear();
+        getCreateAction(otherControlType).mockClear();
+        const onUpdate = jest.fn();
+        const controlEditor = await mountComponent({
+          initialState: { field_name: 'bytes', title },
+          controlType,
           controlId: 'testId',
-          state: expect.objectContaining({ field_name: 'bytes', title: 'Custom title' }),
-        })
-      );
-      expect(getCreateAction('rangeSlider')).not.toHaveBeenCalled();
-      expect(onUpdate).not.toHaveBeenCalled();
-    });
+          onUpdate,
+        });
+        const save = () =>
+          act(async () => {
+            fireEvent.click(controlEditor.getByTestId('control-editor-save'));
+          });
+        return { controlEditor, onUpdate, save };
+      };
 
-    test('replaces the control without a title, so that it takes the default one, when it has no custom title', async () => {
-      const { controlEditor, save } = await mountExistingRangeSlider();
-      await act(async () => {
-        fireEvent.click(controlEditor.getByTestId('create__optionsList'));
+      test('updates the control in place when its type stays the same', async () => {
+        const { onUpdate, save } = await mountExistingControl('Custom title');
+        await save();
+
+        expect(onUpdate).toHaveBeenCalledWith(
+          expect.objectContaining({ field_name: 'bytes', title: 'Custom title' })
+        );
+        expect(getCreateAction(controlType)).not.toHaveBeenCalled();
+        expect(getCreateAction(otherControlType)).not.toHaveBeenCalled();
       });
-      await save();
 
-      const [{ state }] = getCreateAction('optionsList').mock.calls[0];
-      expect(state.field_name).toBe('bytes');
-      expect(state.title).toBeUndefined();
+      test('replaces the control, keeping its custom title, when its type changes', async () => {
+        const { controlEditor, onUpdate, save } = await mountExistingControl('Custom title');
+        await act(async () => {
+          fireEvent.click(controlEditor.getByTestId(`create__${otherControlType}`));
+        });
+        await save();
+
+        // the id of the existing control tells the action of the new type which control to replace
+        expect(getCreateAction(otherControlType)).toHaveBeenCalledWith(
+          expect.objectContaining({
+            embeddable: dashboardApi,
+            controlId: 'testId',
+            state: expect.objectContaining({ field_name: 'bytes', title: 'Custom title' }),
+          })
+        );
+        expect(getCreateAction(controlType)).not.toHaveBeenCalled();
+        expect(onUpdate).not.toHaveBeenCalled();
+      });
+
+      test('replaces the control without a title, so that it takes the default one, when it has no custom title', async () => {
+        const { controlEditor, save } = await mountExistingControl();
+        await act(async () => {
+          fireEvent.click(controlEditor.getByTestId(`create__${otherControlType}`));
+        });
+        await save();
+
+        const [{ state }] = getCreateAction(otherControlType).mock.calls[0];
+        expect(state.field_name).toBe('bytes');
+        expect(state.title).toBeUndefined();
+      });
     });
   });
 
