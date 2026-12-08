@@ -16,6 +16,7 @@ import {
   EuiTimeline,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 
 import React, { useMemo } from 'react';
 
@@ -256,19 +257,44 @@ export const UserActionsList = React.memo(
       ]
     );
 
-    const commentsList = collapsibleComments.map(({ commentId, ...comment }, _) => {
-      return <EuiComment key={commentId} {...comment} />;
+    const parentRef = React.useRef(null);
+    const rowVirtualizer = useVirtualizer({
+      count: collapsibleComments.length,
+      getScrollElement: () => parentRef.current, // the scrollable element for the virtualizer
+      estimateSize: () => 200, // guess of size
+      overscan: 5, // the number of items to render above and below the visible area
+      gap: 24, // spacing between items in the virtualized list
+    });
+
+    const commentsList = rowVirtualizer.getVirtualItems().map((virtualRow) => {
+      const { commentId, ...comment } = collapsibleComments[virtualRow.index];
+      return (
+        <EuiComment
+          key={commentId}
+          {...comment}
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: '100%',
+            transform: `translateY(${virtualRow.start}px)`,
+          }}
+        />
+      );
     });
 
     return (
       <CommentRenderingProvider value={commentRenderingContext}>
-        <EuiTimeline
-          css={getCommentListCss(euiTheme)}
-          data-test-subj="user-actions-list"
-          gutterSize="l"
-        >
-          {commentsList}
-        </EuiTimeline>
+        <div ref={parentRef} style={{ height: '400px', overflow: 'auto' }}>
+          <EuiTimeline
+            css={getCommentListCss(euiTheme)}
+            data-test-subj="user-actions-list"
+            gutterSize="l"
+            style={{ height: `${rowVirtualizer.getTotalSize()}px`, position: 'relative' }}
+          >
+            {commentsList}
+          </EuiTimeline>
+        </div>
       </CommentRenderingProvider>
     );
   }

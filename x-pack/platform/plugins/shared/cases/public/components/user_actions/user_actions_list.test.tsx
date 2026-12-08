@@ -6,12 +6,12 @@
  */
 
 import React from 'react';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { basicCase } from '../../containers/mock';
 import { UserActionsList } from './user_actions_list';
-import { renderWithTestingProviders } from '../../common/mock';
+import { mockVirtualizedListViewport, renderWithTestingProviders } from '../../common/mock';
 
 const actionsHandlerMock = {
   loadingCommentIds: [],
@@ -43,8 +43,15 @@ jest.mock('react-router-dom', () => ({
 jest.mock('../../common/lib/kibana');
 
 describe('UserActionsList', () => {
+  let viewportSpy: jest.SpyInstance<number, []>;
+
   beforeEach(() => {
     jest.clearAllMocks();
+    viewportSpy = mockVirtualizedListViewport();
+  });
+
+  afterEach(() => {
+    viewportSpy.mockRestore();
   });
 
   it('renders list correctly', async () => {
@@ -108,5 +115,24 @@ describe('UserActionsList', () => {
 
     expect(await screen.findByTestId('test-comment')).toBeInTheDocument();
     expect(screen.queryByTestId('case-user-action-preview-0')).not.toBeInTheDocument();
+  });
+
+  describe('virtualization', () => {
+    it('mounts only the activities near the viewport', async () => {
+      const comments = Array.from({ length: 200 }, (_, i) => ({
+        actionId: `action-${i}-0`,
+        username: 'elastic',
+        children: <div>{`Comment number ${i}`}</div>,
+      }));
+
+      renderWithTestingProviders(<UserActionsList {...defaultProps} comments={comments} />);
+
+      const list = await screen.findByTestId('user-actions-list');
+      const rows = within(list).getAllByRole('listitem');
+
+      expect(rows.length).toBeLessThan(20);
+      expect(screen.getByText('Comment number 0')).toBeInTheDocument();
+      expect(screen.queryByText('Comment number 199')).not.toBeInTheDocument();
+    });
   });
 });
