@@ -73,14 +73,14 @@ export const Page: FC<PageProps> = ({ existingJobsAndGroups, jobType }) => {
       jobType === JOB_TYPE.ESQL_BASIC
         ? new EsqlBasicJobCreator(mlApi, newJobCapsService)
         : jobType === JOB_TYPE.ESQL_ADVANCED
-        ? new EsqlAdvancedJobCreator(mlApi, newJobCapsService)
-        : jobCreatorFactory(jobType)(
-            mlApi,
-            newJobCapsService,
-            dataSourceContext.selectedDataView,
-            dataSourceContext.selectedSavedSearch,
-            dataSourceContext.combinedQuery
-          ),
+          ? new EsqlAdvancedJobCreator(mlApi, newJobCapsService)
+          : jobCreatorFactory(jobType)(
+              mlApi,
+              newJobCapsService,
+              dataSourceContext.selectedDataView,
+              dataSourceContext.selectedSavedSearch,
+              dataSourceContext.combinedQuery
+            ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [jobType]
   );
@@ -96,8 +96,8 @@ export const Page: FC<PageProps> = ({ existingJobsAndGroups, jobType }) => {
     jobType === JOB_TYPE.ADVANCED
       ? WIZARD_STEPS.ADVANCED_CONFIGURE_DATAFEED
       : isEsql
-      ? WIZARD_STEPS.ESQL_QUERY
-      : WIZARD_STEPS.TIME_RANGE;
+        ? WIZARD_STEPS.ESQL_QUERY
+        : WIZARD_STEPS.TIME_RANGE;
 
   let autoSetTimeRange = jobCloningService.autoSetTimeRange;
 
@@ -254,7 +254,8 @@ export const Page: FC<PageProps> = ({ existingJobsAndGroups, jobType }) => {
               values={{ dataViewName: jobCreator.indexPatternDisplayName }}
             />
           )}
-          {jobCreator.projectRouting !== null ? (
+          {/* ES|QL jobs show the project scope in the query step's picker */}
+          {!isEsql && jobCreator.projectRouting !== null ? (
             <FormattedMessage
               id="xpack.ml.newJob.page.createJob.projectScope"
               defaultMessage=", project scope: {projectScope}"

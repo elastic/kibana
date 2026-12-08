@@ -62,6 +62,7 @@ import { validateEsqlQuery, type EsqlQueryProblem } from './validate_esql_query'
 import { getEsqlBucketSpan, getEsqlColumnFunctions } from './esql_stats_columns';
 import { useEsqlQueryExecution } from './use_esql_query_execution';
 import { EsqlResultsTable } from './esql_results_table';
+import { EsqlProjectPicker } from './esql_project_picker';
 import { useMlKibana } from '../../../../../contexts/kibana';
 import { useToastNotificationService } from '../../../../../services/toast_notification_service';
 
@@ -146,8 +147,21 @@ export const EsqlQueryStep: FC<StepProps> = ({ setCurrentStep, isCurrentStep }) 
     end: jobCreator.end,
   });
 
-  const projectRouting =
-    getProjectRoutingFromEsqlQuery(query.esql) ?? jobCreator.projectRouting ?? undefined;
+  const [selectedProjectRouting, setSelectedProjectRouting] = useState(
+    jobCreator.projectRouting ?? undefined
+  );
+  // a SET project_routing command in the query overrides the picker
+  const queryProjectRouting = getProjectRoutingFromEsqlQuery(query.esql);
+  const projectRouting = queryProjectRouting ?? selectedProjectRouting;
+
+  const onProjectRoutingChange = useCallback(
+    (newProjectRouting: string) => {
+      setSelectedProjectRouting(newProjectRouting);
+      jobCreator.projectRouting = newProjectRouting;
+      jobCreatorUpdate();
+    },
+    [jobCreator, jobCreatorUpdate]
+  );
 
   const onTextLangQueryChange = useCallback(
     (value: AggregateQuery) => {
@@ -348,6 +362,11 @@ export const EsqlQueryStep: FC<StepProps> = ({ setCurrentStep, isCurrentStep }) 
 
   return (
     <>
+      <EsqlProjectPicker
+        projectRouting={projectRouting}
+        isSetByQuery={queryProjectRouting !== undefined}
+        onProjectRoutingChange={onProjectRoutingChange}
+      />
       <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false} wrap>
         <EuiFlexItem grow={false}>
           <TimeRangePicker timeRange={timeRange} setTimeRange={onTimeRangeChange} />
