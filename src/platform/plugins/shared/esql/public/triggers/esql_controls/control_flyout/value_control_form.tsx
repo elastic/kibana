@@ -431,6 +431,7 @@ export function ValueControlForm({
         <AllowAny
           allowAny={allowAny}
           isDisabled={isAllowAnyDisabled}
+          singleSelect={singleSelect}
           onAllowAnyChange={setAllowAny}
         />
       )}

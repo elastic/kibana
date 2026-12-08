@@ -55,12 +55,14 @@ describe('ValueControlForm', () => {
     get: (key: string) => uiConfig[key],
   } as IUiSettingsClient;
 
+  const coreStart = coreMock.createStart();
   const services = {
     uiSettings,
     settings: {
       client: uiSettings,
     },
-    core: coreMock.createStart(),
+    core: coreStart,
+    docLinks: coreStart.docLinks,
     data: dataMock,
   };
 
@@ -408,9 +410,11 @@ describe('ValueControlForm', () => {
 
       it('should be on for a new control, which starts with no selection', async () => {
         const onSaveControl = jest.fn();
-        const { findByTestId } = renderValuesFlyout({ onSaveControl });
+        const { findByTestId, findByText } = renderValuesFlyout({ onSaveControl });
 
         expect(await findByTestId('esqlControlAllowAny')).toBeChecked();
+        expect(await findByText('Make selection optional')).toBeInTheDocument();
+        expect(await findByTestId('esqlControlAllowAnyTooltip')).toBeInTheDocument();
         await findByTestId('esqlValuesPreviewStrings');
         const saveButton = await findByTestId('saveEsqlControlsFlyoutButton');
         await waitFor(() => expect(saveButton).not.toBeDisabled());
@@ -449,18 +453,17 @@ describe('ValueControlForm', () => {
           esql_query: 'FROM foo | STATS BY field',
           control_type: EsqlControlType.VALUES_FROM_QUERY,
         } as OptionsListESQLControlState;
-        const { findByTestId, queryByTestId } = renderValuesFlyout({
+        const { findByTestId } = renderValuesFlyout({
           onSaveControl,
           initialState,
         });
 
         const allowAnySwitch = await findByTestId('esqlControlAllowAny');
         expect(allowAnySwitch).not.toBeChecked();
-        expect(queryByTestId('esqlControlAllowAnyInfo')).not.toBeInTheDocument();
-        fireEvent.click(allowAnySwitch);
         expect(await findByTestId('esqlControlAllowAnyInfo')).toHaveTextContent(
-          'With no selection, conditions on the variable match everything. This works with ==, IN, MV_CONTAINS, and MV_INTERSECTS in a WHERE command.'
+          'Making selection optional requires using this variable with ==, IN, MV_CONTAINS, or MV_INTERSECTS in a WHERE command.'
         );
+        fireEvent.click(allowAnySwitch);
         await findByTestId('esqlValuesPreviewStrings');
         const saveButton = await findByTestId('saveEsqlControlsFlyoutButton');
         await waitFor(() => expect(saveButton).not.toBeDisabled());
@@ -485,7 +488,7 @@ describe('ValueControlForm', () => {
         expect(allowAnySwitch).not.toBeChecked();
         expect(allowAnySwitch).toBeDisabled();
         expect(await findByTestId('esqlControlAllowAnyInfo')).toHaveTextContent(
-          '"Any" is not supported where this variable is used in the query. It works with ==, IN, MV_CONTAINS, and MV_INTERSECTS in a WHERE command.'
+          'Making selection optional requires using this variable with ==, IN, MV_CONTAINS, or MV_INTERSECTS in a WHERE command.'
         );
         await findByTestId('esqlValuesPreviewStrings');
         const saveButton = await findByTestId('saveEsqlControlsFlyoutButton');
@@ -507,6 +510,10 @@ describe('ValueControlForm', () => {
         const allowAnySwitch = await findByTestId('esqlControlAllowAny');
         expect(allowAnySwitch).toBeChecked();
         expect(allowAnySwitch).not.toBeDisabled();
+        expect(await findByTestId('esqlControlAllowAnyDocsLink')).toHaveAttribute(
+          'href',
+          expect.stringContaining('esql-kibana#esql-any-controls')
+        );
       });
 
       it('should not be offered for a time interval', async () => {
@@ -544,6 +551,26 @@ describe('ValueControlForm', () => {
 
         const typeDropdown = await findByTestId('esqlControlTypeDropdown');
         expect(typeDropdown).not.toBeDisabled();
+      });
+
+      it('should word the optional selection switch for several values', async () => {
+        const { findByTestId, findByText } = render(
+          <KibanaContextProvider services={services}>
+            <IntlProvider locale="en">
+              <ESQLControlsFlyout
+                {...defaultProps}
+                initialVariableType={ESQLVariableType.MULTI_VALUES}
+                queryString="FROM foo | WHERE MV_CONTAINS(field, "
+                esqlVariables={[]}
+              />
+            </IntlProvider>
+          </KibanaContextProvider>
+        );
+
+        expect(await findByText('Make selections optional')).toBeInTheDocument();
+        expect(await findByTestId('esqlControlAllowAnyInfo')).toHaveTextContent(
+          'Making selections optional requires using this variable with MV_CONTAINS or MV_INTERSECTS in a WHERE command.'
+        );
       });
     });
   });

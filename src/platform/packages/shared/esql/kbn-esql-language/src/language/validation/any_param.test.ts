@@ -76,7 +76,17 @@ describe('"Any" validation warning', () => {
       query.lastIndexOf('?host'),
     ]);
     expect(warnings[0].text).toBe(
-      'The control of ?host allows "Any", which is not supported here. The query fails when nothing is selected.\n"Any" works with ==, IN, MV_CONTAINS, and MV_INTERSECTS in WHERE.'
+      'The control for ?host can be cleared, but the query fails here when nothing is selected. Use ==, IN, MV_CONTAINS, or MV_INTERSECTS in a WHERE command, or turn off Make selection optional.'
+    );
+  });
+
+  it('names only the multi-value functions and the plural switch for a multi-value variable', async () => {
+    const [{ text }] = await getAnyWarnings('FROM a | WHERE name != ?host', [
+      { ...host, type: ESQLVariableType.MULTI_VALUES },
+    ]);
+
+    expect(text).toBe(
+      'The control for ?host can be cleared, but the query fails here when nothing is selected. Use MV_CONTAINS or MV_INTERSECTS in a WHERE command, or turn off Make selections optional.'
     );
   });
 

@@ -28,6 +28,7 @@ import {
   EuiButtonEmpty,
   EuiButton,
   EuiLink,
+  EuiIconTip,
   EuiFlyoutHeader,
   EuiTitle,
   EuiBetaBadge,
@@ -310,50 +311,82 @@ export function ControlSelectionType({
   );
 }
 
-const getAllowAnyHelpText = (allowAny: boolean, isDisabled: boolean) => {
-  if (isDisabled) {
-    return i18n.translate('esql.flyout.allowAny.unsupportedHelpText', {
-      defaultMessage:
-        '"Any" is not supported where this variable is used in the query. It works with {operators} in a WHERE command.',
-      values: { operators: getAnyOperatorsText() },
-    });
-  }
-  if (allowAny) {
-    return i18n.translate('esql.flyout.allowAny.helpText', {
-      defaultMessage:
-        'With no selection, conditions on the variable match everything. This works with {operators} in a WHERE command.',
-      values: { operators: getAnyOperatorsText() },
-    });
-  }
-};
-
 export function AllowAny({
   allowAny,
   isDisabled,
+  singleSelect,
   onAllowAnyChange,
 }: {
   allowAny: boolean;
   isDisabled: boolean;
+  singleSelect: boolean;
   onAllowAnyChange: (allowAny: boolean) => void;
 }) {
-  const helpText = getAllowAnyHelpText(allowAny, isDisabled);
+  const {
+    services: { docLinks },
+  } = useKibana<ServiceDeps>();
+  const operators = getAnyOperatorsText(!singleSelect);
   return (
     <>
       <EuiSpacer size="m" />
       <EuiFormRow
         fullWidth
-        helpText={helpText && <span data-test-subj="esqlControlAllowAnyInfo">{helpText}</span>}
+        helpText={
+          <span data-test-subj="esqlControlAllowAnyInfo">
+            {singleSelect
+              ? i18n.translate('esql.flyout.allowAny.singleHelpText', {
+                  defaultMessage:
+                    'Making selection optional requires using this variable with {operators} in a WHERE command.',
+                  values: { operators },
+                })
+              : i18n.translate('esql.flyout.allowAny.multiHelpText', {
+                  defaultMessage:
+                    'Making selections optional requires using this variable with {operators} in a WHERE command.',
+                  values: { operators },
+                })}{' '}
+            <EuiLink
+              href={docLinks?.links.query.queryESQLAnyControls}
+              target="_blank"
+              data-test-subj="esqlControlAllowAnyDocsLink"
+            >
+              {i18n.translate('esql.flyout.allowAny.learnMore', {
+                defaultMessage: 'Learn more',
+              })}
+            </EuiLink>
+          </span>
+        }
       >
-        <EuiSwitch
-          compressed
-          label={i18n.translate('esql.flyout.allowAny.label', {
-            defaultMessage: 'Allow "Any"',
-          })}
-          checked={allowAny}
-          disabled={isDisabled}
-          onChange={(e) => onAllowAnyChange(e.target.checked)}
-          data-test-subj="esqlControlAllowAny"
-        />
+        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+          <EuiFlexItem grow={false}>
+            <EuiSwitch
+              compressed
+              label={
+                singleSelect
+                  ? i18n.translate('esql.flyout.allowAny.singleLabel', {
+                      defaultMessage: 'Make selection optional',
+                    })
+                  : i18n.translate('esql.flyout.allowAny.multiLabel', {
+                      defaultMessage: 'Make selections optional',
+                    })
+              }
+              checked={allowAny}
+              disabled={isDisabled}
+              onChange={(e) => onAllowAnyChange(e.target.checked)}
+              data-test-subj="esqlControlAllowAny"
+            />
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiIconTip
+              type="info"
+              color="subdued"
+              content={i18n.translate('esql.flyout.allowAny.tooltip', {
+                defaultMessage:
+                  'When this is on, viewers can clear the control, and panels show all values instead of filtering by this variable.',
+              })}
+              iconProps={{ 'data-test-subj': 'esqlControlAllowAnyTooltip' }}
+            />
+          </EuiFlexItem>
+        </EuiFlexGroup>
       </EuiFormRow>
     </>
   );

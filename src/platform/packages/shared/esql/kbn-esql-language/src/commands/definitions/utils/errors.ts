@@ -70,8 +70,8 @@ function getMessageAndTypeFromId<K extends ErrorTypes>({
       return {
         message: i18n.translate('esqlLanguage.esql.validation.anyParamUnsupported', {
           defaultMessage:
-            'The control of {name} allows "Any", which is not supported here. The query fails when nothing is selected.\n"Any" works with {operators} in WHERE.',
-          values: { name: out.name, operators: out.operators },
+            'The control for {name} can be cleared, but the query fails here when nothing is selected. Use {operators} in a WHERE command, or turn off {isMultiValue, select, true {Make selections optional} other {Make selection optional}}.',
+          values: { name: out.name, operators: out.operators, isMultiValue: out.isMultiValue },
         }),
         type: 'warning',
         underlinedWarning: true,

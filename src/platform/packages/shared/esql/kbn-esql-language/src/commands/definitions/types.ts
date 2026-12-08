@@ -321,7 +321,7 @@ export interface ValidationErrors {
   };
   anyParamUnsupported: {
     message: string;
-    type: { name: string; operators: string };
+    type: { name: string; operators: string; isMultiValue: boolean };
   };
   unknownFunction: {
     message: string;
