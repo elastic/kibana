@@ -125,7 +125,8 @@ export const AI_POLICIES: readonly AiPolicyDefinition[] = [
       'A ChatGPT Enterprise agent run that called a connector action, such as Google Drive write, that is not approved.',
     valueKind: 'connector_action',
     sources: ['chatgpt_enterprise'],
-    matchInputs: { chatgpt_enterprise: { field: `${CHATGPT_DETAILS}.connector_id` } },
+    // The compared value is the connector's ID and the action's name, joined by a colon.
+    matchInputs: { chatgpt_enterprise: { field: `${CHATGPT_DETAILS}.connector_id:action_name` } },
     unit: 'connector call',
     valuesLabel: 'Approved connector actions',
     defaultApproved: ['jira:read'],

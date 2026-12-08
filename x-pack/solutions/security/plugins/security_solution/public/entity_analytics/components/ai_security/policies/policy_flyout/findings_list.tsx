@@ -81,7 +81,9 @@ export const FindingsList = ({
                     ? finding.outcome
                     : i18n.OUTCOME_UNKNOWN}
                   {finding.conversationId
-                    ? ` · ${i18n.CONVERSATION(finding.conversationId.slice(0, 8), 1)}`
+                    ? ` · ${(finding.source === 'chatgpt_enterprise'
+                        ? i18n.RUN
+                        : i18n.CONVERSATION)(finding.conversationId.slice(0, 8), 1)}`
                     : ''}
                 </EuiText>
               </EuiFlexItem>

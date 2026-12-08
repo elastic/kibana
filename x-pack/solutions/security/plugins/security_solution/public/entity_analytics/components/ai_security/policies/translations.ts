@@ -127,6 +127,11 @@ export const CONVERSATION = (id: string, count: number) =>
     defaultMessage: 'Conversation {id} · {count, plural, one {# tool call} other {# tool calls}}',
     values: { id, count },
   });
+export const RUN = (id: string, count: number) =>
+  i18n.translate(`${ID}.run`, {
+    defaultMessage: 'Run {id} · {count, plural, one {# connector call} other {# connector calls}}',
+    values: { id, count },
+  });
 export const LAUNCH = i18n.translate(`${ID}.launch`, { defaultMessage: 'Launch' });
 export const CONNECTOR_CALL = (connector: string) =>
   i18n.translate(`${ID}.connectorCall`, {
