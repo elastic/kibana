@@ -267,7 +267,7 @@ When you assign a GitHub connector to an Agent Builder agent, the agent also get
 
 For anything else, such as reading an issue's comments or creating a pull request, the agent uses the [connector actions](#github-action-configuration).
 
-To learn how agents get connector skills and what they need to run, refer to [Connector skills](docs-content://explore-analyze/ai-features/agent-builder/builtin-skills-reference.md#agent-builder-connector-skills).
+The skill runs as a workflow. It needs Elastic Workflows and the **Execute** privilege for **Workflows**. If either is missing, the agent uses the connector actions instead. For details, refer to [Connector skills](docs-content://explore-analyze/ai-features/agent-builder/builtin-skills-reference.md#agent-builder-connector-skills).
 
 ## Connector networking configuration [github-connector-networking-configuration]
 
