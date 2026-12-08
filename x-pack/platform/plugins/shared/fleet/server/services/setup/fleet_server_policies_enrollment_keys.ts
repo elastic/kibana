@@ -8,7 +8,7 @@
 import type { ElasticsearchClient, SavedObjectsClientContract, Logger } from '@kbn/core/server';
 import pMap from 'p-map';
 
-import { ENROLLMENT_API_KEYS_INDEX } from '../../../common/constants';
+import { AGENT_POLICY_INDEX, ENROLLMENT_API_KEYS_INDEX } from '../../../common/constants';
 
 import { agentPolicyService } from '../agent_policy';
 import { generateEnrollmentAPIKey } from '../api_keys';
@@ -70,6 +70,11 @@ export async function ensureAgentPoliciesFleetServerKeysAndPolicies({
   });
 
   const agentPolicyIds = agentPolicies.map((agentPolicy) => agentPolicy.id);
+
+  // .fleet-policies writes don't wait for a refresh, and setup may have just deployed policies
+  // (agent policy schema upgrade). Refresh so those revisions aren't seen as missing and
+  // deployed a second time.
+  await esClient.indices.refresh({ index: AGENT_POLICY_INDEX, ignore_unavailable: true });
 
   // Resolve the latest deployed revision and which policies already have an enrollment API key
   const [latestRevisionByPolicyId, policyIdsWithEnrollmentKeys] = await Promise.all([
