@@ -36,15 +36,17 @@ export const ZOOM_STEP_DURATION_MS = 200;
 export const FIT_PADDING = 0.12;
 
 /** Gap between packed groups and types, in world units. */
-export const PACK_PADDING = 170;
+export const PACK_PADDING = 70;
 
 /** Label width as a fraction of the circle radius. */
-export const LABEL_WIDTH_RATIO = 1.7;
-/** Label font size as a fraction of the circle radius. */
-export const LABEL_FONT_RATIO = 0.22;
+export const LABEL_WIDTH_RATIO = 2.45;
+/** Group and type label font size as a fraction of the circle radius. */
+export const LABEL_FONT_RATIO = 0.3;
+/** KI label font size as a fraction of the KI radius. */
+export const KI_LABEL_FONT_RATIO = 0.4;
 
 /** Largest KI node radius, as a fraction of its type's radius. Keeps dots the same size on screen. */
-export const KI_MAX_RADIUS_RATIO = 0.18;
+export const KI_MAX_RADIUS_RATIO = 0.5;
 
 /**
  * Pack weight of a KI is `1 + kiSizeVariation * KI_PACK_WEIGHT_MAX_SPREAD * (hash - 0.5)`, so at

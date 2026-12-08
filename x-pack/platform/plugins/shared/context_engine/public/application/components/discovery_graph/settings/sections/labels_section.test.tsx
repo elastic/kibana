@@ -14,9 +14,11 @@ import { LabelsSection } from './labels_section';
 
 const SettingsProbe = (): React.ReactElement => {
   const { settings } = useDiscoveryGraphSettings();
+  const { positions, fontSizeRatios, showKiLabels } = settings.labels;
   return (
     <div data-test-subj="contextDiscoveryGraphSettingsLabelsProbe">
-      {settings.labels.circleLabelPosition}|{String(settings.labels.showKiLabels)}
+      {positions.group}|{positions.type}|{positions.ki}|{fontSizeRatios.group}|{fontSizeRatios.type}
+      |{fontSizeRatios.ki}|{String(showKiLabels)}
     </div>
   );
 };
@@ -34,19 +36,41 @@ const renderLabelsSection = () =>
   );
 
 describe('LabelsSection', () => {
-  it('updates circleLabelPosition when the select changes', () => {
+  it('updates per-level label position when a select changes', () => {
     renderLabelsSection();
 
     expect(screen.getByTestId('contextDiscoveryGraphSettingsLabelsProbe')).toHaveTextContent(
-      'inside|true'
+      'inside|inside|below|0.3|0.3|0.4|true'
     );
 
-    fireEvent.change(screen.getByTestId('contextDiscoveryGraphSettingsLabelsCircleLabelPosition'), {
+    fireEvent.change(screen.getByTestId('contextDiscoveryGraphSettingsLabelsPositionType'), {
       target: { value: 'above' },
     });
 
     expect(screen.getByTestId('contextDiscoveryGraphSettingsLabelsProbe')).toHaveTextContent(
-      'above|true'
+      'inside|above|below|0.3|0.3|0.4|true'
+    );
+
+    fireEvent.change(screen.getByTestId('contextDiscoveryGraphSettingsLabelsPositionKi'), {
+      target: { value: 'inside' },
+    });
+
+    expect(screen.getByTestId('contextDiscoveryGraphSettingsLabelsProbe')).toHaveTextContent(
+      'inside|above|inside|0.3|0.3|0.4|true'
+    );
+  });
+
+  it('updates per-level font size ratio when a range changes', () => {
+    renderLabelsSection();
+
+    const groupFontRanges = screen
+      .getAllByTestId('contextDiscoveryGraphSettingsLabelsFontSizeRatioGroup')
+      .filter((element) => element.getAttribute('type') === 'range');
+    expect(groupFontRanges.length).toBeGreaterThan(0);
+    fireEvent.change(groupFontRanges[0], { target: { value: '0.75' } });
+
+    expect(screen.getByTestId('contextDiscoveryGraphSettingsLabelsProbe')).toHaveTextContent(
+      'inside|inside|below|0.75|0.3|0.4|true'
     );
   });
 
@@ -56,7 +80,7 @@ describe('LabelsSection', () => {
     fireEvent.click(screen.getByTestId('contextDiscoveryGraphSettingsLabelsShowKiLabels'));
 
     expect(screen.getByTestId('contextDiscoveryGraphSettingsLabelsProbe')).toHaveTextContent(
-      'inside|false'
+      'inside|inside|below|0.3|0.3|0.4|false'
     );
   });
 });

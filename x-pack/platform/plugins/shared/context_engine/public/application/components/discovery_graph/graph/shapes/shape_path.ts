@@ -12,13 +12,26 @@ const CX = 50;
 const CY = 50;
 const R = 50;
 
+const BLOB_OUTLINE_SAMPLE_STEPS = 16;
+
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));
 
-const PATH_COORD_MIN = -3;
-const PATH_COORD_MAX = 103;
+interface Point {
+  x: number;
+  y: number;
+}
 
-const clampPathCoord = (value: number): number => clamp(value, PATH_COORD_MIN, PATH_COORD_MAX);
+interface CubicSegment {
+  cp1: Point;
+  cp2: Point;
+  end: Point;
+}
+
+interface BlobCurves {
+  start: Point;
+  segments: CubicSegment[];
+}
 
 const polar = (angleDeg: number, radius: number): string => {
   const rad = (angleDeg * Math.PI) / 180;
@@ -27,10 +40,17 @@ const polar = (angleDeg: number, radius: number): string => {
   return `${x.toFixed(3)} ${y.toFixed(3)}`;
 };
 
-const polarPoint = (angleDeg: number, radius: number): { x: number; y: number } => {
+const polarPoint = (angleDeg: number, radius: number): Point => {
   const rad = (angleDeg * Math.PI) / 180;
   return { x: CX + radius * Math.cos(rad), y: CY + radius * Math.sin(rad) };
 };
+
+const distanceFromCenter = (p: Point): number => Math.hypot(p.x - CX, p.y - CY);
+
+const scalePointAroundCenter = (p: Point, factor: number): Point => ({
+  x: CX + (p.x - CX) * factor,
+  y: CY + (p.y - CY) * factor,
+});
 
 const regularPolygonPath = (sides: number): string => {
   const start = -90;
@@ -41,19 +61,6 @@ const regularPolygonPath = (sides: number): string => {
     return `L ${point}`;
   });
   return `M ${first} ${segments.join(' ')} Z`;
-};
-
-const starPath = (): string => {
-  const outerR = 50;
-  const innerR = 22;
-  const segments: string[] = [];
-  for (let i = 0; i < 10; i += 1) {
-    const angle = -90 + i * 36;
-    const radius = i % 2 === 0 ? outerR : innerR;
-    const point = polar(angle, radius);
-    segments.push(i === 0 ? `M ${point}` : `L ${point}`);
-  }
-  return `${segments.join(' ')} Z`;
 };
 
 const inscribedSquarePath = (cornerRadius: number): string => {
@@ -86,21 +93,79 @@ const STATIC_SHAPE_PATHS: Record<Exclude<NodeShapeId, 'blob'>, string> = {
   square: inscribedSquarePath(0),
   roundedSquare: inscribedSquarePath(10),
   diamond: regularPolygonPath(4),
-  triangle: regularPolygonPath(3),
   pentagon: regularPolygonPath(5),
   hexagon: regularPolygonPath(6),
   octagon: regularPolygonPath(8),
-  star: starPath(),
 };
 
 export type ShapePathOptions = { seed?: string } & Partial<BlobSettings>;
+
+/** Blob options for a node; `seed` must be the node key so layout and rendering agree. */
+export const getBlobShapeOptions = (
+  {
+    blobLobes,
+    blobIrregularity,
+    blobAngleJitter,
+    blobRipples,
+    blobSmoothness,
+    blobSeed,
+  }: BlobSettings,
+  seed: string
+): ShapePathOptions => ({
+  seed,
+  blobLobes,
+  blobIrregularity,
+  blobAngleJitter,
+  blobRipples,
+  blobSmoothness,
+  blobSeed,
+});
 
 interface PolarControlPoint {
   angle: number;
   radius: number;
 }
 
-const blobPath = ({
+const formatBlobPath = (start: Point, segments: CubicSegment[]): string => {
+  const curves = segments.map(
+    (seg) =>
+      `C ${seg.cp1.x.toFixed(3)} ${seg.cp1.y.toFixed(3)} ${seg.cp2.x.toFixed(3)} ${seg.cp2.y.toFixed(
+        3
+      )} ${seg.end.x.toFixed(3)} ${seg.end.y.toFixed(3)}`
+  );
+  return `M ${start.x.toFixed(3)} ${start.y.toFixed(3)} ${curves.join(' ')} Z`;
+};
+
+const collectBlobPoints = (start: Point, segments: CubicSegment[]): Point[] => {
+  const points = [start];
+  for (const seg of segments) {
+    points.push(seg.cp1, seg.cp2, seg.end);
+  }
+  return points;
+};
+
+const scaleBlobCurvesIntoCircle = (start: Point, segments: CubicSegment[]): BlobCurves => {
+  const allPoints = collectBlobPoints(start, segments);
+  let maxDist = 0;
+  for (const p of allPoints) {
+    maxDist = Math.max(maxDist, distanceFromCenter(p));
+  }
+  if (maxDist <= R) {
+    return { start, segments };
+  }
+  const factor = R / maxDist;
+  const scale = (p: Point): Point => scalePointAroundCenter(p, factor);
+  return {
+    start: scale(start),
+    segments: segments.map((seg) => ({
+      cp1: scale(seg.cp1),
+      cp2: scale(seg.cp2),
+      end: scale(seg.end),
+    })),
+  };
+};
+
+const buildBlobCurves = ({
   seed = 'blob',
   blobLobes = 7,
   blobIrregularity = 0.6,
@@ -108,7 +173,7 @@ const blobPath = ({
   blobRipples = 0.3,
   blobSmoothness = 1,
   blobSeed = 0,
-}: ShapePathOptions): string => {
+}: ShapePathOptions): BlobCurves | null => {
   const lobeCount = clamp(Math.round(blobLobes), 3, 16);
   const irregularity = clamp(blobIrregularity, 0, 1);
   const angleJitter = clamp(blobAngleJitter, 0, 1);
@@ -117,7 +182,7 @@ const blobPath = ({
   const roundedBlobSeed = Math.round(blobSeed);
 
   if (irregularity === 0 && ripples === 0) {
-    return STATIC_SHAPE_PATHS.circle;
+    return null;
   }
 
   const step = 360 / lobeCount;
@@ -151,24 +216,90 @@ const blobPath = ({
 
   const points = outlinePoints.map((p) => polarPoint(p.angle, p.radius));
   const n = points.length;
-  const first = points[0];
-  const curves = Array.from({ length: n }, (_, i) => {
+  const start = points[0];
+  const segments = Array.from({ length: n }, (_, i) => {
     const p0 = points[(i - 1 + n) % n];
     const p1 = points[i];
     const p2 = points[(i + 1) % n];
     const p3 = points[(i + 2) % n];
-    const cp1x = clampPathCoord(p1.x + ((p2.x - p0.x) * smoothness) / 6);
-    const cp1y = clampPathCoord(p1.y + ((p2.y - p0.y) * smoothness) / 6);
-    const cp2x = clampPathCoord(p2.x - ((p3.x - p1.x) * smoothness) / 6);
-    const cp2y = clampPathCoord(p2.y - ((p3.y - p1.y) * smoothness) / 6);
-    const endX = clampPathCoord(p2.x);
-    const endY = clampPathCoord(p2.y);
-    return `C ${cp1x.toFixed(3)} ${cp1y.toFixed(3)} ${cp2x.toFixed(3)} ${cp2y.toFixed(
-      3
-    )} ${endX.toFixed(3)} ${endY.toFixed(3)}`;
+    return {
+      cp1: {
+        x: p1.x + ((p2.x - p0.x) * smoothness) / 6,
+        y: p1.y + ((p2.y - p0.y) * smoothness) / 6,
+      },
+      cp2: {
+        x: p2.x - ((p3.x - p1.x) * smoothness) / 6,
+        y: p2.y - ((p3.y - p1.y) * smoothness) / 6,
+      },
+      end: { x: p2.x, y: p2.y },
+    };
   });
 
-  return `M ${first.x.toFixed(3)} ${first.y.toFixed(3)} ${curves.join(' ')} Z`;
+  return scaleBlobCurvesIntoCircle(start, segments);
+};
+
+const blobPath = (options: ShapePathOptions): string => {
+  const curves = buildBlobCurves(options);
+  if (curves === null) {
+    return STATIC_SHAPE_PATHS.circle;
+  }
+  return formatBlobPath(curves.start, curves.segments);
+};
+
+const cubicAt = (p0: Point, cp1: Point, cp2: Point, p3: Point, t: number): Point => {
+  const u = 1 - t;
+  const uu = u * u;
+  const uuu = uu * u;
+  const tt = t * t;
+  const ttt = tt * t;
+  return {
+    x: uuu * p0.x + 3 * uu * t * cp1.x + 3 * u * tt * cp2.x + ttt * p3.x,
+    y: uuu * p0.y + 3 * uu * t * cp1.y + 3 * u * tt * cp2.y + ttt * p3.y,
+  };
+};
+
+const pointToSegmentDistance = (
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number
+): number => {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) {
+    return Math.hypot(px - ax, py - ay);
+  }
+  const t = clamp(((px - ax) * dx + (py - ay) * dy) / lenSq, 0, 1);
+  const projX = ax + t * dx;
+  const projY = ay + t * dy;
+  return Math.hypot(px - projX, py - projY);
+};
+
+const blobInnerRadiusRatio = (options: ShapePathOptions): number => {
+  const curves = buildBlobCurves(options);
+  if (curves === null) {
+    return 1;
+  }
+
+  const polyline: Point[] = [];
+  let p0 = curves.start;
+  for (const seg of curves.segments) {
+    for (let step = 1; step <= BLOB_OUTLINE_SAMPLE_STEPS; step += 1) {
+      polyline.push(cubicAt(p0, seg.cp1, seg.cp2, seg.end, step / BLOB_OUTLINE_SAMPLE_STEPS));
+    }
+    p0 = seg.end;
+  }
+
+  let minDist = R;
+  for (let i = 0; i < polyline.length; i += 1) {
+    const a = polyline[i];
+    const b = polyline[(i + 1) % polyline.length];
+    minDist = Math.min(minDist, pointToSegmentDistance(CX, CY, a.x, a.y, b.x, b.y));
+  }
+  return minDist / R;
 };
 
 export const getShapePath = (shape: NodeShapeId, options?: ShapePathOptions): string => {
@@ -176,4 +307,30 @@ export const getShapePath = (shape: NodeShapeId, options?: ShapePathOptions): st
     return blobPath(options ?? {});
   }
   return STATIC_SHAPE_PATHS[shape];
+};
+
+const regularPolygonInnerRadiusRatio = (sides: number): number => Math.cos(Math.PI / sides);
+
+/** Radius of the largest circle centered in the shape, as a fraction of the node radius. */
+export const getShapeInnerRadiusRatio = (
+  shape: NodeShapeId,
+  options?: ShapePathOptions
+): number => {
+  switch (shape) {
+    case 'circle':
+      return 1;
+    case 'square':
+    case 'roundedSquare':
+      return Math.SQRT1_2;
+    case 'diamond':
+      return regularPolygonInnerRadiusRatio(4);
+    case 'pentagon':
+      return regularPolygonInnerRadiusRatio(5);
+    case 'hexagon':
+      return regularPolygonInnerRadiusRatio(6);
+    case 'octagon':
+      return regularPolygonInnerRadiusRatio(8);
+    case 'blob':
+      return blobInnerRadiusRatio(options ?? {});
+  }
 };

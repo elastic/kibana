@@ -37,6 +37,25 @@ export const DebugSection = (): React.ReactElement => {
       <EuiFormRow display="columnCompressed" fullWidth>
         <EuiSwitch
           label={i18n.translate(
+            'xpack.contextEngine.discoveryGraph.settings.debug.innerCirclesLabel',
+            { defaultMessage: 'Inner circles (where children are packed)' }
+          )}
+          checked={debug.innerCircles}
+          onChange={(e) => {
+            setSettings((previous) => ({
+              ...previous,
+              debug: { ...previous.debug, innerCircles: e.target.checked },
+            }));
+          }}
+          data-test-subj="contextDiscoveryGraphSettingsDebugInnerCircles"
+        />
+      </EuiFormRow>
+
+      <EuiSpacer size="m" />
+
+      <EuiFormRow display="columnCompressed" fullWidth>
+        <EuiSwitch
+          label={i18n.translate(
             'xpack.contextEngine.discoveryGraph.settings.debug.worldBoundsLabel',
             { defaultMessage: 'World bounds' }
           )}

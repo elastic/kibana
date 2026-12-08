@@ -114,8 +114,12 @@ const DiscoveryGraphPanelContent = ({
   });
 
   const layout = useMemo(
-    () => packTypeLayout(typeCountsData?.types ?? [], settings.layout),
-    [typeCountsData?.types, settings.layout]
+    () =>
+      packTypeLayout(typeCountsData?.types ?? [], {
+        layout: settings.layout,
+        geometry: settings.geometry,
+      }),
+    [typeCountsData?.types, settings.layout, settings.geometry]
   );
 
   const hasTypes = (typeCountsData?.types.length ?? 0) > 0;

@@ -96,8 +96,65 @@ describe('DotNode', () => {
     expect(img).not.toHaveAttribute('title');
     expect(screen.getByText(KI_DATA.label)).toBeInTheDocument();
     expect(mockUseShowLabel).toHaveBeenCalledWith(
-      KI_DATA.r * DEFAULT_DISCOVERY_GRAPH_SETTINGS.labels.fontSizeRatio
+      KI_DATA.r * DEFAULT_DISCOVERY_GRAPH_SETTINGS.labels.fontSizeRatios.ki
     );
+  });
+
+  it('uses fontSizeRatios.ki for the visible label size', () => {
+    mockUseShowLabel.mockReturnValue(true);
+
+    renderDotNode(KI_DATA, {
+      ...DEFAULT_DISCOVERY_GRAPH_SETTINGS,
+      labels: {
+        ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.labels,
+        fontSizeRatios: { group: 0.5, type: 0.5, ki: 0.35 },
+      },
+    });
+
+    const label = document.querySelector('.discovery-graph-ki-dot-label');
+    expect(label).toHaveStyle({ fontSize: `${KI_DATA.r * 0.35}px` });
+  });
+
+  it('positions the KI label below the dot by default', () => {
+    mockUseShowLabel.mockReturnValue(true);
+
+    renderDotNode(KI_DATA);
+
+    const label = document.querySelector('.discovery-graph-ki-dot-label');
+    expect(label).toHaveStyle({
+      transform: 'translate(-50%, 100%)',
+      textAlign: 'center',
+    });
+  });
+
+  it('positions the KI label above the dot when configured', () => {
+    mockUseShowLabel.mockReturnValue(true);
+
+    renderDotNode(KI_DATA, {
+      ...DEFAULT_DISCOVERY_GRAPH_SETTINGS,
+      labels: {
+        ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.labels,
+        positions: { ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.labels.positions, ki: 'above' },
+      },
+    });
+
+    const label = document.querySelector('.discovery-graph-ki-dot-label');
+    expect(label).toHaveStyle({ transform: 'translate(-50%, -100%)' });
+  });
+
+  it('positions the KI label inside the dot when configured', () => {
+    mockUseShowLabel.mockReturnValue(true);
+
+    renderDotNode(KI_DATA, {
+      ...DEFAULT_DISCOVERY_GRAPH_SETTINGS,
+      labels: {
+        ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.labels,
+        positions: { ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.labels.positions, ki: 'inside' },
+      },
+    });
+
+    const label = document.querySelector('.discovery-graph-ki-dot-label');
+    expect(label).toHaveStyle({ transform: 'translate(-50%, -50%)' });
   });
 
   it('never shows a KI label when showKiLabels is false', () => {

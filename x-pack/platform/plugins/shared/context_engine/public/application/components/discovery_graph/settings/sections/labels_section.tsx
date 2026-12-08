@@ -16,42 +16,83 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React, { useMemo } from 'react';
+import type { LevelId } from '../../graph/levels';
 import { useDiscoveryGraphSettings } from '../settings_context';
 import {
-  CIRCLE_LABEL_POSITIONS,
   LABEL_FONT_WEIGHTS,
-  type CircleLabelPosition,
+  LABEL_POSITIONS,
   type LabelFontWeight,
+  type LabelPosition,
 } from '../types';
 
 const LABEL_FONT_WEIGHT_SET: ReadonlySet<string> = new Set(LABEL_FONT_WEIGHTS);
-const CIRCLE_LABEL_POSITION_SET: ReadonlySet<string> = new Set(CIRCLE_LABEL_POSITIONS);
+const LABEL_POSITION_SET: ReadonlySet<string> = new Set(LABEL_POSITIONS);
 
 const isLabelFontWeight = (value: string): value is LabelFontWeight =>
   LABEL_FONT_WEIGHT_SET.has(value);
 
-const isCircleLabelPosition = (value: string): value is CircleLabelPosition =>
-  CIRCLE_LABEL_POSITION_SET.has(value);
+const isLabelPosition = (value: string): value is LabelPosition => LABEL_POSITION_SET.has(value);
 
 const MIN_SCREEN_FONT_PX_DEFAULT = 8;
 
-const circleLabelPositionLabel = (position: CircleLabelPosition): string => {
+const LEVEL_LABEL_FIELDS: readonly LevelId[] = ['group', 'type', 'ki'];
+
+const levelGroupHeading = (level: LevelId): string => {
+  switch (level) {
+    case 'group':
+      return i18n.translate('xpack.contextEngine.discoveryGraph.settings.labels.groupHeading', {
+        defaultMessage: 'Group',
+      });
+    case 'type':
+      return i18n.translate('xpack.contextEngine.discoveryGraph.settings.labels.typeHeading', {
+        defaultMessage: 'Type',
+      });
+    case 'ki':
+      return i18n.translate('xpack.contextEngine.discoveryGraph.settings.labels.kiHeading', {
+        defaultMessage: 'Knowledge document',
+      });
+  }
+};
+
+const labelPositionOptionText = (position: LabelPosition): string => {
   switch (position) {
     case 'inside':
       return i18n.translate(
-        'xpack.contextEngine.discoveryGraph.settings.labels.circleLabelPosition.inside',
+        'xpack.contextEngine.discoveryGraph.settings.labels.positionOption.inside',
         { defaultMessage: 'Inside the shape' }
       );
     case 'above':
       return i18n.translate(
-        'xpack.contextEngine.discoveryGraph.settings.labels.circleLabelPosition.above',
+        'xpack.contextEngine.discoveryGraph.settings.labels.positionOption.above',
         { defaultMessage: 'Above the shape' }
       );
     case 'below':
       return i18n.translate(
-        'xpack.contextEngine.discoveryGraph.settings.labels.circleLabelPosition.below',
+        'xpack.contextEngine.discoveryGraph.settings.labels.positionOption.below',
         { defaultMessage: 'Below the shape' }
       );
+  }
+};
+
+const positionTestSubj = (level: LevelId): string => {
+  switch (level) {
+    case 'group':
+      return 'contextDiscoveryGraphSettingsLabelsPositionGroup';
+    case 'type':
+      return 'contextDiscoveryGraphSettingsLabelsPositionType';
+    case 'ki':
+      return 'contextDiscoveryGraphSettingsLabelsPositionKi';
+  }
+};
+
+const fontSizeRatioTestSubj = (level: LevelId): string => {
+  switch (level) {
+    case 'group':
+      return 'contextDiscoveryGraphSettingsLabelsFontSizeRatioGroup';
+    case 'type':
+      return 'contextDiscoveryGraphSettingsLabelsFontSizeRatioType';
+    case 'ki':
+      return 'contextDiscoveryGraphSettingsLabelsFontSizeRatioKi';
   }
 };
 
@@ -83,11 +124,11 @@ export const LabelsSection = (): React.ReactElement => {
   const { settings, setSettings } = useDiscoveryGraphSettings();
   const { labels } = settings;
 
-  const circleLabelPositionOptions = useMemo(
+  const labelPositionOptions = useMemo(
     () =>
-      CIRCLE_LABEL_POSITIONS.map((position) => ({
+      LABEL_POSITIONS.map((position) => ({
         value: position,
-        text: circleLabelPositionLabel(position),
+        text: labelPositionOptionText(position),
       })),
     []
   );
@@ -103,6 +144,26 @@ export const LabelsSection = (): React.ReactElement => {
 
   const minFontAuto = labels.minScreenFontPx === undefined;
 
+  const setLevelPosition = (level: LevelId, value: LabelPosition): void => {
+    setSettings((previous) => ({
+      ...previous,
+      labels: {
+        ...previous.labels,
+        positions: { ...previous.labels.positions, [level]: value },
+      },
+    }));
+  };
+
+  const setLevelFontSizeRatio = (level: LevelId, value: number): void => {
+    setSettings((previous) => ({
+      ...previous,
+      labels: {
+        ...previous.labels,
+        fontSizeRatios: { ...previous.labels.fontSizeRatios, [level]: value },
+      },
+    }));
+  };
+
   return (
     <>
       <EuiTitle size="xxs">
@@ -115,38 +176,38 @@ export const LabelsSection = (): React.ReactElement => {
       </EuiTitle>
       <EuiSpacer size="s" />
 
-      <EuiFormRow
-        label={i18n.translate(
-          'xpack.contextEngine.discoveryGraph.settings.labels.circleLabelPositionLabel',
-          { defaultMessage: 'Group and type label position' }
-        )}
-        helpText={i18n.translate(
-          'xpack.contextEngine.discoveryGraph.settings.labels.circleLabelPositionHelp',
-          {
-            defaultMessage: 'Knowledge document labels always sit below their dot.',
-          }
-        )}
-        display="rowCompressed"
-        fullWidth
-      >
-        <EuiSelect
-          options={circleLabelPositionOptions}
-          value={labels.circleLabelPosition}
-          onChange={(e) => {
-            const { value } = e.target;
-            if (!isCircleLabelPosition(value)) {
-              return;
-            }
-            setSettings((previous) => ({
-              ...previous,
-              labels: { ...previous.labels, circleLabelPosition: value },
-            }));
-          }}
-          data-test-subj="contextDiscoveryGraphSettingsLabelsCircleLabelPosition"
-        />
-      </EuiFormRow>
+      {LEVEL_LABEL_FIELDS.map((level) => (
+        <React.Fragment key={`${level}-position`}>
+          <EuiTitle size="xxs">
+            <h4>{levelGroupHeading(level)}</h4>
+          </EuiTitle>
+          <EuiSpacer size="s" />
 
-      <EuiSpacer size="m" />
+          <EuiFormRow
+            label={i18n.translate(
+              'xpack.contextEngine.discoveryGraph.settings.labels.positionLabel',
+              { defaultMessage: 'Label position' }
+            )}
+            display="rowCompressed"
+            fullWidth
+          >
+            <EuiSelect
+              options={labelPositionOptions}
+              value={labels.positions[level]}
+              onChange={(e) => {
+                const { value } = e.target;
+                if (!isLabelPosition(value)) {
+                  return;
+                }
+                setLevelPosition(level, value);
+              }}
+              data-test-subj={positionTestSubj(level)}
+            />
+          </EuiFormRow>
+
+          <EuiSpacer size="l" />
+        </React.Fragment>
+      ))}
 
       <EuiFormRow display="columnCompressed" fullWidth>
         <EuiSwitch
@@ -197,40 +258,46 @@ export const LabelsSection = (): React.ReactElement => {
       </EuiTitle>
       <EuiSpacer size="s" />
 
-      <EuiFormRow
-        label={i18n.translate(
-          'xpack.contextEngine.discoveryGraph.settings.labels.fontSizeRatioLabel',
-          { defaultMessage: 'Font size ratio' }
-        )}
-        helpText={i18n.translate(
-          'xpack.contextEngine.discoveryGraph.settings.labels.fontSizeRatioHelp',
-          {
-            defaultMessage:
-              'Label text size compared to the circle radius. Larger values make labels bigger relative to the shape.',
-          }
-        )}
-        display="rowCompressed"
-        fullWidth
-      >
-        <EuiRange
-          min={0.05}
-          max={0.6}
-          step={0.01}
-          value={labels.fontSizeRatio}
-          onChange={(e) => {
-            const value = Number(e.currentTarget.value);
-            setSettings((previous) => ({
-              ...previous,
-              labels: { ...previous.labels, fontSizeRatio: value },
-            }));
-          }}
-          showInput
-          showLabels
-          data-test-subj="contextDiscoveryGraphSettingsLabelsFontSizeRatio"
-        />
-      </EuiFormRow>
+      {LEVEL_LABEL_FIELDS.map((level) => (
+        <React.Fragment key={`${level}-fontSize`}>
+          <EuiTitle size="xxs">
+            <h4>{levelGroupHeading(level)}</h4>
+          </EuiTitle>
+          <EuiSpacer size="s" />
 
-      <EuiSpacer size="m" />
+          <EuiFormRow
+            label={i18n.translate(
+              'xpack.contextEngine.discoveryGraph.settings.labels.fontSizeRatioLevelLabel',
+              { defaultMessage: 'Font size ratio' }
+            )}
+            helpText={i18n.translate(
+              'xpack.contextEngine.discoveryGraph.settings.labels.fontSizeRatioLevelHelp',
+              {
+                defaultMessage:
+                  'Label text size compared to the node radius. Larger values make labels bigger relative to the shape.',
+              }
+            )}
+            display="rowCompressed"
+            fullWidth
+          >
+            <EuiRange
+              min={0.05}
+              max={1}
+              step={0.01}
+              value={labels.fontSizeRatios[level]}
+              onChange={(e) => {
+                const value = Number(e.currentTarget.value);
+                setLevelFontSizeRatio(level, value);
+              }}
+              showInput
+              showLabels
+              data-test-subj={fontSizeRatioTestSubj(level)}
+            />
+          </EuiFormRow>
+
+          <EuiSpacer size="l" />
+        </React.Fragment>
+      ))}
 
       <EuiFormRow
         label={i18n.translate(

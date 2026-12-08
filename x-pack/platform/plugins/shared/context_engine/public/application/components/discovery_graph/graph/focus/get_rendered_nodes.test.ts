@@ -15,13 +15,14 @@ import { getRenderedNodes } from './get_rendered_nodes';
 
 const { layout: layoutSettings, geometry } = DEFAULT_DISCOVERY_GRAPH_SETTINGS;
 const kiSettings = { layout: layoutSettings, geometry };
+const packSettings = { layout: layoutSettings, geometry };
 
 const layout = packTypeLayout(
   [
     { type: `${FACT_TYPE_PREFIX}query`, count: 6 },
     { type: `${ENTITY_TYPE_PREFIX}user`, count: 4 },
   ],
-  layoutSettings
+  packSettings
 );
 
 const factGroupId = getNodeId('group', 'fact');

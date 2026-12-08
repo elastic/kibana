@@ -49,10 +49,6 @@ const shapeLabel = (shape: NodeShapeId): string => {
       return i18n.translate('xpack.contextEngine.discoveryGraph.settings.geometry.shapeDiamond', {
         defaultMessage: 'Diamond',
       });
-    case 'triangle':
-      return i18n.translate('xpack.contextEngine.discoveryGraph.settings.geometry.shapeTriangle', {
-        defaultMessage: 'Triangle',
-      });
     case 'pentagon':
       return i18n.translate('xpack.contextEngine.discoveryGraph.settings.geometry.shapePentagon', {
         defaultMessage: 'Pentagon',
@@ -64,10 +60,6 @@ const shapeLabel = (shape: NodeShapeId): string => {
     case 'octagon':
       return i18n.translate('xpack.contextEngine.discoveryGraph.settings.geometry.shapeOctagon', {
         defaultMessage: 'Octagon',
-      });
-    case 'star':
-      return i18n.translate('xpack.contextEngine.discoveryGraph.settings.geometry.shapeStar', {
-        defaultMessage: 'Star',
       });
     case 'blob':
       return i18n.translate('xpack.contextEngine.discoveryGraph.settings.geometry.shapeBlob', {

@@ -72,20 +72,16 @@ describe('ColorsSection', () => {
   it('renders section group headings', () => {
     renderColorsSection();
 
-    expect(screen.getByRole('heading', { name: 'Theme and presets' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Presets' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Node colors' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Canvas and text' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Opacity' })).toBeInTheDocument();
   });
 
-  it('updates colors.mode when the mode select changes', () => {
+  it('does not render a color mode select', () => {
     renderColorsSection();
 
-    fireEvent.change(screen.getByTestId('contextDiscoveryGraphSettingsColorsMode'), {
-      target: { value: 'dark' },
-    });
-
-    expect(getProbe()).toHaveAttribute('data-colors-mode', 'dark');
+    expect(screen.queryByTestId('contextDiscoveryGraphSettingsColorsMode')).toBeNull();
   });
 
   it('replaces both palettes when a preset is applied', () => {
@@ -125,7 +121,10 @@ describe('ColorsSection', () => {
     setColorThroughPicker('contextDiscoveryGraphSettingsColorsKi', '#ABCDEF');
 
     expect(getProbe()).toHaveAttribute('data-light-ki', '#ABCDEF');
-    expect(getProbe()).toHaveAttribute('data-dark-ki', '');
+    expect(getProbe()).toHaveAttribute(
+      'data-dark-ki',
+      DEFAULT_DISCOVERY_GRAPH_SETTINGS.colors.dark.ki ?? ''
+    );
   });
 
   it('writes palette edits to the dark palette when mode is dark', () => {
@@ -137,7 +136,10 @@ describe('ColorsSection', () => {
     setColorThroughPicker('contextDiscoveryGraphSettingsColorsKi', '#FEDCBA');
 
     expect(getProbe()).toHaveAttribute('data-dark-ki', '#FEDCBA');
-    expect(getProbe()).toHaveAttribute('data-light-ki', '');
+    expect(getProbe()).toHaveAttribute(
+      'data-light-ki',
+      DEFAULT_DISCOVERY_GRAPH_SETTINGS.colors.light.ki ?? ''
+    );
   });
 
   it('writes palette edits to the effective palette when mode is auto', () => {
@@ -155,7 +157,10 @@ describe('ColorsSection', () => {
     setColorThroughPicker('contextDiscoveryGraphSettingsColorsKi', '#123456');
 
     expect(getProbe()).toHaveAttribute('data-dark-ki', '#123456');
-    expect(getProbe()).toHaveAttribute('data-light-ki', '');
+    expect(getProbe()).toHaveAttribute(
+      'data-light-ki',
+      DEFAULT_DISCOVERY_GRAPH_SETTINGS.colors.light.ki ?? ''
+    );
   });
 
   it('sets a color field to undefined when cleared', () => {

@@ -10,8 +10,10 @@ import type { KiListItem } from '../../../../../../common/http_api/knowledge_ind
 import { KI_MAX_RADIUS_RATIO, MAX_TYPES_PER_GROUP, WORLD_SIZE } from '../../constants';
 import { getNodeId } from '../../helpers';
 import { DEFAULT_DISCOVERY_GRAPH_SETTINGS } from '../../settings/defaults';
-import type { LayoutSettings } from '../../settings/types';
+import type { GeometrySettings, LayoutSettings, NodeShapeId } from '../../settings/types';
 import type { DiscoveryNode } from '../../types';
+import { getShapeInnerRadiusRatio } from '../shapes/shape_path';
+import type { PackLayoutSettings } from './pack_layout';
 import { packKiLayout, packTypeLayout } from './pack_layout';
 
 const factType = (name: string, count: number) => ({
@@ -24,16 +26,54 @@ const entityType = (name: string, count: number) => ({
   count,
 });
 
-const defaultLayoutSettings = DEFAULT_DISCOVERY_GRAPH_SETTINGS.layout;
-const defaultKiSettings = {
+const defaultPackSettings: PackLayoutSettings = {
   layout: DEFAULT_DISCOVERY_GRAPH_SETTINGS.layout,
   geometry: DEFAULT_DISCOVERY_GRAPH_SETTINGS.geometry,
 };
 
 const layoutWith = (overrides: Partial<LayoutSettings>): LayoutSettings => ({
-  ...defaultLayoutSettings,
+  ...defaultPackSettings.layout,
   ...overrides,
 });
+
+const packSettingsWith = (overrides: {
+  layout?: Partial<LayoutSettings>;
+  geometry?: Partial<GeometrySettings>;
+}): PackLayoutSettings => ({
+  layout: { ...defaultPackSettings.layout, ...overrides.layout },
+  geometry: { ...defaultPackSettings.geometry, ...overrides.geometry },
+});
+
+const shapesWith = (
+  group: NodeShapeId,
+  type: NodeShapeId = 'circle'
+): GeometrySettings['shapes'] => ({
+  ...defaultPackSettings.geometry.shapes,
+  group,
+  type,
+});
+
+const blobOptionsFor = (geometry: GeometrySettings, seed: string) => ({
+  seed,
+  blobLobes: geometry.blobLobes,
+  blobIrregularity: geometry.blobIrregularity,
+  blobAngleJitter: geometry.blobAngleJitter,
+  blobRipples: geometry.blobRipples,
+  blobSmoothness: geometry.blobSmoothness,
+  blobSeed: geometry.blobSeed,
+});
+
+const fitsInscribedCircle = (
+  child: DiscoveryNode,
+  parent: DiscoveryNode,
+  shape: NodeShapeId,
+  geometry: GeometrySettings,
+  shapeSeed: string
+): boolean => {
+  const innerR = parent.r * getShapeInnerRadiusRatio(shape, blobOptionsFor(geometry, shapeSeed));
+  const dist = Math.hypot(child.cx - parent.cx, child.cy - parent.cy);
+  return dist + child.r <= innerR + FLOAT_EPSILON;
+};
 
 const FLOAT_EPSILON = 1e-6;
 
@@ -98,7 +138,7 @@ describe('packTypeLayout', () => {
   it('builds groups with summed counts and typed children', () => {
     const layout = packTypeLayout(
       [factType('query', 12), factType('policy', 4), entityType('user', 3)],
-      defaultLayoutSettings
+      defaultPackSettings
     );
 
     const factGroupId = getNodeId('group', 'fact');
@@ -115,7 +155,7 @@ describe('packTypeLayout', () => {
   });
 
   it('omits groups that have no types', () => {
-    const layout = packTypeLayout([factType('only', 1)], defaultLayoutSettings);
+    const layout = packTypeLayout([factType('only', 1)], defaultPackSettings);
     const groupIds = layout.nodes.filter(({ level }) => level === 'group').map(({ id }) => id);
     expect(groupIds).toEqual([getNodeId('group', 'fact')]);
     expect(groupIds).not.toContain(getNodeId('group', 'entity'));
@@ -130,7 +170,7 @@ describe('packTypeLayout', () => {
         ...Array.from({ length: total }, (_, index) => factType(`t${index}`, total - index)),
         entityType('user', 2),
       ],
-      defaultLayoutSettings
+      defaultPackSettings
     );
 
     const typeNodes = layout.nodes.filter(({ level }) => level === 'type');
@@ -153,7 +193,7 @@ describe('packTypeLayout', () => {
         entityType('x', 30),
         entityType('y', 15),
       ],
-      defaultLayoutSettings
+      defaultPackSettings
     );
 
     for (const node of layout.nodes) {
@@ -168,7 +208,7 @@ describe('packTypeLayout', () => {
   it('gives sibling types equal radii when typeSizeScale is equal', () => {
     const layout = packTypeLayout(
       [factType('big', 500), factType('small', 1)],
-      layoutWith({ typeSizeScale: 'equal' })
+      packSettingsWith({ layout: { typeSizeScale: 'equal' } })
     );
     const big = layout.byId.get(getNodeId('type', `${FACT_TYPE_PREFIX}big`));
     const small = layout.byId.get(getNodeId('type', `${FACT_TYPE_PREFIX}small`));
@@ -178,7 +218,7 @@ describe('packTypeLayout', () => {
   it('sizes types by count when typeSizeScale is linear', () => {
     const layout = packTypeLayout(
       [factType('big', 400), factType('small', 4)],
-      layoutWith({ typeSizeScale: 'linear' })
+      packSettingsWith({ layout: { typeSizeScale: 'linear' } })
     );
     const big = layout.byId.get(getNodeId('type', `${FACT_TYPE_PREFIX}big`));
     const small = layout.byId.get(getNodeId('type', `${FACT_TYPE_PREFIX}small`));
@@ -188,11 +228,11 @@ describe('packTypeLayout', () => {
   it('uses log1p for type pack weight when typeSizeScale is log', () => {
     const linear = packTypeLayout(
       [factType('a', 1_000), factType('b', 10)],
-      layoutWith({ typeSizeScale: 'linear' })
+      packSettingsWith({ layout: { typeSizeScale: 'linear' } })
     );
     const logged = packTypeLayout(
       [factType('a', 1_000), factType('b', 10)],
-      layoutWith({ typeSizeScale: 'log' })
+      packSettingsWith({ layout: { typeSizeScale: 'log' } })
     );
     const linearBig = linear.byId.get(getNodeId('type', `${FACT_TYPE_PREFIX}a`))?.r ?? 0;
     const linearSmall = linear.byId.get(getNodeId('type', `${FACT_TYPE_PREFIX}b`))?.r ?? 0;
@@ -203,18 +243,15 @@ describe('packTypeLayout', () => {
 
   it('matches the legacy layout with default layout settings', () => {
     const types = [factType('query', 12), entityType('user', 3)];
-    const reference = packTypeLayout(types, defaultLayoutSettings);
-    const again = packTypeLayout(types, {
-      ...defaultLayoutSettings,
-      typeSizeScale: 'sqrt',
-    });
+    const reference = packTypeLayout(types, defaultPackSettings);
+    const again = packTypeLayout(types, packSettingsWith({ layout: { typeSizeScale: 'sqrt' } }));
     expect(again).toEqual(reference);
   });
 
   it('separates siblings more when packPadding increases', () => {
     const types = [factType('a', 20), factType('b', 20)];
-    const tight = packTypeLayout(types, layoutWith({ packPadding: 20 }));
-    const loose = packTypeLayout(types, layoutWith({ packPadding: 400 }));
+    const tight = packTypeLayout(types, packSettingsWith({ layout: { packPadding: 20 } }));
+    const loose = packTypeLayout(types, packSettingsWith({ layout: { packPadding: 400 } }));
     const tightA = tight.byId.get(getNodeId('type', `${FACT_TYPE_PREFIX}a`));
     const tightB = tight.byId.get(getNodeId('type', `${FACT_TYPE_PREFIX}b`));
     const looseA = loose.byId.get(getNodeId('type', `${FACT_TYPE_PREFIX}a`));
@@ -230,10 +267,40 @@ describe('packTypeLayout', () => {
     const gap = (a: DiscoveryNode, b: DiscoveryNode) => distance(a, b) - a.r - b.r;
     expect(gap(looseA, looseB)).toBeGreaterThan(gap(tightA, tightB));
   });
+
+  it.each(['hexagon', 'square', 'blob'] as const)(
+    'keeps types inside the group inscribed circle when group shape is %s',
+    (groupShape) => {
+      const settings = packSettingsWith({
+        geometry: { shapes: shapesWith(groupShape) },
+      });
+      const layout = packTypeLayout(
+        [factType('a', 40), factType('b', 20), factType('c', 10), entityType('x', 30)],
+        settings
+      );
+
+      for (const node of layout.nodes) {
+        if (node.level !== 'type' || node.parentId === undefined) {
+          continue;
+        }
+        const group = layout.byId.get(node.parentId);
+        if (group === undefined) {
+          continue;
+        }
+        expect(fitsInscribedCircle(node, group, groupShape, settings.geometry, group.key)).toBe(
+          true
+        );
+      }
+
+      for (const siblings of siblingSets(layout.nodes.filter(({ level }) => level === 'type'))) {
+        expect(siblingsOverlap(siblings)).toBe(false);
+      }
+    }
+  );
 });
 
 describe('packKiLayout', () => {
-  const typeLayout = packTypeLayout([factType('query', 8)], defaultLayoutSettings);
+  const typeLayout = packTypeLayout([factType('query', 8)], defaultPackSettings);
   const typeNode = typeLayout.byId.get(getNodeId('type', `${FACT_TYPE_PREFIX}query`));
   if (typeNode === undefined) {
     throw new Error('expected fact query type node');
@@ -246,11 +313,11 @@ describe('packKiLayout', () => {
   }));
 
   it('returns an empty list when there are no KIs', () => {
-    expect(packKiLayout(typeNode, [], defaultKiSettings)).toEqual([]);
+    expect(packKiLayout(typeNode, [], defaultPackSettings)).toEqual([]);
   });
 
   it('packs KIs inside the type circle with shared radius and parent links', () => {
-    const kis = packKiLayout(typeNode, mockKis, defaultKiSettings);
+    const kis = packKiLayout(typeNode, mockKis, defaultPackSettings);
     expect(kis).toHaveLength(5);
 
     const radii = new Set(kis.map(({ r }) => r));
@@ -278,25 +345,26 @@ describe('packKiLayout', () => {
     };
     const withoutTitle: KiListItem = { id: 'xyz', index: 'memories', status: 'active' };
 
-    const titled = packKiLayout(typeNode, [withTitle], defaultKiSettings)[0];
-    const untitled = packKiLayout(typeNode, [withoutTitle], defaultKiSettings)[0];
+    const titled = packKiLayout(typeNode, [withTitle], defaultPackSettings)[0];
+    const untitled = packKiLayout(typeNode, [withoutTitle], defaultPackSettings)[0];
     expect(titled?.label).toBe('Title');
     expect(untitled?.label).toBe('xyz');
     expect(titled?.id).toBe(getNodeId('ki', 'memories:abc'));
   });
 
   it('is deterministic across calls', () => {
-    const first = packKiLayout(typeNode, mockKis, defaultKiSettings);
-    const second = packKiLayout(typeNode, mockKis, defaultKiSettings);
+    const first = packKiLayout(typeNode, mockKis, defaultPackSettings);
+    const second = packKiLayout(typeNode, mockKis, defaultPackSettings);
     expect(second).toEqual(first);
   });
 
   it('centers KI dots in pack cells when kiPositionJitter is 0', () => {
-    const scattered = packKiLayout(typeNode, mockKis, defaultKiSettings);
-    const centered = packKiLayout(typeNode, mockKis, {
-      ...defaultKiSettings,
-      layout: layoutWith({ kiPositionJitter: 0 }),
-    });
+    const scattered = packKiLayout(typeNode, mockKis, defaultPackSettings);
+    const centered = packKiLayout(
+      typeNode,
+      mockKis,
+      packSettingsWith({ layout: { kiPositionJitter: 0 } })
+    );
     expect(centered).not.toEqual(scattered);
     expect(
       centered.some((ki, index) => {
@@ -341,14 +409,29 @@ describe('packKiLayout', () => {
   });
 
   it('respects kiMaxRadiusRatio from geometry settings', () => {
-    const smallCap = packKiLayout(typeNode, mockKis, {
-      layout: defaultLayoutSettings,
-      geometry: {
-        ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.geometry,
-        kiMaxRadiusRatio: 0.05,
-      },
-    });
+    const smallCap = packKiLayout(
+      typeNode,
+      mockKis,
+      packSettingsWith({ geometry: { kiMaxRadiusRatio: 0.05 } })
+    );
     const kiRadius = smallCap[0]?.r ?? 0;
     expect(kiRadius).toBeLessThanOrEqual(typeNode.r * 0.05 + FLOAT_EPSILON);
   });
+
+  it.each(['hexagon', 'square', 'blob'] as const)(
+    'keeps KIs inside the type inscribed circle when type shape is %s',
+    (typeShape) => {
+      const settings = packSettingsWith({
+        geometry: { shapes: shapesWith('circle', typeShape) },
+      });
+      const kis = packKiLayout(typeNode, mockKis, settings);
+
+      for (const ki of kis) {
+        expect(fitsInscribedCircle(ki, typeNode, typeShape, settings.geometry, typeNode.key)).toBe(
+          true
+        );
+      }
+      expect(siblingsOverlap(kis)).toBe(false);
+    }
+  );
 });

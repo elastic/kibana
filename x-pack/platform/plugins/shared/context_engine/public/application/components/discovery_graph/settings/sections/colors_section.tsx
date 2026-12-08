@@ -18,20 +18,17 @@ import {
 } from '@elastic/eui';
 import type { EuiRangeProps, EuiSelectOption } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { COLOR_PRESETS } from '../palettes';
 import { useDiscoveryGraphSettings } from '../settings_context';
-import type { ColorModeOverride, ColorPalette, ColorPresetId, ColorSettings } from '../types';
-import { COLOR_MODE_OVERRIDES, COLOR_PRESET_IDS } from '../types';
+import type { ColorPalette, ColorPresetId, ColorSettings } from '../types';
+import { COLOR_PRESET_IDS } from '../types';
 
 const I18N_PREFIX = 'xpack.contextEngine.discoveryGraph.settings.colors';
 
 const EUI_DEFAULT_PLACEHOLDER = i18n.translate(`${I18N_PREFIX}.euiDefaultPlaceholder`, {
   defaultMessage: 'EUI default',
 });
-
-const isColorModeOverride = (value: string): value is ColorModeOverride =>
-  COLOR_MODE_OVERRIDES.some((mode) => mode === value);
 
 const isColorPresetId = (value: string): value is ColorPresetId =>
   COLOR_PRESET_IDS.some((presetId) => presetId === value);
@@ -113,27 +110,6 @@ const CANVAS_COLOR_FIELDS: readonly PaletteFieldDefinition[] = [
   },
 ];
 
-const MODE_OPTIONS: EuiSelectOption[] = [
-  {
-    value: 'auto',
-    text: i18n.translate(`${I18N_PREFIX}.modeAuto`, {
-      defaultMessage: 'Auto (follow Kibana theme)',
-    }),
-  },
-  {
-    value: 'light',
-    text: i18n.translate(`${I18N_PREFIX}.modeLight`, {
-      defaultMessage: 'Light',
-    }),
-  },
-  {
-    value: 'dark',
-    text: i18n.translate(`${I18N_PREFIX}.modeDark`, {
-      defaultMessage: 'Dark',
-    }),
-  },
-];
-
 const PRESET_OPTIONS: EuiSelectOption[] = [
   {
     value: 'eui',
@@ -206,25 +182,11 @@ export const ColorsSection = (): React.ReactElement => {
   const { colorMode: euiColorMode } = useEuiTheme();
   const { settings, setSettings } = useDiscoveryGraphSettings();
   const { colors } = settings;
-  const [selectedPresetId, setSelectedPresetId] = useState<ColorPresetId>('eui');
+  const [selectedPresetId, setSelectedPresetId] = useState<ColorPresetId>('categorical');
 
   const kibanaColorMode = euiColorMode === COLOR_MODES_STANDARD.dark ? 'dark' : 'light';
   const effectivePaletteMode = resolveEffectivePaletteMode(colors, kibanaColorMode);
   const activePalette = colors[effectivePaletteMode];
-
-  const onModeChange = useCallback(
-    (event: React.ChangeEvent<HTMLSelectElement>) => {
-      const { value } = event.target;
-      if (!isColorModeOverride(value)) {
-        return;
-      }
-      setSettings((previous) => ({
-        ...previous,
-        colors: { ...previous.colors, mode: value },
-      }));
-    },
-    [setSettings]
-  );
 
   const onPresetSelectChange = useCallback((event: React.ChangeEvent<HTMLSelectElement>) => {
     const { value } = event.target;
@@ -284,17 +246,8 @@ export const ColorsSection = (): React.ReactElement => {
     [setSettings]
   );
 
-  const modeHelpText = useMemo(
-    () =>
-      i18n.translate(`${I18N_PREFIX}.modeHelp`, {
-        defaultMessage:
-          'Choose which color set the graph uses. Colors you leave empty use the Kibana theme defaults.',
-      }),
-    []
-  );
-
-  const themeHeading = i18n.translate(`${I18N_PREFIX}.themeHeading`, {
-    defaultMessage: 'Theme and presets',
+  const presetsHeading = i18n.translate(`${I18N_PREFIX}.presetsHeading`, {
+    defaultMessage: 'Presets',
   });
   const nodesHeading = i18n.translate(`${I18N_PREFIX}.nodesHeading`, {
     defaultMessage: 'Node colors',
@@ -316,26 +269,7 @@ export const ColorsSection = (): React.ReactElement => {
 
   return (
     <>
-      <ColorsGroupHeading heading={themeHeading} />
-
-      <EuiFormRow
-        label={i18n.translate(`${I18N_PREFIX}.modeLabel`, {
-          defaultMessage: 'Color mode',
-        })}
-        helpText={modeHelpText}
-      >
-        <EuiSelect
-          options={MODE_OPTIONS}
-          value={colors.mode}
-          onChange={onModeChange}
-          data-test-subj="contextDiscoveryGraphSettingsColorsMode"
-          aria-label={i18n.translate(`${I18N_PREFIX}.modeAriaLabel`, {
-            defaultMessage: 'Color mode',
-          })}
-        />
-      </EuiFormRow>
-
-      <EuiSpacer size="m" />
+      <ColorsGroupHeading heading={presetsHeading} />
 
       <EuiFormRow
         label={i18n.translate(`${I18N_PREFIX}.presetLabel`, {

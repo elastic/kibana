@@ -37,24 +37,41 @@ jest.mock('@xyflow/react', () => ({
     selector({ transform: mockTransform }),
 }));
 
+const autoMinFontWrapper = ({ children }: { children: React.ReactNode }) => (
+  <DiscoveryGraphSettingsProvider
+    initialSettings={{
+      ...DEFAULT_DISCOVERY_GRAPH_SETTINGS,
+      labels: { ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.labels, minScreenFontPx: undefined },
+    }}
+  >
+    {children}
+  </DiscoveryGraphSettingsProvider>
+);
+
 describe('useShowLabel', () => {
   it('is false when the label would render below the minimum font size', () => {
     mockTransform = [0, 0, 0.2];
     const fontSizeBelowMin = (MOCK_MIN_FONT_PX - 0.1) / mockTransform[2];
 
-    const { result } = renderHook(() => useShowLabel(fontSizeBelowMin));
+    const { result } = renderHook(() => useShowLabel(fontSizeBelowMin), {
+      wrapper: autoMinFontWrapper,
+    });
     expect(result.current).toBe(false);
   });
 
   it('is true when the label meets or exceeds the minimum font size threshold', () => {
     mockTransform = [0, 0, 0.2];
     const fontSizeAtThreshold = MOCK_MIN_FONT_PX / mockTransform[2];
-    const { result: atThreshold } = renderHook(() => useShowLabel(fontSizeAtThreshold));
+    const { result: atThreshold } = renderHook(() => useShowLabel(fontSizeAtThreshold), {
+      wrapper: autoMinFontWrapper,
+    });
     expect(atThreshold.current).toBe(true);
 
     mockTransform = [0, 0, 0.25];
     const fontSizeAboveMin = MOCK_MIN_FONT_PX / mockTransform[2] + 10;
-    const { result: aboveThreshold } = renderHook(() => useShowLabel(fontSizeAboveMin));
+    const { result: aboveThreshold } = renderHook(() => useShowLabel(fontSizeAboveMin), {
+      wrapper: autoMinFontWrapper,
+    });
     expect(aboveThreshold.current).toBe(true);
   });
 

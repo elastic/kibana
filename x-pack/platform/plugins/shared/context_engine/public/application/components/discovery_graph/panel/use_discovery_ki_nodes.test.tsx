@@ -35,7 +35,10 @@ const layout = packTypeLayout(
     { type: `${FACT_TYPE_PREFIX}query`, count: 8 },
     { type: `${ENTITY_TYPE_PREFIX}user`, count: 2 },
   ],
-  DEFAULT_DISCOVERY_GRAPH_SETTINGS.layout
+  {
+    layout: DEFAULT_DISCOVERY_GRAPH_SETTINGS.layout,
+    geometry: DEFAULT_DISCOVERY_GRAPH_SETTINGS.geometry,
+  }
 );
 
 const factGroupId = getNodeId('group', 'fact');

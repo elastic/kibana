@@ -12,7 +12,7 @@ import { css } from '@emotion/react';
 import type { NodeProps } from '@xyflow/react';
 import React, { memo } from 'react';
 import { useDiscoveryGraphSettings } from '../../settings/settings_context';
-import type { CircleLabelPosition } from '../../settings/types';
+import type { LabelPosition } from '../../settings/types';
 import { useResolvedGraphColors } from '../../settings/use_resolved_graph_colors';
 import { LEVELS } from '../levels';
 import { NodeShape } from '../shapes/node_shape';
@@ -26,6 +26,12 @@ interface NodeLabelProps {
   showCount: boolean;
 }
 
+const nodeLabelCss = (fontSize: number) =>
+  css({
+    fontSize,
+    textAlign: 'center',
+  });
+
 const NodeLabel = ({
   label,
   count,
@@ -38,20 +44,30 @@ const NodeLabel = ({
     alignItems="center"
     gutterSize="none"
     responsive={false}
-    style={{ fontSize }}
+    css={nodeLabelCss(fontSize)}
   >
     <EuiFlexItem grow={false}>
       <EuiTextTruncate text={label} width={maxWidth} />
     </EuiFlexItem>
     {showCount && count !== undefined ? (
-      <EuiFlexItem grow={false} style={{ fontSize: '0.75em' }}>
+      <EuiFlexItem grow={false} css={css({ fontSize: '0.75em' })}>
         <FormattedNumber value={count} />
       </EuiFlexItem>
     ) : null}
   </EuiFlexGroup>
 );
 
-const outsideLabelCss = (position: Exclude<CircleLabelPosition, 'inside'>) =>
+const insideLabelCss = css({
+  position: 'absolute',
+  left: '50%',
+  top: '50%',
+  transform: 'translate(-50%, -50%)',
+  pointerEvents: 'none',
+  width: 'max-content',
+  textAlign: 'center',
+});
+
+const outsideLabelCss = (position: Exclude<LabelPosition, 'inside'>) =>
   css({
     position: 'absolute',
     left: '50%',
@@ -59,7 +75,7 @@ const outsideLabelCss = (position: Exclude<CircleLabelPosition, 'inside'>) =>
     ...(position === 'below' ? { bottom: 0, transform: 'translate(-50%, 100%)' } : {}),
     pointerEvents: 'none',
     width: 'max-content',
-    maxWidth: '100%',
+    textAlign: 'center',
   });
 
 const CircleNodeComponent = ({
@@ -79,7 +95,7 @@ const CircleNodeComponent = ({
         blobSmoothness,
         blobSeed,
       },
-      labels: { fontSizeRatio, widthRatio, fontWeight, showCount, circleLabelPosition },
+      labels: { fontSizeRatios, widthRatio, fontWeight, showCount, positions },
     },
   } = useDiscoveryGraphSettings();
   const {
@@ -95,7 +111,8 @@ const CircleNodeComponent = ({
   const nodeColor = getNodeColor(level, key);
   const borderColor = getBorderColor(level, key);
   const shape = shapes[level];
-  const labelFontSize = r * fontSizeRatio;
+  const labelPosition = positions[level];
+  const labelFontSize = r * fontSizeRatios[level];
   const labelMaxWidth = r * widthRatio;
   const interactive = levelConfig.isFocusable && !isContainer;
   const accessibleName =
@@ -136,14 +153,15 @@ const CircleNodeComponent = ({
     if (labelContent === null) {
       return null;
     }
-    if (circleLabelPosition === 'inside') {
-      return labelContent;
+    if (labelPosition === 'inside') {
+      return (
+        <div className="discovery-graph-inside-circle-label" css={insideLabelCss}>
+          {labelContent}
+        </div>
+      );
     }
     return (
-      <div
-        className="discovery-graph-outside-circle-label"
-        css={outsideLabelCss(circleLabelPosition)}
-      >
+      <div className="discovery-graph-outside-circle-label" css={outsideLabelCss(labelPosition)}>
         {labelContent}
       </div>
     );

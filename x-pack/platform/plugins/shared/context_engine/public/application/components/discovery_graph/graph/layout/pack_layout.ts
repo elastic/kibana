@@ -9,10 +9,11 @@ import { hierarchy, pack } from 'd3-hierarchy';
 import type { KiTypeCount } from '../../../../../../common/http_api/ai_indices';
 import type { KiListItem } from '../../../../../../common/http_api/knowledge_indicators';
 import { KI_PACK_WEIGHT_MAX_SPREAD, MAX_TYPES_PER_GROUP, WORLD_SIZE } from '../../constants';
-import { getBoundingBoxOrigin, getNodeId, hashToUnit } from '../../helpers';
-import type { LayoutSettings, GeometrySettings, TypeSizeScaleId } from '../../settings/types';
+import { getNodeId, hashToUnit } from '../../helpers';
+import type { LayoutSettings, GeometrySettings } from '../../settings/types';
 import type { DiscoveryLayout, DiscoveryNode } from '../../types';
 import { getGroupForType, GROUPS } from '../levels';
+import { getBlobShapeOptions, getShapeInnerRadiusRatio } from '../shapes/shape_path';
 
 type NodeInfo = Omit<DiscoveryNode, 'cx' | 'cy' | 'r'>;
 
@@ -24,12 +25,12 @@ interface PackDatum {
   children?: PackDatum[];
 }
 
-export interface PackKiLayoutSettings {
+export interface PackLayoutSettings {
   layout: LayoutSettings;
   geometry: GeometrySettings;
 }
 
-const typePackWeight = (count: number, scale: TypeSizeScaleId): number => {
+const typePackWeight = (count: number, scale: LayoutSettings['typeSizeScale']): number => {
   switch (scale) {
     case 'sqrt':
       return Math.sqrt(count);
@@ -52,6 +53,35 @@ const packNodes = (root: PackDatum, size: number, padding: number): DiscoveryNod
     )
     .descendants()
     .flatMap(({ data: { info }, x, y, r }) => (info ? [{ ...info, cx: x, cy: y, r }] : []));
+
+const shrinkTypesIntoGroupShapes = (
+  nodes: DiscoveryNode[],
+  geometry: GeometrySettings
+): DiscoveryNode[] => {
+  const groups = new Map(
+    nodes.filter((node) => node.level === 'group').map((group) => [group.id, group])
+  );
+
+  return nodes.map((node) => {
+    if (node.level !== 'type') {
+      return node;
+    }
+    const group = node.parentId === undefined ? undefined : groups.get(node.parentId);
+    if (group === undefined) {
+      return node;
+    }
+    const innerScale = getShapeInnerRadiusRatio(
+      geometry.shapes.group,
+      getBlobShapeOptions(geometry, group.key)
+    );
+    return {
+      ...node,
+      cx: group.cx + (node.cx - group.cx) * innerScale,
+      cy: group.cy + (node.cy - group.cy) * innerScale,
+      r: node.r * innerScale,
+    };
+  });
+};
 
 const typeToPackDatum = (
   { type, count }: KiTypeCount,
@@ -98,7 +128,7 @@ const scatterInCell = (cell: DiscoveryNode, r: number, kiPositionJitter: number)
 
 export const packTypeLayout = (
   types: KiTypeCount[],
-  layoutSettings: LayoutSettings
+  { layout, geometry }: PackLayoutSettings
 ): DiscoveryLayout => {
   const groups = GROUPS.flatMap(({ id, prefix, getLabel }) => {
     const groupTypes = types.filter((item) => getGroupForType(item.type)?.id === id);
@@ -119,12 +149,13 @@ export const packTypeLayout = (
     return [
       {
         info,
-        children: shownTypes.map((item) => typeToPackDatum(item, prefix, info.id, layoutSettings)),
+        children: shownTypes.map((item) => typeToPackDatum(item, prefix, info.id, layout)),
       },
     ];
   });
 
-  const nodes = packNodes({ children: groups }, WORLD_SIZE, layoutSettings.packPadding);
+  const packed = packNodes({ children: groups }, WORLD_SIZE, layout.packPadding);
+  const nodes = shrinkTypesIntoGroupShapes(packed, geometry);
 
   return { nodes, byId: new Map(nodes.map((node) => [node.id, node])) };
 };
@@ -132,17 +163,20 @@ export const packTypeLayout = (
 export const packKiLayout = (
   typeNode: DiscoveryNode,
   kis: KiListItem[],
-  { layout, geometry }: PackKiLayoutSettings
+  { layout, geometry }: PackLayoutSettings
 ): DiscoveryNode[] => {
-  const { id, r } = typeNode;
-  const { x, y } = getBoundingBoxOrigin(typeNode);
+  const { id, cx, cy, r } = typeNode;
+  const innerR =
+    r * getShapeInnerRadiusRatio(geometry.shapes.type, getBlobShapeOptions(geometry, typeNode.key));
+  const packOriginX = cx - innerR;
+  const packOriginY = cy - innerR;
 
-  // The pack fills a square of the type's size; shift it onto the type circle.
+  // The pack fills a square of the type's inscribed circle; shift it onto the type center.
   const cells = packNodes(
     { children: kis.map((ki) => kiToPackDatum(ki, id, layout)) },
-    2 * r,
+    2 * innerR,
     layout.kiPackPadding
-  ).map((node) => ({ ...node, cx: x + node.cx, cy: y + node.cy }));
+  ).map((node) => ({ ...node, cx: packOriginX + node.cx, cy: packOriginY + node.cy }));
 
   // Every KI gets the same size, capped so a lone KI isn't huge.
   const kiR = Math.min(r * geometry.kiMaxRadiusRatio, ...cells.map((cell) => cell.r));

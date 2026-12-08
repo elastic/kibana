@@ -21,7 +21,10 @@ jest.mock('../graph/canvas/use_camera', () => ({
   }),
 }));
 
-const { layout: layoutSettings } = DEFAULT_DISCOVERY_GRAPH_SETTINGS;
+const defaultPackSettings = {
+  layout: DEFAULT_DISCOVERY_GRAPH_SETTINGS.layout,
+  geometry: DEFAULT_DISCOVERY_GRAPH_SETTINGS.geometry,
+};
 
 const layout = packTypeLayout(
   [
@@ -29,7 +32,7 @@ const layout = packTypeLayout(
     { type: `${FACT_TYPE_PREFIX}policy`, count: 2 },
     { type: `${ENTITY_TYPE_PREFIX}user`, count: 4 },
   ],
-  layoutSettings
+  defaultPackSettings
 );
 
 const factGroupId = getNodeId('group', 'fact');
@@ -184,7 +187,7 @@ describe('useDiscoveryFocus', () => {
 
     const reducedLayout = packTypeLayout(
       [{ type: `${FACT_TYPE_PREFIX}policy`, count: 2 }],
-      layoutSettings
+      defaultPackSettings
     );
 
     mockFlyToFocus.mockClear();

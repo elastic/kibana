@@ -33,7 +33,42 @@ const renderDebugSection = () =>
     </EuiProvider>
   );
 
+const InnerCirclesProbe = (): React.ReactElement => {
+  const { settings } = useDiscoveryGraphSettings();
+  return (
+    <div data-test-subj="contextDiscoveryGraphSettingsDebugInnerCirclesProbe">
+      {String(settings.debug.innerCircles)}
+    </div>
+  );
+};
+
+const renderDebugSectionWithInnerCirclesProbe = () =>
+  render(
+    <EuiProvider>
+      <I18nProvider>
+        <DiscoveryGraphSettingsProvider>
+          <DebugSection />
+          <InnerCirclesProbe />
+        </DiscoveryGraphSettingsProvider>
+      </I18nProvider>
+    </EuiProvider>
+  );
+
 describe('DebugSection', () => {
+  it('updates innerCircles when the switch is toggled', () => {
+    renderDebugSectionWithInnerCirclesProbe();
+
+    expect(
+      screen.getByTestId('contextDiscoveryGraphSettingsDebugInnerCirclesProbe')
+    ).toHaveTextContent('false');
+
+    fireEvent.click(screen.getByTestId('contextDiscoveryGraphSettingsDebugInnerCircles'));
+
+    expect(
+      screen.getByTestId('contextDiscoveryGraphSettingsDebugInnerCirclesProbe')
+    ).toHaveTextContent('true');
+  });
+
   it('updates stats when the switch is toggled', () => {
     renderDebugSection();
 

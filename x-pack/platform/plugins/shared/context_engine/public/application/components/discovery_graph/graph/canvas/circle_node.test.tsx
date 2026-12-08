@@ -244,7 +244,10 @@ describe('CircleNode', () => {
       }),
       {
         ...DEFAULT_DISCOVERY_GRAPH_SETTINGS,
-        labels: { ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.labels, circleLabelPosition: 'above' },
+        labels: {
+          ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.labels,
+          positions: { ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.labels.positions, type: 'above' },
+        },
       }
     );
 
@@ -269,7 +272,10 @@ describe('CircleNode', () => {
       }),
       {
         ...DEFAULT_DISCOVERY_GRAPH_SETTINGS,
-        labels: { ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.labels, circleLabelPosition: 'below' },
+        labels: {
+          ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.labels,
+          positions: { ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.labels.positions, group: 'below' },
+        },
       }
     );
 
@@ -279,5 +285,57 @@ describe('CircleNode', () => {
       pointerEvents: 'none',
       transform: 'translate(-50%, 100%)',
     });
+  });
+
+  it('uses per-level font size ratio for the label', () => {
+    const r = 80;
+    renderCircleNode(
+      createCircleNodeProps({
+        level: 'group',
+        key: 'fact',
+        label: 'Facts',
+        count: 1,
+        r,
+        isContainer: false,
+      }),
+      {
+        ...DEFAULT_DISCOVERY_GRAPH_SETTINGS,
+        labels: {
+          ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.labels,
+          fontSizeRatios: { group: 0.4, type: 0.5, ki: 0.5 },
+        },
+      }
+    );
+
+    const labelGroup = document.querySelector('.discovery-graph-inside-circle-label > div');
+    expect(labelGroup).toHaveStyle({ fontSize: `${r * 0.4}px` });
+  });
+
+  it('centers inside labels on the shape', () => {
+    renderCircleNode(
+      createCircleNodeProps({
+        level: 'group',
+        key: 'fact',
+        label: 'Facts',
+        count: 2,
+        r: 80,
+        isContainer: false,
+      }),
+      {
+        ...DEFAULT_DISCOVERY_GRAPH_SETTINGS,
+        labels: {
+          ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.labels,
+          positions: { ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.labels.positions, group: 'inside' },
+        },
+      }
+    );
+
+    const labelWrapper = document.querySelector('.discovery-graph-inside-circle-label');
+    expect(labelWrapper).toHaveStyle({
+      position: 'absolute',
+      transform: 'translate(-50%, -50%)',
+      textAlign: 'center',
+    });
+    expect(document.querySelector('.discovery-graph-outside-circle-label')).not.toBeInTheDocument();
   });
 });

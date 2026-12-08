@@ -277,7 +277,7 @@ export const LayoutSection = (): React.ReactElement => {
         >
           <EuiRange
             min={0.02}
-            max={0.5}
+            max={1}
             step={0.01}
             value={geometry.kiMaxRadiusRatio}
             onChange={(e) => {

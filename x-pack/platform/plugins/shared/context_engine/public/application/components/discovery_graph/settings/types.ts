@@ -12,18 +12,16 @@ export const NODE_SHAPE_IDS = [
   'roundedSquare',
   'square',
   'diamond',
-  'triangle',
   'pentagon',
   'hexagon',
   'octagon',
-  'star',
   'blob',
 ] as const;
 export type NodeShapeId = (typeof NODE_SHAPE_IDS)[number];
 
-/** Where the label of a group or type circle sits relative to its shape. */
-export const CIRCLE_LABEL_POSITIONS = ['inside', 'above', 'below'] as const;
-export type CircleLabelPosition = (typeof CIRCLE_LABEL_POSITIONS)[number];
+/** Where a node label sits relative to its shape. */
+export const LABEL_POSITIONS = ['inside', 'above', 'below'] as const;
+export type LabelPosition = (typeof LABEL_POSITIONS)[number];
 
 /** How a type's pack weight derives from its KI count. */
 export const TYPE_SIZE_SCALE_IDS = ['sqrt', 'linear', 'log', 'equal'] as const;
@@ -61,7 +59,7 @@ export interface GeometrySettings {
   kiDotSizeRatio: number;
   /** Outline width in screen pixels per level, independent of zoom. */
   borderWidths: Record<LevelId, number>;
-  /** Shape drawn for each level. Layout stays circle packing; shapes are inscribed in the circle. */
+  /** Shape drawn for each level. Children pack into the shape's inscribed circle. */
   shapes: Record<LevelId, NodeShapeId>;
   /** Number of bumps around a `blob` outline (3..16). */
   blobLobes: number;
@@ -112,10 +110,9 @@ export interface ColorSettings {
 }
 
 export interface LabelSettings {
-  /** Applies to group and type circles. KI labels always sit below their dot. */
-  circleLabelPosition: CircleLabelPosition;
-  /** Font size as a fraction of the node radius. */
-  fontSizeRatio: number;
+  positions: Record<LevelId, LabelPosition>;
+  /** Font size as a fraction of the node radius, per level. */
+  fontSizeRatios: Record<LevelId, number>;
   /** Max label width as a fraction of the node radius. */
   widthRatio: number;
   /** Smallest on-screen font size in px before a label hides. `undefined` uses EUI `xxxs`. */
@@ -128,6 +125,8 @@ export interface LabelSettings {
 export interface DebugSettings {
   /** Outline of every packed circle. */
   outlines: boolean;
+  /** Inscribed circle of every group and type shape, where its children are packed. */
+  innerCircles: boolean;
   /** Border of the square world the layout lives in. */
   worldBounds: boolean;
   /** Node id and radius next to each node. */

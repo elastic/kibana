@@ -11,6 +11,7 @@ import { css } from '@emotion/react';
 import { Panel, useStore, ViewportPortal } from '@xyflow/react';
 import React, { useMemo } from 'react';
 import { WORLD_SIZE } from '../../constants';
+import { getBlobShapeOptions, getShapeInnerRadiusRatio } from '../shapes/shape_path';
 import { useDiscoveryGraphSettings } from '../../settings/settings_context';
 import type { DebugSettings } from '../../settings/types';
 import type { DiscoveryNode, RenderedNode } from '../../types';
@@ -42,7 +43,7 @@ const statsPanelCss = css({
 });
 
 const isAnyDebugEnabled = (debug: DebugSettings): boolean =>
-  debug.outlines || debug.worldBounds || debug.nodeInfo || debug.stats;
+  debug.outlines || debug.innerCircles || debug.worldBounds || debug.nodeInfo || debug.stats;
 
 const getNodeInfoFontSize = (radius: number): number =>
   Math.min(NODE_INFO_FONT_MAX, Math.max(NODE_INFO_FONT_MIN, radius * NODE_INFO_FONT_RATIO));
@@ -79,11 +80,30 @@ interface DebugWorldLayerProps {
 }
 
 const DebugWorldLayer = ({ renderedNodes, debug }: DebugWorldLayerProps): React.ReactElement => {
+  const {
+    settings: { geometry },
+  } = useDiscoveryGraphSettings();
   const { euiTheme } = useEuiTheme();
   const outlineStroke = euiTheme.colors.borderStrongDanger;
+  const innerCircleStroke = euiTheme.colors.borderStrongPrimary;
   const boundsStroke = euiTheme.colors.danger;
   const labelFill = euiTheme.colors.text;
   const worldLabel = worldBoundsLabel(WORLD_SIZE);
+
+  const innerCircles = useMemo(
+    () =>
+      renderedNodes
+        .filter(({ node }) => node.level === 'group' || node.level === 'type')
+        .map(({ node }) => {
+          const shape = geometry.shapes[node.level];
+          const innerRadiusRatio = getShapeInnerRadiusRatio(
+            shape,
+            getBlobShapeOptions(geometry, node.key)
+          );
+          return { node, innerR: node.r * innerRadiusRatio };
+        }),
+    [geometry, renderedNodes]
+  );
 
   return (
     <ViewportPortal>
@@ -129,6 +149,23 @@ const DebugWorldLayer = ({ renderedNodes, debug }: DebugWorldLayerProps): React.
                 stroke={outlineStroke}
                 strokeWidth={1}
                 strokeDasharray="4 4"
+                vectorEffect="non-scaling-stroke"
+              />
+            ))}
+          </g>
+        ) : null}
+        {debug.innerCircles ? (
+          <g data-test-subj="contextDiscoveryGraphDebugInnerCircles">
+            {innerCircles.map(({ node, innerR }) => (
+              <circle
+                key={`inner-${node.id}`}
+                cx={node.cx}
+                cy={node.cy}
+                r={innerR}
+                fill="none"
+                stroke={innerCircleStroke}
+                strokeWidth={1}
+                strokeDasharray="2 4"
                 vectorEffect="non-scaling-stroke"
               />
             ))}
@@ -223,7 +260,8 @@ export const DiscoveryGraphDebugOverlay = ({
     return null;
   }
 
-  const showWorldLayer = debug.outlines || debug.worldBounds || debug.nodeInfo;
+  const showWorldLayer =
+    debug.outlines || debug.innerCircles || debug.worldBounds || debug.nodeInfo;
 
   return (
     <div css={overlayRootCss}>

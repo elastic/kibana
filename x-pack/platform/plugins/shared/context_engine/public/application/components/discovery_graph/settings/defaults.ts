@@ -7,15 +7,15 @@
 
 import {
   DOT_SIZE_RATIO,
+  KI_LABEL_FONT_RATIO,
   KI_MAX_RADIUS_RATIO,
   LABEL_FONT_RATIO,
   LABEL_WIDTH_RATIO,
   PACK_PADDING,
 } from '../constants';
-import { EUI_PALETTE } from './palettes';
+import { COLOR_PRESETS } from './palettes';
 import type { DiscoveryGraphSettings } from './types';
 
-/** Reproduces the graph as it looked before the settings existed. */
 export const DEFAULT_DISCOVERY_GRAPH_SETTINGS: DiscoveryGraphSettings = {
   layout: {
     packPadding: PACK_PADDING,
@@ -27,34 +27,34 @@ export const DEFAULT_DISCOVERY_GRAPH_SETTINGS: DiscoveryGraphSettings = {
   geometry: {
     kiMaxRadiusRatio: KI_MAX_RADIUS_RATIO,
     kiDotSizeRatio: DOT_SIZE_RATIO,
-    // KI dots had no outline before the settings existed.
     borderWidths: { group: 1, type: 1, ki: 0 },
-    shapes: { group: 'circle', type: 'circle', ki: 'circle' },
-    blobLobes: 7,
-    blobIrregularity: 0.6,
-    blobAngleJitter: 0.5,
-    blobRipples: 0.3,
-    blobSmoothness: 1,
+    shapes: { group: 'blob', type: 'blob', ki: 'circle' },
+    blobLobes: 10,
+    blobIrregularity: 0.25,
+    blobAngleJitter: 0.15,
+    blobRipples: 1,
+    blobSmoothness: 1.5,
     blobSeed: 0,
   },
   colors: {
     mode: 'auto',
-    light: EUI_PALETTE,
-    dark: EUI_PALETTE,
+    light: COLOR_PRESETS.categorical.light,
+    dark: COLOR_PRESETS.categorical.dark,
     fillOpacity: 0.1,
-    hoverFillOpacity: 0.05,
+    hoverFillOpacity: 0.3,
   },
   labels: {
-    circleLabelPosition: 'inside',
-    fontSizeRatio: LABEL_FONT_RATIO,
+    positions: { group: 'inside', type: 'inside', ki: 'below' },
+    fontSizeRatios: { group: LABEL_FONT_RATIO, type: LABEL_FONT_RATIO, ki: KI_LABEL_FONT_RATIO },
     widthRatio: LABEL_WIDTH_RATIO,
-    minScreenFontPx: undefined,
+    minScreenFontPx: 6,
     fontWeight: 'medium',
     showCount: true,
     showKiLabels: true,
   },
   debug: {
     outlines: false,
+    innerCircles: false,
     worldBounds: false,
     nodeInfo: false,
     stats: false,
