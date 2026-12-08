@@ -25,8 +25,8 @@ export interface NotificationDoc {
   namespace: string;
   type: string;
   title: string;
-  description: string;
   severity: Severity;
+  space_ids?: string[];
 }
 
 export const daysAgo = (days: number) =>
@@ -38,8 +38,8 @@ export const makeDoc = (id: string, overrides: Partial<NotificationDoc> = {}): N
   namespace: 'inference',
   type: 'modelStatus',
   title: `Title for ${id}`,
-  description: `Description for ${id}`,
   severity: 'info',
+  space_ids: ['*'],
   ...overrides,
 });
 

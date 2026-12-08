@@ -5,53 +5,41 @@
  * 2.0.
  */
 
-import { z, isoDateTime } from '@kbn/zod/v4';
 import type { UserStorageServiceSetup } from '@kbn/core-user-storage-server';
-import { notificationIdSchema } from '../../common/notification_schema';
+import {
+  DISABLED_NAMESPACES_KEY,
+  disabledNamespacesSchema,
+} from '../../common/notification_preferences';
+import {
+  OVERRIDES_KEY,
+  READ_ALL_BEFORE_DEFAULT,
+  READ_ALL_BEFORE_KEY,
+  SEEN_BEFORE_KEY,
+  overridesSchema,
+  readAllBeforeSchema,
+} from '../../common/read_state_storage';
 
-/**
- * Register the user storage keys needed for Notification Center.
- * This is used to track whether users have marked notifications as read.
- */
+export {
+  MAX_OVERRIDES,
+  OVERRIDES_KEY,
+  READ_ALL_BEFORE_DEFAULT,
+  READ_ALL_BEFORE_KEY,
+  SEEN_BEFORE_KEY,
+  overridesSchema,
+  readAllBeforeSchema,
+  readOverrideSchema,
+  withMarkedRead,
+} from '../../common/read_state_storage';
+export type { ReadOverride, ReadOverrides } from '../../common/read_state_storage';
 
-/** Timestamp marker: notifications at or before it are read.
- */
-export const READ_ALL_BEFORE_KEY = 'notificationCenter:readAllBefore';
+export {
+  DISABLED_NAMESPACES_KEY,
+  MAX_DISABLED_NAMESPACES,
+  disabledNamespacesSchema,
+} from '../../common/notification_preferences';
+export type { DisabledNamespaces } from '../../common/notification_preferences';
 
-/** Per-id read overrides keyed by `notification_id`.
- * One entry for the read state of any given notification a user has manually marked.
- * Size limited by `MAX_OVERRIDES`. `markAllRead` resets the overrides entirely.
- */
-export const OVERRIDES_KEY = 'notificationCenter:overrides';
-
-/** userStorage doesn't allow null defaults for key values, so this stands for an unset marker
- * until a user's first read replaces it.
- */
-export const READ_ALL_BEFORE_DEFAULT = '1970-01-01T00:00:00.000Z';
-
-/** Ceiling for the number of per-id read overrides. */
-export const MAX_OVERRIDES = 500;
-
-export const readAllBeforeSchema = isoDateTime();
-
-/**
- * An override for one notification ID.
- *
- * `read` allows the client to mark the notification as read or unread explicitly.
- * `markedAt` records when the override was written.
- */
-export const readOverrideSchema = z.object({ read: z.boolean(), markedAt: isoDateTime() }).strict();
-
-export const overridesSchema = z
-  .record(notificationIdSchema, readOverrideSchema)
-  .refine((overrides) => Object.keys(overrides).length <= MAX_OVERRIDES, {
-    message: `Cannot exceed ${MAX_OVERRIDES} read overrides`,
-  });
-
-export type ReadOverride = z.infer<typeof readOverrideSchema>;
-export type ReadOverrides = z.infer<typeof overridesSchema>;
-
-/** Registers the read-state keys; core throws on a duplicate key, so call once. */
+/** Registers read-state and notification preference keys. Core throws on a duplicate key, so call once. */
 export const registerNotificationUserStorage = (userStorage: UserStorageServiceSetup) => {
   userStorage.register({
     [READ_ALL_BEFORE_KEY]: {
@@ -59,9 +47,19 @@ export const registerNotificationUserStorage = (userStorage: UserStorageServiceS
       defaultValue: READ_ALL_BEFORE_DEFAULT,
       scope: 'global',
     },
+    [SEEN_BEFORE_KEY]: {
+      schema: readAllBeforeSchema,
+      defaultValue: READ_ALL_BEFORE_DEFAULT,
+      scope: 'global',
+    },
     [OVERRIDES_KEY]: {
       schema: overridesSchema,
       defaultValue: {},
+      scope: 'global',
+    },
+    [DISABLED_NAMESPACES_KEY]: {
+      schema: disabledNamespacesSchema,
+      defaultValue: [],
       scope: 'global',
     },
   });

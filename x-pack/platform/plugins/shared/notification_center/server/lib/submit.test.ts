@@ -23,7 +23,6 @@ const content = {
   entity: 'my-endpoint',
   state: 'deprecated',
   title: 'Model deprecated',
-  description: 'Your endpoint model is deprecated.',
 };
 
 const createDependencies = ({ enabled = true }: { enabled?: boolean } = {}) => {
@@ -67,6 +66,36 @@ describe('NotificationSubmitService', () => {
     expect(typeof document['@timestamp']).toBe('string');
     // data streams reject a custom _id — the id lives in a field, never as _id
     expect(document).not.toHaveProperty('_id');
+  });
+
+  it('stores the target user, spaces, and sender when the producer sets them', async () => {
+    const { service, index } = setup();
+
+    await service.submit(modelStatus, {
+      ...content,
+      profile_uid: ['u_abc'],
+      space_ids: ['default'],
+      sender: { id: 'inference.lifecycle', name: 'Inference' },
+    });
+
+    const [request] = index.mock.calls[0];
+    expect(appendedDocument(request)).toEqual(
+      expect.objectContaining({
+        profile_uid: ['u_abc'],
+        space_ids: ['default'],
+        sender: { id: 'inference.lifecycle', name: 'Inference' },
+      })
+    );
+    expect(appendedDocument(request)).not.toHaveProperty('description');
+  });
+
+  it('stores space_ids as ["*"] when the producer omits them', async () => {
+    const { service, index } = setup();
+
+    await service.submit(modelStatus, content);
+
+    const [request] = index.mock.calls[0];
+    expect(appendedDocument(request).space_ids).toEqual(['*']);
   });
 
   it('stores a producer-provided severity', async () => {
