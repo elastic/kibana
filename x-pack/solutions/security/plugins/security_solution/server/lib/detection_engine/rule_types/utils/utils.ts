@@ -768,6 +768,7 @@ export const createSearchAfterReturnType = ({
   warningMessages,
   suppressedAlertsCount,
   totalEventsFound,
+  nonGapErrors,
 }: {
   success?: boolean | undefined;
   warning?: boolean;
@@ -781,6 +782,7 @@ export const createSearchAfterReturnType = ({
   warningMessages?: string[] | undefined;
   suppressedAlertsCount?: number | undefined;
   totalEventsFound?: number | undefined;
+  nonGapErrors?: string[] | undefined;
 } = {}): SearchAfterAndBulkCreateReturnType => {
   return {
     success: success ?? true,
@@ -794,6 +796,7 @@ export const createSearchAfterReturnType = ({
     errors: errors ?? [],
     warningMessages: warningMessages ?? [],
     suppressedAlertsCount: suppressedAlertsCount ?? 0,
+    ...(nonGapErrors != null && nonGapErrors.length > 0 ? { nonGapErrors } : {}),
   };
 };
 
@@ -814,7 +817,7 @@ export const addToSearchAfterReturn = ({
   current.enrichmentTimes.push(next.enrichmentDuration);
   current.errors = [...new Set([...current.errors, ...next.errors])];
   if (next.errors.length > 0) {
-    current.alertWriteErrors = [...new Set([...(current.alertWriteErrors ?? []), ...next.errors])];
+    current.nonGapErrors = [...new Set([...(current.nonGapErrors ?? []), ...next.errors])];
   }
   if (next.suppressedItemsCount != null) {
     current.suppressedAlertsCount =
@@ -836,7 +839,7 @@ export const mergeReturns = (
       createdSignalsCount: existingCreatedSignalsCount,
       createdSignals: existingCreatedSignals,
       errors: existingErrors,
-      alertWriteErrors: existingAlertWriteErrors,
+      nonGapErrors: existingNonGapErrors,
       warningMessages: existingWarningMessages,
       suppressedAlertsCount: existingSuppressedAlertsCount,
       totalEventsFound: existingTotalEventsFound,
@@ -852,7 +855,7 @@ export const mergeReturns = (
       createdSignalsCount: newCreatedSignalsCount,
       createdSignals: newCreatedSignals,
       errors: newErrors,
-      alertWriteErrors: newAlertWriteErrors,
+      nonGapErrors: newNonGapErrors,
       warningMessages: newWarningMessages,
       suppressedAlertsCount: newSuppressedAlertsCount,
       totalEventsFound: newTotalEventsFound,
@@ -868,10 +871,10 @@ export const mergeReturns = (
       createdSignalsCount: existingCreatedSignalsCount + newCreatedSignalsCount,
       createdSignals: [...existingCreatedSignals, ...newCreatedSignals],
       errors: [...new Set([...existingErrors, ...newErrors])],
-      ...(existingAlertWriteErrors != null || newAlertWriteErrors != null
+      ...(existingNonGapErrors != null || newNonGapErrors != null
         ? {
-            alertWriteErrors: [
-              ...new Set([...(existingAlertWriteErrors ?? []), ...(newAlertWriteErrors ?? [])]),
+            nonGapErrors: [
+              ...new Set([...(existingNonGapErrors ?? []), ...(newNonGapErrors ?? [])]),
             ],
           }
         : {}),
@@ -891,30 +894,49 @@ export const hasOnlyUserErrors = (result: SearchAfterAndBulkCreateReturnType): b
   if (result.userError) {
     return true;
   }
-  const alertWriteErrors = new Set(result.alertWriteErrors ?? []);
-  const searchErrors = result.errors.filter((error) => !alertWriteErrors.has(error));
-  return (
-    searchErrors.length > 0 && searchErrors.every((error) => checkErrorDetails(error).isUserError)
-  );
+  const gapErrors = getGapErrors(result);
+  return gapErrors.length > 0 && gapErrors.every((error) => checkErrorDetails(error).isUserError);
+};
+
+/**
+ * The errors of a result that leave its window uncovered: everything in `errors` except the
+ * `nonGapErrors` (shard failures of a response that did return, and alert write failures).
+ */
+const getGapErrors = (result: SearchAfterAndBulkCreateReturnType): string[] => {
+  const nonGapErrors = new Set(result.nonGapErrors ?? []);
+  return result.errors.filter((error) => !nonGapErrors.has(error));
 };
 
 /**
  * Whether the search for a range tuple completed, i.e. every search request for the window
- * returned without an error or a failed shard. A tuple whose search completed but whose alerts
- * could not all be written was still covered: the events were found, and replaying the window
- * (for suppression rules in particular, which regroup events without the original run's
- * suppression state) could create duplicate alerts.
+ * returned a response. A response with failed shards and a response whose alerts could not all be
+ * written both count as completed: the window was searched (partially, in the first case, which
+ * the execution status reports), and replaying it would not recover anything that a repeated
+ * search is expected to find, while it could duplicate alerts that were written.
  */
 export const didSearchComplete = (result: SearchAfterAndBulkCreateReturnType): boolean => {
-  const alertWriteErrors = new Set(result.alertWriteErrors ?? []);
-  const searchErrors = result.errors.filter((error) => !alertWriteErrors.has(error));
-  if (searchErrors.length > 0) {
+  if (getGapErrors(result).length > 0) {
     return false;
   }
-  // `success` is also false when only alert writes failed; any other failure (an exception thrown
-  // while searching, or a rule type that reported failure without an error message) means the
-  // window was not fully searched.
-  return result.success || alertWriteErrors.size > 0;
+  // `success` is also false when only non-gap errors occurred; any other failure (an exception
+  // thrown while searching, or a rule type that reported failure without an error message) means
+  // the window was not searched.
+  return result.success || (result.nonGapErrors ?? []).length > 0;
+};
+
+/**
+ * Adds shard failures reported by a search response to a result. They are errors (the execution
+ * status reports them) but not gap errors: the search returned, so the window is not replayed.
+ */
+export const addShardFailures = (
+  result: SearchAfterAndBulkCreateReturnType,
+  shardFailures: string[]
+) => {
+  if (shardFailures.length === 0) {
+    return;
+  }
+  result.errors.push(...shardFailures);
+  result.nonGapErrors = [...new Set([...(result.nonGapErrors ?? []), ...shardFailures])];
 };
 
 export const getTotalHitsValue = (totalHits: number | { value: number } | undefined): number =>

@@ -187,6 +187,7 @@ export const mlExecutor = async ({
         createSearchAfterReturnType({
           success: anomalyResults._shards.failed === 0,
           errors: searchErrors,
+          nonGapErrors: searchErrors,
         }),
       ]),
       ...(isLoggedRequestsEnabled ? { loggedRequests } : {}),

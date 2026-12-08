@@ -348,7 +348,10 @@ describe('Custom Query Alerts', () => {
       expect(Math.abs(Date.now() - Date.parse(lte))).toBeLessThan(10 * 1000);
     });
 
-    it('records a gap when the search returns partial results because a shard failed', async () => {
+    it('reports a partial shard failure in the status but does not record a gap', async () => {
+      // The search returned, with the results of the healthy shards. The failure is a
+      // notification for the operator, not a gap: the window was searched, and a replay would
+      // not recover more than a repeated search would.
       services.scopedClusterClient.asCurrentUser.search.mockResolvedValue({
         hits: {
           hits: [],
@@ -365,17 +368,13 @@ describe('Custom Query Alerts', () => {
         expect.stringContaining('shard not available'),
         expect.anything()
       );
-      expect(getLastLoggedGap()).toEqual(
-        expect.objectContaining({
-          gap_duration_s: 5 * 60,
-          gap_reason: { type: 'rule_did_not_run' },
-        })
+      expect(mockedStatusLogger.logMetrics).toHaveBeenCalledTimes(1);
+      expect(mockedStatusLogger.logMetrics).toHaveBeenCalledWith(
+        expect.objectContaining({ gap_range: undefined })
       );
     });
 
-    it('records a gap for a suppression rule whose search reports success alongside a failed shard', async () => {
-      // The grouped search takes the aggregations of the healthy shards and reports success, with
-      // the shard failure only listed among the errors. The window was still not fully searched.
+    it('does not record a gap for a suppression rule whose search reports success alongside a failed shard', async () => {
       licensing.license$ = new BehaviorSubject(
         licensingMock.createLicense({ license: { type: 'platinum' } })
       );
@@ -396,11 +395,9 @@ describe('Custom Query Alerts', () => {
         expect.stringContaining('shard not available'),
         expect.anything()
       );
-      expect(getLastLoggedGap()).toEqual(
-        expect.objectContaining({
-          gap_duration_s: 5 * 60,
-          gap_reason: { type: 'rule_did_not_run' },
-        })
+      expect(mockedStatusLogger.logMetrics).toHaveBeenCalledTimes(1);
+      expect(mockedStatusLogger.logMetrics).toHaveBeenCalledWith(
+        expect.objectContaining({ gap_range: undefined })
       );
     });
 

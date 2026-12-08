@@ -38,6 +38,7 @@ import {
   getMaxSignalsWarning,
   getSuppressionMaxSignalsWarning,
   stringifyAfterKey,
+  addShardFailures,
 } from '../utils/utils';
 import {
   alertSuppressionTypeGuard,
@@ -223,7 +224,7 @@ export const createNewTermsAlertType = (): SecurityAlertType<
         logger.debug(`Time spent on composite agg: ${searchDuration}`);
 
         result.searchAfterTimes.push(searchDuration);
-        result.errors.push(...searchErrors);
+        addShardFailures(result, searchErrors);
         result.warningMessages.push(...searchWarnings);
 
         if (!searchResult.aggregations) {

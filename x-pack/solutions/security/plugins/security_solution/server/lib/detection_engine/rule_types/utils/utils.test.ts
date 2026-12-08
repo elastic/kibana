@@ -31,6 +31,7 @@ import {
   getRuleRangeTuples,
   getUncoveredGap,
   didSearchComplete,
+  addShardFailures,
   hasOnlyUserErrors,
   getExceptions,
   hasTimestampFields,
@@ -516,33 +517,41 @@ describe('utils', () => {
       ).toEqual(false);
     });
 
-    test('is false when a shard failed even though the result reports success', () => {
-      // Suppression rules can take the aggregations of the healthy shards and still report
-      // success, with the shard failure only listed among the errors.
+    test('is false when an error is not marked as a non-gap error, whatever `success` says', () => {
       expect(
         didSearchComplete(
-          createSearchAfterReturnType({ success: true, errors: ['reason: "shard failure"'] })
+          createSearchAfterReturnType({ success: true, errors: ['something went wrong'] })
         )
       ).toEqual(false);
+    });
+
+    test('is true when the search returned with failed shards', () => {
+      // A partial response is reported by the execution status but is not a gap: the window
+      // was searched, and a replay would not recover more than a repeated search would.
+      const result = createSearchAfterReturnType({ success: false });
+      addShardFailures(result, ['index: "auditbeat-1" reason: "shard failure"']);
+
+      expect(result.errors).toEqual(['index: "auditbeat-1" reason: "shard failure"']);
+      expect(didSearchComplete(result)).toEqual(true);
     });
 
     test('is true when the search completed and only the alert writes failed', () => {
       expect(
         didSearchComplete({
           ...createSearchAfterReturnType({ success: false, errors: ['queue full'] }),
-          alertWriteErrors: ['queue full'],
+          nonGapErrors: ['queue full'],
         })
       ).toEqual(true);
     });
 
-    test('is false when both a shard failed and the alert writes failed', () => {
+    test('is false when the search threw as well as a non-gap error', () => {
       expect(
         didSearchComplete({
           ...createSearchAfterReturnType({
             success: false,
-            errors: ['reason: "shard failure"', 'queue full'],
+            errors: ['cluster_block_exception', 'queue full'],
           }),
-          alertWriteErrors: ['queue full'],
+          nonGapErrors: ['queue full'],
         })
       ).toEqual(false);
     });
@@ -586,14 +595,14 @@ describe('utils', () => {
       expect(hasOnlyUserErrors(createSearchAfterReturnType())).toEqual(false);
     });
 
-    test('ignores alert write errors', () => {
+    test('ignores non-gap errors', () => {
       expect(
         hasOnlyUserErrors({
           ...createSearchAfterReturnType({
             success: false,
             errors: ['verification_exception', 'queue full'],
           }),
-          alertWriteErrors: ['queue full'],
+          nonGapErrors: ['queue full'],
         })
       ).toEqual(true);
     });

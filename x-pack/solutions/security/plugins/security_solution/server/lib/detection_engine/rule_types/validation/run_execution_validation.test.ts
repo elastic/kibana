@@ -11,12 +11,10 @@ import type { RuleParams } from '../../rule_schema';
 import { getQueryRuleParams, getMlRuleParams } from '../../rule_schema/mocks';
 import { runExecutionValidation } from './run_execution_validation';
 
+const mockGetIndexPatternMatches = jest.fn();
 jest.mock('@kbn/data-views-plugin/server', () => ({
   IndexPatternsFetcher: jest.fn().mockImplementation(() => ({
-    getIndexPatternMatches: jest.fn().mockResolvedValue({
-      matchedIndexPatterns: ['auditbeat-*'],
-      matchedIndices: ['auditbeat-1'],
-    }),
+    getIndexPatternMatches: mockGetIndexPatternMatches,
   })),
 }));
 
@@ -55,8 +53,82 @@ describe('runExecutionValidation', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockGetIndexPatternMatches.mockResolvedValue({
+      matchedIndexPatterns: ['auditbeat-*'],
+      matchedIndices: ['auditbeat-1'],
+    });
     scopedClusterClient = elasticsearchServiceMock.createScopedClusterClient();
     ruleExecutionLogger = ruleExecutionLogMock.forExecutors.create();
+  });
+
+  describe('skipExecution', () => {
+    const noMatch = () =>
+      mockGetIndexPatternMatches.mockResolvedValue({ matchedIndexPatterns: [], matchedIndices: [] });
+    const resolvesTo = (resolved: { indices?: unknown[]; aliases?: unknown[]; data_streams?: unknown[] }) =>
+      scopedClusterClient.asCurrentUser.indices.resolveIndex.mockResolvedValue({
+        indices: [],
+        aliases: [],
+        data_streams: [],
+        ...resolved,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      } as any);
+
+    it('runs the rule when field capabilities match nothing but the index exists', async () => {
+      // A read block or an index without an available shard makes field caps fail, which the
+      // fetcher reports as "no match". The run must go on so that the search fails with the
+      // real error and the window is recorded as a gap, instead of being skipped silently.
+      noMatch();
+      resolvesTo({ indices: [{ name: 'auditbeat-1', attributes: ['open'] }] });
+
+      const result = await run();
+
+      expect(result.skipExecution).toEqual(false);
+      expect(result.warnings).not.toContainEqual(
+        expect.stringContaining('Unable to find matching indices')
+      );
+      expect(scopedClusterClient.asCurrentUser.indices.resolveIndex).toHaveBeenCalledWith(
+        expect.objectContaining({ name: ['auditbeat-*'] })
+      );
+    });
+
+    it('runs the rule when the pattern resolves only to an alias or a data stream', async () => {
+      noMatch();
+      resolvesTo({ data_streams: [{ name: 'logs-auditbeat', backing_indices: [] }] });
+
+      expect((await run()).skipExecution).toEqual(false);
+    });
+
+    it('skips the run with a warning when nothing resolves', async () => {
+      noMatch();
+      resolvesTo({});
+
+      const result = await run();
+
+      expect(result.skipExecution).toEqual(true);
+      expect(result.warnings).toEqual([
+        expect.stringContaining('Unable to find matching indices for rule test-rule'),
+      ]);
+    });
+
+    it('skips the run as before when the names cannot be resolved', async () => {
+      noMatch();
+      scopedClusterClient.asCurrentUser.indices.resolveIndex.mockRejectedValue(
+        new Error('security_exception: missing view_index_metadata')
+      );
+
+      const result = await run();
+
+      expect(result.skipExecution).toEqual(true);
+      expect(result.warnings).toEqual([
+        expect.stringContaining('Unable to find matching indices for rule test-rule'),
+      ]);
+    });
+
+    it('does not resolve names when field capabilities matched', async () => {
+      await run();
+
+      expect(scopedClusterClient.asCurrentUser.indices.resolveIndex).not.toHaveBeenCalled();
+    });
   });
 
   describe('dateNanosTimestampFields', () => {
