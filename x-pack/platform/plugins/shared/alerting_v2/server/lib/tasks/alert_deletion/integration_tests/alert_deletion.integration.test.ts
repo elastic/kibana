@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { errors } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { securityServiceMock } from '@kbn/core-security-server-mocks';
 import { loggerMock } from '@kbn/logging-mocks';
@@ -182,7 +181,6 @@ describe('Alert deletion task (integration)', () => {
       {},
       { alertId: 'other-space', spaceId: OTHER_SPACE_ID },
     ]);
-    const deleteByQuerySpy = jest.spyOn(esClient, 'deleteByQuery');
 
     const { result, setCustomTaskRunEventFields } = run(createRunner());
 
@@ -199,17 +197,6 @@ describe('Alert deletion task (integration)', () => {
     expect(setCustomTaskRunEventFields).toHaveBeenLastCalledWith({
       alert_deletion: expect.objectContaining({ status: 'completed', alerts_deleted: 2 }),
     });
-
-    const taskIds = await Promise.all(
-      deleteByQuerySpy.mock.results.map(async ({ value }) => String((await value).task))
-    );
-    expect(taskIds).toHaveLength(2);
-    for (const taskId of taskIds) {
-      await expect(esClient.tasks.get({ task_id: taskId })).rejects.toBeInstanceOf(
-        errors.ResponseError
-      );
-    }
-    deleteByQuerySpy.mockRestore();
   });
 
   it('deletes matching alerts across more than one page', async () => {

@@ -10,7 +10,6 @@ import { errors } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import {
   cancelDeleteByQueryTask,
-  deleteDeleteByQueryTaskResult,
   getDeleteByQueryTaskStatus,
   startDeleteByQuery,
 } from './delete_by_query_task';
@@ -132,37 +131,26 @@ describe('delete by query task helpers', () => {
     });
   });
 
-  describe.each([
-    ['cancelDeleteByQueryTask', cancelDeleteByQueryTask, () => esClient.tasks.cancel],
-    ['deleteDeleteByQueryTaskResult', deleteDeleteByQueryTaskResult, () => esClient.delete],
-  ] as const)('%s', (_, helper, getEsMethod) => {
-    it('ignores a task that no longer exists', async () => {
-      getEsMethod().mockRejectedValueOnce(responseError(404));
+  describe('cancelDeleteByQueryTask', () => {
+    it('cancels the task by id', async () => {
+      esClient.tasks.cancel.mockResolvedValueOnce({} as never);
 
-      await expect(helper({ esClient, taskId: TASK_ID })).resolves.toBeUndefined();
+      await cancelDeleteByQueryTask({ esClient, taskId: TASK_ID });
+
+      expect(esClient.tasks.cancel).toHaveBeenCalledWith({ task_id: TASK_ID });
+    });
+
+    it('ignores a task that no longer exists', async () => {
+      esClient.tasks.cancel.mockRejectedValueOnce(responseError(404));
+
+      await expect(cancelDeleteByQueryTask({ esClient, taskId: TASK_ID })).resolves.toBeUndefined();
     });
 
     it('rethrows other errors', async () => {
       const error = responseError(503);
-      getEsMethod().mockRejectedValueOnce(error);
+      esClient.tasks.cancel.mockRejectedValueOnce(error);
 
-      await expect(helper({ esClient, taskId: TASK_ID })).rejects.toBe(error);
+      await expect(cancelDeleteByQueryTask({ esClient, taskId: TASK_ID })).rejects.toBe(error);
     });
-  });
-
-  it('cancels the task by id', async () => {
-    esClient.tasks.cancel.mockResolvedValueOnce({} as never);
-
-    await cancelDeleteByQueryTask({ esClient, taskId: TASK_ID });
-
-    expect(esClient.tasks.cancel).toHaveBeenCalledWith({ task_id: TASK_ID });
-  });
-
-  it('deletes the stored task result from .tasks', async () => {
-    esClient.delete.mockResolvedValueOnce({} as never);
-
-    await deleteDeleteByQueryTaskResult({ esClient, taskId: TASK_ID });
-
-    expect(esClient.delete).toHaveBeenCalledWith({ index: '.tasks', id: TASK_ID });
   });
 });

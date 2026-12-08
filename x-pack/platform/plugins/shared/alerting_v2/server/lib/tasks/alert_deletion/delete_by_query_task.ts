@@ -9,9 +9,6 @@ import type { estypes } from '@elastic/elasticsearch';
 import { errors } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { REQUESTS_PER_SECOND } from './constants';
-
-const TASKS_INDEX = '.tasks';
-
 const isNotFoundError = (error: unknown): boolean =>
   error instanceof errors.ResponseError && error.statusCode === 404;
 
@@ -102,23 +99,6 @@ export const cancelDeleteByQueryTask = async ({
 }): Promise<void> => {
   try {
     await esClient.tasks.cancel({ task_id: taskId });
-  } catch (error) {
-    if (!isNotFoundError(error)) {
-      throw error;
-    }
-  }
-};
-
-/** Removes the completed task result Elasticsearch stores in `.tasks`. */
-export const deleteDeleteByQueryTaskResult = async ({
-  esClient,
-  taskId,
-}: {
-  esClient: ElasticsearchClient;
-  taskId: string;
-}): Promise<void> => {
-  try {
-    await esClient.delete({ index: TASKS_INDEX, id: taskId });
   } catch (error) {
     if (!isNotFoundError(error)) {
       throw error;

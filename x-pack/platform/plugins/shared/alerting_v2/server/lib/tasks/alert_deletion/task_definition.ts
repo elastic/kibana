@@ -7,7 +7,7 @@
 
 import type { TypeOf } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
-import { TaskCost } from '@kbn/task-manager-plugin/server';
+import { TaskCost, TaskPriority } from '@kbn/task-manager-plugin/server';
 import type { AlertingTaskDefinition } from '../../services/task_run_scope_service/create_task_runner';
 import {
   ALERT_DELETION_TASK_TIMEOUT,
@@ -37,8 +37,9 @@ export const AlertDeletionTaskDefinition: AlertingTaskDefinition<AlertDeletionTa
   description:
     'Deletes alerts in a space from .rule-events and .alert-actions based on active and inactive age thresholds.',
   timeout: ALERT_DELETION_TASK_TIMEOUT,
-  maxAttempts: 1,
+  maxAttempts: 3,
   cost: TaskCost.Tiny,
+  priority: TaskPriority.Maintenance,
   paramsSchema: alertDeletionTaskParamsSchema,
   stateSchemaByVersion,
   taskRunnerClass: AlertDeletionTaskRunner,

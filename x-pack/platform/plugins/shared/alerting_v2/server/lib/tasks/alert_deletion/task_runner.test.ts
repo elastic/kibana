@@ -9,6 +9,7 @@ import type { DiagnosticResult } from '@elastic/elasticsearch';
 import { errors } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { securityServiceMock } from '@kbn/core-security-server-mocks';
+import { isUnrecoverableError } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { ALERT_ACTIONS_DATA_STREAM, ALERT_EVENTS_DATA_STREAM } from '@kbn/alerting-v2-constants';
 import { ALERTING_LOG_CODES } from '../../errors/error_codes';
@@ -102,7 +103,6 @@ describe('AlertDeletionTaskRunner', () => {
     taskManager.fetch.mockResolvedValue({ docs: [], versionMap: new Map() });
     esClient.deleteByQuery.mockResolvedValue({ task: 'node:1' });
     esClient.tasks.get.mockResolvedValue(completedTask() as never);
-    esClient.delete.mockResolvedValue({} as never);
     esClient.tasks.cancel.mockResolvedValue({} as never);
   });
 
@@ -184,8 +184,6 @@ describe('AlertDeletionTaskRunner', () => {
       }),
       expect.anything()
     );
-    expect(esClient.delete).toHaveBeenCalledTimes(2);
-    expect(esClient.delete).toHaveBeenCalledWith({ index: '.tasks', id: 'node:1' });
     expect(esClient.search.mock.calls[1][0]?.aggs?.alerts.composite?.after).toEqual({
       alert_id: 'alert-2',
     });
@@ -282,31 +280,6 @@ describe('AlertDeletionTaskRunner', () => {
     expect(security.audit.withoutRequest.log).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps deleting when the .tasks result cannot be removed', async () => {
-    esClient.search
-      .mockResolvedValueOnce(searchPage([{ id: 'alert-1', status: 'inactive' }]) as never)
-      .mockResolvedValueOnce({} as never);
-    esClient.delete.mockRejectedValue(
-      new errors.ResponseError({ statusCode: 403 } as DiagnosticResult)
-    );
-
-    const result = await runToEnd();
-
-    expect(result).toEqual({ state: { cleanup: null } });
-    expect(esClient.deleteByQuery).toHaveBeenCalledTimes(2);
-    expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
-      alert_deletion: expect.objectContaining({ status: 'completed', alerts_deleted: 1 }),
-    });
-    expect(mockLogger.warn).toHaveBeenCalledWith(
-      'Failed to remove the result of delete by query task node:1 from .tasks',
-      expect.objectContaining({
-        labels: expect.objectContaining({
-          code: ALERTING_LOG_CODES.TASKS_ALERT_DELETION_ES_TASK_CLEANUP_FAILED,
-        }),
-      })
-    );
-  });
-
   it('fails without cancelling anything when the delete by query cannot be started', async () => {
     esClient.search.mockResolvedValueOnce(
       searchPage([{ id: 'alert-1', status: 'inactive' }]) as never
@@ -361,7 +334,6 @@ describe('AlertDeletionTaskRunner', () => {
       runAt: expect.any(Date),
     });
     expect(esClient.tasks.cancel).not.toHaveBeenCalled();
-    expect(esClient.delete).not.toHaveBeenCalled();
     expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
       alert_deletion: expect.objectContaining({ status: 'in_progress', alerts_deleted: 0 }),
     });
@@ -397,8 +369,8 @@ describe('AlertDeletionTaskRunner', () => {
     const error = await runToEnd({ state: { cleanup: inProgressCleanup({ alertsDeleted: 3 }) } });
 
     expect(error).toEqual(new Error('Delete by query task node:1 failed: boom'));
+    expect(isUnrecoverableError(error)).toBe(true);
     expect(esClient.tasks.cancel).toHaveBeenCalledWith({ task_id: 'node:1' });
-    expect(esClient.delete).toHaveBeenCalledWith({ index: '.tasks', id: 'node:1' });
     expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
       alert_deletion: expect.objectContaining({ status: 'failed', alerts_deleted: 3 }),
     });
@@ -500,7 +472,7 @@ describe('AlertDeletionTaskRunner', () => {
 
     expect(error).toEqual(new Error('cluster unavailable'));
     expect(mockLogger.warn).toHaveBeenCalledWith(
-      'Failed to clean up delete by query task node:1',
+      'Failed to cancel delete by query task node:1',
       expect.objectContaining({
         labels: expect.objectContaining({
           code: ALERTING_LOG_CODES.TASKS_ALERT_DELETION_ES_TASK_CLEANUP_FAILED,

@@ -14,6 +14,7 @@ import { PluginStart } from '@kbn/core-di';
 import { CoreStart } from '@kbn/core-di-server';
 import type { SecurityServiceStart } from '@kbn/core-security-server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
+import { throwUnrecoverableError } from '@kbn/task-manager-plugin/server';
 import type { RunContext, RunResult } from '@kbn/task-manager-plugin/server/task';
 import { inject, injectable } from 'inversify';
 import { ALERTING_LOG_CODES } from '../../errors/error_codes';
@@ -35,7 +36,6 @@ import {
 } from './constants';
 import {
   cancelDeleteByQueryTask,
-  deleteDeleteByQueryTaskResult,
   getDeleteByQueryTaskStatus,
   startDeleteByQuery,
 } from './delete_by_query_task';
@@ -179,15 +179,16 @@ export class AlertDeletionTaskRunner implements AlertingTaskRunner {
         };
       }
 
+      const failure = error instanceof Error ? error : new Error(String(error));
       await this.stopEsTask(cleanup, logger);
       recordOutcome('failed', cleanup);
-      this.audit(spaceId, cleanup, error instanceof Error ? error : new Error(String(error)));
+      this.audit(spaceId, cleanup, failure);
       logger.error({
         message: `Alert deletion failed after deleting ${cleanup.alertsDeleted} alerts`,
         error,
         code: ALERTING_LOG_CODES.TASKS_ALERT_DELETION_FAILED,
       });
-      throw error;
+      throwUnrecoverableError(failure);
     }
   }
 
@@ -253,7 +254,6 @@ export class AlertDeletionTaskRunner implements AlertingTaskRunner {
           waiting: false,
         };
       }
-      await this.removeEsTaskResult(page.esTaskId, logger);
       const next: AlertDeletionCleanup =
         page.phase === 'alert_actions'
           ? { ...cleanup, page: { ...page, phase: 'rule_events', esTaskId: null } }
@@ -293,18 +293,6 @@ export class AlertDeletionTaskRunner implements AlertingTaskRunner {
     };
   }
 
-  private async removeEsTaskResult(taskId: string, logger: LoggerServiceContract): Promise<void> {
-    try {
-      await deleteDeleteByQueryTaskResult({ esClient: this.esClient, taskId });
-    } catch (error) {
-      logger.warn({
-        message: `Failed to remove the result of delete by query task ${taskId} from .tasks`,
-        error,
-        code: ALERTING_LOG_CODES.TASKS_ALERT_DELETION_ES_TASK_CLEANUP_FAILED,
-      });
-    }
-  }
-
   private async stopEsTask(
     { page }: AlertDeletionCleanup,
     logger: LoggerServiceContract
@@ -314,10 +302,9 @@ export class AlertDeletionTaskRunner implements AlertingTaskRunner {
     }
     try {
       await cancelDeleteByQueryTask({ esClient: this.esClient, taskId: page.esTaskId });
-      await deleteDeleteByQueryTaskResult({ esClient: this.esClient, taskId: page.esTaskId });
     } catch (error) {
       logger.warn({
-        message: `Failed to clean up delete by query task ${page.esTaskId}`,
+        message: `Failed to cancel delete by query task ${page.esTaskId}`,
         error,
         code: ALERTING_LOG_CODES.TASKS_ALERT_DELETION_ES_TASK_CLEANUP_FAILED,
       });

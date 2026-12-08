@@ -798,7 +798,7 @@ export const ALERTING_LOG_CODES = {
   TASKS_ALERT_DELETION_FAILED: 'TASKS_ALERT_DELETION_FAILED',
   /**
    * The Elasticsearch delete-by-query task behind an alert deletion cleanup
-   * could not be cancelled, or its result could not be removed from `.tasks`.
+   * could not be cancelled.
    */
   TASKS_ALERT_DELETION_ES_TASK_CLEANUP_FAILED: 'TASKS_ALERT_DELETION_ES_TASK_CLEANUP_FAILED',
   /**

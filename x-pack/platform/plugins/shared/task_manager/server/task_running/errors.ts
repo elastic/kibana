@@ -33,7 +33,7 @@ export function isUnrecoverableError(error: Error | DecoratedError) {
   return isTaskManagerError(error) && error[code] === CODE_UNRECOVERABLE;
 }
 
-export function throwUnrecoverableError(error: Error) {
+export function throwUnrecoverableError(error: Error): never {
   (error as DecoratedError)[code] = CODE_UNRECOVERABLE;
   throw error;
 }
