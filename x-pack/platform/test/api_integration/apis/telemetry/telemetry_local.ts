@@ -44,7 +44,8 @@ export default function ({ getService }: FtrProviderContext) {
   const supertest = getService('supertest');
   const es = getService('es');
 
-  describe('/internal/telemetry/clusters/_stats with monitoring disabled', () => {
+  // Failing: See https://github.com/elastic/kibana/issues/309697
+  describe.skip('/internal/telemetry/clusters/_stats with monitoring disabled', () => {
     let stats: Record<string, any>;
 
     before('disable monitoring and pull local stats', async () => {

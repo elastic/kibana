@@ -10,13 +10,16 @@ import type {
   DashboardSection,
   DashboardState,
 } from '@kbn/as-code-dashboard-schema';
+import { v5 as uuidv5 } from 'uuid';
 import { LensConfigBuilder, type LensAttributes } from '@kbn/lens-embeddable-utils';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import { VISUALIZE_EMBEDDABLE_TYPE } from '@kbn/visualizations-common';
+import { VEGA_EMBEDDABLE_TYPE, VEGA_VIS_NAME } from '@kbn/vega-constants';
 import {
-  extractVegaSpecFromSavedVis,
-  VEGA_VIS_TYPE,
-} from '@kbn/agent-builder-visualizations-common';
+  migrateLegacyVegaPanel,
+  type LegacyVegaSavedVis,
+  type VegaPanelSettings,
+} from '@kbn/vega-utils';
 import type { AttachmentPanel, DashboardSection as DashboardAttachmentSection } from '../types';
 import type { DashboardAttachmentData } from '../types';
 
@@ -40,35 +43,52 @@ export const isLensAttributesPanel = (
   );
 };
 
+const LEGACY_VEGA_PANEL_ID_NAMESPACE = '013a085a-2f4c-4afa-8ef8-4b43384e6ddf';
+
+/**
+ * Reads a by-value legacy-vis Vega panel as a native `vega` panel, with the same migration the
+ * dashboard runs on read when `vega.legacyPanelMigration` is on. Returns `undefined` for any other
+ * panel, or a Vega panel that the migration or the `vega` panel cannot take, so it stays legacy-vis.
+ */
+const toVegaAttachmentPanel = ({
+  id,
+  grid,
+  config,
+}: DashboardPanel): AttachmentPanel | undefined => {
+  const { savedVis, ...panelConfig } = config as VegaPanelSettings & {
+    savedVis?: LegacyVegaSavedVis & { type?: unknown };
+  };
+  if (savedVis?.type !== VEGA_VIS_NAME) {
+    return undefined;
+  }
+  let result;
+  try {
+    result = migrateLegacyVegaPanel({ savedVis, panelConfig });
+  } catch {
+    return undefined;
+  }
+  if (!('config' in result)) {
+    return undefined;
+  }
+  return {
+    type: VEGA_EMBEDDABLE_TYPE,
+    // The dashboard keeps the mounted embeddable of a panel id when only its type changes, so the
+    // panel gets a new id. It is derived from the legacy one, so every read gives the same id.
+    id: id ? uuidv5(id, LEGACY_VEGA_PANEL_ID_NAMESPACE) : '',
+    config: result.config,
+    grid,
+  };
+};
+
 /**
  * Converts a DashboardPanel to an AttachmentPanel.
  * For Lens panels with internal attributes format, converts to API format.
  */
 export const toAttachmentPanel = (panel: DashboardPanel): AttachmentPanel | undefined => {
-  // Normalize a by-value legacy-vis (`visualization`) Vega panel to the future
-  // native `vega` API shape (`config.spec`). Temporary bridge that pairs with the
-  // expansion in `from_attachment`; remove once the native vega API ships.
-  // Panel-level settings (title, description, hide_*, drilldowns, …) live beside
-  // `savedVis` and must be preserved — same pattern as Lens below.
   if (panel.type === VISUALIZE_EMBEDDABLE_TYPE) {
-    const vega = extractVegaSpecFromSavedVis(panel.config);
-    if (vega) {
-      const { savedVis: _savedVis, ...restConfig } = (panel.config ?? {}) as {
-        savedVis?: unknown;
-      } & Record<string, unknown>;
-      return {
-        type: VEGA_VIS_TYPE,
-        id: panel.id ?? '',
-        config: {
-          ...restConfig,
-          spec: vega.spec,
-          // Prefer panel-level title/description (manual edits); fall back to savedVis.
-          title: typeof restConfig.title === 'string' ? restConfig.title : vega.title,
-          description:
-            typeof restConfig.description === 'string' ? restConfig.description : vega.description,
-        },
-        grid: panel.grid,
-      };
+    const vegaPanel = toVegaAttachmentPanel(panel);
+    if (vegaPanel) {
+      return vegaPanel;
     }
   }
 

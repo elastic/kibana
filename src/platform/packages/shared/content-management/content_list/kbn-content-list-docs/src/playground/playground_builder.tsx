@@ -160,9 +160,7 @@ const usePreview = (
 
   const providerFeatures = useMemo(
     () => ({
-      sorting: features.sorting
-        ? { initialSort: { field: 'title', direction: 'asc' as const }, fields: sortFields }
-        : (false as const),
+      sorting: features.sorting ? { fields: sortFields } : (false as const),
       pagination: features.pagination
         ? { initialPageSize: features.initialPageSize }
         : (false as const),

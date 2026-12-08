@@ -6,7 +6,7 @@
  */
 
 import type { EuiComboBoxOptionOption } from '@elastic/eui';
-import type { KibanaServerError } from '@kbn/kibana-utils-plugin/common';
+import type { KibanaServerError } from '@kbn/kibana-utils-common';
 
 export const isExplicitSynonym = (synonym: string) => {
   return synonym.trim().includes('=>');

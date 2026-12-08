@@ -26,7 +26,6 @@ dependsOn:
   - '@kbn/coloring'
   - '@kbn/data-plugin'
   - '@kbn/embeddable-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/test-jest-helpers'
   - '@kbn/chart-icons'
   - '@kbn/analytics'
@@ -39,6 +38,7 @@ dependsOn:
   - '@kbn/field-formats-common'
   - '@kbn/visualizations-common'
   - '@kbn/visualizations-components'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
