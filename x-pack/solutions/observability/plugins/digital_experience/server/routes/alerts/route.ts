@@ -5,14 +5,9 @@
  * 2.0.
  */
 
-import {
-  entityIdSchema,
-  MAX_NAME_LENGTH,
-  scheduleEverySchema,
-  tagsSchema,
-} from '@kbn/alerting-v2-schemas';
+import { durationSchema, entityIdSchema, scheduleEverySchema } from '@kbn/alerting-v2-schemas';
 import { ALERTING_V2_API_PRIVILEGES } from '@kbn/alerting-v2-plugin/server';
-import { boundedString, displayName, lazySchema, z } from '@kbn/zod/v4';
+import { boundedString, lazySchema, z } from '@kbn/zod/v4';
 import { DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import { MAX_RELEASE_LENGTH } from '../../../common/filter_lengths';
 import { FILTER_VALUE_CAP } from '../../../common/filter_values';
@@ -24,9 +19,7 @@ import {
 import { environmentParam, serviceNameParam } from '../../../common/param_schemas';
 import {
   ALERT_GROUP_BY_FIELDS,
-  ALERT_LOOKBACKS,
   ALERT_RULES_ACTIVE_ENDPOINT,
-  ALERT_RULES_CREATE_ENDPOINT,
   ALERT_RULES_LIST_ENDPOINT,
   ALERT_RULES_PREVIEW_ENDPOINT,
   ALERT_RULES_STATUS_ENDPOINT,
@@ -34,8 +27,10 @@ import {
   ALERT_RULE_SET_ENABLED_ENDPOINT,
   ALERT_WEB_VITALS,
   MAX_ALERT_GROUPS,
+  MAX_ALERT_PREVIEW_LOOKBACK,
   MOBILE_FREEZE_KINDS,
   TRAFFIC_DROP_METRICS,
+  durationToMs,
   type ActiveAlertsResponse,
   type AlertRulePreviewResponse,
   type AlertRuleSummary,
@@ -44,7 +39,6 @@ import {
   type DeleteAlertRuleResponse,
 } from '../../../common/types/alerts';
 import {
-  createAlertRule,
   deleteAlertRule,
   getAlertRulesStatus,
   listActiveAlerts,
@@ -56,7 +50,6 @@ import { createDigitalExperienceServerRoute } from '../create_digital_experience
 
 export {
   ALERT_RULES_ACTIVE_ENDPOINT,
-  ALERT_RULES_CREATE_ENDPOINT,
   ALERT_RULES_LIST_ENDPOINT,
   ALERT_RULES_PREVIEW_ENDPOINT,
   ALERT_RULES_STATUS_ENDPOINT,
@@ -65,7 +58,6 @@ export {
 };
 
 const MAX_ERROR_TYPE_LENGTH = 512;
-const MAX_ERROR_STACKTRACE_LENGTH = 8192;
 const MAX_OS_NAME_LENGTH = 64;
 
 const OPTIONS = { access: 'internal' } as const;
@@ -111,63 +103,66 @@ const overviewFiltersSchema = () =>
     ) as Record<OverviewFilterName, ReturnType<typeof filterValuesSchema>>
   );
 
-const baseCreateShape = () => ({
+const basePreviewShape = () => ({
   serviceName: serviceNameParam(),
   environment: environmentParam().optional(),
-  name: displayName({ maxLength: MAX_NAME_LENGTH })
-    .trim()
-    .refine((value) => value.length > 0, { message: 'Name must not be blank' })
-    .optional(),
   threshold: z.number().finite().nonnegative().optional(),
   minSamples: z.number().int().min(1).max(1_000_000).optional(),
   every: scheduleEverySchema.optional(),
-  lookback: z.enum(ALERT_LOOKBACKS).optional(),
+  lookback: durationSchema
+    .refine(
+      (value) =>
+        (durationToMs(value) ?? Infinity) <= (durationToMs(MAX_ALERT_PREVIEW_LOOKBACK) ?? 0),
+      { message: `Lookback must be at most ${MAX_ALERT_PREVIEW_LOOKBACK}` }
+    )
+    .optional(),
   groupBy: z.array(z.enum(ALERT_GROUP_BY_FIELDS)).max(ALERT_GROUP_BY_FIELDS.length).optional(),
   maxGroups: z.number().int().min(1).max(MAX_ALERT_GROUPS).optional(),
-  routingTags: tagsSchema.optional(),
-  enabled: z.boolean().optional(),
 });
 
-const webCreateShape = () => ({
-  ...baseCreateShape(),
+const webPreviewShape = () => ({
+  ...basePreviewShape(),
   filters: overviewFiltersSchema().optional(),
 });
 
-const mobileCreateShape = () => ({
-  ...baseCreateShape(),
+const mobilePreviewShape = () => ({
+  ...basePreviewShape(),
   osName: boundedString({ maxLength: MAX_OS_NAME_LENGTH }).min(1).optional(),
   release: boundedString({ maxLength: MAX_RELEASE_LENGTH }).min(1).optional(),
 });
 
-const createAlertRuleBody = () =>
+const alertRulePreviewBody = () =>
   z.discriminatedUnion('templateId', [
     z.object({
-      ...webCreateShape(),
+      ...webPreviewShape(),
       templateId: z.literal('web_vital'),
       vital: z.enum(ALERT_WEB_VITALS).optional(),
     }),
     z.object({
-      ...webCreateShape(),
+      ...webPreviewShape(),
       templateId: z.literal('js_error_rate'),
     }),
     z.object({
-      ...webCreateShape(),
+      ...webPreviewShape(),
       templateId: z.literal('error_group_spike'),
       errorType: boundedString({ maxLength: MAX_ERROR_TYPE_LENGTH }).optional(),
-      errorStacktrace: boundedString({ maxLength: MAX_ERROR_STACKTRACE_LENGTH }).optional(),
+      errorGroupId: z
+        .string()
+        .regex(/^[0-9a-f]{64}$/)
+        .optional(),
     }),
     z.object({
-      ...webCreateShape(),
+      ...webPreviewShape(),
       templateId: z.literal('traffic_drop'),
       metric: z.enum(TRAFFIC_DROP_METRICS).optional(),
     }),
     z.object({
-      ...mobileCreateShape(),
+      ...mobilePreviewShape(),
       templateId: z.literal('mobile_crash_free_sessions'),
       threshold: z.number().finite().min(0).max(1).optional(),
     }),
     z.object({
-      ...mobileCreateShape(),
+      ...mobilePreviewShape(),
       templateId: z.literal('mobile_freeze_rate'),
       freezeKind: z.enum(MOBILE_FREEZE_KINDS).optional(),
       threshold: z.number().finite().min(0).max(1).optional(),
@@ -242,7 +237,7 @@ export const alertsRouteRepository = {
     endpoint: ALERT_RULES_PREVIEW_ENDPOINT,
     options: OPTIONS,
     security: READ_SECURITY,
-    params: lazySchema(() => z.object({ body: createAlertRuleBody() })),
+    params: lazySchema(() => z.object({ body: alertRulePreviewBody() })),
     handler: async ({ params, request, context }): Promise<AlertRulePreviewResponse> => {
       const { elasticsearch } = await context.core;
       return previewAlertRule({
@@ -251,19 +246,6 @@ export const alertsRouteRepository = {
         input: params.body,
       });
     },
-  }),
-
-  ...createDigitalExperienceServerRoute({
-    endpoint: ALERT_RULES_CREATE_ENDPOINT,
-    options: OPTIONS,
-    security: RULES_WRITE_SECURITY,
-    params: lazySchema(() => z.object({ body: createAlertRuleBody() })),
-    handler: async ({ params, request, getAlertsServices }): Promise<AlertRuleSummary> =>
-      createAlertRule({
-        services: await getAlertsServices(),
-        request,
-        input: params.body,
-      }),
   }),
 
   ...createDigitalExperienceServerRoute({

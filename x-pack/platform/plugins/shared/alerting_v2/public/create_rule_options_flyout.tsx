@@ -22,6 +22,7 @@ import type { ESQLControlVariable } from '@kbn/esql-types';
 import type { CreateRuleData } from '@kbn/alerting-v2-schemas';
 import { AGENT_BUILDER_APP_ID } from '@kbn/deeplinks-agent-builder';
 import type {
+  BuilderState,
   ComposeDiscoverFlyoutProps,
   RuleBuilderRegistryContract,
 } from '@kbn/alerting-v2-rule-form';
@@ -49,8 +50,11 @@ export interface CreateRuleOptionsFlyoutProps {
   initialQuery?: string;
   esqlVariables?: ESQLControlVariable[];
   legacyRuleTypes?: CreateRuleOptionsFlyoutLegacyItem[];
-  /** Opens straight on this rule form; navigating back still reaches the rule type picker. */
-  initialRuleType?: 'esql' | 'threshold';
+  /**
+   * Opens straight on this registered rule builder, seeded with `state`; navigating back still
+   * reaches the rule type picker.
+   */
+  initialBuilder?: { type: string; state?: BuilderState };
   /**
    * When provided, the flyout reactively tracks the current ES|QL query
    * via `useSyncExternalStore`. Updates propagate into the compose form only
@@ -116,13 +120,15 @@ const CreateRuleOptionsFlyoutInner = ({
   initialQuery,
   esqlVariables: staticEsqlVariables,
   legacyRuleTypes,
-  initialRuleType,
+  initialBuilder,
   subscribe,
   getQuery,
   getEsqlVariables,
   history,
 }: CreateRuleOptionsFlyoutProps) => {
-  const [step, setStep] = useState<Step>({ type: initialRuleType ?? 'selector' });
+  const [step, setStep] = useState<Step>(
+    initialBuilder ? { type: 'builder', builderType: initialBuilder.type } : { type: 'selector' }
+  );
   const [isSaving, setIsSaving] = useState(false);
 
   const snapshotRef = useRef<DiscoverQuerySnapshot>({
@@ -330,6 +336,11 @@ const CreateRuleOptionsFlyoutInner = ({
           stackedOnPicker
           services={services}
           builderType={step.type === 'builder' ? step.builderType : undefined}
+          initialBuilderState={
+            step.type === 'builder' && step.builderType === initialBuilder?.type
+              ? initialBuilder.state
+              : undefined
+          }
           ruleBuilderRegistry={ruleBuilderRegistry}
           onCreateRule={handleCreateRule}
           isSaving={isSaving}

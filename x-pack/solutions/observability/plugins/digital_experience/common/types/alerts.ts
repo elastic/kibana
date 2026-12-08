@@ -24,7 +24,6 @@ export const DIGITAL_EXPERIENCE_ALERT_APP_TAG_PREFIX = 'digital-experience:app:'
 export const ALERT_RULES_STATUS_ENDPOINT =
   'GET /internal/digital_experience/alerts/status' as const;
 export const ALERT_RULES_LIST_ENDPOINT = 'GET /internal/digital_experience/alerts' as const;
-export const ALERT_RULES_CREATE_ENDPOINT = 'POST /internal/digital_experience/alerts' as const;
 export const ALERT_RULES_PREVIEW_ENDPOINT =
   'POST /internal/digital_experience/alerts/preview' as const;
 export const ALERT_RULES_ACTIVE_ENDPOINT =
@@ -63,11 +62,21 @@ export type MobileFreezeKind = (typeof MOBILE_FREEZE_KINDS)[number];
 export const DEFAULT_ALERT_EVERY = '5m' as const;
 export const DEFAULT_ALERT_LOOKBACK = '15m' as const;
 export const TRAFFIC_DROP_DEFAULT_LOOKBACK = '30m' as const;
-/** The windows a rule and its preview can look back over; the preview queries as the user. */
-export const ALERT_LOOKBACKS = ['5m', '15m', '30m', '1h', '6h', '24h'] as const;
-export type AlertLookback = (typeof ALERT_LOOKBACKS)[number];
-export const isAlertLookback = (value: string): value is AlertLookback =>
-  (ALERT_LOOKBACKS as readonly string[]).includes(value);
+/** The longest window a preview evaluates, as it runs the rule's query as the user. */
+export const MAX_ALERT_PREVIEW_LOOKBACK = '24h' as const;
+
+const DURATION_UNIT_MS: Readonly<Record<string, number>> = {
+  s: 1000,
+  m: 60 * 1000,
+  h: 60 * 60 * 1000,
+  d: 24 * 60 * 60 * 1000,
+};
+
+/** A duration like `15m` in milliseconds, or `undefined` when it isn't one. */
+export const durationToMs = (duration: string): number | undefined => {
+  const match = /^(\d+)(s|m|h|d)$/.exec(duration);
+  return match ? Number(match[1]) * DURATION_UNIT_MS[match[2]] : undefined;
+};
 
 export const DEFAULT_ALERT_MAX_GROUPS = 50;
 export const MAX_ALERT_GROUPS = 100;
@@ -93,7 +102,7 @@ interface BaseAlertRuleInput {
   /** Evaluation interval (default `5m`). */
   every?: string;
   /** Lookback window (default `15m`, or `30m` for `traffic_drop`). */
-  lookback?: AlertLookback;
+  lookback?: string;
   /** Optional Universal Alerting routing tags; defaults to `[DIGITAL_EXPERIENCE_ALERT_TAG]`. */
   routingTags?: string[];
   /** Whether the created rule starts enabled (default `true`). */
@@ -116,10 +125,10 @@ export interface ErrorGroupSpikeAlertInput extends BaseAlertRuleInput {
   /** Optional `exception.type` (empty string matches missing/empty type). */
   errorType?: string;
   /**
-   * Optional `exception.stacktrace` (empty string matches missing/empty stack trace); scopes to the
-   * error group of `errorType`, a missing type when unset.
+   * Optional error group id from `getErrorGroupId`; scopes to the error group of `errorType`, a
+   * missing type when unset. An id rather than the stack trace keeps the query short.
    */
-  errorStacktrace?: string;
+  errorGroupId?: string;
   filters?: OverviewFilters;
 }
 

@@ -21,6 +21,7 @@ import {
   buildAlertSessionUrl,
   buildAlertViewUrl,
   getAlertTemplateDefaults,
+  getErrorGroupId,
 } from './alert_templates';
 import {
   ALERT_GROUP_BY_FIELDS,
@@ -175,7 +176,9 @@ describe('template-specific ES|QL queries', () => {
     expect(rule.query.base).toContain('telemetry.sdk.language == "webjs"');
     expect(rule.query.base).toContain('resource.attributes.service.name == "otel-shop"');
     expect(rule.query.base).toContain('event_name == "browser.web_vital"');
-    expect(rule.query.base).toContain(`TO_LOWER(attributes.browser.web_vital.name) == "${vital}"`);
+    expect(rule.query.base).toContain(
+      `TO_LOWER(TO_STRING(attributes.browser.web_vital.name)) == "${vital}"`
+    );
     expect(rule.query.base).toContain(
       'PERCENTILE(TO_DOUBLE(attributes.browser.web_vital.value), 75)'
     );
@@ -222,23 +225,19 @@ describe('template-specific ES|QL queries', () => {
       templateId: 'error_group_spike',
       serviceName: 'otel-shop',
       errorType: 'TypeError',
-      errorStacktrace: '',
+      errorGroupId: getErrorGroupId('TypeError', ''),
     });
     expect(scoped.query.base).toContain('exception_type == "TypeError"');
     expect(scoped.query.base).toContain(
       '| WHERE error_group == "3f502e923ffbe2dc25e1e666dae5b96c82ac38170cfb6019cda682cdcc339906"'
     );
     expect(createRuleDataSchema.safeParse(scoped).success).toBe(true);
+  });
 
-    const longStacktrace = 'at handler (app.js:1:1)\n'.repeat(400);
-    const longScoped = buildAlertRuleData({
-      templateId: 'error_group_spike',
-      serviceName: 'otel-shop',
-      errorType: 'TypeError',
-      errorStacktrace: longStacktrace,
-    });
-    expect(longScoped.query.base).not.toContain('app.js');
-    expect(createRuleDataSchema.safeParse(longScoped).success).toBe(true);
+  it('identifies an error group by a hash, so a long stack trace stays out of the query', () => {
+    const errorGroupId = getErrorGroupId('TypeError', 'at handler (app.js:1:1)\n'.repeat(400));
+    expect(errorGroupId).toMatch(/^[0-9a-f]{64}$/);
+    expect(errorGroupId).not.toContain('app.js');
   });
 
   it('builds traffic_drop for sessions and page_loads with 30m lookback and keep_last no_data', () => {

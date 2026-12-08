@@ -6,13 +6,12 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import {
-  ALERT_LOOKBACKS,
-  type AlertGroupByField,
-  type AlertTemplateId,
-  type AlertWebVital,
-  type MobileFreezeKind,
-  type TrafficDropMetric,
+import type {
+  AlertGroupByField,
+  AlertTemplateId,
+  AlertWebVital,
+  MobileFreezeKind,
+  TrafficDropMetric,
 } from '../../../common/types/alerts';
 
 export const WEB_ALERT_TEMPLATES: readonly AlertTemplateId[] = [
@@ -161,29 +160,6 @@ export const getMinSamplesCopy = (
       };
   }
 };
-
-const DURATION_UNIT_MS: Readonly<Record<string, number>> = {
-  s: 1000,
-  m: 60 * 1000,
-  h: 60 * 60 * 1000,
-  d: 24 * 60 * 60 * 1000,
-};
-
-export const durationToMs = (duration: string): number | undefined => {
-  const match = /^(\d+)(s|m|h|d)$/.exec(duration);
-  return match ? Number(match[1]) * DURATION_UNIT_MS[match[2]] : undefined;
-};
-
-export const ALERT_EVERY_OPTIONS = [
-  { value: '1m', text: '1m' },
-  { value: '5m', text: '5m' },
-  { value: '10m', text: '10m' },
-  { value: '15m', text: '15m' },
-  { value: '30m', text: '30m' },
-  { value: '1h', text: '1h' },
-] as const;
-
-export const ALERT_LOOKBACK_OPTIONS = ALERT_LOOKBACKS.map((value) => ({ value, text: value }));
 
 export const isPercentageTemplate = (templateId: AlertTemplateId): boolean =>
   templateId === 'js_error_rate' ||

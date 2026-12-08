@@ -13,11 +13,9 @@ import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { buildAlertRuleData } from '../../../common/alert_templates';
 import {
   DIGITAL_EXPERIENCE_ALERT_APP_TAG_PREFIX,
-  DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE,
   DIGITAL_EXPERIENCE_ALERT_TAG,
 } from '../../../common/types/alerts';
 import {
-  createAlertRule,
   deleteAlertRule,
   getAlertRulesStatus,
   listActiveAlerts,
@@ -68,46 +66,8 @@ describe('alerts_service', () => {
       rules: [],
     });
     await expect(
-      createAlertRule({
-        services,
-        request: makeRequest(),
-        input: { templateId: 'web_vital', serviceName: 'otel-shop' },
-      })
+      setAlertRuleEnabled({ services, request: makeRequest(), id: 'rule-1', enabled: false })
     ).rejects.toMatchObject({ isBoom: true, output: { statusCode: 503 } });
-  });
-
-  it('creates a rule with the request spaceId in view_url and maps the response', async () => {
-    const createRule = jest
-      .fn()
-      .mockImplementation(async ({ data }) =>
-        makeRuleResponse('rule-1', { ...data, enabled: data.enabled ?? true })
-      );
-    const services = makeServices({ createRule });
-    const request = makeRequest('obs');
-
-    const created = await createAlertRule({
-      services,
-      request,
-      input: {
-        templateId: 'js_error_rate',
-        serviceName: 'otel-shop',
-        groupBy: ['page'],
-      },
-    });
-
-    expect(services.alertingVTwo?.getRulesClientWithRequest).toHaveBeenCalledWith(request, {
-      app: DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE,
-    });
-    expect(createRule).toHaveBeenCalledTimes(1);
-    const createdData = createRule.mock.calls[0][0].data;
-    expect(createdData.query.base).toContain('/s/obs/app/digital_experience/otel-shop');
-    expect(created).toMatchObject({
-      id: 'rule-1',
-      templateId: 'js_error_rate',
-      serviceName: 'otel-shop',
-      groupingFields: ['application', 'page'],
-      enabled: true,
-    });
   });
 
   it('lists only Digital Experience rules and filters by serviceName', async () => {

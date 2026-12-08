@@ -19,6 +19,7 @@ import { ENVIRONMENT_ALL_VALUE, TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
 import { addSpaceIdToPath } from '@kbn/core-spaces-common';
 import { Sha256 } from '@kbn/crypto-browser';
 import { escapeStringValue } from '@kbn/esql-utils';
+import { ALERT_RULE_INPUT_FIELD, buildAlertRuleInputEval } from './alert_rule_input_field';
 import { applicationConditions } from './application_esql';
 import { CORE_WEB_VITAL_THRESHOLDS } from './core_web_vitals';
 import { cleanedValue, esqlEnvironmentCondition } from './esql_values';
@@ -81,7 +82,6 @@ import {
   MAX_ALERT_SAMPLE_SESSIONS,
   TRAFFIC_DROP_DEFAULT_LOOKBACK,
   type AlertGroupByField,
-  type AlertLookback,
   type AlertTemplateId,
   type AlertThresholdComparison,
   type AlertWebVital,
@@ -97,7 +97,7 @@ export interface AlertTemplateDefaults {
   threshold: number;
   minSamples: number;
   every: string;
-  lookback: AlertLookback;
+  lookback: string;
 }
 
 const DEFAULT_JS_ERROR_RATE_THRESHOLD = 0.05;
@@ -229,7 +229,7 @@ const esqlStringList = (values: readonly string[]): string =>
   values.map(escapeStringValue).join(', ');
 
 /** The `error_group` the ES|QL computes: the hex SHA-256 of `<type>|<stack trace>`. */
-const errorGroupHash = (errorType: string, errorStacktrace: string): string =>
+export const getErrorGroupId = (errorType: string, errorStacktrace: string): string =>
   new Sha256().update(`${errorType}|${errorStacktrace}`, 'utf8').digest('hex');
 
 const mobileDocumentConditions = ({
@@ -696,12 +696,8 @@ export const buildAlertRuleData = (
     lines.push(
       `| EVAL error_group = SHA256(CONCAT(exception_type, "|", exception_stacktrace))`,
       // Matching the hash keeps long stack traces out of the query, which has a length limit.
-      ...(input.errorStacktrace !== undefined
-        ? [
-            `| WHERE error_group == ${escapeStringValue(
-              errorGroupHash(input.errorType ?? '', input.errorStacktrace)
-            )}`,
-          ]
+      ...(input.errorGroupId !== undefined
+        ? [`| WHERE error_group == ${escapeStringValue(input.errorGroupId)}`]
         : []),
       `| STATS value = COUNT(*), samples = COUNT(*), exception_message = LAST(TO_STRING(${SOURCE_EXCEPTION_MESSAGE_FIELD}), @timestamp), sample_sessions = VALUES(session_id) BY ${formatByClause(
         SOURCE_SERVICE_NAME_FIELD,
@@ -877,8 +873,9 @@ export const buildAlertRuleData = (
     time_field: '@timestamp',
     schedule: { every, lookback },
     query: {
-      base: baseQuery,
-      breach: { segment: breachSegment },
+      base: `${baseQuery}\n${buildAlertRuleInputEval(input)}`,
+      // Keeps the settings column out of the alert data.
+      breach: { segment: `${breachSegment} | DROP ${ALERT_RULE_INPUT_FIELD}` },
     },
     recovery: { strategy: recoveryStrategy.no_breach },
     no_data: noData,

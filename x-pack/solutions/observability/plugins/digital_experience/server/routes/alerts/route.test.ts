@@ -11,7 +11,6 @@ import { DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import { MAX_ALERT_GROUPS } from '../../../common/types/alerts';
 import {
   ALERT_RULES_ACTIVE_ENDPOINT,
-  ALERT_RULES_CREATE_ENDPOINT,
   ALERT_RULES_LIST_ENDPOINT,
   ALERT_RULES_PREVIEW_ENDPOINT,
   ALERT_RULES_STATUS_ENDPOINT,
@@ -37,11 +36,7 @@ describe('alertsRouteRepository', () => {
         },
       });
     }
-    for (const endpoint of [
-      ALERT_RULES_CREATE_ENDPOINT,
-      ALERT_RULE_SET_ENABLED_ENDPOINT,
-      ALERT_RULE_DELETE_ENDPOINT,
-    ] as const) {
+    for (const endpoint of [ALERT_RULE_SET_ENABLED_ENDPOINT, ALERT_RULE_DELETE_ENDPOINT] as const) {
       expect(alertsRouteRepository[endpoint].security).toEqual({
         authz: {
           requiredPrivileges: [
@@ -53,8 +48,8 @@ describe('alertsRouteRepository', () => {
     }
   });
 
-  it('validates create payloads for all 6 templates and rejects out-of-bounds inputs', () => {
-    const schema = alertsRouteRepository[ALERT_RULES_CREATE_ENDPOINT].params;
+  it('validates preview payloads for all 6 templates and rejects out-of-bounds inputs', () => {
+    const schema = alertsRouteRepository[ALERT_RULES_PREVIEW_ENDPOINT].params;
 
     for (const body of [
       { templateId: 'web_vital', serviceName: 'otel-shop', vital: 'lcp', groupBy: ['page'] },
@@ -91,12 +86,6 @@ describe('alertsRouteRepository', () => {
         },
       }).success
     ).toBe(false);
-    // Invalid schedule interval
-    expect(
-      schema.safeParse({
-        body: { templateId: 'web_vital', serviceName: 'otel-shop', every: 'not-a-duration' },
-      }).success
-    ).toBe(false);
     // Rate threshold > 1 on mobile templates
     expect(
       schema.safeParse({
@@ -107,13 +96,7 @@ describe('alertsRouteRepository', () => {
         },
       }).success
     ).toBe(false);
-    // Blank custom name
-    expect(
-      schema.safeParse({
-        body: { templateId: 'web_vital', serviceName: 'otel-shop', name: '   ' },
-      }).success
-    ).toBe(false);
-    // Lookback past the flyout's longest window
+    // Lookback past the preview's longest window
     expect(
       schema.safeParse({
         body: { templateId: 'web_vital', serviceName: 'otel-shop', lookback: '365d' },

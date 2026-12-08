@@ -266,15 +266,16 @@ describe('CreateRuleOptionsFlyout', () => {
       expect(screen.getByTestId('mockRuleCreateOptionsFlyout')).toBeInTheDocument();
     });
 
-    it('opens straight on the ES|QL form when initialRuleType is esql', async () => {
-      renderFlyout({ initialQuery: 'FROM logs-*', initialRuleType: 'esql' });
+    it('opens straight on the initial builder, seeded with its state', async () => {
+      const state = { serviceName: 'otel-shop' };
+      renderFlyout({ initialBuilder: { type: 'threshold', state } });
       resolveServices(mockServices);
 
       await waitFor(() => {
         expect(screen.getByTestId('mockComposeDiscoverFlyout')).toBeInTheDocument();
       });
-      expect(capturedComposeProps.initialQuery).toBe('FROM logs-*');
-      expect(capturedComposeProps.builderType).toBeUndefined();
+      expect(capturedComposeProps.builderType).toBe('threshold');
+      expect(capturedComposeProps.initialBuilderState).toBe(state);
 
       act(() => {
         (capturedComposeProps.onHistoryBack as () => void)();

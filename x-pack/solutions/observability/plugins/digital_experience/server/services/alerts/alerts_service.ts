@@ -12,6 +12,7 @@ import { getBreachEsqlQuery, type RuleResponse } from '@kbn/alerting-v2-schemas'
 import type { ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
 import { escapeQuotes } from '@kbn/es-query';
 import { escapeStringValue } from '@kbn/esql-utils';
+import { ALERT_RULE_INPUT_FIELD } from '../../../common/alert_rule_input_field';
 import {
   alertServiceNameFromRule,
   alertTemplateIdFromTags,
@@ -70,8 +71,6 @@ const GROUP_VALUE_COLUMNS = [
 /** Universal Alerting dependencies resolved lazily after plugins start. */
 export interface AlertsServices {
   alertingVTwo: AlertingServerStart | undefined;
-  /** `server.publicBaseUrl`, which makes the view links in notifications absolute. */
-  publicBaseUrl?: string;
 }
 
 const getRulesClient = async (
@@ -345,25 +344,6 @@ export const listAlertRules = async ({
   return { available: true, rules: rules.map(toAlertRuleSummary) };
 };
 
-/** Creates a Digital Experience alert rule on Universal Alerting from a template input. */
-export const createAlertRule = async ({
-  services,
-  request,
-  input,
-}: {
-  services: AlertsServices;
-  request: KibanaRequest;
-  input: CreateAlertRuleInput;
-}): Promise<AlertRuleSummary> => {
-  const client = await getRulesClient(services, request);
-  const data = buildAlertRuleData(input, {
-    spaceId: request.spaceId,
-    publicBaseUrl: services.publicBaseUrl,
-  });
-  const created = await client.createRule({ data });
-  return toAlertRuleSummary(created);
-};
-
 /** Enables or disables an existing Digital Experience alert rule. */
 export const setAlertRuleEnabled = async ({
   services,
@@ -431,7 +411,7 @@ export const previewAlertRule = async ({
   const rangeTo = now.toISOString();
   const rangeFrom = new Date(now.getTime() - parseDurationMs(lookback)).toISOString();
   const sortDirection = comparison === 'gt' ? 'DESC' : 'ASC';
-  const previewQuery = `${ruleData.query.base}\n| SORT value ${sortDirection}\n| LIMIT ${PREVIEW_LIMIT}`;
+  const previewQuery = `${ruleData.query.base}\n| DROP ${ALERT_RULE_INPUT_FIELD}\n| SORT value ${sortDirection}\n| LIMIT ${PREVIEW_LIMIT}`;
 
   let rows: AlertPreviewRow[] = [];
   try {
