@@ -71,6 +71,7 @@ const isOutboundActionsEnabledCreateField = {
   is_outbound_actions_enabled: schema.maybe(
     schema.boolean({
       meta: {
+        availability: { since: '9.7.0' },
         description:
           'When false, this connector does not run actions, and its credentials and action settings are optional. Only valid for connectors that both send and receive, and at least one of inbound events or outbound actions must be on. Defaults to true.',
       },
