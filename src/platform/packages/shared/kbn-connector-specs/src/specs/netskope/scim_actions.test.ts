@@ -55,26 +55,28 @@ describe('SCIM actions', () => {
   });
 
   describe('updateScimGroupMembership', () => {
-    it.each(['add', 'remove'])('%s is one SCIM PatchOp on the group members', async (operation) => {
+    it.each([
+      ['add', 'u-2', { op: 'add', path: 'members', value: [{ value: 'u-2' }] }],
+      ['remove', 'u-2', { op: 'remove', path: 'members[value eq "u-2"]' }],
+      ['remove', 'a"b\\c', { op: 'remove', path: 'members[value eq "a\\"b\\\\c"]' }],
+    ])('%s of user %j is one SCIM PatchOp on the group members', async (operation, userId, op) => {
       mockClient.patch.mockResolvedValueOnce({ status: 204, data: '' });
       const result = await run('updateScimGroupMembership', {
         groupId: 'grp-1',
-        userId: 'u-2',
+        userId,
         operation,
       });
-      expect(mockClient.patch.mock.calls).toEqual([
+      // toStrictEqual: a remove must not carry a value key at all.
+      expect(mockClient.patch.mock.calls).toStrictEqual([
         [
           GROUP,
-          {
-            schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'],
-            Operations: [{ op: operation, path: 'members', value: [{ value: 'u-2' }] }],
-          },
+          { schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'], Operations: [op] },
           { headers: { 'Content-Type': 'application/scim+json;charset=utf-8' } },
         ],
       ]);
       expect(mockClient.get).not.toHaveBeenCalled();
       expect(mockClient.put).not.toHaveBeenCalled();
-      expect(result).toEqual({ groupId: 'grp-1', userId: 'u-2', operation, ok: true });
+      expect(result).toEqual({ groupId: 'grp-1', userId, operation, ok: true });
     });
 
     it.each([

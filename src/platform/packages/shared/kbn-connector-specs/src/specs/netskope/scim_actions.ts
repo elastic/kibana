@@ -43,15 +43,16 @@ export const scimActions: ConnectorSpec['actions'] = {
     input: UpdateScimGroupMembershipInputSchema,
     handler: async (ctx, input: UpdateScimGroupMembershipInput) => {
       // One SCIM PatchOp on the group's members; Netskope answers 204 and treats a repeat as a success.
+      // A remove takes no value and names the member in a filtered path (RFC 7644 3.5.2.2); a remove
+      // on plain 'members' would empty the group. JSON.stringify escapes the id as a filter string literal.
+      const operation =
+        input.operation === 'add'
+          ? { op: 'add', path: 'members', value: [{ value: input.userId }] }
+          : { op: 'remove', path: `members[value eq ${JSON.stringify(input.userId)}]` };
       await ctx.client
         .patch(
           apiUrl(ctx, `/api/v2/scim/Groups/${encodeURIComponent(input.groupId)}`),
-          {
-            schemas: [SCIM_PATCH_OP],
-            Operations: [
-              { op: input.operation, path: 'members', value: [{ value: input.userId }] },
-            ],
-          },
+          { schemas: [SCIM_PATCH_OP], Operations: [operation] },
           { headers: { 'Content-Type': 'application/scim+json;charset=utf-8' } }
         )
         .catch(vendorError('updateScimGroupMembership'));
