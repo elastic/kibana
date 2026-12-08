@@ -79,6 +79,7 @@ describe('AlertsTab', () => {
     } as never);
     jest.mocked(useCreateAlert).mockReturnValue({
       available: true,
+      canReadRules: true,
       canManageRules: true,
       isStatusLoading: false,
       openCreateAlert,
@@ -89,6 +90,7 @@ describe('AlertsTab', () => {
   it('shows unavailable prompt when Universal Alerting is disabled', () => {
     jest.mocked(useCreateAlert).mockReturnValue({
       available: false,
+      canReadRules: false,
       canManageRules: false,
       isStatusLoading: false,
       openCreateAlert,
@@ -183,9 +185,26 @@ describe('AlertsTab', () => {
     });
   });
 
+  it('asks for the Universal Alerting Rules read privilege instead of showing empty lists', () => {
+    jest.mocked(useCreateAlert).mockReturnValue({
+      available: true,
+      canReadRules: false,
+      canManageRules: false,
+      isStatusLoading: false,
+      openCreateAlert,
+      rulesRevision: 0,
+    });
+
+    renderTab({ serviceName: 'otel-shop' });
+
+    expect(screen.getByTestId('digitalExperienceAlertsNoPrivileges')).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('lists rules read-only without the Universal Alerting Rules all privilege', async () => {
     jest.mocked(useCreateAlert).mockReturnValue({
       available: true,
+      canReadRules: true,
       canManageRules: false,
       isStatusLoading: false,
       openCreateAlert,

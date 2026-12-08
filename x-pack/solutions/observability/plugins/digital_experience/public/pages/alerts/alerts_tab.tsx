@@ -67,8 +67,14 @@ export function AlertsTab({
   const { http, notifications } = useKibanaServices();
   const { environment } = useEnvironment();
   const { formatDate } = useFormatters();
-  const { available, canManageRules, isStatusLoading, openCreateAlert, rulesRevision } =
-    useCreateAlert();
+  const {
+    available,
+    canReadRules,
+    canManageRules,
+    isStatusLoading,
+    openCreateAlert,
+    rulesRevision,
+  } = useCreateAlert();
 
   const [rules, setRules] = useState<AlertRuleSummary[]>([]);
   const [activeAlerts, setActiveAlerts] = useState<ActiveAlertSummary[]>([]);
@@ -111,14 +117,14 @@ export function AlertsTab({
   );
 
   useEffect(() => {
-    if (isStatusLoading || !available) {
+    if (isStatusLoading || !canReadRules) {
       setIsLoading(false);
       return;
     }
     const controller = new AbortController();
     void loadData(controller.signal);
     return () => controller.abort();
-  }, [available, isStatusLoading, loadData, rulesRevision]);
+  }, [canReadRules, isStatusLoading, loadData, rulesRevision]);
 
   const handleToggleEnabled = useCallback(
     async (rule: AlertRuleSummary) => {
@@ -310,6 +316,30 @@ export function AlertsTab({
             {i18n.translate('xpack.digitalExperience.alerts.tab.unavailableBody', {
               defaultMessage:
                 'Enable Universal Alerting to create and view Digital Experience alert rules for this application.',
+            })}
+          </p>
+        }
+      />
+    );
+  }
+
+  if (!isStatusLoading && !canReadRules) {
+    return (
+      <EuiEmptyPrompt
+        data-test-subj="digitalExperienceAlertsNoPrivileges"
+        iconType="lock"
+        title={
+          <h2>
+            {i18n.translate('xpack.digitalExperience.alerts.tab.noPrivilegesTitle', {
+              defaultMessage: 'You need access to Universal Alerting rules',
+            })}
+          </h2>
+        }
+        body={
+          <p>
+            {i18n.translate('xpack.digitalExperience.alerts.tab.noPrivilegesBody', {
+              defaultMessage:
+                'Viewing the alert rules and active alerts of this application requires the Universal Alerting Rules Read privilege. Ask your administrator for access.',
             })}
           </p>
         }
@@ -573,10 +603,16 @@ export function AlertsTab({
           columns={ruleColumns}
           loading={isLoading}
           tableLayout="auto"
-          noItemsMessage={i18n.translate('xpack.digitalExperience.alerts.tab.rulesEmpty', {
-            defaultMessage:
-              'No alert rules for this application yet. Create one from here or directly from Overview KPIs, Core Web Vitals, pages, or errors.',
-          })}
+          noItemsMessage={
+            canManageRules
+              ? i18n.translate('xpack.digitalExperience.alerts.tab.rulesEmpty', {
+                  defaultMessage:
+                    'No alert rules for this application yet. Create one from here or directly from Overview KPIs, Core Web Vitals, pages, or errors.',
+                })
+              : i18n.translate('xpack.digitalExperience.alerts.tab.rulesEmptyReadOnly', {
+                  defaultMessage: 'No alert rules for this application yet.',
+                })
+          }
           data-test-subj="digitalExperienceAlertRulesTable"
         />
       </EuiPanel>

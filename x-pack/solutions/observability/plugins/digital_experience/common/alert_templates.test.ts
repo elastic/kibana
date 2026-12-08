@@ -337,6 +337,17 @@ describe('template-specific ES|QL queries', () => {
     expect(createRuleDataSchema.safeParse(rule).success).toBe(true);
   });
 
+  it('makes the view link absolute with the public base URL, for links in notifications', () => {
+    const rule = buildAlertRuleData(
+      { templateId: 'js_error_rate', serviceName: 'otel-shop' },
+      { spaceId: 'obs', publicBaseUrl: 'https://kibana.example.com/kbn' }
+    );
+    expect(rule.query.base).toContain(
+      '"https://kibana.example.com/kbn/s/obs/app/digital_experience/otel-shop?'
+    );
+    expect(rule.query.base).not.toContain('"/s/obs/app/digital_experience');
+  });
+
   it('does not repeat the release or environment in the view link when also grouped by them', () => {
     const rule = buildAlertRuleData({
       templateId: 'mobile_crash_free_sessions',

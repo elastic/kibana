@@ -6,12 +6,13 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import type {
-  AlertGroupByField,
-  AlertTemplateId,
-  AlertWebVital,
-  MobileFreezeKind,
-  TrafficDropMetric,
+import {
+  ALERT_LOOKBACKS,
+  type AlertGroupByField,
+  type AlertTemplateId,
+  type AlertWebVital,
+  type MobileFreezeKind,
+  type TrafficDropMetric,
 } from '../../../common/types/alerts';
 
 export const WEB_ALERT_TEMPLATES: readonly AlertTemplateId[] = [
@@ -182,14 +183,7 @@ export const ALERT_EVERY_OPTIONS = [
   { value: '1h', text: '1h' },
 ] as const;
 
-export const ALERT_LOOKBACK_OPTIONS = [
-  { value: '5m', text: '5m' },
-  { value: '15m', text: '15m' },
-  { value: '30m', text: '30m' },
-  { value: '1h', text: '1h' },
-  { value: '6h', text: '6h' },
-  { value: '24h', text: '24h' },
-] as const;
+export const ALERT_LOOKBACK_OPTIONS = ALERT_LOOKBACKS.map((value) => ({ value, text: value }));
 
 export const isPercentageTemplate = (templateId: AlertTemplateId): boolean =>
   templateId === 'js_error_rate' ||

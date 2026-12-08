@@ -164,9 +164,10 @@ export class Plugin implements PluginType<
           };
         },
         getAlertsServices: async () => {
-          const [, pluginsStart] = await core.getStartServices();
+          const [coreStart, pluginsStart] = await core.getStartServices();
           return {
             alertingVTwo: pluginsStart.alertingVTwo,
+            publicBaseUrl: coreStart.http.basePath.publicBaseUrl,
           };
         },
       },

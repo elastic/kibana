@@ -7,9 +7,12 @@
 
 import type { AlertingServerStart, RulesClientApi } from '@kbn/alerting-v2-plugin/server';
 import type { RuleResponse } from '@kbn/alerting-v2-schemas';
+import { MAX_TAG_LENGTH } from '@kbn/alerting-v2-constants';
 import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
+import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { buildAlertRuleData } from '../../../common/alert_templates';
 import {
+  DIGITAL_EXPERIENCE_ALERT_APP_TAG_PREFIX,
   DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE,
   DIGITAL_EXPERIENCE_ALERT_TAG,
 } from '../../../common/types/alerts';
@@ -145,6 +148,25 @@ describe('alerts_service', () => {
       serviceName: 'docs-web',
     });
     expect(filtered.rules.map((r) => r.id)).toEqual(['rule-docs']);
+    expect(findRules).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        filter: `metadata.tags: "${DIGITAL_EXPERIENCE_ALERT_TAG}" AND metadata.tags: "${DIGITAL_EXPERIENCE_ALERT_APP_TAG_PREFIX}docs-web"`,
+      })
+    );
+  });
+
+  it('falls back to the generic tag for an application name too long for a tag', async () => {
+    const findRules = jest.fn().mockResolvedValue({ items: [], total: 0, page: 1, per_page: 100 });
+
+    await listAlertRules({
+      services: makeServices({ findRules }),
+      request: makeRequest(),
+      serviceName: 'a'.repeat(MAX_TAG_LENGTH),
+    });
+
+    expect(findRules).toHaveBeenCalledWith(
+      expect.objectContaining({ filter: `metadata.tags: "${DIGITAL_EXPERIENCE_ALERT_TAG}"` })
+    );
   });
 
   it('enables, disables, and deletes only rules owned by Digital Experience', async () => {
@@ -342,6 +364,7 @@ describe('alerts_service', () => {
       services: makeServices({ findRules }),
       esClient,
       request: makeRequest('obs'),
+      logger: loggingSystemMock.createLogger(),
     });
 
     expect(result.available).toBe(true);
@@ -387,6 +410,53 @@ describe('alerts_service', () => {
     expect(result.alerts[0].sampleSessions[1].replayUrl).toBeUndefined();
   });
 
+  it('logs a failed replay lookup and lists the alerts without replays', async () => {
+    const findRules = jest.fn().mockResolvedValue({
+      items: [makeRuleResponse('rule-shop')],
+      total: 1,
+      page: 1,
+      per_page: 100,
+    });
+    const esClient = {
+      esql: {
+        query: jest.fn().mockResolvedValue({
+          columns: [
+            { name: 'group_hash' },
+            { name: 'last_timestamp' },
+            { name: 'episode_id' },
+            { name: 'data_json' },
+            { name: 'rule_id' },
+          ],
+          values: [
+            [
+              'hash-1',
+              '2026-12-07T12:15:00.000Z',
+              'ep-1',
+              JSON.stringify({ application: 'otel-shop', sample_sessions: ['sess-1'] }),
+              'rule-shop',
+            ],
+          ],
+        }),
+      },
+      search: jest
+        .fn()
+        .mockRejectedValue(Object.assign(new Error('security_exception'), { statusCode: 403 })),
+    } as unknown as ElasticsearchClient;
+    const logger = loggingSystemMock.createLogger();
+
+    const result = await listActiveAlerts({
+      services: makeServices({ findRules }),
+      esClient,
+      request: makeRequest(),
+      logger,
+    });
+
+    expect(result.alerts[0].sampleSessions).toEqual([
+      expect.objectContaining({ sessionId: 'sess-1', hasReplay: false }),
+    ]);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('security_exception'));
+  });
+
   it('returns empty active alerts when .rule-events index does not exist yet', async () => {
     const findRules = jest.fn().mockResolvedValue({
       items: [makeRuleResponse('rule-shop')],
@@ -409,6 +479,7 @@ describe('alerts_service', () => {
         services: makeServices({ findRules }),
         esClient,
         request: makeRequest(),
+        logger: loggingSystemMock.createLogger(),
       })
     ).resolves.toEqual({ available: true, alerts: [], countsByServiceName: {} });
   });

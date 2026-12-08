@@ -180,6 +180,24 @@ describe('CreateAlertFlyout', () => {
     expect(screen.getByText('1 of 2 breaching (last 15m)')).toBeInTheDocument();
   });
 
+  it("drops the previous template's preview while the new one is evaluated", async () => {
+    await renderFlyout({ serviceName: 'otel-shop', templateId: 'web_vital', vital: 'lcp' });
+    await waitFor(() => {
+      expect(screen.getByTestId('digitalExperienceAlertPreviewTable')).toBeInTheDocument();
+    });
+    fetch.mockImplementation(() => new Promise(() => {}));
+
+    fireEvent.click(screen.getByTestId('digitalExperienceAlertTemplateSelect'));
+    fireEvent.click(
+      await screen.findByTestId('digitalExperienceAlertTemplateOption-js_error_rate')
+    );
+
+    expect(screen.queryByTestId('digitalExperienceAlertPreviewTable')).not.toBeInTheDocument();
+    expect(
+      screen.getByText('Evaluating recent telemetry against the threshold…')
+    ).toBeInTheDocument();
+  });
+
   it('links the generated query to Discover over the lookback window', async () => {
     await renderFlyout({ serviceName: 'otel-shop', templateId: 'web_vital', vital: 'lcp' });
 

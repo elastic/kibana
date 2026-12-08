@@ -21,15 +21,20 @@ import {
 } from './route';
 
 describe('alertsRouteRepository', () => {
-  it('requires read privilege for status/list/active/preview and Universal Alerting rules write for mutations', () => {
-    for (const endpoint of [
-      ALERT_RULES_STATUS_ENDPOINT,
-      ALERT_RULES_LIST_ENDPOINT,
-      ALERT_RULES_ACTIVE_ENDPOINT,
-      ALERT_RULES_PREVIEW_ENDPOINT,
-    ] as const) {
+  it('requires read privilege for status/preview, Universal Alerting rules read for list/active and rules write for mutations', () => {
+    for (const endpoint of [ALERT_RULES_STATUS_ENDPOINT, ALERT_RULES_PREVIEW_ENDPOINT] as const) {
       expect(alertsRouteRepository[endpoint].security).toEqual({
         authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] },
+      });
+    }
+    for (const endpoint of [ALERT_RULES_LIST_ENDPOINT, ALERT_RULES_ACTIVE_ENDPOINT] as const) {
+      expect(alertsRouteRepository[endpoint].security).toEqual({
+        authz: {
+          requiredPrivileges: [
+            DIGITAL_EXPERIENCE_API_PRIVILEGES.read,
+            ALERTING_V2_API_PRIVILEGES.rules.read,
+          ],
+        },
       });
     }
     for (const endpoint of [
@@ -108,6 +113,17 @@ describe('alertsRouteRepository', () => {
         body: { templateId: 'web_vital', serviceName: 'otel-shop', name: '   ' },
       }).success
     ).toBe(false);
+    // Lookback past the flyout's longest window
+    expect(
+      schema.safeParse({
+        body: { templateId: 'web_vital', serviceName: 'otel-shop', lookback: '365d' },
+      }).success
+    ).toBe(false);
+    expect(
+      schema.safeParse({
+        body: { templateId: 'web_vital', serviceName: 'otel-shop', lookback: '24h' },
+      }).success
+    ).toBe(true);
   });
 
   it('returns status from getAlertsServices when feature flag is enabled', async () => {

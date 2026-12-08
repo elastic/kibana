@@ -19,6 +19,7 @@ describe('useCreateAlertMenuItem', () => {
   const mockCanManageRules = (canManageRules: boolean) =>
     jest.mocked(useCreateAlert).mockReturnValue({
       available: true,
+      canReadRules: true,
       canManageRules,
       isStatusLoading: false,
       openCreateAlert,

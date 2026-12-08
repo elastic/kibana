@@ -6,7 +6,6 @@
  */
 
 import {
-  durationSchema,
   entityIdSchema,
   MAX_NAME_LENGTH,
   scheduleEverySchema,
@@ -25,6 +24,7 @@ import {
 import { environmentParam, serviceNameParam } from '../../../common/param_schemas';
 import {
   ALERT_GROUP_BY_FIELDS,
+  ALERT_LOOKBACKS,
   ALERT_RULES_ACTIVE_ENDPOINT,
   ALERT_RULES_CREATE_ENDPOINT,
   ALERT_RULES_LIST_ENDPOINT,
@@ -74,7 +74,16 @@ const READ_SECURITY = {
   authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] },
 };
 
-// Rule writes are governed by Universal Alerting's Rules privilege, not Digital Experience manage.
+// Rules are governed by Universal Alerting's Rules privilege; without it the rules client finds none.
+const RULES_READ_SECURITY = {
+  authz: {
+    requiredPrivileges: [
+      DIGITAL_EXPERIENCE_API_PRIVILEGES.read,
+      ALERTING_V2_API_PRIVILEGES.rules.read,
+    ],
+  },
+};
+
 const RULES_WRITE_SECURITY = {
   authz: {
     requiredPrivileges: [
@@ -112,7 +121,7 @@ const baseCreateShape = () => ({
   threshold: z.number().finite().nonnegative().optional(),
   minSamples: z.number().int().min(1).max(1_000_000).optional(),
   every: scheduleEverySchema.optional(),
-  lookback: durationSchema.optional(),
+  lookback: z.enum(ALERT_LOOKBACKS).optional(),
   groupBy: z.array(z.enum(ALERT_GROUP_BY_FIELDS)).max(ALERT_GROUP_BY_FIELDS.length).optional(),
   maxGroups: z.number().int().min(1).max(MAX_ALERT_GROUPS).optional(),
   routingTags: tagsSchema.optional(),
@@ -180,7 +189,7 @@ export const alertsRouteRepository = {
   ...createDigitalExperienceServerRoute({
     endpoint: ALERT_RULES_LIST_ENDPOINT,
     options: OPTIONS,
-    security: READ_SECURITY,
+    security: RULES_READ_SECURITY,
     params: lazySchema(() =>
       z.object({
         query: z
@@ -201,7 +210,7 @@ export const alertsRouteRepository = {
   ...createDigitalExperienceServerRoute({
     endpoint: ALERT_RULES_ACTIVE_ENDPOINT,
     options: OPTIONS,
-    security: READ_SECURITY,
+    security: RULES_READ_SECURITY,
     params: lazySchema(() =>
       z.object({
         query: z
@@ -215,6 +224,7 @@ export const alertsRouteRepository = {
       params,
       request,
       context,
+      logger,
       getAlertsServices,
     }): Promise<ActiveAlertsResponse> => {
       const { elasticsearch } = await context.core;
@@ -222,6 +232,7 @@ export const alertsRouteRepository = {
         services: await getAlertsServices(),
         esClient: elasticsearch.client.asCurrentUser,
         request,
+        logger,
         serviceName: params?.query?.serviceName,
       });
     },

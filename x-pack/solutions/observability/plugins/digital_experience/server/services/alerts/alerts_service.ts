@@ -9,11 +9,13 @@ import { notFound, serverUnavailable } from '@hapi/boom';
 import { ALERT_EVENTS_DATA_STREAM } from '@kbn/alerting-v2-constants';
 import type { AlertingServerStart, RulesClientApi } from '@kbn/alerting-v2-plugin/server';
 import { getBreachEsqlQuery, type RuleResponse } from '@kbn/alerting-v2-schemas';
-import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
+import type { ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
+import { escapeQuotes } from '@kbn/es-query';
 import { escapeStringValue } from '@kbn/esql-utils';
 import {
   alertServiceNameFromRule,
   alertTemplateIdFromTags,
+  buildAlertAppTag,
   buildAlertGroupViewUrl,
   buildAlertRuleData,
   buildAlertSessionUrl,
@@ -68,6 +70,8 @@ const GROUP_VALUE_COLUMNS = [
 /** Universal Alerting dependencies resolved lazily after plugins start. */
 export interface AlertsServices {
   alertingVTwo: AlertingServerStart | undefined;
+  /** `server.publicBaseUrl`, which makes the view links in notifications absolute. */
+  publicBaseUrl?: string;
 }
 
 const getRulesClient = async (
@@ -235,10 +239,15 @@ const fetchDigitalExperienceRules = async ({
 }): Promise<RuleResponse[]> => {
   const client = await getRulesClient(services, request);
   const collected: RuleResponse[] = [];
+  // Rules of an application whose name is too long for a tag are only told apart by their query.
+  const appTag = serviceName === undefined ? undefined : buildAlertAppTag(serviceName);
+  const filter = appTag
+    ? `${DIGITAL_EXPERIENCE_RULES_FILTER} AND metadata.tags: "${escapeQuotes(appTag)}"`
+    : DIGITAL_EXPERIENCE_RULES_FILTER;
 
   for (let page = 1; page <= MAX_LIST_PAGES; page += 1) {
     const response = await client.findRules({
-      filter: DIGITAL_EXPERIENCE_RULES_FILTER,
+      filter,
       page,
       perPage: LIST_PAGE_SIZE,
       sortField: 'name',
@@ -263,7 +272,8 @@ const fetchDigitalExperienceRules = async ({
 
 const findSessionsWithReplay = async (
   esClient: ElasticsearchClient,
-  sessionIds: readonly string[]
+  sessionIds: readonly string[],
+  logger: Logger
 ): Promise<Set<string>> => {
   const uniqueIds = Array.from(new Set(sessionIds));
   if (uniqueIds.length === 0) {
@@ -300,8 +310,13 @@ const findSessionsWithReplay = async (
     }
     return withReplay;
   } catch (error) {
-    if (isMissingIndexError(error)) {
-      return new Set();
+    // Alerts still list without their replay links; only a missing index is expected.
+    if (!isMissingIndexError(error)) {
+      logger.warn(
+        `Could not check which alert sample sessions have a replay: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
     }
     return new Set();
   }
@@ -341,7 +356,10 @@ export const createAlertRule = async ({
   input: CreateAlertRuleInput;
 }): Promise<AlertRuleSummary> => {
   const client = await getRulesClient(services, request);
-  const data = buildAlertRuleData(input, { spaceId: request.spaceId });
+  const data = buildAlertRuleData(input, {
+    spaceId: request.spaceId,
+    publicBaseUrl: services.publicBaseUrl,
+  });
   const created = await client.createRule({ data });
   return toAlertRuleSummary(created);
 };
@@ -473,11 +491,13 @@ export const listActiveAlerts = async ({
   services,
   esClient,
   request,
+  logger,
   serviceName,
 }: {
   services: AlertsServices;
   esClient: ElasticsearchClient;
   request: KibanaRequest;
+  logger: Logger;
   serviceName?: string;
 }): Promise<ActiveAlertsResponse> => {
   if (!services.alertingVTwo) {
@@ -621,7 +641,7 @@ export const listActiveAlerts = async ({
     });
   }
 
-  const sessionsWithReplay = await findSessionsWithReplay(esClient, allSampleSessionIds);
+  const sessionsWithReplay = await findSessionsWithReplay(esClient, allSampleSessionIds, logger);
   const countsByServiceName: Record<string, number> = {};
 
   const alerts: ActiveAlertSummary[] = pendingAlerts.map(({ sampleSessionIds, ...alert }) => {

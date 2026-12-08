@@ -42,6 +42,8 @@ export interface CreateAlertPrefill {
 
 interface CreateAlertContextValue {
   available: boolean;
+  /** Universal Alerting is available and the user has its Rules `read` privilege. */
+  canReadRules: boolean;
   /** Universal Alerting is available and the user has its Rules `all` privilege. */
   canManageRules: boolean;
   isStatusLoading: boolean;
@@ -51,6 +53,7 @@ interface CreateAlertContextValue {
 
 const DEFAULT_CONTEXT: CreateAlertContextValue = {
   available: false,
+  canReadRules: false,
   canManageRules: false,
   isStatusLoading: false,
   openCreateAlert: () => {},
@@ -67,6 +70,7 @@ export function CreateAlertProvider({ children }: { children: ReactNode }) {
   const apiClient = useApiClient();
   const services = useKibanaServices();
   const [available, setAvailable] = useState(false);
+  const canReadRules = available && hasAlertingV2Capability(services, 'rules', 'read');
   const canManageRules = available && hasAlertingV2Capability(services, 'rules', 'all');
   const [isStatusLoading, setIsStatusLoading] = useState(true);
   const [prefill, setPrefill] = useState<CreateAlertPrefill | null>(null);
@@ -110,12 +114,13 @@ export function CreateAlertProvider({ children }: { children: ReactNode }) {
   const value = useMemo<CreateAlertContextValue>(
     () => ({
       available,
+      canReadRules,
       canManageRules,
       isStatusLoading,
       openCreateAlert,
       rulesRevision,
     }),
-    [available, canManageRules, isStatusLoading, openCreateAlert, rulesRevision]
+    [available, canReadRules, canManageRules, isStatusLoading, openCreateAlert, rulesRevision]
   );
 
   return (

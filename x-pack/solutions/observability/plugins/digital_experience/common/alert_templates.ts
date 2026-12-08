@@ -81,6 +81,7 @@ import {
   MAX_ALERT_SAMPLE_SESSIONS,
   TRAFFIC_DROP_DEFAULT_LOOKBACK,
   type AlertGroupByField,
+  type AlertLookback,
   type AlertTemplateId,
   type AlertThresholdComparison,
   type AlertWebVital,
@@ -96,7 +97,7 @@ export interface AlertTemplateDefaults {
   threshold: number;
   minSamples: number;
   every: string;
-  lookback: string;
+  lookback: AlertLookback;
 }
 
 const DEFAULT_JS_ERROR_RATE_THRESHOLD = 0.05;
@@ -284,10 +285,16 @@ export const getAlertTemplateComparison = (
 ): AlertThresholdComparison =>
   templateId === 'traffic_drop' || templateId === 'mobile_crash_free_sessions' ? 'lt' : 'gt';
 
+export interface AlertViewUrlOptions {
+  spaceId?: string;
+  /** Kibana's public URL, so links in notifications resolve outside Kibana; relative without it. */
+  publicBaseUrl?: string;
+}
+
 /** Builds the space-aware link to the Digital Experience view for an alert's context. */
 export const buildAlertViewUrl = (
   input: CreateAlertRuleInput,
-  options?: { spaceId?: string }
+  options?: AlertViewUrlOptions
 ): string => {
   const isMobile = isMobileAlertTemplate(input.templateId);
   const encodedFilters =
@@ -304,7 +311,7 @@ export const buildAlertViewUrl = (
     ...('release' in input && input.release ? { release: input.release } : {}),
     ...(encodedFilters ? { filters: encodedFilters } : {}),
   });
-  return addSpaceIdToPath('', options?.spaceId, appPath);
+  return addSpaceIdToPath(options?.publicBaseUrl ?? '', options?.spaceId, appPath);
 };
 
 /**
@@ -421,17 +428,20 @@ const buildViewUrlEsqlExpr = (
   return `CONCAT(${parts.join(', ')})`;
 };
 
+/** The tag naming a rule's application; `undefined` when the name is too long for a tag. */
+export const buildAlertAppTag = (serviceName: string): string | undefined => {
+  const appTag = `${DIGITAL_EXPERIENCE_ALERT_APP_TAG_PREFIX}${serviceName}`;
+  return appTag.length <= MAX_TAG_LENGTH ? appTag : undefined;
+};
+
 /** Tags attached to every Digital Experience rule so the app can list and classify its own rules. */
 export const buildAlertRuleTags = (templateId: AlertTemplateId, serviceName: string): string[] => {
-  const tags: string[] = [
+  const appTag = buildAlertAppTag(serviceName);
+  return [
     DIGITAL_EXPERIENCE_ALERT_TAG,
     `${DIGITAL_EXPERIENCE_ALERT_TEMPLATE_TAG_PREFIX}${templateId}`,
+    ...(appTag ? [appTag] : []),
   ];
-  const appTag = `${DIGITAL_EXPERIENCE_ALERT_APP_TAG_PREFIX}${serviceName}`;
-  if (appTag.length <= MAX_TAG_LENGTH) {
-    tags.push(appTag);
-  }
-  return tags;
 };
 
 export const alertTemplateIdFromTags = (tags?: readonly string[]): AlertTemplateId | null => {
@@ -537,7 +547,7 @@ const formatByClause = (
 /** Builds a Universal Alerting `CreateRuleData` payload for any Digital Experience alert template. */
 export const buildAlertRuleData = (
   input: CreateAlertRuleInput,
-  options?: { spaceId?: string }
+  options?: AlertViewUrlOptions
 ): CreateRuleData => {
   const vital: AlertWebVital | undefined =
     input.templateId === 'web_vital' ? (input.vital ?? 'lcp') : undefined;

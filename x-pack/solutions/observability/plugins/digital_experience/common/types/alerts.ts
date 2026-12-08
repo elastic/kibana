@@ -63,6 +63,11 @@ export type MobileFreezeKind = (typeof MOBILE_FREEZE_KINDS)[number];
 export const DEFAULT_ALERT_EVERY = '5m' as const;
 export const DEFAULT_ALERT_LOOKBACK = '15m' as const;
 export const TRAFFIC_DROP_DEFAULT_LOOKBACK = '30m' as const;
+/** The windows a rule and its preview can look back over; the preview queries as the user. */
+export const ALERT_LOOKBACKS = ['5m', '15m', '30m', '1h', '6h', '24h'] as const;
+export type AlertLookback = (typeof ALERT_LOOKBACKS)[number];
+export const isAlertLookback = (value: string): value is AlertLookback =>
+  (ALERT_LOOKBACKS as readonly string[]).includes(value);
 
 export const DEFAULT_ALERT_MAX_GROUPS = 50;
 export const MAX_ALERT_GROUPS = 100;
@@ -88,7 +93,7 @@ interface BaseAlertRuleInput {
   /** Evaluation interval (default `5m`). */
   every?: string;
   /** Lookback window (default `15m`, or `30m` for `traffic_drop`). */
-  lookback?: string;
+  lookback?: AlertLookback;
   /** Optional Universal Alerting routing tags; defaults to `[DIGITAL_EXPERIENCE_ALERT_TAG]`. */
   routingTags?: string[];
   /** Whether the created rule starts enabled (default `true`). */

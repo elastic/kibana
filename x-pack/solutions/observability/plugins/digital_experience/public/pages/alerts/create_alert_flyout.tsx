@@ -57,7 +57,9 @@ import {
   DIGITAL_EXPERIENCE_ALERT_TAG,
   MOBILE_FREEZE_KINDS,
   TRAFFIC_DROP_METRICS,
+  isAlertLookback,
   type AlertGroupByField,
+  type AlertLookback,
   type AlertPreviewRow,
   type AlertRulePreviewResponse,
   type AlertTemplateId,
@@ -164,7 +166,7 @@ export function CreateAlertFlyout({
     String(initialDefaults.minSamples)
   );
   const [every, setEvery] = useState<string>(initialDefaults.every);
-  const [lookback, setLookback] = useState<string>(initialDefaults.lookback);
+  const [lookback, setLookback] = useState<AlertLookback>(initialDefaults.lookback);
   const [groupBy, setGroupBy] = useState<AlertGroupByField[]>(
     prefill.groupBy ? [...prefill.groupBy] : []
   );
@@ -174,7 +176,14 @@ export function CreateAlertFlyout({
     prefill.errorType !== undefined || prefill.errorStacktrace !== undefined
   );
 
-  const [preview, setPreview] = useState<AlertRulePreviewResponse | null>(null);
+  const [lastPreview, setLastPreview] = useState<{
+    measure: string;
+    response: AlertRulePreviewResponse;
+  } | null>(null);
+  // Kept across grouping and threshold changes, but not shown for another measure, whose values
+  // the current formatter would misread (e.g. a session count as a rate).
+  const measure = `${templateId}:${vital}:${metric}:${freezeKind}`;
+  const preview = lastPreview?.measure === measure ? lastPreview.response : null;
   const [isPreviewLoading, setIsPreviewLoading] = useState<boolean>(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewTick, setPreviewTick] = useState<number>(0);
@@ -329,15 +338,16 @@ export function CreateAlertFlyout({
     [http.basePath]
   );
   const generatedRule = useMemo(
-    () => buildAlertRuleData(ruleInput, { spaceId }),
-    [ruleInput, spaceId]
+    () => buildAlertRuleData(ruleInput, { spaceId, publicBaseUrl: http.basePath.publicBaseUrl }),
+    [ruleInput, spaceId, http.basePath.publicBaseUrl]
   );
   const generatedQuery = useMemo(() => getBreachEsqlQuery(generatedRule.query), [generatedRule]);
 
   useEffect(() => {
     const controller = new AbortController();
+    // Loading through the debounce too, so a new measure shows as evaluating rather than empty.
+    setIsPreviewLoading(true);
     const timer = window.setTimeout(() => {
-      setIsPreviewLoading(true);
       apiClient
         .fetch('POST /internal/digital_experience/alerts/preview', {
           params: { body: ruleInput },
@@ -345,7 +355,7 @@ export function CreateAlertFlyout({
         })
         .then((response) => {
           if (!controller.signal.aborted) {
-            setPreview(response);
+            setLastPreview({ measure, response });
             setPreviewError(null);
           }
         })
@@ -371,7 +381,7 @@ export function CreateAlertFlyout({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [apiClient, ruleInput, previewTick]);
+  }, [apiClient, ruleInput, measure, previewTick]);
 
   const handleSubmit = async () => {
     if (isInvalid) {
@@ -1081,7 +1091,9 @@ export function CreateAlertFlyout({
                     data-test-subj="digitalExperienceAlertLookbackSelect"
                     value={lookback}
                     options={[...ALERT_LOOKBACK_OPTIONS]}
-                    onChange={(event) => setLookback(event.target.value)}
+                    onChange={(event) => {
+                      if (isAlertLookback(event.target.value)) setLookback(event.target.value);
+                    }}
                   />
                 </EuiFormRow>
               </EuiFlexItem>
