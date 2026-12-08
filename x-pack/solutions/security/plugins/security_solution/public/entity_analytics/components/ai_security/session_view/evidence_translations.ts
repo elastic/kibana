@@ -47,4 +47,7 @@ export const FACT = {
   action: t('fact.action', 'Action'),
   status: t('fact.status', 'Status'),
   account: t('fact.account', 'Account'),
+  promptId: t('fact.promptId', 'Prompt ID'),
+  changedTo: t('fact.changedTo', 'Changed to'),
+  changedFrom: t('fact.changedFrom', 'Changed from'),
 };

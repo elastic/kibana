@@ -85,6 +85,12 @@ export interface ProcessStep {
 export interface PromptStep {
   readonly kind: 'prompt';
   readonly timestamp: string;
+  /** The telemetry document's `_id` and index, the exact source record. */
+  readonly documentId?: string;
+  readonly index?: string;
+  readonly conversationId?: string;
+  /** `claude_code.events.prompt.id`, which an alert on the prompt carries. */
+  readonly promptId?: string;
   /** Absent when OTel saw the prompt but didn't log its text. */
   readonly text?: string;
   readonly isMock: boolean;
@@ -110,6 +116,9 @@ export interface ToolCallStep extends ToolReport {
 export interface OtelEventStep {
   readonly kind: 'otel_event';
   readonly timestamp: string;
+  readonly documentId?: string;
+  readonly index?: string;
+  readonly conversationId?: string;
   readonly eventName?: string;
   readonly mcpServer?: string;
   readonly toMode?: string;

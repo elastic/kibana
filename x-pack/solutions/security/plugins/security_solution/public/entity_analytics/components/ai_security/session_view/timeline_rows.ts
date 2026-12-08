@@ -85,6 +85,45 @@ export const describePermissionChange = (toMode?: string): string =>
         values: { mode: toMode },
       });
 
+/** A permission change for its row: the title, and in regular weight what it was for where the record says. */
+export const describePermissionStep = (toMode?: string): { title: string; note?: string } => {
+  const forConversation = i18n.translate(
+    'xpack.securitySolution.entityAnalytics.aiSecurity.timeline.forThisConversation',
+    { defaultMessage: 'for this conversation' }
+  );
+  switch (toMode) {
+    case 'bypassPermissions':
+      return {
+        title: i18n.translate(
+          'xpack.securitySolution.entityAnalytics.aiSecurity.timeline.stepBypass',
+          { defaultMessage: 'Permission prompts turned off' }
+        ),
+        note: forConversation,
+      };
+    case 'default':
+      return {
+        title: i18n.translate(
+          'xpack.securitySolution.entityAnalytics.aiSecurity.timeline.stepDefault',
+          { defaultMessage: 'Permission prompts turned on' }
+        ),
+        note: forConversation,
+      };
+    case undefined:
+      return {
+        title: i18n.translate(
+          'xpack.securitySolution.entityAnalytics.aiSecurity.timeline.stepUnknown',
+          { defaultMessage: 'Permission mode changed' }
+        ),
+        note: i18n.translate(
+          'xpack.securitySolution.entityAnalytics.aiSecurity.timeline.stepUnknownNote',
+          { defaultMessage: "The record doesn't say to what" }
+        ),
+      };
+    default:
+      return { title: describePermissionChange(toMode).replace(/\.$/, '') };
+  }
+};
+
 const EVENT_LABELS: Readonly<Record<string, string>> = {
   mcp_server_connection: i18n.translate(
     'xpack.securitySolution.entityAnalytics.aiSecurity.timeline.mcpConnected',

@@ -7,7 +7,6 @@
 
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  EuiAccordion,
   EuiButtonEmpty,
   EuiFlyoutBody,
   EuiSkeletonText,
@@ -20,32 +19,25 @@ import {
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
-import { PreferenceFormattedDate } from '../../../../common/components/formatted_date';
 import { useHasGraphVisualizationLicense } from '../../../../common/hooks/use_has_graph_visualization_license';
-import { getPolicy } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import { useAiAgentSessionDetail } from '../hooks/use_ai_agent_sessions';
 import { usePolicyFindings } from '../hooks/use_policies';
 import { useChatGptRun } from '../hooks/use_chatgpt_run';
+import { useRulePromptPhrases, type RulePhrases } from '../hooks/use_rule_phrases';
+import { PROMPT_FIELDS } from '../activity/rule_phrases';
 import type { AgentIdentity } from '../types';
 import type { ActivityStep, AgentSessions, RunAlertRecord } from '../activity/types';
 import type { SessionRecord } from '../sessions/session_records';
 import { rankSessionAlerts } from '../activity/notable_session';
 import { FindingEvidence } from '../policies/finding_flyout';
 import { alertsByProcess } from './session_alerts';
-import {
-  buildActionItems,
-  countOnAction,
-  describeToolReport,
-  type ActionItem,
-  getActionSeverity,
-} from './action_model';
-import { ActionPanel } from './action_panel';
-import { DetectionSeverityBadge } from '../components/detection_badge';
-import * as act from './action_translations';
+import { buildActionItems } from './action_model';
 import { ConversationAlert } from './conversation_alert';
 import { ConversationFinding } from './conversation_finding';
-import { ConversationTimeline } from './conversation_timeline';
+import { ConversationStepRow } from './conversation_step_row';
+import { ProcessLinesView } from './conversation_processes';
+import { buildConversation, summarise } from './conversation_steps';
 import { SessionMap } from './session_map';
 import * as t from './conversation_translations';
 
@@ -57,17 +49,10 @@ const severityRank = (severity?: string) => {
   return rank === -1 ? SEVERITY.length : rank;
 };
 
-const actionForAlert = (
-  items: readonly ActionItem[],
-  alert: RunAlertRecord
-): ActionItem | undefined => {
-  const matches = items.filter(({ alerts }) =>
-    alerts.some(
-      ({ id, index }) => id === alert.id && (!alert.index || !index || index === alert.index)
-    )
-  );
-  return matches.length === 1 ? matches[0] : undefined;
-};
+const alertKey = ({ id, index }: RunAlertRecord) => `${index ?? ''}:${id}`;
+const MOCK_PROMPT_FIELDS = ['claude_code.events.prompt_text', ...PROMPT_FIELDS];
+const NO_ROWS: ReadonlySet<string> = new Set();
+const NO_RULES: readonly RulePhrases[] = [];
 
 const seekScrollContainer = (trigger: HTMLElement): HTMLElement | undefined => {
   let parent = trigger.parentElement;
@@ -77,104 +62,8 @@ const seekScrollContainer = (trigger: HTMLElement): HTMLElement | undefined => {
   }
 };
 
-const ActionRow = ({
-  item,
-  isOpen,
-  selected,
-  canOpenMap,
-  agentName,
-  onToggle,
-  openEvidence,
-  onToggleEvidence,
-  onLocate,
-  onOpenFinding,
-  onRegister,
-}: {
-  item: ActionItem;
-  agentName?: string;
-  isOpen: boolean;
-  selected: boolean;
-  canOpenMap: boolean;
-  onToggle: (isOpen: boolean) => void;
-  openEvidence: ReadonlySet<string>;
-  onToggleEvidence: (key: string, isOpen: boolean) => void;
-  onLocate: (trigger: HTMLElement, view: 'timeline' | 'map', key: string) => void;
-  onOpenFinding: (trigger: HTMLElement, finding: PolicyFinding) => void;
-  onRegister: (key: string, id: string) => () => void;
-}) => {
-  const id = useGeneratedHtmlId({ prefix: 'aiConversationAction' });
-  const { euiTheme } = useEuiTheme();
-  const count = countOnAction(item);
-  const buttonId = `${id}-trigger`;
-  useLayoutEffect(() => onRegister(item.key, buttonId), [item.key, buttonId, onRegister]);
-  return (
-    <EuiAccordion
-      id={id}
-      forceState={isOpen ? 'open' : 'closed'}
-      onToggle={onToggle}
-      buttonProps={{ id: buttonId, 'aria-current': selected || undefined }}
-      css={{
-        padding: `${euiTheme.size.s} ${euiTheme.size.xs}`,
-        borderTop: `1px solid ${euiTheme.colors.borderBaseSubdued}`,
-        background: selected ? euiTheme.colors.backgroundBaseHighlighted : undefined,
-      }}
-      data-test-subj={`aiActionStep-${item.key}`}
-      buttonContent={
-        <span css={{ display: 'block', minWidth: 0, overflowWrap: 'anywhere' }}>
-          <EuiText size="xs" component="span" color="subdued">
-            <PreferenceFormattedDate value={new Date(item.time)} dateFormat="HH:mm:ss" />
-          </EuiText>{' '}
-          {/* The title is plain text, not a link. The whole command is on hover. */}
-          <strong title={item.argumentsText ?? item.title}>{item.title}</strong>
-          {item.kind === 'tool_call' && (
-            <EuiText size="xs" component="span" color="subdued" css={{ marginInlineStart: 8 }}>
-              {describeToolReport(item.report)}
-            </EuiText>
-          )}
-        </span>
-      }
-      extraAction={
-        count > 0 ? (
-          <span
-            css={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}
-            data-test-subj="aiActionCount"
-          >
-            <DetectionSeverityBadge severity={getActionSeverity(item)} />
-            <EuiText size="xs" component="span" color="subdued">
-              {act.ACTION_COUNT(
-                item.alerts.length,
-                item.policyFindings.filter(({ stillMatches }) => stillMatches).length
-              )}
-            </EuiText>
-          </span>
-        ) : undefined
-      }
-    >
-      {isOpen && (
-        <>
-          <EuiSpacer size="s" />
-          <ActionPanel
-            item={item}
-            canOpenMap={canOpenMap}
-            agentName={agentName}
-            openEvidence={openEvidence}
-            onToggleEvidence={onToggleEvidence}
-            onLocate={onLocate}
-            onOpenFinding={onOpenFinding}
-          />
-        </>
-      )}
-    </EuiAccordion>
-  );
-};
-
-const NO_ROWS: ReadonlySet<string> = new Set();
-
-type Tab = 'overview' | 'timeline' | 'map';
-type View =
-  | { kind: 'overview' }
-  | { kind: 'timeline' | 'map'; locateAction?: boolean }
-  | { kind: 'finding'; finding: PolicyFinding };
+type Tab = 'conversation' | 'map';
+type View = { kind: Tab } | { kind: 'finding'; finding: PolicyFinding };
 
 export const ActionsExplorer = ({
   agent,
@@ -186,7 +75,7 @@ export const ActionsExplorer = ({
   initialAlertId,
   initialAlert,
   initialFinding,
-  overviewIntro,
+  intro,
   renderHeader,
 }: {
   agent: AgentIdentity;
@@ -198,31 +87,38 @@ export const ActionsExplorer = ({
   initialAlertId?: string;
   initialAlert?: RunAlertRecord;
   initialFinding?: PolicyFinding;
-  overviewIntro?: React.ReactNode;
+  /** What goes above the list: a note that the read was partial. */
+  intro?: React.ReactNode;
   renderHeader: (tabs: React.ReactNode) => React.ReactNode;
 }) => {
+  const { euiTheme } = useEuiTheme();
   const [session] = sessions.sessions;
   const detail = useAiAgentSessionDetail({ agent, sessions, session });
   const findings = usePolicyFindings();
-  // A ChatGPT Enterprise run has no process and no vendor steps here: its connector calls are its actions.
+  // A ChatGPT Enterprise run has no process and no vendor steps here: its connector calls are its steps.
   const chatGpt = useChatGptRun(record.vendorSessionId, record.agentName === 'chatgpt_enterprise');
   const canOpenMap = useHasGraphVisualizationLicense();
-  const moreAlertsId = useGeneratedHtmlId({ prefix: 'aiConversationMoreAlerts' });
   const tabsId = useGeneratedHtmlId({ prefix: 'aiConversationTabs' });
-  const [showAllAlerts, setShowAllAlerts] = useState(false);
+  const processesId = useGeneratedHtmlId({ prefix: 'aiConversationProcesses' });
   const [disclosures, setDisclosures] = useState<ReadonlyMap<string, boolean>>(new Map());
-  const [pickedActionKey, setPickedActionKey] = useState<string>();
-  // The evidence rows that are open belong to one action. Opening a row of another action closes them.
+  const [pickedKey, setPickedKey] = useState<string>();
+  const [showProcesses, setShowProcesses] = useState(false);
+  // The evidence rows that are open belong to one step. Opening a row of another step closes them.
   const [evidenceOpen, setEvidenceOpen] = useState<{
-    actionKey?: string;
+    stepKey?: string;
     keys: ReadonlySet<string>;
   }>({ keys: new Set() });
-  const [view, setView] = useState<View>({ kind: 'overview' });
+  const [view, setView] = useState<View>({ kind: 'conversation' });
   const body = useRef<HTMLDivElement>(null);
   const findingHeading = useRef<HTMLHeadingElement>(null);
   const mapPanel = useRef<HTMLDivElement>(null);
-  const actionButtons = useRef(new Map<string, string>());
+  const stepButtons = useRef(new Map<string, string>());
   const returnTo = useRef<{ trigger?: HTMLElement; scrollTop: number }>();
+  const pickedOnMap = useRef(false);
+  const processesButtonId = `${processesId}-toggle`;
+  const holdPlace = useRef<{ id: string; top: number }>();
+  // Room added below the list so the held step can stay where it is when too little follows it to scroll by.
+  const [room, setRoom] = useState(0);
 
   const alertId = initialAlert?.id ?? initialAlertId;
   const findingKey = initialFinding?.actionKey ?? requestedActionKey;
@@ -241,6 +137,11 @@ export const ActionsExplorer = ({
           ruleUuid: initialAlert.ruleUuid ?? recorded?.ruleUuid,
           processEntityId: initialAlert.processEntityId ?? recorded?.processEntityId,
           severity: initialAlert.severity ?? recorded?.severity,
+          eventName: initialAlert.eventName ?? recorded?.eventName,
+          promptId: initialAlert.promptId ?? recorded?.promptId,
+          toolCallId: initialAlert.toolCallId ?? recorded?.toolCallId,
+          sourceIds: initialAlert.sourceIds ?? recorded?.sourceIds,
+          eventTime: initialAlert.eventTime ?? recorded?.eventTime,
         }
       : recorded;
   }, [alertId, initialAlert, sessions.alerts]);
@@ -279,17 +180,14 @@ export const ActionsExplorer = ({
     ).alerts;
     return [
       ...new Map(
-        [...visible, ...(originAlert ? [originAlert] : [])].map((alert) => [
-          `${alert.index ?? ''}:${alert.id}`,
-          alert,
-        ])
+        [...visible, ...(originAlert ? [originAlert] : [])].map((alert) => [alertKey(alert), alert])
       ).values(),
     ].sort((left, right) => severityRank(left.severity) - severityRank(right.severity));
   }, [session.alertIds, detail.data?.run?.alertIds, sessions.alerts, originAlert]);
   const alertSteps = useMemo(() => alertsByProcess(rankedAlerts), [rankedAlerts]);
-  const items = useMemo(() => {
+  const matchingFindings = useMemo(() => {
     const currentFindings = findings.data?.findings ?? [];
-    const matchingFindings = originFinding
+    return originFinding
       ? [
           ...currentFindings.filter(
             ({ policyId, actionKey }) =>
@@ -298,7 +196,10 @@ export const ActionsExplorer = ({
           originFinding,
         ]
       : currentFindings;
-    return [
+  }, [findings.data, originFinding]);
+  // The actions the session map draws: tool calls, and the commands Defend saw.
+  const items = useMemo(
+    () => [
       ...buildActionItems({
         steps,
         hostId: record.hostId,
@@ -311,104 +212,210 @@ export const ActionsExplorer = ({
         ...action,
         policyFindings: matchingFindings.filter(({ actionKey }) => actionKey === action.key),
       })),
-    ];
-  }, [
-    steps,
-    record.hostId,
-    record.vendorSessionId,
-    alertSteps,
-    findings.data,
-    originFinding,
-    chatGpt.data,
-  ]);
+    ],
+    [steps, record.hostId, record.vendorSessionId, alertSteps, matchingFindings, chatGpt.data]
+  );
+  const conversation = useMemo(
+    () =>
+      buildConversation({
+        steps,
+        items,
+        alerts: rankedAlerts,
+        findings: matchingFindings,
+        hostId: record.hostId,
+        conversationId: record.vendorSessionId,
+        agentName: record.agentName,
+        session,
+        firstPrompt: record.firstPrompt,
+      }),
+    [steps, items, rankedAlerts, matchingFindings, record, session]
+  );
+  const summary = useMemo(() => summarise(conversation.steps), [conversation.steps]);
 
-  const leadAlert = alertId ? originAlert : rankedAlerts[0];
-  const observedFinding =
-    !alertId && !findingKey && !leadAlert
-      ? items
-          .flatMap((action) =>
-            action.policyFindings
-              .filter(({ stillMatches }) => stillMatches)
-              .map((finding) => ({ action, finding }))
-          )
-          .sort(
-            (left, right) =>
-              severityRank(getPolicy(left.finding.policyId)?.severity) -
-              severityRank(getPolicy(right.finding.policyId)?.severity)
-          )[0]
+  // The step a lead, an alert or a finding asked for. A conversation opened from anywhere else has every step closed.
+  const requestedStep = useMemo(() => {
+    if (findingKey) return conversation.steps.find(({ key }) => key === findingKey);
+    if (originAlert) {
+      return conversation.steps.find(({ alerts }) =>
+        alerts.some((alert) => alertKey(alert) === alertKey(originAlert))
+      );
+    }
+    return undefined;
+  }, [conversation.steps, findingKey, originAlert]);
+  const selectedKey = pickedKey ?? requestedStep?.key;
+  // A finding the opening asked for that no step holds still shows, at the end, where it can be opened.
+  const unplacedFinding =
+    originFinding && !conversation.steps.some(({ findings: held }) => held.includes(originFinding))
+      ? originFinding
       : undefined;
-  const leadFinding = originFinding ?? observedFinding?.finding;
-  const otherAlerts = rankedAlerts.filter((alert) => alert !== leadAlert);
-  const requestedAction = findingKey
-    ? items.find(({ key }) => key === findingKey)
-    : originAlert
-    ? actionForAlert(items, originAlert)
-    : undefined;
-  const selectedActionKey = pickedActionKey ?? requestedAction?.key;
   const partialDetail =
     detail.data?.otelFailed === true || detail.data?.truncated === true || findings.isError;
 
-  const registerAction = useCallback((key: string, id: string) => {
-    actionButtons.current.set(key, id);
+  const promptAlertRules = useMemo(
+    () => [
+      ...new Set(
+        conversation.steps
+          .filter(({ kind }) => kind === 'prompt')
+          .flatMap(({ alerts }) => alerts.map(({ ruleUuid }) => ruleUuid))
+          .filter((id): id is string => !!id)
+      ),
+    ],
+    [conversation.steps]
+  );
+  const { data: promptRules = NO_RULES } = useRulePromptPhrases(
+    promptAlertRules,
+    MOCK_PROMPT_FIELDS
+  );
+
+  const registerStep = useCallback((key: string, id: string) => {
+    stepButtons.current.set(key, id);
     return () => {
-      actionButtons.current.delete(key);
+      stepButtons.current.delete(key);
     };
   }, []);
-  const selectAction = (key: string) => {
-    setPickedActionKey(key);
+  const selectStep = (key: string) => {
+    setPickedKey(key);
     setDisclosures((current) => new Map(current).set(key, true));
-    setEvidenceOpen((current) => (current.actionKey === key ? current : { keys: new Set() }));
-  };
-  const locateAction = (key: string) => {
-    selectAction(key);
-    const id = actionButtons.current.get(key);
-    if (id) document.getElementById(id)?.focus();
+    setEvidenceOpen((current) => (current.stepKey === key ? current : { keys: new Set() }));
   };
   const openView = (nextView: View, trigger?: HTMLElement) => {
     if (view.kind === nextView.kind) return;
-    if (view.kind === 'overview' && body.current) {
+    if (view.kind === 'conversation' && body.current) {
       const scroll = seekScrollContainer(body.current);
       returnTo.current = { trigger, scrollTop: scroll?.scrollTop ?? 0 };
     }
     setView(nextView);
   };
-  const locateInView = (trigger: HTMLElement, kind: 'timeline' | 'map', key: string) => {
-    selectAction(key);
-    openView({ kind, locateAction: true }, trigger);
+  const locateOnMap = (trigger: HTMLElement, _view: 'map', key: string) => {
+    selectStep(key);
+    openView({ kind: 'map' }, trigger);
+  };
+  // Showing the processes adds lines above an open step. The step stays where it is on screen, and where no step is open the
+  // button does.
+  const toggleProcesses = () => {
+    const openStep = conversation.steps.find(
+      ({ key }) => disclosures.get(key) ?? key === requestedStep?.key
+    );
+    const id = (openStep && stepButtons.current.get(openStep.key)) ?? processesButtonId;
+    const element = document.getElementById(id);
+    if (element) holdPlace.current = { id, top: element.getBoundingClientRect().top };
+    setRoom(0);
+    setShowProcesses((shown) => !shown);
   };
   const openFinding = (trigger: HTMLElement, finding: PolicyFinding) =>
     openView({ kind: 'finding', finding }, trigger);
+  const selectOnMap = (key: string) => {
+    pickedOnMap.current = key !== selectedKey;
+    selectStep(key);
+  };
+
+  useLayoutEffect(() => {
+    const held = holdPlace.current;
+    const element = held && document.getElementById(held.id);
+    const scroll = body.current ? seekScrollContainer(body.current) : undefined;
+    if (!held || !element || !scroll) return;
+    scroll.scrollTop += element.getBoundingClientRect().top - held.top;
+    const missing = element.getBoundingClientRect().top - held.top;
+    if (missing > 1) setRoom((current) => current + Math.ceil(missing));
+    else holdPlace.current = undefined;
+  }, [showProcesses, room]);
 
   useLayoutEffect(() => {
     const scroll = body.current ? seekScrollContainer(body.current) : undefined;
-    if (view.kind === 'overview') {
+    if (view.kind === 'conversation') {
+      const picked =
+        pickedOnMap.current && selectedKey ? stepButtons.current.get(selectedKey) : undefined;
+      pickedOnMap.current = false;
+      if (picked) {
+        // A step picked on the map is where the list goes back to.
+        const button = document.getElementById(picked);
+        button?.scrollIntoView?.({ block: 'nearest' });
+        button?.focus({ preventScroll: true });
+        returnTo.current = undefined;
+        return;
+      }
       if (scroll) scroll.scrollTop = returnTo.current?.scrollTop ?? 0;
       returnTo.current?.trigger?.focus({ preventScroll: true });
       returnTo.current = undefined;
     } else {
       if (scroll) scroll.scrollTop = 0;
       if (view.kind === 'finding') findingHeading.current?.focus({ preventScroll: true });
-      if (view.kind === 'map' && view.locateAction)
-        mapPanel.current?.focus({ preventScroll: true });
     }
+    // The view is the only thing that moves the list back into sight.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
 
-  const activeTab = view.kind === 'finding' ? 'overview' : view.kind;
+  const activeTab: Tab = view.kind === 'finding' ? 'conversation' : view.kind;
   const tabs: Array<{ id: Tab; label: string; testId: string }> = [
-    { id: 'overview', label: t.OVERVIEW, testId: 'aiSessionOverview' },
-    { id: 'timeline', label: t.TIMELINE, testId: 'aiSessionTimeline' },
+    { id: 'conversation', label: t.CONVERSATION, testId: 'aiSessionConversation' },
     ...(canOpenMap ? [{ id: 'map' as const, label: t.MAP, testId: 'aiSessionMapTab' }] : []),
   ];
 
-  const renderAlert = (alert: RunAlertRecord) => (
-    <ConversationAlert
-      key={`${alert.index ?? ''}:${alert.id}`}
-      alert={alert}
-      action={actionForAlert(items, alert)}
-      onLocateAction={locateAction}
-      showAssociation={!detail.isLoading}
-    />
-  );
+  const detections =
+    summary.alerts > 0 || summary.findings > 0
+      ? t.STEP_DETECTED(
+          summary.alerts > 0 && summary.findings > 0
+            ? t.STEP_AND(t.STEP_ALERTS(summary.alerts), t.STEP_FINDINGS(summary.findings))
+            : summary.alerts > 0
+            ? t.STEP_ALERTS(summary.alerts)
+            : t.STEP_FINDINGS(summary.findings),
+          summary.onSteps
+        )
+      : undefined;
+
+  const rows: React.ReactNode[] = [];
+  const lines = showProcesses ? [...conversation.processes] : [];
+  const flushLines = (before?: string) => {
+    while (lines.length > 0 && (before === undefined || lines[0].time <= before)) {
+      const next = lines.shift();
+      if (next) {
+        rows.push(
+          <div
+            key={next.key}
+            css={{
+              borderBlockStart: euiTheme.border.thin,
+              padding: `${euiTheme.size.xs} ${euiTheme.size.xs} ${euiTheme.size.xs} 5.5rem`,
+            }}
+          >
+            <ProcessLinesView lines={next} />
+          </div>
+        );
+      }
+    }
+  };
+  conversation.steps.forEach((step, index) => {
+    if (index > 0) flushLines(step.time);
+    rows.push(
+      <ConversationStepRow
+        key={step.key}
+        step={step}
+        agentName={record.agentName}
+        isOpen={disclosures.get(step.key) ?? step.key === requestedStep?.key}
+        selected={step.key === selectedKey}
+        scrollIntoView={step.key === requestedStep?.key}
+        canOpenMap={canOpenMap}
+        promptRules={
+          step.kind === 'prompt'
+            ? promptRules.filter(({ ruleName }) => step.alerts.some((a) => a.ruleName === ruleName))
+            : NO_RULES
+        }
+        openEvidence={evidenceOpen.stepKey === step.key ? evidenceOpen.keys : NO_ROWS}
+        onToggle={(isOpen) => setDisclosures((current) => new Map(current).set(step.key, isOpen))}
+        onToggleEvidence={(rowKey, isOpen) =>
+          setEvidenceOpen((current) => {
+            const keys = new Set(current.stepKey === step.key ? current.keys : []);
+            if (isOpen) keys.add(rowKey);
+            else keys.delete(rowKey);
+            return { stepKey: step.key, keys };
+          })
+        }
+        onLocate={locateOnMap}
+        onOpenFinding={openFinding}
+        onRegister={registerStep}
+      />
+    );
+  });
+  flushLines();
 
   return (
     <>
@@ -439,8 +446,12 @@ export const ActionsExplorer = ({
           aria-labelledby={`${tabsId}-${activeTab}`}
           tabIndex={0}
         >
-          <div hidden={view.kind !== 'overview'} data-test-subj={ACTIONS_EXPLORER_TEST_ID}>
-            {overviewIntro}
+          <div
+            hidden={view.kind !== 'conversation'}
+            data-test-subj={ACTIONS_EXPLORER_TEST_ID}
+            css={{ containerType: 'inline-size' }}
+          >
+            {intro}
             {partialDetail && !partial && (
               <>
                 <KbnWarningCallout announceOnMount size="s" title={t.PARTIAL} />
@@ -460,124 +471,106 @@ export const ActionsExplorer = ({
                 <EuiSpacer size="m" />
               </>
             )}
-            {(findingKey || leadFinding) && (
-              <>
-                <EuiTitle size="xs">
-                  <h3>{t.POLICY_FINDING}</h3>
-                </EuiTitle>
-                <EuiSpacer size="s" />
-                {leadFinding ? (
-                  <ConversationFinding
-                    finding={leadFinding}
-                    action={requestedAction ?? observedFinding?.action}
-                    onOpenFinding={openFinding}
-                    onLocateAction={detail.isLoading ? undefined : locateAction}
-                  />
-                ) : findings.isLoading ? (
-                  <EuiSkeletonText lines={2} />
-                ) : (
-                  <EuiText size="s">{t.FINDING_UNAVAILABLE}</EuiText>
-                )}
-                <EuiSpacer size="m" />
-              </>
-            )}
-            {(leadAlert || alertId || otherAlerts.length > 0) && (
-              <section aria-labelledby={`${moreAlertsId}-title`}>
-                <EuiTitle size="xs">
-                  <h3 id={`${moreAlertsId}-title`}>{t.SESSION_ALERTS}</h3>
-                </EuiTitle>
-                <EuiSpacer size="s" />
-                {leadAlert
-                  ? renderAlert(leadAlert)
-                  : alertId && <EuiText size="s">{t.ALERT_RECORD_UNAVAILABLE}</EuiText>}
-                {otherAlerts.length > 0 && (
-                  <>
-                    <div id={moreAlertsId} hidden={!showAllAlerts}>
-                      {showAllAlerts &&
-                        otherAlerts.map((alert) => (
-                          <React.Fragment key={`${alert.index ?? ''}:${alert.id}`}>
-                            <EuiSpacer size="s" />
-                            {renderAlert(alert)}
-                          </React.Fragment>
-                        ))}
-                    </div>
-                    <EuiSpacer size="xs" />
-                    <EuiButtonEmpty
-                      size="s"
-                      flush="left"
-                      aria-expanded={showAllAlerts}
-                      aria-controls={moreAlertsId}
-                      onClick={() => setShowAllAlerts((shown) => !shown)}
-                    >
-                      {showAllAlerts ? t.HIDE_ALERTS : t.SHOW_MORE_ALERTS(otherAlerts.length)}
-                    </EuiButtonEmpty>
-                  </>
-                )}
-                <EuiSpacer size="m" />
-              </section>
-            )}
-            <EuiTitle size="xs">
-              <h3>{t.ACTIVITY}</h3>
-            </EuiTitle>
-            <EuiSpacer size="s" />
             {detail.isLoading ? (
               <EuiSkeletonText lines={4} />
             ) : detail.isError ? (
               <KbnDangerCallout announceOnMount size="s" title={t.ACTIONS_UNAVAILABLE} />
-            ) : items.length > 0 ? (
-              items.map((item) => (
-                <ActionRow
-                  key={item.key}
-                  item={item}
-                  isOpen={disclosures.get(item.key) ?? item.key === requestedAction?.key}
-                  selected={item.key === selectedActionKey}
-                  canOpenMap={canOpenMap}
-                  agentName={record.agentName}
-                  onToggle={(isOpen) =>
-                    setDisclosures((current) => new Map(current).set(item.key, isOpen))
-                  }
-                  openEvidence={evidenceOpen.actionKey === item.key ? evidenceOpen.keys : NO_ROWS}
-                  onToggleEvidence={(rowKey, isOpen) =>
-                    setEvidenceOpen((current) => {
-                      const keys = new Set(current.actionKey === item.key ? current.keys : []);
-                      if (isOpen) keys.add(rowKey);
-                      else keys.delete(rowKey);
-                      return { actionKey: item.key, keys };
-                    })
-                  }
-                  onLocate={locateInView}
-                  onOpenFinding={openFinding}
-                  onRegister={registerAction}
-                />
-              ))
+            ) : conversation.steps.length > 0 || conversation.notOnStep.length > 0 ? (
+              <>
+                <div
+                  css={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: euiTheme.size.m,
+                    flexWrap: 'wrap',
+                    marginBlockEnd: euiTheme.size.s,
+                  }}
+                >
+                  <EuiText size="s" color="subdued" data-test-subj="aiConversationSummary">
+                    <strong css={{ color: euiTheme.colors.textParagraph }}>
+                      {t.STEP_COUNT(summary.steps)}
+                    </strong>
+                    {detections && (
+                      <>
+                        {' '}
+                        {'· '}
+                        {detections}
+                      </>
+                    )}
+                  </EuiText>
+                  {conversation.processCount > 0 && (
+                    <EuiButtonEmpty
+                      size="s"
+                      color="text"
+                      css={{
+                        border: euiTheme.border.thin,
+                        borderRadius: euiTheme.border.radius.medium,
+                        background: showProcesses
+                          ? euiTheme.colors.backgroundBaseSubdued
+                          : euiTheme.colors.backgroundBasePlain,
+                      }}
+                      aria-pressed={showProcesses}
+                      aria-controls={processesId}
+                      id={processesButtonId}
+                      onClick={toggleProcesses}
+                      data-test-subj="aiConversationShowProcesses"
+                    >
+                      {showProcesses
+                        ? t.HIDE_PROCESSES
+                        : t.SHOW_PROCESSES(conversation.processCount)}
+                    </EuiButtonEmpty>
+                  )}
+                </div>
+                <div
+                  id={processesId}
+                  css={{ borderBlockEnd: euiTheme.border.thin }}
+                  data-test-subj="aiConversationSteps"
+                >
+                  {rows}
+                </div>
+                {room > 0 && <div style={{ height: room }} aria-hidden={true} />}
+                {(conversation.notOnStep.length > 0 || unplacedFinding) && (
+                  <section data-test-subj="aiConversationNotOnStep">
+                    <EuiSpacer size="m" />
+                    <EuiTitle size="xs">
+                      <h3>{t.NOT_ON_A_STEP}</h3>
+                    </EuiTitle>
+                    <EuiText size="xs" color="subdued">
+                      {t.NOT_ON_A_STEP_WHY}
+                    </EuiText>
+                    <EuiSpacer size="s" />
+                    {unplacedFinding && (
+                      <>
+                        <ConversationFinding
+                          finding={unplacedFinding}
+                          onOpenFinding={openFinding}
+                        />
+                        <EuiSpacer size="s" />
+                      </>
+                    )}
+                    {conversation.notOnStep.map((alert) => (
+                      <React.Fragment key={alertKey(alert)}>
+                        <ConversationAlert alert={alert} />
+                        <EuiSpacer size="s" />
+                      </React.Fragment>
+                    ))}
+                  </section>
+                )}
+              </>
             ) : (
               <EuiText size="s" color="subdued">
                 {partial || partialDetail ? t.ACTIONS_UNAVAILABLE : t.NO_ACTIONS}
               </EuiText>
             )}
           </div>
-          {view.kind === 'timeline' &&
-            (detail.isLoading ? (
-              <EuiSkeletonText lines={4} />
-            ) : detail.isError ? (
-              <KbnDangerCallout announceOnMount size="s" title={t.ACTIONS_UNAVAILABLE} />
-            ) : (
-              <ConversationTimeline
-                steps={steps}
-                hostId={record.hostId}
-                conversationId={record.vendorSessionId}
-                selectedActionKey={selectedActionKey}
-                locateAction={view.locateAction}
-                alertSteps={alertSteps}
-              />
-            ))}
           {view.kind === 'map' && (
             <div ref={mapPanel} tabIndex={-1} aria-label={t.MAP}>
               <SessionMap
                 session={record}
                 actions={items}
-                selectedActionKey={selectedActionKey}
-                onSelectAction={selectAction}
+                selectedActionKey={selectedKey}
+                onSelectAction={selectOnMap}
                 partial={partial || partialDetail || detail.isError}
                 scopeId={scopeId}
               />
@@ -589,7 +582,7 @@ export const ActionsExplorer = ({
                 iconType="chevronSingleLeft"
                 size="s"
                 flush="left"
-                onClick={() => openView({ kind: 'overview' })}
+                onClick={() => openView({ kind: 'conversation' })}
               >
                 {t.BACK}
               </EuiButtonEmpty>

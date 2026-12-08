@@ -39,7 +39,8 @@ export const buildSessionAlertsQuery = (namespace: string, from: string): string
     '    kibana.alert.severity, kibana.alert.risk_score, kibana.alert.rule.name,',
     '    kibana.alert.rule.uuid, kibana.alert.entity.id, kibana.alert.ancestors.id,',
     '    process.entity_id, process.parent.entity_id, process.Ext.ancestry, process.name,',
-    '    user.name, tags, vendor_session_id, rule.name',
+    '    user.name, tags, vendor_session_id, rule.name, claude_code.events.event.name,',
+    '    claude_code.events.prompt.id, gen_ai.tool.call.id',
     '| SORT @timestamp DESC',
     `| LIMIT ${SESSION_ALERTS_MAX}`,
   ].join('\n');

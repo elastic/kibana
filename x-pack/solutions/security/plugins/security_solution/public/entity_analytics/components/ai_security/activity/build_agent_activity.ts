@@ -326,6 +326,10 @@ const toOtelStep = (event: OtelRecord): ActivityStep | undefined => {
       return {
         kind: 'prompt',
         timestamp: event.timestamp,
+        documentId: event.documentId,
+        index: event.index,
+        conversationId: event.conversationId,
+        promptId: event.promptId,
         text: event.prompt,
         isMock: event.isMock,
       };
@@ -369,6 +373,9 @@ const toOtelStep = (event: OtelRecord): ActivityStep | undefined => {
       return {
         kind: 'otel_event',
         timestamp: event.timestamp,
+        documentId: event.documentId,
+        index: event.index,
+        conversationId: event.conversationId,
         eventName: event.eventName,
         mcpServer: event.mcpServer,
         toMode: event.toMode,

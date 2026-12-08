@@ -94,7 +94,7 @@ export const ActionPanel = ({
   /** The evidence rows that are open. The caller keeps them, so they outlast a visit to the Timeline. */
   openEvidence: ReadonlySet<string>;
   onToggleEvidence: (key: string, isOpen: boolean) => void;
-  onLocate: (trigger: HTMLElement, view: 'timeline' | 'map', key: string) => void;
+  onLocate: (trigger: HTMLElement, view: 'map', key: string) => void;
   onOpenFinding: (trigger: HTMLElement, finding: PolicyFinding) => void;
 }) => {
   const { openDocumentFlyoutFromIndexAsChild } = useFlyoutApi();
@@ -317,18 +317,6 @@ export const ActionPanel = ({
             </EuiButton>
           </EuiFlexItem>
         )}
-        <EuiFlexItem grow={false}>
-          <EuiButton
-            size="s"
-            color="text"
-            onClick={(event: React.MouseEvent<HTMLElement>) =>
-              onLocate(event.currentTarget, 'timeline', item.key)
-            }
-            data-test-subj="aiActionLocateTimeline"
-          >
-            {t.TIMELINE_BUTTON}
-          </EuiButton>
-        </EuiFlexItem>
         {canOpenMap && (
           <EuiFlexItem grow={false}>
             <EuiButton

@@ -83,6 +83,18 @@ const EvidenceRow = ({
         .euiAccordion__button {
           min-width: 0;
         }
+        /* The row's content fills the button, so the source sits at the right edge, before the arrow. */
+        .euiAccordion__buttonContent {
+          flex-grow: 1;
+          min-width: 0;
+        }
+        /* A focused row gets the focus ring, not an underline from end to end. */
+        .euiAccordion__button:hover,
+        .euiAccordion__button:focus,
+        .euiAccordion__button:hover *,
+        .euiAccordion__button:focus * {
+          text-decoration: none;
+        }
       `}
       buttonContent={
         <span

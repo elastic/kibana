@@ -127,20 +127,4 @@ export const SHOW_MORE_RECORDS = (count: number) =>
   });
 export const SHOW_ARGUMENTS = t('showArguments', 'Show arguments');
 export const HIDE_ARGUMENTS = t('hideArguments', 'Hide arguments');
-export const TIMELINE_BUTTON = t('timelineButton', 'Timeline');
 export const MAP_BUTTON = t('mapButton', 'Session map');
-export const ACTION_COUNT = (alerts: number, findings: number) =>
-  [
-    alerts > 0 &&
-      i18n.translate('xpack.securitySolution.flyout.entityDetails.aiAgent.action.alertCount', {
-        defaultMessage: '{count, plural, one {# alert} other {# alerts}}',
-        values: { count: alerts },
-      }),
-    findings > 0 &&
-      i18n.translate('xpack.securitySolution.flyout.entityDetails.aiAgent.action.findingCount', {
-        defaultMessage: '{count, plural, one {# finding} other {# findings}}',
-        values: { count: findings },
-      }),
-  ]
-    .filter(Boolean)
-    .join(', ');

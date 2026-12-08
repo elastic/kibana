@@ -14,7 +14,7 @@ import type {
   ToolReport,
 } from '../activity/types';
 import { getPolicy } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
-import { getToolShellCommand, shortenCommand } from '../utils';
+import { getAgentDisplayName, getToolShellCommand, shortenCommand } from '../utils';
 import { buildActivityRows } from './activity_rows';
 import { RAN_COMMAND, REQUESTED_COMMAND } from './conversation_translations';
 
@@ -37,6 +37,8 @@ export interface ActionItem {
   readonly time: string;
   readonly toolName?: string;
   readonly mcpServer?: string;
+  /** The vendor's ID of the call, which an alert raised from the call's record carries. */
+  readonly toolCallId?: string;
   /** The command or arguments as the source recorded them. */
   readonly argumentsText?: string;
   readonly report?: ToolReport & { readonly decision?: string };
@@ -92,7 +94,7 @@ export const getActionTitle = ({
 
 /** The title of a tool's launch: the tool the finding names, else the process the tool started as. */
 export const getLaunchTitle = (tool: string | undefined): string =>
-  tool ? `Launched ${tool}` : 'Launched an AI tool';
+  tool ? `Launched ${getAgentDisplayName(tool)}` : 'Launched an AI tool';
 
 const processRef = (step: ProcessStep) =>
   step.process.documentId && step.process.index
@@ -167,6 +169,7 @@ export const buildActionItems = ({
           time: step.timestamp,
           toolName: step.toolName,
           mcpServer: step.mcpServer,
+          toolCallId: step.toolCallId,
           argumentsText: toolArguments(step),
           report: {
             success: step.success,

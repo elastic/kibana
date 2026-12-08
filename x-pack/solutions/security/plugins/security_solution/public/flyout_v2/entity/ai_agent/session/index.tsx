@@ -7,16 +7,7 @@
 
 import type { FC } from 'react';
 import React, { memo, useState } from 'react';
-import {
-  EuiButtonEmpty,
-  EuiFlyoutBody,
-  EuiFlyoutHeader,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-  useGeneratedHtmlId,
-} from '@elastic/eui';
+import { EuiFlyoutBody, EuiFlyoutHeader, EuiSkeletonText, EuiSpacer, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { css } from '@emotion/react';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
@@ -46,48 +37,12 @@ const NOT_FOUND = i18n.translate('xpack.securitySolution.flyout.entity.aiAgentSe
 const LOAD_ERROR = i18n.translate('xpack.securitySolution.flyout.entity.aiAgentSession.error', {
   defaultMessage: 'The session could not be loaded',
 });
-const EXCERPT_LIMIT = 220;
 const headerFactsStyles = css`
   @media (max-width: 767px), (max-height: 480px) {
     max-height: 40dvh;
     overflow-y: auto;
   }
 `;
-
-const FirstPrompt = ({ prompt }: { prompt?: string }) => {
-  const [isExpanded, setExpanded] = useState(false);
-  const id = useGeneratedHtmlId({ prefix: 'aiConversationPrompt' });
-  const line = prompt?.split(/\r?\n/, 1)[0];
-  const excerpt = line?.slice(0, EXCERPT_LIMIT);
-  const canExpand = !!excerpt && excerpt.length < (prompt?.length ?? 0);
-  return (
-    <>
-      <EuiTitle size="xs">
-        <h3>{t.FIRST_PROMPT}</h3>
-      </EuiTitle>
-      <EuiSpacer size="xs" />
-      <EuiText
-        size="s"
-        id={id}
-        css={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}
-        data-test-subj="aiSessionPrompt"
-      >
-        {prompt ? (isExpanded || !canExpand ? prompt : `${excerpt}…`) : t.NO_PROMPT}
-      </EuiText>
-      {canExpand && (
-        <EuiButtonEmpty
-          size="xs"
-          onClick={() => setExpanded((previous) => !previous)}
-          aria-expanded={isExpanded}
-          aria-controls={id}
-        >
-          {isExpanded ? t.HIDE_PROMPT : t.SHOW_PROMPT}
-        </EuiButtonEmpty>
-      )}
-      <EuiSpacer size="m" />
-    </>
-  );
-};
 
 export interface AiAgentSessionProps {
   /** The session's summary ID: the tool and the vendor's session ID, or the tool and the launch's process. */
@@ -200,21 +155,18 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
       initialAlertId={isOrigin ? alertId : undefined}
       initialAlert={isOrigin ? initialAlert : undefined}
       initialFinding={isOrigin ? initialFinding : undefined}
-      overviewIntro={
-        <>
-          {partial && (
-            <>
-              <KbnWarningCallout
-                announceOnMount
-                size="s"
-                title={t.PARTIAL}
-                data-test-subj={AI_AGENT_SESSION_TEST_IDS.partial}
-              />
-              <EuiSpacer size="m" />
-            </>
-          )}
-          <FirstPrompt prompt={record.firstPrompt} />
-        </>
+      intro={
+        partial ? (
+          <>
+            <KbnWarningCallout
+              announceOnMount
+              size="s"
+              title={t.PARTIAL}
+              data-test-subj={AI_AGENT_SESSION_TEST_IDS.partial}
+            />
+            <EuiSpacer size="m" />
+          </>
+        ) : undefined
       }
     />
   );

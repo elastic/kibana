@@ -43,26 +43,6 @@ export const UNAVAILABLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.unavailable',
   { defaultMessage: 'Unavailable' }
 );
-export const FIRST_PROMPT = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.firstPrompt',
-  { defaultMessage: 'First prompt' }
-);
-export const SHOW_PROMPT = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.showPrompt',
-  { defaultMessage: 'Show captured prompt' }
-);
-export const HIDE_PROMPT = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.hidePrompt',
-  { defaultMessage: 'Show excerpt' }
-);
-export const NO_PROMPT = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.noPrompt',
-  { defaultMessage: 'No prompt text recorded' }
-);
-export const SESSION_ALERTS = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.sessionAlerts',
-  { defaultMessage: 'Session alerts' }
-);
 export const ALERT = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.alert',
   { defaultMessage: 'Security alert' }
@@ -115,29 +95,13 @@ export const PARTIAL = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.partial',
   { defaultMessage: 'Some source records could not be read. Results and counts may be incomplete.' }
 );
-export const TIMELINE = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.timeline',
-  { defaultMessage: 'Timeline' }
-);
-export const NO_TIMELINE = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.noTimeline',
-  { defaultMessage: 'No timeline steps recorded' }
-);
 export const MAP = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.map',
   { defaultMessage: 'Session map' }
 );
-export const LOCATE_TIMELINE = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.locateTimeline',
-  { defaultMessage: 'Locate in timeline' }
-);
-export const LOCATE_MAP = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.locateMap',
-  { defaultMessage: 'Locate on map' }
-);
 export const BACK = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.back',
-  { defaultMessage: 'Back to overview' }
+  { defaultMessage: 'Back to conversation' }
 );
 export const EXIT_UNAVAILABLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.exitUnavailable',
@@ -147,11 +111,6 @@ export const EXIT_NOT_RECORDED = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.exitNotRecorded',
   { defaultMessage: 'Exit code not recorded' }
 );
-export const SHOW_MORE_ALERTS = (count: number) =>
-  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.conversation.showMoreAlerts', {
-    defaultMessage: 'Show {count} more',
-    values: { count },
-  });
 export const VIEW_REVISION = (revision: number) =>
   i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.conversation.viewRevision', {
     defaultMessage: 'View revision {revision}',
@@ -214,14 +173,6 @@ export const RAN_COMMAND = (command: string) =>
     defaultMessage: 'Ran {command}',
     values: { command },
   });
-export const HIDE_ALERTS = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.hideAlerts',
-  { defaultMessage: 'Hide' }
-);
-export const OVERVIEW = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.overview',
-  { defaultMessage: 'Overview' }
-);
 export const VIEWS = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.views',
   { defaultMessage: 'Conversation views' }
@@ -277,3 +228,91 @@ export const NEXT_SESSION = i18n.translate(
   'xpack.securitySolution.flyout.entityDetails.aiAgent.conversation.nextSession',
   { defaultMessage: 'Next: the agent’s next older session' }
 );
+
+const CONV = 'xpack.securitySolution.entityAnalytics.aiSecurity.conversation';
+export const CONVERSATION = i18n.translate(`${CONV}.conversationTab`, {
+  defaultMessage: 'Conversation',
+});
+export const LAUNCH_TITLE = (tool: string) =>
+  i18n.translate(`${CONV}.launchTitle`, { defaultMessage: '{tool} started', values: { tool } });
+export const LAUNCH_HEADLESS_PROMPTS_OFF = i18n.translate(`${CONV}.launchHeadlessPromptsOff`, {
+  defaultMessage: 'Headless, with permission prompts off',
+});
+export const LAUNCH_HEADLESS = i18n.translate(`${CONV}.launchHeadless`, {
+  defaultMessage: 'Headless',
+});
+export const LAUNCH_PROMPTS_OFF = i18n.translate(`${CONV}.launchPromptsOff`, {
+  defaultMessage: 'With permission prompts off',
+});
+export const PROMPT_TITLE = i18n.translate(`${CONV}.promptTitle`, { defaultMessage: 'Prompt' });
+export const PROMPT_NOT_LOGGED = i18n.translate(`${CONV}.promptNotLogged`, {
+  defaultMessage: 'Prompt submitted, text not logged',
+});
+export const SHOW_FULL_PROMPT = i18n.translate(`${CONV}.showFullPrompt`, {
+  defaultMessage: 'Show the whole prompt',
+});
+export const HIDE_FULL_PROMPT = i18n.translate(`${CONV}.hideFullPrompt`, {
+  defaultMessage: 'Show less',
+});
+export const STEP_COUNT = (count: number) =>
+  i18n.translate(`${CONV}.stepCount`, {
+    defaultMessage: '{count, plural, one {# step} other {# steps}}',
+    values: { count },
+  });
+export const STEP_ALERTS = (count: number) =>
+  i18n.translate(`${CONV}.stepAlerts`, {
+    defaultMessage: '{count, plural, one {# alert} other {# alerts}}',
+    values: { count },
+  });
+export const STEP_FINDINGS = (count: number) =>
+  i18n.translate(`${CONV}.stepFindings`, {
+    defaultMessage: '{count, plural, one {# policy finding} other {# policy findings}}',
+    values: { count },
+  });
+export const STEP_DETECTED = (what: string, onSteps: number) =>
+  i18n.translate(`${CONV}.stepDetected`, {
+    defaultMessage: '{what}, on {onSteps} of them',
+    values: { what, onSteps },
+  });
+export const STEP_AND = (first: string, second: string) =>
+  i18n.translate(`${CONV}.stepAnd`, {
+    defaultMessage: '{first} and {second}',
+    values: { first, second },
+  });
+export const SHOW_PROCESSES = (count: number) =>
+  i18n.translate(`${CONV}.showProcesses`, {
+    defaultMessage: 'Show {count, plural, one {# process} other {# processes}}',
+    values: { count },
+  });
+export const HIDE_PROCESSES = i18n.translate(`${CONV}.hideProcesses`, {
+  defaultMessage: 'Hide processes',
+});
+export const NOT_ON_A_STEP = i18n.translate(`${CONV}.notOnAStep`, {
+  defaultMessage: 'Not on a step',
+});
+export const NOT_ON_A_STEP_WHY = i18n.translate(`${CONV}.notOnAStepWhy`, {
+  defaultMessage: "These alerts are in this conversation, but the records can't say which step.",
+});
+export const KIND_ALERT = i18n.translate(`${CONV}.kindAlert`, { defaultMessage: 'Alert' });
+export const KIND_FINDING = i18n.translate(`${CONV}.kindFinding`, {
+  defaultMessage: 'Policy finding',
+});
+export const PROCESSES_MOSTLY = (count: number, name: string) =>
+  i18n.translate(`${CONV}.processesMostly`, {
+    defaultMessage: '{count} processes, mostly {name}.',
+    values: { count, name },
+  });
+export const PROCESSES_COUNT = (count: number) =>
+  i18n.translate(`${CONV}.processesCount`, {
+    defaultMessage: '{count} processes.',
+    values: { count },
+  });
+export const OPEN_STEP = (title: string) =>
+  i18n.translate(`${CONV}.openStep`, {
+    defaultMessage: 'Show the step: {title}',
+    values: { title },
+  });
+export const PROMPT_RECORD = i18n.translate(`${CONV}.promptRecord`, { defaultMessage: 'Prompt' });
+export const PERMISSION_RECORD = i18n.translate(`${CONV}.permissionRecord`, {
+  defaultMessage: 'Permission change',
+});

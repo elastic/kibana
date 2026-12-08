@@ -28,7 +28,14 @@ import { FILE_ACTIONS } from './action_evidence';
 import { Code } from './code_word';
 import * as e from './evidence_translations';
 
-export type EvidenceKind = 'tool_call' | 'process' | 'file' | 'network' | 'cloudtrail';
+export type EvidenceKind =
+  | 'tool_call'
+  | 'process'
+  | 'file'
+  | 'network'
+  | 'cloudtrail'
+  | 'prompt'
+  | 'permission';
 
 const MAX_RECORD_HEIGHT = 320;
 const CHATGPT = 'openai_chatgpt_enterprise.custom_agents_log.event_details';
@@ -138,6 +145,25 @@ export const getEvidenceFacts = (kind: EvidenceKind, source: Source): EvidenceFa
         { title: e.FACT.user, value: text(source, 'process.user.name', 'user.name') },
         { title: e.FACT.machine, value: text(source, 'host.name') },
         { title: e.FACT.processId, value: text(source, 'process.pid') },
+      ];
+    case 'prompt':
+      return [
+        time,
+        { title: e.FACT.promptId, value: code(text(source, 'claude_code.events.prompt.id')) },
+        {
+          title: e.FACT.conversationId,
+          value: code(text(source, 'claude_code.events.session.id', 'gen_ai.conversation.id')),
+        },
+      ];
+    case 'permission':
+      return [
+        time,
+        { title: e.FACT.changedTo, value: code(text(source, 'claude_code.events.to_mode')) },
+        { title: e.FACT.changedFrom, value: code(text(source, 'claude_code.events.from_mode')) },
+        {
+          title: e.FACT.conversationId,
+          value: code(text(source, 'claude_code.events.session.id', 'gen_ai.conversation.id')),
+        },
       ];
     case 'file': {
       const action = text(source, 'event.action');

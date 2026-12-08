@@ -7,7 +7,7 @@
 
 import type { ReactNode } from 'react';
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { AiAgentSession, AI_AGENT_SESSION_TEST_IDS } from '.';
 import { useAiAgentSession } from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agent_sessions';
 
@@ -18,7 +18,7 @@ jest.mock('../../../../entity_analytics/components/ai_security/hooks/use_policie
 // Where this conversation sits among its agent's is covered by agent_context.test.ts.
 jest.mock('./agent_context', () => ({ useAgentContext: () => undefined }));
 jest.mock('./header', () => ({
-  ConversationHeader: () => <h2>Conversation · Claude Code</h2>,
+  ConversationHeader: () => <h2>{'Conversation · Claude Code'}</h2>,
 }));
 jest.mock(
   '../../../../entity_analytics/components/ai_security/session_view/conversation_alert',
@@ -46,21 +46,21 @@ jest.mock(
       requestedActionKey,
       initialAlertId,
       scopeId,
-      overviewIntro,
+      intro,
       renderHeader,
     }: {
       partial: boolean;
       requestedActionKey?: string;
       initialAlertId?: string;
       scopeId: string;
-      overviewIntro?: ReactNode;
+      intro?: ReactNode;
       renderHeader: (tabs: ReactNode) => ReactNode;
     }) => (
       <>
         {renderHeader(null)}
         <div data-test-subj="mockActionsExplorer">
           {JSON.stringify({ partial, requestedActionKey, initialAlertId, scopeId })}
-          {overviewIntro}
+          {intro}
         </div>
       </>
     ),
@@ -74,7 +74,6 @@ const record = {
   agentId: undefined,
   hostId: 'host-1',
   userName: undefined,
-  firstPrompt: 'Start with the first line.\nThis is the rest of the prompt.',
 };
 
 describe('AiAgentSession', () => {
@@ -100,13 +99,6 @@ describe('AiAgentSession', () => {
     expect(screen.getByTestId('mockActionsExplorer')).toHaveTextContent(
       '{"partial":false,"requestedActionKey":"call-1","initialAlertId":"alert-1","scopeId":"scope"}'
     );
-    const prompt = screen.getByTestId('aiSessionPrompt');
-    expect(prompt).toHaveTextContent('Start with the first line.');
-    expect(prompt).not.toHaveTextContent('This is the rest');
-    fireEvent.click(screen.getByRole('button', { name: 'Show captured prompt' }));
-    expect(prompt).toHaveTextContent('This is the rest of the prompt.');
-    fireEvent.click(screen.getByRole('button', { name: 'Show excerpt' }));
-    expect(prompt).not.toHaveTextContent('This is the rest');
   });
 
   it('says so when the session is not in the summaries', () => {

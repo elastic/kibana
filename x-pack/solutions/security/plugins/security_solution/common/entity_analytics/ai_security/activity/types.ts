@@ -81,6 +81,14 @@ export interface RunAlertRecord {
   readonly eventRuleName?: string;
   /** `kibana.alert.rule.uuid`: the rule's saved object ID, to read its definition. */
   readonly ruleUuid?: string;
+  /** The event a telemetry alert was raised from: `user_prompt`, `tool_result`, `permission_mode_changed`. */
+  readonly eventName?: string;
+  /** `claude_code.events.prompt.id` of that event, which places a prompt alert on its prompt. */
+  readonly promptId?: string;
+  /** `gen_ai.tool.call.id` of that event, which places a tool call alert on its call. */
+  readonly toolCallId?: string;
+  /** The source documents of the alert (`kibana.alert.ancestors.id`). */
+  readonly sourceIds?: readonly string[];
 }
 
 export interface TimeWindow {

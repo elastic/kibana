@@ -104,7 +104,7 @@ describe('action items', () => {
       expect(action).toMatchObject({
         key: 'host-1|proc-1',
         kind: 'process',
-        title: 'Launched cursor',
+        title: 'Launched Cursor',
         isLaunch: true,
         processEvent: { id: 'process-doc-1', entityId: 'proc-1', inferred: false },
       });

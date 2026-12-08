@@ -225,12 +225,23 @@ export const EntityAnalyticsAiSecurityPage = () => {
 
   // A session opens on its own. Nothing about it needs a grouping, an agent or the store.
   const onOpenSession = useCallback(
+    ({ session }: SessionListRow) => {
+      openAiAgentSessionFlyout({
+        sessionId: session.id,
+        entityName: getAgentDisplayName(session.agentName),
+        scopeId: AI_SECURITY_SCOPE_ID,
+      });
+    },
+    [openAiAgentSessionFlyout]
+  );
+
+  // A lead opens the session on the step its alert is on.
+  const onOpenSessionOnAlert = useCallback(
     ({ session, detection }: SessionListRow) => {
       openAiAgentSessionFlyout({
         sessionId: session.id,
         entityName: getAgentDisplayName(session.agentName),
         scopeId: AI_SECURITY_SCOPE_ID,
-        // A row that has an alert opens on the action the alert fired on.
         alertId: detection?.alertId,
         initialAlert: sessionAlerts.data?.find((alert) => alert.id === detection?.alertId),
       });
@@ -260,8 +271,8 @@ export const EntityAnalyticsAiSecurityPage = () => {
 
   const onOpenLead = useCallback(
     ({ target }: Lead) =>
-      target.kind === 'finding' ? onOpenFinding(target.finding) : onOpenSession(target.row),
-    [onOpenFinding, onOpenSession]
+      target.kind === 'finding' ? onOpenFinding(target.finding) : onOpenSessionOnAlert(target.row),
+    [onOpenFinding, onOpenSessionOnAlert]
   );
 
   return (
