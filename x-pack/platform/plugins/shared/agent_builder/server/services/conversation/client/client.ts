@@ -156,9 +156,9 @@ import {
   createRequestToEs,
   isConversationDocument,
   toResponseConversation,
-  toResponseConversationWithoutRounds,
   updateConversation,
   type Document,
+  toConversationListResult,
 } from './converters';
 import { currentUserActor } from './rounds_to_events';
 import {
@@ -343,18 +343,6 @@ const CONVERSATION_BULK_GET_SOURCE_FIELDS = [
   ...CONVERSATION_LIST_SOURCE_FIELDS,
   'parent_conversation',
 ];
-
-/**
- * Minimal shape relied on when mapping a list/search response to `ConversationListResult`:
- * `hits.total` in either its numeric or `{ value }` form, and hits loose enough to satisfy
- * `isConversationDocument`'s `Partial<Document>` guard.
- */
-interface ConversationListEsResponse {
-  hits: {
-    total?: number | { value: number };
-    hits: Array<Partial<Document>>;
-  };
-}
 
 export type OnConversationCreated = (params: { conversationId: string; agentId: string }) => void;
 
@@ -709,7 +697,11 @@ class ConversationClientImpl implements ConversationClient {
       },
     });
 
-    const { results, total } = this.mapListResponse(response);
+    const { results, total } = toConversationListResult({
+      response,
+      user: this.getUser(),
+      resolveTemplate: getTemplate,
+    });
 
     if (!includeThreads || results.length === 0) {
       return { results, total };
@@ -769,8 +761,11 @@ class ConversationClientImpl implements ConversationClient {
       (response.aggregations?.by_parent_conversation.buckets ?? []).map((bucket) => [
         String(bucket.key),
         {
-          results: bucket.threads.hits.hits.map((hit) => this.toListRow(hit)),
-          total: bucket.doc_count,
+          ...toConversationListResult({
+            response: bucket.threads,
+            user: this.getUser(),
+            resolveTemplate: getTemplate,
+          }),
         },
       ])
     );
@@ -803,7 +798,11 @@ class ConversationClientImpl implements ConversationClient {
       },
     });
 
-    const { results } = this.mapListResponse(response);
+    const { results } = toConversationListResult({
+      response,
+      user: this.getUser(),
+      resolveTemplate: getTemplate,
+    });
 
     return new Map(results.map((conversation) => [conversation.id, conversation]));
   }
@@ -874,7 +873,11 @@ class ConversationClientImpl implements ConversationClient {
       },
     });
 
-    return this.mapListResponse(response);
+    return toConversationListResult({
+      response,
+      user: this.getUser(),
+      resolveTemplate: getTemplate,
+    });
   }
 
   /**
@@ -1636,29 +1639,6 @@ class ConversationClientImpl implements ConversationClient {
     });
   }
 
-  /** Maps a list/search ES response to the shared `{ results, total }` shape. */
-  private mapListResponse(response: ConversationListEsResponse): ConversationListResult {
-    const hitsTotal = response.hits.total;
-    const total = Math.min(
-      typeof hitsTotal === 'number' ? hitsTotal : (hitsTotal?.value ?? 0),
-      MAX_RESULT_WINDOW
-    );
-
-    return { results: response.hits.hits.map((hit) => this.toListRow(hit)), total };
-  }
-
-  private toListRow(hit: Partial<Document>): ConversationWithoutRoundsWithPermissions {
-    if (!isConversationDocument(hit)) {
-      throw createInternalError('Conversation list search returned an incomplete hit');
-    }
-
-    return toResponseConversationWithoutRounds({
-      document: hit,
-      user: this.getUser(),
-      resolveTemplate: getTemplate,
-    });
-  }
-
   async delete(conversationId: string): Promise<boolean> {
     return this.deleteWithCascade(conversationId, new Set<string>());
   }
@@ -2299,7 +2279,6 @@ class ConversationClientImpl implements ConversationClient {
           })
         );
       }
-
       const user = this.getUser();
       const read = isReadByUser(document.read_by, user);
       const pinned = isPinnedByUser(document.pinned_by, user);

@@ -753,7 +753,7 @@ describe('ConversationClient', () => {
             by_parent_conversation: {
               buckets: buckets.map(({ threads, ...bucket }) => ({
                 ...bucket,
-                threads: { hits: { hits: threads } },
+                threads: { hits: { total: { value: bucket.doc_count }, hits: threads } },
               })),
             },
           },

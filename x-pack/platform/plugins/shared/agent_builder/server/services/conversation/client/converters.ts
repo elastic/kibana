@@ -35,11 +35,13 @@ import {
   isLegacyTodosStep,
   isTimelineEvent,
   normalizeConversationAccessControl,
+  createInternalError,
 } from '@kbn/agent-builder-common';
 import { TimelineEventType } from '@kbn/agent-builder-common/chat/timeline_events';
 import { isThread } from '@kbn/agent-builder-common';
 import { isInternalTool } from '@kbn/agent-builder-common/tools';
 import { getToolResultId } from '@kbn/agent-builder-server';
+import { MAX_RESULT_WINDOW } from '../../../../common/constants';
 import type { ExecutionPeek } from '../../execution/persistence';
 import type {
   ConversationPermissions,
@@ -58,6 +60,7 @@ import type {
   PersistentConversationRound,
   PersistentConversationRoundStep,
   NormalizedConversation,
+  ConversationListResult,
 } from './types';
 import type { ConversationProperties } from './storage';
 import { isReadBy, migrateReadBy } from './read_by';
@@ -427,6 +430,40 @@ export const toResponseConversationWithoutRounds = ({
   );
 
   return withPermissions({ conversation, user });
+};
+
+interface ConversationListEsResponse {
+  hits: {
+    total?: number | { value: number };
+    hits: Array<Partial<Document>>;
+  };
+}
+
+/** Maps a list or search response to `{ results, total }`. */
+export const toConversationListResult = ({
+  response,
+  user,
+  resolveTemplate,
+}: {
+  response: ConversationListEsResponse;
+  user: CurrentUser;
+  resolveTemplate: ConversationTemplateResolver;
+}): ConversationListResult => {
+  const hitsTotal = response.hits.total;
+  const total = Math.min(
+    typeof hitsTotal === 'number' ? hitsTotal : (hitsTotal?.value ?? 0),
+    MAX_RESULT_WINDOW
+  );
+
+  const results = response.hits.hits.map((hit) => {
+    if (!isConversationDocument(hit)) {
+      throw createInternalError('Conversation list search returned an incomplete hit');
+    }
+
+    return toResponseConversationWithoutRounds({ document: hit, user, resolveTemplate });
+  });
+
+  return { results, total };
 };
 
 /** Threads store no access control: their parent's decides. */
