@@ -4,9 +4,3 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-
-import { objectTypeToGetResultSchema } from '@kbn/content-management-utils/zod';
-
-import { lensSavedObjectSchemaV2 } from './common';
-
-export const lensCMGetResultSchema = objectTypeToGetResultSchema(lensSavedObjectSchemaV2);

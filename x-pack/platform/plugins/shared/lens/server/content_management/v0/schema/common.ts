@@ -7,7 +7,6 @@
 
 import { schema } from '@kbn/config-schema';
 import { savedObjectSchema } from '@kbn/content-management-utils';
-import { pickFromObjectSchema } from '../../../utils';
 
 /**
  * Pre-existing Lens SO attributes (aka `v0`).
@@ -38,21 +37,3 @@ export const lensItemAttributesSchemaV0 = schema.object(
  * @deprecated - use `v1` schemas
  */
 export const lensSavedObjectSchemaV0 = savedObjectSchema(lensItemAttributesSchemaV0);
-
-/**
- * The Lens item data returned from the server
- *
- * @deprecated - use `v1` schemas
- */
-export const lensItemSchemaV0 = schema.object(
-  {
-    ...pickFromObjectSchema(lensSavedObjectSchemaV0.getPropSchemas(), ['id', 'references']),
-    // Spread attributes at root
-    ...lensSavedObjectSchemaV0.getPropSchemas().attributes.getPropSchemas(),
-  },
-  { unknowns: 'forbid' }
-);
-
-export const lensItemDataSchemaV0 = lensItemSchemaV0.extends({
-  id: undefined,
-});

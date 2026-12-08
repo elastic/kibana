@@ -54,7 +54,7 @@ export const LayerTabsWrapper = memo(function LayerTabsWrapper(props: LayerTabsP
   ) : null;
 });
 
-export function LayerTabs({
+function LayerTabs({
   activeVisualization,
   coreStart,
   framePublicAPI,

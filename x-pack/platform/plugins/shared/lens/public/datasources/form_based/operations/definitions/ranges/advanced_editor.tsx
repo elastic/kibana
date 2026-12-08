@@ -49,7 +49,7 @@ const getBetterLabel = (range: RangeTypeLens, formatter: IFieldFormat) =>
     lt: isValidNumber(range.to) ? range.to : Infinity,
   });
 
-export const RangePopover = ({
+const RangePopover = ({
   range,
   setRange,
   button,
