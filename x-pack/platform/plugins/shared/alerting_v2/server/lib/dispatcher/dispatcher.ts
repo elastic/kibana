@@ -18,6 +18,7 @@ import {
 import type { StorageServiceContract } from '../services/storage_service/storage_service';
 import { StorageServiceInternalToken } from '../services/storage_service/tokens';
 import {
+  MAX_STALENESS_HORIZON_HOURS,
   MAX_STALENESS_HORIZON_MS,
   MAX_WINDOW_MINUTES,
   MAX_WINDOW_SHRINK_LEVEL,
@@ -46,9 +47,6 @@ const NEVER_ABORTED = new AbortController().signal;
 const isValidDate = (d: Date | undefined): d is Date =>
   d instanceof Date && !Number.isNaN(d.getTime());
 
-// Growing back on a tick a later step aborted would retry the same watermark
-// with a larger window, so only a tick that runs to an outcome grows it. Later
-// steps scale with `dispatcher.run.alerts.max`, not with the window.
 const getNextWindowShrinkLevel = ({
   windowShrinkLevel,
   pipelineResult,
@@ -59,14 +57,15 @@ const getNextWindowShrinkLevel = ({
   deadlineExceeded: boolean;
 }): number => {
   const { haltReason, abortedStep, finalState } = pipelineResult;
-  if (haltReason === 'aborted' || haltReason === 'commit_failed') {
-    return deadlineExceeded && abortedStep === FETCH_ALERTS_STEP_NAME
-      ? Math.min(windowShrinkLevel + 1, MAX_WINDOW_SHRINK_LEVEL)
-      : windowShrinkLevel;
+  const scanTimedOut = deadlineExceeded && abortedStep === FETCH_ALERTS_STEP_NAME;
+  const ranToOutcome =
+    haltReason !== 'aborted' &&
+    haltReason !== 'commit_failed' &&
+    (finalState.scan !== undefined || haltReason === 'no_alerts');
+  if (scanTimedOut) {
+    return Math.min(windowShrinkLevel + 1, MAX_WINDOW_SHRINK_LEVEL);
   }
-  return finalState.scan !== undefined || haltReason === 'no_alerts'
-    ? Math.max(windowShrinkLevel - 1, 0)
-    : windowShrinkLevel;
+  return ranToOutcome ? Math.max(windowShrinkLevel - 1, 0) : windowShrinkLevel;
 };
 
 interface TransientStreak {
@@ -74,8 +73,6 @@ interface TransientStreak {
   lastHaltAt?: Date;
 }
 
-// A gap longer than TRANSIENT_STREAK_GAP_MS since the last halt (an outage, a pause,
-// or thrown ticks) ends the streak, so only consecutive halts count toward the horizon.
 const resolveTransientStreak = ({
   transientFailingSince,
   lastTransientHaltAt,
@@ -228,15 +225,13 @@ export class DispatcherService implements DispatcherServiceContract {
       const isStuck = nextWatermark.getTime() === resolvedWatermark.getTime();
       const isTransientHalt =
         pipelineResult.haltReason === 'aborted' || pipelineResult.haltReason === 'commit_failed';
-      // An abort after some groups concluded means the dispatcher is behind, not that ES is
-      // degraded: backing off would only grow the backlog, so the next tick runs on schedule.
-      const isFailedTransientHalt = isTransientHalt && !pipelineResult.progressed;
-      const nextBackoffTicks = isFailedTransientHalt ? backoffTicks + 1 : 0;
-      // A non-transient stall never starts a streak but keeps one going, so an escape
-      // hatch whose write keeps failing stays bounded by the staleness horizon.
-      const keepsStreak =
-        isFailedTransientHalt || (isStuck && !isTransientHalt && streak.since !== undefined);
-      const nextStreak = keepsStreak ? extendTransientStreak(streak, startedAt) : {};
+      const isTransientHaltWithoutProgress = isTransientHalt && !pipelineResult.progressed;
+      const nextBackoffTicks = isTransientHaltWithoutProgress ? backoffTicks + 1 : 0;
+      const isStallDuringStreak = isStuck && !isTransientHalt && streak.since !== undefined;
+      const nextStreak =
+        isTransientHaltWithoutProgress || isStallDuringStreak
+          ? extendTransientStreak(streak, startedAt)
+          : {};
       const nextStuckTicks = isTransientHalt ? baseStuckTicks : isStuck ? baseStuckTicks + 1 : 0;
       const scan = pipelineResult.finalState.scan ?? AlertScan.empty();
 
@@ -301,15 +296,11 @@ export class DispatcherService implements DispatcherServiceContract {
       const stalenessFloor = new Date(startedAt.getTime() - MAX_STALENESS_HORIZON_MS);
       const streakExpired = streakSince !== undefined && streakSince <= stalenessFloor;
       if (streakExpired && eventWatermark < stalenessFloor) {
-        // Set resolvedWatermark OVERLAP_WINDOW_MINUTES ahead of stalenessFloor so
-        // an unshrunk windowStart (resolvedWatermark - OVERLAP) equals startedAt - 24h
-        // and subsequent halted retry ticks have 10m of hysteresis without re-warning.
-        const clampedWatermark = new Date(
-          stalenessFloor.getTime() + OVERLAP_WINDOW_MINUTES * 60_000
-        );
+        const { overlapMs: fullWindowOverlapMs } = getScanWindowMs(0);
+        const clampedWatermark = new Date(stalenessFloor.getTime() + fullWindowOverlapMs);
         logger.warn({
           code: ALERTING_LOG_CODES.DISPATCHER_WATERMARK_STALENESS_SKIPPED,
-          message: `Transient failures for over 24h (since ${streakSince.toISOString()}); event watermark clamped to 24h floor, older rule events are skipped`,
+          message: `Transient failures for over ${MAX_STALENESS_HORIZON_HOURS}h (since ${streakSince.toISOString()}); event watermark clamped to ${MAX_STALENESS_HORIZON_HOURS}h floor, older rule events are skipped`,
         });
         return { watermark: clampedWatermark, resetStuckTicks: true };
       }
@@ -444,8 +435,6 @@ export class DispatcherService implements DispatcherServiceContract {
           `escape hatch bulkIndexDocs failed; holding watermark so ` +
           `alerts will be retried. ${err.message}`,
       });
-      // Reset stuckTicks and back off so the hatch does not re-fire every 5s
-      // while ES is unavailable or rejecting bulk writes.
       return {
         startedAt,
         nextWatermark: eventWatermark,

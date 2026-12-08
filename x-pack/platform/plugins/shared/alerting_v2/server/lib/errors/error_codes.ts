@@ -478,22 +478,15 @@ export const ALERTING_LOG_CODES = {
   DISPATCHER_TICK_DEADLINE_EXCEEDED: 'DISPATCHER_TICK_DEADLINE_EXCEEDED',
   /**
    * The watermark has not advanced for STUCK_TICK_LIMIT consecutive non-transient
-   * ticks with fetched alerts (e.g. a completed truncated or deferred scan whose
-   * truncation edge sits at or behind `eventWatermark`; never `aborted` or
-   * `commit_failed`). The dispatcher writes terminal `unmatched` dedup records
-   * for the fetched batch and advances to `max(truncationEdge, eventWatermark)`
-   * (or `windowEnd` when non-truncated).
+   * ticks with fetched alerts. The dispatcher writes terminal `unmatched` records
+   * for the fetched alerts (which will NOT be dispatched) and advances the watermark.
    */
   DISPATCHER_WATERMARK_STUCK: 'DISPATCHER_WATERMARK_STUCK',
   /**
-   * A transient-failure streak (`aborted` without progress, `commit_failed`, or an
-   * escape-hatch write failure, with no gap over TRANSIENT_STREAK_GAP_MINUTES) has
-   * lasted MAX_STALENESS_HORIZON_MS (24h) and the persisted eventWatermark lagged
-   * `startedAt` by more than that. `resolvedWatermark` was clamped forward to
-   * `startedAt − MAX_STALENESS_HORIZON_MS + OVERLAP_WINDOW_MINUTES` so
-   * `windowStart` equals `startedAt − 24h` (skipping unread rule events older
-   * than 24h while providing `OVERLAP_WINDOW_MINUTES` of retry hysteresis) and
-   * `stuckTicks` was reset to 0.
+   * A transient-failure streak has lasted MAX_STALENESS_HORIZON_MS while the
+   * persisted eventWatermark lagged by more than that. The scan window was clamped
+   * to start at `startedAt − MAX_STALENESS_HORIZON_MS`; older unread rule events
+   * are skipped.
    */
   DISPATCHER_WATERMARK_STALENESS_SKIPPED: 'DISPATCHER_WATERMARK_STALENESS_SKIPPED',
   /**

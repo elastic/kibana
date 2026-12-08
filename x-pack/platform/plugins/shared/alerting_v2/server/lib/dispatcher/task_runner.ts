@@ -137,7 +137,6 @@ export class DispatcherTaskRunner {
         transientFailingSince: result.nextTransientFailingSince?.toISOString(),
         lastTransientHaltAt: result.nextLastTransientHaltAt?.toISOString(),
       },
-      // Anchor to Date.now() because a deadline-aborted tick has already elapsed getTickDeadlineMs past startedAt.
       ...(backoffMs > 0 ? { runAt: new Date(Date.now() + backoffMs) } : {}),
     };
   }

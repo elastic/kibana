@@ -51,11 +51,6 @@ export const stateSchemaByVersion = {
     }),
   },
   3: {
-    // Adds backoffTicks: counts consecutive transient halts (`aborted` or
-    // `commit_failed`) independently of `stuckTicks` to drive `runAt` backoff.
-    // Adds windowShrinkLevel: how many times alert scan timeouts halved the scan window.
-    // Adds transientFailingSince / lastTransientHaltAt: start and latest halt of the
-    // current transient-failure streak, which gates the staleness horizon clamp.
     up: (state: Record<string, unknown>) => ({
       eventWatermark: sanitizeWatermark(state.eventWatermark),
       stuckTicks: sanitizeCounter(state.stuckTicks),

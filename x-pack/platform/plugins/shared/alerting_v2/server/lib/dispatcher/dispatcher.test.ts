@@ -47,6 +47,7 @@ import {
   STUCK_TICK_LIMIT,
   TRANSIENT_STREAK_GAP_MS,
   getScanWindowMs,
+  getTickBackoffMs,
   getTickDeadlineMs,
 } from './constants';
 import { DispatcherService } from './dispatcher';
@@ -2323,8 +2324,11 @@ describe('DispatcherService', () => {
       expect(tick1.nextTransientFailingSince).toEqual(expiredStreak.transientFailingSince);
       expect(mockLogger.warn).toHaveBeenCalledTimes(1);
 
-      // Advance clock by 55s (45s deadline + 10s backoff) and retry: hysteresis keeps the exact same windowStart without warning again.
-      jest.setSystemTime(new Date(FIXED_NOW.getTime() + 55_000));
+      jest.setSystemTime(
+        new Date(
+          FIXED_NOW.getTime() + getTickDeadlineMs('1m') + getTickBackoffMs(tick1.nextBackoffTicks)
+        )
+      );
       const tick2 = await service.run({
         eventWatermark: tick1.nextWatermark,
         stuckTicks: tick1.nextStuckTicks,

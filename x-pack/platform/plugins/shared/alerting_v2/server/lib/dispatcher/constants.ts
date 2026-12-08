@@ -25,11 +25,7 @@ export const OVERLAP_WINDOW_MINUTES = 10;
  */
 export const MAX_WINDOW_MINUTES = 15;
 
-/**
- * Maximum number of times consecutive alert scan timeouts halve the scan window
- * (`15m` → `~28s`). Overlap and span shrink together so each level keeps
- * forward progress (`5m` → `~9s`) and whole-millisecond bounds.
- */
+/** Maximum number of times consecutive alert scan timeouts halve the scan window (`15m` → `~28s`). */
 export const MAX_WINDOW_SHRINK_LEVEL = 5;
 
 /** Computes the scan overlap and span in ms for a shrink level in `[0, MAX_WINDOW_SHRINK_LEVEL]`. */
@@ -68,10 +64,7 @@ export const PRE_FETCH_STUCK_ADVANCE_LAG_MS = MAX_WINDOW_MINUTES * 60_000;
 
 /**
  * How long a transient-failure streak (halts without progress) may last before the
- * dispatcher clamps `windowStart` forward to `startedAt − MAX_STALENESS_HORIZON_MS`
- * (`resolvedWatermark` is set `OVERLAP_WINDOW_MINUTES` ahead of that floor to provide
- * retry hysteresis). Outages, pauses, and thrown ticks longer than
- * `TRANSIENT_STREAK_GAP_MINUTES` end the streak; shorter ones inside a streak still count.
+ * dispatcher clamps `windowStart` forward to `startedAt − MAX_STALENESS_HORIZON_MS`.
  */
 export const MAX_STALENESS_HORIZON_HOURS = 24;
 export const MAX_STALENESS_HORIZON_MS = MAX_STALENESS_HORIZON_HOURS * 60 * 60_000;
