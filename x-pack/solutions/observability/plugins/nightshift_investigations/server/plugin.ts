@@ -819,6 +819,20 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           getSlackChannelBindingChecker: () => this.slackChannelBindingChecker,
           isWikiEnabled: () => this.wikiEnabled,
           listSandboxConnectors,
+          executeConnector: async (
+            request: KibanaRequest,
+            connectorId: string,
+            params: Record<string, unknown>
+          ) => {
+            if (!this.actionsStart) {
+              return {
+                status: 'error',
+                message: 'Connectors are not available in this deployment',
+              };
+            }
+            const actionsClient = await this.actionsStart.getActionsClientWithRequest(request);
+            return actionsClient.execute({ actionId: connectorId, params });
+          },
           listSandboxConnectorTypes,
           sandboxAllowlistClient,
           customContextClient,

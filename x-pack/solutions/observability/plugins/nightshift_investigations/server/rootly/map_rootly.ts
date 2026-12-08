@@ -1,0 +1,301 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { teamSlug } from '../../common/ownership';
+import { lintWikiContent } from '../wiki/lint_content';
+import type { RootlyResource } from './rootly_client';
+
+/** A retrospective or service summary is kept short; the full text stays in Rootly. */
+export const MAX_SUMMARY_LENGTH = 400;
+const MAX_TITLE_LENGTH = 200;
+const MAX_DESCRIPTION_LENGTH = 200;
+
+const asString = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
+
+/**
+ * Plain text that is safe to keep in the wiki: no markup, links, e-mail addresses or @mentions,
+ * which are where people's names and contact details live in incident text. Cut at a word.
+ */
+export const sanitizeSummary = (value: unknown, max = MAX_SUMMARY_LENGTH): string | undefined => {
+  const text = asString(value);
+  if (!text) {
+    return undefined;
+  }
+  const plain = text
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, ' ')
+    .replace(/(^|\s)@[\w.-]+/g, ' ')
+    .replace(/[*_`>#]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (plain.length < 3) {
+    return undefined;
+  }
+  if (plain.length <= max) {
+    return plain;
+  }
+  const cut = plain.slice(0, max);
+  const lastSpace = cut.lastIndexOf(' ');
+  return `${(lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).replace(/[,;:\s]+$/, '')}…`;
+};
+
+const slugify = (text: string, max: number): string =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, max)
+    .replace(/-+$/g, '');
+
+const nameOf = (resource: RootlyResource): string | undefined => asString(resource.attributes.name);
+
+const relatedIds = (resource: RootlyResource, relationship: string): string[] => {
+  const data = resource.relationships?.[relationship]?.data;
+  return (Array.isArray(data) ? data : [])
+    .map((ref) =>
+      typeof ref === 'object' && ref !== null ? (ref as { id?: string }).id : undefined
+    )
+    .filter((id): id is string => typeof id === 'string');
+};
+
+const idList = (value: unknown): string[] =>
+  (Array.isArray(value) ? value : []).filter((id): id is string => typeof id === 'string');
+
+/** A page ready to write, or the reason it cannot be. */
+export type PlannedPage =
+  | {
+      kind: 'page';
+      entityType: 'service' | 'postmortem';
+      slug: string;
+      title: string;
+      description: string;
+      content: string;
+    }
+  | { kind: 'skipped'; reason: 'no_content' | 'lint' | 'excluded' };
+
+/** Wiki pages describe durable structure: a date, id or event count in the text keeps a page out. */
+const lintBlocks = (page: { slug: string; title: string; description: string; content: string }) =>
+  lintWikiContent([page.slug, page.title, page.description, page.content].join('\n')).some(
+    ({ blocking }) => blocking
+  );
+
+/**
+ * Builds the page, dropping the free-text summary when it is what trips the content rules
+ * (it often quotes a time or an id) and keeping the title, severity and services.
+ */
+const finalize = (
+  base: { entityType: 'service' | 'postmortem'; slug: string; title: string },
+  describe: (withSummary: boolean) => { description: string; content: string } | undefined
+): PlannedPage => {
+  for (const withSummary of [true, false]) {
+    const built = describe(withSummary);
+    if (!built) {
+      continue;
+    }
+    const page = { ...base, ...built };
+    if (!lintBlocks(page)) {
+      return { kind: 'page', ...page };
+    }
+  }
+  return { kind: 'skipped', reason: describe(false) ? 'lint' : 'no_content' };
+};
+
+export interface RootlyServiceInput {
+  service: RootlyResource;
+  /** Name of the owning team, when Rootly records one. */
+  ownerTeamName?: string;
+}
+
+export const planServicePage = ({ service, ownerTeamName }: RootlyServiceInput): PlannedPage => {
+  const name = nameOf(service);
+  const slug = asString(service.attributes.slug) ?? (name ? slugify(name, 80) : undefined);
+  if (!name || !slug) {
+    return { kind: 'skipped', reason: 'no_content' };
+  }
+  return finalize(
+    { entityType: 'service', slug: slugify(slug, 80), title: name.slice(0, MAX_TITLE_LENGTH) },
+    (withSummary) => {
+      const summary = withSummary ? sanitizeSummary(service.attributes.description) : undefined;
+      if (!summary && !ownerTeamName) {
+        return undefined;
+      }
+      const sections = [
+        ...(summary ? [`## Overview\n${summary}`] : []),
+        ...(ownerTeamName ? [`## Ownership\nRootly lists ${ownerTeamName} as the owner.`] : []),
+      ];
+      return {
+        description: (summary ?? `Rootly service owned by ${ownerTeamName}`).slice(
+          0,
+          MAX_DESCRIPTION_LENGTH
+        ),
+        content: sections.join('\n\n'),
+      };
+    }
+  );
+};
+
+const severityName = (incident: RootlyResource): string | undefined => {
+  const severity = incident.attributes.severity;
+  const data =
+    typeof severity === 'object' && severity !== null
+      ? (severity as { data?: unknown }).data
+      : undefined;
+  const attributes =
+    typeof data === 'object' && data !== null
+      ? (data as { attributes?: { name?: unknown } }).attributes
+      : undefined;
+  return asString(attributes?.name);
+};
+
+export interface RootlyPostmortemInput {
+  incident: RootlyResource;
+  /** Names of the services Rootly attaches to the incident. */
+  serviceNames: string[];
+}
+
+/** A page for an incident with a published retrospective. The retrospective text itself is not copied. */
+/** Incident kinds that describe something that really happened. Tests and examples do not. */
+const REAL_INCIDENT_KINDS: ReadonlySet<string> = new Set(['normal', 'backfilled']);
+
+export const planPostmortemPage = ({
+  incident,
+  serviceNames,
+}: RootlyPostmortemInput): PlannedPage => {
+  const title = asString(incident.attributes.title);
+  if (!title) {
+    return { kind: 'skipped', reason: 'no_content' };
+  }
+  // A private incident was kept private for a reason, and a test incident is not knowledge.
+  const kind = asString(incident.attributes.kind);
+  if (
+    incident.attributes.private === true ||
+    (kind !== undefined && !REAL_INCIDENT_KINDS.has(kind))
+  ) {
+    return { kind: 'skipped', reason: 'excluded' };
+  }
+  const sequential = incident.attributes.sequential_id;
+  const key =
+    typeof sequential === 'number' || typeof sequential === 'string'
+      ? String(sequential)
+      : incident.id.slice(0, 8);
+  const severity = severityName(incident);
+  const services = [...new Set(serviceNames)].slice(0, 6);
+  return finalize(
+    {
+      entityType: 'postmortem',
+      slug: `rootly-incident-${key}-${slugify(title, 40)}`,
+      title: title.slice(0, MAX_TITLE_LENGTH),
+    },
+    (withSummary) => {
+      const summary = withSummary ? sanitizeSummary(incident.attributes.summary) : undefined;
+      const facts = [
+        ...(severity ? [`Severity: ${severity}.`] : []),
+        ...(services.length > 0 ? [`Services: ${services.join(', ')}.`] : []),
+      ];
+      if (!summary && facts.length === 0) {
+        return undefined;
+      }
+      return {
+        description: [
+          'Rootly retrospective',
+          ...(severity ? [severity] : []),
+          ...(services.length > 0 ? [services.join(', ')] : []),
+        ]
+          .join(' · ')
+          .slice(0, MAX_DESCRIPTION_LENGTH),
+        content: `## Incident summary\n${[...(summary ? [summary] : []), ...facts].join('\n\n')}`,
+      };
+    }
+  );
+};
+
+export interface RootlyTeamPlan {
+  name: string;
+  aliases: string[];
+  services: string[];
+}
+
+/**
+ * Rootly teams worth keeping: the ones that handled incidents, own an imported service, or are
+ * already known to Nightshift (which only gain an alias). Most of Rootly's 140 teams are copies
+ * of PagerDuty teams that never had an incident, and would only crowd the team list.
+ */
+export const planTeams = ({
+  teams,
+  services,
+  knownTeamSlugs,
+  maxNewTeams = 100,
+}: {
+  teams: RootlyResource[];
+  services: RootlyResource[];
+  knownTeamSlugs: ReadonlySet<string>;
+  maxNewTeams?: number;
+}): { plans: RootlyTeamPlan[]; skipped: number } => {
+  const servicesByTeamId = new Map<string, string[]>();
+  for (const service of services) {
+    const name = nameOf(service);
+    if (!name) {
+      continue;
+    }
+    for (const teamId of [
+      ...idList(service.attributes.owner_group_ids),
+      ...idList(service.attributes.owners_group_ids),
+    ]) {
+      servicesByTeamId.set(teamId, [...(servicesByTeamId.get(teamId) ?? []), name]);
+    }
+  }
+
+  const plans: RootlyTeamPlan[] = [];
+  let skipped = 0;
+  let newTeams = 0;
+  const ranked = [...teams].sort(
+    (a, b) => Number(b.attributes.incidents_count ?? 0) - Number(a.attributes.incidents_count ?? 0)
+  );
+  for (const team of ranked) {
+    const name = nameOf(team);
+    const slug = name ? teamSlug(name) : '';
+    if (!name || !slug) {
+      continue;
+    }
+    // Rootly keeps retired teams around, named like "[Deprecated] ...".
+    if (/^\[?\s*deprecated\b/i.test(name)) {
+      skipped += 1;
+      continue;
+    }
+    const owned = servicesByTeamId.get(team.id) ?? [];
+    const known = knownTeamSlugs.has(slug);
+    const active = Number(team.attributes.incidents_count ?? 0) > 0;
+    if (!known && !active && owned.length === 0) {
+      skipped += 1;
+      continue;
+    }
+    if (!known) {
+      if (newTeams >= maxNewTeams) {
+        skipped += 1;
+        continue;
+      }
+      newTeams += 1;
+    }
+    plans.push({ name, aliases: [`Rootly: ${name}`], services: [...new Set(owned)] });
+  }
+  return { plans, skipped };
+};
+
+/** The ids a service or incident refers to, for resolving names from `included`. */
+export const serviceNamesFor = (incident: RootlyResource, included: RootlyResource[]): string[] => {
+  const byId = new Map(
+    included.filter(({ type }) => type === 'services').map((row) => [row.id, nameOf(row)])
+  );
+  return relatedIds(incident, 'services')
+    .map((id) => byId.get(id))
+    .filter((name): name is string => name !== undefined);
+};
+
+export { slugify as slugifyRootlyText };

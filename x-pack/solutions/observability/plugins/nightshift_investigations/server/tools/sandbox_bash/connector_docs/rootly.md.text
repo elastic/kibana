@@ -1,0 +1,78 @@
+# Rootly
+
+Use for: who handled an incident, which services and teams are in Rootly's catalog, what past
+incidents on a service looked like, and retrospectives. Not for: declaring, updating, resolving or
+commenting on incidents or alerts. Rootly is read-only for investigations.
+
+## Authentication
+
+Check `/workspace/connectors.md` for an HTTP connector whose name says Rootly. Pass its id as
+`connector_id`. For that single command only the environment contains `CONNECTOR_CONFIG_URL` (the
+base URL, `https://api.rootly.com/v1`; it already includes `/v1`, so never add it again) and
+`CONNECTOR_HEADER_AUTHORIZATION` (the full `Authorization` header value, `Bearer <key>`). Run
+`env | grep ^CONNECTOR_ | cut -d= -f1` to see every name. Rootly speaks JSON:API, so always send
+both headers below; plain `application/json` can be rejected:
+
+```bash
+curl --fail-with-body -sS --max-time 60 \
+  -H "Authorization: $CONNECTOR_HEADER_AUTHORIZATION" \
+  -H "Accept: application/vnd.api+json" \
+  -H "Content-Type: application/vnd.api+json" \
+  "$CONNECTOR_CONFIG_URL/teams?page%5Bsize%5D=10"
+```
+
+Without such a connector, skip Rootly.
+
+## Keep responses small
+
+Rows are large: one incident is about 28 KB and a retrospective 14–30 KB. Always page, never list
+everything:
+
+- Pages: `page[size]=10` (25 at most for teams and services) and `page[number]=1`. Write the
+  brackets URL-encoded (`page%5Bsize%5D=10`) or pass `-g` to curl. `meta.next_page` is null on the
+  last page and `meta.total_count` says how many rows there are.
+- Sparse fields are ignored, so cut the output with `jq` instead, for example
+  `| jq '.data[] | {id, name: .attributes.name}'`.
+- Filter on the server: `filter[status]=resolved`, `filter[name]=<text>`, `sort=-created_at`.
+
+## What is where
+
+Every row is `{id, type, attributes, relationships}`.
+
+- **Teams** are `groups`: `GET /teams`. `attributes.name`, `slug`, `description`, `incidents_count`.
+  About 140 teams exist and most mirror PagerDuty teams that never had an incident.
+- **Services**: `GET /services`, `?filter[name]=<name>` to find one. `attributes.name`, `slug`,
+  `description`, `incidents_count`, `owner_group_ids` (the owning teams; usually empty),
+  `environment_ids`. Many services mirror PagerDuty services. A service that is not listed has no
+  Rootly record, which says nothing about whether it exists.
+- **Severities**: `GET /severities` (`attributes.name` such as `SEV2`, `slug`, `severity`).
+- **Environments**: `GET /environments`. **Functionalities**: `GET /functionalities` (none yet).
+- **Incidents**: `GET /incidents?include=services,groups&sort=-created_at&page%5Bsize%5D=10`.
+  Useful `attributes`: `title`, `summary`, `status` (`started`, `mitigated`, `resolved`, `closed`,
+  `in_triage`, `planning`...), `kind` (`normal` or `scheduled`; scheduled ones are maintenance),
+  `severity` (an object with the name under `severity.data.attributes.name`), `started_at`,
+  `detected_at`, `mitigated_at`, `resolved_at`, `sequential_id`. The services and teams (`groups`)
+  an incident is about are in `relationships.services.data` and `relationships.groups.data` (ids);
+  with `include=services,groups` their names are in the top-level `included` array. Filters:
+  `filter[status]`, `filter[severity_id]`, `filter[service_ids]`, `filter[team_ids]`,
+  `filter[search]`, `filter[created_at][gte]` and `[lte]`.
+- **One incident**: `GET /incidents/{id}?include=services,groups`.
+- **Retrospectives** are `incident_post_mortems`: `GET /post_mortems?filter[status]=published`.
+  Only about 120 are published; the rest are an empty template. `attributes.title`, `status`,
+  `incident_id`, `started_at`, `resolved_at`, `url` and `content` (HTML, 14–30 KB, with a
+  personnel section: do not copy it into notes or the wiki).
+- **Alerts**: `GET /alerts?filter[status]=...&filter[source]=...`.
+
+## Finding what happened before
+
+- Past incidents on a service: find its id with `GET /services?filter[name]=<name>`, then
+  `GET /incidents?filter[service_ids]=<id>&sort=-created_at&page%5Bsize%5D=10`.
+- A similar failure: `GET /incidents?filter[search]=<words from the title>`.
+- Read `summary` for what happened and `severity` for how bad it was. When an incident has a
+  published retrospective, `GET /post_mortems?filter[status]=published` and match `incident_id`.
+
+## Using the answer
+
+Name Rootly as the source and quote the incident title and severity, not people. Rootly's teams
+are often copies of PagerDuty's: prefer PagerDuty for who owns a service unless Rootly names
+`owner_group_ids` for it.

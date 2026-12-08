@@ -123,6 +123,25 @@ describe('ownership client', () => {
     ]);
   });
 
+  it('import tells an existing team the other names it goes by, without touching its status', async () => {
+    const { client } = setup();
+    await client.upsertTeam(request, undefined, {
+      name: 'Opex',
+      status: 'confirmed',
+      aliases: ['PagerDuty: Opex'],
+    });
+
+    await client.importTeams(request, [
+      { name: 'Opex', status: 'suggested', aliases: ['Rootly: Opex', 'PagerDuty: Opex'] },
+    ]);
+    await client.importTeams(request, [{ name: 'Opex', aliases: ['Rootly: Opex'] }]);
+
+    const team = await client.getTeam(request, 'opex');
+    expect(team.status).toBe('confirmed');
+    expect(team.aliases).toEqual(['PagerDuty: Opex', 'Rootly: Opex']);
+    expect(team.history.filter((entry) => entry.change.startsWith('added names'))).toHaveLength(1);
+  });
+
   it('removing a service records it, and an unknown team is a not-found error', async () => {
     const { client } = setup();
     await client.upsertTeam(request, undefined, { name: 'Opex' });

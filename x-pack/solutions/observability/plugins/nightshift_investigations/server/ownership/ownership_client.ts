@@ -362,6 +362,14 @@ export const createOwnershipClient = ({
             teams.push(team);
             record(team, by, `imported the team${input.source ? ` from ${input.source}` : ''}`);
             addedTeams += 1;
+          } else {
+            // A team that is already there keeps its status and services; it only learns the
+            // other names it goes by (e.g. "Rootly: Opex Team").
+            const merged = cleanAliases([...team.aliases, ...(input.aliases ?? [])]);
+            if (merged.length > team.aliases.length) {
+              team.aliases = merged;
+              record(team, by, `added names from ${input.source ?? 'an import'}`);
+            }
           }
           const owned = (name: string) =>
             teams.some((t) => t.services.some((s) => sameService(s.name, name)));

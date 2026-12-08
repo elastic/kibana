@@ -75,6 +75,20 @@ export interface NightshiftInvestigationsRouteHandlerResources extends DefaultRo
   getWikiPageStore: GetWikiPageStore;
   isWikiEnabled: () => boolean;
   listSandboxConnectors: ListSandboxConnectors;
+  /**
+   * Runs one request through a connector as the caller. Actions applies the connector's own
+   * credentials, host and response-size limits, so this code never handles a secret.
+   */
+  executeConnector: (
+    request: KibanaRequest,
+    connectorId: string,
+    params: Record<string, unknown>
+  ) => Promise<{
+    status: 'ok' | 'error';
+    data?: unknown;
+    message?: string;
+    serviceMessage?: string;
+  }>;
   listSandboxConnectorTypes: ListSandboxConnectorTypes;
   sandboxAllowlistClient: SandboxAllowlistClient;
   customContextClient: CustomContextClient;

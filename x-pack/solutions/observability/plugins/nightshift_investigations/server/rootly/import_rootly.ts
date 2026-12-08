@@ -1,0 +1,274 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { KibanaRequest, Logger } from '@kbn/core/server';
+import { teamSlug, type Team } from '../../common/ownership';
+import type { OwnershipClient } from '../ownership/ownership_client';
+import { toWikiPageId, type WikiPageStore } from '../wiki/page_store';
+import {
+  planPostmortemPage,
+  planServicePage,
+  planTeams,
+  serviceNamesFor,
+  type PlannedPage,
+} from './map_rootly';
+import { type RootlyClient, type RootlyResource } from './rootly_client';
+
+export const DEFAULT_MAX_INCIDENTS = 100;
+export const DEFAULT_SINCE_DAYS = 365;
+export const DEFAULT_MAX_SERVICES = 150;
+const LOOKUP_CONCURRENCY = 5;
+
+export interface RootlyImportOptions {
+  /** Id of the Rootly HTTP connector; it is also what each written page records as its source. */
+  connectorId: string;
+  maxIncidents?: number;
+  sinceDays?: number;
+  maxServices?: number;
+}
+
+export interface RootlyImportSummary {
+  teams_created: number;
+  teams_updated: number;
+  services_linked: number;
+  pages_created: number;
+  pages_updated: number;
+  pages_skipped: number;
+  errors: number;
+}
+
+const aliasTarget = (alias: string) => alias.replace(/^[^:]+:\s*/, '');
+
+/** Maps every slug a team answers to (its own and its aliases', e.g. "PagerDuty: Opex Team") to it. */
+const knownTeams = (teams: Team[]): Map<string, Team> => {
+  const bySlug = new Map<string, Team>();
+  for (const team of teams) {
+    for (const key of [team.slug, ...team.aliases.map((alias) => teamSlug(aliasTarget(alias)))]) {
+      if (key && !bySlug.has(key)) {
+        bySlug.set(key, team);
+      }
+    }
+  }
+  return bySlug;
+};
+
+const mapWithConcurrency = async <T, R>(
+  items: T[],
+  limit: number,
+  run: (item: T) => Promise<R>
+): Promise<R[]> => {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await run(items[index]);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+};
+
+const describeError = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+export const importFromRootly = async ({
+  client,
+  ownership,
+  getWikiStore,
+  request,
+  options,
+  logger,
+}: {
+  client: RootlyClient;
+  ownership: OwnershipClient;
+  getWikiStore: () => WikiPageStore;
+  request: KibanaRequest;
+  options: RootlyImportOptions;
+  logger: Logger;
+}): Promise<RootlyImportSummary> => {
+  const {
+    connectorId,
+    maxIncidents = DEFAULT_MAX_INCIDENTS,
+    sinceDays = DEFAULT_SINCE_DAYS,
+    maxServices = DEFAULT_MAX_SERVICES,
+  } = options;
+  const summary: RootlyImportSummary = {
+    teams_created: 0,
+    teams_updated: 0,
+    services_linked: 0,
+    pages_created: 0,
+    pages_updated: 0,
+    pages_skipped: 0,
+    errors: 0,
+  };
+  const store = getWikiStore();
+
+  const writePage = async (plan: PlannedPage) => {
+    if (plan.kind === 'skipped') {
+      summary.pages_skipped += 1;
+      return;
+    }
+    const id = toWikiPageId(plan.entityType, plan.slug);
+    try {
+      const existing = await store.get(id);
+      if (existing) {
+        // A page that is already there keeps its text and status, whoever wrote or confirmed it.
+        // It only learns that Rootly knows about it too.
+        if (existing.sources?.includes(connectorId)) {
+          summary.pages_skipped += 1;
+          return;
+        }
+        await store.upsert({
+          entityType: plan.entityType,
+          slug: plan.slug,
+          title: existing.title,
+          description: existing.description,
+          content: existing.content,
+          status: existing.status,
+          corroborations: existing.corroborations,
+          sources: [connectorId],
+        });
+        summary.pages_updated += 1;
+        return;
+      }
+      const created = await store.create({
+        entityType: plan.entityType,
+        slug: plan.slug,
+        title: plan.title,
+        description: plan.description,
+        content: plan.content,
+        status: 'tentative',
+        sources: [connectorId],
+      });
+      if (created) {
+        summary.pages_created += 1;
+      } else {
+        summary.pages_skipped += 1;
+      }
+    } catch (error) {
+      summary.errors += 1;
+      logger.warn(`Could not write a page from Rootly: ${describeError(error)}`);
+    }
+  };
+
+  // Teams and services come in pages of 25: they are small rows. Incidents are not (below).
+  const [teams, services] = await Promise.all([
+    client.list('/teams', {}, { pageSize: 25 }),
+    client.list('/services', {}, { pageSize: 25 }),
+  ]);
+
+  // Ownership: teams as suggestions, the services Rootly says they own, and aliases that tie the
+  // Rootly name to ours. Nothing is removed or confirmed here.
+  const before = await ownership.listTeams(request);
+  const known = knownTeams(before);
+  const { plans } = planTeams({
+    teams: teams.data,
+    services: services.data,
+    knownTeamSlugs: new Set(known.keys()),
+  });
+  const result = await ownership.importTeams(
+    request,
+    plans.map((plan) => ({
+      // A team Nightshift knows under another spelling is matched by name, so it is not duplicated.
+      name: known.get(teamSlug(plan.name))?.name ?? plan.name,
+      aliases: plan.aliases,
+      services: plan.services,
+      source: 'Rootly',
+      status: 'suggested' as const,
+    }))
+  );
+  const after = await ownership.listTeams(request);
+  const beforeBySlug = new Map(before.map((team) => [team.slug, team]));
+  summary.teams_created = result.teams;
+  summary.services_linked = result.services;
+  summary.teams_updated = after.filter((team) => {
+    const was = beforeBySlug.get(team.slug);
+    return (
+      was !== undefined &&
+      (was.aliases.length !== team.aliases.length || was.services.length !== team.services.length)
+    );
+  }).length;
+
+  // Service pages: the services that matter (they had incidents or have an owner) and say something.
+  const teamNameById = new Map(
+    teams.data.map((team) => [team.id, String(team.attributes.name ?? '')] as const)
+  );
+  const ownerNameOf = (service: RootlyResource): string | undefined => {
+    const ids = [
+      ...(Array.isArray(service.attributes.owner_group_ids)
+        ? service.attributes.owner_group_ids
+        : []),
+      ...(Array.isArray(service.attributes.owners_group_ids)
+        ? service.attributes.owners_group_ids
+        : []),
+    ];
+    return ids.map((id) => teamNameById.get(String(id))).find((name) => name);
+  };
+  const candidates = services.data
+    .filter(
+      (service) => Number(service.attributes.incidents_count ?? 0) > 0 || ownerNameOf(service)
+    )
+    .sort(
+      (a, b) =>
+        Number(b.attributes.incidents_count ?? 0) - Number(a.attributes.incidents_count ?? 0)
+    )
+    .slice(0, maxServices);
+  for (const service of candidates) {
+    await writePage(planServicePage({ service, ownerTeamName: ownerNameOf(service) }));
+  }
+
+  // Retrospectives: only the published ones; the other ~3,600 are an empty template. Each page is
+  // built from the incident (title, severity, services, a short summary), never from the
+  // retrospective text, which names people.
+  const cutoff = Date.now() - sinceDays * 24 * 60 * 60 * 1000;
+  const retrospectives = await client.list(
+    '/post_mortems',
+    { 'filter[status]': 'published', sort: '-created_at' },
+    {
+      limit: maxIncidents,
+      stop: (row) => {
+        const created = Date.parse(String(row.attributes.created_at ?? ''));
+        return Number.isFinite(created) && created < cutoff;
+      },
+    }
+  );
+  const incidentIds = [
+    ...new Set(
+      retrospectives.data
+        .map((row) => row.attributes.incident_id)
+        .filter((id): id is string => typeof id === 'string')
+    ),
+  ];
+  const plannedIncidents = await mapWithConcurrency(
+    incidentIds,
+    LOOKUP_CONCURRENCY,
+    async (incidentId): Promise<PlannedPage | undefined> => {
+      try {
+        const { data, included } = await client.get(`/incidents/${incidentId}`, {
+          include: 'services,groups',
+        });
+        return data
+          ? planPostmortemPage({ incident: data, serviceNames: serviceNamesFor(data, included) })
+          : undefined;
+      } catch (error) {
+        summary.errors += 1;
+        logger.warn(`Could not read a Rootly incident: ${describeError(error)}`);
+        return undefined;
+      }
+    }
+  );
+  for (const plan of plannedIncidents) {
+    if (plan) {
+      await writePage(plan);
+    }
+  }
+
+  logger.info(
+    `Rootly import: ${summary.teams_created} teams created, ${summary.teams_updated} updated, ${summary.services_linked} services linked, ${summary.pages_created} pages created, ${summary.pages_updated} updated, ${summary.pages_skipped} skipped, ${summary.errors} errors`
+  );
+  return summary;
+};

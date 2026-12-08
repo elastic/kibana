@@ -119,11 +119,14 @@ describe('writeConnectorManifest', () => {
         '/workspace/.connector-docs/github.md',
         '/workspace/.connector-docs/newrelic.md',
         '/workspace/.connector-docs/pagerduty.md',
+        '/workspace/.connector-docs/rootly.md',
       ]);
       expect(files[1].content.toString('utf8')).toContain('# Elasticsearch');
       expect(files[1].content.toString('utf8')).toContain('CONNECTOR_CONFIG_URL');
       expect(files[2].content.toString('utf8')).toContain('# GitHub');
       expect(files[3].content.toString('utf8')).toContain('CONNECTOR_HEADER_API_KEY');
+      expect(files[5].content.toString('utf8')).toContain('# Rootly');
+      expect(files[5].content.toString('utf8')).toContain('page%5Bsize%5D');
     });
 
     it('throws when a guide fails to write, so the workspace is not cached as ready', async () => {
@@ -153,6 +156,7 @@ describe('writeConnectorManifest', () => {
       expect(content).toContain('- GitHub: `/workspace/.connector-docs/github.md`');
       expect(content).toContain('- New Relic: `/workspace/.connector-docs/newrelic.md`');
       expect(content).toContain('- PagerDuty: `/workspace/.connector-docs/pagerduty.md`');
+      expect(content).toContain('- Rootly: `/workspace/.connector-docs/rootly.md`');
       expect(content).not.toContain('sentry.md');
     });
 
