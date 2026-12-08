@@ -35,6 +35,7 @@ description: GitHub interactions via gh CLI for the Kibana repo. Use when perfor
 
 ## PR Creation
 
+- Write the PR title and description with the `pr-description` skill, whether creating a new PR or rewriting an existing one. PRs that touch Nightshift plugins or packages use `nightshift-pr-description` instead.
 - PR title is a human-readable change summary (not necessarily the Conventional Commit header).
 
 ## Issue Workflow
