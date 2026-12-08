@@ -7,6 +7,7 @@
 
 import type { SearchRequest, SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { REPLAY_INDEX } from '../../../common/otel_data';
 import { SESSIONS_INDEX_PATTERN } from '../../../common/sessions';
 import { TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
 import {
@@ -626,6 +627,8 @@ describe('getSession and getSessionVisits', () => {
     markers?: SearchResponse;
     /** The clicks for the replay's markers. */
     clicks?: SearchResponse;
+    /** The browser tab the player plays; `null` for a session with no recording to play. */
+    replayTabId?: string | null;
     pageLoads?: SearchResponse;
     rollups?: SearchResponse;
   }
@@ -637,12 +640,18 @@ describe('getSession and getSessionVisits', () => {
     latestMs,
     markers = eventsResponse([]),
     clicks = eventsResponse([]),
+    replayTabId = 'tab-1',
     pageLoads = eventsResponse([]),
     rollups = rollupResponse([]),
   }: Responses) =>
     client.search.mockImplementation(async (request?: SearchRequest) => {
       if (request?.index === SESSIONS_INDEX_PATTERN) {
         return summary;
+      }
+      if (request?.index === REPLAY_INDEX) {
+        return eventsResponse(
+          replayTabId === null ? [] : [{ 'attributes.browser.tab.id': [replayTabId] }]
+        );
       }
       if (request?.aggs && 'latest' in request.aggs) {
         return latestResponse(latestMs);
@@ -929,6 +938,61 @@ describe('getSession and getSessionVisits', () => {
         expect(query).not.toContain('rage_click');
       });
 
+      it('asks only for the clicks of the tab whose recording the player plays', async () => {
+        answer({
+          summary: withReplay,
+          skeleton: eventsResponse(skeletonEvents),
+          replayTabId: 'tab-2',
+        });
+
+        await getSession(client, params);
+
+        const [request] = clickSearches();
+        expect(JSON.stringify(request?.query)).toContain(
+          JSON.stringify({ term: { 'attributes.browser.tab.id': 'tab-2' } })
+        );
+        const [tabSearch] = client.search.mock.calls
+          .map(([searched]) => searched)
+          .filter((searched) => searched?.index === REPLAY_INDEX);
+        expect(JSON.stringify(tabSearch?.query)).toContain('"abc"');
+      });
+
+      it('loads the clicks of a session with a replay whose summary counts none yet', async () => {
+        answer({
+          summary: summaryResponse(
+            sessionSource({
+              start_time: START,
+              end_time: at(10_000),
+              has_replay: true,
+              click_count: 0,
+            })
+          ),
+          skeleton: eventsResponse(skeletonEvents),
+          clicks: eventsResponse([clickEvent(2_000, 'button.add')]),
+          rollups: rollupResponse([{}, {}]),
+        });
+
+        const detail = await getSession(client, params);
+
+        expect(clickSearches()).toHaveLength(1);
+        expect(detail?.clickMarkers).toHaveLength(1);
+      });
+
+      it('makes no click search when the session has no recording to play', async () => {
+        answer({
+          summary: withReplay,
+          skeleton: eventsResponse(skeletonEvents),
+          clicks: eventsResponse([clickEvent(2_000, 'button.add')]),
+          replayTabId: null,
+        });
+
+        const detail = await getSession(client, params);
+
+        expect(clickSearches()).toHaveLength(0);
+        expect(detail?.clickMarkers).toEqual([]);
+        expect(detail?.clickMarkersTruncated).toBe(false);
+      });
+
       it('flags clicks cut off at their size, and leaves the waterfall markers alone', async () => {
         answer({
           summary: withReplay,
@@ -948,7 +1012,6 @@ describe('getSession and getSessionVisits', () => {
       it.each([
         ['has no replay', { has_replay: false, click_count: 2 }],
         ['does not say whether it has a replay', { click_count: 2 }],
-        ['has no clicks', { has_replay: true, click_count: 0 }],
       ])('makes no click search for a session that %s', async (_, fields) => {
         answer({
           summary: summaryResponse(
@@ -961,6 +1024,9 @@ describe('getSession and getSessionVisits', () => {
         const detail = await getSession(client, params);
 
         expect(clickSearches()).toHaveLength(0);
+        expect(
+          client.search.mock.calls.filter(([searched]) => searched?.index === REPLAY_INDEX)
+        ).toHaveLength(0);
         expect(detail?.clickMarkers).toEqual([]);
         expect(detail?.clickMarkersTruncated).toBe(false);
       });
