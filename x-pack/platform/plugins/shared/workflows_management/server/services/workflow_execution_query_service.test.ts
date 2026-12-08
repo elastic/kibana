@@ -958,7 +958,7 @@ describe('WorkflowExecutionQueryService', () => {
         workflowRunId: 'exec-1',
         spaceId: 'default',
         ...extra,
-      } as EsWorkflowStepExecution);
+      }) as EsWorkflowStepExecution;
     const projection = {
       sourceIncludes: ['id', 'stepId', 'startedAt', 'workflowRunId', 'spaceId'],
     };
@@ -1147,7 +1147,7 @@ describe('WorkflowExecutionQueryService', () => {
           timed_out: false,
           _shards: { total: 1, successful: 1, failed: 0 },
           hits: { hits },
-        } as any);
+        }) as any;
       const page = (from: number, length: number, extra = {}) =>
         Array.from({ length }, (_, i) => ({
           _source: step(`se-${from + i}`, 'gate', 's', extra),
