@@ -776,6 +776,13 @@ describe('ConversationClient', () => {
 
       expect(results).toHaveLength(1);
       expect(results[0].threads?.results.map(({ id }) => id)).toEqual(['thread-2', 'thread-1']);
+      expect(Object.keys(results[0].threads?.results[0] ?? {}).sort()).toEqual([
+        'created_at',
+        'id',
+        'read',
+        'title',
+        'updated_at',
+      ]);
       expect(results[0].threads?.total).toBe(2);
     });
 

@@ -12,7 +12,9 @@ import type {
   ConversationEvent,
   ConversationRound,
   ConversationWithPermissions,
+  CurrentUser,
   EventActor,
+  Thread,
   ThreadCreatedEvent,
   ThreadCreatedEventData,
   ThreadStartedEvent,
@@ -26,9 +28,9 @@ import {
   isThreadStartedEvent,
   isUserMessageEvent,
 } from '@kbn/agent-builder-common';
-import type { ThreadSummary } from '../../../../common/http_api/conversations';
 import { eventsToRounds } from './events_to_rounds';
 import type { ConversationProperties } from './storage';
+import { isReadBy } from './read_by';
 
 /** When and by whom a thread event was written. */
 export interface ThreadEventEnvelope {
@@ -186,10 +188,18 @@ export const threadWithoutParentHistory = (
 };
 
 /** `_source` allowlist of a thread summary: no step data, only what the first message and the count need. */
-export const THREAD_SUMMARY_SOURCE_FIELDS = [
+export const THREAD_SOURCE_FIELDS = [
   'title',
   'created_at',
   'updated_at',
+  'read',
+  'read_by',
+  'user_id',
+  'user_name',
+];
+
+export const THREAD_SUMMARY_SOURCE_FIELDS = [
+  ...THREAD_SOURCE_FIELDS,
   'events.id',
   'events.type',
   'events.created_at',
@@ -208,22 +218,37 @@ const countParticipants = (events: ConversationEvent[]): number =>
     events.filter(({ type }) => type === TimelineEventType.userMessage).map(({ actor }) => actor.id)
   ).size;
 
-/** What a parent shows of a thread, read from the thread's own events after `thread_started`. */
-export const threadSummary = ({
+export const toThread = ({
   id,
   source,
+  user,
 }: {
   id: string;
   source: ConversationProperties;
-}): ThreadSummary => {
+  user: CurrentUser;
+}): Thread => ({
+  id,
+  title: source.title,
+  created_at: source.created_at,
+  updated_at: source.updated_at,
+  read: isReadBy({ source, user }),
+});
+
+/** What a parent shows of a thread, read from the thread's own events after `thread_started`. */
+export const toThreadSummary = ({
+  id,
+  source,
+  user,
+}: {
+  id: string;
+  source: ConversationProperties;
+  user: CurrentUser;
+}): Thread => {
   const ownEvents = ownThreadEvents(source.events ?? []);
   const firstMessage = ownEvents.find(isUserMessageEvent);
 
   return {
-    id,
-    title: source.title,
-    created_at: source.created_at,
-    updated_at: source.updated_at,
+    ...toThread({ id, source, user }),
     ...(firstMessage ? { user_message: firstMessage } : {}),
     message_count: ownEvents.filter(isMessage).length,
     participant_count: countParticipants(ownEvents),

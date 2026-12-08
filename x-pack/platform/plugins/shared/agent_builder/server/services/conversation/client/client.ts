@@ -21,6 +21,7 @@ import type {
   ConversationUpdatedTriggerEvent,
   ConversationWriteSource,
   FeedbackChipId,
+  ThreadListResult,
 } from '@kbn/agent-builder-common';
 import {
   type ActivityEvent,
@@ -170,7 +171,9 @@ import {
   threadLimitError,
   nestedThreadError,
   threadStartedEvent,
-  threadSummary,
+  toThread,
+  toThreadSummary,
+  THREAD_SOURCE_FIELDS,
   THREAD_SUMMARY_SOURCE_FIELDS,
   THREADS_PER_LIST_ROW_MAX,
   THREADS_PER_PARENT_MAX,
@@ -2020,7 +2023,7 @@ class ConversationClientImpl implements ConversationClient {
 
     return {
       results: response.hits.hits.flatMap(({ _id: id, _source: source }) =>
-        id && source ? [threadSummary({ id, source })] : []
+        id && source ? [toThreadSummary({ id, source, user: this.getUser() })] : []
       ),
     };
   }
@@ -2032,7 +2035,7 @@ class ConversationClientImpl implements ConversationClient {
    */
   private async searchThreadsOfParentConversations(
     parentConversationIds: string[]
-  ): Promise<Map<string, { results: ConversationWithoutRoundsWithPermissions[]; total: number }>> {
+  ): Promise<Map<string, ThreadListResult>> {
     const response = await this.storage.getClient().search({
       size: 0,
       track_total_hits: false,
@@ -2052,8 +2055,7 @@ class ConversationClientImpl implements ConversationClient {
               top_hits: {
                 size: THREADS_PER_LIST_ROW_MAX,
                 sort: [{ created_at: { order: 'desc' as const } }],
-                seq_no_primary_term: true,
-                _source: [...CONVERSATION_LIST_SOURCE_FIELDS, 'parent_conversation'],
+                _source: THREAD_SOURCE_FIELDS,
               },
             },
           },
@@ -2061,15 +2063,16 @@ class ConversationClientImpl implements ConversationClient {
       },
     });
 
+    const user = this.getUser();
+
     return new Map(
       (response.aggregations?.by_parent_conversation.buckets ?? []).map((bucket) => [
         String(bucket.key),
         {
-          ...toConversationListResult({
-            response: bucket.threads,
-            user: this.getUser(),
-            resolveTemplate: getTemplate,
-          }),
+          results: bucket.threads.hits.hits.flatMap(({ _id: id, _source: source }) =>
+            id && source ? [toThread({ id, source, user })] : []
+          ),
+          total: bucket.doc_count,
         },
       ])
     );
