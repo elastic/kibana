@@ -13,6 +13,7 @@ import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
 import { cleanPrompt } from '@kbn/agent-builder-genai-utils/prompts';
 import {
   getExecutionState,
+  hasWorkflowExecutionReadManagedPrivilege,
   hasWorkflowExecutionReadPrivilege,
 } from '@kbn/agent-builder-tools-base/workflows';
 import { errorResult, otherResult } from '@kbn/agent-builder-genai-utils/tools/utils/results';
@@ -52,11 +53,8 @@ export const getWorkflowExecutionStatusTool = ({
     },
     handler: async ({ executionId }, { spaceId, request }) => {
       try {
-        const authorized = await hasWorkflowExecutionReadPrivilege({
-          security: getSecurity(),
-          request,
-          spaceId,
-        });
+        const security = getSecurity();
+        const authorized = await hasWorkflowExecutionReadPrivilege({ security, request, spaceId });
         if (!authorized) {
           return {
             results: [errorResult(`Workflow execution with ID '${executionId}' not found.`)],
@@ -68,6 +66,8 @@ export const getWorkflowExecutionStatusTool = ({
           spaceId,
           workflowApi,
           request,
+          canReadManagedExecution: () =>
+            hasWorkflowExecutionReadManagedPrivilege({ security, request, spaceId }),
         });
 
         if (execution) {

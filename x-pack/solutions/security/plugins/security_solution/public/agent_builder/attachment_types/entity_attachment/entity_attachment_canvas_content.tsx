@@ -21,15 +21,14 @@ import {
 } from '../../components/security_redux_embedded_provider';
 import { EntityCardFlyoutOverviewCanvas } from '../../components/entity_card_flyout_overview_canvas';
 
-export interface EntityAttachmentCanvasContentProps
-  extends AttachmentRenderProps<EntityAttachment> {
+export interface EntityAttachmentCanvasContentProps extends AttachmentRenderProps<EntityAttachment> {
   experimentalFeatures: ExperimentalFeatures;
   resolveSecurityCanvasContext: () => Promise<SecurityCanvasEmbeddedBundle>;
 }
 
 /**
  * Canvas (Preview) view for single-entity `security.entity` attachments. Mounts the full
- * Security expandable-flyout overview inside `SecurityReduxEmbeddedProvider` so the same hooks
+ * Security entity flyout overview inside `SecurityReduxEmbeddedProvider` so the same hooks
  * (`useGlobalTime`, `useRiskScore`, `useObservedHost`, sourcerer, …) that power the in-app flyout
  * work on the Agent Builder canvas surface.
  *

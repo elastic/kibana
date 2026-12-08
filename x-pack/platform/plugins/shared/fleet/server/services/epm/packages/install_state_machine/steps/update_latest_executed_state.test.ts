@@ -24,6 +24,7 @@ import {
 } from '../../../../../../common/constants';
 
 import { appContextService } from '../../../../app_context';
+import { ConcurrentInstallOperationError } from '../../../../../errors';
 import { createAppContextStartContractMock } from '../../../../../mocks';
 
 import { INSTALL_STATES } from '../../../../../../common/types';
@@ -138,6 +139,9 @@ describe('updateLatestExecutedState', () => {
         started_at: new Date(Date.now() - MAX_TIME_COMPLETE_INSTALL * 2).toISOString(),
         error: `Concurrent installation or upgrade of xyz-4.5.6 detected.`,
       },
+      latestExecutionError: new ConcurrentInstallOperationError(
+        'Concurrent installation or upgrade of xyz-4.5.6 detected.'
+      ),
       installType: 'install',
       installSource: 'registry',
       spaceId: DEFAULT_SPACE_ID,
