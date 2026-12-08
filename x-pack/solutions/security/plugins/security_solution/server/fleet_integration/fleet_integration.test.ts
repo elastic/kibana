@@ -2764,9 +2764,7 @@ describe('Fleet integrations', () => {
           const keyClient = endpointAppContextServiceMock.getExportProviderKeyClient();
 
           (keyClient.getKeyMetadata as jest.Mock).mockResolvedValue(
-            new Map([
-              ['key-1', buildMetadata({ created_at: new Date(NOW - 1000).toISOString() })],
-            ])
+            new Map([['key-1', buildMetadata({ created_at: new Date(NOW - 1000).toISOString() })]])
           );
           mockStoredPolicyWithoutReference();
 

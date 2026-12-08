@@ -83,8 +83,7 @@ const getServerErrorMessage = ({ body, message }: IHttpFetchError): string =>
   isObject(body) && 'message' in body && typeof body.message === 'string' ? body.message : message;
 
 /** Whether Fleet or the key route rejected the request because the policy changed in between */
-const isPolicyVersionConflict = (error: IHttpFetchError): boolean =>
-  error.response?.status === 409;
+const isPolicyVersionConflict = (error: IHttpFetchError): boolean => error.response?.status === 409;
 
 /** Which provider the add/edit flyout is open for; `provider` is undefined when adding */
 interface FlyoutState {
@@ -230,7 +229,9 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
           // Fleet rejects an update based on an older policy `version` (the policy was saved
           // elsewhere meanwhile). Without loading the latest policy, every retry would fail again.
           // If it can't be loaded, the server's error is shown.
-          const latestPolicy = isPolicyVersionConflict(error) ? await loadLatestPolicy() : undefined;
+          const latestPolicy = isPolicyVersionConflict(error)
+            ? await loadLatestPolicy()
+            : undefined;
 
           // An open flyout or modal shows the error; without one (the tab was left while the
           // request was pending), nothing would
