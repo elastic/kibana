@@ -12,9 +12,10 @@ import type { EntityType } from '../../../../../../common/entity_analytics/types
 import type { WatchlistObject } from '../../../../../../common/api/entity_analytics/watchlists/management/common.gen';
 import type { EntityRiskScoreRecord } from '../../../../../../common/api/entity_analytics/common';
 import {
+  RESOLUTION_SCORE_ROW_COLUMNS,
   getResolutionCompositeQuery,
-  getResolutionScoreESQLByIds,
-  getResolutionScoreESQLByRange,
+  getResolutionScoreWithTargetJoinESQLByIds,
+  getResolutionScoreWithTargetJoinESQLByRange,
 } from '../../calculate_esql_risk_scores';
 import { MAX_RESOLUTION_TARGETS_PER_PAGE, RISK_SCORING_REQUEST_TIMEOUT } from '../../constants';
 import { RESOLUTION_RELATIONSHIP_TYPE } from '../lookup/lookup_types';
@@ -27,6 +28,7 @@ import { buildResolutionModifierEntity } from './resolution_modifiers';
 import { getResolutionPageMemberFilter } from './resolution_member_filter';
 import { parseEsqlResolutionScoreRow } from './parse_esql_row';
 import type { ParsedResolutionScore } from './parse_esql_row';
+import { readStoreJoin } from './store_join';
 import type { ScopedLogger } from '../utils/with_log_context';
 import type { RiskScoreModifierEntity } from './pipeline_types';
 
@@ -129,7 +131,9 @@ export const calculateResolutionEntityScores = async function* ({
 
     const pageUpperBound =
       pageResult.resolutionTargetIds[pageResult.resolutionTargetIds.length - 1];
-    const { parsedScores, esqlRows, profileSummary } = await scoreResolutionPage({
+    // The client looks up the index name once and keeps it. Only the first page makes that request.
+    const entityStoreIndex = await crudClient.latestIndexName();
+    const { parsedScores, targetEntities, esqlRows, profileSummary } = await scoreResolutionPage({
       esClient,
       entityType,
       resolutionTargetIds: pageResult.resolutionTargetIds,
@@ -145,6 +149,7 @@ export const calculateResolutionEntityScores = async function* ({
       pageSize,
       alertsIndex,
       lookupIndex,
+      entityStoreIndex,
       alertFilters: memberFilter ? [...alertFilters, memberFilter] : alertFilters,
       profile: pageTimings.shouldProfile(),
       pageTimings,
@@ -153,8 +158,10 @@ export const calculateResolutionEntityScores = async function* ({
     if (profileSummary) {
       pageTimings.recordProfile(profileSummary);
     }
+    const targetsMissingFromStore = parsedScores.length - targetEntities.size;
+    pageTimings.count('targetsMissingFromStore', targetsMissingFromStore);
     logger.debug(
-      `[resolution][page:${pagesProcessed}] parsed_scores=${parsedScores.length}, esql_rows=${esqlRows}`
+      `[resolution][page:${pagesProcessed}] parsed_scores=${parsedScores.length}, esql_rows=${esqlRows}, targets_missing_from_store=${targetsMissingFromStore}`
     );
 
     let modifiedScores: EntityRiskScoreRecord[] = [];
@@ -167,11 +174,11 @@ export const calculateResolutionEntityScores = async function* ({
       const memberEntities = await pageTimings.time(['entity', 'fetch'], () =>
         fetchEntitiesByIds({
           onError: () => pageTimings.count('entityFetchFailures', 1),
+          strict: true,
           crudClient,
           entityIds: [...allMemberIds],
           logger,
-          errorContext:
-            'Error fetching entities for resolution modifier application. Resolution scoring will proceed without modifiers',
+          errorContext: 'Error fetching the group members for resolution scoring',
         })
       );
       logger.debug(
@@ -181,7 +188,7 @@ export const calculateResolutionEntityScores = async function* ({
       modifiedScores = pageTimings.timeSync(['modifiers'], () =>
         applyResolutionModifiers({
           parsedScores,
-          memberEntities,
+          memberEntities: new Map([...targetEntities, ...memberEntities]),
           now,
           entityType,
           calculationRunId,
@@ -410,6 +417,7 @@ const scoreResolutionPage = async ({
   pageSize,
   alertsIndex,
   lookupIndex,
+  entityStoreIndex,
   alertFilters,
   profile,
   pageTimings,
@@ -423,31 +431,35 @@ const scoreResolutionPage = async ({
   pageSize: number;
   alertsIndex: string;
   lookupIndex: string;
+  entityStoreIndex: string;
   alertFilters: QueryDslQueryContainer[];
   profile: boolean;
   pageTimings: PageStepTimings;
 }): Promise<{
   parsedScores: ParsedResolutionScore[];
+  targetEntities: Map<string, RiskScoreModifierEntity>;
   esqlRows: number;
   profileSummary?: EsqlPageProfileSummary;
 }> => {
   const query = bounds
-    ? getResolutionScoreESQLByRange(
+    ? getResolutionScoreWithTargetJoinESQLByRange(
         entityType,
         bounds,
         calculationRunId,
         sampleSize,
         pageSize,
         alertsIndex,
-        lookupIndex
+        lookupIndex,
+        entityStoreIndex
       )
-    : getResolutionScoreESQLByIds(
+    : getResolutionScoreWithTargetJoinESQLByIds(
         entityType,
         resolutionTargetIds,
         sampleSize,
         pageSize,
         alertsIndex,
-        lookupIndex
+        lookupIndex,
+        entityStoreIndex
       );
   const startedAt = Date.now();
   const esqlResponse = await pageTimings.time(
@@ -464,13 +476,17 @@ const scoreResolutionPage = async ({
     (response) => response.took
   );
   const wallMs = Date.now() - startedAt;
-  pageTimings.count('esqlRows', esqlResponse.values?.length ?? 0);
+  const rows = esqlResponse.values ?? [];
+  pageTimings.count('esqlRows', rows.length);
   pageTimings.count('partialResponses', Number(esqlResponse.is_partial === true));
+  const { parsedScores, targetEntities } = pageTimings.timeSync(['parse'], () => ({
+    parsedScores: rows.map(parseEsqlResolutionScoreRow(alertsIndex, sampleSize)),
+    targetEntities: readStoreJoin(rows, RESOLUTION_SCORE_ROW_COLUMNS),
+  }));
   return {
-    parsedScores: pageTimings.timeSync(['parse'], () =>
-      (esqlResponse.values ?? []).map(parseEsqlResolutionScoreRow(alertsIndex, sampleSize))
-    ),
-    esqlRows: esqlResponse.values?.length ?? 0,
+    parsedScores,
+    targetEntities,
+    esqlRows: rows.length,
     profileSummary: profile ? summarizeEsqlPage(esqlResponse, wallMs) : undefined,
   };
 };
@@ -478,7 +494,6 @@ const scoreResolutionPage = async ({
 const collectMemberEntityIds = (parsedScores: ParsedResolutionScore[]): Set<string> => {
   const allMemberIds = new Set<string>();
   for (const score of parsedScores) {
-    allMemberIds.add(score.resolution_target_id);
     for (const relatedEntity of score.related_entities) {
       allMemberIds.add(relatedEntity.entity_id);
     }
