@@ -29,7 +29,10 @@ import { PluginStart } from '@kbn/core-di';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
 import { untilPluginStartServicesReady, type AlertingV2KibanaServices } from './kibana_services';
 import { applyRuleBuilderRegistrations } from './rule_builder_registration';
-import { RuleCreateOptionsFlyout, type RuleCreateOptionsFlyoutProps } from './components/rule_create_options/rule_create_options_flyout';
+import {
+  RuleCreateOptionsFlyout,
+  type RuleCreateOptionsFlyoutProps,
+} from './components/rule_create_options/rule_create_options_flyout';
 import { RulesApi } from './services/rules_api';
 import { useCreateWithAgent } from './hooks/use_create_with_agent';
 import { useCreateActionPolicyDisabledReason } from './hooks/use_create_action_policy_disabled_reason';
