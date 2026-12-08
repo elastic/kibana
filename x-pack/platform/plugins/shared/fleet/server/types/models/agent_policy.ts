@@ -295,8 +295,14 @@ function validateGlobalDataTagInput(tags: GlobalDataTag[]): string | undefined {
   const duplicates: string[] = [];
   const namesWithSpaces: string[] = [];
   const errors: string[] = [];
+  let emptyNameCount = 0;
 
   for (const tag of tags) {
+    if (tag.name.trim() === '') {
+      emptyNameCount++;
+      continue;
+    }
+
     if (/\s/.test(tag.name)) {
       namesWithSpaces.push(`'${tag.name}'`);
     }
@@ -308,6 +314,9 @@ function validateGlobalDataTagInput(tags: GlobalDataTag[]): string | undefined {
     }
   }
 
+  if (emptyNameCount !== 0) {
+    errors.push(`Found ${emptyNameCount} tag(s) with an empty name, tag names cannot be empty.`);
+  }
   if (duplicates.length !== 0) {
     errors.push(
       `Found duplicate tag names: [${duplicates.join(', ')}], duplicate tag names are not allowed.`

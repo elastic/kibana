@@ -68,6 +68,27 @@ describe('AgentPolicyBaseSchema', () => {
       );
     });
 
+    it.each([[''], ['   ']])('should throw an error if a tag name is empty (%j)', (name) => {
+      const tags: GlobalDataTag[] = [
+        { name: 'testName', value: 'testValue' },
+        { name, value: 'testValue2' },
+      ];
+
+      expect(() => {
+        AgentPolicyBaseSchema.global_data_tags.validate(tags);
+      }).toThrow('Found 1 tag(s) with an empty name, tag names cannot be empty.');
+    });
+
+    it('should apply the empty tag name validation to the new agent policy schema', () => {
+      expect(() => {
+        NewAgentPolicySchema.validate({
+          name: 'policy',
+          namespace: 'default',
+          global_data_tags: [{ name: '', value: 'testValue' }],
+        });
+      }).toThrow('tag names cannot be empty');
+    });
+
     it('should throw an error showing all validation errors', () => {
       const tags: GlobalDataTag[] = [
         {
