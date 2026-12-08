@@ -132,16 +132,58 @@ describe('createDataControlOfType', () => {
     ).toThrow();
   });
 
-  test('throws when the data view or the field of a field control is missing', () => {
-    const embeddable = getContainerWithPinning();
+  describe('with a field values source', () => {
+    test('throws when the data view or the field is missing', () => {
+      const embeddable = getContainerWithPinning();
 
-    expect(() =>
+      expect(() =>
+        createDataControlOfType(OPTIONS_LIST_CONTROL, {
+          embeddable,
+          state: { ...state, field_name: undefined },
+        })
+      ).toThrow('Both the data view and the field must be defined in order to create a control.');
+      expect(embeddable.addPinnedPanel).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('with an ES|QL values source', () => {
+    const esqlState = {
+      values_source: ControlValuesSource.ESQL,
+      esql_query: 'FROM logs | STATS BY host.name',
+      title: 'Custom title',
+    };
+    const newEsqlControl = { panelType: OPTIONS_LIST_CONTROL, serializedState: esqlState };
+
+    test('throws when the values query is missing', () => {
+      const embeddable = getContainerWithPinning();
+
+      expect(() =>
+        createDataControlOfType(OPTIONS_LIST_CONTROL, {
+          embeddable,
+          state: { ...esqlState, esql_query: undefined },
+        })
+      ).toThrow('A values query must be defined in order to create a control.');
+      expect(embeddable.addPinnedPanel).not.toHaveBeenCalled();
+    });
+
+    test('adds a control that has a values query but no data view or field', () => {
+      const embeddable = getContainerWithPinning();
+      createDataControlOfType(OPTIONS_LIST_CONTROL, { embeddable, state: esqlState });
+
+      expect(embeddable.addPinnedPanel).toHaveBeenCalledWith(newEsqlControl);
+    });
+
+    test('replaces the existing control when given the ID of a control', () => {
+      const embeddable = getContainerWithPinning();
       createDataControlOfType(OPTIONS_LIST_CONTROL, {
         embeddable,
-        state: { ...state, field_name: undefined },
-      })
-    ).toThrow('Both the data view and the field must be defined in order to create a control.');
-    expect(embeddable.addPinnedPanel).not.toHaveBeenCalled();
+        state: esqlState,
+        controlId: 'control1',
+      });
+
+      expect(embeddable.replacePanel).toHaveBeenCalledWith('control1', newEsqlControl);
+      expect(embeddable.addPinnedPanel).not.toHaveBeenCalled();
+    });
   });
 });
 
@@ -199,5 +241,16 @@ describe('createDataControlPanelAction', () => {
         })
       )
     ).resolves.toBe('configured-data-view');
+  });
+
+  // The last used data view is module state that cannot be reset, so this test must stay last
+  it('starts from the data view last used in the editor, over a published one', async () => {
+    const embeddable = createEmbeddable({ published: [getSource('published-data-view', true)] });
+    await execute(embeddable);
+    const { setLastUsedDataViewId } = (openDataControlEditor as jest.Mock).mock.calls[0][0];
+    setLastUsedDataViewId('last-used-data-view');
+    (openDataControlEditor as jest.Mock).mockClear();
+
+    await expect(execute(embeddable)).resolves.toBe('last-used-data-view');
   });
 });
