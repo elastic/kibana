@@ -226,14 +226,16 @@ const dropExportProviderKeyReferencesFromOs = <OsConfig extends PolicyOsConfig>(
     return os;
   }
 
-  const responseActions = (os as unknown as Record<string, unknown>).response_actions;
+  // Non-empty `providers` means `response_actions` is a plain object (see `getOsExportProviders`).
+  // The OS config may come from an unvalidated API payload, so the result is asserted back to
+  // `OsConfig` rather than inferred.
+  const responseActions = (os as unknown as Record<string, Record<string, unknown>>)
+    .response_actions;
 
-  // The OS config may come from an unvalidated API payload, so the shape is rebuilt tolerantly
-  // and the result is asserted back to `OsConfig` rather than inferred.
   return {
     ...os,
     response_actions: {
-      ...(isPlainObject(responseActions) ? (responseActions as Record<string, unknown>) : {}),
+      ...responseActions,
       export_providers: providers.map((provider) =>
         dropKeyReferenceIfMatching(provider, keyIdsToDrop)
       ),

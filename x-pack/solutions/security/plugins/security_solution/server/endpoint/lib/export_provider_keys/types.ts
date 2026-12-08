@@ -37,14 +37,14 @@ export interface ExportProviderKeyMetadata {
   created_at: string;
 }
 
-/** Read side for response actions (elastic/security-team#19494 part 2) */
+/** Read side, for the response actions that upload files to the provider */
 export interface ExportProviderKeyService {
   /**
    * The decrypted key for `provider`, or `undefined` when the provider has no reference, the object is
-   * missing or can't be decrypted, it belongs to another package policy, its destination
-   * (`account_name`, `container` or `service_url`) differs from the provider's, or encryption is
-   * unavailable. Logs those cases at debug. Any other read error (e.g. Elasticsearch unavailable) is
-   * thrown.
+   * missing or can't be decrypted (`EncryptionError`), it belongs to another package policy, its
+   * destination (`account_name`, `container` or `service_url`) differs from the provider's, or
+   * encryption is unavailable. Logs those cases at debug. A corrupt object (e.g. a non-string
+   * attribute) and other read errors (e.g. Elasticsearch unavailable) are thrown.
    */
   getAccountKey(packagePolicyId: string, provider: ExportProvider): Promise<string | undefined>;
 }

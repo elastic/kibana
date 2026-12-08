@@ -19,7 +19,10 @@ export interface ExportProviderAccountKeyReference {
   key_id: string;
 }
 
-/** Kibana-only; Endpoint ignores it (D22). Union grows later (O19: identity federation). */
+/**
+ * Read by Kibana only; Endpoint ignores it. Other credential types (e.g. identity federation) would
+ * join this union later.
+ */
 export type ExportProviderCredentials = ExportProviderAccountKeyReference;
 
 /** An export provider backed by an Azure Blob Storage container. */
