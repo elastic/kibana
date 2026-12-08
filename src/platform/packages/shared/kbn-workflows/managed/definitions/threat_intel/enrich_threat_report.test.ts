@@ -60,9 +60,9 @@ describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
       expect(gate.if).toContain(`steps.${step}.error == null`);
     });
 
-    it('marks the report workflow_v4 when the gate passes', () => {
+    it('marks the report enrich_workflow when the gate passes', () => {
       const gate = gateCondition('mark_llm_enrich_complete');
-      expect(gate.with?.extraction_method).toBe('workflow_v4');
+      expect(gate.with?.extraction_method).toBe('enrich_workflow');
     });
 
     it.each(GATED_STEPS)('leaves the report pending when %s failed', (step) => {
@@ -142,7 +142,25 @@ describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
     expect(findStepByName(workflow.steps, 'persist_gate_rejection')).toBeDefined();
     expect(findStepByName(workflow.steps, 'stop_rejected_report')).toMatchObject({
       type: 'loop.continue',
-      if: 'variables.gate_is_intelligence: false',
+      if: expect.any(String),
+    });
+  });
+
+  describe('gate reject condition', () => {
+    it('uses the same condition to persist and to stop', () => {
+      const persist = findStepByName(workflow.steps, 'persist_gate_rejection') as { if?: string };
+      const stop = findStepByName(workflow.steps, 'stop_rejected_report') as { if?: string };
+      expect(persist.if).toBeTruthy();
+      expect(persist.if).toBe(stop.if);
+    });
+
+    it('persists the model is_intelligence verdict instead of a hard-coded false', () => {
+      const step = findStepByName(workflow.steps, 'persist_gate_rejection') as {
+        with?: { body?: { doc?: { extracted?: { gate?: { is_intelligence?: unknown } } } } };
+      };
+      expect(step.with?.body?.doc?.extracted?.gate?.is_intelligence).toBe(
+        '${{ variables.gate_is_intelligence }}'
+      );
     });
   });
 
@@ -151,11 +169,27 @@ describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
       with?: { query?: { bool?: { must_not?: unknown[] } } };
     };
     const mustNot = step.with?.query?.bool?.must_not ?? [];
+    // enrich_workflow_rejected is the current value, workflow_v4_rejected the legacy one.
+    // Object form is what the editor's ES connector schema requires for a boolean term.
     expect(mustNot).toEqual(
       expect.arrayContaining([
-        { term: { 'lineage.extraction_method': 'workflow_v4_rejected' } },
-        { term: { 'extracted.gate.is_intelligence': false } },
+        {
+          terms: {
+            'lineage.extraction_method': ['enrich_workflow_rejected', 'workflow_v4_rejected'],
+          },
+        },
+        { term: { 'extracted.gate.is_intelligence': { value: false } } },
       ])
+    );
+  });
+
+  it('writes the version-independent rejected extraction method', () => {
+    const step = findStepByName(workflow.steps, 'persist_gate_rejection') as {
+      with?: { body?: { doc?: { lineage?: { extraction_method?: string } } } };
+    };
+    expect(step.with?.body?.doc?.lineage?.extraction_method).toBe('enrich_workflow_rejected');
+    expect(THREAT_INTEL_ENRICH_REPORT_WORKFLOW.yaml).not.toContain(
+      'extraction_method: workflow_v4_rejected'
     );
   });
 
@@ -171,10 +205,16 @@ describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
       with?: { query?: { bool?: { must_not?: unknown[] } } };
     };
     const mustNot = step.with?.query?.bool?.must_not ?? [];
+    // enrich_workflow_rejected is the current value, workflow_v4_rejected the legacy one.
+    // Object form is what the editor's ES connector schema requires for a boolean term.
     expect(mustNot).toEqual(
       expect.arrayContaining([
-        { term: { 'lineage.extraction_method': 'workflow_v4_rejected' } },
-        { term: { 'extracted.gate.is_intelligence': false } },
+        {
+          terms: {
+            'lineage.extraction_method': ['enrich_workflow_rejected', 'workflow_v4_rejected'],
+          },
+        },
+        { term: { 'extracted.gate.is_intelligence': { value: false } } },
       ])
     );
   });
@@ -210,7 +250,7 @@ describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
   });
 
   // Not "-global": a space literally named "global" running the pre-space-aware
-  // version of this workflow would collide with a real global install's key.
+  // version of this workflow would collide with the key of the single shared install.
   it('uses a concurrency key with no space or "global" suffix', () => {
     expect(THREAT_INTEL_ENRICH_REPORT_WORKFLOW.yaml).toContain('key: "threat-intel-enrich"');
   });

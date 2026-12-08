@@ -11,8 +11,11 @@ kbn-connector-specs/src/specs/
 ├── all_specs.ts                # Registration file - ADD YOUR SPEC HERE
 ├── slack/
 │   ├── slack.ts                # Connector spec
+│   ├── events.ts               # Inbound events (vendor → Kibana)
+│   ├── events.test.ts
 │   ├── slack.test.ts           # Tests
 │   ├── types.ts                # Zod schemas and inferred types
+│   ├── constants.ts            # Connector type id and parser keys. Event ids live in @kbn/connector-topics
 │   └── icon/
 │       └── index.tsx           # Brand icon component
 ├── github/
@@ -27,6 +30,8 @@ kbn-connector-specs/src/specs/
     ├── types.ts
     ├── {helper}.ts             # Optional: helpers moved out of the spec file
     ├── {helper}.test.ts
+    ├── events.ts               # When the vendor pushes webhooks; omit otherwise
+    ├── events.test.ts
     └── icon/
         └── index.tsx
 ```
@@ -45,7 +50,10 @@ for what they hold:
 - token or credential exchanges — e.g. `azure_monitor/azure_ad_token.ts`
 - constants shared by several of those files — `constants.ts`
 - a group of related actions whose handlers stay long even after that, as an exported object of action
-  definitions — e.g. `slack/events.ts`, spread into `actions` in the spec file
+  definitions spread into `actions` in the spec file
+- inbound events, when the vendor pushes them — `events.ts`, assigned to `events` on the spec (see
+  [Inbound events](#inbound-events)). This file is not an action group. `slack/events.ts` is the
+  inbound spoke for `.slack2`
 
 Handlers call those functions; they do not re-implement them. Keep one function per job, shared by
 every action that needs it, rather than one copy per handler. Each helper file gets its own
@@ -83,14 +91,11 @@ export const YourConnector: ConnectorSpec = {
   metadata: {
     id: '.your_connector',           // MUST start with a dot
     displayName: 'Your Connector',
-    description: i18n.translate('core.kibanaConnectorSpecs.yourConnector.metadata.description', {
+    description: i18n.translate('connectorSpecs.yourConnector.metadata.description', {
       defaultMessage: 'Search items, list collections, and retrieve details from Your Service',
     }),
     minimumLicense: 'enterprise',
-    // A new connector type must reach Production-NonCanary before it can declare
-    // user-facing features. Ship ['agentBuilder'] first, then add 'workflows'
-    // and others in a follow-up PR.
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['agentBuilder', 'workflows'],
   },
 
   auth: {
@@ -152,6 +157,82 @@ export const YourConnector: ConnectorSpec = {
 };
 ```
 
+## Inbound events
+
+Add `events` when the vendor POSTs webhooks, subscriptions, or callbacks that should start something in kibana. That is the same spec as the outbound actions: a
+bi-directional connector does not get a second type, and it does not get a classic ActionType.
+The package README's [Inbound events](../../../../README.md#inbound-events) section is the contract.
+This section is the file layout.
+
+Omit `events` when the connector only calls the vendor.
+
+```
+@kbn/connector-topics/src/events/{connector}.ts   # { name, eventSchema } per event
+{connector}/
+├── events.ts            # toConnectorSpecEvent(...) plus handleEvents
+└── events.test.ts
+```
+
+The topic export is the definition. The spec builds its event from that export. `title` and
+`description` stay on the spec.
+
+```typescript
+import { myConnectorItemCreated } from '@kbn/connector-topics';
+import { toConnectorSpecEvent } from '../../connector_spec_events';
+
+export const myConnectorEvents: ConnectorSpecEvents = {
+  definitions: {
+    item_created: toConnectorSpecEvent(myConnectorItemCreated, {
+      title: i18n.translate('connectorSpecs.myConnector.events.itemCreated.title', {
+        defaultMessage: 'Item created',
+      }),
+      description: i18n.translate('connectorSpecs.myConnector.events.itemCreated.description', {
+        defaultMessage: 'An item was created.',
+      }),
+    }),
+  },
+  handleEvents,
+};
+```
+
+`handleEvents` emits `myConnectorItemCreated.name`. Do not copy the schema into `types.ts` and do
+not declare a second event id.
+
+Assign the export on the spec. Do not spread it into `actions`:
+
+```typescript
+import { myConnectorEvents } from './events';
+
+export const MyConnector: ConnectorSpec = {
+  // metadata, auth, schema, actions, test ...
+  events: myConnectorEvents,
+};
+```
+
+Rules the contract tests enforce:
+
+- `metadata.id` is in `SPECS_ALLOWED_EVENTS` (`src/specs_allowed_events.ts`)
+- each `eventId` is the `@kbn/connector-topics` `name`, which equals `buildEventId(metadata.id, definitionKey)` (`.github` + `issues` → `github.issues`)
+- `events.headers` are lowercase and are not `authorization` or `cookie`
+
+`handleEvents` returns one of:
+
+- `{ type: 'emit', events: [...] }` for a body you recognized. `correlationKey` is a vendor id when
+  the payload has one, otherwise a UUID. Payload keys stay within 32, and the payload must satisfy
+  that definition's `eventSchema`.
+- `{ type: 'emit', events: [] }` for a body you do not model.
+- `{ type: 'http', httpResponse: { status, body?, headers? } }` for a handshake, with no emit.
+  Response headers may only be `content-type` and `cache-control`.
+- an emit plus `httpResponse` when the vendor requires a response and the events must still be
+  scheduled.
+
+`handleEvents` sees `rawBody`, `config` without secrets, and only the headers you listed. It does
+not see the ingest token or connector secrets. Do not declare `ingestTokenHash`; the factory injects
+it. Do not log `rawBody` at info.
+
+An inbound-only connector (`.inboundWebhook`) uses `actions: {}` and `test.enabled: false`. A dual
+connector keeps its actions and `test.enabled: true`.
+
 ## Input Schemas & Types
 
 Define Zod schemas and inferred types in a separate `types.ts` file alongside the connector spec. This keeps schemas as the single source of truth for both runtime validation and TypeScript types.
@@ -209,10 +290,7 @@ export const YourMcpConnector: ConnectorSpec = {
     displayName: 'Your MCP Connector',
     description: 'Search and retrieve data via Your Service MCP server',
     minimumLicense: 'enterprise',
-    // A new connector type must reach Production-NonCanary before it can declare
-    // user-facing features. Ship ['agentBuilder'] first, then add 'workflows'
-    // and others in a follow-up PR.
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['agentBuilder', 'workflows'],
   },
 
   auth: {
@@ -715,8 +793,8 @@ Set `isTool: true` on actions that should be discoverable by AI agents in Agent 
 
 Set `isTool: false` (or omit it) for actions that exist for completeness but should not be invoked by an agent autonomously — for example, destructive operations, admin-only actions, or low-level helpers that are only useful as building blocks for other actions.
 
-On a first-PR connector with `supportedFeatureIds: ['agentBuilder']`, an `isTool: false` action is not
-reachable from any UI: agents cannot see it and workflows are not enabled yet. It can only be called
+On a connector with `supportedFeatureIds: ['agentBuilder']` only, an `isTool: false` action is not
+reachable from any UI: agents cannot see it and workflows are not enabled. It can only be called
 through the `_execute` API. Say so on the docs page rather than listing it alongside the agent actions,
 as the GKE docs did for `createCluster` and `deleteCluster`.
 

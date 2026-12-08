@@ -361,7 +361,7 @@ test.describe('General connector functionality', { tag: tags.stateful.classic },
     await searchConnectors(page, connectorName);
     await expect(page.testSubj.locator('connectors-row')).toHaveCount(1);
 
-    await page.locator('.euiTableRowCellCheckbox .euiCheckbox__input').click();
+    await page.testSubj.locator('connectors-row').getByRole('checkbox').click();
     await page.testSubj.click('bulkDelete');
     await page.testSubj
       .locator('deleteIdsConfirmation')
@@ -440,9 +440,7 @@ test.describe('General connector functionality', { tag: tags.stateful.classic },
     await expect(page.testSubj.locator('eventLogStatusFilterButton')).toBeVisible();
 
     // Status badge starts at 0 (no filters active)
-    const statusBadge = page.testSubj
-      .locator('eventLogStatusFilterButton')
-      .locator('.euiNotificationBadge');
+    const statusBadge = page.testSubj.locator('eventLogStatusFilterButton').getByText(/^\d+$/);
     await expect(statusBadge).toHaveText('0');
 
     // Enable "success" filter

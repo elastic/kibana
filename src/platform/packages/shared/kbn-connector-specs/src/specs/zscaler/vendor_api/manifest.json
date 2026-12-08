@@ -1,0 +1,139 @@
+{
+  "operations": {
+    "activateChanges": [
+      {
+        "method": "post",
+        "path": "/status/activate",
+        "source": "oneapi"
+      }
+    ],
+    "addUrlToCategory": [
+      {
+        "method": "put",
+        "path": "/urlCategories/{categoryId}",
+        "source": "oneapi"
+      }
+    ],
+    "allowUrl": [
+      {
+        "method": "get",
+        "path": "/security",
+        "source": "oneapi"
+      },
+      {
+        "method": "put",
+        "path": "/security",
+        "source": "oneapi"
+      }
+    ],
+    "blockIp": [
+      {
+        "method": "post",
+        "path": "/security/advanced/blacklistUrls",
+        "source": "oneapi"
+      }
+    ],
+    "blockUrl": [
+      {
+        "method": "post",
+        "path": "/security/advanced/blacklistUrls",
+        "source": "oneapi"
+      }
+    ],
+    "getActivationStatus": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/status",
+        "source": "oneapi"
+      }
+    ],
+    "getAllowlist": [
+      {
+        "method": "get",
+        "path": "/security",
+        "source": "oneapi"
+      }
+    ],
+    "getDenylist": [
+      {
+        "method": "get",
+        "path": "/security/advanced",
+        "source": "oneapi"
+      }
+    ],
+    "getSandboxReport": [
+      {
+        "method": "get",
+        "path": "/sandbox/report/{md5Hash}",
+        "source": "oneapi"
+      }
+    ],
+    "getUrlCategory": [
+      {
+        "method": "get",
+        "path": "/urlCategories/{categoryId}",
+        "source": "oneapi"
+      }
+    ],
+    "listUrlCategories": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/urlCategories",
+        "source": "oneapi"
+      }
+    ],
+    "lookupUrlClassification": [
+      {
+        "method": "post",
+        "pagination": "none",
+        "path": "/urlLookup",
+        "source": "oneapi"
+      }
+    ],
+    "removeAllowedUrl": [
+      {
+        "method": "get",
+        "path": "/security",
+        "source": "oneapi"
+      },
+      {
+        "method": "put",
+        "path": "/security",
+        "source": "oneapi"
+      }
+    ],
+    "removeUrlFromCategory": [
+      {
+        "method": "put",
+        "path": "/urlCategories/{categoryId}",
+        "source": "oneapi"
+      }
+    ],
+    "unblockIp": [
+      {
+        "method": "post",
+        "path": "/security/advanced/blacklistUrls",
+        "source": "oneapi"
+      }
+    ],
+    "unblockUrl": [
+      {
+        "method": "post",
+        "path": "/security/advanced/blacklistUrls",
+        "source": "oneapi"
+      }
+    ]
+  },
+  "sources": {
+    "oneapi": {
+      "apiVersion": "v1",
+      "captured": true,
+      "fetchedAt": "2026-12-04T06:27:04.473Z",
+      "format": "openapi",
+      "note": "Zscaler publishes no OpenAPI document for OneAPI, only the public OneAPI Postman v2.1 collection at this URL (no licence stated). The snapshot is a trimmed OpenAPI 3 conversion of the 11 ZIA operations the connector calls, each method and path checked against that collection, with parameter and response schemas taken from the public Automation Hub operation pages (automate.zscaler.com/docs/api-reference-and-guides/zia-api). The tooling cannot read a Postman collection, so the source is marked captured and the drift check does not refetch it; refresh it by hand from the same collection.",
+      "url": "https://automate.zscaler.com/downloads/OneAPI_postman_collection_11_28_2026.json"
+    }
+  }
+}

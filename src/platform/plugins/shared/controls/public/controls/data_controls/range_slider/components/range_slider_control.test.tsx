@@ -142,4 +142,39 @@ describe('RangeSliderControl', () => {
     expect(rangeSliderControl.getByTestId('rangeSlider__lowerBoundFieldNumber')).toHaveValue(null);
     expect(rangeSliderControl.getByTestId('rangeSlider__upperBoundFieldNumber')).toHaveValue(80);
   });
+
+  it('should render range slider inputs as enabled by default', () => {
+    const rangeSliderControl = render(<RangeSliderControl {...defaultProps} />);
+
+    expect(rangeSliderControl.getByTestId('rangeSlider__lowerBoundFieldNumber')).not.toBeDisabled();
+    expect(rangeSliderControl.getByTestId('rangeSlider__upperBoundFieldNumber')).not.toBeDisabled();
+  });
+
+  it('should disable range slider inputs when isInteractive is false', () => {
+    const rangeSliderControl = render(
+      <RangeSliderControl {...defaultProps} isInteractive={false} />
+    );
+
+    expect(rangeSliderControl.getByTestId('rangeSlider__lowerBoundFieldNumber')).toBeDisabled();
+    expect(rangeSliderControl.getByTestId('rangeSlider__upperBoundFieldNumber')).toBeDisabled();
+  });
+
+  it('describes that either bound is sufficient on both inputs when required', () => {
+    const rangeSliderControl = render(<RangeSliderControl {...defaultProps} required />);
+    const description = rangeSliderControl.getByText(
+      'Required. Enter a lower bound, an upper bound, or both.'
+    );
+    ['lowerBound', 'upperBound'].forEach((bound) => {
+      const input = rangeSliderControl.getByTestId(`rangeSlider__${bound}FieldNumber`);
+      expect(input).toHaveAttribute('aria-describedby', description.id);
+      expect(input).not.toHaveAttribute('aria-required');
+    });
+  });
+
+  it('does not describe a requirement when not required', () => {
+    const rangeSliderControl = render(<RangeSliderControl {...defaultProps} />);
+    const input = rangeSliderControl.getByTestId('rangeSlider__lowerBoundFieldNumber');
+    expect(input).not.toHaveAttribute('aria-describedby');
+    expect(input).not.toHaveAttribute('aria-required');
+  });
 });

@@ -32,10 +32,12 @@ import type {
   UsageCollectionSetup,
   UsageCollectionStart,
 } from '@kbn/usage-collection-plugin/public';
-import type { IngestHubStart } from '@kbn/ingest-hub-plugin/public';
 import type { ObservabilityOnboardingConfig } from '../server';
 import { PLUGIN_ID } from '../common';
-import { IS_ADD_DATA_PAGE_V2_ENABLED } from '../common/feature_flags';
+import {
+  ADD_DATA_PAGE_V2_ENABLED_DEFAULT,
+  IS_ADD_DATA_PAGE_V2_ENABLED,
+} from '../common/feature_flags';
 import { ObservabilityOnboardingLocatorDefinition } from './locators/onboarding_locator/locator_definition';
 import type { ObservabilityOnboardingPluginLocators } from './locators';
 import type { ConfigSchema } from '.';
@@ -75,15 +77,15 @@ export interface ObservabilityOnboardingPluginStartDeps {
   fleet: FleetStart;
   cloud?: CloudStart;
   usageCollection?: UsageCollectionStart;
-  ingestHub?: IngestHubStart;
 }
 
 export type ObservabilityOnboardingContextValue = CoreStart &
   ObservabilityOnboardingPluginStartDeps & { config: ConfigSchema };
 
-export class ObservabilityOnboardingPlugin
-  implements Plugin<ObservabilityOnboardingPluginSetup, ObservabilityOnboardingPluginStart>
-{
+export class ObservabilityOnboardingPlugin implements Plugin<
+  ObservabilityOnboardingPluginSetup,
+  ObservabilityOnboardingPluginStart
+> {
   private locators?: ObservabilityOnboardingPluginLocators;
   private readonly addDataExperience$ = new ReplaySubject<AddDataExperience>(1);
   private addDataExperienceSubscription?: Subscription;
@@ -154,18 +156,15 @@ export class ObservabilityOnboardingPlugin
   }
   public async start(core: CoreStart, plugins: ObservabilityOnboardingPluginStartDeps) {
     this.addDataExperienceSubscription = core.featureFlags
-      .getBooleanValue$(IS_ADD_DATA_PAGE_V2_ENABLED, false)
+      .getBooleanValue$(IS_ADD_DATA_PAGE_V2_ENABLED, ADD_DATA_PAGE_V2_ENABLED_DEFAULT)
       .pipe(map((enabled): AddDataExperience => (enabled ? 'v2' : 'v1')))
       .subscribe(this.addDataExperience$);
 
-    if (plugins.ingestHub) {
-      const { registerIngestFlows } = await import('./ingest_hub/register_ingest_flows');
-      registerIngestFlows(core, plugins);
-    }
+    const { registerIngestFlows } = await import('./ingest_hub/register_ingest_flows');
+    registerIngestFlows(core, plugins);
 
-    const { getLazyElbLogsCloudForwarderExtension } = await import(
-      './fleet_extensions/elb_logs_cloud_forwarder'
-    );
+    const { getLazyElbLogsCloudForwarderExtension } =
+      await import('./fleet_extensions/elb_logs_cloud_forwarder');
     plugins.fleet.registerExtension({
       package: 'aws_cloudwatch_input_otel',
       view: 'package-policy-create-bottom',

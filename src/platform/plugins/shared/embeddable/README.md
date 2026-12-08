@@ -83,7 +83,7 @@ The table below lists optional publishing package interfaces. Embeddables may im
 | HasSupportedTriggers | Inteface for publishing drilldown triggers | OPEN_FLYOUT_ADD_DRILLDOWN, OPEN_FLYOUT_EDIT_DRILLDOWN |
 | PublishesBlockingError | Interface for publishing unrecoverable errors | Embeddable panel to display error state |
 | PublishesDataLoading | Interface for publishing when embeddable is loading | Auto refresh |  
-| PublishesDataViews | Interface for accessing embeddable data views | Unified search bar type ahead, ACTION_CUSTOMIZE_PANEL, ACTION_EXPLORE_DATA |
+| PublishesDataSources | Interface for accessing the data sources (data views or ES\|QL datasets) an embeddable uses | Unified search bar type ahead, ACTION_CUSTOMIZE_PANEL, ACTION_EXPLORE_DATA |
 | PublishesDescription | Interface for accessing embeddable description | Panel title bar tooltip content, ACTION_CUSTOMIZE_PANEL |
 | PublishesWritableDescription | Interface for setting embeddable description | ACTION_CUSTOMIZE_PANEL |
 | PublishesRendered | Interface for publishing rendered complete | |
@@ -125,12 +125,12 @@ The table below lists the UiActions registered to embeddable panel triggers.
 | saveToLibrary | Converts by-value panel to by-reference panel and stores panel configuration to library | ON_OPEN_PANEL_MENU | HasLibraryTransforms |
 | clonePanel | Clones panel in page | ON_OPEN_PANEL_MENU | |
 | copyToDashboard | Opens "copy to dashboard" modal | ON_OPEN_PANEL_MENU | |
-| ACTION_CUSTOMIZE_PANEL | Opens panel settings flyout | ON_OPEN_PANEL_MENU | PublishesDataViews, PublishesDescription, PublishesWritableDescription, PublishesTitle, PublishesWritableTitle, PublishesTimeRange, PublishesWritableTimeRange |
+| ACTION_CUSTOMIZE_PANEL | Opens panel settings flyout | ON_OPEN_PANEL_MENU | PublishesDataSources, PublishesDescription, PublishesWritableDescription, PublishesTitle, PublishesWritableTitle, PublishesTimeRange, PublishesWritableTimeRange |
 | ACTION_INPUT_CONTROL_DEPRECATION_BADGE | Displays deprecation badge for Visualize embeddable input controls | PANEL_BADGE_TRIGGER | HasVisualizeConfig |
 | ACTION_EDIT_IN_LENS | Opens Visualize embeddable in lens editor | ON_OPEN_PANEL_MENU | HasVisualizeConfig |
 | editPanel | Opens embeddable editor | ON_OPEN_PANEL_MENU | HasEditCapabilities |
 | togglePanel | Expands panel so page only displays single panel | ON_OPEN_PANEL_MENU | |
-| ACTION_EXPLORE_DATA | Explore underlying data | ON_OPEN_PANEL_MENU | PublishesDataViews |
+| ACTION_EXPLORE_DATA | Explore underlying data | ON_OPEN_PANEL_MENU | PublishesDataSources |
 | ACTION_EXPORT_CSV | Exports raw data table to CSV | ON_OPEN_PANEL_MENU | HasInspectorAdapters |
 | openInspector | Opens inspector flyout | ON_OPEN_PANEL_MENU | HasInspectorAdapters |
 | ACTION_OPEN_IN_DISCOVER | Opens Discover application with  Lens embeddable data request context | ON_OPEN_PANEL_MENU | LensApiCallbacks |
@@ -146,6 +146,7 @@ The table below lists the UiActions registered to embeddable panel triggers.
 | FILTER_BY_MAP_EXTENT | Filters page by map bounds | ON_OPEN_PANEL_MENU | |
 | generateCsvReport | Starts CSV reporting job for Discover session | ON_OPEN_PANEL_MENU | PublishesSavedSearch, PublishesTitle |
 | open-change-point-in-ml-app | Open change point chart embeddable in AIOps Labs | ON_OPEN_PANEL_MENU | |
+| ACTION_EXPLORE_CHANGE_POINT_GRID_IN_DISCOVER | Opens a change point charts panel in Discover with its current context | ON_OPEN_PANEL_MENU | |
 | open-in-anomaly-explorer | Open in Anomaly Explorer | ON_OPEN_PANEL_MENU | |
 | open-in-single-metric-viewer | Open in Single Metric Viewer | ON_OPEN_PANEL_MENU | |
 | CUSTOM_TIME_RANGE_BADGE | Displays custom time range badge | PANEL_BADGE_TRIGGER | PublishesTimeRange |
@@ -349,3 +350,26 @@ embeddableServerSetup.registerEmbeddableServerDefinition(
   }
 });
 ```
+
+### Panel type migrations (server)
+
+Dashboard and Canvas migrate stored panels from one embeddable type to other types **when they are
+read**. The stored saved object is not changed until it is saved with the migrated panel.
+
+- **Registration**: add `getReplacementPanel` to the source type's server definition, passed to
+  `registerEmbeddableServerDefinition`. The owner of the source type dispatches to other target types
+  itself.
+- **Replacement**: `getReplacementPanel(config)` is synchronous and receives one panel's config, as
+  the source type's `transformOut` returns it, or the stored config when the type has no
+  `transformOut`. Return `{ type, config }` to replace the panel with the given target `type`, or
+  `undefined` to leave it unchanged. If `getReplacementPanel` throws, Dashboard drops the panel with
+  a warning, and Canvas logs a warning and keeps the element as its stored type.
+- **Validation**: Dashboard validates a migrated panel against its target type's schema, if it has
+  one. A migrated panel whose target type has no schema is kept without validation, the same as any
+  other panel without a schema: Dashboard REST endpoints drop it, but the Dashboard app keeps it.
+  Canvas does not validate panel configs.
+- **One step per read**: only the migration for the panel's stored type runs. If the target type also
+  has a migration, it does not run until the dashboard is saved with the migrated panel and read
+  again. Migrate directly to the final type instead of registering a chain (`A → B` and `B → C`).
+- **Lookup**: containers get `getReplacementPanel` from `embeddableStart.getTransforms(type)`, with the
+  type's other transforms.

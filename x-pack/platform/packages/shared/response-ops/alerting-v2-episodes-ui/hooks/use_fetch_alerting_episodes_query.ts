@@ -27,6 +27,7 @@ import { mergeEpisodes } from '../utils/merge_episodes';
 import {
   EMPTY_SOURCE_ERRORS,
   fetchFromV2AndSource,
+  resolveEpisodeSourceQueries,
   type EpisodeSourceError,
 } from '../utils/fetch_from_sources';
 import { useToastSourceErrors } from './use_toast_source_errors';
@@ -46,6 +47,7 @@ export interface UseFetchAlertingEpisodesQueryOptions {
   filterState?: EpisodesFilterState;
   sortState?: EpisodesSortState;
   timeRange?: TimeRange | null;
+  extraSourceFields?: readonly string[];
   services: UseAlertingEpisodesDataViewOptions['services'] & {
     expressions: ExpressionsStart;
     http: HttpStart;
@@ -65,6 +67,7 @@ export const useFetchAlertingEpisodesQuery = ({
   filterState,
   sortState = DEFAULT_SORT,
   timeRange,
+  extraSourceFields,
 }: UseFetchAlertingEpisodesQueryOptions) => {
   const additionalEpisodesDataSource = useAdditionalEpisodesDataSource();
   const queryV2Source = useQueryV2Source();
@@ -76,6 +79,14 @@ export const useFetchAlertingEpisodesQuery = ({
     return createSeverityRankResolver(toSeverityRegistryMap(entries));
   }, [additionalEpisodesDataSource?.severityExtensions]);
 
+  const normalizedExtraSourceFields = useMemo(() => {
+    if (!extraSourceFields?.length) {
+      return undefined;
+    }
+    const uniqueSorted = [...new Set(extraSourceFields.filter(Boolean))].sort();
+    return uniqueSorted.length > 0 ? uniqueSorted : undefined;
+  }, [extraSourceFields]);
+
   const queryKey = queryKeys.list(
     spaceId,
     pageSize,
@@ -83,13 +94,19 @@ export const useFetchAlertingEpisodesQuery = ({
     sortState,
     timeRange ?? undefined,
     additionalEpisodesDataSource?.id,
-    queryV2Source
+    queryV2Source,
+    normalizedExtraSourceFields
   );
 
   const query = useQuery<CombinedEpisodesResult>({
     enabled: dataView != null,
     queryKey,
     queryFn: async ({ signal: abortSignal }) => {
+      const sourceQueries = resolveEpisodeSourceQueries({
+        sources: filterState?.sources,
+        queryV2Source,
+        additionalSource: additionalEpisodesDataSource,
+      });
       const { v2, additional, errors } = await fetchFromV2AndSource({
         v2: () =>
           fetchAlertingEpisodes({
@@ -101,7 +118,7 @@ export const useFetchAlertingEpisodesQuery = ({
             sortState,
             timeRange,
           }),
-        source: additionalEpisodesDataSource,
+        source: sourceQueries.additionalSource,
         fromSource: (source) =>
           source
             .fetchEpisodes({
@@ -111,9 +128,12 @@ export const useFetchAlertingEpisodesQuery = ({
               filterState,
               sortState,
               timeRange,
+              ...(normalizedExtraSourceFields
+                ? { extraSourceFields: normalizedExtraSourceFields }
+                : {}),
             })
             .then((episodes) => episodes.map((episode) => ({ ...episode, source_id: source.id }))),
-        queryV2Source,
+        queryV2Source: sourceQueries.queryV2Source,
       });
 
       const v2Episodes: AlertEpisode[] = (v2 ?? []).map((ep) => ({

@@ -53,6 +53,10 @@ import 'monaco-editor/languages/definitions/xml/register'; // Needed for basic x
 import 'monaco-editor/languages/definitions/yaml/register'; // Needed for yaml support
 import 'monaco-editor/languages/definitions/liquid/register'; // Needed for liquid template support
 
+// Patches `monaco.editor` with Kibana's theming methods (e.g. `registerLanguageThemeResolver`),
+// which consumers of `monaco` rely on being present.
+import './languages/theming';
+
 // config for supported base languages
 export {
   conf as cssConf,
@@ -67,6 +71,12 @@ export {
   language as yamlLanguage,
 } from 'monaco-editor/languages/definitions/yaml/yaml.js';
 export { jsonDefaults } from 'monaco-editor/languages/features/json/register.js';
+
+export {
+  CODE_EDITOR_DEFAULT_THEME_ID,
+  initializeRegisteredLanguagesTheme,
+} from './languages/theming';
+
 export {
   MenuId,
   MenuRegistry,

@@ -548,6 +548,9 @@ export const installPackageFromRegistryHandler: FleetRequestHandler<
     ignoreMappingUpdateErrors: request.query?.ignoreMappingUpdateErrors,
     skipDataStreamRollover: request.query?.skipDataStreamRollover,
     skipDependencyCheck: request.query?.skipDependencyCheck,
+    checkBreakingChanges: true,
+    acknowledgeBreakingChanges: request.body?.acknowledge_breaking_changes,
+    skipAssetVerification: request.body?.skip_asset_verification,
   });
 
   if (!res.error) {
@@ -682,6 +685,9 @@ export const bulkInstallPackagesFromRegistryHandler: FleetRequestHandler<
     force: request.body.force,
     allowOutdatedVersion: request.body.allow_outdated_version,
     request,
+    checkBreakingChanges: true,
+    acknowledgeBreakingChanges: request.body.acknowledge_breaking_changes,
+    skipAssetVerification: request.body.skip_asset_verification,
   });
   const payload = bulkInstalledResponses.map(bulkInstallServiceResponseToHttpEntry);
   const body: BulkInstallPackagesResponse = {
@@ -713,6 +719,7 @@ export const installPackageByUploadHandler: FleetRequestHandler<
     request,
     ignoreMappingUpdateErrors: request.query?.ignoreMappingUpdateErrors,
     skipDataStreamRollover: request.query?.skipDataStreamRollover,
+    skipAssetVerification: request.query?.skipAssetVerification,
   });
   if (!res.error) {
     const body: InstallPackageResponse = {

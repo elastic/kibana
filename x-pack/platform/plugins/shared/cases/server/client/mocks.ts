@@ -56,6 +56,7 @@ import {
   createNotificationServiceMock,
   createTemplatesServiceMock,
   createFieldDefinitionsServiceMock,
+  createObservableServiceMock,
 } from '../services/mocks';
 import { ConfigSchema } from '../config';
 import {
@@ -100,6 +101,7 @@ const createCasesSubClientMock = (): CasesSubClientMock => {
     getTags: jest.fn(),
     getReporters: jest.fn(),
     getCasesByAlertID: jest.fn(),
+    getCasesByAttachmentIDs: jest.fn(),
     getCategories: jest.fn(),
     replaceCustomField: jest.fn(),
     similar: jest.fn(),
@@ -128,15 +130,20 @@ const createAttachmentsSubClientMock = (): AttachmentsSubClientMock => {
   return lazyObject({
     bulkGet: jest.fn(),
     add: jest.fn(),
+    addAndGetCase: jest.fn(),
     addFile: jest.fn(),
+    addFileAndGetCase: jest.fn(),
     bulkCreate: jest.fn(),
+    bulkCreateAndGetCase: jest.fn(),
     delete: jest.fn(),
     deleteAll: jest.fn(),
+    bulkDelete: jest.fn(),
     bulkDeleteFileAttachments: jest.fn(),
     find: jest.fn(),
     getAll: jest.fn(),
     get: jest.fn(),
     update: jest.fn(),
+    updateAndGetCase: jest.fn(),
     getAllDocumentsAttachedToCase: jest.fn(),
   });
 };
@@ -274,6 +281,7 @@ export const createCasesClientMockArgs = () => {
       notificationService: createNotificationServiceMock(),
       templatesService: createTemplatesServiceMock(),
       fieldDefinitionsService: createFieldDefinitionsServiceMock(),
+      observableService: createObservableServiceMock(),
     },
     authorization: createAuthorizationMock(),
     logger: loggingSystemMock.createLogger(),

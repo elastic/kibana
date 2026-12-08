@@ -10,6 +10,7 @@ import {
   registerUninstall,
   registerStop,
   registerStart,
+  registerUpdateApiKey,
   registerStatus,
   registerForceLogExtraction,
   registerStartMaintainer,
@@ -18,6 +19,7 @@ import {
   registerInitMaintainers,
   registerRunMaintainer,
   registerForceHistorySnapshot,
+  registerSystemEventsSetup,
   registerEnableHistorySnapshot,
   registerDisableHistorySnapshot,
   registerCRUDCreate,
@@ -31,6 +33,7 @@ import {
   registerResolutionRulesList,
   registerResolutionRulesEnable,
   registerResolutionRulesDisable,
+  registerCustomResolutionRulesRoutes,
   registerUpdate,
   registerCheckPrivileges,
   registerEngineConfig,
@@ -46,6 +49,7 @@ export function registerRoutes(router: EntityStorePluginRouter) {
   registerUninstall(router);
   registerForceLogExtraction(router);
   registerForceHistorySnapshot(router);
+  registerSystemEventsSetup(router);
   registerEnableHistorySnapshot(router);
   registerDisableHistorySnapshot(router);
   registerCheckPrivileges(router);
@@ -55,6 +59,7 @@ export function registerRoutes(router: EntityStorePluginRouter) {
   registerCRUDGet(router);
   registerCRUDDelete(router);
   registerStart(router);
+  registerUpdateApiKey(router);
   registerUpdate(router);
   registerEngineConfig(router);
   registerInternalStart(router);
@@ -65,6 +70,7 @@ export function registerRoutes(router: EntityStorePluginRouter) {
   registerResolutionRulesList(router);
   registerResolutionRulesEnable(router);
   registerResolutionRulesDisable(router);
+  registerCustomResolutionRulesRoutes(router);
   registerStartMaintainer(router);
   registerStopMaintainer(router);
   registerGetMaintainers(router);

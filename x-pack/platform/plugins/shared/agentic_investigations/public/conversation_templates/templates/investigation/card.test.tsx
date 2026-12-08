@@ -7,10 +7,16 @@
 
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { EuiProvider } from '@elastic/eui';
+import { EuiProvider, useResizeObserver } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { InvestigationSummary } from '../../../../common';
 import { InvestigationCard } from './card';
+
+// jsdom has no ResizeObserver, so the card's actions width is supplied here.
+jest.mock('@elastic/eui', () => ({
+  ...jest.requireActual('@elastic/eui'),
+  useResizeObserver: jest.fn(() => ({ width: 0, height: 0 })),
+}));
 
 const investigation = (overrides: Partial<InvestigationSummary> = {}): InvestigationSummary => ({
   id: 'conv-1',
@@ -53,7 +59,33 @@ const renderCard = (props: React.ComponentProps<typeof InvestigationCard>) =>
   );
 
 describe('InvestigationCard', () => {
-  it('shows the title, summary, impacted entities, and pending proposals, but not the subjects', () => {
+  describe('age', () => {
+    beforeEach(() => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-07-30T14:00:00.000Z'));
+    });
+    afterEach(() => jest.useRealTimers());
+
+    const aged = {
+      created_at: '2026-07-28T14:00:00.000Z',
+      updated_at: '2026-07-30T12:00:00.000Z',
+    };
+
+    it('shows when the investigation was created by default', () => {
+      renderCard({ investigation: investigation(aged) });
+
+      expect(screen.getByText('2 days ago')).toBeInTheDocument();
+      expect(screen.queryByText(/Updated/)).not.toBeInTheDocument();
+    });
+
+    it('shows when it was last updated, labelled, when the host asks for it', () => {
+      renderCard({ investigation: investigation(aged), timestamp: 'updated' });
+
+      expect(screen.getByText(/Updated/)).toHaveTextContent('Updated 2 hours ago');
+      expect(screen.queryByText('2 days ago')).not.toBeInTheDocument();
+    });
+  });
+
+  it('shows the title, summary, and impacted entities, but not subjects or proposals', () => {
     renderCard({ investigation: investigation() });
 
     expect(screen.getByTestId('investigationCardTitle')).toHaveTextContent(
@@ -69,36 +101,36 @@ describe('InvestigationCard', () => {
       'payments',
     ]);
     expect(screen.getByText('+1')).toBeInTheDocument();
-    expect(screen.getByTestId('investigationCardPendingProposals')).toHaveTextContent(
-      '2 proposals to review'
-    );
-    expect(screen.queryByTestId('investigationCardRunning')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('investigationCardPendingProposals')).not.toBeInTheDocument();
   });
 
-  it('shows the running dot while an agent works on it and leaves out what is missing', () => {
+  it('shows in-progress status beside the age, and leaves out severity and what is missing', () => {
     renderCard({
       investigation: investigation({
         in_progress: true,
-        metadata: { status: 'open' },
+        metadata: { status: 'open', severity: 'critical' },
         subjects: [],
         impact: undefined,
         pending_proposal_count: undefined,
       }),
     });
 
-    expect(screen.getByTestId('investigationCardRunning')).toBeInTheDocument();
+    expect(screen.getByText('•')).toBeInTheDocument();
+    expect(screen.getByTestId('investigationCardRunning')).toHaveTextContent('In progress');
+    expect(screen.getByTestId('investigationCardRunningDots')).toBeInTheDocument();
+    expect(screen.queryByTestId('investigationCardSeverity')).not.toBeInTheDocument();
     expect(screen.queryByTestId('investigationCardSummary')).not.toBeInTheDocument();
     expect(screen.queryByTestId('investigationCardPendingProposals')).not.toBeInTheDocument();
   });
 
   it.each([
     [
-      'the first subject',
+      "the first alert's rule name",
       investigation({ title: 'New conversation', title_pending: true }),
       'Latency rule',
     ],
     [
-      "a Slack thread's question rather than its channel",
+      "a generic title rather than a Slack thread's question",
       investigation({
         title: 'New conversation',
         title_pending: true,
@@ -112,7 +144,39 @@ describe('InvestigationCard', () => {
           },
         ],
       }),
-      'why is checkout slow?',
+      'New investigation',
+    ],
+    [
+      "a generic title rather than an alert's summary or ID without a rule name",
+      investigation({
+        title: 'New conversation',
+        title_pending: true,
+        subjects: [
+          {
+            type: 'alert',
+            id: 'alert-1',
+            summary: 'p99 latency above 2s on checkout for 5 minutes',
+            created_at: '2026-07-28T14:00:00.000Z',
+          },
+        ],
+      }),
+      'New investigation',
+    ],
+    [
+      "a generic title rather than a manual start's question",
+      investigation({
+        title: 'New conversation',
+        title_pending: true,
+        subjects: [
+          {
+            type: 'manual',
+            id: 'manual',
+            summary: 'why is checkout slow?',
+            created_at: '2026-07-28T14:00:00.000Z',
+          },
+        ],
+      }),
+      'New investigation',
     ],
     [
       'a generic title without a subject',
@@ -130,10 +194,44 @@ describe('InvestigationCard', () => {
     const item = investigation();
     renderCard({ investigation: item, onClick });
 
-    fireEvent.click(screen.getByTestId('investigationCard'));
-    fireEvent.keyDown(screen.getByTestId('investigationCard'), { key: 'Enter' });
+    fireEvent.click(screen.getByTestId('investigationCardButton'));
+    fireEvent.keyDown(screen.getByTestId('investigationCardButton'), { key: 'Enter' });
 
     expect(onClick).toHaveBeenCalledTimes(2);
     expect(onClick).toHaveBeenCalledWith(item);
+  });
+
+  it('keeps trailing actions outside the card button so they do not open the card', () => {
+    const onClick = jest.fn();
+    renderCard({
+      investigation: investigation(),
+      onClick,
+      actions: (
+        <button type="button" data-test-subj="cardAction">
+          Action
+        </button>
+      ),
+    });
+
+    const cardButton = screen.getByTestId('investigationCardButton');
+    expect(cardButton).not.toContainElement(screen.getByTestId('cardAction'));
+
+    fireEvent.click(screen.getByTestId('cardAction'));
+
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it('reserves the measured width of the actions so they do not cover the age', () => {
+    jest.mocked(useResizeObserver).mockReturnValue({ width: 184, height: 32 });
+
+    renderCard({
+      investigation: investigation(),
+      actions: <button type="button">Action</button>,
+    });
+
+    expect(screen.getByTestId('investigationCardActionsSpacer')).toHaveStyleRule(
+      'inline-size',
+      '184px'
+    );
   });
 });

@@ -32,17 +32,28 @@ dependsOn:
   - '@kbn/core-test-helpers-kbn-server'
   - '@kbn/core-test-helpers-so-type-serializer'
   - '@kbn/std'
+  - '@kbn/ols'
+  - '@kbn/test'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
   - jest-unit-tests
+  - jest-integration-tests
 fileGroups:
   src:
     - server/**/*
     - integration_tests/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
-tasks: {}
+tasks:
+  jest:
+    inputs:
+      - /**/server/saved_objects/index.{ts,tsx}
+      - /**/server/saved_objects/model_versions/**/*.{ts,tsx}
+      - /**/server/saved_objects/schemas/**/*.{ts,tsx}
+  jestIntegrationConfigs:
+    inputs:
+      - /**/server/saved_objects/index.{ts,tsx}
+      - /**/server/saved_objects/model_versions/**/*.{ts,tsx}
+      - /**/server/saved_objects/schemas/**/*.{ts,tsx}

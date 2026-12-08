@@ -41,7 +41,7 @@ import {
 } from './schema_sections';
 
 // Regex to extract JSON from markdown code blocks
-const INLINE_JSON_REGEX = /```(?:json)?\s*([\s\S]*?)\s*```/gm;
+const INLINE_JSON_REGEX = /```(?:json)?([\s\S]*?)```/gm;
 
 /**
  * Range bound to `?_tstart`/`?_tend` when a provided query runs to collect its
@@ -513,7 +513,9 @@ export const createVisualizationGraph = async (
 
     return {
       validatedConfig: lastValidateAction?.success ? lastValidateAction.config : null,
-      authoringNote: lastValidateAction?.success ? lastValidateAction.authoringNote ?? null : null,
+      authoringNote: lastValidateAction?.success
+        ? (lastValidateAction.authoringNote ?? null)
+        : null,
       error: lastValidateAction?.success ? null : lastValidateAction?.error || esqlError,
       esqlQuery: lastGenerateEsqlAction?.query || state.esqlQuery,
     };

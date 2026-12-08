@@ -61,7 +61,10 @@ jest.mock('./components/rule_create_options/rule_create_options_flyout', () => (
       <div data-test-subj="mockRuleCreateOptionsFlyout">
         <button data-test-subj="esqlBtn" onClick={props.onCreateEsqlRule as () => void} />
         <button data-test-subj="agentBtn" onClick={props.onCreateWithAgent as () => void} />
-        <button data-test-subj="thresholdBtn" onClick={props.onCreateThresholdRule as () => void} />
+        <button
+          data-test-subj="thresholdBtn"
+          onClick={() => (props.onCreateBuilderRule as (type: string) => void)('threshold')}
+        />
       </div>
     );
   },
@@ -72,6 +75,18 @@ jest.mock('@kbn/alerting-v2-rule-form', () => ({
   ComposeDiscoverFlyout: (props: Record<string, unknown>) => {
     capturedComposeProps = props;
     return <div data-test-subj="mockComposeDiscoverFlyout" />;
+  },
+  RuleBuilderRegistry: class {
+    public register() {}
+    public has() {
+      return false;
+    }
+    public get() {
+      return undefined;
+    }
+    public getCreateOptions() {
+      return [];
+    }
   },
 }));
 
@@ -180,6 +195,8 @@ describe('CreateRuleOptionsFlyout', () => {
       expect(capturedComposeProps.initialQuery).toBe('FROM logs-*');
       expect(capturedComposeProps.mode).toBe('create');
       expect(capturedComposeProps.onClose).toBe(onClose);
+      expect(capturedComposeProps.onHistoryBack).toEqual(expect.any(Function));
+      expect(screen.getByTestId('mockRuleCreateOptionsFlyout')).toBeInTheDocument();
       expect(capturedComposeProps.onCreateRule).toBeDefined();
       expect(
         (capturedComposeProps.services as AlertingV2KibanaServices).createActionPolicyFormFlyout
@@ -225,6 +242,28 @@ describe('CreateRuleOptionsFlyout', () => {
         expect(screen.getByTestId('mockComposeDiscoverFlyout')).toBeInTheDocument();
       });
       expect(capturedComposeProps.initialQuery).toBeUndefined();
+    });
+
+    it('returns to the selector when the form navigates back', async () => {
+      renderFlyout();
+      resolveServices(mockServices);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('mockRuleCreateOptionsFlyout')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByTestId('esqlBtn'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('mockComposeDiscoverFlyout')).toBeInTheDocument();
+      });
+
+      act(() => {
+        (capturedComposeProps.onHistoryBack as () => void)();
+      });
+
+      expect(screen.queryByTestId('mockComposeDiscoverFlyout')).not.toBeInTheDocument();
+      expect(screen.getByTestId('mockRuleCreateOptionsFlyout')).toBeInTheDocument();
     });
   });
 

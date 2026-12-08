@@ -14,12 +14,14 @@ import {
   DefaultPolicyRuleNotificationMessage,
   DefaultPolicyDeviceNotificationMessage,
   policyFactory,
+  policyFactoryWithoutPaidEnterpriseFeatures,
   policyFactoryWithoutPaidFeatures,
   policyFactoryWithSupportedFeatures,
 } from '../endpoint/models/policy_config';
 import { licenseMock } from '@kbn/licensing-plugin/common/licensing.mock';
 import type { PolicyConfig } from '../endpoint/types';
 import { ProtectionModes } from '../endpoint/types';
+import { setExportProviders } from '../endpoint/models/export_providers';
 
 describe('policy_config and licenses', () => {
   const Platinum = licenseMock.createLicense({ license: { type: 'platinum', mode: 'platinum' } });
@@ -35,6 +37,9 @@ describe('policy_config and licenses', () => {
     policy.windows.memory_protection.custom_yara_signatures = false;
     policy.mac.memory_protection.custom_yara_signatures = false;
     policy.linux.memory_protection.custom_yara_signatures = false;
+    if (policy.windows.attack_surface_reduction.registry_credential_hardening) {
+      policy.windows.attack_surface_reduction.registry_credential_hardening.enabled = false;
+    }
   };
 
   const omitCustomYaraSignatures = (policy: PolicyConfig) => {
@@ -42,6 +47,10 @@ describe('policy_config and licenses', () => {
       const memoryProtection: { custom_yara_signatures?: boolean } = policy[os].memory_protection;
       delete memoryProtection.custom_yara_signatures;
     }
+  };
+
+  const omitRegistryCredentialHardening = (policy: PolicyConfig) => {
+    delete policy.windows.attack_surface_reduction.registry_credential_hardening;
   };
 
   describe('isEndpointPolicyValidForLicense', () => {
@@ -109,6 +118,7 @@ describe('policy_config and licenses', () => {
       policy.windows.ransomware.supported = true;
       policy.mac.ransomware.mode = ProtectionModes.prevent;
       policy.mac.ransomware.supported = true;
+      policy.linux.ransomware = { mode: ProtectionModes.prevent, supported: true };
       // memory protection
       policy.windows.memory_protection.mode = ProtectionModes.prevent;
       policy.windows.memory_protection.supported = true;
@@ -135,6 +145,7 @@ describe('policy_config and licenses', () => {
       policy.windows.ransomware.supported = true;
       policy.mac.popup.ransomware.enabled = true;
       policy.mac.ransomware.supported = true;
+      policy.linux.ransomware = { mode: ProtectionModes.off, supported: true };
       // memory protection
       policy.windows.popup.memory_protection.enabled = true;
       policy.windows.memory_protection.supported = true;
@@ -231,6 +242,21 @@ describe('policy_config and licenses', () => {
         expect(valid).toBeFalsy();
       });
 
+      it('blocks the Linux ransomware notification to be turned on for Gold and below licenses', () => {
+        const policy = policyFactoryWithoutPaidFeatures();
+        policy.linux.popup.ransomware = { message: '', enabled: true };
+
+        expect(isEndpointPolicyValidForLicense(policy, Gold)).toBeFalsy();
+        expect(isEndpointPolicyValidForLicense(policy, Basic)).toBeFalsy();
+      });
+
+      it('allows a policy without a Linux ransomware notification for Gold and below licenses', () => {
+        const policy = policyFactoryWithoutPaidFeatures();
+        delete policy.linux.popup.ransomware;
+
+        expect(isEndpointPolicyValidForLicense(policy, Gold)).toBeTruthy();
+      });
+
       it('allows ransomware notification message changes with a Platinum license', () => {
         const policy = policyFactory();
         disableEnterpriseFeatures(policy);
@@ -249,6 +275,14 @@ describe('policy_config and licenses', () => {
 
         valid = isEndpointPolicyValidForLicense(policy, Basic);
         expect(valid).toBeFalsy();
+      });
+
+      it('blocks Linux ransomware notification message changes for Gold and below licenses', () => {
+        const policy = policyFactoryWithoutPaidFeatures();
+        policy.linux.popup.ransomware = { message: 'BOOM', enabled: false };
+
+        expect(isEndpointPolicyValidForLicense(policy, Gold)).toBeFalsy();
+        expect(isEndpointPolicyValidForLicense(policy, Basic)).toBeFalsy();
       });
     });
 
@@ -490,6 +524,7 @@ describe('policy_config and licenses', () => {
       const popupMessage = 'WOOP WOOP';
       policy.windows.popup.ransomware.message = popupMessage;
       policy.mac.popup.ransomware.message = popupMessage;
+      policy.linux.popup.ransomware = { message: popupMessage, enabled: true };
 
       const retPolicy = unsetPolicyFeaturesAccordingToLicenseLevel(policy, Gold);
 
@@ -501,6 +536,7 @@ describe('policy_config and licenses', () => {
       expect(retPolicy.mac.ransomware.mode).toEqual(defaults.mac.ransomware.mode);
       expect(retPolicy.mac.popup.ransomware.enabled).toEqual(defaults.mac.popup.ransomware.enabled);
       expect(retPolicy.mac.popup.ransomware.message).not.toEqual(popupMessage);
+      expect(retPolicy.linux.popup.ransomware).toEqual(defaults.linux.popup.ransomware);
 
       // need to invert the test, since it could be either value
       expect(['', DefaultPolicyNotificationMessage]).toContain(
@@ -1097,6 +1133,309 @@ describe('policy_config and licenses', () => {
           expect(stripped[os].advanced).not.toHaveProperty('memory_protection');
         }
       });
+    });
+  });
+
+  describe('macOS ransomware', () => {
+    it.each([
+      ['Platinum', Platinum],
+      ['Enterprise', Enterprise],
+    ])('allows absent macOS ransomware settings with a %s license', (_, license) => {
+      const policy = policyFactoryWithoutPaidEnterpriseFeatures();
+      Reflect.deleteProperty(policy.mac, 'ransomware');
+      Reflect.deleteProperty(policy.mac.popup, 'ransomware');
+
+      expect(isEndpointPolicyValidForLicense(policy, license)).toBe(true);
+    });
+
+    it.each([
+      ['Gold', Gold],
+      ['Basic', Basic],
+    ])('allows absent macOS ransomware settings with a %s license', (_, license) => {
+      const policy = policyFactoryWithoutPaidFeatures();
+      Reflect.deleteProperty(policy.mac, 'ransomware');
+      Reflect.deleteProperty(policy.mac.popup, 'ransomware');
+
+      expect(isEndpointPolicyValidForLicense(policy, license)).toBe(true);
+    });
+
+    it.each([
+      ['Platinum', Platinum, policyFactoryWithoutPaidEnterpriseFeatures],
+      ['Gold', Gold, policyFactoryWithoutPaidFeatures],
+    ])('blocks null macOS ransomware with a %s license', (_, license, createPolicy) => {
+      const policy = createPolicy();
+      Reflect.set(policy.mac, 'ransomware', null);
+
+      expect(isEndpointPolicyValidForLicense(policy, license)).toBe(false);
+    });
+  });
+
+  describe('Linux ransomware', () => {
+    const omitLinuxRansomware = (policy: PolicyConfig) => {
+      delete policy.linux.ransomware;
+    };
+
+    it('blocks Linux ransomware turned on below Platinum', () => {
+      const policy = policyFactoryWithoutPaidFeatures();
+      policy.linux.ransomware = { mode: ProtectionModes.prevent, supported: false };
+
+      expect(isEndpointPolicyValidForLicense(policy, Gold)).toBe(false);
+      expect(isEndpointPolicyValidForLicense(policy, Basic)).toBe(false);
+    });
+
+    it('blocks Linux ransomware marked supported below Platinum', () => {
+      const policy = policyFactoryWithoutPaidFeatures();
+      policy.linux.ransomware = { mode: ProtectionModes.off, supported: true };
+
+      expect(isEndpointPolicyValidForLicense(policy, Gold)).toBe(false);
+    });
+
+    it('blocks Linux ransomware marked unsupported with a Platinum license', () => {
+      const policy = policyFactory();
+      disableEnterpriseFeatures(policy);
+      policy.linux.ransomware = { mode: ProtectionModes.prevent, supported: false };
+
+      expect(isEndpointPolicyValidForLicense(policy, Platinum)).toBe(false);
+    });
+
+    it('allows a policy without Linux ransomware at every license tier', () => {
+      const platinumPolicy = policyFactory();
+      disableEnterpriseFeatures(platinumPolicy);
+      omitLinuxRansomware(platinumPolicy);
+      const goldPolicy = policyFactoryWithoutPaidFeatures();
+      omitLinuxRansomware(goldPolicy);
+
+      expect(isEndpointPolicyValidForLicense(platinumPolicy, Platinum)).toBe(true);
+      expect(isEndpointPolicyValidForLicense(goldPolicy, Gold)).toBe(true);
+      expect(isEndpointPolicyValidForLicense(goldPolicy, Basic)).toBe(true);
+    });
+
+    it('turns Linux ransomware off and unsupported on downgrade so license_watch converges', () => {
+      for (const license of [Gold, Basic]) {
+        const stripped = unsetPolicyFeaturesAccordingToLicenseLevel(policyFactory(), license);
+
+        expect(stripped.linux.ransomware).toEqual({ mode: ProtectionModes.off, supported: false });
+        expect(isEndpointPolicyValidForLicense(stripped, license)).toBe(true);
+      }
+    });
+
+    it('marks Linux ransomware supported on upgrade to Platinum and keeps its mode', () => {
+      const policy = policyFactoryWithoutPaidFeatures();
+      policy.linux.ransomware = { mode: ProtectionModes.detect, supported: false };
+
+      const upgraded = unsetPolicyFeaturesAccordingToLicenseLevel(policy, Platinum);
+
+      expect(upgraded.linux.ransomware).toEqual({ mode: ProtectionModes.detect, supported: true });
+    });
+
+    it('leaves an absent Linux ransomware absent on every license change', () => {
+      for (const license of [Enterprise, Platinum, Gold, Basic]) {
+        const policy = policyFactory();
+        omitLinuxRansomware(policy);
+
+        const result = unsetPolicyFeaturesAccordingToLicenseLevel(policy, license);
+
+        expect(result.linux).not.toHaveProperty('ransomware');
+      }
+    });
+
+    describe('with a malformed or missing Linux branch', () => {
+      it.each([
+        ['Platinum', Platinum, policyFactoryWithoutPaidEnterpriseFeatures],
+        ['Gold', Gold, policyFactoryWithoutPaidFeatures],
+      ])('blocks a null Linux ransomware with a %s license', (_, license, createPolicy) => {
+        const policy = createPolicy();
+        Reflect.set(policy.linux, 'ransomware', null);
+
+        expect(isEndpointPolicyValidForLicense(policy, license)).toBe(false);
+      });
+
+      it.each([
+        ['Platinum', Platinum, policyFactoryWithoutPaidEnterpriseFeatures],
+        ['Gold', Gold, policyFactoryWithoutPaidFeatures],
+      ])(
+        'blocks a null Linux ransomware notification with a %s license',
+        (_, license, createPolicy) => {
+          const policy = createPolicy();
+          Reflect.set(policy.linux.popup, 'ransomware', null);
+
+          expect(isEndpointPolicyValidForLicense(policy, license)).toBe(false);
+        }
+      );
+
+      it('blocks memory protection for Gold when the Linux popup is missing', () => {
+        const policy = policyFactoryWithoutPaidFeatures();
+        policy.windows.memory_protection.mode = ProtectionModes.prevent;
+        policy.windows.memory_protection.supported = true;
+        Reflect.deleteProperty(policy.linux, 'popup');
+
+        expect(isEndpointPolicyValidForLicense(policy, Gold)).toBe(false);
+      });
+
+      it('allows a Platinum-valid policy without Linux ransomware or a Linux popup', () => {
+        const policy = policyFactoryWithoutPaidEnterpriseFeatures();
+        omitLinuxRansomware(policy);
+        Reflect.deleteProperty(policy.linux, 'popup');
+
+        expect(isEndpointPolicyValidForLicense(policy, Platinum)).toBe(true);
+      });
+
+      it('blocks a Linux ransomware without `supported` with a Platinum license', () => {
+        const policy = policyFactoryWithoutPaidEnterpriseFeatures();
+        Reflect.set(policy.linux, 'ransomware', { mode: ProtectionModes.prevent });
+
+        expect(isEndpointPolicyValidForLicense(policy, Platinum)).toBe(false);
+      });
+
+      it('blocks a Linux ransomware without `supported` with a Gold license', () => {
+        const policy = policyFactoryWithoutPaidFeatures();
+        Reflect.set(policy.linux, 'ransomware', { mode: ProtectionModes.off });
+
+        expect(isEndpointPolicyValidForLicense(policy, Gold)).toBe(false);
+      });
+
+      it('blocks a Linux ransomware notification without `message` with a Gold license', () => {
+        const policy = policyFactoryWithoutPaidFeatures();
+        Reflect.set(policy.linux.popup, 'ransomware', { enabled: false });
+
+        expect(isEndpointPolicyValidForLicense(policy, Gold)).toBe(false);
+      });
+
+      it.each([
+        ['Platinum', Platinum, policyFactoryWithoutPaidEnterpriseFeatures],
+        ['Gold', Gold, policyFactoryWithoutPaidFeatures],
+      ])(
+        'allows a legacy policy without Linux ransomware or its notification with a %s license',
+        (_, license, createPolicy) => {
+          const policy = createPolicy();
+          omitLinuxRansomware(policy);
+          delete policy.linux.popup.ransomware;
+
+          expect(isEndpointPolicyValidForLicense(policy, license)).toBe(true);
+        }
+      );
+    });
+  });
+
+  describe('registry credential hardening license gating', () => {
+    it('allows a policy with registry_credential_hardening absent below Enterprise', () => {
+      const platinumPolicy = policyFactory();
+      disableEnterpriseFeatures(platinumPolicy);
+      omitRegistryCredentialHardening(platinumPolicy);
+      expect(isEndpointPolicyValidForLicense(platinumPolicy, Platinum)).toBe(true);
+
+      const unpaidPolicy = policyFactoryWithoutPaidFeatures();
+      omitRegistryCredentialHardening(unpaidPolicy);
+      expect(isEndpointPolicyValidForLicense(unpaidPolicy, Gold)).toBe(true);
+      expect(isEndpointPolicyValidForLicense(unpaidPolicy, Basic)).toBe(true);
+    });
+
+    it('is invalid below Enterprise when registry_credential_hardening is enabled', () => {
+      const platinumPolicy = policyFactory();
+      disableEnterpriseFeatures(platinumPolicy);
+      platinumPolicy.windows.attack_surface_reduction.registry_credential_hardening = {
+        enabled: true,
+      };
+      expect(isEndpointPolicyValidForLicense(platinumPolicy, Platinum)).toBe(false);
+
+      const unpaidPolicy = policyFactoryWithoutPaidFeatures();
+      unpaidPolicy.windows.attack_surface_reduction.registry_credential_hardening = {
+        enabled: true,
+      };
+      expect(isEndpointPolicyValidForLicense(unpaidPolicy, Gold)).toBe(false);
+      expect(isEndpointPolicyValidForLicense(unpaidPolicy, Basic)).toBe(false);
+    });
+
+    it('allows registry_credential_hardening disabled below Enterprise', () => {
+      const policy = policyFactory();
+      disableEnterpriseFeatures(policy);
+      expect(isEndpointPolicyValidForLicense(policy, Platinum)).toBe(true);
+    });
+
+    it('turns registry_credential_hardening off below Enterprise and keeps it for Enterprise', () => {
+      const enterprisePolicy = unsetPolicyFeaturesAccordingToLicenseLevel(
+        policyFactory(),
+        Enterprise
+      );
+      expect(
+        enterprisePolicy.windows.attack_surface_reduction.registry_credential_hardening?.enabled
+      ).toBe(true);
+      expect(isEndpointPolicyValidForLicense(enterprisePolicy, Enterprise)).toBe(true);
+
+      for (const license of [Platinum, Gold, Basic]) {
+        const stripped = unsetPolicyFeaturesAccordingToLicenseLevel(policyFactory(), license);
+        expect(
+          stripped.windows.attack_surface_reduction.registry_credential_hardening?.enabled
+        ).toBe(false);
+        expect(isEndpointPolicyValidForLicense(stripped, license)).toBe(true);
+      }
+    });
+
+    it('leaves an absent registry_credential_hardening absent on every downgrade', () => {
+      for (const license of [Platinum, Gold, Basic]) {
+        const policy = policyFactory();
+        omitRegistryCredentialHardening(policy);
+
+        const stripped = unsetPolicyFeaturesAccordingToLicenseLevel(policy, license);
+
+        expect(stripped.windows.attack_surface_reduction).not.toHaveProperty(
+          'registry_credential_hardening'
+        );
+        expect(isEndpointPolicyValidForLicense(stripped, license)).toBe(true);
+      }
+    });
+  });
+
+  describe('export providers license gating', () => {
+    const withExportProviders = (policy: PolicyConfig): PolicyConfig =>
+      setExportProviders(policy, [
+        { id: 'azure-1', type: 'azure_blob', account_name: 'myaccount', container: 'my-container' },
+      ]);
+
+    it('allows a policy with export providers with an Enterprise license', () => {
+      expect(
+        isEndpointPolicyValidForLicense(withExportProviders(policyFactory()), Enterprise)
+      ).toBe(true);
+    });
+
+    it('allows a policy without export providers below Enterprise', () => {
+      expect(
+        isEndpointPolicyValidForLicense(policyFactoryWithoutPaidEnterpriseFeatures(), Platinum)
+      ).toBe(true);
+      expect(isEndpointPolicyValidForLicense(policyFactoryWithoutPaidFeatures(), Gold)).toBe(true);
+      expect(isEndpointPolicyValidForLicense(policyFactoryWithoutPaidFeatures(), Basic)).toBe(true);
+    });
+
+    it.each([
+      ['Platinum', Platinum, policyFactoryWithoutPaidEnterpriseFeatures],
+      ['Gold', Gold, policyFactoryWithoutPaidFeatures],
+      ['Basic', Basic, policyFactoryWithoutPaidFeatures],
+    ])(
+      'is invalid when export providers are configured with a %s license',
+      (_, license, createPolicy) => {
+        expect(isEndpointPolicyValidForLicense(withExportProviders(createPolicy()), license)).toBe(
+          false
+        );
+      }
+    );
+
+    it('removes export providers below Enterprise and keeps them for Enterprise', () => {
+      const policy = withExportProviders(policyFactory());
+
+      const enterprisePolicy = unsetPolicyFeaturesAccordingToLicenseLevel(policy, Enterprise);
+      expect(enterprisePolicy.windows.response_actions?.export_providers).toEqual(
+        policy.windows.response_actions?.export_providers
+      );
+      expect(isEndpointPolicyValidForLicense(enterprisePolicy, Enterprise)).toBe(true);
+
+      for (const license of [Platinum, Gold, Basic]) {
+        const stripped = unsetPolicyFeaturesAccordingToLicenseLevel(policy, license);
+
+        expect(stripped.windows).not.toHaveProperty('response_actions');
+        expect(stripped.mac).not.toHaveProperty('response_actions');
+        expect(stripped.linux).not.toHaveProperty('response_actions');
+        expect(isEndpointPolicyValidForLicense(stripped, license)).toBe(true);
+      }
     });
   });
 });

@@ -15,6 +15,7 @@ import {
   ruleSavedObjectAttributesSchemaV6,
   ruleSavedObjectAttributesSchemaV7,
   ruleSavedObjectAttributesSchemaV8,
+  ruleSavedObjectAttributesSchemaV9,
 } from '../schemas/rule_saved_object_attributes';
 import { migrateRuleArtifactsToData } from './migrate_rule_artifacts_to_data';
 import { migrateDashboardArtifactDataKey } from './migrate_dashboard_artifact_data_key';
@@ -228,6 +229,40 @@ export const ruleModelVersions: SavedObjectsModelVersionMap = {
     schemas: {
       forwardCompatibility: ruleSavedObjectAttributesSchemaV8.extends({}, { unknowns: 'ignore' }),
       create: ruleSavedObjectAttributesSchemaV8,
+    },
+  },
+  '11': {
+    /*
+     * Indexes the existing `metadata.template.id`. The attribute shape is
+     * unchanged, so existing rules need no backfill. A rollback to model
+     * version 10 drops the mapping; counts read zero until it returns.
+     */
+    changes: [
+      {
+        type: 'mappings_addition',
+        addedMappings: {
+          metadata: {
+            properties: {
+              template: {
+                properties: {
+                  id: { type: 'keyword', ignore_above: 256 },
+                },
+              },
+            },
+          },
+        },
+      },
+    ],
+    schemas: {
+      forwardCompatibility: ruleSavedObjectAttributesSchemaV8.extends({}, { unknowns: 'ignore' }),
+      create: ruleSavedObjectAttributesSchemaV8,
+    },
+  },
+  '12': {
+    changes: [],
+    schemas: {
+      forwardCompatibility: ruleSavedObjectAttributesSchemaV9.extends({}, { unknowns: 'ignore' }),
+      create: ruleSavedObjectAttributesSchemaV9,
     },
   },
 };

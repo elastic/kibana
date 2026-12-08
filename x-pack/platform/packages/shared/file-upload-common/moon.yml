@@ -19,6 +19,7 @@ project:
 dependsOn:
   - '@kbn/data-plugin'
   - '@kbn/core'
+  - '@kbn/field-types'
 tags:
   - shared-common
   - package
@@ -30,6 +31,4 @@ fileGroups:
   src:
     - '**/*.ts'
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

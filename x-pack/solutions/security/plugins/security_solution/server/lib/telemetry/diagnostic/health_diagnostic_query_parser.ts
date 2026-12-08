@@ -5,9 +5,10 @@
  * 2.0.
  */
 
-import { z, lazySchema } from '@kbn/zod/v4';
+import { z, lazySchema, isoDateTime } from '@kbn/zod/v4';
 import * as YAML from 'yaml';
 import semver from 'semver';
+import { toDateOnly } from './health_diagnostic_utils';
 import {
   Action,
   QueryType,
@@ -24,15 +25,14 @@ type ValidVersion = (typeof VALID_VERSIONS)[number];
 const filterlistSchema = lazySchema(() => z.record(z.string(), z.enum(Action)));
 const queryTypeSchema = lazySchema(() => z.enum(QueryType));
 // Accepts YYYY-MM-DD dates, full ISO datetime strings, and YAML Date objects.
-// The complete input is validated (no truncation) and normalised to an ISO instant:
-// a bare date maps to start-of-day UTC, a datetime keeps its exact instant.
+// The complete input is validated, then normalised to its YYYY-MM-DD date component
 const expiresAtSchema = lazySchema(() =>
   z
     .preprocess(
       (val) => (val instanceof Date ? val.toISOString() : val),
-      z.union([z.iso.date(), z.iso.datetime({ offset: true })])
+      z.union([z.iso.date(), isoDateTime({ offset: true })])
     )
-    .transform((val) => new Date(val).toISOString())
+    .transform(toDateOnly)
     .optional()
 );
 
@@ -239,18 +239,21 @@ const validateEncryptDocument = (
 // V3 API integrations: accepts a comma-separated string OR a YAML string[] sequence,
 // unlike v2 integrations which only accepts a string.
 const v3IntegrationsSchema = lazySchema(() =>
-  z.preprocess((val) => {
-    if (val === undefined || val === null) return undefined;
-    if (typeof val === 'string') {
-      const parts = val
-        .split(',')
-        .map((p) => p.trim())
-        .filter((p) => p.length > 0);
-      return parts.length > 0 ? parts : undefined;
-    }
-    if (Array.isArray(val)) return val.length > 0 ? val : undefined;
-    return val; // invalid types pass through to schema validation
-  }, z.array(z.string().min(1)).min(1).optional())
+  z.preprocess(
+    (val) => {
+      if (val === undefined || val === null) return undefined;
+      if (typeof val === 'string') {
+        const parts = val
+          .split(',')
+          .map((p) => p.trim())
+          .filter((p) => p.length > 0);
+        return parts.length > 0 ? parts : undefined;
+      }
+      if (Array.isArray(val)) return val.length > 0 ? val : undefined;
+      return val; // invalid types pass through to schema validation
+    },
+    z.array(z.string().min(1)).min(1).optional()
+  )
 );
 
 // V3 API: targets a Kibana/ES HTTP endpoint + all previous attributes.
@@ -393,12 +396,15 @@ const v4ApiSchema = lazySchema(() =>
 // with Zod errors directly — the output type is always HealthDiagnosticQuery.
 const QueryDescriptor: z.ZodType<HealthDiagnosticQuery> = lazySchema(() =>
   z
-    .preprocess((raw) => {
-      if (!raw || typeof raw !== 'object') return raw;
-      const obj = raw as Record<string, unknown>;
-      // Descriptors without a version field are legacy v1.
-      return 'version' in obj ? obj : { ...obj, version: 1 };
-    }, z.union([v1Schema, v2Schema, v3ApiSchema, v3IndexSchema, v4ApiSchema, v4IndexSchema]))
+    .preprocess(
+      (raw) => {
+        if (!raw || typeof raw !== 'object') return raw;
+        const obj = raw as Record<string, unknown>;
+        // Descriptors without a version field are legacy v1.
+        return 'version' in obj ? obj : { ...obj, version: 1 };
+      },
+      z.union([v1Schema, v2Schema, v3ApiSchema, v3IndexSchema, v4ApiSchema, v4IndexSchema])
+    )
     .catch((ctx) => {
       const raw = ctx.value as Record<string, unknown> | null;
       const version = raw?.version;

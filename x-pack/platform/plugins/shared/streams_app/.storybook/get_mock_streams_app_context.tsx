@@ -12,7 +12,7 @@ import type { DataStreamsStatsClient } from '@kbn/dataset-quality-plugin/public/
 import { fieldFormatsServiceMock } from '@kbn/field-formats-plugin/public/mocks';
 import { fieldsMetadataPluginPublicMock } from '@kbn/fields-metadata-plugin/public/mocks';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { licensingMock } from '@kbn/licensing-plugin/public/mocks';
 import type { UnifiedDocViewerStart } from '@kbn/unified-doc-viewer-plugin/public';
 import type { IUnifiedSearchPluginServices } from '@kbn/unified-search-plugin/public';
@@ -22,9 +22,16 @@ import { merge } from 'lodash';
 import React, { useMemo } from 'react';
 import { Subject } from 'rxjs';
 import type { DeepPartial } from 'utility-types';
+import type { ComponentCatalogue } from '@kbn/streams-schema';
 import type { StreamsAppKibanaContext } from '../public/hooks/use_kibana';
+import componentCatalogueSnapshot from '../public/services/component_catalogue/catalogue_snapshot/components_v1.json';
 import { StreamsTelemetryService } from '../public/telemetry/service';
 import type { StreamsAppStartDependencies } from '../public/types';
+
+const componentCatalogueFixture = {
+  catalogue: componentCatalogueSnapshot as ComponentCatalogue,
+  stale: false,
+};
 
 export function getMockStreamsAppContext(): StreamsAppKibanaContext {
   const appParams = coreMock.createAppMountParameters();
@@ -112,6 +119,10 @@ export function getMockStreamsAppContext(): StreamsAppKibanaContext {
     services: {
       dataStreamsClient: Promise.resolve({} as unknown as DataStreamsStatsClient),
       telemetryClient: telemetryService.getClient(),
+      componentCatalogue: {
+        getCatalogue: () => Promise.resolve(componentCatalogueFixture),
+        getLastCatalogue: () => componentCatalogueFixture,
+      },
       version: '1.0.0',
     },
     isServerless: false,

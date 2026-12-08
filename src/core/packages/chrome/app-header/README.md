@@ -123,7 +123,7 @@ Discover uses `DiscoverAppHeader` from `@kbn/app-header/discover` to place its U
 the title. This is a Discover-specific layout exception; other apps should use the structured
 `tabs` or `badges` props on `AppHeader`. The public header components discard undeclared props, so
 this internal title slot cannot be forced through a type suppression. When the tabs bar is present,
-it owns the bottom separator and title actions remain visible without hovering.
+it owns the bottom separator.
 
 ## Loading skeleton
 
@@ -332,6 +332,8 @@ import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
 
 expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent('My app');
 ```
+
+FTR and Scout run in Node and can't load EUI, so they import the same values from `@kbn/app-header/test_subjects`.
 
 `APP_HEADER_TEST_SUBJECTS.title` is placed on the visible title text element (not the wrapper), so
 exact text matchers such as Playwright `toHaveText` or jest exact text resolve to just the rendered

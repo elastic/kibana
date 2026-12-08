@@ -63,6 +63,16 @@ describe('Actions Plugin', () => {
       `);
     });
 
+    it.each([undefined, false, true])(
+      'exposes catalog config %s with a false default',
+      (enabled) => {
+        const context = coreMock.createPluginInitializerContext(
+          enabled === undefined ? {} : { catalog: { enabled } }
+        );
+        expect(new Plugin(context).setup().isCatalogEnabled).toBe(enabled ?? false);
+      }
+    );
+
     it('returns isWebhookSslWithPfxEnabled if set in kibana config', async () => {
       const context = coreMock.createPluginInitializerContext({
         webhook: {
@@ -103,11 +113,11 @@ describe('Actions Plugin', () => {
       expect(pluginSetup.isEarsEnabled).toBe(false);
     });
 
-    it('returns isInboundEventsEnabled as false when not configured', async () => {
+    it('returns isInboundEventsEnabled as true when not configured', async () => {
       const context = coreMock.createPluginInitializerContext({});
       const plugin = new Plugin(context);
       const pluginSetup = plugin.setup();
-      expect(pluginSetup.isInboundEventsEnabled).toBe(false);
+      expect(pluginSetup.isInboundEventsEnabled).toBe(true);
     });
 
     it('returns isInboundEventsEnabled as false when inboundEvents.enabled is false', async () => {

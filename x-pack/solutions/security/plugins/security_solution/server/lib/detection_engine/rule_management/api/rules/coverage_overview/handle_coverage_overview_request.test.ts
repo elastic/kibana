@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { MitreDataUnavailableError } from '@kbn/security-mitre-attack-common';
 import type { Rule } from '@kbn/alerting-plugin/common';
 import { rulesClientMock } from '@kbn/alerting-plugin/server/mocks';
 import { findRules } from '../../../logic/search/find_rules';
@@ -207,7 +208,11 @@ describe('handleCoverageOverviewRequest', () => {
     });
 
     const failingList = jest.fn().mockRejectedValue(new Error('SO unavailable'));
-    const mitreDataClient: MitreAttackDataClient = { list: failingList, getById: jest.fn() };
+    const mitreDataClient: MitreAttackDataClient = {
+      list: failingList,
+      getById: jest.fn(),
+      getStatus: jest.fn().mockReturnValue({ status: 'ready' }),
+    };
 
     const result = await handleCoverageOverviewRequest({
       params: {},
@@ -250,8 +255,12 @@ describe('handleCoverageOverviewRequest', () => {
     // Simulates the state where the managed SO has not yet been populated.
     const emptyList = jest
       .fn()
-      .mockResolvedValue({ tactics: [], techniques: [], subtechniques: [] });
-    const mitreDataClient: MitreAttackDataClient = { list: emptyList, getById: jest.fn() };
+      .mockRejectedValue(new MitreDataUnavailableError('population_failed'));
+    const mitreDataClient: MitreAttackDataClient = {
+      list: emptyList,
+      getById: jest.fn(),
+      getStatus: jest.fn().mockReturnValue({ status: 'ready' }),
+    };
 
     const result = await handleCoverageOverviewRequest({
       params: {},
@@ -260,6 +269,121 @@ describe('handleCoverageOverviewRequest', () => {
 
     // Rule must still appear in rules_data and coverage; invalid-ID detection is
     // skipped entirely so no false positives appear in invalid_mitre_ids.
+    expect(result.rules_data['rule-with-mitre']).toBeDefined();
+    expect(result.invalid_mitre_ids).toEqual({});
+  });
+
+  it('skips invalid-ID detection when MITRE data is degraded, avoiding false positives from partial data', async () => {
+    const ruleWithMitre: Rule = {
+      id: 'rule-with-mitre',
+      name: 'Some Rule',
+      enabled: true,
+      params: {
+        threat: [
+          {
+            framework: 'MITRE ATT&CK',
+            tactic: {
+              id: VALID_TACTIC_ID,
+              name: 'Defense Evasion',
+              reference: 'https://attack.mitre.org/tactics/TA0005/',
+            },
+            technique: [
+              {
+                id: 'T1059',
+                name: 'Command and Scripting Interpreter',
+                reference: 'https://attack.mitre.org/techniques/T1059/',
+              },
+            ],
+          },
+        ],
+      },
+    } as unknown as Rule;
+
+    (findRules as jest.Mock).mockResolvedValueOnce({
+      total: 1,
+      page: 1,
+      perPage: 10000,
+      data: [ruleWithMitre],
+    });
+
+    // Partial data: T1059 is missing, which would be flagged as invalid if validated.
+    const partialBuckets = makeManagedBuckets(
+      buildValidMitreIdsFromBuckets({
+        tactics: [{ id: VALID_TACTIC_ID }],
+        techniques: [{ id: 'T1566' }],
+        subtechniques: [],
+      })
+    );
+    const mitreDataClient: MitreAttackDataClient = {
+      list: jest.fn().mockResolvedValue(partialBuckets),
+      getById: jest.fn(),
+      getStatus: jest.fn().mockReturnValue({ status: 'degraded' }),
+    };
+
+    const result = await handleCoverageOverviewRequest({
+      params: {},
+      deps: { rulesClient: rulesClientMock.create(), mitreDataClient },
+    });
+
+    expect(result.rules_data['rule-with-mitre']).toBeDefined();
+    expect(result.invalid_mitre_ids).toEqual({});
+  });
+
+  it('skips invalid-ID detection when MITRE data turns degraded during the read (failed before, degraded after)', async () => {
+    const ruleWithMitre: Rule = {
+      id: 'rule-with-mitre',
+      name: 'Some Rule',
+      enabled: true,
+      params: {
+        threat: [
+          {
+            framework: 'MITRE ATT&CK',
+            tactic: {
+              id: VALID_TACTIC_ID,
+              name: 'Defense Evasion',
+              reference: 'https://attack.mitre.org/tactics/TA0005/',
+            },
+            technique: [
+              {
+                id: 'T1059',
+                name: 'Command and Scripting Interpreter',
+                reference: 'https://attack.mitre.org/techniques/T1059/',
+              },
+            ],
+          },
+        ],
+      },
+    } as unknown as Rule;
+
+    (findRules as jest.Mock).mockResolvedValueOnce({
+      total: 1,
+      page: 1,
+      perPage: 10000,
+      data: [ruleWithMitre],
+    });
+
+    // Partial data: T1059 is missing, which would be flagged as invalid if validated.
+    const partialBuckets = makeManagedBuckets(
+      buildValidMitreIdsFromBuckets({
+        tactics: [{ id: VALID_TACTIC_ID }],
+        techniques: [{ id: 'T1566' }],
+        subtechniques: [],
+      })
+    );
+    const mitreDataClient: MitreAttackDataClient = {
+      list: jest.fn().mockResolvedValue(partialBuckets),
+      getById: jest.fn(),
+      getStatus: jest
+        .fn()
+        .mockReturnValueOnce({ status: 'failed' })
+        .mockReturnValueOnce({ status: 'degraded' }),
+    };
+
+    const result = await handleCoverageOverviewRequest({
+      params: {},
+      deps: { rulesClient: rulesClientMock.create(), mitreDataClient },
+    });
+
     expect(result.rules_data['rule-with-mitre']).toBeDefined();
     expect(result.invalid_mitre_ids).toEqual({});
   });
@@ -273,7 +397,11 @@ describe('handleCoverageOverviewRequest', () => {
 
     const managedBuckets = makeManagedBuckets(validIdSets);
     const mockList = jest.fn().mockResolvedValue(managedBuckets);
-    const mitreDataClient: MitreAttackDataClient = { list: mockList, getById: jest.fn() };
+    const mitreDataClient: MitreAttackDataClient = {
+      list: mockList,
+      getById: jest.fn(),
+      getStatus: jest.fn().mockReturnValue({ status: 'ready' }),
+    };
 
     const ruleWithBogusIds: Rule = {
       id: 'rule-bogus',
@@ -331,8 +459,9 @@ describe('handleCoverageOverviewRequest', () => {
       deps: { rulesClient: rulesClientMock.create(), mitreDataClient },
     });
 
-    // The managed client's list() must have been called to resolve MITRE IDs.
+    // No fetched rule references ATLAS, so only the enterprise framework is resolved.
     expect(mockList).toHaveBeenCalledTimes(1);
+    expect(mockList).toHaveBeenCalledWith({ framework: 'enterprise' });
 
     // Bogus tactic not in the managed buckets → invalid.
     expect(result.invalid_mitre_ids['rule-bogus']).toEqual(
@@ -341,6 +470,187 @@ describe('handleCoverageOverviewRequest', () => {
 
     // Valid IDs are in the managed buckets → not invalid.
     expect(result.invalid_mitre_ids['rule-valid']).toBeUndefined();
+  });
+
+  describe('MITRE ATLAS', () => {
+    const ATLAS_TACTIC_ID = 'AML.TA0000';
+    const ATLAS_TECHNIQUE_ID = 'AML.T0044';
+    const ATLAS_SUBTECHNIQUE_ID = 'AML.T0024.002';
+
+    const makeAtlasThreat = (techniqueId = ATLAS_TECHNIQUE_ID) => ({
+      framework: 'MITRE ATLAS',
+      tactic: {
+        id: ATLAS_TACTIC_ID,
+        name: 'Reconnaissance',
+        reference: 'https://atlas.mitre.org/tactics/AML.TA0000',
+      },
+      technique: [
+        {
+          id: techniqueId,
+          name: 'Full ML Model Access',
+          reference: `https://atlas.mitre.org/techniques/${techniqueId}`,
+          subtechnique: [
+            {
+              id: ATLAS_SUBTECHNIQUE_ID,
+              name: 'Extract ML Model',
+              reference: `https://atlas.mitre.org/techniques/${ATLAS_SUBTECHNIQUE_ID}`,
+            },
+          ],
+        },
+      ],
+    });
+
+    const makeAttackThreat = () => ({
+      framework: 'MITRE ATT&CK',
+      tactic: {
+        id: VALID_TACTIC_ID,
+        name: 'Defense Evasion',
+        reference: 'https://attack.mitre.org/tactics/TA0005/',
+      },
+      technique: [
+        {
+          id: VALID_TECHNIQUE_ID,
+          name: 'Abuse Elevation Control Mechanism',
+          reference: 'https://attack.mitre.org/techniques/T1548/',
+        },
+      ],
+    });
+
+    const makeRule = (id: string, threat: unknown[]): Rule =>
+      ({ id, name: id, enabled: true, params: { threat } }) as unknown as Rule;
+
+    const enterpriseBuckets = {
+      framework: 'enterprise' as const,
+      tactics: [{ id: VALID_TACTIC_ID }],
+      techniques: [{ id: VALID_TECHNIQUE_ID }],
+      subtechniques: [],
+    };
+    const atlasBuckets = {
+      framework: 'atlas' as const,
+      tactics: [{ id: ATLAS_TACTIC_ID }],
+      techniques: [{ id: ATLAS_TECHNIQUE_ID }],
+      subtechniques: [{ id: ATLAS_SUBTECHNIQUE_ID }],
+    };
+
+    const makeClient = (atlasAvailable: boolean): MitreAttackDataClient => ({
+      list: jest.fn().mockImplementation(async ({ framework }: { framework?: string } = {}) => {
+        if (framework === 'atlas') {
+          if (!atlasAvailable) {
+            throw new Error('atlas unavailable');
+          }
+          return atlasBuckets;
+        }
+        return enterpriseBuckets;
+      }),
+      getById: jest.fn(),
+      getStatus: jest.fn().mockReturnValue({ status: 'ready' }),
+    });
+
+    const run = async (rules: Rule[], mitreDataClient: MitreAttackDataClient) => {
+      (findRules as jest.Mock).mockResolvedValueOnce({
+        total: rules.length,
+        page: 1,
+        perPage: 10000,
+        data: rules,
+      });
+      return handleCoverageOverviewRequest({
+        params: {},
+        deps: { rulesClient: rulesClientMock.create(), mitreDataClient },
+      });
+    };
+
+    it('includes ATLAS ids in coverage and does not count an ATLAS-only rule as unmapped', async () => {
+      const result = await run([makeRule('rule-atlas', [makeAtlasThreat()])], makeClient(true));
+
+      expect(result.coverage[ATLAS_TACTIC_ID]).toEqual(['rule-atlas']);
+      expect(result.coverage[ATLAS_TECHNIQUE_ID]).toEqual(['rule-atlas']);
+      expect(result.coverage[ATLAS_SUBTECHNIQUE_ID]).toEqual(['rule-atlas']);
+      expect(result.unmapped_rule_ids).toEqual([]);
+      expect(result.rules_data['rule-atlas']).toBeDefined();
+    });
+
+    it('counts a rule with no recognized framework as unmapped', async () => {
+      const result = await run(
+        [makeRule('rule-mobile', [{ ...makeAttackThreat(), framework: 'MITRE Mobile' }])],
+        makeClient(true)
+      );
+
+      expect(result.coverage).toEqual({});
+      expect(result.unmapped_rule_ids).toEqual(['rule-mobile']);
+    });
+
+    it('does not count ids whose prefix belongs to another framework than the entry label', async () => {
+      const mislabelled = {
+        ...makeAtlasThreat(),
+        tactic: { ...makeAtlasThreat().tactic, id: VALID_TACTIC_ID },
+        technique: [{ ...makeAtlasThreat().technique[0], id: 'T1059', subtechnique: [] }],
+      };
+      const result = await run([makeRule('rule-mislabelled', [mislabelled])], makeClient(true));
+
+      expect(result.coverage).toEqual({});
+      expect(result.unmapped_rule_ids).toEqual(['rule-mislabelled']);
+    });
+
+    it('flags only ATLAS ids missing from the atlas buckets', async () => {
+      const result = await run(
+        [
+          makeRule('rule-valid', [makeAtlasThreat()]),
+          makeRule('rule-bogus', [makeAtlasThreat('AML.T9999')]),
+        ],
+        makeClient(true)
+      );
+
+      expect(result.invalid_mitre_ids['rule-valid']).toBeUndefined();
+      expect(result.invalid_mitre_ids['rule-bogus']).toEqual(['AML.T9999']);
+    });
+
+    it('does not flag ATLAS ids when atlas buckets are unavailable but still flags bogus ATT&CK ids', async () => {
+      const bogusAttack = {
+        ...makeAttackThreat(),
+        technique: [{ ...makeAttackThreat().technique[0], id: BOGUS_TECHNIQUE_ID }],
+      };
+      const result = await run(
+        [
+          makeRule('rule-atlas', [makeAtlasThreat('AML.T9999')]),
+          makeRule('rule-attack', [bogusAttack]),
+        ],
+        makeClient(false)
+      );
+
+      expect(result.invalid_mitre_ids['rule-atlas']).toBeUndefined();
+      expect(result.invalid_mitre_ids['rule-attack']).toEqual([BOGUS_TECHNIQUE_ID]);
+    });
+
+    it('lists a rule with both frameworks under both id sets and not as unmapped', async () => {
+      const result = await run(
+        [makeRule('rule-both', [makeAttackThreat(), makeAtlasThreat()])],
+        makeClient(true)
+      );
+
+      expect(result.coverage[VALID_TACTIC_ID]).toEqual(['rule-both']);
+      expect(result.coverage[VALID_TECHNIQUE_ID]).toEqual(['rule-both']);
+      expect(result.coverage[ATLAS_TACTIC_ID]).toEqual(['rule-both']);
+      expect(result.coverage[ATLAS_TECHNIQUE_ID]).toEqual(['rule-both']);
+      expect(result.unmapped_rule_ids).toEqual([]);
+      expect(result.invalid_mitre_ids).toEqual({});
+    });
+
+    it('resolves only enterprise buckets when no fetched rule references ATLAS', async () => {
+      const client = makeClient(true);
+      await run([makeRule('rule-attack', [makeAttackThreat()])], client);
+
+      expect(client.list).toHaveBeenCalledTimes(1);
+      expect(client.list).toHaveBeenCalledWith({ framework: 'enterprise' });
+    });
+
+    it('resolves enterprise and atlas buckets when a fetched rule references ATLAS', async () => {
+      const client = makeClient(true);
+      await run([makeRule('rule-atlas', [makeAtlasThreat()])], client);
+
+      expect(client.list).toHaveBeenCalledTimes(2);
+      expect(client.list).toHaveBeenCalledWith({ framework: 'enterprise' });
+      expect(client.list).toHaveBeenCalledWith({ framework: 'atlas' });
+    });
   });
 });
 

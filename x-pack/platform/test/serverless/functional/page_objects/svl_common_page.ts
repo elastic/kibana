@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { CHROME_HEADER_TEST_SUBJECTS } from '@kbn/core-chrome-browser-components';
+import { CHROME_HEADER_TEST_SUBJECTS } from '@kbn/core-chrome-browser-components/test_subjects';
 import type { FtrProviderContext } from '../ftr_provider_context';
 
 interface LoginWithRoleOptions {
@@ -161,8 +161,8 @@ export function SvlCommonPageProvider({ getService, getPageObjects }: FtrProvide
     /**
      * Login to Kibana using SAML authentication with Editor/Developer role
      */
-    async loginWithPrivilegedRole() {
-      await this.loginWithRole(svlUserManager.DEFAULT_ROLE);
+    async loginWithPrivilegedRole(options: LoginWithRoleOptions = {}) {
+      await this.loginWithRole(svlUserManager.DEFAULT_ROLE, options);
     },
 
     /**

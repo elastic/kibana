@@ -145,10 +145,7 @@ export class CombinedFieldsForm extends Component<Props, State> {
   };
 
   isSemanticTextCompatible = () => {
-    return (
-      getFieldsFromMappings(this.props.mappings, [ES_FIELD_TYPES.TEXT, ES_FIELD_TYPES.KEYWORD])
-        .length > 0
-    );
+    return getFieldsFromMappings(this.props.mappings, [ES_FIELD_TYPES.TEXT]).length > 0;
   };
 
   render() {
@@ -186,18 +183,33 @@ export class CombinedFieldsForm extends Component<Props, State> {
                 }
               )}
               button={
-                <EuiButton
-                  onClick={this.togglePopover.bind(null, 'semantic')}
-                  size="s"
-                  color="text"
-                  iconType="plusCircle"
-                  isDisabled={this.isSemanticTextCompatible() === false}
+                <EuiToolTip
+                  content={
+                    this.isSemanticTextCompatible()
+                      ? undefined
+                      : i18n.translate(
+                          'xpack.fileUpload.combinedFieldsForm.semanticTextDisabledTooltip',
+                          {
+                            defaultMessage:
+                              "Semantic text needs a text field. Change a field's type to text in the mappings to enable this.",
+                          }
+                        )
+                  }
                 >
-                  <FormattedMessage
-                    id="xpack.fileUpload.semanticTextForm.combinedFieldLabel"
-                    defaultMessage="Semantic text field"
-                  />
-                </EuiButton>
+                  <EuiButton
+                    onClick={this.togglePopover.bind(null, 'semantic')}
+                    size="s"
+                    color="text"
+                    iconType="plusCircle"
+                    isDisabled={this.isSemanticTextCompatible() === false}
+                    data-test-subj="fileUploadAddSemanticTextFieldButton"
+                  >
+                    <FormattedMessage
+                      id="xpack.fileUpload.semanticTextForm.combinedFieldLabel"
+                      defaultMessage="Semantic text field"
+                    />
+                  </EuiButton>
+                </EuiToolTip>
               }
               isOpen={this.state.isSemanticPopoverOpen}
               closePopover={this.closePopover}
@@ -266,7 +278,7 @@ export class CombinedFieldsForm extends Component<Props, State> {
 
                 <EuiFlexItem grow={false}>
                   <EuiToolTip
-                    content={i18n.translate('xpack.dataVisualizer.removeCombinedFieldsLabel', {
+                    content={i18n.translate('xpack.fileUpload.removeCombinedFieldsLabel', {
                       defaultMessage: 'Remove combined field',
                     })}
                     disableScreenReaderOutput
@@ -275,7 +287,7 @@ export class CombinedFieldsForm extends Component<Props, State> {
                       iconType="trash"
                       color="danger"
                       onClick={this.removeCombinedField.bind(null, idx)}
-                      aria-label={i18n.translate('xpack.dataVisualizer.removeCombinedFieldsLabel', {
+                      aria-label={i18n.translate('xpack.fileUpload.removeCombinedFieldsLabel', {
                         defaultMessage: 'Remove combined field',
                       })}
                     />

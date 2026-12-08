@@ -19,14 +19,15 @@
     "@kbn/utility-types",
     "@kbn/i18n",
     "@kbn/coloring",
-    "@kbn/kibana-utils-plugin",
     "@kbn/ui-theme",
     "@kbn/analytics",
     "@kbn/chart-expressions-common",
     "@kbn/react-kibana-context-render",
     "@kbn/ebt-tools",
     "@kbn/chart-test-jest-helpers",
-    "@kbn/visualizations-common"
+    "@kbn/visualizations-common",
+    "@kbn/chart-icons",
+    "@kbn/kibana-utils-browser"
   ],
   "exclude": [
     "target/**/*",

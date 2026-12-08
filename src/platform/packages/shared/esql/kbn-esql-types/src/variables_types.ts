@@ -11,11 +11,15 @@ import type { BehaviorSubject } from 'rxjs';
 import type { OptionsListESQLControlState } from '@kbn/controls-schemas';
 import type { SerializableRecord } from '@kbn/utility-types';
 
-type PublishingSubject<T extends unknown = unknown> = Omit<BehaviorSubject<T>, 'next'>;
+// Mirrors `PublishingSubject` of `@kbn/presentation-publishing`, which this package cannot depend on.
+type PublishingSubject<T extends unknown = unknown> = Omit<
+  BehaviorSubject<T>,
+  'next' | 'observers'
+>;
 
 /**
  * Prefix a variable name carries in an ES|QL query. Determined by the variable's
- * {@link ESQLVariableType} — derive it with `getVariableNamePrefix` from `@kbn/esql-utils`
+ * {@link ESQLVariableType} — derive it with `getVariableNamePrefix` from `@kbn/esql-controls-utils`
  * rather than hardcoding a prefix.
  */
 export enum VariableNamePrefix {
@@ -64,8 +68,8 @@ export type QueryESQLControl = Extract<
 export const isQueryESQLControl = (control?: object): control is QueryESQLControl => {
   return Boolean(
     control &&
-      'control_type' in control &&
-      control.control_type === EsqlControlType.VALUES_FROM_QUERY
+    'control_type' in control &&
+    control.control_type === EsqlControlType.VALUES_FROM_QUERY
   );
 };
 
@@ -115,7 +119,7 @@ interface HasVariableName {
 export const controlHasVariableName = (controlState: unknown): controlState is HasVariableName => {
   return Boolean(
     controlState &&
-      (controlState as HasVariableName)?.variable_name !== undefined &&
-      typeof (controlState as HasVariableName).variable_name === 'string'
+    (controlState as HasVariableName)?.variable_name !== undefined &&
+    typeof (controlState as HasVariableName).variable_name === 'string'
   );
 };

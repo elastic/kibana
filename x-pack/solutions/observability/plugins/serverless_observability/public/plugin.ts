@@ -21,15 +21,12 @@ import type {
   ServerlessObservabilityPublicStartDependencies,
 } from './types';
 
-export class ServerlessObservabilityPlugin
-  implements
-    Plugin<
-      ServerlessObservabilityPublicSetup,
-      ServerlessObservabilityPublicStart,
-      ServerlessObservabilityPublicSetupDependencies,
-      ServerlessObservabilityPublicStartDependencies
-    >
-{
+export class ServerlessObservabilityPlugin implements Plugin<
+  ServerlessObservabilityPublicSetup,
+  ServerlessObservabilityPublicStart,
+  ServerlessObservabilityPublicSetupDependencies,
+  ServerlessObservabilityPublicStartDependencies
+> {
   private managementCardsSubscription?: Subscription;
 
   public setup(
@@ -64,10 +61,11 @@ export class ServerlessObservabilityPlugin
           genAiSettingsAvailable: core.pricing.isFeatureAvailable('observability:gen_ai_settings'),
           isCasesAvailable: Boolean(setupDeps.cases),
           showAiAssistant: chatExperience !== AIChatExperience.Agent,
+          entityInventoryNavGroup: setupDeps.entityInventoryApp?.navTreeGroup,
         });
       })
     );
-    navigation.initNavigation('oblt', navigationTree$);
+    navigation.initNavigation('oblt', navigationTree$, 'serverlessObservability');
 
     if (workflowsManagement && !core.pricing.isFeatureAvailable('observability:workflows')) {
       workflowsManagement.setUnavailableInServerlessTier({

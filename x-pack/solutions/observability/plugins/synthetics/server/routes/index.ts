@@ -7,6 +7,15 @@
 
 import { syncParamsSettingsParamsRoute } from './settings/params/sync_global_params_settings';
 import { syncParamsSyntheticsParamsRoute } from './settings/params/sync_global_params';
+import {
+  getSecretConnectionsRoute,
+  getAffectedMonitorsRoute,
+  previewAffectedMonitorsRoute,
+  saveSecretConnectionRoute,
+  deleteSecretConnectionRoute,
+  testSecretConnectionRoute,
+} from './settings/secret_connection/secret_connection';
+import { getFleetSecretStorageStatusRoute } from './settings/secret_connection/fleet_secret_storage';
 import { cleanupPrivateLocationRoute } from './settings/private_locations/cleanup_private_locations';
 import { resetPrivateLocationRoute } from './settings/private_locations/reset_private_location';
 import { getSyntheticsTriggerTaskRun } from './tasks/trigger_task_run';
@@ -37,7 +46,6 @@ import { getSyntheticsSuggestionsRoute } from './suggestions/suggestions_route';
 import { getSyntheticsFieldSuggestionsRoute } from './suggestions/field_suggestions_route';
 import { getAgentPoliciesRoute } from './settings/private_locations/get_agent_policies';
 import { inspectSyntheticsMonitorRoute } from './monitor_cruds/inspect_monitor';
-import { deletePackagePolicyRoute } from './monitor_cruds/delete_integration';
 import { createJourneyScreenshotRoute } from './pings/journey_screenshots';
 import { createJourneyScreenshotBlocksRoute } from './pings/journey_screenshot_blocks';
 import { createLastSuccessfulCheckRoute } from './pings/last_successful_check';
@@ -84,6 +92,7 @@ import {
 } from './settings/private_locations/get_private_locations';
 import { getPrivateLocationAgentStats } from './settings/private_locations/get_agent_stats';
 import { getOutdatedMwAgentLocations } from './settings/private_locations/get_outdated_mw_agents';
+import { getMissingCompleteAgentLocations } from './settings/private_locations/get_missing_complete_agents';
 import { getMonitorAgentAssignment } from './settings/private_locations/get_monitor_agent_assignment';
 import { getSyntheticsFilters } from './filters/filters';
 import { getAllSyntheticsMonitorRoute } from './monitor_cruds/get_monitors_list';
@@ -126,7 +135,6 @@ export const syntheticsAppRestApiRoutes: SyntheticsRestApiRouteFactory[] = [
   createJourneyScreenshotBlocksRoute,
   createNetworkEventsRoute,
   createJourneyScreenshotRoute,
-  deletePackagePolicyRoute,
   getLocationMonitors,
   getSyntheticsFilters,
   inspectSyntheticsMonitorRoute,
@@ -152,6 +160,13 @@ export const syntheticsAppRestApiRoutes: SyntheticsRestApiRouteFactory[] = [
   cleanupPrivateLocationRoute,
   resetPrivateLocationRoute,
   syncParamsSyntheticsParamsRoute,
+  getSecretConnectionsRoute,
+  getAffectedMonitorsRoute,
+  previewAffectedMonitorsRoute,
+  saveSecretConnectionRoute,
+  deleteSecretConnectionRoute,
+  testSecretConnectionRoute,
+  getFleetSecretStorageStatusRoute,
   syncParamsSettingsParamsRoute,
   getMonitorsHealthRoute,
   getMonitorHealthRoute,
@@ -161,6 +176,7 @@ export const syntheticsAppRestApiRoutes: SyntheticsRestApiRouteFactory[] = [
   getSyntheticsDiagnosticsRoute,
   getPrivateLocationAgentStats,
   getOutdatedMwAgentLocations,
+  getMissingCompleteAgentLocations,
   getMonitorAgentAssignment,
   getMaintenanceWindowsRoute,
 ];

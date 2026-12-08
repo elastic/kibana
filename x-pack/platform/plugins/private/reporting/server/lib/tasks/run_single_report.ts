@@ -16,25 +16,35 @@ import { REPORTING_EXECUTE_TYPE } from '.';
 import { SavedReport } from '../store';
 import type { ReportProcessingFields } from '../store/store';
 import { errorLogger } from './error_logger';
+import { ReportAlreadyFinishedError } from './report_already_finished_error';
 import type { PrepareJobResults } from './run_report';
 import { RunReportTask } from './run_report';
+import type { RenderRetryState } from './render_retry';
+import { isNewAttempt } from './render_retry';
 
 type SingleReportTaskInstance = Omit<TaskInstance, 'params'> & {
   params: ReportTaskParams;
 };
 export class RunSingleReportTask extends RunReportTask<ReportTaskParams> {
   public readonly exportType = EXPORT_TYPE_SINGLE;
+  protected readonly scheduleType = ScheduleType.SINGLE;
+  protected readonly reschedulesRenderRetries = true;
 
   public get TYPE() {
     return REPORTING_EXECUTE_TYPE;
   }
 
-  private async claimJob(task: ReportTaskParams): Promise<SavedReport> {
+  /** `newAttempt` is false when the last run was only queuing for page-render-service. */
+  private async claimJob(task: ReportTaskParams, newAttempt = true): Promise<SavedReport> {
     const store = await this.opts.reporting.getStore();
     const report = await store.findReportFromTask(task); // receives seq_no and primary_term
 
-    if (report.status === 'completed') {
-      throw new Error(`Can not claim the report job: it is already completed!`);
+    // A report is only saved as failed once it will not be attempted again. The task can still
+    // run again if Kibana stopped before the task was removed, and must not repeat the export.
+    if (report.status === 'completed' || report.status === 'failed') {
+      throw new ReportAlreadyFinishedError(
+        `Can not claim the report job: it is already ${report.status}!`
+      );
     }
 
     const m = moment();
@@ -44,7 +54,7 @@ export class RunSingleReportTask extends RunReportTask<ReportTaskParams> {
     const doc: ReportProcessingFields = {
       kibana_id: this.kibanaId,
       kibana_name: this.kibanaName,
-      attempts: report.attempts + 1,
+      attempts: newAttempt ? report.attempts + 1 : report.attempts,
       max_attempts: this.getMaxAttempts().maxTaskAttempts,
       started_at: startTime,
       timeout: this.queueTimeout,
@@ -58,15 +68,17 @@ export class RunSingleReportTask extends RunReportTask<ReportTaskParams> {
         `[_index: ${report._index}] ` +
         `[_seq_no: ${report._seq_no}] ` +
         `[_primary_term: ${report._primary_term}] ` +
-        `[attempts: ${report.attempts + 1}] ` +
+        `[attempts: ${doc.attempts}] ` +
         `[process_expiration: ${expirationTime}]`,
       { tags: [report._id] }
     );
 
     // event tracking of claimed job
-    const eventTracker = this.getEventTracker(report);
-    const timeSinceCreation = Date.now() - new Date(report.created_at).valueOf();
-    eventTracker?.claimJob({ timeSinceCreation, scheduleType: ScheduleType.SINGLE });
+    if (newAttempt) {
+      const eventTracker = this.getEventTracker(report);
+      const timeSinceCreation = Date.now() - new Date(report.created_at).valueOf();
+      eventTracker?.claimJob({ timeSinceCreation, scheduleType: ScheduleType.SINGLE });
+    }
 
     const resp = await store.setReportClaimed(claimedReport, doc);
     claimedReport._seq_no = resp._seq_no!;
@@ -90,7 +102,10 @@ export class RunSingleReportTask extends RunReportTask<ReportTaskParams> {
       }
 
       // Update job status to claimed
-      report = await this.claimJob(task);
+      report = await this.claimJob(
+        task,
+        isNewAttempt(taskInstance.state as RenderRetryState | undefined, taskInstance.attempts)
+      );
 
       // Track report in UI
       this.opts.reporting.trackReport(jobId);
@@ -98,6 +113,10 @@ export class RunSingleReportTask extends RunReportTask<ReportTaskParams> {
       // error claiming report - log the error
       // could be version conflict, or too many attempts or no longer connected to ES
       errorLogger(this.logger, `Error in claiming ${jobId}`, failedToClaim);
+
+      if (failedToClaim instanceof ReportAlreadyFinishedError) {
+        return { jobId, isAlreadyFinished: true };
+      }
     }
 
     return { jobId, report, task };
