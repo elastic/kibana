@@ -58,12 +58,18 @@ const run = async (
     filters?: string;
     kuery?: string;
     lookback_days?: number;
+    only_on_regression?: boolean;
     time_zone?: string;
   } = {
     service_name: 'shop',
     lookback_days: 7,
   },
-  options: { kibanaUrl?: string; spaceId?: string } = {}
+  options: {
+    kibanaUrl?: string;
+    spaceId?: string;
+    workflowId?: string;
+    triggeredBy?: 'manual' | 'scheduled';
+  } = {}
 ) => {
   const abortSignal = new AbortController().signal;
   const coreLogger = loggingSystemMock.createLogger();
@@ -76,7 +82,11 @@ const run = async (
     contextManager: {
       getContext: () => ({
         kibanaUrl: options.kibanaUrl,
-        workflow: options.spaceId ? { spaceId: options.spaceId } : undefined,
+        workflow:
+          options.spaceId || options.workflowId
+            ? { spaceId: options.spaceId, id: options.workflowId }
+            : undefined,
+        execution: options.triggeredBy ? { triggeredBy: options.triggeredBy } : undefined,
       }),
       getScopedEsClient: () => scopedEsClient,
       getFakeRequest: () => ({ ...request, spaceId: options.spaceId }),
@@ -123,7 +133,14 @@ describe('digital-experience.getScorecardReport', () => {
       end: Date.UTC(2026, 10, 20, 0, 0),
     });
     expect(result).toEqual({
-      output: { report: REPORT, summary: expect.stringContaining('scorecard: shop') },
+      output: {
+        report: REPORT,
+        summary: expect.stringContaining('scorecard: shop'),
+        slack_summary: expect.stringContaining('*Digital Experience scorecard: shop*'),
+        teams_summary: expect.stringContaining('**Digital Experience scorecard: shop**'),
+        has_regression: false,
+        should_send: true,
+      },
     });
   });
 
@@ -228,6 +245,18 @@ describe('digital-experience.getScorecardReport', () => {
     );
   });
 
+  it('links to the scorecard in the Slack and Teams messages as well', async () => {
+    const { result } = await run(
+      { service_name: 'shop', lookback_days: 3 },
+      { kibanaUrl: 'https://kibana.example.com', spaceId: 'ops' }
+    );
+    const url =
+      'https://kibana.example.com/s/ops/app/digital_experience/shop/reports/scorecard?rangeFrom=2026-11-17T00%3A00%3A00.000Z&rangeTo=2026-11-20T00%3A00%3A00.000Z&source=otel';
+
+    expect(result.output?.slack_summary).toContain(`<${url}|View full scorecard in Kibana>`);
+    expect(result.output?.teams_summary).toContain(`[View full scorecard in Kibana](${url})`);
+  });
+
   it('omits the space prefix in the Kibana link for the default space', async () => {
     const { result } = await run(
       { service_name: 'shop', lookback_days: 3 },
@@ -321,5 +350,105 @@ describe('digital-experience.getScorecardReport', () => {
     expect(badKuery.result.error).toBeInstanceOf(ExecutionError);
     expect((badKuery.result.error as ExecutionError).type).toBe('ValidationError');
     expect(getScorecardReportMock).not.toHaveBeenCalled();
+  });
+  describe('sending only on a regression', () => {
+    const WORSE = {
+      ...REPORT,
+      sections: [
+        {
+          id: 'traffic' as const,
+          title: 'Traffic',
+          measures: [
+            {
+              id: 'js_errors',
+              label: 'JavaScript errors',
+              unit: 'count' as const,
+              value: 9,
+              previous: 3,
+              change: 2,
+              changeUnit: 'relative' as const,
+              direction: 'worse' as const,
+              baseline: null,
+              baselineChange: null,
+              sampleCount: null,
+              rating: null,
+              ratings: null,
+            },
+          ],
+        },
+      ],
+    };
+
+    it('delivers every report unless asked to send only on a regression', async () => {
+      const { result } = await run({ service_name: 'shop' }, { triggeredBy: 'scheduled' });
+
+      expect(result.output).toMatchObject({ has_regression: false, should_send: true });
+    });
+
+    it('holds back a scheduled report in which nothing got worse', async () => {
+      const { result } = await run(
+        { service_name: 'shop', only_on_regression: true },
+        { triggeredBy: 'scheduled' }
+      );
+
+      expect(result.output).toMatchObject({ has_regression: false, should_send: false });
+    });
+
+    it('delivers a scheduled report in which something got worse', async () => {
+      getScorecardReportMock.mockResolvedValue(WORSE);
+
+      const { result } = await run(
+        { service_name: 'shop', only_on_regression: true },
+        { triggeredBy: 'scheduled' }
+      );
+
+      expect(result.output).toMatchObject({ has_regression: true, should_send: true });
+    });
+
+    it('always delivers a report that was run by hand', async () => {
+      const { result } = await run(
+        { service_name: 'shop', only_on_regression: true },
+        { triggeredBy: 'manual' }
+      );
+
+      expect(result.output).toMatchObject({ has_regression: false, should_send: true });
+    });
+  });
+
+  describe('the link to customize the scheduled report', () => {
+    const SCHEDULE_ID = 'system-digital-experience-scorecard-report-0b1e2c3d';
+    const manageUrl =
+      'https://kibana.example.com/s/ops/app/digital_experience/shop/reports?schedule=system-digital-experience-scorecard-report-0b1e2c3d&source=otel';
+
+    it('ends the email, Slack and Teams messages of a scheduled report', async () => {
+      const { result } = await run(
+        { service_name: 'shop' },
+        { kibanaUrl: 'https://kibana.example.com', spaceId: 'ops', workflowId: SCHEDULE_ID }
+      );
+
+      expect(result.output?.summary).toContain(`[Customize or stop this report](${manageUrl})`);
+      expect(result.output?.slack_summary).toContain(
+        `<${manageUrl}|Customize or stop this report>`
+      );
+      expect(result.output?.teams_summary).toContain(
+        `[Customize or stop this report](${manageUrl})`
+      );
+    });
+
+    it('is left out of a workflow cloned from a report, which has a schedule of its own to find', async () => {
+      const { result } = await run(
+        { service_name: 'shop' },
+        { kibanaUrl: 'https://kibana.example.com', spaceId: 'ops', workflowId: 'workflow-123' }
+      );
+
+      expect(result.output?.summary).not.toContain('Customize or stop this report');
+      expect(result.output?.slack_summary).not.toContain('Customize or stop this report');
+    });
+
+    it('is left out without a Kibana URL', async () => {
+      const { result } = await run({ service_name: 'shop' }, { workflowId: SCHEDULE_ID });
+
+      expect(result.output?.summary).not.toContain('Customize or stop this report');
+    });
   });
 });

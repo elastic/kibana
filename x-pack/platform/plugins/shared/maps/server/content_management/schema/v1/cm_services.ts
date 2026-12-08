@@ -6,7 +6,7 @@
  */
 import { z, lazySchema } from '@kbn/zod';
 import type { ContentManagementServicesDefinition as ServicesDefinition } from '@kbn/object-versioning';
-import { savedObjectSchema, referencesSchema } from '@kbn/content-management-utils/zod';
+import { savedObjectSchema } from '@kbn/content-management-utils/zod';
 import { mapAttributesSchema } from './map_attributes_schema/map_attributes_schema';
 
 export const mapSavedObjectSchema = savedObjectSchema(mapAttributesSchema);
@@ -29,28 +29,9 @@ export const mapsSearchOptionsSchema = lazySchema(() =>
     .optional()
 );
 
-export const mapsUpdateOptionsSchema = lazySchema(() =>
-  z
-    .object({
-      references: referencesSchema.optional(),
-    })
-    .strict()
-    .optional()
-);
-
 // Content management service definition.
 // We need it for BWC support between different versions of the content
 export const serviceDefinition: ServicesDefinition = {
-  update: {
-    in: {
-      options: {
-        schema: mapsUpdateOptionsSchema,
-      },
-      data: {
-        schema: mapAttributesSchema,
-      },
-    },
-  },
   search: {
     in: {
       options: {
