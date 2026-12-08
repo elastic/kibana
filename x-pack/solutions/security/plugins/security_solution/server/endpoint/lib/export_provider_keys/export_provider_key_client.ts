@@ -75,6 +75,8 @@ export class ExportProviderKeyClient implements ExportProviderKeyClientInterface
   private readonly canEncrypt: boolean;
   private readonly auditLogger: AuditLogger | undefined;
   private readonly logger: Logger;
+  /** Key ids the key route is saving, by request handler context; see `markKeyBeingSaved` */
+  private readonly keysBeingSaved = new WeakMap<object, Set<string>>();
 
   constructor({
     savedObjects,
@@ -94,6 +96,27 @@ export class ExportProviderKeyClient implements ExportProviderKeyClientInterface
 
   public isEncryptionAvailable(): boolean {
     return this.canEncrypt && this.esoClient !== undefined;
+  }
+
+  public markKeyBeingSaved(context: object, keyId: string): void {
+    const keyIds = this.keysBeingSaved.get(context) ?? new Set<string>();
+
+    keyIds.add(keyId);
+    this.keysBeingSaved.set(context, keyIds);
+  }
+
+  public isKeyBeingSaved(context: object, keyId: string): boolean {
+    return this.keysBeingSaved.get(context)?.has(keyId) ?? false;
+  }
+
+  public clearKeyBeingSaved(context: object, keyId: string): void {
+    const keyIds = this.keysBeingSaved.get(context);
+
+    keyIds?.delete(keyId);
+
+    if (keyIds?.size === 0) {
+      this.keysBeingSaved.delete(context);
+    }
   }
 
   public async createAccountKey({

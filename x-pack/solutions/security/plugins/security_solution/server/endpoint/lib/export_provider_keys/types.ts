@@ -70,6 +70,20 @@ export interface ExportProviderKeyClientInterface extends ExportProviderKeyServi
     accountKey: string;
   }): Promise<string>;
 
+  /**
+   * Records that the key route is saving a reference to `keyId` in the request with this handler
+   * `context`, so the update callback of that same request accepts the reference before the stored
+   * policy holds it. Fleet passes the context given to `packagePolicy.update` to the update callbacks
+   * as is; no other request has the same context object.
+   */
+  markKeyBeingSaved(context: object, keyId: string): void;
+
+  /** Whether `markKeyBeingSaved(context, keyId)` was called and not cleared since */
+  isKeyBeingSaved(context: object, keyId: string): boolean;
+
+  /** Undoes `markKeyBeingSaved`, once the route's policy update succeeded or failed */
+  clearKeyBeingSaved(context: object, keyId: string): void;
+
   /** Metadata of the given key objects. Ids that don't exist are left out; other errors throw. */
   getKeyMetadata(ids: readonly string[]): Promise<Map<string, ExportProviderKeyMetadata>>;
 

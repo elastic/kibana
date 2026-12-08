@@ -238,10 +238,30 @@ describe('PUT export provider key route', () => {
         expect.anything(),
         PACKAGE_POLICY_ID,
         expectedUpdate,
-        { user: securityMock.authc.getCurrentUser(httpRequestMock) }
+        { user: securityMock.authc.getCurrentUser(httpRequestMock) },
+        httpHandlerContextMock
       );
 
       expect(httpResponseMock.ok).toHaveBeenCalledWith({ body: { item: updatedPolicy } });
+    });
+
+    it('marks the new key on its request context only while the policy update runs', async () => {
+      let isMarkedDuringUpdate = false;
+      fleetServices.packagePolicy.update.mockImplementation(async () => {
+        isMarkedDuringUpdate = keyClient.isKeyBeingSaved(httpHandlerContextMock, NEW_KEY_ID);
+        return updatedPolicy;
+      });
+
+      await callRoute();
+
+      expect(keyClient.markKeyBeingSaved).toHaveBeenCalledWith(httpHandlerContextMock, NEW_KEY_ID);
+      expect(keyClient.markKeyBeingSaved.mock.invocationCallOrder[0]).toBeGreaterThan(
+        keyClient.createAccountKey.mock.invocationCallOrder[0]
+      );
+      expect(isMarkedDuringUpdate).toBe(true);
+      expect(keyClient.clearKeyBeingSaved).toHaveBeenCalledWith(httpHandlerContextMock, NEW_KEY_ID);
+      expect(keyClient.isKeyBeingSaved(httpHandlerContextMock, NEW_KEY_ID)).toBe(false);
+      expect(httpResponseMock.ok).toHaveBeenCalled();
     });
 
     it('logs a success audit event naming the new key', async () => {
@@ -546,6 +566,27 @@ describe('PUT export provider key route', () => {
       }),
     });
     expect(keyClient.createAccountKey).not.toHaveBeenCalled();
+    expect(keyClient.markKeyBeingSaved).not.toHaveBeenCalled();
+  });
+
+  it('clears the mark on its request context when the policy update fails', async () => {
+    let isMarkedDuringUpdate = false;
+    fleetServices.packagePolicy.update.mockImplementation(async () => {
+      isMarkedDuringUpdate = keyClient.isKeyBeingSaved(httpHandlerContextMock, NEW_KEY_ID);
+      throw SavedObjectsErrorHelpers.createConflictError(
+        'ingest-package-policies',
+        PACKAGE_POLICY_ID
+      );
+    });
+
+    await callRoute();
+
+    expect(isMarkedDuringUpdate).toBe(true);
+    expect(keyClient.clearKeyBeingSaved).toHaveBeenCalledWith(httpHandlerContextMock, NEW_KEY_ID);
+    expect(keyClient.isKeyBeingSaved(httpHandlerContextMock, NEW_KEY_ID)).toBe(false);
+    expect(httpResponseMock.customError).toHaveBeenCalledWith(
+      expect.objectContaining({ statusCode: 409 })
+    );
   });
 
   it('responds with 409 on a concurrent update conflict and does not delete the created key', async () => {

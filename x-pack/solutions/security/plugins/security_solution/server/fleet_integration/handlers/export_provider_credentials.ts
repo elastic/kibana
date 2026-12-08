@@ -13,7 +13,6 @@ import { EXPORT_PROVIDER_KEY_ROUTE } from '../../../common/endpoint/constants';
 import type { PolicyConfig } from '../../../common/endpoint/types';
 import { getExportProviderKeyIds } from '../../../common/endpoint/models/export_providers';
 import {
-  EXPORT_PROVIDER_KEY_MIN_AGE_MS,
   getExportProviderKeyDestinationMismatch,
   type ExportProviderKeyClientInterface,
   type ExportProviderKeyMetadata,
@@ -288,16 +287,17 @@ export interface FilterExportProviderKeyReferencesOptions {
   getStoredPolicy: () => Promise<Pick<PackagePolicy, 'inputs'> | undefined>;
   keyClient: ExportProviderKeyClientInterface;
   logger: Logger;
-  /** Injected so tests can use a fixed clock */
-  now: number;
+  /** Whether the key route is saving a reference to `keyId` in this update */
+  isNewKey: (keyId: string) => boolean;
 }
 
 /**
  * Drops an export provider `credentials` reference this package policy may not keep: the key
- * object must exist, belong to this package policy, and either already be referenced by the stored
- * policy or be new enough that the key route could have just created it, and have been saved for the
- * destination (`account_name`, `container` and `service_url`) of every provider that references it.
- * Everything else about the provider is kept. Returns `policy` unchanged, without reading anything, when it references no key.
+ * object must exist, belong to this package policy, either already be referenced by the stored
+ * policy or be the key the key route is saving in this update (`isNewKey`), and have been saved for
+ * the destination (`account_name`, `container` and `service_url`) of every provider that references
+ * it. Everything else about the provider is kept. Returns `policy` unchanged, without reading
+ * anything, when it references no key.
  */
 export const filterExportProviderKeyReferences = async ({
   policy,
@@ -305,7 +305,7 @@ export const filterExportProviderKeyReferences = async ({
   getStoredPolicy,
   keyClient,
   logger,
-  now,
+  isNewKey,
 }: FilterExportProviderKeyReferencesOptions): Promise<PolicyConfig> => {
   const keyIds = getExportProviderKeyIds(policy);
 
@@ -344,13 +344,10 @@ export const filterExportProviderKeyReferences = async ({
   for (const keyId of keyIds) {
     const metadata = keyMetadata.get(keyId);
     const isOwned = metadata !== undefined && metadata.package_policy_id === packagePolicyId;
-    const isStoredOrYoung =
-      isOwned &&
-      (storedKeyIds.has(keyId) ||
-        now - Date.parse(metadata.created_at) < EXPORT_PROVIDER_KEY_MIN_AGE_MS);
+    const isStoredOrNew = isOwned && (storedKeyIds.has(keyId) || isNewKey(keyId));
     const isForAnotherDestination =
-      isStoredOrYoung && isReferencedForAnotherDestination(policy, keyId, metadata);
-    const isKept = isStoredOrYoung && !isForAnotherDestination;
+      isStoredOrNew && isReferencedForAnotherDestination(policy, keyId, metadata);
+    const isKept = isStoredOrNew && !isForAnotherDestination;
 
     if (!isKept) {
       keyIdsToDrop.add(keyId);
@@ -363,7 +360,7 @@ export const filterExportProviderKeyReferences = async ({
                 ? 'key object belongs to another package policy'
                 : isForAnotherDestination
                   ? 'key object was saved for another destination'
-                  : 'reference is not yet in the stored policy and the key is older than the minimum age'
+                  : "reference is not in the stored policy and wasn't set by the key route"
           }`
       );
     }

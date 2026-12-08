@@ -341,7 +341,8 @@ export const getPackagePolicyUpdateCallback = (
   return async (
     newPackagePolicy: NewPackagePolicy,
     soClient,
-    esClient
+    esClient,
+    context
   ): Promise<UpdatePackagePolicy> => {
     if (!isEndpointPackagePolicy(newPackagePolicy)) {
       return newPackagePolicy;
@@ -452,6 +453,8 @@ export const getPackagePolicyUpdateCallback = (
         // Reject a plaintext key or a malformed reference before deciding which references to keep
         validateExportProviderCredentials(exportProvidersPolicyValue);
 
+        const keyClient = endpointServices.getExportProviderKeyClient();
+
         // Drop references this package policy may not keep (foreign, missing or retired keys)
         const filteredPolicyValue = await filterExportProviderKeyReferences({
           policy: exportProvidersPolicyValue,
@@ -467,9 +470,10 @@ export const getPackagePolicyUpdateCallback = (
                 }
                 throw error;
               }),
-          keyClient: endpointServices.getExportProviderKeyClient(),
+          keyClient,
           logger,
-          now: Date.now(),
+          // Only the key route marks keys, on its own request's context
+          isNewKey: (keyId) => context !== undefined && keyClient.isKeyBeingSaved(context, keyId),
         });
 
         policyConfig.value = filteredPolicyValue;

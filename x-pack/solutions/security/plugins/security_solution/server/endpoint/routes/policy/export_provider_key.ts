@@ -283,13 +283,18 @@ export const getSetExportProviderKeyHandler = (
       const user = endpointAppContextServices.security?.authc.getCurrentUser(request) ?? undefined;
       let updatedPolicy: PackagePolicy;
 
+      // The stored policy doesn't reference the new key yet; the update callback accepts it only
+      // when it's marked on this request's context, which Fleet passes to the callbacks
+      keyClient.markKeyBeingSaved(context, keyId);
+
       try {
         updatedPolicy = await fleetServices.packagePolicy.update(
           fleetServices.getSoClient(),
           endpointAppContextServices.getInternalEsClient(),
           packagePolicyId,
           update,
-          { user }
+          { user },
+          context
         );
       } catch (error) {
         if (SavedObjectsErrorHelpers.isConflictError(error)) {
@@ -308,6 +313,8 @@ export const getSetExportProviderKeyHandler = (
         }
 
         throw error;
+      } finally {
+        keyClient.clearKeyBeingSaved(context, keyId);
       }
 
       endpointAppContextServices.security?.audit

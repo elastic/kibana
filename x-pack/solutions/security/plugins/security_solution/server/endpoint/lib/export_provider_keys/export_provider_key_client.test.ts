@@ -141,6 +141,40 @@ describe('ExportProviderKeyClient', () => {
     });
   });
 
+  describe('keys being saved by the key route', () => {
+    it('sees a marked key on the same context only, until it is cleared', () => {
+      const client = createClient();
+      const context = {};
+
+      client.markKeyBeingSaved(context, 'key-1');
+
+      expect(client.isKeyBeingSaved(context, 'key-1')).toBe(true);
+      expect(client.isKeyBeingSaved(context, 'key-2')).toBe(false);
+      expect(client.isKeyBeingSaved({}, 'key-1')).toBe(false);
+
+      client.clearKeyBeingSaved(context, 'key-1');
+
+      expect(client.isKeyBeingSaved(context, 'key-1')).toBe(false);
+    });
+
+    it('keeps the other keys marked on a context when one is cleared', () => {
+      const client = createClient();
+      const context = {};
+
+      client.markKeyBeingSaved(context, 'key-1');
+      client.markKeyBeingSaved(context, 'key-2');
+      client.clearKeyBeingSaved(context, 'key-1');
+
+      expect(client.isKeyBeingSaved(context, 'key-2')).toBe(true);
+    });
+
+    it('ignores clearing a key that was never marked', () => {
+      const client = createClient();
+
+      expect(() => client.clearKeyBeingSaved({}, 'key-1')).not.toThrow();
+    });
+  });
+
   describe('#getAccountKey()', () => {
     beforeEach(() => {
       esoClient.getDecryptedAsInternalUser.mockResolvedValue(createKeyObject(KEY_ID));
