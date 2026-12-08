@@ -620,14 +620,23 @@ a `dreaming_transcripts_batch` workflow with one model call.
 batches / page = min(ceil(max_tokens / batch_tokens), 100)   at most, when sessions pack fully
 waves / page   = ceil(batches / min(concurrency, 20))
 page seconds   = waves x batch latency (+ read and checkpoint time)
-pages / run    = max(1, ceil(drain budget / page seconds) - 1)    drain budget = 0.8 x run timeout
-tokens / run   = pages x max_tokens                                0 when the run times out
-peak tokens / min = min(concurrency, 20) x batch_tokens x 60 / batch latency   compare to the connector
+pages / run    = min(100, max(1, ceil(1440 / page seconds) - 1))   drain budget 1440s, loop cap 100
+tokens / run   = pages x max_tokens          0 when the run or a batch times out
+in flight      = min(concurrency, 20, batches)
+peak tokens / min = in flight x batch_tokens x max(1, 60 / batch latency)    compare to the connector
 ```
 
 - The loop reads another page only while the time so far plus the slowest page stays under the
-  drain budget, 1440s of the 30m run timeout. The first page always runs, so a page that alone
-  exceeds the timeout leaves the run timed out with its cursor where it was.
+  drain budget (`drain_budget_seconds`, 1440s, a constant of the definition that is not derived from
+  the 30m run timeout) and for at most 100 pages (`max-iterations`). The first page always runs, so
+  a page that alone exceeds the run timeout leaves the run timed out with its cursor where it was.
+- The 25m batch workflow timeout applies to each batch run on its own: its load, model call, retry
+  and writes. A batch that exceeds it fails, which fails the page and the run (`fail-fast`), so the
+  model counts such a run as processing nothing. A model call that retries once takes about twice
+  its latency plus 30s.
+- A batch sends its whole input when it starts. The peak is therefore the tokens of the batches in
+  flight, however slow each is; the model does not spread them over the batch latency. A connector
+  that averages its limit over a longer window sees less, so this is the conservative reading.
 - A run that stops at a cap queues the next run at once, so a backlog is drained by runs in a
   row, not one run per schedule interval (24h by default). The rate that matters for a backlog is
   the sustained tokens per minute, not the tokens of one run.
@@ -644,7 +653,8 @@ peak tokens / min = min(concurrency, 20) x batch_tokens x 60 / batch latency   c
 |---|---|---|
 | `concurrency` of the batches `parallel` step | 4, engine ceiling 20 | `dreaming_transcripts.yaml` |
 | `size`, `max_tokens`, `batch_tokens` | 1000 events, 600k, 50k | `dreaming_transcripts.yaml` |
-| Run `timeout`, `drain_budget_seconds` | 30m, 1440s | `dreaming_transcripts.yaml` |
+| Run `timeout`, `drain_budget_seconds` | 30m, 1440s (a separate constant) | `dreaming_transcripts.yaml` |
+| `drain` loop `max-iterations` | 100 pages | `dreaming_transcripts.yaml` |
 | Batch workflow `timeout` | 25m | `dreaming_transcripts_batch.yaml` |
 | Model call retries | 2 attempts, 30s apart | `dreaming_transcripts_batch.yaml` |
 | Batches per read, `parallel` fan-out | 100 | `MAX_SESSION_TRANSCRIPTS_BATCHES` |
@@ -656,20 +666,21 @@ the 10mb `max-step-size` does not cap `max_tokens`.
 ### Estimate at the defaults and above
 
 A default page is 12 batches (600k tokens). Pages, tokens per run and the input rate by assumed
-batch latency and concurrency:
+batch latency and concurrency. The peak is the tokens submitted in the first minute of a wave; the
+sustained rate is averaged over the run:
 
 | Batch latency (assumed) | Concurrency | Waves / page | Page seconds | Pages / run | Tokens / run | Peak tokens / min | Sustained tokens / min |
 |---|---|---|---|---|---|---|---|
 | 60s | 4 | 3 | 180 | 7 | 4.2M | 200k | 200k |
 | 60s | 6 | 2 | 120 | 11 | 6.6M | 300k | 300k |
 | 60s | 12 | 1 | 60 | 23 | 13.8M | 600k | 600k |
-| 120s | 4 | 3 | 360 | 3 | 1.8M | 100k | 100k |
-| 120s | 6 | 2 | 240 | 5 | 3.0M | 150k | 150k |
-| 120s | 8 | 2 | 240 | 5 | 3.0M | 200k | 150k |
-| 120s | 12 | 1 | 120 | 11 | 6.6M | 300k | 300k |
-| 240s | 4 | 3 | 720 | 1 | 0.6M | 50k | 50k |
-| 240s | 6 | 2 | 480 | 2 | 1.2M | 75k | 75k |
-| 240s | 12 | 1 | 240 | 5 | 3.0M | 150k | 150k |
+| 120s | 4 | 3 | 360 | 3 | 1.8M | 200k | 100k |
+| 120s | 6 | 2 | 240 | 5 | 3.0M | 300k | 150k |
+| 120s | 8 | 2 | 240 | 5 | 3.0M | 400k | 150k |
+| 120s | 12 | 1 | 120 | 11 | 6.6M | 600k | 300k |
+| 240s | 4 | 3 | 720 | 1 | 0.6M | 200k | 50k |
+| 240s | 6 | 2 | 480 | 2 | 1.2M | 300k | 75k |
+| 240s | 12 | 1 | 240 | 5 | 3.0M | 600k | 150k |
 
 What this says:
 
@@ -678,12 +689,16 @@ What this says:
 - Concurrency should divide the page's batch count. A 12-batch page takes 3 waves at 4, 2 waves at
   6 and at 8, and 1 wave at 12, so 8 costs a higher peak rate than 6 for the same time. Above 12 a
   default page gains nothing.
-- A higher concurrency is only safe while the peak rate stays below the connector's tokens per
-  minute: `concurrency x batch_tokens x 60 / latency`. `maxConcurrencyWithinRate` in the model
-  solves this for a known connector rate.
+- The peak does not fall with slower batches: from 60s a batch up, it is `concurrency x batch_tokens`,
+  200k tokens at the default 4 and 300k at 6. Faster batches raise it, as they start again within
+  the minute. A higher concurrency is only safe while that peak stays below the connector's tokens
+  per minute. `maxConcurrencyWithinRate` in the model solves this for a known connector rate; a
+  connector that accepts 100k tokens per minute allows 2 batches at once, so even the default 4
+  exceeds it.
 - At 240s a batch, the defaults read one page per run (720s). Above 480s a batch a page alone
   exceeds the drain budget, so the run reads one page and ends close to the timeout, and above 600s
-  (3 waves of 600s is the 30m timeout) the run times out and processes nothing.
+  (3 waves of 600s is the 30m timeout) the run times out and processes nothing. At concurrency 12 a
+  page is one wave, and a batch over 1500s fails on the batch timeout.
 - The timeout is not the limit at the defaults. Raising the 30m run timeout only matters for pages
   that take longer than 1440s, and it delays noticing a stuck run.
 
@@ -691,7 +706,7 @@ What this says:
 
 | Setting | Now | Recommended | Why |
 |---|---|---|---|
-| `concurrency` | 4 | 6 where the connector accepts `6 x 50k x 60 / latency` tokens per minute (150k at 120s) | Two waves per default page instead of three, 1.5x the pages per run. 8 gives the same waves as 6 at a higher rate. |
+| `concurrency` | 4 | 6 only where the connector accepts 300k input tokens per minute (4 already needs 200k); otherwise keep 4 | Two waves per default page instead of three, 1.5x the pages per run. 8 gives the same waves as 6 at 400k. Below 200k, lower the concurrency to what the rate allows. |
 | `max_tokens` | 600k | keep | A page is one fail-fast unit: a failed batch re-reads the whole page. A larger page lengthens the loss. |
 | `batch_tokens` | 50k | keep until latency by batch size is measured | Larger batches mean fewer, longer calls and fewer prompts. |
 | Run `timeout`, drain budget | 30m, 1440s | keep | Covers the defaults up to 600s per batch. |

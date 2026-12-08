@@ -9,18 +9,22 @@ import { DEFAULT_PARALLEL_MAX_CONCURRENCY } from '@kbn/workflows';
 import { MAX_SESSION_TRANSCRIPTS_BATCHES } from '../../common/step_types/read_session_transcripts';
 
 /**
- * The share of the run timeout the transcript dreaming `drain` loop plans to use
- * (`drain_budget_seconds` of the workflow definition). The loop reads another page only while the
- * time so far plus the slowest page stays under it.
+ * The time the transcript dreaming `drain` loop plans to use (`drain_budget_seconds` of the
+ * workflow definition, set apart from the run timeout). The loop reads another page only while
+ * the time so far plus the slowest page stays under it.
  */
-export const DRAIN_BUDGET_SHARE = 0.8;
+export const DEFAULT_DRAIN_BUDGET_SECONDS = 1440;
+/** The most pages a run reads: `max-iterations` of the `drain` loop. */
+export const DRAIN_MAX_PAGES = 100;
+/** The timeout of one batch workflow, in minutes (`dreaming_transcripts_batch.yaml`). */
+export const DEFAULT_BATCH_TIMEOUT_MINUTES = 25;
 
 export interface TraceDreamingThroughputInput {
   /** Branches of the `parallel` step running at once. */
   concurrency: number;
   /** Run timeout of the transcript dreaming workflow, in minutes. */
   runTimeoutMinutes: number;
-  /** Seconds one batch takes: the model call and the writes. */
+  /** Seconds one batch workflow takes: the load, the model call, any retry and the writes. */
   batchLatencySeconds: number;
   /** Estimated tokens of one batch (`batch_tokens`). */
   batchTokens: number;
@@ -30,6 +34,10 @@ export interface TraceDreamingThroughputInput {
   pageOverheadSeconds?: number;
   /** Input tokens per minute the connector accepts. Omit when unknown. */
   connectorTokensPerMinute?: number;
+  /** Seconds the drain loop plans to use. Defaults to {@link DEFAULT_DRAIN_BUDGET_SECONDS}. */
+  drainBudgetSeconds?: number;
+  /** Timeout of one batch workflow, in minutes. Defaults to {@link DEFAULT_BATCH_TIMEOUT_MINUTES}. */
+  batchTimeoutMinutes?: number;
 }
 
 export interface TraceDreamingThroughput {
@@ -39,22 +47,30 @@ export interface TraceDreamingThroughput {
   wavesPerPage: number;
   /** Seconds one page takes. */
   pageSeconds: number;
-  /** Pages one run reads before the drain budget stops it, at least 1. */
+  /** Pages one run reads before the drain budget or the loop cap stops it, at least 1. */
   pagesPerRun: number;
   /** Seconds the run takes: `pagesPerRun x pageSeconds`. */
   runSeconds: number;
   /** Whether the run ends within the run timeout. */
   fitsTimeout: boolean;
-  /** Estimated tokens one run processes: every page when the run ends in time, none when it times out. */
+  /** Whether a batch ends within the batch workflow timeout. A batch that does not fails the page. */
+  fitsBatchTimeout: boolean;
+  /** Estimated tokens one run processes: every page when the run and its batches end in time, none otherwise. */
   tokensPerRun: number;
-  /** Input tokens per minute the batches send while a full wave is in flight. */
+  /** Batches in flight at once: the concurrency, or fewer when a page has fewer batches. */
+  batchesInFlight: number;
+  /**
+   * Input tokens the batches submit within one minute at the start of a wave: each batch sends its
+   * input when it starts, so this is not spread over the batch latency. Batches faster than a
+   * minute start again within it.
+   */
   peakTokensPerMinute: number;
-  /** Input tokens per minute over the whole run. */
+  /** Input tokens per minute averaged over the whole run. */
   sustainedTokensPerMinute: number;
-  /** Whether the peak stays within the connector rate, true when the rate is unknown. */
+  /** Whether the one-minute peak stays within the connector rate, true when the rate is unknown. */
   withinConnectorRate: boolean;
   /**
-   * The highest concurrency whose peak stays within the connector rate, at most the engine limit.
+   * The highest concurrency whose one-minute peak stays within the connector rate, at most the engine limit.
    * `undefined` when the rate is unknown, 0 when even one batch at a time exceeds it.
    */
   maxConcurrencyWithinRate?: number;
@@ -73,10 +89,11 @@ export const modelTraceDreamingThroughput = ({
   pageTokens,
   pageOverheadSeconds = 0,
   connectorTokensPerMinute,
+  drainBudgetSeconds = DEFAULT_DRAIN_BUDGET_SECONDS,
+  batchTimeoutMinutes = DEFAULT_BATCH_TIMEOUT_MINUTES,
 }: TraceDreamingThroughputInput): TraceDreamingThroughput => {
   const effectiveConcurrency = Math.min(Math.max(1, concurrency), DEFAULT_PARALLEL_MAX_CONCURRENCY);
   const timeoutSeconds = runTimeoutMinutes * 60;
-  const drainBudgetSeconds = timeoutSeconds * DRAIN_BUDGET_SHARE;
 
   const batchesPerPage = Math.min(
     Math.ceil(pageTokens / batchTokens),
@@ -85,13 +102,19 @@ export const modelTraceDreamingThroughput = ({
   const wavesPerPage = Math.ceil(batchesPerPage / effectiveConcurrency);
   const pageSeconds = wavesPerPage * batchLatencySeconds + pageOverheadSeconds;
   // The first page always runs. After page k the loop continues while (k + 1) pages fit the budget.
-  const pagesPerRun = Math.max(1, Math.ceil(drainBudgetSeconds / pageSeconds) - 1);
+  const pagesPerRun = Math.min(
+    DRAIN_MAX_PAGES,
+    Math.max(1, Math.ceil(drainBudgetSeconds / pageSeconds) - 1)
+  );
   const runSeconds = pagesPerRun * pageSeconds;
   const fitsTimeout = runSeconds <= timeoutSeconds;
+  const fitsBatchTimeout = batchLatencySeconds <= batchTimeoutMinutes * 60;
   const tokensPerPage = Math.min(pageTokens, batchesPerPage * batchTokens);
 
-  const peakTokensPerMinute = (effectiveConcurrency * batchTokens * 60) / batchLatencySeconds;
-  const tokensPerRun = fitsTimeout ? pagesPerRun * tokensPerPage : 0;
+  const batchesInFlight = Math.min(effectiveConcurrency, batchesPerPage);
+  const startsPerMinute = Math.max(1, 60 / batchLatencySeconds);
+  const peakTokensPerMinute = batchesInFlight * batchTokens * startsPerMinute;
+  const tokensPerRun = fitsTimeout && fitsBatchTimeout ? pagesPerRun * tokensPerPage : 0;
 
   return {
     batchesPerPage,
@@ -100,7 +123,9 @@ export const modelTraceDreamingThroughput = ({
     pagesPerRun,
     runSeconds,
     fitsTimeout,
+    fitsBatchTimeout,
     tokensPerRun,
+    batchesInFlight,
     peakTokensPerMinute,
     sustainedTokensPerMinute: (pagesPerRun * tokensPerPage * 60) / runSeconds,
     withinConnectorRate:
@@ -108,10 +133,7 @@ export const modelTraceDreamingThroughput = ({
     ...(connectorTokensPerMinute !== undefined && {
       maxConcurrencyWithinRate: Math.min(
         DEFAULT_PARALLEL_MAX_CONCURRENCY,
-        Math.max(
-          0,
-          Math.floor((connectorTokensPerMinute * batchLatencySeconds) / (batchTokens * 60))
-        )
+        Math.max(0, Math.floor(connectorTokensPerMinute / (batchTokens * startsPerMinute)))
       ),
     }),
   };

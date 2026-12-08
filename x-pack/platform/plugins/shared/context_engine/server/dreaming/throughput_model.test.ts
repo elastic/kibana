@@ -11,7 +11,7 @@ import {
   DEFAULT_TRANSCRIPTS_READ_TOKENS,
 } from '../../common/step_types/dreaming_memory';
 import { MAX_SESSION_TRANSCRIPTS_BATCHES } from '../../common/step_types/read_session_transcripts';
-import { modelTraceDreamingThroughput } from './throughput_model';
+import { DRAIN_MAX_PAGES, modelTraceDreamingThroughput } from './throughput_model';
 
 const defaults = {
   concurrency: 4,
@@ -30,8 +30,37 @@ describe('modelTraceDreamingThroughput', () => {
       pagesPerRun: 5,
       runSeconds: 1350,
       fitsTimeout: true,
+      fitsBatchTimeout: true,
       tokensPerRun: 3_000_000,
+      batchesInFlight: 4,
     });
+  });
+
+  it('takes the drain budget from its own setting, not from the run timeout', () => {
+    const longer = modelTraceDreamingThroughput({ ...defaults, runTimeoutMinutes: 60 });
+    expect(longer.pagesPerRun).toBe(5);
+    const shorter = modelTraceDreamingThroughput({ ...defaults, drainBudgetSeconds: 720 });
+    expect(shorter.pagesPerRun).toBe(2);
+  });
+
+  it('stops at the page cap of the drain loop', () => {
+    const result = modelTraceDreamingThroughput({
+      ...defaults,
+      pageTokens: 50_000,
+      batchLatencySeconds: 1,
+    });
+    expect(result.pagesPerRun).toBe(DRAIN_MAX_PAGES);
+  });
+
+  it('processes nothing when a batch overruns the batch workflow timeout', () => {
+    const result = modelTraceDreamingThroughput({
+      ...defaults,
+      concurrency: 12,
+      batchLatencySeconds: 1600,
+    });
+    expect(result.fitsTimeout).toBe(true);
+    expect(result.fitsBatchTimeout).toBe(false);
+    expect(result.tokensPerRun).toBe(0);
   });
 
   it('stops draining when the next page would reach the drain budget', () => {
@@ -72,22 +101,31 @@ describe('modelTraceDreamingThroughput', () => {
     expect(result.wavesPerPage).toBe(
       Math.ceil(MAX_SESSION_TRANSCRIPTS_BATCHES / DEFAULT_PARALLEL_MAX_CONCURRENCY)
     );
-    expect(result.peakTokensPerMinute).toBeCloseTo(
-      (DEFAULT_PARALLEL_MAX_CONCURRENCY * 50_000 * 60) / 90
-    );
+    expect(result.batchesInFlight).toBe(DEFAULT_PARALLEL_MAX_CONCURRENCY);
+    expect(result.peakTokensPerMinute).toBe(DEFAULT_PARALLEL_MAX_CONCURRENCY * 50_000);
   });
 
-  it('keeps the input rate of the batches the same whatever the page size', () => {
-    const small = modelTraceDreamingThroughput({ ...defaults, pageTokens: 300_000 });
-    const large = modelTraceDreamingThroughput(defaults);
-    expect(small.peakTokensPerMinute).toBeCloseTo(large.peakTokensPerMinute);
-    expect(large.peakTokensPerMinute).toBeCloseTo(133_333, -2);
+  it("counts a batch's whole input in the minute it starts, not spread over its latency", () => {
+    const result = modelTraceDreamingThroughput(defaults);
+    expect(result.peakTokensPerMinute).toBe(200_000);
+    expect(result.sustainedTokensPerMinute).toBeCloseTo(133_333, -2);
+  });
+
+  it('starts batches again within the minute when they take less than a minute', () => {
+    const result = modelTraceDreamingThroughput({ ...defaults, batchLatencySeconds: 30 });
+    expect(result.peakTokensPerMinute).toBe(400_000);
+  });
+
+  it('does not count more batches in flight than a page holds', () => {
+    const result = modelTraceDreamingThroughput({ ...defaults, pageTokens: 100_000 });
+    expect(result.batchesInFlight).toBe(2);
+    expect(result.peakTokensPerMinute).toBe(100_000);
   });
 
   it('flags a connector rate the batches exceed and finds the concurrency that fits it', () => {
     const result = modelTraceDreamingThroughput({ ...defaults, connectorTokensPerMinute: 100_000 });
     expect(result.withinConnectorRate).toBe(false);
-    expect(result.maxConcurrencyWithinRate).toBe(3);
+    expect(result.maxConcurrencyWithinRate).toBe(2);
   });
 
   it('accepts any rate when the connector rate is unknown', () => {
