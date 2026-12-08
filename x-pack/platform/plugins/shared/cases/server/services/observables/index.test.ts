@@ -251,11 +251,11 @@ describe('ObservableService', () => {
 
   describe('bulkDelete', () => {
     it('does not call Elasticsearch with nothing to delete', async () => {
-      await expect(service.bulkDelete([])).resolves.toBeUndefined();
+      await expect(service.bulkDelete([])).resolves.toBe(0);
       expect(unsecuredSavedObjectsClient.bulkDelete).not.toHaveBeenCalled();
     });
 
-    it('deletes by id and ignores ids that are already gone', async () => {
+    it('deletes by id and counts only the ids it deleted, ignoring ones already gone', async () => {
       unsecuredSavedObjectsClient.bulkDelete.mockResolvedValueOnce({
         statuses: [
           { id: 'observable-1', type: CASE_OBSERVABLE_SAVED_OBJECT, success: true },
@@ -263,7 +263,9 @@ describe('ObservableService', () => {
         ],
       });
 
-      await service.bulkDelete([savedObject('observable-1'), savedObject('observable-2')]);
+      await expect(
+        service.bulkDelete([savedObject('observable-1'), savedObject('observable-2')])
+      ).resolves.toBe(1);
 
       expect(unsecuredSavedObjectsClient.bulkDelete).toHaveBeenCalledWith(
         [
@@ -274,12 +276,26 @@ describe('ObservableService', () => {
       );
     });
 
+    it('preserves confirmed deletes and failed ids, excluding 404s from both', async () => {
+      unsecuredSavedObjectsClient.bulkDelete.mockResolvedValueOnce({
+        statuses: [
+          { id: 'deleted', type: CASE_OBSERVABLE_SAVED_OBJECT, success: true },
+          { ...errorResult('gone', 404, 'Not found'), success: false },
+          { ...errorResult('failed', 500, 'es down'), success: false },
+        ],
+      });
+
+      await expect(
+        service.bulkDelete([savedObject('deleted'), savedObject('gone'), savedObject('failed')])
+      ).rejects.toMatchObject({ deletedIds: ['deleted'], failedIds: ['failed'] });
+    });
+
     /**
      * FAILURE SCENARIO: Observable delete fails
      * Symptom: The delete request fails with a 500 and the observable is still listed
      * Log signature: `Failed to delete 1 observables: Error: Failed to delete 1 observables: observable-1: es down`
      * Trigger: The bulk delete reports a per-object failure other than 404
-     * Recovery: Retrying the delete; already-deleted ids are ignored
+     * Recovery: Retry only failed objects and requested field ids that are still present
      */
     it('throws when an id fails to delete for a reason other than not found', async () => {
       unsecuredSavedObjectsClient.bulkDelete.mockResolvedValueOnce({
