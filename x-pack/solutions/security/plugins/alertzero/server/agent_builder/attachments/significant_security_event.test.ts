@@ -261,6 +261,13 @@ describe('createSignificantSecurityEventAttachmentType', () => {
                 execution: { executed: true, row_count: 3, hit: true },
               },
               {
+                technique_id: 'T1053',
+                tactic_ids: [],
+                confidence: 0.9,
+                title: 'at the limit',
+                execution: { executed: true, row_count: 25, hit: true, row_limit_reached: true },
+              },
+              {
                 technique_id: 'T1078',
                 tactic_ids: [],
                 confidence: 0.5,
@@ -299,6 +306,9 @@ describe('createSignificantSecurityEventAttachmentType', () => {
 
       expect(value).toContain('Confirmed by: Behavior Hunt');
       expect(value).toContain('hit — executed, hit (3 row(s) in required indices)');
+      expect(value).toContain(
+        'at the limit — executed, hit (at least 25 row(s) in required indices)'
+      );
       expect(value).toContain('clean — executed, no rows in required indices (clean)');
       expect(value).toContain(
         'no verdict — executed, no verdict (rows_unclassifiable); this is not evidence the environment is clean'

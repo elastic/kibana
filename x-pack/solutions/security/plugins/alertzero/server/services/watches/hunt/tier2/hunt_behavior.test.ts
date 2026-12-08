@@ -64,7 +64,7 @@ const generateEsqlMock = generateEsql as jest.MockedFunction<typeof generateEsql
 const executeEsqlMock = executeEsql as jest.MockedFunction<typeof executeEsql>;
 
 const GROUNDED_ESQL =
-  'FROM logs-aws.cloudtrail-*\n| WHERE aws.cloudtrail.event_name == "AssumeRole"\n| KEEP host.name, user.name\n| LIMIT 100';
+  'FROM logs-aws.cloudtrail-*\n| WHERE aws.cloudtrail.event_name == "AssumeRole" AND source.ip == "203.0.113.7"\n| KEEP host.name, user.name\n| LIMIT 100';
 const T1566_ESQL = 'FROM logs-aws.*\n| WHERE email.from.address == "evil@example.com"\n| LIMIT 10';
 
 // Report text the fixtures' quotes and generated-query literals are drawn from, so the
@@ -117,6 +117,14 @@ const executeParams = {
   window: { from: 'now-30d', to: 'now' },
   allowed_indices: ['logs-aws.*'],
   row_limit: 25,
+};
+
+const linkedExecuteParams = {
+  ...executeParams,
+  iocs: [
+    { type: 'ip', value: '203.0.113.7' },
+    { type: 'email', value: 'evil@example.com' },
+  ],
 };
 
 describe('huntBehavior', () => {
@@ -634,6 +642,131 @@ describe('huntBehavior', () => {
     expect(result.behaviors[0].execution).toEqual({ executed: false, row_count: 0, hit: false });
   });
 
+  describe('report link', () => {
+    const matchedRows = {
+      columns: [col('_id'), col('_index'), col('host.name'), col('user.name')],
+      values: [
+        ['doc-1', 'logs-aws.cloudtrail-default', 'build-host', 'svc-deploy'],
+        ['doc-2', 'logs-aws.cloudtrail-default', 'web-host', 'alice'],
+      ],
+    };
+    const emailIoc = { type: 'email', value: 'evil@example.com' };
+
+    it('does not count matched rows as a hit when nothing ties them to the report', async () => {
+      executeEsqlMock.mockResolvedValue(matchedRows);
+      const result = await huntBehavior(
+        buildMockModel([t1078Candidate]),
+        logger,
+        executeParams,
+        esClient
+      );
+      const [behavior] = result.behaviors;
+      expect(behavior.execution).toEqual({
+        executed: true,
+        row_count: 2,
+        hit: false,
+        inconclusive_reason: 'unlinked_to_report',
+      });
+      expect(result.has_hit).toBe(false);
+      expect(behavior.affected_hosts).toBeUndefined();
+      expect(behavior.affected_users).toBeUndefined();
+      expect(behavior.hits).toBeUndefined();
+      expect(result.incomplete).toContainEqual(
+        expect.objectContaining({ reason: 'unlinked_to_report', technique_id: 'T1078.004' })
+      );
+    });
+
+    it('settles a technique whose rows were not tied to the report', async () => {
+      executeEsqlMock.mockResolvedValue(matchedRows);
+      const result = await huntBehavior(
+        buildMockModel([t1078Candidate]),
+        logger,
+        executeParams,
+        esClient
+      );
+      expect(getSearchedTechniqueIds(result)).toEqual(['T1078.004']);
+    });
+
+    it('counts the hit when the query filters on an extracted IOC', async () => {
+      executeEsqlMock.mockResolvedValue(matchedRows);
+      const result = await huntBehavior(
+        buildMockModel([t1566Candidate]),
+        logger,
+        { ...executeParams, iocs: [emailIoc] },
+        esClient
+      );
+      expect(result.behaviors[0].execution).toEqual({ executed: true, row_count: 2, hit: true });
+      expect(result.has_hit).toBe(true);
+      expect(result.behaviors[0].affected_hosts).toEqual(['build-host', 'web-host']);
+    });
+
+    it('counts only the rows on a host IOC Hunt matched', async () => {
+      executeEsqlMock.mockResolvedValue(matchedRows);
+      const result = await huntBehavior(
+        buildMockModel([t1078Candidate]),
+        logger,
+        { ...executeParams, article_context: { affected_hosts: ['WEB-HOST'] } },
+        esClient
+      );
+      const [behavior] = result.behaviors;
+      expect(behavior.execution).toEqual({ executed: true, row_count: 1, hit: true });
+      expect(behavior.affected_hosts).toEqual(['web-host']);
+      expect(behavior.hits?.map(({ id }) => id)).toEqual(['doc-2']);
+    });
+
+    it('counts only the rows by a user IOC Hunt matched', async () => {
+      executeEsqlMock.mockResolvedValue(matchedRows);
+      const result = await huntBehavior(
+        buildMockModel([t1078Candidate]),
+        logger,
+        { ...executeParams, article_context: { affected_users: ['svc-deploy'] } },
+        esClient
+      );
+      const [behavior] = result.behaviors;
+      expect(behavior.execution).toEqual({ executed: true, row_count: 1, hit: true });
+      expect(behavior.hits?.map(({ id }) => id)).toEqual(['doc-1']);
+    });
+
+    it('says the row count is a floor when the query returned as many rows as it may', async () => {
+      executeEsqlMock.mockResolvedValue(matchedRows);
+      const result = await huntBehavior(
+        buildMockModel([t1566Candidate]),
+        logger,
+        { ...executeParams, iocs: [emailIoc], row_limit: 2 },
+        esClient
+      );
+      expect(result.behaviors[0].execution).toEqual({
+        executed: true,
+        row_count: 2,
+        hit: true,
+        row_limit_reached: true,
+      });
+    });
+
+    it('carries the row limit into the gap for rows not tied to the report', async () => {
+      executeEsqlMock.mockResolvedValue(matchedRows);
+      const result = await huntBehavior(
+        buildMockModel([t1078Candidate]),
+        logger,
+        { ...executeParams, row_limit: 2 },
+        esClient
+      );
+      expect(result.behaviors[0].execution).toEqual({
+        executed: true,
+        row_count: 2,
+        hit: false,
+        inconclusive_reason: 'unlinked_to_report',
+        row_limit_reached: true,
+      });
+      expect(result.incomplete).toContainEqual(
+        expect.objectContaining({
+          reason: 'unlinked_to_report',
+          detail: expect.stringContaining('at least 2 rows'),
+        })
+      );
+    });
+  });
+
   it('returns has_hit true when a required-index row is returned', async () => {
     executeEsqlMock.mockResolvedValue({
       columns: [col('_index'), col('host.name'), col('user.name')],
@@ -642,7 +775,7 @@ describe('huntBehavior', () => {
     const result = await huntBehavior(
       buildMockModel([t1078Candidate]),
       logger,
-      executeParams,
+      linkedExecuteParams,
       esClient
     );
     expect(result.has_hit).toBe(true);
@@ -658,7 +791,7 @@ describe('huntBehavior', () => {
     const result = await huntBehavior(
       buildMockModel([t1078Candidate]),
       logger,
-      executeParams,
+      linkedExecuteParams,
       esClient
     );
     expect(result.behaviors[0].hits).toEqual([
@@ -718,7 +851,7 @@ describe('huntBehavior', () => {
     const result = await huntBehavior(
       buildMockModel([t1078Candidate]),
       logger,
-      executeParams,
+      linkedExecuteParams,
       esClient
     );
     const hit = result.behaviors[0].hits?.[0];
@@ -740,7 +873,7 @@ describe('huntBehavior', () => {
     const result = await huntBehavior(
       buildMockModel([t1078Candidate]),
       logger,
-      executeParams,
+      linkedExecuteParams,
       esClient
     );
     expect(result.behaviors[0].hits?.[0]).toEqual({
@@ -761,7 +894,7 @@ describe('huntBehavior', () => {
     const result = await huntBehavior(
       buildMockModel([t1078Candidate]),
       logger,
-      executeParams,
+      linkedExecuteParams,
       esClient
     );
     expect(result.behaviors[0].execution).toEqual({ executed: true, row_count: 1, hit: true });
@@ -778,7 +911,7 @@ describe('huntBehavior', () => {
     const result = await huntBehavior(
       buildMockModel([t1078Candidate]),
       logger,
-      executeParams,
+      linkedExecuteParams,
       esClient
     );
     expect(result.behaviors[0].execution).toEqual({
@@ -913,7 +1046,7 @@ describe('huntBehavior', () => {
     const result = await huntBehavior(
       buildMockModel([t1078Candidate, t1566Candidate]),
       logger,
-      executeParams,
+      linkedExecuteParams,
       esClient
     );
     expect(result.has_hit).toBe(true);
@@ -946,7 +1079,7 @@ describe('huntBehavior', () => {
     const result = await huntBehavior(
       buildMockModel([t1078Candidate]),
       logger,
-      { ...executeParams, row_limit: 50 },
+      { ...linkedExecuteParams, row_limit: 50 },
       esClient
     );
     expect(result.behaviors[0].affected_hosts).toHaveLength(20);
@@ -961,14 +1094,17 @@ describe('huntBehavior', () => {
     const result = await huntBehavior(
       buildMockModel([t1078Candidate]),
       logger,
-      { ...executeParams, row_limit: 50 },
+      { ...linkedExecuteParams, row_limit: 50 },
       esClient
     );
     expect(result.behaviors[0].affected_hosts_truncated).toBe(true);
   });
 
   describe('host origins', () => {
-    const ccsParams = { ...executeParams, allowed_indices: ['logs-aws.*', 'cluster_b:logs-aws.*'] };
+    const ccsParams = {
+      ...linkedExecuteParams,
+      allowed_indices: ['logs-aws.*', 'cluster_b:logs-aws.*'],
+    };
 
     it('records where each affected host was seen, from the rows that named it', async () => {
       executeEsqlMock.mockResolvedValue({

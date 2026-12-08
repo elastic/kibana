@@ -892,6 +892,42 @@ describe('buildHuntNarrative when no search ran', () => {
       expect(narrative).not.toContain('searched nothing');
     });
 
+    it('says matched rows were not tied to the report, not that nothing matched', () => {
+      const unlinked = behavior({
+        execution: {
+          executed: true,
+          row_count: 25,
+          hit: false,
+          inconclusive_reason: 'unlinked_to_report',
+          row_limit_reached: true,
+        },
+        affected_hosts: undefined,
+        affected_users: undefined,
+      });
+      const narrative = buildHuntNarrative(
+        result({
+          tier1: tier1({ status: 'no_searchable_terms' }),
+          tier2: tier2([unlinked]),
+        }),
+        ctx
+      );
+      expect(narrative).toContain(
+        'executed and matched at least 25 rows, but nothing ties them to this report (the query filters on no extracted indicator and no row is on a host or user IOC Hunt matched), so they are not counted as a hit.'
+      );
+      expect(narrative).not.toContain('matched no rows');
+    });
+
+    it('says a hit whose rows reached the query limit matched at least that many', () => {
+      const atLimit = behavior({
+        execution: { executed: true, row_count: 25, hit: true, row_limit_reached: true },
+      });
+      const narrative = buildHuntNarrative(
+        result({ tier1: tier1({ status: 'no_searchable_terms' }), tier2: tier2([atLimit]) }),
+        ctx
+      );
+      expect(narrative).toContain('executed and matched at least 25 rows involving');
+    });
+
     it('when IOC Hunt found no environment hits and there was no model', () => {
       const narrative = buildHuntNarrative(
         result({
