@@ -8,7 +8,7 @@
  */
 
 import { isImportJsonValidationError } from '@kbn/as-code-import-flyout-component';
-import { sanitizeImportedPanels } from './import_panels';
+import { addImportedPanels, sanitizeImportedPanels } from './import_panels';
 
 const mockPost = jest.fn();
 const mockGetEmbeddableDefinition = jest.fn();
@@ -57,6 +57,36 @@ const getValidationError = async (raw: unknown) => {
   }
   throw new Error('Expected a validation error');
 };
+
+describe('addImportedPanels', () => {
+  it('adds the panels in the order given, at their original size', () => {
+    const addIncomingEmbeddables = jest.fn();
+    // copied from two sections, so the chart and the first metric share a position
+    const panels = [
+      { type: 'vis', grid: { x: 0, y: 0, w: 10, h: 4 }, config: { title: 'Metric one' } },
+      { type: 'vis', grid: { x: 10, y: 0, w: 10, h: 4 }, config: { title: 'Metric two' } },
+      { type: 'vis', grid: { x: 0, y: 0, w: 24, h: 10 }, config: { title: 'Chart' } },
+    ];
+
+    const result = addImportedPanels({ addIncomingEmbeddables }, { panels });
+
+    expect(addIncomingEmbeddables).toHaveBeenCalledWith([
+      expect.objectContaining({
+        serializedState: { title: 'Metric one' },
+        size: { width: 10, height: 4 },
+      }),
+      expect.objectContaining({
+        serializedState: { title: 'Metric two' },
+        size: { width: 10, height: 4 },
+      }),
+      expect.objectContaining({
+        serializedState: { title: 'Chart' },
+        size: { width: 24, height: 10 },
+      }),
+    ]);
+    expect(result.title).toBe('Metric one');
+  });
+});
 
 describe('sanitizeImportedPanels', () => {
   beforeEach(() => {

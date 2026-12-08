@@ -58,6 +58,7 @@ const createDashboardApi = () =>
   ({
     addIncomingEmbeddables: jest.fn(),
     clearOverlays: jest.fn(),
+    setScrollToPanelId: jest.fn(),
   }) as unknown as DashboardApi;
 
 const renderTab = (dashboardApi = createDashboardApi()) => {
@@ -112,6 +113,13 @@ describe('ImportTab', () => {
       ])
     );
     expect(dashboardApi.clearOverlays).toHaveBeenCalled();
+    // Closing the flyout clears the pending scroll, so the scroll to the first imported panel is requested after it
+    const firstPanelId = jest.mocked(dashboardApi.addIncomingEmbeddables).mock.calls[0][0]?.[0]
+      .embeddableId;
+    expect(dashboardApi.setScrollToPanelId).toHaveBeenCalledWith(firstPanelId);
+    expect(
+      jest.mocked(dashboardApi.setScrollToPanelId).mock.invocationCallOrder[0]
+    ).toBeGreaterThan(jest.mocked(dashboardApi.clearOverlays).mock.invocationCallOrder[0]);
     expect(mockAddSuccess).toHaveBeenCalledWith(
       expect.objectContaining({ title: 'Panel "Requests" imported successfully.' })
     );

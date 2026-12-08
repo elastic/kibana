@@ -10,8 +10,8 @@
 import { clamp } from 'lodash';
 import type { GridData } from '@kbn/as-code-dashboard-schema';
 import { ImportJsonValidationError } from '@kbn/as-code-import-flyout-component';
-import { DEFAULT_PANEL_HEIGHT, DEFAULT_PANEL_WIDTH } from '../../common/constants';
 import { DASHBOARD_GRID_COLUMN_COUNT } from '@kbn/dashboard-constants';
+import { DEFAULT_PANEL_HEIGHT, DEFAULT_PANEL_WIDTH } from '../../common/constants';
 import { panelJsonStrings } from './_panel_json_strings';
 import type { PanelJsonEntry } from './types';
 
@@ -112,5 +112,11 @@ export const normalizeImportedPanels = (raw: unknown): PanelJsonEntry[] => {
       panelJsonStrings.getTooManyPanelsError(panelCount, MAX_IMPORTED_PANELS)
     );
   }
-  return stackPanelGroups(groups.map((group) => group.map(toPanelJsonEntry)));
+  const panels = stackPanelGroups(groups.map((group) => group.map(toPanelJsonEntry)));
+  // An array of panels, such as copied panels, keeps its order. Their positions can't order them,
+  // because panels from different sections overlap. A dashboard lists its panels in no particular
+  // order, so those are put in the reading order of their positions.
+  return Array.isArray(raw)
+    ? panels
+    : panels.sort(({ grid: first }, { grid: second }) => first.y - second.y || first.x - second.x);
 };

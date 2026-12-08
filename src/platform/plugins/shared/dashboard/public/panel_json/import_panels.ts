@@ -69,23 +69,20 @@ export const sanitizeImportedPanels: SanitizeImportJson<ImportedPanels> = async 
 };
 
 /**
- * Adds the imported panels to the dashboard at their original size, each in the first open space,
- * like Copy to dashboard. Panels are placed in reading order of their exported positions.
+ * Adds the imported panels to the dashboard at their original size, each in the first open space
+ * after the last collapsible section, like Copy to dashboard. Panels are placed in the order given.
  */
 export const addImportedPanels = (
   dashboardApi: Pick<DashboardApi, 'addIncomingEmbeddables'>,
   { panels }: ImportedPanels
 ): CreateFromJsonResult => {
-  const orderedPanels = [...panels].sort(
-    ({ grid: first }, { grid: second }) => first.y - second.y || first.x - second.x
-  );
-  const panelIds = orderedPanels.map(() => v4());
-  const packages: EmbeddablePackageState[] = orderedPanels.map(({ type, grid, config }, index) => ({
+  const panelIds = panels.map(() => v4());
+  const packages: EmbeddablePackageState[] = panels.map(({ type, grid, config }, index) => ({
     embeddableId: panelIds[index],
     type,
     serializedState: config,
     size: { width: grid.w, height: grid.h },
   }));
   dashboardApi.addIncomingEmbeddables(packages);
-  return { id: panelIds[0], title: getPanelTitle(orderedPanels[0]) };
+  return { id: panelIds[0], title: getPanelTitle(panels[0]) };
 };

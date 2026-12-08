@@ -78,6 +78,43 @@ describe('normalizeImportedPanels', () => {
     expect(normalizeImportedPanels([lensPanel])).toEqual([lensPanel]);
   });
 
+  it('keeps the order of an array of panels, whatever their positions', () => {
+    // copied from two sections, so both groups start at the top left corner of their section
+    const metricOne = { type: 'vis', grid: { x: 0, y: 0, w: 10, h: 4 }, config: { title: 'm1' } };
+    const metricTwo = { type: 'vis', grid: { x: 10, y: 0, w: 10, h: 4 }, config: { title: 'm2' } };
+    const chart = { type: 'vis', grid: { x: 0, y: 0, w: 24, h: 10 }, config: { title: 'chart' } };
+
+    expect(normalizeImportedPanels([metricOne, metricTwo, chart])).toEqual([
+      metricOne,
+      metricTwo,
+      chart,
+    ]);
+  });
+
+  it('puts the panels of a dashboard export in reading order, section by section', () => {
+    const panelAt = (title: string, x: number, y: number) => ({
+      type: 'vis',
+      grid: { x, y, w: 24, h: 10 },
+      config: { title },
+    });
+
+    expect(
+      normalizeImportedPanels({
+        title: 'Source dashboard',
+        panels: [
+          {
+            title: 'Second section',
+            grid: { y: 11 },
+            panels: [panelAt('s2 right', 24, 0), panelAt('s2 left', 0, 0)],
+          },
+          { title: 'First section', grid: { y: 10 }, panels: [panelAt('s1', 0, 0)] },
+          panelAt('top right', 24, 0),
+          panelAt('top left', 0, 0),
+        ],
+      }).map(({ config }) => (config as { title: string }).title)
+    ).toEqual(['top left', 'top right', 's1', 's2 left', 's2 right']);
+  });
+
   it('rejects values that are not panel entries', () => {
     expect(getValidationError('a string')).toMatch(/doesn’t describe a dashboard panel/);
     expect(getValidationError(null)).toMatch(/doesn’t describe a dashboard panel/);

@@ -239,6 +239,38 @@ describe('layout manager', () => {
     });
   });
 
+  test('should keep incoming embeddables together after the last section and scroll to them', () => {
+    const incomingEmbeddables = ['incomingOne', 'incomingTwo', 'incomingThree'].map(
+      (embeddableId) => ({
+        embeddableId,
+        serializedState: { title: embeddableId },
+        size: { height: 10, width: 24 },
+        type: 'testPanelType',
+      })
+    );
+    const layoutManager = initializeLayoutManager(
+      viewModeManagerMock,
+      // two sections, on rows 0 and 1, and no panels outside of them
+      [
+        { ...section1, grid: { y: 0 } },
+        { ...section1, id: 'section2', grid: { y: 1 }, panels: [{ ...panel1, id: 'panelTwo' }] },
+      ],
+      [],
+      trackPanelMock
+    );
+
+    layoutManager.api.addIncomingEmbeddables(incomingEmbeddables);
+
+    const { panels } = layoutManager.api.layout$.value;
+    // the second line would be drawn after the last section either way; the first line used to
+    // land on row 0, between the two sections
+    expect(panels.incomingOne.grid).toEqual({ x: 0, y: 2, w: 24, h: 10 });
+    expect(panels.incomingTwo.grid).toEqual({ x: 24, y: 2, w: 24, h: 10 });
+    expect(panels.incomingThree.grid).toEqual({ x: 0, y: 12, w: 24, h: 10 });
+    expect(trackPanelMock.setScrollToPanelId).toHaveBeenCalledWith('incomingOne');
+    expect(trackPanelMock.setHighlightPanelId).toHaveBeenCalledWith('incomingOne');
+  });
+
   describe('addIncomingEmbeddables existing and pinned panel updates', () => {
     const pinnedEsqlControl = {
       ...DEFAULT_PINNED_CONTROL_STATE,
@@ -978,7 +1010,7 @@ describe('layout manager', () => {
         serializeState: () => ({}),
         applySerializedState: jest.fn(),
         ...(dataLoading$ ? { dataLoading$ } : {}),
-      } as unknown as DefaultEmbeddableApi);
+      }) as unknown as DefaultEmbeddableApi;
 
     test('is settling until the added panels have published state and finished loading', () => {
       const layoutManager = initializeLayoutManager(
