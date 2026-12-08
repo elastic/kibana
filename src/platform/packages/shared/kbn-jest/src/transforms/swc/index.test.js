@@ -10,7 +10,8 @@
 import Path from 'path';
 import { SourceMap } from 'node:module';
 import vm from 'vm';
-import transformer from '.';
+
+const transformer = require('.');
 
 const makeTransformOptions = (rootDir = process.cwd(), overrides = {}) => ({
   config: {
@@ -23,13 +24,20 @@ const makeTransformOptions = (rootDir = process.cwd(), overrides = {}) => ({
   ...overrides,
 });
 
-const getCode = (source, filename = '/repo/example.ts') => {
-  const result = transformer.process(source, filename, makeTransformOptions());
+const getCode = (
+  source,
+  filename = '/repo/example.ts',
+  transformOptions = makeTransformOptions()
+) => {
+  const result = transformer.process(source, filename, transformOptions);
   return typeof result === 'string' ? result : result.code;
 };
 
 // Evaluates transformed CommonJS output with a minimal module environment.
-const evaluate = (source, { modules = {}, filename = '/repo/example.ts', jestObject } = {}) => {
+const evaluate = (
+  source,
+  { modules = {}, filename = '/repo/example.ts', jestObject, transformOptions } = {}
+) => {
   const module = { exports: {} };
   const requireModule = (name) => {
     if (!(name in modules)) {
@@ -38,7 +46,11 @@ const evaluate = (source, { modules = {}, filename = '/repo/example.ts', jestObj
     return typeof modules[name] === 'function' ? modules[name](module.exports) : modules[name];
   };
   const run = vm.runInThisContext(
-    `(function (exports, require, module, jest) {\n${getCode(source, filename)}\n})`,
+    `(function (exports, require, module, jest) {\n${getCode(
+      source,
+      filename,
+      transformOptions
+    )}\n})`,
     { filename }
   );
   run(module.exports, requireModule, module, jestObject ?? { mock: jest.fn() });
@@ -353,6 +365,31 @@ export function boom() {
       expect(exports.helper()).toBe('mocked');
     });
 
+    it.each([
+      ['./dependency', 'all'],
+      ['@kbn/dependency', 'packages'],
+    ])(
+      'lets Jest spy on and replace a single lazily loaded re-export from %s',
+      (moduleName, lazyRequire) => {
+        const dependency = { __esModule: true, helper: () => 'real' };
+        const load = jest.fn(() => dependency);
+        const exports = evaluate(`export { helper } from '${moduleName}';`, {
+          modules: { [moduleName]: load },
+          transformOptions: makeTransformOptions(undefined, { transformerConfig: { lazyRequire } }),
+        });
+
+        expect(load).not.toHaveBeenCalled();
+
+        const spy = jest.spyOn(exports, 'helper').mockReturnValue('mocked');
+        expect(exports.helper()).toBe('mocked');
+        spy.mockRestore();
+        expect(exports.helper()).toBe('real');
+
+        exports.helper = () => 'assigned';
+        expect(exports.helper()).toBe('assigned');
+      }
+    );
+
     it('exposes undefined instead of throwing when a circular import reads an uninitialized export', () => {
       const observed = {};
       const exports = evaluate(
@@ -624,6 +661,36 @@ throw new Error('after');`,
       expect(code).toMatch(/"px;",\s*"label:withSemi"/);
     });
 
+    it('delimits Emotion labels when lazy requires defer the Emotion import', () => {
+      const { code } = transformer.process(
+        `
+          import { css } from '@emotion/react';
+          export const noSemi = (width: number) => css\`width: ${'${width}'}px\`;
+        `,
+        '/repo/emotion.ts',
+        makeTransformOptions(undefined, { transformerConfig: { lazyRequire: 'all' } })
+      );
+
+      // SWC 1.15 prints `_react().css`, SWC 1.16 `(_react()).css`.
+      expect(code).toMatch(/\(?_react\(\)\)?\.css/);
+      expect(code).toMatch(/"px",\s*";label:noSemi"/);
+    });
+
+    it('keeps a side-effect import eager when the file also imports the module by name', () => {
+      const { code } = transformer.process(
+        `
+          import './theming';
+          export { THEME_ID } from './theming';
+          export { other } from './other';
+        `,
+        '/repo/imports.ts',
+        makeTransformOptions(undefined, { transformerConfig: { lazyRequire: 'all' } })
+      );
+
+      expect(code).toMatch(/^const _theming = require\("\.\/theming"\);$/m);
+      expect(code).toContain('function _other()');
+    });
+
     it('labels styled components', () => {
       const code = getCode(
         `
@@ -746,6 +813,13 @@ export function update() {
           'export const value = 1;',
           __filename,
           makeTransformOptions(process.cwd(), { supportsStaticESM: true })
+        )
+      ).not.toBe(first);
+      expect(
+        transformer.getCacheKey(
+          'export const value = 1;',
+          __filename,
+          makeTransformOptions(process.cwd(), { transformerConfig: { lazyRequire: 'all' } })
         )
       ).not.toBe(first);
     });

@@ -81,7 +81,7 @@ export const PackagePolicyActionsMenu: React.FunctionComponent<{
   const [isActionsMenuOpen, setIsActionsMenuOpen] = useState(defaultIsOpen);
   const [isDetailsFlyoutOpen, setIsDetailsFlyoutOpen] = useState(false);
 
-  const { cloud, application } = useStartServices();
+  const { cloud, application, notifications } = useStartServices();
 
   const isManaged = Boolean(packagePolicy.is_managed);
   const agentPolicyIsManaged = Boolean(agentPolicy?.is_managed);
@@ -390,6 +390,14 @@ export const PackagePolicyActionsMenu: React.FunctionComponent<{
             icon="copy"
             onClick={() => {
               copy();
+              notifications.toasts.addSuccess(
+                i18n.translate(
+                  'xpack.fleet.policyDetails.packagePoliciesTable.copySupportInfoSuccess',
+                  {
+                    defaultMessage: 'Support info copied to clipboard',
+                  }
+                )
+              );
               setIsActionsMenuOpen(false);
             }}
           >

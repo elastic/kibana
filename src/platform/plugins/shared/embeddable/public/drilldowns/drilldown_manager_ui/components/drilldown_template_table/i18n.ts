@@ -24,14 +24,6 @@ export const txtNameColumnTitle = i18n.translate(
   }
 );
 
-export const txtSourceColumnTitle = i18n.translate(
-  'embeddableApi.components.DrilldownTemplateTable.sourceColumnTitle',
-  {
-    defaultMessage: 'Panel',
-    description: 'Column title which describes from where the drilldown is cloned.',
-  }
-);
-
 export const txtActionColumnTitle = i18n.translate(
   'embeddableApi.components.DrilldownTemplateTable.actionColumnTitle',
   {

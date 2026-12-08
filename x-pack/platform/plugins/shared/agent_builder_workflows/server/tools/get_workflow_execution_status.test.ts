@@ -48,6 +48,59 @@ describe('getWorkflowExecutionStatusTool', () => {
     jest.clearAllMocks();
   });
 
+  describe('managed executions', () => {
+    const buildToolWithoutManagedRead = (wm: ReturnType<typeof createWorkflowsManagement>) => {
+      const security = createSecurity();
+      security.authz.checkPrivilegesWithRequest.mockReturnValue({
+        atSpace: jest.fn(async (_spaceId: string, { kibana }: { kibana: string[] }) => ({
+          hasAllRequested: !kibana.includes('api:workflowsManagement:managed:readExecution'),
+        })),
+      });
+      return getWorkflowExecutionStatusTool({
+        workflowsManagement: wm as any,
+        getSecurity: () => security as any,
+      });
+    };
+
+    it('gives getExecutionState a managed check that denies without managed:readExecution', async () => {
+      const tool = buildToolWithoutManagedRead(createWorkflowsManagement());
+      getExecutionState.mockResolvedValue(null);
+
+      await tool.handler({ executionId: 'exec-1' }, mockContext as any);
+
+      const [{ canReadManagedExecution }] = getExecutionState.mock.calls[0];
+      await expect(canReadManagedExecution()).resolves.toBe(false);
+    });
+
+    it('gives getExecutionState a managed check that allows with managed:readExecution', async () => {
+      const tool = buildTool(createWorkflowsManagement());
+      getExecutionState.mockResolvedValue(null);
+
+      await tool.handler({ executionId: 'exec-1' }, mockContext as any);
+
+      const [{ canReadManagedExecution }] = getExecutionState.mock.calls[0];
+      await expect(canReadManagedExecution()).resolves.toBe(true);
+    });
+
+    it('returns not-found when getExecutionState hides a managed execution', async () => {
+      const tool = buildToolWithoutManagedRead(createWorkflowsManagement());
+      getExecutionState.mockResolvedValue(null);
+
+      const result = await tool.handler({ executionId: 'exec-1' }, mockContext as any);
+
+      expect(result).toEqual({
+        results: [
+          expect.objectContaining({
+            type: 'error',
+            data: expect.objectContaining({
+              message: "Workflow execution with ID 'exec-1' not found.",
+            }),
+          }),
+        ],
+      });
+    });
+  });
+
   it('should have the correct tool id', () => {
     const tool = buildTool(createWorkflowsManagement());
     expect(tool.id).toBe(platformCoreTools.getWorkflowExecutionStatus);
