@@ -163,6 +163,20 @@ This issue is resolved in {{stack}} 9.1.6.
 
 ::::
 
+::::{dropdown} Searching saved queries by name ignores non-ASCII characters
+
+Applies to: {{stack}} 9.0.0 and later
+
+**Details**
+
+In the **Load query** menu of the query bar (in Discover, Dashboards, and other apps that use it), searching saved queries by name only matches ASCII characters. Characters outside of the basic Latin alphabet, such as Japanese, Chinese, Korean, Cyrillic, Arabic, or accented Latin characters, are ignored. A search that contains only these characters returns every saved query instead of filtering the list. For more information, check [#309038](https://github.com/elastic/kibana/issues/309038).
+
+**Workaround**
+
+Scroll through the **Load query** list to find the query, or include an ASCII word in saved query names so that you can search for them.
+
+::::
+
 ::::{dropdown} Alerts aren't generated for rules with alert flapping off and an alert delay higher than 1
 
 Applies to: {{stack}} 9.0.0-9.2.0

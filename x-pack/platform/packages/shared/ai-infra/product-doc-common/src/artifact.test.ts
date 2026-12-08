@@ -186,6 +186,7 @@ describe('getSecurityLabsArtifactName / parseSecurityLabsArtifactName', () => {
 
     expect(parseSecurityLabsArtifactName('security-labs-2026.07.10-152831.zip')).toEqual({
       version: '2026.07.10-152831',
+      encrypted: false,
       resourceType: 'security_labs',
     });
   });
@@ -205,6 +206,7 @@ describe('getSecurityLabsArtifactName / parseSecurityLabsArtifactName', () => {
     ).toEqual({
       version: '2026.07.10-152831',
       inferenceId: '.jina-embeddings-v5-text-small',
+      encrypted: false,
       resourceType: 'security_labs',
     });
   });
@@ -212,8 +214,52 @@ describe('getSecurityLabsArtifactName / parseSecurityLabsArtifactName', () => {
   it('still parses legacy date-only artifact names', () => {
     expect(parseSecurityLabsArtifactName('security-labs-2025.12.12.zip')).toEqual({
       version: '2025.12.12',
+      encrypted: false,
       resourceType: 'security_labs',
     });
+  });
+
+  it('builds and parses encrypted artifact names', () => {
+    expect(getSecurityLabsArtifactName({ version: '2026.07.10-152831', encrypted: true })).toEqual(
+      'security-labs-encrypted-2026.07.10-152831.zip'
+    );
+    expect(
+      getSecurityLabsArtifactName({
+        version: '2026.07.10-152831',
+        inferenceId: '.jina-embeddings-v5-text-small',
+        encrypted: true,
+      })
+    ).toEqual('security-labs-encrypted-2026.07.10-152831--.jina-embeddings-v5-text-small.zip');
+
+    expect(parseSecurityLabsArtifactName('security-labs-encrypted-2026.07.10-152831.zip')).toEqual({
+      version: '2026.07.10-152831',
+      encrypted: true,
+      resourceType: 'security_labs',
+    });
+    expect(
+      parseSecurityLabsArtifactName(
+        'security-labs-encrypted-2026.07.10-152831--.jina-embeddings-v5-text-small.zip'
+      )
+    ).toEqual({
+      version: '2026.07.10-152831',
+      inferenceId: '.jina-embeddings-v5-text-small',
+      encrypted: true,
+      resourceType: 'security_labs',
+    });
+  });
+
+  it('keeps encrypted artifact names invisible to plaintext-only name parsers', () => {
+    // The parsers shipped in Kibana 9.3-9.5 and 9.6, which cannot read encrypted content files
+    const legacyParsers = [
+      /^security-labs-(\d{4}\.\d{2}\.\d{2})$/,
+      /^security-labs-(\d{4}\.\d{2}\.\d{2}(?:-\d{6})?)$/,
+    ];
+    const name = getSecurityLabsArtifactName({
+      version: '2026.07.10-152831',
+      encrypted: true,
+      excludeExtension: true,
+    });
+    legacyParsers.forEach((parser) => expect(parser.test(name)).toBe(false));
   });
 
   it('sorts timestamp versions after same-day legacy versions', () => {

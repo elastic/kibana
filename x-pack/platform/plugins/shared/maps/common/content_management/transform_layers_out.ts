@@ -6,8 +6,7 @@
  */
 
 import { convertCamelCasedKeysToSnakeCase } from '@kbn/presentation-publishing';
-import { SOURCE_TYPES } from '../constants';
-import type { ESQLSourceDescriptor } from '../descriptor_types';
+import { transformSourceOut } from './transform_source_out';
 import type { StoredLayer } from '../../server';
 
 export function transformLayersOut(layers: StoredLayer[]) {
@@ -19,14 +18,14 @@ export function transformLayersOut(layers: StoredLayer[]) {
       ) as typeof transformed.style;
     }
     if ('sourceDescriptor' in transformed && transformed.sourceDescriptor) {
-      const source = transformed.sourceDescriptor as { type?: string };
-      if (source.type === SOURCE_TYPES.ESQL) {
-        const { columns, dataViewId, ...restOfSource } = source as ESQLSourceDescriptor & {
-          columns?: unknown;
-          dataViewId?: string;
-        };
-        transformed.sourceDescriptor = restOfSource;
-      }
+      transformed.sourceDescriptor = transformSourceOut(
+        transformed.sourceDescriptor
+      ) as typeof transformed.sourceDescriptor;
+    }
+    if ('joins' in transformed && Array.isArray(transformed.joins)) {
+      transformed.joins = transformed.joins.map((join) =>
+        join.right ? { ...join, right: transformSourceOut(join.right) as typeof join.right } : join
+      );
     }
     return transformed;
   });
