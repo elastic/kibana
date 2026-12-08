@@ -20,7 +20,6 @@ import { useAlertingV2ExperimentalFeatures } from '../../hooks/use_alerting_v2_e
 import { useNavigateToAgentBuilder } from '../../hooks/use_navigate_to_agent_builder';
 import { RuleCreateOptionsPanel } from '../../components/rule_create_options/rule_create_options_panel';
 import { RuleCreateOptionsFlyout } from '../../components/rule_create_options/rule_create_options_flyout';
-import { useRuleCreateSearch } from '../../hooks/use_rule_create_search';
 import {
   KindFilter,
   RULES_LIST_FEATURES_FIELDS,
@@ -77,20 +76,22 @@ export const RulesListPage = () => {
     closeCreateOptionsFlyout();
     navigateToAgentBuilder();
   };
-  const ruleCreateSearch = useRuleCreateSearch({ onClose: closeCreateOptionsFlyout });
-  const onBuildSequenceFromOptionsFlyout = () => {
+  const onBuildSequenceFromOptionsFlyout = useCallback(() => {
     closeCreateOptionsFlyout();
     navigateToSequenceBuilder();
-  };
-  const onCreateThresholdRuleFromOptionsFlyout = () => {
-    openCreateBuilderFlyout('threshold');
-  };
+  }, [closeCreateOptionsFlyout, navigateToSequenceBuilder]);
+  const onCreateBuilderRule = useCallback(
+    (type: string) => {
+      openCreateBuilderFlyout(type);
+    },
+    [openCreateBuilderFlyout]
+  );
 
   const emptyState = canWrite ? (
     <RuleCreateOptionsPanel
       onCreateEsqlRule={openCreateFlyout}
       onCreateWithAgent={navigateToAgentBuilder}
-      onCreateThresholdRule={onCreateThresholdRuleFromOptionsFlyout}
+      onCreateBuilderRule={onCreateBuilderRule}
     />
   ) : (
     <EuiEmptyPrompt
@@ -192,9 +193,9 @@ export const RulesListPage = () => {
           onClose={handlePickerClose}
           onCreateEsqlRule={openCreateFlyout}
           onCreateWithAgent={onCreateWithAgentFromOptionsFlyout}
-          onCreateThresholdRule={onCreateThresholdRuleFromOptionsFlyout}
+          onCreateBuilderRule={onCreateBuilderRule}
           onBuildSequence={showBuildSequence ? onBuildSequenceFromOptionsFlyout : undefined}
-          search={ruleCreateSearch}
+          showSearch
         />
       ) : null}
       {flyout}

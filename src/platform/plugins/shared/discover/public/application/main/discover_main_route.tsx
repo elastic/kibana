@@ -8,8 +8,8 @@
  */
 
 import { useHistory, useParams } from 'react-router-dom';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
-import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
+import { createKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import React, { useEffect, useState } from 'react';
 import useUnmount from 'react-use/lib/useUnmount';
 import type { AppMountParameters } from '@kbn/core/public';

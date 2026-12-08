@@ -1,5 +1,5 @@
 {
-  "sha1": "35943471b9b378cadfbf281476240184bb293a70",
+  "sha1": "c788b19c52ea1685eb56b6a18408b293c6ce9d9c",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -190,8 +190,22 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
-        "line": 100,
+        "line": 105,
         "column": 13
+      }
+    },
+    {
+      "id": "b1c1d174a14ef6b-e58edc7cb269c63",
+      "title": "Digital Experience mobile applications draws the ANRs and hangs over time in the Stability section",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
+        "line": 178,
+        "column": 8
       }
     },
     {
@@ -204,8 +218,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
-        "line": 169,
-        "column": 73
+        "line": 226,
+        "column": 21
       }
     },
     {
@@ -218,8 +232,22 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_crashes.spec.ts",
-        "line": 19,
+        "line": 20,
         "column": 28
+      }
+    },
+    {
+      "id": "e91d5742f43bd49-6fa8bd283ecc7fe",
+      "title": "Digital Experience mobile crashes switches to the ANRs and hangs, kept in the URL, and opens a freeze group",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_crashes.spec.ts",
+        "line": 75,
+        "column": 13
       }
     },
     {
@@ -232,8 +260,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_crashes.spec.ts",
-        "line": 74,
-        "column": 13
+        "line": 97,
+        "column": 20
       }
     },
     {
@@ -509,8 +537,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 648,
-        "column": 15
+        "line": 660,
+        "column": 12
       }
     },
     {

@@ -1,5 +1,5 @@
 {
-  "sha1": "060599b8ea16c059813ec9128e502eec14728ced",
+  "sha1": "096e6e65e260a18c664909d4bf7d60e660666fac",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -506,6 +506,19 @@
         "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/parallel_tests/default_route.spec.ts",
         "line": 44,
         "column": 31
+      }
+    },
+    {
+      "id": "ee8d90d9bc96600-5ac1861c1529ab6",
+      "title": "Discover session deletion deletes the open session from the app menu and starts a new session",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/parallel_tests/delete_session.spec.ts",
+        "line": 15,
+        "column": 29
       }
     },
     {
@@ -1044,6 +1057,19 @@
         "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/parallel_tests/flyouts.spec.ts",
         "line": 49,
         "column": 5
+      }
+    },
+    {
+      "id": "77632bd7dccf98b-89be962faac5559",
+      "title": "Discover session import imports a session from a JSON file and opens it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/parallel_tests/import_session.spec.ts",
+        "line": 15,
+        "column": 29
       }
     },
     {

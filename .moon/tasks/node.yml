@@ -21,8 +21,13 @@ tasks:
     command: noop
     inputs:
       - '@group(default)'
-      - '!README*'
-      - '!jest.config.{js,cjs,json}'
+      # Docs never change runtime behavior for downstream consumers.
+      - '!**/README.{md,mdx,asciidoc,txt}'
+      - '!**/CHANGELOG*'
+      - '!**/*.md'
+      # Runner configs only affect their owning project, not downstream source.
+      - '!**/jest.config.{js,cjs,json}'
+      - '!**/jest.integration.config.{js,cjs,json}'
       - '!**/*.test.{js,mjs,ts,tsx}'
       - '!**/*.spec.{js,mjs,ts,tsx}'
       - '!**/__snapshots__/**/*'

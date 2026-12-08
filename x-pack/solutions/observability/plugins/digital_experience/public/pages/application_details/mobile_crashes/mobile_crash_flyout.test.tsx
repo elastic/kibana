@@ -9,6 +9,7 @@ import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
+import type { CrashGroupKind } from '../../../../common/mobile/crash_groups';
 import type { SessionTimelineEvent } from '../../../../common/sessions';
 import type {
   MobileCrash,
@@ -31,6 +32,7 @@ const GROUP: MobileCrashGroup = {
   fingerprint: 'npe',
   type: 'java.lang.NullPointerException',
   message: 'TrackRecorder is null',
+  topFrame: null,
   users: 184,
   events: 201,
   sessions: 190,
@@ -67,6 +69,9 @@ const LATEST_CRASH: MobileCrash = {
   osVersion: '15',
   deviceModel: 'Pixel 8',
   sessionId: '7f4b0c7e',
+  durationMs: null,
+  thresholdMs: null,
+  fatal: null,
 };
 
 const DETAIL: MobileCrashGroupDetailResponse = {
@@ -107,12 +112,14 @@ const mockDetail = (state: Partial<MobileCrashGroupState>) =>
 const renderFlyout = ({
   group = GROUP,
   onClose = jest.fn(),
-}: { group?: MobileCrashGroup | null; onClose?: () => void } = {}) =>
+  kind,
+}: { group?: MobileCrashGroup | null; onClose?: () => void; kind?: CrashGroupKind } = {}) =>
   render(
     <MobileCrashFlyout
       serviceName="trailmap-android"
       fingerprint="npe"
       group={group ?? undefined}
+      kind={kind}
       onClose={onClose}
     />,
     {
@@ -147,7 +154,8 @@ describe('MobileCrashFlyout', () => {
     expect(useMobileCrashGroup).toHaveBeenCalledWith(
       'trailmap-android',
       'npe',
-      'java.lang.NullPointerException'
+      'java.lang.NullPointerException',
+      'crashes'
     );
   });
 
@@ -200,6 +208,56 @@ describe('MobileCrashFlyout', () => {
     expect(context).toHaveTextContent('App version4.2.0');
     expect(context).toHaveTextContent('OS version15');
     expect(context).toHaveTextContent('DevicePixel 8');
+    expect(context).not.toHaveTextContent('Duration');
+    expect(context).not.toHaveTextContent('Killed the app');
+  });
+
+  it("shows a freeze's main thread, duration, threshold and whether it killed the app", () => {
+    mockDetail({
+      detail: {
+        ...DETAIL,
+        latestCrash: {
+          ...LATEST_CRASH,
+          type: 'ApplicationNotResponding',
+          durationMs: 7_500,
+          thresholdMs: 5_000,
+          fatal: true,
+        },
+      },
+    });
+    renderFlyout({ kind: 'freezes' });
+
+    expect(useMobileCrashGroup).toHaveBeenCalledWith(
+      'trailmap-android',
+      'npe',
+      'java.lang.NullPointerException',
+      'freezes'
+    );
+    const flyout = screen.getByTestId('digitalExperienceMobileCrashFlyout');
+    expect(flyout).toHaveTextContent('Main thread of the latest freeze');
+    expect(flyout).toHaveTextContent('Freezes by app version, OS and device');
+    expect(flyout).toHaveTextContent('Before the freeze');
+    const context = screen.getByTestId('digitalExperienceMobileCrashContext');
+    expect(context).toHaveTextContent('Duration7.50 s');
+    expect(context).toHaveTextContent('Threshold5.00 s');
+    expect(context).toHaveTextContent('Killed the appYes');
+  });
+
+  it("says a freeze that didn't kill the app didn't, and a freeze group without one has no ANR or hang", () => {
+    mockDetail({
+      detail: { ...DETAIL, latestCrash: { ...LATEST_CRASH, fatal: false } },
+    });
+    const { unmount } = renderFlyout({ kind: 'freezes' });
+    expect(screen.getByTestId('digitalExperienceMobileCrashContext')).toHaveTextContent(
+      'Killed the appNo'
+    );
+    unmount();
+
+    mockDetail({ detail: { ...DETAIL, latestCrash: null } });
+    renderFlyout({ kind: 'freezes' });
+    expect(screen.getByTestId('digitalExperienceMobileCrashFlyout')).toHaveTextContent(
+      'This group has no ANR or hang in the selected time range and filters'
+    );
   });
 
   it('shows the message once in the header, not again above the stack trace', () => {
@@ -358,6 +416,79 @@ describe('MobileCrashFlyout', () => {
 
     fireEvent.click(screen.getByTestId('digitalExperienceMobileCrashRetry'));
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  describe('of a freeze group', () => {
+    const FREEZE_GROUP: MobileCrashGroup = {
+      ...GROUP,
+      fingerprint: 'anr',
+      type: 'ApplicationNotResponding',
+      message: 'Input dispatching timed out',
+    };
+    const LATEST_FREEZE: MobileCrash = {
+      ...LATEST_CRASH,
+      type: 'ApplicationNotResponding',
+      message: 'Input dispatching timed out',
+      stacktrace: '"main" prio=5 tid=1 Blocked\n\tat com.example.TrackStore.load(TrackStore.kt:42)',
+      durationMs: 7_500,
+      thresholdMs: 5_000,
+      fatal: false,
+    };
+    const expectNoCrashWording = () => {
+      expect(document.body.textContent).not.toMatch(/crash/i);
+      document.body
+        .querySelectorAll('[aria-label]')
+        .forEach((element) => expect(element.getAttribute('aria-label')).not.toMatch(/crash/i));
+    };
+
+    it('speaks of freezes, never crashes, across the whole flyout', () => {
+      mockDetail({ detail: { ...DETAIL, latestCrash: LATEST_FREEZE, isPartial: true } });
+      renderFlyout({ group: FREEZE_GROUP, kind: 'freezes' });
+
+      expect(screen.getByTestId('digitalExperienceMobileCrashTimeline')).toHaveTextContent(
+        'At the freezeFreezeApplicationNotResponding'
+      );
+      expect(
+        within(screen.getByTestId('digitalExperienceMobileCrashBreakdown-osVersions')).getByRole(
+          'progressbar',
+          { name: /^15: .+ of the freezes$/ }
+        )
+      ).toBeInTheDocument();
+      expectNoCrashWording();
+    });
+
+    it('speaks of freezes in the notes of a freeze without a stack trace or a session', () => {
+      mockDetail({
+        detail: {
+          ...DETAIL,
+          latestCrash: { ...LATEST_FREEZE, stacktrace: null, sessionId: null },
+        },
+      });
+      renderFlyout({ group: FREEZE_GROUP, kind: 'freezes' });
+
+      expect(screen.getByText('This freeze has no stack trace of its main thread')).toBeTruthy();
+      expect(screen.getByText('The SDK recorded no session for this freeze')).toBeTruthy();
+      expectNoCrashWording();
+    });
+
+    it('speaks of freezes for a session without events, loading, a link to a missing group and an error', () => {
+      mockDetail({ detail: { ...DETAIL, latestCrash: LATEST_FREEZE, beforeCrash: [] } });
+      const { unmount } = renderFlyout({ group: FREEZE_GROUP, kind: 'freezes' });
+      expect(screen.getByText('No events of this session before the freeze')).toBeTruthy();
+      expectNoCrashWording();
+      unmount();
+
+      mockDetail({ detail: undefined, isLoading: true });
+      const loading = renderFlyout({ group: null, kind: 'freezes' });
+      expect(screen.getByRole('heading', { name: 'Freeze details' })).toBeInTheDocument();
+      expect(screen.getByRole('progressbar', { name: 'Loading freeze details' })).toBeTruthy();
+      expectNoCrashWording();
+      loading.unmount();
+
+      mockDetail({ detail: undefined, error: new Error('boom') });
+      renderFlyout({ group: FREEZE_GROUP, kind: 'freezes' });
+      expect(screen.getByText('Could not load the ANR or hang')).toBeInTheDocument();
+    });
   });
 
   it('closes', () => {

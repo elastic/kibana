@@ -156,7 +156,13 @@ describe('StreamsUnitService', () => {
     const soClient = createSoClient();
     soClient.get.mockImplementation(async (type: string) => {
       if (type === 'streams-configuration') {
-        return storedConfiguration;
+        return {
+          ...storedConfiguration,
+          attributes: {
+            ...storedConfiguration.attributes,
+            first_published_at: '2026-12-01T10:00:00.000Z',
+          },
+        };
       }
       return asSavedObject<StreamsUiMetadataSavedObjectAttributes>(
         'streams-ui-metadata',
@@ -174,6 +180,7 @@ describe('StreamsUnitService', () => {
     expect(response).toEqual({
       unit,
       ui_metadata: { nodes: { 'otlp-input': { x: 1, y: 2 } } },
+      metadata: { first_published_at: '2026-12-01T10:00:00.000Z' },
     });
     expect(response).not.toHaveProperty('secrets');
     expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
@@ -202,6 +209,194 @@ describe('StreamsUnitService', () => {
     await expect(service.getUnitOrEmpty('default')).resolves.toEqual({
       unit: { sources: [], destinations: [], pipelines: [] },
       ui_metadata: {},
+    });
+  });
+
+  it('has no first publish time for a unit stored before the attribute existed', async () => {
+    const soClient = createSoClient();
+    soClient.get.mockImplementation(async (type: string) => {
+      if (type === 'streams-configuration') {
+        return storedConfiguration;
+      }
+      throw notFoundError;
+    });
+
+    const response = await createService({ soClient }).getUnit('default');
+
+    expect(response.metadata.first_published_at).toBeUndefined();
+  });
+
+  describe('first publish time', () => {
+    const firstPublishedAt = '2026-12-02T09:00:00.000Z';
+    const earlierPublishedAt = '2026-11-20T08:00:00.000Z';
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now: new Date(firstPublishedAt) });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    /** A client where the unit is stored once it has been written, as `existing` before. */
+    const createSoClientForSave = (
+      existing: SavedObject<StreamsConfigurationSavedObjectAttributes> | undefined,
+      order: string[] = []
+    ) => {
+      let written: SavedObject<StreamsConfigurationSavedObjectAttributes> | undefined;
+      const soClient = createSoClient();
+      soClient.get.mockImplementation(async (type: string) => {
+        const stored = written ?? existing;
+        if (type === 'streams-configuration' && stored) {
+          return stored;
+        }
+        throw notFoundError;
+      });
+      soClient.create.mockImplementation(async (type: string, attributes) => {
+        order.push(`create:${type}`);
+        if (type === 'streams-configuration') {
+          written = {
+            ...asSavedObject<StreamsConfigurationSavedObjectAttributes>(
+              type,
+              attributes as StreamsConfigurationSavedObjectAttributes
+            ),
+            version: 'v1',
+          };
+        }
+        return asSavedObject(type, attributes);
+      });
+      soClient.update.mockImplementation(async () => {
+        order.push('update');
+        return {} as never;
+      });
+      return soClient;
+    };
+
+    const save = (service: StreamsUnitService) =>
+      service.upsertUnit({ unitId: 'default', unit, ui_metadata: {}, secrets });
+
+    it('is stamped with a partial update once the first publish succeeds', async () => {
+      const order: string[] = [];
+      const soClient = createSoClientForSave(undefined, order);
+      const publishUnit = jest.fn().mockImplementation(async () => {
+        order.push('publish');
+      });
+
+      await save(createService({ soClient, publishUnit }));
+
+      expect(order.slice(0, 3)).toEqual(['create:streams-configuration', 'publish', 'update']);
+      expect(soClient.update).toHaveBeenCalledWith(
+        'streams-configuration',
+        'default',
+        { first_published_at: firstPublishedAt },
+        { version: 'v1' }
+      );
+      expect(soClient.create).toHaveBeenNthCalledWith(
+        1,
+        'streams-configuration',
+        expect.not.objectContaining({ first_published_at: expect.anything() }),
+        expect.anything()
+      );
+    });
+
+    it('is stamped when the first save replaces a key-only document', async () => {
+      const keyOnly = asSavedObject<StreamsConfigurationSavedObjectAttributes>(
+        'streams-configuration',
+        {
+          unit_id: 'default',
+          unit: { sources: [], destinations: [], pipelines: [] },
+          secrets: {},
+          key_only: true,
+        },
+        { id: 'default' }
+      );
+      const soClient = createSoClientForSave(keyOnly);
+
+      await save(createService({ soClient, publishUnit: jest.fn().mockResolvedValue(undefined) }));
+
+      expect(soClient.update).toHaveBeenCalledWith(
+        'streams-configuration',
+        'default',
+        { first_published_at: firstPublishedAt },
+        expect.anything()
+      );
+    });
+
+    it('is not stamped when the publish fails', async () => {
+      const soClient = createSoClientForSave(undefined);
+      const publishUnit = jest.fn().mockRejectedValue(new Error('distributor down'));
+
+      await expect(save(createService({ soClient, publishUnit }))).rejects.toThrow(
+        'distributor down'
+      );
+
+      expect(soClient.update).not.toHaveBeenCalled();
+    });
+
+    it('is kept by a later save, which does not stamp again', async () => {
+      const stored = asSavedObject<StreamsConfigurationSavedObjectAttributes>(
+        'streams-configuration',
+        { ...storedConfiguration.attributes, first_published_at: earlierPublishedAt },
+        { references: storedConfiguration.references }
+      );
+      const soClient = createSoClientForSave(stored);
+
+      await save(createService({ soClient, publishUnit: jest.fn().mockResolvedValue(undefined) }));
+
+      expect(soClient.create).toHaveBeenNthCalledWith(
+        1,
+        'streams-configuration',
+        expect.objectContaining({ first_published_at: earlierPublishedAt }),
+        expect.anything()
+      );
+      expect(soClient.update).not.toHaveBeenCalled();
+    });
+
+    it('is stamped on the next save for a unit stored before the attribute existed', async () => {
+      const soClient = createSoClientForSave(storedConfiguration);
+
+      await save(createService({ soClient, publishUnit: jest.fn().mockResolvedValue(undefined) }));
+
+      expect(soClient.update).toHaveBeenCalledWith(
+        'streams-configuration',
+        'default',
+        { first_published_at: firstPublishedAt },
+        expect.anything()
+      );
+    });
+
+    it('is restored with the previous configuration when a later publish fails', async () => {
+      const stored = asSavedObject<StreamsConfigurationSavedObjectAttributes>(
+        'streams-configuration',
+        { ...storedConfiguration.attributes, first_published_at: earlierPublishedAt },
+        { references: storedConfiguration.references }
+      );
+      const soClient = createSoClientForSave(stored);
+      const publishUnit = jest.fn().mockRejectedValue(new Error('distributor down'));
+
+      await expect(save(createService({ soClient, publishUnit }))).rejects.toThrow(
+        'distributor down'
+      );
+
+      expect(soClient.create).toHaveBeenLastCalledWith(
+        'streams-configuration',
+        expect.objectContaining({ first_published_at: earlierPublishedAt }),
+        expect.anything()
+      );
+    });
+
+    it('does not fail the save when stamping fails, and logs it', async () => {
+      const logger = loggerMock.create();
+      const soClient = createSoClientForSave(undefined);
+      soClient.update.mockRejectedValue(new Error('saved object write failed'));
+
+      await expect(
+        save(
+          createService({ soClient, logger, publishUnit: jest.fn().mockResolvedValue(undefined) })
+        )
+      ).resolves.toBeDefined();
+
+      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('first published'));
     });
   });
 
@@ -1199,7 +1394,7 @@ describe('StreamsUnitService', () => {
 
       const response = await service.getUnit('default');
 
-      expect(Object.keys(response).sort()).toEqual(['ui_metadata', 'unit']);
+      expect(Object.keys(response).sort()).toEqual(['metadata', 'ui_metadata', 'unit']);
       expect(JSON.stringify(response)).not.toContain('sealed');
     });
   });
@@ -1390,6 +1585,45 @@ describe('StreamsUnitService', () => {
         unit,
         credentials: sealedFor(['es-prod']),
       });
+    });
+
+    it('keeps the first publish time of the unit when a blob was re-sealed', async () => {
+      const soClient = soClientAt('v2');
+
+      const service = createService({
+        soClient,
+        publishUnit: jest.fn(),
+        encryptedSavedObjectsClient: decrypting(
+          storedAt(oldKidBlobs, { first_published_at: '2026-11-20T08:00:00.000Z' })
+        ),
+      });
+
+      await expect(service.republishUnit('default')).resolves.toBe('resealed');
+
+      expect(soClient.create).toHaveBeenCalledWith(
+        'streams-configuration',
+        expect.objectContaining({ first_published_at: '2026-11-20T08:00:00.000Z' }),
+        expect.anything()
+      );
+    });
+
+    it('does not give a re-sealed unit a first publish time it never had', async () => {
+      const soClient = soClientAt('v2');
+
+      const service = createService({
+        soClient,
+        publishUnit: jest.fn(),
+        encryptedSavedObjectsClient: decrypting(storedAt(oldKidBlobs)),
+      });
+
+      await expect(service.republishUnit('default')).resolves.toBe('resealed');
+
+      expect(soClient.create).toHaveBeenCalledWith(
+        'streams-configuration',
+        expect.not.objectContaining({ first_published_at: expect.anything() }),
+        expect.anything()
+      );
+      expect(soClient.update).not.toHaveBeenCalled();
     });
 
     it('re-seals a document stored without a blob cache', async () => {
