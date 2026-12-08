@@ -28,6 +28,7 @@ import path from 'node:path';
 import { REPO_ROOT } from '@kbn/repo-info';
 import stripAnsi from 'strip-ansi';
 import type { ScoutJestReporterOptions } from './options';
+import { stripStackFrames, truncateTitle } from './test_title';
 import type { ScoutFileInfo } from '../../..';
 import {
   datasources,
@@ -129,7 +130,9 @@ export class ScoutJestReporter extends BaseReporter {
    *
    */
   logTestResult(test: { result: TestResult.AssertionResult; filePath: string }): void {
-    const suiteTitle = test.result.ancestorTitles.join(' ');
+    const suiteTitle = stripStackFrames(test.result.ancestorTitles.join(' '));
+    const testTitle = stripStackFrames(test.result.title);
+    const testFullName = stripStackFrames(test.result.fullName);
     const parsedErrorMessages: string[] = [];
     const parsedStackTraces: string[] = [];
 
@@ -152,12 +155,12 @@ export class ScoutJestReporter extends BaseReporter {
       },
       test_run: this.baseTestRunInfo,
       suite: {
-        title: suiteTitle || 'unknown',
+        title: truncateTitle(suiteTitle) || 'unknown',
         type: test.result.ancestorTitles.length <= 1 ? 'root' : 'suite',
       },
       test: {
-        id: computeTestID(path.relative(REPO_ROOT, test.filePath), test.result.fullName),
-        title: test.result.title,
+        id: computeTestID(path.relative(REPO_ROOT, test.filePath), testFullName),
+        title: truncateTitle(testTitle),
         tags: [],
         file: this.getScoutFileInfoForPath(path.relative(REPO_ROOT, test.filePath)),
         status: test.result.status === 'pending' ? 'skipped' : test.result.status,
