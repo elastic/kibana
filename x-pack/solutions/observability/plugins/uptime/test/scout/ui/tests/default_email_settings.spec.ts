@@ -25,7 +25,6 @@ test.describe('DefaultEmailSettings', { tag: '@local-stateful-classic' }, () => 
     await pageObjects.uptimeSettings.goto(queryParams);
 
     await test.step('reset alerting defaults for idempotency', async () => {
-      await pageObjects.uptimeSettings.waitForDefaultConnectorsLoaded();
       await pageObjects.uptimeSettings.clearToEmailAddresses();
       await pageObjects.uptimeSettings.clearDefaultConnectors();
       if (await pageObjects.uptimeSettings.getApplyButton().isEnabled()) {

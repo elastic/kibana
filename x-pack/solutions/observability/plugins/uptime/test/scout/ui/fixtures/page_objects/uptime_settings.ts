@@ -11,15 +11,14 @@ export class UptimeSettingsPage {
   constructor(private readonly page: ScoutPage) {}
 
   async goto(params?: Record<string, string>): Promise<void> {
-    await this.page.gotoApp('uptime/settings', params ? { params } : undefined);
+    await this.page.gotoApp('uptime/settings', {
+      params,
+      readyWhen: this.page.testSubj.locator('default-connectors-input-loaded'),
+    });
   }
 
   async waitForLoadingToFinish(): Promise<void> {
     await this.page.testSubj.waitForSelector('uptimeSettingsPage', { state: 'visible' });
-  }
-
-  async waitForDefaultConnectorsLoaded(): Promise<void> {
-    await this.page.testSubj.locator('default-connectors-input-loaded').waitFor();
   }
 
   async clearDefaultConnectors(): Promise<void> {
