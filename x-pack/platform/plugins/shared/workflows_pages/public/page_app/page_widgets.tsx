@@ -8,15 +8,27 @@
 import {
   EuiCheckbox,
   EuiCheckboxGroup,
+  EuiDatePicker,
   EuiFieldNumber,
   EuiFieldText,
+  EuiRange,
   EuiRadioGroup,
   EuiSelect,
   EuiSwitch,
   EuiTextArea,
 } from '@elastic/eui';
+import type { UseEuiTheme } from '@elastic/eui';
+import { css } from '@emotion/react';
 import type { RegistryWidgetsType, WidgetProps } from '@rjsf/utils';
+import moment from 'moment';
 import React from 'react';
+
+// Ticks stay readable up to this many steps.
+const MAX_RANGE_TICKS = 20;
+
+/** Lays out the options of a radio or checkbox group in a row for `ui:options.inline`. */
+const inlineGroupCss = ({ euiTheme }: UseEuiTheme) =>
+  css({ flexDirection: 'row', flexWrap: 'wrap', columnGap: euiTheme.size.l });
 
 const isInvalid = (rawErrors?: string[]): boolean => Boolean(rawErrors?.length);
 
@@ -46,7 +58,7 @@ const TextField = ({
 }: WidgetProps) => (
   <EuiFieldText
     id={id}
-    type={type === 'email' ? 'email' : 'text'}
+    type={type}
     value={toText(value)}
     placeholder={placeholder}
     disabled={disabled || readonly}
@@ -64,6 +76,65 @@ const TextField = ({
 export const TextWidget = (props: WidgetProps) => <TextField {...props} type="text" />;
 
 export const EmailWidget = (props: WidgetProps) => <TextField {...props} type="email" />;
+
+/** A URL input: the browser shows its URL keyboard. The page inputs check the value. */
+export const UrlWidget = (props: WidgetProps) => <TextField {...props} type="url" />;
+
+type DateMode = 'date' | 'date-time' | 'time';
+
+/** The value each mode stores: the JSON Schema `format` of the same name. */
+const DATE_VALUE_FORMATS: Record<DateMode, string | typeof moment.ISO_8601> = {
+  date: 'YYYY-MM-DD',
+  'date-time': moment.ISO_8601,
+  time: 'HH:mm:ss',
+};
+
+const toMoment = (value: unknown, mode: DateMode): moment.Moment | null => {
+  if (typeof value !== 'string' || value === '') {
+    return null;
+  }
+  const parsed = moment(value, DATE_VALUE_FORMATS[mode], true);
+  return parsed.isValid() ? parsed : null;
+};
+
+const toDateValue = (selected: moment.Moment, mode: DateMode): string =>
+  mode === 'date-time'
+    ? selected.toISOString()
+    : selected.format(DATE_VALUE_FORMATS[mode] as string);
+
+const DateField = ({
+  id,
+  value,
+  placeholder,
+  disabled,
+  readonly,
+  autofocus,
+  rawErrors,
+  options,
+  onChange,
+  mode,
+}: WidgetProps & { mode: DateMode }) => (
+  <EuiDatePicker
+    id={id}
+    selected={toMoment(value, mode)}
+    placeholder={placeholder}
+    disabled={disabled}
+    readOnly={readonly}
+    autoFocus={autofocus}
+    isInvalid={isInvalid(rawErrors)}
+    showTimeSelect={mode !== 'date'}
+    showTimeSelectOnly={mode === 'time'}
+    {...(mode === 'time' ? { dateFormat: 'HH:mm' } : {})}
+    fullWidth
+    onChange={(selected) => onChange(selected ? toDateValue(selected, mode) : options.emptyValue)}
+  />
+);
+
+export const DateWidget = (props: WidgetProps) => <DateField {...props} mode="date" />;
+
+export const DateTimeWidget = (props: WidgetProps) => <DateField {...props} mode="date-time" />;
+
+export const TimeWidget = (props: WidgetProps) => <DateField {...props} mode="time" />;
 
 export const TextareaWidget = ({
   id,
@@ -124,12 +195,48 @@ export const UpDownWidget = ({
   />
 );
 
+/** A slider with a number input, from the field's `minimum` to its `maximum`. */
+export const RangeWidget = ({
+  id,
+  value,
+  schema,
+  disabled,
+  readonly,
+  rawErrors,
+  options,
+  onChange,
+}: WidgetProps) => {
+  const { minimum = 0, maximum = 100, multipleOf = 1 } = schema;
+  const showTicks = (maximum - minimum) / multipleOf <= MAX_RANGE_TICKS;
+  return (
+    <EuiRange
+      id={id}
+      min={minimum}
+      max={maximum}
+      step={multipleOf}
+      value={typeof value === 'number' ? value : ''}
+      disabled={disabled || readonly}
+      isInvalid={isInvalid(rawErrors)}
+      // Tick labels already show the bounds.
+      showLabels={!showTicks}
+      showValue
+      showTicks={showTicks}
+      fullWidth
+      onChange={(event) => {
+        const { value: next } = event.currentTarget;
+        onChange(next === '' ? options.emptyValue : Number(next));
+      }}
+    />
+  );
+};
+
 export const RadioWidget = ({ id, value, disabled, readonly, options, onChange }: WidgetProps) => {
   const enumOptions = options.enumOptions ?? [];
   const selectedIndex = enumOptions.findIndex((option) => option.value === value);
   return (
     <EuiRadioGroup
       name={id}
+      css={options.inline ? inlineGroupCss : undefined}
       disabled={disabled || readonly}
       idSelected={selectedIndex >= 0 ? optionId(id, selectedIndex) : undefined}
       options={enumOptions.map((option, index) => ({
@@ -209,6 +316,7 @@ export const CheckboxesWidget = ({
   const selected = new Set(Array.isArray(value) ? value.map(toText) : []);
   return (
     <EuiCheckboxGroup
+      css={options.inline ? inlineGroupCss : undefined}
       idToSelectedMap={Object.fromEntries(
         choices.map((choice, index) => [optionId(id, index), selected.has(toText(choice.value))])
       )}
@@ -237,8 +345,13 @@ export const HiddenWidget = () => null;
 export const pageWidgets: RegistryWidgetsType = {
   TextWidget,
   EmailWidget,
+  URLWidget: UrlWidget,
+  DateWidget,
+  DateTimeWidget,
+  TimeWidget,
   TextareaWidget,
   UpDownWidget,
+  RangeWidget,
   RadioWidget,
   SelectWidget,
   CheckboxWidget,

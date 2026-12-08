@@ -10,6 +10,10 @@ import type { PageInputs, PageUi } from '@kbn/workflows/spec/schema/triggers/pag
 import { toFormSchema, toFormUiSchema, toSentenceCase } from './page_form_schema';
 import {
   CheckboxesWidget,
+  DateTimeWidget,
+  DateWidget,
+  TimeWidget,
+  UrlWidget,
   CheckboxWidget,
   EmailWidget,
   HiddenWidget,
@@ -49,17 +53,17 @@ const inputs: PageInputs = {
 const allFields = new Set(['name', 'email', 'count', 'agree', 'kind', 'tags', 'contact', 'steps']);
 
 describe('toFormSchema', () => {
-  it('drops the root title and description: the page draws them', () => {
+  it('keeps the inputs as they are, with the conditional rules', () => {
     const schema = toFormSchema(inputs);
-    expect(schema).not.toHaveProperty('title');
-    expect(schema).not.toHaveProperty('description');
     expect(schema.type).toBe('object');
+    expect(JSON.stringify(schema)).toContain('"format":"email"');
+    expect(schema.allOf).toHaveLength(1);
   });
 
-  it('drops format from root, nested, and branch fields', () => {
-    const schema = JSON.stringify(toFormSchema(inputs));
-    expect(schema).not.toContain('"format"');
-    expect(toFormSchema(inputs).allOf).toHaveLength(1);
+  it('makes inputs without a type an object form', () => {
+    expect(toFormSchema({ properties: { a: { type: 'string' } } } as PageInputs).type).toBe(
+      'object'
+    );
   });
 
   it('titles a field without a title with its name in sentence case', () => {
@@ -95,6 +99,25 @@ describe('toFormSchema', () => {
 });
 
 describe('toFormUiSchema', () => {
+  it('picks a date, time, or URL widget from the string format', () => {
+    const formats: PageInputs = {
+      type: 'object',
+      properties: {
+        day: { type: 'string', format: 'date' },
+        slot: { type: 'string', format: 'date-time' },
+        start: { type: 'string', format: 'time' },
+        site: { type: 'string', format: 'uri' },
+        id: { type: 'string', format: 'uuid' },
+      },
+    } as PageInputs;
+    const ui = toFormUiSchema(formats, undefined, new Set(['day', 'slot', 'start', 'site', 'id']));
+    expect(ui.day['ui:widget']).toBe(DateWidget);
+    expect(ui.slot['ui:widget']).toBe(DateTimeWidget);
+    expect(ui.start['ui:widget']).toBe(TimeWidget);
+    expect(ui.site['ui:widget']).toBe(UrlWidget);
+    expect(ui.id['ui:widget']).toBe(TextWidget);
+  });
+
   it('picks a default widget component per field type', () => {
     const ui = toFormUiSchema(inputs, undefined, allFields);
     expect(ui.name['ui:widget']).toBe(TextWidget);

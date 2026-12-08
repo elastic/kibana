@@ -44,10 +44,7 @@ export const toErrorSchema = (issues: PageInputIssue[]): ErrorSchema<PageFormDat
  * on what the `if`/`then`/`else` rules require.
  */
 export class PageFormValidator implements ValidatorType<PageFormData, RJSFSchema> {
-  /**
-   * @param inputs The page inputs as the YAML declares them. RJSF gets a copy without `format`
-   * (see `toFormSchema`), so the validator uses these.
-   */
+  /** @param inputs The page inputs with their `allOf` rules. RJSF passes its own copy, which this ignores. */
   constructor(private readonly inputs: PageInputs | undefined) {}
 
   validateFormData(
@@ -57,7 +54,7 @@ export class PageFormValidator implements ValidatorType<PageFormData, RJSFSchema
     transformErrors?: ErrorTransformer<PageFormData, RJSFSchema>,
     uiSchema?: UiSchema<PageFormData, RJSFSchema>
   ): ValidationData<PageFormData> {
-    const result = validatePageInputs(this.inputs, formData ?? {});
+    const result = validatePageInputs(this.inputs, formData);
     const issues = result.success ? [] : result.issues;
     let errors: RJSFValidationError[] = issues.map(({ path, message }) => {
       const property = toProperty(path);
@@ -83,7 +80,7 @@ export class PageFormValidator implements ValidatorType<PageFormData, RJSFSchema
   }
 
   rawValidation<Result = unknown>(_schema: RJSFSchema, formData?: PageFormData) {
-    const result = validatePageInputs(this.inputs, formData ?? {});
+    const result = validatePageInputs(this.inputs, formData);
     return { errors: (result.success ? [] : result.issues) as Result[] };
   }
 }

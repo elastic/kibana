@@ -176,6 +176,11 @@ describe('PageTriggerSchema ui', () => {
     );
   });
 
+  it('rejects ui:title and ui:description: the field schema holds them', () => {
+    expect(parse({ kind: { 'ui:title': 'Kind' } }).success).toBe(false);
+    expect(parse({ kind: { 'ui:description': 'Pick one' } }).success).toBe(false);
+  });
+
   it('rejects text over the length limit', () => {
     expect(parse({ kind: { 'ui:help': 'x'.repeat(PAGE_UI_TEXT_MAX_LENGTH + 1) } }).success).toBe(
       false

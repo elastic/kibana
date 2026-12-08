@@ -55,7 +55,12 @@ export const PAGE_UI_WIDGETS = [
   'text',
   'textarea',
   'email',
+  'uri',
+  'date',
+  'datetime',
+  'time',
   'updown',
+  'range',
   'radio',
   'select',
   'checkbox',
@@ -65,14 +70,15 @@ export const PAGE_UI_WIDGETS = [
 ] as const;
 export type PageUiWidget = (typeof PAGE_UI_WIDGETS)[number];
 
-/** Hints for one field: a bounded subset of the RJSF `uiSchema`. All text renders as plain text. */
+/**
+ * Hints for one field: a bounded subset of the RJSF `uiSchema`. All text renders as plain text.
+ * The label and the hint under the field come from the field's `title` and `description`.
+ */
 export const PageUiFieldSchema = lazySchema(() => {
   const pageUiText = z.string().max(PAGE_UI_TEXT_MAX_LENGTH);
   return z
     .object({
       'ui:widget': z.enum(PAGE_UI_WIDGETS).optional(),
-      'ui:title': pageUiText.optional(),
-      'ui:description': pageUiText.optional(),
       'ui:help': pageUiText.optional(),
       'ui:placeholder': pageUiText.optional(),
       'ui:autofocus': z.boolean().optional(),

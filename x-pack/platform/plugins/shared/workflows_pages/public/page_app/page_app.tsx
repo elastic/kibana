@@ -15,9 +15,9 @@ import {
   EuiSpacer,
   EuiText,
   EuiTitle,
-  useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
+import type { UseEuiTheme } from '@elastic/eui';
 // The package entry also exports `getTestRegistry`, which imports `@rjsf/validator-ajv8`. Ajv
 // compiles schemas with `new Function`, so the page imports the form component alone.
 import Form from '@rjsf/core/lib/components/Form.js';
@@ -26,6 +26,7 @@ import type { ErrorSchema } from '@rjsf/utils';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import ReactDOM from 'react-dom';
 import type { CoreStart, HttpSetup, IHttpFetchError } from '@kbn/core/public';
+import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import { resolvePageInputsSchema } from '@kbn/workflows/spec/lib/page_inputs';
@@ -73,9 +74,32 @@ const getSubmitIssues = (
 
 const ignoreValidationErrors = (): void => {};
 
+const componentStyles = {
+  page: ({ euiTheme }: UseEuiTheme) =>
+    css({
+      display: 'flex',
+      flexDirection: 'column',
+      boxSizing: 'border-box',
+      minHeight: '100vh',
+      padding: `${euiTheme.size.xxl} ${euiTheme.size.base}`,
+      background: euiTheme.colors.body,
+    }),
+  column: css({
+    width: '100%',
+    maxWidth: 640,
+    // The free space above and below a short form centers it in the window.
+    margin: 'auto',
+  }),
+  notice: css({
+    maxWidth: 440,
+    margin: '0 auto',
+    textWrap: 'balance',
+  }),
+};
+
 /** The page heading, form, and the outcome of a submit. */
 export const PageApp = ({ http, page }: { http: HttpSetup; page: WorkflowPageRef | undefined }) => {
-  const { euiTheme } = useEuiTheme();
+  const styles = useMemoCss(componentStyles);
   const [loadState, setLoadState] = useState<LoadState>({ status: 'loading' });
   const [formData, setFormData] = useState<PageFormData>({});
   const [serverErrors, setServerErrors] = useState<ErrorSchema>();
@@ -136,26 +160,6 @@ export const PageApp = ({ http, page }: { http: HttpSetup; page: WorkflowPageRef
     [http, page]
   );
 
-  const pageCss = css`
-    display: flex;
-    flex-direction: column;
-    box-sizing: border-box;
-    min-height: 100vh;
-    padding: ${euiTheme.size.xxl} ${euiTheme.size.base};
-    background: ${euiTheme.colors.body};
-  `;
-  const noticeCss = css`
-    max-width: 440px;
-    margin: 0 auto;
-    text-wrap: balance;
-  `;
-  const columnCss = css`
-    width: 100%;
-    max-width: 640px;
-    /* The free space above and below a short form centers it in the window. */
-    margin: auto;
-  `;
-
   let content: React.ReactNode;
   if (loadState.status === 'loading') {
     content = <EuiLoadingSpinner size="xl" />;
@@ -184,7 +188,7 @@ export const PageApp = ({ http, page }: { http: HttpSetup; page: WorkflowPageRef
     content = (
       <EuiEmptyPrompt
         iconType="checkCircleFill"
-        color="success"
+        iconColor="success"
         data-test-subj="workflowPageSubmitted"
         title={
           <h1>
@@ -249,8 +253,8 @@ export const PageApp = ({ http, page }: { http: HttpSetup; page: WorkflowPageRef
   }
 
   return (
-    <div css={pageCss}>
-      <div css={columnCss}>
+    <div css={styles.page}>
+      <div css={styles.column}>
         <EuiPanel paddingSize="xl" hasBorder>
           {content}
         </EuiPanel>
@@ -260,7 +264,7 @@ export const PageApp = ({ http, page }: { http: HttpSetup; page: WorkflowPageRef
           size="xs"
           color="subdued"
           textAlign="center"
-          css={noticeCss}
+          css={styles.notice}
           data-test-subj="workflowPageNotice"
         >
           <p>

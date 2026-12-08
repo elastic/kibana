@@ -91,12 +91,36 @@ test.describe('Workflow page form', { tag: tags.stateful.classic }, () => {
 
         await visitor.getByTestId('workflowPageSubmit').click();
         await expect(visitor.getByText('This field is required')).toBeVisible();
+        // The error belongs to the branch field, not to a root field.
+        await expect(visitor.getByLabel('Endpoint')).toHaveAttribute('aria-invalid', 'true');
+        await expect(visitor.getByLabel('Summary')).not.toHaveAttribute('aria-invalid', 'true');
 
+        // A value typed in a field that then hides must not reach the run.
+        await visitor.getByLabel('Endpoint').fill('/left/over');
         await visitor.getByLabel('ui').check();
         await expect(visitor.getByLabel('Endpoint')).toBeHidden();
         await visitor.getByTestId('workflowPageSubmit').click();
 
         await expect(visitor.getByTestId('workflowPageSubmitted')).toBeVisible();
+
+        const executionsPath = `/s/${scoutSpace.id}/api/workflows/workflow/${workflow.id}/executions`;
+        let executionId: string | undefined;
+        await expect
+          .poll(async () => {
+            const { data } = await kbnClient.request<{ results: Array<{ id: string }> }>({
+              method: 'GET',
+              path: executionsPath,
+            });
+            executionId = data.results[0]?.id;
+            return data.results.length;
+          })
+          .toBe(1);
+        const { data: execution } = await kbnClient.request<{
+          context?: { page?: unknown };
+        }>({ method: 'GET', path: `/s/${scoutSpace.id}/api/workflows/executions/${executionId}` });
+        expect(execution.context?.page).toStrictEqual({
+          inputs: { summary: 'Login fails', kind: 'ui' },
+        });
       } finally {
         await context.close();
       }

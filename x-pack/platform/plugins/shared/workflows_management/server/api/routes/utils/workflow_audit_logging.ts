@@ -637,7 +637,10 @@ export class WorkflowManagementAuditLog implements WorkflowPageAuditLog {
   logPageRequest(
     request: KibanaRequest,
     params: {
-      /** `view` opens the page URL, `load` reads the form definition, `submit` posts it. */
+      /**
+       * `view` opens the page URL (audited only when it fails), `load` reads the form
+       * definition, `submit` posts it.
+       */
       kind: 'view' | 'load' | 'submit';
       workflowId: string;
       pageId: string;
