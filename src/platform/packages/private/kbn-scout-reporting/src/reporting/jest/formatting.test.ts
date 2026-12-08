@@ -7,7 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { MAX_TEST_TITLE_LENGTH, stripStackFrames, truncateTitle } from './test_title';
+import {
+  MAX_TEST_TITLE_LENGTH,
+  sanitizeTestTitle,
+  stripStackFrames,
+  truncateTitle,
+} from './formatting';
 
 describe('stripStackFrames', () => {
   it('removes stack frames from an error rendered in a test title', () => {
@@ -40,5 +45,20 @@ describe('truncateTitle', () => {
     const title = 'x'.repeat(MAX_TEST_TITLE_LENGTH);
 
     expect(truncateTitle(title)).toBe(title);
+  });
+});
+
+describe('sanitizeTestTitle', () => {
+  it('strips stack frames before capping the length', () => {
+    const message = 'x'.repeat(MAX_TEST_TITLE_LENGTH - 10);
+    const title = `${message}\n    at /opt/buildkite-agent/builds/bk-agent-1/kibana/file.test.ts:1:1`;
+
+    expect(sanitizeTestTitle(title)).toBe(message);
+  });
+
+  it('caps long titles', () => {
+    expect(sanitizeTestTitle('x'.repeat(MAX_TEST_TITLE_LENGTH + 10))).toHaveLength(
+      MAX_TEST_TITLE_LENGTH
+    );
   });
 });

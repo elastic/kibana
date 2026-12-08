@@ -12,7 +12,7 @@ import type { Config } from '@jest/reporters';
 import type { TestResult } from '@jest/types';
 import { REPO_ROOT } from '@kbn/repo-info';
 import { ScoutJestReporter } from './reporter';
-import { MAX_TEST_TITLE_LENGTH } from './test_title';
+import { MAX_TEST_TITLE_LENGTH } from './formatting';
 import { ScoutEventsReport, type ScoutReportEvent } from '../report';
 import { computeTestID } from '../../helpers';
 

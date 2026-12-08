@@ -21,3 +21,8 @@ export const stripStackFrames = (title: string): string => title.replace(STACK_F
  */
 export const truncateTitle = (title: string): string =>
   title.length > MAX_TEST_TITLE_LENGTH ? title.slice(0, MAX_TEST_TITLE_LENGTH) : title;
+
+/**
+ * Make a test title safe to report by removing stack frames and capping its length
+ */
+export const sanitizeTestTitle = (title: string): string => truncateTitle(stripStackFrames(title));
