@@ -15,7 +15,7 @@ import {
   ALERTZERO_HUNT_WORKFLOW,
   ALERTZERO_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_WORKFLOW,
 } from '.';
-import { createWorkflowLiquidEngine } from '../../../../common/utils';
+import { createWorkflowLiquidEngine, parseDuration } from '../../../../common/utils';
 import { WorkflowGraph } from '../../../../graph';
 import type { WorkflowYaml } from '../../../../spec/schema';
 import { ALERTZERO_JOURNAL_NOTE_WORKFLOW } from '../journal_note';
@@ -742,7 +742,7 @@ describe('Hunt Watch worker chain', () => {
       render(variables.result_reason, readOutput, writeEvidenceError, settledByCap);
 
     const LIMIT_REASON =
-      'Hunt coordinator did not finish before the hunt child stopped polling (60 reads, 10s apart); see hunt execution exec-1.';
+      'Hunt coordinator did not finish before the hunt child stopped polling after about 20 minutes (108 reads, 10s apart); see hunt execution exec-1.';
 
     it('is success with no reason for a completed, complete run', () => {
       const completed = { data: { state: 'completed', result: { completeness: 'complete' } } };
@@ -991,17 +991,58 @@ describe('Hunt Watch worker chain', () => {
   describe('hunt — poll loop as the engine compiles it', () => {
     const graph = WorkflowGraph.fromWorkflowDefinition(hunt as unknown as WorkflowYaml);
 
-    it('exits the poll by continue at 60 reads, backstopped by a 12 minute timeout zone', () => {
+    it('exits the poll by continue at 108 reads, backstopped by a 22 minute timeout zone', () => {
       expect(graph.getNode('exitWhile_poll_hunt_coordinator')).toMatchObject({
         type: 'exit-while',
-        maxIterations: 60,
+        maxIterations: 108,
         onLimit: 'continue',
       });
       expect(graph.getNode('enterTimeoutZone_poll_hunt_coordinator')).toMatchObject({
         type: 'enter-timeout-zone',
-        timeout: '12m',
+        timeout: '22m',
         stepType: 'step_level_timeout',
       });
+    });
+
+    // A read plus the 10s wait took about 11s per iteration in a live run.
+    const OBSERVED_ITERATION_MS = 11_000;
+    // What a workflow with no `settings.timeout` runs under: `DEFAULT_WORKFLOW_TIMEOUT` in the
+    // workflows_execution_engine plugin's `server/default_workflow_settings.ts`.
+    const ENGINE_DEFAULT_WORKFLOW_TIMEOUT = '6h';
+
+    it('waits about 20 minutes, ends on the read limit before its timeout, and fits every enclosing limit', () => {
+      interface Limited {
+        timeout?: string;
+        'branch-timeout'?: string;
+      }
+      const poll = stepIn(huntSteps, 'poll_hunt_coordinator') as unknown as {
+        'max-iterations': { limit: number };
+        timeout: string;
+      };
+      const settingsTimeout = (workflow: YamlWorkflow) =>
+        (workflow.settings as { timeout?: string } | undefined)?.timeout ??
+        ENGINE_DEFAULT_WORKFLOW_TIMEOUT;
+      const fanOut = stepIn(worker.steps, 'report_fan_out') as unknown as Limited;
+      const huntCall = stepIn(workerSteps, 'hunt') as unknown as Limited;
+      const pollBudget = poll['max-iterations'].limit * OBSERVED_ITERATION_MS;
+      const pollTimeout = parseDuration(poll.timeout);
+      const enclosing = [
+        settingsTimeout(hunt),
+        settingsTimeout(worker),
+        fanOut.timeout,
+        fanOut['branch-timeout'],
+        huntCall.timeout,
+      ].filter((limit): limit is string => limit !== undefined);
+
+      expect(pollBudget).toBeGreaterThanOrEqual(19 * 60_000);
+      expect(pollBudget).toBeLessThanOrEqual(21 * 60_000);
+      expect(pollBudget).toBeLessThan(pollTimeout);
+      for (const limit of enclosing) {
+        expect(parseDuration(limit)).toBeGreaterThan(pollTimeout);
+      }
+      expect(parseDuration(settingsTimeout(worker))).toBeGreaterThanOrEqual(
+        parseDuration(settingsTimeout(hunt))
+      );
     });
 
     // `if_poll_hunt_coordinator` is the guard the step's own `if:` compiles to.

@@ -137,15 +137,26 @@ describe('system-security-hunt-execute', () => {
     const TERMINAL_CHECK =
       "${{ steps.read_hunt_result.output.data.state != 'completed' and steps.read_hunt_result.output.data.state != 'failed' }}";
 
-    it('loops for at most 60 reads, backstopped by a 12 minute timeout, and never fails the child when it gives up', () => {
+    it('loops for at most 108 reads, backstopped by a 22 minute timeout, and never fails the child when it gives up', () => {
       const poll = stepNamed(workflow, 'poll_hunt_coordinator');
 
       expect(poll.type).toBe('while');
       expect(poll.if).toBe('${{ steps.run_hunt_coordinator.output.result_attachment_id != nil }}');
       expect(poll.condition).toBe(TERMINAL_CHECK);
-      expect(poll['max-iterations']).toEqual({ limit: 60, 'on-limit': 'continue' });
-      expect(poll.timeout).toBe('12m');
+      expect(poll['max-iterations']).toEqual({ limit: 108, 'on-limit': 'continue' });
+      expect(poll.timeout).toBe('22m');
       expect(poll['on-failure']).toEqual({ continue: true });
+    });
+
+    it('names the poll it ran in the reason it gives when it stops waiting', () => {
+      const { result_reason: reason } = stepNamed(workflow, 'resolve_result_status').with as Record<
+        string,
+        string
+      >;
+      const limit = stepNamed(workflow, 'poll_hunt_coordinator')['max-iterations']?.limit;
+      const { duration } = stepNamed(workflow, 'poll_delay').with as { duration: string };
+
+      expect(reason).toContain(`(${limit} reads, ${duration} apart)`);
     });
 
     it('reads by the id the route returned, never one it rebuilt, and keeps polling through a broken read', () => {
