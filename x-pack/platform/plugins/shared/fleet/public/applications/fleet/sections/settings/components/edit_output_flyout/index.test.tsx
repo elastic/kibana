@@ -49,6 +49,10 @@ jest.mock('../../../../hooks', () => {
   };
 });
 
+jest.mock('./output_health', () => ({
+  OutputHealth: () => <div data-test-subj="outputHealthMock" />,
+}));
+
 jest.mock('./confirm_update', () => ({
   confirmUpdate: () => jest.fn().mockResolvedValue(true),
 }));
@@ -1533,6 +1537,43 @@ describe('EditOutputFlyout', () => {
       kafkaSectionsLabels.forEach((label) => {
         expect(utils.queryByText(label)).toBeNull();
       });
+    });
+  });
+
+  it('should hide the output health callout after switching a remote ES output to another type', async () => {
+    jest.spyOn(licenseService, 'isEnterprise').mockReturnValue(true);
+
+    mockedUseFleetStatus.mockReturnValue({
+      isLoading: false,
+      isReady: true,
+      isSecretsStorageEnabled: true,
+    } as any);
+
+    const { utils } = renderFlyout({
+      type: 'remote_elasticsearch',
+      name: 'remote es output',
+      id: 'outputR',
+      is_default: false,
+      is_default_monitoring: false,
+      hosts: ['https://remote-host:9200'],
+    });
+
+    expect(utils.queryByTestId('outputHealthMock')).not.toBeNull();
+
+    fireEvent.change(utils.getByTestId('settingsOutputsFlyout.typeInput'), {
+      target: { value: 'logstash' },
+    });
+
+    await waitFor(() => {
+      expect(utils.queryByTestId('outputHealthMock')).toBeNull();
+    });
+
+    fireEvent.change(utils.getByTestId('settingsOutputsFlyout.typeInput'), {
+      target: { value: 'remote_elasticsearch' },
+    });
+
+    await waitFor(() => {
+      expect(utils.queryByTestId('outputHealthMock')).not.toBeNull();
     });
   });
 
