@@ -111,6 +111,13 @@ const describeBehavior = (behavior: ValidatedBehavior): string => {
   if (!execution || !execution.executed) {
     return `- ${label}${meta}: validated but not executed against the environment.`;
   }
+  const matched = `${execution.row_limit_reached ? 'at least ' : ''}${plural(
+    execution.row_count,
+    'row'
+  )}`;
+  if (execution.inconclusive_reason === 'unlinked_to_report') {
+    return `- ${label}${meta}: executed and matched ${matched}, but nothing ties them to this report (the query filters on no extracted indicator and no row is on a host or user IOC Hunt matched), so they are not counted as a hit.`;
+  }
   if (!execution.hit) {
     return `- ${label}${meta}: executed and matched no rows in the hunt window.`;
   }
@@ -124,10 +131,7 @@ const describeBehavior = (behavior: ValidatedBehavior): string => {
     where.push(`${users.length === 1 ? 'user' : 'users'} ${codeList(users)}`);
   }
   const whereText = where.length > 0 ? ` involving ${where.join(' and ')}` : '';
-  return `- ${label}${meta}: executed and matched ${plural(
-    execution.row_count,
-    'row'
-  )}${whereText}.`;
+  return `- ${label}${meta}: executed and matched ${matched}${whereText}.`;
 };
 
 const describeTier2 = (result: HuntCoordinatorCoreResult): string[] => {

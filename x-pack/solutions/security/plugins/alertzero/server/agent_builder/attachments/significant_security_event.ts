@@ -76,7 +76,9 @@ const formatBehaviorExecution = (
     return ' — not executed';
   }
   if (execution.hit) {
-    return ` — executed, hit (${execution.row_count} row(s) in required indices)`;
+    return ` — executed, hit (${execution.row_limit_reached ? 'at least ' : ''}${
+      execution.row_count
+    } row(s) in required indices)`;
   }
   // `hit: false` with a reason means nothing was learned, not that nothing is there. Said
   // plainly, because only the reasonless case is evidence of a clean environment.

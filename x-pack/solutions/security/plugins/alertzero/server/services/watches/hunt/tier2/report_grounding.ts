@@ -770,6 +770,12 @@ export const assertEsqlGroundedInReport = (
   };
 };
 
+/** Whether a query's row filters hold it to an extracted IOC, with no help from the report text. */
+export const esqlHuntsExtractedIoc = (
+  query: string,
+  iocs: { iocValues: string[]; excludedIocValues?: string[] }
+): boolean => assertEsqlGroundedInReport(query, { reportText: '', ...iocs }).ok;
+
 /** A filter clause the mapper can match retained row values against (read-side only). */
 export interface HuntFilterClause {
   column: string;

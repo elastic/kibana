@@ -597,6 +597,7 @@ const mapBehavior = (behavior: CoordinatorBehavior): SseBehavior => ({
           executed: behavior.execution.executed,
           row_count: behavior.execution.row_count,
           hit: behavior.execution.hit,
+          ...(behavior.execution.row_limit_reached ? { row_limit_reached: true } : {}),
           // Without this, `hit: false` is ambiguous: Tier 2 uses it both for "nothing
           // there" and for "returned rows the required-index bar could not evaluate".
           // Only the first is evidence of a clean environment.
@@ -810,8 +811,11 @@ const buildChrome = ({
     );
   }
   if (huntResult.hit_sources.includes('tier2') && behavior?.execution?.hit) {
+    const { row_count: rowCount, row_limit_reached: rowLimitReached } = behavior.execution;
     evidenceFor.push(
-      `${SSE_TIER2_HIT_BULLET_PREFIX}${behavior.technique_id} with ${behavior.execution.row_count} required-index row(s).`
+      rowLimitReached
+        ? `${SSE_TIER2_HIT_BULLET_PREFIX}${behavior.technique_id} with at least ${rowCount} required-index row(s); the query reached its row limit, so more may exist.`
+        : `${SSE_TIER2_HIT_BULLET_PREFIX}${behavior.technique_id} with ${rowCount} required-index row(s).`
     );
   }
   if (evidenceFor.length === 0 && huntResult.has_confirmed_hit) {
