@@ -38,12 +38,17 @@ const NO_STATS = {
 const TRACES_FORBIDDEN =
   'security_exception: action [indices:data/read/esql] is unauthorized for user [elastic] on indices [traces-*]';
 
-/** A concrete index that is not time series: the probe fails verification, so only FROM runs. */
-export const NO_TIME_SERIES_PROBE: ListProbeDiagnostic = {
+const probeEsql = (indexPattern: string): string =>
+  `FROM ${indexPattern} METADATA _index_mode | FORK (...) (...) | KEEP _fork, _index_mode`;
+
+/** A pattern with only non-time-series data: only the FROM plan runs. */
+export const FROM_ONLY_PROBE: ListProbeDiagnostic = {
   indexPattern: 'logs-app',
-  esql: 'TS logs-app | LIMIT 1',
+  esql: probeEsql('logs-app'),
   params: [],
-  outcome: 'no_time_series',
+  hasTimeSeries: false,
+  hasNonTimeSeries: true,
+  unmappedFields: [],
   ...NO_STATS,
   error: null,
 };
@@ -52,21 +57,45 @@ export const PROBES_FIXTURE: ListProbeDiagnostic[] = [
   {
     ...STATS,
     indexPattern: 'metrics-*',
-    esql: 'TS metrics-* | LIMIT 1',
+    esql: probeEsql('metrics-*'),
     params: [],
-    outcome: 'time_series',
+    hasTimeSeries: true,
+    hasNonTimeSeries: true,
+    unmappedFields: [],
     took: 3,
     error: null,
   },
   {
     indexPattern: 'traces-*',
-    esql: 'TS traces-* | LIMIT 1',
+    esql: probeEsql('traces-*'),
     params: [],
-    outcome: 'failed',
+    hasTimeSeries: null,
+    hasNonTimeSeries: null,
+    unmappedFields: null,
     ...NO_STATS,
     error: { kind: 'failed', status: 403, reason: TRACES_FORBIDDEN },
   },
-  NO_TIME_SERIES_PROBE,
+  FROM_ONLY_PROBE,
+  {
+    indexPattern: 'metrics-tsds-*',
+    esql: probeEsql('metrics-tsds-*'),
+    params: [],
+    hasTimeSeries: true,
+    hasNonTimeSeries: false,
+    unmappedFields: [],
+    ...NO_STATS,
+    error: null,
+  },
+  {
+    indexPattern: 'logs-missing-*',
+    esql: probeEsql('logs-missing-*'),
+    params: [],
+    hasTimeSeries: false,
+    hasNonTimeSeries: false,
+    unmappedFields: ['@timestamp'],
+    ...NO_STATS,
+    error: null,
+  },
 ];
 
 export const QUERIES_FIXTURE: ListQueryDiagnostic[] = [

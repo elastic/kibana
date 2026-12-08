@@ -15,11 +15,11 @@ export {
   planRowLimit,
   summarizeResults,
 } from './output';
-export { probeSources } from './source_probe';
+export { probeSources, toSourceProbe } from './source_probe';
 export type { ProbeExecution, ProbeResult } from './source_probe';
 export { interpretPlanResult } from './plan_result';
 export type { PlanAvailability } from './plan_result';
 export type { MergeResult, PlanResult } from './types';
 export { executeEsql, toEsqlRequestBody } from './esql_client';
 export type { EsqlQueryResult, EsqlStats, ExecuteEsqlOptions } from './esql_client';
-export { toErrorDetail, isVerificationError } from './errors/source_error';
+export { toErrorDetail } from './errors/source_error';

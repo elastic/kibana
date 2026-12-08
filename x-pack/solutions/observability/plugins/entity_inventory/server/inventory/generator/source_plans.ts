@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { getIdentityCompositions } from '@kbn/entity-store/common';
 import type { EntityDefinitionWithoutId } from '@kbn/entity-store/common';
 import type { QueryEngine } from '../../../common';
 import { getDynamicBlock } from './dynamic';
@@ -20,14 +21,16 @@ import { MAX_QUERY_PLANS } from './types';
 
 /**
  * Turns the sources of a definition into validated query plans, with `probes[i]` the probe result
- * for source `i`. Each source expands by metric-filter group, then by engine (`TS` when the probe
- * found time-series indices, always `FROM`). Attributes ride on every group of the source.
+ * for source `i`. Each source expands by metric-filter group, then by engine: `TS` when the probe
+ * found time-series data, then `FROM` when it found other data, and no plan when it found neither
+ * or when every identity composition has a field the probe found unmapped. Attributes ride on every
+ * group of the source.
  */
 export const planSources = (
   definition: EntityDefinitionWithoutId,
   probes: SourceProbe[]
 ): QueryPlan[] => {
-  const { type } = definition;
+  const { type, identityField } = definition;
   const { sources } = getDynamicBlock(definition);
   if (probes.length !== sources.length) {
     throw new InventoryDefinitionError(
@@ -43,9 +46,25 @@ export const planSources = (
       : canonicalizeEsqlFilter(filter, `source ${indexPattern} filter`);
   });
 
+  const compositions = getIdentityCompositions(identityField);
+  // A query over a pattern that maps no whole composition can form no identity, so returns no
+  // entity; like a pattern with no documents, that is no plan rather than an error.
+  const canFormIdentity = ({ unmappedFields }: SourceProbe): boolean => {
+    const unmapped = new Set(unmappedFields);
+    return compositions.some((fields) => fields.every((field) => !unmapped.has(field)));
+  };
+
   const plans = sources
     .flatMap(({ indexPattern, attributes = [], metrics = [] }, sourceIndex) => {
-      const engines: QueryEngine[] = probes[sourceIndex].hasTimeSeries ? ['TS', 'FROM'] : ['FROM'];
+      const probe = probes[sourceIndex];
+      if (!canFormIdentity(probe)) {
+        return [];
+      }
+      const { hasTimeSeries, hasNonTimeSeries } = probe;
+      const engines: QueryEngine[] = [
+        ...(hasTimeSeries ? (['TS'] as const) : []),
+        ...(hasNonTimeSeries ? (['FROM'] as const) : []),
+      ];
       const metricFilterGroups = groupSourceMetricsByFilterForPlans(metrics, indexPattern);
       const sourceFilter = canonicalSourceFilters[sourceIndex];
       return metricFilterGroups.flatMap(({ canonicalMetricFilter, metrics: metricsInGroup }) => {

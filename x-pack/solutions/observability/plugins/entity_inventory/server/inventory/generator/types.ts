@@ -8,16 +8,23 @@
 import type { DynamicAttribute, DynamicMetric } from '@kbn/entity-store/common';
 import type { NamedParams, QueryEngine } from '../../../common';
 
-/** What the probe found behind one source's pattern. */
+/** What the probe found behind one source's pattern; no data when it failed or found no rows. */
 export interface SourceProbe {
-  /** Whether a readable time-series index exists behind the source's pattern. */
+  /** Whether a readable time-series index behind the pattern holds a document: the `TS` plan runs. */
   hasTimeSeries: boolean;
+  /**
+   * Whether a readable index of any other mode behind the pattern holds a document and the pattern
+   * maps `@timestamp`: the `FROM` plan runs.
+   */
+  hasNonTimeSeries: boolean;
+  /** The probed fields no readable index behind the pattern maps; empty when the probe failed. */
+  unmappedFields: readonly string[];
 }
 
 /**
  * The unit the generator queries: one source under one engine, with the plan's filter (source
- * and/or metric filter), attributes, and the metrics of this filter group. Both plans of a source
- * name the pattern exactly as the author wrote it.
+ * and/or metric filter), attributes, and the metrics of this filter group. Every plan of a source
+ * names the pattern exactly as the author wrote it.
  */
 export interface QueryPlan {
   /** Position in plan order, 0-based; the order the merge reads plans in. */

@@ -6,6 +6,8 @@
  */
 
 import type {
+  DynamicAttribute,
+  DynamicMetric,
   DynamicMetricAgg,
   DynamicMetricUnit,
   EntityDefinitionWithoutId,
@@ -66,8 +68,9 @@ const assertSafeOutputName = (
 
 /**
  * Builds the ordered output columns from the resolved identity: `entity.id`, the identity fields
- * other than `entity.id`, the attributes in plan order, the metrics in definition order (one column
- * per name), then `last_seen`.
+ * other than `entity.id`, the attributes in source order, the metrics in definition order (one
+ * column per name), then `last_seen`. The columns and their errors come from the definition's
+ * sources, so they never depend on which plans exist; the plans only record the field each reads.
  */
 export const buildColumns = (
   definition: EntityDefinitionWithoutId,
@@ -88,7 +91,12 @@ export const buildColumns = (
     { fieldByPlan: Record<number, string>; agg: DynamicMetricAgg; unit?: DynamicMetricUnit }
   >();
 
-  plans.forEach(({ index, attributes, metrics }) => {
+  // Without a plan index the entry only declares its columns; with one it also records the fields.
+  const addColumns = (
+    attributes: readonly DynamicAttribute[],
+    metrics: readonly DynamicMetric[],
+    index?: number
+  ): void => {
     attributes.forEach(({ name, field }) => {
       assertSafeOutputName(name, 'attribute', definition.type, identityFields, helperColumnNames);
       if (metricColumns.has(name)) {
@@ -97,7 +105,9 @@ export const buildColumns = (
         );
       }
       const fieldByPlan = attributeColumns.get(name) ?? {};
-      fieldByPlan[index] = field;
+      if (index !== undefined) {
+        fieldByPlan[index] = field;
+      }
       attributeColumns.set(name, fieldByPlan);
     });
 
@@ -108,19 +118,21 @@ export const buildColumns = (
           `metric name "${name}" collides with an attribute of definition "${definition.type}"`
         );
       }
-      const prior = metricColumns.get(name);
-      if (prior === undefined) {
-        metricColumns.set(name, { fieldByPlan: { [index]: field }, agg, unit });
-        return;
-      }
+      const prior = metricColumns.get(name) ?? { fieldByPlan: {}, agg, unit };
       if (prior.agg !== agg || prior.unit !== unit) {
         throw new InventoryDefinitionError(
           `metric "${name}" must keep the same agg and unit across plans of definition "${definition.type}"`
         );
       }
-      prior.fieldByPlan[index] = field;
+      if (index !== undefined) {
+        prior.fieldByPlan[index] = field;
+      }
+      metricColumns.set(name, prior);
     });
-  });
+  };
+
+  sources.forEach(({ attributes = [], metrics = [] }) => addColumns(attributes, metrics));
+  plans.forEach(({ index, attributes, metrics }) => addColumns(attributes, metrics, index));
 
   return [
     { name: ENTITY_ID_COLUMN, kind: 'id' },
