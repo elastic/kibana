@@ -158,6 +158,34 @@ describe('toFormUiSchema', () => {
     expect(ui['ui:order']).toEqual(['kind', 'name', '*']);
   });
 
+  it('puts the fields of a branch right after the field its condition checks', () => {
+    const conditional = {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        attendance: { type: 'string' },
+        notes: { type: 'string' },
+      },
+      allOf: [
+        {
+          if: { properties: { attendance: { const: 'in person' } } },
+          then: { properties: { city: { type: 'string' } } },
+          else: { properties: { link: { type: 'string' } } },
+        },
+        {
+          if: { properties: { attendance: { const: 'in person' } } },
+          then: { properties: { diet: { type: 'string' } } },
+        },
+      ],
+    } as PageInputs;
+    const ui = toFormUiSchema(
+      conditional,
+      undefined,
+      new Set(['name', 'attendance', 'notes', 'city', 'diet'])
+    );
+    expect(ui['ui:order']).toEqual(['name', 'attendance', 'city', 'diet', 'notes', '*']);
+  });
+
   it('sets a default submit text and keeps the author text', () => {
     expect(toFormUiSchema(inputs, undefined, allFields)['ui:submitButtonOptions']).toEqual({
       submitText: 'Submit',

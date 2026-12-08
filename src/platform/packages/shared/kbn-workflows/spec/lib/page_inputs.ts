@@ -131,10 +131,13 @@ export const getAllPageInputFields = (
   return { ...root, properties: properties as JsonModelSchemaType['properties'] };
 };
 
-const toIssueMessage = (issue: { code: string; input?: unknown; message: string }): string =>
-  issue.code === 'invalid_type' && issue.input === undefined
-    ? PAGE_INPUT_REQUIRED_MESSAGE
-    : issue.message;
+// A missing value fails as `invalid_type`, or as `invalid_value` for an enum.
+const toIssueMessage = (issue: { input?: unknown; message: string }): string =>
+  issue.input === undefined ? PAGE_INPUT_REQUIRED_MESSAGE : issue.message;
+
+/** A form sends an empty list for a list with no items, so a required list must not be empty. */
+const isMissing = (value: unknown, isRequired: boolean): boolean =>
+  value === undefined || (isRequired && Array.isArray(value) && value.length === 0);
 
 /**
  * Validates page values against the page inputs, with the conditional rules applied. The values
@@ -148,10 +151,11 @@ export const validatePageInputs = (
   const resolved = resolvePageInputsSchema(schema, values);
   const input = isRecord(values) ? values : {};
   const fieldNames = Object.keys(resolved?.properties ?? {});
+  const required = new Set(resolved?.required ?? []);
   const picked = Object.fromEntries(
     fieldNames
       // `hasOwn`, so a field named like an object method (`toString`) never reads the prototype.
-      .filter((name) => Object.hasOwn(input, name) && input[name] !== undefined)
+      .filter((name) => Object.hasOwn(input, name) && !isMissing(input[name], required.has(name)))
       .map((name) => [name, input[name]])
   );
   const result = buildFieldsZodValidator(resolved).safeParse(picked);

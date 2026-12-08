@@ -118,6 +118,18 @@ describe('PageApp', () => {
     });
   });
 
+  it('shows a busy submit button while the submit is pending', async () => {
+    const http = setup();
+    http.post.mockReturnValue(new Promise(() => {}));
+    await screen.findByRole('heading', { name: 'Report a bug' });
+
+    await userEvent.type(screen.getByLabelText(/Summary/), 'Login fails');
+    await userEvent.click(screen.getByTestId('workflowPageSubmit'));
+
+    await waitFor(() => expect(screen.getByTestId('workflowPageSubmit')).toBeDisabled());
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+  });
+
   it('shows the field errors of a 400 from the server inline', async () => {
     const http = setup();
     http.post.mockRejectedValue({
