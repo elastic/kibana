@@ -49,4 +49,32 @@ describe('NotificationAvatar', () => {
     expect(screen.getByTestId('notificationCenterNamespaceAvatar')).toHaveAccessibleName('Alerts');
     expect(screen.queryByTestId('notificationCenterSenderAvatar')).not.toBeInTheDocument();
   });
+
+  it('renders the sender profile image when one is present', () => {
+    const { container } = renderWithI18n(
+      <NotificationAvatar
+        namespaceLabel="Cases"
+        namespaceIcon="bell"
+        senderLabel="Test User"
+        senderAvatar={{ imageUrl: 'data:image/png;base64,AAAA', initials: 'TU' }}
+      />
+    );
+
+    expect(container.querySelector('[data-test-subj="notificationCenterSenderAvatar"]')).toHaveStyle(
+      'background-image: url(data:image/png;base64,AAAA)'
+    );
+  });
+
+  it('falls back to initials when the sender has no image', () => {
+    renderWithI18n(
+      <NotificationAvatar
+        namespaceLabel="Cases"
+        namespaceIcon="bell"
+        senderLabel="Test User"
+        senderAvatar={{ initials: 'TU', color: '#EE72A6' }}
+      />
+    );
+
+    expect(screen.getByTestId('notificationCenterSenderAvatar')).toHaveTextContent('TU');
+  });
 });

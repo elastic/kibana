@@ -7,6 +7,13 @@
 
 import type { IconType } from '@elastic/eui';
 
+/** Profile avatar of the sender: an uploaded image when present, otherwise initials and color. */
+export interface NotificationSenderAvatar {
+  imageUrl?: string;
+  initials?: string;
+  color?: string;
+}
+
 export type NotificationSeverity = 'info' | 'warning' | 'error' | 'critical';
 
 /** One row in the notification list. The plugin maps API documents onto this shape. */
@@ -19,6 +26,8 @@ export interface NotificationViewItem {
   namespaceLabel: string;
   namespaceIcon: IconType;
   senderLabel?: string;
+  /** Resolved profile avatar of the sender. Absent for component senders. */
+  senderAvatar?: NotificationSenderAvatar;
   /** Label of the call-to-action, when the row can navigate. */
   ctaLabel?: string;
   /** Resolved URL for modified clicks and open-in-new-tab. */

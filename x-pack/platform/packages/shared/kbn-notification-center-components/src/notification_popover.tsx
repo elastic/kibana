@@ -146,7 +146,7 @@ export const NotificationPopover = ({
                 <EuiButtonIcon
                   iconType="gear"
                   size="s"
-                  color="text"
+                  color="primary"
                   href={settingsHref}
                   aria-label={settingsLabel}
                   data-test-subj="notificationCenterSettings"

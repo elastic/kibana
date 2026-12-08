@@ -53,16 +53,8 @@ const severityStatusLabel = (severity: NotificationSeverity): string => {
   }
 };
 
-const useStyles = (severity: NotificationSeverity) => {
+const useStyles = () => {
   const { euiTheme } = useEuiTheme();
-  const severityColor = {
-    info: euiTheme.colors.primary,
-    warning: euiTheme.colors.warning,
-    error: euiTheme.colors.danger,
-    critical: euiTheme.colors.danger,
-  }[severity];
-  const severityWidth =
-    severity === 'critical' ? euiTheme.border.width.thick : euiTheme.border.width.thin;
 
   return useMemo(
     () => ({
@@ -72,7 +64,6 @@ const useStyles = (severity: NotificationSeverity) => {
         gap: ${euiTheme.size.s};
         padding: ${euiTheme.size.m};
         background: transparent;
-        border-inline-start: ${severityWidth} solid ${severityColor};
 
         &:hover {
           background: ${euiTheme.colors.backgroundBaseInteractiveHover};
@@ -129,7 +120,7 @@ const useStyles = (severity: NotificationSeverity) => {
         align-self: center;
       `,
     }),
-    [euiTheme, severityColor, severityWidth]
+    [euiTheme]
   );
 };
 
@@ -171,7 +162,7 @@ const NotificationRowActions = ({
         <EuiToolTip content={actionsLabel} disableScreenReaderOutput>
           <EuiButtonIcon
             iconType="ellipsis"
-            color="text"
+            color="primary"
             size="xs"
             aria-label={actionsLabel}
             aria-expanded={isOpen}
@@ -197,7 +188,7 @@ const NotificationRowActions = ({
                 >
                   <FormattedMessage
                     id="xpack.notificationCenterComponents.listItem.markReadButtonLabel"
-                    defaultMessage="Mark as read"
+                    defaultMessage="Clear"
                   />
                 </EuiContextMenuItem>,
               ]
@@ -221,14 +212,14 @@ const NotificationRowActions = ({
   );
 };
 
-/** One notification: severity stripe, avatar, title with relative time, and a row actions menu. */
+/** One notification: avatar, title with relative time, and a row actions menu. */
 export const NotificationListItemView = ({
   notification,
   canUpdate,
   onMarkRead,
   onOpen,
 }: NotificationListItemProps) => {
-  const styles = useStyles(notification.severity);
+  const styles = useStyles();
   const title = (
     <span css={notification.isRead ? undefined : styles.unreadTitle}>{notification.title}</span>
   );
@@ -243,6 +234,7 @@ export const NotificationListItemView = ({
         namespaceLabel={notification.namespaceLabel}
         namespaceIcon={notification.namespaceIcon}
         senderLabel={notification.senderLabel}
+        senderAvatar={notification.senderAvatar}
       />
       <span css={styles.copy}>
         {notification.isRead ? null : (
@@ -282,7 +274,7 @@ export const NotificationListItemView = ({
             <span>
               <FormattedMessage
                 id="xpack.notificationCenterComponents.listItem.markReadRowActionLabel"
-                defaultMessage="Mark as read."
+                defaultMessage="Clear."
               />
             </span>
           </EuiScreenReaderOnly>
