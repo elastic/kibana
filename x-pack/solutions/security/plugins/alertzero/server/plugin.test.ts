@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { of } from 'rxjs';
 import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { spacesMock } from '@kbn/spaces-plugin/server/mocks';
@@ -23,6 +24,7 @@ import { registerRoutes } from './routes/register_routes';
 import { ensureAgentSafe, registerAgentType } from './agent';
 import { registerAlertZeroInferenceFeatures } from './inference_features';
 import { ALERTZERO_TELEMETRY_EVENT_TYPES } from './telemetry';
+import { registerStepDefinitions } from './step_types';
 import { ReportWorkerOutcomeStepId } from '../common/step_types';
 
 jest.mock('./managed_workflows/register_owner', () => ({
@@ -46,6 +48,12 @@ jest.mock('./agent', () => ({
 jest.mock('./routes/register_routes', () => ({
   registerRoutes: jest.fn(),
 }));
+
+// Wraps the real registration so a test can read the deps the plugin hands the steps.
+jest.mock('./step_types', () => {
+  const actual = jest.requireActual('./step_types');
+  return { ...actual, registerStepDefinitions: jest.fn(actual.registerStepDefinitions) };
+});
 
 const createConfig = (overrides: Partial<AlertZeroConfig> = {}): AlertZeroConfig => ({
   enabled: false,
@@ -475,6 +483,48 @@ describe('AlertZeroPlugin feature-flag gating', () => {
         workflowsExtensions.registerStepDefinition.mock.calls.map(([def]) => def.id)
       ).toContain(ReportWorkerOutcomeStepId);
     });
+
+    // Decisions are paused: a deployment must not be able to start storing, tagging or closing
+    // alerts by decision, so a flag provider that says `on` must still read as `off`.
+    it.each(['shadow', 'on'])(
+      'hands the decision steps the off mode when the flag provider says %s',
+      async (flagValue) => {
+        const plugin = new AlertZeroPlugin(createContext(createConfig({ enabled: true })));
+        plugin.setup(
+          coreMock.createSetup() as never,
+          {
+            features: { registerKibanaFeature: jest.fn() },
+            workflowsExtensions: {
+              registerManagedWorkflowOwner: jest.fn(),
+              registerStepDefinition: jest.fn(),
+            },
+            workflowsManagement: { management: {} },
+            proposals: {},
+            agenticInvestigations: {},
+            agentBuilder: {
+              tools: { register: jest.fn() },
+              skills: { register: jest.fn() },
+              attachments: { registerType: jest.fn() },
+              conversations: { enableUpdatedTrigger: jest.fn() },
+            },
+          } as never
+        );
+        const coreStart = coreMock.createStart();
+        const getStringValue$ = jest.spyOn(coreStart.featureFlags, 'getStringValue$');
+        getStringValue$.mockImplementation(((_key: string, fallback: string) =>
+          of(flagValue ?? fallback)) as never);
+        await plugin.start(coreStart, {} as never);
+
+        const [deps] = jest.mocked(registerStepDefinitions).mock.lastCall ?? [];
+        if (!deps) throw new Error('step definitions were not registered');
+
+        await expect(deps.getDecisionAutoCloseMode()).resolves.toBe('off');
+        expect(getStringValue$).not.toHaveBeenCalledWith(
+          'alertzero.triageDecisionAutoClose',
+          expect.anything()
+        );
+      }
+    );
 
     it('registers the per-space enablement advanced setting', () => {
       const plugin = new AlertZeroPlugin(createContext(createConfig({ enabled: true })));

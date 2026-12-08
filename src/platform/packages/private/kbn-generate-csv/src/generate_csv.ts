@@ -26,6 +26,7 @@ import type { CancellationToken, ReportingError } from '@kbn/reporting-common';
 import {
   AuthenticationExpiredError,
   byteSizeValueToNumber,
+  CsvMissingIndexPatternError,
   ReportingSavedObjectNotFoundError,
 } from '@kbn/reporting-common';
 import type { TaskInstanceFields, TaskRunResult } from '@kbn/reporting-common/types';
@@ -283,7 +284,10 @@ export class CsvGenerator {
     const index = searchSource.getField('index');
 
     if (!index) {
-      throw new Error(`The search must have a reference to an index pattern!`);
+      throw createTaskRunError(
+        new CsvMissingIndexPatternError(`The search must have a reference to an index pattern!`),
+        TaskErrorSource.USER
+      );
     }
 
     if (this.job.forceNow) {
