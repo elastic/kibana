@@ -5,17 +5,20 @@
  * 2.0.
  */
 
-import { convertCamelCasedKeysToSnakeCase } from '@kbn/presentation-publishing';
 import { transformSourceOut } from './transform_source_out';
+import { transformStyleOut } from './transform_style_out';
 import type { StoredLayer } from '../../server';
 
 export function transformLayersOut(layers: StoredLayer[]) {
   return layers.map((layer) => {
     const transformed = { ...layer };
-    if ('style' in transformed && transformed.style) {
-      transformed.style = convertCamelCasedKeysToSnakeCase(
-        transformed.style
-      ) as typeof transformed.style;
+    if ('style' in layer) {
+      const style = transformStyleOut(layer.type, layer.style);
+      if (style) {
+        (transformed as { style?: unknown }).style = style;
+      } else {
+        delete (transformed as { style?: unknown }).style;
+      }
     }
     if ('sourceDescriptor' in transformed && transformed.sourceDescriptor) {
       transformed.sourceDescriptor = transformSourceOut(
