@@ -16,6 +16,7 @@ export interface UserActivityParams {
   sortOrder: UserActivitySortOrder;
   page: number;
   perPage: number;
+  showAll?: boolean;
   search?: string;
   authors?: string[];
   sources?: UserActionFindRequestSources[];

@@ -11,7 +11,7 @@ import type { UserActionFindRequestSources } from '../../common/types/api';
 import { findCaseUserActions } from './api';
 import type { ServerError } from '../types';
 import { useCasesToast } from '../common/use_cases_toast';
-import { hasNonTypeActivityFilter } from '../components/user_actions_activity_bar/utils';
+import { isSingleActivityList } from '../components/user_actions_activity_bar/utils';
 import { ERROR_TITLE } from './translations';
 import { casesQueriesKeys } from './constants';
 
@@ -21,6 +21,7 @@ export const useInfiniteFindCaseUserActions = (
     type: CaseUserActionTypeWithAll;
     sortOrder: 'asc' | 'desc';
     perPage: number;
+    showAll?: boolean;
     search?: string;
     authors?: string[];
     sources?: UserActionFindRequestSources[];
@@ -33,7 +34,8 @@ export const useInfiniteFindCaseUserActions = (
   // When a non-type filter is set, `useLastPage` doesn't fetch a
   // separate last page (its totals aren't reliable for filtered results), so
   // the infinite query needs to fetch every page itself, including the last.
-  const shouldFetchAllPages = hasNonTypeActivityFilter(params);
+  // `showAll` asks for the same single list.
+  const shouldFetchAllPages = isSingleActivityList(params);
 
   return useInfiniteQuery<InternalFindCaseUserActions, ServerError>(
     casesQueriesKeys.caseUserActions(caseId, params),

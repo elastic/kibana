@@ -16,7 +16,11 @@ import {
   getCaseUsersMockResponse,
   getUserAction,
 } from '../../../../containers/mock';
-import { noUpdateCasesPermissions, renderWithTestingProviders } from '../../../../common/mock';
+import {
+  mockVirtualizedListLayout,
+  noUpdateCasesPermissions,
+  renderWithTestingProviders,
+} from '../../../../common/mock';
 import { CaseViewActivity } from './case_view_activity';
 import type { CaseUI } from '../../../../../common';
 import type { CaseViewProps } from '../../types';
@@ -173,12 +177,19 @@ describe('Case View Page activity tab (redesign)', () => {
     Object.defineProperty(window, 'getComputedStyle', originalGetComputedStyle);
   });
 
+  let restoreLayout: () => void;
+
   beforeEach(() => {
     jest.clearAllMocks();
+    restoreLayout = mockVirtualizedListLayout();
 
     localStorage.clear();
 
     useGetCaseUsersMock.mockReturnValue({ isLoading: false, data: caseUsers });
+  });
+
+  afterEach(() => {
+    restoreLayout();
   });
 
   it('should render the activity content and main components', async () => {
