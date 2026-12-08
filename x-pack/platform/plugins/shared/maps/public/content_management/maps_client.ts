@@ -15,17 +15,7 @@ import type { MapAttributes } from '../../server';
 
 export function getMapClient(
   cm: ContentManagementPublicStart = getContentManagement()
-): Pick<VisualizationClient<'map', MapAttributes>, 'update' | 'search'> {
-  const update = async ({ id, data, options }: Omit<MapCrudTypes['UpdateIn'], 'contentTypeId'>) => {
-    const res = await cm.client.update<MapCrudTypes['UpdateIn'], MapCrudTypes['UpdateOut']>({
-      contentTypeId,
-      id,
-      data,
-      options,
-    });
-    return res;
-  };
-
+): Pick<VisualizationClient<'map', MapAttributes>, 'search'> {
   const search = async (query: SearchQuery = {}, options?: MapCrudTypes['SearchOptions']) => {
     return cm.client.search<MapCrudTypes['SearchIn'], MapCrudTypes['SearchOut']>({
       contentTypeId,
@@ -35,7 +25,6 @@ export function getMapClient(
   };
 
   return {
-    update,
     search,
-  } as Pick<VisualizationClient<'map', MapAttributes>, 'update' | 'search'>;
+  } as Pick<VisualizationClient<'map', MapAttributes>, 'search'>;
 }

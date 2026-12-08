@@ -91,6 +91,10 @@ describe('Nightshift investigation workflow', () => {
     ]);
   });
 
+  it('names the service account on the message, since its Serverless username is an id', () => {
+    expect(requireStep('investigate').with?.author_name).toBe('kibana/nightshift_agent');
+  });
+
   describe('trigger context attachment', () => {
     const { message, attachments } = requireStep('investigate').with ?? {};
     const engine = createWorkflowLiquidEngine();

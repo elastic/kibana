@@ -68,6 +68,7 @@ import { savedObjectsExtensionsMock } from '../mocks/saved_objects_extensions.mo
 import { arrayMapsAreEqual } from '@kbn/core-saved-objects-utils-server';
 import { mockAuthenticatedUser } from '@kbn/core-security-common/mocks';
 import type { OpenPointInTimeResponse } from '@elastic/elasticsearch/lib/api/types';
+import { RepositoryAuditScope } from './apis/helpers';
 
 describe('SavedObjectsRepository Security Extension', () => {
   let client: ReturnType<typeof elasticsearchClientMock.createElasticsearchClient>;
@@ -193,6 +194,7 @@ describe('SavedObjectsRepository Security Extension', () => {
           name: 'Testing',
         },
         objectNotFound: false,
+        auditScope: expect.any(RepositoryAuditScope),
       });
     });
 
@@ -1191,6 +1193,7 @@ describe('SavedObjectsRepository Security Extension', () => {
       expect(mockSecurityExt.authorizeBulkGet).toHaveBeenCalledWith({
         namespace: undefined,
         objects: expectedAuthObjects,
+        auditScope: expect.any(RepositoryAuditScope),
       });
     });
 
@@ -1228,6 +1231,7 @@ describe('SavedObjectsRepository Security Extension', () => {
             name: 'Testing',
           },
         ],
+        auditScope: expect.any(RepositoryAuditScope),
       });
     });
 

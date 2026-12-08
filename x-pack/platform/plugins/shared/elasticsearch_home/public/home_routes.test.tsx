@@ -9,6 +9,7 @@ import React from 'react';
 import { screen } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
 import type { ChromeBreadcrumb } from '@kbn/core/public';
+import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { Router } from '@kbn/shared-ux-router';
 import { HOME_PATHS } from '../common/constants';
 import { HomeRoutes } from './home_routes';
@@ -25,7 +26,9 @@ const renderRoutes = (path: string, withBreadcrumbs = true) => {
   renderWithHomeContext(
     <Router history={history}>
       <HomeRoutes setBreadcrumbs={withBreadcrumbs ? setBreadcrumbs : undefined} />
-    </Router>
+    </Router>,
+    // Wizard pages set the document title from chrome when the route mounts.
+    { services: { chrome: chromeServiceMock.createStartContract() } }
   );
   return history;
 };
