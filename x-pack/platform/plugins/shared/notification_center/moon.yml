@@ -38,6 +38,7 @@ dependsOn:
   - '@kbn/core-logging-server-mocks'
   - '@kbn/test'
   - '@kbn/tooling-log'
+  - '@kbn/core-ui-settings-server'
 tags:
   - plugin
   - prod
