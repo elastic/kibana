@@ -336,7 +336,7 @@ describe('ObservableGetter', () => {
       expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith({
         type: CASE_OBSERVABLE_SAVED_OBJECT,
         namespaces: [NAMESPACE],
-        size: 20,
+        size: 21,
         track_total_hits: true,
         sort: [
           { 'cases-observables.created_at': { order: 'desc', missing: '_last' } },
@@ -354,6 +354,93 @@ describe('ObservableGetter', () => {
         ],
         total: 7,
       });
+      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledTimes(1);
+    });
+
+    it('fails when Elasticsearch returns sort values it cannot page with', async () => {
+      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(
+        searchResponse({ hits: [rawHit('a', {}, ['not a time', 'ipv4', '10.0.0.8'])] })
+      );
+      await expect(
+        getter.findPage({ caseId: CASE_ID, perPage: 1, sortField: 'createdAt', sortOrder: 'desc' })
+      ).rejects.toMatchObject({ output: { statusCode: 500 } });
+    });
+
+    it('uses the smallest IDs in the entire boundary tie, not just the hits ES returned', async () => {
+      const sort = [null, 'ipv4', 42];
+      const ids = ['e', 'b', 'd', 'a', 'c'];
+      unsecuredSavedObjectsClient.search
+        .mockResolvedValueOnce(
+          searchResponse({ hits: ['e', 'b', 'd'].map((id) => rawHit(id, {}, sort)), total: 5 })
+        )
+        .mockResolvedValueOnce(searchResponse({ hits: ids.map((id) => rawHit(id)) }))
+        .mockResolvedValueOnce(searchResponse({ hits: [rawHit('b'), rawHit('a')] }));
+
+      const page = await getter.findPage({
+        caseId: CASE_ID,
+        perPage: 2,
+        sortField: 'value',
+        sortOrder: 'asc',
+      });
+
+      expect(page.items.map(({ observable: { id } }) => id)).toEqual(['a', 'b']);
+      expect(page.total).toBe(5);
+      expect(unsecuredSavedObjectsClient.search.mock.calls[1][0]).toMatchObject({
+        _source: false,
+        namespaces: [NAMESPACE],
+        query: {
+          bool: {
+            filter: [
+              { bool: { filter: [caseReferenceQuery([CASE_ID])] } },
+              { bool: { must_not: { exists: { field: 'cases-observables.value' } } } },
+              { term: { 'cases-observables.type_key': 'ipv4' } },
+              { term: { 'cases-observables.created_at': 42 } },
+            ],
+          },
+        },
+      });
+    });
+
+    it('resumes inside a tie and fills the rest of the page from later sort values', async () => {
+      const sort = [42, 'ipv4', '10.0.0.8'];
+      savedObjectsSerializer.generateRawId.mockReturnValue(`${CASE_OBSERVABLE_SAVED_OBJECT}:b`);
+      unsecuredSavedObjectsClient.search
+        .mockResolvedValueOnce(
+          searchResponse({ hits: [rawHit('z', {}, [43, 'ipv4', '10.0.0.9'])], total: 4 })
+        )
+        .mockResolvedValueOnce(searchResponse({ hits: ['c', 'a', 'b'].map((id) => rawHit(id)) }))
+        .mockResolvedValueOnce(searchResponse({ hits: [rawHit('c')] }));
+
+      const page = await getter.findPage({
+        caseId: CASE_ID,
+        perPage: 2,
+        sortField: 'createdAt',
+        sortOrder: 'asc',
+        searchAfter: sort,
+        afterTieId: 'b',
+      });
+
+      expect(page.items.map(({ observable: { id } }) => id)).toEqual(['c', 'z']);
+      expect(page.total).toBe(4);
+    });
+
+    it('does not report the end of the list if a tied row disappears between reads', async () => {
+      savedObjectsSerializer.generateRawId.mockReturnValue(`${CASE_OBSERVABLE_SAVED_OBJECT}:a`);
+      unsecuredSavedObjectsClient.search
+        .mockResolvedValueOnce(searchResponse({ total: 3 }))
+        .mockResolvedValueOnce(searchResponse({ hits: ['a', 'b', 'c'].map((id) => rawHit(id)) }))
+        .mockResolvedValueOnce(searchResponse({}));
+
+      await expect(
+        getter.findPage({
+          caseId: CASE_ID,
+          perPage: 1,
+          sortField: 'value',
+          sortOrder: 'asc',
+          searchAfter: [null, 'ipv4', 42],
+          afterTieId: 'a',
+        })
+      ).rejects.toMatchObject({ output: { statusCode: 409 } });
     });
 
     it.each([
