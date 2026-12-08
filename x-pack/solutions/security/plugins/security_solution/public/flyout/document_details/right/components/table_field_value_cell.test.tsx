@@ -227,7 +227,7 @@ describe('TableFieldValueCell', () => {
       });
     });
   });
-}
+
   describe('values with leading or trailing whitespace', () => {
     // Whitespace is part of the value (it matters when building exceptions from a selection), so the
     // cell must not let the browser collapse it.
