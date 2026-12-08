@@ -86,8 +86,8 @@ export const TableFieldValueCell = memo(
 
     const isLink = isFlyoutLink({ field: data.field, ruleId, scopeId });
     const format =
-      hit && data.field !== MESSAGE_FIELD_NAME && !isLink
-        ? getFlyoutFieldFormat(formatDataView, data.field)
+      hit && data.field !== MESSAGE_FIELD_NAME
+        ? getFlyoutFieldFormat(formatDataView, data.field, isLink)
         : undefined;
 
     return (

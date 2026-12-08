@@ -29,8 +29,14 @@ export const isFlyoutLink = ({
   if (field === SIGNAL_RULE_NAME_FIELD_NAME) {
     return !!ruleId && scopeId !== TableId.rulePreview;
   }
-  return FLYOUT_FIELDS.includes(field) || getEcsField(field)?.type === IP_FIELD_TYPE;
+  return isFlyoutLinkField(field);
 };
+
+/**
+ * Returns true when the field can open a flyout, regardless of the rule id or scope.
+ */
+export const isFlyoutLinkField = (field: string): boolean =>
+  FLYOUT_FIELDS.includes(field) || getEcsField(field)?.type === IP_FIELD_TYPE;
 
 const FLYOUT_FIELDS = [
   HOST_NAME_FIELD_NAME,

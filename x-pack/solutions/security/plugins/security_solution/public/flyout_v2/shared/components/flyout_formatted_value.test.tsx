@@ -9,6 +9,7 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import type { FieldFormat } from '@kbn/field-formats-plugin/common';
+import { UrlFormat } from '@kbn/field-formats-plugin/common';
 import { TestProviders } from '../../../common/mock';
 import {
   FLYOUT_FORMATTED_IMAGE_TEST_ID,
@@ -67,6 +68,26 @@ describe('FlyoutFormattedValue', () => {
 
       expect(screen.getByTestId(FALLBACK_TEST_ID)).toBeInTheDocument();
     });
+
+    it('should render a url formatter link with a template', () => {
+      const formatter = new UrlFormat({ urlTemplate: 'https://example.com/?q={{value}}' });
+      renderValue({ kind: 'text', formatter }, 'a b');
+
+      expect(screen.getByRole('link')).toHaveAttribute('href', 'https://example.com/?q=a%20b');
+    });
+
+    it('should resolve a javascript value as a Kibana path with the url formatter', () => {
+      const formatter = new UrlFormat({
+        parsedUrl: { origin: 'http://localhost:5601', pathname: '/app/security', basePath: '' },
+      });
+      const scriptUrl = ['javascript', 'alert(1)'].join(':');
+      renderValue({ kind: 'text', formatter }, scriptUrl);
+
+      expect(screen.getByRole('link')).toHaveAttribute(
+        'href',
+        `http://localhost:5601/app/${scriptUrl}`
+      );
+    });
   });
 
   describe('image', () => {
@@ -111,10 +132,10 @@ describe('FlyoutFormattedValue', () => {
   });
 
   describe('link', () => {
-    const linkFormat: FlyoutFieldFormat = { kind: 'link' };
+    const trustedLinkFormat: FlyoutFieldFormat = { kind: 'trustedLink' };
 
     it('should render a safe external link for an https value', () => {
-      renderValue(linkFormat, 'https://example.com/incident/1', 'event.url');
+      renderValue(trustedLinkFormat, 'https://example.com/incident/1', 'event.url');
 
       const link = screen.getByTestId(FLYOUT_FORMATTED_LINK_TEST_ID);
       expect(link).toHaveAttribute('href', 'https://example.com/incident/1');
@@ -128,7 +149,7 @@ describe('FlyoutFormattedValue', () => {
     it.each([scriptUrl, 'data:text/html,hi', 'not a url', ''])(
       'should render the fallback for %s',
       (value) => {
-        renderValue(linkFormat, value, 'event.url');
+        renderValue(trustedLinkFormat, value, 'event.url');
 
         expect(screen.queryByTestId(FLYOUT_FORMATTED_LINK_TEST_ID)).not.toBeInTheDocument();
         expect(screen.getByTestId(FALLBACK_TEST_ID)).toBeInTheDocument();
@@ -138,7 +159,7 @@ describe('FlyoutFormattedValue', () => {
 
   describe('blocked', () => {
     it('should render the fallback for a blocked formatter', () => {
-      renderValue({ kind: 'blocked', formatId: 'color' }, 'open');
+      renderValue({ kind: 'blocked', formatId: 'ip' }, 'open');
 
       expect(screen.getByTestId(FALLBACK_TEST_ID)).toBeInTheDocument();
     });

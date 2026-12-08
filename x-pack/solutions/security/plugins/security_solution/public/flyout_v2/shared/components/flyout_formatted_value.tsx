@@ -63,7 +63,7 @@ export interface FlyoutFormattedValueProps {
   fallback: ReactNode;
 }
 
-const isValidLink = (value: unknown): value is string =>
+const isValidTrustedLink = (value: unknown): value is string =>
   typeof value === 'string' && value !== '' && !isUrlInvalid(value);
 
 const isValidImage = (value: unknown): value is string =>
@@ -71,8 +71,8 @@ const isValidImage = (value: unknown): value is string =>
 
 const isValidValue = (format: FlyoutFieldFormat, value: unknown): boolean => {
   switch (format.kind) {
-    case 'link':
-      return isValidLink(value);
+    case 'trustedLink':
+      return isValidTrustedLink(value);
     case 'image':
       return isValidImage(value);
     case 'blocked':
@@ -139,7 +139,7 @@ const FormattedContent = ({
   dataView,
   fallback,
 }: FlyoutFormattedValueProps) => {
-  if (format.kind === 'link') {
+  if (format.kind === 'trustedLink') {
     return (
       <EuiLink
         href={String(value)}

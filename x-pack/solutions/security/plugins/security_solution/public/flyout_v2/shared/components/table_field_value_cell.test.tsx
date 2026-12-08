@@ -7,6 +7,7 @@
 
 import { render, screen } from '@testing-library/react';
 import React from 'react';
+import { TableId } from '@kbn/securitysolution-data-table';
 import type { FieldSpec } from '@kbn/data-plugin/common';
 import { DocumentDetailsContext } from '../context/document_details_context';
 import type { EventFieldsData } from '../../../common/components/event_details/types';
@@ -316,13 +317,97 @@ describe('TableFieldValueCell', () => {
 
     it('should render the existing value when the formatter is blocked', () => {
       const formatDataView = {
-        getFormatterForFieldNoDefault: () => ({ type: { id: 'color' } }),
+        getFormatterForFieldNoDefault: () => ({ type: { id: 'custom' } }),
       } as unknown as DataView;
 
       renderCell(bytesData, ['1024'], formatDataView, bytesFieldFromBrowserField);
 
       expect(screen.queryByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID)).not.toBeInTheDocument();
       expect(screen.getByText('1024')).toBeInTheDocument();
+    });
+
+    const userNameData: EventFieldsData = {
+      ...bytesData,
+      field: 'user.name',
+      name: 'user.name',
+      type: 'string',
+      values: ['Alice'],
+      originalValue: ['Alice'],
+    };
+    const userNameFieldFromBrowserField: FieldSpec = {
+      ...bytesFieldFromBrowserField,
+      name: 'user.name',
+      type: 'string',
+    };
+
+    it('should apply a text formatter to a field that opens a flyout', () => {
+      const formatDataView = {
+        getFormatterForFieldNoDefault: () => ({
+          type: { id: 'string' },
+          param: () => 'lower',
+          convertToReact: () => 'alice',
+        }),
+        fields: { getByName: () => undefined },
+      } as unknown as DataView;
+
+      renderCell(userNameData, ['Alice'], formatDataView, userNameFieldFromBrowserField);
+
+      expect(screen.getByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID)).toHaveTextContent('alice');
+    });
+
+    it('should ignore a url formatter on a field that opens a flyout', () => {
+      const formatDataView = {
+        getFormatterForFieldNoDefault: () => ({
+          type: { id: 'url' },
+          param: (name: string) => (name === 'type' ? 'a' : undefined),
+        }),
+      } as unknown as DataView;
+
+      renderCell(userNameData, ['Alice'], formatDataView, userNameFieldFromBrowserField);
+
+      expect(screen.queryByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID)).not.toBeInTheDocument();
+      expect(screen.getByText('Alice')).toBeInTheDocument();
+    });
+
+    it('should apply a url formatter on rule name in rule preview, where it does not open a flyout', () => {
+      const ruleNameData: EventFieldsData = {
+        ...bytesData,
+        field: 'kibana.alert.rule.name',
+        name: 'kibana.alert.rule.name',
+        type: 'string',
+        values: ['My rule'],
+        originalValue: ['My rule'],
+      };
+      const formatDataView = {
+        getFormatterForFieldNoDefault: () => ({
+          type: { id: 'url' },
+          param: (name: string) => (name === 'type' ? 'a' : undefined),
+          convertToReact: () => 'formatted rule name',
+        }),
+        fields: { getByName: () => undefined },
+      } as unknown as DataView;
+
+      render(
+        <TestProviders>
+          <TableFieldValueCell
+            scopeId={TableId.rulePreview}
+            data={ruleNameData}
+            eventId={eventId}
+            fieldFromBrowserField={{
+              ...bytesFieldFromBrowserField,
+              name: 'kibana.alert.rule.name',
+            }}
+            values={['My rule']}
+            ruleId="ruleId"
+            hit={hit}
+            formatDataView={formatDataView}
+          />
+        </TestProviders>
+      );
+
+      expect(screen.getByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID)).toHaveTextContent(
+        'formatted rule name'
+      );
     });
 
     const referenceData: EventFieldsData = {
