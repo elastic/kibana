@@ -12,6 +12,7 @@
     "@kbn/agent-builder-dashboards-common",
     "@kbn/agent-builder-visualizations-common",
     "@kbn/dashboard-agent-authoring",
+    "@kbn/esql-utils",
     "@kbn/evals",
     "@kbn/lens-common",
     "@kbn/lens-embeddable-utils",

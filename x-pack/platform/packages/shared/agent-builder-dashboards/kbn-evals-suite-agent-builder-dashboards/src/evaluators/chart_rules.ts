@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { getQuerySummary } from '@kbn/esql-utils';
 import { getPanelQueries, isRecord } from '../dashboard_panels';
 import { panelRule, type DashboardRule } from './rule_model';
 
@@ -111,47 +112,9 @@ const computesPercentAsHundreds = (queries: string[], column: string): boolean =
     /\b100(\.0*)?\s*\*|\*\s*100(\.0*)?\b/.test(getAssignedExpression(query, column) ?? '')
   );
 
-/** `text` with the inside of each backtick-quoted name and string literal blanked. */
-const blankQuoted = (text: string): string =>
-  text.replace(
-    /`[^`]*`|"(?:[^"\\]|\\.)*"/g,
-    (quoted) => `${quoted[0]}${' '.repeat(quoted.length - 2)}${quoted[0]}`
-  );
-
-/** Splits `text` on each `separator` outside parentheses, quotes and backtick-quoted names. */
-const splitTopLevel = (text: string, separator: '|' | ','): string[] => {
-  const blanked = blankQuoted(text);
-  const parts: string[] = [];
-  let depth = 0;
-  let start = 0;
-  for (let index = 0; index < blanked.length; index++) {
-    const char = blanked[index];
-    if (char === '(') depth++;
-    else if (char === ')') depth--;
-    else if (char === separator && depth === 0) {
-      parts.push(text.slice(start, index));
-      start = index + 1;
-    }
-  }
-  return [...parts, text.slice(start)];
-};
-
-const STATS_COMMAND = /^\s*(?:INLINE\s*)?STATS\b/i;
-const BY_KEYWORD = /\bBY\b/i;
-/** The `name =` that starts a `BY` item, backtick-quoted or bare. */
-const ASSIGNED_NAME = /^\s*(`[^`]*`|[^`=(]+?)\s*=(?!=)/;
-
-/** Result columns a `STATS … BY` groups by: the assigned name, else the field or expression. */
+/** Result columns a `STATS … BY` groups by: the assigned name, else the expression text. */
 const getGroupByColumns = (query: string): string[] =>
-  splitTopLevel(query, '|').flatMap((command) => {
-    const by = STATS_COMMAND.test(command) ? BY_KEYWORD.exec(blankQuoted(command)) : null;
-    if (!by) {
-      return [];
-    }
-    return splitTopLevel(command.slice(by.index + by[0].length), ',').map((item) =>
-      (ASSIGNED_NAME.exec(item)?.[1] ?? item).trim().replace(/^`|`$/g, '')
-    );
-  });
+  Array.from(getQuerySummary(query).grouping ?? [], ({ field }) => field);
 
 interface DecoratedColumn {
   entry: Record<string, unknown>;
@@ -283,6 +246,9 @@ export const CHART_RULES: Record<ChartRuleId, DashboardRule<ChartRuleId>> = {
     check: (panel) => {
       // Only `apply_color_to` decorates a cell: a stored `color` alone renders nothing.
       const decorated = getDecoratedColumns(panel.config);
+      if (decorated.length === 0) {
+        return undefined;
+      }
       const groupedBy = new Set(getPanelQueries(panel).flatMap(getGroupByColumns));
       const grouped = decorated.find(({ name }) => groupedBy.has(name));
       if (grouped) {

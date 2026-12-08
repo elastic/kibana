@@ -225,7 +225,7 @@ describe('chart rules', () => {
       ).toHaveLength(1);
     });
 
-    it('ignores BY and commas inside quoted names', () => {
+    it('ignores BY and commas inside quoted names and comments', () => {
       const query =
         'FROM logs | STATS `Requests by OS, all` = COUNT(*), rate = AVG(x) BY os = machine.os.keyword';
       expect(tableWith([os], [{ column: 'Requests by OS, all' }, badge('rate')], query)).toEqual(
@@ -234,6 +234,13 @@ describe('chart rules', () => {
       expect(tableWith([badge('os', categorical)], [badge('rate')], query)[0]?.detail).toContain(
         'groups by'
       );
+      expect(
+        tableWith(
+          [badge('host.keyword', categorical)],
+          [requests],
+          'FROM logs\n| STATS requests = COUNT(*) // per os, by host\n  BY host.keyword'
+        )[0]?.detail
+      ).toBe('decorates "host.keyword", which the query groups by');
     });
 
     it('flags a badge left without a color', () => {
