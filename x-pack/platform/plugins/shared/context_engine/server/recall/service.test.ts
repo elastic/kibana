@@ -57,12 +57,15 @@ describe('createRecallService', () => {
 
   const recall = (overrides: Partial<RecallRequest> = {}, spaceId = SPACE_ID) =>
     createRecallService({
-      sessionMemoryService: { search: searchSessionMemories },
-      sessionEventsService: { search: searchSessionEvents },
       reranker: { rerank },
       getNow,
     }).recall(
-      { aiIndexDataReadService: { search }, spaceId },
+      {
+        aiIndexDataReadService: { search },
+        sessionMemoryService: { search: searchSessionMemories },
+        sessionEventsService: { search: searchSessionEvents },
+        spaceId,
+      },
       { query: QUERY, user_id: USER_ID, include: ['ai_index:*'], ...overrides }
     );
 
@@ -368,11 +371,14 @@ describe('createRecallService', () => {
 
     it('defaults to the system clock', async () => {
       const response = await createRecallService({
-        sessionMemoryService: { search: searchSessionMemories },
-        sessionEventsService: { search: searchSessionEvents },
         reranker: { rerank },
       }).recall(
-        { aiIndexDataReadService: { search }, spaceId: SPACE_ID },
+        {
+          aiIndexDataReadService: { search },
+          sessionMemoryService: { search: searchSessionMemories },
+          sessionEventsService: { search: searchSessionEvents },
+          spaceId: SPACE_ID,
+        },
         { query: QUERY, user_id: USER_ID, include: ['ai_index:*'] }
       );
 
