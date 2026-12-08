@@ -8,6 +8,7 @@
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { EntityDefinitionsClient } from '@kbn/entity-store/server';
 import {
+  entityIdFixture,
   hostLikeFixture,
   k8sDeploymentOtelAndAgentFixture,
   k8sNodeFixture,
@@ -1384,6 +1385,387 @@ describe('InventoryService.plan', () => {
       { signal },
       { signal },
     ]);
+  });
+});
+
+describe('InventoryService.details', () => {
+  const deploymentWithMetrics = {
+    ...k8sDeploymentOtelAndAgentFixture,
+    dynamic: {
+      sources: [
+        {
+          indexPattern: STATE_PATTERN,
+          metrics: [
+            {
+              name: 'available_replicas',
+              field: 'kubernetes.deployment.replicas.available',
+              agg: 'last' as const,
+            },
+          ],
+        },
+        {
+          indexPattern: OTEL_PATTERN,
+          metrics: [
+            { name: 'available_replicas', field: 'k8s.deployment.available', agg: 'last' as const },
+            { name: 'desired_replicas', field: 'k8s.deployment.desired', agg: 'last' as const },
+          ],
+        },
+      ],
+    },
+  };
+  const AGENT_ENTITY = {
+    'orchestrator.cluster.name': 'scout-cluster',
+    'kubernetes.namespace': 'checkout',
+    'kubernetes.deployment.name': 'payments',
+  };
+  const OTEL_ENTITY = {
+    'k8s.cluster.name': 'scout-cluster',
+    'k8s.namespace.name': 'checkout',
+    'k8s.deployment.name': 'cart-api',
+  };
+  const PAYMENTS_ID = 'k8s.deployment:scout-cluster/checkout/payments';
+  const CART_API_ID = 'k8s.deployment:scout-cluster/checkout/cart-api';
+  const FIRST_BUCKET = '2026-11-01T00:00:00.000Z';
+  const SECOND_BUCKET = '2026-11-01T00:14:24.000Z';
+  const STATE_DETAILS_COLUMNS = ['entity.id', 'available_replicas', 'tbucket'];
+  const OTEL_DETAILS_COLUMNS = ['entity.id', 'available_replicas', 'desired_replicas', 'tbucket'];
+
+  const sentDetailsQueries = (esClient: ReturnType<typeof createService>['esClient']) =>
+    esClient.esql.query.mock.calls.map(([body]) => body).filter(({ query }) => !isProbe(query));
+
+  it('runs one details query per plan and returns the series of each entity', async () => {
+    const { service, esClient } = createService([deploymentWithMetrics]);
+    answerByPattern(esClient, {
+      [STATE_PATTERN]: esqlResponse(STATE_DETAILS_COLUMNS, [
+        { 'entity.id': PAYMENTS_ID, available_replicas: 2, tbucket: FIRST_BUCKET },
+        { 'entity.id': PAYMENTS_ID, available_replicas: 3, tbucket: SECOND_BUCKET },
+      ]),
+      [OTEL_PATTERN]: esqlResponse(OTEL_DETAILS_COLUMNS, [
+        {
+          'entity.id': CART_API_ID,
+          available_replicas: 1,
+          desired_replicas: 2,
+          tbucket: FIRST_BUCKET,
+        },
+      ]),
+    });
+
+    const response = await service.details({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      entities: [AGENT_ENTITY, OTEL_ENTITY],
+    });
+
+    expect(response.timeseries).toEqual({
+      [PAYMENTS_ID]: {
+        available_replicas: [
+          { x: FIRST_BUCKET, y: 2 },
+          { x: SECOND_BUCKET, y: 3 },
+        ],
+      },
+      [CART_API_ID]: {
+        available_replicas: [{ x: FIRST_BUCKET, y: 1 }],
+        desired_replicas: [{ x: FIRST_BUCKET, y: 2 }],
+      },
+    });
+    expect(response).toMatchObject({ truncated: false, unsupportedMetrics: [] });
+    expect(
+      response.queries.map(({ indexPattern, engine, rowCount, error }) => ({
+        indexPattern,
+        engine,
+        rowCount,
+        error,
+      }))
+    ).toEqual([
+      { indexPattern: STATE_PATTERN, engine: 'FROM', rowCount: 2, error: null },
+      { indexPattern: OTEL_PATTERN, engine: 'FROM', rowCount: 1, error: null },
+    ]);
+    expect(response.probes.map(({ indexPattern, error }) => ({ indexPattern, error }))).toEqual([
+      { indexPattern: STATE_PATTERN, error: null },
+      { indexPattern: OTEL_PATTERN, error: null },
+    ]);
+
+    const sent = sentDetailsQueries(esClient);
+    expect(sent.map(({ query }) => query.split('\n')[1])).toEqual([
+      `FROM ${STATE_PATTERN} METADATA _index_mode`,
+      `FROM ${OTEL_PATTERN} METADATA _index_mode`,
+    ]);
+    sent.forEach(({ query, params }) => {
+      expect(query).toContain('`tbucket` = TBUCKET(100, ?from, ?to)');
+      expect(query).toContain('| LIMIT 10000');
+      expect(params).toEqual([
+        { from: WINDOW.from },
+        { to: WINDOW.to },
+        { id_0_3: 'scout-cluster' },
+        { id_0_4: 'checkout' },
+        { id_0_5: 'payments' },
+        { id_1_0: 'scout-cluster' },
+        { id_1_1: 'checkout' },
+        { id_1_2: 'cart-api' },
+      ]);
+    });
+    expect(response.queries.map(({ esql, params }) => ({ query: esql, params }))).toEqual(
+      sent.map(({ query, params }) => ({ query, params }))
+    );
+  });
+
+  it('takes the series of an entity in two plans from the first plan that has a value', async () => {
+    const { service, esClient } = createService([deploymentWithMetrics]);
+    answerByPattern(esClient, {
+      [STATE_PATTERN]: esqlResponse(STATE_DETAILS_COLUMNS, [
+        { 'entity.id': PAYMENTS_ID, available_replicas: 2, tbucket: FIRST_BUCKET },
+      ]),
+      [OTEL_PATTERN]: esqlResponse(OTEL_DETAILS_COLUMNS, [
+        {
+          'entity.id': PAYMENTS_ID,
+          available_replicas: 5,
+          desired_replicas: 6,
+          tbucket: FIRST_BUCKET,
+        },
+      ]),
+    });
+
+    const { timeseries } = await service.details({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      entities: [AGENT_ENTITY],
+    });
+
+    expect(timeseries).toEqual({
+      [PAYMENTS_ID]: {
+        available_replicas: [{ x: FIRST_BUCKET, y: 2 }],
+        desired_replicas: [{ x: FIRST_BUCKET, y: 6 }],
+      },
+    });
+  });
+
+  it('reports a failed query on its queries entry and returns the series of the other plan', async () => {
+    const { service, esClient } = createService([deploymentWithMetrics]);
+    answerByPattern(esClient, {
+      [STATE_PATTERN]: esError(500, 'illegal_state_exception', 'shard failed'),
+      [OTEL_PATTERN]: esqlResponse(OTEL_DETAILS_COLUMNS, [
+        {
+          'entity.id': CART_API_ID,
+          available_replicas: 1,
+          desired_replicas: 2,
+          tbucket: FIRST_BUCKET,
+        },
+      ]),
+    });
+
+    const response = await service.details({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      entities: [AGENT_ENTITY, OTEL_ENTITY],
+    });
+
+    expect(
+      response.queries.map(({ indexPattern, rowCount, error }) => ({
+        indexPattern,
+        rowCount,
+        error,
+      }))
+    ).toEqual([
+      {
+        indexPattern: STATE_PATTERN,
+        rowCount: 0,
+        error: { kind: 'failed', status: 500, reason: 'illegal_state_exception: shard failed' },
+      },
+      { indexPattern: OTEL_PATTERN, rowCount: 1, error: null },
+    ]);
+    expect(response.timeseries).toEqual({
+      [CART_API_ID]: {
+        available_replicas: [{ x: FIRST_BUCKET, y: 1 }],
+        desired_replicas: [{ x: FIRST_BUCKET, y: 2 }],
+      },
+    });
+  });
+
+  it('runs no query for a source whose probe failed and reports the failure on its probe', async () => {
+    const { service, esClient } = createService([deploymentWithMetrics]);
+    answerByPattern(
+      esClient,
+      {
+        [STATE_PATTERN]: esqlResponse(STATE_DETAILS_COLUMNS, []),
+        [OTEL_PATTERN]: esqlResponse(OTEL_DETAILS_COLUMNS, []),
+      },
+      { probeFails: { [STATE_PATTERN]: esError(503, 'timeout_exception', 'timed out') } }
+    );
+
+    const response = await service.details({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      entities: [AGENT_ENTITY],
+    });
+
+    expect(sentDetailsQueries(esClient).map(({ query }) => patternOf(query))).toEqual([
+      OTEL_PATTERN,
+    ]);
+    expect(response.queries.map(({ indexPattern }) => indexPattern)).toEqual([OTEL_PATTERN]);
+    expect(response.probes.map(({ indexPattern, error }) => ({ indexPattern, error }))).toEqual([
+      {
+        indexPattern: STATE_PATTERN,
+        error: { kind: 'failed', status: 503, reason: 'timeout_exception: timed out' },
+      },
+      { indexPattern: OTEL_PATTERN, error: null },
+    ]);
+  });
+
+  it('runs no query for a plan without a computable metric and lists its metrics in unsupportedMetrics', async () => {
+    const withRateOnlySource = {
+      ...deploymentWithMetrics,
+      dynamic: {
+        sources: [
+          {
+            indexPattern: STATE_PATTERN,
+            metrics: [
+              {
+                name: 'restart_rate',
+                field: 'kubernetes.container.restarts',
+                agg: 'sum_rate' as const,
+              },
+            ],
+          },
+          deploymentWithMetrics.dynamic.sources[1],
+        ],
+      },
+    };
+    const { service, esClient } = createService([withRateOnlySource]);
+    answerByPattern(esClient, {
+      [OTEL_PATTERN]: esqlResponse(OTEL_DETAILS_COLUMNS, []),
+    });
+
+    const response = await service.details({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      entities: [AGENT_ENTITY],
+    });
+
+    expect(sentDetailsQueries(esClient).map(({ query }) => patternOf(query))).toEqual([
+      OTEL_PATTERN,
+    ]);
+    expect(response.queries.map(({ indexPattern }) => indexPattern)).toEqual([OTEL_PATTERN]);
+    expect(response.unsupportedMetrics).toEqual([
+      {
+        indexPattern: STATE_PATTERN,
+        engine: 'FROM',
+        column: 'restart_rate',
+        field: 'kubernetes.container.restarts',
+        agg: 'sum_rate',
+      },
+    ]);
+  });
+
+  it('reports truncated when a details query returns 10,000 rows', async () => {
+    const { service, esClient } = createService([deploymentWithMetrics]);
+    const tenThousandRows = Array.from({ length: 10000 }, (_unused, position) => ({
+      'entity.id': PAYMENTS_ID,
+      available_replicas: position,
+      tbucket: new Date(Date.parse(FIRST_BUCKET) + position * 1000).toISOString(),
+    }));
+    answerByPattern(esClient, {
+      [STATE_PATTERN]: esqlResponse(STATE_DETAILS_COLUMNS, tenThousandRows),
+      [OTEL_PATTERN]: esqlResponse(OTEL_DETAILS_COLUMNS, []),
+    });
+
+    const response = await service.details({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      entities: [AGENT_ENTITY],
+    });
+
+    expect(response.truncated).toBe(true);
+    expect(response.queries.map(({ rowCount }) => rowCount)).toEqual([10000, 0]);
+  });
+
+  it.each([
+    [
+      'a field that is not an identity field of the type',
+      deploymentWithMetrics,
+      [{ ...AGENT_ENTITY, 'kubernetes.pod.name': 'payments-1' }],
+      '"kubernetes.pod.name" is not an identity field of type "k8s.deployment"',
+    ],
+    [
+      'an entity without a non-null identity value',
+      deploymentWithMetrics,
+      [AGENT_ENTITY, { 'kubernetes.namespace': null }],
+      'The entity at position 1 does not have a non-null value for every field of any identity of type "k8s.deployment"',
+    ],
+    [
+      'an empty entity',
+      deploymentWithMetrics,
+      [{}],
+      'The entity at position 0 does not have a non-null value for every field of any identity of type "k8s.deployment"',
+    ],
+    [
+      'an entity with only some fields of each identity',
+      deploymentWithMetrics,
+      [AGENT_ENTITY, { 'kubernetes.namespace': 'partner-api' }],
+      'The entity at position 1 does not have a non-null value for every field of any identity of type "k8s.deployment"',
+    ],
+    [
+      'a type whose identity is the entity.id field',
+      entityIdFixture,
+      [{ 'entity.id': 'inventory_generic:node-1' }],
+      'Details are not available for type "inventory_generic"',
+    ],
+  ])(
+    'throws InventoryRequestError for %s without querying',
+    async (_label, definition, entities, message) => {
+      const { service, esClient } = createService([definition]);
+
+      await expect(
+        service.details({ type: definition.type, window: WINDOW, entities })
+      ).rejects.toMatchObject({
+        name: 'InventoryRequestError',
+        statusCode: 400,
+        message: expect.stringContaining(message),
+      });
+      expect(esClient.esql.query).not.toHaveBeenCalled();
+    }
+  );
+
+  it('accepts an entity that fills one identity of a ranking and leaves the other null', async () => {
+    const { service, esClient } = createService([deploymentWithMetrics]);
+    answerByPattern(esClient, {
+      [STATE_PATTERN]: esqlResponse(STATE_DETAILS_COLUMNS, [
+        { 'entity.id': PAYMENTS_ID, available_replicas: 2, tbucket: FIRST_BUCKET },
+      ]),
+      [OTEL_PATTERN]: esqlResponse(OTEL_DETAILS_COLUMNS, []),
+    });
+
+    const response = await service.details({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      entities: [{ ...AGENT_ENTITY, 'k8s.cluster.name': null, 'k8s.namespace.name': 'checkout' }],
+    });
+
+    expect(sentDetailsQueries(esClient)).toHaveLength(2);
+    expect(response.timeseries).toEqual({
+      [PAYMENTS_ID]: { available_replicas: [{ x: FIRST_BUCKET, y: 2 }] },
+    });
+  });
+
+  it('throws InventoryRequestError for no entities without querying', async () => {
+    const { service, esClient } = createService([deploymentWithMetrics]);
+
+    await expect(
+      service.details({ type: 'k8s.deployment', window: WINDOW, entities: [] })
+    ).rejects.toMatchObject({
+      name: 'InventoryRequestError',
+      statusCode: 400,
+      message: 'At least one entity is required to get the details of type "k8s.deployment"',
+    });
+    expect(esClient.esql.query).not.toHaveBeenCalled();
+  });
+
+  it('throws InventoryTypeNotFoundError for an unknown type without querying', async () => {
+    const { service, esClient } = createService([deploymentWithMetrics]);
+
+    await expect(
+      service.details({ type: 'k8s.unknown', window: WINDOW, entities: [AGENT_ENTITY] })
+    ).rejects.toMatchObject({ name: 'InventoryTypeNotFoundError', statusCode: 404 });
+    expect(esClient.esql.query).not.toHaveBeenCalled();
   });
 });
 
