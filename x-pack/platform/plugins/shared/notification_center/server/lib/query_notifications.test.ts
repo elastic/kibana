@@ -222,14 +222,10 @@ describe('NotificationQueryService', () => {
         doc('b', '2026-07-14T00:00:00.000Z'),
       ]);
 
-      const result = await service.query(
-        {},
-        visibility,
-        {
-          overrides: { a: readOverride('2026-07-16T00:00:00.000Z') },
-          readAllBefore: READ_ALL_BEFORE_DEFAULT,
-        }
-      );
+      const result = await service.query({}, visibility, {
+        overrides: { a: readOverride('2026-07-16T00:00:00.000Z') },
+        readAllBefore: READ_ALL_BEFORE_DEFAULT,
+      });
 
       expect(result.items.map(({ notification_id: id, isRead }) => [id, isRead])).toEqual([
         ['b', false],
@@ -244,11 +240,10 @@ describe('NotificationQueryService', () => {
         doc('quiet', '2026-07-10T00:00:00.000Z'),
       ]);
 
-      const result = await service.query(
-        {},
-        visibility,
-        { overrides: {}, readAllBefore: '2026-07-15T00:00:00.000Z' }
-      );
+      const result = await service.query({}, visibility, {
+        overrides: {},
+        readAllBefore: '2026-07-15T00:00:00.000Z',
+      });
 
       expect(result.items.map(({ notification_id: id, isRead }) => [id, isRead])).toEqual([
         ['re-pushed', false],
@@ -260,14 +255,10 @@ describe('NotificationQueryService', () => {
       // a newer copy escapes it the same way it escapes the bulk marker.
       const { service } = setup([doc('acknowledged', '2026-07-20T00:00:00.000Z')]);
 
-      const result = await service.query(
-        {},
-        visibility,
-        {
-          overrides: { acknowledged: readOverride('2026-07-18T00:00:00.000Z') },
-          readAllBefore: '2026-07-19T00:00:00.000Z',
-        }
-      );
+      const result = await service.query({}, visibility, {
+        overrides: { acknowledged: readOverride('2026-07-18T00:00:00.000Z') },
+        readAllBefore: '2026-07-19T00:00:00.000Z',
+      });
 
       // The override wins over the later marker, so the marker cannot mask the re-push
       expect(result.items[0].isRead).toBe(false);
@@ -281,17 +272,13 @@ describe('NotificationQueryService', () => {
         doc('unread-old', '2026-07-05T00:00:00.000Z'),
       ]);
 
-      const result = await service.query(
-        {},
-        visibility,
-        {
-          overrides: {
-            'read-new': readOverride('2026-07-21T00:00:00.000Z'),
-            'read-old': readOverride('2026-07-11T00:00:00.000Z'),
-          },
-          readAllBefore: READ_ALL_BEFORE_DEFAULT,
-        }
-      );
+      const result = await service.query({}, visibility, {
+        overrides: {
+          'read-new': readOverride('2026-07-21T00:00:00.000Z'),
+          'read-old': readOverride('2026-07-11T00:00:00.000Z'),
+        },
+        readAllBefore: READ_ALL_BEFORE_DEFAULT,
+      });
 
       expect(result.items.map(({ notification_id: id }) => id)).toEqual([
         'unread-new',

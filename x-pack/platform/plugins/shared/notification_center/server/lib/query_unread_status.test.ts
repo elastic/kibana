@@ -234,11 +234,9 @@ describe('UnreadStatusService', () => {
   it('excludes namespaces the user turned off', async () => {
     const { service, search } = setup([]);
 
-    await service.query(
-      { overrides: {}, readAllBefore: '2026-07-15T00:00:00.000Z' },
-      visibility,
-      ['alerts']
-    );
+    await service.query({ overrides: {}, readAllBefore: '2026-07-15T00:00:00.000Z' }, visibility, [
+      'alerts',
+    ]);
 
     const [request] = search.mock.calls[0];
     expect(request?.query?.bool?.filter).toEqual(

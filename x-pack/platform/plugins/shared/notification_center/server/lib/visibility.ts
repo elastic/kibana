@@ -5,9 +5,9 @@
  * 2.0.
  */
 
-import type { QueryDslQueryContainer } from "@elastic/elasticsearch/lib/api/types";
-import type { KibanaRequest, SecurityServiceStart } from "@kbn/core/server";
-import { ALL_SPACES } from "../../common/notification_schema";
+import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
+import type { KibanaRequest, SecurityServiceStart } from '@kbn/core/server';
+import { ALL_SPACES } from '../../common/notification_schema';
 
 /**
  * Who the caller is allowed to see notifications for.
@@ -43,7 +43,7 @@ export const buildNotificationVisibilityFilters = (
     audience.push({ term: { profile_uid: visibility.profileUid } });
   }
   if (visibility.includeSystem) {
-    audience.push({ bool: { must_not: { exists: { field: "profile_uid" } } } });
+    audience.push({ bool: { must_not: { exists: { field: 'profile_uid' } } } });
   }
 
   const audienceFilter: QueryDslQueryContainer =
@@ -58,7 +58,7 @@ export const buildNotificationVisibilityFilters = (
  * Roles treated as admin. `system_indices_superuser` is the superset role local serverless dev
  * clusters authenticate with. `admin` is the project admin role on serverless and cloud realms.
  */
-const SUPERUSER_ROLES = ["superuser", "system_indices_superuser", "admin"];
+const SUPERUSER_ROLES = ['superuser', 'system_indices_superuser', 'admin'];
 
 /** Resolve visibility from the caller's space, profile, and superuser role. */
 export const resolveNotificationVisibility = (

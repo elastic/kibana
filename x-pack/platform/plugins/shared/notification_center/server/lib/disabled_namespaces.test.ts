@@ -20,7 +20,7 @@ const clientWith = (stored: unknown): IUserStorageClient =>
       }
       return stored;
     }),
-  } as unknown as IUserStorageClient);
+  }) as unknown as IUserStorageClient;
 
 describe('getDisabledNamespaces', () => {
   it('returns the stored namespaces', async () => {
