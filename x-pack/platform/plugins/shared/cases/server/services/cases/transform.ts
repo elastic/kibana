@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable @kbn/compat/typescript-naming-convention */
 
 import type {
   SavedObject,
@@ -145,8 +145,8 @@ export function transformAttributesToESModel(caseAttributes: Partial<CaseTransfo
     ...(external_service
       ? { external_service: restExternalService }
       : external_service === null
-      ? { external_service: null }
-      : {}),
+        ? { external_service: null }
+        : {}),
   };
 
   return {

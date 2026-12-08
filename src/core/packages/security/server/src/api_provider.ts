@@ -11,6 +11,8 @@ import type { KibanaRequest } from '@kbn/core-http-server';
 import type {
   BindServiceAccountWorkloadParams,
   ServiceAccountWorkloadBinding,
+  ServiceAccountWorkloadBindingChange,
+  ServiceAccountWorkloadBindingChangeResult,
   ServiceAccountWorkloadCoordinates,
   ServiceAccountWorkloadRequestParams,
   ServiceAccountWorkloadRef,
@@ -65,8 +67,10 @@ export type AuditServiceContract = CoreAuditService;
  *
  * @public
  */
-export interface ServiceAccountsServiceContract
-  extends Pick<CoreServiceAccountsService, 'isEnabled' | 'create' | 'delete'> {
+export interface ServiceAccountsServiceContract extends Pick<
+  CoreServiceAccountsService,
+  'isEnabled' | 'create' | 'delete'
+> {
   /**
    * Binds a workload to a service account, in the space of the request.
    *
@@ -93,6 +97,20 @@ export interface ServiceAccountsServiceContract
     request: KibanaRequest,
     params: ServiceAccountWorkloadRef
   ): Promise<boolean>;
+
+  /**
+   * Binds and unbinds many workloads, in the space of the request.
+   * @param pluginId - The id of the plugin that owns the workloads.
+   * @param request - The request, whose space the bindings are changed in.
+   * @param changes - The changes. Core has already checked them, so they are well formed, within
+   * the limit, and name no workload twice.
+   * @returns One result per change, in the order given.
+   */
+  bulkUpdateWorkloadBindings(
+    pluginId: string,
+    request: KibanaRequest,
+    changes: readonly ServiceAccountWorkloadBindingChange[]
+  ): Promise<ServiceAccountWorkloadBindingChangeResult[]>;
 
   /**
    * Retrieves a workload binding.
