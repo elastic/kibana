@@ -132,6 +132,7 @@ const EXPECTED_EXPOSED_CONFIG_KEYS = [
   'vis_type_vislib.readOnly (boolean?|never)',
   'vis_type_xy.readOnly (boolean?|never)',
   'vis_type_vega.enableExternalUrls (boolean?)',
+  'workflowsManagement.import.maxPayloadBytes (number?)',
   'workflowsManagement.pages.enabled (boolean?)',
   'xpack.actions.auth.ears.enableExperimental (boolean?)',
   'xpack.actions.auth.ears.enabled (boolean?)',
@@ -191,6 +192,7 @@ const EXPECTED_EXPOSED_CONFIG_KEYS = [
   'xpack.cloud.performance_url (string?)',
   'xpack.cloud.users_and_roles_url (string?)',
   'xpack.cloud.projects_url (string?|never)',
+  'xpack.cloud.created_at (string?)',
   'xpack.cloudSecurityPosture.enableExperimental (array?)',
   // can't be used to infer urls or customer id from the outside
   'xpack.cloud.serverless.project_id (string?)',

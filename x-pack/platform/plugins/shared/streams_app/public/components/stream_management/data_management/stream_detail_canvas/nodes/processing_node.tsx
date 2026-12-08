@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { css } from '@emotion/react';
-import { EuiIcon, EuiPanel, EuiScreenReaderOnly, useEuiTheme } from '@elastic/eui';
+import { EuiPanel, EuiScreenReaderOnly, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { PROCESSING_SLOT_KIND } from '../../../../../services/unit_graph';
@@ -15,6 +15,7 @@ import type { ProcessingNode as ProcessingNodeType } from '../types';
 import { PROCESSING_NODE_HEIGHT, PROCESSING_NODE_WIDTH } from '../canvas_constants';
 import { ConnectionHandle } from './connection_handle';
 import { getNodeCardStyles } from './node_card_styles';
+import { NodeIconBox } from './node_icon_box';
 import { ProcessingNodeStats } from './processing_node_stats';
 
 /** Compact pill for processing applied between a source, a route and a destination. */
@@ -44,22 +45,14 @@ export function ProcessingNode({ data, selected, dragging }: NodeProps<Processin
           css`
             min-height: ${PROCESSING_NODE_HEIGHT}px;
             display: grid;
-            grid-template-columns: 1fr 3fr;
+            grid-template-columns: auto 1fr;
             align-items: center;
-            gap: ${euiTheme.size.m};
+            gap: ${euiTheme.size.s};
+            padding-block: ${euiTheme.size.xs};
           `,
         ]}
       >
-        <div
-          css={css`
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            justify-self: center;
-          `}
-        >
-          <EuiIcon type="processor" size="m" aria-hidden={true} />
-        </div>
+        <NodeIconBox iconType="processor" hasBorder={false} />
         <ProcessingNodeStats slot={data.ref} />
         <EuiScreenReaderOnly>
           <span data-test-subj="streamsCanvasProcessingNodeLabel">
