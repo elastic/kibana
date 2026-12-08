@@ -10,7 +10,6 @@
 import type { EventTypeOpts } from '@elastic/ebt/client';
 import {
   type ESQLStatsQueryMetaExclusionReason,
-  ESQL_STATS_QUERY_META_EXCLUSION_REASON,
 } from '@kbn/esql-utils';
 
 export const CASCADE_EVENT_TYPE = 'discover_cascade';
@@ -28,8 +27,7 @@ export enum CascadeEventName {
 }
 
 export const TRACKED_CASCADE_EXCLUSION_REASONS = new Set<ESQLStatsQueryMetaExclusionReason>([
-  ESQL_STATS_QUERY_META_EXCLUSION_REASON.TIMESERIES_MULTIPLE_STATS,
-  ESQL_STATS_QUERY_META_EXCLUSION_REASON.FORK_COMMAND,
+  'timeseries_multiple_stats', 'fork_command',
 ]);
 
 export enum CascadeEventDataKeys {
