@@ -16,6 +16,10 @@ test.describe(
     let configId: string;
 
     test.beforeAll(async ({ syntheticsServices }) => {
+      // Without enablement the app shows the "Synthetics App is currently disabled"
+      // banner and the overview never renders its date picker. Don't rely on a
+      // sibling suite having enabled it first (retries re-run this suite alone).
+      await syntheticsServices.enable();
       await syntheticsServices.cleanUp();
     });
 
