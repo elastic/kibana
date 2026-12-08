@@ -6,13 +6,14 @@
  */
 
 import { loggerMock } from '@kbn/logging-mocks';
-import { analyticsServiceMock } from '@kbn/core/server/mocks';
+import { analyticsServiceMock, elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { ExecutionStatus } from '@kbn/workflows';
 import {
   DEFAULT_PROPOSAL_TITLE,
   PROPOSAL_ATTACHMENT_TYPE,
   type ListProposalsQuery,
+  PROPOSALS_INDEX_NAME,
 } from '@kbn/proposals-common';
 import type { ProposalDocument, ProposalsStorageClient } from '../storage/proposals_storage';
 import { IMPACT_RANK_FIELD } from '../storage/sort_ranks';
@@ -108,6 +109,7 @@ const createStorage = (document?: ProposalDocument) => {
 };
 
 const createWorkflowsApi = () => ({
+  cancelWorkflowExecution: jest.fn().mockResolvedValue(undefined),
   getWorkflow: jest.fn().mockResolvedValue({
     enabled: true,
     definition: {
@@ -156,6 +158,7 @@ const createService = (
   workflowsApi: ReturnType<typeof createWorkflowsApi> | null = createWorkflowsApi()
 ) => {
   const logger = loggerMock.create();
+  const esClient = elasticsearchServiceMock.createElasticsearchClient();
   const analytics = analyticsServiceMock.createAnalyticsServiceStart();
   const attachmentsClient = {
     create: jest.fn().mockResolvedValue({ id: 'attachment-1' }),
@@ -170,8 +173,10 @@ const createService = (
   return {
     getAttachmentsClient,
     resolveUser,
+    esClient,
     service: new ProposalsService({
       storage,
+      esClient,
       logger,
       analytics,
       getWorkflowsApi: () => (workflowsApi ?? undefined) as never,
@@ -1165,6 +1170,28 @@ describe('ProposalsService', () => {
       expect(proposal.status).toBe('pending');
     });
 
+    it('should refresh the release mark at once when a person waits on the decision', async () => {
+      const storage = createStorage(baseDocument());
+      const { service } = createService(storage);
+
+      await service.releaseGate('proposal-1', releaseParams({ fastResume: true }));
+
+      const [[indexArgs]] = storage.index.mock.calls;
+      expect(indexArgs.refresh).toBe(true);
+    });
+
+    it('should leave the release mark to the next refresh when nobody waits on it', async () => {
+      // A close releases every pending gate of the investigation at once, and one scheduled
+      // refresh serves them all.
+      const storage = createStorage(baseDocument());
+      const { service } = createService(storage);
+
+      await service.releaseGate('proposal-1', releaseParams());
+
+      const [[indexArgs]] = storage.index.mock.calls;
+      expect(indexArgs.refresh).toBeUndefined();
+    });
+
     it('should not resume when a concurrent write moved the proposal first', async () => {
       const storage = createStorage(baseDocument());
       const { service, workflowsApi } = createService(storage);
@@ -1267,6 +1294,30 @@ describe('ProposalsService', () => {
         { approved: false },
         expect.anything(),
         expect.anything()
+      );
+    });
+
+    it('should not request a fast resume unless the release opts in', async () => {
+      const { service, workflowsApi } = createService(createStorage(baseDocument()));
+
+      await service.releaseGate('proposal-1', releaseParams());
+
+      expect(workflowsApi.resumeWorkflowExecution.mock.calls[0][4]).not.toHaveProperty(
+        'fastResume'
+      );
+    });
+
+    it('should pass a fast resume opt-in to the engine', async () => {
+      const { service, workflowsApi } = createService(createStorage(baseDocument()));
+
+      await service.releaseGate('proposal-1', releaseParams({ fastResume: true }));
+
+      expect(workflowsApi.resumeWorkflowExecution).toHaveBeenCalledWith(
+        EXECUTION_ID,
+        SPACE_ID,
+        { approved: true },
+        expect.anything(),
+        expect.objectContaining({ fastResume: true })
       );
     });
 
@@ -1637,6 +1688,67 @@ describe('ProposalsService', () => {
       expect(proposal.decisionMode).toBe('manual');
       // Stamped by the service, so the recorded moment is the moment written.
       expect(proposal.decidedAt).toEqual(expect.any(String));
+    });
+
+    describe('index refresh', () => {
+      it('should refresh at once when a person records the decision', async () => {
+        const storage = createStorage(baseDocument());
+        const { service } = createService(storage);
+
+        await service.update(
+          {
+            id: 'proposal-1',
+            decision: 'approved',
+            status: 'executing',
+            decidedBy: analyst('analyst'),
+            decisionMode: 'manual',
+          },
+          SPACE_ID,
+          CALLER
+        );
+
+        expect(storage.index).toHaveBeenCalledWith(expect.objectContaining({ refresh: true }));
+      });
+
+      it('should refresh at once when settling a proposal a person decided', async () => {
+        const storage = createStorage(
+          baseDocument({
+            decision: 'approved',
+            status: 'executing',
+            decisionMode: 'manual',
+            decidedAt: '2026-09-01T01:00:00Z',
+          })
+        );
+        const { service } = createService(storage);
+
+        await service.update({ id: 'proposal-1', status: 'succeeded' }, SPACE_ID, CALLER);
+
+        expect(storage.index).toHaveBeenCalledWith(expect.objectContaining({ refresh: true }));
+      });
+
+      it('should wait for the next refresh when a Worker auto-approves', async () => {
+        const storage = createStorage(baseDocument());
+        const { service } = createService(storage);
+
+        await service.update(
+          { id: 'proposal-1', decision: 'approved', status: 'executing', decisionMode: 'auto' },
+          SPACE_ID,
+          CALLER
+        );
+
+        const [[indexArgs]] = storage.index.mock.calls;
+        expect(indexArgs.refresh).toBeUndefined();
+      });
+
+      it('should wait for the next refresh when settling a proposal nobody decided', async () => {
+        const storage = createStorage(baseDocument());
+        const { service } = createService(storage);
+
+        await service.update({ id: 'proposal-1', status: 'expired' }, SPACE_ID, CALLER);
+
+        const [[indexArgs]] = storage.index.mock.calls;
+        expect(indexArgs.refresh).toBeUndefined();
+      });
     });
 
     describe('from a caller that skipped manage_proposals', () => {
@@ -2915,6 +3027,387 @@ describe('ProposalsService', () => {
     });
   });
 
+  describe('deleteByConversation', () => {
+    const mockScroll = (
+      esClient: ReturnType<typeof createService>['esClient'],
+      {
+        executionIds = [],
+        keptRootIds = [],
+      }: {
+        executionIds?: Array<string | undefined>;
+        keptRootIds?: Array<string | undefined>;
+      } = {}
+    ) => {
+      esClient.helpers.scrollDocuments.mockImplementation(async function* ({
+        _source: source,
+      }: {
+        _source: string[];
+      }) {
+        if (source.includes('rootProposalId')) {
+          for (const rootProposalId of keptRootIds) {
+            yield { rootProposalId };
+          }
+          return;
+        }
+        for (const workflowExecutionId of executionIds) {
+          yield { workflowExecutionId };
+        }
+      } as never);
+    };
+
+    const mockKept = (
+      esClient: ReturnType<typeof createService>['esClient'],
+      supersededByIds: Record<string, string>,
+      existingIds: string[]
+    ) => {
+      esClient.helpers.scrollSearch.mockImplementation(async function* () {
+        yield {
+          body: {
+            hits: {
+              hits: Object.entries(supersededByIds).map(([id, supersededBy]) => ({
+                _id: id,
+                _source: { supersededBy },
+              })),
+            },
+          },
+        };
+      } as never);
+      esClient.mget.mockImplementation((async ({ ids }: { ids: string[] }) => ({
+        docs: ids.map((id) => ({
+          _id: id,
+          _index: PROPOSALS_INDEX_NAME,
+          found: existingIds.includes(id),
+        })),
+      })) as never);
+    };
+
+    it('deletes only the undecided proposals of the conversation in the space', async () => {
+      const { service, esClient } = createService(createStorage());
+      mockScroll(esClient);
+
+      await service.deleteByConversation('conversation-1', SPACE_ID, request);
+
+      expect(esClient.deleteByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({
+          index: PROPOSALS_INDEX_NAME,
+          query: {
+            bool: {
+              filter: [
+                { term: { spaceId: SPACE_ID } },
+                { term: { conversationId: 'conversation-1' } },
+              ],
+              must_not: [
+                { exists: { field: 'decision' } },
+                { exists: { field: 'gateReleasedAt' } },
+                { terms: { rootProposalId: [] } },
+              ],
+            },
+          },
+        })
+      );
+    });
+
+    it('looks up the chains of the conversation with an approval still resolving only', async () => {
+      const { service, esClient } = createService(createStorage());
+      mockScroll(esClient);
+
+      await service.deleteByConversation('conversation-1', SPACE_ID, request);
+
+      expect(esClient.helpers.scrollDocuments).toHaveBeenCalledWith(
+        expect.objectContaining({
+          index: PROPOSALS_INDEX_NAME,
+          _source: ['rootProposalId'],
+          query: {
+            bool: {
+              filter: [
+                { term: { spaceId: SPACE_ID } },
+                { term: { conversationId: 'conversation-1' } },
+                { exists: { field: 'gateReleasedAt' } },
+              ],
+              must_not: [{ exists: { field: 'decision' } }],
+            },
+          },
+        })
+      );
+    });
+
+    it('keeps every revision of a chain whose later revision is being approved (revise, approve, delete)', async () => {
+      const { service, esClient } = createService(createStorage());
+      // R1 was revised to R2 and R2's approval is resolving: only R2 carries `gateReleasedAt`,
+      // but the gate and the resolver still look the chain up by R1.
+      mockScroll(esClient, { keptRootIds: ['r1', 'r1', undefined, '', 'other-root'] });
+
+      await service.deleteByConversation('conversation-1', SPACE_ID, request);
+
+      expect(esClient.deleteByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: {
+            bool: expect.objectContaining({
+              must_not: expect.arrayContaining([
+                { terms: { rootProposalId: ['r1', 'other-root'] } },
+              ]),
+            }),
+          },
+        })
+      );
+    });
+
+    it('looks up the gate executions of the pending proposals outside the kept chains only', async () => {
+      const { service, esClient } = createService(createStorage());
+      mockScroll(esClient, { keptRootIds: ['r1'] });
+
+      await service.deleteByConversation('conversation-1', SPACE_ID, request);
+
+      expect(esClient.helpers.scrollDocuments).toHaveBeenCalledWith(
+        expect.objectContaining({
+          index: PROPOSALS_INDEX_NAME,
+          _source: ['workflowExecutionId'],
+          query: {
+            bool: {
+              filter: [
+                { term: { spaceId: SPACE_ID } },
+                { term: { conversationId: 'conversation-1' } },
+                { term: { status: 'pending' } },
+                { exists: { field: 'workflowExecutionId' } },
+              ],
+              must_not: [
+                { exists: { field: 'gateReleasedAt' } },
+                { terms: { rootProposalId: ['r1'] } },
+              ],
+            },
+          },
+        })
+      );
+    });
+
+    it('cancels each distinct gate execution of the pending proposals', async () => {
+      const { service, esClient, workflowsApi } = createService(createStorage());
+      mockScroll(esClient, { executionIds: ['exec-1', 'exec-2', 'exec-1', undefined] });
+
+      await service.deleteByConversation('conversation-1', SPACE_ID, request);
+
+      expect(workflowsApi.cancelWorkflowExecution).toHaveBeenCalledTimes(2);
+      expect(workflowsApi.cancelWorkflowExecution).toHaveBeenCalledWith(
+        'exec-1',
+        SPACE_ID,
+        request
+      );
+      expect(workflowsApi.cancelWorkflowExecution).toHaveBeenCalledWith(
+        'exec-2',
+        SPACE_ID,
+        request
+      );
+    });
+
+    it('waits for the gate cancellations to settle before deleting the proposals', async () => {
+      const { service, esClient, workflowsApi } = createService(createStorage());
+      mockScroll(esClient, { executionIds: ['exec-1'] });
+      let finishCancellation: () => void = () => {};
+      workflowsApi.cancelWorkflowExecution.mockReturnValue(
+        new Promise<void>((resolve) => {
+          finishCancellation = resolve;
+        }) as never
+      );
+
+      const deletion = service.deleteByConversation('conversation-1', SPACE_ID, request);
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(workflowsApi.cancelWorkflowExecution).toHaveBeenCalledTimes(1);
+      expect(esClient.deleteByQuery).not.toHaveBeenCalled();
+
+      finishCancellation();
+      await deletion;
+
+      expect(esClient.deleteByQuery).toHaveBeenCalledTimes(1);
+    });
+
+    it('still deletes the proposals when a gate execution cannot be cancelled', async () => {
+      const { service, esClient, workflowsApi, logger } = createService(createStorage());
+      mockScroll(esClient, { executionIds: ['exec-1'] });
+      workflowsApi.cancelWorkflowExecution.mockRejectedValue(new Error('boom'));
+
+      await service.deleteByConversation('conversation-1', SPACE_ID, request);
+
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('exec-1'));
+      expect(esClient.deleteByQuery).toHaveBeenCalledTimes(1);
+    });
+
+    it('still deletes the proposals when the gate executions cannot be looked up', async () => {
+      const { service, esClient, workflowsApi } = createService(createStorage());
+      esClient.helpers.scrollDocuments.mockImplementation(async function* ({
+        _source: source,
+      }: {
+        _source: string[];
+      }) {
+        if (source.includes('workflowExecutionId')) {
+          throw new Error('boom');
+        }
+      } as never);
+
+      await service.deleteByConversation('conversation-1', SPACE_ID, request);
+
+      expect(workflowsApi.cancelWorkflowExecution).not.toHaveBeenCalled();
+      expect(esClient.deleteByQuery).toHaveBeenCalledTimes(1);
+    });
+
+    it('neither cancels nor deletes anything when the resolving chains cannot be looked up', async () => {
+      const { service, esClient, workflowsApi } = createService(createStorage());
+      esClient.helpers.scrollDocuments.mockImplementation(async function* () {
+        throw new Error('boom');
+      } as never);
+
+      await expect(
+        service.deleteByConversation('conversation-1', SPACE_ID, request)
+      ).rejects.toThrow('boom');
+
+      expect(workflowsApi.cancelWorkflowExecution).not.toHaveBeenCalled();
+      expect(esClient.deleteByQuery).not.toHaveBeenCalled();
+    });
+
+    it('warns when some proposals could not be deleted', async () => {
+      const { service, esClient, logger } = createService(createStorage());
+      mockScroll(esClient);
+      esClient.deleteByQuery.mockResolvedValue({ failures: [{}, {}] } as never);
+
+      await service.deleteByConversation('conversation-1', SPACE_ID, request);
+
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('2 proposal(s)'));
+    });
+
+    it('clears supersededBy on kept proposals whose chain has no surviving successor (retry, delete)', async () => {
+      const { service, esClient } = createService(createStorage());
+      mockScroll(esClient);
+      mockKept(esClient, { 'failed-1': 'deleted-retry', 'failed-2': 'live-retry' }, ['live-retry']);
+
+      await service.deleteByConversation('conversation-1', SPACE_ID, request);
+
+      expect(esClient.helpers.scrollSearch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: {
+            bool: {
+              filter: [
+                { term: { spaceId: SPACE_ID } },
+                { term: { conversationId: 'conversation-1' } },
+                { exists: { field: 'supersededBy' } },
+              ],
+            },
+          },
+        })
+      );
+      expect(esClient.updateByQuery).toHaveBeenCalledTimes(1);
+      expect(esClient.updateByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({
+          index: PROPOSALS_INDEX_NAME,
+          query: {
+            bool: {
+              filter: [{ term: { spaceId: SPACE_ID } }, { ids: { values: ['failed-1'] } }],
+            },
+          },
+          script: expect.objectContaining({ source: "ctx._source.remove('supersededBy')" }),
+        })
+      );
+    });
+
+    it('repoints supersededBy to the surviving revision of a deleted retry (retry, revise, approve, delete)', async () => {
+      const { service, esClient } = createService(createStorage());
+      mockScroll(esClient);
+      // failed-1 was retried as retry-1, which was revised to revision-1 and approved: retry-1 is
+      // undecided and deleted, revision-1 and failed-1 are kept.
+      mockKept(
+        esClient,
+        { 'failed-1': 'retry-1', 'retry-1': 'revision-1', 'failed-2': 'deleted-retry' },
+        ['revision-1']
+      );
+
+      await service.deleteByConversation('conversation-1', SPACE_ID, request);
+
+      expect(esClient.updateByQuery).toHaveBeenCalledTimes(2);
+      expect(esClient.updateByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: {
+            bool: {
+              filter: [{ term: { spaceId: SPACE_ID } }, { ids: { values: ['failed-1'] } }],
+            },
+          },
+          script: expect.objectContaining({
+            source: 'ctx._source.supersededBy = params.successorId',
+            params: { successorId: 'revision-1' },
+          }),
+        })
+      );
+      expect(esClient.updateByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: {
+            bool: {
+              filter: [{ term: { spaceId: SPACE_ID } }, { ids: { values: ['failed-2'] } }],
+            },
+          },
+          script: expect.objectContaining({ source: "ctx._source.remove('supersededBy')" }),
+        })
+      );
+    });
+
+    it('clears supersededBy when every later revision of the chain was deleted', async () => {
+      const { service, esClient } = createService(createStorage());
+      mockScroll(esClient);
+      mockKept(esClient, { 'failed-1': 'retry-1', 'retry-1': 'revision-1' }, []);
+
+      await service.deleteByConversation('conversation-1', SPACE_ID, request);
+
+      expect(esClient.updateByQuery).toHaveBeenCalledTimes(1);
+      expect(esClient.updateByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: {
+            bool: {
+              filter: [
+                { term: { spaceId: SPACE_ID } },
+                { ids: { values: ['failed-1', 'retry-1'] } },
+              ],
+            },
+          },
+          script: expect.objectContaining({ source: "ctx._source.remove('supersededBy')" }),
+        })
+      );
+    });
+
+    it('does not loop on a cyclic supersededBy chain', async () => {
+      const { service, esClient } = createService(createStorage());
+      mockScroll(esClient);
+      mockKept(esClient, { a: 'b', b: 'a' }, []);
+
+      await service.deleteByConversation('conversation-1', SPACE_ID, request);
+
+      expect(esClient.updateByQuery).toHaveBeenCalledTimes(1);
+    });
+
+    it('looks for deleted successors only after the delete', async () => {
+      const { service, esClient } = createService(createStorage());
+      mockScroll(esClient);
+      mockKept(esClient, { 'failed-1': 'deleted-retry' }, []);
+
+      await service.deleteByConversation('conversation-1', SPACE_ID, request);
+
+      const [deleteOrder] = esClient.deleteByQuery.mock.invocationCallOrder;
+      const [lookupOrder] = esClient.mget.mock.invocationCallOrder;
+      expect(lookupOrder).toBeGreaterThan(deleteOrder);
+    });
+
+    it('warns instead of failing when the successors cannot be cleared', async () => {
+      const { service, esClient, logger } = createService(createStorage());
+      mockScroll(esClient);
+      esClient.helpers.scrollSearch.mockImplementation(async function* () {
+        throw new Error('boom');
+      } as never);
+
+      await expect(
+        service.deleteByConversation('conversation-1', SPACE_ID, request)
+      ).resolves.toBeUndefined();
+
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('successors'));
+      expect(esClient.updateByQuery).not.toHaveBeenCalled();
+    });
+  });
+
   describe('countPendingByConversationIds', () => {
     it('counts pending, unexpired proposals per conversation in one aggregation', async () => {
       const storage = createStorage();
@@ -3530,6 +4023,68 @@ describe('ProposalsService', () => {
       ]);
     });
 
+    describe('action metadata', () => {
+      const listTwoActions = () => {
+        const storage = createStorage();
+        storage.search.mockResolvedValue({
+          hits: {
+            hits: [
+              searchHit(baseDocument({ actionWorkflowId: 'action-a' }), 'proposal-1'),
+              // A closed proposal still costs a lookup, because the page holds it.
+              searchHit(
+                baseDocument({
+                  actionWorkflowId: 'action-b',
+                  status: 'no_action',
+                  decision: 'dismissed',
+                }),
+                'proposal-2'
+              ),
+            ],
+            total: { value: 2 },
+          },
+        });
+        const { service, workflowsApi } = createService(storage);
+        workflowsApi.getWorkflow.mockResolvedValue({
+          definition: {
+            consts: {
+              actionMetadata: {
+                name: 'Create rule',
+                category: 'tune',
+                approvalPolicy: 'autonomy-dependent',
+              },
+            },
+          },
+        });
+        return { service, workflowsApi };
+      };
+
+      it('should look up the workflow of each distinct action on the page', async () => {
+        const { service, workflowsApi } = listTwoActions();
+
+        const { proposals } = await service.list(listQuery(), SPACE_ID, request);
+
+        expect(workflowsApi.getWorkflow).toHaveBeenCalledTimes(2);
+        expect(proposals.map(({ action }) => action?.name)).toEqual(['Create rule', 'Create rule']);
+      });
+
+      it('should skip the action lookups when the caller asks for the state only', async () => {
+        const { service, workflowsApi } = listTwoActions();
+
+        const { proposals, total } = await service.list(
+          listQuery({ includeActionMetadata: false }),
+          SPACE_ID,
+          request
+        );
+
+        expect(workflowsApi.getWorkflow).not.toHaveBeenCalled();
+        expect(proposals.map(({ id, status, action }) => ({ id, status, action }))).toEqual([
+          { id: 'proposal-1', status: 'pending', action: undefined },
+          { id: 'proposal-2', status: 'no_action', action: undefined },
+        ]);
+        expect(total).toBe(2);
+      });
+    });
+
     it('should keep ranking by priority unless a newest-first order is asked for', async () => {
       const storage = createStorage(baseDocument());
       const { service } = createService(storage);
@@ -3648,6 +4203,27 @@ describe('ProposalsService', () => {
       expect(proposal.status).toBe('failed');
       expect(proposal.decision).toBe('approved');
       expect(proposal.executionError).toContain('timed_out');
+    });
+
+    it('should wait for the next refresh when settling a proposal a person approved', async () => {
+      const storage = createStorage(
+        baseDocument({
+          status: 'executing',
+          decision: 'approved',
+          decisionMode: 'manual',
+          expiresAt: PAST_DEADLINE,
+        })
+      );
+      const { service, workflowsApi } = createService(storage);
+      workflowsApi.getWorkflowExecutionStatuses.mockResolvedValue(
+        gateStatus(ExecutionStatus.TIMED_OUT)
+      );
+
+      const proposal = await service.get('proposal-1', SPACE_ID, request);
+
+      expect(proposal.status).toBe('failed');
+      const [[indexArgs]] = storage.index.mock.calls;
+      expect(indexArgs.refresh).toBeUndefined();
     });
 
     it('should leave a proposal untouched when its gate is still waiting', async () => {
@@ -4669,6 +5245,16 @@ describe('ProposalsService — gateless proposals', () => {
       expect(markWrite.refresh).toBeUndefined();
     });
 
+    it('refreshes the release mark at once when a person waits on the approval', async () => {
+      const { storage } = createLiveStorage(withAction());
+      const { service } = createService(storage);
+
+      await service.releaseGate('proposal-1', releaseParams({ fastResume: true }));
+
+      const [[markWrite]] = storage.index.mock.calls;
+      expect(markWrite.refresh).toBe(true);
+    });
+
     it('starts one resolve run when two approvals loaded the same version', async () => {
       const { storage, write } = createLiveStorage(withAction());
       // Both approvals load before either writes, and only a write at the stored version lands.
@@ -5043,6 +5629,28 @@ describe('ProposalsService — gateless proposals', () => {
       const [[writeArgs]] = storage.index.mock.calls;
       expect(writeArgs.document.gateReleasedAt).toBeUndefined();
       expect(writeArgs.if_seq_no).toBe(7);
+    });
+
+    it('refreshes the decision at once when a person waits on it', async () => {
+      const storage = createStorage(gateless());
+      const { service } = createService(storage);
+
+      await service.releaseGate('proposal-1', releaseParams({ approved: true, fastResume: true }));
+
+      const [[writeArgs]] = storage.index.mock.calls;
+      expect(writeArgs.refresh).toBe(true);
+    });
+
+    it('leaves the decision to the next refresh when nobody waits on it, as when an investigation closes', async () => {
+      // Still recorded as a person's decision: leaving the flag unset is what skips the refresh.
+      const storage = createStorage(gateless());
+      const { service } = createService(storage);
+
+      await service.releaseGate('proposal-1', releaseParams({ approved: false }));
+
+      const [[writeArgs]] = storage.index.mock.calls;
+      expect(writeArgs.document.decisionMode).toBe('manual');
+      expect(writeArgs.refresh).toBeUndefined();
     });
 
     it('records a dismissal with its reason and rationale', async () => {

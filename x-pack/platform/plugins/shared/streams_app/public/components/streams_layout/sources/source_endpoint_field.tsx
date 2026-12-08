@@ -61,6 +61,7 @@ export const SourceEndpointField = ({
   const { euiTheme } = useEuiTheme();
   const endpointValueStyles = css`
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-items: center;
     block-size: 100%;
     padding-inline: ${euiTheme.size.m};

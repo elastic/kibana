@@ -80,6 +80,20 @@ describe('verifyEsAssetsExist', () => {
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('treating as present'));
   });
 
+  it('treats unexpected errors as missing with treatErrorsAsMissing', async () => {
+    const logger = makeLogger();
+    esClient.ingest.getPipeline.mockRejectedValue(new Error('network failure'));
+
+    const refs: EsAssetReference[] = [makeRef(ElasticsearchAssetType.ingestPipeline, 'pipe-err')];
+
+    const missing = await verifyEsAssetsExist(esClient, refs, logger, {
+      maxAttempts: 1,
+      treatErrorsAsMissing: true,
+    });
+    expect(missing).toEqual(refs);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('treating as missing'));
+  });
+
   it('returns empty array for an empty refs list', async () => {
     const missing = await verifyEsAssetsExist(esClient, [], makeLogger());
     expect(missing).toEqual([]);

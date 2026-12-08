@@ -159,7 +159,8 @@ export const frustrationBase = (params: FrustrationQueryParams): string =>
   `${applicationEvents(params)}
   AND ${SOURCE_EVENT_NAME_FIELD} IN (${eventList})`;
 
-const firstOf = (fields: readonly string[]): string => `COALESCE(${fields.join(', ')})`;
+const firstOf = (fields: readonly string[]): string =>
+  `COALESCE(${fields.map((field) => `TO_STRING(${field})`).join(', ')})`;
 
 const nonEmpty = (field: string): string => `${field} IS NOT NULL AND ${field} != ""`;
 
@@ -368,7 +369,7 @@ export const signalsByDeviceQuery = (params: FrustrationQueryParams): string =>
   signalsByDimensionQuery(params, {
     column: 'device',
     eventsExpression: `COALESCE(${[
-      ...SESSION_ATTRIBUTE_FIELDS.device,
+      ...SESSION_ATTRIBUTE_FIELDS.device.map((field) => `TO_STRING(${field})`),
       `CASE(mobile == "true", ${escapeStringValue(
         DEVICE_MOBILE_LABEL
       )}, mobile == "false", ${escapeStringValue(DEVICE_DESKTOP_LABEL)})`,
