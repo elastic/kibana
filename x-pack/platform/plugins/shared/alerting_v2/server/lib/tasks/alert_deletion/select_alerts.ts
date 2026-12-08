@@ -83,6 +83,8 @@ export const selectAlertsPage = async ({
     {
       index: ALERT_EVENTS_DATA_STREAM,
       ignore_unavailable: true,
+      // Missing events could make an alert look older or inactive, and the whole alert is deleted.
+      allow_partial_search_results: false,
       size: 0,
       query: {
         bool: {

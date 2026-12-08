@@ -6,7 +6,9 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import { errors } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core/server';
+import { isRetryableEsClientError } from '@kbn/core-elasticsearch-server-utils';
 import { ALERT_ACTIONS_DATA_STREAM, ALERT_EVENTS_DATA_STREAM } from '@kbn/alerting-v2-constants';
 import { PluginStart } from '@kbn/core-di';
 import { CoreStart } from '@kbn/core-di-server';
@@ -29,6 +31,7 @@ import {
   MAX_CLEANUP_DURATION_MS,
   POLL_INTERVAL_MS,
   RUN_BUDGET_MS,
+  TRANSIENT_ERROR_RETRY_MS,
 } from './constants';
 import {
   cancelDeleteByQueryTask,
@@ -62,6 +65,9 @@ const delay = (ms: number, signal: AbortSignal): Promise<void> =>
     const timer = setTimeout(finish, ms);
     signal.addEventListener('abort', finish, { once: true });
   });
+
+const isTransientEsError = (error: unknown): boolean =>
+  error instanceof errors.ElasticsearchClientError && isRetryableEsClientError(error);
 
 const toCutoff = (days: number | undefined, now: number): string | null =>
   days === undefined ? null : new Date(now - days * DAY_MS).toISOString();
@@ -159,6 +165,20 @@ export class AlertDeletionTaskRunner implements AlertingTaskRunner {
         return { state: { cleanup }, runAt: new Date() };
       }
 
+      // Every step is safe to repeat; the one-day limit bounds how long this keeps retrying.
+      if (isTransientEsError(error)) {
+        logger.warn({
+          message: 'Alert deletion hit a transient Elasticsearch error and will resume in a minute',
+          error,
+          code: ALERTING_LOG_CODES.TASKS_ALERT_DELETION_STEP_FAILED,
+        });
+        recordOutcome('in_progress', cleanup);
+        return {
+          state: { cleanup },
+          runAt: new Date(Date.now() + TRANSIENT_ERROR_RETRY_MS),
+        };
+      }
+
       await this.stopEsTask(cleanup, logger);
       recordOutcome('failed', cleanup);
       this.audit(spaceId, cleanup, error instanceof Error ? error : new Error(String(error)));
@@ -219,8 +239,19 @@ export class AlertDeletionTaskRunner implements AlertingTaskRunner {
         taskId: page.esTaskId,
         signal,
       });
-      if (!status.completed) {
+      if (status.state === 'running') {
         return { cleanup, done: false, waiting: true };
+      }
+      if (status.state === 'missing') {
+        logger.warn({
+          message: `Delete by query task ${page.esTaskId} no longer exists; deleting the page again`,
+          code: ALERTING_LOG_CODES.TASKS_ALERT_DELETION_ES_TASK_NOT_FOUND,
+        });
+        return {
+          cleanup: { ...cleanup, page: { ...page, esTaskId: null } },
+          done: false,
+          waiting: false,
+        };
       }
       await this.removeEsTaskResult(page.esTaskId, logger);
       const next: AlertDeletionCleanup =

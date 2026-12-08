@@ -416,16 +416,56 @@ describe('AlertDeletionTaskRunner', () => {
     );
   });
 
-  it('fails when the delete by query task no longer exists', async () => {
+  it('deletes the page again when its delete by query task no longer exists', async () => {
     esClient.tasks.get.mockRejectedValueOnce(
       new errors.ResponseError({ statusCode: 404 } as DiagnosticResult)
     );
+    esClient.deleteByQuery.mockResolvedValueOnce({ task: 'node:2' });
+    esClient.search.mockResolvedValueOnce({} as never);
 
-    const error = await runToEnd({ state: { cleanup: inProgressCleanup() } });
+    const result = await runToEnd({ state: { cleanup: inProgressCleanup() } });
 
-    expect(error).toEqual(new Error('Delete by query task node:1 no longer exists'));
+    expect(result).toEqual({ state: { cleanup: null } });
+    expect(esClient.deleteByQuery).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ index: ALERT_ACTIONS_DATA_STREAM }),
+      expect.anything()
+    );
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      'Delete by query task node:1 no longer exists; deleting the page again',
+      expect.objectContaining({
+        labels: expect.objectContaining({
+          code: ALERTING_LOG_CODES.TASKS_ALERT_DELETION_ES_TASK_NOT_FOUND,
+        }),
+      })
+    );
   });
 
+  it('keeps its progress and resumes in a minute after a transient Elasticsearch error', async () => {
+    esClient.tasks.get.mockRejectedValueOnce(
+      new errors.ResponseError({ statusCode: 503 } as DiagnosticResult)
+    );
+
+    const result = await runToEnd({ state: { cleanup: inProgressCleanup() } });
+
+    expect(result).toEqual({
+      state: { cleanup: inProgressCleanup() },
+      runAt: new Date(NOW.getTime() + 60_000),
+    });
+    expect(esClient.tasks.cancel).not.toHaveBeenCalled();
+    expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+      alert_deletion: expect.objectContaining({ status: 'in_progress' }),
+    });
+    expect(security.audit.withoutRequest.log).not.toHaveBeenCalled();
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      'Alert deletion hit a transient Elasticsearch error and will resume in a minute',
+      expect.objectContaining({
+        labels: expect.objectContaining({
+          code: ALERTING_LOG_CODES.TASKS_ALERT_DELETION_STEP_FAILED,
+        }),
+      })
+    );
+  });
   it('fails when no threshold is set', async () => {
     const error = await runToEnd({ taskParams: { mode: 'adhoc', spaceId: SPACE_ID } });
 

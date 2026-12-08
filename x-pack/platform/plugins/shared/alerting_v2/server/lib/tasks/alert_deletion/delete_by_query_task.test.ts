@@ -63,10 +63,10 @@ describe('delete by query task helpers', () => {
   describe('getDeleteByQueryTaskStatus', () => {
     const getStatus = () => getDeleteByQueryTaskStatus({ esClient, taskId: TASK_ID, signal });
 
-    it('reports a running task as not completed', async () => {
+    it('reports a running task', async () => {
       esClient.tasks.get.mockResolvedValueOnce({ completed: false, task: {} } as never);
 
-      await expect(getStatus()).resolves.toEqual({ completed: false });
+      await expect(getStatus()).resolves.toEqual({ state: 'running' });
       expect(esClient.tasks.get).toHaveBeenCalledWith(
         { task_id: TASK_ID, wait_for_completion: false },
         { signal }
@@ -80,7 +80,7 @@ describe('delete by query task helpers', () => {
         response: { deleted: 42, failures: [] },
       } as never);
 
-      await expect(getStatus()).resolves.toEqual({ completed: true, deleted: 42 });
+      await expect(getStatus()).resolves.toEqual({ state: 'completed', deleted: 42 });
     });
 
     it('throws when the task failed', async () => {
@@ -118,10 +118,10 @@ describe('delete by query task helpers', () => {
       await expect(getStatus()).rejects.toThrow('Delete by query task node:1 timed out');
     });
 
-    it('throws when the task no longer exists', async () => {
+    it('reports a task that no longer exists as missing', async () => {
       esClient.tasks.get.mockRejectedValueOnce(responseError(404));
 
-      await expect(getStatus()).rejects.toThrow('Delete by query task node:1 no longer exists');
+      await expect(getStatus()).resolves.toEqual({ state: 'missing' });
     });
 
     it('rethrows other errors', async () => {

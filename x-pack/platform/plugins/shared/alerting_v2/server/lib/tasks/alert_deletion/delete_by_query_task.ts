@@ -45,7 +45,10 @@ export const startDeleteByQuery = async ({
   return String(task);
 };
 
-export type DeleteByQueryTaskStatus = { completed: false } | { completed: true; deleted: number };
+export type DeleteByQueryTaskStatus =
+  | { state: 'running' }
+  | { state: 'missing' }
+  | { state: 'completed'; deleted: number };
 
 export const getDeleteByQueryTaskStatus = async ({
   esClient,
@@ -61,13 +64,13 @@ export const getDeleteByQueryTaskStatus = async ({
     result = await esClient.tasks.get({ task_id: taskId, wait_for_completion: false }, { signal });
   } catch (error) {
     if (isNotFoundError(error)) {
-      throw new Error(`Delete by query task ${taskId} no longer exists`);
+      return { state: 'missing' };
     }
     throw error;
   }
 
   if (!result.completed) {
-    return { completed: false };
+    return { state: 'running' };
   }
 
   if (result.error) {
@@ -87,7 +90,7 @@ export const getDeleteByQueryTaskStatus = async ({
     throw new Error(`Delete by query task ${taskId} timed out`);
   }
 
-  return { completed: true, deleted: response?.deleted ?? 0 };
+  return { state: 'completed', deleted: response?.deleted ?? 0 };
 };
 
 export const cancelDeleteByQueryTask = async ({

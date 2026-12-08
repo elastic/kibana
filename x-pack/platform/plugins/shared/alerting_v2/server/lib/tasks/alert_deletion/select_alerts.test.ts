@@ -102,6 +102,7 @@ describe('selectAlertsPage', () => {
       expect.objectContaining({
         index: ALERT_EVENTS_DATA_STREAM,
         ignore_unavailable: true,
+        allow_partial_search_results: false,
         query: {
           bool: {
             filter: [

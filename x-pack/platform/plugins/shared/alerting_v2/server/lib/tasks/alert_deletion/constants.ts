@@ -15,6 +15,7 @@ export const MAX_THRESHOLD_DAYS = 1095;
 export const RUN_BUDGET_MS = 60_000;
 export const POLL_INTERVAL_MS = 5_000;
 export const BUSY_SPACE_RETRY_MS = 60_000;
+export const TRANSIENT_ERROR_RETRY_MS = 60_000;
 export const MAX_CLEANUP_DURATION_MS = 24 * 60 * 60 * 1000;
 
 export const PAGE_SIZE = 500;
