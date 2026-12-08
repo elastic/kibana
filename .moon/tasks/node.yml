@@ -25,7 +25,9 @@ tasks:
       - '!**/README.{md,mdx,asciidoc,txt}'
       - '!**/CHANGELOG*'
       - '!**/*.md'
-      - '!jest.config.{js,cjs,json}'
+      # Runner configs only affect their owning project, not downstream source.
+      - '!**/jest.config.{js,cjs,json}'
+      - '!**/jest.integration.config.{js,cjs,json}'
       - '!**/*.test.{js,mjs,ts,tsx}'
       - '!**/*.spec.{js,mjs,ts,tsx}'
       - '!**/__snapshots__/**/*'

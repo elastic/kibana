@@ -38,7 +38,7 @@ const formatGoodShare = (share: number): string => {
   return `${rounded.endsWith('.0') ? rounded.slice(0, -2) : rounded}%`;
 };
 
-const DIRECTION_LABELS: Record<ScorecardVerdict, string> = {
+export const DIRECTION_LABELS: Record<ScorecardVerdict, string> = {
   better: i18n.translate('xpack.digitalExperience.report.summary.better', {
     defaultMessage: 'better',
   }),
@@ -53,27 +53,27 @@ const DIRECTION_LABELS: Record<ScorecardVerdict, string> = {
 };
 
 // Status markers read in the HTML the email connector renders and in the plain-text part alike.
-const VERDICT_MARKERS: Partial<Record<ScorecardVerdict, string>> = {
+export const VERDICT_MARKERS: Partial<Record<ScorecardVerdict, string>> = {
   better: TONE_MARKERS.good,
   worse: TONE_MARKERS.poor,
 };
 
 const RATING_MARKERS: Record<VitalRating, string> = TONE_MARKERS;
 
-const ASSESSMENT_MARKERS: Record<CoreWebVitalsAssessment['status'], string> = {
+export const ASSESSMENT_MARKERS: Record<CoreWebVitalsAssessment['status'], string> = {
   passed: '✅',
   failed: '❌',
   notAssessed: '⚪',
 };
 
-const SECTION_MARKERS: Record<ScorecardSection['id'], string> = {
+export const SECTION_MARKERS: Record<ScorecardSection['id'], string> = {
   traffic: '📈',
   webVitals: '⚡',
 };
 
-const WORST_PAGES_MARKER = '🐢';
+export const WORST_PAGES_MARKER = '🐢';
 
-const RATING_LABELS: Record<VitalRating, string> = {
+export const RATING_LABELS: Record<VitalRating, string> = {
   good: i18n.translate('xpack.digitalExperience.report.summary.ratingGood', {
     defaultMessage: 'Good',
   }),
@@ -88,7 +88,7 @@ const RATING_LABELS: Record<VitalRating, string> = {
   }),
 };
 
-const ASSESSED_VITAL_LABELS: Record<AssessedCoreWebVital, string> = {
+export const ASSESSED_VITAL_LABELS: Record<AssessedCoreWebVital, string> = {
   lcp: i18n.translate('xpack.digitalExperience.report.summary.lcpLabel', {
     defaultMessage: 'LCP',
   }),
@@ -146,9 +146,12 @@ const COLUMN_LABELS = {
   }),
 };
 
-const WORST_PAGES_TITLE = i18n.translate('xpack.digitalExperience.report.summary.worstPagesTitle', {
-  defaultMessage: 'Pages failing Core Web Vitals',
-});
+export const WORST_PAGES_TITLE = i18n.translate(
+  'xpack.digitalExperience.report.summary.worstPagesTitle',
+  {
+    defaultMessage: 'Pages failing Core Web Vitals',
+  }
+);
 
 const WORST_PAGES_COLUMNS = {
   page: i18n.translate('xpack.digitalExperience.report.summary.pageColumn', {
@@ -316,27 +319,20 @@ const formatWorstPagesTable = (
   ].join('\n');
 };
 
-/** The scorecard as email Markdown: CWV verdict, highlights, tables, and optional Kibana link. */
-export const buildScorecardSummary = (
-  {
-    serviceName,
-    environment,
-    period,
-    previousPeriod,
-    coreWebVitals,
-    sections,
-    worstPages,
-  }: ScorecardReport,
-  timeZone = 'UTC',
-  scorecardUrl?: string,
-  scope?: { filters?: OverviewFilters; kuery?: string },
-  /** The scorecard of each worst page, by page, which its row links to. */
-  pageLinks?: ReadonlyMap<string, string>
-): string => {
-  const safeServiceName = escapeMarkdown(serviceName);
+/**
+ * The title, the periods and the filters of a scorecard: what its email and its chat messages open
+ * with. `escapeText` makes the names the user chose, like the application, safe for the markup.
+ */
+export const describeScorecardHeading = (
+  { serviceName, environment, period, previousPeriod }: ScorecardReport,
+  timeZone: string,
+  scope: { filters?: OverviewFilters; kuery?: string } | undefined,
+  escapeText: (text: string) => string
+): { title: string; periods: string; filtersLine?: string } => {
+  const safeServiceName = escapeText(serviceName);
   const environmentLabel =
     environment && environment !== ENVIRONMENT_ALL_VALUE
-      ? escapeMarkdown(getEnvironmentLabel(environment))
+      ? escapeText(getEnvironmentLabel(environment))
       : undefined;
   const title = environmentLabel
     ? i18n.translate('xpack.digitalExperience.report.summary.titleWithEnvironment', {
@@ -360,19 +356,47 @@ export const buildScorecardSummary = (
     activeFilters.length > 0
       ? i18n.translate('xpack.digitalExperience.report.summary.filters', {
           defaultMessage: 'Filters: {filters}',
-          values: { filters: activeFilters.map(escapeMarkdown).join(' · ') },
+          values: { filters: activeFilters.map(escapeText).join(' · ') },
         })
       : undefined;
 
+  return { title, periods, ...(filtersLine ? { filtersLine } : {}) };
+};
+
+/** The text of the link that opens the scheduled report, to scope, change or stop it. */
+export const MANAGE_REPORT_LABEL = i18n.translate(
+  'xpack.digitalExperience.report.summary.manageReport',
+  { defaultMessage: 'Customize or stop this report' }
+);
+
+/** The text of the link to the live scorecard. */
+export const VIEW_IN_KIBANA_LABEL = i18n.translate(
+  'xpack.digitalExperience.report.summary.viewInKibana',
+  { defaultMessage: 'View full scorecard in Kibana' }
+);
+
+/** The scorecard as email Markdown: CWV verdict, highlights, tables, and optional Kibana link. */
+export const buildScorecardSummary = (
+  report: ScorecardReport,
+  timeZone = 'UTC',
+  scorecardUrl?: string,
+  scope?: { filters?: OverviewFilters; kuery?: string },
+  /** The scorecard of each worst page, by page, which its row links to. */
+  pageLinks?: ReadonlyMap<string, string>,
+  /** Where to customize or stop the scheduled report that sends this summary. */
+  manageUrl?: string
+): string => {
+  const { coreWebVitals, sections, worstPages } = report;
+  const { title, periods, filtersLine } = describeScorecardHeading(
+    report,
+    timeZone,
+    scope,
+    escapeMarkdown
+  );
+
   const highlights = formatHighlights(sections);
-  const viewLink = scorecardUrl
-    ? markdownLink(
-        i18n.translate('xpack.digitalExperience.report.summary.viewInKibana', {
-          defaultMessage: 'View full scorecard in Kibana',
-        }),
-        scorecardUrl
-      )
-    : undefined;
+  const viewLink = scorecardUrl ? markdownLink(VIEW_IN_KIBANA_LABEL, scorecardUrl) : undefined;
+  const manageLink = manageUrl ? markdownLink(MANAGE_REPORT_LABEL, manageUrl) : undefined;
 
   return [
     markdownHeading(2, title),
@@ -383,5 +407,6 @@ export const buildScorecardSummary = (
     ...sections.map(formatSectionTable),
     ...(worstPages.length > 0 ? [formatWorstPagesTable(worstPages, pageLinks)] : []),
     ...(viewLink ? [viewLink] : []),
+    ...(manageLink ? [manageLink] : []),
   ].join('\n\n');
 };

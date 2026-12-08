@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useHistory } from 'react-router-dom';
 import type { IndexManagementLocatorParams } from '@kbn/index-management-shared-types';
 import { reactRouterNavigate } from '@kbn/kibana-react-plugin/public';
@@ -15,7 +15,10 @@ import type { BoostLists } from '../../../api';
 import { RULES_PATH, getProfilePath, getRulePath } from '../../../links';
 import type { IndexManagementServices, LinkProps } from '../../../types';
 import { DEFAULT_RULE_BADGE, RULES_TAB_LABEL } from '../../../translations';
-import { DetailsLayout } from '../details_layout';
+import type { DeleteTarget } from '../../delete/delete_confirmation';
+import { DeleteConfirmation } from '../../delete/delete_confirmation';
+import { DetailsLayout, getDeleteHeaderAction } from '../details_layout';
+import { useLeaveAfterAction } from '../use_leave_after_action';
 import { RuleDetailsPage } from './rule_details_page';
 
 const PARENT = { label: RULES_TAB_LABEL, path: RULES_PATH };
@@ -30,6 +33,8 @@ export interface RuleDetailsRouteProps {
   /** Left out while loading. */
   lists?: BoostLists;
   onReload: () => void;
+  /** Whether the user can create, edit, and delete profiles and rules. */
+  canEdit: boolean;
   indexManagement?: IndexManagementServices;
 }
 
@@ -37,12 +42,27 @@ export const RuleDetailsRoute = ({
   ruleName,
   lists,
   onReload,
+  canEdit,
   indexManagement,
 }: RuleDetailsRouteProps) => {
   const history = useHistory();
   const [flyoutDataStreamName, setFlyoutDataStreamName] = useState<string>();
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>();
+  const goToRules = useLeaveAfterAction(RULES_PATH);
 
   const rule = lists?.rules.find(({ name }) => name === ruleName);
+  const headerActions = useMemo(
+    () =>
+      canEdit && rule && !isDefaultRule(rule)
+        ? [
+            getDeleteHeaderAction({
+              run: () => setDeleteTarget({ kind: 'rule', rule }),
+              testId: 'searchBoostDetailsDeleteRule',
+            }),
+          ]
+        : undefined,
+    [canEdit, rule]
+  );
   const profile = rule && lists?.profiles.find(({ name }) => name === rule.boost_profile);
 
   const getMatchLinkProps = (name: string): LinkProps | undefined => {
@@ -69,6 +89,7 @@ export const RuleDetailsRoute = ({
         showsHeader={Boolean(rule) || !lists}
         type={rule?.type}
         statusBadge={rule && isDefaultRule(rule) ? DEFAULT_RULE_BADGE : undefined}
+        actions={headerActions}
       >
         <RuleDetailsPage
           rule={rule}
@@ -90,6 +111,13 @@ export const RuleDetailsRoute = ({
               onReload();
             }
           }}
+        />
+      )}
+      {deleteTarget && (
+        <DeleteConfirmation
+          target={deleteTarget}
+          onClose={() => setDeleteTarget(undefined)}
+          onDone={goToRules}
         />
       )}
     </>
