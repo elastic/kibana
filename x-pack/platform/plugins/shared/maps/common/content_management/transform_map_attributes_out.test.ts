@@ -37,7 +37,7 @@ describe('transformMapOut', () => {
         {
           title: 'my map',
           layerListJSON:
-            '[{"sourceDescriptor":{"type":"ES_GEO_GRID","indexPatternRefName":"layer_0_source_index_pattern"}}]',
+            '[{"sourceDescriptor":{"id":"abc","type":"ES_GEO_GRID","geoField":"geo","requestType":"grid","resolution":"COARSE","indexPatternRefName":"layer_0_source_index_pattern"}}]',
         },
         () => ({
           id: 'c698b940-e149-11e8-a35a-370a8516603a',
@@ -50,7 +50,11 @@ describe('transformMapOut', () => {
         "layers": Array [
           Object {
             "sourceDescriptor": Object {
-              "indexPatternId": "c698b940-e149-11e8-a35a-370a8516603a",
+              "geo_field": "geo",
+              "id": "abc",
+              "index_pattern_id": "c698b940-e149-11e8-a35a-370a8516603a",
+              "request_type": "grid",
+              "resolution": "COARSE",
               "type": "ES_GEO_GRID",
             },
           },

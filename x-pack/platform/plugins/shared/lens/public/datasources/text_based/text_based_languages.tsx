@@ -14,14 +14,10 @@ import {
 
 import React from 'react';
 
-import type { CoreStart } from '@kbn/core/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
 import type { AggregateQuery } from '@kbn/es-query';
 import { isOfAggregateQueryType } from '@kbn/es-query';
 import type { Reference } from '@kbn/content-management-utils';
 import type { ExpressionsStart, Datatable, DatatableColumn } from '@kbn/expressions-plugin/public';
-import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
-import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import memoizeOne from 'memoize-one';
 import { flatten, isEqual } from 'lodash';
 import type {
@@ -187,19 +183,7 @@ const getSuggestionsByRules = (
   };
 };
 
-export function getTextBasedDatasource({
-  core,
-  storage,
-  data,
-  expressions,
-  dataViews,
-}: {
-  core: CoreStart;
-  storage: IStorageWrapper;
-  data: DataPublicPluginStart;
-  expressions: ExpressionsStart;
-  dataViews: DataViewsPublicPluginStart;
-}) {
+export function getTextBasedDatasource({ expressions }: { expressions: ExpressionsStart }) {
   const getSuggestionsForState = (
     state: TextBasedPrivateState,
     _indexPatterns?: IndexPatternMap,

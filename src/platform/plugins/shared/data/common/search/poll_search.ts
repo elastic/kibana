@@ -20,7 +20,7 @@ import {
   throwError,
   timer,
 } from 'rxjs';
-import { AbortError } from '@kbn/kibana-utils-plugin/common';
+import { AbortError } from '@kbn/kibana-utils-common';
 import type { IKibanaSearchResponse } from '@kbn/search-types';
 import type { IAsyncSearchOptions } from '..';
 import { isAbortResponse, isRunningResponse } from '..';

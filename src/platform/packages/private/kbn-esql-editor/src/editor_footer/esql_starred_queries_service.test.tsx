@@ -9,7 +9,7 @@
 
 import { EsqlStarredQueriesService } from './esql_starred_queries_service';
 import { coreMock } from '@kbn/core/public/mocks';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import { BehaviorSubject } from 'rxjs';
 
 class LocalStorageMock {
