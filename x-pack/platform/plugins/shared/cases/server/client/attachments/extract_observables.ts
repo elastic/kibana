@@ -104,10 +104,11 @@ export const extractAndAddObservables = async (
 
     licensingService.notifyUsage(LICENSING_CASE_OBSERVABLES_FEATURE);
 
-    const documentInfo = [
-      ...getAlertInfoFromComments(attachments),
-      ...getEventInfoFromComments(attachments),
-    ];
+    // Attachment order decides which documents survive the alert and observable caps.
+    const documentInfo = attachments.flatMap((attachment) => [
+      ...getAlertInfoFromComments([attachment]),
+      ...getEventInfoFromComments([attachment]),
+    ]);
 
     if (documentInfo.length === 0) {
       return;

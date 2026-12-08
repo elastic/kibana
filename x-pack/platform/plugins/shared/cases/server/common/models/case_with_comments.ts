@@ -809,7 +809,7 @@ export class CaseCommentModel {
       });
 
       const commentableCase = await this.partialUpdateCaseWithAttachmentDataSkipRefresh({
-        date: createdDate,
+        date: new Date().toISOString(),
       });
 
       const savedObjectsWithoutErrors = newlyCreatedAttachments.saved_objects.flatMap(

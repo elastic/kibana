@@ -245,6 +245,24 @@ describe('extractAndAddObservables', () => {
       ]);
     });
 
+    it('keeps the attachment order when events come before alerts', async () => {
+      licensingService.isAtLeastPlatinum.mockResolvedValue(true);
+      alertsService.getAlerts.mockResolvedValue({ docs: [] });
+      const theCase = makeCase(true);
+
+      await extractAndAddObservables(
+        'case-1',
+        [eventAttachment, alertAttachment],
+        theCase,
+        clientArgs
+      );
+
+      expect(alertsService.getAlerts).toHaveBeenCalledWith([
+        { id: 'event-id-1', index: 'event-index-1' },
+        { id: 'alert-id-1', index: 'alert-index-1' },
+      ]);
+    });
+
     it('ignores comment attachments in the AlertInfo collection', async () => {
       licensingService.isAtLeastPlatinum.mockResolvedValue(true);
       alertsService.getAlerts.mockResolvedValue({
