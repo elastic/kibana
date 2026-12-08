@@ -7,8 +7,12 @@
 
 import { expect } from '@kbn/scout-security/ui';
 import { spaceTest } from '.';
-import { ARTIFACT_TAB_POLICY_DETAILS_TAGS } from './artifact_tabs_suite';
+import {
+  ARTIFACT_TAB_POLICY_DETAILS_LOCAL_TAGS,
+  ARTIFACT_TAB_POLICY_DETAILS_TAGS,
+} from './artifact_tabs_suite';
 import type { ArtifactTabCase } from './artifact_tabs_test_data';
+import { mockEmptyArtifactList } from './empty_artifact_list_mock';
 import { getArtifactRole } from './roles';
 
 const STATEFUL_ONLY_REASON =
@@ -20,30 +24,45 @@ const STATEFUL_ONLY_REASON =
  * `describeArtifactTabPolicyDetails`: it never calls `deleteList` /
  * `createList`, so it cannot delete items another worker is asserting on.
  *
- * The "unexisting" tab state (no item on the whole list) cannot be
- * guaranteed while another spec file creates items, so those steps start
- * from the "unassigned" state instead.
+ * The "unexisting" tab state (no item on the whole list) is reached with
+ * `mockEmptyArtifactList`, which makes only the browser see the list as
+ * empty, because another spec file may have items on it.
  *
  * Precondition: the list holds no global (`policy:all`) item while this suite
  * runs. The policy tab lists global items as assigned to every policy
  * (`policy_artifacts_layout.tsx` queries `[policyId, 'all']`), so one
  * leftover global item breaks every "unassigned" and `toHaveCount(1)`
  * assertion here. The shared-list suite wiped the list first; this one
- * cannot. Spec files that run on another worker at the same time create
- * per-policy items only, and the global item the list-page suite creates in
- * the same file is deleted before the next test starts.
+ * cannot. Both item-scoped suites create per-policy items only, so they can
+ * run in separate spec files on separate workers.
  *
  * The list must already exist: items cannot be created through the API
  * before that, and `global.setup.ts` creates it once so workers do not race
  * the create POST.
  */
-export const describeArtifactTabPolicyDetailsItemScoped = (artifact: ArtifactTabCase): void => {
+export const describeArtifactTabPolicyDetailsItemScoped = (
+  artifact: ArtifactTabCase,
+  options?: { tag?: string[] }
+): void => {
   const { listId, entries, osTypes } = artifact;
 
   spaceTest.describe(
     `Artifact tabs in Policy Details page — ${artifact.title}`,
-    { tag: ARTIFACT_TAB_POLICY_DETAILS_TAGS },
+    {
+      tag:
+        options?.tag ??
+        (artifact.kind === 'endpointExceptions'
+          ? ARTIFACT_TAB_POLICY_DETAILS_LOCAL_TAGS
+          : ARTIFACT_TAB_POLICY_DETAILS_TAGS),
+    },
     () => {
+      if (artifact.kind === 'endpointExceptions') {
+        // Agnostic opt-in SO; local tags keep it off Cloud.
+        spaceTest.beforeAll(async ({ apiServices }) => {
+          await apiServices.endpointArtifacts.optInEndpointExceptionsPerPolicy();
+        });
+      }
+
       spaceTest(
         `Tab is hidden when the user has no artifact privilege`,
         async ({ browserAuth, pageObjects, endpointPolicy, config }) => {
@@ -59,15 +78,35 @@ export const describeArtifactTabPolicyDetailsItemScoped = (artifact: ArtifactTab
       );
 
       spaceTest(
-        `READ user can view artifacts but cannot assign or remove`,
-        async ({ browserAuth, pageObjects, endpointArtifactItems, endpointPolicy, config }) => {
+        `READ user can view artifacts but cannot add, assign, or remove`,
+        async ({
+          browserAuth,
+          page,
+          pageObjects,
+          endpointArtifactItems,
+          endpointPolicy,
+          config,
+        }) => {
           spaceTest.skip(Boolean(config.serverless), STATEFUL_ONLY_REASON);
-          // One login plus a policy-details reload; default 60s is tight.
+          // One login plus two policy-details reloads; default 60s is tight.
           spaceTest.setTimeout(90_000);
 
           const openTab = async () => {
             await pageObjects.policyDetailsPage.openArtifactTab(artifact.tabTestSubj);
           };
+
+          await spaceTest.step('cannot add an artifact from an empty tab', async () => {
+            const stopEmptyListMock = await mockEmptyArtifactList(page, listId);
+            await browserAuth.loginWithCustomRole(
+              getArtifactRole(artifact.privilegePrefix, 'read')
+            );
+            await pageObjects.policyDetailsPage.goto(endpointPolicy.id);
+            await openTab();
+            await pageObjects.policyArtifactsPage.waitForEmptyUnexisting();
+            await expect(pageObjects.policyArtifactsPage.unexistingManageButton).toHaveCount(0);
+            await expect(pageObjects.policyArtifactsPage.unexistingImportButton).toHaveCount(0);
+            await stopEmptyListMock();
+          });
 
           await spaceTest.step('cannot manage or assign unassigned artifacts', async () => {
             await endpointArtifactItems.create({
@@ -76,10 +115,7 @@ export const describeArtifactTabPolicyDetailsItemScoped = (artifact: ArtifactTab
               entries,
               osTypes,
             });
-            await browserAuth.loginWithCustomRole(
-              getArtifactRole(artifact.privilegePrefix, 'read')
-            );
-            await pageObjects.policyDetailsPage.goto(endpointPolicy.id);
+            await pageObjects.policyDetailsPage.reload();
             await openTab();
             await pageObjects.policyArtifactsPage.waitForEmptyUnassigned();
             await expect(pageObjects.policyArtifactsPage.unassignedManageButton).toHaveCount(0);
@@ -115,31 +151,27 @@ export const describeArtifactTabPolicyDetailsItemScoped = (artifact: ArtifactTab
       );
 
       spaceTest(
-        `ALL user can add an artifact from the policy tab`,
-        async ({ browserAuth, pageObjects, endpointArtifactItems, endpointPolicy }) => {
+        `ALL user can add an artifact from an empty tab`,
+        async ({ browserAuth, page, pageObjects, endpointArtifactItems, endpointPolicy }) => {
           spaceTest.setTimeout(90_000);
 
-          // An unassigned item puts the tab in the "unassigned" state, whose
-          // manage button leads to the list page with the policy back link.
-          await endpointArtifactItems.create({
-            listId,
-            name: `${artifact.artifactName} seed`,
-            entries,
-            osTypes,
-          });
           const name = endpointArtifactItems.uniqueName(listId, artifact.artifactName);
+          const stopEmptyListMock = await mockEmptyArtifactList(page, listId);
 
           await browserAuth.loginAsEndpointPolicyManager();
           await pageObjects.policyDetailsPage.goto(endpointPolicy.id);
           await pageObjects.policyDetailsPage.openArtifactTab(artifact.tabTestSubj);
-          await pageObjects.policyArtifactsPage.waitForEmptyUnassigned();
+          await pageObjects.policyArtifactsPage.waitForEmptyUnexisting();
 
-          await spaceTest.step('create a per-policy artifact from the manage page', async () => {
-            await pageObjects.policyArtifactsPage.openManageFromUnassigned();
-            await pageObjects.artifactListPage.waitForList(artifact.pagePrefix);
-            await pageObjects.artifactListPage.openCreateFromPage(artifact.pagePrefix);
+          await expect(pageObjects.policyArtifactsPage.unexistingImportButton).toBeVisible();
+
+          await spaceTest.step('create a per-policy artifact from the empty tab', async () => {
+            await pageObjects.policyArtifactsPage.openCreateFromEmptyTab();
             await pageObjects.policyArtifactsPage.fillCreateForm(artifact.kind, name);
             await pageObjects.policyArtifactsPage.selectPerPolicyAssignment();
+            // From here on the list page sees the real list, items from other
+            // spec files included, so the assertions target this card by name.
+            await stopEmptyListMock();
             await pageObjects.policyArtifactsPage.submitCreateForm(artifact.pagePrefix);
 
             const card = pageObjects.artifactListPage.cardByName(artifact.pagePrefix, name);
