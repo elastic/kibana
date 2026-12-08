@@ -53,9 +53,8 @@ export function RowHeightSettings({
   ['data-test-subj']: dataTestSubj,
   fullWidth,
 }: RowHeightSettingsProps) {
-  const formRowId = useGeneratedHtmlId({ prefix: 'unifiedDataTableRowHeight' });
-  // The form row only links its error text to its direct child, so the number field is linked explicitly
-  const errorId = `${formRowId}-error-0`;
+  // The form row only wires its label and error to its direct child (the flex group), so the number field is linked explicitly
+  const errorId = useGeneratedHtmlId({ prefix: 'unifiedDataTableLineCountError' });
   const isCustomMode = rowHeight === RowHeightMode.custom;
   const isLineCountInvalid =
     isCustomMode &&
@@ -86,12 +85,11 @@ export function RowHeightSettings({
   return (
     <>
       <EuiFormRow
-        id={formRowId}
         label={label}
         aria-label={label}
         display="columnCompressed"
         isInvalid={isLineCountInvalid}
-        error={isLineCountInvalid ? lineCountError : undefined}
+        error={isLineCountInvalid ? <span id={errorId}>{lineCountError}</span> : undefined}
         data-test-subj={dataTestSubj}
         fullWidth
       >
@@ -121,6 +119,7 @@ export function RowHeightSettings({
             max={maxRowHeight}
             required
             isInvalid={isLineCountInvalid}
+            aria-label={label}
             aria-describedby={isLineCountInvalid ? errorId : undefined}
             step={1}
             disabled={rowHeight !== RowHeightMode.custom}

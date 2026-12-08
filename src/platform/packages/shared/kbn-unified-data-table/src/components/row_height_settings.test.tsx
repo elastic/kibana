@@ -112,6 +112,12 @@ describe('RowHeightSettings', () => {
   describe('validation', () => {
     const getLineCountInput = () => screen.getByTestId('rowHeightSettings_lineCountNumber');
 
+    it('should name the line count field after the setting label', () => {
+      renderRowHeightSettings();
+
+      expect(getLineCountInput()).toHaveAccessibleName('Row height');
+    });
+
     it('should not show an error for a valid line count', () => {
       renderRowHeightSettings();
 

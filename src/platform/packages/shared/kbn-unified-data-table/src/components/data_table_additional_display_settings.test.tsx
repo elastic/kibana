@@ -15,7 +15,10 @@ import { render, screen } from '@testing-library/react';
 import { RowHeightMode } from './row_height_settings';
 import { UnifiedDataTableAdditionalDisplaySettings } from './data_table_additional_display_settings';
 
-jest.spyOn(lodash, 'debounce').mockImplementation((fn: any) => fn);
+const actualDebounce = lodash.debounce;
+const immediateDebounce = (fn: any) =>
+  Object.assign((...args: unknown[]) => fn(...args), { cancel: jest.fn(), flush: jest.fn() });
+const debounceSpy = jest.spyOn(lodash, 'debounce').mockImplementation(immediateDebounce);
 
 const defaultDisplaySettingsProps = {
   headerLineCountInput: 5,
@@ -140,6 +143,57 @@ describe('UnifiedDataTableAdditionalDisplaySettings', () => {
       expect(screen.queryByText(/Sample size must be between/)).not.toBeInTheDocument();
       expect(input).not.toBeInvalid();
       expect(onChangeSampleSizeMock).toHaveBeenLastCalledWith(200);
+    });
+
+    describe('when typing with a real debounce', () => {
+      beforeEach(() => {
+        jest.useFakeTimers();
+        debounceSpy.mockImplementation(actualDebounce);
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+        debounceSpy.mockImplementation(immediateDebounce);
+      });
+
+      it('should not commit a partial value when the final value is out of range', async () => {
+        const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+        const onChangeSampleSizeMock = jest.fn();
+
+        renderDisplaySettings({
+          maxAllowedSampleSize: 500,
+          onChangeSampleSize: onChangeSampleSizeMock,
+          sampleSize: 100,
+        });
+
+        const input = getSampleSizeNumberInput();
+        await user.clear(input);
+        await user.type(input, '502');
+        jest.advanceTimersByTime(500);
+
+        expect(onChangeSampleSizeMock).not.toHaveBeenCalled();
+        expect(input).toHaveValue(502);
+        expect(screen.getByText('Sample size must be between 1 and 500.')).toBeVisible();
+      });
+
+      it('should commit the final value when it is in range', async () => {
+        const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+        const onChangeSampleSizeMock = jest.fn();
+
+        renderDisplaySettings({
+          maxAllowedSampleSize: 500,
+          onChangeSampleSize: onChangeSampleSizeMock,
+          sampleSize: 100,
+        });
+
+        const input = getSampleSizeNumberInput();
+        await user.clear(input);
+        await user.type(input, '250');
+        jest.advanceTimersByTime(500);
+
+        expect(onChangeSampleSizeMock).toHaveBeenCalledTimes(1);
+        expect(onChangeSampleSizeMock).toHaveBeenCalledWith(250);
+      });
     });
 
     it('should not show an error while the input is cleared', async () => {

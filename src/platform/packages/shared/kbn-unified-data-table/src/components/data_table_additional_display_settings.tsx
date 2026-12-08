@@ -318,14 +318,12 @@ export const UnifiedDataTableAdditionalDisplaySettings: React.FC<
 
   const onChangeActiveSampleSize = useCallback<NonNullable<EuiRangeProps['onChange']>>(
     (event) => {
-      if (!('value' in event.target) || !event.target.value) {
-        setActiveSampleSize('');
-        return;
-      }
-
-      const newSampleSize = parseInt(event.target.value, 10);
+      const newSampleSize =
+        'value' in event.target && event.target.value ? parseInt(event.target.value, 10) : NaN;
 
       if (Number.isNaN(newSampleSize)) {
+        // Drop the commit pending from earlier keystrokes, it would overwrite what is being typed
+        debouncedOnChangeSampleSize.cancel();
         setActiveSampleSize('');
         return;
       }
@@ -334,6 +332,9 @@ export const UnifiedDataTableAdditionalDisplaySettings: React.FC<
       setActiveSampleSize(newSampleSize);
       if (isSampleSizeInAllowedRange(newSampleSize, maxAllowedSampleSize)) {
         debouncedOnChangeSampleSize(newSampleSize);
+      } else {
+        // Typing "502" commits "50" otherwise, which resets the input and hides the error
+        debouncedOnChangeSampleSize.cancel();
       }
     },
     [maxAllowedSampleSize, setActiveSampleSize, debouncedOnChangeSampleSize]
