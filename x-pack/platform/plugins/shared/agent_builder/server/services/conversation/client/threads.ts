@@ -193,7 +193,6 @@ export const THREAD_SOURCE_FIELDS = [
   'created_at',
   'updated_at',
   'status',
-  'read',
   'read_by',
   'user_id',
   'user_name',
