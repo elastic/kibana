@@ -88,8 +88,53 @@ export interface ProcessorStatsView {
   instances: ProcessorInstanceStatsView[];
 }
 
+/** The failed requests of a source with one HTTP status. */
+export interface SourceFailureStatusView extends FailureRateView {
+  statusCode: number;
+}
+
+/**
+ * The failed requests of a source, in `{request}`: all of them, the three classes, and every
+ * failed status, highest rate first. Each class is a part of `total`.
+ */
+export interface SourceFailedView {
+  total: FailureRateView;
+  authentication: FailureRateView;
+  authorization: FailureRateView;
+  throttled: FailureRateView;
+  breakdown: SourceFailureStatusView[];
+}
+
+/**
+ * The requests of a source in each bucket of `bucketMs`, as counts, for the chart of the flyout.
+ * `failed` includes the three classes, and `total` includes `failed`. A bucket with no requests has
+ * no point, so `window` says what the series covers.
+ */
+export interface SourceRequestSeriesView {
+  bucketMs: number;
+  unit: string;
+  window: { start: string; end: string };
+  points: Array<{
+    start: string;
+    total: number;
+    failed: number;
+    authentication: number;
+    authorization: number;
+    throttled: number;
+  }>;
+}
+
+/** The requests of a source, per second. `rate` is `null` when it has none in the window. */
+export interface SourceRequestsView {
+  rate: number | null;
+  failed: SourceFailedView;
+  /** Only there when the request asked for it. */
+  series?: SourceRequestSeriesView;
+}
+
 export interface SourceStatsView {
   acceptedRate: number | null;
+  requests: SourceRequestsView;
 }
 
 /** What the mapper returns for one component of a response. */

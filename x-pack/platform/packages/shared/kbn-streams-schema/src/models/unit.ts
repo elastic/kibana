@@ -210,7 +210,12 @@ export const streamsUnitStatsComponentRefSchema = lazySchema(() =>
       include: z.strictObject({ delivery_series: z.boolean().optional() }).optional(),
     }),
     z.strictObject({ kind: z.literal('processor'), id: streamsUnitIdentifierSchema }),
-    z.strictObject({ kind: z.literal('source'), id: streamsUnitIdentifierSchema }),
+    z.strictObject({
+      kind: z.literal('source'),
+      id: streamsUnitIdentifierSchema,
+      /** `requests_series` adds `requests.series`, which costs an extra query. */
+      include: z.strictObject({ requests_series: z.boolean().optional() }).optional(),
+    }),
   ])
 );
 
@@ -339,6 +344,49 @@ export const streamsUnitStatsDeliverySeriesSchema = lazySchema(() =>
   })
 );
 
+/** One class of the failed requests of a source, per second, and its share of all its requests. */
+const statsSourceFailureClassSchema = lazySchema(() =>
+  z.object({
+    rate: statsRateSchema,
+    percentage: statsPercentageSchema,
+  })
+);
+
+/**
+ * The failed requests of a source with one HTTP status. `percentage` is a share of all the
+ * source's requests.
+ */
+const statsSourceFailureStatusSchema = lazySchema(() =>
+  z.object({
+    status_code: z.number().int(),
+    rate: statsRateSchema,
+    percentage: statsPercentageSchema,
+  })
+);
+
+/**
+ * The requests of a source in each bucket of the window, as counts in `unit` (`{request}`), for a
+ * chart. `failed` includes the three classes, and `total` includes `failed`, so
+ * `authentication + authorization + throttled <= failed <= total`. A bucket with no requests has
+ * no point.
+ */
+export const streamsUnitStatsSourceRequestSeriesSchema = lazySchema(() =>
+  z.object({
+    bucket_ms: z.number(),
+    unit: z.string(),
+    points: z.array(
+      z.object({
+        start: z.string(),
+        total: z.number(),
+        failed: z.number(),
+        authentication: z.number(),
+        authorization: z.number(),
+        throttled: z.number(),
+      })
+    ),
+  })
+);
+
 export const streamsUnitStatsDestinationResultSchema = lazySchema(() =>
   z.object({
     error: streamsUnitStatsErrorSchema.optional(),
@@ -415,6 +463,35 @@ export const streamsUnitStatsSourceResultSchema = lazySchema(() =>
        */
       accepted: z.object({ rate: statsRateSchema }),
     }),
+    /**
+     * The requests the source completed, per second, in `{request}`. Every `value` is null when the
+     * source has no request in the window. `failed` is outcome "failure", and `authentication`
+     * (HTTP 401), `authorization` (HTTP 403) and `throttled` (HTTP 429) are parts of it: 0 when the
+     * source has requests and none of that class. `breakdown` lists every failed status, highest
+     * rate first, limited to the highest ones, and is missing when it has no entries. A request
+     * that the collector could not tie to a source, such as one for an unknown source, is not
+     * counted. This server always sends it. A server from before it did not, so a client treats a
+     * missing block as no requests.
+     */
+    requests: z
+      .object({
+        rate: statsRateSchema,
+        failed: z.object({
+          rate: statsRateSchema,
+          percentage: statsPercentageSchema,
+          authentication: statsSourceFailureClassSchema,
+          authorization: statsSourceFailureClassSchema,
+          throttled: statsSourceFailureClassSchema,
+          breakdown: z.array(statsSourceFailureStatusSchema).optional(),
+        }),
+        /**
+         * Present only when the request asks for it, and then with no points when nothing was
+         * found. A source whose series could not be read leaves it out, and has an `error`. With
+         * no metrics stream yet, it is left out with no `error`. It covers `meta.window`.
+         */
+        series: streamsUnitStatsSourceRequestSeriesSchema.optional(),
+      })
+      .optional(),
   })
 );
 
@@ -508,6 +585,8 @@ export namespace StreamsUnit {
   export type StatsProcessorInstance = z.infer<typeof streamsUnitStatsProcessorInstanceSchema>;
   export type StatsProcessorResult = z.infer<typeof streamsUnitStatsProcessorResultSchema>;
   export type StatsSourceResult = z.infer<typeof streamsUnitStatsSourceResultSchema>;
+  export type StatsSourceRequests = NonNullable<StatsSourceResult['requests']>;
+  export type StatsSourceRequestSeries = z.infer<typeof streamsUnitStatsSourceRequestSeriesSchema>;
   export type StatsMeta = z.infer<typeof streamsUnitStatsMetaSchema>;
   export type StatsResponse = z.infer<typeof streamsUnitStatsResponseSchema>;
   export type HealthResponse = z.infer<typeof streamsUnitHealthResponseSchema>;

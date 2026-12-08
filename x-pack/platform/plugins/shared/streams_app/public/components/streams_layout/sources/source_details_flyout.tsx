@@ -28,10 +28,12 @@ import {
 import { FormattedDate, FormattedMessage } from '@kbn/i18n-react';
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout } from '@kbn/ui-callout';
+import { SOURCE_TYPES_WITH_STATS } from '../../stream_management/data_management/stream_detail_canvas/nodes/source_stats_status';
 import type { SourceViewModel } from './types';
 import { SOURCE_TYPE_CONFIG_BY_TYPE } from './source_type_config';
 import { SourceSetupInstructions } from './source_setup_instructions';
 import { RevealedApiKeyCallout } from './revealed_api_key_callout';
+import { SourceRequestsSection } from './source_requests_section';
 import type { SourcesController } from './sources_context';
 import { DeleteSourcesConfirmation } from './delete_sources_confirmation';
 import type { SourceApiKeyPrivilegeFailure } from './source_api_keys';
@@ -152,6 +154,12 @@ export const SourceDetailsFlyout = ({
           </EuiText>
         </EuiFlyoutHeader>
         <EuiFlyoutBody>
+          {SOURCE_TYPES_WITH_STATS.includes(source.type) && (
+            <>
+              <SourceRequestsSection sourceId={source.id} />
+              <EuiSpacer size="m" />
+            </>
+          )}
           <EuiTitle size="xxs">
             <h3>
               {i18n.translate('xpack.streams.sources.destinationsTitle', {
