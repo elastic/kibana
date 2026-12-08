@@ -262,7 +262,8 @@ export const registerRoutes = (
         },
       },
       summary: `Create an agent policy`,
-      description: `Create a new agent policy.`,
+      description:
+        'Create a new agent policy. Requests that include `outputs`, `fleet`, or `agent.download` overrides also require the Fleet **Settings: All** privilege.',
       options: {
         tags: ['oas-tag:Elastic Agent policies'],
       },
@@ -340,7 +341,8 @@ export const registerRoutes = (
         },
       },
       summary: `Update an agent policy`,
-      description: `Update an agent policy by ID.`,
+      description:
+        'Update an agent policy by ID. Requests that include `outputs`, `fleet`, or `agent.download` overrides also require the Fleet **Settings: All** privilege, even if the values are unchanged.',
       options: {
         tags: ['oas-tag:Elastic Agent policies'],
       },
