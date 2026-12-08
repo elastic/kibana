@@ -46,6 +46,7 @@ import {
   ENTITY_ID_COLUMN,
   generateListQueries,
   getDynamicBlock,
+  InventoryDefinitionError,
   planSources,
   resolveIdentityPlan,
 } from '../inventory/generator';
@@ -61,6 +62,7 @@ import {
   CLASSIC_ALERT_INDICES,
   MAX_ALERT_COUNT_ROWS,
   MAX_V2_ALERT_COUNT_ROWS,
+  MAX_V2_RULE_IDS,
   V2_ALERT_COUNT_COLUMN,
   V2_ALERT_INDEX,
   V2_ALERT_LOOKBACK_MS,
@@ -73,9 +75,22 @@ interface AlertCountSource {
   indexPattern: string;
   countColumn: string;
   maxRows: number;
-  /** Throws `InventoryDefinitionError` when the identity cannot be read from this system's alerts. */
-  buildQuery: () => GeneratedQuery;
+  /**
+   * Returns null when there is nothing to count. Throws `InventoryDefinitionError` when the identity
+   * cannot be read from this system's alerts.
+   */
+  buildQuery: () => Promise<GeneratedQuery | null>;
 }
+
+/** The rules that exist in the request's space, as far as one lookup returned them. */
+export interface RuleIdsPage {
+  ids: string[];
+  /** How many rules exist; more than `ids.length` when the lookup was cut short. */
+  total: number;
+}
+
+/** Looks up the ids of the alerting v2 rules in the request's space, as the requesting user. */
+export type ListRuleIds = () => Promise<RuleIdsPage>;
 
 /** Everything the list queries are generated from. */
 interface ListPlan {
@@ -199,7 +214,9 @@ export class InventoryService {
     private readonly definitionsClient: Pick<EntityDefinitionsClient, 'get' | 'list'>,
     private readonly esClient: ElasticsearchClient,
     private readonly logger: Logger,
-    private readonly spaceId: string
+    private readonly spaceId: string,
+    /** Absent when alerting v2 is not available; the response then has no `alertCountsV2`. */
+    private readonly listAlertingV2RuleIds?: ListRuleIds
   ) {}
 
   /**
@@ -257,6 +274,7 @@ export class InventoryService {
 
     // Settled, not raced: one failing source must not hide the rows of the others. The alert count
     // query runs beside the list queries, and its failure is reported in `alertCounts.errors`.
+    const { listAlertingV2RuleIds } = this;
     const [outcomes, alerts, alertsV2] = await Promise.all([
       Promise.allSettled(queries.map((query) => executeEsql(this.esClient, query, { signal }))),
       includeAlertCounts
@@ -266,23 +284,19 @@ export class InventoryService {
               indexPattern: CLASSIC_ALERT_INDICES,
               countColumn: ALERT_COUNT_COLUMN,
               maxRows: MAX_ALERT_COUNT_ROWS,
-              buildQuery: () => buildClassicAlertCountQuery(definition, this.spaceId),
+              buildQuery: async () => buildClassicAlertCountQuery(definition, this.spaceId),
             },
             signal
           )
         : undefined,
-      includeAlertCounts
+      includeAlertCounts && listAlertingV2RuleIds
         ? this.countAlerts(
             definition,
             {
               indexPattern: V2_ALERT_INDEX,
               countColumn: V2_ALERT_COUNT_COLUMN,
               maxRows: MAX_V2_ALERT_COUNT_ROWS,
-              buildQuery: () =>
-                buildAlertingV2AlertCountQuery(definition, {
-                  spaceId: this.spaceId,
-                  from: new Date(Date.now() - V2_ALERT_LOOKBACK_MS),
-                }),
+              buildQuery: () => this.buildAlertingV2Query(definition, listAlertingV2RuleIds),
             },
             signal
           )
@@ -364,6 +378,31 @@ export class InventoryService {
   };
 
   /**
+   * Builds the v2 count query over the alerts of the rules that exist now. Returns null when the
+   * space has no rule, and throws `InventoryDefinitionError` when it has more rules than the query
+   * can be given, because a partial list would undercount without saying so.
+   */
+  private buildAlertingV2Query = async (
+    definition: RegisteredEntityDefinition,
+    listRuleIds: ListRuleIds
+  ): Promise<GeneratedQuery | null> => {
+    const { ids, total } = await listRuleIds();
+    if (total > MAX_V2_RULE_IDS) {
+      throw new InventoryDefinitionError(
+        `the space has ${total} alerting v2 rules, more than the ${MAX_V2_RULE_IDS} an alert count can be limited to`
+      );
+    }
+    if (ids.length === 0) {
+      return null;
+    }
+    return buildAlertingV2AlertCountQuery(definition, {
+      spaceId: this.spaceId,
+      from: new Date(Date.now() - V2_ALERT_LOOKBACK_MS),
+      ruleIds: ids,
+    });
+  };
+
+  /**
    * Counts the active alerts of one alert system for every entity of the definition's type with
    * one query. A definition whose identity cannot be read from an alert, or a query that fails, is
    * reported in `errors` and leaves the counts empty; nothing here fails the request.
@@ -380,9 +419,9 @@ export class InventoryService {
     { indexPattern, countColumn, maxRows, buildQuery }: AlertCountSource,
     signal: AbortSignal | undefined
   ): Promise<AlertCounts> => {
-    let query: GeneratedQuery;
+    let query: GeneratedQuery | null;
     try {
-      query = buildQuery();
+      query = await buildQuery();
     } catch (error) {
       if (error.name !== 'InventoryDefinitionError') {
         this.logger.error(
@@ -402,6 +441,10 @@ export class InventoryService {
           },
         ],
       };
+    }
+
+    if (!query) {
+      return { byEntityId: {}, inMaintenanceByEntityId: {}, query: null, errors: [] };
     }
 
     const [outcome] = await Promise.allSettled([executeEsql(this.esClient, query, { signal })]);

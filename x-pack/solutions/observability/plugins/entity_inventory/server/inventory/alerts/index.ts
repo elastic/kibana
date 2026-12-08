@@ -17,5 +17,6 @@ export {
   V2_ALERT_INDEX,
   V2_ALERT_LOOKBACK_MS,
   MAX_V2_ALERT_COUNT_ROWS,
+  MAX_V2_RULE_IDS,
   V2_ALERT_COUNT_COLUMN,
 } from './alerting_v2_alert_count_query';

@@ -16,11 +16,12 @@ import { toV2AlertIdentity } from './alert_identity';
 import {
   buildAlertingV2AlertCountQuery,
   MAX_V2_ALERT_COUNT_ROWS,
+  MAX_V2_RULE_IDS,
   V2_ALERT_INDEX,
 } from './alerting_v2_alert_count_query';
 
 const from = new Date('2026-12-01T00:00:00.000Z');
-const scope = { spaceId: 'default', from };
+const scope = { spaceId: 'default', from, ruleIds: ['rule-a', 'rule-b'] };
 
 describe('toV2AlertIdentity', () => {
   it('lists the distinct identity fields of a ranked identity', () => {
@@ -86,7 +87,35 @@ describe('buildAlertingV2AlertCountQuery', () => {
 
     expect(esql).toContain(`FROM ${V2_ALERT_INDEX}`);
     expect(esql).toContain('`@timestamp` >= ?from AND type == "alert" AND space_id == ?spaceId');
-    expect(params).toEqual([{ from: '2026-12-01T00:00:00.000Z' }, { spaceId: 'default' }]);
+    expect(params).toEqual([
+      { from: '2026-12-01T00:00:00.000Z' },
+      { spaceId: 'default' },
+      { rule_id_0: 'rule-a' },
+      { rule_id_1: 'rule-b' },
+    ]);
+  });
+
+  it('reads only the events of the given rules and sends each rule id as its own parameter', () => {
+    const { esql, params } = buildAlertingV2AlertCountQuery(hostLikeFixture, {
+      ...scope,
+      ruleIds: ['rule"a'],
+    });
+
+    expect(esql).toContain('| WHERE `rule.id` IN (?rule_id_0)');
+    expect(esql).not.toContain('rule"a');
+    expect(params).toContainEqual({ rule_id_0: 'rule"a' });
+  });
+
+  it.each([
+    ['no rule ids', []],
+    [
+      'more rule ids than a query can be given',
+      Array.from({ length: MAX_V2_RULE_IDS + 1 }, (_, i) => `r${i}`),
+    ],
+  ])('refuses %s', (_name, ruleIds) => {
+    expect(() => buildAlertingV2AlertCountQuery(hostLikeFixture, { ...scope, ruleIds })).toThrow(
+      InventoryDefinitionError
+    );
   });
 
   it('sends the space as a parameter and never in the query text', () => {

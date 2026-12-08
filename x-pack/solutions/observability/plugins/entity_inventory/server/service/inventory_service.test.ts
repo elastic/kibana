@@ -16,10 +16,12 @@ import {
   CLASSIC_ALERT_INDICES,
   MAX_ALERT_COUNT_ROWS,
   MAX_V2_ALERT_COUNT_ROWS,
+  MAX_V2_RULE_IDS,
   V2_ALERT_INDEX,
 } from '../inventory/alerts';
 import { buildColumns, getDynamicBlock } from '../inventory/generator';
 import { alertCountLimitReason } from '../inventory/reasons';
+import type { ListRuleIds } from './inventory_service';
 import { InventoryService } from './inventory_service';
 
 jest.mock('../inventory/generator', () => {
@@ -29,14 +31,20 @@ jest.mock('../inventory/generator', () => {
 
 type RegisteredDefinitions = Awaited<ReturnType<EntityDefinitionsClient['list']>>;
 
-const createService = (definitions: RegisteredDefinitions) => {
+const createService = (definitions: RegisteredDefinitions, listAlertingV2RuleIds?: ListRuleIds) => {
   const list = jest.fn().mockResolvedValue(definitions);
   const get = jest.fn(async (type: string) =>
     definitions.find((definition) => definition.type === type)
   );
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
   const logger = loggingSystemMock.createLogger();
-  const service = new InventoryService({ get, list }, esClient, logger, 'default');
+  const service = new InventoryService(
+    { get, list },
+    esClient,
+    logger,
+    'default',
+    listAlertingV2RuleIds
+  );
   return { service, list, esClient, logger };
 };
 
@@ -1609,6 +1617,8 @@ describe('InventoryService.list with includeAlertCounts', () => {
 describe('InventoryService.list with includeAlertCounts for alerting v2', () => {
   const CART = 'k8s.deployment:scout-cluster/checkout/cart-api';
   const ORPHAN = 'k8s.deployment:scout-cluster/payments/not-listed';
+  const rules = (ids: string[], total = ids.length): ListRuleIds =>
+    jest.fn().mockResolvedValue({ ids, total });
   const isClassicQuery = (query: string) => query.includes('kibana.alert.status');
   const isV2Query = (query: string) => query.includes(`FROM ${V2_ALERT_INDEX}`);
 
@@ -1647,18 +1657,26 @@ describe('InventoryService.list with includeAlertCounts for alerting v2', () => 
     });
   };
 
-  it('sends no v2 query and returns no v2 counts by default', async () => {
+  it('sends no v2 query and returns no v2 counts when alerting v2 is not available', async () => {
     const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
     answer(esClient, v2Response([[1, CART]]));
 
-    const response = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
+    const response = await service.list({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      limit: 10,
+      includeAlertCounts: true,
+    });
 
     expect(esClient.esql.query.mock.calls.some(([{ query }]) => isV2Query(query))).toBe(false);
     expect(response).not.toHaveProperty('alertCountsV2');
   });
 
   it('counts v2 alerts of the listed entities beside the classic counts', async () => {
-    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    const { service, esClient } = createService(
+      [k8sDeploymentOtelAndAgentFixture],
+      rules(['rule-1', 'rule-2'])
+    );
     answer(
       esClient,
       v2Response([
@@ -1678,7 +1696,12 @@ describe('InventoryService.list with includeAlertCounts for alerting v2', () => 
       .map(([body]) => body)
       .filter(({ query }) => isV2Query(query));
     expect(v2Queries).toHaveLength(1);
-    expect(v2Queries[0].params).toEqual([{ from: expect.any(String) }, { spaceId: 'default' }]);
+    expect(v2Queries[0].params).toEqual([
+      { from: expect.any(String) },
+      { spaceId: 'default' },
+      { rule_id_0: 'rule-1' },
+      { rule_id_1: 'rule-2' },
+    ]);
     expect(alertCountsV2?.byEntityId).toEqual({ [CART]: 3 });
     expect(alertCountsV2?.query).toMatchObject({ engine: 'FROM', rowCount: 2, took: 4 });
     expect(alertCountsV2?.errors).toEqual([]);
@@ -1686,7 +1709,10 @@ describe('InventoryService.list with includeAlertCounts for alerting v2', () => 
   });
 
   it('reports a failed v2 query in alertCountsV2.errors and leaves the classic counts alone', async () => {
-    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    const { service, esClient } = createService(
+      [k8sDeploymentOtelAndAgentFixture],
+      rules(['rule-1', 'rule-2'])
+    );
     answer(esClient, { throws: new Error('unknown function FIELD_EXTRACT') });
 
     const { rows, alertCounts, alertCountsV2 } = await service.list({
@@ -1705,7 +1731,10 @@ describe('InventoryService.list with includeAlertCounts for alerting v2', () => 
   });
 
   it('reports reaching the v2 entity limit', async () => {
-    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    const { service, esClient } = createService(
+      [k8sDeploymentOtelAndAgentFixture],
+      rules(['rule-1', 'rule-2'])
+    );
     const unlisted = Array.from(
       { length: MAX_V2_ALERT_COUNT_ROWS - 1 },
       (_, index): [number, string] => [1, `k8s.deployment:scout-cluster/other/unlisted-${index}`]
@@ -1721,5 +1750,67 @@ describe('InventoryService.list with includeAlertCounts for alerting v2', () => 
 
     expect(alertCountsV2?.errors).toContainEqual(expect.objectContaining({ kind: 'limitReached' }));
     expect(alertCountsV2?.byEntityId).toEqual({ [CART]: 7 });
+  });
+
+  it('counts nothing and sends no v2 query when the space has no rule', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture], rules([]));
+    answer(esClient, v2Response([[1, CART]]));
+
+    const { alertCountsV2 } = await service.list({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      limit: 10,
+      includeAlertCounts: true,
+    });
+
+    expect(esClient.esql.query.mock.calls.some(([{ query }]) => isV2Query(query))).toBe(false);
+    expect(alertCountsV2).toEqual({
+      byEntityId: {},
+      inMaintenanceByEntityId: {},
+      query: null,
+      errors: [],
+    });
+  });
+
+  it('reports a space with more rules than a count can be limited to, without a v2 query', async () => {
+    const { service, esClient } = createService(
+      [k8sDeploymentOtelAndAgentFixture],
+      rules(['rule-1'], MAX_V2_RULE_IDS + 1)
+    );
+    answer(esClient, v2Response([[1, CART]]));
+
+    const { alertCountsV2 } = await service.list({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      limit: 10,
+      includeAlertCounts: true,
+    });
+
+    expect(esClient.esql.query.mock.calls.some(([{ query }]) => isV2Query(query))).toBe(false);
+    expect(alertCountsV2?.byEntityId).toEqual({});
+    expect(alertCountsV2?.errors).toEqual([
+      expect.objectContaining({ indexPattern: V2_ALERT_INDEX, kind: 'unusable' }),
+    ]);
+  });
+
+  it('reports a failed rule lookup in alertCountsV2.errors and still lists the rows', async () => {
+    const lookup: ListRuleIds = jest
+      .fn()
+      .mockRejectedValue(new Error('Unauthorized to find rules'));
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture], lookup);
+    answer(esClient, v2Response([[1, CART]]));
+
+    const { rows, alertCountsV2 } = await service.list({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      limit: 10,
+      includeAlertCounts: true,
+    });
+
+    expect(rows.length).toBeGreaterThan(0);
+    expect(alertCountsV2?.byEntityId).toEqual({});
+    expect(alertCountsV2?.errors).toEqual([
+      expect.objectContaining({ kind: 'unusable', reason: 'Unauthorized to find rules' }),
+    ]);
   });
 });
