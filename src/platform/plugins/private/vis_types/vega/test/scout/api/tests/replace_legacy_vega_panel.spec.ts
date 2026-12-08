@@ -104,11 +104,16 @@ apiTest.describe(
       }
     );
 
-    apiTest('should keep a Vega visualization over the limits', async ({ apiClient }) => {
+    apiTest('should replace a Vega visualization over the limits', async ({ apiClient }) => {
       const response = await getReplacementPanel(apiClient, overLimitId);
 
       expect(response).toHaveStatusCode(200);
-      expect(response.body).toStrictEqual({});
+      expect(response.body).toStrictEqual({
+        replacementPanel: {
+          type: 'vega',
+          config: { legacy_ref_id: overLimitId, ...panelSettings },
+        },
+      });
     });
 
     apiTest('should keep a visualization that is not Vega', async ({ apiClient }) => {

@@ -34,8 +34,9 @@ changed.
   change.
 - By-reference legacy Vega panels stay `legacy_vis` when a dashboard is read. The Dashboard app
   replaces them when it loads a dashboard, see below.
-- A working panel that a `vega` panel cannot represent stays `legacy_vis`, and Kibana logs a warning
-  with the reason: an HJSON spec over 1,000,000 characters, or more than 100 filters.
+- A panel over the `vega` limits (an HJSON spec over 1,000,000 characters, or more than 100 filters)
+  stays `legacy_vis`, and Kibana logs a warning naming the exceeded limit. The dashboard validates
+  each replacement on read and drops a panel that fails, so replacing it would lose the panel.
 - A filter that cannot be converted, or a query stored as Elasticsearch DSL, is dropped with a
   warning log, as other panel types drop filters they cannot convert.
 - A panel with no spec cannot render, so the dashboard drops it with a `dropped_panel` warning.
@@ -52,9 +53,11 @@ renders the visualization's content from `GET /internal/vega/legacy_visualizatio
   description, hidden title, time range and drilldowns are kept unchanged.
 - The replacement is both the loaded and the last saved state, so loading doesn't create unsaved
   changes.
-- The same limits apply as for by-value panels. A visualization without a spec stays `legacy_vis`
-  too. Kibana logs each decision through the `legacyPanelReplacement` loggers: a replaced panel at
-  debug level, and a panel that stays `legacy_vis` with the reason. The conversion warnings of
+- Content over the limits is replaced, unlike by-value panels: the panel only references the legacy
+  Vega visualization, so it passes validation. A visualization without a spec stays `legacy_vis`.
+  Kibana logs each decision through the `legacyPanelReplacement` loggers: a replaced panel at debug
+  level, a replaced panel over the limits as a warning naming the exceeded limit, and a panel that
+  stays `legacy_vis` with the reason. The conversion warnings of
   `GET /internal/vega/legacy_visualization/{id}` use the same logger.
 - Saving the dashboard stores the panel as it was stored, a by-reference `legacy_vis` panel, with its
   current title, description, hidden title, time range and drilldowns, through the `vega` embeddable

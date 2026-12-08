@@ -13,7 +13,7 @@ import type { AggregateQuery, Filter, Query } from '@kbn/es-query';
 import { isOfQueryType } from '@kbn/es-query';
 import { VEGA_MAX_FILTERS, VEGA_MAX_SPEC_LENGTH } from '@kbn/vega-constants';
 import type { Logger } from '@kbn/logging';
-import type { VegaByValuePanelState, VegaSpec } from '@kbn/vega-schemas';
+import type { VegaByValuePanelState } from '@kbn/vega-schemas';
 import { specFromText } from './spec';
 
 /** The parts of a legacy Vega visualization (a `legacy_vis` panel's `savedVis`) the replacement reads. */
@@ -38,34 +38,31 @@ export type VegaPanelSettings<Drilldowns = unknown> = Omit<
   'query' | 'filters' | 'spec'
 >;
 
-/** The `vega` panel config, or why a valid legacy Vega panel stays a legacy visualization. */
-export type LegacyVegaReplacementPanelResult<Drilldowns = unknown> =
-  | { config: VegaReplacementPanelConfig<Drilldowns> }
-  | { unsupportedReason: string };
-
 /** A legacy Vega visualization's spec, query and filters, converted for a `vega` panel or library item. */
 export type LegacyVegaContent = Pick<VegaByValuePanelState, 'spec' | 'query' | 'filters'>;
 
-/** A legacy Vega visualization's spec text, as stored, and the spec it converts to. */
-interface LegacyVegaSpec {
-  text: string;
-  spec: VegaSpec;
-}
-
-const readLegacyVegaSpec = ({ params }: Pick<LegacyVegaSavedVis, 'params'>): LegacyVegaSpec => {
+const readLegacyVegaSpecText = ({ params }: Pick<LegacyVegaSavedVis, 'params'>): string => {
   const { spec: text } = params;
   if (typeof text !== 'string') {
     throw new Error('Legacy Vega visualization is missing spec');
   }
-  return { text, spec: specFromText(text) };
+  return text;
 };
 
-const toLegacyVegaContent = (
-  { spec }: LegacyVegaSpec,
-  { data }: Pick<LegacyVegaSavedVis, 'data'>,
-  logger?: Logger
-): LegacyVegaContent => {
-  const { query, filter: storedFilters = [] } = data?.searchSource ?? {};
+/**
+ * Converts a legacy Vega visualization's spec, query and filters for a `vega` panel or library item,
+ * and throws when the visualization has no spec. A filter that cannot be converted and a query
+ * stored as Elasticsearch DSL are dropped, and the logger warns.
+ */
+export const getLegacyVegaContent = ({
+  savedVis,
+  logger,
+}: {
+  savedVis: LegacyVegaSavedVis;
+  logger?: Logger;
+}): LegacyVegaContent => {
+  const spec = specFromText(readLegacyVegaSpecText(savedVis));
+  const { query, filter: storedFilters = [] } = savedVis.data?.searchSource ?? {};
   // Like other panel types, a filter that cannot be converted is dropped, and the logger warns.
   const filters = fromStoredFilters(storedFilters, logger) ?? [];
 
@@ -82,11 +79,18 @@ const toLegacyVegaContent = (
   };
 };
 
-const toUnsupportedReason = (
-  { text, spec }: LegacyVegaSpec,
-  { data }: Pick<LegacyVegaSavedVis, 'data'>
-): string | undefined => {
-  if (spec.format === 'hjson' && text.length > VEGA_MAX_SPEC_LENGTH) {
+/**
+ * Returns which `vega` limit a legacy Vega visualization exceeds (an HJSON spec over the length
+ * limit, or more filters than the limit), or `undefined` when it is within them. Over-limit content
+ * is still replaced, so callers only log it. Throws when the visualization has no spec.
+ */
+export const getLegacyVegaExceededLimit = ({
+  params,
+  data,
+}: Pick<LegacyVegaSavedVis, 'params' | 'data'>): string | undefined => {
+  const text = readLegacyVegaSpecText({ params });
+  // Only a long spec is parsed, to tell HJSON, which the limit applies to, from JSON.
+  if (text.length > VEGA_MAX_SPEC_LENGTH && specFromText(text).format === 'hjson') {
     return `its HJSON spec has ${text.length} characters, over the limit of ${VEGA_MAX_SPEC_LENGTH}`;
   }
 
@@ -97,31 +101,9 @@ const toUnsupportedReason = (
 };
 
 /**
- * Converts a legacy Vega visualization's spec, query and filters for a `vega` panel or library item,
- * and throws when the visualization has no spec. A filter that cannot be converted and a query
- * stored as Elasticsearch DSL are dropped, and the logger warns.
- */
-export const getLegacyVegaContent = ({
-  savedVis,
-  logger,
-}: {
-  savedVis: LegacyVegaSavedVis;
-  logger?: Logger;
-}): LegacyVegaContent => toLegacyVegaContent(readLegacyVegaSpec(savedVis), savedVis, logger);
-
-/**
- * Returns why a `vega` panel cannot represent a legacy Vega visualization (an HJSON spec over the
- * length limit, or more filters than the limit), or `undefined` when it can. Throws when the
- * visualization has no spec.
- */
-export const getLegacyVegaUnsupportedReason = (
-  savedVis: Pick<LegacyVegaSavedVis, 'params' | 'data'>
-): string | undefined => toUnsupportedReason(readLegacyVegaSpec(savedVis), savedVis);
-
-/**
- * Returns the `vega` panel config that replaces a by-value legacy Vega visualization panel, or an
- * `unsupportedReason` for a working panel that a `vega` panel cannot represent, and throws when the
- * visualization has no spec.
+ * Returns the `vega` panel config that replaces a by-value legacy Vega visualization panel, and
+ * throws when the visualization has no spec. Content over the `vega` limits is replaced too, so the
+ * config can fail `vega` panel validation until it is edited within them.
  */
 export const getLegacyVegaReplacementPanel = <Drilldowns = unknown>({
   savedVis,
@@ -131,17 +113,9 @@ export const getLegacyVegaReplacementPanel = <Drilldowns = unknown>({
   savedVis: LegacyVegaSavedVis;
   panelConfig: VegaPanelSettings<Drilldowns>;
   logger?: Logger;
-}): LegacyVegaReplacementPanelResult<Drilldowns> => {
-  const legacySpec = readLegacyVegaSpec(savedVis);
-  const unsupportedReason = toUnsupportedReason(legacySpec, savedVis);
-  if (unsupportedReason) return { unsupportedReason };
-
-  return {
-    config: {
-      ...panelConfig,
-      title: panelConfig.title ?? savedVis.title,
-      description: panelConfig.description ?? savedVis.description,
-      ...toLegacyVegaContent(legacySpec, savedVis, logger),
-    },
-  };
-};
+}): VegaReplacementPanelConfig<Drilldowns> => ({
+  ...panelConfig,
+  title: panelConfig.title ?? savedVis.title,
+  description: panelConfig.description ?? savedVis.description,
+  ...getLegacyVegaContent({ savedVis, logger }),
+});

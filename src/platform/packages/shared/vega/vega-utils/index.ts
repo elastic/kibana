@@ -18,11 +18,10 @@ export {
 export {
   getLegacyVegaContent,
   getLegacyVegaReplacementPanel,
-  getLegacyVegaUnsupportedReason,
+  getLegacyVegaExceededLimit,
 } from './get_legacy_vega_replacement_panel';
 export type {
   LegacyVegaContent,
-  LegacyVegaReplacementPanelResult,
   LegacyVegaSavedVis,
   VegaReplacementPanelConfig,
   VegaPanelSettings,

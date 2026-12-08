@@ -12,24 +12,10 @@ import { loggerMock } from '@kbn/logging-mocks';
 import { VEGA_MAX_FILTERS, VEGA_MAX_SPEC_LENGTH } from '@kbn/vega-constants';
 import { vegaByValuePanelSchema } from '@kbn/vega-schemas';
 import {
-  getLegacyVegaReplacementPanel as getLegacyVegaReplacementPanelResult,
+  getLegacyVegaExceededLimit,
+  getLegacyVegaReplacementPanel,
   type LegacyVegaSavedVis,
 } from './get_legacy_vega_replacement_panel';
-
-const getLegacyVegaReplacementPanel = (
-  ...args: Parameters<typeof getLegacyVegaReplacementPanelResult>
-) => {
-  const result = getLegacyVegaReplacementPanelResult(...args);
-  if (!('config' in result)) {
-    throw new Error(`Expected a vega panel config, got: ${result.unsupportedReason}`);
-  }
-  return result.config;
-};
-
-const getUnsupportedReason = (savedVis: LegacyVegaSavedVis) => {
-  const result = getLegacyVegaReplacementPanelResult({ savedVis, panelConfig: {} });
-  return 'unsupportedReason' in result ? result.unsupportedReason : undefined;
-};
 
 const getSavedVis = ({
   spec = '{ mark: point }',
@@ -206,25 +192,66 @@ describe('getLegacyVegaReplacementPanel', () => {
     );
   });
 
-  describe('a panel the vega panel cannot represent', () => {
-    test('has an HJSON spec over the length limit', () => {
+  describe('a panel over the vega limits', () => {
+    test('is replaced when its HJSON spec is over the length limit, and fails vega validation', () => {
       const spec = `// ${'x'.repeat(VEGA_MAX_SPEC_LENGTH)}`;
-      expect(getUnsupportedReason(getSavedVis({ spec }))).toBe(
-        `its HJSON spec has ${spec.length} characters, over the limit of ${VEGA_MAX_SPEC_LENGTH}`
-      );
+      const config = getLegacyVegaReplacementPanel({
+        savedVis: getSavedVis({ spec }),
+        panelConfig: {},
+      });
+
+      expect(config.spec).toEqual({ format: 'hjson', value: spec });
+      expect(() => vegaByValuePanelSchema.parse(config)).toThrow();
     });
 
-    test('has more filters than the limit', () => {
+    test('is replaced when it has more filters than the limit, and fails vega validation', () => {
       const filters = Array.from({ length: VEGA_MAX_FILTERS + 1 }, () => filter);
-      expect(getUnsupportedReason(getSavedVis({ searchSource: { filter: filters } }))).toBe(
-        `it has ${VEGA_MAX_FILTERS + 1} filters, over the limit of ${VEGA_MAX_FILTERS}`
-      );
+      const config = getLegacyVegaReplacementPanel({
+        savedVis: getSavedVis({ searchSource: { filter: filters } }),
+        panelConfig: {},
+      });
+
+      expect(config.filters).toHaveLength(VEGA_MAX_FILTERS + 1);
+      expect(() => vegaByValuePanelSchema.parse(config)).toThrow();
     });
+  });
+});
+
+describe('getLegacyVegaExceededLimit', () => {
+  test('names an HJSON spec over the length limit', () => {
+    const spec = `// ${'x'.repeat(VEGA_MAX_SPEC_LENGTH)}`;
+    expect(getLegacyVegaExceededLimit(getSavedVis({ spec }))).toBe(
+      `its HJSON spec has ${spec.length} characters, over the limit of ${VEGA_MAX_SPEC_LENGTH}`
+    );
+  });
+
+  test('does not limit the length of a JSON spec', () => {
+    const spec = JSON.stringify({ description: 'x'.repeat(VEGA_MAX_SPEC_LENGTH) });
+    expect(getLegacyVegaExceededLimit(getSavedVis({ spec }))).toBeUndefined();
+  });
+
+  test('names more filters than the limit', () => {
+    const filters = Array.from({ length: VEGA_MAX_FILTERS + 1 }, () => filter);
+    expect(getLegacyVegaExceededLimit(getSavedVis({ searchSource: { filter: filters } }))).toBe(
+      `it has ${VEGA_MAX_FILTERS + 1} filters, over the limit of ${VEGA_MAX_FILTERS}`
+    );
+  });
+
+  test('returns undefined for content within the limits', () => {
+    expect(getLegacyVegaExceededLimit(getSavedVis())).toBeUndefined();
   });
 
   test('throws when the visualization has no spec', () => {
+    expect(() => getLegacyVegaExceededLimit({ ...getSavedVis(), params: {} })).toThrow(
+      'Legacy Vega visualization is missing spec'
+    );
+  });
+});
+
+describe('getLegacyVegaReplacementPanel without a usable spec', () => {
+  test('throws when the visualization has no spec', () => {
     expect(() =>
-      getLegacyVegaReplacementPanelResult({
+      getLegacyVegaReplacementPanel({
         savedVis: { ...getSavedVis(), params: {} },
         panelConfig: {},
       })
