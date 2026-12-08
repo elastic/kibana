@@ -72,9 +72,7 @@ describe('DestinationNode', () => {
 
     expect(mockUseDestinationStats).toHaveBeenCalledWith(undefined);
     expect(mockUseDestinationStats).not.toHaveBeenCalledWith('es-prod');
-    expect(screen.getByTestId('streamsCanvasDestinationNotFlowing').textContent).toBe(
-      'Data not flowing in'
-    );
+    expect(isShown('streamsCanvasDestinationRate')).toBe(false);
   });
 
   it('shows the stats footer of a remote Elasticsearch destination, without an index count', () => {
