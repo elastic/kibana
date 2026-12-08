@@ -104,8 +104,8 @@ describe('SummaryClient', () => {
                 field: '@timestamp',
                 ranges: [
                   {
-                    from: '2022-12-31T22:54:00.000Z',
-                    to: '2022-12-31T23:54:00.000Z',
+                    from: '2022-12-31T22:57:00.000Z',
+                    to: '2022-12-31T23:57:00.000Z',
                   },
                 ],
               },
@@ -119,8 +119,8 @@ describe('SummaryClient', () => {
                 field: '@timestamp',
                 ranges: [
                   {
-                    from: '2022-12-31T23:49:00.000Z',
-                    to: '2022-12-31T23:54:00.000Z',
+                    from: '2022-12-31T23:52:00.000Z',
+                    to: '2022-12-31T23:57:00.000Z',
                   },
                 ],
               },
@@ -141,6 +141,60 @@ describe('SummaryClient', () => {
           name: SHORT_WINDOW,
           sli: 0.966667,
           burnRate: 33.333,
+        });
+      });
+
+      it('ends the lookback windows at the given date', async () => {
+        const slo = createSLO({ budgetingMethod: 'occurrences' });
+        const lookbackWindows = [
+          { name: LONG_WINDOW, duration: new Duration(1, DurationUnit.Hour) },
+          { name: SHORT_WINDOW, duration: new Duration(5, DurationUnit.Minute) },
+        ];
+        const bucket = { doc_count: 1, total: { value: 100 }, good: { value: 90 } };
+        esClientMock.search.mockResolvedValueOnce({
+          ...commonEsResponse,
+          aggregations: {
+            [LONG_WINDOW]: { buckets: [bucket] },
+            [SHORT_WINDOW]: { buckets: [bucket] },
+          },
+        });
+        const client = new DefaultBurnRatesClient(esClientMock);
+
+        await client.calculate(
+          slo,
+          ALL_VALUE,
+          lookbackWindows,
+          undefined,
+          new Date('2022-12-30T12:00:00.000Z')
+        );
+
+        expect(esClientMock.search.mock.lastCall?.[0]).toMatchObject({
+          query: {
+            bool: {
+              filter: expect.arrayContaining([
+                {
+                  range: {
+                    '@timestamp': {
+                      gte: '2022-12-30T10:57:00.000Z',
+                      lt: '2022-12-30T11:57:00.000Z',
+                    },
+                  },
+                },
+              ]),
+            },
+          },
+          aggs: {
+            [LONG_WINDOW]: {
+              date_range: {
+                ranges: [{ from: '2022-12-30T10:57:00.000Z', to: '2022-12-30T11:57:00.000Z' }],
+              },
+            },
+            [SHORT_WINDOW]: {
+              date_range: {
+                ranges: [{ from: '2022-12-30T11:52:00.000Z', to: '2022-12-30T11:57:00.000Z' }],
+              },
+            },
+          },
         });
       });
     });
@@ -455,8 +509,8 @@ describe('SummaryClient', () => {
                 field: '@timestamp',
                 ranges: [
                   {
-                    from: '2022-12-31T22:46:00.000Z',
-                    to: '2022-12-31T23:46:00.000Z',
+                    from: '2022-12-31T22:53:00.000Z',
+                    to: '2022-12-31T23:53:00.000Z',
                   },
                 ],
               },
@@ -478,8 +532,8 @@ describe('SummaryClient', () => {
                 field: '@timestamp',
                 ranges: [
                   {
-                    from: '2022-12-31T23:41:00.000Z',
-                    to: '2022-12-31T23:46:00.000Z',
+                    from: '2022-12-31T23:48:00.000Z',
+                    to: '2022-12-31T23:53:00.000Z',
                   },
                 ],
               },

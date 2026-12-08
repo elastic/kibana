@@ -48,7 +48,8 @@ export interface BurnRatesClient {
     slo: SLODefinition,
     instanceId: string,
     lookbackWindows: LookbackWindow[],
-    remoteName?: string
+    remoteName?: string,
+    at?: Date
   ): Promise<BurnRateResult[]>;
   calculateBatch(params: CalculateBatchParams[]): Promise<BurnRateResult[][]>;
 }
@@ -62,7 +63,6 @@ interface BatchItemMeta {
   lookbackWindows: LookbackWindow[];
   sortedLookbackWindows: LookbackWindow[];
   longestDateRange: DateRange;
-  delayInSeconds: number;
 }
 
 export class DefaultBurnRatesClient implements BurnRatesClient {
@@ -72,7 +72,8 @@ export class DefaultBurnRatesClient implements BurnRatesClient {
     slo: SLODefinition,
     instanceId: string,
     lookbackWindows: LookbackWindow[],
-    remoteName?: string
+    remoteName?: string,
+    at: Date = new Date()
   ): Promise<Array<{ burnRate: number; sli: number; name: WindowName }>> {
     const sortedLookbackWindows = [...lookbackWindows].sort((a, b) =>
       a.duration.isShorterThan(b.duration) ? 1 : -1
@@ -80,7 +81,7 @@ export class DefaultBurnRatesClient implements BurnRatesClient {
     const longestLookbackWindow = sortedLookbackWindows[0];
     const delayInSeconds = getDelayInSecondsFromSLO(slo);
     const longestDateRange = getLookbackDateRange(
-      new Date(),
+      at,
       longestLookbackWindow.duration,
       delayInSeconds
     );
@@ -94,16 +95,8 @@ export class DefaultBurnRatesClient implements BurnRatesClient {
       index,
       aggs:
         slo.budgetingMethod === 'occurrences'
-          ? toLookbackWindowsAggregationsQuery(
-              longestDateRange.to,
-              sortedLookbackWindows,
-              delayInSeconds
-            )
-          : toLookbackWindowsSlicedAggregationsQuery(
-              longestDateRange.to,
-              sortedLookbackWindows,
-              delayInSeconds
-            ),
+          ? toLookbackWindowsAggregationsQuery(longestDateRange.to, sortedLookbackWindows)
+          : toLookbackWindowsSlicedAggregationsQuery(longestDateRange.to, sortedLookbackWindows),
     });
 
     return handleWindowedResult(result.aggregations, lookbackWindows, slo);
@@ -140,7 +133,6 @@ export class DefaultBurnRatesClient implements BurnRatesClient {
           lookbackWindows,
           sortedLookbackWindows,
           longestDateRange,
-          delayInSeconds,
         };
       }
     );
@@ -170,8 +162,7 @@ export class DefaultBurnRatesClient implements BurnRatesClient {
 
     const memberAggs: Record<string, AggregationsAggregationContainer> = {};
     for (let i = 0; i < perItemMeta.length; i++) {
-      const { slo, instanceId, sortedLookbackWindows, longestDateRange, delayInSeconds } =
-        perItemMeta[i];
+      const { slo, instanceId, sortedLookbackWindows, longestDateRange } = perItemMeta[i];
 
       const filterClauses: QueryDslQueryContainer[] = [
         { term: { 'slo.id': slo.id } },
@@ -194,16 +185,8 @@ export class DefaultBurnRatesClient implements BurnRatesClient {
         filter: { bool: { filter: filterClauses } },
         aggs:
           slo.budgetingMethod === 'occurrences'
-            ? toLookbackWindowsAggregationsQuery(
-                longestDateRange.to,
-                sortedLookbackWindows,
-                delayInSeconds
-              )
-            : toLookbackWindowsSlicedAggregationsQuery(
-                longestDateRange.to,
-                sortedLookbackWindows,
-                delayInSeconds
-              ),
+            ? toLookbackWindowsAggregationsQuery(longestDateRange.to, sortedLookbackWindows)
+            : toLookbackWindowsSlicedAggregationsQuery(longestDateRange.to, sortedLookbackWindows),
       };
     }
 
@@ -243,21 +226,16 @@ export class DefaultBurnRatesClient implements BurnRatesClient {
     perItemMeta: BatchItemMeta[]
   ): Promise<BurnRateResult[][]> {
     const searches = perItemMeta.flatMap(
-      ({ index, slo, instanceId, sortedLookbackWindows, longestDateRange, delayInSeconds }) => [
+      ({ index, slo, instanceId, sortedLookbackWindows, longestDateRange }) => [
         { index },
         {
           ...commonQuery(slo, instanceId, longestDateRange),
           aggs:
             slo.budgetingMethod === 'occurrences'
-              ? toLookbackWindowsAggregationsQuery(
-                  longestDateRange.to,
-                  sortedLookbackWindows,
-                  delayInSeconds
-                )
+              ? toLookbackWindowsAggregationsQuery(longestDateRange.to, sortedLookbackWindows)
               : toLookbackWindowsSlicedAggregationsQuery(
                   longestDateRange.to,
-                  sortedLookbackWindows,
-                  delayInSeconds
+                  sortedLookbackWindows
                 ),
         },
       ]
@@ -308,18 +286,10 @@ function commonQuery(
   };
 }
 
-function toLookbackWindowsAggregationsQuery(
-  startedAt: Date,
-  sortedLookbackWindow: LookbackWindow[],
-  delayInSeconds = 0
-) {
+function toLookbackWindowsAggregationsQuery(endAt: Date, sortedLookbackWindow: LookbackWindow[]) {
   return sortedLookbackWindow.reduce<Record<string, AggregationsAggregationContainer>>(
     (acc, lookbackWindow) => {
-      const lookbackDateRange = getLookbackDateRange(
-        startedAt,
-        lookbackWindow.duration,
-        delayInSeconds
-      );
+      const lookbackDateRange = getLookbackDateRange(endAt, lookbackWindow.duration);
 
       return {
         ...acc,
@@ -344,18 +314,10 @@ function toLookbackWindowsAggregationsQuery(
   );
 }
 
-function toLookbackWindowsSlicedAggregationsQuery(
-  startedAt: Date,
-  lookbackWindows: LookbackWindow[],
-  delayInSeconds = 0
-) {
+function toLookbackWindowsSlicedAggregationsQuery(endAt: Date, lookbackWindows: LookbackWindow[]) {
   return lookbackWindows.reduce<Record<string, AggregationsAggregationContainer>>(
     (acc, lookbackWindow) => {
-      const lookbackDateRange = getLookbackDateRange(
-        startedAt,
-        lookbackWindow.duration,
-        delayInSeconds
-      );
+      const lookbackDateRange = getLookbackDateRange(endAt, lookbackWindow.duration);
 
       return {
         ...acc,
