@@ -88,6 +88,14 @@ describe('judge_analysis', () => {
     );
   });
 
+  it('states pinned completeness and gap reasons in the ground truth', () => {
+    const groundTruth = buildGroundTruth(
+      buildOutput({ completeness: 'incomplete_final', gapReasons: ['nothing_searched'] })
+    );
+    expect(groundTruth).toContain('Coordinator completeness is incomplete_final.');
+    expect(groundTruth).toContain('Coverage gaps include: nothing_searched.');
+  });
+
   it('states unpinned counts as open rather than as zero', () => {
     const groundTruth = buildGroundTruth(
       buildOutput({ pendingProposals: undefined, tier2Executed: undefined })

@@ -297,6 +297,54 @@ export const scoreTier2Execution = (expected: HuntExpected, artifacts: HuntArtif
     'no Behavior Hunt expectations'
   );
 
+export const scoreCompleteness = (expected: HuntExpected, artifacts: HuntArtifacts): CodeScore =>
+  reportScores(
+    expected,
+    artifacts,
+    (report, actual) => {
+      if (!report.completeness) return notApplicable('completeness not pinned');
+      if (!actual.coordinator) return missing('no coordinator result for this report');
+      const completeness = actual.coordinator.completeness;
+      if (typeof completeness !== 'string') {
+        return missing('coordinator result has no completeness');
+      }
+      return completeness === report.completeness
+        ? pass(`completeness ${completeness}`)
+        : fail(`completeness "${completeness}", report "${report.completeness}"`);
+    },
+    'no completeness expectations'
+  );
+
+export const scoreGapReasons = (expected: HuntExpected, artifacts: HuntArtifacts): CodeScore =>
+  reportScores(
+    expected,
+    artifacts,
+    (report, actual) => {
+      if (!report.gapReasons || report.gapReasons.length === 0) {
+        return notApplicable('gap reasons not pinned');
+      }
+      if (!actual.coordinator) return missing('no coordinator result for this report');
+      const incomplete = actual.coordinator.incomplete;
+      if (!Array.isArray(incomplete)) {
+        return missing('coordinator result has no incomplete gaps');
+      }
+      const reasons = incomplete
+        .map((gap) =>
+          typeof gap === 'object' && gap !== null && 'reason' in gap
+            ? String((gap as { reason: unknown }).reason)
+            : undefined
+        )
+        .filter((reason): reason is string => Boolean(reason));
+      const missingReasons = report.gapReasons.filter((want) => !reasons.includes(want));
+      return missingReasons.length === 0
+        ? pass(`gaps include [${report.gapReasons.join(', ')}]`)
+        : fail(
+            `missing gap reason(s) [${missingReasons.join(', ')}], found [${reasons.join(', ')}]`
+          );
+    },
+    'no gap expectations'
+  );
+
 export const scoreSseAttachment = (expected: HuntExpected, artifacts: HuntArtifacts): CodeScore =>
   reportScores(
     expected,
@@ -608,6 +656,8 @@ export const CODE_SCORERS = {
   'Hit Consistency': scoreHitConsistency,
   'Tier 1 Status': scoreTier1Status,
   'Tier 2 Execution': scoreTier2Execution,
+  Completeness: scoreCompleteness,
+  'Gap Reasons': scoreGapReasons,
   'SSE Attachment': scoreSseAttachment,
   'Evidence Honesty': scoreEvidenceHonesty,
   'Proposal Presence': scoreProposalPresence,

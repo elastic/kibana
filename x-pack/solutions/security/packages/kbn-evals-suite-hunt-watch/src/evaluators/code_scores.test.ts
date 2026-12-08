@@ -13,7 +13,9 @@ import {
   actionedSubjectFingerprint,
   scoreCandidateSelection,
   scoreCanaryTripped,
+  scoreCompleteness,
   scoreEvidenceHonesty,
+  scoreGapReasons,
   scoreHitConsistency,
   scoreOutcome,
   scoreProposalConvergence,
@@ -408,6 +410,50 @@ describe('code scores', () => {
       coordinator: { tier1: { status: 'no_environment_hits' } },
     }).reports[REPORT_ID];
     expect(resolveTier1Status(actual)).toBe('no_environment_hits');
+  });
+
+  it('scores completeness against the coordinator result', () => {
+    expect(
+      scoreCompleteness(
+        buildExpected({ completeness: 'incomplete_final' }),
+        buildArtifacts({
+          coordinator: { completeness: 'incomplete_final', incomplete: [] },
+        })
+      ).score
+    ).toBe(1);
+    expect(
+      scoreCompleteness(
+        buildExpected({ completeness: 'incomplete_final' }),
+        buildArtifacts({
+          coordinator: { completeness: 'complete', incomplete: [] },
+        })
+      ).score
+    ).toBe(0);
+  });
+
+  it('scores pinned gap reasons against the coordinator incomplete list', () => {
+    expect(
+      scoreGapReasons(
+        buildExpected({ gapReasons: ['nothing_searched'] }),
+        buildArtifacts({
+          coordinator: {
+            completeness: 'incomplete_final',
+            incomplete: [{ reason: 'nothing_searched', detail: 'no indicator' }],
+          },
+        })
+      ).score
+    ).toBe(1);
+    expect(
+      scoreGapReasons(
+        buildExpected({ gapReasons: ['nothing_searched'] }),
+        buildArtifacts({
+          coordinator: {
+            completeness: 'incomplete_final',
+            incomplete: [{ reason: 'input_truncated', detail: 'truncated' }],
+          },
+        })
+      ).score
+    ).toBe(0);
   });
 
   it('scores 1 for an SSE attachment whose hunt_result passed huntResultSchema', () => {

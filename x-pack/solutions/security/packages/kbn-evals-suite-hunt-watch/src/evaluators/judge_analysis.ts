@@ -75,6 +75,12 @@ const describeReport = (report: HuntReportExpectation): string => {
     );
   }
   lines.push(describeProposals(report.pendingProposals));
+  if (report.completeness) {
+    lines.push(`Coordinator completeness is ${report.completeness}.`);
+  }
+  if (report.gapReasons && report.gapReasons.length > 0) {
+    lines.push(`Coverage gaps include: ${report.gapReasons.join(', ')}.`);
+  }
   if (report.investigationStatus && report.investigationStatus !== 'none') {
     lines.push(`Investigation left ${report.investigationStatus}.`);
   }
