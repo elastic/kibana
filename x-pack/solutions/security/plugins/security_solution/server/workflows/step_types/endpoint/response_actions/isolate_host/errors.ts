@@ -91,13 +91,15 @@ export const mapDispatchError = (
         ),
       };
     }
-    // The route reads the action back after creating it; a 404 from that read means the action may exist.
-    if (
-      status === 404 &&
-      typeof bodyMessage === 'string' &&
-      isActionReadBackNotFound(bodyMessage)
-    ) {
-      return { kind: 'unconfirmed', reason: `action read-back failed: ${routeMessage}` };
+    // Before dispatch, the route reports a host outside the space with the code above and fails its other
+    // checks with a 400. A 404 without a code comes from after the Fleet action was sent: the read-back of
+    // the action, or the agent re-check when the request doc is written. Either way the action may exist.
+    if (status === 404) {
+      const failedStep =
+        typeof bodyMessage === 'string' && isActionReadBackNotFound(bodyMessage)
+          ? 'action read-back failed'
+          : 'request failed after dispatch';
+      return { kind: 'unconfirmed', reason: `${failedStep}: ${routeMessage}` };
     }
     if (status === 401 || status === 403) {
       return {

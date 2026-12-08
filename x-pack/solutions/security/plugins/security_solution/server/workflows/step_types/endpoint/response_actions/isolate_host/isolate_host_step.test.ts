@@ -11,6 +11,7 @@ import type { ExecutionError } from '@kbn/workflows/server';
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
 import { getEndpointAuthzInitialStateMock } from '../../../../../../common/endpoint/service/authz/mocks';
+import { RESPONSE_ACTION_STEP_MAX_STATE_ERROR_LENGTH } from '../../../../../../common/workflows/step_types/endpoint/response_actions/constants';
 import { responseActionStepOutputSchema } from '../../../../../../common/workflows/step_types/endpoint/response_actions/schemas';
 import type {
   IsolateHostInput,
@@ -184,7 +185,6 @@ describe('isolate host step', () => {
       [400, 'The following agent IDs do not support isolate: a', undefined, 'REQUEST_REJECTED'],
       [400, HOST_NOT_ENROLLED, undefined, 'AGENTS_NOT_IN_SPACE'],
       [404, 'Agent b not found', agentNotInSpace, 'AGENTS_NOT_IN_SPACE'],
-      [404, 'Agent b not found', undefined, 'REQUEST_REJECTED'],
       [401, 'denied', undefined, 'MISSING_PRIVILEGE'],
       [403, 'denied', undefined, 'MISSING_PRIVILEGE'],
       [429, 'busy', undefined, 'REQUEST_REJECTED'],
@@ -206,7 +206,14 @@ describe('isolate host step', () => {
         expect(callKibanaApi).toHaveBeenCalledTimes(1);
       }
     );
-    it.each([apiError(408), apiError(503), new Error('socket hang up'), 'unexpected', null])(
+    it.each([
+      apiError(404, 'Agent b not found'),
+      apiError(408),
+      apiError(503),
+      new Error('socket hang up'),
+      'unexpected',
+      null,
+    ])(
       'should return unconfirmed dispatch for %p',
       async (error) => {
         callKibanaApi.mockRejectedValue(error);
@@ -344,7 +351,7 @@ describe('isolate host step', () => {
         expect(context.logger.warn).toHaveBeenCalledTimes(2);
       }
     );
-    it('should keep confirmed hosts when the final poll fails after the deadline', async () => {
+    it('should keep confirmed hosts and failure reasons when the final poll fails after the deadline', async () => {
       const threeHosts = {
         ...state,
         endpoint_ids: ['a', 'b', 'c'],
@@ -356,7 +363,7 @@ describe('isolate host step', () => {
           agentType: 'endpoint',
           agentState: {
             a: { isCompleted: true, wasSuccessful: true },
-            b: { isCompleted: true, wasSuccessful: false, errors: ['x'.repeat(500)] },
+            b: { isCompleted: true, wasSuccessful: false, errors: ['x'.repeat(1_500)] },
             c: { isCompleted: false },
           },
         })
@@ -365,7 +372,12 @@ describe('isolate host step', () => {
       if (!first || !('state' in first) || !first.state) throw new Error('Missing state');
       expect(first.state.last_results).toEqual([
         { endpoint_id: 'a', agent_type: 'endpoint', status: 'success' },
-        { endpoint_id: 'b', agent_type: 'endpoint', status: 'failed' },
+        {
+          endpoint_id: 'b',
+          agent_type: 'endpoint',
+          status: 'failed',
+          error: 'x'.repeat(RESPONSE_ACTION_STEP_MAX_STATE_ERROR_LENGTH),
+        },
         { endpoint_id: 'c', agent_type: 'endpoint', status: 'pending' },
       ]);
 
@@ -376,7 +388,11 @@ describe('isolate host step', () => {
           status: 'partial',
           results: [
             { endpoint_id: 'a', status: 'success' },
-            { endpoint_id: 'b', status: 'failed' },
+            {
+              endpoint_id: 'b',
+              status: 'failed',
+              error: 'x'.repeat(RESPONSE_ACTION_STEP_MAX_STATE_ERROR_LENGTH),
+            },
             { endpoint_id: 'c', status: 'pending' },
           ],
         },

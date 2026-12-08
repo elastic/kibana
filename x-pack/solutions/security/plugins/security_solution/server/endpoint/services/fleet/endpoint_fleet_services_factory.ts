@@ -313,11 +313,7 @@ const checkInCurrentSpace = async ({
     if (err instanceof AgentNotFoundError) {
       throw new EndpointAgentNotInSpaceError(err.message, err);
     }
-    if (
-      err instanceof AgentNotFoundError ||
-      err instanceof AgentPolicyNotFoundError ||
-      err instanceof PackagePolicyNotFoundError
-    ) {
+    if (err instanceof AgentPolicyNotFoundError || err instanceof PackagePolicyNotFoundError) {
       throw new NotFoundError(err.message, err);
     }
 

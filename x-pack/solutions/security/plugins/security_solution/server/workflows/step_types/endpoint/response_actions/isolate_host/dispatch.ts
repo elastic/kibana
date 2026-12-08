@@ -12,7 +12,10 @@ import {
   RESPONSE_ACTION_ID_MAX_LENGTH,
   RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE,
 } from '../../../../../../common/endpoint/service/response_actions/constants';
-import { RESPONSE_ACTION_STEP_MAX_TIMESTAMP_LENGTH } from '../../../../../../common/workflows/step_types/endpoint/response_actions/constants';
+import {
+  RESPONSE_ACTION_STEP_MAX_STATE_ERROR_LENGTH,
+  RESPONSE_ACTION_STEP_MAX_TIMESTAMP_LENGTH,
+} from '../../../../../../common/workflows/step_types/endpoint/response_actions/constants';
 import { responseActionStepEndpointResultSchema } from '../../../../../../common/workflows/step_types/endpoint/response_actions/schemas';
 import type { ResponseActionStepOutput } from '../../../../../../common/workflows/step_types/endpoint/response_actions/schemas';
 import type { ActionDetails } from '../../../../../../common/endpoint/types/actions';
@@ -38,9 +41,13 @@ export const responseActionStepStateSchema = lazySchema(() =>
     dispatched_endpoint_ids: z
       .array(z.string().max(RESPONSE_ACTION_ID_MAX_LENGTH))
       .max(RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE),
-    /** Per-host results from the last successful poll, without `error`, kept for a failed final poll. */
+    /** Per-host results from the last successful poll, with `error` shortened, kept for a failed final poll. */
     last_results: z
-      .array(responseActionStepEndpointResultSchema.omit({ error: true }))
+      .array(
+        responseActionStepEndpointResultSchema.extend({
+          error: z.string().max(RESPONSE_ACTION_STEP_MAX_STATE_ERROR_LENGTH).optional(),
+        })
+      )
       .max(RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE)
       .optional(),
   })

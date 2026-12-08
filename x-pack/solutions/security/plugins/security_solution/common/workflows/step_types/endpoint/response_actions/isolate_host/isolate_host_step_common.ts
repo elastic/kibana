@@ -48,7 +48,7 @@ export const isolateHostStepCommonDefinition: BaseStepDefinition<
           "The step isn't idempotent: every run creates a new action. on-failure.retry sends it again, and a step-level timeout fails the step while the action keeps running, so don't use either on this step. To prevent overlapping runs, use the workflow's settings.concurrency. If Kibana restarts while the request is in flight, the resumed run can also send a second isolate action.\n\n" +
           "The run's user needs Security (Read), Host Isolation (All) and Response Actions History (Read) on a Platinum or higher license. After an in-Kibana waitForApproval, the approver is that user, unless the workflow runs as a service account.\n\n" +
           'Unknown endpoint_ids are skipped and listed in dropped_endpoint_ids. If none is known, or if any belongs to another space, the request is rejected with AGENTS_NOT_IN_SPACE and no action is created.\n\n' +
-          "ACTION_NOT_VISIBLE and STATUS_UNREADABLE_FORBIDDEN mean the action was created, so the host may be isolated even though the step can't read its status.",
+          "ACTION_NOT_VISIBLE and STATUS_UNREADABLE_FORBIDDEN mean the action was created, so the host may be isolated even though the step can't read its status. DISPATCH_UNCONFIRMED means the step couldn't confirm the request, so the action may have been sent and the host may already be isolating, even if it is missing from Response Actions history. Check the host's isolation status before sending it again.",
       }
     ),
     examples: [

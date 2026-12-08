@@ -7,7 +7,7 @@
 
 import { BehaviorSubject } from 'rxjs';
 import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
-import type { ProductFeatureKeyType } from '@kbn/security-solution-features/src/types';
+import type { ProductFeatureKeyType } from '@kbn/security-solution-features';
 import { workflowsExtensionsMock } from '@kbn/workflows-extensions/public/mocks';
 import { isolateHostStepCommonDefinition } from '../../../../../common/workflows/step_types/endpoint/response_actions/isolate_host/isolate_host_step_common';
 import { registerResponseActionWorkflowSteps } from './register_response_action_steps';

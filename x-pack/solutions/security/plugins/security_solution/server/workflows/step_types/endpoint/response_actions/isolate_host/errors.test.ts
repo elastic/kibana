@@ -73,7 +73,7 @@ describe('response action errors', () => {
       });
     });
 
-    it.each([400, 404, 409, 422, 499])(
+    it.each([400, 409, 422, 499])(
       'should reject other HTTP %s as a rejected request without retries',
       (status) => {
         const message = 'The following agent IDs do not support isolate: a';
@@ -117,25 +117,31 @@ describe('response action errors', () => {
       });
     });
 
-    it.each([
-      [404, { message: 'Agent host-b not found' }],
-      [404, { message: 'x', attributes: { code: 'OTHER' } }],
-      [404, { message: 'x', attributes: null }],
-      [400, { message: 'x', attributes: { code: ENDPOINT_ROUTE_ERROR_CODES.AGENT_NOT_IN_SPACE } }],
-    ])('should not read HTTP %s body %p as an agent outside the space', (status, body) => {
-      expect(mapDispatchError(apiError(status, body), options)).toMatchObject({
-        kind: 'rejected',
-        error: { details: { code: 'REQUEST_REJECTED', status } },
-      });
+    it('should not read the agent outside the space code from a non-404', () => {
+      expect(
+        mapDispatchError(
+          apiError(400, {
+            message: 'x',
+            attributes: { code: ENDPOINT_ROUTE_ERROR_CODES.AGENT_NOT_IN_SPACE },
+          }),
+          options
+        )
+      ).toMatchObject({ kind: 'rejected', error: { details: { code: 'REQUEST_REJECTED' } } });
     });
 
-    it('should treat only a non-empty read-back action id as the read-back 404', () => {
-      expect(
-        mapDispatchError(apiError(404, { message: buildActionNotFoundMessage('') }), options)
-      ).toMatchObject({ kind: 'rejected', error: { details: { code: 'REQUEST_REJECTED' } } });
-      expect(
-        mapDispatchError(apiError(404, { message: buildActionNotFoundMessage('a-1') }), options)
-      ).toMatchObject({ kind: 'unconfirmed' });
+    // Before dispatch the route sends a host outside the space with a code and fails other checks with a 400,
+    // so a 404 without the code comes from after the Fleet action was sent (ex. the agent re-check when the
+    // request doc is written) and the action may exist.
+    it.each([
+      [{ message: 'Agent host-b not found' }],
+      [{ message: 'x', attributes: { code: 'OTHER' } }],
+      [{ message: 'x', attributes: null }],
+      [{ message: buildActionNotFoundMessage('') }],
+    ])('should leave a 404 without the agent outside the space code unconfirmed: %p', (body) => {
+      expect(mapDispatchError(apiError(404, body), options)).toEqual({
+        kind: 'unconfirmed',
+        reason: `request failed after dispatch: ${body.message}`,
+      });
     });
 
     it('should leave a 404 from the route reading back the created action unconfirmed', () => {

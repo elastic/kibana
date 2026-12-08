@@ -10,6 +10,7 @@ import type { PollHandlerContext } from '@kbn/workflows-extensions/server';
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
 import { ACTION_DETAILS_ROUTE } from '../../../../../../common/endpoint/constants';
 import { RESPONSE_ACTION_AGENT_TYPE } from '../../../../../../common/endpoint/service/response_actions/constants';
+import { RESPONSE_ACTION_STEP_MAX_STATE_ERROR_LENGTH } from '../../../../../../common/workflows/step_types/endpoint/response_actions/constants';
 import type { ActionDetails } from '../../../../../../common/endpoint/types/actions';
 import {
   toEndpointResults,
@@ -52,6 +53,19 @@ export const firstPollDelayMs = (deadlineAt: string): number | undefined => {
   if (remaining >= RESPONSE_ACTION_STEP_POLL_POLICY.initialMs) return undefined;
   return Math.min(remaining, RESPONSE_ACTION_STEP_POLL_POLICY.initialMs / 2);
 };
+
+/**
+ * Per-host results to keep in step state, so a failed final poll does not lose hosts that already confirmed,
+ * or why a host failed. The error is shortened so state stays small with many hosts.
+ */
+const toStateResults = (
+  results: ResponseActionStepOutput['results']
+): NonNullable<ResponseActionStepState['last_results']> =>
+  results.map(({ error, ...result }) =>
+    error === undefined
+      ? result
+      : { ...result, error: error.slice(0, RESPONSE_ACTION_STEP_MAX_STATE_ERROR_LENGTH) }
+  );
 
 interface PollContinuation {
   state?: ResponseActionStepState;
@@ -115,8 +129,7 @@ export const pollResponseAction = async (
     const status = deriveStepStatus(results, deadlinePassed);
     if (!status) {
       return {
-        // Kept so a failed final poll does not lose hosts that already confirmed.
-        state: { ...state, last_results: results.map(({ error: _error, ...result }) => result) },
+        state: { ...state, last_results: toStateResults(results) },
         nextPollDelayMs: nextPollDelayMs(state.deadline_at),
       };
     }
