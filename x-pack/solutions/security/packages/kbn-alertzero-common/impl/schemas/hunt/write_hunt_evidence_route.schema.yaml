@@ -104,7 +104,8 @@ paths:
                     `incomplete_retryable`, no hit and no technique ids. The
                     run still counts toward the retry bound, so a report whose
                     hunt keeps not finishing is retired as incomplete instead
-                    of being hunted again on every sweep.
+                    of being hunted again on every sweep. A report that is
+                    already settled is left as it was.
             examples:
               WriteHuntEvidenceRequestExample:
                 summary: Stamp a clean run as hunted.

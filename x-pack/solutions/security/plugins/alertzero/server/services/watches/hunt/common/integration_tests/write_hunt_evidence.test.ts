@@ -529,6 +529,31 @@ describe('writeHuntEvidence against Elasticsearch', () => {
       );
     });
 
+    it.each(['clean', 'hit'])(
+      'leaves a settled %s report as it was instead of reopening it',
+      async (status) => {
+        const settled: StoredElement = {
+          space_id: SPACE,
+          last_hunted_at: '2026-01-01T00:00:00.000Z',
+          last_hunt_status: status,
+          last_hunt_run_id: 'run-settled',
+          last_hunt_event_hit_count: status === 'hit' ? 4 : 0,
+          hunted_technique_ids: ['T1001'],
+          pending_technique_ids: [],
+          coverage_pending: false,
+          hunt_retry_count: 0,
+        };
+        const reportId = await newReport([settled]);
+
+        for (let run = 1; run <= MAX_HUNT_RETRY_ATTEMPTS; run++) {
+          expect(await write(reportId, gaveUp(`run-${run}`))).toEqual({ settledByCap: false });
+        }
+
+        expect(await element(reportId)).toEqual(settled);
+        expect(logger.warn).not.toHaveBeenCalled();
+      }
+    );
+
     it('keeps counting after a run that grew the ledger instead of restarting', async () => {
       const reportId = await newReport();
       await write(reportId, {

@@ -96,9 +96,13 @@ describe('countsTowardRetryBound', () => {
 describe('writeHuntEvidence', () => {
   const logger = loggingSystemMock.createLogger();
   const makeEsClient = (
-    stored?: Array<{ space_id: string; coverage_pending: boolean; hunt_retry_count?: number }>
+    stored?: Array<{ space_id: string; coverage_pending: boolean; hunt_retry_count?: number }>,
+    result?: 'updated' | 'noop'
   ) => ({
-    update: jest.fn().mockResolvedValue(stored ? { get: { _source: { evidence: stored } } } : {}),
+    update: jest.fn().mockResolvedValue({
+      ...(result ? { result } : {}),
+      ...(stored ? { get: { _source: { evidence: stored } } } : {}),
+    }),
   });
   const write = (esClient: ReturnType<typeof makeEsClient>, params: WriteHuntEvidenceParams) =>
     writeHuntEvidence(esClient as never, params, logger);
@@ -606,6 +610,32 @@ describe('writeHuntEvidence', () => {
 
       expect(await write(esClient, gaveUp)).toEqual({ settledByCap: true });
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('retired as incomplete'));
+    });
+
+    it('tells the script it is a give-up, and only for a give-up', async () => {
+      const gaveUpClient = makeEsClient();
+      await write(gaveUpClient, gaveUp);
+      const finishedClient = makeEsClient();
+      await write(finishedClient, { ...gaveUp, gaveUp: false, searchedTechniqueIds: ['T1001'] });
+
+      expect(gaveUpClient.update.mock.calls[0][0].script.params.gave_up).toBe(true);
+      expect(finishedClient.update.mock.calls[0][0].script.params.gave_up).toBe(false);
+    });
+
+    it('retires nothing when the report was already settled, so the write changed nothing', async () => {
+      const esClient = makeEsClient(
+        [
+          {
+            space_id: 'default',
+            coverage_pending: false,
+            hunt_retry_count: MAX_HUNT_RETRY_ATTEMPTS,
+          },
+        ],
+        'noop'
+      );
+
+      expect(await write(esClient, gaveUp)).toEqual({ settledByCap: false });
+      expect(logger.warn).not.toHaveBeenCalled();
     });
   });
 
