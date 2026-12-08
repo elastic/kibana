@@ -63,6 +63,24 @@ export const PolicyMetadata = ({
         </EuiText>
       </EuiToolTip>
     </EuiFlexItem>
+    {definition.owaspIds && definition.owaspIds.length > 0 && (
+      <EuiFlexItem grow={false}>
+        <EuiToolTip
+          title={i18n.OWASP_LIST_NAME}
+          content={definition.owaspIds.map((id) => (
+            <div key={id}>{`${id} ${i18n.OWASP_TITLE(id)}`}</div>
+          ))}
+        >
+          <EuiBadge
+            color="hollow"
+            tabIndex={0}
+            data-test-subj={`aiSecurityPolicyOwasp-${definition.id}`}
+          >
+            {`${i18n.OWASP_LABEL} ${definition.owaspIds.join(', ')}`}
+          </EuiBadge>
+        </EuiToolTip>
+      </EuiFlexItem>
+    )}
     {children}
   </EuiFlexGroup>
 );

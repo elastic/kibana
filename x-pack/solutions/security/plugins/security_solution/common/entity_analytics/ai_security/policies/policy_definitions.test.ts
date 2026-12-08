@@ -155,6 +155,19 @@ describe('policy definitions', () => {
     ]);
   });
 
+  it('labels only the three new policies with the OWASP IDs they were derived from', () => {
+    expect(getPolicy('permission-prompts-off-outside-host')?.owaspIds).toEqual([
+      'ASI02',
+      'ASI05',
+      'ASI09',
+    ]);
+    expect(getPolicy('connector-action-not-approved')?.owaspIds).toEqual(['ASI02']);
+    expect(getPolicy('mcp-server-not-approved')?.owaspIds).toEqual(['ASI04']);
+    expect(AI_POLICIES.filter((policy) => policy.owaspIds).map((policy) => policy.id)).toHaveLength(
+      3
+    );
+  });
+
   it('starts each new policy with the approved values the demo needs', () => {
     expect(getPolicy('permission-prompts-off-outside-host')?.defaultApproved).toEqual([]);
     expect(getPolicy('connector-action-not-approved')?.defaultApproved).toEqual(['jira:read']);

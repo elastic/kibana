@@ -272,3 +272,26 @@ export const PUBLISH_ERROR = i18n.translate(`${ID}.publishError`, {
 export const FINDINGS_LOAD_ERROR = i18n.translate(`${ID}.findingsLoadError`, {
   defaultMessage: "Couldn't read the policy findings.",
 });
+
+export const OWASP_LABEL = i18n.translate(`${ID}.owaspLabel`, { defaultMessage: 'OWASP' });
+export const OWASP_LIST_NAME = i18n.translate(`${ID}.owaspListName`, {
+  defaultMessage: 'OWASP Top 10 for Agentic Applications (2026)',
+});
+export const OWASP_TITLE = (id: string) => {
+  switch (id) {
+    case 'ASI02':
+      return i18n.translate(`${ID}.owaspAsi02`, { defaultMessage: 'Tool Misuse and Exploitation' });
+    case 'ASI04':
+      return i18n.translate(`${ID}.owaspAsi04`, {
+        defaultMessage: 'Agentic Supply Chain Vulnerabilities',
+      });
+    case 'ASI05':
+      return i18n.translate(`${ID}.owaspAsi05`, { defaultMessage: 'Unexpected Code Execution' });
+    case 'ASI09':
+      return i18n.translate(`${ID}.owaspAsi09`, {
+        defaultMessage: 'Human-Agent Trust Exploitation',
+      });
+    default:
+      return id;
+  }
+};

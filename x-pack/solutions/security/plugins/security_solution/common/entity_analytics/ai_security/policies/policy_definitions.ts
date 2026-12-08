@@ -57,7 +57,11 @@ export interface AiPolicyDefinition {
    * severity. These are placeholders for a reviewer to set.
    */
   readonly severity: PolicySeverity;
+  /** The OWASP Top 10 for Agentic Applications IDs the policy was derived from. A policy not derived from the list has none. */
+  readonly owaspIds?: readonly OwaspAgenticId[];
 }
+
+export type OwaspAgenticId = 'ASI02' | 'ASI04' | 'ASI05' | 'ASI09';
 
 export type PolicySeverity = keyof typeof defaultRiskScoreBySeverity;
 
@@ -117,6 +121,7 @@ export const AI_POLICIES: readonly AiPolicyDefinition[] = [
     valuesLabel: 'Approved machines',
     defaultApproved: [],
     severity: 'medium',
+    owaspIds: ['ASI02', 'ASI05', 'ASI09'],
   },
   {
     id: 'connector-action-not-approved',
@@ -131,6 +136,7 @@ export const AI_POLICIES: readonly AiPolicyDefinition[] = [
     valuesLabel: 'Approved connector actions',
     defaultApproved: ['jira:read'],
     severity: 'medium',
+    owaspIds: ['ASI02'],
   },
   {
     id: 'mcp-server-not-approved',
@@ -143,6 +149,7 @@ export const AI_POLICIES: readonly AiPolicyDefinition[] = [
     valuesLabel: 'Approved MCP servers',
     defaultApproved: ['github', 'memory'],
     severity: 'low',
+    owaspIds: ['ASI04'],
   },
 ];
 

@@ -69,6 +69,11 @@ it('lists each policy once with its state, coverage and findings, and opens it b
     expect(row.getByText(`Severity: ${severity}`)).toBeInTheDocument();
     expect(row.getByText(/Revision 2/)).toBeInTheDocument();
     expect(row.getByText(/Last ran/)).toBeInTheDocument();
+    if (policy.owaspIds?.length) {
+      expect(row.getByText(`OWASP ${policy.owaspIds.join(', ')}`)).toBeInTheDocument();
+    } else {
+      expect(row.queryByText(/OWASP/)).not.toBeInTheDocument();
+    }
   });
 
   const policy = AI_POLICIES[0];
