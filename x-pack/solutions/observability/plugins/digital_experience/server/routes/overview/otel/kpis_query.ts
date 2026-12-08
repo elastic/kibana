@@ -57,6 +57,9 @@ export interface OverviewKpiCountsRow {
   sessions_with_errors?: number;
 }
 
+/** The counts of one period, over every session. */
+export type KpiCounts = Required<Omit<OverviewKpiCountsRow, 'session_rate'>>;
+
 const IS_JS_ERROR = `event == ${escapeStringValue(EVENT_EXCEPTION)}`;
 
 /**
@@ -105,11 +108,12 @@ export const overviewKpisQuery = (
   filters: OverviewFilters,
   percentile: OverviewPercentile
 ): ComposerQuery => {
+  const loadTime = `TO_DOUBLE(${SOURCE_LOAD_EVENT_END_FIELD})`;
   return withUnmappedAsNull(
     [
       ...kpisDocuments(filters),
-      `| STATS load_time = PERCENTILE(${SOURCE_LOAD_EVENT_END_FIELD}, ${percentile}) WHERE is_page_load,
-       load_time_samples = COUNT(${SOURCE_LOAD_EVENT_END_FIELD}) WHERE is_page_load,
+      `| STATS load_time = PERCENTILE(${loadTime}, ${percentile}) WHERE is_page_load,
+       load_time_samples = COUNT(${loadTime}) WHERE is_page_load,
        request_duration = AVG(${DURATION}) WHERE is_http_request`,
     ].join('\n')
   );

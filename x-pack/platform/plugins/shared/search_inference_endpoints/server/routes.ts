@@ -12,6 +12,7 @@ import type { InferenceTaskType as EsInferenceTaskType } from '@elastic/elastics
 import type { InferenceConnector } from '@kbn/inference-common';
 import { fetchInferenceEndpoints } from './lib/fetch_inference_endpoints';
 import { defineInferenceSettingsRoutes } from './routes/inference_settings';
+import { definePublicInferenceSettingsRoutes } from './routes/public_inference_settings';
 import { defineInferenceFeaturesRoutes } from './routes/inference_features';
 import { defineInferenceConnectorsRoute } from './routes/inference_connectors';
 import { defineRegionPolicyRoutes } from './routes/region_policy';
@@ -32,6 +33,7 @@ export function defineRoutes({
   getForFeature,
   getConnectorList,
   getConnectorById,
+  getConnectorsByIds,
   getInferenceClient,
 }: {
   logger: Logger;
@@ -47,9 +49,20 @@ export function defineRoutes({
     request: KibanaRequest,
     taskType?: InferenceTaskType
   ) => Promise<InferenceConnector>;
+  getConnectorsByIds: (
+    ids: string[],
+    request: KibanaRequest
+  ) => Promise<Map<string, InferenceConnector>>;
   getInferenceClient: GetInferenceClient;
 }) {
-  defineInferenceSettingsRoutes({ logger, router, featureRegistry, getConnectorById });
+  defineInferenceSettingsRoutes({
+    logger,
+    router,
+    featureRegistry,
+    getConnectorById,
+    getConnectorsByIds,
+  });
+  definePublicInferenceSettingsRoutes({ logger, router, featureRegistry, getConnectorsByIds });
   defineInferenceFeaturesRoutes({ logger, router, featureRegistry });
   defineRegionPolicyRoutes({ logger, router });
   defineTestInferenceEndpointRoute({ logger, router, getInferenceClient });
