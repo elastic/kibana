@@ -150,15 +150,15 @@ export default ({ getService }: FtrProviderContext): void => {
     });
 
     describe(AttachmentsAddedTriggerId, () => {
-      describe('POST /comments reports the request type', () => {
+      describe('POST /comments', () => {
         const cases: Array<[string, AttachmentRequestV2, string]> = [
           // The workflows bridge maps `user` to `comment` on every path.
           ['user', postCommentUserReq, 'comment'],
           ['alert', postCommentAlertReq, 'alert'],
-          ['actions', postCommentActionsReq, 'actions'],
-          ['externalReference', postExternalReferenceESReq, 'externalReference'],
-          ['persistableState', persistableStateAttachment, 'persistableState'],
           ['event', postCommentEventReq, 'event'],
+          ['actions', postCommentActionsReq, 'security.endpoint'],
+          ['externalReference', postExternalReferenceESReq, 'security.indicator'],
+          ['persistableState', persistableStateAttachment, 'lens'],
           ['security.alert', postUnifiedAlertReq, 'security.alert'],
         ];
 
