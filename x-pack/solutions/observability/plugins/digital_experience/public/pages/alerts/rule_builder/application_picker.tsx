@@ -65,7 +65,6 @@ export const ApplicationPicker = ({ serviceName, onChange }: ApplicationPickerPr
         isLoading={loading}
         options={options}
         selectedOptions={selectedOptions}
-        isInvalid={!serviceName}
         placeholder={i18n.translate(
           'xpack.digitalExperience.alerts.ruleBuilder.applicationPlaceholder',
           { defaultMessage: 'Select an application' }
