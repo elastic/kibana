@@ -76,6 +76,8 @@ describe('patterns histogram comparison', () => {
     });
     const selection = await firstValueFrom(controller.selection$);
     expect(selection?.documentQuery).toContain('MATCH');
+    expect(selection?.label).toBe('Failed login for from');
+    expect(selection?.value).toBe('.*?Failed login for .+? from .+?');
 
     const storedState = state$.getValue();
     publishPatternsHistogramComparison(toolkit, {

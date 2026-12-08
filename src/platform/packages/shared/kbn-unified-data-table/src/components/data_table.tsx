@@ -1024,16 +1024,15 @@ const InternalUnifiedDataTable = React.forwardRef<
       onUpdateDataGridDensity,
     });
 
-    const gridStyle = useMemo<EuiDataGridStyle>(() => {
-      const style: EuiDataGridStyle = {
+    const gridStyle = useMemo<EuiDataGridStyle>(
+      () => ({
         ...DATA_GRID_STYLE_DEFAULT,
         ...DATA_GRID_DENSITY_STYLE_MAP[dataGridDensity],
         onChange: onChangeDataGridDensity,
         ...gridStyleOverride,
-      };
-
-      return style;
-    }, [dataGridDensity, onChangeDataGridDensity, gridStyleOverride]);
+      }),
+      [dataGridDensity, onChangeDataGridDensity, gridStyleOverride]
+    );
 
     /**
      * Cell rendering

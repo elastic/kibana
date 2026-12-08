@@ -8,7 +8,11 @@
  */
 
 import { isOfAggregateQueryType } from '@kbn/es-query';
-import { constructCascadeQuery, getESQLStatsQueryMeta } from '@kbn/esql-utils';
+import {
+  constructCascadeQuery,
+  extractCategorizeTokens,
+  getESQLStatsQueryMeta,
+} from '@kbn/esql-utils';
 import { i18n } from '@kbn/i18n';
 import type { RowControlColumn } from '@kbn/discover-utils';
 import React from 'react';
@@ -84,9 +88,10 @@ const selectionFromState = (
     return undefined;
   }
 
+  const words = extractCategorizeTokens(state.value).join(' ');
   return {
     key: JSON.stringify([state.column, state.value, state.sourceQuery, state.sourceVariables]),
-    label: state.label,
+    label: words.length > 0 ? words : state.value,
     column: state.column,
     value: state.value,
     documentQuery: state.documentQuery,
