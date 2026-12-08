@@ -1,6 +1,6 @@
 ---
 id: dependency-release-age
-description: Flags added or upgraded third-party dependency versions that are less than 14 days old, or whose release age is unknown
+description: Flags explicit overrides of the 14-day minimum release age for third-party dependencies, and newly resolved versions that are too new or were not checked
 apply_to:
   - "**/package.json"
   - "**/package-lock.json"
@@ -14,47 +14,66 @@ can_block: false
 
 Elastic requires a third-party dependency version to be at least 14 days old before a repository adopts it. The release age of a version is the time since it was published to its registry. A team can adopt a newer version, but that must be a deliberate decision.
 
-Review dependency changes for versions that do not meet this requirement, and ask the author to confirm that the early adoption is intentional. The findings are call-outs, never blockers.
+Review dependency changes for explicit overrides of this requirement first, then for newly resolved versions. Ask the author to confirm that an override or an early adoption is intentional. The findings are call-outs, never blockers.
 
 ## Scope
 
-- Review every third-party version that the change adds or changes. Read them from `dependencies`, `devDependencies`, `optionalDependencies`, `resolutions`, and `overrides` in a `package.json`, and from `overrides`, `catalog`, and `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`.
-- If a manifest gives a range, read the exact version from the lockfile diff (`pnpm-lock.yaml`, or the `package-lock.json` next to an npm manifest).
-- If a lockfile changes and no manifest changes, review the third-party versions that the lockfile adds.
-- Skip `@kbn/*` packages, `link:`, `workspace:`, and `file:` entries, and removed dependencies.
+- Review third-party npm packages only. Skip `@kbn/*` packages, `link:`, `workspace:`, and `file:` entries, and removed dependencies.
 - Skip `@elastic/*` packages. `pnpm-workspace.yaml` exempts these first-party releases from the release-age wait.
 - Skip manifests and lockfiles under `__fixtures__` or `fixtures` directories.
 - Review only the release age. Do not report license, bundle size, API compatibility, or ownership concerns.
-- If the change adds or changes no third-party version and no Renovate rule, finish without findings.
+- If the change has no explicit override and no newly resolved version, finish without findings.
 - Do not review backport pull requests. Use a version-prefixed title such as `[9.x]` or the `backport` label as the available backport signal.
 
-## Find the release age
+## Explicit overrides
 
-Take a publish date and the current date only from evidence, never from memory. Use the first step that gives an answer:
+An explicit override is a change that lets a version skip the 14-day wait. Explicit overrides are the primary findings of this review. The explicit overrides are:
+
+- An entry added to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`. pnpm then installs the named version without its release-age wait. An entry without a version, such as `some-package` or `@scope/*`, covers every version of the package.
+- A change to `renovate.json` that removes `minimumReleaseAge` from a `packageRules` entry, lowers its value, or sets a value below `14 days`. Renovate then opens upgrades sooner.
+
+An explicit override says nothing about the release age of a version. Do not claim that a version is too new because of one.
+
+Judge a `renovate.json` change by its changed lines only. Do not report an entry because it has no `minimumReleaseAge`. Do not work out the merged settings of several entries.
+
+## Newly resolved versions
+
+A newly resolved version is a third-party version that the change brings in for the first time, as a direct or a transitive dependency. Read the newly resolved versions from the lockfile diff every time, including when a `package.json` also changes:
+
+- In `pnpm-lock.yaml`, a newly resolved version is an added `<name>@<version>` key under `packages`.
+- In a `package-lock.json`, a newly resolved version is an added or changed `version` of a `node_modules/<name>` entry.
+- If a manifest changes a version and the review scope has no lockfile diff, read the version from the manifest line.
+
+Take a publish date and the current date only from evidence, never from memory. For each newly resolved version, use the first step that gives an answer:
 
 1. If you have a tool that can query the npm registry, run `npm view <package> "time[<version>]"`. The command prints the publish date of that version. Compare it with the current date from the same environment. Libra's review tools read only the repository, so a Libra review skips this step.
-2. If the change adds an entry to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`, the version is too new. pnpm holds back a version that is newer than its release-age window, unless this list names it. That window is not longer than 14 days in this repository. An entry without a version, such as `some-package` or `@scope/*`, exempts every later version of the package, so treat it the same way.
-3. If the title, the description, or a comment from the author states the publish date or the release age of the version, use that statement.
-4. If the author is the Renovate bot (`elastic-renovate-prod[bot]`), read the `packageRules` entry in `renovate.json` that matches the package. Renovate holds an update until the version is as old as the `minimumReleaseAge` of that entry. If the entry sets `14 days` or more, the version meets the requirement.
+2. If the title, the description, or a comment from the author states the publish date or the release age of the version, use that statement.
+3. If the author is the Renovate bot (`elastic-renovate-prod[bot]`), the versions that the description lists as updates meet the requirement. Renovate waits for its configured `minimumReleaseAge` before it opens the pull request. The other newly resolved versions get no answer from this step.
 
-If no step gives an answer, the release age is unknown.
-
-## Renovate rules
-
-If the change adds or edits an enabled `packageRules` entry in `renovate.json`, read its `minimumReleaseAge`. Report the entry if it matches third-party npm packages and sets less than `14 days`, or does not set `minimumReleaseAge`. Renovate then opens upgrades before the version is 14 days old. Skip entries with `"enabled": false` and entries that match only `@elastic/*` packages.
+If no step gives an answer, the release age of the version is unknown.
 
 ## Reporting
 
-Report only the findings in this section. Report each package version one time, on the `package.json` line that declares it. If no `package.json` line declares it, use the `pnpm-workspace.yaml` line or the lockfile line.
+Report only the findings in this section. Anchor each finding on a line that the diff changes. Use the `package.json` line that declares the package only if the diff changes that line. Otherwise, use the changed `pnpm-workspace.yaml` line or the changed lockfile line.
 
-- If a version is less than 14 days old, report one finding for it. In the `claim`, name the package and the version, and give the publish date or the release age when you know it. Say that the version does not meet the 14-day minimum release age. Ask the author to confirm that the early adoption is intentional. Ask for a risk analysis in the pull request description. The analysis says why the upgrade cannot wait, what changed in the release, and how the team weighed the supply-chain risk. Say that the early adoption is allowed when it is intentional.
-- If the pull request description says that the early adoption is intentional and gives that risk analysis, do not report the version.
-- If the release age of one or more versions is unknown, report one finding for all of them, on the first. In the `claim`, name the packages and versions, ten at most, and say that the review did not find their release age. Give the command `npm view <package> "time[<version>]"` so that the author can check. Ask for the same confirmation and risk analysis for each version that is less than 14 days old.
-- If a `packageRules` entry fails the "Renovate rules" check, report one finding on its `minimumReleaseAge` line. If the setting is missing, use the first line of the entry. Name the 14-day minimum and ask the author to confirm that the shorter wait is intentional.
+Report one finding for each explicit override, on the added or changed line:
+
+- In the `claim`, name the override. Give the `minimumReleaseAgeExclude` entry, or the `packageRules` entry with its old and new `minimumReleaseAge`.
+- Say that the change overrides the 14-day minimum release age.
+- Ask the author to confirm that the override is intentional and that the team did a risk analysis. The analysis says why the upgrade cannot wait, what changed in the release, and how the team weighed the supply-chain risk.
+- Say that the override is allowed when it is intentional.
+- If the pull request description says that the override is intentional and gives that risk analysis, do not report the override.
+
+Report one finding at most for all newly resolved versions, on the first changed line that names one of them. Never report one finding for each version. Leave out the versions that an explicit override finding names. Build the `claim` from these two parts, and leave out a part that has no versions:
+
+- For the versions that are less than 14 days old, name each package and version with its publish date or release age. Say that they do not meet the 14-day minimum release age. Ask for the same confirmation and risk analysis.
+- For the versions with an unknown release age, write three sentences at most. Say that the review did not check their release age. Name five of them at most, direct dependencies first, and give the count of the others. Give the command `npm view <package> "time[<version>]"` so that the author can check.
+
+If every newly resolved version is at least 14 days old, do not report this finding.
 
 These rules apply to every finding:
 
 - Use Libra's injected severity rubric to determine finding severity. A finding from this review asks for a confirmation. It does not claim that the dependency has a defect.
-- In `evidence`, name the step from "Find the release age" that gave the answer, or say that no step did.
+- In `evidence`, name the step from "Newly resolved versions" that gave each release age, or say that no step did.
 - A finding for an unknown release age is valid when the diff adds the version. It does not need a publish date as evidence.
 - Treat operational failures, truncated results, and incomplete tool responses as unresolved verification, never as evidence of absence.
