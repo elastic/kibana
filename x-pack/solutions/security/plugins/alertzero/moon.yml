@@ -55,6 +55,7 @@ dependsOn:
   - '@kbn/agent-builder-common'
   - '@kbn/agent-builder-server'
   - '@kbn/agent-builder-plugin'
+  - '@kbn/agent-builder-platform-plugin'
   - '@kbn/agent-builder-genai-utils'
   - '@kbn/core-spaces-common'
   - '@kbn/logging-mocks'
@@ -94,9 +95,9 @@ dependsOn:
   - '@kbn/core-elasticsearch-server'
   - '@kbn/core-elasticsearch-server-mocks'
   - '@kbn/core-test-helpers-kbn-server'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/discover-plugin'
   - '@kbn/workflows-execution-engine'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

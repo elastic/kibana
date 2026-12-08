@@ -9,8 +9,8 @@ import React from 'react';
 import { renderHook, act } from '@testing-library/react';
 import { createMemoryHistory, type MemoryHistory } from 'history';
 import { Router } from '@kbn/shared-ux-router';
-import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import { DEFAULT_ACTIVITY_TIME_RANGE } from '../time_range';
 import {
   ACTIVITY_TIME_RANGE_APP_STATE_KEY,
@@ -26,7 +26,7 @@ const createMockStorage = (initialValue: unknown = null): Storage =>
     set: jest.fn(),
     remove: jest.fn(),
     clear: jest.fn(),
-  } as unknown as Storage);
+  }) as unknown as Storage;
 
 const createStatefulStorage = (initialValue: unknown = null): Storage => {
   let stored: unknown = initialValue;

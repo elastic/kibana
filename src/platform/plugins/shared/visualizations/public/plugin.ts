@@ -20,8 +20,8 @@ import {
   createStartServicesGetter,
   Storage,
   withNotifyOnErrors,
-} from '@kbn/kibana-utils-plugin/public';
-import { replaceUrlHashQuery } from '@kbn/kibana-utils-plugin/common';
+} from '@kbn/kibana-utils-browser';
+import { replaceUrlHashQuery } from '@kbn/kibana-utils-common';
 
 import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';
 
@@ -270,15 +270,12 @@ const styles = {
  *
  * @internal
  */
-export class VisualizationsPlugin
-  implements
-    Plugin<
-      VisualizationsSetup,
-      VisualizationsStart,
-      VisualizationsSetupDeps,
-      VisualizationsStartDeps
-    >
-{
+export class VisualizationsPlugin implements Plugin<
+  VisualizationsSetup,
+  VisualizationsStart,
+  VisualizationsSetupDeps,
+  VisualizationsStartDeps
+> {
   private readonly types: TypesService = new TypesService();
   private appStateSubscription?: Subscription;
   private urlUpdater = new BehaviorSubject<AppUpdater>(() => ({}));

@@ -8,6 +8,7 @@
  */
 
 export { runCheckJestConfigsCli } from './src/run_check_jest_configs_cli';
+export { runJestImportReportCli } from './src/import_report/run_jest_import_report_cli';
 
 export { runJest } from './src/run';
 export {

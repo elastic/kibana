@@ -24,7 +24,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { ALERT_RULE_NAME } from '@kbn/rule-data-utils';
 import { get } from 'lodash/fp';
-import { RiskScoreLeftPanelSubTab } from '../../../../../flyout/entity_details/shared/components/left_panel/left_panel_header';
+import { RiskScoreLeftPanelSubTab } from '../../../../../flyout_v2/shared/components/left_panel_header';
 import type {
   CriticalityLevel,
   CriticalityLevelWithUnassigned,
@@ -64,7 +64,7 @@ import { useIsExperimentalFeatureEnabled } from '../../../../../common/hooks/use
 import { useNewEntityAnalyticsPage } from '../../../../hooks/use_new_entity_analytics_page';
 import { useResolutionGroup } from '../../../entity_resolution/hooks/use_resolution_group';
 import { getEntityId, getEntityField, getEntityName } from '../../../entity_resolution/helpers';
-import { useEntityFromStore } from '../../../../../flyout/entity_details/shared/hooks/use_entity_from_store';
+import { useEntityFromStore } from '../../../../../flyout_v2/shared/hooks/use_entity_from_store';
 import { useMissingRiskEnginePrivileges } from '../../../../hooks/use_missing_risk_engine_privileges';
 import { RiskEnginePrivilegesCallOut } from '../../../risk_engine_privileges_callout';
 
@@ -156,7 +156,7 @@ export const RiskInputsTab = <T extends EntityType>({
   // The record has loaded. No `asset.criticality` on it means the level was removed, not that
   // we failed to read it.
   const liveCriticality: CriticalityLevelWithUnassigned | undefined = entityRecord
-    ? entityRecord.asset?.criticality ?? 'unassigned'
+    ? (entityRecord.asset?.criticality ?? 'unassigned')
     : undefined;
 
   const entityFilterQuery = useMemo(
@@ -865,7 +865,7 @@ const ContextsSection = <T extends EntityType>({
         ? (contributorMember && getEntityName(contributorMember)) || criticality.contributorEUID
         : undefined;
     const relatedEntities = isResolutionView
-      ? contributorName ?? criticalityEntityNames.get(criticality.level)?.join(', ') ?? '-'
+      ? (contributorName ?? criticalityEntityNames.get(criticality.level)?.join(', ') ?? '-')
       : '';
     items.push({
       field: (
@@ -897,7 +897,7 @@ const ContextsSection = <T extends EntityType>({
     const watchlistId =
       typeof watchlistMetadata?.watchlist_id === 'string' ? watchlistMetadata.watchlist_id : '';
     const watchlistLabel = watchlistId
-      ? watchlistNamesById.get(watchlistId) ?? getWatchlistName(watchlistId)
+      ? (watchlistNamesById.get(watchlistId) ?? getWatchlistName(watchlistId))
       : i18n.translate(
           'xpack.securitySolution.flyout.entityDetails.riskInputs.unknownWatchlistLabel',
           {
@@ -930,7 +930,7 @@ const ContextsSection = <T extends EntityType>({
         />
       ),
       contribution: formatContribution(watchlist.contribution),
-      entities: isResolutionView ? watchlistEntityNames.get(watchlistId)?.join(', ') ?? '-' : '',
+      entities: isResolutionView ? (watchlistEntityNames.get(watchlistId)?.join(', ') ?? '-') : '',
     });
   });
 
