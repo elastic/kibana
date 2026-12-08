@@ -28,14 +28,7 @@ import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import { assertReadOnly, SELECT_OR_WITH_PREFIX } from '../../lib/generic_db_connector';
-import {
-  isSingleHost,
-  MAX_HOST_LENGTH,
-  MAX_SERVICE_NAME_LENGTH,
-  MAX_SID_LENGTH,
-  SERVICE_NAME_PATTERN,
-  SID_PATTERN,
-} from '../../lib/oracle_connect_string';
+import { isSingleHost, MAX_HOST_LENGTH } from '../../lib/oracle_connect_string';
 import {
   blankNonCode,
   MAX_MAX_ROWS,
@@ -56,6 +49,7 @@ import {
   ListSchemasInputSchema,
   type ListTablesInput,
   ListTablesInputSchema,
+  oracleDatabaseSchema,
   type QueryInput,
   QueryInputSchema,
   type SearchRowsInput,
@@ -184,89 +178,7 @@ export const OracleConnector: ConnectorSpec = {
             defaultMessage: 'The port of the Oracle listener (default: 1521)',
           }),
         }),
-      database: z
-        .discriminatedUnion('type', [
-          z
-            .object({
-              type: z.literal('serviceName'),
-              serviceName: z
-                .string()
-                .min(1)
-                .max(MAX_SERVICE_NAME_LENGTH)
-                .regex(SERVICE_NAME_PATTERN, {
-                  message:
-                    'Service name may contain only letters, digits, dots, underscores, and hyphens',
-                })
-                .describe(
-                  i18n.translate('connectorSpecs.oracle.config.database.serviceName.description', {
-                    defaultMessage: 'The Oracle service name to connect to',
-                  })
-                )
-                .meta({
-                  widget: 'text',
-                  label: i18n.translate('connectorSpecs.oracle.config.database.serviceName.label', {
-                    defaultMessage: 'Service name',
-                  }),
-                  placeholder: 'ORCLPDB1',
-                  helpText: i18n.translate(
-                    'connectorSpecs.oracle.config.database.serviceName.helpText',
-                    {
-                      defaultMessage:
-                        'The service name registered with the listener, such as the name of a pluggable database.',
-                    }
-                  ),
-                }),
-            })
-            .meta({
-              label: i18n.translate('connectorSpecs.oracle.config.database.serviceNameOption', {
-                defaultMessage: 'Service name',
-              }),
-              isRecommended: true,
-            }),
-          z
-            .object({
-              type: z.literal('sid'),
-              sid: z
-                .string()
-                .min(1)
-                .max(MAX_SID_LENGTH)
-                .regex(SID_PATTERN, {
-                  message:
-                    'SID must start with a letter and contain only letters, digits, underscores, dollar signs, and number signs',
-                })
-                .describe(
-                  i18n.translate('connectorSpecs.oracle.config.database.sid.description', {
-                    defaultMessage: 'The Oracle system identifier (SID) to connect to',
-                  })
-                )
-                .meta({
-                  widget: 'text',
-                  label: i18n.translate('connectorSpecs.oracle.config.database.sid.label', {
-                    defaultMessage: 'SID',
-                  }),
-                  placeholder: 'ORCL',
-                  helpText: i18n.translate('connectorSpecs.oracle.config.database.sid.helpText', {
-                    defaultMessage:
-                      'The system identifier of the database instance. Use a SID only for a listener that registers a SID and no service name. A SID connects to the container database, so on a multitenant database only a common user can sign in; a pluggable database can only be reached by service name.',
-                  }),
-                }),
-            })
-            .meta({
-              label: i18n.translate('connectorSpecs.oracle.config.database.sidOption', {
-                defaultMessage: 'SID',
-              }),
-            }),
-        ])
-        .describe(
-          i18n.translate('connectorSpecs.oracle.config.database.description', {
-            defaultMessage: 'How to identify the database: by service name or by SID',
-          })
-        )
-        .meta({
-          label: i18n.translate('connectorSpecs.oracle.config.database.label', {
-            defaultMessage: 'Database identifier',
-          }),
-        }),
+      database: oracleDatabaseSchema(),
       ssl: z
         .enum(['required', 'disabled'])
         .default('required')

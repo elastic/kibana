@@ -20,7 +20,7 @@ This connector is currently available in **Agent Builder** only. Workflow suppor
 
 ## Requirements [oracle-requirements]
 
-The connector connects to Oracle Database over the native Oracle Net (Transport Network Substrate, TNS) protocol, on port 1521 by default. It uses the `node-oracledb` driver in Thin mode, so you don't need to install Oracle Client libraries.
+The connector connects to Oracle Database over the native Oracle Net (Transparent Network Substrate, TNS) protocol, on port 1521 by default. It uses the `node-oracledb` driver in Thin mode, so you don't need to install Oracle Client libraries.
 
 The connector works with Oracle Database 12.2 or later, including self-managed databases and managed services such as Amazon RDS for Oracle. Your {{kib}} instance must be able to reach the listener, and any firewall or security group must allow the outbound IP address of your {{kib}} instance.
 
