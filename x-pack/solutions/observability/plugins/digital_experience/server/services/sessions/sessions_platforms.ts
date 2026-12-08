@@ -6,11 +6,11 @@
  */
 
 import {
-  MOBILE_SESSIONS_INDEX,
+  MOBILE_SESSIONS_INDEX_BASE,
   MOBILE_SESSIONS_TASK_ID,
   MOBILE_SESSIONS_TASK_TYPE,
   MOBILE_SESSIONS_VERSION,
-  SESSIONS_INDEX,
+  SESSIONS_INDEX_BASE,
   SESSIONS_MAX_SESSION_HOURS,
   SESSIONS_TASK_ID,
   SESSIONS_TASK_TYPE,
@@ -32,10 +32,16 @@ import {
   type SummaryQueryOf,
 } from './summary_queries';
 
-/** What every platform's summary has: its document id is made of them. */
+/**
+ * What every platform's summary has: its document id is made of the session and the service, and
+ * the index it goes in of the session's start. `end_time` says whether the session straddles a
+ * week, so a start that moves back over the boundary leaves no copy behind.
+ */
 export interface SummaryDocument {
   session: { id: string };
   service: { name: string };
+  start_time: string;
+  end_time: string;
 }
 
 /** A platform whose sessions a task of its own summarizes into an index of its own. */
@@ -62,7 +68,7 @@ export const BROWSER_SESSIONS_PLATFORM: SessionsPlatform = {
   name: 'browser',
   label: 'Digital Experience sessions',
   version: SESSIONS_VERSION,
-  index: SESSIONS_INDEX,
+  indexBase: SESSIONS_INDEX_BASE,
   indexTemplate: sessionsIndexTemplate,
   events: browserSessionEvents,
   summaryQuery: sessionSummaryQuery,
@@ -80,7 +86,7 @@ export const MOBILE_SESSIONS_PLATFORM: SessionsPlatform = {
   name: 'mobile',
   label: 'Digital Experience mobile sessions',
   version: MOBILE_SESSIONS_VERSION,
-  index: MOBILE_SESSIONS_INDEX,
+  indexBase: MOBILE_SESSIONS_INDEX_BASE,
   indexTemplate: mobileSessionsIndexTemplate,
   events: mobileSessionEvents,
   summaryQuery: mobileSessionSummaryQuery,

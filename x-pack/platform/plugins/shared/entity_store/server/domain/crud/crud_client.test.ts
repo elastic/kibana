@@ -103,6 +103,53 @@ describe('CRUDClient', () => {
     });
   });
 
+  describe('listEntityRiskInputs', () => {
+    it('reads the four fields from doc values without stored fields or _source', async () => {
+      esClient.search.mockResolvedValue({ hits: { hits: [] } } as unknown as Awaited<
+        ReturnType<typeof esClient.search>
+      >);
+
+      await client.listEntityRiskInputs({
+        filter: { term: { 'entity.EngineMetadata.Type': 'host' } },
+        searchAfter: ['host:t', 'host:a'],
+        sort: [{ 'entity.relationships.resolution.resolved_to': 'asc' }, { 'entity.id': 'asc' }],
+      });
+
+      const [request] = esClient.search.mock.calls[0];
+      expect(request).toMatchObject({
+        query: { bool: { filter: [{ term: { 'entity.EngineMetadata.Type': 'host' } }] } },
+        sort: [{ 'entity.relationships.resolution.resolved_to': 'asc' }, { 'entity.id': 'asc' }],
+        search_after: ['host:t', 'host:a'],
+        stored_fields: '_none_',
+        docvalue_fields: [
+          'entity.id',
+          'entity.relationships.resolution.resolved_to',
+          'asset.criticality',
+          'entity.attributes.watchlists',
+        ],
+      });
+      expect(request).not.toHaveProperty('_source');
+    });
+
+    it('maps the hits to entities and pages on the last hit even when it is dropped', async () => {
+      esClient.search.mockResolvedValue({
+        hits: {
+          hits: [
+            { fields: { 'entity.id': ['host:a'] }, sort: ['host:t', 'host:a', 1] },
+            { fields: { 'asset.criticality': ['high_impact'] }, sort: ['host:t', 'host:b', 2] },
+          ],
+        },
+      } as unknown as Awaited<ReturnType<typeof esClient.search>>);
+
+      const result = await client.listEntityRiskInputs({ size: 2, sort: [{ 'entity.id': 'asc' }] });
+
+      expect(result).toEqual({
+        entities: [{ entity: { id: 'host:a' } }],
+        nextSearchAfter: ['host:t', 'host:b', 2],
+      });
+    });
+  });
+
   describe('latestIndexName', () => {
     it('resolves the index name once per client', async () => {
       const first = await client.latestIndexName();

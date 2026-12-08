@@ -17,7 +17,12 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 /** Summaries that stop at `until`, lagging past five minutes, as with the default schedule. */
-const reach = (until: number) => ({ until, lagThresholdMs: 5 * MINUTE });
+const reach = (until: number) => ({
+  until,
+  lagThresholdMs: 5 * MINUTE,
+  // The ranges here are early in the epoch, so the summaries reach back past all of them.
+  from: 0,
+});
 
 // The ranges are early in the epoch: now must be within the summaries' retention of them.
 beforeEach(() => {
@@ -313,7 +318,10 @@ describe('getOtelOverviewKpis', () => {
     expect(load.query).toBe(loadPrevious.query);
     expect(counts.query).toBe(countsPrevious.query);
     expect(load.query).toContain(
-      'PERCENTILE(attributes.browser.navigation_timing.load_event_end, 95)'
+      'PERCENTILE(TO_DOUBLE(attributes.browser.navigation_timing.load_event_end), 95)'
+    );
+    expect(load.query).toContain(
+      'COUNT(TO_DOUBLE(attributes.browser.navigation_timing.load_event_end))'
     );
     for (const { query } of [load, counts]) {
       expect(query).toContain('WHERE filter_browser IN ("Chrome")');
