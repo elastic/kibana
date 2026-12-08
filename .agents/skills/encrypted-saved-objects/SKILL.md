@@ -214,13 +214,25 @@ modelVersions: {
 ```
 
 **Key rules:**
-- `createModelVersion` requires at least one change in the `changes` array
+- `createModelVersion` throws on an empty `changes` array and when `inputType.type` differs from `outputType.type` (no cross-type transforms)
+- It returns the model version with `changes` replaced by a single `unsafe_transform` (decrypt with `inputType`, run the merged changes, encrypt with `outputType`). A wrapped version showing one `unsafe_transform` is expected. `mappings_addition` and `mappings_deprecation` entries passed in are dropped from the result, so keep mapping changes outside the wrapper: `{ ...wrapped, changes: [...wrapped.changes, mappingsAdditionChange] }`
 - `inputType` must match the ESO registration from the **previous** model version
 - `outputType` must match the ESO registration for the **new** model version
 - All transform functions (`unsafe_transform`, `data_backfill`, `data_removal`) are merged into a single decrypt-transform-encrypt pass
 - `createModelVersion` is **only** needed when encrypted or AAD attributes change; purely unencrypted, non-AAD changes can use standard model versions
 
 **Reference implementation:** `examples/eso_model_version_example/server/plugin.ts`
+
+**Testing:** when the encrypted or AAD sets change, test the wrapped version by encrypting a document with `inputType`, running the transform, and decrypting the result with `outputType`. See "decrypts with input type, and encrypts with output type" in `x-pack/platform/plugins/shared/encrypted_saved_objects/server/create_model_version.test.ts`.
+
+### ESO CI snapshot
+
+`x-pack/platform/plugins/shared/encrypted_saved_objects/integration_tests/ci_checks/check_registered_types.test.ts` boots Kibana and pulls the Kibana Security team into every ESO change through two inline snapshots:
+
+- **Registration hash map**, one entry per ESO type. The hash covers the type name, the `attributesToEncrypt` and `attributesToIncludeInAAD` names in their insertion order, and `enforceRandomId` (`getDefinitionHash`). A new model version alone leaves it untouched. Toggling `dangerouslyExposeValue` does not change the hash either, so review that in code.
+- **`ESO_TYPES_COUNT`** must equal the number of hash map entries. The comment says it never gets smaller, but it drops legitimately when an ESO type is removed. A drop without a removed registration means a registration disappeared, for example behind a disabled flag.
+- **`<type>|<version>` array**, one entry per model version, types sorted by name and versions sorted as **strings** in reverse (`sortBy(..., 'version').reverse()`). The order is lexicographic: `alert|9` … `alert|2`, then `alert|17` … `alert|10`, then `alert|1`.
+- The test root enables only what its config sets (today `xpack.secrets.enabled: true`). An ESO type registered only behind a default-off flag or plugin is missing from both snapshots, so its encryption changes never reach review. Enable that flag in the test's `createRootWithCorePlugins` config when adding such a type.
 
 ## Serverless Considerations (Zero Downtime Upgrades)
 
@@ -250,6 +262,16 @@ Some changes require **2 Serverless releases**:
 Set `unknowns: 'ignore'` in the `forwardCompatibility` schema when the previous version should drop unknown fields. This is helpful if the additional fields are not compatible or problematic in the previous version.
 
 During model version transformation, decryption occurs BEFORE the `forwardCompatibility` schema is applied. This supports the fact that an AAD attribute covers all of its subfields — when subfields of an AAD attribute are added or removed, the previous version can still successfully construct AAD, ensuring objects can be decrypted before being adapted for the previous version.
+
+## Reviewing ESO model versions
+
+Apply on top of `saved-objects-model-versions-review`. Severities use the P0-P4 rubric Libra applies to review findings:
+
+- A change to `attributesToEncrypt` or `attributesToIncludeInAAD` (a changed hash map entry in the ESO snapshot is the signal) without a `createModelVersion` wrapper leaves stored documents encrypted under the old definition, so they fail to decrypt or keep secrets in plaintext: P1.
+- `inputType` that differs from the previous registration, or `outputType` that differs from the new one: decryption fails during the migration, or with `shouldTransformIfDecryptionFails: true` the encrypted attributes are stripped and the document is re-encrypted without them: P1.
+- A Serverless-unsupported change from the table below: P1.
+- A new attribute that is neither encrypted nor in AAD needs no wrapper and no ESO snapshot hash change. Do not ask for one.
+- A `<type>|<version>` entry in the wrong slot, or a missing one, fails the integration test. Do not report what the test reports.
 
 ## Quick Change Reference
 
@@ -290,6 +312,7 @@ When working with ESO-related code, verify:
    - [ ] `inputType` matches the previous version's ESO registration
    - [ ] `outputType` matches the new version's ESO registration
    - [ ] `forwardCompatibility` schema is set with `unknowns: 'ignore'` when appropriate
+   - [ ] The ESO snapshot test is updated, and a type behind a default-off flag is enabled in its root config
 
 4. **Serverless compatibility**
    - [ ] Changes do not add existing populated attributes to AAD
