@@ -107,6 +107,8 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   CANCEL_SCHEDULED_REPORT: 'cancelScheduledReport',
   /** The user navigates to Stack Management Connectors to configure email delivery. */
   OPEN_CONNECTORS: 'openConnectors',
+  /** The user starts creating a connector to deliver a scheduled report through. */
+  CREATE_CONNECTOR: 'createConnector',
 } as const;
 
 /*
@@ -201,6 +203,7 @@ export const REPORTS_EBT_ELEMENTS = {
   SCHEDULED_REPORTS_REFRESH: 'reportsScheduledReportsRefresh',
   SCHEDULED_REPORT_CONNECTORS_RETRY: 'reportsScheduledReportConnectorsRetry',
   SCHEDULED_REPORT_CONNECTORS_OPEN: 'reportsScheduledReportConnectorsOpen',
+  SCHEDULED_REPORT_CONNECTOR_CREATE: 'reportsScheduledReportConnectorCreate',
   SCHEDULED_REPORT_CONNECTORS_REFRESH: 'reportsScheduledReportConnectorsRefresh',
   SCHEDULED_REPORT_CANCEL: 'reportsScheduledReportCancel',
   SCHEDULED_REPORT_SAVE: 'reportsScheduledReportSave',

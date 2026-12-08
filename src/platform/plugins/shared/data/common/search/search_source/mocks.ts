@@ -9,7 +9,7 @@
 
 import { of } from 'rxjs';
 import type { MockedKeys } from '@kbn/utility-types-jest';
-import { uiSettingsServiceMock } from '@kbn/core/public/mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
 import type { DataViewsContract } from '@kbn/data-views-plugin/common';
 
 import type { SearchSourceDependencies } from './search_source';

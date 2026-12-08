@@ -183,8 +183,8 @@ export const ResizablePanel: React.FunctionComponent<{
           <EuiFlexItem grow={false}>
             {isCollapsed ? (
               <EuiToolTip
-                content={i18n.translate('xpack.fleet.integrationsResizablePanel.collapseButton', {
-                  defaultMessage: 'Collapse panel',
+                content={i18n.translate('xpack.fleet.integrationsResizablePanel.expandButton', {
+                  defaultMessage: 'Expand panel',
                 })}
                 disableScreenReaderOutput
               >
@@ -192,8 +192,8 @@ export const ResizablePanel: React.FunctionComponent<{
                   key="chevronSingleUp"
                   iconType="chevronSingleUp"
                   aria-label={i18n.translate(
-                    'xpack.fleet.integrationsResizablePanel.collapseButton',
-                    { defaultMessage: 'Collapse panel' }
+                    'xpack.fleet.integrationsResizablePanel.expandButton',
+                    { defaultMessage: 'Expand panel' }
                   )}
                   color="text"
                   onClick={toggleCollpase}
