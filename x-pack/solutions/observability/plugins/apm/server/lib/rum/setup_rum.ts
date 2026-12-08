@@ -6,7 +6,7 @@
  */
 
 import Boom from '@hapi/boom';
-import { defer, EMPTY, retry, switchMap } from 'rxjs';
+import { defer, EMPTY, firstValueFrom, retry, switchMap } from 'rxjs';
 import { boundedString, schema } from '@kbn/config-schema';
 import type { CoreSetup, KibanaRequest, Logger } from '@kbn/core/server';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
@@ -42,7 +42,9 @@ export const setupRum = (
   // Evaluated on every use so the flag can be turned on or off without restarting Kibana.
   const isEnabled = async () => {
     const [coreStart] = await startServices;
-    return coreStart.featureFlags.getBooleanValue(APM_MANAGED_RUM_ENABLED_FEATURE_FLAG_KEY, false);
+    return firstValueFrom(
+      coreStart.featureFlags.getBooleanValue$(APM_MANAGED_RUM_ENABLED_FEATURE_FLAG_KEY, false)
+    );
   };
   const service = startServices
     .then(async ([coreStart, plugins]) => {

@@ -71,7 +71,6 @@ describe('setupRum', () => {
       version: 'version-1',
     });
     const flag$ = new BehaviorSubject(enabled);
-    coreStart.featureFlags.getBooleanValue.mockImplementation(async () => flag$.value);
     coreStart.featureFlags.getBooleanValue$.mockReturnValue(flag$);
     coreStart.savedObjects.getUnsafeInternalClient.mockReturnValue(savedObjects);
     core.http.createRouter.mockReturnValue(router);
