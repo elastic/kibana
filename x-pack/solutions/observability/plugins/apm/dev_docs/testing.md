@@ -6,7 +6,7 @@ We've got three ways of testing our code:
 - Integration Tests
   - Deployment specific (stateful or serverless) API testing
   - Deployment-agnostic (both stateful and serverless) testing
-- End-to-end testing (with Cypress)
+- End-to-end testing (with Scout)
 
 API tests are usually preferred. They're stable and reasonably quick, and give a good approximation of real-world usage.
 E2E testing is suitable for common and vital user journeys. They are however less stable than API tests.
@@ -186,7 +186,7 @@ All files with a .stories.tsx extension will be loaded. You can access the devel
 
 For end-to-end (e.g. agent -> apm server -> elasticsearch <- kibana) development and testing of Elastic APM please check the the [APM Integration Testing repository](https://github.com/elastic/apm-integration-testing).
 
-Data can also be generated using the [kbn-synthtrace](../../../../../src/platform/packages/shared/kbn-synthtrace/README.md) CLI.
+Data can also be generated using the [kbn-synthtrace](../../../../../../src/platform/packages/shared/kbn-synthtrace/README.md) CLI.
 
 ## Best practices for API tests
 
