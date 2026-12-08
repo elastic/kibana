@@ -6,33 +6,37 @@
  */
 
 import { LAYER_STYLE_TYPE, LAYER_TYPE, STYLE_TYPE, VECTOR_STYLES } from '../constants';
+import type { MaybeLegacyCamelCased } from './types';
 import type {
+  CategoryColorStop,
   ColorDynamicOptions,
+  ColorStaticOptions,
+  ColorStylePropertyDescriptor,
   EMSVectorTileStyleDescriptor,
   FieldMetaOptions,
   HeatmapStyleDescriptor,
   IconDynamicOptions,
   IconStaticOptions,
   IconStop,
+  IconStylePropertyDescriptor,
   LabelBorderSizeOptions,
+  LabelDynamicOptions,
   LabelPositionStylePropertyDescriptor,
+  LabelStaticOptions,
+  LabelStylePropertyDescriptor,
   LabelZoomRangeStylePropertyDescriptor,
+  OrdinalColorStop,
   OrientationDynamicOptions,
+  OrientationStaticOptions,
+  OrientationStylePropertyDescriptor,
   SizeDynamicOptions,
+  SizeStaticOptions,
+  SizeStylePropertyDescriptor,
   StylePropertyField,
   SymbolizeAsOptions,
   VectorStyleDescriptor,
   VectorStylePropertiesDescriptor,
 } from '../../server';
-
-/*
- * Stored style keys are snake_case or legacy camelCase. Output keys are snake_case.
- * Each key is read from its snake_case spelling first and its camelCase spelling second.
- * Stored style may also contain legacy keys that are not in the current schema.
- * Output only contains the keys that are active for the stored style.
- */
-
-type MaybeLegacyCamelCased = Record<string, any>;
 
 const LAYER_TYPES_WITH_STYLE: string[] = [
   LAYER_TYPE.BLENDED_VECTOR,
@@ -42,54 +46,65 @@ const LAYER_TYPES_WITH_STYLE: string[] = [
   LAYER_TYPE.MVT_VECTOR,
 ];
 
+/**
+ * Each key is read from its snake_case spelling first and its camelCase spelling second.
+ * Output only contains the keys that are active for the stored style, in snake_case.
+ * Any other keys in the style are dropped.
+ */
 export function transformStyleOut(
   layerType: string,
-  style?: MaybeLegacyCamelCased
+  style?: { type?: string; [key: string]: unknown }
 ): EMSVectorTileStyleDescriptor | HeatmapStyleDescriptor | VectorStyleDescriptor | undefined {
   if (!style || !LAYER_TYPES_WITH_STYLE.includes(layerType)) return undefined;
 
   switch (style.type) {
     case LAYER_STYLE_TYPE.EMS_VECTOR_TILE:
-      return transformEMSVectorTileStyleOut(style);
+      return transformEMSVectorTileStyleOut(
+        style as MaybeLegacyCamelCased<EMSVectorTileStyleDescriptor>
+      );
     case LAYER_STYLE_TYPE.HEATMAP:
-      return transformHeatmapStyleOut(style);
+      return transformHeatmapStyleOut(style as MaybeLegacyCamelCased<HeatmapStyleDescriptor>);
     case LAYER_STYLE_TYPE.VECTOR:
-      return transformVectorStyleOut(style);
+      return transformVectorStyleOut(style as MaybeLegacyCamelCased<VectorStyleDescriptor>);
     default:
       return undefined;
   }
 }
 
 function transformEMSVectorTileStyleOut(
-  style: MaybeLegacyCamelCased
+  style: MaybeLegacyCamelCased<EMSVectorTileStyleDescriptor>
 ): EMSVectorTileStyleDescriptor {
   return {
     type: LAYER_STYLE_TYPE.EMS_VECTOR_TILE,
-    color: style.color as string,
+    color: style.color!,
   };
 }
 
-function transformHeatmapStyleOut(style: MaybeLegacyCamelCased): HeatmapStyleDescriptor {
+function transformHeatmapStyleOut(
+  style: MaybeLegacyCamelCased<HeatmapStyleDescriptor>
+): HeatmapStyleDescriptor {
   const colorRampName = style.color_ramp_name ?? style.colorRampName;
   return {
     type: LAYER_STYLE_TYPE.HEATMAP,
     ...(colorRampName !== undefined && {
-      color_ramp_name: colorRampName as HeatmapStyleDescriptor['color_ramp_name'],
+      color_ramp_name: colorRampName,
     }),
   };
 }
 
-function transformVectorStyleOut(style: MaybeLegacyCamelCased): VectorStyleDescriptor {
+function transformVectorStyleOut(
+  style: MaybeLegacyCamelCased<VectorStyleDescriptor>
+): VectorStyleDescriptor {
   const isTimeAware = style.is_time_aware ?? style.isTimeAware;
   return {
     type: LAYER_STYLE_TYPE.VECTOR,
     properties: transformVectorStylePropertiesOut(style.properties),
-    ...(isTimeAware !== undefined && { is_time_aware: isTimeAware as boolean }),
+    ...(isTimeAware !== undefined && { is_time_aware: isTimeAware }),
   };
 }
 
 function transformVectorStylePropertiesOut(
-  properties: MaybeLegacyCamelCased = {}
+  properties: MaybeLegacyCamelCased<VectorStylePropertiesDescriptor> = {}
 ): VectorStylePropertiesDescriptor {
   const symbolizeAs = properties.symbolize_as ?? properties.symbolizeAs;
   const fillColor = properties.fill_color ?? properties.fillColor;
@@ -152,52 +167,56 @@ function transformVectorStylePropertiesOut(
 }
 
 // ---------------------------------------------------------------- shared options
-function transformFieldOut(field?: MaybeLegacyCamelCased): StylePropertyField | undefined {
+function transformFieldOut(field?: StylePropertyField): StylePropertyField | undefined {
   if (!field) return undefined;
-  return {
-    name: field.name as string,
-    origin: field.origin as StylePropertyField['origin'],
-  };
+  return { name: field.name, origin: field.origin };
 }
 
-function transformFieldMetaOptionsOut(stored: MaybeLegacyCamelCased = {}): FieldMetaOptions {
+function transformFieldMetaOptionsOut(
+  stored: MaybeLegacyCamelCased<FieldMetaOptions> = {}
+): FieldMetaOptions {
   return {
     // legacy styles may be saved without field meta options
-    is_enabled: (stored.is_enabled ?? stored.isEnabled ?? true) as boolean,
-    ...(stored.sigma !== undefined && { sigma: stored.sigma as number }),
-    ...(stored.percentiles !== undefined && { percentiles: stored.percentiles as number[] }),
+    is_enabled: stored.is_enabled ?? stored.isEnabled ?? true,
+    ...(stored.sigma !== undefined && { sigma: stored.sigma }),
+    ...(stored.percentiles !== undefined && { percentiles: stored.percentiles }),
   };
 }
 
 // ---------------------------------------------------------------- symbolize as
-function transformSymbolizeAsOut(property: MaybeLegacyCamelCased): { options: SymbolizeAsOptions } {
+function transformSymbolizeAsOut(property: { options: SymbolizeAsOptions }): {
+  options: SymbolizeAsOptions;
+} {
   const options = property.options;
   return {
     options: {
-      ...(options.value !== undefined && { value: options.value as SymbolizeAsOptions['value'] }),
+      ...(options.value !== undefined && { value: options.value }),
     },
   };
 }
 
 // ---------------------------------------------------------------- color
-function transformColorOut(property: MaybeLegacyCamelCased) {
-  const options = property.options;
-
+function transformColorOut(property: MaybeLegacyCamelCased<ColorStylePropertyDescriptor>) {
   if (property.type === STYLE_TYPE.STATIC) {
+    const staticOptions = property.options as ColorStaticOptions;
     return {
       type: STYLE_TYPE.STATIC as const,
-      options: { color: options.color as string },
+      options: { color: staticOptions.color },
     };
   }
 
   return {
     type: STYLE_TYPE.DYNAMIC as const,
-    options: transformColorDynamicOptionsOut(options),
+    options: transformColorDynamicOptionsOut(
+      property.options as MaybeLegacyCamelCased<ColorDynamicOptions>
+    ),
   };
 }
 
 // TODO only return keys associated with options.type when the schema is changed to a discriminated union
-function transformColorDynamicOptionsOut(options: MaybeLegacyCamelCased): ColorDynamicOptions {
+function transformColorDynamicOptionsOut(
+  options: MaybeLegacyCamelCased<ColorDynamicOptions>
+): ColorDynamicOptions {
   const field = transformFieldOut(options.field);
   const customColorRamp = options.custom_color_ramp ?? options.customColorRamp;
   const useCustomColorRamp = options.use_custom_color_ramp ?? options.useCustomColorRamp;
@@ -210,62 +229,62 @@ function transformColorDynamicOptionsOut(options: MaybeLegacyCamelCased): ColorD
 
   return {
     // ordinal color properties
-    ...(options.color !== undefined && { color: options.color as string }),
+    ...(options.color !== undefined && { color: options.color }),
     ...(customColorRamp && {
-      custom_color_ramp: customColorRamp.map((stop: MaybeLegacyCamelCased) => ({
-        stop: stop.stop as number,
-        color: stop.color as string,
+      custom_color_ramp: customColorRamp.map((stop: OrdinalColorStop) => ({
+        stop: stop.stop,
+        color: stop.color,
       })),
     }),
     ...(useCustomColorRamp !== undefined && {
-      use_custom_color_ramp: useCustomColorRamp as boolean,
+      use_custom_color_ramp: useCustomColorRamp,
     }),
     ...(dataMappingFunction !== undefined && {
-      data_mapping_function: dataMappingFunction as ColorDynamicOptions['data_mapping_function'],
+      data_mapping_function: dataMappingFunction,
     }),
-    ...(options.invert !== undefined && { invert: options.invert as boolean }),
+    ...(options.invert !== undefined && { invert: options.invert }),
 
     // category color properties
-    ...(colorCategory !== undefined && { color_category: colorCategory as string }),
+    ...(colorCategory !== undefined && { color_category: colorCategory }),
     ...(customColorPalette && {
-      custom_color_palette: customColorPalette.map((stop: MaybeLegacyCamelCased) => ({
-        stop: stop.stop as string | null,
-        color: stop.color as string,
+      custom_color_palette: customColorPalette.map((stop: CategoryColorStop) => ({
+        stop: stop.stop,
+        color: stop.color,
       })),
     }),
     ...(useCustomColorPalette !== undefined && {
-      use_custom_color_palette: useCustomColorPalette as boolean,
+      use_custom_color_palette: useCustomColorPalette,
     }),
     ...(otherCategoryColor !== undefined && {
-      other_category_color: otherCategoryColor as string,
+      other_category_color: otherCategoryColor,
     }),
 
     ...(field && { field }),
     field_meta_options: transformFieldMetaOptionsOut(fieldMetaOptions),
-    ...(options.type !== undefined && { type: options.type as ColorDynamicOptions['type'] }),
+    ...(options.type !== undefined && { type: options.type }),
   };
 }
 
 // ---------------------------------------------------------------- size
-function transformSizeOut(property: MaybeLegacyCamelCased) {
-  const options = property.options;
-
+function transformSizeOut(property: MaybeLegacyCamelCased<SizeStylePropertyDescriptor>) {
   if (property.type === STYLE_TYPE.STATIC) {
+    const staticOptions = property.options as SizeStaticOptions;
     return {
       type: STYLE_TYPE.STATIC as const,
-      options: { size: options.size as number },
+      options: { size: staticOptions.size },
     };
   }
 
+  const options = property.options as MaybeLegacyCamelCased<SizeDynamicOptions>;
   const field = transformFieldOut(options.field);
   const dynamicOptions: SizeDynamicOptions = {
-    min_size: (options.min_size ?? options.minSize) as number,
-    max_size: (options.max_size ?? options.maxSize) as number,
+    min_size: (options.min_size ?? options.minSize)!,
+    max_size: (options.max_size ?? options.maxSize)!,
     ...(field && { field }),
     field_meta_options: transformFieldMetaOptionsOut(
       options.field_meta_options ?? options.fieldMetaOptions
     ),
-    ...(options.invert !== undefined && { invert: options.invert as boolean }),
+    ...(options.invert !== undefined && { invert: options.invert }),
   };
   return {
     type: STYLE_TYPE.DYNAMIC as const,
@@ -274,38 +293,36 @@ function transformSizeOut(property: MaybeLegacyCamelCased) {
 }
 
 // ---------------------------------------------------------------- icon
-function transformIconOut(property: MaybeLegacyCamelCased) {
-  const options = property.options;
-
+function transformIconOut(property: MaybeLegacyCamelCased<IconStylePropertyDescriptor>) {
   if (property.type === STYLE_TYPE.STATIC) {
+    const options = property.options as MaybeLegacyCamelCased<IconStaticOptions>;
     const iconSource = options.icon_source ?? options.iconSource;
     const staticOptions: IconStaticOptions = {
-      value: options.value as string,
-      ...(options.label !== undefined && { label: options.label as string }),
-      ...(options.svg !== undefined && { svg: options.svg as string }),
-      ...(iconSource !== undefined && {
-        icon_source: iconSource as IconStaticOptions['icon_source'],
-      }),
+      value: options.value!,
+      ...(options.label !== undefined && { label: options.label }),
+      ...(options.svg !== undefined && { svg: options.svg }),
+      ...(iconSource !== undefined && { icon_source: iconSource }),
     };
     return { type: STYLE_TYPE.STATIC as const, options: staticOptions };
   }
 
+  const options = property.options as MaybeLegacyCamelCased<IconDynamicOptions>;
   const field = transformFieldOut(options.field);
   const customIconStops = options.custom_icon_stops ?? options.customIconStops;
   const useCustomIconMap = options.use_custom_icon_map ?? options.useCustomIconMap;
   const dynamicOptions: IconDynamicOptions = {
-    icon_palette_id: (options.icon_palette_id ?? options.iconPaletteId) as string | null,
+    icon_palette_id: (options.icon_palette_id ?? options.iconPaletteId)!,
     ...(customIconStops && {
-      custom_icon_stops: customIconStops.map((stop: MaybeLegacyCamelCased): IconStop => {
+      custom_icon_stops: customIconStops.map((stop: MaybeLegacyCamelCased<IconStop>): IconStop => {
         const iconSource = stop.icon_source ?? stop.iconSource;
         return {
-          stop: stop.stop as string | null,
-          icon: stop.icon as string,
-          ...(iconSource !== undefined && { icon_source: iconSource as IconStop['icon_source'] }),
+          stop: stop.stop!,
+          icon: stop.icon!,
+          ...(iconSource !== undefined && { icon_source: iconSource }),
         };
       }),
     }),
-    ...(useCustomIconMap !== undefined && { use_custom_icon_map: useCustomIconMap as boolean }),
+    ...(useCustomIconMap !== undefined && { use_custom_icon_map: useCustomIconMap }),
     ...(field && { field }),
     field_meta_options: transformFieldMetaOptionsOut(
       options.field_meta_options ?? options.fieldMetaOptions
@@ -315,16 +332,18 @@ function transformIconOut(property: MaybeLegacyCamelCased) {
 }
 
 // ---------------------------------------------------------------- orientation
-function transformOrientationOut(property: MaybeLegacyCamelCased) {
-  const options = property.options;
-
+function transformOrientationOut(
+  property: MaybeLegacyCamelCased<OrientationStylePropertyDescriptor>
+) {
   if (property.type === STYLE_TYPE.STATIC) {
+    const staticOptions = property.options as OrientationStaticOptions;
     return {
       type: STYLE_TYPE.STATIC as const,
-      options: { orientation: options.orientation as number },
+      options: { orientation: staticOptions.orientation },
     };
   }
 
+  const options = property.options as MaybeLegacyCamelCased<OrientationDynamicOptions>;
   const field = transformFieldOut(options.field);
   const dynamicOptions: OrientationDynamicOptions = {
     ...(field && { field }),
@@ -336,16 +355,16 @@ function transformOrientationOut(property: MaybeLegacyCamelCased) {
 }
 
 // ---------------------------------------------------------------- label
-function transformLabelTextOut(property: MaybeLegacyCamelCased) {
-  const options = property.options;
-
+function transformLabelTextOut(property: MaybeLegacyCamelCased<LabelStylePropertyDescriptor>) {
   if (property.type === STYLE_TYPE.STATIC) {
+    const staticOptions = property.options as LabelStaticOptions;
     return {
       type: STYLE_TYPE.STATIC as const,
-      options: { value: options.value as string },
+      options: { value: staticOptions.value },
     };
   }
 
+  const options = property.options as MaybeLegacyCamelCased<LabelDynamicOptions>;
   const field = transformFieldOut(options.field);
   return {
     type: STYLE_TYPE.DYNAMIC as const,
@@ -354,32 +373,32 @@ function transformLabelTextOut(property: MaybeLegacyCamelCased) {
 }
 
 function transformLabelZoomRangeOut(
-  property: MaybeLegacyCamelCased
+  property: MaybeLegacyCamelCased<LabelZoomRangeStylePropertyDescriptor>
 ): Pick<LabelZoomRangeStylePropertyDescriptor, 'options'> {
-  const options = property.options;
+  const options = property.options as MaybeLegacyCamelCased<
+    LabelZoomRangeStylePropertyDescriptor['options']
+  >;
   return {
     options: {
-      use_layer_zoom_range: (options.use_layer_zoom_range ?? options.useLayerZoomRange) as boolean,
-      min_zoom: (options.min_zoom ?? options.minZoom) as number,
-      max_zoom: (options.max_zoom ?? options.maxZoom) as number,
+      use_layer_zoom_range: (options.use_layer_zoom_range ?? options.useLayerZoomRange)!,
+      min_zoom: (options.min_zoom ?? options.minZoom)!,
+      max_zoom: (options.max_zoom ?? options.maxZoom)!,
     },
   };
 }
 
-function transformLabelBorderSizeOut(property: MaybeLegacyCamelCased): {
+function transformLabelBorderSizeOut(property: { options: LabelBorderSizeOptions }): {
   options: LabelBorderSizeOptions;
 } {
-  const options = property.options;
-  return { options: { size: options.size as LabelBorderSizeOptions['size'] } };
+  return { options: { size: property.options.size } };
 }
 
 function transformLabelPositionOut(
-  property: MaybeLegacyCamelCased
+  property: Pick<LabelPositionStylePropertyDescriptor, 'options'>
 ): Pick<LabelPositionStylePropertyDescriptor, 'options'> {
-  const options = property.options;
   return {
     options: {
-      position: options.position as LabelPositionStylePropertyDescriptor['options']['position'],
+      position: property.options.position,
     },
   };
 }
