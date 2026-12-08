@@ -12,10 +12,7 @@ import type { EntityType } from '../../../../../../common/entity_analytics/types
 import type { WatchlistObject } from '../../../../../../common/api/entity_analytics/watchlists/management/common.gen';
 import type { EntityRiskScoreRecord } from '../../../../../../common/api/entity_analytics/common';
 import type { RiskScoreDataClient } from '../../risk_score_data_client';
-import {
-  buildZeroResolutionScores,
-  calculateResolutionEntityScores,
-} from './score_resolution_entities';
+import { aliasesOf, allAliases, resolutionScores, zeroResolutionScores } from './resolution_scores';
 import { persistScoresToEntityStore, persistScoresToRiskIndex } from './persist_scores';
 import type { EntityStoreRefresh } from '../../persist_risk_scores_to_entity_store';
 import type { ResolutionStepResult } from './pipeline_types';
@@ -28,7 +25,6 @@ interface RunResolutionScoringParams {
   logger: ScopedLogger;
   entityType: EntityType;
   alertsIndex: string;
-  lookupIndex: string;
   pageSize: number;
   sampleSize: number;
   now: string;
@@ -53,7 +49,6 @@ export const runResolutionScoringStep = async ({
   logger: runLogger,
   entityType,
   alertsIndex,
-  lookupIndex,
   pageSize,
   sampleSize,
   now,
@@ -112,23 +107,22 @@ export const runResolutionScoringStep = async ({
     }
   };
 
-  for await (const pageScores of calculateResolutionEntityScores({
+  const scoring = {
     esClient,
     crudClient,
-    logger: runLogger,
+    pageTimings,
     entityType,
     alertsIndex,
-    lookupIndex,
+    alertFilters,
     pageSize,
     sampleSize,
     now,
     calculationRunId,
     watchlistConfigs,
-    abortSignal,
-    targetEntityIds,
-    alertFilters,
-    pageTimings,
-  })) {
+  };
+  const aliasFilter = targetEntityIds ? aliasesOf(targetEntityIds) : allAliases();
+
+  for await (const pageScores of resolutionScores(scoring, aliasFilter)) {
     if (abortSignal?.aborted) {
       runLogger.info('Resolution scoring aborted between pages');
       abortedBetweenPages = true;
@@ -146,24 +140,14 @@ export const runResolutionScoringStep = async ({
   }
 
   // A targeted run clears the stale score of a target whose group has no alert left, instead of
-  // leaving it on screen until the next full run's `resetToZero`. A processed page means the lookup
+  // leaving it on screen until the next full run's `resetToZero`. A processed page means the store
   // holds the targets' groups, which is exact for the single target recalculation passes.
   if (targetEntityIds && pagesProcessed > 0 && !abortedBetweenPages) {
     const unscoredTargetIds = targetEntityIds.filter((id) => !scoredTargetIds.has(id));
     if (unscoredTargetIds.length > 0) {
       let zeroScores: EntityRiskScoreRecord[] = [];
       try {
-        zeroScores = await buildZeroResolutionScores({
-          esClient,
-          crudClient,
-          logger: runLogger,
-          entityType,
-          lookupIndex,
-          now,
-          calculationRunId,
-          watchlistConfigs,
-          resolutionTargetIds: unscoredTargetIds,
-        });
+        zeroScores = await zeroResolutionScores(scoring, unscoredTargetIds);
       } catch (error) {
         runLogger.warn(
           `Error building zero resolution scores, keeping the previous scores in place: ${error}`
@@ -179,7 +163,7 @@ export const runResolutionScoringStep = async ({
     const skipReason = abortedBetweenPages
       ? 'aborted'
       : pagesProcessed === 0
-        ? 'lookup_empty'
+        ? 'no_alias_groups'
         : 'no_matching_alerts';
     runLogger.debug(
       `phase 2 resolution scoring produced no writes: reason=${skipReason}, pages=${pagesProcessed}`
@@ -189,7 +173,7 @@ export const runResolutionScoringStep = async ({
       scoresWrittenEntityStore,
       scoresFailed,
       pagesProcessed,
-      skippedReason: !abortedBetweenPages && pagesProcessed === 0 ? 'lookup_empty' : undefined,
+      skippedReason: !abortedBetweenPages && pagesProcessed === 0 ? 'no_alias_groups' : undefined,
       scores: newScores,
     };
   }

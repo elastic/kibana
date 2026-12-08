@@ -14,6 +14,10 @@ import { euid, getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_
 import { ALERT_ENTITY_ID } from '../../../../common/field_maps/field_names';
 import type { EntityType } from '../../../../common/search_strategy';
 import { DEFAULT_ALERT_SAMPLE_SIZE, MAX_INPUTS_COUNT, RIEMANN_ZETA_S_VALUE } from './constants';
+import {
+  RESOLUTION_RELATIONSHIP_TYPE,
+  SELF_RELATIONSHIP_TYPE,
+} from './maintainer/lookup/lookup_types';
 import { assertValidEsqlSourceIndex } from './validate_esql_source_index';
 
 // Ranks risk inputs by their numeric score and returns the input strings. Ranking the
@@ -520,3 +524,77 @@ const buildResolutionScoreESQL = ({
 
   return query;
 };
+
+export function getResolutionPageScoreESQL({
+  entityType,
+  first,
+  last,
+  sampleSize,
+  pageSize,
+  alertsIndex,
+  entityStoreIndex,
+}: {
+  entityType: EntityType;
+  first: string;
+  last: string;
+  sampleSize: number;
+  pageSize: number;
+  alertsIndex: string;
+  entityStoreIndex: string;
+}): string {
+  assertValidEsqlSourceIndex(alertsIndex);
+  assertEsqlInterpolatableIds([first, last]);
+
+  const query = /* esql */ `
+  SET unmapped_fields="nullify";
+  FROM ${alertsIndex} METADATA _index
+    | WHERE kibana.alert.risk_score IS NOT NULL
+    | EVAL entity_id = ${stampedEntityId(entityType)}
+    | RENAME @timestamp AS time,
+             kibana.alert.risk_score AS risk_score,
+             kibana.alert.rule.name AS rule_name,
+             kibana.alert.uuid AS alert_id,
+             event.kind AS category
+    | KEEP _index, entity_id, time, risk_score, rule_name, alert_id, category
+    | RENAME entity_id AS entity.id
+    | LOOKUP JOIN ${entityStoreIndex} ON entity.id
+    | EVAL resolution_target_id = COALESCE(entity.relationships.resolution.resolved_to, entity.id),
+           relationship_type = CASE(
+             entity.relationships.resolution.resolved_to IS NULL,
+             "${SELF_RELATIONSHIP_TYPE}",
+             "${RESOLUTION_RELATIONSHIP_TYPE}"
+           )
+    | WHERE resolution_target_id >= "${escapeEsqlStringLiteral(first)}"
+        AND resolution_target_id <= "${escapeEsqlStringLiteral(last)}"
+    | EVAL rule_name_b64 = TO_BASE64(rule_name),
+           category_b64 = TO_BASE64(category)
+    | EVAL input = CONCAT(""" {"risk_score": """", risk_score::keyword, """", "time": """", time::keyword, """", "index": """", _index, """", "rule_name_b64": """", rule_name_b64, """\", "category_b64": """", category_b64, """\", "id": \"""", alert_id, """\" } """)
+    | EVAL entity_with_rel = CONCAT(entity.id, "|", relationship_type)
+    | STATS
+        alert_count = count(risk_score),
+        scores = MV_PSERIES_WEIGHTED_SUM(TOP(risk_score, ${sampleSize}, "desc"), ${RIEMANN_ZETA_S_VALUE}),
+        risk_inputs = ${RISK_INPUTS_TOP},
+        contributing_entities_raw = VALUES(entity_with_rel)
+        BY resolution_target_id
+    | SORT scores DESC
+    | LIMIT ${pageSize}
+  `;
+
+  return appendStoreJoin(
+    query,
+    entityStoreIndex,
+    'resolution_target_id',
+    RESOLUTION_SCORE_ROW_COLUMNS
+  );
+}
+
+function stampedEntityId(entityType: EntityType): string {
+  const f = ALERT_ENTITY_ID;
+  const p = `"${entityType}:"`;
+  return (
+    `CASE(` +
+    `STARTS_WITH(MV_FIRST(MV_SLICE(${f}, 0, 0)), ${p}), MV_FIRST(MV_SLICE(${f}, 0, 0)), ` +
+    `STARTS_WITH(MV_FIRST(MV_SLICE(${f}, 1, 1)), ${p}), MV_FIRST(MV_SLICE(${f}, 1, 1)), ` +
+    `STARTS_WITH(MV_FIRST(MV_SLICE(${f}, 2, 2)), ${p}), MV_FIRST(MV_SLICE(${f}, 2, 2)))`
+  );
+}

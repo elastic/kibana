@@ -24,14 +24,15 @@ and performance telemetry.
 
 Base and resolution scoring retain their current sequential page execution. Each stage
 emits a timing record for every completed page and reports page 1 separately from subsequent
-pages in its aggregate summary. Steps cover discovery, member reads,
-ES|QL requests, row parsing, entity reads, modifiers, entity creation and both write paths.
+pages in its aggregate summary. Steps cover discovery,
+ES|QL requests, row parsing, modifiers, entity creation and both write paths.
 Base scoring reads the entity store inside its ES|QL request, by joining the lookup-mode store
 index to each page's scores. That cost belongs to the `esql` step, and base pages have no entity
-read step. Resolution scoring joins the store the same way for the targets of a page, which
-supplies their criticality and watchlists, so the cost of that join belongs to the `esql` step too.
-The resolution `entity` `fetch` step reads only the group members, in a separate request. A page
-without members records the step and sends no request.
+read step. Resolution scoring joins the store twice in its ES|QL request: before `STATS`, to find
+the target of each alert's entity, and after `LIMIT`, to read each target's criticality and
+watchlists. Both joins belong to the `esql` step. Alias reads from the entity store are timed under
+`discovery` but are not attributed to a single page, because a page is emitted only once the next
+group has been read.
 Request wall time includes client scheduling, serialization, transport and response decoding.
 `esTookMs` is the accumulated duration reported by Elasticsearch for responses that expose it.
 The difference includes all of that client-side and transport work.
@@ -51,10 +52,10 @@ estimates. Failed operations contribute elapsed time and preserve their original
 Percentiles describe individual step invocations. A fixed 256-bucket histogram uses eight
 buckets per doubling of `(milliseconds + 1)`; percentile values use the bucket upper bound,
 capped by the observed maximum. Memory stays bounded as page counts grow. Discovery of an
-empty terminal page contributes its request time and zero scored pages.
+empty terminal base page contributes its request time and zero scored pages.
 
-Counters expose partial ES|QL responses, member-filter fallback, resolution member-fetch
-failures, base scores whose entity is missing from the store, resolution targets missing from the
+Counters expose partial ES|QL responses, base scores whose entity is missing from the
+store, resolution targets missing from the
 store, and acknowledged and failed writes. `targetsMissingFromStore` counts the targets of a
 resolution page that the join did not find, and `esqlRows` minus that count is the number it found.
 A target missing from the store is still scored from its members. Completed writes remain
@@ -70,14 +71,32 @@ scores of entities missing from the store.
 ## Resolution scoring failures
 
 A resolution scoring query that fails, target join included, fails the page and the resolution
-stage. A failed fetch of the group members fails the page in the same way, and `entityFetchFailures`
-counts it. The pages before the failed one keep their writes. The scoring step writes nothing for
+stage. A failed read of the aliases from the entity store fails the stage in the same way.
+The pages before the failed one keep their writes. The scoring step writes nothing for
 the failed page or the pages after it. A single-entity recalculation rejects with the error.
 
 In a full run, the maintainer marks the run as error and continues with the later stages, unlike
 base scoring, which rethrows. Reset-to-zero then skips the resolution scores in that run, so the
 targets of the failed page and of every later page keep their previous scores. The base scores are
 reset as before.
+
+## Resolution groups
+
+Resolution scoring reads its groups from the entity store, in full runs and in single-entity
+recalculation. The scoring query assumes every alert in the window carries the entity ID stamp.
+A page with more than 65,536 members fails the resolution stage. A targeted recalculation of a
+target with no aliases writes no zero score. The next full run clears that score only when
+reset-to-zero is enabled.
+
+The lookup index code stays in the repository, unused:
+
+- `steps/build_lookup_index.ts`, `lookup/lookup_index.ts` and `lookup/prune_lookup_index.ts`.
+- `calculateResolutionEntityScores`, `buildZeroResolutionScores`, `fetchResolutionGroupMemberIds`
+  and `getResolutionPageMemberFilter`, with the lookup query builders.
+- The Phase 0 stage reporter, run summary and span name, and `recordPrune`.
+- Deleted from the maintainer: `ensureLookupIndexReady`, the run-context `lookupIndex`, and the
+  Phase 0 and prune stages. Deleted from the entity calculation route: the lookup index `read` check.
+  Deleted from the skip-reason unions: `lookup_empty`.
 
 ## Process health
 

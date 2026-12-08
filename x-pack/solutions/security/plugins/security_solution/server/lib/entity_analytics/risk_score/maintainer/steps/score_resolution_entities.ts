@@ -501,7 +501,7 @@ const collectMemberEntityIds = (parsedScores: ParsedResolutionScore[]): Set<stri
   return allMemberIds;
 };
 
-const applyResolutionModifiers = ({
+export const applyResolutionModifiers = ({
   parsedScores,
   memberEntities,
   now,
