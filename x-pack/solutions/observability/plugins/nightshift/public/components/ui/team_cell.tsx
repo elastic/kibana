@@ -6,61 +6,89 @@
  */
 
 import { css } from '@emotion/react';
-import { EuiBadge, EuiToolTip } from '@elastic/eui';
+import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiToolTip } from '@elastic/eui';
 import type { InvestigationMetadata } from '@kbn/agentic-investigations-plugin/common';
 import { i18n } from '@kbn/i18n';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useTeams } from '../../data/ownership/use_ownership';
+import { getInvestigationTeams } from './investigation_teams';
 import { TeamLink } from './team_link';
 import { OwnershipEvidencePopover } from './ownership_evidence';
 
 interface TeamCellProps {
-  metadata: Pick<InvestigationMetadata, 'team' | 'team_status' | 'team_source' | 'services'>;
+  metadata: Pick<
+    InvestigationMetadata,
+    | 'team'
+    | 'teams'
+    | 'team_status'
+    | 'team_source'
+    | 'team_suggestions'
+    | 'removed_teams'
+    | 'services'
+  >;
   /** Called when a person accepts a suggested team for this investigation. */
   onAccept?: (team: string) => void;
 }
 
 /**
- * The owning team of an investigation. A team the ownership records are sure of is plain text; a
- * suggested one is dashed, says where it came from, and a click accepts it for this investigation.
+ * The teams of an investigation. An accepted team is a link; a suggested one is dashed, says where
+ * it came from, and a click accepts it for this investigation.
  */
 export const TeamCell = ({ metadata, onAccept }: TeamCellProps) => {
   const { data } = useTeams();
-  const { team } = metadata;
-  if (!team) {
+  const records = useMemo(
+    () => new Map((data?.teams ?? []).map((candidate) => [candidate.slug, candidate])),
+    [data?.teams]
+  );
+  const teams = useMemo(
+    () =>
+      getInvestigationTeams(
+        metadata,
+        new Map([...records].map(([slug, record]) => [slug, record.status]))
+      ),
+    [metadata, records]
+  );
+  if (teams.length === 0) {
     return null;
   }
-  const name = data?.teams.find((candidate) => candidate.slug === team)?.name ?? team;
 
-  if (metadata.team_status !== 'suggested') {
-    return (
-      <EuiToolTip content={metadata.team_source}>
-        <span data-test-subj="nightshiftTeamCell">
-          <TeamLink slug={team} name={name} />
-        </span>
-      </EuiToolTip>
-    );
-  }
   return (
-    <OwnershipEvidencePopover
-      team={team}
-      service={metadata.services?.[0]}
-      investigationSource={metadata.team_source}
-    >
-      <EuiBadge
-        color="hollow"
-        css={css`
-          border-style: dashed;
-        `}
-        data-test-subj="nightshiftTeamCellSuggested"
-        onClick={() => onAccept?.(team)}
-        onClickAriaLabel={i18n.translate('xpack.nightshift.teamCell.acceptAria', {
-          defaultMessage: 'Accept team {team}',
-          values: { team: name },
-        })}
-      >
-        {name}
-      </EuiBadge>
-    </OwnershipEvidencePopover>
+    <EuiFlexGroup gutterSize="xs" wrap responsive={false} data-test-subj="nightshiftTeamCell">
+      {teams.map(({ slug, isSuggested }) => {
+        const name = records.get(slug)?.name ?? slug;
+        return (
+          <EuiFlexItem grow={false} key={slug}>
+            {isSuggested ? (
+              <OwnershipEvidencePopover
+                team={slug}
+                service={metadata.services?.[0]}
+                investigationSource={slug === metadata.team ? metadata.team_source : undefined}
+              >
+                <EuiBadge
+                  color="hollow"
+                  css={css`
+                    border-style: dashed;
+                  `}
+                  data-test-subj="nightshiftTeamCellSuggested"
+                  onClick={() => onAccept?.(slug)}
+                  onClickAriaLabel={i18n.translate('xpack.nightshift.teamCell.acceptAria', {
+                    defaultMessage: 'Accept team {team}',
+                    values: { team: name },
+                  })}
+                >
+                  {name}
+                </EuiBadge>
+              </OwnershipEvidencePopover>
+            ) : (
+              <EuiToolTip content={slug === metadata.team ? metadata.team_source : undefined}>
+                <span>
+                  <TeamLink slug={slug} name={name} />
+                </span>
+              </EuiToolTip>
+            )}
+          </EuiFlexItem>
+        );
+      })}
+    </EuiFlexGroup>
   );
 };

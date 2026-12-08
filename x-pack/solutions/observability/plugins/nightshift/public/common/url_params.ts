@@ -100,19 +100,6 @@ export const buildNightshiftSignalFlyoutShareUrl = (signalId: string): string =>
   }
 };
 
-/** `key:value` tag filters, repeatable (`tag=team:search&tag=service:checkout`). */
-export const NIGHTSHIFT_TAG_QUERY_PARAM = 'tag';
-
-export const getNightshiftTagsFromSearch = (search: string): string[] =>
-  new URLSearchParams(search).getAll(NIGHTSHIFT_TAG_QUERY_PARAM).filter((tag) => tag.includes(':'));
-
-export const setNightshiftTagsParam = (params: URLSearchParams, tags: string[]): void => {
-  params.delete(NIGHTSHIFT_TAG_QUERY_PARAM);
-  for (const tag of tags) {
-    params.append(NIGHTSHIFT_TAG_QUERY_PARAM, tag);
-  }
-};
-
 /** Owning team slugs, repeatable (`team=opex-team&team=none`). */
 export const NIGHTSHIFT_TEAM_QUERY_PARAM = 'team';
 

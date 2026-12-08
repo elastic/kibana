@@ -8,19 +8,17 @@
 import { EuiLink } from '@elastic/eui';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import React from 'react';
+import { teamPath } from '../../common/ownership_urls';
 import { useKibana } from '../../hooks/use_kibana';
 import { useInAppClick } from './service_link';
 
-/** The URL of a team's entry in the wiki. Works for teams that have no wiki page. */
+/** The URL of a team's page under Teams. */
 export const useTeamUrl = (): ((slug: string) => string) => {
   const { application } = useKibana().services;
-  return (slug) =>
-    application.getUrlForApp(NIGHTSHIFT_APP_ID, {
-      path: `/knowledge/wiki?team=${encodeURIComponent(slug)}`,
-    });
+  return (slug) => application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: teamPath(slug) });
 };
 
-/** A team name wherever it is shown; it always links to the team's wiki entry. */
+/** A team name wherever it is shown; it always links to the team's page. */
 export const TeamLink = ({ slug, name }: { slug: string; name?: string }) => {
   const teamUrl = useTeamUrl();
   const inAppClick = useInAppClick();

@@ -58,16 +58,10 @@ describe('investigations_url', () => {
     });
   });
 
-  it('round-trips repeatable tag filters', () => {
-    const search = buildInvestigationsSearch({
-      query: '',
-      severity: [],
-      state: [],
-      tag: ['team:search', 'service:checkout'],
-      rangeFrom: DEFAULT_INVESTIGATIONS_TIME_RANGE.from,
-      rangeTo: DEFAULT_INVESTIGATIONS_TIME_RANGE.to,
-    });
-    expect(search).toBe('?tag=team%3Asearch&tag=service%3Acheckout');
-    expect(parseInvestigationsSearch(search).tag).toEqual(['team:search', 'service:checkout']);
+  it('ignores a leftover tag parameter and never writes one', () => {
+    const state = parseInvestigationsSearch('?tag=team%3Asearch');
+
+    expect(state).not.toHaveProperty('tag');
+    expect(buildInvestigationsSearch(state)).not.toContain('tag');
   });
 });

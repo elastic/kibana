@@ -8,18 +8,16 @@
 import { EuiLink } from '@elastic/eui';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import React from 'react';
+import { servicePath } from '../../common/ownership_urls';
 import { useKibana } from '../../hooks/use_kibana';
 
-/** The URL of a service's entry in the wiki. Works for services that have no wiki page yet. */
+/** The URL of a service's flyout, over the Services list. */
 export const useServiceUrl = (): ((service: string) => string) => {
   const { application } = useKibana().services;
-  return (service) =>
-    application.getUrlForApp(NIGHTSHIFT_APP_ID, {
-      path: `/knowledge/wiki?service=${encodeURIComponent(service)}`,
-    });
+  return (service) => application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: servicePath(service) });
 };
 
-/** Follows a wiki link inside the app, leaving modified clicks (new tab, etc.) to the browser. */
+/** Follows a link inside the app, leaving modified clicks (new tab, etc.) to the browser. */
 export const useInAppClick = () => {
   const { application } = useKibana().services;
   return (href: string) => (event: React.MouseEvent) => {
@@ -33,8 +31,8 @@ export const useInAppClick = () => {
 };
 
 /**
- * A service name wherever it is shown. It always links to the service's wiki entry, so ownership
- * and the service's investigations are one click from anywhere.
+ * A service name wherever it is shown. It always opens the service's flyout, so its owner and
+ * what to confirm are one click from anywhere.
  */
 export const ServiceLink = ({
   service,

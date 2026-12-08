@@ -5,30 +5,16 @@
  * 2.0.
  */
 
-import { css } from '@emotion/react';
-import {
-  EuiFilterButton,
-  EuiNotificationBadge,
-  EuiPopover,
-  EuiSelectable,
-  EuiText,
-  useEuiTheme,
-  type EuiSelectableOption,
-} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { useFetchInvestigationTeams } from '../../data/investigations/use_fetch_investigation_teams';
 import { useTeams } from '../../data/ownership/use_ownership';
+import { OwnershipStateBadge } from '../../pages/ownership/state_badge';
+import { GroupedFilter, type GroupedFilterOption } from './grouped_filter';
 
 const TEAM_LABEL = i18n.translate('xpack.nightshift.teamFilter.label', { defaultMessage: 'Team' });
 const NO_TEAM = i18n.translate('xpack.nightshift.teamFilter.noTeam', {
   defaultMessage: 'No team',
-});
-const SEARCH_PLACEHOLDER = i18n.translate('xpack.nightshift.teamFilter.searchPlaceholder', {
-  defaultMessage: 'Search teams',
-});
-const EMPTY = i18n.translate('xpack.nightshift.teamFilter.empty', {
-  defaultMessage: 'No teams yet',
 });
 
 /** The filter value for investigations without a team. */
@@ -41,103 +27,50 @@ interface TeamFilterProps {
 }
 
 /**
- * Filter by owning team. Options are the teams in the ownership records (by name), each with how
- * many investigations it has, plus "No team" for investigations nobody owns.
+ * Filter by owning team, many at a time. The options are the shared grouped filter: Confirmed
+ * teams, then Suggested ones, each with its badge and how many investigations it has, plus "No
+ * team" for investigations nobody owns.
  */
 export const TeamFilter = ({ selected, onChange, testSubject }: TeamFilterProps) => {
-  const { euiTheme } = useEuiTheme();
-  const [isOpen, setIsOpen] = useState(false);
   const { counts, none, isLoading } = useFetchInvestigationTeams();
   const { data } = useTeams();
 
-  const options = useMemo<Array<EuiSelectableOption<{ value?: string }>>>(() => {
-    const names = new Map((data?.teams ?? []).map((team) => [team.slug, team.name]));
+  const options = useMemo<GroupedFilterOption[]>(() => {
+    const records = new Map((data?.teams ?? []).map((team) => [team.slug, team]));
     const countOf = new Map(counts.map(({ team, count }) => [team, count]));
-    // A team stays listed when it has investigations or is already selected, even if it has none now.
-    const slugs = new Set([...countOf.keys(), ...selected.filter((s) => s !== NO_TEAM_VALUE)]);
-    const rows = [...slugs]
-      .map((slug) => ({ slug, name: names.get(slug) ?? slug, count: countOf.get(slug) ?? 0 }))
-      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-    const toOption = (value: string, label: string, count: number) => ({
-      key: value,
-      value,
-      label,
-      checked: selected.includes(value) ? ('on' as const) : undefined,
-      append: (
-        <EuiNotificationBadge color="subdued" size="s">
-          {count}
-        </EuiNotificationBadge>
-      ),
-      'data-test-subj': `${testSubject}Option-${value}`,
-    });
+    const isSuggested = (slug: string) => records.get(slug)?.status === 'suggested';
+    // A team stays listed when it has investigations or is already selected, even if it has none
+    // now. Suggested teams are always listed, so they can be picked and reviewed.
+    const slugs = new Set([
+      ...countOf.keys(),
+      ...selected.filter((s) => s !== NO_TEAM_VALUE),
+      ...[...records.keys()].filter(isSuggested),
+    ]);
     return [
-      ...rows.map(({ slug, name, count }) => toOption(slug, name, count)),
-      toOption(NO_TEAM_VALUE, NO_TEAM, none),
+      ...[...slugs].map((slug): GroupedFilterOption => {
+        const suggested = isSuggested(slug);
+        return {
+          value: slug,
+          label: records.get(slug)?.name ?? slug,
+          group: suggested ? 'suggested' : 'confirmed',
+          count: countOf.get(slug) ?? 0,
+          badge: <OwnershipStateBadge state={suggested ? 'suggested' : 'confirmed'} />,
+        };
+      }),
+      { value: NO_TEAM_VALUE, label: NO_TEAM, group: 'confirmed', count: none, pinned: true },
     ];
-  }, [counts, data?.teams, none, selected, testSubject]);
+  }, [counts, data?.teams, none, selected]);
 
   return (
-    <EuiPopover
-      aria-label={TEAM_LABEL}
-      button={
-        <EuiFilterButton
-          data-test-subj={`${testSubject}Button`}
-          iconType="chevronSingleDown"
-          isSelected={isOpen}
-          numFilters={counts.length}
-          hasActiveFilters={selected.length > 0}
-          numActiveFilters={selected.length}
-          onClick={() => setIsOpen((current) => !current)}
-        >
-          {TEAM_LABEL}
-        </EuiFilterButton>
-      }
-      isOpen={isOpen}
-      closePopover={() => setIsOpen(false)}
-      panelPaddingSize="none"
-    >
-      <EuiSelectable<{ value?: string }>
-        aria-label={TEAM_LABEL}
-        searchable
-        searchProps={{
-          placeholder: SEARCH_PLACEHOLDER,
-          compressed: true,
-          'data-test-subj': `${testSubject}Search`,
-        }}
-        options={options}
-        isLoading={isLoading}
-        emptyMessage={
-          <EuiText size="s" color="subdued" textAlign="center">
-            {EMPTY}
-          </EuiText>
-        }
-        onChange={(next) =>
-          onChange(
-            next
-              .filter(({ checked, value }) => checked === 'on' && value)
-              .map(({ value }) => value as string)
-          )
-        }
-        listProps={{ isVirtualized: options.length > 50, bordered: false }}
-        height={options.length > 8 ? 320 : undefined}
-      >
-        {(list, search) => (
-          <div
-            css={css`
-              inline-size: ${euiTheme.base * 20}px;
-            `}
-          >
-            <div
-              css={css`
-                padding: ${euiTheme.size.s};
-              `}
-            >
-              {search}
-            </div>
-            {list}
-          </div>
-        )}
-      </EuiSelectable>
-    </EuiPopover>
+    <GroupedFilter
+      multiple
+      label={TEAM_LABEL}
+      anyLabel={TEAM_LABEL}
+      options={options}
+      values={selected}
+      onChangeMany={onChange}
+      isLoading={isLoading}
+      testSubject={testSubject}
+    />
   );
 };

@@ -5,28 +5,16 @@
  * 2.0.
  */
 
-import { css } from '@emotion/react';
-import {
-  EuiFilterButton,
-  EuiNotificationBadge,
-  EuiPopover,
-  EuiSelectable,
-  EuiText,
-  useEuiTheme,
-  type EuiSelectableOption,
-} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { useFetchInvestigationServices } from '../../data/investigations/use_fetch_investigation_services';
+import { useOwnershipServices } from '../../data/ownership/use_ownership_api';
+import { serviceState, type KnownState } from '../../pages/ownership/ownership_model';
+import { OwnershipStateBadge } from '../../pages/ownership/state_badge';
+import { GroupedFilter, type GroupedFilterOption } from './grouped_filter';
 
 const SERVICE_LABEL = i18n.translate('xpack.nightshift.serviceFilter.label', {
   defaultMessage: 'Service',
-});
-const SEARCH_PLACEHOLDER = i18n.translate('xpack.nightshift.serviceFilter.searchPlaceholder', {
-  defaultMessage: 'Search services',
-});
-const EMPTY = i18n.translate('xpack.nightshift.serviceFilter.empty', {
-  defaultMessage: 'No services yet',
 });
 
 interface ServiceFilterProps {
@@ -35,95 +23,56 @@ interface ServiceFilterProps {
   testSubject: string;
 }
 
-/** Filter by impacted service, each with how many investigations it has. */
+/**
+ * Filter by impacted service, many at a time, each with how many investigations it has. The
+ * options are the shared grouped filter: Confirmed holds confirmed and seen-in-data services,
+ * Suggested the rest. A service with no record at all counts as Suggested.
+ */
 export const ServiceFilter = ({ selected, onChange, testSubject }: ServiceFilterProps) => {
-  const { euiTheme } = useEuiTheme();
-  const [isOpen, setIsOpen] = useState(false);
   const { services, isLoading } = useFetchInvestigationServices();
+  const { data: records } = useOwnershipServices();
 
-  const options = useMemo<Array<EuiSelectableOption<{ value?: string }>>>(() => {
+  const options = useMemo<GroupedFilterOption[]>(() => {
     const countOf = new Map(services.map(({ service, count }) => [service, count]));
-    // A selected service stays listed even when no investigation in the list has it now.
-    const names = new Set([...countOf.keys(), ...selected]);
-    return [...names]
-      .map((name) => ({ name, count: countOf.get(name) ?? 0 }))
-      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
-      .map(({ name, count }) => ({
-        key: name,
+    const stateOf = new Map<string, KnownState | 'dismissed'>(
+      (records?.services ?? []).map((record) => [
+        record.name.trim().toLowerCase(),
+        serviceState(record),
+      ])
+    );
+    // Known services are always listed, so they can be picked before any investigation has them.
+    // A suggested one is listed when an investigation has it or it is selected. A selected service
+    // stays listed even when no investigation in the list has it now.
+    const names = new Set([
+      ...countOf.keys(),
+      ...selected,
+      ...[...stateOf]
+        .filter(([, state]) => state === 'confirmed' || state === 'seen_in_data')
+        .map(([name]) => name),
+    ]);
+    return [...names].map((name): GroupedFilterOption => {
+      const recorded = stateOf.get(name);
+      const state: KnownState = recorded && recorded !== 'dismissed' ? recorded : 'suggested';
+      return {
         value: name,
         label: name,
-        checked: selected.includes(name) ? ('on' as const) : undefined,
-        append: (
-          <EuiNotificationBadge color="subdued" size="s">
-            {count}
-          </EuiNotificationBadge>
-        ),
-        'data-test-subj': `${testSubject}Option-${name}`,
-      }));
-  }, [services, selected, testSubject]);
+        group: state === 'suggested' ? 'suggested' : 'confirmed',
+        count: countOf.get(name) ?? 0,
+        badge: <OwnershipStateBadge state={state} />,
+      };
+    });
+  }, [services, records?.services, selected]);
 
   return (
-    <EuiPopover
-      aria-label={SERVICE_LABEL}
-      button={
-        <EuiFilterButton
-          data-test-subj={`${testSubject}Button`}
-          iconType="chevronSingleDown"
-          isSelected={isOpen}
-          numFilters={services.length}
-          hasActiveFilters={selected.length > 0}
-          numActiveFilters={selected.length}
-          onClick={() => setIsOpen((current) => !current)}
-        >
-          {SERVICE_LABEL}
-        </EuiFilterButton>
-      }
-      isOpen={isOpen}
-      closePopover={() => setIsOpen(false)}
-      panelPaddingSize="none"
-    >
-      <EuiSelectable<{ value?: string }>
-        aria-label={SERVICE_LABEL}
-        searchable
-        searchProps={{
-          placeholder: SEARCH_PLACEHOLDER,
-          compressed: true,
-          'data-test-subj': `${testSubject}Search`,
-        }}
-        options={options}
-        isLoading={isLoading}
-        emptyMessage={
-          <EuiText size="s" color="subdued" textAlign="center">
-            {EMPTY}
-          </EuiText>
-        }
-        onChange={(next) =>
-          onChange(
-            next
-              .filter(({ checked, value }) => checked === 'on' && value)
-              .map(({ value }) => value as string)
-          )
-        }
-        listProps={{ isVirtualized: options.length > 50, bordered: false }}
-        height={options.length > 8 ? 320 : undefined}
-      >
-        {(list, search) => (
-          <div
-            css={css`
-              inline-size: ${euiTheme.base * 20}px;
-            `}
-          >
-            <div
-              css={css`
-                padding: ${euiTheme.size.s};
-              `}
-            >
-              {search}
-            </div>
-            {list}
-          </div>
-        )}
-      </EuiSelectable>
-    </EuiPopover>
+    <GroupedFilter
+      multiple
+      label={SERVICE_LABEL}
+      anyLabel={SERVICE_LABEL}
+      options={options}
+      values={selected}
+      onChangeMany={onChange}
+      isLoading={isLoading}
+      testSubject={testSubject}
+    />
   );
 };

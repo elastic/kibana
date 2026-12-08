@@ -8,7 +8,13 @@
 import type { CoreStart } from '@kbn/core/public';
 import type { AgenticInvestigationsPublicPluginSetup } from '@kbn/agentic-investigations-plugin/public';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
-import type { ListTeamsResponse } from '@kbn/nightshift-investigations-plugin/common';
+import type {
+  ListTeamsResponse,
+  OwnershipTeam,
+  ServiceRecord,
+} from '@kbn/nightshift-investigations-plugin/common';
+import { servicePath, teamPath } from './common/ownership_urls';
+import { pendingOwnershipSuggestions } from './ownership_suggestions';
 
 /**
  * Lets the investigation flyout and cards show team names and change who owns what, using
@@ -21,11 +27,29 @@ export const registerNightshiftTeamProvider = (
 ): void => {
   const { http, application } = coreStart;
   agenticInvestigations.registerTeamProvider({
+    listOwnershipSuggestions: async (scope) => {
+      const [{ teams }, { services }] = await Promise.all([
+        http.get<{ teams: OwnershipTeam[] }>('/internal/ownership/teams'),
+        http.get<{ services: ServiceRecord[] }>('/internal/ownership/services'),
+      ]);
+      return pendingOwnershipSuggestions({
+        teams,
+        services,
+        scope,
+        // The same accept and dismiss calls the Teams and Services pages make.
+        decide: async (entity, id, decision, suggestionId) => {
+          await http.post(`/internal/ownership/${entity}/${encodeURIComponent(id)}/_${decision}`, {
+            body: JSON.stringify({ suggestion_id: suggestionId }),
+          });
+        },
+      });
+    },
     listTeams: async () =>
       (await http.get<ListTeamsResponse>('/internal/nightshift/ownership/teams')).teams.map(
-        ({ slug, name, services, source, aliases }) => ({
+        ({ slug, name, status, services, source, aliases }) => ({
           slug,
           name,
+          status,
           services: services.map((service) => service.name.trim().toLowerCase()),
           owned: services.map((service) => ({
             name: service.name.trim().toLowerCase(),
@@ -49,13 +73,9 @@ export const registerNightshiftTeamProvider = (
         body: JSON.stringify(services?.length ? { services } : {}),
       });
     },
-    getTeamUrl: (team) =>
-      application.getUrlForApp(NIGHTSHIFT_APP_ID, {
-        path: `/knowledge/wiki?team=${encodeURIComponent(team)}`,
-      }),
+    // A team name opens its team page; a service name opens its flyout over the Services list.
+    getTeamUrl: (team) => application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: teamPath(team) }),
     getServiceUrl: (service) =>
-      application.getUrlForApp(NIGHTSHIFT_APP_ID, {
-        path: `/knowledge/wiki?service=${encodeURIComponent(service)}`,
-      }),
+      application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: servicePath(service) }),
   });
 };

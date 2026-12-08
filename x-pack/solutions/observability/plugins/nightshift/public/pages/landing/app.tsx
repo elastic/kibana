@@ -10,12 +10,14 @@ import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
 import {
   EuiButton,
+  EuiButtonEmpty,
   EuiCallOut,
   EuiFieldSearch,
   EuiFilterGroup,
   EuiFlexGroup,
   EuiFlexItem,
   EuiSpacer,
+  EuiText,
   useEuiTheme,
 } from '@elastic/eui';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
@@ -45,8 +47,9 @@ import {
 import { isInvestigationSectionVisible } from '../../components/entities/investigation/investigation_section';
 import { InvestigationSeverityTiles } from '../../components/entities/investigation/investigation_severity_tiles';
 import { NightshiftTimeRangePicker } from '../../components/ui/time_range_picker';
-import { TagsFilter } from '../../components/ui/tags_filter';
-import { TeamFilter } from '../../components/ui/team_filter';
+import { useInAppClick } from '../../components/ui/service_link';
+import { NO_TEAM_VALUE, TeamFilter } from '../../components/ui/team_filter';
+import { useTeams } from '../../data/ownership/use_ownership';
 import { useFlyoutShareUrlCustomAction } from '../../components/ui/flyout_share_url_button';
 import {
   buildNightshiftInvestigationFlyoutShareUrl,
@@ -54,15 +57,15 @@ import {
   getNightshiftInvestigationIdFromSearch,
   getNightshiftSearchQueryFromSearch,
   getNightshiftSeverityFromSearch,
-  getNightshiftTagsFromSearch,
   getNightshiftTeamsFromSearch,
   setNightshiftInvestigationIdParam,
   setNightshiftSearchQueryParam,
   setNightshiftSeverityParam,
-  setNightshiftTagsParam,
   setNightshiftTeamsParam,
 } from '../../common/url_params';
 import { DetectionSetupBanner } from './detection_setup_banner';
+import { countThingsToConfirm, readRememberedTeam, writeRememberedTeam } from './home_team';
+import { teamPath } from '../../common/ownership_urls';
 import { NightshiftHeader } from './header';
 import { useDetectionSetupBanner } from './use_detection_setup_banner';
 import { useInvestigationsTimeRange } from './use_investigations_time_range';
@@ -134,10 +137,16 @@ export function NightshiftApp({
     INVESTIGATIONS_SEARCH_DEBOUNCE_MS
   );
   const rawSeverity = useMemo(() => getNightshiftSeverityFromSearch(search), [search]);
-  const tagsParam = useMemo(() => getNightshiftTagsFromSearch(search).join('\n'), [search]);
-  const selectedTags = useMemo(() => (tagsParam ? tagsParam.split('\n') : []), [tagsParam]);
   const teamsParam = useMemo(() => getNightshiftTeamsFromSearch(search).join('\n'), [search]);
   const selectedTeams = useMemo(() => (teamsParam ? teamsParam.split('\n') : []), [teamsParam]);
+  // Home speaks about one team once a single team is picked.
+  const selectedTeam =
+    selectedTeams.length === 1 && selectedTeams[0] !== NO_TEAM_VALUE ? selectedTeams[0] : undefined;
+  const { data: teamData } = useTeams();
+  const selectedTeamRecord = teamData?.teams.find(({ slug }) => slug === selectedTeam);
+  const selectedTeamName = selectedTeamRecord?.name ?? selectedTeam;
+  const thingsToConfirm = countThingsToConfirm(selectedTeamRecord);
+  const inAppClick = useInAppClick();
   const activeSeverity: Severity | undefined = useMemo(
     () => (isSeverity(rawSeverity) ? rawSeverity : undefined),
     [rawSeverity]
@@ -163,7 +172,6 @@ export function NightshiftApp({
     refetchAll,
   } = useInvestigationSections({
     query: debouncedSearchQuery,
-    tags: selectedTags.length ? selectedTags : undefined,
     teams: selectedTeams.length ? selectedTeams : undefined,
     updatedAfter: updatedWindow.updatedAfter,
     updatedBefore: updatedWindow.updatedBefore,
@@ -289,6 +297,12 @@ export function NightshiftApp({
 
   const handleTeamsChange = useCallback(
     (teams: string[]) => {
+      // The last single team is remembered; clearing the filter forgets it.
+      if (teams.length === 0) {
+        writeRememberedTeam(undefined);
+      } else if (teams.length === 1 && teams[0] !== NO_TEAM_VALUE) {
+        writeRememberedTeam(teams[0]);
+      }
       const params = new URLSearchParams(history.location.search);
       setNightshiftTeamsParam(params, teams);
       history.replace({ search: params.toString() });
@@ -296,14 +310,20 @@ export function NightshiftApp({
     [history]
   );
 
-  const handleTagsChange = useCallback(
-    (tags: string[]) => {
+  // Coming back to Home brings back the team picked last time, unless the link names one.
+  const hasRestoredTeam = useRef(false);
+  useEffect(() => {
+    if (hasRestoredTeam.current) {
+      return;
+    }
+    hasRestoredTeam.current = true;
+    const remembered = readRememberedTeam();
+    if (remembered && getNightshiftTeamsFromSearch(history.location.search).length === 0) {
       const params = new URLSearchParams(history.location.search);
-      setNightshiftTagsParam(params, tags);
+      setNightshiftTeamsParam(params, [remembered]);
       history.replace({ search: params.toString() });
-    },
-    [history]
-  );
+    }
+  }, [history]);
 
   const handleSeverityClick = useCallback(
     (severity: Severity) => {
@@ -456,6 +476,22 @@ export function NightshiftApp({
     );
   }
 
+  const isHeaderLoading =
+    isOpenInitialLoading || (activeInvestigationCount === 0 && areSeverityCountsLoading);
+  // With a team picked, the heading is about that team's investigations.
+  const teamTitle =
+    selectedTeamName && !isHeaderLoading && !hasSeverityCountsError
+      ? i18n.translate('xpack.nightshift.investigations.teamNeedsYouTitle', {
+          defaultMessage:
+            '{team}: {needsYouCount, plural, =0 {nothing needs you} one {# investigation needs you} other {# investigations need you}}',
+          values: { team: selectedTeamName, needsYouCount },
+        })
+      : undefined;
+  // Review opens the team's page, whose "To confirm" block lists each item.
+  const reviewHref = application.getUrlForApp(NIGHTSHIFT_APP_ID, {
+    path: teamPath(selectedTeam ?? ''),
+  });
+
   const fatalError = sections.find((section) => section.error)?.error ?? null;
   // 404 means the investigations API is missing on this deployment.
   if (allFailed && isHttpNotFoundError(fatalError)) {
@@ -486,14 +522,44 @@ export function NightshiftApp({
       `}
     >
       <NightshiftHeader
-        isLoading={
-          isOpenInitialLoading || (activeInvestigationCount === 0 && areSeverityCountsLoading)
-        }
+        isLoading={isHeaderLoading}
+        title={teamTitle}
         hasSeverityCountsError={hasSeverityCountsError}
         activeInvestigationCount={activeInvestigationCount}
         needsYouCount={needsYouCount}
         severityCounts={severityCounts}
       />
+
+      {selectedTeamName && thingsToConfirm > 0 && (
+        <EuiFlexGroup
+          alignItems="center"
+          gutterSize="s"
+          responsive={false}
+          data-test-subj="nightshiftHomeThingsToConfirm"
+        >
+          <EuiFlexItem grow={false}>
+            <EuiText size="s" color="subdued">
+              {i18n.translate('xpack.nightshift.investigations.thingsToConfirm', {
+                defaultMessage:
+                  '{count, plural, one {# thing} other {# things}} to confirm for {team}',
+                values: { count: thingsToConfirm, team: selectedTeamName },
+              })}
+            </EuiText>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiButtonEmpty
+              size="xs"
+              href={reviewHref}
+              onClick={inAppClick(reviewHref)}
+              data-test-subj="nightshiftHomeThingsToConfirmReview"
+            >
+              {i18n.translate('xpack.nightshift.investigations.thingsToConfirmReview', {
+                defaultMessage: 'Review',
+              })}
+            </EuiButtonEmpty>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      )}
 
       <EuiSpacer size="l" />
 
@@ -529,11 +595,6 @@ export function NightshiftApp({
               selected={selectedTeams}
               onChange={handleTeamsChange}
               testSubject="nightshiftHomeTeam"
-            />
-            <TagsFilter
-              selected={selectedTags}
-              onChange={handleTagsChange}
-              testSubject="nightshiftHomeTags"
             />
           </EuiFilterGroup>
         </EuiFlexItem>

@@ -18,10 +18,12 @@ import { NightshiftApp } from './app';
 import type { InvestigationSectionState } from '../../data/investigations/use_investigation_sections';
 import { useInvestigationSections } from '../../data/investigations/use_investigation_sections';
 import { NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY } from '../../data/investigations/use_fetch_investigations';
+import { useTeams } from '../../data/ownership/use_ownership';
 import { useKibana } from '../../hooks/use_kibana';
 import { useDetectionSetupBanner } from './use_detection_setup_banner';
 
 jest.mock('../../data/investigations/use_investigation_sections');
+jest.mock('../../data/ownership/use_ownership');
 jest.mock('@kbn/agentic-investigations-plugin/public', () => ({
   useStatusSignal: jest.fn(),
 }));
@@ -50,6 +52,7 @@ jest.mock('../../components/ui/time_range_picker', () => ({
 
 const mockUseInvestigationSections = useInvestigationSections as jest.Mock;
 const mockUseKibana = useKibana as jest.Mock;
+const mockUseTeams = useTeams as jest.Mock;
 const mockUsePageReady = usePageReady as jest.Mock;
 const mockUseDetectionSetupBanner = useDetectionSetupBanner as jest.Mock;
 
@@ -233,6 +236,24 @@ function renderApp({
 
 describe('NightshiftApp', () => {
   beforeEach(() => {
+    window.localStorage.clear();
+    mockUseTeams.mockReturnValue({
+      data: {
+        teams: [
+          {
+            slug: 'checkout',
+            name: 'Checkout',
+            status: 'confirmed',
+            services: [
+              { name: 'cart', status: 'suggested' },
+              { name: 'payments', status: 'suggested' },
+              { name: 'checkout', status: 'confirmed' },
+            ],
+          },
+          { slug: 'quiet', name: 'Quiet', status: 'confirmed', services: [] },
+        ],
+      },
+    });
     refetchAll.mockClear();
     reportEvent.mockClear();
     scrollTo.mockClear();
@@ -337,6 +358,71 @@ describe('NightshiftApp', () => {
     renderApp();
 
     expect(screen.getByText('6 investigations need you')).toBeInTheDocument();
+  });
+
+  describe('with a team picked', () => {
+    beforeEach(() => {
+      setSections({
+        sections: defaultSections({ critical: { investigations: [investigation], total: 3 } }),
+      });
+    });
+
+    it('names the team in the heading and says what needs confirming for it', () => {
+      renderApp({ initialEntries: ['/?team=checkout'] });
+
+      expect(screen.getByText('Checkout: 3 investigations need you')).toBeInTheDocument();
+      expect(screen.getByTestId('nightshiftHomeThingsToConfirm')).toHaveTextContent(
+        '2 things to confirm for Checkout'
+      );
+      // Review opens the team's page, where the "To confirm" block lists each item.
+      expect(screen.getByTestId('nightshiftHomeThingsToConfirmReview')).toHaveAttribute(
+        'href',
+        '/app/nightshift/teams/checkout'
+      );
+    });
+
+    it('hides the line when the team has nothing to confirm', () => {
+      renderApp({ initialEntries: ['/?team=quiet'] });
+
+      expect(screen.getByText('Quiet: 3 investigations need you')).toBeInTheDocument();
+      expect(screen.queryByTestId('nightshiftHomeThingsToConfirm')).not.toBeInTheDocument();
+    });
+
+    it('keeps the plain heading and no line without a team', () => {
+      renderApp();
+
+      expect(screen.getByText('3 investigations need you')).toBeInTheDocument();
+      expect(screen.queryByTestId('nightshiftHomeThingsToConfirm')).not.toBeInTheDocument();
+    });
+
+    it('keeps the plain heading when several teams are picked', () => {
+      renderApp({ initialEntries: ['/?team=checkout&team=quiet'] });
+
+      expect(screen.getByText('3 investigations need you')).toBeInTheDocument();
+      expect(screen.queryByTestId('nightshiftHomeThingsToConfirm')).not.toBeInTheDocument();
+    });
+
+    it('brings back the team picked last time, but lets a link name another', () => {
+      window.localStorage.setItem('nightshift.home.team', 'checkout');
+      const { unmount } = renderApp();
+      expect(screen.getByTestId('locationProbe')).toHaveTextContent('team=checkout');
+      unmount();
+
+      renderApp({ initialEntries: ['/?team=quiet'] });
+      expect(screen.getByTestId('locationProbe')).toHaveTextContent('team=quiet');
+      expect(screen.getByTestId('locationProbe')).not.toHaveTextContent('checkout');
+    });
+
+    it('still loads when the browser will not give out the remembered team', () => {
+      const getItem = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new Error('blocked');
+      });
+
+      renderApp();
+
+      expect(screen.getByText('3 investigations need you')).toBeInTheDocument();
+      getItem.mockRestore();
+    });
   });
 
   it('shows nothing-urgent copy when the finished open backlog is empty', () => {

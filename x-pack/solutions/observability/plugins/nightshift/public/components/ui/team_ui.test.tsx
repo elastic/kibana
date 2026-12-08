@@ -60,26 +60,54 @@ beforeEach(() => {
 });
 
 describe('TeamFilter', () => {
-  it('lists team names with their counts, busiest first, and No team last', () => {
+  it('lists No team first, then team names with their counts, busiest first', () => {
     wrap(<TeamFilter selected={[]} onChange={jest.fn()} testSubject="teams" />);
-    fireEvent.click(screen.getByTestId('teamsButton'));
+    fireEvent.click(screen.getByTestId('teams'));
 
     const labels = screen.getAllByRole('option').map((option) => option.textContent);
-    expect(labels[0]).toMatch(/^Platform.*5$/);
-    expect(labels[1]).toMatch(/^Opex Team.*2$/);
-    expect(labels[2]).toMatch(/^No team.*7$/);
+    expect(labels[0]).toMatch(/^No team.*7$/);
+    expect(labels[1]).toMatch(/Platform.*5$/);
+    expect(labels[2]).toMatch(/Opex Team.*2$/);
   });
 
-  it('selects teams by slug, and No team as none', () => {
+  it('lists Confirmed teams, then a Suggested heading with suggested teams, each with its badge', () => {
+    (useTeams as jest.Mock).mockReturnValue({
+      data: {
+        teams: [
+          { slug: 'opex-team', name: 'Opex Team', status: 'confirmed' },
+          { slug: 'platform', name: 'Platform', status: 'confirmed' },
+          { slug: 'maybe', name: 'Maybe Team', status: 'suggested' },
+        ],
+      },
+    });
+    wrap(<TeamFilter selected={[]} onChange={jest.fn()} testSubject="teams" />);
+    fireEvent.click(screen.getByTestId('teams'));
+
+    const text = screen.getByTestId('teamsPanel').textContent ?? '';
+    expect(text.indexOf('Confirmed')).toBeLessThan(text.indexOf('Platform'));
+    expect(text.indexOf('Opex Team')).toBeLessThan(text.indexOf('Suggested'));
+    expect(text.indexOf('Suggested')).toBeLessThan(text.indexOf('Maybe Team'));
+    expect(screen.getByTestId('teamsOption-platform')).toHaveTextContent('Confirmed');
+    expect(screen.getByTestId('teamsOption-maybe')).toHaveTextContent(/Suggested.*Maybe Team.*0$/);
+  });
+
+  it('has no Suggested heading when no team is only suggested', () => {
+    wrap(<TeamFilter selected={[]} onChange={jest.fn()} testSubject="teams" />);
+    fireEvent.click(screen.getByTestId('teams'));
+
+    expect(screen.getByTestId('teamsPanel').textContent).not.toContain('Suggested');
+  });
+
+  it('selects several teams by slug, and No team as none', () => {
     const onChange = jest.fn();
-    wrap(<TeamFilter selected={[]} onChange={onChange} testSubject="teams" />);
-    fireEvent.click(screen.getByTestId('teamsButton'));
+    wrap(<TeamFilter selected={['platform']} onChange={onChange} testSubject="teams" />);
+    fireEvent.click(screen.getByTestId('teams'));
 
     fireEvent.click(screen.getByTestId('teamsOption-opex-team'));
-    expect(onChange).toHaveBeenLastCalledWith(['opex-team']);
+    expect(onChange.mock.calls[0][0].sort()).toEqual(['opex-team', 'platform']);
 
     fireEvent.click(screen.getByTestId('teamsOption-none'));
-    expect(onChange).toHaveBeenLastCalledWith(['none']);
+    expect(onChange.mock.calls[1][0].sort()).toEqual(['none', 'platform']);
   });
 });
 
@@ -102,6 +130,30 @@ describe('TeamCell', () => {
     expect(onAccept).toHaveBeenCalledWith('platform');
   });
 
+  it('shows every team, accepted ones as links and suggested ones dashed', () => {
+    (useTeams as jest.Mock).mockReturnValue({
+      data: {
+        teams: [
+          { slug: 'opex-team', name: 'Opex Team', status: 'confirmed' },
+          { slug: 'platform', name: 'Platform', status: 'suggested' },
+        ],
+      },
+    });
+    wrap(
+      <TeamCell
+        metadata={{
+          team: 'opex-team',
+          teams: ['opex-team'],
+          team_status: 'confirmed',
+          team_suggestions: ['platform'],
+        }}
+      />
+    );
+
+    expect(screen.getByTestId('nightshiftTeamLink-opex-team')).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftTeamCellSuggested')).toHaveTextContent('Platform');
+  });
+
   it('shows nothing without a team', () => {
     const { container } = wrap(<TeamCell metadata={{}} />);
 
@@ -110,22 +162,22 @@ describe('TeamCell', () => {
 });
 
 describe('TeamLink', () => {
-  it('links to the team entry in the wiki', () => {
+  it('links to the team page', () => {
     wrap(<TeamLink slug="opex-team" name="Opex Team" />);
 
     expect(screen.getByTestId('nightshiftTeamLink-opex-team')).toHaveAttribute(
       'href',
-      '/app/nightshift/knowledge/wiki?team=opex-team'
+      '/app/nightshift/teams/opex-team'
     );
   });
 
-  it('opens the team entry inside the app without reloading the page', () => {
+  it('opens the team page inside the app without reloading the page', () => {
     mockNavigateToUrl.mockClear();
     wrap(<TeamLink slug="opex-team" name="Opex Team" />);
 
     fireEvent.click(screen.getByTestId('nightshiftTeamLink-opex-team'));
 
-    expect(mockNavigateToUrl).toHaveBeenCalledWith('/app/nightshift/knowledge/wiki?team=opex-team');
+    expect(mockNavigateToUrl).toHaveBeenCalledWith('/app/nightshift/teams/opex-team');
   });
 
   it('leaves a new-tab click to the browser', () => {
@@ -139,12 +191,12 @@ describe('TeamLink', () => {
 });
 
 describe('ServiceLink', () => {
-  it('links to the service entry in the wiki', () => {
+  it('links to the service flyout over the Services list', () => {
     wrap(<ServiceLink service="ingress-proxy" />);
 
     expect(screen.getByTestId('nightshiftServiceLink-ingress-proxy')).toHaveAttribute(
       'href',
-      '/app/nightshift/knowledge/wiki?service=ingress-proxy'
+      '/app/nightshift/services?service=ingress-proxy'
     );
   });
 });

@@ -104,6 +104,37 @@ describe('InvestigationCard', () => {
     expect(screen.queryByTestId('investigationCardPendingProposals')).not.toBeInTheDocument();
   });
 
+  it('draws impacted services without a red dot, or as the host asks', () => {
+    const { container, unmount } = render(
+      <EuiProvider>
+        <I18nProvider>
+          <InvestigationCard investigation={investigation()} />
+        </I18nProvider>
+      </EuiProvider>
+    );
+    expect(container.querySelector('[data-euiicon-type="dot"]')).toBeNull();
+    unmount();
+
+    renderCard({
+      investigation: investigation(),
+      renderService: (service) => <a href={`#${service}`}>{`link ${service}`}</a>,
+    });
+    expect(screen.getByRole('link', { name: 'link checkout' })).toHaveAttribute(
+      'href',
+      '#checkout'
+    );
+  });
+
+  it('shows the suggested team, dashed, when the investigation has no team yet', () => {
+    renderCard({
+      investigation: investigation({
+        metadata: { status: 'open', team_suggestions: ['platform'] },
+      }),
+    });
+
+    expect(screen.getByTestId('investigationCardTeam')).toHaveTextContent('platform');
+  });
+
   it('shows in-progress status beside the age, and leaves out severity and what is missing', () => {
     renderCard({
       investigation: investigation({

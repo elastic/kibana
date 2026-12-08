@@ -6,12 +6,11 @@
  */
 
 import { css } from '@emotion/react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
 import {
   EuiBadge,
   EuiBasicTable,
-  EuiButton,
   EuiFieldSearch,
   EuiFilterGroup,
   EuiFlexGroup,
@@ -35,11 +34,12 @@ import {
 } from '../../common/url_params';
 import { InvestigationCardActions } from '../../components/entities/investigation/investigation_card_actions';
 import { FilterPopover } from '../../components/ui/filter_popover';
-import { BulkEditTagsModal } from '../../components/ui/bulk_edit_tags_modal';
-import { TagBadges } from '../../components/ui/tag_badges';
-import { useUpdateInvestigationTags } from '../../data/investigations/use_update_investigation_tags';
+import { SetTeamButton } from '../../components/ui/set_team_button';
+import { getTeamCoverage } from '../../components/ui/investigation_teams';
+import { useTeams } from '../../data/ownership/use_ownership';
+import { TeamCoverageBanner } from './team_coverage_banner';
+import { useUpdateInvestigationTeam } from '../../data/investigations/use_update_investigation_team';
 import { ServiceLink } from '../../components/ui/service_link';
-import { TagsFilter } from '../../components/ui/tags_filter';
 import { TeamCell } from '../../components/ui/team_cell';
 import { TeamFilter } from '../../components/ui/team_filter';
 import { ServiceFilter } from '../../components/ui/service_filter';
@@ -134,9 +134,10 @@ const INVESTIGATIONS_PAGE_FETCH_SIZE = 100;
 export function InvestigationsPage(): React.ReactElement {
   const { euiTheme } = useEuiTheme();
   const { agentBuilder } = useKibana().services;
-  const { updateTags, bulkUpdateTags, setTeam } = useUpdateInvestigationTags();
+  const { setTeam } = useUpdateInvestigationTeam();
   const [selectedRows, setSelectedRows] = useState<InvestigationSummary[]>([]);
-  const [isBulkTagsOpen, setIsBulkTagsOpen] = useState(false);
+  const tableRef = useRef<EuiBasicTable<InvestigationSummary>>(null);
+  const { data: teamData } = useTeams();
   const history = useHistory();
   const { search } = useLocation();
   const urlState = useMemo(() => parseInvestigationsSearch(search), [search]);
@@ -176,7 +177,6 @@ export function InvestigationsPage(): React.ReactElement {
     inProgress: false,
     status: 'open',
     query: urlState.query || undefined,
-    tags: urlState.tag,
     teams: urlState.team,
     services: urlState.service,
     sortField: 'updated_at',
@@ -186,7 +186,6 @@ export function InvestigationsPage(): React.ReactElement {
     inProgress: false,
     status: 'closed',
     query: urlState.query || undefined,
-    tags: urlState.tag,
     teams: urlState.team,
     services: urlState.service,
     sortField: 'updated_at',
@@ -196,7 +195,6 @@ export function InvestigationsPage(): React.ReactElement {
     inProgress: true,
     status: 'open',
     query: urlState.query || undefined,
-    tags: urlState.tag,
     teams: urlState.team,
     services: urlState.service,
     sortField: 'updated_at',
@@ -244,6 +242,28 @@ export function InvestigationsPage(): React.ReactElement {
     );
     return sortInvestigationsForTable(inRange, sort);
   }, [filteredByAttributes, sort, urlState.rangeFrom, urlState.rangeTo]);
+
+  const teamCoverage = useMemo(
+    () =>
+      getTeamCoverage(
+        rows,
+        new Map((teamData?.teams ?? []).map((team) => [team.slug, team.status]))
+      ),
+    [rows, teamData?.teams]
+  );
+
+  // One bulk action per investigation, using the same call as accepting a team on a row.
+  const setTeamOnSelected = useCallback(
+    async (team: string) => {
+      const targets = selectedRows;
+      for (const investigation of targets) {
+        await setTeam(investigation.id, team);
+      }
+      tableRef.current?.clearSelection();
+      setSelectedRows([]);
+    },
+    [selectedRows, setTeam]
+  );
 
   const stateOf = useCallback(
     (investigation: InvestigationSummary) => investigationState(investigation),
@@ -343,16 +363,6 @@ export function InvestigationsPage(): React.ReactElement {
                 </EuiTextBlockTruncate>
               </EuiText>
             ) : null}
-            {investigation.metadata.services?.length ? (
-              <EuiText size="xs" data-test-subj="nightshiftInvestigationsPageServices">
-                {investigation.metadata.services.map((service, index) => (
-                  <React.Fragment key={service}>
-                    {index > 0 ? ', ' : null}
-                    <ServiceLink service={service} size="xs" />
-                  </React.Fragment>
-                ))}
-              </EuiText>
-            ) : null}
           </div>
         );
       },
@@ -384,9 +394,9 @@ export function InvestigationsPage(): React.ReactElement {
     {
       field: 'metadata',
       name: i18n.translate('xpack.nightshift.investigationsPage.teamColumn', {
-        defaultMessage: 'Team',
+        defaultMessage: 'Teams',
       }),
-      width: '160px',
+      width: '180px',
       render: (_value: unknown, investigation: InvestigationSummary) => (
         <TeamCell
           metadata={investigation.metadata}
@@ -395,20 +405,23 @@ export function InvestigationsPage(): React.ReactElement {
       ),
     },
     {
-      field: 'metadata',
-      name: i18n.translate('xpack.nightshift.investigationsPage.tagsColumn', {
-        defaultMessage: 'Tags',
+      name: i18n.translate('xpack.nightshift.investigationsPage.servicesColumn', {
+        defaultMessage: 'Services',
       }),
-      width: '240px',
-      render: (_value: unknown, investigation: InvestigationSummary) => (
-        <TagBadges
-          tags={investigation.metadata.tags}
-          suggestedTags={investigation.metadata.suggested_tags}
-          evidence={investigation.metadata.tag_evidence}
-          onConfirm={(tag) => void updateTags(investigation.id, { add: [tag] })}
-          onDismiss={(tag) => void updateTags(investigation.id, { remove: [tag] })}
-        />
-      ),
+      width: '200px',
+      // Team and service names link to their wiki entries until team pages and the service
+      // flyout exist.
+      render: (investigation: InvestigationSummary) =>
+        investigation.metadata.services?.length ? (
+          <EuiText size="xs" data-test-subj="nightshiftInvestigationsPageServices">
+            {investigation.metadata.services.map((service, index) => (
+              <React.Fragment key={service}>
+                {index > 0 ? ', ' : null}
+                <ServiceLink service={service} size="xs" />
+              </React.Fragment>
+            ))}
+          </EuiText>
+        ) : null,
     },
     {
       field: 'updated_at',
@@ -502,11 +515,6 @@ export function InvestigationsPage(): React.ReactElement {
               onChange={(service) => replaceUrl({ ...urlState, service })}
               testSubject="nightshiftInvestigationsPageService"
             />
-            <TagsFilter
-              selected={urlState.tag ?? []}
-              onChange={(tag) => replaceUrl({ ...urlState, tag })}
-              testSubject="nightshiftInvestigationsPageTags"
-            />
           </EuiFilterGroup>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
@@ -562,6 +570,17 @@ export function InvestigationsPage(): React.ReactElement {
 
       <EuiSpacer size="s" />
 
+      <TeamCoverageBanner
+        noAccepted={teamCoverage.noAccepted}
+        suggested={teamCoverage.suggested}
+        onReview={() => {
+          const first = rows.find(({ id }) => id === teamCoverage.firstToReview);
+          if (first) {
+            openInvestigation(first);
+          }
+        }}
+      />
+
       {selectedRows.length > 0 ? (
         <EuiFlexGroup
           gutterSize="m"
@@ -578,30 +597,12 @@ export function InvestigationsPage(): React.ReactElement {
             </EuiText>
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
-            <EuiButton
-              size="s"
-              iconType="tag"
-              onClick={() => setIsBulkTagsOpen(true)}
-              data-test-subj="nightshiftInvestigationsBulkEditTags"
-            >
-              {i18n.translate('xpack.nightshift.investigationsPage.editTags', {
-                defaultMessage: 'Edit tags',
-              })}
-            </EuiButton>
+            <SetTeamButton
+              onSelect={(team) => void setTeamOnSelected(team)}
+              testSubject="nightshiftInvestigationsBulkSetTeam"
+            />
           </EuiFlexItem>
         </EuiFlexGroup>
-      ) : null}
-      {isBulkTagsOpen ? (
-        <BulkEditTagsModal
-          count={selectedRows.length}
-          onApply={(change) =>
-            bulkUpdateTags(
-              selectedRows.map(({ id }) => id),
-              change
-            )
-          }
-          onClose={() => setIsBulkTagsOpen(false)}
-        />
       ) : null}
 
       <div
@@ -613,6 +614,7 @@ export function InvestigationsPage(): React.ReactElement {
         `}
       >
         <EuiBasicTable
+          ref={tableRef}
           data-test-subj="nightshiftInvestigationsPageTable"
           itemId="id"
           selection={{
@@ -634,7 +636,7 @@ export function InvestigationsPage(): React.ReactElement {
             isSelected: investigation.id === selectedInvestigationId,
             'data-test-subj': `nightshiftInvestigationsPageRow-${investigation.id}`,
             onClick: (event: React.MouseEvent) => {
-              // Selecting a row or acting on a tag is not opening the investigation.
+              // Selecting a row or acting on a team is not opening the investigation.
               if ((event.target as HTMLElement).closest('input, button, label, .euiBadge')) {
                 return;
               }

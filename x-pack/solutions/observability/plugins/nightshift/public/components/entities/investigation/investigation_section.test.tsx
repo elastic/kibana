@@ -14,18 +14,25 @@ import { InvestigationSection } from './investigation_section';
 jest.mock('../../../hooks/use_kibana', () => ({
   useKibana: () => ({
     services: {
+      application: {
+        getUrlForApp: (_app: string, { path }: { path: string }) => `/app/nightshift${path}`,
+        navigateToUrl: jest.fn(),
+      },
       agenticInvestigations: {
         // Like the real card, the actions sit beside the button that opens the investigation.
         InvestigationCard: ({
           investigation: item,
           onClick,
           actions,
+          renderService,
         }: {
           investigation: InvestigationSummary;
           onClick?: (investigation: InvestigationSummary) => void;
           actions?: React.ReactNode;
+          renderService?: (service: string) => React.ReactNode;
         }) => (
           <div data-test-subj="investigationCard">
+            {renderService?.('checkout')}
             <button type="button" onClick={() => onClick?.(item)}>
               {item.title}
             </button>
@@ -104,6 +111,15 @@ const renderSection = ({
   );
 
 describe('InvestigationSection', () => {
+  it('has the card draw impacted services as links to their flyouts', () => {
+    renderSection({ investigations: [investigation], total: 1 });
+
+    expect(screen.getByTestId('nightshiftServiceLink-checkout')).toHaveAttribute(
+      'href',
+      '/app/nightshift/services?service=checkout'
+    );
+  });
+
   it('draws its own loading line, after a short delay, while new filters load', () => {
     jest.useFakeTimers();
     try {

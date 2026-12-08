@@ -32,6 +32,7 @@ import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common
 import { RETRY_BUTTON_LABEL } from '../../../common/messages';
 import type { SeverityDotColor } from '../../../common/severity';
 import { SEVERITY_DOT_COLOR } from '../../../common/severity';
+import { ServiceLink } from '../../ui/service_link';
 import { ShowMoreButton } from '../../ui/show_more_button';
 import { INVESTIGATIONS_PAGE_SIZE } from '../../../data/investigations/use_fetch_investigations';
 import type {
@@ -389,6 +390,8 @@ const SectionRows = ({
                 investigation={investigation}
                 // Newest activity first, so the age shown is when it last changed.
                 timestamp="updated"
+                // Same links as the Investigations table.
+                renderService={(service) => <ServiceLink service={service} size="xs" />}
                 isSelected={investigation.id === selectedInvestigationId}
                 onClick={onInvestigationClick}
                 actions={

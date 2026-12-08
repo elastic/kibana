@@ -11,7 +11,6 @@ import {
   EuiBadge,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiIcon,
   EuiText,
   EuiTextBlockTruncate,
   useEuiTheme,
@@ -47,9 +46,20 @@ export interface InvestigationCardProps {
    * is when it last changed, shown as "Updated 2 hours ago", for hosts that rank by recency.
    */
   timestamp?: 'created' | 'updated';
+  /**
+   * How the host draws an impacted service, for example as a link to its entry. Without it the
+   * name is shown in a plain badge.
+   */
+  renderService?: (service: string) => React.ReactNode;
 }
 
-const EntityChips = ({ investigation }: { investigation: InvestigationSummary }) => {
+const EntityChips = ({
+  investigation,
+  renderService,
+}: {
+  investigation: InvestigationSummary;
+  renderService?: (service: string) => React.ReactNode;
+}) => {
   const entities = investigation.impact?.entities ?? [];
   if (entities.length === 0) {
     return null;
@@ -60,13 +70,15 @@ const EntityChips = ({ investigation }: { investigation: InvestigationSummary })
     <>
       {visible.map((entity) => (
         <EuiFlexItem key={entity.id} grow={false} css={{ display: 'flex', alignItems: 'center' }}>
-          <EuiBadge
-            color="hollow"
-            iconType={() => <EuiIcon type="dot" color="danger" size="s" aria-hidden />}
-            data-test-subj="investigationCardEntity"
-          >
-            {entity.name ?? entity.id}
-          </EuiBadge>
+          {renderService ? (
+            <span data-test-subj="investigationCardEntity">
+              {renderService(entity.name ?? entity.id)}
+            </span>
+          ) : (
+            <EuiBadge color="hollow" data-test-subj="investigationCardEntity">
+              {entity.name ?? entity.id}
+            </EuiBadge>
+          )}
         </EuiFlexItem>
       ))}
       {overflow > 0 && (
@@ -92,6 +104,7 @@ export const InvestigationCard: React.FC<InvestigationCardProps> = ({
   actions,
   borderless = false,
   timestamp = 'created',
+  renderService,
 }) => {
   const { euiTheme } = useEuiTheme();
   const {
@@ -259,7 +272,7 @@ export const InvestigationCard: React.FC<InvestigationCardProps> = ({
             </EuiFlexItem>
           )}
 
-          {investigation.metadata.team ? (
+          {investigation.metadata.team || investigation.metadata.team_suggestions?.length ? (
             <EuiFlexItem grow={false}>
               <TeamChip metadata={investigation.metadata} />
             </EuiFlexItem>
@@ -272,7 +285,7 @@ export const InvestigationCard: React.FC<InvestigationCardProps> = ({
               css={summary ? { marginBlockStart: euiTheme.size.xs } : undefined}
             >
               <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap>
-                <EntityChips investigation={investigation} />
+                <EntityChips investigation={investigation} renderService={renderService} />
               </EuiFlexGroup>
             </EuiFlexItem>
           )}

@@ -102,14 +102,11 @@ const toSectionState = ({
 
 export const useInvestigationSections = ({
   query,
-  tags,
   teams,
   updatedAfter,
   updatedBefore,
 }: {
   query?: string;
-  /** `key:value` tags: any value per key, all keys. */
-  tags?: string[];
   /** Owning team slugs; `none` matches investigations without a team. */
   teams?: string[];
   /** Only investigations last modified within this window (ISO 8601). */
@@ -118,7 +115,7 @@ export const useInvestigationSections = ({
 } = {}): InvestigationSectionsResult => {
   const updatedWindow = { updatedAfter, updatedBefore };
   // Changing any filter starts a different list, so it is not a finished investigation.
-  const filterKey = JSON.stringify([query, tags, teams, updatedAfter, updatedBefore]);
+  const filterKey = JSON.stringify([query, teams, updatedAfter, updatedBefore]);
   const { http, agenticInvestigations } = useKibana().services;
 
   // A running investigation's `updated_at` does not move with tool calls, so a window ending at
@@ -128,7 +125,6 @@ export const useInvestigationSections = ({
   const inProgress = useFetchInvestigations({
     inProgress: true,
     query,
-    tags,
     teams,
     ...inProgressWindow,
     refetchInterval: IN_PROGRESS_REFETCH_INTERVAL_MS,
@@ -141,28 +137,24 @@ export const useInvestigationSections = ({
   const critical = useFetchInvestigations({
     ...tierSection('critical'),
     query,
-    tags,
     teams,
     ...updatedWindow,
   });
   const high = useFetchInvestigations({
     ...tierSection('high'),
     query,
-    tags,
     teams,
     ...updatedWindow,
   });
   const medium = useFetchInvestigations({
     ...tierSection('medium'),
     query,
-    tags,
     teams,
     ...updatedWindow,
   });
   const low = useFetchInvestigations({
     ...tierSection('low'),
     query,
-    tags,
     teams,
     ...updatedWindow,
   });
@@ -170,7 +162,6 @@ export const useInvestigationSections = ({
     inProgress: false,
     severities: ['none'],
     query,
-    tags,
     teams,
     ...updatedWindow,
   });
@@ -179,7 +170,6 @@ export const useInvestigationSections = ({
     inProgress: false,
     status: 'closed',
     query,
-    tags,
     teams,
     ...updatedWindow,
   });
@@ -198,7 +188,6 @@ export const useInvestigationSections = ({
       ...NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY,
       'severityCounts',
       query,
-      tags,
       teams,
       updatedAfter,
       updatedBefore,
@@ -211,7 +200,6 @@ export const useInvestigationSections = ({
           in_progress: false,
           status: 'open',
           ...(query ? { query } : {}),
-          ...(tags?.length ? { tag: tags } : {}),
           ...(teams?.length ? { team: teams } : {}),
           ...severityCountsTimeQuery,
         },

@@ -15,6 +15,8 @@ import { useEffect, useState } from 'react';
 export interface TeamSummary {
   slug: string;
   name: string;
+  /** Whether the team record is accepted; absent reads as accepted. */
+  status?: 'suggested' | 'confirmed';
   /** The services the team owns, in lowercase. */
   services?: string[];
   /** Each owned service with how sure the records are, for showing why a team is suggested. */
@@ -25,7 +27,35 @@ export interface TeamSummary {
   aliases?: string[];
 }
 
+/**
+ * A value a source reported for a team or service that differs from the accepted one, waiting for
+ * a person: a field (Slack channel, email) or an owner move. Answering is one of two calls.
+ */
+export interface OwnershipSuggestion {
+  key: string;
+  /** What it is about, such as "Checkout" or "payments-api". */
+  subject: string;
+  /** The field, such as "Slack" or "Owner". */
+  field: string;
+  /** The accepted value; absent when none is set. */
+  current?: string;
+  suggested: string;
+  /** Where it was seen. */
+  source?: string;
+  /** What the source showed, in its own words or as a link. */
+  evidence?: string;
+  /** "Accept". */
+  accept: () => Promise<void>;
+  /** "Keep current". */
+  keepCurrent: () => Promise<void>;
+}
+
 export interface TeamProvider {
+  /** Pending field and owner-move suggestions for these teams and services (ids as stored). */
+  listOwnershipSuggestions?: (scope: {
+    teams: string[];
+    services: string[];
+  }) => Promise<OwnershipSuggestion[]>;
   /** The teams a person can pick, with their display names. */
   listTeams: () => Promise<TeamSummary[]>;
   /** "Always": make `team` the confirmed owner of `service`, then apply it to its investigations. */
