@@ -1,0 +1,125 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import { css, keyframes } from '@emotion/react';
+import { euiCanAnimate, EuiHealth, EuiText, EuiToolTip } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
+import { STATS_BATCH_DEBOUNCE_MS } from '../../../../unit_stats/state_management/constants';
+import { ACTIVITY_STATUS, type ActivityStatus } from './activity_status';
+import { useDelayedVisible } from './use_delayed_visible';
+
+/**
+ * - `dot`: a source or destination. Loading and Waiting have a subdued dot.
+ * - `compact`: a processing node, a small pill. Loading and Waiting are pulsing text with no dot.
+ */
+export const ACTIVITY_LINE_VARIANT = {
+  dot: 'dot',
+  compact: 'compact',
+} as const;
+
+export type ActivityLineVariant =
+  (typeof ACTIVITY_LINE_VARIANT)[keyof typeof ACTIVITY_LINE_VARIANT];
+
+/** The text of Something went wrong on the compact node. Design has not decided it yet. */
+const COMPACT_ERROR_TEXT = i18n.translate('xpack.streams.canvas.activity.compactErrorText', {
+  defaultMessage: 'Error',
+});
+
+const LABELS = {
+  loading: i18n.translate('xpack.streams.canvas.activity.loadingText', {
+    defaultMessage: 'Loading',
+  }),
+  waiting: i18n.translate('xpack.streams.canvas.activity.waitingForDataText', {
+    defaultMessage: 'Waiting for data',
+  }),
+  compactWaiting: i18n.translate('xpack.streams.canvas.activity.waitingText', {
+    defaultMessage: 'Waiting',
+  }),
+  somethingWentWrong: i18n.translate('xpack.streams.canvas.activity.somethingWentWrongText', {
+    defaultMessage: 'Something went wrong.',
+  }),
+};
+
+const pulse = keyframes`
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+`;
+
+/** Stops under reduced motion, because `euiCanAnimate` is empty there. */
+const pulseCss = css`
+  ${euiCanAnimate} {
+    animation: ${pulse} 1.6s ease-in-out infinite;
+  }
+`;
+
+export interface ActivityError {
+  code: string;
+  reason: string;
+}
+
+interface ActivityStatusLineProps {
+  status: ActivityStatus;
+  variant: ActivityLineVariant;
+  /** The code and the reason of a failed measurement. Shown in a tooltip on Something went wrong. */
+  error?: ActivityError;
+  dataTestSubj: string;
+}
+
+const getErrorTooltip = ({ code, reason }: ActivityError): string =>
+  reason ? `${reason} (${code})` : code;
+
+/**
+ * The line of a node for Loading, Waiting and Something went wrong. It renders nothing for
+ * Running and No data, which the node shows as its own numbers. Loading waits for the batching
+ * delay of the stats, so a fast load never flashes.
+ */
+export const ActivityStatusLine = ({
+  status,
+  variant,
+  error,
+  dataTestSubj,
+}: ActivityStatusLineProps) => {
+  const showLoading = useDelayedVisible(
+    status === ACTIVITY_STATUS.loading,
+    STATS_BATCH_DEBOUNCE_MS
+  );
+
+  if (status === ACTIVITY_STATUS.somethingWentWrong) {
+    const text =
+      variant === ACTIVITY_LINE_VARIANT.compact ? COMPACT_ERROR_TEXT : LABELS.somethingWentWrong;
+    const line = (
+      <EuiText size="xs" color="danger" data-test-subj={dataTestSubj}>
+        {text}
+      </EuiText>
+    );
+    return error ? <EuiToolTip content={getErrorTooltip(error)}>{line}</EuiToolTip> : line;
+  }
+
+  const isWaiting = status === ACTIVITY_STATUS.waiting;
+  if (!isWaiting && !showLoading) {
+    return null;
+  }
+
+  if (variant === ACTIVITY_LINE_VARIANT.compact) {
+    return (
+      <EuiText size="xs" color="subdued" css={pulseCss} data-test-subj={dataTestSubj}>
+        {isWaiting ? LABELS.compactWaiting : LABELS.loading}
+      </EuiText>
+    );
+  }
+
+  return (
+    <EuiHealth color="subdued" textSize="xs" css={pulseCss} data-test-subj={dataTestSubj}>
+      {isWaiting ? LABELS.waiting : LABELS.loading}
+    </EuiHealth>
+  );
+};
