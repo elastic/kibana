@@ -20,7 +20,6 @@
     "@kbn/i18n",
     "@kbn/coloring",
     "@kbn/embeddable-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/test-jest-helpers",
     "@kbn/i18n-react",
     "@kbn/analytics",
@@ -36,7 +35,8 @@
     "@kbn/field-formats-common",
     "@kbn/visualizations-common",
     "@kbn/visualizations-components",
-    "@kbn/palettes-components"
+    "@kbn/palettes-components",
+    "@kbn/kibana-utils-browser"
   ],
   "exclude": [
     "target/**/*",

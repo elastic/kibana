@@ -42,7 +42,7 @@ import type {
   PointInTimeEventAnnotationConfig,
 } from '@kbn/event-annotation-common';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import { createMockedIndexPattern } from '../../datasources/form_based/mocks';
 import { createMockDataViewsState } from '../../data_views_service/mocks';
 import { unifiedSearchPluginMock } from '@kbn/unified-search-plugin/public/mocks';
@@ -3622,7 +3622,7 @@ describe('xy_visualization', () => {
           expect(errors![0]).toEqual(
             expect.objectContaining({
               shortMessage: expect.stringContaining(
-                'Expected "(", "{", value, whitespace but """ found.'
+                'Expected "(", "{", NOT, value, whitespace but """ found.'
               ),
             })
           );
@@ -4069,6 +4069,43 @@ describe('xy_visualization', () => {
       `);
     });
 
+    it('round-trips ES|QL annotations through persisted state', () => {
+      const state = exampleState();
+      const layer: XYByValueAnnotationLayerConfig = {
+        layerId: 'layer-id',
+        layerType: 'annotations',
+        // ES|QL charts give annotation layers the chart's ad hoc data view
+        indexPatternId: 'esql-adhoc-data-view',
+        ignoreGlobalFilters: true,
+        annotations: [
+          {
+            id: 'deployments',
+            type: 'esql',
+            query: { esql: 'FROM deployments | KEEP @timestamp, version' },
+            timeField: '@timestamp',
+            timeColumn: '@timestamp',
+            textColumn: 'version',
+            key: { type: 'point_in_time' },
+            label: 'Deployments',
+            textVisibility: true,
+          },
+        ],
+      };
+      state.layers = [layer];
+
+      const { state: persistedState, references } = xyVisualization.getPersistableState!(state);
+      const restored = xyVisualization.initialize(
+        () => 'unused',
+        persistedState,
+        undefined,
+        {},
+        {},
+        references
+      );
+
+      expect(restored.layers).toEqual([expect.objectContaining(layer)]);
+    });
+
     it('should extract annotation group ids from by-reference annotation layers', () => {
       const state = exampleState();
       const layers: XYByReferenceAnnotationLayerConfig[] = (
@@ -4507,7 +4544,7 @@ describe('xy_visualization', () => {
         ).toEqual({ data: true, appearance: false });
       });
 
-      it('should expose no data settings for an annotation layer on an ES|QL chart', () => {
+      it('should expose data settings for an annotation layer on an ES|QL chart', () => {
         const baseState = exampleState();
         expect(
           xyVisualization.hasLayerSettings?.({
@@ -4531,7 +4568,7 @@ describe('xy_visualization', () => {
             }),
             layerId: 'annotation',
           })
-        ).toEqual({ data: false, appearance: false });
+        ).toEqual({ data: true, appearance: false });
       });
     });
   });

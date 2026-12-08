@@ -9,7 +9,8 @@
   "kbn_references": [
     "@kbn/agent-builder-common",
     "@kbn/agent-builder-dashboards-common",
-    "@kbn/agent-builder-visualizations-common",
+    "@kbn/vega-constants",
+    "@kbn/vega-utils",
     "@kbn/as-code-dashboard-schema",
     "@kbn/dashboard-constants",
     "@kbn/ui-theme",
@@ -22,6 +23,8 @@
     "@kbn/lens-common",
     "@kbn/logging",
     "@kbn/ml-server-schemas",
+    "@kbn/timerange",
+    "@kbn/presentation-publishing-schemas",
     "@kbn/zod"
   ]
 }
