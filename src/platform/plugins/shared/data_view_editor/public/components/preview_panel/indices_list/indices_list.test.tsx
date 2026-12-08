@@ -14,7 +14,7 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { IndicesList, PER_PAGE_STORAGE_KEY } from './indices_list';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
 import { screen } from '@testing-library/react';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import userEvent from '@testing-library/user-event';
 
 const indices = [

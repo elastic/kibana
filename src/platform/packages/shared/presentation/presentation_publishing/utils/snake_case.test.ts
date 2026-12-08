@@ -125,4 +125,23 @@ describe('snake case', () => {
       we_match: 'true',
     });
   });
+
+  test('skipKeys preserves values without converting nested keys', () => {
+    const query = { term: { 'host.name': 'a' }, bool: { minimumShouldMatch: 1 } };
+    expect(
+      convertCamelCasedKeysToSnakeCase({ fillColor: 'a', join: { whereQuery: query } }, [
+        'whereQuery',
+      ])
+    ).toEqual({ fill_color: 'a', join: { where_query: query } });
+  });
+
+  test('skipKeys return type keeps original keys for skipped values', () => {
+    const query = { term: { myField: 'a' } };
+    const result = convertCamelCasedKeysToSnakeCase({ join: { whereQuery: query } }, [
+      'whereQuery',
+    ] as const);
+    // `myField` is not renamed in skipped values, so it must be typed with its original casing
+    const value: string = result.join.where_query.term.myField;
+    expect(value).toBe('a');
+  });
 });
