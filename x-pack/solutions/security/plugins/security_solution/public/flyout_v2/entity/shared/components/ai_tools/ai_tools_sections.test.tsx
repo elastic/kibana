@@ -12,12 +12,14 @@ import {
   useAiToolSessions,
   useFindingsRiskSummaries,
   useLatestRiskInputIds,
+  usePersonAiAccounts,
 } from '../../../../../entity_analytics/components/ai_security/hooks/use_ai_tools';
 import { usePolicyFindings } from '../../../../../entity_analytics/components/ai_security/hooks/use_policies';
 import type { ReviewAlert } from '../../../../../entity_analytics/components/ai_security/sessions/build_session_list';
 import type { SessionRecord } from '../../../../../entity_analytics/components/ai_security/sessions/session_records';
 import { useSessionAlerts } from '../../../../../entity_analytics/components/ai_security/sessions/use_session_alerts';
-import { HostAiToolsSection } from './ai_tools_sections';
+import type { PolicyFinding } from '../../../../../../common/entity_analytics/ai_security/policies/policy_types';
+import { HostAiToolsSection, UserAiToolsSection } from './ai_tools_sections';
 
 jest.mock('../../../../use_flyout_api', () => ({ useFlyoutApi: () => ({}) }));
 jest.mock('../../../../../common/lib/kibana', () => ({
@@ -52,6 +54,7 @@ jest.mock('../../../../../entity_analytics/components/ai_security/hooks/use_ai_t
   ),
   useAiToolSessions: jest.fn(),
   useLatestRiskInputIds: jest.fn(),
+  usePersonAiAccounts: jest.fn(),
   useFindingsRiskSummaries: jest.fn(),
 }));
 
@@ -129,6 +132,42 @@ describe('HostAiToolsSection', () => {
 
     expect(useLatestRiskInputIds).toHaveBeenCalledWith(undefined);
     expect(screen.getByTestId('aiNeedsAttentionCounts')).toHaveTextContent('1 alert');
+    expect(screen.queryByTestId('aiNeedsAttentionNote')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('aiToolsSectionNotCounted')).not.toBeInTheDocument();
+  });
+});
+
+describe('UserAiToolsSection', () => {
+  it('says "not counted" on no row with Entity Store off', () => {
+    const mine: SessionRecord = { ...session, requesterEmail: 'avery@example.org' };
+    const finding: PolicyFinding = {
+      policyId: 'claude-code-outside-domain',
+      ruleId: 'policy-rule',
+      actionKey: 'conversation-1|call-2',
+      groupHash: 'group-2',
+      revision: 1,
+      latestRevision: 1,
+      evaluations: 1,
+      stillMatches: true,
+      source: 'claude_code',
+      account: mine.requesterEmail,
+      conversationId: mine.vendorSessionId,
+    };
+    jest
+      .mocked(useAiToolSessions)
+      .mockReturnValue({ data: [mine], partial: false } as unknown as ReturnType<
+        typeof useAiToolSessions
+      >);
+    jest.mocked(usePersonAiAccounts).mockReturnValue({} as ReturnType<typeof usePersonAiAccounts>);
+    jest.mocked(usePolicyFindings).mockReturnValue({
+      data: { findings: [finding], ruleEvents: 1 },
+    } as unknown as ReturnType<typeof usePolicyFindings>);
+    jest.mocked(useFindingsRiskSummaries).mockReturnValue([{ state: 'not_in_score' }]);
+    render(<UserAiToolsSection userName="ec2-user" storeOn={false} />);
+
+    expect(screen.getByTestId('aiNeedsAttentionCounts')).toHaveTextContent(
+      '1 alert · 1 policy finding'
+    );
     expect(screen.queryByTestId('aiNeedsAttentionNote')).not.toBeInTheDocument();
     expect(screen.queryByTestId('aiToolsSectionNotCounted')).not.toBeInTheDocument();
   });

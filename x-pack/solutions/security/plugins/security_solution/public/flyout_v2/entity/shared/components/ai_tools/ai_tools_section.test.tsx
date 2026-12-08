@@ -236,3 +236,17 @@ it('closes every open flyout when the link to the machine’s activity is follow
   fireEvent.click(screen.getByTestId('aiToolsSectionViewActivity'));
   expect(closeAllFlyouts).toHaveBeenCalledTimes(1);
 });
+
+it('says "not counted" on no row where there is no score to compare, such as with Entity Store off', () => {
+  jest.mocked(useFindingsRiskSummaries).mockReturnValue([{ state: 'not_in_score' }]);
+  render(<AiToolsSection sessions={[session]} />);
+
+  expect(screen.getByTestId('aiNeedsAttentionCounts')).toHaveTextContent(
+    '1 alert · 1 policy finding'
+  );
+  expect(screen.queryByTestId('aiNeedsAttentionNote')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('aiToolsSectionNotCounted')).not.toBeInTheDocument();
+  expect(rowOf('Claude Code tool call through an').getByText(/^Policy finding/)).toHaveTextContent(
+    /^Policy finding · Claude Code$/
+  );
+});

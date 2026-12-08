@@ -277,6 +277,8 @@ export const AiToolsSection = ({
       </span>
     </EuiToolTip>
   );
+  // With no risk inputs to compare, such as Entity Store off, no row says whether it counted.
+  const hasScore = riskInputIds !== undefined;
   const alertCounted = (id: string, index?: string) =>
     riskInputIds?.has(riskInputKey(index ?? '', id));
 
@@ -327,7 +329,7 @@ export const AiToolsSection = ({
         detail: (
           <>
             {getAgentDisplayName(finding.tool ?? session?.agentName ?? 'claude_code')}
-            {summary?.state === 'not_in_score' && (
+            {hasScore && summary?.state === 'not_in_score' && (
               <>
                 {' · '}
                 {notCounted}
