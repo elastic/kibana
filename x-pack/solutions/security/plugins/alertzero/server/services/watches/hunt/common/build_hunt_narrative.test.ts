@@ -489,6 +489,47 @@ describe('buildHuntNarrative', () => {
     expect(narrative).not.toContain('Still to be searched');
   });
 
+  it('keeps a final gap out of the list a retryable run says is transient', () => {
+    const narrative = buildHuntNarrative(
+      result({
+        completeness: 'incomplete_retryable',
+        completed_successfully: false,
+        tier2: tier2([], {
+          incomplete: [
+            { reason: 'query_ungrounded', detail: 'discarded', technique_id: 'T1552.001' },
+            { reason: 'unlinked_to_report', detail: 'matched 2 rows', technique_id: 'T1543.002' },
+          ],
+        }),
+      }),
+      ctx
+    );
+
+    const [transient, final] = narrative.split('**Not retried.**');
+    expect(transient).toContain('did not run for a transient reason');
+    expect(transient).toContain('- query ungrounded: discarded');
+    expect(transient).toContain('**Still to be searched (1):** `T1552.001`.');
+    expect(transient).not.toContain('unlinked to report');
+    expect(final).toContain('- unlinked to report: matched 2 rows');
+    expect(final).not.toContain('query ungrounded');
+  });
+
+  it('lists every gap together on a run that is not retryable', () => {
+    const narrative = buildHuntNarrative(
+      result({
+        completeness: 'incomplete_final',
+        tier2: tier2([], {
+          incomplete: [
+            { reason: 'unlinked_to_report', detail: 'matched 2 rows', technique_id: 'T1543.002' },
+          ],
+        }),
+      }),
+      ctx
+    );
+
+    expect(narrative).toContain('- unlinked to report: matched 2 rows');
+    expect(narrative).not.toContain('Not retried');
+  });
+
   it('does not call a final gap a question of whether the environment is clean when there is a hit', () => {
     const final = (hasConfirmedHit: boolean) =>
       buildHuntNarrative(
