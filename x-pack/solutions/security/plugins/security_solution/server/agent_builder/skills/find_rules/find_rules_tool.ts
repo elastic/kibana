@@ -27,10 +27,10 @@ import {
 } from '../../../../common/detection_engine/rule_management/rule_fields';
 import { findRules } from '../../../lib/detection_engine/rule_management/logic/search/find_rules';
 import {
+  RULE_SEARCH_MAX_RESULTS,
   RuleAiSearchError,
   type RuleAiSearchService,
 } from '../../../lib/detection_engine/rule_management/logic/search/ai_search';
-import { RULE_AI_SEARCH_MAX_RESULTS } from '../../../../common/detection_engine/rule_management/ai_search';
 import type { SecuritySolutionPluginStartDependencies } from '../../../plugin_contract';
 
 export const FIND_RULES_INLINE_TOOL_ID = 'security.find_rules';
@@ -141,7 +141,7 @@ export const findRulesWithQuerySchema = lazySchema(() =>
       .optional()
       .describe(
         'What the rules should detect, in plain words and in any language, e.g. "credential theft on Windows hosts". ' +
-          `Finds installed rules by meaning and by words (name, description, MITRE ATT&CK, integrations, index patterns), best match first, at most ${RULE_AI_SEARCH_MAX_RESULTS} relevant rules. ` +
+          `Finds installed rules by meaning and by words (name, description, MITRE ATT&CK, integrations, index patterns), best match first, at most ${RULE_SEARCH_MAX_RESULTS} relevant rules. ` +
           'The other filters narrow the result. `sortField` is ignored. ' +
           'When AI search cannot run, the tool returns an error with the reason.'
       ),

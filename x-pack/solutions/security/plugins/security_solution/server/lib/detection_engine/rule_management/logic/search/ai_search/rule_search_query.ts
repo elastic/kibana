@@ -7,22 +7,21 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
-import {
-  RULE_AI_SEARCH_MAX_RESULTS,
-  RULE_AI_SEARCH_TIMEOUT_MS,
-} from '../../../../../../../common/detection_engine/rule_management/ai_search';
+import { RULE_AI_SEARCH_TIMEOUT_MS } from '../../../../../../../common/detection_engine/rule_management/ai_search';
 import { RULE_SEARCH_INDEX } from './rule_search_index';
 import type { RuleSearchRuleDocument } from './rule_search_index';
 
 export const RULE_SEARCH_RERANK_MODEL = '.jina-reranker-v3.5';
 
 /**
- * A rule stays when its reranker score is at least `max(min, relative × best score)`. Each
- * reranker has its own score range, so a new reranker needs new values. With
- * `.jina-reranker-v3.5`, the best relevant rule scored 0.34 to 0.58, and the best rule of a query
- * that matches no rule scored -0.15 to 0.14.
+ * When the best reranker score is below this, the query matches no rule. Each reranker has its own
+ * score range, so a new reranker needs a new value. With `.jina-reranker-v3.5`, the best relevant
+ * rule scored 0.34 to 0.58, and the best rule of a query that matches no rule scored -0.15 to 0.14.
  */
-const RULE_SEARCH_SCORE_CUT = { min: 0.15, relative: 0.6 } as const;
+const RULE_SEARCH_MIN_BEST_SCORE = 0.1;
+export const RULE_SEARCH_MAX_RESULTS = 20;
+/** The rules that the reranker scores. */
+const RULE_SEARCH_CANDIDATES = 50;
 
 export interface RankedRule {
   ruleId: string;
@@ -58,12 +57,12 @@ export const rankRules = async ({
   const result = await esClient.search<Pick<RuleSearchRuleDocument, 'rule_id' | 'text'>>(
     {
       index: RULE_SEARCH_INDEX,
-      size: RULE_AI_SEARCH_MAX_RESULTS,
+      size: RULE_SEARCH_CANDIDATES,
       _source: ['rule_id', 'text'],
       timeout: `${RULE_AI_SEARCH_TIMEOUT_MS}ms`,
       retriever: {
         rrf: {
-          rank_window_size: RULE_AI_SEARCH_MAX_RESULTS,
+          rank_window_size: RULE_SEARCH_CANDIDATES,
           retrievers: [
             {
               standard: {
@@ -118,14 +117,8 @@ export const rerankRules = async ({
     .sort((a, b) => b.score - a.score);
 };
 
-/** Keeps the rules with a score of at least `max(min, relative × best score)`. Input best first. */
-export const cutByScore = (scored: readonly ScoredRule[]): ScoredRule[] => {
-  if (scored.length === 0) {
-    return [];
-  }
-  const threshold = Math.max(
-    RULE_SEARCH_SCORE_CUT.min,
-    scored[0].score * RULE_SEARCH_SCORE_CUT.relative
-  );
-  return scored.filter(({ score }) => score >= threshold);
-};
+/** Input best first. */
+export const topRules = (scored: readonly ScoredRule[]): ScoredRule[] =>
+  scored.length > 0 && scored[0].score >= RULE_SEARCH_MIN_BEST_SCORE
+    ? scored.slice(0, RULE_SEARCH_MAX_RESULTS)
+    : [];

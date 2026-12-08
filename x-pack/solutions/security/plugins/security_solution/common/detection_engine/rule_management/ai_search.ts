@@ -5,8 +5,6 @@
  * 2.0.
  */
 
-/** An AI search returns at most this many rules, best first, with no paging and no sort. */
-export const RULE_AI_SEARCH_MAX_RESULTS = 50;
 /** An AI search with a Rules table filter that keeps more rules than this fails. */
 export const RULE_AI_SEARCH_MAX_FILTERED_RULES = 10_000;
 /** Each Elasticsearch request of an AI search fails after this time. */

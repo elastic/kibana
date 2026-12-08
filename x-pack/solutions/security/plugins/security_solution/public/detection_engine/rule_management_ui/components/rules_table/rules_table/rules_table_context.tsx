@@ -145,7 +145,7 @@ export interface RulesTableState {
    */
   warnings?: WarningSchema[];
   /**
-   * The current results come from AI search: at most 50 rules, best first, with no paging, no
+   * The current results come from AI search: at most 20 rules, best first, with no paging, no
    * sort and no "select all".
    */
   isAiSearch: boolean;

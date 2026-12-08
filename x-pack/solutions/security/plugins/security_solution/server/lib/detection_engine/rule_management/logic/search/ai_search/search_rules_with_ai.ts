@@ -12,7 +12,7 @@ import type { RuleAlertType } from '../../../../rule_schema';
 import { findRules } from '../find_rules';
 import { RuleAiSearchError } from './errors';
 import { readRuleSearchMarker } from './rule_search_index';
-import { cutByScore, rankRules, rerankRules } from './rule_search_query';
+import { rankRules, rerankRules, topRules } from './rule_search_query';
 import type { RankedRule, ScoredRule } from './rule_search_query';
 
 export interface SearchRulesWithAiParams {
@@ -35,8 +35,9 @@ export interface SearchRulesWithAiParams {
  * 2. With a filter, the rules client returns the ids of the matching rules (10,000 at most).
  * 3. One request on the index: full-text and vector search, merged by rank. Best 50.
  * 4. The rules client loads these rules as the user. A rule that the user cannot read drops out.
- * 5. The reranker scores the loaded rules, and the score cut keeps the relevant ones.
- * Returns the relevant rules, best first. Throws a `RuleAiSearchError` when the search cannot run.
+ * 5. The reranker scores the loaded rules. When the best score is below 0.10, no rule matches.
+ *    Else the best 20 stay.
+ * Returns the rules, best first. Throws a `RuleAiSearchError` when the search cannot run.
  */
 export const searchRulesWithAi = async ({
   esClient,
@@ -94,8 +95,8 @@ export const searchRulesWithAi = async ({
     return [];
   }
 
-  // The load comes before the rerank: a document of a deleted rule must not raise the score cut
-  // and push a live rule out.
+  // The load comes before the rerank: a document of a deleted rule must not take a place in the
+  // result or make a query that matches no rule pass the minimum score.
   const found = await findRules({
     rulesClient,
     filter,
@@ -114,7 +115,7 @@ export const searchRulesWithAi = async ({
 
   let kept: ScoredRule[];
   try {
-    kept = cutByScore(await rerankRules({ esClient, term, ranked: existing }));
+    kept = topRules(await rerankRules({ esClient, term, ranked: existing }));
   } catch (error) {
     logger.warn(`AI search reranker of space [${spaceId}] failed: ${error.message}`);
     throw new RuleAiSearchError('rerank_failed');
