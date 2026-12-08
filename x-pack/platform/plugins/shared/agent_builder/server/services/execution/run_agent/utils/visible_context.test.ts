@@ -504,11 +504,15 @@ describe('renderVisibleContext', () => {
     it('leaves out the snapshot tools no longer registered, as of a deleted attachment', async () => {
       const messages = await renderVisibleContext(
         {
-          conversation: conversation(twoRoundTimeline()),
+          conversation: {
+            ...conversation(twoRoundTimeline()),
+            summaryDynamicToolDefinitions: ({ dynamic_tools: snapshot = [] }) =>
+              snapshot.filter(({ tool_id: toolId }) => toolId !== 'dynamic-gone'),
+          },
           run: runWithSnapshot([definition('dynamic-1'), definition('dynamic-gone')]),
           phase: 'research',
         },
-        { ...deps(), isDynamicToolRegistered: (toolId) => toolId !== 'dynamic-gone' }
+        deps()
       );
       const rendered = text(messages);
 
@@ -519,11 +523,14 @@ describe('renderVisibleContext', () => {
     it('renders nothing when no snapshot tool is registered any more', async () => {
       const messages = await renderVisibleContext(
         {
-          conversation: conversation(twoRoundTimeline()),
+          conversation: {
+            ...conversation(twoRoundTimeline()),
+            summaryDynamicToolDefinitions: () => [],
+          },
           run: runWithSnapshot([definition('dynamic-gone')]),
           phase: 'research',
         },
-        { ...deps(), isDynamicToolRegistered: () => false }
+        deps()
       );
 
       expect(text(messages)).toContain('SUMMARY_TEXT');

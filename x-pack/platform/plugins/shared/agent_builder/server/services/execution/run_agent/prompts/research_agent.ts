@@ -39,7 +39,6 @@ export const getResearchAgentPrompt = async (
     logger,
     conversationTimestamp,
     imageResolver,
-    toolManager,
   } = params;
 
   // History (behind the compaction summary, if any), then the current run; the relevant_skills
@@ -52,12 +51,7 @@ export const getResearchAgentPrompt = async (
       imageResolver,
       conversationTimestamp,
     },
-    {
-      resultStore,
-      resultTransformer,
-      logger,
-      isDynamicToolRegistered: (toolId) => toolManager.hasDynamicTool(toolId),
-    }
+    { resultStore, resultTransformer, logger }
   );
 
   return [['system', await getAgentSystemMessage(params)], ...contextMessages];

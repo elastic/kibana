@@ -208,7 +208,7 @@ export const compactContext = async (
     }
   }
 
-  const existingSummaryTokens = await visibleSummaryTokens({ conversation, run }, deps);
+  const existingSummaryTokens = await visibleSummaryTokens({ conversation, run });
   const tokensBefore =
     rendered.reduce((sum, { tokens }) => sum + tokens, 0) + existingSummaryTokens;
   if (!cursor || tokensBefore < COMPACTION_TAIL_FLOOR_TOKENS) {
@@ -301,17 +301,11 @@ export const compactContext = async (
  * notice leaves out the tools no longer registered and adds the bound tools no event announces
  * (which it carries without a summary too).
  */
-const visibleSummaryTokens = async (
-  { conversation, run }: Pick<CompactContextInput, 'conversation' | 'run'>,
-  deps: CompactContextDeps
-): Promise<number> => {
-  const { toolManager } = deps;
-  const noticeDefinitions = await researchDynamicToolDefinitions(conversation, run, {
-    ...deps,
-    ...(toolManager
-      ? { isDynamicToolRegistered: (toolId: string) => toolManager.hasDynamicTool(toolId) }
-      : {}),
-  });
+const visibleSummaryTokens = async ({
+  conversation,
+  run,
+}: Pick<CompactContextInput, 'conversation' | 'run'>): Promise<number> => {
+  const noticeDefinitions = await researchDynamicToolDefinitions(conversation, run);
   const summaryTokens = run.compactionSummary
     ? estimateTokens(serializeCompactionSummary(run.compactionSummary.structured_data))
     : 0;

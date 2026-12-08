@@ -362,6 +362,21 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
   processedConversation.unannouncedBoundToolDefinitions = () =>
     (unannouncedBoundToolDefinitions ??=
       attachmentDynamicTools.unannouncedDefinitions(renderedAttachmentEvents));
+  // The same notice carries a summary's snapshot but the tools no longer registered (a deleted
+  // attachment's). Decided once per summary, on the first prompt build that renders it, for the
+  // same reason: when a tool of the run deletes an attachment, its event says so and the notice
+  // keeps the definitions until the next run.
+  const summaryDynamicToolDefinitions = new Map<string, DynamicToolDefinition[]>();
+  processedConversation.summaryDynamicToolDefinitions = (summary) => {
+    let definitions = summaryDynamicToolDefinitions.get(summary.created_at);
+    if (!definitions) {
+      definitions = (summary.dynamic_tools ?? []).filter((definition) =>
+        toolManager.hasDynamicTool(definition.tool_id)
+      );
+      summaryDynamicToolDefinitions.set(summary.created_at, definitions);
+    }
+    return definitions;
+  };
 
   // Started before the tool setup so a 'first' hook overlaps it, as the skill selection below does.
   const cycleHooks = new CycleHookRuntime({

@@ -1976,6 +1976,31 @@ describe('runDefaultAgentMode attachment bound tools', () => {
     expect(mockAttachmentDynamicTools.unannouncedDefinitions).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the notice of a summary snapshot stable within the run', async () => {
+    const gone: DynamicToolDefinition = { ...definition, tool_id: 'gone.tool' };
+    const summary = (createdAt: string) =>
+      ({ created_at: createdAt, dynamic_tools: [definition, gone] }) as CompactionSummary;
+    const stored = summary('2026-01-01T00:00:00.000Z');
+
+    const { context, processedConversation } = await run();
+    const { hasDynamicTool } = context.toolManager;
+    // an attachment deleted before the run: its tool is not registered
+    hasDynamicTool.mockImplementation((toolId: string) => toolId !== gone.tool_id);
+    const first = processedConversation.summaryDynamicToolDefinitions?.(stored);
+    // the run's tools then delete the attachment the other tool belongs to
+    hasDynamicTool.mockReturnValue(false);
+    const second = processedConversation.summaryDynamicToolDefinitions?.(stored);
+
+    // decided once: the notice ahead of the history is part of the cached prompt prefix, so the
+    // deletion's event tells the model rather than the notice losing the definition
+    expect(first).toEqual([definition]);
+    expect(second).toEqual([definition]);
+    // a summary generated during the run is decided when it is first rendered
+    expect(
+      processedConversation.summaryDynamicToolDefinitions?.(summary('2026-01-02T00:00:00.000Z'))
+    ).toEqual([]);
+  });
+
   it('counts an event the summary hides as not announcing its tools', async () => {
     const hiddenEvent = attachmentEventFixture({ id: 'hidden' });
     const visibleEvent = attachmentEventFixture({ id: 'visible', attachmentId: 'att-2' });

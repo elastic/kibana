@@ -768,8 +768,10 @@ describe('compactContext tokens before, with a dynamic tools notice', () => {
   }) => {
     const { deps } = setup();
     const toolManager = createToolManagerMock();
-    toolManager.hasDynamicTool.mockImplementation((id: string) => registered.includes(id));
     const conversation = bigHistory();
+    // as the chat agent run decides it: the snapshot but the tools no longer registered
+    conversation.summaryDynamicToolDefinitions = ({ dynamic_tools: snapshot = [] }) =>
+      snapshot.filter(({ tool_id: toolId }) => registered.includes(toolId));
     if (unannounced) {
       conversation.unannouncedBoundToolDefinitions = async () => unannounced.map(definition);
     }

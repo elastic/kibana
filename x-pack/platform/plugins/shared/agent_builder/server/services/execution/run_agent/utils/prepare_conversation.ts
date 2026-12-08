@@ -24,6 +24,7 @@ import {
   isTimelineEvent,
   isMessageEvent,
 } from '@kbn/agent-builder-common';
+import type { CompactionSummary } from '@kbn/agent-builder-common/chat';
 import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
 import { ATTACHMENT_REF_ACTOR } from '@kbn/agent-builder-common/attachments';
 import type { ProcessedAttachmentType, ProcessedRoundInput } from '@kbn/agent-builder-server';
@@ -78,6 +79,12 @@ export interface ProcessedConversation {
    * attachment a tool updated or deleted during the run is reflected.
    */
   unannouncedBoundToolDefinitions?: () => Promise<DynamicToolDefinition[]>;
+  /**
+   * The definitions of a compaction summary's snapshot that the notice ahead of the history
+   * carries: the snapshot but the tools no longer registered (a deleted attachment's). Set by the
+   * chat agent run, which decides it once per summary; without it the snapshot renders whole.
+   */
+  summaryDynamicToolDefinitions?: (summary: CompactionSummary) => DynamicToolDefinition[];
   /** Where each resume's input attachments render: `prompt_response` id → the items its pause waited on. */
   resumeAnchors?: ResumeAnchors;
   attachmentStateManager: AttachmentStateManager;
