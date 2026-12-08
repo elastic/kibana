@@ -15,12 +15,14 @@ import {
 import { hasPartialReadAccess } from '../applications/get_partial_access';
 import { getMobileAppStarts } from './get_mobile_app_starts';
 import { getMobileCrashRate } from './get_mobile_crash_rate';
+import { getMobileFreezeRates } from './get_mobile_freeze_rates';
 import { getMobileFreezes } from './get_mobile_freezes';
 import { getMobileKpis } from './get_mobile_kpis';
 import { getMobileReleases } from './get_mobile_releases';
 import {
   MOBILE_APP_STARTS_ENDPOINT,
   MOBILE_CRASH_RATE_ENDPOINT,
+  MOBILE_FREEZE_RATES_ENDPOINT,
   MOBILE_FREEZES_ENDPOINT,
   MOBILE_KPIS_ENDPOINT,
   MOBILE_RELEASES_ENDPOINT,
@@ -32,6 +34,7 @@ jest.mock('./get_mobile_releases');
 jest.mock('./get_mobile_app_starts');
 jest.mock('./get_mobile_crash_rate');
 jest.mock('./get_mobile_freezes');
+jest.mock('./get_mobile_freeze_rates');
 jest.mock('../applications/get_partial_access');
 
 const START = '2021-01-18T12:00:00.000Z';
@@ -152,6 +155,7 @@ describe.each([
   ['releases', MOBILE_RELEASES_ENDPOINT, getMobileReleases],
   ['crash rate', MOBILE_CRASH_RATE_ENDPOINT, getMobileCrashRate],
   ['app starts', MOBILE_APP_STARTS_ENDPOINT, getMobileAppStarts],
+  ['freeze rates', MOBILE_FREEZE_RATES_ENDPOINT, getMobileFreezeRates],
 ] as const)('mobile %s route', (_name, endpoint, fetchSeries) => {
   const { params, handler } = mobileRouteRepository[endpoint];
   const schema = params as unknown as {
