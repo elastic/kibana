@@ -18,6 +18,7 @@ import type { RenderResult } from '@testing-library/react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import type { DataControlState } from '@kbn/controls-schemas';
 import { ControlValuesSource } from '@kbn/controls-constants';
+import { EsqlSource } from '@kbn/data-source';
 import {
   getMockedOptionsListControlFactory,
   getMockedRangeSliderControlFactory,
@@ -31,6 +32,20 @@ import type { CreateControlTypeAction } from '../../../actions/control_panel_act
 
 // Stub out the ES|QL editor so we don't mount Monaco in tests; we only care about the
 // surrounding editor's reaction to the values_source toggle.
+const mockGetESQLSingleColumnValues = jest.fn();
+// only the query is faked; the checks on its result are the real ones
+jest.mock('../../../../common/options_list/get_esql_single_column_values', () => {
+  const { getESQLSingleColumnValues } = jest.requireActual(
+    '../../../../common/options_list/get_esql_single_column_values'
+  );
+  return {
+    getESQLSingleColumnValues: Object.assign(
+      (...args: unknown[]) => mockGetESQLSingleColumnValues(...args),
+      getESQLSingleColumnValues
+    ),
+  };
+});
+
 jest.mock('@kbn/esql/public', () => ({
   ESQLLangEditor: () => <div data-test-subj="mock-esql-editor" />,
 }));
@@ -95,11 +110,13 @@ describe('Data control editor', () => {
     controlId,
     controlType,
     initialDefaultPanelTitle,
+    parentApi = dashboardApi,
   }: {
     initialState?: Partial<DataControlState>;
     controlId?: string;
     controlType?: string;
     initialDefaultPanelTitle?: string;
+    parentApi?: unknown;
   }) => {
     dataViewsService.get = jest.fn().mockResolvedValue(mockDataView);
     (uiActionsService as Writable<typeof uiActionsService>).getTriggerActions = jest
@@ -112,7 +129,7 @@ describe('Data control editor', () => {
           ariaLabelledBy="control-editor-title-input"
           onCancel={() => {}}
           onSave={() => {}}
-          parentApi={dashboardApi}
+          parentApi={parentApi}
           initialState={
             {
               values_source: ControlValuesSource.FIELD,
@@ -210,6 +227,20 @@ describe('Data control editor', () => {
         expect(getPressedAttribute(controlEditor, 'create__optionsList')).toBe('true');
         expect(getPressedAttribute(controlEditor, 'create__rangeSlider')).toBe('false');
       });
+
+      test('falls back to the first compatible control type when the next field does not fit the selected one', async () => {
+        await act(async () => {
+          fireEvent.click(controlEditor.getByTestId('create__rangeSlider'));
+        });
+        expect(getPressedAttribute(controlEditor, 'create__rangeSlider')).toBe('true');
+
+        await selectField(controlEditor, 'machine.os.raw');
+
+        await waitFor(() => {
+          expect(getPressedAttribute(controlEditor, 'create__optionsList')).toBe('true');
+        });
+        expect(getPressedAttribute(controlEditor, 'create__rangeSlider')).toBe('false');
+      });
     });
 
     test('renders custom settings when provided', async () => {
@@ -232,6 +263,53 @@ describe('Data control editor', () => {
 
       // Toggling ES|QL on requires a successful query run before the control can be saved.
       expect(saveButton).toHaveAttribute('aria-disabled', 'true');
+    });
+  });
+
+  describe('editing an ES|QL control', () => {
+    test('keeps the control types of a query that has no results in the time range', async () => {
+      mockGetESQLSingleColumnValues.mockResolvedValue({
+        values: [],
+        column: { name: 'machine.os.raw', type: 'keyword' },
+      });
+      const field = { name: 'machine.os.raw', type: 'string', aggregatable: true };
+      jest.spyOn(EsqlSource, 'forDataset').mockResolvedValue({
+        kind: 'esql',
+        toFilterableSource: async () => ({
+          kind: 'esql',
+          id: 'esqlDatasetId',
+          title: 'logs',
+          fields: [field],
+          getFieldByName: () => field,
+          isTimeBased: () => false,
+        }),
+      } as unknown as EsqlSource);
+      (uiActionsService as Writable<typeof uiActionsService>).getTriggerActions = jest
+        .fn()
+        .mockResolvedValue(mockRegisteredTriggerActions);
+
+      const controlEditor = render(
+        <I18nProvider>
+          <DataControlEditor
+            ariaLabelledBy="control-editor-title-input"
+            onCancel={() => {}}
+            onSave={() => {}}
+            parentApi={dashboardApi}
+            initialState={{
+              values_source: ControlValuesSource.ESQL,
+              esql_query: 'FROM logs | STATS BY machine.os.raw',
+            }}
+            controlId="myControlId"
+            controlType="optionsList"
+            onUpdate={() => {}}
+          />
+        </I18nProvider>
+      );
+
+      await waitFor(() => {
+        expect(controlEditor.getByTestId('create__optionsList')).toBeEnabled();
+      });
+      expect(getPressedAttribute(controlEditor, 'create__optionsList')).toBe('true');
     });
   });
 
@@ -283,6 +361,18 @@ describe('Data control editor', () => {
       expect(getPressedAttribute(controlEditor, 'create__rangeSlider')).toBe('true');
       expect(getPressedAttribute(controlEditor, 'create__search')).toBe('false');
     });
+
+    test('cannot save a field that is not in the data view', async () => {
+      const controlEditor = await mountComponent({
+        initialState: {
+          field_name: 'columnOfAnotherIndex',
+        },
+        controlType: 'optionsList',
+        controlId: 'testId',
+      });
+
+      expect(controlEditor.getByTestId('control-editor-save')).toBeDisabled();
+    });
   });
 
   describe('control editor config', () => {
@@ -326,6 +416,72 @@ describe('Data control editor', () => {
       expect(customSettings).not.toBeInTheDocument();
       const valuesSourceSelect = controlEditor.queryByTestId('control-editor-values-source-select');
       expect(valuesSourceSelect).not.toBeInTheDocument();
+    });
+  });
+
+  describe('required selections capability', () => {
+    const pinningApi = (isPinned: boolean) => ({
+      ...dashboardApi,
+      pinPanel: jest.fn(),
+      unpinPanel: jest.fn(),
+      addPinnedPanel: jest.fn(),
+      panelIsPinned: jest.fn().mockReturnValue(isPinned),
+    });
+
+    const getCanBeRequired = (controlEditor: RenderResult) =>
+      controlEditor.getByTestId('optionsListCustomSettings').getAttribute('data-can-be-required');
+
+    describe.each([
+      {
+        mode: 'new control',
+        mount: (parentApi: unknown) => mountComponent({ parentApi }),
+      },
+      {
+        mode: 'existing control',
+        mount: (parentApi: unknown) =>
+          mountComponent({
+            initialState: { field_name: 'machine.os.raw' },
+            controlType: 'optionsList',
+            controlId: 'testId',
+            parentApi,
+          }),
+      },
+    ])('$mode', ({ mode, mount }) => {
+      // a new control is pinned whenever the parent can pin; an existing one asks `panelIsPinned`
+      const isNew = mode === 'new control';
+
+      test.each([
+        {
+          scenario: 'pinned, in a container that enforces required filters',
+          parentApi: { ...pinningApi(true), supportsRequiredFilters: true },
+          expected: true,
+        },
+        {
+          scenario: 'pinned, in a container that does not enforce required filters',
+          parentApi: { ...pinningApi(true), supportsRequiredFilters: false },
+          expected: false,
+        },
+        {
+          scenario: 'pinned, in a container that does not declare required filter support',
+          parentApi: pinningApi(true),
+          expected: false,
+        },
+        {
+          scenario: 'not pinned, in a container that enforces required filters',
+          parentApi: { ...pinningApi(false), supportsRequiredFilters: true },
+          // new controls are pinned whenever the parent can pin, regardless of `panelIsPinned`
+          expected: isNew,
+        },
+        {
+          scenario: 'in a container that enforces required filters but cannot pin panels',
+          parentApi: { ...dashboardApi, supportsRequiredFilters: true },
+          expected: false,
+        },
+      ])('canBeRequired is $expected when $scenario', async ({ parentApi, expected }) => {
+        const controlEditor = await mount(parentApi);
+        if (isNew) await selectField(controlEditor, 'machine.os.raw');
+        expect(getCanBeRequired(controlEditor)).toBe(String(expected));
+      });
     });
   });
 });

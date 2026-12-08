@@ -26,6 +26,7 @@ import { i18n } from '@kbn/i18n';
 import {
   apiCanCancelRequests,
   apiPublishesRelatedPanels,
+  apiSupportsRequiredFilters,
   useBatchedPublishingSubjects,
   type PublishingSubject,
 } from '@kbn/presentation-publishing';
@@ -34,7 +35,7 @@ import {
   type PublishesTooltipLabel,
 } from '@kbn/controls-schemas/src/types';
 import type { ControlsRendererParentApi } from '../types';
-import { apiPublishesLabel } from '../utils';
+import { apiPublishesLabel, apiPublishesRequired } from '../utils';
 import { DragHandle } from './drag_handle';
 import { FloatingActions } from './floating_actions';
 import { ControlLabelTooltip } from './control_label_tooltip';
@@ -63,6 +64,7 @@ export const ControlPanel = ({
 
   const [panelLabel, setPanelLabel] = useState<string | undefined>();
   const [panelTooltipLabel, setPanelTooltipLabel] = useState<string | undefined>();
+  const [isRequired, setIsRequired] = useState<boolean>(false);
   const [selectedPanelRelatedPanels, setSelectedPanelRelatedPanels] = useState<string[]>([]);
 
   const prependWrapperRef = useRef<HTMLDivElement>(null);
@@ -118,6 +120,14 @@ export const ControlPanel = ({
         })
       );
     }
+    // only containers that act on `required` (e.g. dashboards) should mark the control as required
+    if (apiPublishesRequired(api) && apiSupportsRequiredFilters(parentApi)) {
+      subscriptions.add(
+        api.required$.subscribe((result) => {
+          setIsRequired(Boolean(result));
+        })
+      );
+    }
     if (apiPublishesTooltipLabel(api)) {
       subscriptions.add(
         api.tooltipLabel$.subscribe((result) => {
@@ -133,7 +143,7 @@ export const ControlPanel = ({
     return () => {
       subscriptions.unsubscribe();
     };
-  }, [api, selectedPanel]);
+  }, [api, selectedPanel, parentApi]);
 
   const onApiAvailable = useCallback(
     (controlApi: DefaultEmbeddableApi) => {
@@ -169,6 +179,7 @@ export const ControlPanel = ({
         tabIndex={enableIndicateRelatedPanels ? 0 : undefined}
       >
         <span css={styles.prependWrapperStyles} ref={prependWrapperRef}>
+          {isRequired ? '* ' : null}
           {panelLabel}
           {canIndicateRelatedPanels && numberOfRelatedPanels === 0 && (
             <>

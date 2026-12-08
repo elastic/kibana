@@ -94,6 +94,32 @@ describe('generateOxlintConfig', () => {
     expect(enforcedOn(config, 'plugins/infra/test/scout/ui/tests/hosts.spec.ts')).toBe(true);
   });
 
+  it('enforces the rule on an FTR suite the project keeps under `test_suites/`', () => {
+    // the project directory is the suite, so the only project-relative prefix is
+    // `test_suites/`; none of the `*api_integration*`/`*functional*` globs reach it
+    const config = generateOxlintConfig(
+      [project('x-pack/solutions/security/test_suites/test-suites-security-solution-apis')],
+      [
+        'x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/genai/attack_discovery/schedules/trial_license_complete_tier/enable/enable.ts',
+        'x-pack/solutions/security/test_suites/test-suites-security-solution-apis/scripts/mki_api_ftr_execution.ts',
+      ]
+    );
+
+    expect(
+      enforcedOn(
+        config,
+        'x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/genai/attack_discovery/schedules/trial_license_complete_tier/enable/enable.ts'
+      )
+    ).toBe(true);
+    // the project's own exempt glob still wins
+    expect(
+      enforcedOn(
+        config,
+        'x-pack/solutions/security/test_suites/test-suites-security-solution-apis/scripts/mki_api_ftr_execution.ts'
+      )
+    ).toBe(false);
+  });
+
   it('applies the exempt globs relative to the owning project', () => {
     const config = generateOxlintConfig(
       [project('x-pack/test')],
