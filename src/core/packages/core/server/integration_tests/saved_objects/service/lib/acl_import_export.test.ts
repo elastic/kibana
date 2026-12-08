@@ -33,13 +33,20 @@ const OWNER = { type: 'user', id: 'u_owner' };
 const PRIVATE_ACL = { version: 1, owner: OWNER, general: { access: 'none' }, entries: [] };
 /** Everybody can view and use the object. */
 const RUN_ONLY_ACL = { version: 1, owner: OWNER, general: { access: 'use' }, entries: [] };
+/** Everybody can edit the object, and one grantee is named. */
+const EDITABLE_ACL = {
+  version: 1,
+  owner: OWNER,
+  general: { access: 'edit' },
+  entries: [{ type: 'user', id: 'u_grantee', access: 'use', added_at: '2026-10-21T00:00:00Z' }],
+};
 
 /**
  * Checks that an access control list (ACL) never leaves Kibana in an export file and never enters
  * it from an import file. The test runs Core without the Security plugin, so a scoped client gets
  * Core's fail-closed object-level security (OLS) extension, which applies general access only.
  *
- * Which access a new or overwritten object gets is not covered here.
+ * Which access a new object gets is not covered here.
  */
 describe('ACLs in Saved Objects import and export', () => {
   let root: Root;
@@ -100,7 +107,11 @@ describe('ACLs in Saved Objects import and export', () => {
     exporter = start.savedObjects.createExporter(client);
     importer = start.savedObjects.createImporter(client);
 
-    await client.create(TYPE, { title: 'visible' }, { id: 'visible' });
+    await client.create(
+      TYPE,
+      { title: 'visible' },
+      { id: 'visible', references: [{ type: TYPE, id: 'hidden', name: 'hidden' }] }
+    );
     await client.create(TYPE, { title: 'hidden' }, { id: 'hidden' });
     await setAcl('visible', RUN_ONLY_ACL);
     await setAcl('hidden', PRIVATE_ACL);
@@ -126,6 +137,24 @@ describe('ACLs in Saved Objects import and export', () => {
     ).rejects.toMatchObject({ type: 'object-fetch-error' });
   });
 
+  it('lists a reference to an object the caller cannot view only as a missing reference', async () => {
+    const exported = await createPromiseFromStreams<unknown[]>([
+      await exporter.exportByObjects({
+        request,
+        objects: [{ type: TYPE, id: 'visible' }],
+        includeReferencesDeep: true,
+      }),
+      createConcatStream([]),
+    ]);
+    const details = exported.pop();
+
+    expect((exported as SavedObject[]).map(({ id }) => id)).toEqual(['visible']);
+    expect(details).toMatchObject({
+      missingRefCount: 1,
+      missingReferences: [{ type: TYPE, id: 'hidden' }],
+    });
+  });
+
   it('never stores the ACL that an import file carries', async () => {
     const result = await importer.import({
       readStream: Readable.from([
@@ -147,5 +176,29 @@ describe('ACLs in Saved Objects import and export', () => {
     expect((await exportByTypes()).map(({ id }) => id)).toEqual(
       expect.arrayContaining(['imported', 'visible'])
     );
+  });
+
+  it('keeps the stored ACL when an import overwrites an object, whatever ACL the file carries', async () => {
+    await client.create(TYPE, { title: 'stored' }, { id: 'overwritten' });
+    await setAcl('overwritten', EDITABLE_ACL);
+
+    const result = await importer.import({
+      readStream: Readable.from([
+        {
+          type: TYPE,
+          id: 'overwritten',
+          attributes: { title: 'from the file' },
+          references: [],
+          acl: PRIVATE_ACL,
+        },
+      ]),
+      overwrite: true,
+      createNewCopies: false,
+    });
+
+    expect(result).toMatchObject({ success: true, successCount: 1 });
+    const source = await getRawSource('overwritten');
+    expect(source[TYPE]).toEqual({ title: 'from the file' });
+    expect(source.acl).toEqual(EDITABLE_ACL);
   });
 });

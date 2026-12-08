@@ -123,8 +123,8 @@ export class SavedObjectsExporter implements ISavedObjectsExporter {
     const exportedObjects = sortObjects(collectedObjects.sort(sortFunction));
 
     // Redact what an export file leaves out: namespaces unless the caller asks for them, and `acl`
-    // always. The client leaves `acl` out already. Removing it here as well keeps an access control
-    // list inside Kibana even if a client returns one.
+    // always. The client leaves `acl` out already. Removing it here too means an export file
+    // never holds an access control list, even if a client or an export transform returns one.
     const redactedObjects = exportedObjects.map<SavedObject<unknown>>(
       ({ acl, namespaces, ...object }: SavedObject<unknown> & { acl?: unknown }) =>
         includeNamespaces ? { ...object, namespaces } : object
