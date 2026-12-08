@@ -21,15 +21,18 @@ import { indexExplorerTool } from './index_explorer';
 import { generateEsqlTool } from './generate_esql';
 import { executeEsqlTool } from './execute_esql';
 import { searchTool } from './search';
+import { elasticDocsTools } from './elastic_docs';
 
 export const registerTools = ({
   coreSetup,
   setupDeps,
   isServerless,
+  elasticDocs,
 }: {
   coreSetup: CoreSetup<PluginStartDependencies, AgentBuilderPlatformPluginStart>;
   setupDeps: PluginSetupDependencies;
   isServerless: boolean;
+  elasticDocs: Omit<Parameters<typeof elasticDocsTools>[0], 'coreSetup'>;
 }) => {
   const { agentBuilder, cloud } = setupDeps;
 
@@ -45,6 +48,7 @@ export const registerTools = ({
     listIndicesTool(),
     indexExplorerTool({ isServerless }),
     productDocumentationTool(coreSetup),
+    ...elasticDocsTools({ coreSetup, ...elasticDocs }),
     integrationKnowledgeTool(coreSetup),
   ];
 

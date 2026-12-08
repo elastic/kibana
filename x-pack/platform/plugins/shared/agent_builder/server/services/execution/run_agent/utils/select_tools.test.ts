@@ -13,6 +13,8 @@ import {
   attachmentTools,
   contextEngineAiIndexTools,
   contextEngineMemoryTools,
+  defaultAgentToolIds,
+  platformCoreTools,
 } from '@kbn/agent-builder-common/tools';
 import type { ExecutableTool } from '@kbn/agent-builder-server';
 import { createMockedExecutableTool, createToolProviderMock } from '../../../../test_utils';
@@ -305,6 +307,58 @@ describe('selectTools', () => {
       });
 
       expect(dynamicToolIds).toEqual(readToolIds);
+    });
+  });
+
+  describe('enable_elastic_capabilities', () => {
+    const unrelatedToolId = 'custom.unrelated';
+
+    const select = async (enableElasticCapabilities: boolean) => {
+      const toolProvider = {
+        list: jest
+          .fn()
+          .mockResolvedValue(
+            [...defaultAgentToolIds, unrelatedToolId].map((id) => createExecutableTool(id))
+          ),
+      } as any;
+      const { staticTools } = await selectTools({
+        conversation: {
+          attachmentTypes: [],
+          attachmentStateManager: { getActive: jest.fn().mockReturnValue([]) },
+        } as any,
+        previousDynamicToolIds: [],
+        filteredSkills: [],
+        skills: { convertSkillTool: jest.fn() } as any,
+        request: {} as any,
+        toolProvider,
+        agentConfiguration: {
+          tools: [],
+          enable_elastic_capabilities: enableElasticCapabilities,
+        } as any,
+        capabilities: { attachmentTools: false, apiTools: false, bashTool: false },
+        attachmentsService: createAttachmentsService(),
+        spaceId: 'default',
+        runner: createScopedRunnerMock(),
+      });
+      return staticTools.map(({ id }) => id);
+    };
+
+    it('adds the default tools, the Elastic documentation tools among them', async () => {
+      const toolIds = await select(true);
+
+      expect(toolIds).toEqual(expect.arrayContaining(defaultAgentToolIds));
+      expect(toolIds).toEqual(
+        expect.arrayContaining([
+          platformCoreTools.elasticDocsSearch,
+          platformCoreTools.elasticDocsGetDocument,
+          platformCoreTools.elasticApiReference,
+        ])
+      );
+      expect(toolIds).not.toContain(unrelatedToolId);
+    });
+
+    it('adds none of them when switched off', async () => {
+      expect(await select(false)).not.toEqual(expect.arrayContaining(defaultAgentToolIds));
     });
   });
 });
