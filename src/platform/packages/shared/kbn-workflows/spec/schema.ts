@@ -629,26 +629,34 @@ export const WaitForInputStepSchema = BaseStepSchema.extend({
   .merge(StepWithOnFailureSchema);
 export type WaitForInputStep = z.infer<typeof WaitForInputStepSchema>;
 
-export const WaitForApprovalStepInputSchema = z
-  .object({
-    message: z
-      .string()
-      .max(MAX_HITL_MESSAGE_LENGTH)
-      .optional()
-      .describe('Message displayed to approvers'),
-    approveLabel: z
-      .string()
-      .max(MAX_HITL_ACTION_LABEL_LENGTH)
-      .optional()
-      .describe('Label for the approve action (default: Approve)'),
-    rejectLabel: z
-      .string()
-      .max(MAX_HITL_ACTION_LABEL_LENGTH)
-      .optional()
-      .describe('Label for the reject action (default: Decline)'),
-    channels: WaitForApprovalChannelsSchema,
-  })
-  .optional();
+export const WaitForApprovalStepInputSchema = lazySchema(() =>
+  z
+    .object({
+      message: z
+        .string()
+        .max(MAX_HITL_MESSAGE_LENGTH)
+        .optional()
+        .describe('Message displayed to approvers'),
+      chatShowRenderedMessage: z
+        .boolean()
+        .optional()
+        .describe(
+          'Show the saved rendered approval message on the Agent Builder Resume card. Falls back to the definition message when unavailable.'
+        ),
+      approveLabel: z
+        .string()
+        .max(MAX_HITL_ACTION_LABEL_LENGTH)
+        .optional()
+        .describe('Label for the approve action (default: Approve)'),
+      rejectLabel: z
+        .string()
+        .max(MAX_HITL_ACTION_LABEL_LENGTH)
+        .optional()
+        .describe('Label for the reject action (default: Decline)'),
+      channels: WaitForApprovalChannelsSchema,
+    })
+    .optional()
+);
 
 export const WaitForApprovalStepSchema = BaseStepSchema.extend({
   type: z

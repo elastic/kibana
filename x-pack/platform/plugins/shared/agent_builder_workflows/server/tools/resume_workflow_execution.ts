@@ -6,6 +6,11 @@
  */
 
 import { z } from '@kbn/zod/v4';
+import type { WaitForApprovalStep } from '@kbn/workflows';
+import {
+  getStepByNameFromNestedSteps,
+  WorkflowsManagementOperationPrivileges,
+} from '@kbn/workflows';
 import type { KibanaRequest } from '@kbn/core/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
@@ -15,6 +20,7 @@ import { i18n } from '@kbn/i18n';
 import { cleanPrompt } from '@kbn/agent-builder-genai-utils/prompts';
 import {
   getExecutionState,
+  toWorkflowExecutionState,
   hasWorkflowExecutePrivilege,
   hasWorkflowExecutionReadPrivilege,
 } from '@kbn/agent-builder-tools-base/workflows';
@@ -71,8 +77,56 @@ const createWaitingInputLoader = ({
         ) {
           return undefined;
         }
-        const execution = await getExecutionState({ executionId, spaceId, workflowApi, request });
-        return execution?.waiting_input;
+        const execution = await workflowApi.getWorkflowExecution(executionId, spaceId, {
+          includeOutput: true,
+          request,
+        });
+        if (!execution) {
+          return undefined;
+        }
+        const context = toWorkflowExecutionState(execution, executionId).waiting_input;
+        if (!context) {
+          return undefined;
+        }
+        const waitingStep = execution.stepExecutions.find(
+          (step) => step.id === context.step_execution_id
+        );
+        const step = waitingStep
+          ? getStepByNameFromNestedSteps(execution.workflowDefinition.steps, waitingStep.stepId)
+          : null;
+        if (
+          step?.type !== 'waitForApproval' ||
+          (step as WaitForApprovalStep).with?.chatShowRenderedMessage !== true
+        ) {
+          return context;
+        }
+        const security = getSecurity();
+        if (execution.managed === true && security) {
+          const kibana = WorkflowsManagementOperationPrivileges.readManagedExecution.map((action) =>
+            security.authz.actions.api.get(action)
+          );
+          const { hasAllRequested } = await security.authz
+            .checkPrivilegesWithRequest(request)
+            .atSpace(spaceId, { kibana })
+            .catch(() => ({ hasAllRequested: false }));
+          if (!hasAllRequested) {
+            return context;
+          }
+        }
+        const stepExecution = await workflowApi
+          .getStepExecution({ executionId, id: context.step_execution_id }, spaceId, request)
+          .catch(() => null);
+        const savedInput = stepExecution?.input;
+        if (
+          savedInput &&
+          typeof savedInput === 'object' &&
+          !Array.isArray(savedInput) &&
+          typeof savedInput.message === 'string' &&
+          savedInput.message.length > 0
+        ) {
+          return { ...context, message: savedInput.message };
+        }
+        return context;
       } catch {
         // The dialog still shows the input, and the resume finds the paused step itself.
         return undefined;
