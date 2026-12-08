@@ -10,7 +10,8 @@ import type { EmbeddableSetup } from '@kbn/embeddable-plugin/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
-import { ADD_PANEL_TRIGGER } from '@kbn/ui-actions-plugin/common/trigger_ids';
+import type { SharePluginStart } from '@kbn/share-plugin/public';
+import { ADD_PANEL_TRIGGER, ON_OPEN_PANEL_MENU } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import type { EmbeddableApiContext } from '@kbn/presentation-publishing';
 import { CUSTOM_CONTENT_EMBEDDABLE_TYPE } from '@kbn/custom-content-common';
 import { customContentContextAttachmentUiDefinition } from './attachment_types/custom_content_context';
@@ -18,6 +19,7 @@ import { setServices } from './services';
 import {
   ADD_CUSTOM_CONTENT_ACTION_ID,
   CUSTOM_CONTENT_CONTEXT_ATTACHMENT_TYPE,
+  OPEN_IN_DISCOVER_ACTION_ID,
 } from '../common/constants';
 import { setAnalyticsSetup } from './telemetry/analytics_setup';
 
@@ -29,6 +31,7 @@ interface StartDeps {
   data: DataPublicPluginStart;
   uiActions: UiActionsStart;
   agentBuilder?: AgentBuilderPluginStart;
+  share?: SharePluginStart;
 }
 
 export class CustomContentPlugin implements Plugin<void, void, SetupDeps, StartDeps> {
@@ -40,7 +43,7 @@ export class CustomContentPlugin implements Plugin<void, void, SetupDeps, StartD
     });
   }
 
-  start(core: CoreStart, { data, uiActions, agentBuilder }: StartDeps) {
+  start(core: CoreStart, { data, uiActions, agentBuilder, share }: StartDeps) {
     setServices(core, data.search, data.nowProvider, agentBuilder);
 
     uiActions.registerActionAsync<EmbeddableApiContext>(ADD_CUSTOM_CONTENT_ACTION_ID, async () => {
@@ -48,6 +51,13 @@ export class CustomContentPlugin implements Plugin<void, void, SetupDeps, StartD
       return getAddCustomContentAction();
     });
     uiActions.attachAction(ADD_PANEL_TRIGGER, ADD_CUSTOM_CONTENT_ACTION_ID);
+
+    if (share) {
+      uiActions.addTriggerActionAsync(ON_OPEN_PANEL_MENU, OPEN_IN_DISCOVER_ACTION_ID, async () => {
+        const { getOpenInDiscoverAction } = await import('./actions/open_in_discover_action');
+        return getOpenInDiscoverAction(core.application, share);
+      });
+    }
 
     if (agentBuilder) {
       agentBuilder.attachments.addAttachmentType(

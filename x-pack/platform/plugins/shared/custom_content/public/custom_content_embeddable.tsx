@@ -160,7 +160,10 @@ export type CustomContentApi = DefaultEmbeddableApi<CustomContentEmbeddableState
   PublishesDataLoading &
   PublishesEsql &
   PublishesWritableTimeRange &
-  HasInspectorAdapters;
+  HasInspectorAdapters & {
+    /** The dashboard context the panel fetches with, after its section's filters and the time slider. */
+    getFetchContext: () => CustomContentFetchContext;
+  };
 
 export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
   CustomContentEmbeddableState,
@@ -306,6 +309,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
       approximationApplied$,
       dataSources$,
       dataLoading$,
+      getFetchContext: currentFetchContext,
       // A static panel makes no request, so it offers no Inspect entry.
       getInspectorAdapters: () =>
         esqlQueries$.getValue().length ? { requests: requestAdapter } : undefined,

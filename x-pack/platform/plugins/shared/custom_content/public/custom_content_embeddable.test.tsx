@@ -592,6 +592,20 @@ describe('customContentEmbeddableFactory', () => {
         await expectRange(`${dashboardRange.from}/${dashboardRange.to}`);
       });
 
+      it('hands out the time slice it fetches with, so Explore in Discover opens the same hour', async () => {
+        const { embeddable } = await buildEmbeddable(baseState, parentWithSlice);
+        await act(async () => render(<embeddable.Component />));
+
+        await waitFor(() =>
+          expect(embeddable.api.getFetchContext().timeRange).toEqual(
+            expect.objectContaining({
+              from: '2026-03-01T10:00:00.000Z',
+              to: '2026-03-01T11:00:00.000Z',
+            })
+          )
+        );
+      });
+
       it('keeps its own time range over the time slice', async () => {
         const { embeddable } = await buildEmbeddable(
           { ...baseState, time_range: panelRange },
@@ -751,6 +765,22 @@ describe('customContentEmbeddableFactory', () => {
   });
 
   describe('fetch context', () => {
+    it("hands out only the filters it fetches with, leaving out another section's", async () => {
+      const ownFilter = { meta: { key: 'status' }, query: { match_phrase: { status: 'active' } } };
+      const otherSectionFilter = {
+        meta: { key: 'host', group: 'section-b' },
+        query: { match_phrase: { host: 'x' } },
+      };
+      const { embeddable } = await buildEmbeddable(baseState, {
+        timeRange$: new BehaviorSubject({ from: 'now-7d', to: 'now' }),
+        query$: new BehaviorSubject(undefined),
+        filters$: new BehaviorSubject([otherSectionFilter, ownFilter]),
+      });
+      await act(async () => render(<embeddable.Component />));
+
+      await waitFor(() => expect(embeddable.api.getFetchContext().filters).toEqual([ownFilter]));
+    });
+
     it('holds the panel back until the dashboard publishes its control values', async () => {
       const isFetchPaused$ = new BehaviorSubject(true);
       const region = { key: 'region', value: 'All', type: ESQLVariableType.VALUES };

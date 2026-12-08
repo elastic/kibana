@@ -38,6 +38,10 @@ An empty panel renders `CustomContentEmptyPrompt` ("Create your custom panel") w
 
 See [Agent builder integration](#agent-builder-integration) below.
 
+### Explore in Discover
+
+`getOpenInDiscoverAction` adds **Explore in Discover** to the panel menu (`ON_OPEN_PANEL_MENU`), loaded on demand. It is offered when the user can open Discover and the panel has exactly one query: Discover opens one query, so a panel with several is left out, as Lens does for charts with several data layers. The query opens in a new Discover tab named after the panel, with what the panel fetched with (`api.getFetchContext()`: its time range, including the time slider, its section's filters, the KQL bar and fast mode) and the dashboard's controls. The KQL bar and filters become a `WHERE` after the source command (`getEsqlDiscoverParams` in `@kbn/esql-controls-utils`; filters ES|QL cannot express are dropped).
+
 ## Rendering paths
 
 `use_custom_content_html.ts` picks one of these on every render cycle:

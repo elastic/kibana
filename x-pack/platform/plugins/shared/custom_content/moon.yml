@@ -49,6 +49,10 @@ dependsOn:
   - '@kbn/i18n-react'
   - '@kbn/inspector-plugin'
   - '@kbn/unified-tabs'
+  - '@kbn/share-plugin'
+  - '@kbn/deeplinks-analytics'
+  - '@kbn/esql-controls-utils'
+  - '@kbn/utility-types'
 tags:
   - plugin
   - prod
