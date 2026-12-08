@@ -3036,6 +3036,44 @@ describe('Agent policy', () => {
       }
     });
 
+    it('should copy keep_monitoring_alive and required_versions', async () => {
+      const basePolicy = {
+        id: 'source-policy',
+        name: 'source',
+        namespace: 'default',
+        is_managed: false,
+        keep_monitoring_alive: true,
+        required_versions: [{ version: '9.3.0', percentage: 100 }],
+      } as unknown as AgentPolicy;
+      const getSpy = jest
+        .spyOn(agentPolicyService, 'get')
+        .mockResolvedValueOnce(basePolicy)
+        .mockResolvedValueOnce({ ...basePolicy, id: 'copied-policy' });
+      const createSpy = jest
+        .spyOn(agentPolicyService, 'create')
+        .mockResolvedValue({ ...basePolicy, id: 'copied-policy' });
+      const deploySpy = jest.spyOn(agentPolicyService, 'deployPolicy').mockResolvedValue();
+
+      try {
+        await agentPolicyService.copy(soClient, esClient, 'source-policy', { name: 'copy' });
+
+        expect(createSpy).toHaveBeenCalledWith(
+          soClient,
+          esClient,
+          expect.objectContaining({
+            name: 'copy',
+            keep_monitoring_alive: true,
+            required_versions: [{ version: '9.3.0', percentage: 100 }],
+          }),
+          undefined
+        );
+      } finally {
+        getSpy.mockRestore();
+        createSpy.mockRestore();
+        deploySpy.mockRestore();
+      }
+    });
+
     it('should throw error for agent policy which has managed package policy', async () => {
       mockedPackagePolicyService.findAllForAgentPolicy.mockReturnValue([
         {
