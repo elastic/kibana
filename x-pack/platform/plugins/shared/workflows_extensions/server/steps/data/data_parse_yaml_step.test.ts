@@ -50,6 +50,18 @@ describe('dataParseYamlStepDefinition', () => {
     expect(result.output).toEqual({ user: { name: 'Alice' }, tags: ['admin', 'user'] });
   });
 
+  it('returns JSON-compatible values for YAML 1.1 collection tags', async () => {
+    const context = createMockContext({
+      source: 'set: !!set {one: null, two: null}\nomap: !!omap [{a: 1}, {b: 2}]\n',
+    });
+    const result = await dataParseYamlStepDefinition.handler(context);
+
+    expect(result.output).toEqual({
+      set: { one: null, two: null },
+      omap: [{ a: 1 }, { b: 2 }],
+    });
+  });
+
   it('returns a non-string source as-is', async () => {
     const source = { name: 'Alice' };
     const context = createMockContext({ source });

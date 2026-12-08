@@ -34,7 +34,8 @@ export const dataParseYamlStepDefinition = createServerStepDefinition({
         };
       }
 
-      const parsed: unknown = parse(source);
+      // Tags such as !!set and !!omap would otherwise produce a Set or Map, which step outputs cannot persist.
+      const parsed: unknown = parse(source, { resolveKnownTags: false, logLevel: 'error' });
       context.logger.debug(`Parsed YAML successfully (type: ${typeof parsed})`);
       return { output: parsed };
     } catch (error) {
