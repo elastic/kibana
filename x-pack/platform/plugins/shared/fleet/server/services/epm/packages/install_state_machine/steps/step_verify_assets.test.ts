@@ -284,7 +284,7 @@ describe('stepVerifyAssets', () => {
       expect(getInstallationObject).not.toHaveBeenCalled();
     });
 
-    it('only warns when this installation restarted one that was still running', async () => {
+    it('only warns when this installation restarted one that was still in progress', async () => {
       mockMissingInEs([currentRefs[0]]);
       jest.mocked(getInstallationObject).mockResolvedValue({
         attributes: { install_started_at: installStartedAt },
@@ -294,7 +294,7 @@ describe('stepVerifyAssets', () => {
         stepVerifyAssets({ ...concurrentContext(), restartedRunningInstall: true })
       ).resolves.toBeUndefined();
       expect(logger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('restarted one that was still running')
+        expect.stringContaining('restarted one that was still in progress')
       );
     });
 

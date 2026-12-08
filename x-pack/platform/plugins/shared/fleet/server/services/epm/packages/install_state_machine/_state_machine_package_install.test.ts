@@ -414,6 +414,28 @@ describe('_stateMachineInstallPackage', () => {
 
       expect(getHandleStateContext().preInstallMissingEsRefs?.size).toBe(2);
     });
+
+    it('skips the check when another installation is in progress and force is not set', async () => {
+      const context = getContext();
+      context.installedPkg.attributes.install_status = 'installing';
+      context.installedPkg.attributes.install_started_at = new Date().toISOString();
+
+      await _stateMachineInstallPackage(context);
+
+      expect(mockVerifyEsAssetsExist).not.toHaveBeenCalled();
+      expect(getHandleStateContext().preInstallMissingEsRefs).toBeUndefined();
+    });
+
+    it('takes a baseline when another installation is in progress and force is set', async () => {
+      mockVerifyEsAssetsExist.mockResolvedValue(staleRefs);
+      const context = getContext({ force: true });
+      context.installedPkg.attributes.install_status = 'installing';
+      context.installedPkg.attributes.install_started_at = new Date().toISOString();
+
+      await _stateMachineInstallPackage(context);
+
+      expect(getHandleStateContext().preInstallMissingEsRefs?.size).toBe(2);
+    });
   });
 
   it('Surfaces saved object conflicts error', async () => {

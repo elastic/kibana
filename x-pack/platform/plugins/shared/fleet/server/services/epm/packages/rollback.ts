@@ -518,6 +518,8 @@ async function _rollbackDependencies({
             pkgkey: `${depName}-${previousVersion}`,
             spaceId,
             force: true,
+            // Restoring the previous version must not fail on asset verification.
+            skipAssetVerification: true,
           });
           logger.info(
             `_rollbackDependencies: rolled back dependency ${depName} to ${previousVersion}`

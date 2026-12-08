@@ -92,8 +92,8 @@ export async function stepVerifyAssets(context: InstallContext) {
     // failing it or rolling it back: the newer one owns the installation saved object, and saving
     // this one's state in update_so would overwrite it.
     if (await wasRestartedByAnotherInstall()) {
-      // The message must start like the other concurrent install errors, so that
-      // updateLatestExecutedState doesn't write this install's state over the newer one's.
+      // updateLatestExecutedState doesn't save the state of a ConcurrentInstallOperationError, so
+      // this install doesn't write its state over the newer one's.
       const { name, version } = packageInstallContext.packageInfo;
       throw new ConcurrentInstallOperationError(
         `Concurrent installation or upgrade of ${name}-${version} detected: another installation started while this one was running, stopping this one. ES asset(s) missing: ${formatAssets(
@@ -101,11 +101,13 @@ export async function stepVerifyAssets(context: InstallContext) {
         )}`
       );
     }
-    // This installation restarted one that was still running, which may have deleted assets this
+    // This installation restarted one whose saved object was still `installing`. If that one is
+    // still running, it may have deleted assets this one created before it stopped. It may also
+    // have been interrupted (e.g. by a Kibana restart), which can't be told apart here, so only warn.
     // one created before it stopped.
     if (mode === 'enforce' && restartedRunningInstall) {
       logger.warn(
-        'stepVerifyAssets: this installation restarted one that was still running, only reporting missing assets'
+        'stepVerifyAssets: this installation restarted one that was still in progress (a concurrent installation, or one interrupted by a Kibana restart), only reporting missing assets'
       );
       mode = 'warn';
     }

@@ -66,6 +66,7 @@ import {
   stepInstallPrecheck,
   stepVerifyAssets,
 } from './steps';
+import { isInstallationInProgress } from './steps/step_create_restart_installation';
 import type { StateMachineDefinition, StateMachineStates } from './state_machine';
 import { handleState } from './state_machine';
 import { stepCreateAlertingAssets } from './steps/step_create_alerting_assets';
@@ -105,6 +106,8 @@ export interface InstallContext extends StateContext<StateNames> {
   installStartedAt?: string;
   // Set when this installation (with force) restarted an installation that was still running.
   restartedRunningInstall?: boolean;
+  // Error thrown by the latest executed step (set by handleState), read by its post transition.
+  latestExecutionError?: Error;
   // When set (upload path only), caps multispace propagation to the Spaces authorized
   // by preflight, preventing gated assets from reaching Spaces added after preflight ran.
   authorizedSpaces?: string[];
@@ -329,10 +332,19 @@ async function getPreInstallMissingEsRefs(
   context: InstallContext,
   initialState: INSTALL_STATES
 ): Promise<Set<string> | undefined> {
-  const { installedPkg, esClient, logger, installType, skipAssetVerification } = context;
+  const { installedPkg, esClient, logger, installType, skipAssetVerification, force } = context;
 
   // Resuming at verify_assets reinstalls nothing, so there is no baseline to compare against.
   if (initialState === INSTALL_STATES.VERIFY_ASSETS) {
+    return undefined;
+  }
+  // stepCreateRestartInstallation will reject this install as concurrent, don't check the assets.
+  if (
+    initialState === INSTALL_STATES.CREATE_RESTART_INSTALLATION &&
+    !force &&
+    installedPkg &&
+    isInstallationInProgress(installedPkg)
+  ) {
     return undefined;
   }
   if (resolveAssetVerificationMode({ skipAssetVerification, installType }) === 'off') {
