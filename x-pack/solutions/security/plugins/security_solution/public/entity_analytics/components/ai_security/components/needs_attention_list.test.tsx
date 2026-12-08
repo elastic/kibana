@@ -91,7 +91,10 @@ describe('NeedsAttentionList', () => {
   });
 
   it('opens a row from its name, and a row with nothing to open has a plain name', () => {
-    const list = [item('one', 'alert', 'high'), { ...item('plain', 'finding', 'low'), onOpen: undefined }];
+    const list = [
+      item('one', 'alert', 'high'),
+      { ...item('plain', 'finding', 'low'), onOpen: undefined },
+    ];
     renderList(list);
     fireEvent.click(screen.getByRole('button', { name: 'Name one' }));
     expect(list[0].onOpen).toHaveBeenCalledTimes(1);

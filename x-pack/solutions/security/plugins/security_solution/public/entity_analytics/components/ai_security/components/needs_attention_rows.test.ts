@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import { countAttention, sortAttention, splitAttention, type AttentionRow } from './needs_attention_rows';
+import {
+  countAttention,
+  sortAttention,
+  splitAttention,
+  type AttentionRow,
+} from './needs_attention_rows';
 
 const alert = (key: string, severity: string): AttentionRow => ({ key, kind: 'alert', severity });
 const finding = (key: string, severity: string): AttentionRow => ({

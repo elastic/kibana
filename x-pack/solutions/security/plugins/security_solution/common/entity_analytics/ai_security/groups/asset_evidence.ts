@@ -16,12 +16,12 @@ export interface AssetEvidenceIndex<T extends EvidenceSession = EvidenceSession>
   byConversation: ReadonlyMap<string, T>;
   byProcess: ReadonlyMap<string, T>;
 }
-export type AlertEvidence = {
+export interface AlertEvidence {
   sessionId?: string;
   processEntityId?: string;
   parentEntityId?: string;
   ancestry: readonly string[];
-};
+}
 
 /** Resolve evidence to its session and inventory row using only identities recorded by its source. */
 export const getEvidenceAsset = <T extends EvidenceSession>(
