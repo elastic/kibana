@@ -8,6 +8,8 @@
 import { randomUUID } from 'crypto';
 import type { ErrorCause, QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
+import type { ESQLSearchResponse } from '@kbn/es-types';
+import { isEsqlUnknownIndexError } from '@kbn/storage-adapter';
 import { MAX_SESSION_MEMORY_FORGET_IDS } from '@kbn/context-engine-common';
 import { MAX_RECALL_SESSION_IDS, MAX_SESSION_MEMORY_SEARCH_SIZE } from '../../common/constants';
 import { SESSION_MEMORY_DATA_STREAM } from './data_streams';
@@ -70,22 +72,24 @@ const afterCursor = (since: string, after: string | undefined): QueryDslQueryCon
   },
 });
 
-/** The revisions that sort after `cursor` when the newest comes first and ids break a tie. */
-const olderThanCursor = ({
-  revisedAt,
-  id,
-}: {
-  revisedAt: string;
-  id: string;
-}): QueryDslQueryContainer => ({
-  bool: {
-    should: [
-      { range: { '@timestamp': { lt: revisedAt } } },
-      { bool: { filter: [{ term: { '@timestamp': revisedAt } }, { range: { id: { gt: id } } }] } },
-    ],
-    minimum_should_match: 1,
-  },
-});
+/**
+ * Lists the live memories in scope, newest first. `INLINE STATS` finds the newest revision of each
+ * id among every revision in scope, in any session, before the tombstone and session checks run.
+ * Running those checks first would bring back an older revision of a forgotten or moved memory.
+ * The whole revision is read from `_source` because `attributes` is a flattened field.
+ */
+const listQuery = (sessionId: string | undefined): string =>
+  [
+    `FROM ${SESSION_MEMORY_DATA_STREAM} METADATA _source`,
+    '| WHERE space == ?space AND user_id == ?user_id',
+    '| INLINE STATS latest = MAX(@timestamp) BY id',
+    `| WHERE @timestamp == latest AND deleted_at IS NULL${
+      sessionId !== undefined ? ' AND session_id == ?session_id' : ''
+    }`,
+    '| SORT @timestamp DESC, id ASC',
+    '| LIMIT ?size',
+    '| KEEP _source',
+  ].join('\n');
 
 /** Whether a revision is the tombstone forget writes. */
 export const isTombstone = (revision: StoredSessionMemory): revision is StoredTombstone =>
@@ -346,72 +350,35 @@ export const createSessionMemoryService = (
 
   list: async (scope, { sessionId, size }: ListSessionMemoriesInput) => {
     assertScope(scope);
-    const memories: SessionMemory[] = [];
-    const resolvedIds = new Set<string>();
-    let cursor: { revisedAt: string; id: string } | undefined;
-
-    // A page holds ids by any revision, and the latest revision of an id can be a tombstone, or a
-    // revision that moved the memory to another session. Such an id fills a place in its page and
-    // yields nothing, so older pages are read until the list is full or the revisions run out.
-    while (memories.length < size) {
-      const page = await esClient.search<StoredSessionMemory>({
-        index: SESSION_MEMORY_DATA_STREAM,
-        ignore_unavailable: true,
-        allow_partial_search_results: false,
-        size,
-        sort: [{ '@timestamp': 'desc' }, { id: 'asc' }],
-        collapse: { field: 'id' },
-        _source: ['@timestamp', 'id'],
-        query: {
-          bool: {
-            filter: [
-              ...scopeFilter(scope),
-              ...(sessionId !== undefined ? [{ term: { session_id: sessionId } }] : []),
-              ...(cursor !== undefined ? [olderThanCursor(cursor)] : []),
-            ],
-          },
-        },
-      });
-      const candidates = page.hits.hits.flatMap(({ _source }) => _source ?? []);
-      // An older revision of an id that an earlier page already decided says nothing new.
-      const newIds = candidates.flatMap(({ id }) => (resolvedIds.has(id) ? [] : [id]));
-
-      if (newIds.length > 0) {
-        // The session is left out here on purpose: the latest revision decides, in any session.
-        const latest = await esClient.search<StoredSessionMemory>({
-          index: SESSION_MEMORY_DATA_STREAM,
-          ignore_unavailable: true,
-          allow_partial_search_results: false,
-          size: newIds.length,
-          query: { bool: { filter: [...scopeFilter(scope), { terms: { id: newIds } }] } },
-          collapse: { field: 'id' },
-          sort: [{ '@timestamp': 'desc' }, { id: 'asc' }],
-        });
-        const latestById = new Map(
-          latest.hits.hits.flatMap(({ _source: revision }) =>
-            revision ? [[revision.id, revision] as const] : []
-          )
-        );
-        for (const id of newIds) {
-          resolvedIds.add(id);
-          const revision = latestById.get(id);
-          if (
-            revision &&
-            !isTombstone(revision) &&
-            (sessionId === undefined || revision.session_id === sessionId)
-          ) {
-            memories.push(toSessionMemory(revision));
-          }
-        }
+    let response: ESQLSearchResponse;
+    try {
+      // A failed shard could hold the newest revision of a memory, so a partial result is an error.
+      response = (await esClient.esql.query({
+        query: listQuery(sessionId),
+        params: [
+          { space: scope.space },
+          { user_id: scope.userId },
+          ...(sessionId !== undefined ? [{ session_id: sessionId }] : []),
+          { size },
+        ],
+        allow_partial_results: false,
+      })) as unknown as ESQLSearchResponse;
+    } catch (error) {
+      // Elasticsearch creates the data stream on the first write. Before that there is nothing to list.
+      if (isEsqlUnknownIndexError(error)) {
+        return [];
       }
-
-      const last = candidates.at(-1);
-      if (!last || candidates.length < size) {
-        break;
-      }
-      cursor = { revisedAt: last['@timestamp'], id: last.id };
+      throw error;
     }
-    return memories.slice(0, size);
+
+    // Two revisions of one memory written in the same millisecond are both its newest. The first wins.
+    const memories = new Map<string, SessionMemory>();
+    for (const [revision] of response.values as Array<[StoredMemoryRevision]>) {
+      if (!memories.has(revision.id)) {
+        memories.set(revision.id, toSessionMemory(revision));
+      }
+    }
+    return [...memories.values()];
   },
 
   hasAny: async (scope, aiIndexId) => {

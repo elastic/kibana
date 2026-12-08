@@ -194,7 +194,6 @@ apiTest.describe('context engine session memory list API', { tag: tags.stateful.
     expect(seeded.errors).toBe(false);
 
     // One live memory of another user, older than more forgotten memories than one list holds.
-    // The tombstones share a timestamp, so reading past them also depends on their ids.
     const forgottenAt = secondsAgo(30);
     const buried = await seed([
       revision(BURIED_ID, BURIED_SESSION, 600, { user_id: BURIED_USER_ID }),
