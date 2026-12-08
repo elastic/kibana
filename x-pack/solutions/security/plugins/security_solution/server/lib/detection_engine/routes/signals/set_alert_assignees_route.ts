@@ -37,7 +37,7 @@ import {
 import {
   prefetchChangedListFieldIds,
   prefetchChangedListFieldIdsByQuery,
-} from '../common/operations/prefetch_previous_statuses';
+} from '../common/operations/prefetch_changed_list_fields';
 
 const validateWithZod = buildRouteValidationWithZod(SetAlertAssigneesRequestBody);
 
