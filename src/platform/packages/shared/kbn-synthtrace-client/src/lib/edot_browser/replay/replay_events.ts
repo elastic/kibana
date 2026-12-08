@@ -9,7 +9,11 @@
 
 import { deflateSync } from 'zlib';
 import { between, pick, pickWeighted } from '../../edot_shared/random';
-import { REPLAY_PAGE_SNAPSHOTS, type ReplayPageName } from './replay_page_snapshots';
+import {
+  REPLAY_PAGE_SNAPSHOTS,
+  type ReplayPageName,
+  type ReplayPageSnapshot,
+} from './replay_page_snapshots';
 
 /** rrweb's `EventType`. */
 export const RRWEB_EVENT_TYPE = {
@@ -151,6 +155,7 @@ const fillerCard = (firstId: number, index: number): SnapshotNode => ({
   ],
 });
 const FILLER_CARD_NODES = 5;
+const FILLER_CONTAINER_STYLE = 'padding: 16px 24px; box-sizing: border-box; width: 100%;';
 
 const snapshotCache = new Map<string, PageSnapshot>();
 
@@ -195,15 +200,27 @@ const getPageSnapshot = (page: ReplayPageName, targetBytes: number): PageSnapsho
   const cardBytes = JSON.stringify(fillerCard(maxId + 1, 0)).length + 40;
   const cardCount = Math.max(0, Math.ceil((targetBytes - snapshotJson.length) / cardBytes));
   const [body] = bodies;
-  if (body?.childNodes) {
-    for (let i = 0; i < cardCount; i++) {
-      body.childNodes.push(fillerCard(maxId + 1 + i * FILLER_CARD_NODES, i));
-    }
+  let paddedMaxId = maxId;
+  const padded = Boolean(body?.childNodes && cardCount > 0);
+  if (padded && body?.childNodes) {
+    // Filler cards are appended directly to `<body>` where most fixtures reset body margins and
+    // lack `.card` spacing, so wrap them in a padded container to keep text off viewport edges.
+    const containerId = maxId + 1;
+    body.childNodes.push({
+      type: 2,
+      id: containerId,
+      tagName: 'section',
+      attributes: { style: FILLER_CONTAINER_STYLE },
+      childNodes: Array.from({ length: cardCount }, (_, i) =>
+        fillerCard(containerId + 1 + i * FILLER_CARD_NODES, i)
+      ),
+    });
+    paddedMaxId = containerId + cardCount * FILLER_CARD_NODES;
   }
 
   const snapshot: PageSnapshot = {
-    dataJson: cardCount > 0 ? JSON.stringify(data) : snapshotJson,
-    maxId: maxId + cardCount * FILLER_CARD_NODES,
+    dataJson: padded ? JSON.stringify(data) : snapshotJson,
+    maxId: paddedMaxId,
     targetIds,
     containerIds,
     inputIds,
@@ -302,8 +319,12 @@ export const buildSegmentEvents = ({
   const profile = SIZE_PROFILES[size];
   const [minBytes, maxBytes] = profile.snapshotBytes;
   const variant = Math.floor(random() * SNAPSHOT_VARIANTS);
+  const pageSnapshot: ReplayPageSnapshot = REPLAY_PAGE_SNAPSHOTS[page];
+  // `minSnapshotBytes` still applies when a broken-chunk segment needs a snapshot large enough to split.
   const targetBytes = Math.max(
-    Math.round(minBytes + ((maxBytes - minBytes) * variant) / (SNAPSHOT_VARIANTS - 1)),
+    pageSnapshot.skipFillerPadding
+      ? 0
+      : Math.round(minBytes + ((maxBytes - minBytes) * variant) / (SNAPSHOT_VARIANTS - 1)),
     minSnapshotBytes
   );
   const snapshot = getPageSnapshot(page, targetBytes);
