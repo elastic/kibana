@@ -17,9 +17,6 @@ import {
 } from '../../../scout/ui/fixtures/mocks';
 import { AWS_PACKAGE_READY_TIMEOUT_MS, waitForAwsPackage } from '../fixtures/aws_package';
 
-// DIAG kibana#309100 (temporary, revert before merge): keep a trace of each failed test.
-test.use({ trace: 'retain-on-failure' });
-
 const credentialSelector = 'varGroupSelector-credential_type';
 const launchButton = 'awsIdentityFederationSetup-launchCloudFormation';
 const saveButton = 'createPackagePolicySaveButton';
@@ -402,6 +399,9 @@ test.describe(
   () => {
     // kibana#309100: the page renders without the package's Setup Access selector while the
     // preconfigured install is still in flight.
+    // DIAG kibana#309100 (temporary, revert before merge): keep a trace of each failed test.
+    test.use({ trace: 'retain-on-failure' });
+
     test.beforeAll(async ({ kbnClient }) => {
       test.setTimeout(AWS_PACKAGE_READY_TIMEOUT_MS);
       await waitForAwsPackage(kbnClient);
