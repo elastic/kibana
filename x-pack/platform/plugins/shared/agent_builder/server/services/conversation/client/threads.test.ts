@@ -23,7 +23,14 @@ import {
   userMessageEvent,
 } from '../../../test_utils/timeline';
 import { eventsToRounds } from './events_to_rounds';
-import { copyForThread, cutIndexForThread, threadWithoutParentHistory } from './threads';
+import type { ConversationProperties } from './storage';
+import {
+  copyForThread,
+  cutIndexForThread,
+  threadStartedEvent,
+  threadSummary,
+  threadWithoutParentHistory,
+} from './threads';
 
 const terminalOf = (events: TimelineEvent[], roundId: string) => {
   const terminal = events.find(
@@ -261,5 +268,76 @@ describe('threadWithoutParentHistory', () => {
     const conversation = withPermissions(conversationOf(twoRounds));
 
     expect(threadWithoutParentHistory(conversation)).toBe(conversation);
+  });
+});
+
+describe('threadSummary', () => {
+  const started = threadStartedEvent('thread-1', {
+    created_at: '2026-01-01T00:02:00.000Z',
+    actor: { type: EventActorType.user, id: 'user-1' },
+  });
+
+  const sourceOf = (events: TimelineEvent[]): ConversationProperties =>
+    ({
+      title: 'Side question',
+      created_at: '2026-01-01T00:02:00.000Z',
+      updated_at: '2026-01-01T00:03:00.000Z',
+      events,
+    }) as ConversationProperties;
+
+  const summaryOfEvents = (events: TimelineEvent[]) =>
+    threadSummary({ id: 'thread-1', source: sourceOf(events) });
+
+  it('reads only the events after thread_started', () => {
+    const summary = summaryOfEvents([...twoRounds, started, ...completedRoundTimeline('r3')]);
+
+    expect(summary.user_message).toEqual(userMessageEvent('r3'));
+    expect(summary.message_count).toBe(2);
+  });
+
+  it('counts user messages and agent responses, not pauses', () => {
+    const summary = summaryOfEvents([
+      started,
+      ...completedRoundTimeline('r2'),
+      ...pausedRoundTimeline('r3'),
+    ]);
+
+    expect(summary.message_count).toBe(3);
+  });
+
+  it('shows no message for a thread nobody wrote in yet', () => {
+    const summary = summaryOfEvents([...twoRounds, started]);
+
+    expect(summary.user_message).toBeUndefined();
+    expect(summary.message_count).toBe(0);
+    expect(summary.participant_count).toBe(0);
+  });
+
+  it('counts the distinct users who wrote after thread_started', () => {
+    const fromOther = {
+      ...userMessageEvent('r4'),
+      actor: { type: EventActorType.user, id: 'user-2' },
+    } as TimelineEvent;
+
+    const summary = summaryOfEvents([
+      ...twoRounds,
+      started,
+      ...completedRoundTimeline('r3'),
+      fromOther,
+      userMessageEvent('r5'),
+    ]);
+
+    expect(summary.participant_count).toBe(2);
+  });
+
+  it('returns the thread fields a bubble shows', () => {
+    expect(summaryOfEvents([started])).toEqual({
+      id: 'thread-1',
+      title: 'Side question',
+      created_at: '2026-01-01T00:02:00.000Z',
+      updated_at: '2026-01-01T00:03:00.000Z',
+      message_count: 0,
+      participant_count: 0,
+    });
   });
 });
