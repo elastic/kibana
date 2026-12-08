@@ -20,7 +20,6 @@
       "kibanaReact"
     ],
     "optionalPlugins": [
-      "kibanaUtils",
       "kibanaReact"
     ]
   }

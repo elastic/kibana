@@ -91,7 +91,7 @@ describe('proposals routes', () => {
     registerRoutes({
       router,
       logger: loggingSystemMock.createLogger(),
-      getProposalsService: () => ({} as ProposalsService),
+      getProposalsService: () => ({}) as ProposalsService,
       getSpaceId: () => 'default',
       resolveUser: async () => ANALYST,
     } as unknown as RouteDependencies);
@@ -134,6 +134,7 @@ describe('proposals routes', () => {
       rationale: 'Matches the playbook',
       spaceId: 'default',
       request: expect.anything(),
+      fastResume: true,
     });
     expect(response.ok).toHaveBeenCalled();
   });
@@ -311,6 +312,7 @@ describe('proposals routes', () => {
       rationale: 'Same as yesterday',
       spaceId: 'default',
       request: expect.anything(),
+      fastResume: true,
     });
   });
 
