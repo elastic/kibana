@@ -88,8 +88,9 @@ function transformEMSVectorTileLayerOut(
   return {
     ...transformBaseLayerOut(layer),
     type: LAYER_TYPE.EMS_VECTOR_TILE,
-    sourceDescriptor: (layer.sourceDescriptor &&
-      transformSourceOut(layer.sourceDescriptor)) as StoredEMSVectorTileLayer['sourceDescriptor'],
+    sourceDescriptor: transformSourceOut(
+      layer.sourceDescriptor
+    ) as StoredEMSVectorTileLayer['sourceDescriptor'],
     ...(layer.areLabelsOnTop !== undefined && {
       areLabelsOnTop: layer.areLabelsOnTop,
     }),
@@ -104,8 +105,9 @@ function transformHeatmapLayerOut(
   return {
     ...transformBaseLayerOut(layer),
     type: LAYER_TYPE.HEATMAP,
-    sourceDescriptor: (layer.sourceDescriptor &&
-      transformSourceOut(layer.sourceDescriptor)) as StoredHeatmapLayer['sourceDescriptor'],
+    sourceDescriptor: transformSourceOut(
+      layer.sourceDescriptor
+    ) as StoredHeatmapLayer['sourceDescriptor'],
     ...(layer.style && { style: transformHeatmapStyleOut(layer.style) }),
   };
 }
@@ -125,8 +127,9 @@ function transformRasterLayerOut(
   return {
     ...transformBaseLayerOut(layer),
     type: LAYER_TYPE.RASTER_TILE,
-    sourceDescriptor: (layer.sourceDescriptor &&
-      transformSourceOut(layer.sourceDescriptor)) as StoredRasterLayer['sourceDescriptor'],
+    sourceDescriptor: transformSourceOut(
+      layer.sourceDescriptor
+    ) as StoredRasterLayer['sourceDescriptor'],
   };
 }
 
@@ -136,8 +139,9 @@ function transformVectorLayerOut(
   return {
     ...transformBaseLayerOut(layer),
     type: layer.type!,
-    sourceDescriptor: (layer.sourceDescriptor &&
-      transformSourceOut(layer.sourceDescriptor)) as StoredVectorLayer['sourceDescriptor'],
+    sourceDescriptor: transformSourceOut(
+      layer.sourceDescriptor
+    ) as StoredVectorLayer['sourceDescriptor'],
     ...(layer.disableTooltips !== undefined && {
       disableTooltips: layer.disableTooltips,
     }),
