@@ -56,6 +56,69 @@ export const mainTranslations = {
       connectionStatusBroken: i18n.translate('xpack.dataFederation.table.connectionStatusBroken', {
         defaultMessage: 'Disconnected',
       }),
+      connectionFailure: {
+        title: i18n.translate('xpack.dataFederation.table.connectionFailureTitle', {
+          defaultMessage: 'Connection failed',
+        }),
+        detectedLabel: i18n.translate('xpack.dataFederation.table.connectionFailureDetectedLabel', {
+          defaultMessage: 'What was detected',
+        }),
+        recommendationsLabel: i18n.translate(
+          'xpack.dataFederation.table.connectionFailureRecommendationsLabel',
+          {
+            defaultMessage: 'Recommendations',
+          }
+        ),
+        reasons: {
+          authentication: i18n.translate(
+            'xpack.dataFederation.table.connectionFailureReasonAuthentication',
+            {
+              defaultMessage: 'The credentials stored for this data source were rejected.',
+            }
+          ),
+          unreachable: i18n.translate(
+            'xpack.dataFederation.table.connectionFailureReasonUnreachable',
+            {
+              defaultMessage: 'The data source could not be reached. The connection timed out.',
+            }
+          ),
+          permissions: i18n.translate(
+            'xpack.dataFederation.table.connectionFailureReasonPermissions',
+            {
+              defaultMessage:
+                'Access was denied. The credentials do not have permission to read the data.',
+            }
+          ),
+        },
+        fixes: {
+          authentication: i18n.translate(
+            'xpack.dataFederation.table.connectionFailureFixAuthentication',
+            {
+              defaultMessage: 'Update the credentials in the data source settings.',
+            }
+          ),
+          unreachable: i18n.translate(
+            'xpack.dataFederation.table.connectionFailureFixUnreachable',
+            {
+              defaultMessage:
+                'Check the endpoint and make sure Elasticsearch can reach it, then retry.',
+            }
+          ),
+          permissions: i18n.translate(
+            'xpack.dataFederation.table.connectionFailureFixPermissions',
+            {
+              defaultMessage:
+                'Grant read access to the credentials, or switch to credentials that have it.',
+            }
+          ),
+        },
+        editButton: i18n.translate('xpack.dataFederation.table.connectionFailureEditButton', {
+          defaultMessage: 'Edit data source',
+        }),
+        retryButton: i18n.translate('xpack.dataFederation.table.connectionFailureRetryButton', {
+          defaultMessage: 'Retry connection',
+        }),
+      },
       connectionStatusChecking: i18n.translate(
         'xpack.dataFederation.table.connectionStatusChecking',
         {

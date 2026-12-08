@@ -57,6 +57,8 @@ export interface DataSourcesTableProps {
   connectionStatuses?: ReadonlyMap<string, DataSourceConnectionStatus>;
   /** Data sources whose connection check is still running. */
   checkingDataSourceNames?: ReadonlySet<string>;
+  /** Re-checks a data source connection, offered when it is disconnected. */
+  onRetryConnection?: (name: string) => void;
   onSelectionChange: (next: DataSource[]) => void;
   onCreate: () => void;
   onEdit: (item: DataSource) => void;
@@ -72,6 +74,7 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
   dataSetsCountByDataSource,
   connectionStatuses = EMPTY_CONNECTION_STATUSES,
   checkingDataSourceNames = EMPTY_CHECKING_DATA_SOURCE_NAMES,
+  onRetryConnection,
   onSelectionChange,
   onCreate,
   onEdit,
@@ -146,6 +149,8 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
             <DataSourceConnectionStatusHealth
               dataSourceName={item.name}
               status={connectionStatuses.get(item.name)}
+              onEdit={() => onEdit(item)}
+              onRetry={onRetryConnection ? () => onRetryConnection(item.name) : undefined}
             />
           ),
         'data-test-subj': 'dataSetsColStatus',
@@ -262,6 +267,7 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
       onDataSourceEnabledChange,
       onDelete,
       onEdit,
+      onRetryConnection,
     ]
   );
 

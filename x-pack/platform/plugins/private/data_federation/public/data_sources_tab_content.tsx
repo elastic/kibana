@@ -219,6 +219,7 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
         dataSetsCountByDataSource={dataSetsCountByDataSource}
         connectionStatuses={connectionStatuses}
         checkingDataSourceNames={checkingDataSourceNames}
+        onRetryConnection={startConnectionCheck}
         onCreate={() => setFlyout({ mode: 'create' })}
         onEdit={(item: DataSource) =>
           setFlyout({

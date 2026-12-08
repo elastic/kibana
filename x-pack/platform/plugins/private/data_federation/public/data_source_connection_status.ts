@@ -24,6 +24,30 @@ export const getMockDataSourceConnectionStatus = (
   return hash === 0 ? 'broken' : 'connected';
 };
 
+export type DataSourceConnectionFailureReason = 'authentication' | 'unreachable' | 'permissions';
+
+const MOCK_CONNECTION_FAILURE_REASONS: readonly DataSourceConnectionFailureReason[] = [
+  'authentication',
+  'unreachable',
+  'permissions',
+];
+
+/**
+ * Temporary mock until the backend reports why a connection failed. Derived from the name so a
+ * data source keeps showing the same reason.
+ */
+export const getMockDataSourceConnectionFailureReason = (
+  dataSourceName: string
+): DataSourceConnectionFailureReason => {
+  let sum = 0;
+
+  for (const char of dataSourceName) {
+    sum += char.charCodeAt(0);
+  }
+
+  return MOCK_CONNECTION_FAILURE_REASONS[sum % MOCK_CONNECTION_FAILURE_REASONS.length];
+};
+
 export const getDataSourceConnectionStatusColor = (
   status: DataSourceConnectionStatus
 ): EuiHealthProps['color'] => (status === 'connected' ? 'success' : 'danger');
