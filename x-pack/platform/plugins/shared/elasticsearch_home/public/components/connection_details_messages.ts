@@ -14,6 +14,21 @@ export const generateApiKeyLabel = i18n.translate(
   }
 );
 
+export const generateApiKeyOptionsAriaLabel = i18n.translate(
+  'xpack.elasticsearchHome.home.connectionDetails.generateApiKeyOptionsAriaLabel',
+  { defaultMessage: 'More API key options' }
+);
+
+export const manageApiKeysLabel = i18n.translate(
+  'xpack.elasticsearchHome.home.connectionDetails.manageApiKeysButtonLabel',
+  { defaultMessage: 'Manage API keys' }
+);
+
+export const apiKeyOptionsMenuAriaLabel = i18n.translate(
+  'xpack.elasticsearchHome.home.connectionDetails.apiKeyOptionsMenuAriaLabel',
+  { defaultMessage: 'API key options' }
+);
+
 export const copyUrlAriaLabel = i18n.translate(
   'xpack.elasticsearchHome.home.connectionDetails.copyUrlAriaLabel',
   { defaultMessage: 'Copy Elasticsearch URL' }
