@@ -10,17 +10,29 @@
 import { parse } from 'yaml';
 import { THREAT_INTEL_ENRICH_REPORT_WORKFLOW } from '.';
 
+/**
+ * Every child step list the workflow schema allows: `steps` (foreach, if, parallel),
+ * `else`, `on-failure.fallback`, a switch step's `default`, and each `cases[].steps`.
+ */
+const nestedSteps = (step: Record<string, unknown>): unknown[] => {
+  const asList = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+  const onFailure = (step['on-failure'] ?? {}) as Record<string, unknown>;
+  const cases = asList(step.cases).flatMap((c) => asList((c as Record<string, unknown>).steps));
+  return [
+    ...asList(step.steps),
+    ...asList(step.else),
+    ...asList(step.default),
+    ...asList(onFailure.fallback),
+    ...cases,
+  ];
+};
+
 const findStepByName = (steps: unknown[], name: string): Record<string, unknown> | undefined => {
   for (const step of steps) {
     const s = step as Record<string, unknown>;
     if (s.name === name) return s;
-    for (const key of ['steps', 'else']) {
-      const nested = s[key];
-      if (Array.isArray(nested)) {
-        const found = findStepByName(nested, name);
-        if (found) return found;
-      }
-    }
+    const found = findStepByName(nestedSteps(s), name);
+    if (found) return found;
   }
   return undefined;
 };
@@ -28,9 +40,7 @@ const findStepByName = (steps: unknown[], name: string): Record<string, unknown>
 const collectStepsByType = (steps: unknown[], type: string): Array<Record<string, unknown>> =>
   steps.flatMap((step) => {
     const s = step as Record<string, unknown>;
-    const nested = ['steps', 'else'].flatMap((key) =>
-      Array.isArray(s[key]) ? collectStepsByType(s[key] as unknown[], type) : []
-    );
+    const nested = collectStepsByType(nestedSteps(s), type);
     return s.type === type ? [s, ...nested] : nested;
   });
 
