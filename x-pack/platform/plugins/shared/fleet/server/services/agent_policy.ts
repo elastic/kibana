@@ -1231,6 +1231,7 @@ class AgentPolicyService {
       'monitoring_pprof_enabled',
       'monitoring_http',
       'monitoring_diagnostics',
+      'advanced_settings',
     ]);
     // Policies saved before the OpenTelemetry collector keys were denied may still hold them in
     // `overrides`: do not carry them into the new policy.
