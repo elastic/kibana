@@ -8,7 +8,7 @@
 import { errors } from '@elastic/elasticsearch';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { getBackpressureReason } from './backpressure_reason';
+import { getBackpressureReason, isTaskRunEsPressureError } from './backpressure_reason';
 import { BulkUpdateError, MsearchError } from './errors';
 import { createEsResponseError } from '../test_utils';
 
@@ -120,5 +120,65 @@ describe('getBackpressureReason()', () => {
       );
       expect(getBackpressureReason(scriptError)).toBe('script_error');
     });
+  });
+});
+
+describe('isTaskRunEsPressureError()', () => {
+  const wrap = (cause: Error) => new Error(cause.message, { cause });
+
+  test.each([
+    ['a TimeoutError', new errors.TimeoutError('Request timed out')],
+    ['a ConnectionError', new errors.ConnectionError('connect ECONNREFUSED')],
+    ['a 503 response', createEsResponseError(503)],
+    ['a 429 response', createEsResponseError(429)],
+    [
+      'a saved objects ES unavailable error',
+      SavedObjectsErrorHelpers.decorateEsUnavailableError(new Error('unavailable')),
+    ],
+  ])('returns true for %s', (_name, error) => {
+    expect(isTaskRunEsPressureError(error)).toBe(true);
+  });
+
+  test.each([
+    ['a plain error', new Error('rule failed')],
+    ['a 404 response', createEsResponseError(404)],
+    ['a 500 response', createEsResponseError(500)],
+    ['an aborted request', new errors.RequestAbortedError('Request aborted')],
+    ['a cluster_block_exception', createEsResponseError(403, 'cluster_block_exception')],
+  ])('returns false for %s', (_name, error) => {
+    expect(isTaskRunEsPressureError(error)).toBe(false);
+  });
+
+  test('returns true when the Elasticsearch error is the cause of a wrapping error', () => {
+    expect(isTaskRunEsPressureError(wrap(new errors.TimeoutError('Request timed out')))).toBe(true);
+  });
+
+  test('returns true when the Elasticsearch error is nested deeper in the cause chain', () => {
+    expect(isTaskRunEsPressureError(wrap(wrap(createEsResponseError(429))))).toBe(true);
+  });
+
+  test('returns false when no error in the cause chain is an Elasticsearch-pressure error', () => {
+    expect(isTaskRunEsPressureError(wrap(wrap(createEsResponseError(404))))).toBe(false);
+  });
+
+  test('ignores a non-error cause', () => {
+    expect(isTaskRunEsPressureError(new Error('failed', { cause: 'Request timed out' }))).toBe(
+      false
+    );
+  });
+
+  test('stops walking the cause chain after a bounded depth', () => {
+    let error: Error = new errors.TimeoutError('Request timed out');
+    for (let i = 0; i < 5; i++) {
+      error = wrap(error);
+    }
+    expect(isTaskRunEsPressureError(error)).toBe(false);
+  });
+
+  test('terminates on a circular cause chain', () => {
+    const first = new Error('first');
+    const second = new Error('second', { cause: first });
+    first.cause = second;
+    expect(isTaskRunEsPressureError(first)).toBe(false);
   });
 });
