@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { convertCamelCasedKeysToSnakeCase } from '@kbn/presentation-publishing';
 import { transformSourceOut } from './transform_source_out';
 import { transformStyleOut } from './transform_style_out';
 import type { StoredLayer } from '../../server';
