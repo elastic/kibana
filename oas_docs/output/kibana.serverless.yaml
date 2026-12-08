@@ -26044,6 +26044,8 @@ paths:
 
         A memory shows up after its background write completes and Elasticsearch refreshes, usually within a second.
 
+        Returns 429 when Elasticsearch rejects the request because it is overloaded; retry with backoff.
+
         Returns a 404 response when Context Engine is turned off in this space (`contextEngine:enabled`) or memory is turned off (`contextEngine:memoryEnabled`).
 
         **For more information, refer to the [Context Engine documentation](https://www.elastic.co/docs/explore-analyze/ai-features/context-engine).**<br/><br/>[Required authorization] Route required privileges: contextEngine:read. Extended privileges (optional, expand functionality when granted): contextEngine:manage_memory.
@@ -26184,6 +26186,13 @@ paths:
                     error: Not Found
                     message: Not Found
                     statusCode: 404
+                memoryDisabledExample:
+                  description: Context Engine memory is turned off in this space
+                  summary: Memory turned off
+                  value:
+                    error: Not Found
+                    message: Context Engine memory is turned off.
+                    statusCode: 404
               schema:
                 additionalProperties: false
                 description: Generic error response.
@@ -26201,6 +26210,34 @@ paths:
                 required:
                   - message
           description: Context Engine or memory is turned off in this space.
+        '429':
+          content:
+            application/json:
+              examples:
+                overloadedExample:
+                  description: Elasticsearch rejected the search because it is overloaded. Retry with backoff
+                  summary: Elasticsearch overloaded
+                  value:
+                    error: Too Many Requests
+                    message: 'es_rejected_execution_exception: too many requests'
+                    statusCode: 429
+              schema:
+                additionalProperties: false
+                description: Generic error response.
+                type: object
+                properties:
+                  error:
+                    description: The HTTP status text.
+                    type: string
+                  message:
+                    description: A human-readable error message.
+                    type: string
+                  statusCode:
+                    description: The HTTP status code.
+                    type: number
+                required:
+                  - message
+          description: Elasticsearch rejected the request because it is overloaded; retry with backoff.
       summary: List session memories
       tags:
         - context engine
