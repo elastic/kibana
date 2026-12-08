@@ -8,34 +8,30 @@
 import type { DataView } from '@kbn/data-views-plugin/public';
 import type { FieldFormat } from '@kbn/field-formats-plugin/common';
 import { FIELD_FORMAT_IDS } from '@kbn/field-formats-plugin/common';
+import { isFlyoutLinkField } from './link_utils';
 
 /**
- * ECS fields whose URL formatter of link type renders as a safe link, before the link safety controls exist.
+ * ECS fields whose plain URL formatter of link type renders as a flyout link, with an http or https check.
  */
 export const TRUSTED_LINK_FIELDS: ReadonlySet<string> = new Set(['event.url', 'event.reference']);
 
 const BUILT_IN_FORMAT_IDS: ReadonlySet<string> = new Set(Object.values(FIELD_FORMAT_IDS));
 
 /**
- * Built-in formatters that are not supported or still need a design decision for the flyout.
+ * Built-in formatters that are not supported for the flyout.
  * Formatters registered outside of the built-in ones are blocked as well, since they can render custom code.
  */
 const BLOCKED_FORMAT_IDS: ReadonlySet<string> = new Set([
   FIELD_FORMAT_IDS._SOURCE,
-  FIELD_FORMAT_IDS.COLOR,
   FIELD_FORMAT_IDS.CUSTOM,
-  FIELD_FORMAT_IDS.GEO_POINT,
-  FIELD_FORMAT_IDS.HISTOGRAM,
-  FIELD_FORMAT_IDS.IP,
 ]);
 
-const BASE64_TRANSFORM = 'base64';
 const URL_TYPE_IMAGE = 'img';
 const URL_TYPE_LINK = 'a';
 
 /**
- * Only base64 data URIs of raster image types are rendered, so no external resource is fetched
- * and no scriptable content (such as SVG) is displayed.
+ * Base64 data URIs of raster image types render as a size-capped thumbnail.
+ * Other URL image templates render the same as in Discover.
  */
 const IMAGE_TEMPLATE_REGEX =
   /^data:image\/(png|jpeg|gif|webp);base64,\{\{\s*(value|rawValue)\s*\}\}$/;
@@ -43,7 +39,7 @@ const IMAGE_TEMPLATE_REGEX =
 export type ImageMimeType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
 
 export type FlyoutFieldFormat =
-  | { kind: 'link' }
+  | { kind: 'trustedLink' }
   | { kind: 'text'; formatter: FieldFormat }
   | { kind: 'image'; mimeType: ImageMimeType }
   | { kind: 'blocked'; formatId: string };
@@ -80,10 +76,13 @@ const getExplicitFormatter = (
 /**
  * Returns how the flyout renders a field value, based on the explicit formatter set on the data view.
  * Returns undefined when the field has no explicit formatter, so the existing rendering applies.
+ * URL formatters are ignored on fields that open a flyout, so their link stays the only link.
+ * Callers that know whether the field renders a flyout link (rule id, scope) should pass opensFlyout.
  */
 export const getFlyoutFieldFormat = (
   dataView: DataView | undefined,
-  fieldName: string
+  fieldName: string,
+  opensFlyout: boolean = isFlyoutLinkField(fieldName)
 ): FlyoutFieldFormat | undefined => {
   const formatter = getExplicitFormatter(dataView, fieldName);
   const formatId = formatter?.type?.id;
@@ -92,24 +91,24 @@ export const getFlyoutFieldFormat = (
   }
 
   if (formatId === FIELD_FORMAT_IDS.URL) {
+    if (opensFlyout) {
+      return undefined;
+    }
     const urlType = formatter.param('type');
-    if (urlType === URL_TYPE_IMAGE) {
-      const imageTemplateMatch = IMAGE_TEMPLATE_REGEX.exec(formatter.param('urlTemplate') ?? '');
-      return imageTemplateMatch
-        ? { kind: 'image', mimeType: `image/${imageTemplateMatch[1]}` as ImageMimeType }
-        : { kind: 'blocked', formatId };
+    const imageTemplateMatch =
+      urlType === URL_TYPE_IMAGE
+        ? IMAGE_TEMPLATE_REGEX.exec(formatter.param('urlTemplate') ?? '')
+        : null;
+    if (imageTemplateMatch) {
+      return { kind: 'image', mimeType: `image/${imageTemplateMatch[1]}` as ImageMimeType };
     }
     const isPlainLink =
       urlType === URL_TYPE_LINK &&
       !formatter.param('urlTemplate') &&
       !formatter.param('labelTemplate');
-    return TRUSTED_LINK_FIELDS.has(fieldName) && isPlainLink
-      ? { kind: 'link' }
-      : { kind: 'blocked', formatId };
-  }
-
-  if (formatId === FIELD_FORMAT_IDS.STRING && formatter.param('transform') === BASE64_TRANSFORM) {
-    return { kind: 'blocked', formatId };
+    if (TRUSTED_LINK_FIELDS.has(fieldName) && isPlainLink) {
+      return { kind: 'trustedLink' };
+    }
   }
 
   return BUILT_IN_FORMAT_IDS.has(formatId) && !BLOCKED_FORMAT_IDS.has(formatId)

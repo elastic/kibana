@@ -25,7 +25,9 @@ describe('getFlyoutFieldFormat', () => {
     'should return a link for %s with a url formatter of link type',
     (field) => {
       const formatter = createFormatter('url', { type: 'a' });
-      expect(getFlyoutFieldFormat(createDataView(formatter), field)).toEqual({ kind: 'link' });
+      expect(getFlyoutFieldFormat(createDataView(formatter), field)).toEqual({
+        kind: 'trustedLink',
+      });
     }
   );
 
@@ -39,17 +41,40 @@ describe('getFlyoutFieldFormat', () => {
   it.each([
     ['a url template', { urlTemplate: 'https://example.com/{{value}}' }],
     ['a label template', { labelTemplate: 'Open {{value}}' }],
-  ])('should block event.url with %s', (_, params) => {
+  ])('should apply the url formatter on event.url with %s', (_, params) => {
     const formatter = createFormatter('url', { type: 'a', ...params });
     expect(getFlyoutFieldFormat(createDataView(formatter), 'event.url')).toEqual({
-      kind: 'blocked',
-      formatId: 'url',
+      kind: 'text',
+      formatter,
     });
   });
 
   it('should apply another formatter set on event.url', () => {
     const formatter = createFormatter('truncate');
     expect(getFlyoutFieldFormat(createDataView(formatter), 'event.url')).toEqual({
+      kind: 'text',
+      formatter,
+    });
+  });
+
+  it.each(['user.name', 'host.name', 'source.ip'])(
+    'should ignore a url formatter on %s, which opens a flyout',
+    (field) => {
+      const formatter = createFormatter('url', { type: 'a' });
+      expect(getFlyoutFieldFormat(createDataView(formatter), field)).toBeUndefined();
+    }
+  );
+
+  it('should apply a url formatter when the caller says the field does not open a flyout', () => {
+    const formatter = createFormatter('url', { type: 'a' });
+    expect(
+      getFlyoutFieldFormat(createDataView(formatter), 'kibana.alert.rule.name', false)
+    ).toEqual({ kind: 'text', formatter });
+  });
+
+  it('should apply a text formatter on a field that opens a flyout', () => {
+    const formatter = createFormatter('string', { transform: 'lower' });
+    expect(getFlyoutFieldFormat(createDataView(formatter), 'user.name')).toEqual({
       kind: 'text',
       formatter,
     });
@@ -86,6 +111,10 @@ describe('getFlyoutFieldFormat', () => {
     'string',
     'truncate',
     'number_range',
+    'color',
+    'geo_point',
+    'histogram',
+    'ip',
   ])('should return text for the %s formatter', (id) => {
     const formatter = createFormatter(id);
     expect(getFlyoutFieldFormat(createDataView(formatter), 'custom.field')).toEqual({
@@ -94,26 +123,15 @@ describe('getFlyoutFieldFormat', () => {
     });
   });
 
-  it.each(['color', 'ip', 'geo_point', 'histogram', '_source', 'custom', 'plugin_registered'])(
-    'should block the %s formatter',
-    (id) => {
-      expect(getFlyoutFieldFormat(createDataView(createFormatter(id)), 'custom.field')).toEqual({
-        kind: 'blocked',
-        formatId: id,
-      });
-    }
-  );
-
-  it('should block the base64 string transform', () => {
-    const formatter = createFormatter('string', { transform: 'base64' });
-    expect(getFlyoutFieldFormat(createDataView(formatter), 'custom.field')).toEqual({
+  it.each(['_source', 'custom', 'plugin_registered'])('should block the %s formatter', (id) => {
+    expect(getFlyoutFieldFormat(createDataView(createFormatter(id)), 'custom.field')).toEqual({
       kind: 'blocked',
-      formatId: 'string',
+      formatId: id,
     });
   });
 
-  it('should allow other string transforms', () => {
-    const formatter = createFormatter('string', { transform: 'lower' });
+  it.each(['base64', 'lower'])('should apply the %s string transform', (transform) => {
+    const formatter = createFormatter('string', { transform });
     expect(getFlyoutFieldFormat(createDataView(formatter), 'custom.field')).toEqual({
       kind: 'text',
       formatter,
@@ -138,19 +156,19 @@ describe('getFlyoutFieldFormat', () => {
     ['external url', 'https://example.com/{{value}}.png'],
     ['no template', undefined],
     ['extra text', 'data:image/png;base64,{{value}}&x=1'],
-  ])('should block an image with %s', (_, urlTemplate) => {
+  ])('should apply the url formatter for an image with %s', (_, urlTemplate) => {
     const formatter = createFormatter('url', { type: 'img', urlTemplate });
     expect(getFlyoutFieldFormat(createDataView(formatter), 'custom.field')).toEqual({
-      kind: 'blocked',
-      formatId: 'url',
+      kind: 'text',
+      formatter,
     });
   });
 
-  it.each(['a', 'audio'])('should block the url %s type', (type) => {
+  it.each(['a', 'audio'])('should apply the url formatter of %s type', (type) => {
     const formatter = createFormatter('url', { type });
     expect(getFlyoutFieldFormat(createDataView(formatter), 'custom.field')).toEqual({
-      kind: 'blocked',
-      formatId: 'url',
+      kind: 'text',
+      formatter,
     });
   });
 });

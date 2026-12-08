@@ -5,7 +5,7 @@
  * 2.0.
  */
 import { TableId } from '@kbn/securitysolution-data-table';
-import { isFlyoutLink } from './link_utils';
+import { isFlyoutLink, isFlyoutLinkField } from './link_utils';
 
 describe('isFlyoutLink', () => {
   it('should return true if field is host.name', () => {
@@ -52,5 +52,18 @@ describe('isFlyoutLink', () => {
     expect(isFlyoutLink({ field: 'user.email', scopeId: 'scopeId' })).toBe(false);
     expect(isFlyoutLink({ field: 'host.id', scopeId: 'scopeId' })).toBe(false);
     expect(isFlyoutLink({ field: 'host.hostname', scopeId: 'scopeId' })).toBe(false);
+  });
+});
+
+describe('isFlyoutLinkField', () => {
+  it.each(['host.name', 'user.name', 'kibana.alert.rule.name', 'source.ip'])(
+    'should return true for %s',
+    (field) => {
+      expect(isFlyoutLinkField(field)).toBe(true);
+    }
+  );
+
+  it('should return false for a field that does not open a flyout', () => {
+    expect(isFlyoutLinkField('event.url')).toBe(false);
   });
 });

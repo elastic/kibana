@@ -246,9 +246,56 @@ describe('<HighlightedFieldsCell />', () => {
       expect(getByText('https://example.com/incident/1')).toBeInTheDocument();
     });
 
+    it('should apply a text formatter to a field that opens a flyout', () => {
+      const formatDataView = {
+        getFormatterForFieldNoDefault: () => ({
+          type: { id: 'string' },
+          param: () => 'lower',
+          convertToReact: () => 'alice',
+        }),
+        fields: { getByName: () => undefined },
+      } as unknown as DataView;
+
+      const { getByTestId } = render(
+        <TestProviders>
+          <HighlightedFieldsCell
+            values={['Alice']}
+            field="user.name"
+            hit={hit}
+            formatDataView={formatDataView}
+          />
+        </TestProviders>
+      );
+
+      expect(getByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID)).toHaveTextContent('alice');
+    });
+
+    it('should ignore a url formatter on a field that opens a flyout', () => {
+      const formatDataView = {
+        getFormatterForFieldNoDefault: () => ({
+          type: { id: 'url' },
+          param: (name: string) => (name === 'type' ? 'a' : undefined),
+        }),
+      } as unknown as DataView;
+
+      const { getByTestId, queryByTestId } = render(
+        <TestProviders>
+          <HighlightedFieldsCell
+            values={['Alice']}
+            field="user.name"
+            hit={hit}
+            formatDataView={formatDataView}
+          />
+        </TestProviders>
+      );
+
+      expect(queryByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID)).not.toBeInTheDocument();
+      expect(getByTestId(HIGHLIGHTED_FIELDS_BASIC_CELL_TEST_ID)).toHaveTextContent('Alice');
+    });
+
     it('should render a basic cell when the formatter is blocked', () => {
       const formatDataView = {
-        getFormatterForFieldNoDefault: () => ({ type: { id: 'color' } }),
+        getFormatterForFieldNoDefault: () => ({ type: { id: 'custom' } }),
       } as unknown as DataView;
 
       const { getByTestId, queryByTestId } = render(
