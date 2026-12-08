@@ -45,6 +45,14 @@ describe('isSpaceSourceIndex', () => {
     expect(isSpaceSourceIndex('.security', 'demo')).toBe(false);
     expect(isSpaceSourceIndex('.rule-events', 'demo')).toBe(false);
   });
+
+  it("allows a mock source's own index for the space and no other", () => {
+    expect(isSpaceSourceIndex('poc-v3-sources-agent_builder-demo', 'demo')).toBe(true);
+    expect(isSpaceSourceIndex('poc-v3-sources-agent_builder-other', 'demo')).toBe(false);
+    expect(isSpaceSourceIndex('poc-v3-sources-agent_builder-x-demo', 'demo')).toBe(false);
+    expect(isSpaceSourceIndex('poc-v3-sources-*-demo', 'demo')).toBe(false);
+    expect(isSpaceSourceIndex('poc-v3-sources-agent_builder-demo,.security', 'demo')).toBe(false);
+  });
 });
 
 const bucket = ({

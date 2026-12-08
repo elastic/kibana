@@ -14,7 +14,7 @@ import { esqlRecords, optionalRecords } from '../hooks/esql';
 import { SET_UNMAPPED_NULLIFY } from '../../home/entities_grid/queries/esql';
 import { firstString, toNumber, toStringArray } from '../utils';
 import type { RecordRef } from './action_model';
-import { Code } from './evidence_list';
+import { Code } from './code_word';
 
 const ID = 'xpack.securitySolution.entityAnalytics.aiSecurity.actionEvidence';
 const t = (id: string, defaultMessage: string, values?: Record<string, string | number>) =>
@@ -41,7 +41,7 @@ export interface ObservedEvent extends RecordRef {
   readonly domain?: string;
 }
 
-const FILE_ACTIONS: Readonly<Record<string, string>> = {
+export const FILE_ACTIONS: Readonly<Record<string, string>> = {
   creation: t('file.creation', 'Created'),
   modification: t('file.modification', 'Changed'),
   overwrite: t('file.overwrite', 'Overwrote'),

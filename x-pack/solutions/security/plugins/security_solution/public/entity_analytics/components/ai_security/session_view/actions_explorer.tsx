@@ -84,6 +84,8 @@ const ActionRow = ({
   canOpenMap,
   agentName,
   onToggle,
+  openEvidence,
+  onToggleEvidence,
   onLocate,
   onOpenFinding,
   onRegister,
@@ -94,6 +96,8 @@ const ActionRow = ({
   selected: boolean;
   canOpenMap: boolean;
   onToggle: (isOpen: boolean) => void;
+  openEvidence: ReadonlySet<string>;
+  onToggleEvidence: (key: string, isOpen: boolean) => void;
   onLocate: (trigger: HTMLElement, view: 'timeline' | 'map', key: string) => void;
   onOpenFinding: (trigger: HTMLElement, finding: PolicyFinding) => void;
   onRegister: (key: string, id: string) => () => void;
@@ -153,6 +157,8 @@ const ActionRow = ({
             item={item}
             canOpenMap={canOpenMap}
             agentName={agentName}
+            openEvidence={openEvidence}
+            onToggleEvidence={onToggleEvidence}
             onLocate={onLocate}
             onOpenFinding={onOpenFinding}
           />
@@ -161,6 +167,8 @@ const ActionRow = ({
     </EuiAccordion>
   );
 };
+
+const NO_ROWS: ReadonlySet<string> = new Set();
 
 type Tab = 'overview' | 'timeline' | 'map';
 type View =
@@ -204,6 +212,11 @@ export const ActionsExplorer = ({
   const [showAllAlerts, setShowAllAlerts] = useState(false);
   const [disclosures, setDisclosures] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [pickedActionKey, setPickedActionKey] = useState<string>();
+  // The evidence rows that are open belong to one action. Opening a row of another action closes them.
+  const [evidenceOpen, setEvidenceOpen] = useState<{
+    actionKey?: string;
+    keys: ReadonlySet<string>;
+  }>({ keys: new Set() });
   const [view, setView] = useState<View>({ kind: 'overview' });
   const body = useRef<HTMLDivElement>(null);
   const findingHeading = useRef<HTMLHeadingElement>(null);
@@ -344,6 +357,7 @@ export const ActionsExplorer = ({
   const selectAction = (key: string) => {
     setPickedActionKey(key);
     setDisclosures((current) => new Map(current).set(key, true));
+    setEvidenceOpen((current) => (current.actionKey === key ? current : { keys: new Set() }));
   };
   const locateAction = (key: string) => {
     selectAction(key);
@@ -521,6 +535,15 @@ export const ActionsExplorer = ({
                   agentName={record.agentName}
                   onToggle={(isOpen) =>
                     setDisclosures((current) => new Map(current).set(item.key, isOpen))
+                  }
+                  openEvidence={evidenceOpen.actionKey === item.key ? evidenceOpen.keys : NO_ROWS}
+                  onToggleEvidence={(rowKey, isOpen) =>
+                    setEvidenceOpen((current) => {
+                      const keys = new Set(current.actionKey === item.key ? current.keys : []);
+                      if (isOpen) keys.add(rowKey);
+                      else keys.delete(rowKey);
+                      return { actionKey: item.key, keys };
+                    })
                   }
                   onLocate={locateInView}
                   onOpenFinding={openFinding}

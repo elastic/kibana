@@ -20,8 +20,10 @@ export interface SourceRecordResponse {
  * else by index name.
  */
 export const isSpaceSourceIndex = (index: string, spaceId: string): boolean =>
-  /^(\.ds-)?logs-[a-z0-9_.*-]+$/.test(index) &&
-  (index.includes(`-${spaceId}-`) || index.endsWith(`-${spaceId}`));
+  (/^(\.ds-)?logs-[a-z0-9_.*-]+$/.test(index) &&
+    (index.includes(`-${spaceId}-`) || index.endsWith(`-${spaceId}`))) ||
+  // A mock source's own index for the space, which is where its records are kept.
+  new RegExp(`^poc-v3-sources-[a-z0-9_]+-${spaceId.replace(/[^a-z0-9_-]/gi, '')}$`).test(index);
 
 /** The record a rule event names, fetched by the concrete index and document ID the rule's query returned. */
 export const readSourceRecord = async ({

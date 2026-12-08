@@ -37,6 +37,7 @@ import {
   useObservedEvents,
 } from './action_evidence';
 import { Code, EvidenceList, type EvidenceItem } from './evidence_list';
+import { MATCHED_NOTE as EVIDENCE_MATCHED_NOTE } from './evidence_translations';
 import { getAgentDisplayName } from '../utils';
 import { ConversationAlert } from './conversation_alert';
 import { ConversationFinding } from './conversation_finding';
@@ -81,6 +82,8 @@ export const ActionPanel = ({
   item,
   canOpenMap,
   agentName,
+  openEvidence,
+  onToggleEvidence,
   onLocate,
   onOpenFinding,
 }: {
@@ -88,6 +91,9 @@ export const ActionPanel = ({
   canOpenMap: boolean;
   /** The tool the conversation is with, to name the source of the tool call's own record. */
   agentName?: string;
+  /** The evidence rows that are open. The caller keeps them, so they outlast a visit to the Timeline. */
+  openEvidence: ReadonlySet<string>;
+  onToggleEvidence: (key: string, isOpen: boolean) => void;
   onLocate: (trigger: HTMLElement, view: 'timeline' | 'map', key: string) => void;
   onOpenFinding: (trigger: HTMLElement, finding: PolicyFinding) => void;
 }) => {
@@ -127,6 +133,7 @@ export const ActionPanel = ({
       ? [
           {
             key: 'source',
+            kind: 'tool_call' as const,
             icon: 'document',
             what: (
               <>
@@ -142,6 +149,7 @@ export const ActionPanel = ({
     ...processEvents.map(
       (record): EvidenceItem => ({
         key: `process:${record.entityId}`,
+        kind: 'process',
         icon: 'commandLine',
         what: (
           <>
@@ -149,6 +157,7 @@ export const ActionPanel = ({
           </>
         ),
         tags: record.inferred ? [{ label: t.MATCHED_BY_COMMAND_TEXT }] : undefined,
+        note: record.inferred ? EVIDENCE_MATCHED_NOTE : undefined,
         source: t.ELASTIC_DEFEND,
         record,
         label: `${t.PROCESS_ROW} ${record.name ?? ''}`.trim(),
@@ -157,6 +166,7 @@ export const ActionPanel = ({
     ...(showAllObserved ? events : events.slice(0, SHOWN_OBSERVED)).map(
       (event): EvidenceItem => ({
         key: `${event.index}:${event.id}`,
+        kind: event.kind,
         icon: event.kind === 'file' ? 'document' : 'globe',
         what: describeObservedParts(event),
         source: event.process ? `${t.ELASTIC_DEFEND} · ${event.process}` : t.ELASTIC_DEFEND,
@@ -167,6 +177,7 @@ export const ActionPanel = ({
     ...found.map(
       (event): EvidenceItem => ({
         key: `${event.index}:${event.id}`,
+        kind: 'cloudtrail',
         icon: 'cloudStormy',
         what: (
           <>
@@ -177,6 +188,7 @@ export const ActionPanel = ({
           { label: t.CANDIDATE_TAG },
           ...(event.isMock ? [{ label: t.MOCK_TAG, mock: true }] : []),
         ],
+        note: CANDIDATE_CAPTION,
         source: 'AWS CloudTrail',
         record: event,
         label: `${event.action} ${bucket ?? ''}`.trim(),
@@ -251,7 +263,12 @@ export const ActionPanel = ({
             {t.EVIDENCE_COUNT(evidence.length + hiddenObserved)}
           </EuiText>
           <EuiSpacer size="xs" />
-          <EvidenceList items={evidence} onOpen={open} />
+          <EvidenceList
+            items={evidence}
+            openKeys={openEvidence}
+            onToggle={onToggleEvidence}
+            onOpen={open}
+          />
           {hiddenObserved > 0 && (
             <EuiButtonEmpty
               size="xs"

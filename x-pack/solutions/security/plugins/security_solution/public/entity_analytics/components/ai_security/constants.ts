@@ -60,6 +60,7 @@ export const AI_AGENTS_QUERY_KEYS = {
   policyFindings: 'ai-agent-policy-findings',
   policyCoverage: 'ai-agent-policy-coverage',
   policyRecord: 'ai-agent-policy-record',
+  evidenceRecord: 'ai-agent-evidence-record',
   policyRevision: 'ai-agent-policy-revision',
   aiToolSessions: 'ai-tool-sessions',
   personAccounts: 'ai-tool-person-accounts',
