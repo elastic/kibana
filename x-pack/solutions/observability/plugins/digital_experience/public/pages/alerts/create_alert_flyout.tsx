@@ -847,25 +847,52 @@ export function CreateAlertFlyout({
           </>
         )}
 
-        {kuery && (
+        {prefill.hasUnsupportedFilters ? (
           <>
             <KbnWarningCallout
               size="s"
               title={i18n.translate(
-                'xpack.digitalExperience.alerts.createFlyout.kueryIgnoredTitle',
+                'xpack.digitalExperience.alerts.createFlyout.filtersIgnoredTitle',
                 {
-                  defaultMessage: 'The search query is not applied to this alert',
+                  defaultMessage: 'Some filters of this view are not applied to this alert',
                 }
               )}
-              text={i18n.translate('xpack.digitalExperience.alerts.createFlyout.kueryIgnoredBody', {
-                defaultMessage:
-                  'Alert rules can’t use the KQL search of this view, so the rule monitors {serviceName} with only the filters shown above.',
-                values: { serviceName: prefill.serviceName },
-              })}
-              data-test-subj="digitalExperienceAlertKueryIgnored"
+              text={i18n.translate(
+                'xpack.digitalExperience.alerts.createFlyout.filtersIgnoredBody',
+                {
+                  defaultMessage:
+                    'Alert rules can only apply the browser, OS and country of this view, so the rule monitors {serviceName} with only the filters shown above.',
+                  values: { serviceName: prefill.serviceName },
+                }
+              )}
+              data-test-subj="digitalExperienceAlertFiltersIgnored"
             />
             <EuiSpacer size="m" />
           </>
+        ) : (
+          kuery && (
+            <>
+              <KbnWarningCallout
+                size="s"
+                title={i18n.translate(
+                  'xpack.digitalExperience.alerts.createFlyout.kueryIgnoredTitle',
+                  {
+                    defaultMessage: 'The search query is not applied to this alert',
+                  }
+                )}
+                text={i18n.translate(
+                  'xpack.digitalExperience.alerts.createFlyout.kueryIgnoredBody',
+                  {
+                    defaultMessage:
+                      'Alert rules can’t use the KQL search of this view, so the rule monitors {serviceName} with only the filters shown above.',
+                    values: { serviceName: prefill.serviceName },
+                  }
+                )}
+                data-test-subj="digitalExperienceAlertKueryIgnored"
+              />
+              <EuiSpacer size="m" />
+            </>
+          )
         )}
 
         <EuiForm component="div">

@@ -22,10 +22,15 @@ import { useShareAction } from '../../hooks/use_share_action';
 import { useSessionsSettingsMenu } from '../sessions/hooks/use_sessions_settings_menu';
 import { useCreateAlertMenuItem } from '../alerts/use_create_alert_menu_item';
 import { useOverviewFilters } from '../../hooks/use_overview_filters';
+import { useSessionsAlertFilters } from '../sessions/hooks/use_sessions_list_query';
 
 const OVERVIEW_FILTERS = {
-  browserName: [{ value: 'Chrome', exclude: false }],
+  browser: [{ value: 'Chrome', exclude: false }],
   pageContains: [{ value: 'checkout', exclude: false }],
+};
+const SESSIONS_ALERT_FILTERS = {
+  filters: { country: [{ value: 'DE', exclude: false }] },
+  hasUnsupportedFilters: true,
 };
 
 const historyReplace = jest.fn();
@@ -121,6 +126,7 @@ jest.mock('../sessions/sessions_tab', () => {
 // Its own test covers the settings; here the page only has to place them.
 jest.mock('../sessions/hooks/use_sessions_settings_menu');
 jest.mock('../alerts/use_create_alert_menu_item');
+jest.mock('../sessions/hooks/use_sessions_list_query');
 jest.mock('../alerts/alerts_tab', () => ({
   AlertsTab: () => <div data-test-subj="alertsTab" />,
 }));
@@ -173,6 +179,7 @@ beforeEach(() => {
     .mockReturnValue({ menuItem: undefined, openSettings: undefined, flyout: null });
   jest.mocked(useApplicationLinks).mockReturnValue(LINKS);
   jest.mocked(useCreateAlertMenuItem).mockReset().mockReturnValue(undefined);
+  jest.mocked(useSessionsAlertFilters).mockReturnValue(SESSIONS_ALERT_FILTERS);
   jest
     .mocked(useOverviewFilters)
     .mockReturnValue({ filters: OVERVIEW_FILTERS } as unknown as ReturnType<
@@ -623,12 +630,9 @@ describe('ApplicationPage', () => {
   it.each([
     ['overview', { templateId: 'web_vital', vital: 'lcp', filters: OVERVIEW_FILTERS }],
     ['reports', { templateId: 'web_vital', vital: 'lcp', filters: OVERVIEW_FILTERS }],
-    [
-      'errors',
-      { templateId: 'js_error_rate', filters: { browserName: OVERVIEW_FILTERS.browserName } },
-    ],
+    ['errors', { templateId: 'js_error_rate', filters: { browser: OVERVIEW_FILTERS.browser } }],
     ['network', { templateId: 'traffic_drop', metric: 'page_loads' }],
-    ['sessions', { templateId: 'traffic_drop', metric: 'sessions' }],
+    ['sessions', { templateId: 'traffic_drop', metric: 'sessions', ...SESSIONS_ALERT_FILTERS }],
   ] as const)('prefills the header Create alert from the %s tab', (tab, expected) => {
     jest
       .mocked(useEnvironment)

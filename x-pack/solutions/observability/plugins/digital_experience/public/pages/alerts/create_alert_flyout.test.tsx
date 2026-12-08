@@ -270,6 +270,19 @@ describe('CreateAlertFlyout', () => {
     expect(screen.getByTestId('digitalExperienceAlertKueryIgnored')).toBeInTheDocument();
   });
 
+  it('warns when the view has filters alert rules cannot apply', async () => {
+    await renderFlyout({
+      serviceName: 'otel-shop',
+      templateId: 'traffic_drop',
+      metric: 'sessions',
+      filters: { browser: [{ value: 'Chrome', exclude: false }] },
+      hasUnsupportedFilters: true,
+    });
+
+    expect(screen.getByTestId('digitalExperienceAlertFiltersIgnored')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceAlertKueryIgnored')).not.toBeInTheDocument();
+  });
+
   it('scopes mobile alerts to the selected release', async () => {
     await renderFlyout({
       serviceName: 'shop-mobile',

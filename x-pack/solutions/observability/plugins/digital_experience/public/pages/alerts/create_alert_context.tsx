@@ -33,6 +33,8 @@ export interface CreateAlertPrefill {
   osName?: string;
   release?: string;
   filters?: OverviewFilters;
+  /** The view is also narrowed by filters that alert rules can't apply. */
+  hasUnsupportedFilters?: boolean;
   groupBy?: readonly AlertGroupByField[];
   threshold?: number;
   name?: string;

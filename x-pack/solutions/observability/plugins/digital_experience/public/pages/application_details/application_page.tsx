@@ -42,6 +42,10 @@ import { NetworkTab } from '../network/network_tab';
 import { REPORT_TEMPLATES } from '../reports/report_templates';
 import { ReportsTab } from '../reports/reports_tab';
 import { ScorecardReport } from '../reports/scorecard/scorecard_report';
+import {
+  useSessionsAlertFilters,
+  type SessionsAlertFilters,
+} from '../sessions/hooks/use_sessions_list_query';
 import { useSessionsSettingsMenu } from '../sessions/hooks/use_sessions_settings_menu';
 import { SessionsTab } from '../sessions/sessions_tab';
 import { MobileApplicationPage } from './mobile_overview/mobile_application_page';
@@ -60,15 +64,19 @@ const isTabOf = (source: ApplicationSource, tab: ApplicationTabId): boolean =>
 /** The header's Create alert starts from the tab's own metric and the filters the tab applies. */
 const getTabAlertPrefill = (
   tab: ApplicationTabId,
-  filters: OverviewFilters
-): Pick<CreateAlertPrefill, 'templateId' | 'vital' | 'metric' | 'filters'> => {
+  filters: OverviewFilters,
+  sessionsFilters: SessionsAlertFilters
+): Pick<
+  CreateAlertPrefill,
+  'templateId' | 'vital' | 'metric' | 'filters' | 'hasUnsupportedFilters'
+> => {
   switch (tab) {
     case 'errors':
       return { templateId: 'js_error_rate', filters: omit(filters, URL_FILTER_NAMES) };
     case 'network':
       return { templateId: 'traffic_drop', metric: 'page_loads' };
     case 'sessions':
-      return { templateId: 'traffic_drop', metric: 'sessions' };
+      return { templateId: 'traffic_drop', metric: 'sessions', ...sessionsFilters };
     default:
       return { templateId: 'web_vital', vital: 'lcp', filters };
   }
@@ -238,9 +246,14 @@ function WebApplicationPage({
   const isUnsupportedTab = selectedTab !== 'sessions' && !isTabOf(source, selectedTab);
   const { environment } = useEnvironment();
   const { filters } = useOverviewFilters();
+  const sessionsAlertFilters = useSessionsAlertFilters();
   const createAlertMenuItem = useCreateAlertMenuItem(
     source === APPLICATION_SOURCE.otel && selectedTab !== 'alerts' && !isUnsupportedTab
-      ? { serviceName, environment, ...getTabAlertPrefill(selectedTab, filters) }
+      ? {
+          serviceName,
+          environment,
+          ...getTabAlertPrefill(selectedTab, filters, sessionsAlertFilters),
+        }
       : undefined
   );
   useEffect(() => {
