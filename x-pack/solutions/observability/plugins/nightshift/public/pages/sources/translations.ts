@@ -38,6 +38,11 @@ export const KNOWLEDGE_INDICATORS_COLUMN_HEADER = i18n.translate(
   { defaultMessage: 'KI Features' }
 );
 
+export const VISUALIZATIONS_COLUMN_HEADER = i18n.translate(
+  'xpack.nightshift.sources.visualizationsColumnName',
+  { defaultMessage: 'KI Visualizations' }
+);
+
 export const ONBOARDING_STATUS_COLUMN_HEADER = i18n.translate(
   'xpack.nightshift.sources.onboardingStatusColumnName',
   { defaultMessage: 'Status' }
