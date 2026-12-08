@@ -25,6 +25,7 @@ jest.mock('../../../../flyout_v2/use_flyout_api');
 jest.mock('../hooks/use_requester_people');
 
 const openDocumentFlyoutFromIndexAsChild = jest.fn();
+const openHostFlyoutAsChild = jest.fn();
 const onSelectAction = jest.fn();
 const first: ActionItem = {
   key: 'session-1|call-1',
@@ -66,6 +67,7 @@ describe('SessionMap', () => {
     } as unknown as ReturnType<typeof useRequesterPeople>);
     jest.mocked(useFlyoutApi).mockReturnValue({
       openDocumentFlyoutFromIndexAsChild,
+      openHostFlyoutAsChild,
     } as unknown as ReturnType<typeof useFlyoutApi>);
   });
 
@@ -114,6 +116,22 @@ describe('SessionMap', () => {
       },
       { useMainHistory: true }
     );
+  });
+
+  it('opens the host beside the map, as a child, and not in place of the flyout', () => {
+    render(
+      <SessionMap
+        {...props}
+        session={{ ...props.session, hostId: 'machine-id', hostName: 'ci-build-01' }}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'View whole map' }));
+    const host = jest.mocked(Graph).mock.lastCall?.[0].nodes.find(({ id }) => id === 'host');
+    (host as { nodeClick?: () => void } | undefined)?.nodeClick?.();
+    expect(openHostFlyoutAsChild).toHaveBeenCalledTimes(1);
+    // one argument: no `useMainHistory`, so the flyout you were in stays
+    expect(openHostFlyoutAsChild.mock.calls[0]).toHaveLength(1);
+    expect(openHostFlyoutAsChild.mock.calls[0][0]).toMatchObject({ hostName: 'ci-build-01' });
   });
 
   it('marks partial reads and mock actions on the graph', () => {

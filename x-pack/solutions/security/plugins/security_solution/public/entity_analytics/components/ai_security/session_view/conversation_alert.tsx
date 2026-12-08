@@ -38,17 +38,14 @@ export const ConversationAlert = ({
   const name = alert.eventRuleName ?? (ruleName ? getShortRuleName(ruleName) : t.ALERT);
   const open = (trigger: HTMLElement) =>
     returnToTrigger(
-      openDocumentFlyoutFromIndexAsChild(
-        {
-          documentId: id,
-          indexName: index ?? '',
-          renderCellActions: cellActionRenderer,
-          onAlertUpdated: noop,
-          origin: FLYOUT_ORIGIN.INSIGHTS_ALERTS,
-          title: ruleName,
-        },
-        { useMainHistory: true }
-      ),
+      openDocumentFlyoutFromIndexAsChild({
+        documentId: id,
+        indexName: index ?? '',
+        renderCellActions: cellActionRenderer,
+        onAlertUpdated: noop,
+        origin: FLYOUT_ORIGIN.INSIGHTS_ALERTS,
+        title: ruleName,
+      }),
       trigger
     );
   return (

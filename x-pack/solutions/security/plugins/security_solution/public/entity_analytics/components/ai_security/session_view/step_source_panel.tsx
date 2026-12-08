@@ -71,10 +71,7 @@ export const StepSourcePanel = ({
   const { openDocumentFlyoutFromIndexAsChild } = useFlyoutApi();
   const open = (trigger: HTMLElement, { id, index }: RecordRef) =>
     returnToTrigger(
-      openDocumentFlyoutFromIndexAsChild(
-        { documentId: id, indexName: index },
-        { useMainHistory: true }
-      ),
+      openDocumentFlyoutFromIndexAsChild({ documentId: id, indexName: index }),
       trigger
     );
   const evidence = getEvidence(step, agentName);

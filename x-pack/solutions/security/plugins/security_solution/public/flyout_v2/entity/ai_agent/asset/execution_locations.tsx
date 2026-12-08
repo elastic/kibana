@@ -49,14 +49,11 @@ const HostLink = ({
   return hostId ? (
     <EuiLink
       onClick={() =>
-        openHostFlyoutAsChild(
-          {
-            hostName: name,
-            entityId: entityId ?? `host:${hostId}`,
-            scopeId: AI_SECURITY_SCOPE_ID,
-          },
-          { useMainHistory: true }
-        )
+        openHostFlyoutAsChild({
+          hostName: name,
+          entityId: entityId ?? `host:${hostId}`,
+          scopeId: AI_SECURITY_SCOPE_ID,
+        })
       }
       css={{ overflowWrap: 'anywhere' }}
       data-test-subj="aiAssetHost"

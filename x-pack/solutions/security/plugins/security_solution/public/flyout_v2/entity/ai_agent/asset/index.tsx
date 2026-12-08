@@ -26,9 +26,7 @@ import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { getPolicy } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import { PreferenceFormattedDateFromPrimitive } from '../../../../common/components/formatted_date';
-import {
-  MockBadge,
-} from '../../../../entity_analytics/components/ai_security/components/agent_status_badges';
+import { MockBadge } from '../../../../entity_analytics/components/ai_security/components/agent_status_badges';
 import {
   getGroupSubtitle,
   getRecordedAccount,
@@ -198,14 +196,11 @@ const AssetHeader = ({
             {accountEntityId && row.accountEmail ? (
               <EuiLink
                 onClick={() =>
-                  openUserFlyoutAsChild(
-                    {
-                      userName: recordedAccount,
-                      entityId: accountEntityId,
-                      scopeId: AI_SECURITY_SCOPE_ID,
-                    },
-                    { useMainHistory: true }
-                  )
+                  openUserFlyoutAsChild({
+                    userName: recordedAccount,
+                    entityId: accountEntityId,
+                    scopeId: AI_SECURITY_SCOPE_ID,
+                  })
                 }
                 data-test-subj="aiAssetRecordedAccount"
               >
@@ -233,15 +228,12 @@ const AssetHeader = ({
             <EuiText size="s" css={{ overflowWrap: 'anywhere' }}>
               <EuiLink
                 onClick={() =>
-                  openUserFlyoutAsChild(
-                    {
-                      userName: person.name,
-                      entityId: person.entityId,
-                      mode: 'resolved',
-                      scopeId: AI_SECURITY_SCOPE_ID,
-                    },
-                    { useMainHistory: true }
-                  )
+                  openUserFlyoutAsChild({
+                    userName: person.name,
+                    entityId: person.entityId,
+                    mode: 'resolved',
+                    scopeId: AI_SECURITY_SCOPE_ID,
+                  })
                 }
                 data-test-subj="aiAssetPerson"
               >

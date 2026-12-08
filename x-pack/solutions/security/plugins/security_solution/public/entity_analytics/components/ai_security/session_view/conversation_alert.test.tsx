@@ -53,13 +53,11 @@ it('opens the exact record for each occurrence and links separately to their sha
   fireEvent.click(second);
   expect(open).toHaveBeenNthCalledWith(
     1,
-    expect.objectContaining({ documentId: 'first-alert', indexName: '.alerts-000001' }),
-    { useMainHistory: true }
+    expect.objectContaining({ documentId: 'first-alert', indexName: '.alerts-000001' })
   );
   expect(open).toHaveBeenNthCalledWith(
     2,
-    expect.objectContaining({ documentId: 'second-alert', indexName: '.alerts-000002' }),
-    { useMainHistory: true }
+    expect.objectContaining({ documentId: 'second-alert', indexName: '.alerts-000002' })
   );
   expect(screen.getAllByTestId('aiConversationViewRule')[0]).toHaveAttribute(
     'href',

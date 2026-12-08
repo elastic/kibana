@@ -104,10 +104,7 @@ export const ActionPanel = ({
   const exit = useProcessExitCode(item.processEvent?.entityId);
   const open = (trigger: HTMLElement, { id, index }: RecordRef) =>
     returnToTrigger(
-      openDocumentFlyoutFromIndexAsChild(
-        { documentId: id, indexName: index },
-        { useMainHistory: true }
-      ),
+      openDocumentFlyoutFromIndexAsChild({ documentId: id, indexName: index }),
       trigger
     );
   const processExit = !item.processEvent

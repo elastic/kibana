@@ -101,9 +101,9 @@ export const ConversationHeader = ({
   const accountEntityId = account?.accountEntityId;
   const host = hostName ?? hostId;
   const openUser = (trigger: HTMLElement, props: Parameters<typeof openUserFlyoutAsChild>[0]) =>
-    returnToTrigger(openUserFlyoutAsChild(props, { useMainHistory: true }), trigger);
+    returnToTrigger(openUserFlyoutAsChild(props), trigger);
   const openHost = (trigger: HTMLElement, props: Parameters<typeof openHostFlyoutAsChild>[0]) =>
-    returnToTrigger(openHostFlyoutAsChild(props, { useMainHistory: true }), trigger);
+    returnToTrigger(openHostFlyoutAsChild(props), trigger);
   const launch =
     session.launchMode && session.launchMode !== 'unknown' ? getLaunchLabel(session) : undefined;
   const { euiTheme } = useEuiTheme();

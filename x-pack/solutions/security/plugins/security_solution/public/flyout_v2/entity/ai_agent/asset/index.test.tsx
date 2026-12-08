@@ -147,13 +147,11 @@ it('links the resolved person and shows their risk alongside the recorded accoun
   expect(screen.queryByText('Host asset criticality')).not.toBeInTheDocument();
   fireEvent.click(screen.getByTestId('aiAssetRecordedAccount'));
   expect(openUserFlyoutAsChild).toHaveBeenCalledWith(
-    expect.objectContaining({ entityId: 'user:claude_code:avery@example.org' }),
-    { useMainHistory: true }
+    expect.objectContaining({ entityId: 'user:claude_code:avery@example.org' })
   );
   fireEvent.click(screen.getByTestId('aiAssetPerson'));
   expect(openUserFlyoutAsChild).toHaveBeenCalledWith(
-    expect.objectContaining({ entityId: 'user:avery', mode: 'resolved' }),
-    { useMainHistory: true }
+    expect.objectContaining({ entityId: 'user:avery', mode: 'resolved' })
   );
 });
 
@@ -198,8 +196,7 @@ it('orders sessions by start, shows their machine and evidence, and opens a sess
   expect(hostLink).toHaveTextContent('workstation');
   fireEvent.click(hostLink);
   expect(openHostFlyoutAsChild).toHaveBeenCalledWith(
-    expect.objectContaining({ entityId: 'host:machine-id' }),
-    { useMainHistory: true }
+    expect.objectContaining({ entityId: 'host:machine-id' })
   );
   expect(screen.getByTestId('aiAssetSessionAlertCount')).toHaveTextContent('1 alert');
   expect(screen.getByTestId('aiAssetSessionFindingCount')).toHaveTextContent('1 policy finding');
@@ -236,7 +233,9 @@ it('shows current evidence in severity order and keeps the alert ID and action k
     ],
   });
   const openAlert = screen.getByTestId('aiAssetAlert');
-  expect(screen.getByTestId('aiNeedsAttentionCounts')).toHaveTextContent('1 alert · 1 policy finding');
+  expect(screen.getByTestId('aiNeedsAttentionCounts')).toHaveTextContent(
+    '1 alert · 1 policy finding'
+  );
   // two rows are no more than the list shows, so nothing hides behind a button
   expect(screen.queryByTestId('aiNeedsAttentionMore')).not.toBeInTheDocument();
   const openFinding = screen.getByTestId('aiAssetFinding');

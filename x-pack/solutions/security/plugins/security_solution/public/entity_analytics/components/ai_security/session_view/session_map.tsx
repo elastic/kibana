@@ -151,18 +151,15 @@ const SessionGraph = ({
       if (node.id === 'host' && hostId && host) {
         const open = () => {
           const trigger = document.activeElement;
-          const child = openHostFlyoutAsChild(
-            {
-              hostName: host,
-              hit: buildDataTableRecord({
-                _id: id,
-                _index: '',
-                _source: { host: { id: hostId, name: hostName } },
-              }),
-              scopeId,
-            },
-            { useMainHistory: true }
-          );
+          const child = openHostFlyoutAsChild({
+            hostName: host,
+            hit: buildDataTableRecord({
+              _id: id,
+              _index: '',
+              _source: { host: { id: hostId, name: hostName } },
+            }),
+            scopeId,
+          });
           if (trigger instanceof HTMLElement) returnToTrigger(child, trigger);
         };
         return {
@@ -174,15 +171,12 @@ const SessionGraph = ({
       if (node.id === 'person' && person) {
         const open = () => {
           const trigger = document.activeElement;
-          const child = openUserFlyoutAsChild(
-            {
-              userName: person.name,
-              entityId: person.entityId,
-              mode: 'resolved',
-              scopeId,
-            },
-            { useMainHistory: true }
-          );
+          const child = openUserFlyoutAsChild({
+            userName: person.name,
+            entityId: person.entityId,
+            mode: 'resolved',
+            scopeId,
+          });
           if (trigger instanceof HTMLElement) returnToTrigger(child, trigger);
         };
         return {
