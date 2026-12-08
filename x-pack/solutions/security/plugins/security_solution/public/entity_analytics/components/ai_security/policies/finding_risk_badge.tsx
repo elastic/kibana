@@ -94,3 +94,31 @@ export const FindingContribution = ({
     </span>
   );
 };
+
+/**
+ * What counted of a finding, as the plain text under its name in a list of alerts and findings: "In latest risk score",
+ * with its contribution when the saved input has one, or why it is not.
+ */
+export const FindingScoreLine = ({
+  finding,
+  entityNames,
+}: {
+  finding: Pick<PolicyFinding, 'ruleId' | 'groupHash' | 'stillMatches'> &
+    Partial<Pick<PolicyFinding, 'account' | 'tool' | 'hostId'>>;
+  entityNames?: ReadonlyArray<string | undefined>;
+}) => {
+  const names = [...getFindingEntityIds(finding), ...(entityNames ?? [])];
+  const inScore = useFindingInRiskScore(finding, names);
+  const contribution = useFindingContribution(finding, names);
+  if (!finding.stillMatches || inScore.data === undefined) return null;
+  return (
+    <span data-test-subj="aiFindingScoreLine">
+      {' · '}
+      {inScore.data === 'in_score'
+        ? i18n.IN_RISK_SCORE_WITH(contribution.data)
+        : inScore.data === 'outside_saved_inputs'
+        ? i18n.OUTSIDE_SAVED_INPUTS
+        : i18n.NOT_IN_SCORE_INPUTS}
+    </span>
+  );
+};

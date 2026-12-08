@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import React, { useId } from 'react';
-import { EuiAccordion, EuiLink, EuiText } from '@elastic/eui';
+import React, { useId, useState } from 'react';
+import { EuiButtonEmpty, EuiLink, EuiText } from '@elastic/eui';
 import { AI_SECURITY_SCOPE_ID } from '../../../../entity_analytics/components/ai_security/constants';
 import type { useAssetEntityContext } from '../../../../entity_analytics/components/ai_security/hooks/use_asset_entity_context';
 import type { SessionRecord } from '../../../../entity_analytics/components/ai_security/sessions/session_records';
@@ -132,7 +132,8 @@ export const ExecutionLocations = ({
   isLoading: boolean;
   isError: boolean;
 }) => {
-  const accordionId = useId();
+  const listId = useId();
+  const [showRest, setShowRest] = useState(false);
   const known = new Map<string, { location: Location; count: number }>();
   let unreported = 0;
   sessions.forEach((session) => {
@@ -179,15 +180,28 @@ export const ExecutionLocations = ({
         />
       )}
       {rest.length > 0 && (
-        <EuiAccordion id={accordionId} buttonContent={i18n.OTHER_LOCATIONS(rest.length)}>
-          <ul css={{ maxBlockSize: '25vh', overflowY: 'auto' }}>
-            {rest.map(([key, { location, count }]) => (
-              <li key={key}>
-                <KnownLocation location={location} hosts={hosts} count={countLabel(count)} />
-              </li>
-            ))}
-          </ul>
-        </EuiAccordion>
+        <>
+          {showRest && (
+            <ul id={listId} css={{ maxBlockSize: '25vh', overflowY: 'auto' }}>
+              {rest.map(([key, { location, count }]) => (
+                <li key={key}>
+                  <KnownLocation location={location} hosts={hosts} count={countLabel(count)} />
+                </li>
+              ))}
+            </ul>
+          )}
+          {/* Under what it reveals, and at the foot when opened. */}
+          <EuiButtonEmpty
+            size="xs"
+            flush="left"
+            aria-expanded={showRest}
+            aria-controls={showRest ? listId : undefined}
+            onClick={() => setShowRest((open) => !open)}
+            data-test-subj="aiAssetMoreLocations"
+          >
+            {showRest ? i18n.SHOW_FEWER : i18n.OTHER_LOCATIONS(rest.length)}
+          </EuiButtonEmpty>
+        </>
       )}
       {unreported > 0 && (
         <EuiText size="xs" color="subdued">

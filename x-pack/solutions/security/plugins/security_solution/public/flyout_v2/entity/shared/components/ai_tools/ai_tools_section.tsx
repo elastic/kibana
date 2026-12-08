@@ -9,11 +9,8 @@ import React, { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import {
   EuiAccordion,
-  EuiBadge,
-  EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiHorizontalRule,
   EuiIcon,
   EuiLink,
   EuiPanel,
@@ -39,11 +36,12 @@ import {
   useApprovedLists,
   usePolicyFindings,
 } from '../../../../../entity_analytics/components/ai_security/hooks/use_policies';
+import { FindingScoreLine } from '../../../../../entity_analytics/components/ai_security/policies/finding_risk_badge';
+import { getShortRuleName } from '../../../../../entity_analytics/components/ai_security/components/detection_badge';
 import {
-  FindingContribution,
-  FindingRiskBadge,
-} from '../../../../../entity_analytics/components/ai_security/policies/finding_risk_badge';
-import { DetectionSeverityBadge } from '../../../../../entity_analytics/components/ai_security/components/detection_badge';
+  NeedsAttentionList,
+  type AttentionItem,
+} from '../../../../../entity_analytics/components/ai_security/components/needs_attention_list';
 import { getAgentIconType } from '../../../../../entity_analytics/components/ai_security/components/agent_logo';
 import { riskInputKey } from '../../../../../entity_analytics/components/ai_security/hooks/use_ai_tools';
 import { getPolicy } from '../../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
@@ -102,9 +100,6 @@ const ACCOUNT_NOT_REPORTED = i18n.translate(
     defaultMessage: 'Account not reported',
   }
 );
-const ALERTS_TITLE = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.alerts', {
-  defaultMessage: 'Alerts raised through these sessions',
-});
 const ALERT_WITHOUT_RULE = i18n.translate(
   'xpack.securitySolution.flyout.entity.aiTools.alertWithoutRule',
   {
@@ -114,23 +109,11 @@ const ALERT_WITHOUT_RULE = i18n.translate(
 const IN_RISK = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.inRisk', {
   defaultMessage: 'In latest risk score',
 });
-const FINDINGS_TITLE = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.findings', {
-  defaultMessage: 'Policy findings on these accounts',
-});
 const NOT_IN_RISK = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.notInRisk', {
   defaultMessage: 'Not in the score’s returned inputs',
 });
 const PARTIAL = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.partial', {
   defaultMessage: 'Some source records could not be read. Results and counts may be incomplete.',
-});
-const OPEN_LAUNCH = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.openLaunch', {
-  defaultMessage: 'Open launch',
-});
-const OPEN_ACTION = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.openAction', {
-  defaultMessage: 'Open action',
-});
-const OPEN_SESSION = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.open', {
-  defaultMessage: 'Open session',
 });
 
 const VIEW_MACHINE_ACTIVITY = (machine: string) =>
@@ -150,47 +133,6 @@ const OPEN_LATEST_INSTALL = (agent: string, count: number) =>
     defaultMessage: 'Open {agent}. These sessions ran on {count} installs; this opens the latest.',
     values: { agent, count },
   });
-
-const OPEN_REVIEW_ITEM = (action: string, name: string) =>
-  i18n.translate('xpack.securitySolution.flyout.entity.aiTools.openReviewItem', {
-    defaultMessage: '{action} for {name}',
-    values: { action, name },
-  });
-
-const ReviewRow = ({
-  name,
-  metadata,
-  action,
-  'data-test-subj': dataTestSubj,
-}: {
-  name: string;
-  metadata: ReactNode;
-  action?: ReactNode;
-  'data-test-subj': string;
-}) => {
-  const { euiTheme } = useEuiTheme();
-  return (
-    <div
-      role="listitem"
-      css={{ paddingBlock: euiTheme.size.s, borderBlockStart: euiTheme.border.thin }}
-      data-test-subj={dataTestSubj}
-    >
-      <EuiText size="s" css={{ overflowWrap: 'anywhere' }}>
-        <strong>{name}</strong>
-      </EuiText>
-      <EuiFlexGroup
-        gutterSize="xs"
-        alignItems="center"
-        wrap
-        responsive={false}
-        css={{ marginTop: euiTheme.size.xs }}
-      >
-        {metadata}
-        {action && <EuiFlexItem grow={false}>{action}</EuiFlexItem>}
-      </EuiFlexGroup>
-    </div>
-  );
-};
 
 interface ToolRow {
   readonly key: string;
@@ -298,6 +240,65 @@ export const AiToolsSection = ({
 
   // A read that hit a cap says so even when it kept nothing.
   if (sessions.length === 0 && !partial) return null;
+
+  // The alerts and the findings in one list, each named as a lead names it and opening what it opens.
+  const attentionItems: AttentionItem[] = [
+    ...sessionAlerts.map(({ alert, session }): AttentionItem => {
+      const inRisk = riskInputIds?.has(riskInputKey(alert.index ?? '', alert.id));
+      return {
+        key: `alert|${alert.index}|${alert.id}`,
+        kind: 'alert',
+        severity: alert.severity,
+        name: alert.eventRuleName ?? getShortRuleName(alert.ruleName ?? ALERT_WITHOUT_RULE),
+        detail: (
+          <>
+            {getAgentDisplayName(session.agentName)}
+            {inRisk !== undefined && <> · {inRisk ? IN_RISK : NOT_IN_RISK}</>}
+          </>
+        ),
+        onOpen: () =>
+          openAiAgentSessionFlyoutAsChild({
+            sessionId: session.id,
+            entityName: getAgentDisplayName(session.agentName),
+            scopeId: AI_SECURITY_SCOPE_ID,
+            alertId: alert.id,
+            initialAlert: alert,
+          }),
+        'data-test-subj': 'aiToolsSectionAlert',
+      };
+    }),
+    ...findings.map((finding): AttentionItem => {
+      const session = sessions.find(
+        ({ vendorSessionId, processEntityId }) =>
+          (!!finding.conversationId && vendorSessionId === finding.conversationId) ||
+          (!!finding.processEntityId && processEntityId === finding.processEntityId)
+      );
+      const policy = getPolicy(finding.policyId);
+      return {
+        key: `finding|${finding.policyId}|${finding.actionKey}`,
+        kind: 'finding',
+        severity: policy?.severity,
+        name: policy?.name ?? finding.policyId,
+        detail: (
+          <>
+            {getAgentDisplayName(finding.tool ?? session?.agentName ?? 'claude_code')}
+            <FindingScoreLine finding={finding} entityNames={entityIds} />
+          </>
+        ),
+        onOpen: session
+          ? () =>
+              openAiAgentSessionFlyoutAsChild({
+                sessionId: session.id,
+                entityName: getAgentDisplayName(session.agentName),
+                scopeId: AI_SECURITY_SCOPE_ID,
+                actionKey: finding.actionKey,
+                initialFinding: finding,
+              })
+          : undefined,
+        'data-test-subj': 'aiToolsSectionFinding',
+      };
+    }),
+  ];
 
   /**
    * Opens the agent a row is about. A row is a tool and an account, which can span installs on several machines, so
@@ -470,130 +471,10 @@ export const AiToolsSection = ({
             </EuiFlexItem>
           ))}
         </EuiFlexGroup>
-        {sessionAlerts.length > 0 && (
+        {attentionItems.length > 0 && (
           <>
-            <EuiSpacer size="m" />
-            <EuiTitle size="xxs">
-              <h5>{ALERTS_TITLE}</h5>
-            </EuiTitle>
-            <EuiSpacer size="xs" />
-            <div role="list">
-              {sessionAlerts.map(({ alert, session }) => {
-                const inRisk = riskInputIds?.has(riskInputKey(alert.index ?? '', alert.id));
-                const name = alert.ruleName ?? ALERT_WITHOUT_RULE;
-                return (
-                  <ReviewRow
-                    key={`${alert.index}|${alert.id}`}
-                    name={name}
-                    data-test-subj="aiToolsSectionAlert"
-                    metadata={
-                      <>
-                        <EuiFlexItem grow={false}>
-                          <DetectionSeverityBadge severity={alert.severity} />
-                        </EuiFlexItem>
-                        {inRisk !== undefined && (
-                          <EuiFlexItem grow={false} css={{ minWidth: 0 }}>
-                            {inRisk ? (
-                              <EuiBadge color="primary" data-test-subj="aiToolsSectionInRisk">
-                                {IN_RISK}
-                              </EuiBadge>
-                            ) : (
-                              <EuiText
-                                size="xs"
-                                color="subdued"
-                                css={{ overflowWrap: 'anywhere' }}
-                                data-test-subj="aiToolsSectionInRisk"
-                              >
-                                {NOT_IN_RISK}
-                              </EuiText>
-                            )}
-                          </EuiFlexItem>
-                        )}
-                      </>
-                    }
-                    action={
-                      <EuiButtonEmpty
-                        size="xs"
-                        flush="both"
-                        aria-label={OPEN_REVIEW_ITEM(OPEN_SESSION, name)}
-                        onClick={() =>
-                          openAiAgentSessionFlyoutAsChild({
-                            sessionId: session.id,
-                            entityName: getAgentDisplayName(session.agentName),
-                            scopeId: AI_SECURITY_SCOPE_ID,
-                            alertId: alert.id,
-                            initialAlert: alert,
-                          })
-                        }
-                        data-test-subj="aiToolsSectionOpenSession"
-                      >
-                        {OPEN_SESSION}
-                      </EuiButtonEmpty>
-                    }
-                  />
-                );
-              })}
-            </div>
-          </>
-        )}
-        {findings.length > 0 && (
-          <>
-            <EuiHorizontalRule margin="s" />
-            <EuiTitle size="xxs">
-              <h5>{FINDINGS_TITLE}</h5>
-            </EuiTitle>
-            <EuiSpacer size="xs" />
-            <div role="list">
-              {findings.map((finding) => {
-                const session = sessions.find(
-                  ({ vendorSessionId, processEntityId }) =>
-                    (!!finding.conversationId && vendorSessionId === finding.conversationId) ||
-                    (!!finding.processEntityId && processEntityId === finding.processEntityId)
-                );
-                const name = getPolicy(finding.policyId)?.name ?? finding.policyId;
-                const action = finding.source === 'endpoint' ? OPEN_LAUNCH : OPEN_ACTION;
-                return (
-                  <ReviewRow
-                    key={`${finding.policyId}-${finding.actionKey}`}
-                    name={name}
-                    data-test-subj="aiToolsSectionFinding"
-                    metadata={
-                      <>
-                        <EuiFlexItem grow={false}>
-                          <FindingRiskBadge finding={finding} entityNames={entityIds} />
-                        </EuiFlexItem>
-                        <EuiFlexItem grow={false}>
-                          <EuiText size="xs">
-                            <FindingContribution finding={finding} entityNames={entityIds} />
-                          </EuiText>
-                        </EuiFlexItem>
-                      </>
-                    }
-                    action={
-                      session && (
-                        <EuiButtonEmpty
-                          size="xs"
-                          flush="both"
-                          aria-label={OPEN_REVIEW_ITEM(action, name)}
-                          onClick={() =>
-                            openAiAgentSessionFlyoutAsChild({
-                              sessionId: session.id,
-                              entityName: getAgentDisplayName(session.agentName),
-                              scopeId: AI_SECURITY_SCOPE_ID,
-                              actionKey: finding.actionKey,
-                              initialFinding: finding,
-                            })
-                          }
-                          data-test-subj="aiToolsSectionOpenFinding"
-                        >
-                          {action}
-                        </EuiButtonEmpty>
-                      )
-                    }
-                  />
-                );
-              })}
-            </div>
+            <EuiSpacer size="l" />
+            <NeedsAttentionList items={attentionItems} data-test-subj="aiToolsSectionAttention" />
           </>
         )}
       </EuiAccordion>

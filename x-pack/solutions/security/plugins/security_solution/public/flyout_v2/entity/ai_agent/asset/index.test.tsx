@@ -201,8 +201,8 @@ it('orders sessions by start, shows their machine and evidence, and opens a sess
     expect.objectContaining({ entityId: 'host:machine-id' }),
     { useMainHistory: true }
   );
-  expect(screen.getByTestId('aiAssetSessionAlertBadge')).toHaveTextContent('1 alert · Critical');
-  expect(screen.getByText('Policy finding · 1')).toBeInTheDocument();
+  expect(screen.getByTestId('aiAssetSessionAlertCount')).toHaveTextContent('1 alert');
+  expect(screen.getByTestId('aiAssetSessionFindingCount')).toHaveTextContent('1 policy finding');
   fireEvent.click(newest);
   expect(openAiAgentSessionFlyoutAsChild).toHaveBeenCalledWith(
     expect.objectContaining({ sessionId: launch.id })
@@ -236,9 +236,9 @@ it('shows current evidence in severity order and keeps the alert ID and action k
     ],
   });
   const openAlert = screen.getByTestId('aiAssetAlert');
-  const moreEvidence = screen.getByRole('button', { name: '1 more item' });
-  expect(moreEvidence).toHaveAttribute('aria-expanded', 'false');
-  fireEvent.click(moreEvidence);
+  expect(screen.getByTestId('aiNeedsAttentionCounts')).toHaveTextContent('1 alert · 1 policy finding');
+  // two rows are no more than the list shows, so nothing hides behind a button
+  expect(screen.queryByTestId('aiNeedsAttentionMore')).not.toBeInTheDocument();
   const openFinding = screen.getByTestId('aiAssetFinding');
   expect(screen.queryByText('Closed rule')).not.toBeInTheDocument();
   expect(screen.queryByText('Another asset')).not.toBeInTheDocument();

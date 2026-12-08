@@ -5,15 +5,14 @@
  * 2.0.
  */
 
-import React, { useId, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  EuiAccordion,
-  EuiBadge,
   EuiFlexGroup,
   EuiFieldSearch,
   EuiFlexItem,
   EuiFlyoutBody,
   EuiFlyoutHeader,
+  EuiHealth,
   EuiLink,
   EuiPanel,
   EuiSkeletonText,
@@ -24,19 +23,21 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
-import { upperFirst } from 'lodash/fp';
 import { getPolicy } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import { PreferenceFormattedDateFromPrimitive } from '../../../../common/components/formatted_date';
 import {
   MockBadge,
-  PolicyFindingBadge,
 } from '../../../../entity_analytics/components/ai_security/components/agent_status_badges';
 import {
   getGroupSubtitle,
   getRecordedAccount,
 } from '../../../../entity_analytics/components/ai_security/components/ai_agents_table';
-import { DetectionSeverityBadge } from '../../../../entity_analytics/components/ai_security/components/detection_badge';
+import { getShortRuleName } from '../../../../entity_analytics/components/ai_security/components/detection_badge';
+import {
+  NeedsAttentionList,
+  type AttentionItem,
+} from '../../../../entity_analytics/components/ai_security/components/needs_attention_list';
 import { AgentSources } from '../../../../entity_analytics/components/ai_security/components/seen_by_cell';
 import {
   getSourceKey,
@@ -76,22 +77,43 @@ const NO_SESSIONS: readonly SessionRecord[] = [];
 const DAYS_SHOWN = 30;
 
 /**
- * A conversation's alerts as a badge in the colour of the worst one, so they stand out from a list of quiet rows.
- * The same colours the severity dots use.
+ * What a conversation raised, as plain text: a dot in the colour of the highest severity and the count, one line for
+ * the alerts and one for the policy findings. The colours are the ones the severity dots use everywhere.
  */
-const SessionAlertBadge = ({ alerts }: { alerts: readonly ReviewAlert[] }) => {
+const SessionDetectionCounts = ({
+  alerts,
+  findings,
+}: {
+  alerts: readonly ReviewAlert[];
+  findings: readonly PolicyFinding[];
+}) => {
   const colors = useRiskSeverityColors();
-  const worst = [...alerts].sort((a, b) => severityRank(b.severity) - severityRank(a.severity))[0];
-  const key = worst?.severity?.toLowerCase() as keyof typeof colors | undefined;
+  const colorOf = (severities: ReadonlyArray<string | undefined>) => {
+    const worst = [...severities].sort((a, b) => severityRank(b) - severityRank(a))[0];
+    const key = worst?.toLowerCase() as keyof typeof colors | undefined;
+    return (key && colors[key]) || 'subdued';
+  };
   return (
-    <EuiBadge
-      color={(key && colors[key]) || 'hollow'}
-      iconType="warning"
-      data-test-subj="aiAssetSessionAlertBadge"
-    >
-      {i18n.ALERT_COUNT(alerts.length)}
-      {worst?.severity ? ` · ${upperFirst(worst.severity)}` : ''}
-    </EuiBadge>
+    <div data-test-subj="aiAssetSessionDetections">
+      {alerts.length > 0 && (
+        <EuiHealth
+          textSize="xs"
+          color={colorOf(alerts.map(({ severity }) => severity))}
+          data-test-subj="aiAssetSessionAlertCount"
+        >
+          {i18n.ALERT_COUNT(alerts.length)}
+        </EuiHealth>
+      )}
+      {findings.length > 0 && (
+        <EuiHealth
+          textSize="xs"
+          color={colorOf(findings.map(({ policyId }) => getPolicy(policyId)?.severity))}
+          data-test-subj="aiAssetSessionFindingCount"
+        >
+          {i18n.FINDING_COUNT(findings.length)}
+        </EuiHealth>
+      )}
+    </div>
   );
 };
 
@@ -276,7 +298,6 @@ export const AiAssetFlyout = ({
   storeInstalled,
 }: AiAssetFlyoutProps): React.JSX.Element => {
   const { openAiAgentSessionFlyoutAsChild } = useFlyoutApi();
-  const attentionAccordionId = useId();
   const { data, isLoading, isError } = useAssetSessions(row);
   const { euiTheme } = useEuiTheme();
   const records = data?.records ?? NO_SESSIONS;
@@ -297,7 +318,7 @@ export const AiAssetFlyout = ({
           .filter((alert) => alert.workflowStatus !== 'closed')
           .map((alert) => ({
             key: `alert:${alert.id}`,
-            label: alert.ruleName ?? i18n.UNKNOWN_RULE,
+            label: alert.eventRuleName ?? getShortRuleName(alert.ruleName ?? i18n.UNKNOWN_RULE),
             severity: alert.severity,
             type: 'alert' as const,
             session,
@@ -380,33 +401,17 @@ export const AiAssetFlyout = ({
   const conversationsOnly =
     sessions.length > 0 && sessions.every(({ kind }) => kind === 'conversation');
   const heading = conversationsOnly ? i18n.CONVERSATIONS : i18n.SESSIONS;
-  const [primaryAttention, ...otherAttention] = attention;
   const listStyles = { listStyle: 'none', margin: 0, padding: 0 };
-  const renderAttention = ({
-    key,
-    label,
-    severity,
-    type,
-    session,
-    alert,
-    finding,
-  }: (typeof attention)[number]) => (
-    <li key={key} css={{ paddingBlock: euiTheme.size.s }}>
-      <EuiText size="s" css={{ overflowWrap: 'anywhere' }}>
-        <EuiLink
-          onClick={() => openSession(session, alert, finding)}
-          data-test-subj={type === 'finding' ? 'aiAssetFinding' : 'aiAssetAlert'}
-        >
-          <strong>{label}</strong>
-        </EuiLink>{' '}
-        {severity && <DetectionSeverityBadge severity={severity} />}
-      </EuiText>
-      <EuiText size="xs" color="subdued" css={{ overflowWrap: 'anywhere' }}>
-        {type === 'finding' ? i18n.FINDING : i18n.ALERT}
-        {' · '}
-        <SessionTitle session={session} />
-      </EuiText>
-    </li>
+  const attentionItems: AttentionItem[] = attention.map(
+    ({ key, label, severity, type, session, alert, finding }) => ({
+      key,
+      kind: type,
+      severity,
+      name: label,
+      detail: <SessionTitle session={session} />,
+      onOpen: () => openSession(session, alert, finding),
+      'data-test-subj': type === 'finding' ? 'aiAssetFinding' : 'aiAssetAlert',
+    })
   );
 
   return (
@@ -428,20 +433,9 @@ export const AiAssetFlyout = ({
           <KbnWarningCallout announceOnMount size="s" title={i18n.ALERTS_UNAVAILABLE} />
         )}
         {(isError || data?.partial || alertsUnavailable) && <EuiSpacer size="m" />}
-        {primaryAttention && (
+        {attentionItems.length > 0 && (
           <>
-            <EuiTitle size="xs">
-              <h3>{i18n.ATTENTION}</h3>
-            </EuiTitle>
-            <ul css={listStyles}>{renderAttention(primaryAttention)}</ul>
-            {otherAttention.length > 0 && (
-              <EuiAccordion
-                id={attentionAccordionId}
-                buttonContent={i18n.OTHER_ISSUES(otherAttention.length)}
-              >
-                <ul css={listStyles}>{otherAttention.map(renderAttention)}</ul>
-              </EuiAccordion>
-            )}
+            <NeedsAttentionList items={attentionItems} />
             <EuiSpacer size="l" />
           </>
         )}
@@ -562,14 +556,12 @@ export const AiAssetFlyout = ({
                             wrap
                             justifyContent="flexEnd"
                           >
-                            {alertCount > 0 && (
+                            {(alertCount > 0 || findingCount > 0) && (
                               <EuiFlexItem grow={false}>
-                                <SessionAlertBadge alerts={evidence?.alerts ?? []} />
-                              </EuiFlexItem>
-                            )}
-                            {findingCount > 0 && (
-                              <EuiFlexItem grow={false}>
-                                <PolicyFindingBadge count={findingCount} />
+                                <SessionDetectionCounts
+                                  alerts={evidence?.alerts ?? []}
+                                  findings={evidence?.findings ?? []}
+                                />
                               </EuiFlexItem>
                             )}
                             {!row.mockOnly && session.isMock && (

@@ -105,7 +105,10 @@ beforeEach(() => {
   } as unknown as ReturnType<typeof useFindingContribution>);
 });
 
-it('groups each detection with its severity, attribution and exact session action', () => {
+const rowOf = (name: string) =>
+  within(screen.getAllByTestId('aiNeedsAttentionRow').find((row) => row.textContent?.includes(name))!);
+
+it('lists the alert and the finding in one list, each with its severity, the tool and what counted', () => {
   render(
     <AiToolsSection
       sessions={[session]}
@@ -114,22 +117,26 @@ it('groups each detection with its severity, attribution and exact session actio
     />
   );
 
-  const alertRow = within(screen.getByTestId('aiToolsSectionAlert'));
+  expect(screen.getByTestId('aiNeedsAttentionCounts')).toHaveTextContent(
+    '1 alert · 1 policy finding'
+  );
+  const alertRow = rowOf('Permission Mode Changed to Bypass');
   expect(alertRow.getByText('Medium')).toBeInTheDocument();
-  expect(alertRow.getByText('In latest risk score')).toBeInTheDocument();
-  fireEvent.click(alertRow.getByRole('button', { name: `Open session for ${alert.ruleName}` }));
+  expect(alertRow.getByText(/^Alert/)).toHaveTextContent('Alert · Claude Code · In latest risk score');
+  fireEvent.click(alertRow.getByTestId('aiToolsSectionAlert'));
   expect(openAiAgentSessionFlyoutAsChild).toHaveBeenLastCalledWith(
     expect.objectContaining({ sessionId: session.id, alertId: alert.id, initialAlert: alert })
   );
 
-  const findingRow = within(screen.getByTestId('aiToolsSectionFinding'));
-  expect(findingRow.getByText('In latest risk score')).toBeInTheDocument();
-  expect(findingRow.getByTestId('aiFindingContribution')).toHaveTextContent('8.32');
+  const findingRow = rowOf('Claude Code tool call through an');
+  expect(findingRow.getByText(/^Policy finding/)).toHaveTextContent(
+    'Policy finding · Claude Code · In latest risk score, +8.32'
+  );
   expect(useFindingContribution).toHaveBeenCalledWith(
     finding,
     expect.arrayContaining(['user:avery'])
   );
-  fireEvent.click(findingRow.getByRole('button', { name: /^Open action for / }));
+  fireEvent.click(findingRow.getByTestId('aiToolsSectionFinding'));
   expect(openAiAgentSessionFlyoutAsChild).toHaveBeenLastCalledWith(
     expect.objectContaining({
       sessionId: session.id,
@@ -141,10 +148,23 @@ it('groups each detection with its severity, attribution and exact session actio
 
 it('retains the distinction between an omitted alert and an unavailable score comparison', () => {
   const { rerender } = render(<AiToolsSection sessions={[session]} riskInputIds={new Set()} />);
-  const alertRow = within(screen.getByTestId('aiToolsSectionAlert'));
-  expect(alertRow.getByText('Not in the score’s returned inputs')).toBeInTheDocument();
+  expect(rowOf('Permission Mode Changed to Bypass').getByText(/Alert/)).toHaveTextContent(
+    'Alert · Claude Code · Not in the score’s returned inputs'
+  );
   rerender(<AiToolsSection sessions={[session]} />);
-  expect(alertRow.queryByTestId('aiToolsSectionInRisk')).not.toBeInTheDocument();
+  expect(
+    rowOf('Permission Mode Changed to Bypass').getByText(/^Alert/)
+  ).not.toHaveTextContent('score');
+});
+
+it('gives a finding with no session to open a plain name', () => {
+  jest.mocked(usePolicyFindings).mockReturnValue({
+    data: { findings: [{ ...finding, conversationId: 'elsewhere' }], ruleEvents: 1 },
+  } as unknown as ReturnType<typeof usePolicyFindings>);
+  render(<AiToolsSection sessions={[session]} />);
+  const name = 'Claude Code tool call through an account outside the approved domains';
+  expect(screen.getByText(name)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
 });
 
 it('opens the agent a row is about from its name', () => {

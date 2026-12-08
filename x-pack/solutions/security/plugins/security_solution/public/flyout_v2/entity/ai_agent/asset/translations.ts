@@ -7,9 +7,6 @@
 
 import { i18n } from '@kbn/i18n';
 
-export const ATTENTION = i18n.translate('xpack.securitySolution.flyout.entity.aiAsset.attention', {
-  defaultMessage: 'Needs attention',
-});
 export const SESSIONS = i18n.translate('xpack.securitySolution.flyout.entity.aiAsset.sessions', {
   defaultMessage: 'Sessions',
 });
@@ -26,16 +23,15 @@ export const PARTIAL = i18n.translate('xpack.securitySolution.flyout.entity.aiAs
 export const ERROR = i18n.translate('xpack.securitySolution.flyout.entity.aiAsset.error', {
   defaultMessage: 'The sessions could not be loaded.',
 });
-export const ALERT = i18n.translate('xpack.securitySolution.flyout.entity.aiAsset.alert', {
-  defaultMessage: 'Security alert',
-});
-export const FINDING = i18n.translate('xpack.securitySolution.flyout.entity.aiAsset.finding', {
-  defaultMessage: 'Policy finding',
-});
 export const UNKNOWN_RULE = i18n.translate(
   'xpack.securitySolution.flyout.entity.aiAsset.unknownRule',
   { defaultMessage: 'Unnamed rule' }
 );
+export const FINDING_COUNT = (count: number): string =>
+  i18n.translate('xpack.securitySolution.flyout.entity.aiAsset.findingCount', {
+    defaultMessage: '{count, plural, one {# policy finding} other {# policy findings}}',
+    values: { count },
+  });
 export const ALERT_COUNT = (count: number): string =>
   i18n.translate('xpack.securitySolution.flyout.entity.aiAsset.alertCount', {
     defaultMessage: '{count, plural, one {# alert} other {# alerts}}',
@@ -117,14 +113,12 @@ export const UNREPORTED_COUNT = (count: number): string =>
     defaultMessage: '{count, number} with location unreported',
     values: { count },
   });
+export const SHOW_FEWER = i18n.translate('xpack.securitySolution.flyout.entity.aiAsset.showFewer', {
+  defaultMessage: 'Show fewer',
+});
 export const OTHER_LOCATIONS = (count: number): string =>
   i18n.translate('xpack.securitySolution.flyout.entity.aiAsset.otherLocations', {
     defaultMessage: '{count, plural, one {# more location} other {# more locations}}',
-    values: { count },
-  });
-export const OTHER_ISSUES = (count: number): string =>
-  i18n.translate('xpack.securitySolution.flyout.entity.aiAsset.otherIssues', {
-    defaultMessage: '{count, plural, one {# more item} other {# more items}}',
     values: { count },
   });
 export const CONVERSATIONS = i18n.translate(
