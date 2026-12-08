@@ -150,6 +150,18 @@ export class TaskPool {
   }
 
   /**
+   * PoC: gets how much capacity is currently in use by a claim fairness feature group
+   * (task_claimers/lib/claim_groups.ts), across every task type that maps to it.
+   */
+  public getUsedCapacityByGroup(getGroup: (taskType: string) => string, group: string) {
+    let result = 0;
+    for (const task of this.tasksInPool.values()) {
+      if (getGroup(task.taskType) === group) result += task.cost;
+    }
+    return result;
+  }
+
+  /**
    * Attempts to run the specified list of tasks. Returns true if it was able
    * to start every task in the list, false if there was not enough capacity
    * to run every task.

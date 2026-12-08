@@ -34,6 +34,7 @@ const createTaskPoolMock = (getCapacityOverride = defaultGetCapacityOverride) =>
     },
     getCurrentTasksInPool: jest.fn(),
     getUsedCapacityByType: jest.fn(),
+    getUsedCapacityByGroup: jest.fn(),
     run: jest.fn(),
     cancelRunningTasks: jest.fn(),
   } as unknown as jest.Mocked<TaskPool>;

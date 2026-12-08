@@ -138,6 +138,12 @@ export interface ClaimCandidateFetchResult {
   versionMap: Map<string, ConcreteTaskInstanceVersion>;
   // number of task types with due tasks, when a claim search asked for the heads by type
   typesWithDueTasks?: number;
+  // number of hits returned by each search, in the same order as the SearchOpts passed to
+  // msearch(). A search whose hit count equals its requested `size` returned a full page,
+  // meaning there may be more matching documents than the search surfaced (used to detect
+  // when a node's claim search is hiding candidates behind a flooded task type or group).
+  // Optional so existing mocked msearch() results in tests don't all need updating.
+  rawHitCounts?: number[];
 }
 
 // The claim phase only needs metadata to version-check, cost and select candidates, and the
@@ -1704,6 +1710,7 @@ export class TaskStore {
     let allTasks = new Array<TaskClaimCandidate>();
     const seenIds = new Set<string>();
     let typesWithDueTasks: number | undefined;
+    const rawHitCounts: number[] = [];
 
     for (const response of responses) {
       if (response.status !== 200) {
@@ -1715,6 +1722,7 @@ export class TaskStore {
       const { hits, aggregations } = response as estypes.MsearchMultiSearchItem<
         SavedObjectsRawDoc['_source']
       >;
+      rawHitCounts.push(hits.hits.length);
       const tasks = [...hits.hits];
 
       // heads by type, from the optional terms + top_hits claim aggregation
@@ -1744,7 +1752,12 @@ export class TaskStore {
       allTasks = allTasks.concat(this.filterClaimCandidates(newTasks));
     }
 
-    return { docs: claimSort(this.definitions, allTasks), versionMap, typesWithDueTasks };
+    return {
+      docs: claimSort(this.definitions, allTasks),
+      versionMap,
+      typesWithDueTasks,
+      rawHitCounts,
+    };
   }
 
   public async search(opts: SearchOpts = {}, limitResponse: boolean = false): Promise<FetchResult> {

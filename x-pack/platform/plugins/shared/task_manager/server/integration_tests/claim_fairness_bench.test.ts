@@ -10,9 +10,16 @@
 //   CLAIM_FAIRNESS_BENCH=1 CLAIM_FAIRNESS_MODE=type_guarantee \
 //     node scripts/jest_integration x-pack/platform/plugins/shared/task_manager/server/integration_tests/claim_fairness_bench.test.ts
 //
-// CLAIM_FAIRNESS_MODE: none (default, today's claim order), type_guarantee, type_guarantee_capped
-//   or type_equal_share. One mode per run, because the claimer keeps module level state.
-// CLAIM_FAIRNESS_SCENARIOS: comma separated list, default 1,2,3,4,5.
+// CLAIM_FAIRNESS_MODE: none (default, today's claim order), type_guarantee, type_guarantee_capped,
+//   type_equal_share, or group_share. One mode per run, because the claimer keeps module level state.
+// CLAIM_FAIRNESS_SCENARIOS: comma separated list, default 1,2,3,4,5. Add 6 (priority) and 7
+//   (mode-switch / search cost) to exercise group_share's priority-tier and contention behavior;
+//   they're excluded by default since they're only meaningful for group_share.
+// CLAIM_FAIRNESS_GROUPS_MODE: single (default) or many. Only used when MODE is group_share: how
+//   the 50 "T" bench types used by scenario 5 are mapped to groups. 'single' puts all of them in
+//   one group (as a real deployment would, e.g. "workflows"), to show that a group's claim search
+//   cost doesn't grow with how many task types share it. 'many' puts each T type in its own group,
+//   to show the cost that *does* grow directly with the number of distinct groups in contention.
 // CLAIM_FAIRNESS_OUTPUT: result directory, default ~/tm-claim-fairness-results.
 
 import { promises as fs } from 'fs';
@@ -22,7 +29,7 @@ import { v4 as uuidV4 } from 'uuid';
 import type { TestElasticsearchUtils, TestKibanaUtils } from '@kbn/core-test-helpers-kbn-server';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { ConcreteTaskInstance } from '../task';
-import { TaskStatus } from '../task';
+import { TaskPriority, TaskStatus } from '../task';
 import type { TaskClaimingOpts } from '../queries/task_claiming';
 import { TaskStore } from '../task_store';
 import { injectTaskBulk, setupTestServers } from './lib';
@@ -30,6 +37,7 @@ import { injectTaskBulk, setupTestServers } from './lib';
 const BENCH = process.env.CLAIM_FAIRNESS_BENCH === '1';
 const MODE = process.env.CLAIM_FAIRNESS_MODE ?? 'none';
 const SCENARIOS = (process.env.CLAIM_FAIRNESS_SCENARIOS ?? '1,2,3,4,5').split(',');
+const GROUPS_MODE = process.env.CLAIM_FAIRNESS_GROUPS_MODE ?? 'single';
 const OUTPUT =
   process.env.CLAIM_FAIRNESS_OUTPUT ?? path.join(os.homedir(), 'tm-claim-fairness-results');
 
@@ -52,6 +60,30 @@ const mockBenchTypeNames = [
   ...numbered('T', 50),
 ];
 
+// maps the bench's synthetic task types to the feature groups group_share fans out over. Each of
+// X/Y/Z/W/P/A is its own group (scenarios 1-4 are already written as one fairness-relevant type
+// per "feature"). S and R stay bundled as single groups (eleven and eight synthetic sub-types of
+// one feature, the way e.g. alerting's rule types are today) to show grouping many types together
+// doesn't change the group's share. T's grouping depends on GROUPS_MODE (see header comment).
+function buildBenchGroups(): Record<string, { types?: string[]; prefixes?: string[] }> {
+  const groups: Record<string, { types?: string[]; prefixes?: string[] }> = {
+    x: { types: [`${TYPE_PREFIX}X`] },
+    y: { types: [`${TYPE_PREFIX}Y`] },
+    z: { types: [`${TYPE_PREFIX}Z`] },
+    w: { types: [`${TYPE_PREFIX}W`] },
+    p: { types: [`${TYPE_PREFIX}P`] },
+    a: { types: [`${TYPE_PREFIX}A`] },
+    s: { prefixes: [`${TYPE_PREFIX}S`] },
+    r: { prefixes: [`${TYPE_PREFIX}R`] },
+  };
+  if (GROUPS_MODE === 'many') {
+    for (const type of numbered('T', 50)) groups[`t_${type}`] = { types: [`${TYPE_PREFIX}${type}`] };
+  } else {
+    groups.t = { prefixes: [`${TYPE_PREFIX}T`] };
+  }
+  return groups;
+}
+
 interface BenchRun {
   type: string;
   id: string;
@@ -66,7 +98,10 @@ const mockBench: {
   runs: BenchRun[];
   esClient?: ElasticsearchClient;
   msearchMs: number[];
-} = { runs: [], msearchMs: [] };
+  // number of searches issued in each msearch() call, in call order. Used by scenario 7 to show
+  // group_share only grows this beyond 1 while a node is in its "contended" state.
+  searchCounts: number[];
+} = { runs: [], msearchMs: [], searchCounts: [] };
 
 jest.mock('../queries/task_claiming', () => {
   const actual = jest.requireActual('../queries/task_claiming');
@@ -175,12 +210,19 @@ describeBench(`claim fairness bench (${MODE})`, () => {
   let kibanaServer: TestKibanaUtils;
   let esClient: ElasticsearchClient;
 
-  const seed = async (taskType: string, count: number, params: Record<string, unknown>) => {
+  const seed = async (
+    taskType: string,
+    count: number,
+    params: Record<string, unknown>,
+    extra: Partial<ConcreteTaskInstance> = {}
+  ) => {
     const batchSize = 1000;
     for (let i = 0; i < count; i += batchSize) {
       await injectTaskBulk(
         esClient,
-        Array.from({ length: Math.min(batchSize, count - i) }, () => buildTask(taskType, params))
+        Array.from({ length: Math.min(batchSize, count - i) }, () =>
+          buildTask(taskType, params, extra)
+        )
       );
     }
   };
@@ -197,6 +239,7 @@ describeBench(`claim fairness bench (${MODE})`, () => {
     await sleep(3000);
     mockBench.runs = [];
     mockBench.msearchMs = [];
+    mockBench.searchCounts = [];
   };
 
   const dueBacklog = async (taskType: string) => {
@@ -341,12 +384,57 @@ describeBench(`claim fairness bench (${MODE})`, () => {
     return result;
   }
 
+  // 6. priority takes precedence over group fairness: two groups flood at UserInteractive while a
+  // third floods at Standard. The interactive flood must drain (split between its two groups)
+  // before the Standard group gets anything, same as it would with a single ungrouped flood.
+  async function scenario6() {
+    await seed('X', 150, { durationMs: 500 }, { priority: TaskPriority.UserInteractive });
+    await seed('Y', 150, { durationMs: 500 }, { priority: TaskPriority.UserInteractive });
+    await seed('Z', 150, { durationMs: 500 }, { priority: TaskPriority.Standard });
+    const windowMs = 40_000;
+    await sleep(windowMs);
+    const runs = mockBench.runs;
+    const z = runs.filter((run) => run.type === 'Z');
+    const interactive = runs.filter((run) => run.type === 'X' || run.type === 'Y');
+    return {
+      interactiveRunsCompleted: {
+        X: runs.filter((run) => run.type === 'X').length,
+        Y: runs.filter((run) => run.type === 'Y').length,
+      },
+      // how many interactive-tier tasks ran before the first standard-tier task started, i.e.
+      // whether the standard group ever "jumped the queue" ahead of the interactive flood
+      interactiveRunsBeforeFirstStandard: z.length
+        ? interactive.filter((run) => run.startedAt <= z[0].startedAt).length
+        : interactive.length,
+      standardRunsCompleted: z.length,
+    };
+  }
+
+  // 7. a quiet period, then a flood, then drain: shows group_share only pays for extra per-group
+  // searches while a node is actually contended, and settles back to a single search once clear.
+  async function scenario7() {
+    const sample = async (label: string, durationMs: number) => {
+      const before = mockBench.searchCounts.length;
+      await sleep(durationMs);
+      const counts = mockBench.searchCounts.slice(before);
+      return { label, searchCountSummary: summary(counts), searchesPerCycle: counts };
+    };
+    const phases = [];
+    phases.push(await sample('quiet (before flood)', 10_000));
+    await seed('P', 400, { durationMs: 1000 });
+    phases.push(await sample('flooded', 20_000));
+    phases.push(await sample('draining / after flood', 20_000));
+    return { phases, totalRuns: mockBench.runs.length };
+  }
+
   const scenarios: Record<string, () => Promise<unknown>> = {
     '1': scenario1,
     '2': scenario2,
     '3': scenario3,
     '4': scenario4,
     '5': scenario5,
+    '6': scenario6,
+    '7': scenario7,
   };
 
   beforeAll(async () => {
@@ -359,6 +447,7 @@ describeBench(`claim fairness bench (${MODE})`, () => {
           unsafe: {
             exclude_task_types: ['[A-Za-z]*'],
             ...(MODE === 'none' ? {} : { claim_fairness: MODE }),
+            ...(MODE === 'group_share' ? { claim_fairness_groups: buildBenchGroups() } : {}),
           },
         },
       },
@@ -374,6 +463,7 @@ describeBench(`claim fairness bench (${MODE})`, () => {
       ...args: Parameters<TaskStore['msearch']>
     ) {
       const started = performance.now();
+      mockBench.searchCounts.push(args[0]?.length ?? 0);
       try {
         return await originalMsearch.apply(this, args);
       } finally {

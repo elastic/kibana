@@ -215,13 +215,27 @@ export const configSchema = schema.object(
     unsafe: schema.object({
       authenticate_background_task_utilization: schema.boolean({ defaultValue: true }),
       exclude_task_types: schema.arrayOf(schema.string(), { defaultValue: [] }),
-      /* PoC: per task type fairness when claiming. Unset keeps the current claim order. */
+      /* PoC: per task type or feature group fairness when claiming. Unset keeps the
+       * current claim order. */
       claim_fairness: schema.maybe(
         schema.oneOf([
           schema.literal('type_guarantee'),
           schema.literal('type_guarantee_capped'),
           schema.literal('type_equal_share'),
+          schema.literal('group_share'),
         ])
+      ),
+      /* PoC: overrides the default feature groups used by claim_fairness: 'group_share'
+       * (see task_claimers/lib/claim_groups.ts for the defaults). A group named here fully
+       * replaces the default group of the same name rather than merging with it. */
+      claim_fairness_groups: schema.maybe(
+        schema.recordOf(
+          schema.string(),
+          schema.object({
+            types: schema.maybe(schema.arrayOf(schema.string())),
+            prefixes: schema.maybe(schema.arrayOf(schema.string())),
+          })
+        )
       ),
     }),
     /* The threshold percenatge for workers experiencing version conflicts for shifting the polling interval. */

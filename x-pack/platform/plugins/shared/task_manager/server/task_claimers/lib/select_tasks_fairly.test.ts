@@ -37,6 +37,30 @@ const select = (
     slotCounter,
   });
 
+// test types X1, X2... belong to group X; Y1, Y2... to group Y, etc. (the first letter of
+// the task type is its group), unless groupOf overrides the mapping
+const groupOf = (taskType: string) => taskType[0];
+
+const selectByGroup = (
+  tasks: TestTask[],
+  {
+    capacity = 4,
+    groupUsed = {},
+    getGroup = groupOf,
+  }: { capacity?: number; groupUsed?: Record<string, number>; getGroup?: (taskType: string) => string } = {}
+) =>
+  selectTasksFairly({
+    mode: 'group_share',
+    tasks,
+    capacity,
+    getCost: (task) => task.cost ?? 1,
+    getPriority: (task) => task.priority ?? 50,
+    getUsedCapacityByType: () => 0,
+    getGroup,
+    getUsedCapacityByGroup: (group) => groupUsed[group] ?? 0,
+    slotCounter: 0,
+  });
+
 const ids = (tasks: TestTask[]) => tasks.map((task) => task.id);
 
 describe('selectTasksFairly', () => {
@@ -131,6 +155,60 @@ describe('selectTasksFairly', () => {
       );
       // X1 (2), Y1 (1), Y2 (2), Y3 (3 > 2 so X wins), X2 (4)... until capacity runs out
       expect(ids(result.selected)).toEqual(['X1', 'Y1', 'Y2', 'X2']);
+    });
+  });
+
+  describe('group_share', () => {
+    it('picks the group with the least capacity in use', () => {
+      // Xa and Xb are both group X; Ya is group Y
+      const result = selectByGroup([...tasksOf('Xa', 10), ...tasksOf('Ya', 10)], {
+        groupUsed: { X: 3 },
+        capacity: 4,
+      });
+      expect(ids(result.selected)).toEqual(['Ya1', 'Ya2', 'Ya3', 'Xa1']);
+    });
+
+    it('shares capacity across every type in a group, not per type', () => {
+      // Xa and Xb share group X; a flood split across both types should still only get an
+      // equal share against group Y, not double since it's two types
+      const result = selectByGroup(
+        [...tasksOf('Xa', 10), ...tasksOf('Xb', 10), ...tasksOf('Ya', 10)],
+        { capacity: 6 }
+      );
+      expect(ids(result.selected)).toEqual(['Xa1', 'Ya1', 'Xa2', 'Ya2', 'Xa3', 'Ya3']);
+    });
+
+    it('lends an idle group’s share to whichever group is next in claim order', () => {
+      // only group X has any due work; it should fill the whole capacity
+      const result = selectByGroup(tasksOf('Xa', 10), { capacity: 4 });
+      expect(ids(result.selected)).toEqual(['Xa1', 'Xa2', 'Xa3', 'Xa4']);
+    });
+
+    it('keeps priority tiers strict across groups', () => {
+      // Ha (group H) is UserInteractive; Xa/Ya (groups X/Y) are Standard
+      const result = selectByGroup(
+        [
+          ...tasksOf('Ha', 2, { priority: 100 }),
+          ...tasksOf('Xa', 10),
+          ...tasksOf('Ya', 1),
+        ],
+        { capacity: 4 }
+      );
+      // the high priority tier is served first; group sharing only applies within a tier
+      expect(ids(result.selected)).toEqual(['Ha1', 'Ha2', 'Xa1', 'Ya1']);
+    });
+
+    it('shares a flooded priority tier between the groups that have work at that tier', () => {
+      // two groups flood at UserInteractive; a third group's Standard work waits its turn
+      const result = selectByGroup(
+        [
+          ...tasksOf('Ha', 10, { priority: 100 }),
+          ...tasksOf('Ib', 10, { priority: 100 }),
+          ...tasksOf('Za', 10, { priority: 50 }),
+        ],
+        { capacity: 4 }
+      );
+      expect(ids(result.selected)).toEqual(['Ha1', 'Ib1', 'Ha2', 'Ib2']);
     });
   });
 
