@@ -13,8 +13,8 @@ import { NOTIFICATION_CENTER_FEATURE_ID, uiPrivileges } from '../common/features
 
 /**
  * Register the feature so it can be disabled per space and granted as Read or All.
- * All grants the update API privilege as well as read. A single shared API entry
- * would let a read-only role call the mark routes.
+ * All grants the update API privilege as well as read. Marking notifications read needs only
+ * Read, since it writes the caller's own read state.
  */
 export const registerFeatures = (features: FeaturesPluginSetup) => {
   features.registerKibanaFeature({

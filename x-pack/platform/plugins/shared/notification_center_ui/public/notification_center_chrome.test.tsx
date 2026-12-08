@@ -50,11 +50,12 @@ const withoutLink: NotificationListItem = {
 
 const renderChrome = ({
   canUpdate = true,
+  readOnlyRole = false,
   items = [withLink, withoutLink],
-}: { canUpdate?: boolean; items?: NotificationListItem[] } = {}) => {
+}: { canUpdate?: boolean; readOnlyRole?: boolean; items?: NotificationListItem[] } = {}) => {
   const coreStart = coreMock.createStart();
   Object.assign(coreStart.application.capabilities, {
-    notificationCenter: { show: true, update: canUpdate },
+    notificationCenter: { show: true, update: canUpdate && !readOnlyRole },
   });
   let hasUnread = true;
   (coreStart.http.get as jest.Mock).mockImplementation((path: string) => {
@@ -207,12 +208,20 @@ describe('NotificationCenterChrome', () => {
     );
   });
 
-  it('opens a notification without writing read state when update is unavailable', async () => {
+  it('opens a notification without writing read state when user storage is unavailable', async () => {
     const { coreStart, navigate } = renderChrome({ canUpdate: false });
     await user.click(await screen.findByTestId('notificationCenterBellButton'));
     await user.click(await screen.findByRole('link', { name: /ELSER v2 is deprecated/ }));
 
     expect(navigate).toHaveBeenCalled();
     expect(coreStart.userStorage.set).not.toHaveBeenCalled();
+  });
+
+  it('lets a read-only role clear its own notification', async () => {
+    const { coreStart } = renderChrome({ readOnlyRole: true });
+    await user.click(await screen.findByTestId('notificationCenterBellButton'));
+    await user.click(await screen.findByRole('link', { name: /ELSER v2 is deprecated/ }));
+
+    expect(coreStart.userStorage.set).toHaveBeenCalled();
   });
 });

@@ -21,10 +21,10 @@ describe('notification route authorization', () => {
     }
   });
 
-  it('requires the update privilege on mark routes so a read role cannot post', () => {
+  it('requires only read on mark routes since they only change the callers own read state', () => {
     for (const route of [MarkReadRoute, MarkAllReadRoute]) {
       expect(route.security.authz).toEqual({
-        requiredPrivileges: [apiPrivileges.updateNotifications],
+        requiredPrivileges: [apiPrivileges.readNotifications],
       });
     }
   });

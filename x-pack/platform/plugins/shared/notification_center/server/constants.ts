@@ -21,9 +21,9 @@ export const NOTIFICATION_READ_AUTHZ = {
   },
 };
 
-/** Mark routes change the caller's read state. Only All grants that. */
+/** Mark routes change only the caller's own read state, so Read is enough. */
 export const NOTIFICATION_MARK_AUTHZ = {
   authz: {
-    requiredPrivileges: [apiPrivileges.updateNotifications],
+    requiredPrivileges: [apiPrivileges.readNotifications],
   },
 };

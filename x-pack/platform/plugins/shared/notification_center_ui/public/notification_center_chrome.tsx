@@ -122,10 +122,12 @@ export const NotificationCenterChrome = ({
   }, [refreshUnread]);
 
   const feature = application.capabilities.notificationCenter;
+  // Read state lives in the caller's own user storage, so Read-only users may clear their own
+  // notifications. The `update` capability is deliberately not required.
   const canUpdate =
     typeof feature === 'object' &&
     feature !== null &&
-    feature.update === true &&
+    feature.show === true &&
     userStorage.isAvailable();
 
   useEffect(() => {
