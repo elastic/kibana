@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import { computeWikiLinks, type WikiPageLike } from './wiki_links';
+import {
+  computeWikiLinks,
+  getWikiLinks,
+  invalidateWikiLinks,
+  type WikiPageLike,
+} from './wiki_links';
 
 const page = (
   id: string,
@@ -107,5 +112,31 @@ describe('computeWikiLinks', () => {
       services: [{ name: 'db' }],
     });
     expect(short.services.get('db')?.wiki_count).toBe(0);
+  });
+});
+
+describe('getWikiLinks', () => {
+  beforeEach(() => invalidateWikiLinks());
+
+  it('keeps the links for a minute per space, until the inputs or a write change them', () => {
+    let time = 0;
+    const now = () => time;
+    const first = getWikiLinks('default', pages, { teams, services }, now);
+    expect(getWikiLinks('default', pages, { teams, services }, now)).toBe(first);
+    expect(getWikiLinks('other', pages, { teams, services }, now)).not.toBe(first);
+
+    // A new page changes the fingerprint.
+    const more = [...pages, { ...page('n', 'runbook', 'Cart notes'), updated_at: '2026-12-02' }];
+    const second = getWikiLinks('default', more, { teams, services }, now);
+    expect(second).not.toBe(first);
+    expect(second.services.get('cart')?.wiki_count).toBe(2);
+
+    // A write drops it.
+    invalidateWikiLinks('default');
+    expect(getWikiLinks('default', more, { teams, services }, now)).not.toBe(second);
+
+    const third = getWikiLinks('default', more, { teams, services }, now);
+    time = 61 * 1000;
+    expect(getWikiLinks('default', more, { teams, services }, now)).not.toBe(third);
   });
 });

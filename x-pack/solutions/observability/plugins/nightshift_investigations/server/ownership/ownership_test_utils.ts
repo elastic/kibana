@@ -38,6 +38,8 @@ export const setupOwnership = (
     }),
   };
   const client = createOwnershipClient({
+    // Tests seed the stored object directly, so nothing may be remembered between calls.
+    stateCacheMs: 0,
     getDeps: () =>
       ({
         savedObjects: { getScopedClient: () => ({ asScopedToNamespace: () => so }) },

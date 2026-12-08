@@ -53,6 +53,22 @@ const setup = () => {
 };
 
 describe('ownership client', () => {
+  it('reads the records once for calls that follow each other, and again after a write', async () => {
+    const { client, so } = setup();
+    await client.upsertTeam(request, undefined, { name: 'Opex Team' });
+    so.get.mockClear();
+
+    await Promise.all([client.listTeams(request), client.listServices(request)]);
+    await client.listTeams(request);
+    expect(so.get).toHaveBeenCalledTimes(1);
+
+    await client.upsertTeam(request, 'opex-team', { email: 'opex@example.com' });
+    so.get.mockClear();
+    const [team] = await client.listTeams(request);
+    expect(team.email).toBe('opex@example.com');
+    expect(so.get).toHaveBeenCalledTimes(1);
+  });
+
   it('creates a team with a slug and a history entry', async () => {
     const { client } = setup();
 

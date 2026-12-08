@@ -15,9 +15,14 @@ import { splitServices, type SeenSignal, type ServiceRecord } from '../../common
 
 /** There is no shared setting for observability indices in this plugin, so the data stream defaults. */
 export const SEEN_IN_DATA_INDICES = 'traces-*,logs-*,metrics-*';
-export const SEEN_IN_DATA_WINDOW = 'now-7d';
+// Rounded down to the hour so the query is the same for an hour and Elasticsearch may cache it.
+export const SEEN_IN_DATA_WINDOW = 'now-7d/h';
 const MAX_OBSERVED_SERVICES = 500;
 const CACHE_TTL_MS = 5 * 60 * 1000;
+/** On a cold cache, the longest a list waits for the aggregation before answering without it. */
+const COLD_WAIT_MS = 3 * 1000;
+/** The aggregation itself may run longer than a list waits: it keeps filling the cache. */
+const SEARCH_TIMEOUT_MS = 60 * 1000;
 
 export interface ObservedService {
   /** Lower-case, as ownership names are. */
@@ -54,6 +59,10 @@ export const buildSeenInDataSearch = () => ({
   ignore_unavailable: true,
   allow_no_indices: true,
   size: 0,
+  // Only the aggregation is read, so no hit count; and a size 0 search can use the shard request
+  // cache, which a window rounded to the hour (see SEEN_IN_DATA_WINDOW) lets it do.
+  track_total_hits: false,
+  request_cache: true,
   query: { range: { '@timestamp': { gte: SEEN_IN_DATA_WINDOW } } },
   aggs: {
     services: {
@@ -191,19 +200,50 @@ export const mergeSeenInData = (
 };
 
 /**
- * Looks the names up for a user in a space at most every few minutes. The cache is per user so
- * nobody sees names only someone else may read. Fails soft: no names, a debug line.
+ * Looks the names up for a user in a space. The cache is per user so nobody sees names only
+ * someone else may read. Stale while revalidate: a value older than the ttl is still returned at
+ * once and refreshed in the background (one refresh per user and space). With nothing cached, a
+ * caller waits at most a few seconds and then gets no names while the lookup keeps running and
+ * fills the cache. Fails soft: no names, a debug line.
  */
 export const createSeenInDataLookup = ({
   logger,
   now = Date.now,
   ttlMs = CACHE_TTL_MS,
+  coldWaitMs = COLD_WAIT_MS,
 }: {
   logger: Pick<Logger, 'debug'>;
   now?: () => number;
   ttlMs?: number;
+  coldWaitMs?: number;
 }) => {
   const cache = new Map<string, { at: number; observed: ObservedService[] }>();
+  const inFlight = new Map<string, Promise<ObservedService[] | undefined>>();
+
+  const refresh = (key: string, esClient: ElasticsearchClient) => {
+    const running = inFlight.get(key);
+    if (running) {
+      return running;
+    }
+    const started = (async () => {
+      try {
+        const response = await esClient.search(buildSeenInDataSearch(), {
+          requestTimeout: SEARCH_TIMEOUT_MS,
+        });
+        const observed = mapObservedServices(response as never);
+        cache.set(key, { at: now(), observed });
+        return observed;
+      } catch (error) {
+        logger.debug(`Could not look up service.name in the data: ${(error as Error).message}`);
+        return undefined;
+      } finally {
+        inFlight.delete(key);
+      }
+    })();
+    inFlight.set(key, started);
+    return started;
+  };
+
   return async (
     spaceId: string,
     userId: string,
@@ -211,17 +251,21 @@ export const createSeenInDataLookup = ({
   ): Promise<ObservedService[]> => {
     const key = `${spaceId}\u0000${userId}`;
     const cached = cache.get(key);
-    if (cached && now() - cached.at < ttlMs) {
+    if (cached) {
+      if (now() - cached.at >= ttlMs) {
+        void refresh(key, esClient);
+      }
       return cached.observed;
     }
+    const lookup = refresh(key, esClient);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const gaveUp = new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => resolve(undefined), coldWaitMs);
+    });
     try {
-      const response = await esClient.search(buildSeenInDataSearch());
-      const observed = mapObservedServices(response as never);
-      cache.set(key, { at: now(), observed });
-      return observed;
-    } catch (error) {
-      logger.debug(`Could not look up service.name in the data: ${(error as Error).message}`);
-      return [];
+      return (await Promise.race([lookup, gaveUp])) ?? [];
+    } finally {
+      clearTimeout(timer);
     }
   };
 };

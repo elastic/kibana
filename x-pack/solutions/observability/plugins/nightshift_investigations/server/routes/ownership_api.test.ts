@@ -480,3 +480,58 @@ describe('POST /internal/ownership/observations for a name seen in the data', ()
     expect(so).toBeDefined();
   });
 });
+
+describe('wiki links', () => {
+  const pagesOf = (list: unknown[]) => ({ list: jest.fn().mockResolvedValue({ pages: list }) });
+
+  const withWiki = async () => {
+    const ownership = setupOwnership();
+    const request = { spaceId: 'default' };
+    await ownership.client.upsertTeam(request as never, undefined, { name: 'Checkout' });
+    const store = pagesOf([
+      {
+        id: 'r1',
+        entity_type: 'runbook',
+        title: 'Restart checkout',
+        updated_at: '2026-12-01T00:00:00Z',
+      },
+    ]);
+    const getWikiPageStore = jest.fn().mockReturnValue(store);
+    const resources = {
+      request,
+      params: {},
+      ownershipClient: ownership.client,
+      isWikiEnabled: () => true,
+      getWikiPageStore,
+      getSeenServices: async () => [],
+      getSpaceId: () => 'default',
+    };
+    const run = (endpoint: Endpoint, extra: object = {}) =>
+      (
+        ownershipApiRoutes[endpoint] as unknown as { handler: (r: unknown) => Promise<never> }
+      ).handler({ ...resources, ...extra });
+    return { run, getWikiPageStore, store };
+  };
+
+  it('the lists never read the wiki and carry no counts', async () => {
+    const { run, getWikiPageStore } = await withWiki();
+    const { teams } = (await run('GET /internal/ownership/teams')) as { teams: object[] };
+    const { services } = (await run('GET /internal/ownership/services')) as {
+      services: object[];
+    };
+    expect(getWikiPageStore).not.toHaveBeenCalled();
+    for (const record of [...teams, ...services]) {
+      expect(record).not.toHaveProperty('wiki_count');
+      expect(record).not.toHaveProperty('wiki_by_type');
+    }
+  });
+
+  it('one team carries its entry counts, and the wiki links are kept between calls', async () => {
+    const { run, store } = await withWiki();
+    const get = () =>
+      run('GET /internal/ownership/teams/{id}', { params: { path: { id: 'checkout' } } });
+    expect(await get()).toMatchObject({ wiki_count: 1, wiki_by_type: { runbook: 1 } });
+    await get();
+    expect(store.list).toHaveBeenCalledTimes(2);
+  });
+});

@@ -16,7 +16,7 @@ import {
 } from '../../common/ownership';
 import type { ObservationResult } from '../ownership/observe';
 import { mergeSeenInData } from '../ownership/seen_in_data';
-import { computeWikiLinks } from '../ownership/wiki_links';
+import { getWikiLinks } from '../ownership/wiki_links';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
 import type { NightshiftInvestigationsRouteHandlerResources } from './types';
 import { manageSecurity, readSecurity, reapply, rethrow } from './ownership';
@@ -62,21 +62,30 @@ const acceptBody = z.object({
 
 type WikiResources = Pick<
   NightshiftInvestigationsRouteHandlerResources,
-  'request' | 'isWikiEnabled' | 'getWikiPageStore'
+  'request' | 'isWikiEnabled' | 'getWikiPageStore' | 'ownershipClient' | 'getSpaceId'
 >;
 
-/** Wiki entry counts for the lists. They are extra: no wiki, or a failed read, means no counts. */
-const loadWikiLinks = async (
-  { request, isWikiEnabled, getWikiPageStore }: WikiResources,
-  teams: Team[],
-  services: ServiceRecord[]
-) => {
+/**
+ * Wiki entry counts and evidence for one record (the flyouts). They are extra: no wiki, or a failed
+ * read, means none. The lists do not carry them, so they never read the wiki.
+ */
+const loadWikiLinks = async ({
+  request,
+  isWikiEnabled,
+  getWikiPageStore,
+  ownershipClient,
+  getSpaceId,
+}: WikiResources) => {
   try {
     if (!isWikiEnabled()) {
       return undefined;
     }
-    const { pages } = await getWikiPageStore(request).list();
-    return computeWikiLinks(pages, { teams, services });
+    const [{ pages }, teams, services] = await Promise.all([
+      getWikiPageStore(request).list(),
+      ownershipClient.listTeams(request),
+      ownershipClient.listServices(request),
+    ]);
+    return getWikiLinks(getSpaceId(request), pages, { teams, services });
   } catch {
     return undefined;
   }
@@ -90,9 +99,7 @@ export const listTeams = createNightshiftInvestigationsServerRoute({
   handler: async (resources): Promise<{ teams: Team[] }> => {
     const { request, params, ownershipClient } = resources;
     const wanted = params?.query?.status;
-    const all = await ownershipClient.listTeams(request);
-    const links = await loadWikiLinks(resources, all, await ownershipClient.listServices(request));
-    const teams = all.map((team) => ({ ...team, ...links?.teams.get(team.slug) }));
+    const teams = await ownershipClient.listTeams(request);
     return {
       teams: teams.filter((team) =>
         wanted ? (wanted === 'accepted' ? isAccepted(team.status) : team.status === wanted) : true
@@ -120,9 +127,12 @@ export const getTeam = createNightshiftInvestigationsServerRoute({
   options: { access: 'internal', summary: 'Get a team' },
   security: readSecurity,
   params: z.object({ path: z.object({ id: idParam }) }),
-  handler: async ({ request, params, ownershipClient }): Promise<Team> => {
+  handler: async (resources): Promise<Team> => {
+    const { request, params, ownershipClient } = resources;
     try {
-      return await ownershipClient.getTeam(request, params.path.id);
+      const team = await ownershipClient.getTeam(request, params.path.id);
+      const links = await loadWikiLinks(resources);
+      return { ...team, ...links?.teams.get(team.slug) };
     } catch (error) {
       return rethrow(error);
     }
@@ -206,18 +216,15 @@ export const listServices = createNightshiftInvestigationsServerRoute({
     const { request, params, ownershipClient, getSeenServices } = resources;
     const status = params?.query?.status;
     const team = params?.query?.team;
-    const [records, observed, teams] = await Promise.all([
+    const [records, observed] = await Promise.all([
       ownershipClient.listServices(request, { status, team }),
       getSeenServices(request),
-      ownershipClient.listTeams(request),
     ]);
     // A filtered list asked about records, so names with no record would not belong in it.
-    const services = mergeSeenInData(records, observed).filter(
-      (service) => !(status || team) || !service.no_record
-    );
-    const links = await loadWikiLinks(resources, teams, services);
     return {
-      services: services.map((service) => ({ ...service, ...links?.services.get(service.name) })),
+      services: mergeSeenInData(records, observed).filter(
+        (service) => !(status || team) || !service.no_record
+      ),
     };
   },
 });
@@ -259,9 +266,12 @@ export const getService = createNightshiftInvestigationsServerRoute({
   options: { access: 'internal', summary: 'Get a service' },
   security: readSecurity,
   params: z.object({ path: z.object({ id: idParam }) }),
-  handler: async ({ request, params, ownershipClient }): Promise<ServiceRecord> => {
+  handler: async (resources): Promise<ServiceRecord> => {
+    const { request, params, ownershipClient } = resources;
     try {
-      return await ownershipClient.getService(request, params.path.id);
+      const service = await ownershipClient.getService(request, params.path.id);
+      const links = await loadWikiLinks(resources);
+      return { ...service, ...links?.services.get(service.name) };
     } catch (error) {
       return rethrow(error);
     }

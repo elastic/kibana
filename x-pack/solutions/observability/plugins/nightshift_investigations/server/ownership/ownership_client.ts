@@ -28,6 +28,7 @@ import {
   NIGHTSHIFT_OWNERSHIP_SO_TYPE,
   type NightshiftOwnershipAttributes,
 } from '../saved_objects/ownership_saved_object';
+import { invalidateWikiLinks } from './wiki_links';
 import { observe, observeOwner, type ObservationInput, type ObservationResult } from './observe';
 import {
   OwnershipNotFoundError,
@@ -138,10 +139,15 @@ export interface OwnershipClient {
   observe(request: KibanaRequest, input: ObservationInput): Promise<ObservationResult>;
 }
 
+/** How long a read of the records is reused. Every list and page asks for them again and again. */
+const STATE_CACHE_MS = 10 * 1000;
+
 export const createOwnershipClient = ({
   getDeps,
+  stateCacheMs = STATE_CACHE_MS,
 }: {
   getDeps: () => OwnershipClientDeps;
+  stateCacheMs?: number;
 }): OwnershipClient => {
   const getSpaceId = (request: KibanaRequest): string =>
     getDeps().spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
@@ -176,9 +182,51 @@ export const createOwnershipClient = ({
     }
   };
 
-  /** What is stored, upgraded on read. Nothing is written by reading. */
-  const readState = async (request: KibanaRequest) =>
-    normalizeState((await read(request))?.attributes ?? {});
+  /**
+   * What is stored, upgraded on read. Nothing is written by reading. Kept a few seconds per space
+   * (readers do not change it), shared by calls that arrive together, and dropped by any write
+   * made here. A write on another node shows after the few seconds.
+   */
+  const states = new Map<
+    string,
+    { at: number; state?: OwnershipState; pending?: Promise<OwnershipState> }
+  >();
+  const readState = async (request: KibanaRequest): Promise<OwnershipState> => {
+    if (stateCacheMs <= 0) {
+      return normalizeState((await read(request))?.attributes ?? {});
+    }
+    const spaceId = getSpaceId(request);
+    const have = states.get(spaceId);
+    if (have?.state && Date.now() - have.at < stateCacheMs) {
+      return have.state;
+    }
+    if (have?.pending) {
+      return have.pending;
+    }
+    const pending = read(request).then((found) => normalizeState(found?.attributes ?? {}));
+    const entry = { at: 0, pending } as NonNullable<ReturnType<typeof states.get>>;
+    states.set(spaceId, entry);
+    try {
+      const state = await pending;
+      // A write while this read was out leaves the entry removed: do not bring old data back.
+      if (states.get(spaceId) === entry) {
+        entry.state = state;
+        entry.at = Date.now();
+        entry.pending = undefined;
+      }
+      return state;
+    } catch (error) {
+      if (states.get(spaceId) === entry) {
+        states.delete(spaceId);
+      }
+      throw error;
+    }
+  };
+  const forget = (request: KibanaRequest) => {
+    const spaceId = getSpaceId(request);
+    states.delete(spaceId);
+    invalidateWikiLinks(spaceId);
+  };
 
   /** Who is writing: a person by name, or an API key by its name. */
   const writer = (request: KibanaRequest, source?: string) => {
@@ -214,6 +262,7 @@ export const createOwnershipClient = ({
       if (JSON.stringify(state) === unchanged) {
         return result;
       }
+      forget(request);
       const attributes: NightshiftOwnershipAttributes = {
         teams: state.teams,
         ...(state.services.length > 0 ? { services: state.services } : {}),
@@ -233,6 +282,7 @@ export const createOwnershipClient = ({
             { id: NIGHTSHIFT_OWNERSHIP_SO_ID, refresh: 'wait_for' }
           );
         }
+        forget(request);
         return result;
       } catch (error) {
         if (attempt === 0 && SavedObjectsErrorHelpers.isConflictError(error)) {
@@ -275,7 +325,7 @@ export const createOwnershipClient = ({
 
   return {
     listTeams: async (request) =>
-      (await readState(request)).teams.sort((a, b) => a.name.localeCompare(b.name)),
+      [...(await readState(request)).teams].sort((a, b) => a.name.localeCompare(b.name)),
 
     getTeam: async (request, slug) => findTeam(await readState(request), slug),
 

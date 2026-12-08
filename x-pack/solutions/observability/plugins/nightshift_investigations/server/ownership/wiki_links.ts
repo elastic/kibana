@@ -28,8 +28,6 @@ const words = (value: string) =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
 export interface WikiPageLike {
   id: string;
   title: string;
@@ -74,6 +72,12 @@ const toLinks = (pages: WikiPageLike[]): WikiLinks => {
   };
 };
 
+/**
+ * One pass over the pages: every label is looked up as a run of whole words in the page's text,
+ * through a map from normalised label to the targets that carry it. The result is what scanning
+ * every label with its own pattern gives (the longest label first, at most MAX_MENTIONS targets
+ * per page), without testing hundreds of patterns against every page.
+ */
 export const computeWikiLinks = (
   pages: readonly WikiPageLike[],
   { teams, services }: LinkTargets
@@ -89,13 +93,23 @@ export const computeWikiLinks = (
       }))
     ),
   ];
-  const patterns = targets
-    .filter(({ label }) => words(label).length >= MIN_MENTION_LENGTH)
-    .sort((a, b) => b.label.length - a.label.length)
-    .map(({ id, label }) => ({
-      id,
-      pattern: new RegExp(`(^| )${escapeRegExp(words(label))}($| )`),
-    }));
+  // The order the labels are tried in: longest first, then as listed.
+  const ranked = targets
+    .map((target, index) => ({ ...target, text: words(target.label), index }))
+    .filter(({ text }) => text.length >= MIN_MENTION_LENGTH)
+    .sort((a, b) => b.label.length - a.label.length || a.index - b.index);
+  const byLabel = new Map<string, Array<{ id: string; rank: number }>>();
+  const wordCounts = new Set<number>();
+  ranked.forEach(({ id, text }, rank) => {
+    const have = byLabel.get(text);
+    if (have) {
+      have.push({ id, rank });
+    } else {
+      byLabel.set(text, [{ id, rank }]);
+    }
+    wordCounts.add(text.split(' ').length);
+  });
+  const lengths = [...wordCounts].sort((a, b) => a - b);
 
   const linked = new Map<string, WikiPageLike[]>();
   for (const page of pages) {
@@ -103,18 +117,30 @@ export const computeWikiLinks = (
     if (page.entity_type === 'team' || page.entity_type === 'service') {
       continue;
     }
-    const text = words(`${page.title} ${page.description ?? ''}`);
-    const hits = new Set<string>();
-    for (const { id, pattern } of patterns) {
-      if (hits.size >= MAX_MENTIONS) {
-        break;
-      }
-      if (!hits.has(id) && pattern.test(text)) {
-        hits.add(id);
+    const tokens = words(`${page.title} ${page.description ?? ''}`).split(' ');
+    // The best (lowest) rank at which each target is named.
+    const best = new Map<string, number>();
+    for (const size of lengths) {
+      for (let at = 0; at + size <= tokens.length; at++) {
+        const found = byLabel.get(size === 1 ? tokens[at] : tokens.slice(at, at + size).join(' '));
+        for (const { id, rank } of found ?? []) {
+          if (rank < (best.get(id) ?? Infinity)) {
+            best.set(id, rank);
+          }
+        }
       }
     }
+    const hits = [...best]
+      .sort((a, b) => a[1] - b[1])
+      .slice(0, MAX_MENTIONS)
+      .map(([id]) => id);
     for (const id of hits) {
-      linked.set(id, [...(linked.get(id) ?? []), page]);
+      const list = linked.get(id);
+      if (list) {
+        list.push(page);
+      } else {
+        linked.set(id, [page]);
+      }
     }
   }
 
@@ -137,4 +163,64 @@ export const computeWikiLinks = (
     teamMap.set(team.slug, toLinks([...mine.values()]));
   }
   return { teams: teamMap, services: serviceMap };
+};
+
+// ---------------------------------------------------------------------------------------------
+// Cache
+// ---------------------------------------------------------------------------------------------
+
+const CACHE_TTL_MS = 60 * 1000;
+const cache = new Map<string, { at: number; fingerprint: string; links: WikiLinkCounts }>();
+
+/** Cheap: counts, the newest page time, and every name the links depend on. */
+const fingerprintOf = (pages: readonly WikiPageLike[], { teams, services }: LinkTargets) => {
+  let latest = '';
+  for (const page of pages) {
+    const at = (page as { updated_at?: string }).updated_at ?? '';
+    if (at > latest) {
+      latest = at;
+    }
+  }
+  return [
+    pages.length,
+    latest,
+    teams.length,
+    services.length,
+    teams
+      .map(
+        (t) =>
+          `${t.slug}|${t.name}|${t.aliases.join(',')}|${t.services.map((s) => `${s.name}:${s.status}`).join(',')}`
+      )
+      .join(';'),
+    services.map((s) => `${s.name}|${(s.telemetry_names ?? []).join(',')}`).join(';'),
+  ].join('#');
+};
+
+/**
+ * `computeWikiLinks`, kept for a minute per space. The key also carries a fingerprint of the
+ * inputs, so a changed page or record is seen at once; `invalidateWikiLinks` drops it on a write.
+ */
+export const getWikiLinks = (
+  spaceId: string,
+  pages: readonly WikiPageLike[],
+  targets: LinkTargets,
+  now: () => number = Date.now
+): WikiLinkCounts => {
+  const fingerprint = fingerprintOf(pages, targets);
+  const cached = cache.get(spaceId);
+  if (cached && cached.fingerprint === fingerprint && now() - cached.at < CACHE_TTL_MS) {
+    return cached.links;
+  }
+  const links = computeWikiLinks(pages, targets);
+  cache.set(spaceId, { at: now(), fingerprint, links });
+  return links;
+};
+
+/** Called on every ownership write. No space drops them all. */
+export const invalidateWikiLinks = (spaceId?: string) => {
+  if (spaceId === undefined) {
+    cache.clear();
+  } else {
+    cache.delete(spaceId);
+  }
 };

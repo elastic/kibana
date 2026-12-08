@@ -117,7 +117,9 @@ describe('buildSeenInDataSearch', () => {
     const search = buildSeenInDataSearch();
     expect(search.index).toBe('traces-*,logs-*,metrics-*');
     expect(search.ignore_unavailable).toBe(true);
-    expect(search.query.range['@timestamp'].gte).toBe('now-7d');
+    expect(search.query.range['@timestamp'].gte).toBe('now-7d/h');
+    expect(search.track_total_hits).toBe(false);
+    expect(search.request_cache).toBe(true);
     expect(search.aggs.services.terms.field).toBe('service.name');
     expect(search.aggs.services.aggs.last_seen).toEqual({ max: { field: '@timestamp' } });
     expect(search.aggs.services.aggs.signals.terms.field).toBe('data_stream.type');
@@ -168,8 +170,10 @@ describe('mergeSeenInData', () => {
 describe('createSeenInDataLookup', () => {
   const response = { aggregations: { services: { buckets: [bucket('cart', t1)] } } };
 
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+
   it('caches per user and space for the ttl', async () => {
-    let time = 0;
+    const time = 0;
     const search = jest.fn().mockResolvedValue(response);
     const lookup = createSeenInDataLookup({ logger: { debug: jest.fn() }, now: () => time });
     const es = { search } as never;
@@ -182,9 +186,75 @@ describe('createSeenInDataLookup', () => {
     // Another user in the same space does not share the first user's cache.
     await lookup('default', 'bo', es);
     expect(search).toHaveBeenCalledTimes(3);
+  });
+
+  it('returns a stale value at once and refreshes once in the background', async () => {
+    let time = 0;
+    const fresh = { aggregations: { services: { buckets: [bucket('cart', t2)] } } };
+    let release!: () => void;
+    const search = jest
+      .fn()
+      .mockResolvedValueOnce(response)
+      .mockImplementation(() => new Promise((resolve) => (release = () => resolve(fresh))));
+    const lookup = createSeenInDataLookup({ logger: { debug: jest.fn() }, now: () => time });
+    const es = { search } as never;
+
+    const [first] = await lookup('default', 'ana', es);
+    expect(first.last_seen).toBe('2026-12-07T10:00:00.000Z');
     time = 6 * 60 * 1000;
+    // Older than the ttl: the old names come back without waiting for the new search.
+    expect((await lookup('default', 'ana', es))[0].last_seen).toBe('2026-12-07T10:00:00.000Z');
+    expect((await lookup('default', 'ana', es))[0].last_seen).toBe('2026-12-07T10:00:00.000Z');
+    expect(search).toHaveBeenCalledTimes(2);
+    release();
+    await flush();
+    expect((await lookup('default', 'ana', es))[0].last_seen).toBe('2026-12-08T10:00:00.000Z');
+    expect(search).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the stale value, with a debug line, when the refresh fails', async () => {
+    let time = 0;
+    const debug = jest.fn();
+    const search = jest
+      .fn()
+      .mockResolvedValueOnce(response)
+      .mockRejectedValueOnce(new Error('boom'));
+    const lookup = createSeenInDataLookup({ logger: { debug }, now: () => time });
+    const es = { search } as never;
     await lookup('default', 'ana', es);
-    expect(search).toHaveBeenCalledTimes(4);
+    time = 6 * 60 * 1000;
+    expect(await lookup('default', 'ana', es)).toHaveLength(1);
+    await flush();
+    expect(debug).toHaveBeenCalledWith(expect.stringContaining('boom'));
+    expect(await lookup('default', 'ana', es)).toHaveLength(1);
+  });
+
+  it('on a cold cache waits only so long, answers without names, and fills the cache after', async () => {
+    jest.useFakeTimers();
+    try {
+      let finish!: () => void;
+      const search = jest
+        .fn()
+        .mockImplementation(() => new Promise((resolve) => (finish = () => resolve(response))));
+      const lookup = createSeenInDataLookup({ logger: { debug: jest.fn() }, coldWaitMs: 3000 });
+      const es = { search } as never;
+
+      const waiting = lookup('default', 'ana', es);
+      jest.advanceTimersByTime(3000);
+      await expect(waiting).resolves.toEqual([]);
+      // A second caller joins the lookup that is running.
+      const again = lookup('default', 'ana', es);
+      jest.advanceTimersByTime(3000);
+      await again;
+      expect(search).toHaveBeenCalledTimes(1);
+
+      finish();
+      await jest.advanceTimersByTimeAsync(0);
+      expect(await lookup('default', 'ana', es)).toHaveLength(1);
+      expect(search).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('fails soft: no names and a debug line', async () => {
