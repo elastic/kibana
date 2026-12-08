@@ -69,6 +69,8 @@ interface Props {
   validation: ValidationResults;
   setInvalidSpaceError?: (hasErrors: boolean) => void;
   disabled?: boolean;
+  /** Tamper protection state of the saved policy, as opposed to unsaved form edits. */
+  isSavedPolicyProtected?: boolean;
 }
 
 export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> = ({
@@ -77,6 +79,7 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
   validation,
   setInvalidSpaceError,
   disabled = false,
+  isSavedPolicyProtected,
 }) => {
   const { docLinks, notifications } = useStartServices();
   const { spaceId, isSpaceAwarenessEnabled } = useFleetStatus();
@@ -136,6 +139,11 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
     }
   }, [agentPolicy.id, notifications.toasts]);
   const policyHasElasticDefend = useMemo(() => hasElasticDefend(agentPolicy), [agentPolicy]);
+  // Uninstall tokens only exist once tamper protection is saved, so the token actions
+  // must not follow the unsaved switch state.
+  const isProtected =
+    (isSavedPolicyProtected ?? agentPolicy.is_protected ?? false) &&
+    (agentPolicy.is_protected ?? false);
   const isManagedPolicy = agentPolicy.is_managed === true;
   const isManagedOrAgentlessPolicy = isManagedPolicy || agentPolicy?.supports_agentless === true;
 
@@ -203,7 +211,7 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
               <EuiFlexItem grow={false}>
                 <MissingPrivilegesToolTip
                   missingPrivilege={
-                    policyHasElasticDefend && agentPolicy.is_protected && !authz.fleet.allAgents
+                    policyHasElasticDefend && isProtected && !authz.fleet.allAgents
                       ? 'Agents All'
                       : undefined
                   }
@@ -215,9 +223,7 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
                     onClick={() => {
                       setIsUninstallCommandFlyoutOpen(true);
                     }}
-                    disabled={
-                      !agentPolicy.is_protected || !policyHasElasticDefend || !authz.fleet.allAgents
-                    }
+                    disabled={!isProtected || !policyHasElasticDefend || !authz.fleet.allAgents}
                     data-test-subj="uninstallCommandLink"
                   >
                     {i18n.translate('xpack.fleet.agentPolicyForm.tamperingUninstallLink', {
@@ -229,7 +235,7 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
               <EuiFlexItem grow={false}>
                 <MissingPrivilegesToolTip
                   missingPrivilege={
-                    policyHasElasticDefend && agentPolicy.is_protected && !authz.fleet.allAgents
+                    policyHasElasticDefend && isProtected && !authz.fleet.allAgents
                       ? 'Agents All'
                       : undefined
                   }
@@ -241,9 +247,7 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
                     iconType="refresh"
                     isLoading={isRotating}
                     onClick={() => setIsRotateConfirmOpen(true)}
-                    disabled={
-                      !agentPolicy.is_protected || !policyHasElasticDefend || !authz.fleet.allAgents
-                    }
+                    disabled={!isProtected || !policyHasElasticDefend || !authz.fleet.allAgents}
                     data-test-subj="rotateUninstallTokenButton"
                   >
                     {i18n.translate('xpack.fleet.agentPolicyForm.rotateUninstallTokenButton', {
@@ -288,6 +292,7 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
     [
       agentPolicy.id,
       agentPolicy.is_protected,
+      isProtected,
       policyHasElasticDefend,
       updateAgentPolicy,
       disabled,
