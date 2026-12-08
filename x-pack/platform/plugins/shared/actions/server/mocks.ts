@@ -47,6 +47,8 @@ const createSetupMock = () => {
     isActionTypeEnabled: jest.fn(),
     registerConnectorLifecycleListener: jest.fn(),
     registerConnectorEventEmitter: jest.fn(),
+    registerAgentConnectorRunner: jest.fn(),
+    getAgentConnectorRunner: jest.fn(),
   });
   return mock;
 };
