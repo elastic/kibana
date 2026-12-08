@@ -47,17 +47,6 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
         longKeyHex: '1ad3049a0c33fc130853bf50a1f9b099311ece2c',
         blockSize: 64,
       },
-      sha256: {
-        empty: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-        polyHex: '44ac1d7a2936e30a5de07082fd65d6fe9b1fb658a1a98bfe65bc5959beac5dd0',
-        polyB64: 'RKwdeik24wpd4HCC/WXW/psftlihqYv+ZbxZWb6sXdA=',
-        helloHex: '3c48591d8d098a4538f5e013dfcf406e948eac4d3277b10bf614e295d6068179',
-        longHex: '2f3d335432c70b580af0e8e1b3674a7c020d683aa5f73aaaedfdc55af904c21c',
-        hmacHex: '8e0d5d65cff1242a4af66c8f4a32854fd5fb80edcc8aabe9b302b29c7c71dc20',
-        hmacB64: 'jg1dZc/xJCpK9myPSjKFT9X7gO3MiqvpswKynHxx3CA=',
-        longKeyHex: '2ae815435a37ed790fc044888c41484d54bf8059cbe2674f6a9ccd7378e2fe53',
-        blockSize: 64,
-      },
       sha512: {
         empty:
           'cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e',
@@ -112,7 +101,7 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
       }
     );
 
-    it('keeps the Shopify sha256 vectors when no encoding is given', () => {
+    it('leaves the built-in sha256 filters unchanged', () => {
       const engine = createWorkflowLiquidEngine({ strictFilters: true });
       expect(engine.evalValueSync('"Polyjuice" | sha256')).toBe(
         '44ac1d7a2936e30a5de07082fd65d6fe9b1fb658a1a98bfe65bc5959beac5dd0'
@@ -120,38 +109,36 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
       expect(engine.evalValueSync('"Polyjuice" | hmac_sha256: "Polina"')).toBe(
         '8e0d5d65cff1242a4af66c8f4a32854fd5fb80edcc8aabe9b302b29c7c71dc20'
       );
-      expect(engine.evalValueSync('value | sha256', { value: null })).toBe(vectors.sha256.empty);
-      expect(engine.evalValueSync('value | sha256', { value: undefined })).toBe(
-        vectors.sha256.empty
+    });
+
+    it('hashes null, undefined, nil and empty as empty strings', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      expect(engine.evalValueSync('value | md5', { value: null })).toBe(vectors.md5.empty);
+      expect(engine.evalValueSync('value | md5', { value: undefined })).toBe(vectors.md5.empty);
+      expect(engine.evalValueSync('nil | md5')).toBe(vectors.md5.empty);
+      expect(engine.evalValueSync('empty | md5')).toBe(vectors.md5.empty);
+      expect(engine.evalValueSync('"Polyjuice" | hmac_md5: nil')).toBe(
+        engine.evalValueSync('"Polyjuice" | hmac_md5: ""')
       );
     });
 
     it('joins array values before hashing, matching Liquid stringify', () => {
       const engine = createWorkflowLiquidEngine({ strictFilters: true });
-      expect(engine.evalValueSync('value | sha256', { value: ['Poly', 'juice'] })).toBe(
-        vectors.sha256.polyHex
-      );
-    });
-
-    it('hashes the nil and empty literals as empty strings', () => {
-      const engine = createWorkflowLiquidEngine({ strictFilters: true });
-      expect(engine.evalValueSync('nil | sha256')).toBe(vectors.sha256.empty);
-      expect(engine.evalValueSync('empty | sha256')).toBe(vectors.sha256.empty);
-      expect(engine.evalValueSync('"Polyjuice" | hmac_sha256: nil')).toBe(
-        engine.evalValueSync('"Polyjuice" | hmac_sha256: ""')
+      expect(engine.evalValueSync('value | md5', { value: ['Poly', 'juice'] })).toBe(
+        vectors.md5.polyHex
       );
     });
 
     it('rejects an unknown encoding', () => {
       const engine = createWorkflowLiquidEngine({ strictFilters: true });
-      expect(() => engine.evalValueSync('"Polyjuice" | sha256: "base64url"')).toThrow(
+      expect(() => engine.evalValueSync('"Polyjuice" | md5: "base64url"')).toThrow(
         'Unsupported digest encoding'
       );
     });
 
     it('checks the memory limit before hashing', () => {
       const engine = createWorkflowLiquidEngine({ memoryLimit: 1 });
-      expect(() => engine.evalValueSync('"Polyjuice" | sha256')).toThrow(
+      expect(() => engine.evalValueSync('"Polyjuice" | md5')).toThrow(
         'memory alloc limit exceeded'
       );
     });

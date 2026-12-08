@@ -215,8 +215,7 @@ export const LIQUID_FILTERS = [
   },
   {
     name: 'hmac_sha256',
-    description:
-      'Returns the HMAC-SHA256 digest of a string using the given secret key. Hex by default. Pass "base64" for base64.',
+    description: 'Returns the HMAC-SHA256 hex digest of a string using the given secret key',
     insertText: 'hmac_sha256: "${1:secret}"',
     example:
       '{{ "Polyjuice" | hmac_sha256: "Polina" }} => "8e0d5d65cff1242a4af66c8f4a32854fd5fb80edcc8aabe9b302b29c7c71dc20"',
@@ -405,8 +404,7 @@ export const LIQUID_FILTERS = [
   },
   {
     name: 'sha256',
-    description:
-      'Returns the SHA-256 digest of a string. Hex by default. Pass "base64" for base64.',
+    description: 'Returns the SHA-256 hex digest of a string',
     insertText: 'sha256',
     example:
       '{{ "Polyjuice" | sha256 }} => "44ac1d7a2936e30a5de07082fd65d6fe9b1fb658a1a98bfe65bc5959beac5dd0"',

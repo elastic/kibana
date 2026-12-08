@@ -14,10 +14,10 @@ import forge from 'node-forge/lib/forge';
 import 'node-forge/lib/hmac';
 import 'node-forge/lib/md5';
 import 'node-forge/lib/sha1';
-import 'node-forge/lib/sha256';
 import 'node-forge/lib/sha512';
 
-const ALGORITHMS = ['md5', 'sha1', 'sha256', 'sha512'] as const;
+// sha256 and hmac_sha256 are built into liquidjs.
+const ALGORITHMS = ['md5', 'sha1', 'sha512'] as const;
 
 type DigestAlgorithm = (typeof ALGORITHMS)[number];
 
