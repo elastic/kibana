@@ -53,7 +53,7 @@ export const writeNotifications = async (
     refresh: true,
     operations: notifications.flatMap((notification) => [
       { create: { _index: NOTIFICATION_DATA_STREAM_NAME } },
-      notification,
+      { space_ids: ['*'], ...notification },
     ]),
   });
 

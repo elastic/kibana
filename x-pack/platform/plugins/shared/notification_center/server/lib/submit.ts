@@ -9,7 +9,7 @@ import { firstValueFrom } from 'rxjs';
 import { inject, injectable } from 'inversify';
 import { CoreStart, InternalElasticsearchClient } from '@kbn/core-di-server';
 import type { ElasticsearchClient, FeatureFlagsStart } from '@kbn/core/server';
-import { notificationWriteSchema } from '../../common/notification_schema';
+import { ALL_SPACES, notificationWriteSchema } from '../../common/notification_schema';
 import {
   NOTIFICATION_TYPE_FLAGS,
   NOTIFICATION_TYPE_ENABLED_DEFAULT,
@@ -112,7 +112,7 @@ export class NotificationSubmitService {
       cta,
       ...(eventTimestamp && { event_timestamp: eventTimestamp }),
       ...(profileUid && { profile_uid: profileUid }),
-      ...(spaceIds && { space_ids: spaceIds }),
+      space_ids: spaceIds ?? [ALL_SPACES],
       ...(sender && { sender }),
     });
   }

@@ -56,7 +56,7 @@ export interface NotificationContent {
   cta?: Cta;
   /** Recipients. Omit for a system notification. */
   profile_uid?: string[];
-  /** Omit to show the notification in every space. */
+  /** Target spaces. Omit (or pass `['*']`) to show the notification in every space. */
   space_ids?: string[];
   sender?: NotificationSender;
 }

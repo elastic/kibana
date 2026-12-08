@@ -74,6 +74,9 @@ const profileUidSchema = lazySchema(() => z.string().min(1).max(256));
 /** Upper bound on recipients of one notification. Larger audiences need space-level targeting. */
 export const MAX_PROFILE_UIDS = 100;
 
+/** Sentinel in `space_ids` meaning the notification is visible in every space. */
+export const ALL_SPACES = '*' as const;
+
 const internalLinkSchema = lazySchema(() =>
   z
     .string()
@@ -157,8 +160,18 @@ const notificationObject = lazySchema(() =>
        * Absent means the notification is system-level and not addressed to anyone.
        */
       profile_uid: z.array(profileUidSchema).min(1).max(MAX_PROFILE_UIDS).optional(),
-      /** Target spaces; absent means the notification is visible in every space. */
-      space_ids: z.array(z.string().min(1).max(1024)).min(1).max(100).optional(),
+      /**
+       * Target spaces. `['*']` (`ALL_SPACES`) means every space; submit writes it when the producer
+       * omits the field. `*` cannot be combined with named spaces.
+       */
+      space_ids: z
+        .array(z.string().min(1).max(1024))
+        .min(1)
+        .max(100)
+        .refine((ids) => !ids.includes(ALL_SPACES) || ids.length === 1, {
+          message: `"${ALL_SPACES}" cannot be combined with other space ids`,
+        })
+        .optional(),
     })
     .strict()
 );

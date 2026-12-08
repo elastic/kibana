@@ -77,15 +77,7 @@ describe('UnreadStatusService', () => {
         bool: {
           filter: [
             { range: { '@timestamp': { gt: '2026-07-15T00:00:00.000Z' } } },
-            {
-              bool: {
-                should: [
-                  { term: { space_ids: 'default' } },
-                  { bool: { must_not: { exists: { field: 'space_ids' } } } },
-                ],
-                minimum_should_match: 1,
-              },
-            },
+            { terms: { space_ids: ['default', '*'] } },
             {
               bool: {
                 should: [

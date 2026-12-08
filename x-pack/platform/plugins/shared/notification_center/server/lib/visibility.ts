@@ -7,6 +7,7 @@
 
 import type { QueryDslQueryContainer } from "@elastic/elasticsearch/lib/api/types";
 import type { KibanaRequest, SecurityServiceStart } from "@kbn/core/server";
+import { ALL_SPACES } from "../../common/notification_schema";
 
 /**
  * Who the caller is allowed to see notifications for.
@@ -24,8 +25,8 @@ export interface NotificationVisibility {
 /**
  * Space and audience clauses.
  *
- * A notification is in the current space when `space_ids` lists it, or when it
- * lists no spaces (visible everywhere). Notifications for other spaces are excluded.
+ * A notification is in the current space when `space_ids` lists it or lists `*` (all spaces).
+ * Notifications for other spaces are excluded.
  *
  * A regular user matches `profile_uid`. A superuser also matches documents with no
  * `profile_uid`. A caller who is neither addressed nor an admin matches nothing.
@@ -34,13 +35,7 @@ export const buildNotificationVisibilityFilters = (
   visibility: NotificationVisibility
 ): QueryDslQueryContainer[] => {
   const spaceFilter: QueryDslQueryContainer = {
-    bool: {
-      should: [
-        { term: { space_ids: visibility.spaceId } },
-        { bool: { must_not: { exists: { field: "space_ids" } } } },
-      ],
-      minimum_should_match: 1,
-    },
+    terms: { space_ids: [visibility.spaceId, ALL_SPACES] },
   };
 
   const audience: QueryDslQueryContainer[] = [];

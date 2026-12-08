@@ -17,7 +17,7 @@ import { UnreadStatusService } from '../lib/query_unread_status';
 import type { NotificationReadState } from '../lib/read_state';
 import type { NotificationVisibility } from '../lib/visibility';
 
-/** Seeded docs name no user and no space, so only an admin in any space sees them. */
+/** Seeded docs name no user and are in all spaces, so only an admin in any space sees them. */
 const visibility: NotificationVisibility = {
   spaceId: 'default',
   includeSystem: true,
@@ -36,6 +36,7 @@ const doc = (
   type: 'modelStatus',
   title: `Title for ${id}`,
   severity: 'info',
+  space_ids: ['*'],
   ...overrides,
 });
 

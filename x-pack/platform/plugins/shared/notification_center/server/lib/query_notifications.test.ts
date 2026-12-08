@@ -88,15 +88,7 @@ describe('NotificationQueryService', () => {
 
     const [request] = search.mock.calls[0];
     expect(request?.query?.bool?.filter).toEqual([
-      {
-        bool: {
-          should: [
-            { term: { space_ids: 'default' } },
-            { bool: { must_not: { exists: { field: 'space_ids' } } } },
-          ],
-          minimum_should_match: 1,
-        },
-      },
+      { terms: { space_ids: ['default', '*'] } },
       { bool: { should: [{ term: { profile_uid: 'u_caller' } }], minimum_should_match: 1 } },
     ]);
   });

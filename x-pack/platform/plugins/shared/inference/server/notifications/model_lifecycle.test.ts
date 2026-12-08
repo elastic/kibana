@@ -12,23 +12,9 @@ import {
   MODEL_LIFECYCLE_STATE,
   modelLifecycleCtaLink,
   submitModelLifecycleNotification,
-  type ModelLifecycleNotificationInput,
+  
   type ModelLifecycleSubmitter,
 } from './model_lifecycle';
-
-const gemini: ModelLifecycleNotificationInput = {
-  modelId: 'gemini-3.5-flash',
-  state: MODEL_LIFECYCLE_STATE.deprecated,
-  title: 'Google Gemini 3.5 Flash is no longer going to be supported after December 25, 2026. [registered from inference plugin]',
-  searchQuery: 'gemini',
-};
-
-const gpt: ModelLifecycleNotificationInput = {
-  modelId: 'gpt-7.1',
-  state: MODEL_LIFECYCLE_STATE.ga,
-  title: 'OpenAI GPT-7.1 is now available [registered from inference plugin]',
-  searchQuery: 'gpt',
-};
 
 const createSubmitter = (
   status: SubmitNotificationResult['status'] = 'submitted'

@@ -220,9 +220,9 @@ result cap.
 | `severity`          | yes         | no — picks an arbitrary copy                | response field |
 | read state, mute    | no          | n/a                                         | response field |
 
-`space_ids` lists the spaces a notification belongs to. When the field is absent the
-notification is visible in every space. A caller only receives notifications for the space
-they are currently in, plus those unscoped notifications.
+`space_ids` lists the spaces a notification belongs to; `*` means every space. Submit writes
+`['*']` when the producer omits the field, and `*` cannot be mixed with named spaces. A caller only
+receives notifications whose `space_ids` contains their current space or `*`.
 
 `profile_uid` is the list of profile ids a notification is addressed to. Read privilege
 matches the caller against any element. All privilege also includes documents with no

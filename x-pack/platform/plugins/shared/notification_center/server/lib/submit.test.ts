@@ -89,6 +89,15 @@ describe('NotificationSubmitService', () => {
     expect(appendedDocument(request)).not.toHaveProperty('description');
   });
 
+  it('stores space_ids as ["*"] when the producer omits them', async () => {
+    const { service, index } = setup();
+
+    await service.submit(modelStatus, content);
+
+    const [request] = index.mock.calls[0];
+    expect(appendedDocument(request).space_ids).toEqual(['*']);
+  });
+
   it('stores a producer-provided severity', async () => {
     const { service, index } = setup();
 

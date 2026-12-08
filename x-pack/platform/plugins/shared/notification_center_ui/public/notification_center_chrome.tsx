@@ -88,7 +88,6 @@ export const NotificationCenterChrome = ({
   const [items, setItems] = useState<NotificationListItem[]>([]);
   const [hrefs, setHrefs] = useState<Record<string, string | undefined>>({});
   const [avatars, setAvatars] = useState<Record<string, NotificationSenderAvatar | undefined>>({});
-  const [listLoaded, setListLoaded] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [isMarkingAll, setIsMarkingAll] = useState(false);
@@ -172,7 +171,6 @@ export const NotificationCenterChrome = ({
           setItems(result.items);
           setHrefs(nextHrefs);
           setAvatars(nextAvatars);
-          setListLoaded(true);
           // Opening the bell clears the dot, but the items stay unread until clicked or cleared.
           const newest = result.items.reduce<string | undefined>(
             (latest, item) =>
@@ -289,9 +287,20 @@ export const NotificationCenterChrome = ({
   const viewItems = items.map((notification) =>
     toViewItem(notification, hrefs[notification.notification_id], avatars)
   );
-  const listUnreadCount = listLoaded ? viewItems.filter((item) => !item.isRead).length : undefined;
-  const unreadCount = listUnreadCount ?? polledUnreadCount;
-  const unreadCountCapped = listUnreadCount === undefined && polledUnreadCapped;
+  // The dot follows the polled status, which counts only what arrived after the bell was last
+  // opened. The list's unread items stay unread after opening, so they must not drive the dot.
+  const unreadCount = polledUnreadCount;
+  const unreadCountCapped = polledUnreadCapped;
+
+  const onOpenChange = useCallback((nextOpen: boolean) => {
+    if (nextOpen) {
+      // Clear the dot on click, without waiting for the list or the seen marker to be written.
+      setHasUnread(false);
+      setPolledUnreadCount(0);
+      setPolledUnreadCapped(false);
+    }
+    setIsOpen(nextOpen);
+  }, []);
 
   return (
     <NotificationCenter
@@ -304,7 +313,7 @@ export const NotificationCenterChrome = ({
       hasUnread={hasUnread}
       unreadCount={unreadCount}
       unreadCountCapped={unreadCountCapped}
-      onOpenChange={setIsOpen}
+      onOpenChange={onOpenChange}
       onMarkRead={(id) => {
         void markRead(id);
       }}

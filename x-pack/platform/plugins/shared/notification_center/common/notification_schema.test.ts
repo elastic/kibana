@@ -228,6 +228,15 @@ describe('notificationWriteSchema', () => {
       expect(parsed).not.toHaveProperty('space_ids');
     });
 
+    it('accepts "*" alone and rejects it mixed with named spaces', () => {
+      expect(notificationWriteSchema.parse({ ...validInput, space_ids: ['*'] }).space_ids).toEqual([
+        '*',
+      ]);
+      expect(() =>
+        notificationWriteSchema.parse({ ...validInput, space_ids: ['*', 'ops'] })
+      ).toThrow();
+    });
+
     it('accepts recipients and spaces', () => {
       const targeted = {
         ...validInput,

@@ -26,6 +26,7 @@ export interface NotificationDoc {
   type: string;
   title: string;
   severity: Severity;
+  space_ids?: string[];
 }
 
 export const daysAgo = (days: number) =>
@@ -38,6 +39,7 @@ export const makeDoc = (id: string, overrides: Partial<NotificationDoc> = {}): N
   type: 'modelStatus',
   title: `Title for ${id}`,
   severity: 'info',
+  space_ids: ['*'],
   ...overrides,
 });
 
