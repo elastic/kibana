@@ -178,6 +178,36 @@ describe('buildLeads', () => {
     expect(leads.map(({ severity }) => severity)).toEqual(['critical', 'medium', 'low']);
   });
 
+  it("shows a launch's command line, shortened as an alert's is, and the program where there is none", () => {
+    const [withCommand] = build([
+      finding({
+        actionKey: 'launch|cmd',
+        policyId: 'permission-prompts-off-outside-host',
+        source: 'endpoint',
+        executable: '/home/ec2-user/.local/share/claude/versions/2.1.332',
+        commandLine: '/home/ec2-user/.local/bin/claude --dangerously-skip-permissions -p fix',
+      }),
+    ]);
+    expect(withCommand.evidence).toEqual({
+      text: shortenCommand(
+        '/home/ec2-user/.local/bin/claude --dangerously-skip-permissions -p fix'
+      ),
+      isCommand: true,
+    });
+    expect(withCommand.evidence?.text).toContain('--dangerously-skip-permissions');
+    const [withProgram] = build([
+      finding({
+        actionKey: 'launch|exe',
+        policyId: 'launch-outside-domain',
+        source: 'endpoint',
+        executable: '/home/ec2-user/.local/share/claude/versions/2.1.332',
+      }),
+    ]);
+    expect(withProgram.evidence?.text).toBe(
+      shortenCommand('/home/ec2-user/.local/share/claude/versions/2.1.332')
+    );
+  });
+
   it('is one lead with both reasons when two policies matched one action', () => {
     const leads = build([
       finding({ actionKey: 'launch|1', policyId: 'tool-not-approved' }),

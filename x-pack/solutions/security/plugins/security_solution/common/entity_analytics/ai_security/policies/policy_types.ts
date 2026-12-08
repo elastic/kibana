@@ -98,6 +98,8 @@ export interface PolicyFinding {
   readonly osUser?: string;
   readonly processEntityId?: string;
   readonly executable?: string;
+  /** The launch's command line, where the policy's query keeps it. */
+  readonly commandLine?: string;
 }
 
 export interface PolicyFindingsResponse {

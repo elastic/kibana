@@ -168,6 +168,13 @@ describe('policy definitions', () => {
     );
   });
 
+  it("keeps the launch's command line for the permission prompts policy only", () => {
+    expect(getPolicyColumns('permission-prompts-off-outside-host')).toContain(
+      'process.command_line'
+    );
+    expect(getPolicyColumns('launch-outside-domain')).not.toContain('process.command_line');
+  });
+
   it('starts each new policy with the approved values the demo needs', () => {
     expect(getPolicy('permission-prompts-off-outside-host')?.defaultApproved).toEqual([]);
     expect(getPolicy('connector-action-not-approved')?.defaultApproved).toEqual(['jira:read']);

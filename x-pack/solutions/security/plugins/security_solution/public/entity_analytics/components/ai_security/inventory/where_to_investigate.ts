@@ -79,7 +79,10 @@ const findingWho = (
     : { name: finding.account, isUser: false };
 };
 
-/** What a finding says was done: the tool's name for a call, the program for a launch. The finding carries no command. */
+/**
+ * What a finding says was done: the tool's name for a call, and for a launch its command line, else the program. A
+ * launch's command line is there where the policy's query keeps it.
+ */
 const findingEvidence = (finding: PolicyFinding): Lead['evidence'] => {
   if (finding.source === 'claude_code') {
     // A call through an MCP server names the server beside the tool.
@@ -95,9 +98,8 @@ const findingEvidence = (finding: PolicyFinding): Lead['evidence'] => {
       ? { text: finding.connectorAction, isCommand: false }
       : undefined;
   }
-  return finding.executable
-    ? { text: shortenCommand(finding.executable), isCommand: true }
-    : undefined;
+  const launched = finding.commandLine ?? finding.executable;
+  return launched ? { text: shortenCommand(launched), isCommand: true } : undefined;
 };
 
 /**

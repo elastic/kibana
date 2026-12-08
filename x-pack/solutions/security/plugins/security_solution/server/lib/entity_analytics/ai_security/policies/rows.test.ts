@@ -46,6 +46,22 @@ describe('what a rule row says about an action', () => {
     expect(fields).not.toHaveProperty('isMock', true);
   });
 
+  it("keeps a launch's command line, and leaves it off a preview action", () => {
+    const row = {
+      action_key: 'host|process',
+      source: 'endpoint',
+      evaluation: 'match',
+      'host.id': 'host-id',
+      'process.entity_id': 'process-id',
+      'process.executable': '/home/u/.local/share/claude/versions/2.1.332',
+      'process.command_line': '/home/u/.local/bin/claude --dangerously-skip-permissions',
+    };
+    expect(toActionFields(row).commandLine).toBe(
+      '/home/u/.local/bin/claude --dangerously-skip-permissions'
+    );
+    expect(toPreviewAction(row)).not.toHaveProperty('commandLine');
+  });
+
   it('gives a preview action the same fields without the process', () => {
     const action = toPreviewAction({
       action_key: 'host|process',

@@ -60,11 +60,12 @@ export const toActionFields = (row: Row) => {
     osUser: str(row.os_user) ?? str(row['user.name']),
     processEntityId: str(row['process.entity_id']),
     executable: str(row['process.executable']),
+    commandLine: str(row['process.command_line']),
   };
 };
 
 export const toPreviewAction = (row: Row): PolicyPreviewAction => {
-  const { hostId, processEntityId, executable, ...fields } = toActionFields(row);
+  const { hostId, processEntityId, executable, commandLine, ...fields } = toActionFields(row);
   return { ...fields, evaluation: str(row.evaluation) as PolicyEvaluation };
 };
 

@@ -331,6 +331,7 @@ const getQueryParts = (id: AiPolicyId, space: string): PolicyQueryParts => {
           'source',
           'process.entity_id',
           'process.executable',
+          'process.command_line',
           'host.id',
           'host.name',
           'host_name',
