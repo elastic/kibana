@@ -7,6 +7,7 @@
 
 import {
   SNAPSHOT_INTERVAL_MS,
+  classifyShardingError,
   diffHealthyAgents,
   getRebalanceReason,
   isSnapshotDue,
@@ -39,8 +40,8 @@ describe('diffHealthyAgents', () => {
 
 describe('getRebalanceReason', () => {
   const none = {
-    evicted: 0,
     recovered: 0,
+    recoveredFromNoHealthyAgents: false,
     monitorsFailedOver: 0,
     monitorsMoved: 0,
     moveFailures: 0,
@@ -48,13 +49,32 @@ describe('getRebalanceReason', () => {
 
   it.each([
     [{}, undefined],
-    [{ evicted: 1 }, 'failover'],
+    [{ recovered: 1 }, undefined],
     [{ monitorsFailedOver: 2, recovered: 1 }, 'failover'],
-    [{ recovered: 1 }, 'recovery'],
+    [{ recovered: 1, monitorsMoved: 1 }, 'recovery'],
+    [{ recoveredFromNoHealthyAgents: true }, 'recovery'],
     [{ monitorsMoved: 1 }, 'rebalance'],
     [{ moveFailures: 1 }, 'move_failed'],
   ])('%j -> %s', (over, expected) => {
     expect(getRebalanceReason({ ...none, ...over })).toBe(expected);
+  });
+});
+
+describe('classifyShardingError', () => {
+  it.each([
+    [
+      { meta: { body: { error: { type: 'circuit_breaking_exception' } } } },
+      'circuit_breaking_exception',
+    ],
+    [{ output: { statusCode: 503 } }, 'http_503'],
+    [{ statusCode: 429 }, 'http_429'],
+    [{ code: 'ETIMEDOUT', message: 'connect ETIMEDOUT 10.0.0.1' }, 'ETIMEDOUT'],
+    [new TypeError('boom'), 'TypeError'],
+    [{ code: 'unsafe message with spaces', name: 'Error' }, 'Error'],
+    ['raw string', 'unknown'],
+    [null, 'unknown'],
+  ])('%j -> %s', (error, expected) => {
+    expect(classifyShardingError(error)).toBe(expected);
   });
 });
 
@@ -66,6 +86,11 @@ describe('summarizeDistribution', () => {
       monitorsPerAgentMax: 8,
       skewRatio: 2,
     });
+  });
+
+  it('floors the denominator at 1 when agents outnumber monitors', () => {
+    expect(summarizeDistribution({ a: 1, b: 1, c: 0, d: 0, e: 0 }).skewRatio).toBe(1);
+    expect(summarizeDistribution({ a: 2, b: 0, c: 0, d: 0 }).skewRatio).toBe(2);
   });
 
   it('averages the two middle values for an even agent count', () => {
