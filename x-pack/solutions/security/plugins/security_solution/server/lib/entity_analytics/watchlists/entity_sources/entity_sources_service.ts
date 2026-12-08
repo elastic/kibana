@@ -27,6 +27,7 @@ import { WatchlistConfigClient } from '../management/watchlist_config';
 import type { IdentityProvider, WatchlistsByEuid } from '../entities/service';
 import { createWatchlistEntitiesService } from '../entities/service';
 import { getIndexForWatchlist } from '../entities/utils';
+import { getBuiltInIndexSourceDefinition } from './built_in_index_sources';
 import { createIndexSyncService } from './sync/index_sync';
 import type { FullSyncState } from './sync/update_detection/update_detection';
 import type { SyncResult } from './sync/sources_sync';
@@ -154,6 +155,10 @@ export const createEntitySourcesService = ({
     source: MonitoringEntitySource
   ): Promise<ElasticsearchClient | undefined> => {
     const [coreStart, pluginsStart] = await getStartServices();
+    // The installer's index sources have no key: they are read as Kibana, from the index in code.
+    if (getBuiltInIndexSourceDefinition(namespace, source)) {
+      return coreStart.elasticsearch.client.asInternalUser;
+    }
     const esoClient = pluginsStart.encryptedSavedObjects?.getClient({
       includedHiddenTypes: [watchlistEntitySourceTypeName],
     });
@@ -341,7 +346,12 @@ export const createEntitySourcesService = ({
       : { sources: [] };
 
     await Promise.all(
-      existingReferencedSources.map(async (source) => {
+      existingReferencedSources.map(async (storedSource) => {
+        // A built-in index source is read by its definition in code, never by what is stored on it.
+        const source = {
+          ...storedSource,
+          ...getBuiltInIndexSourceDefinition(namespace, storedSource),
+        };
         const dataEsClient = source.type === 'index' ? await getSourceEsClient(source) : esClient;
         if (!dataEsClient) {
           logger.warn(`[WatchlistSync] Skipping index source ${source.id}: no API key stored.`);

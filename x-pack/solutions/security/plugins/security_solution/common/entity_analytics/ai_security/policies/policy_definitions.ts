@@ -160,8 +160,10 @@ export const getPolicy = (id: string): AiPolicyDefinition | undefined =>
  * The id of the policy's rule in the space. Universal Alerting rule IDs are unique across spaces on this
  * build (a second space creating the same ID gets a 409), so the space is part of the ID.
  */
+export const getPolicyRuleIdPrefix = (space: string): string => `ai-security-${space}-`;
+
 export const getPolicyRuleId = (id: AiPolicyId, space: string): string =>
-  `ai-security-${space}-${id}`;
+  `${getPolicyRuleIdPrefix(space)}${id}`;
 
 export const getPolicyIdFromRuleId = (ruleId: string, space: string): AiPolicyId | undefined =>
   AI_POLICIES.find((policy) => getPolicyRuleId(policy.id, space) === ruleId)?.id;

@@ -289,3 +289,10 @@ export const OWASP_TITLE = (id: string) => {
       return id;
   }
 };
+
+export const WATCHLIST_MADE = i18n.translate(`${ID}.watchlistMade`, {
+  defaultMessage: 'Users with a finding that matches now are on the AI policy findings watchlist.',
+});
+export const WATCHLIST_VIEW = i18n.translate(`${ID}.watchlistView`, {
+  defaultMessage: 'View in Entity analytics',
+});

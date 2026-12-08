@@ -16,6 +16,7 @@ import { useOpenPolicy } from './policy_focus';
 
 jest.mock('../../../../flyout_v2/use_flyout_api', () => ({ useFlyoutApi: jest.fn() }));
 jest.mock('../hooks/use_policies');
+jest.mock('./policy_watchlist_line', () => ({ PolicyWatchlistLine: () => null }));
 
 const openAiPolicyFlyout = jest.fn();
 const toggle = jest.fn();

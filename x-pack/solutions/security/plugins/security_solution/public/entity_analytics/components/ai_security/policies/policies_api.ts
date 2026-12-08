@@ -15,6 +15,7 @@ import {
   type AiPolicyId,
   type PolicyRuleBody,
 } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
+import { POLICY_WATCHLIST_NAME } from '../../../../../common/entity_analytics/ai_security/policies/policy_watchlist';
 import {
   AI_POLICIES_FINDINGS_URL,
   AI_POLICIES_PREVIEW_URL,
@@ -24,6 +25,7 @@ import {
   type SourceRecordRef,
 } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 
+const WATCHLISTS = '/api/entity_analytics/watchlists';
 const RULES = '/api/alerting/v2/rules';
 const HISTORY = '/api/alerting/v2/execution_history/rules';
 const CHANGES = '/internal/alerting/v2/change_history/rules';
@@ -230,4 +232,13 @@ export const readPolicyRevisionSnapshot = async (
     }
   );
   return snapshot;
+};
+
+/** The space's built-in watchlist of users with a finding, found by its name, or undefined while there is none. */
+export const readPolicyWatchlist = async (http: HttpSetup): Promise<{ id: string } | undefined> => {
+  const watchlists = await http.get<Array<{ id?: string; name: string }>>(`${WATCHLISTS}/list`, {
+    version: PUBLIC,
+  });
+  const found = watchlists.find(({ name }) => name === POLICY_WATCHLIST_NAME);
+  return found?.id ? { id: found.id } : undefined;
 };

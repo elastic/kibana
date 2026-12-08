@@ -92,6 +92,57 @@ describe('Watchlist sync queries', () => {
         range: { '@timestamp': { gte: 'now-14d', lte: 'now' } },
       });
     });
+
+    it('builds the same search with no source identifier field as with one equal to the identifier field', () => {
+      const base = buildIndexSourceSearchBody(
+        'user.email',
+        ['a@example.org'],
+        undefined,
+        100,
+        'a: b'
+      );
+      expect(
+        buildIndexSourceSearchBody(
+          'user.email',
+          ['a@example.org'],
+          undefined,
+          100,
+          'a: b',
+          undefined,
+          undefined
+        )
+      ).toEqual(base);
+      expect(
+        buildIndexSourceSearchBody(
+          'user.email',
+          ['a@example.org'],
+          undefined,
+          100,
+          'a: b',
+          undefined,
+          'user.email'
+        )
+      ).toEqual(base);
+    });
+
+    it('filters and groups on the source identifier field when it is given', () => {
+      const searchBody = buildIndexSourceSearchBody(
+        'user.email',
+        ['a@example.org'],
+        undefined,
+        100,
+        undefined,
+        undefined,
+        'data.user.email'
+      );
+      expect(searchBody.query?.bool?.must).toContainEqual({
+        terms: { 'data.user.email': ['a@example.org'] },
+      });
+      expect(JSON.stringify(searchBody)).not.toContain('"user.email"');
+      expect(searchBody.aggs?.identifiers?.composite?.sources).toEqual([
+        { identifier: { terms: { field: 'data.user.email' } } },
+      ]);
+    });
   });
 
   describe('buildEntitiesSearchBody', () => {

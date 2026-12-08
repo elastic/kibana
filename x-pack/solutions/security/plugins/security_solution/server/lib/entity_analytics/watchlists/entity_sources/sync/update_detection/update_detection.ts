@@ -177,7 +177,7 @@ export const createUpdateDetectionService = ({
     source: WatchlistDataSources.MonitoringEntitySource,
     correlationMap: CorrelationMap
   ) => {
-    const { identifierField } = source;
+    const { identifierField, sourceIdentifierField } = source;
     if (!identifierField) {
       logger.warn(`[WatchlistSync] Index source ${source.id} missing identifierField, skipping`);
       return { entities: [] as WatchlistBulkEntity[] };
@@ -198,7 +198,8 @@ export const createUpdateDetectionService = ({
         afterKey,
         pageSize,
         source.queryRule,
-        source.range
+        source.range,
+        sourceIdentifierField
       );
       const response = await dataEsClient.search<never, IndexSourceAggregation>({
         index: source.indexPattern,

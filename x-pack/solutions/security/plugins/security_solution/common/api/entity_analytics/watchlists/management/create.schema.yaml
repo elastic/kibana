@@ -69,6 +69,10 @@ paths:
                         type: string
                         maxLength: 256
                         description: Field used to query the entity store for index-type sources
+                      sourceIdentifierField:
+                        type: string
+                        maxLength: 256
+                        description: Field in the source index that holds the value, where its name differs from identifierField in the entity store. When absent, the source index is read on identifierField.
                       queryRule:
                         type: string
                         maxLength: 4096

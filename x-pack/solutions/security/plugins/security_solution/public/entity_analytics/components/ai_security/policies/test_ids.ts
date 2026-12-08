@@ -12,5 +12,7 @@ export const POLICIES_TEST_IDS = {
   preview: (id: string) => `aiSecurityPolicyPreview-${id}`,
   publish: (id: string) => `aiSecurityPolicyPublish-${id}`,
   toggle: (id: string) => `aiSecurityPolicyToggle-${id}`,
+  watchlist: 'aiSecurityPolicyWatchlist',
+  watchlistView: 'aiSecurityPolicyWatchlistView',
   finding: (key: string) => `aiSecurityPolicyFinding-${key}`,
 } as const;

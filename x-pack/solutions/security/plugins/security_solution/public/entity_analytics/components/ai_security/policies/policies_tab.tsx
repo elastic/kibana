@@ -32,6 +32,7 @@ import { usePolicies, usePolicyCoverage, usePolicyFindings } from '../hooks/use_
 import { useOpenPolicy } from './policy_focus';
 import type { PolicyState } from './policies_api';
 import { PolicyMetadata } from './policy_metadata';
+import { PolicyWatchlistLine } from './policy_watchlist_line';
 import { policyConditionSummary } from './policy_condition';
 import { POLICIES_TEST_IDS } from './test_ids';
 import * as i18n from './translations';
@@ -161,6 +162,7 @@ export const PoliciesTab = () => {
       <EuiText size="s" color="subdued">
         {i18n.POLICIES_DESCRIPTION}
       </EuiText>
+      <PolicyWatchlistLine />
       <EuiSpacer size="m" />
       <EuiPanel hasBorder paddingSize="none">
         <ul

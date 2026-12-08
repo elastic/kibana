@@ -119,6 +119,16 @@ export const UpdateableMonitoringEntitySourceProperties = lazySchema(() =>
       .optional()
       .describe('Field used to query the entity store for index-type sources'),
     /**
+     * Field in the source index that holds the value, where its name differs from identifierField in the entity store. When absent, the source index is read on identifierField.
+     */
+    sourceIdentifierField: z
+      .string()
+      .max(256)
+      .optional()
+      .describe(
+        'Field in the source index that holds the value, where its name differs from identifierField in the entity store. When absent, the source index is read on identifierField.'
+      ),
+    /**
      * KQL query used to filter data from the provided index patterns
      */
     queryRule: z

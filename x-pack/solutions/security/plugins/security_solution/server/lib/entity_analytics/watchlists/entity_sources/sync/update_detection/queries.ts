@@ -29,6 +29,8 @@ const ENTITY_NAME_SOURCE_FIELDS = [
  * Builds a search body for querying a user-specified source index during index source sync.
  * Filters by correlation field values (from entity store) and an optional KQL queryRule.
  * Groups results by the identifier field using a composite aggregation.
+ * `sourceIdentifierField` names the field in the source index when it differs from the entity store's
+ * identifier field. Absent, the source index is read on `identifierField`.
  */
 export const buildIndexSourceSearchBody = (
   identifierField: string,
@@ -36,11 +38,13 @@ export const buildIndexSourceSearchBody = (
   afterKey?: AfterKey,
   pageSize: number = 100,
   queryRule?: string,
-  range?: DateRange
+  range?: DateRange,
+  sourceIdentifierField?: string
 ): Omit<estypes.SearchRequest, 'index'> => {
   const effectiveRange = range ?? DEFAULT_RANGE;
+  const sourceField = sourceIdentifierField || identifierField;
   const must: estypes.QueryDslQueryContainer[] = [
-    { terms: { [identifierField]: correlationValues } },
+    { terms: { [sourceField]: correlationValues } },
     { range: { '@timestamp': { gte: effectiveRange.start, lte: effectiveRange.end } } },
   ];
 
@@ -55,7 +59,7 @@ export const buildIndexSourceSearchBody = (
       identifiers: {
         composite: {
           size: pageSize,
-          sources: [{ identifier: { terms: { field: identifierField } } }],
+          sources: [{ identifier: { terms: { field: sourceField } } }],
           ...(afterKey ? { after: afterKey } : {}),
         },
       },

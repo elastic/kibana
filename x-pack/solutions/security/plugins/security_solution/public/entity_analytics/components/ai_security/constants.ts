@@ -58,6 +58,7 @@ export const AI_AGENTS_QUERY_KEYS = {
   sourceData: 'ai-agent-source-data',
   policies: 'ai-agent-policies',
   policyFindings: 'ai-agent-policy-findings',
+  policyWatchlist: 'ai-agent-policy-watchlist',
   policyCoverage: 'ai-agent-policy-coverage',
   policyRecord: 'ai-agent-policy-record',
   evidenceRecord: 'ai-agent-evidence-record',

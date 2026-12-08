@@ -10,6 +10,7 @@ import {
   loggingSystemMock,
   savedObjectsClientMock,
 } from '@kbn/core/server/mocks';
+import { getPolicyWatchlistSourceSavedObjectId } from '../../../../../common/entity_analytics/ai_security/policies/policy_watchlist';
 import { createEntitySourcesService, syncWatchlistInBackground } from './entity_sources_service';
 
 jest.mock('../management/watchlist_config');
@@ -425,6 +426,104 @@ describe('createEntitySourcesService', () => {
         dataEsClient: esClient,
       })
     );
+  });
+
+  describe('a built-in index source', () => {
+    const builtInId = getPolicyWatchlistSourceSavedObjectId(namespace);
+    const internalClient = elasticsearchServiceMock.createElasticsearchClient();
+    const scopedClient = elasticsearchServiceMock.createElasticsearchClient();
+    const sourceSyncedWith = (stored: Record<string, unknown>, withKey: boolean) => {
+      mockGetEntitySourceIds.mockResolvedValue([stored.id]);
+      mockListEntitySources.mockResolvedValue({ sources: [stored] });
+      const getStartServices = jest.fn().mockResolvedValue([
+        {
+          elasticsearch: {
+            client: {
+              asInternalUser: internalClient,
+              asScoped: jest.fn().mockReturnValue({ asCurrentUser: scopedClient }),
+            },
+          },
+        },
+        {
+          encryptedSavedObjects: withKey
+            ? {
+                getClient: () => ({
+                  getDecryptedAsInternalUser: jest
+                    .fn()
+                    .mockResolvedValue({ attributes: { apiKeyId: 'kid', apiKey: 'secret' } }),
+                }),
+              }
+            : undefined,
+        },
+      ]);
+      return createEntitySourcesService({
+        esClient,
+        soClient,
+        logger,
+        namespace,
+        getStartServices: getStartServices as never,
+        hasEncryptionKey: true,
+      });
+    };
+
+    it('with no key is read as Kibana, by the definition in code and not by what is stored on it', async () => {
+      const service = sourceSyncedWith(
+        {
+          id: builtInId,
+          type: 'index',
+          name: 'ai-policy-findings',
+          indexPattern: 'some-other-index',
+          queryRule: '*',
+          identifierField: 'user.name',
+        },
+        false
+      );
+
+      await service.syncWatchlist('watchlist-1');
+
+      expect(mockCreateIndexSyncService).toHaveBeenCalledWith(
+        expect.objectContaining({ dataEsClient: internalClient })
+      );
+      const [[{ source }]] = mockPlainIndexSync.mock.calls[0];
+      expect(source).toMatchObject({
+        indexPattern: '.rule-events',
+        identifierField: 'user.email',
+        sourceIdentifierField: 'data.user.email',
+      });
+      expect(source.queryRule).toContain(`rule.id: ai-security-${namespace}-*`);
+    });
+
+    it('with a key is read with that key, as any index source is', async () => {
+      const service = sourceSyncedWith(
+        {
+          id: builtInId,
+          type: 'index',
+          apiKeyId: 'kid',
+          indexPattern: 'mine',
+          identifierField: 'a',
+        },
+        true
+      );
+
+      await service.syncWatchlist('watchlist-1');
+
+      expect(mockCreateIndexSyncService).toHaveBeenCalledWith(
+        expect.objectContaining({ dataEsClient: scopedClient })
+      );
+      const [[{ source }]] = mockPlainIndexSync.mock.calls[0];
+      expect(source.indexPattern).toBe('mine');
+    });
+
+    it('is only the one with the built-in ID: any other keyless index source is skipped', async () => {
+      const service = sourceSyncedWith(
+        { id: 'made-elsewhere', type: 'index', indexPattern: '.rule-events', identifierField: 'a' },
+        false
+      );
+
+      await service.syncWatchlist('watchlist-1');
+
+      expect(mockCreateIndexSyncService).not.toHaveBeenCalled();
+    });
   });
 
   it('does not treat a referenced source as orphaned just because the space has more than 10 sources total', async () => {

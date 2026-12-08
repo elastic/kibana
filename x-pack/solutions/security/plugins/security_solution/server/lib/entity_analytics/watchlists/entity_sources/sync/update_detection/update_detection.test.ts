@@ -162,6 +162,47 @@ describe('Watchlist update detection service', () => {
       expect(dataEsClient.bulk).not.toHaveBeenCalled();
     });
 
+    it('reads the source index on sourceIdentifierField and maps its values to entities by the correlation map', async () => {
+      const internalEsClient = elasticsearchServiceMock.createElasticsearchClient();
+      const dataEsClient = elasticsearchServiceMock.createElasticsearchClient();
+      dataEsClient.search.mockResolvedValue({
+        aggregations: {
+          identifiers: {
+            buckets: [{ key: { identifier: 'a@example.org' }, doc_count: 2 }],
+            after_key: undefined,
+          },
+        },
+      } as never);
+      internalEsClient.bulk.mockResolvedValue({ errors: false } as never);
+
+      const service = createUpdateDetectionService({
+        internalEsClient,
+        dataEsClient,
+        logger,
+        crudClient: createMockCrudClient(),
+        watchlist: { id: 'w', name: 'w', index: '.watchlist-entities-default' },
+      });
+
+      const result = await service.updateDetection(
+        {
+          ...indexSource,
+          identifierField: 'user.email',
+          sourceIdentifierField: 'data.user.email',
+          indexPattern: '.rule-events',
+        },
+        createEntityStoreEntityIdsByType({ user: ['user:a', 'user:b'] }),
+        new Map([['a@example.org', { euids: ['user:a', 'user:b'], entityType: 'user' as const }]]),
+        emptyWatchlistsByEuid
+      );
+
+      const params = dataEsClient.search.mock.calls[0][0] as CapturedSearchRequest;
+      expect(params.index).toBe('.rule-events');
+      expect(params.query?.bool?.must).toContainEqual({
+        terms: { 'data.user.email': ['a@example.org'] },
+      });
+      expect(result.entities.map((entity) => entity.euid)).toEqual(['user:a', 'user:b']);
+    });
+
     it('skips sync when correlation map is empty', async () => {
       const internalEsClient = elasticsearchServiceMock.createElasticsearchClient();
       const dataEsClient = elasticsearchServiceMock.createElasticsearchClient();
