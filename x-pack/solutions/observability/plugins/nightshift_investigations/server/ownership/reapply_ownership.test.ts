@@ -71,6 +71,7 @@ describe('reapplyOwnership', () => {
       expect.objectContaining({
         services: ['shipping'],
         team: 'platform',
+        teams: ['platform'],
         team_status: 'confirmed',
       }),
     ]);

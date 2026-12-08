@@ -216,6 +216,17 @@ export interface SeenInData {
   signals?: SeenSignal[];
 }
 
+/** One place a service was seen: the data itself (`elasticsearch`) or a connected source. */
+export interface SeenInSource {
+  source: string;
+  /** "Traces, logs": what was seen there. */
+  detail?: string;
+  last_seen?: string;
+}
+
+/** The source id for names seen in `service.name` in Elasticsearch data. */
+export const SEEN_IN_ELASTICSEARCH = 'elasticsearch';
+
 /** A service as the services routes return it: the record plus its owner. */
 export interface ServiceRecord extends OwnedService, WikiLinks {
   id: string;
@@ -224,6 +235,8 @@ export interface ServiceRecord extends OwnedService, WikiLinks {
   other_owners?: Array<{ team: string; name: string; status: OwnershipStatus; source?: string }>;
   /** Its name appears in `service.name` in the data (last 7 days). Read from the data, never stored. */
   seen_in_data?: SeenInData;
+  /** Where it was seen, Elasticsearch data first; connected sources are added by the list. */
+  seen_in?: SeenInSource[];
   /** A name seen in the data that has no record yet, so there is nothing to accept or dismiss. */
   no_record?: boolean;
 }

@@ -6,7 +6,13 @@
  */
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
-import { splitServices, type SeenSignal, type ServiceRecord } from '../../common/ownership';
+import {
+  SEEN_IN_ELASTICSEARCH,
+  splitServices,
+  type SeenInSource,
+  type SeenSignal,
+  type ServiceRecord,
+} from '../../common/ownership';
 
 /**
  * Services the data shows: `service.name` values in logs, traces and metrics over the last 7 days.
@@ -157,8 +163,16 @@ export const mapObservedServices = (response: {
   }));
 };
 
+const seenInElasticsearch = (last_seen: string, signals: SeenSignal[]): SeenInSource[] => [
+  {
+    source: SEEN_IN_ELASTICSEARCH,
+    detail: signals.map(({ type }) => type).join(', ') || undefined,
+    last_seen,
+  },
+];
+
 /**
- * Adds `seen_in_data` to the records whose name or telemetry names are in the data (any case),
+ * Adds `seen_in_data` (and `seen_in`) to the records whose name or telemetry names are in the data (any case),
  * plus a row with no owner for each observed name no record matches.
  */
 export const mergeSeenInData = (
@@ -181,9 +195,11 @@ export const mergeSeenInData = (
     }
     const seen = names.map((name) => byName.get(name)!);
     const last_seen = seen.map((entry) => entry.last_seen).sort()[seen.length - 1];
+    const signals = mergeSignals(seen.map((entry) => entry.signals));
     return {
       ...record,
-      seen_in_data: { last_seen, signals: mergeSignals(seen.map((entry) => entry.signals)) },
+      seen_in_data: { last_seen, signals },
+      seen_in: seenInElasticsearch(last_seen, signals),
     };
   });
   const unmatched = observed
@@ -194,6 +210,7 @@ export const mergeSeenInData = (
       // Nobody has said anything about it, so it is not an accepted record.
       status: 'suggested',
       seen_in_data: { last_seen, signals },
+      seen_in: seenInElasticsearch(last_seen, signals),
       no_record: true,
     }));
   return [...merged, ...unmatched].sort((a, b) => a.name.localeCompare(b.name));

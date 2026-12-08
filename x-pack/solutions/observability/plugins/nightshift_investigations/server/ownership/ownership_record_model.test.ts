@@ -8,7 +8,7 @@
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import type { Team } from '../../common/ownership';
 import { API_KEY_USER, setupOwnership } from './ownership_test_utils';
-import { resolveTeam, suggestTeams } from './resolve_team';
+import { resolveTeam } from './resolve_team';
 
 const request = httpServerMock.createKibanaRequest();
 
@@ -105,8 +105,8 @@ describe('the record model', () => {
   });
 });
 
-describe('suggested records are never owners', () => {
-  it('resolveTeam ignores a suggested team and a suggested claim on an accepted team', () => {
+describe('who owns an investigation', () => {
+  it('resolveTeam counts a suggested team or claim, and ignores dismissed records', () => {
     const teams = [
       team({
         slug: 'es',
@@ -115,26 +115,6 @@ describe('suggested records are never owners', () => {
         services: [{ name: 'api', status: 'accepted' }],
       }),
       team({ slug: 'ops', name: 'Ops', services: [{ name: 'api', status: 'suggested' }] }),
-    ];
-
-    expect(resolveTeam({ services: ['api'], teams })).toMatchObject({
-      status: 'suggested',
-      team: 'es',
-    });
-    expect(suggestTeams({ services: ['api'], teams })).toEqual(['es', 'ops']);
-    expect(
-      resolveTeam({
-        services: ['api'],
-        teams: [
-          ...teams,
-          team({ slug: 'real', name: 'Real', services: [{ name: 'api', status: 'accepted' }] }),
-        ],
-      })
-    ).toMatchObject({ team: 'real', status: 'confirmed' });
-  });
-
-  it('ignores dismissed records', () => {
-    const teams = [
       team({
         slug: 'a',
         name: 'A',
@@ -144,8 +124,11 @@ describe('suggested records are never owners', () => {
       team({ slug: 'c', name: 'C', services: [{ name: 'api', status: 'dismissed' }] }),
     ];
 
-    expect(resolveTeam({ services: ['api'], teams })).toBeUndefined();
-    expect(suggestTeams({ services: ['api'], teams })).toEqual([]);
+    expect(resolveTeam({ services: ['api'], teams })).toMatchObject({
+      team: 'es',
+      teams: ['es', 'ops'],
+    });
+    expect(resolveTeam({ services: ['api'], teams: teams.slice(2) })).toBeUndefined();
   });
 });
 

@@ -8,7 +8,7 @@
 import type { Logger } from '@kbn/core/server';
 import type { MetadataFieldValue } from '@kbn/agent-builder-common';
 import { splitServices, type Team } from '../../common/ownership';
-import { resolveTeam, suggestTeams } from './resolve_team';
+import { resolveTeam } from './resolve_team';
 
 /** The part of Agent Builder's conversation client this needs. */
 export interface OwnershipConversations {
@@ -60,37 +60,32 @@ export const applyOwnership = async ({
 
   const personSet = metadata.team_set_by_person === true;
   if (!personSet) {
-    const resolved = resolveTeam({ services, teams });
+    // The owner teams of the services are assigned directly; a team a person removed stays off.
+    const resolved = resolveTeam({
+      services,
+      teams,
+      removed: asList(metadata.removed_teams),
+    });
     const currentTeam =
       typeof metadata.team === 'string' && metadata.team ? metadata.team : undefined;
     if (resolved) {
       if (
         resolved.team !== currentTeam ||
-        resolved.status !== metadata.team_status ||
-        resolved.source !== metadata.team_source
+        resolved.source !== metadata.team_source ||
+        resolved.teams.join('\n') !== asList(metadata.teams).join('\n')
       ) {
         patch.team = resolved.team;
-        patch.team_status = resolved.status;
+        // Kept for compatibility with the stored field; never shown.
+        patch.team_status = 'confirmed';
         patch.team_source = resolved.source;
+        patch.teams = resolved.teams;
       }
-    } else if (clearWhenUnowned && currentTeam) {
+    } else if (clearWhenUnowned && (currentTeam || asList(metadata.teams).length > 0)) {
       patch.team = '';
-      patch.team_status = 'suggested';
+      patch.team_status = 'confirmed';
       patch.team_source = '';
+      patch.teams = [];
     }
-  }
-
-  // Every owning team is offered, minus the ones already added or dismissed by a person.
-  // The main team is shown on its own, so it is not suggested as well.
-  const mainTeam = typeof patch.team === 'string' ? patch.team : metadata.team;
-  const excluded = new Set([
-    ...asList(metadata.teams),
-    ...asList(metadata.removed_teams),
-    ...(typeof mainTeam === 'string' && mainTeam ? [mainTeam] : []),
-  ]);
-  const suggestions = suggestTeams({ services, teams }).filter((slug) => !excluded.has(slug));
-  if (suggestions.join('\n') !== asList(metadata.team_suggestions).join('\n')) {
-    patch.team_suggestions = suggestions;
   }
 
   if (Object.keys(patch).length === 0) {

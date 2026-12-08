@@ -159,6 +159,12 @@ describe('mergeSeenInData', () => {
       signals: [],
     });
     expect(merged.find(({ name }) => name === 'billing')?.seen_in_data).toBeUndefined();
+    expect(merged.find(({ name }) => name === 'billing')?.seen_in).toBeUndefined();
+    // Elasticsearch data is a source of its own, with what was seen there.
+    expect(merged.find(({ name }) => name === 'payments')?.seen_in).toEqual([
+      { source: 'elasticsearch', detail: undefined, last_seen: 'b' },
+    ]);
+    expect(merged.find(({ name }) => name === 'ghost')?.seen_in?.[0]?.source).toBe('elasticsearch');
     expect(merged.find(({ name }) => name === 'ghost')).toMatchObject({
       no_record: true,
       seen_in_data: { last_seen: 'c', signals: [] },

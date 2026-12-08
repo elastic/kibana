@@ -7,11 +7,11 @@
 
 import type { Team } from '../../common/ownership';
 import { applyOwnership } from './apply_ownership';
-import { resolveTeam, suggestTeams } from './resolve_team';
+import { resolveTeam } from './resolve_team';
 
 const team = (
   slug: string,
-  services: Array<[string, 'confirmed' | 'suggested', string?]>
+  services: Array<[string, 'confirmed' | 'suggested' | 'dismissed', string?]>
 ): Team => ({
   slug,
   name: slug.toUpperCase(),
@@ -26,59 +26,63 @@ const team = (
 });
 
 describe('resolveTeam', () => {
-  it('uses the confirmed owner of the alerted service', () => {
+  it('assigns the owner of the alerted service', () => {
     const resolved = resolveTeam({
       services: ['Checkout'],
       teams: [team('payments', [['checkout', 'confirmed']])],
     });
 
-    expect(resolved).toMatchObject({ team: 'payments', status: 'confirmed' });
-    expect(resolved?.source).toContain('Checkout is owned by PAYMENTS (confirmed)');
+    expect(resolved).toMatchObject({ team: 'payments', teams: ['payments'] });
+    expect(resolved?.source).toBe('Checkout is owned by PAYMENTS');
   });
 
-  it('prefers a confirmed owner of a later service over a suggested owner of the first', () => {
-    expect(
-      resolveTeam({
-        services: ['a', 'b'],
-        teams: [team('x', [['a', 'suggested']]), team('y', [['b', 'confirmed']])],
-      })
-    ).toMatchObject({ team: 'y', status: 'confirmed' });
-  });
-
-  it('marks a suggested owner as suggested and names the other candidates', () => {
+  it('counts an owner of any status except dismissed', () => {
     const resolved = resolveTeam({
       services: ['fleet-server'],
       teams: [
         team('streams', [['fleet-server', 'suggested', 'GitHub']]),
-        team('agent', [['fleet-server', 'suggested']]),
+        { ...team('gone', [['fleet-server', 'confirmed']]), status: 'dismissed' },
+        team('other', [['fleet-server', 'dismissed']]),
       ],
     });
 
-    expect(resolved).toMatchObject({ team: 'streams', status: 'suggested' });
-    expect(resolved?.source).toContain('suggested from GitHub');
-    expect(resolved?.source).toContain('also suggested: AGENT');
+    expect(resolved).toMatchObject({ team: 'streams', teams: ['streams'] });
+  });
+
+  it('gives the first service owner as the team and every distinct owner in service order', () => {
+    expect(
+      resolveTeam({
+        services: ['checkout', 'shipping', 'cart'],
+        teams: [
+          team('cart-team', [['cart', 'suggested']]),
+          team('logistics', [['shipping', 'confirmed']]),
+          team('payments', [
+            ['checkout', 'suggested'],
+            ['cart', 'confirmed'],
+          ]),
+          team('unrelated', [['email', 'confirmed']]),
+        ],
+      })
+    ).toMatchObject({ team: 'payments', teams: ['payments', 'logistics', 'cart-team'] });
+  });
+
+  it('skips a team a person removed', () => {
+    expect(
+      resolveTeam({
+        services: ['checkout', 'shipping'],
+        teams: [
+          team('payments', [['checkout', 'confirmed']]),
+          team('logistics', [['shipping', 'confirmed']]),
+        ],
+        removed: ['payments'],
+      })
+    ).toMatchObject({ team: 'logistics', teams: ['logistics'] });
   });
 
   it('gives no team for a service nobody owns', () => {
     expect(resolveTeam({ services: ['mystery'], teams: [team('x', [['a', 'confirmed']])] })).toBe(
       undefined
     );
-  });
-});
-
-describe('suggestTeams', () => {
-  it('offers every owning team, confirmed owners first, then in service order', () => {
-    expect(
-      suggestTeams({
-        services: ['checkout', 'shipping', 'cart'],
-        teams: [
-          team('cart-team', [['cart', 'suggested']]),
-          team('logistics', [['shipping', 'confirmed']]),
-          team('payments', [['checkout', 'suggested']]),
-          team('unrelated', [['email', 'confirmed']]),
-        ],
-      })
-    ).toEqual(['logistics', 'payments', 'cart-team']);
   });
 });
 
@@ -104,7 +108,8 @@ describe('applyOwnership', () => {
       services: ['checkout'],
       team: 'payments',
       team_status: 'confirmed',
-      team_source: 'checkout is owned by PAYMENTS (confirmed)',
+      team_source: 'checkout is owned by PAYMENTS',
+      teams: ['payments'],
     });
   });
 
@@ -119,13 +124,10 @@ describe('applyOwnership', () => {
     });
 
     expect(result).toMatchObject({ changed: true, skippedPersonSet: true });
-    expect(conversations.patchMetadata).toHaveBeenCalledWith('c1', {
-      services: ['checkout'],
-      team_suggestions: ['payments'],
-    });
+    expect(conversations.patchMetadata).toHaveBeenCalledWith('c1', { services: ['checkout'] });
   });
 
-  it('suggests every other owning team, but not the main team or dismissed ones', async () => {
+  it('assigns every owning team, but not one a person removed', async () => {
     const conversations = makeConversations({ removed_teams: ['cart-team'] });
 
     await applyOwnership({
@@ -141,7 +143,33 @@ describe('applyOwnership', () => {
 
     expect(conversations.patchMetadata).toHaveBeenCalledWith(
       'c1',
-      expect.objectContaining({ team: 'payments', team_suggestions: ['logistics'] })
+      expect.objectContaining({
+        team: 'payments',
+        team_status: 'confirmed',
+        teams: ['payments', 'logistics'],
+      })
+    );
+    expect(conversations.patchMetadata.mock.calls[0][1]).not.toHaveProperty('team_suggestions');
+  });
+
+  it('re-assigns when the owner of a service changes', async () => {
+    const conversations = makeConversations({
+      services: ['checkout'],
+      team: 'payments',
+      teams: ['payments'],
+      team_source: 'checkout is owned by PAYMENTS',
+    });
+
+    await applyOwnership({
+      conversations,
+      conversationId: 'c1',
+      services: [],
+      teams: [team('billing', [['checkout', 'confirmed']])],
+    });
+
+    expect(conversations.patchMetadata).toHaveBeenCalledWith(
+      'c1',
+      expect.objectContaining({ team: 'billing', teams: ['billing'] })
     );
   });
 
@@ -149,8 +177,9 @@ describe('applyOwnership', () => {
     const conversations = makeConversations({
       services: ['checkout', 'cart'],
       team: 'payments',
+      teams: ['payments'],
       team_status: 'confirmed',
-      team_source: 'checkout is owned by PAYMENTS (confirmed)',
+      team_source: 'checkout is owned by PAYMENTS',
     });
 
     const result = await applyOwnership({
@@ -181,8 +210,9 @@ describe('applyOwnership', () => {
     });
     expect(cleared.patchMetadata).toHaveBeenCalledWith('c1', {
       team: '',
-      team_status: 'suggested',
+      team_status: 'confirmed',
       team_source: '',
+      teams: [],
     });
   });
 });
