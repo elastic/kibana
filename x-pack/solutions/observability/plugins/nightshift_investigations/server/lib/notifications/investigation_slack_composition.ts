@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { randomUUID } from 'crypto';
 import { md, serializeMarkdown } from '@elastic/isomer-sdk/markdown';
 import { clampSlackText } from '@elastic/isomer-sdk/slack';
 import { i18n } from '@kbn/i18n';
@@ -303,7 +304,8 @@ const timedOutLabel = (): string =>
     defaultMessage: 'Investigation timed out',
   });
 
-const CHART_SLOT = 'nightshift-chart-slot';
+// Unique per process, so no authored text or title can be taken for the slot.
+const CHART_SLOT = `nightshift-chart-slot-${randomUUID()}`;
 
 /** Lays an investigation's lifecycle message out as an Isomer composition. */
 export const buildInvestigationSlackComposition = (
@@ -353,9 +355,7 @@ export const buildInvestigationSlackComposition = (
       automation
     ),
     ...leadNodes(findings.filter(({ label }) => label !== 'Conclusion')),
-    ...(nativeChart && findings.some(({ label, lead }) => label === 'Impact' && lead)
-      ? [markdown(CHART_SLOT)]
-      : []),
+    ...(nativeChart ? [markdown(CHART_SLOT)] : []),
     ...leadNodes(findings.filter(({ label }) => label === 'Conclusion')),
     ...detailsSection(findings, readable.hypotheses, readable.recommendations),
     openInvestigation(url),
@@ -387,8 +387,8 @@ export const renderInvestigationSlackMessage = ({
         : block
     );
 
-  // Slack rejects a chart block inside a container, so the chart replaces a slot between the impact
-  // lead and the rest. Isomer does not model the block.
+  // Slack rejects a chart block inside a container, so the chart replaces a slot after the leads
+  // and before the conclusion. Isomer does not model the block.
   const evidence =
     (params.phase ?? 'completed') === 'completed' ? params.investigation.impact?.chart : undefined;
   const chart = evidence && evidenceChartToSlackBlock(evidence);

@@ -51,6 +51,39 @@ const yLabel = ({ label, unit }: EvidenceChart['y_axis']): string | undefined =>
   return text ? clampSlackText(text, MAX_AXIS_LABEL_LENGTH) : undefined;
 };
 
+interface Bucket {
+  x: string;
+  time: number;
+  label: string;
+}
+
+/** Thins to Slack's point limit over the whole window, keeping the highest bucket so a spike survives. */
+const thin = (buckets: Bucket[], series: EvidenceChart['series']): Bucket[] => {
+  const picked = spreadEvenly(buckets, MAX_POINTS);
+  if (picked.length === buckets.length) {
+    return picked;
+  }
+  // Only a bucket every series has can be drawn, so only one of those can be the peak.
+  const height = ({ x }: Bucket): number => {
+    const ys = series.map(({ points }) => points.find((point) => point.x === x)?.y);
+    return ys.every((y) => y !== undefined) ? Math.max(...(ys as number[])) : -Infinity;
+  };
+  const peak = buckets.reduce((best, bucket) => (height(bucket) > height(best) ? bucket : best));
+  if (picked.some((bucket) => bucket.time === peak.time || height(bucket) >= height(peak))) {
+    return picked;
+  }
+  // The peak sits between two kept buckets: swap in for the nearer one that is not an end.
+  const before = picked.filter(({ time }) => time < peak.time).length - 1;
+  const swap = [before, before + 1]
+    .filter((index) => index > 0 && index < picked.length - 1)
+    .reduce((best, index) =>
+      Math.abs(picked[index].time - peak.time) < Math.abs(picked[best].time - peak.time)
+        ? index
+        : best
+    );
+  return picked.map((bucket, index) => (index === swap ? peak : bucket));
+};
+
 const timeLabeler = (times: number[]) => {
   const days = new Set(times.map((time) => new Date(time).toISOString().slice(0, 10)));
   const seconds = times.some((time) => time % 60_000 !== 0);
@@ -84,8 +117,7 @@ export const evidenceChartToSlackBlock = (chart: EvidenceChart): SlackBlock | un
   if (temporal) {
     keyed.sort((a, b) => a.time - b.time);
   }
-  // Slack draws at most 20 points: thin a time series over its whole window so the end stays.
-  const shown = temporal ? spreadEvenly(keyed, MAX_POINTS) : keyed;
+  const shown = temporal ? thin(keyed, series) : keyed;
   const categories = shown.map(({ label }) => label);
 
   const names = series.map(({ name }) => clampSlackText(name.trim(), MAX_LABEL_LENGTH));

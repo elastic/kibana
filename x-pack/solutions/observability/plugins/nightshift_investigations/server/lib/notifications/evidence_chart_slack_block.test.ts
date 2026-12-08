@@ -143,6 +143,44 @@ describe('evidenceChartToSlackBlock', () => {
     expect([categories[0], categories[19]]).toEqual(['09:00', '09:29']);
   });
 
+  it('keeps the highest bucket when thinning a long time series', () => {
+    const xs = Array.from({ length: 30 }, (_, i) =>
+      new Date(Date.UTC(2026, 11, 4, 9, i)).toISOString()
+    );
+    const block = evidenceChartToSlackBlock(
+      errorRate({
+        series: [{ name: 'a', points: xs.map((x, i) => ({ x, y: i === 4 ? 99 : 1 })) }],
+      })
+    );
+    const chart = block?.chart as {
+      axis_config: { categories: string[] };
+      series: Array<{ data: Array<{ label: string; value: number }> }>;
+    };
+
+    expect(chart.axis_config.categories).toHaveLength(20);
+    expect(chart.series[0].data.find(({ label }) => label === '09:04')?.value).toBe(99);
+    expect(chart.axis_config.categories).toEqual([...chart.axis_config.categories].sort());
+  });
+
+  it('falls back instead of throwing when the peak shares a kept time under another spelling', () => {
+    const minutes = Array.from({ length: 20 }, (_, i) =>
+      new Date(Date.UTC(2026, 11, 4, 9, i)).toISOString()
+    );
+    const block = evidenceChartToSlackBlock(
+      errorRate({
+        series: [
+          { name: 'a', points: minutes.map((x) => ({ x, y: 1 })) },
+          {
+            name: 'b',
+            points: minutes.map((x, i) => ({ x: x.replace(':00.000Z', 'Z'), y: i === 0 ? 99 : 1 })),
+          },
+        ],
+      })
+    );
+
+    expect(block).toBeUndefined();
+  });
+
   it('clips a long series name to 20 characters', () => {
     const block = evidenceChartToSlackBlock(
       errorRate({

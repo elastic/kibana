@@ -127,7 +127,26 @@ describe('renderInvestigationSlackMessage', () => {
     );
     expect(JSON.stringify(message.blocks.slice(chart))).not.toContain('nightshift-chart-slot');
     expect(message.text).toContain('Saw nightshift-chart-slot in logs.');
-    expect(message.text.split('\n\n')).not.toContain('nightshift-chart-slot');
+  });
+
+  it('draws the chart when the impact lead repeats the summary and moves into the details', () => {
+    const message = render({
+      investigation: {
+        ...impactWithChart('checkout'),
+        summary: 'Checkout errors for 12% of users.',
+      },
+    });
+
+    expect(message.blocks.some(({ type }) => type === 'data_visualization')).toBe(true);
+  });
+
+  it('keeps the header of an investigation titled like the chart placeholder', () => {
+    const message = render({
+      investigation: { ...impactWithChart('checkout'), title: 'nightshift-chart-slot' },
+    });
+
+    expect(message.blocks[0].type).toBe('header');
+    expect(message.blocks.filter(({ type }) => type === 'data_visualization')).toHaveLength(1);
   });
 
   it('leaves an impact chart Slack cannot draw out of the message', () => {
