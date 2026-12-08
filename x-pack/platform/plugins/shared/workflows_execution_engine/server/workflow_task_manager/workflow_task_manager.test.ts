@@ -1524,6 +1524,30 @@ describe('WorkflowTaskManager', () => {
       });
     });
 
+    it('ignores an idle task claimed before it is woken', async () => {
+      mockTaskManager.fetch.mockResolvedValue({
+        docs: [{ id: 'claimed-task' }, { id: 'idle-task' }],
+      } as any);
+      mockTaskManager.runSoon
+        .mockRejectedValueOnce(new TaskAlreadyRunningError('claimed-task'))
+        .mockResolvedValueOnce({ id: 'idle-task' } as any);
+
+      await expect(
+        workflowTaskManager.forceRunIdleTasks(workflowExecutionId)
+      ).resolves.toBeUndefined();
+
+      expect(mockTaskManager.runSoon).toHaveBeenCalledWith('idle-task');
+    });
+
+    it('rethrows other wake failures', async () => {
+      mockTaskManager.fetch.mockResolvedValue({ docs: [{ id: 'idle-task' }] } as any);
+      mockTaskManager.runSoon.mockRejectedValueOnce(new Error('TM unavailable'));
+
+      await expect(workflowTaskManager.forceRunIdleTasks(workflowExecutionId)).rejects.toThrow(
+        'TM unavailable'
+      );
+    });
+
     it('should not schedule when no idle tasks and no spaceId options', async () => {
       mockTaskManager.fetch.mockResolvedValue({ docs: [] } as any);
 
