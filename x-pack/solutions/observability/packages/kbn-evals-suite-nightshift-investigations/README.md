@@ -1469,6 +1469,12 @@ as `nightshift-investigations`.
 - **On a PR:** add the `evals:nightshift-investigations` label plus a `models:` label (for example
   `models:eis/anthropic-claude-5.5-sonnet`) to choose which model investigates. Without a `models:`
   label the suite is skipped, like other suites that run the real agent.
+- **Reasoning effort:** an on-demand build runs the investigation model at chosen reasoning
+  effort levels when `EVAL_MODEL_GROUPS` lists `eis/<modelId>@<level>` groups, for example
+  `eis/google-gemini-4-neon@low,eis/google-gemini-4-neon@high`. Each level is a
+  [reasoning effort variant](../../../../platform/packages/shared/kbn-evals/README.md#reasoning-effort-variants):
+  its own inference endpoint, which the suite passes to the start API as `connector_id` like any
+  other model, with its scores under the task model `<modelId>@<level>`.
 - **Weekly:** a step in [`llm_evals.yml`](../../../../../.buildkite/pipelines/evals/llm_evals.yml)
   runs it against Sonnet 5.5, GPT 5.6 Sol and GPT 5.6 Terra, set by
   `weeklyEisModelGroups` in the suite entry.

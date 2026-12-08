@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import type { InferenceEndpointRequestBody } from '@kbn/inference-common';
+import {
+  chatCompletionReasoningEfforts,
+  type ChatCompletionReasoningEffort,
+  type InferenceEndpointRequestBody,
+} from '@kbn/inference-common';
 
 type AddEndpointConfig = InferenceEndpointRequestBody['config'];
 
@@ -18,6 +22,27 @@ export interface InferenceEndpointDefinition
   name: string;
   secrets?: Partial<InferenceEndpointRequestBody['secrets']>;
 }
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isReasoningEffort = (value: unknown): value is ChatCompletionReasoningEffort =>
+  chatCompletionReasoningEfforts.some((effort) => effort === value);
+
+const readReasoningEffort = (taskTypeConfig: unknown): unknown =>
+  isRecord(taskTypeConfig) && isRecord(taskTypeConfig.reasoning)
+    ? taskTypeConfig.reasoning.effort
+    : undefined;
+
+/** The reasoning effort an endpoint is created with, from `taskTypeConfig.reasoning.effort`. */
+export const getEndpointReasoningEffort = ({
+  taskTypeConfig,
+}: Pick<InferenceEndpointDefinition, 'taskTypeConfig'>):
+  | ChatCompletionReasoningEffort
+  | undefined => {
+  const effort = readReasoningEffort(taskTypeConfig);
+  return isReasoningEffort(effort) ? effort : undefined;
+};
 
 /**
  * Loads inference endpoint definitions from `KIBANA_TESTING_INFERENCE_ENDPOINTS`.
@@ -57,6 +82,14 @@ export function loadInferenceEndpoints(): InferenceEndpointDefinition[] {
     }
     if (typeof d.name !== 'string' || d.name.length === 0) {
       throw new Error(`Inference endpoint "${id}" is missing required field "name"`);
+    }
+    const reasoningEffort = readReasoningEffort(d.taskTypeConfig);
+    if (reasoningEffort !== undefined && !isReasoningEffort(reasoningEffort)) {
+      throw new Error(
+        `Inference endpoint "${id}" has an unknown reasoning effort "${String(
+          reasoningEffort
+        )}". Expected one of ${chatCompletionReasoningEfforts.join(', ')}`
+      );
     }
     return { ...d, id, type: 'inference_endpoint' } as InferenceEndpointDefinition;
   });

@@ -14,6 +14,7 @@ import {
   ModelFamily,
 } from '@kbn/inference-common';
 import { isInferenceEndpointDefinition, type EvalConnector } from './eval_connector';
+import { getEndpointReasoningEffort } from './inference_endpoint_definition';
 
 /**
  * Infers the model family from a model id.
@@ -54,7 +55,13 @@ function providerStringToModel(
   }
 }
 
-/** Describes the model behind a test connector, for attributing task and evaluator scores. */
+/**
+ * Describes the model behind a test connector, for attributing task and evaluator scores.
+ *
+ * An endpoint created with a reasoning effort is reported as `<model>@<effort>`. Execution ids,
+ * pinned baselines and comparisons are all keyed by the task model id, so each effort gets its
+ * own instead of merging with the model's other runs.
+ */
 export function buildModelFromConnector(connector: EvalConnector): Model {
   if (isInferenceEndpointDefinition(connector)) {
     const modelId =
@@ -62,7 +69,9 @@ export function buildModelFromConnector(connector: EvalConnector): Model {
         ? connector.providerConfig.model_id
         : undefined;
     const { provider, family } = providerStringToModel(connector.provider, modelId);
-    return { provider, family, id: modelId ?? connector.name };
+    const id = modelId ?? connector.name;
+    const reasoningEffort = getEndpointReasoningEffort(connector);
+    return { provider, family, id: reasoningEffort ? `${id}@${reasoningEffort}` : id };
   }
 
   // `.inference` stack connectors carry the same fields nested under `config`.

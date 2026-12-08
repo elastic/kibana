@@ -10,11 +10,18 @@ import type { HttpHandler } from '@kbn/core/public';
 import type { ToolingLog } from '@kbn/tooling-log';
 import {
   INFERENCE_ENDPOINT_INTERNAL_API_VERSION,
+  getSupportedReasoningEffortLevels,
+  type ChatCompletionReasoningEffort,
+  type InferenceConnector,
   type InferenceEndpointRequestBody,
 } from '@kbn/inference-common';
+import type { EsClient } from '@kbn/scout';
 import { getStatusCode } from './retry_utils';
 import { createStackConnectorFixture } from './create_stack_connector_fixture';
-import type { InferenceEndpointDefinition } from './inference_endpoint_definition';
+import {
+  getEndpointReasoningEffort,
+  type InferenceEndpointDefinition,
+} from './inference_endpoint_definition';
 import { isInferenceEndpointDefinition, type EvalConnector } from './eval_connector';
 import { inferenceEndpointExists } from './inference_endpoint_api';
 
@@ -46,6 +53,8 @@ function isAlreadyExistsEndpointError(error: unknown): boolean {
  * - `KBN_EVALS_SKIP_CONNECTOR_SETUP` → use predefinedConnector as-is (no-op)
  * - `InferenceEndpointDefinition` with `provider === 'elastic'` (EIS) → wait for the
  *   pre-provisioned endpoint; bind to it without touching the Actions API
+ * - the same with a reasoning effort in `taskTypeConfig` → a reasoning effort variant: create
+ *   the endpoint if missing and confirm the effort it holds before binding to it
  * - `InferenceEndpointDefinition` with other provider (OpenRouter) → create the inference
  *   endpoint if missing; bind to it without touching the Actions API
  * - everything else → delegate to `createStackConnectorFixture` (generic Actions API path)
@@ -53,11 +62,13 @@ function isAlreadyExistsEndpointError(error: unknown): boolean {
 export async function createConnectorFixture({
   predefinedConnector,
   fetch,
+  esClient,
   log,
   use,
 }: {
   predefinedConnector: EvalConnector;
   fetch: HttpHandler;
+  esClient: EsClient;
   log: ToolingLog;
   use: (connector: EvalConnector) => Promise<void>;
 }) {
@@ -116,6 +127,92 @@ export async function createConnectorFixture({
     }
   }
 
+  const toEndpointRequestBody = (
+    endpoint: InferenceEndpointDefinition
+  ): InferenceEndpointRequestBody => ({
+    config: {
+      inferenceId: endpoint.inferenceId,
+      provider: endpoint.provider,
+      taskType: endpoint.taskType,
+      providerConfig: endpoint.providerConfig ?? {},
+      ...(endpoint.taskTypeConfig ? { taskTypeConfig: endpoint.taskTypeConfig } : {}),
+      ...(endpoint.headers ? { headers: endpoint.headers } : {}),
+    },
+    secrets: { providerSecrets: endpoint.secrets?.providerSecrets ?? {} },
+  });
+
+  /**
+   * Waits for EIS to serve the endpoint's model, then fails when EIS advertises the reasoning
+   * effort levels that model supports and the requested one is not among them.
+   */
+  async function assertReasoningEffortSupported(
+    endpoint: InferenceEndpointDefinition,
+    reasoningEffort: ChatCompletionReasoningEffort
+  ): Promise<void> {
+    const modelId = endpoint.providerConfig?.model_id;
+    if (typeof modelId !== 'string' || modelId.length === 0) {
+      throw new Error(
+        `Reasoning effort variant [${endpoint.id}] is missing "providerConfig.model_id"`
+      );
+    }
+    const retries = process.env.KBN_EVALS_AWAIT_CCM_CONNECTORS ? 3 : 0;
+
+    const modelConnectors = await pRetry(
+      async () => {
+        const { connectors } = await fetch<{ connectors: InferenceConnector[] }>({
+          path: '/internal/inference/connectors',
+          method: 'GET',
+        });
+        const matches = connectors.filter(
+          ({ isEis, config }) => isEis && config?.providerConfig?.model_id === modelId
+        );
+        if (matches.length === 0) {
+          throw new Error(
+            `EIS serves no model [${modelId}] for reasoning effort variant [${endpoint.id}]`
+          );
+        }
+        return matches;
+      },
+      { retries, minTimeout: 3000, factor: 1 }
+    );
+
+    const supportedLevels = modelConnectors
+      .map(getSupportedReasoningEffortLevels)
+      .find((levels) => levels !== undefined);
+    if (supportedLevels && !supportedLevels.includes(reasoningEffort)) {
+      throw new Error(
+        `Reasoning effort "${reasoningEffort}" of variant [${endpoint.id}] is not supported by ` +
+          `model [${modelId}]. Supported levels: ${supportedLevels.join(', ')}`
+      );
+    }
+  }
+
+  /**
+   * A reasoning effort variant is its own endpoint for an EIS model, so unlike the model's
+   * pre-provisioned endpoint it is created here. The endpoint is read back from Elasticsearch,
+   * whether it was created now or reused, so a run never reports an effort the endpoint does not
+   * hold.
+   */
+  async function provisionReasoningEffortVariant(
+    endpoint: InferenceEndpointDefinition,
+    reasoningEffort: ChatCompletionReasoningEffort
+  ): Promise<void> {
+    const { inferenceId } = endpoint;
+    await assertReasoningEffortSupported(endpoint, reasoningEffort);
+    await createInferenceEndpointIfMissing(inferenceId, toEndpointRequestBody(endpoint));
+
+    const { endpoints } = await esClient.inference.get({ inference_id: inferenceId });
+    const storedEffort = getEndpointReasoningEffort({
+      taskTypeConfig: endpoints[0]?.task_settings,
+    });
+    if (storedEffort !== reasoningEffort) {
+      throw new Error(
+        `Inference endpoint [${inferenceId}] holds reasoning effort "${storedEffort ?? 'unset'}", ` +
+          `not the "${reasoningEffort}" its definition [${endpoint.id}] asks for`
+      );
+    }
+  }
+
   // Eval clients address an inference endpoint by its inference ID, so that becomes the `id`
   // downstream consumers read as `connectorId`.
   function bindToEndpoint(endpoint: InferenceEndpointDefinition) {
@@ -144,25 +241,20 @@ export async function createConnectorFixture({
     const inferenceId = endpoint.inferenceId;
 
     if (endpoint.provider === 'elastic') {
-      // EIS endpoints are pre-provisioned by EIS/CCM setup and are never created here.
-      await waitForInferenceEndpoint(inferenceId, endpoint.id);
+      const reasoningEffort = getEndpointReasoningEffort(endpoint);
+      if (reasoningEffort) {
+        await provisionReasoningEffortVariant(endpoint, reasoningEffort);
+      } else {
+        // A model's own EIS endpoint is pre-provisioned by EIS/CCM setup and is never created here.
+        await waitForInferenceEndpoint(inferenceId, endpoint.id);
+      }
       log.info(`Binding EIS connector ${endpoint.id} to inference endpoint ${inferenceId}`);
       await bindToEndpoint(endpoint);
       return;
     }
 
     // Non-EIS (e.g. OpenRouter): create the inference endpoint when missing.
-    await createInferenceEndpointIfMissing(inferenceId, {
-      config: {
-        inferenceId: endpoint.inferenceId,
-        provider: endpoint.provider,
-        taskType: endpoint.taskType,
-        providerConfig: endpoint.providerConfig ?? {},
-        ...(endpoint.taskTypeConfig ? { taskTypeConfig: endpoint.taskTypeConfig } : {}),
-        ...(endpoint.headers ? { headers: endpoint.headers } : {}),
-      },
-      secrets: { providerSecrets: endpoint.secrets?.providerSecrets ?? {} },
-    });
+    await createInferenceEndpointIfMissing(inferenceId, toEndpointRequestBody(endpoint));
 
     log.info(`Binding connector ${endpoint.id} to inference endpoint ${inferenceId}`);
     await bindToEndpoint(endpoint);

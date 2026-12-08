@@ -7,6 +7,7 @@
 
 import { v5 } from 'uuid';
 import type { ToolingLog } from '@kbn/tooling-log';
+import type { EsClient } from '@kbn/scout';
 import { INFERENCE_ENDPOINT_INTERNAL_API_VERSION } from '@kbn/inference-common';
 import { KbnClientRequesterError } from '@kbn/kbn-client';
 import type { InferenceEndpointDefinition } from './inference_endpoint_definition';
@@ -17,9 +18,13 @@ describe('createConnectorFixture', () => {
   let mockFetch: jest.Mock;
   let mockLog: jest.Mocked<ToolingLog>;
   let mockUse: jest.Mock;
+  let mockGetInferenceEndpoint: jest.Mock;
+  let mockEsClient: EsClient;
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockGetInferenceEndpoint = jest.fn();
+    mockEsClient = { inference: { get: mockGetInferenceEndpoint } } as unknown as EsClient;
     delete process.env.KBN_EVALS_SKIP_CONNECTOR_SETUP;
     mockFetch = jest.fn().mockResolvedValue(undefined);
     mockLog = {
@@ -53,6 +58,7 @@ describe('createConnectorFixture', () => {
         predefinedConnector: emailConnector,
         fetch: mockFetch,
         log: mockLog,
+        esClient: mockEsClient,
         use: mockUse,
       });
 
@@ -79,6 +85,7 @@ describe('createConnectorFixture', () => {
         predefinedConnector: stackInference,
         fetch: mockFetch,
         log: mockLog,
+        esClient: mockEsClient,
         use: mockUse,
       });
 
@@ -114,6 +121,7 @@ describe('createConnectorFixture', () => {
         predefinedConnector: eisEndpoint,
         fetch: mockFetch,
         log: mockLog,
+        esClient: mockEsClient,
         use: mockUse,
       });
 
@@ -148,6 +156,7 @@ describe('createConnectorFixture', () => {
           predefinedConnector: eisEndpoint,
           fetch: mockFetch,
           log: mockLog,
+          esClient: mockEsClient,
           use: mockUse,
         })
       ).rejects.toThrow(
@@ -170,6 +179,7 @@ describe('createConnectorFixture', () => {
           predefinedConnector: eisEndpoint,
           fetch: mockFetch,
           log: mockLog,
+          esClient: mockEsClient,
           use: mockUse,
         })
       ).rejects.toThrow(/is not available/);
@@ -185,11 +195,149 @@ describe('createConnectorFixture', () => {
         predefinedConnector: eisEndpoint,
         fetch: mockFetch,
         log: mockLog,
+        esClient: mockEsClient,
         use: mockUse,
       });
 
       expect(mockFetch).not.toHaveBeenCalled();
       expect(mockUse).toHaveBeenCalledWith({ ...eisEndpoint, id: eisEndpoint.inferenceId });
+    });
+  });
+
+  describe('with an EIS reasoning effort variant', () => {
+    const variant: InferenceEndpointDefinition = {
+      type: 'inference_endpoint',
+      id: 'eis-google-gemini-3-0-pro-effort-low',
+      name: 'EIS google-gemini-3.0-pro (low reasoning)',
+      inferenceId: 'kbn-evals-google-gemini-3-0-pro-effort-low',
+      provider: 'elastic',
+      taskType: 'chat_completion',
+      providerConfig: { model_id: 'google-gemini-3.0-pro' },
+      taskTypeConfig: { reasoning: { effort: 'low' } },
+    };
+
+    const eisModelConnector = (supportedLevels?: string[]) => ({
+      connectorId: '.google-gemini-3.0-pro-chat_completion',
+      name: 'Gemini 3.0 Pro',
+      isEis: true,
+      config: { providerConfig: { model_id: 'google-gemini-3.0-pro' } },
+      ...(supportedLevels
+        ? {
+            metadata: { capabilities: { reasoning: { supported_effort_levels: supportedLevels } } },
+          }
+        : {}),
+    });
+
+    const storedEndpoint = (effort?: string) => ({
+      endpoints: [
+        {
+          inference_id: variant.inferenceId,
+          task_settings: effort ? { reasoning: { effort } } : {},
+        },
+      ],
+    });
+
+    const run = () =>
+      createConnectorFixture({
+        predefinedConnector: variant,
+        fetch: mockFetch,
+        log: mockLog,
+        esClient: mockEsClient,
+        use: mockUse,
+      });
+
+    const addCalls = () =>
+      mockFetch.mock.calls.filter(([arg]: [{ path: string }]) => arg.path.endsWith('/_add'));
+
+    it('creates the endpoint with the effort in its task settings, then binds to it', async () => {
+      mockFetch
+        .mockResolvedValueOnce({ connectors: [eisModelConnector(['low', 'medium', 'high'])] })
+        .mockResolvedValueOnce({ isEndpointExists: false })
+        .mockResolvedValueOnce(undefined);
+      mockGetInferenceEndpoint.mockResolvedValueOnce(storedEndpoint('low'));
+
+      await run();
+
+      expect(addCalls()).toHaveLength(1);
+      expect(JSON.parse(addCalls()[0][0].body)).toEqual({
+        config: {
+          inferenceId: variant.inferenceId,
+          provider: 'elastic',
+          taskType: 'chat_completion',
+          providerConfig: { model_id: 'google-gemini-3.0-pro' },
+          taskTypeConfig: { reasoning: { effort: 'low' } },
+        },
+        secrets: { providerSecrets: {} },
+      });
+      expect(mockGetInferenceEndpoint).toHaveBeenCalledWith({ inference_id: variant.inferenceId });
+      expect(mockUse).toHaveBeenCalledWith({ ...variant, id: variant.inferenceId });
+    });
+
+    it('reuses an existing endpoint that holds the effort', async () => {
+      mockFetch
+        .mockResolvedValueOnce({ connectors: [eisModelConnector()] })
+        .mockResolvedValueOnce({ isEndpointExists: true });
+      mockGetInferenceEndpoint.mockResolvedValueOnce(storedEndpoint('low'));
+
+      await run();
+
+      expect(addCalls()).toHaveLength(0);
+      expect(mockUse).toHaveBeenCalledWith({ ...variant, id: variant.inferenceId });
+    });
+
+    it('throws when the endpoint holds another effort, without binding', async () => {
+      mockFetch
+        .mockResolvedValueOnce({ connectors: [eisModelConnector()] })
+        .mockResolvedValueOnce({ isEndpointExists: true });
+      mockGetInferenceEndpoint.mockResolvedValueOnce(storedEndpoint('high'));
+
+      await expect(run()).rejects.toThrow(
+        'Inference endpoint [kbn-evals-google-gemini-3-0-pro-effort-low] holds reasoning effort "high", not the "low"'
+      );
+      expect(mockUse).not.toHaveBeenCalled();
+    });
+
+    it('throws when Elasticsearch stored the endpoint without the effort', async () => {
+      mockFetch
+        .mockResolvedValueOnce({ connectors: [eisModelConnector()] })
+        .mockResolvedValueOnce({ isEndpointExists: false })
+        .mockResolvedValueOnce(undefined);
+      mockGetInferenceEndpoint.mockResolvedValueOnce(storedEndpoint());
+
+      await expect(run()).rejects.toThrow('holds reasoning effort "unset", not the "low"');
+      expect(mockUse).not.toHaveBeenCalled();
+    });
+
+    it('throws before creating anything when EIS does not advertise the effort for the model', async () => {
+      mockFetch.mockResolvedValueOnce({ connectors: [eisModelConnector(['medium', 'high'])] });
+
+      await expect(run()).rejects.toThrow(
+        'Reasoning effort "low" of variant [eis-google-gemini-3-0-pro-effort-low] is not supported by model [google-gemini-3.0-pro]. Supported levels: medium, high'
+      );
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(mockUse).not.toHaveBeenCalled();
+    });
+
+    it('throws when the definition names no model', async () => {
+      const { providerConfig, ...withoutModel } = variant;
+
+      await expect(
+        createConnectorFixture({
+          predefinedConnector: withoutModel,
+          fetch: mockFetch,
+          log: mockLog,
+          esClient: mockEsClient,
+          use: mockUse,
+        })
+      ).rejects.toThrow('is missing "providerConfig.model_id"');
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it('throws when EIS does not serve the model', async () => {
+      mockFetch.mockResolvedValueOnce({ connectors: [] });
+
+      await expect(run()).rejects.toThrow('EIS serves no model [google-gemini-3.0-pro]');
+      expect(mockUse).not.toHaveBeenCalled();
     });
   });
 
@@ -224,6 +372,7 @@ describe('createConnectorFixture', () => {
         predefinedConnector: openRouterEndpoint,
         fetch: mockFetch,
         log: mockLog,
+        esClient: mockEsClient,
         use: mockUse,
       });
 
@@ -248,6 +397,7 @@ describe('createConnectorFixture', () => {
         predefinedConnector: openRouterEndpoint,
         fetch: mockFetch,
         log: mockLog,
+        esClient: mockEsClient,
         use: mockUse,
       });
 
@@ -286,6 +436,7 @@ describe('createConnectorFixture', () => {
         predefinedConnector: endpointWithHeaders,
         fetch: mockFetch,
         log: mockLog,
+        esClient: mockEsClient,
         use: mockUse,
       });
 
@@ -322,6 +473,7 @@ describe('createConnectorFixture', () => {
         predefinedConnector: minimalEndpoint,
         fetch: mockFetch,
         log: mockLog,
+        esClient: mockEsClient,
         use: mockUse,
       });
 
@@ -359,6 +511,7 @@ describe('createConnectorFixture', () => {
         predefinedConnector: openRouterEndpoint,
         fetch: mockFetch,
         log: mockLog,
+        esClient: mockEsClient,
         use: mockUse,
       });
 
@@ -389,6 +542,7 @@ describe('createConnectorFixture', () => {
         predefinedConnector: openRouterEndpoint,
         fetch: mockFetch,
         log: mockLog,
+        esClient: mockEsClient,
         use: mockUse,
       });
 
@@ -411,6 +565,7 @@ describe('createConnectorFixture', () => {
           predefinedConnector: openRouterEndpoint,
           fetch: mockFetch,
           log: mockLog,
+          esClient: mockEsClient,
           use: mockUse,
         })
       ).rejects.toThrow('Internal Server Error');
@@ -426,6 +581,7 @@ describe('createConnectorFixture', () => {
         predefinedConnector: openRouterEndpoint,
         fetch: mockFetch,
         log: mockLog,
+        esClient: mockEsClient,
         use: mockUse,
       });
 
@@ -456,6 +612,7 @@ describe('createConnectorFixture', () => {
         predefinedConnector,
         fetch: mockFetch,
         log: mockLog,
+        esClient: mockEsClient,
         use: mockUse,
       });
 
@@ -468,6 +625,7 @@ describe('createConnectorFixture', () => {
         predefinedConnector,
         fetch: mockFetch,
         log: mockLog,
+        esClient: mockEsClient,
         use: mockUse,
       });
 

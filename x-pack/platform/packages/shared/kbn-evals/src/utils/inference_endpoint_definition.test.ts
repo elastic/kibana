@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import { loadInferenceEndpoints } from './inference_endpoint_definition';
+import {
+  getEndpointReasoningEffort,
+  loadInferenceEndpoints,
+} from './inference_endpoint_definition';
 
 describe('loadInferenceEndpoints', () => {
   afterEach(() => {
@@ -154,6 +157,43 @@ describe('loadInferenceEndpoints', () => {
     process.env.KIBANA_TESTING_INFERENCE_ENDPOINTS = 'not-valid-json';
     expect(() => loadInferenceEndpoints()).toThrow(
       'KIBANA_TESTING_INFERENCE_ENDPOINTS is not valid base64-encoded JSON or raw JSON'
+    );
+  });
+});
+
+describe('reasoning effort', () => {
+  const variant = {
+    name: 'EIS gemini (high reasoning)',
+    inferenceId: 'kbn-evals-gemini-effort-high',
+    provider: 'elastic',
+    taskType: 'chat_completion',
+    providerConfig: { model_id: 'gemini' },
+    taskTypeConfig: { reasoning: { effort: 'high' } },
+  };
+
+  afterEach(() => {
+    delete process.env.KIBANA_TESTING_INFERENCE_ENDPOINTS;
+  });
+
+  it('reads the effort a definition is created with', () => {
+    process.env.KIBANA_TESTING_INFERENCE_ENDPOINTS = JSON.stringify({ 'eis-gemini-high': variant });
+
+    const [endpoint] = loadInferenceEndpoints();
+    expect(getEndpointReasoningEffort(endpoint)).toBe('high');
+  });
+
+  it('reports no effort for a definition without one', () => {
+    expect(getEndpointReasoningEffort({})).toBeUndefined();
+    expect(getEndpointReasoningEffort({ taskTypeConfig: { temperature: 0 } })).toBeUndefined();
+  });
+
+  it('throws when a definition names an unknown effort', () => {
+    process.env.KIBANA_TESTING_INFERENCE_ENDPOINTS = JSON.stringify({
+      'eis-gemini-extreme': { ...variant, taskTypeConfig: { reasoning: { effort: 'extreme' } } },
+    });
+
+    expect(() => loadInferenceEndpoints()).toThrow(
+      'Inference endpoint "eis-gemini-extreme" has an unknown reasoning effort "extreme"'
     );
   });
 });

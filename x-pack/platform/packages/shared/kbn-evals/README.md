@@ -200,6 +200,29 @@ Add GitHub labels to trigger evals in PR CI:
 
 Model groups follow the pattern `eis/<modelId>` for EIS or `openrouter/<provider>-<model>` for OpenRouter.
 
+#### Reasoning effort variants
+
+An EIS model group in `EVAL_MODEL_GROUPS` can name a reasoning effort level, `eis/<modelId>@<level>`, where `<level>` is `none`, `minimal`, `low`, `medium`, `high` or `xhigh`. Each level runs as a reasoning effort variant of the model:
+
+- The variant is its own inference endpoint for the model, `kbn-evals-<model>-effort-<level>`, created with `task_settings.reasoning.effort` set to the level. Its connector id, and so its Playwright project and CI step, is `eis-<model>-effort-<level>`. `<model>` is the slug of the model id, as in the model's own `eis-<model>` connector id.
+- Its scores are stored under the task model `<modelId>@<level>`. Execution ids, pinned baselines and comparisons are keyed by the task model, so each level gets its own.
+- The run fails before any example starts when EIS advertises the levels the model supports and the requested one is not among them, or when the endpoint in Elasticsearch does not hold the level.
+
+A group without a level never selects a variant, and a level on a model that EIS does not serve fails when the connectors are generated. To run a variant outside CI, add its definition to `KIBANA_TESTING_INFERENCE_ENDPOINTS`:
+
+```json
+{
+  "eis-openai-gpt-5-4-effort-low": {
+    "name": "EIS openai-gpt-5.4 (low reasoning)",
+    "inferenceId": "kbn-evals-openai-gpt-5-4-effort-low",
+    "provider": "elastic",
+    "taskType": "chat_completion",
+    "providerConfig": { "model_id": "openai-gpt-5.4" },
+    "taskTypeConfig": { "reasoning": { "effort": "low" } }
+  }
+}
+```
+
 A suite whose results are only comparable under one fixed judge (e.g. one scored against a pinned baseline) can set `defaultJudge` to a judge connector id in its `evals.suites.json` entry:
 
 ```json
@@ -400,7 +423,7 @@ Run a suite on any branch without a PR:
 | Variable                          | Required           | Description                                                                                                  |
 | --------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------ |
 | `EVAL_SUITE_ID`                   | yes                | Suite id from `evals.suites.json`. Comma-separate to run several suites                                      |
-| `EVAL_MODEL_GROUPS`               | yes                | Comma-separated model groups, e.g. `eis/openai-gpt-5.4,openrouter/openai-gpt-5.4`                            |
+| `EVAL_MODEL_GROUPS`               | yes                | Comma-separated model groups, e.g. `eis/openai-gpt-5.4,openrouter/openai-gpt-5.4`. `eis/<modelId>@<level>` runs a [reasoning effort variant](#reasoning-effort-variants) |
 | `EVAL_INCLUDE_EIS_MODELS`         | for `eis/*` models | Set to `1` when using EIS models or an EIS judge                                                             |
 | `EVAL_CONNECTOR_ID`               | no                 | LLM-as-judge connector override                                                                              |
 | `EVAL_SERVER_CONFIG_SET`          | some suites        | From `serverConfigSet` in `evals.suites.json`                                                                |
@@ -425,6 +448,14 @@ Example (multiple suites):
 ```text
 EVAL_SUITE_ID=agent-builder,observability-ai,streams
 EVAL_MODEL_GROUPS=eis/openai-gpt-5.4
+EVAL_INCLUDE_EIS_MODELS=1
+```
+
+Example (one model at two [reasoning effort levels](#reasoning-effort-variants)):
+
+```text
+EVAL_SUITE_ID=agent-builder
+EVAL_MODEL_GROUPS=eis/openai-gpt-5.4@low,eis/openai-gpt-5.4@high
 EVAL_INCLUDE_EIS_MODELS=1
 ```
 

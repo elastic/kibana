@@ -181,6 +181,20 @@ describe('buildModelFromConnector', () => {
       );
     });
 
+    it('reports an endpoint created with a reasoning effort as <model>@<effort>', () => {
+      expect(
+        buildModelFromConnector({
+          ...eisEndpoint,
+          inferenceId: 'kbn-evals-gpt-4o-effort-high',
+          taskTypeConfig: { reasoning: { effort: 'high' } },
+        })
+      ).toEqual({
+        provider: ModelProvider.Elastic,
+        family: ModelFamily.GPT,
+        id: 'gpt-4o@high',
+      });
+    });
+
     it('falls back to the endpoint name when providerConfig has no model_id', () => {
       const { providerConfig, ...withoutModel } = eisEndpoint;
       expect(buildModelFromConnector(withoutModel)).toEqual({

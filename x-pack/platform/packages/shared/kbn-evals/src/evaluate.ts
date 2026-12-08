@@ -128,20 +128,26 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
     { scope: 'worker' },
   ],
   connector: [
-    async ({ fetch, log, connectorParam }, use) => {
+    async ({ fetch, esClient, log, connectorParam }, use) => {
       if (!connectorParam) {
         throw new Error(
           'The `connectorParam` option must be set per-project in the Playwright config.'
         );
       }
-      await createConnectorFixture({ predefinedConnector: connectorParam, fetch, log, use });
+      await createConnectorFixture({
+        predefinedConnector: connectorParam,
+        fetch,
+        esClient,
+        log,
+        use,
+      });
     },
     {
       scope: 'worker',
     },
   ],
   evaluationConnector: [
-    async ({ fetch, log, connector, connectorParam, evaluationConnectorParam }, use) => {
+    async ({ fetch, esClient, log, connector, connectorParam, evaluationConnectorParam }, use) => {
       if (!evaluationConnectorParam) {
         throw new Error(
           'The `evaluationConnectorParam` option must be set per-project in the Playwright config.'
@@ -151,6 +157,7 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
         await createConnectorFixture({
           predefinedConnector: evaluationConnectorParam,
           fetch,
+          esClient,
           log,
           use,
         });
