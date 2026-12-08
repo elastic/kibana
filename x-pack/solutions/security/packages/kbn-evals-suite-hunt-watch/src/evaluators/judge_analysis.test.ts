@@ -74,10 +74,55 @@ describe('judge_analysis', () => {
     expect(buildGroundTruth(buildOutput({ hasConfirmedHit: true }))).toContain('confirmed hit');
   });
 
+  it.each([
+    ['no_searchable_terms', 'ran but the report had no indicator to search'],
+    ['no_environment_hits', 'ran and found no indicator matches in the environment'],
+    ['environment_hits_found', 'ran and found indicator matches in the environment'],
+  ] as const)('words the %s IOC Hunt status by indicators, not IOCs', (tier1Status, wording) => {
+    expect(buildGroundTruth(buildOutput({ tier1Status }))).toContain(`IOC Hunt ${wording}.`);
+  });
+
   it('describes a minimum Proposal count in the ground truth', () => {
     expect(buildGroundTruth(buildOutput({ pendingProposals: { min: 2 } }))).toContain(
       'At least 2 pending Proposals'
     );
+  });
+
+  it('states pinned completeness and gap reasons in the ground truth', () => {
+    const groundTruth = buildGroundTruth(
+      buildOutput({ completeness: 'incomplete_final', gapReasons: ['nothing_searched'] })
+    );
+    expect(groundTruth).toContain('Coordinator completeness is incomplete_final.');
+    expect(groundTruth).toContain('Coverage gaps include: nothing_searched.');
+  });
+
+  it('words nothing_searched Tier 1 pins as no indicator search, not a clean IOC miss', () => {
+    const groundTruth = buildGroundTruth(
+      buildOutput({
+        tier1Status: 'no_environment_hits',
+        gapReasons: ['nothing_searched'],
+      })
+    );
+    expect(groundTruth).toContain(
+      'Hunt Watch did not search the environment for this threat, so a missing hit is not a clean finding.'
+    );
+    expect(groundTruth).toContain('IOC Hunt had no indicator to search');
+    expect(groundTruth).toContain(
+      'a technique lookup on alert fields is not counted as searching the environment'
+    );
+    expect(groundTruth).not.toContain('the environment does not show the reported threat');
+    expect(groundTruth).not.toContain('found no indicator matches in the environment');
+  });
+
+  it('omits the technique-lookup parenthetical when nothing_searched is not a techniques-only wire miss', () => {
+    const groundTruth = buildGroundTruth(
+      buildOutput({
+        tier1Status: 'no_searchable_terms',
+        gapReasons: ['nothing_searched'],
+      })
+    );
+    expect(groundTruth).toContain('IOC Hunt had no indicator to search.');
+    expect(groundTruth).not.toContain('technique lookup on alert fields');
   });
 
   it('states unpinned counts as open rather than as zero', () => {

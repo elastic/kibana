@@ -27,6 +27,12 @@ export interface RunContext {
 /** The tick's identity. Bound per tick scope: by the `_tick` route from the request, by tests directly. */
 export const RunContext = createToken<RunContext>('nightshiftDetection.RunContext');
 
+/**
+ * The space an account scope was built for. Services that read space-bound data take the space from
+ * here, so no caller can pass another one. Bound per account scope.
+ */
+export const ScopeSpaceId = createToken<string>('nightshiftDetection.ScopeSpaceId');
+
 /** The sources of the scope's space. */
 export interface Sources {
   /**

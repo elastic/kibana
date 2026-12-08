@@ -12,7 +12,7 @@ import type { CoreSetup, CoreStart, Plugin } from '@kbn/core/server';
 import type { PluginSetup as DataPluginSetup } from '@kbn/data-plugin/server';
 import type { EmbeddableSetup } from '@kbn/embeddable-plugin/server';
 import type { HomeServerPluginSetup } from '@kbn/home-plugin/server';
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/common';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-common';
 import type { SharePluginSetup } from '@kbn/share-plugin/server';
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
 import type { PluginInitializerContext } from '@kbn/core/server';
@@ -110,7 +110,7 @@ export class DiscoverServerPlugin implements Plugin<
       });
     }
 
-    plugins.embeddable.registerEmbeddableFactory(createSearchEmbeddableFactory());
+    plugins.embeddable.registerLegacyPersistableState(createSearchEmbeddableFactory());
     plugins.embeddable.registerEmbeddableServerDefinition(CHANGE_POINT_GRID_EMBEDDABLE_TYPE, {
       title: 'Change point charts',
       getTransforms: () => getChangePointGridTransforms(this.logger),

@@ -15,7 +15,7 @@ import type { ChangePointGridConfiguration } from '@kbn/discover-utils';
 import type { AggregateQuery } from '@kbn/es-query';
 import { getIndexPatternFromESQLQuery } from '@kbn/esql-utils';
 import { i18n } from '@kbn/i18n';
-import type { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import type { AbortReason } from '@kbn/kibana-utils-common';
 import {
   apiPublishesDataLoading,
   combineCompatibleChildrenApis,

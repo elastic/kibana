@@ -4,12 +4,18 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import moment from 'moment';
+import moment from 'moment-timezone';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { getEventCount } from './get_event_count';
 
 describe('getEventCount', () => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
+
+  beforeAll(() => {
+    // The expected values are New York times. Set the timezone here instead of relying on another
+    // module having loaded moment-timezone, whose Jest mock sets it.
+    moment.tz.setDefault('America/New_York');
+  });
 
   beforeEach(() => {
     jest.clearAllMocks();
