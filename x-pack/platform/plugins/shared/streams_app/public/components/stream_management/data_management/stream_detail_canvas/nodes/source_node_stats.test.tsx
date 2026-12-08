@@ -6,28 +6,52 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import {
-  EMPTY_SOURCE_REQUESTS,
-  EMPTY_SOURCE_STATS,
-} from '../../../../../services/unit_stats_client/map_stats_response';
-import type { SourceStatsView } from '../../../../../services/unit_stats_client/types';
+  STATS_STATUS,
+  type SourceStatsView,
+} from '../../../../../services/unit_stats_client/types';
+import { STATS_BATCH_DEBOUNCE_MS } from '../../../../unit_stats/state_management/constants';
 import type { StatsEntry } from '../../../../unit_stats/state_management/types';
+import {
+  HEALTH_REQUEST_STATE,
+  LIVENESS_STATE,
+  type UnitHealth,
+} from '../../../../unit_stats/unit_health/unit_health_stream';
+import { NEW_COMPONENT_KIND } from '../activity/use_is_new_component';
 import { SourceNodeStats } from './source_node_stats';
 
 const mockUseSourceStats = jest.fn();
+const mockUseUnitHealth = jest.fn();
+const mockUseIsNewComponent = jest.fn();
 
 jest.mock('../../../../unit_stats/state_management/use_stats_manager', () => ({
   useSourceStats: (id: string | undefined) => mockUseSourceStats(id),
 }));
 
-const statsWithRate = (acceptedRate: number | null): SourceStatsView => ({
-  ...EMPTY_SOURCE_STATS,
-  acceptedRate,
-});
+jest.mock('../../../../unit_stats/unit_health/unit_health_provider', () => ({
+  useUnitHealth: () => mockUseUnitHealth(),
+}));
 
-const renderFooter = (entry: StatsEntry<SourceStatsView> | undefined) => {
+jest.mock('../activity/use_is_new_component', () => ({
+  ...jest.requireActual('../activity/use_is_new_component'),
+  useIsNewComponent: (kind: string, key: string) => mockUseIsNewComponent(kind, key),
+}));
+
+const statsWithRate = (acceptedRate: number | null): SourceStatsView => ({ acceptedRate });
+
+interface Options {
+  health?: UnitHealth;
+  isNew?: boolean;
+}
+
+const renderFooter = (
+  entry: StatsEntry<SourceStatsView> | undefined,
+  { health = LIVENESS_STATE.up, isNew = false }: Options = {}
+) => {
   mockUseSourceStats.mockReturnValue(entry);
+  mockUseUnitHealth.mockReturnValue(health);
+  mockUseIsNewComponent.mockReturnValue(isNew);
   return render(<SourceNodeStats sourceId="otlp-input" />);
 };
 
@@ -36,121 +60,134 @@ const isShown = (testId: string) => screen.queryByTestId(testId) !== null;
 
 beforeEach(() => {
   mockUseSourceStats.mockReset();
+  mockUseUnitHealth.mockReset();
+  mockUseIsNewComponent.mockReset();
 });
 
 describe('SourceNodeStats', () => {
-  it('reads the stats of its source', () => {
+  it('reads the stats of its source, and asks whether the source is new', () => {
     renderFooter(undefined);
 
     expect(mockUseSourceStats).toHaveBeenCalledWith('otlp-input');
+    expect(mockUseIsNewComponent).toHaveBeenCalledWith(NEW_COMPONENT_KIND.source, 'otlp-input');
   });
 
-  describe('a source that accepts items', () => {
-    it('shows Live and the rate', () => {
-      renderFooter({ status: 'ready', stats: statsWithRate(3700) });
+  describe('running: a source that accepts items', () => {
+    it('shows the rate, and no status', () => {
+      renderFooter({ status: STATS_STATUS.ready, stats: statsWithRate(3700) });
 
-      expect(text('streamsCanvasSourceLive')).toBe('Live');
       expect(text('streamsCanvasSourceRate')).toBe('3.7k/s');
-      expect(isShown('streamsCanvasSourceWaiting')).toBe(false);
+      expect(isShown('streamsCanvasSourceStatus')).toBe(false);
+      expect(isShown('streamsCanvasSourceStale')).toBe(false);
     });
 
-    it('keeps showing Live while a refresh has failed, and marks the value as stale', () => {
-      renderFooter({ status: 'stale', stats: statsWithRate(3700) });
+    it('keeps the rate while a refresh has failed, and marks the value as stale', () => {
+      renderFooter({ status: STATS_STATUS.stale, stats: statsWithRate(3700) });
 
-      expect(text('streamsCanvasSourceLive')).toBe('Live');
       expect(text('streamsCanvasSourceRate')).toBe('3.7k/s');
       expect(isShown('streamsCanvasSourceStale')).toBe(true);
     });
-
-    it('shows no stale mark for a value that is current', () => {
-      renderFooter({ status: 'ready', stats: statsWithRate(3700) });
-
-      expect(isShown('streamsCanvasSourceStale')).toBe(false);
-    });
   });
 
-  describe('a source that has not accepted items', () => {
+  describe('no data: a source that has not accepted items', () => {
     it.each<[string, StatsEntry<SourceStatsView>]>([
-      ['a result with no data', { status: 'noData', stats: statsWithRate(null) }],
-      ['an accepted rate of exactly 0', { status: 'ready', stats: statsWithRate(0) }],
-    ])('shows Waiting for data..., and no rate, for %s', (_description, entry) => {
+      ['a result with no data', { status: STATS_STATUS.noData, stats: statsWithRate(null) }],
+      ['an accepted rate of exactly 0', { status: STATS_STATUS.ready, stats: statsWithRate(0) }],
+      ['no accepted rate', { status: STATS_STATUS.ready, stats: statsWithRate(null) }],
+    ])('shows 0/s, and no status, for %s', (_description, entry) => {
       renderFooter(entry);
 
-      expect(text('streamsCanvasSourceWaiting')).toBe('Waiting for data...');
-      expect(isShown('streamsCanvasSourceLive')).toBe(false);
+      expect(text('streamsCanvasSourceRate')).toBe('0/s');
+      expect(isShown('streamsCanvasSourceStatus')).toBe(false);
+    });
+
+    it('shows Waiting for data, and no rate, for a source that is new', () => {
+      renderFooter({ status: STATS_STATUS.noData, stats: statsWithRate(null) }, { isNew: true });
+
+      expect(text('streamsCanvasSourceStatus')).toBe('Waiting for data');
       expect(isShown('streamsCanvasSourceRate')).toBe(false);
+    });
+
+    it('shows the rate of a source that is new once it has data', () => {
+      renderFooter({ status: STATS_STATUS.ready, stats: statsWithRate(3700) }, { isNew: true });
+
+      expect(text('streamsCanvasSourceRate')).toBe('3.7k/s');
+      expect(isShown('streamsCanvasSourceStatus')).toBe(false);
     });
   });
 
-  describe('when nothing is known yet', () => {
+  describe('loading: nothing is known yet', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
     it.each<[string, StatsEntry<SourceStatsView> | undefined]>([
       ['no entry yet', undefined],
-      ['a request in flight', { status: 'loading' }],
-    ])('shows no status and no rate for %s, and keeps its row', (_description, entry) => {
+      ['a request in flight', { status: STATS_STATUS.loading }],
+    ])('keeps its row, and shows Loading only after the delay, for %s', (_description, entry) => {
       renderFooter(entry);
 
       expect(isShown('streamsCanvasSourceStats')).toBe(true);
-      expect(isShown('streamsCanvasSourceLive')).toBe(false);
-      expect(isShown('streamsCanvasSourceWaiting')).toBe(false);
+      expect(isShown('streamsCanvasSourceStatus')).toBe(false);
       expect(isShown('streamsCanvasSourceRate')).toBe(false);
-      expect(isShown('streamsCanvasSourceError')).toBe(false);
+
+      act(() => {
+        jest.advanceTimersByTime(STATS_BATCH_DEBOUNCE_MS);
+      });
+
+      expect(text('streamsCanvasSourceStatus')).toBe('Loading');
+      expect(isShown('streamsCanvasSourceRate')).toBe(false);
     });
   });
 
-  describe('when the stats could not be loaded', () => {
+  describe('something went wrong: the stats could not be loaded', () => {
     const FAILED: StatsEntry<SourceStatsView> = {
-      status: 'error',
+      status: STATS_STATUS.error,
       error: { code: 'unavailable', reason: 'Elasticsearch is unavailable' },
     };
 
-    it('marks the node with a warning, and shows no status and no rate', () => {
+    it('shows Something went wrong in place of the rate', () => {
       renderFooter(FAILED);
 
-      expect(isShown('streamsCanvasSourceStats')).toBe(true);
-      expect(isShown('streamsCanvasSourceError')).toBe(true);
-      expect(isShown('streamsCanvasSourceLive')).toBe(false);
-      expect(isShown('streamsCanvasSourceWaiting')).toBe(false);
+      expect(text('streamsCanvasSourceStatus')).toBe('Something went wrong.');
       expect(isShown('streamsCanvasSourceRate')).toBe(false);
     });
 
-    it('explains why in the tooltip of the warning', async () => {
+    it('explains why, with the code, in a tooltip', async () => {
       renderFooter(FAILED);
 
-      fireEvent.mouseOver(screen.getByTestId('streamsCanvasSourceError'));
+      fireEvent.mouseOver(screen.getByTestId('streamsCanvasSourceStatus'));
 
-      expect(await screen.findByText(/Could not load stats\./)).toBeTruthy();
-      expect(await screen.findByText(/Elasticsearch is unavailable/)).toBeTruthy();
+      expect(await screen.findByText('Elasticsearch is unavailable (unavailable)')).toBeTruthy();
     });
   });
-});
 
-const refused = { rate: 0.5, unit: '{request}', percentage: 100 };
-const REFUSING: SourceStatsView['requests'] = {
-  rate: 0.5,
-  failed: {
-    ...EMPTY_SOURCE_REQUESTS.failed,
-    total: refused,
-    authentication: refused,
-    breakdown: [{ statusCode: 401, ...refused }],
-  },
-};
+  describe('the health of the unit does not change a source', () => {
+    it.each<UnitHealth>([
+      LIVENESS_STATE.down,
+      LIVENESS_STATE.noHeartbeat,
+      HEALTH_REQUEST_STATE.failed,
+      HEALTH_REQUEST_STATE.pending,
+      HEALTH_REQUEST_STATE.notFound,
+    ])('shows the rate of a source with data when the unit health is %s', (health) => {
+      renderFooter({ status: STATS_STATUS.ready, stats: statsWithRate(3700) }, { health });
 
-describe('a source whose requests fail', () => {
-  it('shows the auth failures badge with its share, and not Waiting for data..., when it accepts nothing', () => {
-    renderFooter({ status: 'ready', stats: { acceptedRate: 0, requests: REFUSING } });
-
-    expect(text('streamsCanvasSourceFailures')).toBe('100% Auth failures');
-    expect(isShown('streamsCanvasSourceWaiting')).toBe(false);
-    expect(isShown('streamsCanvasSourceLive')).toBe(false);
-  });
-
-  it('shows the partial icon when part of the stats could not be loaded', () => {
-    renderFooter({
-      status: 'ready',
-      stats: { acceptedRate: 3700, requests: EMPTY_SOURCE_REQUESTS },
-      error: { code: 'error', reason: 'The source requests query failed.' },
+      expect(text('streamsCanvasSourceRate')).toBe('3.7k/s');
+      expect(isShown('streamsCanvasSourceStatus')).toBe(false);
     });
 
-    expect(isShown('streamsCanvasSourcePartial')).toBe(true);
+    it('shows 0/s for a source with no data when the unit is down', () => {
+      renderFooter(
+        { status: STATS_STATUS.noData, stats: statsWithRate(null) },
+        { health: LIVENESS_STATE.down }
+      );
+
+      expect(text('streamsCanvasSourceRate')).toBe('0/s');
+      expect(isShown('streamsCanvasSourceStatus')).toBe(false);
+    });
   });
 });
