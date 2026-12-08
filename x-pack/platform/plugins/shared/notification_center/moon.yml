@@ -17,6 +17,7 @@ project:
   owner: '@elastic/search-ml-ux'
   sourceRoot: x-pack/platform/plugins/shared/notification_center
 dependsOn:
+  - '@kbn/management-settings-ids'
   - '@kbn/core'
   - '@kbn/core-di'
   - '@kbn/core-di-server'

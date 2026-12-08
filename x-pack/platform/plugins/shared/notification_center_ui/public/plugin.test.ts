@@ -32,17 +32,20 @@ const startPlugin = (
     segment = new BehaviorSubject('search'),
     chromeStyle = chromeStyle$('classic'),
     solution = solution$(null),
+    settingEnabled = new BehaviorSubject(true),
   }: {
     enabled?: BehaviorSubject<boolean>;
     segment?: BehaviorSubject<string>;
     chromeStyle?: BehaviorSubject<'classic' | 'project'>;
     solution?: BehaviorSubject<'es' | 'security' | null>;
+    settingEnabled?: BehaviorSubject<boolean>;
   } = {}
 ) => {
   (coreStart.featureFlags.getBooleanValue$ as jest.Mock).mockReturnValue(enabled);
   (coreStart.featureFlags.getStringValue$ as jest.Mock).mockReturnValue(segment);
   (coreStart.chrome.getChromeStyle$ as jest.Mock).mockReturnValue(chromeStyle);
   (coreStart.chrome.getActiveSolutionNavId$ as jest.Mock).mockReturnValue(solution);
+  (coreStart.settings.client.get$ as jest.Mock).mockReturnValue(settingEnabled);
   const plugin = new NotificationCenterUiPlugin();
   plugin.start(coreStart, { share: sharePluginMock.createStartContract() });
   return plugin;
@@ -83,6 +86,20 @@ describe('NotificationCenterUiPlugin', () => {
       enabled: new BehaviorSubject(false),
       chromeStyle: chromeStyle$('project'),
       solution: solution$('es'),
+    });
+
+    expect(coreStart.chrome.controls.notifications.set).not.toHaveBeenCalled();
+    plugin.stop();
+  });
+
+  it('leaves the header empty when the advanced setting is off', () => {
+    const coreStart = coreMock.createStart();
+    grantShowPrivilege(coreStart);
+    const plugin = startPlugin(coreStart, {
+      enabled: new BehaviorSubject(true),
+      chromeStyle: chromeStyle$('project'),
+      solution: solution$('es'),
+      settingEnabled: new BehaviorSubject(false),
     });
 
     expect(coreStart.chrome.controls.notifications.set).not.toHaveBeenCalled();

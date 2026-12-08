@@ -16,6 +16,7 @@ import { NotificationSubmitService } from '../lib/submit';
 import { UnreadStatusService } from '../lib/query_unread_status';
 import { ReadStateService } from '../lib/read_state';
 import { registerNotificationUserStorage } from '../storage/user_storage';
+import { registerNotificationCenterUiSettings } from '../ui_settings';
 import { ScopedUserStorage } from '../tokens';
 
 export const bindServices = ({ bind }: ContainerModuleLoadOptions): void => {
@@ -36,6 +37,13 @@ export const bindServices = ({ bind }: ContainerModuleLoadOptions): void => {
     .toResolvedValue(
       (userStorage) => () => registerNotificationUserStorage(userStorage),
       [CoreSetup('userStorage')]
+    )
+    .inSingletonScope();
+
+  bind(OnSetup)
+    .toResolvedValue(
+      (uiSettings) => () => registerNotificationCenterUiSettings(uiSettings),
+      [CoreSetup('uiSettings')]
     )
     .inSingletonScope();
 

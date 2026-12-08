@@ -59,6 +59,7 @@ export interface UsageStats {
   'agentBuilder:externalMcp': boolean;
   'agentBuilder:experimentalFeatures': boolean;
   'agentBuilder:bashSupport': boolean;
+  'notificationCenter:enabled': boolean;
   'agentBuilder:apiDiscovery': boolean;
   'agentBuilder:threads': boolean;
   'agentBuilder:includeFrozenByDefault': boolean;

@@ -17,6 +17,7 @@ project:
   owner: '@elastic/search-ml-ux'
   sourceRoot: x-pack/platform/plugins/shared/notification_center_ui
 dependsOn:
+  - '@kbn/management-settings-ids'
   - '@kbn/core'
   - '@kbn/core-chrome-browser'
   - '@kbn/i18n'
