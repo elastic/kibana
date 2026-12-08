@@ -14,7 +14,6 @@ import {
   CASE_OBSERVABLE_SAVED_OBJECT,
   CASE_SAVED_OBJECT,
   MAX_DOCS_PER_PAGE,
-  MAX_STORED_OBSERVABLES_PER_CASE,
 } from '../../../../common/constants';
 import type { Observable } from '../../../../common/types/domain';
 import type { ObservablePersistedAttributes } from '../../../common/types/observable';
@@ -244,7 +243,7 @@ export class ObservableGetter {
     );
   }
 
-  /** Reads just the IDs of a tie, then loads at most one page of full observables in ID order. */
+  /** ES|QL can page by the real `_id`, including for imported objects with no sortable ID attribute. */
   private async findTiedItems(
     query: estypes.QueryDslQueryContainer,
     sortField: ObservableSortField,
@@ -253,30 +252,27 @@ export class ObservableGetter {
     afterId?: string
   ): Promise<ObservablesPageItem[]> {
     const filter = [query, ...sortValueFilters(sortField, values)];
-    const group = await this.search({
-      query: { bool: { filter } },
-      _source: false,
-      sort: ['_doc'],
-      size: MAX_STORED_OBSERVABLES_PER_CASE,
-      track_total_hits: true,
-    });
-    if (getTotal(group.hits.total) > group.hits.hits.length) {
-      throw Boom.internal('Observable sort group exceeds the per-case storage limit');
-    }
-
-    const afterRawId =
+    const after =
       afterId != null
         ? this.context.savedObjectsSerializer.generateRawId(
             this.context.namespace,
             CASE_OBSERVABLE_SAVED_OBJECT,
             afterId
           )
-        : undefined;
-    const ids = group.hits.hits
-      .map(({ _id }) => _id)
-      .filter((id): id is string => id != null && (afterRawId == null || id > afterRawId))
-      .sort(compareIds)
-      .slice(0, size);
+        : '';
+    const { esql } = await import('@elastic/esql');
+    const rows = await this.context.unsecuredSavedObjectsClient.esql({
+      type: CASE_OBSERVABLE_SAVED_OBJECT,
+      namespaces: [this.context.namespace],
+      metadata: ['_id'],
+      filter: { bool: { filter } },
+      allow_partial_results: false,
+      pipeline: esql`WHERE _id > ${{ after }} | SORT _id ASC | LIMIT ${{ size }} | KEEP _id`,
+    });
+    const ids = rows.values.map(([id]) => {
+      if (typeof id !== 'string') throw Boom.internal('Expected an observable saved-object ID');
+      return id;
+    });
     if (ids.length === 0) return [];
 
     const page = await this.search({

@@ -8,6 +8,7 @@
 import expect from '@kbn/expect';
 
 import {
+  MAX_DOCS_PER_PAGE,
   MAX_OBSERVABLE_VALUE_LENGTH,
   MAX_OBSERVABLES_FIND_PER_PAGE,
   OBSERVABLE_TYPE_FILE_PATH,
@@ -244,6 +245,53 @@ export default ({ getService }: FtrProviderContext): void => {
             [1, 2, 3, 4, 5].map((suffix) => `type-long-${suffix}`)
           );
         }
+      }
+    });
+
+    it('pages by ID through an imported tie larger than the Elasticsearch result window', async () => {
+      const space = 'space1';
+      const theCase = await createCase(supertest, getPostCaseRequest(), 200, {
+        user: superUser,
+        space,
+      });
+      // These two IDs sort before the others in UTF-8 order, but in reverse order in UTF-16.
+      const firstId = 'a-\uFFFD';
+      const secondId = 'a-😀';
+      const ids = [
+        ...Array.from({ length: MAX_DOCS_PER_PAGE - 1 }, (_, index) => `z-${index}`),
+        secondId,
+        firstId,
+      ];
+      const sameSortValues = {
+        typeKey: HOSTNAME,
+        value: 'same-host',
+        createdAt: '2020-01-05T00:00:00.000Z',
+      };
+      await seedObservables({
+        es,
+        caseId: theCase.id,
+        space,
+        observables: ids.map((id) => ({ id, ...sameSortValues })),
+      });
+      await seedObservables({
+        es,
+        caseId: theCase.id,
+        space: 'space2',
+        observables: [{ id: '0-would-sort-first', ...sameSortValues }],
+      });
+
+      let cursor: string | undefined;
+      for (const id of [firstId, secondId, 'z-0']) {
+        const page = await findObservables({
+          supertest: supertestWithoutAuth,
+          caseId: theCase.id,
+          auth: { user: secOnlyRead, space },
+          params: { perPage: 1, cursor },
+        });
+        expect(page.total).to.be(ids.length);
+        expect(page.observables.map((item) => item.id)).to.eql([id]);
+        expect(page.cursor).not.to.be(null);
+        cursor = page.cursor ?? undefined;
       }
     });
 
