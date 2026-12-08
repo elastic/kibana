@@ -90,6 +90,7 @@ interface MockRawEsClient {
   index: jest.Mock;
   delete: jest.Mock;
   search: jest.Mock;
+  update: jest.Mock;
 }
 
 const mockExecutionClient = { peek: jest.fn() };
@@ -99,6 +100,7 @@ const mockRawEsClient: MockRawEsClient = {
   index: jest.fn(),
   delete: jest.fn(),
   search: jest.fn(),
+  update: jest.fn(),
 };
 
 const TEST_CONVERSATION_INDEX = '.kibana_agent_builder_conversations';
@@ -724,6 +726,191 @@ describe('ConversationClient', () => {
           participant_count: 1,
         }),
       ]);
+    });
+  });
+
+  describe('list with threads', () => {
+    const PARENT_ID = 'parent-1';
+
+    const threadDocument = (id: string) =>
+      createConversationDocument({
+        id,
+        userId: 'other-user-id',
+        username: 'other-user',
+        parentConversation: { id: PARENT_ID, relation: ConversationParentRelation.thread },
+      });
+
+    const mockParentsThenThreads = (
+      parents: Document[],
+      buckets: Array<{ key: string; doc_count: number; threads: Document[] }>
+    ) => {
+      mockEsClient.search.mockResolvedValueOnce({ hits: { hits: parents } }).mockResolvedValueOnce({
+        hits: { hits: [] },
+        aggregations: {
+          by_parent: {
+            buckets: buckets.map(({ threads, ...bucket }) => ({
+              ...bucket,
+              threads: { hits: { hits: threads } },
+            })),
+          },
+        },
+      });
+    };
+
+    it('returns the threads other users created on a parent the caller can read', async () => {
+      mockParentsThenThreads(
+        [createConversationDocument({ id: PARENT_ID })],
+        [
+          {
+            key: PARENT_ID,
+            doc_count: 2,
+            threads: [threadDocument('thread-2'), threadDocument('thread-1')],
+          },
+        ]
+      );
+
+      const { results } = await client.list({ includeThreads: true });
+
+      expect(results).toHaveLength(1);
+      expect(results[0].threads?.results.map(({ id }) => id)).toEqual(['thread-2', 'thread-1']);
+      expect(results[0].threads?.total).toBe(2);
+    });
+
+    it('fetches threads by the parent ids of the page only, without an access clause', async () => {
+      mockParentsThenThreads(
+        [createConversationDocument({ id: PARENT_ID }), createConversationDocument({ id: 'p2' })],
+        []
+      );
+
+      await client.list({ includeThreads: true });
+
+      const [{ query, size, aggs }] = mockEsClient.search.mock.calls[1];
+
+      expect(query).toEqual({
+        bool: {
+          filter: [
+            expect.anything(),
+            { terms: { 'parent_conversation.id': [PARENT_ID, 'p2'] } },
+            { term: { 'parent_conversation.relation': ConversationParentRelation.thread } },
+          ],
+        },
+      });
+      expect(JSON.stringify(query)).not.toContain('access_control');
+      expect(size).toBe(0);
+      expect(aggs.by_parent.terms).toEqual({ field: 'parent_conversation.id', size: 2 });
+      expect(aggs.by_parent.aggs.threads.top_hits).toEqual(
+        expect.objectContaining({ size: 5, sort: [{ updated_at: { order: 'desc' } }] })
+      );
+    });
+
+    it('takes the total from the bucket when a parent has more threads than it lists', async () => {
+      mockParentsThenThreads(
+        [createConversationDocument({ id: PARENT_ID })],
+        [{ key: PARENT_ID, doc_count: 12, threads: [threadDocument('thread-1')] }]
+      );
+
+      const { results } = await client.list({ includeThreads: true });
+
+      expect(results[0].threads?.results).toHaveLength(1);
+      expect(results[0].threads?.total).toBe(12);
+    });
+
+    it('gives a parent without threads an empty list', async () => {
+      mockParentsThenThreads([createConversationDocument({ id: PARENT_ID })], []);
+
+      const { results } = await client.list({ includeThreads: true });
+
+      expect(results[0].threads).toEqual({ results: [], total: 0 });
+    });
+
+    it('never queries threads when no parent is listed', async () => {
+      mockEsClient.search.mockResolvedValueOnce({ hits: { hits: [] } });
+
+      const { results } = await client.list({ includeThreads: true });
+
+      expect(results).toEqual([]);
+      expect(mockEsClient.search).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves rows as they are without includeThreads', async () => {
+      mockEsClient.search.mockResolvedValueOnce({
+        hits: { hits: [createConversationDocument({ id: PARENT_ID })] },
+      });
+
+      const { results } = await client.list();
+
+      expect(mockEsClient.search).toHaveBeenCalledTimes(1);
+      expect(results[0]).not.toHaveProperty('threads');
+    });
+  });
+
+  describe('thread parent updated_at', () => {
+    const PARENT_ID = 'parent-1';
+    const thread = { id: PARENT_ID, relation: ConversationParentRelation.thread };
+
+    const appendMessage = () =>
+      client.appendEvents(
+        {
+          id: 'conversation-1',
+          events: [
+            {
+              id: '9c2e0f11-0000-4000-8000-000000000001',
+              type: TimelineEventType.userMessage,
+              created_at: '2026-09-22T10:00:00.000Z',
+              actor: { type: EventActorType.user, id: 'user-1', username: 'test-user' },
+              data: { message: 'In the thread' },
+            },
+          ],
+        },
+        { source: 'http_api' }
+      );
+
+    beforeEach(() => {
+      mockRawEsClient.update.mockReset();
+      mockRawEsClient.update.mockResolvedValue({});
+      mockEsClient.index.mockResolvedValue({ _seq_no: 2, _primary_term: 1 });
+    });
+
+    it('sets only updated_at on the parent when a thread gets new events', async () => {
+      mockGetDocumentResponse(createConversationDocument({ parentConversation: thread }));
+
+      await appendMessage();
+
+      const { document } = mockEsClient.index.mock.calls[0][0];
+
+      expect(mockRawEsClient.update).toHaveBeenCalledTimes(1);
+      expect(mockRawEsClient.update).toHaveBeenCalledWith({
+        index: TEST_CONVERSATION_INDEX,
+        id: PARENT_ID,
+        doc: { updated_at: document.updated_at },
+        retry_on_conflict: 3,
+        refresh: false,
+      });
+    });
+
+    it('leaves the parent alone when a thread is only marked read', async () => {
+      mockGetDocumentResponse(
+        createConversationDocument({ parentConversation: thread, readBy: [] })
+      );
+
+      await client.markRead('conversation-1', true);
+
+      expect(mockRawEsClient.update).not.toHaveBeenCalled();
+    });
+
+    it('updates nothing for a conversation that is not a thread', async () => {
+      mockGetDocumentResponse(createConversationDocument());
+
+      await appendMessage();
+
+      expect(mockRawEsClient.update).not.toHaveBeenCalled();
+    });
+
+    it('still writes the thread when the parent update fails', async () => {
+      mockGetDocumentResponse(createConversationDocument({ parentConversation: thread }));
+      mockRawEsClient.update.mockRejectedValue(new Error('parent gone'));
+
+      await expect(appendMessage()).resolves.toMatchObject({ id: 'conversation-1' });
     });
   });
 

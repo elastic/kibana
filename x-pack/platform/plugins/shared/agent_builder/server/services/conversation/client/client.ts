@@ -171,6 +171,7 @@ import {
   threadStartedEvent,
   threadSummary,
   THREAD_SUMMARY_SOURCE_FIELDS,
+  THREADS_PER_LIST_ROW_MAX,
   THREADS_PER_PARENT_MAX,
   threadWithoutParentHistory,
 } from './threads';
@@ -683,6 +684,7 @@ class ConversationClientImpl implements ConversationClient {
       perPage = MAX_CONVERSATIONS_PER_PAGE,
       sortOrder = 'desc',
       pinned,
+      includeThreads = false,
     } = options;
 
     const agentIds = await this.resolveAccessibleAgentIds(agentId);
@@ -707,7 +709,69 @@ class ConversationClientImpl implements ConversationClient {
       },
     });
 
-    return this.mapListResponse(response);
+    const { results, total } = this.mapListResponse(response);
+
+    if (!includeThreads || results.length === 0) {
+      return { results, total };
+    }
+
+    const threadsByParent = await this.searchThreadsOfParents(results.map(({ id }) => id));
+
+    return {
+      results: results.map((conversation) => ({
+        ...conversation,
+        threads: threadsByParent.get(conversation.id) ?? { results: [], total: 0 },
+      })),
+      total,
+    };
+  }
+
+  /**
+   * The most recently updated threads of each parent, and how many each has. Threads inherit
+   * their parent's access, so the ids must be of conversations the caller can already read:
+   * the query carries no access filter.
+   */
+  private async searchThreadsOfParents(
+    parentIds: string[]
+  ): Promise<Map<string, { results: ConversationWithoutRoundsWithPermissions[]; total: number }>> {
+    const response = await this.storage.getClient().search({
+      size: 0,
+      track_total_hits: false,
+      query: {
+        bool: {
+          filter: [
+            createSpaceDslFilter(this.space),
+            { terms: { 'parent_conversation.id': parentIds } },
+            { term: { 'parent_conversation.relation': ConversationParentRelation.thread } },
+          ],
+        },
+      },
+      aggs: {
+        by_parent: {
+          terms: { field: 'parent_conversation.id', size: parentIds.length },
+          aggs: {
+            threads: {
+              top_hits: {
+                size: THREADS_PER_LIST_ROW_MAX,
+                sort: [{ updated_at: { order: 'desc' as const } }],
+                seq_no_primary_term: true,
+                _source: [...CONVERSATION_LIST_SOURCE_FIELDS, 'parent_conversation'],
+              },
+            },
+          },
+        },
+      },
+    });
+
+    return new Map(
+      (response.aggregations?.by_parent.buckets ?? []).map((bucket) => [
+        String(bucket.key),
+        {
+          results: bucket.threads.hits.hits.map((hit) => this.toListRow(hit)),
+          total: bucket.doc_count,
+        },
+      ])
+    );
   }
 
   async bulkGet(ids: string[]): Promise<Map<string, ConversationWithoutRoundsWithPermissions>> {
@@ -1578,19 +1642,19 @@ class ConversationClientImpl implements ConversationClient {
       MAX_RESULT_WINDOW
     );
 
-    const results = response.hits.hits.map((hit) => {
-      if (!isConversationDocument(hit)) {
-        throw createInternalError('Conversation list search returned an incomplete hit');
-      }
+    return { results: response.hits.hits.map((hit) => this.toListRow(hit)), total };
+  }
 
-      return toResponseConversationWithoutRounds({
-        document: hit,
-        user: this.getUser(),
-        resolveTemplate: getTemplate,
-      });
+  private toListRow(hit: Partial<Document>): ConversationWithoutRoundsWithPermissions {
+    if (!isConversationDocument(hit)) {
+      throw createInternalError('Conversation list search returned an incomplete hit');
+    }
+
+    return toResponseConversationWithoutRounds({
+      document: hit,
+      user: this.getUser(),
+      resolveTemplate: getTemplate,
     });
-
-    return { results, total };
   }
 
   async delete(conversationId: string): Promise<boolean> {
@@ -2233,6 +2297,10 @@ class ConversationClientImpl implements ConversationClient {
           })
         );
       }
+      if (before && document.updated_at !== before.updated_at) {
+        await this.bumpThreadParent(document);
+      }
+
       const user = this.getUser();
       const read = isReadByUser(document.read_by, user);
       const pinned = isPinnedByUser(document.pinned_by, user);
@@ -2269,6 +2337,34 @@ class ConversationClientImpl implements ConversationClient {
       }
 
       throw error;
+    }
+  }
+
+  /**
+   * After a write that changed a thread, moves its parent up the conversation list by setting
+   * only the parent's `updated_at`. It is a sort key, not state: a lost bump costs one stale list
+   * position, so failures are logged.
+   */
+  private async bumpThreadParent({
+    parent_conversation: parent,
+    updated_at: updatedAt,
+  }: Pick<Conversation, 'parent_conversation' | 'updated_at'>): Promise<void> {
+    if (parent?.relation !== ConversationParentRelation.thread) {
+      return;
+    }
+
+    const { id: parentId } = parent;
+
+    try {
+      await this.esClient.update({
+        index: conversationIndexName,
+        id: parentId,
+        doc: { updated_at: updatedAt },
+        retry_on_conflict: 3,
+        refresh: false,
+      });
+    } catch (error) {
+      this.logger.warn(`Failed to bump updated_at of thread parent ${parentId}: ${error}`);
     }
   }
 

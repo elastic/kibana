@@ -75,6 +75,9 @@ export const nestedThreadError = (conversationId: string) =>
 /** The most threads a parent lists, and so the most it can have. */
 export const THREADS_PER_PARENT_MAX = 100;
 
+/** How many of its threads a conversation list row carries, most recently updated first. */
+export const THREADS_PER_LIST_ROW_MAX = 5;
+
 /** A parent lists at most `THREADS_PER_PARENT_MAX` threads, so it cannot have more. */
 export const threadLimitError = (conversationId: string) =>
   createBadRequestError(

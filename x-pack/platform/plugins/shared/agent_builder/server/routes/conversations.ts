@@ -189,6 +189,13 @@ export function registerConversationRoutes({
                     },
                   })
                 ),
+                include_threads: schema.boolean({
+                  defaultValue: false,
+                  meta: {
+                    description:
+                      'Return each conversation with its most recently updated threads and how many it has (`threads`).',
+                  },
+                }),
               },
               {
                 validate: ({ page, per_page: perPage }) => {
@@ -212,10 +219,18 @@ export function registerConversationRoutes({
           per_page: perPage,
           sort_order: sortOrder,
           pinned,
+          include_threads: includeThreads,
         } = request.query;
 
         const client = await conversationsService.getScopedClient({ request });
-        const { results, total } = await client.list({ agentId, page, perPage, sortOrder, pinned });
+        const { results, total } = await client.list({
+          agentId,
+          page,
+          perPage,
+          sortOrder,
+          pinned,
+          includeThreads,
+        });
 
         return response.ok<ListConversationsResponse>({
           body: {

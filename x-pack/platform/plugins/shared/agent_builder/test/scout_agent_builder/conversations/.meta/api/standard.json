@@ -1,5 +1,5 @@
 {
-  "sha1": "209ffb1f02d09f60684f1d56954c923af35a7280",
+  "sha1": "5c311e6dafc58f9dbd9c57d4eb6cfff4ba41c310",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1324,7 +1324,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 91,
+        "line": 92,
         "column": 16
       }
     },
@@ -1340,7 +1340,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 116,
+        "line": 117,
         "column": 16
       }
     },
@@ -1356,7 +1356,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 132,
+        "line": 133,
         "column": 18
       }
     },
@@ -1372,8 +1372,40 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 175,
+        "line": 176,
         "column": 29
+      }
+    },
+    {
+      "id": "7f6e5f5e0a18156-0738872459f238a",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads lists a parent with its newest threads and their total, only with include_threads",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
+        "line": 211,
+        "column": 19
+      }
+    },
+    {
+      "id": "7f6e5f5e0a18156-c0f7692fa333bd6",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads a message in a thread moves its parent up the list",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
+        "line": 236,
+        "column": 40
       }
     },
     {
@@ -1388,8 +1420,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 210,
-        "column": 19
+        "line": 276,
+        "column": 29
       }
     },
     {
@@ -1404,8 +1436,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 217,
-        "column": 92
+        "line": 286,
+        "column": 99
       }
     },
     {
@@ -1420,8 +1452,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 232,
-        "column": 31
+        "line": 301,
+        "column": 13
       }
     },
     {
@@ -1436,8 +1468,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 243,
-        "column": 30
+        "line": 310,
+        "column": 7
       }
     },
     {
@@ -1452,8 +1484,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 250,
-        "column": 22
+        "line": 314,
+        "column": 30
       }
     },
     {
@@ -1468,8 +1500,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 266,
-        "column": 7
+        "line": 329,
+        "column": 66
       }
     },
     {
@@ -1484,8 +1516,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 272,
-        "column": 9
+        "line": 339,
+        "column": 13
       }
     }
   ]
