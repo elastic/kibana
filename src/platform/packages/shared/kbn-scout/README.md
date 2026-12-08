@@ -794,6 +794,12 @@ node scripts/scout run-tests \
 
 - **`--location cloud`**: Run tests against a Cloud deployment (ECH or MKI).
 
+Logging in to the Cloud console is a shared endpoint that starts responding with `429` when many test
+processes authenticate at once. The session token depends on the console hostname and the user
+credentials only, so it is cached in `data/cloud_sessions` and reused by every test process started
+from the same checkout. Set `TEST_CLOUD_SESSION_CACHE_TTL_MINS` to change the cache lifetime in
+minutes; the default is 30 minutes and `0` disables the cache.
+
 **Using Playwright CLI:**
 
 ```bash
