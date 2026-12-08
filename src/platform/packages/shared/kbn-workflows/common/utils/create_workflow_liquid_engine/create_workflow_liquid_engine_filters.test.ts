@@ -133,6 +133,15 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
       );
     });
 
+    it('hashes the nil and empty literals as empty strings', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      expect(engine.evalValueSync('nil | sha256')).toBe(vectors.sha256.empty);
+      expect(engine.evalValueSync('empty | sha256')).toBe(vectors.sha256.empty);
+      expect(engine.evalValueSync('"Polyjuice" | hmac_sha256: nil')).toBe(
+        engine.evalValueSync('"Polyjuice" | hmac_sha256: ""')
+      );
+    });
+
     it('rejects an unknown encoding', () => {
       const engine = createWorkflowLiquidEngine({ strictFilters: true });
       expect(() => engine.evalValueSync('"Polyjuice" | sha256: "base64url"')).toThrow(
