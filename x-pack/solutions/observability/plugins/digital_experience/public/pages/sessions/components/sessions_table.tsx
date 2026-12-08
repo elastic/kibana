@@ -14,6 +14,7 @@ import {
   EuiLink,
   EuiText,
   EuiTextColor,
+  EuiToolTip,
   RIGHT_ALIGNMENT,
 } from '@elastic/eui';
 import type {
@@ -33,6 +34,8 @@ import { TruncatedCode } from '../../../components/truncated_code';
 import { ANONYMOUS_USER, DEVICE_LABEL } from '../../../labels';
 import { clientOf, locationOf } from '../../../utils/describe_session';
 import { formatSessionDuration } from '../../../utils/format_session_duration';
+import type { SessionDetailFocus } from '../../../utils/session_detail_focus';
+import { ReplayDurationButton } from './replay_duration_button';
 import type { SessionsListState } from '../hooks/use_sessions_list_query';
 import { SESSIONS_PAGE_SIZES } from '../../../utils/sessions_list_query';
 import { VITAL_LABELS } from '../../../utils/web_vitals';
@@ -49,6 +52,7 @@ const SORT_FIELDS = {
   clickCount: 'click_count',
   jsErrorCount: 'js_error_count',
   failedRequestCount: 'http_failed_request_count',
+  frustration: 'frustration_count',
 } as const satisfies Partial<Record<keyof SessionSummary, SessionSortField>>;
 
 type SortableColumn = keyof typeof SORT_FIELDS;
@@ -66,6 +70,7 @@ export type SessionsOptionalColumnId =
   | 'clicks'
   | 'jsErrors'
   | 'failedRequests'
+  | 'frustration'
   | 'environment'
   | 'location'
   | 'entryPage'
@@ -75,6 +80,7 @@ export type SessionsOptionalColumnId =
   | 'endTime'
   | 'events'
   | 'bounced'
+  | 'replay'
   | (typeof VITAL_COLUMNS)[number];
 
 const COLUMN_LABELS: Record<SessionsOptionalColumnId, string> = {
@@ -96,6 +102,9 @@ const COLUMN_LABELS: Record<SessionsOptionalColumnId, string> = {
   }),
   failedRequests: i18n.translate('xpack.digitalExperience.sessions.table.failedRequestsColumn', {
     defaultMessage: 'Failed requests',
+  }),
+  frustration: i18n.translate('xpack.digitalExperience.sessions.table.frustrationColumn', {
+    defaultMessage: 'Frustration',
   }),
   environment: i18n.translate('xpack.digitalExperience.sessions.table.environmentColumn', {
     defaultMessage: 'Environment',
@@ -122,6 +131,9 @@ const COLUMN_LABELS: Record<SessionsOptionalColumnId, string> = {
   bounced: i18n.translate('xpack.digitalExperience.sessions.table.bouncedColumn', {
     defaultMessage: 'Bounced',
   }),
+  replay: i18n.translate('xpack.digitalExperience.sessions.table.replayColumn', {
+    defaultMessage: 'Has replay',
+  }),
   lcp: VITAL_LABELS.lcp,
   inp: VITAL_LABELS.inp,
   cls: VITAL_LABELS.cls,
@@ -139,6 +151,7 @@ export const SESSIONS_OPTIONAL_COLUMNS: ReadonlyArray<{
     'clicks',
     'jsErrors',
     'failedRequests',
+    'frustration',
     'environment',
     'location',
     'entryPage',
@@ -148,6 +161,7 @@ export const SESSIONS_OPTIONAL_COLUMNS: ReadonlyArray<{
     'endTime',
     'events',
     'bounced',
+    'replay',
     ...VITAL_COLUMNS,
   ] as const
 ).map((id) => ({ id, label: COLUMN_LABELS[id] }));
@@ -169,6 +183,7 @@ export const SESSIONS_HIDDEN_BY_DEFAULT: readonly SessionsOptionalColumnId[] = [
   'endTime',
   'events',
   'bounced',
+  'replay',
   ...VITAL_COLUMNS,
 ];
 
@@ -236,7 +251,7 @@ export function SessionsTable({
   isLoading: boolean;
   noItemsMessage: ReactNode;
   formatters: Formatters;
-  sessionHref: (sessionId: string) => string;
+  sessionHref: (sessionId: string, focus?: SessionDetailFocus) => string;
   visibleColumns: ReadonlySet<SessionsOptionalColumnId>;
   onChange: (patch: {
     sortField?: string;
@@ -303,6 +318,7 @@ export function SessionsTable({
       ) : (
         formatNumber(count)
       );
+    const renderFrustrationCount = renderProblemCount('digitalExperienceSessionFrustration');
     const optionalColumns: Record<SessionsOptionalColumnId, EuiBasicTableColumn<SessionSummary>> = {
       journey: {
         field: 'journey',
@@ -315,8 +331,18 @@ export function SessionsTable({
         field: 'durationMs',
         name: COLUMN_LABELS.duration,
         sortable: true,
-        ...numberColumn('9em'),
-        render: (durationMs: number) => formatSessionDuration(durationMs),
+        ...numberColumn('10em'),
+        render: (durationMs: number, { sessionId, serviceName, hasReplay }: SessionSummary) =>
+          hasReplay === true ? (
+            <ReplayDurationButton
+              serviceName={serviceName}
+              sessionId={sessionId}
+              duration={formatSessionDuration(durationMs)}
+              href={sessionHref(sessionId, 'replay')}
+            />
+          ) : (
+            formatSessionDuration(durationMs)
+          ),
       },
       pages: {
         field: 'pageViewCount',
@@ -351,6 +377,37 @@ export function SessionsTable({
         sortable: true,
         ...numberColumn(),
         render: renderProblemCount('digitalExperienceSessionFailedRequests'),
+      },
+      frustration: {
+        field: 'frustration',
+        name: COLUMN_LABELS.frustration,
+        sortable: true,
+        ...numberColumn(),
+        render: ({
+          rageClicks,
+          deadClicks,
+          errorClicks,
+          total: frustratedClicks,
+        }: SessionSummary['frustration']) =>
+          frustratedClicks > 0 ? (
+            <EuiToolTip
+              content={i18n.translate(
+                'xpack.digitalExperience.sessions.table.frustrationBreakdown',
+                {
+                  defaultMessage: '{rage} rage, {dead} dead, {error} error clicks',
+                  values: {
+                    rage: formatNumber(rageClicks),
+                    dead: formatNumber(deadClicks),
+                    error: formatNumber(errorClicks),
+                  },
+                }
+              )}
+            >
+              <span tabIndex={0}>{renderFrustrationCount(frustratedClicks)}</span>
+            </EuiToolTip>
+          ) : (
+            renderFrustrationCount(frustratedClicks)
+          ),
       },
       environment: {
         field: 'environment',
@@ -411,6 +468,14 @@ export function SessionsTable({
         name: COLUMN_LABELS.bounced,
         width: '6em',
         render: (bounced: boolean) => (bounced ? YES : NO),
+      },
+      replay: {
+        field: 'hasReplay',
+        name: COLUMN_LABELS.replay,
+        width: '8em',
+        // A summary that predates the field says nothing, which is not a "No".
+        render: (hasReplay: boolean | null) =>
+          hasReplay === null ? <EmptyCellValue /> : hasReplay ? YES : NO,
       },
       lcp: vitalColumn('lcp'),
       inp: vitalColumn('inp'),

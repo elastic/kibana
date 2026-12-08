@@ -338,6 +338,17 @@ describe('UiamService', () => {
   });
 
   describe('#getClientAuthentication', () => {
+    it('resolves client authentication from stored headers without a full request', () => {
+      expect(
+        uiamService.getClientAuthentication({
+          headers: {
+            authorization: 'Bearer essu_renewed-token',
+            [ES_CLIENT_AUTHENTICATION_HEADER]: 'renewed-token-secret',
+          },
+        })
+      ).toEqual({ scheme: 'SharedSecret', value: 'renewed-token-secret' });
+    });
+
     it('includes shared secret in client authentication', () => {
       expect(uiamService.getClientAuthentication()).toEqual({
         scheme: 'SharedSecret',
@@ -738,6 +749,103 @@ describe('UiamService', () => {
         body: JSON.stringify({ refresh_token: 'old-refresh' }),
         dispatcher: AGENT_MOCK,
       });
+    });
+
+    describe('for requests that present the same refresh token', () => {
+      const newTokens = { accessToken: 'new-token', refreshToken: 'new-refresh' };
+      const respondWithNewTokens = () =>
+        fetchSpy.mockResolvedValue({
+          ok: true,
+          json: async () => ({ access_token: 'new-token', refresh_token: 'new-refresh' }),
+        });
+
+      it('shares one refresh between concurrent requests', async () => {
+        respondWithNewTokens();
+
+        await expect(
+          Promise.all([
+            uiamService.refreshSessionTokens('old-refresh'),
+            uiamService.refreshSessionTokens('old-refresh'),
+            uiamService.refreshSessionTokens('old-refresh'),
+          ])
+        ).resolves.toEqual(Array(3).fill(newTokens));
+
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+      });
+
+      it('gives a request that arrives after the refresh completed the same tokens', async () => {
+        respondWithNewTokens();
+
+        await expect(uiamService.refreshSessionTokens('old-refresh')).resolves.toEqual(newTokens);
+        await expect(uiamService.refreshSessionTokens('old-refresh')).resolves.toEqual(newTokens);
+
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+      });
+
+      it('refreshes again once the tokens have been kept for 10 seconds', async () => {
+        // The cache reads the time from `performance`, and re-reads it at most once a millisecond.
+        jest.useFakeTimers({ doNotFake: ['performance'] });
+        const nowSpy = jest.spyOn(performance, 'now').mockReturnValue(1_000);
+        const letTheCacheReadTheTimeAgain = () => jest.advanceTimersByTime(1);
+        try {
+          respondWithNewTokens();
+          await uiamService.refreshSessionTokens('old-refresh');
+
+          letTheCacheReadTheTimeAgain();
+          nowSpy.mockReturnValue(1_000 + 10_000);
+          await uiamService.refreshSessionTokens('old-refresh');
+          expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+          letTheCacheReadTheTimeAgain();
+          nowSpy.mockReturnValue(1_000 + 10_001);
+          await uiamService.refreshSessionTokens('old-refresh');
+          expect(fetchSpy).toHaveBeenCalledTimes(2);
+        } finally {
+          nowSpy.mockRestore();
+          jest.useRealTimers();
+        }
+      });
+
+      it('fails every waiting request when the refresh fails, and refreshes again for the next one', async () => {
+        fetchSpy.mockResolvedValueOnce({
+          ok: false,
+          status: 503,
+          headers: new Headers(),
+          json: async () => ({ error: { message: 'Service unavailable' } }),
+        });
+
+        const [first, second] = await Promise.allSettled([
+          uiamService.refreshSessionTokens('old-refresh'),
+          uiamService.refreshSessionTokens('old-refresh'),
+        ]);
+        expect(first).toEqual(
+          expect.objectContaining({ status: 'rejected', reason: expect.any(Error) })
+        );
+        expect(second).toEqual(first);
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+        respondWithNewTokens();
+        await expect(uiamService.refreshSessionTokens('old-refresh')).resolves.toEqual(newTokens);
+        expect(fetchSpy).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    it('refreshes each refresh token separately', async () => {
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({ access_token: 'new-token', refresh_token: 'new-refresh' }),
+      });
+
+      await Promise.all([
+        uiamService.refreshSessionTokens('old-refresh'),
+        uiamService.refreshSessionTokens('another-old-refresh'),
+      ]);
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(fetchSpy.mock.calls.map(([, init]) => init.body)).toEqual([
+        JSON.stringify({ refresh_token: 'old-refresh' }),
+        JSON.stringify({ refresh_token: 'another-old-refresh' }),
+      ]);
     });
   });
 
@@ -1380,6 +1488,71 @@ describe('UiamService', () => {
           name: 'test-key',
         })
       ).rejects.toThrow('Internal Server Error');
+    });
+  });
+
+  describe('#cloneApiKey', () => {
+    const source = 'essu_source_key';
+
+    it('asks UIAM to clone the key, authenticated by the client certificate alone', async () => {
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          id: 'clone-id',
+          key: 'essu_clone_key',
+          description: 'my-clone',
+          organization_id: 'org-id',
+          internal: true,
+          role_assignments: {},
+          creation_date: '2026-11-13T00:00:00Z',
+        }),
+      });
+
+      await expect(uiamService.cloneApiKey(source, 'my-clone')).resolves.toEqual({
+        id: 'clone-id',
+        key: 'essu_clone_key',
+        description: 'my-clone',
+      });
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledWith('https://uiam.service/uiam/api/v1/api-keys/_clone', {
+        method: 'POST',
+        // Neither the key's `Authorization` nor Kibana's shared secret is sent.
+        headers: { 'Content-Type': 'application/json', 'User-Agent': 'Kibana/9.0.0' },
+        // The limit is what lets UIAM clone an external key.
+        body: JSON.stringify({
+          api_key: 'essu_source_key',
+          description: 'my-clone',
+          role_assignments: { limit: { access: ['application'], resource: ['project'] } },
+        }),
+        dispatcher: AGENT_MOCK,
+      });
+    });
+
+    it.each([
+      ['no key', {}],
+      ['an empty key', { id: 'clone-id', key: '', description: 'my-clone' }],
+      ['an empty body', undefined],
+      ['a key that is not a string', { id: 'clone-id', key: 1, description: 'my-clone' }],
+    ])('rejects a response with %s', async (_, body) => {
+      fetchSpy.mockResolvedValue({ ok: true, status: 200, json: async () => body });
+
+      await expect(uiamService.cloneApiKey(source, 'my-clone')).rejects.toThrow(
+        'UIAM returned an unexpected response when cloning an API key'
+      );
+    });
+
+    it('does not log the key it clones or the key it gets', async () => {
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({ id: 'clone-id', key: 'essu_clone_key', description: 'my-clone' }),
+      });
+
+      await uiamService.cloneApiKey(source, 'my-clone');
+
+      const logged = JSON.stringify(uiamServiceLogger.debug.mock.calls);
+      expect(logged).not.toContain('essu_source_key');
+      expect(logged).not.toContain('essu_clone_key');
     });
   });
 
@@ -2166,6 +2339,18 @@ describe('UiamService', () => {
       expect(headers).not.toHaveProperty(ES_CLIENT_AUTHENTICATION_HEADER);
     });
 
+    it('passes the signal on to the request', async () => {
+      fetchSpy.mockResolvedValue({ ok: true, json: async () => mockResponse });
+      const signal = new AbortController().signal;
+
+      await uiamService.getServiceAccount('service-account-id', { signal });
+
+      expect(fetchSpy).toHaveBeenCalledWith(
+        'https://uiam.service/uiam/api/v1/service-accounts/service-account-id',
+        expect.objectContaining({ signal })
+      );
+    });
+
     it('URL-encodes the service account id', async () => {
       fetchSpy.mockResolvedValue({ ok: true, json: async () => mockResponse });
 
@@ -2177,7 +2362,28 @@ describe('UiamService', () => {
       );
     });
 
-    it('resolves `null` for a 404, logging it at debug only', async () => {
+    it('resolves `null` for the 404 UIAM sends when the account disappears before the read, logging it at debug only', async () => {
+      fetchSpy.mockResolvedValue({
+        ok: false,
+        status: 404,
+        headers: new Headers(),
+        json: async () => ({
+          error: {
+            code: UIAM_ERROR_CODES.SA_NOT_FOUND,
+            type: 'DATA',
+            message: 'Service account [missing] not found',
+          },
+        }),
+      });
+
+      await expect(uiamService.getServiceAccount('missing')).resolves.toBeNull();
+      expect(uiamServiceLogger.error).not.toHaveBeenCalled();
+      expect(uiamServiceLogger.debug).toHaveBeenCalledWith(
+        'Service account [missing] was not found.'
+      );
+    });
+
+    it('rejects a 404 that carries any other UIAM error code', async () => {
       fetchSpy.mockResolvedValue({
         ok: false,
         status: 404,
@@ -2191,11 +2397,24 @@ describe('UiamService', () => {
         }),
       });
 
-      await expect(uiamService.getServiceAccount('missing')).resolves.toBeNull();
-      expect(uiamServiceLogger.error).not.toHaveBeenCalled();
-      expect(uiamServiceLogger.debug).toHaveBeenCalledWith(
-        'Service account [missing] was not found.'
-      );
+      await expect(uiamService.getServiceAccount('service-account-id')).rejects.toMatchObject({
+        output: { statusCode: 404 },
+      });
+      expect(uiamServiceLogger.error).toHaveBeenCalled();
+    });
+
+    it('rejects a 404 that carries no UIAM error code, which may come from a gateway', async () => {
+      fetchSpy.mockResolvedValue({
+        ok: false,
+        status: 404,
+        headers: new Headers(),
+        json: async () => ({ ok: false, message: 'Unknown resource.' }),
+      });
+
+      await expect(uiamService.getServiceAccount('service-account-id')).rejects.toMatchObject({
+        output: { statusCode: 404 },
+      });
+      expect(uiamServiceLogger.error).toHaveBeenCalled();
     });
 
     it('resolves `null` for the 403 UIAM sends for an unknown account, logging it at debug only', async () => {
@@ -2242,6 +2461,29 @@ describe('UiamService', () => {
       await expect(uiamService.getServiceAccount('service-account-id')).rejects.toThrow(
         'socket hang up'
       );
+    });
+
+    it('rejects a 204, which says nothing about the account', async () => {
+      fetchSpy.mockResolvedValue({ ok: true, status: 204 });
+
+      await expect(uiamService.getServiceAccount('service-account-id')).rejects.toThrow(
+        'UIAM answered with an unexpected response'
+      );
+      expect(uiamServiceLogger.error).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['a `null` body', null],
+      ['an account without an `id`', { ...mockResponse, id: undefined }],
+      ['an account whose `revoked` is not a boolean', { ...mockResponse, revoked: 'false' }],
+      ['an account without `revoked`', { ...mockResponse, revoked: undefined }],
+    ])('rejects a 200 with %s', async (_, body) => {
+      fetchSpy.mockResolvedValue({ ok: true, status: 200, json: async () => body });
+
+      await expect(uiamService.getServiceAccount('service-account-id')).rejects.toThrow(
+        'UIAM answered with an unexpected response'
+      );
+      expect(uiamServiceLogger.error).toHaveBeenCalledTimes(1);
     });
   });
 

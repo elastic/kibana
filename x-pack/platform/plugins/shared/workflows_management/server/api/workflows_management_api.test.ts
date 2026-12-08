@@ -126,6 +126,7 @@ describe('WorkflowsManagementApi', () => {
       getWorkflowsSourceByIds: jest.fn(),
       getChildWorkflowExecutions: jest.fn(),
       getWorkflowExecutionStatuses: jest.fn(),
+      getDescendantExecutionStatusCounts: jest.fn(),
       getWorkflowZodSchema: jest.fn(),
       createWorkflow: jest.fn(),
       updateWorkflow: jest.fn(),
@@ -374,6 +375,34 @@ describe('WorkflowsManagementApi', () => {
         { ...params, accessControlFilter: filter },
         'default'
       );
+    });
+
+    it('applies the execution access filter to descendant status counts', async () => {
+      const access = await mockWorkflowsService.getAccessControl();
+      const filter = { bool: { must_not: [{ terms: { workflowId: ['hidden'] } }] } };
+      jest.mocked(access.executionFilter).mockResolvedValue(filter);
+      const counts = { 'run-1': { [ExecutionStatus.WAITING_FOR_INPUT]: 1 } };
+      mockWorkflowsService.getDescendantExecutionStatusCounts.mockResolvedValue(counts);
+
+      const result = await api.getDescendantExecutionStatusCounts(
+        {
+          executionIds: ['run-1'],
+          statuses: [ExecutionStatus.WAITING_FOR_INPUT],
+          request: mockRequest,
+        },
+        'default'
+      );
+
+      expect(access.executionFilter).toHaveBeenCalledWith('default', mockRequest);
+      expect(mockWorkflowsService.getDescendantExecutionStatusCounts).toHaveBeenCalledWith(
+        {
+          executionIds: ['run-1'],
+          statuses: [ExecutionStatus.WAITING_FOR_INPUT],
+          accessControlFilter: filter,
+        },
+        'default'
+      );
+      expect(result).toEqual(counts);
     });
 
     it.each([
@@ -731,6 +760,25 @@ describe('WorkflowsManagementApi', () => {
       expect(result.id).toBe('workflow-clone-456');
     });
 
+    it('should not carry the template origin over to the clone', async () => {
+      const originalWorkflow = createMockWorkflow({
+        templateSlug: 'triage-alerts',
+        templateVersion: '1.2.0',
+        templateOrigin: 'catalog',
+      });
+      mockWorkflowsService.createWorkflow.mockResolvedValue({
+        ...createMockWorkflow(),
+        id: 'workflow-clone-789',
+      });
+
+      await api.cloneWorkflow(originalWorkflow, 'default', mockRequest);
+
+      const [command, , , options] = mockWorkflowsService.createWorkflow.mock.calls[0];
+      expect(command).not.toHaveProperty('template');
+      expect(options).toEqual({ nameFallback: 'Original Workflow Copy' });
+      expect(options).not.toHaveProperty('templateOrigin');
+    });
+
     it('should not create duplicate name keys in YAML', async () => {
       const originalWorkflow = createMockWorkflow({
         yaml: 'name: Original Workflow\ndescription: A workflow to be cloned\nenabled: true',
@@ -999,7 +1047,7 @@ steps:
           mockWorkflowYaml,
           spaceId,
           mockRequest,
-          { includeVariableRules: false, includeEsqlRules: false }
+          { includeVariableRules: false, includeEsqlRules: false, isManaged: false }
         );
         const engine = await mockWorkflowsService.getWorkflowsExecutionEngine();
         expect(engine.executeWorkflow).toHaveBeenCalledWith(
@@ -1115,11 +1163,17 @@ steps:
 
     describe('when testing with workflowId parameter', () => {
       it.each([
-        { workflowYaml: undefined, permission: 'execute', isEphemeral: false },
-        { workflowYaml: mockWorkflowYaml, permission: 'edit', isEphemeral: true },
+        { workflowYaml: undefined, debug: undefined, permission: 'execute', isEphemeral: false },
+        { workflowYaml: mockWorkflowYaml, debug: undefined, permission: 'edit', isEphemeral: true },
+        {
+          workflowYaml: undefined,
+          debug: { enabled: true },
+          permission: 'edit',
+          isEphemeral: false,
+        },
       ])(
-        'requires $permission for isEphemeral=$isEphemeral',
-        async ({ workflowYaml, permission, isEphemeral }) => {
+        'requires $permission for isEphemeral=$isEphemeral and debug=$debug',
+        async ({ workflowYaml, debug, permission, isEphemeral }) => {
           const privateWorkflow: WorkflowDetailDto = {
             ...mockWorkflowDetailDto,
             access_control: { access_mode: 'private', entries: [] },
@@ -1132,6 +1186,7 @@ steps:
             inputs,
             spaceId,
             request: mockRequest,
+            debug,
           });
 
           const access = await mockWorkflowsService.getAccessControl();
@@ -1143,8 +1198,86 @@ steps:
           );
           expect(mockWorkflowsExecutionEngine.executeWorkflow).toHaveBeenCalledWith(
             expect.objectContaining({ yaml: mockWorkflowYaml, isTestRun: true, isEphemeral }),
-            expect.any(Object),
+            debug ? expect.objectContaining({ debug }) : expect.not.objectContaining({ debug }),
             mockRequest
+          );
+        }
+      );
+
+      it('requires manage_security to debug a service-account workflow', async () => {
+        mockWorkflowsService.getWorkflow.mockResolvedValue(mockWorkflowDetailDto);
+        mockWorkflowsService.validateWorkflow.mockResolvedValue({
+          valid: true,
+          diagnostics: [],
+          parsedWorkflow: { ...parsedMockWorkflow, settings: { run_as: 'account-a' } } as any,
+        });
+        const scopedClusterClient = elasticsearchServiceMock.createScopedClusterClient();
+        scopedClusterClient.asCurrentUser.security.hasPrivileges.mockResolvedValue({
+          has_all_requested: false,
+        } as Awaited<ReturnType<typeof scopedClusterClient.asCurrentUser.security.hasPrivileges>>);
+        const elasticsearch = elasticsearchServiceMock.createStart();
+        elasticsearch.client.asScoped.mockReturnValue(scopedClusterClient);
+        mockWorkflowsService.getCoreStart = jest
+          .fn()
+          .mockResolvedValue({ ...coreMock.createStart(), elasticsearch });
+
+        await expect(
+          api.testWorkflow({
+            workflowId: mockWorkflowDetailDto.id,
+            inputs,
+            spaceId,
+            request: mockRequest,
+            debug: { enabled: true },
+          })
+        ).rejects.toThrow('Modifying a service-account workflow requires manage_security.');
+        expect(mockWorkflowsExecutionEngine.executeWorkflow).not.toHaveBeenCalled();
+      });
+
+      const changedWorkflowYaml = `${mockWorkflowYaml}\ndescription: changed`;
+
+      it.each([
+        {
+          testCase: 'the stored YAML of a managed workflow',
+          managed: true,
+          workflowYaml: mockWorkflowYaml,
+          isManaged: true,
+        },
+        {
+          testCase: 'a managed workflow without YAML in the request',
+          managed: true,
+          workflowYaml: undefined,
+          isManaged: true,
+        },
+        {
+          testCase: 'other YAML with the id of a managed workflow',
+          managed: true,
+          workflowYaml: changedWorkflowYaml,
+          isManaged: false,
+        },
+        {
+          testCase: 'the stored YAML of a workflow that is not managed',
+          managed: undefined,
+          workflowYaml: mockWorkflowYaml,
+          isManaged: false,
+        },
+      ])(
+        'validates $testCase with isManaged=$isManaged',
+        async ({ managed, workflowYaml, isManaged }) => {
+          mockWorkflowsService.getWorkflow.mockResolvedValue({ ...mockWorkflowDetailDto, managed });
+
+          await api.testWorkflow({
+            workflowId: mockWorkflowDetailDto.id,
+            workflowYaml,
+            inputs,
+            spaceId,
+            request: mockRequest,
+          });
+
+          expect(mockWorkflowsService.validateWorkflow).toHaveBeenCalledWith(
+            workflowYaml ?? mockWorkflowYaml,
+            spaceId,
+            mockRequest,
+            { includeVariableRules: false, includeEsqlRules: false, isManaged }
           );
         }
       );
@@ -1365,7 +1498,7 @@ steps:
           mockWorkflowYaml,
           spaceId,
           mockRequest,
-          { includeVariableRules: false, includeEsqlRules: false }
+          { includeVariableRules: false, includeEsqlRules: false, isManaged: false }
         );
       });
     });
@@ -1399,6 +1532,12 @@ steps:
       );
 
       expect(result).toBe('test-step-exec-id');
+      expect(mockWorkflowsService.validateWorkflow).toHaveBeenCalledWith(
+        'name: Test Workflow',
+        'default',
+        mockRequest,
+        { includeVariableRules: false, includeEsqlRules: false, isManaged: false }
+      );
       expect(mockWorkflowsExecutionEngine.executeWorkflowStep).toHaveBeenCalledWith(
         expect.objectContaining({
           id: 'internal-test-workflow',
@@ -1455,6 +1594,56 @@ steps:
         undefined,
         {},
         mockRequest
+      );
+    });
+
+    it.each([
+      {
+        testCase: 'the stored YAML of a managed workflow',
+        yaml: 'name: Test Workflow',
+        isManaged: true,
+      },
+      {
+        testCase: 'other YAML with the id of a managed workflow',
+        yaml: 'name: Changed Workflow',
+        isManaged: false,
+      },
+    ])('validates $testCase with isManaged=$isManaged', async ({ yaml, isManaged }) => {
+      mockWorkflowsService.validateWorkflow.mockResolvedValue({
+        valid: true,
+        diagnostics: [],
+        parsedWorkflow: {
+          version: '1',
+          name: 'Test Workflow',
+          enabled: true,
+          triggers: [{ type: 'manual' }],
+          steps: [{ name: 'step1', type: 'console' }],
+        },
+      });
+      mockWorkflowsService.getWorkflow.mockResolvedValue({
+        id: 'existing-workflow-id',
+        yaml: 'name: Test Workflow',
+        managed: true,
+      } as WorkflowDetailDto);
+      mockWorkflowsExecutionEngine.executeWorkflowStep.mockResolvedValue({
+        workflowExecutionId: 'test-step-exec-id',
+      });
+
+      await api.testStep(
+        yaml,
+        'step1',
+        'existing-workflow-id',
+        undefined,
+        {},
+        'default',
+        mockRequest
+      );
+
+      expect(mockWorkflowsService.validateWorkflow).toHaveBeenCalledWith(
+        yaml,
+        'default',
+        mockRequest,
+        { includeVariableRules: false, includeEsqlRules: false, isManaged }
       );
     });
   });
@@ -1967,7 +2156,7 @@ steps:
         'name: Test Workflow',
         'default',
         mockRequest,
-        { includeVariableRules: false, includeEsqlRules: false }
+        { includeVariableRules: false, includeEsqlRules: false, isManaged: false }
       );
       expect(mockWorkflowsExecutionEngine.executeWorkflow).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -2078,7 +2267,7 @@ steps:
         'name: Test',
         'default',
         mockRequest,
-        { includeVariableRules: true, includeEsqlRules: true }
+        { includeVariableRules: true, includeEsqlRules: true, isManaged: false }
       );
       expect(result).toBe(expectedResult);
     });
@@ -2104,9 +2293,22 @@ steps:
         'invalid: yaml',
         'my-space',
         mockRequest,
-        { includeVariableRules: true, includeEsqlRules: true }
+        { includeVariableRules: true, includeEsqlRules: true, isManaged: false }
       );
       expect(result).toEqual(expectedResult);
+    });
+
+    it('validates the YAML as managed when the caller says it is', async () => {
+      mockWorkflowsService.validateWorkflow.mockResolvedValue({ valid: true, diagnostics: [] });
+
+      await api.validateWorkflow('name: Test', 'default', mockRequest, { isManaged: true });
+
+      expect(mockWorkflowsService.validateWorkflow).toHaveBeenCalledWith(
+        'name: Test',
+        'default',
+        mockRequest,
+        { includeVariableRules: true, includeEsqlRules: true, isManaged: true }
+      );
     });
   });
 
@@ -2137,7 +2339,8 @@ steps:
         'wf-1',
         { enabled: false },
         'default',
-        mockRequest
+        mockRequest,
+        { isManaged: true }
       );
     });
 
@@ -2171,7 +2374,8 @@ steps:
         'wf-1',
         { name: 'Updated Workflow' },
         'default',
-        mockRequest
+        mockRequest,
+        { isManaged: true }
       );
     });
 
@@ -2184,7 +2388,13 @@ steps:
         api.updateWorkflow('wf-1', { name: 'Updated Workflow' }, 'default', mockRequest)
       ).resolves.toBe(updateResult);
 
-      expect(mockWorkflowsService.updateWorkflow).toHaveBeenCalled();
+      expect(mockWorkflowsService.updateWorkflow).toHaveBeenCalledWith(
+        'wf-1',
+        { name: 'Updated Workflow' },
+        'default',
+        mockRequest,
+        { isManaged: false }
+      );
     });
   });
 
@@ -2213,8 +2423,9 @@ steps:
           ],
         },
       };
+      const getDefinitionToStore = jest.fn().mockResolvedValue(null);
       Object.assign(mockWorkflowsService, {
-        getDefinitionToStore: jest.fn().mockResolvedValue(null),
+        getDefinitionToStore,
         findWorkflowsCalling: jest.fn(async (ids: string[]) =>
           ids.includes('workflow-123') ? [caller] : []
         ),
@@ -2225,6 +2436,13 @@ steps:
         'default',
         mockRequest,
         'steps: ['
+      );
+
+      expect(getDefinitionToStore).toHaveBeenCalledWith(
+        'steps: [',
+        { id: 'workflow-123', enabled: true, managed: false },
+        'default',
+        mockRequest
       );
 
       expect(analysis.dependents).toEqual([
@@ -3310,7 +3528,8 @@ steps:
         'run-1',
         mockRequest,
         'agent_builder',
-        'default'
+        'default',
+        undefined
       );
       const claimOrder = (mockWorkflowsService.markStepAsResponded as jest.Mock).mock
         .invocationCallOrder[0];
@@ -3336,7 +3555,64 @@ steps:
         'run-1',
         mockRequest,
         undefined,
-        'default'
+        'default',
+        undefined
+      );
+    });
+
+    it('refreshes the claim immediately only for a fast resume', async () => {
+      await api.resumeWorkflowExecution('run-1', 'default', { approved: true }, mockRequest, {
+        stepExecutionId: 'step-exec-1',
+        fastResume: true,
+      });
+      await api.resumeWorkflowExecution('run-2', 'default', { approved: true }, mockRequest, {
+        stepExecutionId: 'step-exec-2',
+      });
+
+      expect(mockWorkflowsService.markStepAsResponded).toHaveBeenNthCalledWith(
+        1,
+        'step-exec-1',
+        'run-1',
+        mockRequest,
+        undefined,
+        'default',
+        { refreshImmediately: true }
+      );
+      expect(mockWorkflowsService.markStepAsResponded).toHaveBeenNthCalledWith(
+        2,
+        'step-exec-2',
+        'run-2',
+        mockRequest,
+        undefined,
+        'default',
+        undefined
+      );
+    });
+
+    it('passes a fast resume opt-in to the engine and nothing otherwise', async () => {
+      await api.resumeWorkflowExecution('run-1', 'default', { approved: true }, mockRequest, {
+        stepExecutionId: 'step-exec-1',
+        fastResume: true,
+      });
+      await api.resumeWorkflowExecution('run-2', 'default', { approved: true }, mockRequest, {
+        stepExecutionId: 'step-exec-2',
+      });
+
+      expect(mockWorkflowsExecutionEngine.resumeWorkflowExecution).toHaveBeenNthCalledWith(
+        1,
+        'run-1',
+        'default',
+        { approved: true },
+        mockRequest,
+        { fastResume: true }
+      );
+      expect(mockWorkflowsExecutionEngine.resumeWorkflowExecution).toHaveBeenNthCalledWith(
+        2,
+        'run-2',
+        'default',
+        { approved: true },
+        mockRequest,
+        undefined
       );
     });
 
@@ -3351,6 +3627,53 @@ steps:
 
       expect(mockWorkflowsService.getWaitingStepExecutionId).not.toHaveBeenCalled();
       expect(mockWorkflowsExecutionEngine.resumeWorkflowExecution).not.toHaveBeenCalled();
+    });
+
+    describe('debug runs', () => {
+      beforeEach(async () => {
+        mockWorkflowsService.getWorkflowExecution.mockResolvedValue({
+          id: 'run-1',
+          workflowId: 'workflow-123',
+          isTestRun: true,
+          context: { debug: { enabled: true } },
+        } as any);
+        mockWorkflowsService.getStepExecution = jest
+          .fn()
+          .mockResolvedValue({ state: { breakpointPaused: true } });
+        const access = await mockWorkflowsService.getAccessControl();
+        jest.mocked(access.assertAccess).mockImplementation(async (_workflow, operation) => {
+          if (operation === 'edit') throw new WorkflowAccessDeniedError();
+        });
+      });
+
+      it('requires edit access to override step input at a breakpoint', async () => {
+        await expect(
+          api.resumeWorkflowExecution('run-1', 'default', { message: 'changed' }, mockRequest, {
+            stepExecutionId: 'step-exec-1',
+          })
+        ).rejects.toThrow(WorkflowAccessDeniedError);
+
+        expect(mockWorkflowsService.markStepAsResponded).not.toHaveBeenCalled();
+        expect(mockWorkflowsExecutionEngine.resumeWorkflowExecution).not.toHaveBeenCalled();
+      });
+
+      it('allows continuing from a breakpoint with execute access', async () => {
+        await api.resumeWorkflowExecution('run-1', 'default', {}, mockRequest, {
+          stepExecutionId: 'step-exec-1',
+        });
+
+        expect(mockWorkflowsExecutionEngine.resumeWorkflowExecution).toHaveBeenCalled();
+      });
+
+      it('allows answering a wait step with execute access', async () => {
+        mockWorkflowsService.getStepExecution.mockResolvedValue({ state: {} } as any);
+
+        await api.resumeWorkflowExecution('run-1', 'default', { approved: true }, mockRequest, {
+          stepExecutionId: 'step-exec-1',
+        });
+
+        expect(mockWorkflowsExecutionEngine.resumeWorkflowExecution).toHaveBeenCalled();
+      });
     });
 
     it('throws a conflict and never resumes when no waiting step can be resolved', async () => {

@@ -193,6 +193,112 @@ of events are web vitals. A third branch reads only those: −19% to −32% (see
 [Current numbers](#current-numbers)). A session without a vital has no row there, so its counts are
 `COALESCE`d to 0 after the merge.
 
+### Mobile summaries (November 19, 2026)
+
+Locally, with 24 hours of synthtrace data: `digital_experience_browser` (1.18M events, 28,000
+sessions) and `digital_experience_mobile` at scale 2 (806,000 events, 49,000 sessions), both
+sorted by service, session and time, medians of 7 alternating runs, identical rows:
+
+| Window | Browser | Mobile |
+| --- | --- | --- |
+| 1 h (1,032 and 2,070 sessions) | 94 ms, 129 ms CPU | 54 ms, 64 ms CPU |
+| 24 h (5,000 sessions) | 295 ms, 436 ms CPU | 99 ms, 282 ms CPU |
+| Rebuild of 24 h by the task | 3.06 s, 28,003 sessions | 2.65 s, 49,975 sessions |
+
+- **Failed requests without `COALESCE`.** `COALESCE(status >= 400, false)` in the failed request
+  filter made the mobile query 3x slower (307 against 96 ms, CPU 1,335 against 276 ms): the lazy
+  `COALESCE` filters every column of the page for each event without a status, and mobile has
+  many requests among short sessions. A filter counts null as false, so the browser rows are the
+  same, and its time didn't change.
+- **Data layout.** In `generic`, sorted by host and time, finding the ids of 24 hours took 129 ms
+  against 36 ms sorted by service, session and time. EDOT Android and EDOT iOS write to `generic`.
+- **Late crashes.** The filter on `observed_timestamp` is about 45% of the ids query's CPU (110
+  against 61 ms) and noise in the summary query. Without its `COALESCE`, it costs the same.
+- **`COUNT_DISTINCT(span_id)`** instead of `COUNT(*)` for the requests: about 11% CPU, no change
+  in time.
+- **Reconciling** rebuilds the last 24 hours every hour, about one 24 hour rebuild an hour.
+
+### Replay events (November 26 to 27, 2026)
+
+[#307797](https://github.com/elastic/kibana/pull/307797). Session replay writes its records (one
+`elastic.replay.event` per rrweb event) to `logs-rum.replay.otel-*`, which matches `logs-*.otel-*`
+and carries the session and the application of the telemetry, so the summary queries read them as
+events of the session. `browserSessionEvents` now leaves them out, and keeps the one
+`elastic.replay.start` record per recorded segment for `has_replay`. With synthtrace data with
+replay, 86% of the events the task matched over three hours were replay events.
+
+How to leave them out, on 24 hours of synthtrace data (1,795,781 events matched by the query's
+other filters, 107,417 of them spans):
+
+| Condition on `event_name` | Rows | Spans kept | Documents Lucene finds |
+| --- | --- | --- | --- |
+| None | 1,795,781 | 107,417 | 1,795,781 |
+| `COALESCE(event_name, "") != ...` | 1,123,822 | 107,417 | 1,795,781 (not pushed down) |
+| `event_name != ...` or `NOT LIKE` | 1,016,405 | 0 | 1,016,405 |
+| `event_name IS NULL OR event_name != ...` | 1,123,822 | 107,417 | 1,123,822 |
+
+A bare `!=` drops every span, which has no event name; `COALESCE` is right but reads every replay
+document. The last one is the condition in use.
+
+The summary query on the same ids, 20 alternating runs on 1,287 sessions, 754 of them with replay,
+identical rows:
+
+| Data | Time | CPU |
+| --- | --- | --- |
+| With replay | −39% | −63% to −65% |
+| Without replay | +2% | +4% |
+
+Without replay there is nothing to skip, so the condition is only overhead.
+
+Not covered: the Overview queries. `overviewKpisQuery` filters on `event_name` only when a page
+filter is set, so without one it reads every replay event: 383,000 rows against 57,000 for one
+application over 3 hours, with the same results.
+
+### Kibana memory per batch (December 3, 2026)
+
+While it wrote, a batch held its ES|QL response, every summary, the bulk operations and the NDJSON
+body the Elasticsearch client serializes from them. It now builds the body `ROWS_PER_TICK` rows at
+a time and streams it (`transport.request` with a `Readable` bulk body), so a batch holds its
+response and a chunk or two of body.
+
+Peak live memory over the run's baseline, sampled every 20 ms after a forced GC (`--expose-gc`),
+with Kibana's connection class (`HttpConnection`), on a laptop against a local 9.7 snapshot. Two
+hours of synthtrace data at scale 10: 19,855 sessions in batches of 5,000, 6 alternating runs
+each:
+
+| Batches in flight | Before | Streamed | Run, median |
+| --- | --- | --- | --- |
+| 1 (concurrency 1) | 14.8–17.0 MB | 7.6–8.1 MB | 2.99 s / 2.98 s |
+| 4 (concurrency 4) | 79.5–80.2 MB | 26.5–29.6 MB | 1.85 s / 1.98 s |
+
+Both wrote the same 19,855 summaries, identical by id and source.
+
+- What is left is mostly the parsed response, about 6.5 MB for 5,000 rows of 53 columns. Dropping
+  each chunk of its rows once written gained nothing more in a prototype.
+- A batch reaches 10,000 rows when applications share session ids, and memory grows with rows:
+  about twice this at worst.
+- The transport never retries a streamed body. A connection error fails the window, and the next
+  run summarizes it again. A mapping error halfway through the body fails it the same way.
+- **Session ids.** A window held every changed session id while it summarized them: 320,000 ids,
+  the most a window takes, held 19.5 MB, and 2.5 MB more once split into batches. A window now
+  queries an id range of `IDS_PER_QUERY` only once fewer than a round of batches is left, so it
+  holds about one range (100,000 ids, 6 MB) and a round. A batch takes the ids left of a range
+  with the first of the next, so rounds stay full: the same queries, in a different order.
+- **Task Manager cost.** It was 50 MB per summary query in flight, which made the default of two
+  `Large` and four `ExtraLarge`. It is now 10 MB for the ids and 20 MB per query, the most a
+  10,000-row batch holds, so one or two are `Normal` and three or four `Large`.
+- **Arrow responses** (`helpers.esql().toArrowReader()`), on the same data, with identical
+  documents. Each cell decoded to what the JSON format has, so the summaries are built the same:
+
+  | | JSON, streamed body | Arrow, read whole | Arrow, written as it arrives |
+  | --- | --- | --- | --- |
+  | 1 batch | 8.1–8.2 MB | 12.2–19.5 MB | 13.1–14.0 MB |
+  | 4 batches | 23.0–29.6 MB | 37.8–39.7 MB | 30.3–31.5 MB |
+  | Kibana CPU a run, 1 / 4 batches | 404 / 362 ms | 707 / 790 ms | 619 / 621 ms |
+
+  The response is mostly strings, which Arrow holds as UTF-8 but the summaries need as JS strings,
+  and decoding cell by cell costs more than `JSON.parse`. Dropped.
+
 ## Tried and dropped
 
 On the 5 minute window of the Elastic Cloud node, against the `FORK` query, identical rows unless

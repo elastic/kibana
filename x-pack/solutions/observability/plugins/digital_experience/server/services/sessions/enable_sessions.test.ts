@@ -6,14 +6,20 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
-import {
-  elasticsearchServiceMock,
-  httpServerMock,
-  loggingSystemMock,
-} from '@kbn/core/server/mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import {
-  SESSIONS_INDEX,
+  MOBILE_SESSIONS_INDEX_BASE,
+  MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
+  MOBILE_SESSIONS_TASK_ID,
+  SESSIONS_RETENTION_INTERVAL,
+  SESSIONS_RETENTION_TASK_ID,
+  SESSIONS_RETENTION_TASK_TYPE,
+  MOBILE_SESSIONS_TASK_TYPE,
+  SESSIONS_INDEX_BASE,
+  sessionsIndexFor,
   SESSIONS_INDEX_TEMPLATE_NAME,
   SESSIONS_TASK_ID,
   SESSIONS_TASK_TYPE,
@@ -21,18 +27,21 @@ import {
 import {
   NO_ENCRYPTION_KEY_MESSAGE,
   SessionsEnableError,
+  canEnableSessions,
   enableSessions,
   type SessionsEnableStep,
 } from './enable_sessions';
+import { MOBILE_SESSIONS_PLATFORM } from './sessions_platforms';
 import { checkSessionsPrivileges } from './sessions_privileges';
 import { SessionsPrivilegesError } from './sessions_privileges_error';
+import { SessionsRestrictedReadError } from './sessions_restricted_read_error';
 
 jest.mock('./sessions_privileges');
 
 type ScopedClient = ReturnType<typeof elasticsearchServiceMock.createScopedClusterClient>;
 type TaskManager = ReturnType<typeof taskManagerMock.createStart>;
 
-const settings = { frequency: '1m' };
+const settings = { frequency: '1m', concurrency: 2, retention: { enabled: false, periodDays: 30 } };
 
 const esError = (statusCode: number, type: string) =>
   new errors.ResponseError({
@@ -71,6 +80,7 @@ describe('enableSessions', () => {
   beforeEach(() => {
     esClient = elasticsearchServiceMock.createScopedClusterClient();
     taskManager = taskManagerMock.createStart();
+    taskManager.bulkEnable.mockResolvedValue({ tasks: [], errors: [] });
     logger = loggingSystemMock.createLogger();
     jest.mocked(checkSessionsPrivileges).mockResolvedValue();
   });
@@ -92,7 +102,7 @@ describe('enableSessions', () => {
     );
     expect(esClient.asCurrentUser.indices.putIndexTemplate).not.toHaveBeenCalled();
     expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledWith(
-      { index: SESSIONS_INDEX },
+      { index: sessionsIndexFor(SESSIONS_INDEX_BASE, Date.now()) },
       expect.anything()
     );
     expect(esClient.asInternalUser.indices.create).not.toHaveBeenCalled();
@@ -104,7 +114,84 @@ describe('enableSessions', () => {
       }),
       { request, regenerateApiKey: true, includeRunningTasks: true }
     );
+    // One task deletes for every platform, with a key of its own.
+    expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: SESSIONS_RETENTION_TASK_ID,
+        taskType: SESSIONS_RETENTION_TASK_TYPE,
+        schedule: { interval: SESSIONS_RETENTION_INTERVAL },
+      }),
+      { request, regenerateApiKey: true, includeRunningTasks: true }
+    );
+    // A no-op unless sessions were turned off.
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(
+      [SESSIONS_TASK_ID, MOBILE_SESSIONS_TASK_ID, SESSIONS_RETENTION_TASK_ID],
+      false,
+      { request }
+    );
     expect(taskManager.runSoon).toHaveBeenCalledWith(SESSIONS_TASK_ID);
+  });
+
+  it('fails at the task step when the task cannot be turned back on', async () => {
+    taskManager.bulkEnable.mockResolvedValue({
+      tasks: [],
+      errors: [{ type: 'task', id: SESSIONS_TASK_ID, error: { type: 'conflict', reason: 'x' } }],
+    });
+
+    const error = await enableError();
+
+    expect(error).toBeInstanceOf(SessionsEnableError);
+    expect(error.step).toBe('task');
+    expect(taskManager.runSoon).not.toHaveBeenCalled();
+  });
+
+  it('sets the mobile sessions up the same way', async () => {
+    await enable();
+
+    expect(esClient.asInternalUser.indices.putIndexTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({ name: MOBILE_SESSIONS_INDEX_TEMPLATE_NAME }),
+      expect.anything()
+    );
+    expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledWith(
+      { index: sessionsIndexFor(MOBILE_SESSIONS_INDEX_BASE, Date.now()) },
+      expect.anything()
+    );
+    expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
+      expect.objectContaining({ id: MOBILE_SESSIONS_TASK_ID, taskType: MOBILE_SESSIONS_TASK_TYPE }),
+      { request, regenerateApiKey: true, includeRunningTasks: true }
+    );
+    expect(taskManager.runSoon).toHaveBeenCalledWith(MOBILE_SESSIONS_TASK_ID);
+  });
+
+  it('sets up only the given platforms', async () => {
+    await enableSessions({
+      esClient,
+      request,
+      taskManager,
+      canEncrypt: true,
+      settings,
+      isServerless: true,
+      logger,
+      platforms: [MOBILE_SESSIONS_PLATFORM],
+    });
+
+    expect(esClient.asInternalUser.indices.putIndexTemplate).toHaveBeenCalledTimes(1);
+    expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledWith(
+      { index: sessionsIndexFor(MOBILE_SESSIONS_INDEX_BASE, Date.now()) },
+      expect.anything()
+    );
+    // The platform asked for, and the retention task, which serves every platform.
+    expect(taskManager.ensureScheduled).toHaveBeenCalledTimes(2);
+    expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
+      expect.objectContaining({ id: MOBILE_SESSIONS_TASK_ID }),
+      expect.anything()
+    );
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(
+      [MOBILE_SESSIONS_TASK_ID, SESSIONS_RETENTION_TASK_ID],
+      false,
+      { request }
+    );
+    expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
   });
 
   it('checks the privileges first, then runs the steps in order', async () => {
@@ -115,6 +202,7 @@ describe('enableSessions', () => {
       esClient.asInternalUser.indices.putIndexTemplate,
       esClient.asCurrentUser.indices.create,
       taskManager.ensureScheduled,
+      taskManager.bulkEnable,
       taskManager.runSoon,
     ].map((fn) => fn.mock.invocationCallOrder[0]);
     expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -192,5 +280,46 @@ describe('enableSessions', () => {
 
     await expect(enable()).resolves.toBeUndefined();
     expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining('task is already running'));
+  });
+});
+
+describe('canEnableSessions', () => {
+  const client = elasticsearchServiceMock.createElasticsearchClient();
+  const logger = loggingSystemMock.createLogger();
+
+  const canEnable = (canEncrypt = true) =>
+    canEnableSessions({ client, canEncrypt, isServerless: false, logger });
+
+  afterEach(() => {
+    jest.resetAllMocks();
+  });
+
+  it('is true when the user passes the checks enabling runs', async () => {
+    jest.mocked(checkSessionsPrivileges).mockResolvedValue();
+
+    expect(await canEnable()).toBe(true);
+    expect(checkSessionsPrivileges).toHaveBeenCalledWith(client, { isServerless: false });
+  });
+
+  it('is false without checking the user when Kibana cannot store the API key', async () => {
+    expect(await canEnable(false)).toBe(false);
+    expect(checkSessionsPrivileges).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['missing privileges', new SessionsPrivilegesError(['index:logs-*.otel-*:read'])],
+    ['a filtered source read', new SessionsRestrictedReadError(['logs-*.otel-*'], 'filtered')],
+  ])('is false for %s, which is expected', async (_name, error) => {
+    jest.mocked(checkSessionsPrivileges).mockRejectedValue(error);
+
+    expect(await canEnable()).toBe(false);
+    expect(logger.debug).not.toHaveBeenCalled();
+  });
+
+  it('is false, and logs why, when the check itself fails', async () => {
+    jest.mocked(checkSessionsPrivileges).mockRejectedValue(new Error('no shards available'));
+
+    expect(await canEnable()).toBe(false);
+    expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining('no shards available'));
   });
 });

@@ -1,0 +1,64 @@
+{
+  "sha1": "1848e1c76b5c2e21528068eda017e900e13ade70",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "023fa9d2766ecd6-6427f3fb64a052e",
+      "title": "Search index management accessibility indices list has no a11y violations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/search/plugins/enterprise_search/test/scout/ui/parallel_tests/index_management_a11y.spec.ts",
+        "line": 15,
+        "column": 53
+      }
+    },
+    {
+      "id": "324985aa80b8a27-a48ec1cb4f18f69",
+      "title": "Search solution navigation stack management footer item opens its panel",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/search/plugins/enterprise_search/test/scout/ui/parallel_tests/solution_navigation.spec.ts",
+        "line": 16,
+        "column": 57
+      }
+    },
+    {
+      "id": "324985aa80b8a27-51d4c86dc351bb4",
+      "title": "Search solution navigation header logo navigates to the Search homepage",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/search/plugins/enterprise_search/test/scout/ui/parallel_tests/solution_navigation.spec.ts",
+        "line": 23,
+        "column": 13
+      }
+    },
+    {
+      "id": "324985aa80b8a27-12564aa1fd51222",
+      "title": "Search solution navigation legacy management landing page opens the Stack Management panel",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/search/plugins/enterprise_search/test/scout/ui/parallel_tests/solution_navigation.spec.ts",
+        "line": 34,
+        "column": 76
+      }
+    }
+  ]
+}

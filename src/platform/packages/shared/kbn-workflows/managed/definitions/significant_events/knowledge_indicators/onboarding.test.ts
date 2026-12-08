@@ -29,7 +29,10 @@ interface WorkflowStep {
   };
 }
 
-const workflow = parse(ONBOARDING_YAML) as { steps: WorkflowStep[] };
+const workflow = parse(ONBOARDING_YAML) as {
+  steps: WorkflowStep[];
+  triggers: Array<{ inputs?: Array<{ name: string; default?: unknown }> }>;
+};
 const metricsBranch = workflow.steps.find(({ name }) => name === 'run_metrics_source_onboarding');
 const sourceBranch = workflow.steps.find(({ name }) => name === 'run_source_onboarding');
 
@@ -58,7 +61,7 @@ const sourceSteps = (metricsEntitiesHandled: boolean): WorkflowStep[] =>
     sourceType: 'metrics',
     metricsEntitiesHandled,
   })
-    ? sourceBranch?.steps ?? []
+    ? (sourceBranch?.steps ?? [])
     : [];
 
 const collectStepsByType = (steps: WorkflowStep[], type: string): WorkflowStep[] =>
@@ -139,5 +142,31 @@ describe('KI onboarding workflow metrics branch', () => {
         metricsEntitiesSkipReason: 'request_failed',
       },
     });
+  });
+});
+
+describe('KI onboarding workflow recency guard', () => {
+  it('is off by default', () => {
+    const input = workflow.triggers
+      .flatMap(({ inputs }) => inputs ?? [])
+      .find(({ name }) => name === 'featuresRecencyThresholdHours');
+
+    expect(input?.default).toBe(0);
+  });
+});
+
+describe('KI onboarding workflow source check', () => {
+  it('fails only on an explicit refusal', () => {
+    const exit = workflow.steps.find(({ name }) => name === 'exit_if_cannot_onboard');
+    const matches = (output?: { canOnboard: boolean }): boolean =>
+      Boolean(
+        createWorkflowLiquidEngine().evalValueSync(exit?.condition?.slice(3, -2).trim() ?? '', {
+          steps: { check_source: { output } },
+        })
+      );
+
+    expect(exit?.steps?.map(({ type }) => type)).toEqual(['workflow.fail']);
+    expect(matches({ canOnboard: false })).toBe(true);
+    expect(matches()).toBe(false);
   });
 });
