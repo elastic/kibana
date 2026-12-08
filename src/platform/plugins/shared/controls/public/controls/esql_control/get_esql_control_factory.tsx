@@ -324,4 +324,4 @@ function getRelatedStaticQuery(
     }
   }
   return parentQuery ?? '';
-    }
+}
