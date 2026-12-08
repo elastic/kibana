@@ -367,7 +367,7 @@ export const seedObservables = async ({
       type_key: typeKey,
       value,
       description: null,
-      source_attachment_id: null,
+      source_attachment_ids: [],
       created_at: createdAt,
       created_by: { username: 'elastic', full_name: null, email: null },
       updated_at: null,
