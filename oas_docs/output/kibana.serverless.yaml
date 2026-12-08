@@ -51268,6 +51268,23 @@ paths:
                   - message
                   - attributes
           description: Bad Request
+        '404':
+          content:
+            application/json:
+              examples:
+                notFoundExample:
+                  description: No cloud connector has the given ID
+                  value:
+                    message: Error getting cloud connectors in Fleet, cloud connector cloud-connector-id-1 not found
+              schema:
+                additionalProperties: false
+                type: object
+                properties:
+                  message:
+                    type: string
+                required:
+                  - message
+          description: The cloud connector was not found.
       summary: Get cloud connector
       tags:
         - Fleet cloud connectors
@@ -55479,6 +55496,14 @@ paths:
           schema:
             default: false
             type: boolean
+        - description: When true, Elasticsearch assets that are missing after the installation are only logged instead of failing the installation. Use it to recover from an unexpected asset verification failure.
+          in: query
+          name: skipAssetVerification
+          required: false
+          schema:
+            default: false
+            type: boolean
+            x-state: Generally available; added in 9.7.0
       requestBody:
         content:
           application/gzip:
@@ -163309,6 +163334,11 @@ components:
           maxItems: 1000
           minItems: 1
           type: array
+        skip_asset_verification:
+          default: false
+          description: When true, Elasticsearch assets that are missing after the installation are only logged instead of failing the installation. Use it to recover from an unexpected asset verification failure.
+          type: boolean
+          x-state: Generally available
       required:
         - packages
       title: bulk_install_packages_from_registry_request
@@ -164146,6 +164176,7 @@ components:
               - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_ai_index_result'
               - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_session_memory_result'
               - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_session_event_result'
+          maxItems: 100
           type: array
         took_ms:
           description: How long the recall took, in milliseconds.
@@ -170364,6 +170395,11 @@ components:
         ignore_constraints:
           default: false
           type: boolean
+        skip_asset_verification:
+          default: false
+          description: When true, Elasticsearch assets that are missing after the installation are only logged instead of failing the installation. Use it to recover from an unexpected asset verification failure.
+          type: boolean
+          x-state: Generally available
       title: install_package_from_registry_request
       type: object
     Kibana_HTTP_APIs_install_package_response:

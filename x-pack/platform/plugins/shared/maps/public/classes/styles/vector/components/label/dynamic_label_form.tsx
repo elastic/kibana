@@ -34,7 +34,10 @@ export function DynamicLabelForm({
       return;
     }
 
-    onDynamicStyleChange(styleProperty.getStyleName(), { ...styleOptions, field });
+    onDynamicStyleChange(styleProperty.getStyleName(), {
+      ...styleOptions,
+      field: { name: field.name, origin: field.origin },
+    });
   };
 
   return (

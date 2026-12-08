@@ -18,15 +18,31 @@ import { DEFAULT_RANGE_SLIDER_STATE } from '@kbn/controls-constants';
 
 import { dataService, dataViewsService } from '../../../services/kibana_services';
 import { getMockedFinalizeApi } from '../../mocks/control_mocks';
-import { openDataControlEditor } from '../open_data_control_editor';
 import { getRangesliderControlFactory } from './get_range_slider_control_factory';
-import { rangeSliderControlSchema, type RangeSliderControlState } from '@kbn/controls-schemas';
+import {
+  rangeSliderControlSchema,
+  type DataControlState,
+  type RangeSliderControlState,
+} from '@kbn/controls-schemas';
 import { ControlValuesSource } from '@kbn/controls-constants';
 import type { Filter, AggregateQuery, TimeRange } from '@kbn/es-query';
 import type { RangeSliderControlApi } from './types';
+import { EsqlSource } from '@kbn/data-source';
 import type { DataView } from '@kbn/data-views-plugin/common';
 
-jest.mock('../open_data_control_editor', () => ({ openDataControlEditor: jest.fn() }));
+interface EditorParams {
+  initialState: Partial<DataControlState>;
+  onUpdate: (state: Partial<DataControlState>) => void;
+}
+const mockOpenDataControlEditor = jest.fn<void, [EditorParams]>();
+jest.mock('../open_data_control_editor', () => ({
+  openDataControlEditor: (params: EditorParams) => mockOpenDataControlEditor(params),
+}));
+const getEditorParams = (): EditorParams => {
+  const params = mockOpenDataControlEditor.mock.lastCall?.[0];
+  if (!params) throw new Error('The editor was not opened');
+  return params;
+};
 
 const DEFAULT_TOTAL_RESULTS = 20;
 const DEFAULT_MIN = 0;
@@ -99,7 +115,18 @@ describe('RangeSliderControlApi', () => {
     } as unknown as DataView;
   });
 
-  dataViewsService.find = jest.fn().mockResolvedValue([{ id: 'myDataViewId' }]);
+  const esqlField = { name: 'myFieldName', type: 'number', aggregatable: true, searchable: true };
+  jest.spyOn(EsqlSource, 'forDataset').mockResolvedValue({
+    kind: 'esql',
+    toFilterableSource: async () => ({
+      kind: 'esql',
+      id: 'esqlDatasetId',
+      title: 'bytes-*',
+      fields: [esqlField],
+      getFieldByName: (name: string) => (name === esqlField.name ? esqlField : undefined),
+      isTimeBased: () => false,
+    }),
+  } as unknown as EsqlSource);
 
   beforeEach(() => {
     totalResults = DEFAULT_TOTAL_RESULTS;
@@ -161,6 +188,92 @@ describe('RangeSliderControlApi', () => {
           },
         ])
       );
+    });
+
+    test('should apply the saved range of an ES|QL control once its column arrives, before it is built', async () => {
+      let resolveQuery: () => void = () => {};
+      const queryResolved = new Promise<void>((resolve) => (resolveQuery = resolve));
+      (dataService.search.esql as jest.Mock).mockImplementation(async () => {
+        await queryResolved;
+        return {
+          rawResponse: {
+            columns: [{ name: 'myFieldName', type: 'long' }],
+            values: [[42], [256], [1024]],
+          },
+        };
+      });
+
+      const building = factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState: {
+          ...DEFAULT_RANGE_SLIDER_STATE,
+          values_source: ControlValuesSource.ESQL,
+          esql_query: 'FROM bytes-* | KEEP myFieldName',
+          value: ['100', '200'],
+        } as RangeSliderControlState,
+        finalizeApi,
+        uuid,
+        parentApi,
+      });
+      resolveQuery();
+      const { api } = await building;
+
+      expect(api.appliedFilters$.value).toEqual([
+        expect.objectContaining({
+          query: { range: { myFieldName: { gte: 100, lte: 200 } } },
+        }),
+      ]);
+      expect(api.serializeState().value).toEqual(['100', '200']);
+    });
+
+    describe('when the editor saves an ES|QL control', () => {
+      const saveEditor = async (edit: Partial<DataControlState>) => {
+        (dataService.search.esql as jest.Mock).mockResolvedValue({
+          rawResponse: {
+            columns: [{ name: 'myFieldName', type: 'long' }],
+            values: [[42], [256], [1024]],
+          },
+        });
+        const { api } = await factory.buildEmbeddable({
+          initializeDrilldownsManager: jest.fn(),
+          initialState: {
+            ...DEFAULT_RANGE_SLIDER_STATE,
+            values_source: ControlValuesSource.ESQL,
+            esql_query: 'FROM bytes-* | KEEP myFieldName',
+            value: ['100', '200'],
+          } as RangeSliderControlState,
+          finalizeApi,
+          uuid,
+          parentApi,
+        });
+        await waitFor(() => expect(api.appliedFilters$.value).toBeDefined());
+
+        await api.onEdit();
+        const { initialState, onUpdate } = getEditorParams();
+        onUpdate({ ...initialState, ...edit });
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return api;
+      };
+
+      test('should keep the range when only the text of its query changes', async () => {
+        const api = await saveEditor({
+          esql_query: '// same values\nFROM bytes-* | KEEP myFieldName | SORT myFieldName',
+        });
+
+        expect(api.serializeState().value).toEqual(['100', '200']);
+        expect(api.appliedFilters$.value).toEqual([
+          expect.objectContaining({
+            query: { range: { myFieldName: { gte: 100, lte: 200 } } },
+          }),
+        ]);
+      });
+
+      test('should clear the range when its query reads another FROM target', async () => {
+        const api = await saveEditor({ esql_query: 'FROM other-* | KEEP myFieldName' });
+
+        expect(api.serializeState().value).toBeUndefined();
+        expect(api.appliedFilters$.value).toBeUndefined();
+      });
     });
 
     test('should set blocking error when data view is not found', async () => {
@@ -422,7 +535,7 @@ describe('RangeSliderControlApi', () => {
 
     /** Opens the editor of a control, and returns the callback that the editor saves with */
     const buildAndEdit = async () => {
-      (openDataControlEditor as jest.Mock).mockClear();
+      mockOpenDataControlEditor.mockClear();
       const { api } = await factory.buildEmbeddable({
         initializeDrilldownsManager: jest.fn(),
         initialState,
@@ -431,8 +544,7 @@ describe('RangeSliderControlApi', () => {
         parentApi,
       });
       await api.onEdit();
-      const [{ initialState: editorState, onUpdate }] = (openDataControlEditor as jest.Mock).mock
-        .calls[0];
+      const { initialState: editorState, onUpdate } = getEditorParams();
       return { api, editorState, onUpdate };
     };
 

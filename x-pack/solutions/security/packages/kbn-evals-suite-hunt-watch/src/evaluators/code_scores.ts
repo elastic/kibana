@@ -87,14 +87,23 @@ const reportScores = (
     emptyExplanation
   );
 
-/** Tier 1 status from the SSE hunt result, else from the hunt headline wording. */
+/**
+ * Tier 1 status from structured sources first (SSE hunt_result, then the coordinator
+ * poll), else from the hunt headline wording. The headline path cannot tell a
+ * techniques-only no-hit run (`no_environment_hits` on the wire, "had no indicator to
+ * search" in prose) from a true `no_searchable_terms` run, so structured status wins.
+ */
 export const resolveTier1Status = (actual: HuntReportArtifacts): HuntTier1Status | undefined => {
   const fromSse = actual.sseEvents.find((e) => e.hunt_result)?.hunt_result?.tier1.status;
   if (fromSse) return fromSse;
 
+  const fromCoordinator = (actual.coordinator?.tier1 as { status?: HuntTier1Status } | undefined)
+    ?.status;
+  if (fromCoordinator) return fromCoordinator;
+
   const headline = actual.hunt?.headline ?? '';
   if (/(?:IOC Hunt|Tier 1) found no matches/i.test(headline)) return 'no_environment_hits';
-  if (/no searchable|had nothing to search/i.test(headline)) return 'no_searchable_terms';
+  if (/no searchable|no indicator to search/i.test(headline)) return 'no_searchable_terms';
   if (/(?:IOC Hunt|Tier 1) found (?!no matches)/i.test(headline)) return 'environment_hits_found';
   return undefined;
 };
@@ -285,6 +294,54 @@ export const scoreTier2Execution = (expected: HuntExpected, artifacts: HuntArtif
         : fail(`tier2 executed=${executed}, report ${report.tier2Executed}`);
     },
     'no Behavior Hunt expectations'
+  );
+
+export const scoreCompleteness = (expected: HuntExpected, artifacts: HuntArtifacts): CodeScore =>
+  reportScores(
+    expected,
+    artifacts,
+    (report, actual) => {
+      if (!report.completeness) return notApplicable('completeness not pinned');
+      if (!actual.coordinator) return missing('no coordinator result for this report');
+      const completeness = actual.coordinator.completeness;
+      if (typeof completeness !== 'string') {
+        return missing('coordinator result has no completeness');
+      }
+      return completeness === report.completeness
+        ? pass(`completeness ${completeness}`)
+        : fail(`completeness "${completeness}", report "${report.completeness}"`);
+    },
+    'no completeness expectations'
+  );
+
+export const scoreGapReasons = (expected: HuntExpected, artifacts: HuntArtifacts): CodeScore =>
+  reportScores(
+    expected,
+    artifacts,
+    (report, actual) => {
+      if (!report.gapReasons || report.gapReasons.length === 0) {
+        return notApplicable('gap reasons not pinned');
+      }
+      if (!actual.coordinator) return missing('no coordinator result for this report');
+      const incomplete = actual.coordinator.incomplete;
+      if (!Array.isArray(incomplete)) {
+        return missing('coordinator result has no incomplete gaps');
+      }
+      const reasons = incomplete
+        .map((gap) =>
+          typeof gap === 'object' && gap !== null && 'reason' in gap
+            ? String((gap as { reason: unknown }).reason)
+            : undefined
+        )
+        .filter((reason): reason is string => Boolean(reason));
+      const missingReasons = report.gapReasons.filter((want) => !reasons.includes(want));
+      return missingReasons.length === 0
+        ? pass(`gaps include [${report.gapReasons.join(', ')}]`)
+        : fail(
+            `missing gap reason(s) [${missingReasons.join(', ')}], found [${reasons.join(', ')}]`
+          );
+    },
+    'no gap expectations'
   );
 
 export const scoreSseAttachment = (expected: HuntExpected, artifacts: HuntArtifacts): CodeScore =>
@@ -598,6 +655,8 @@ export const CODE_SCORERS = {
   'Hit Consistency': scoreHitConsistency,
   'Tier 1 Status': scoreTier1Status,
   'Tier 2 Execution': scoreTier2Execution,
+  Completeness: scoreCompleteness,
+  'Gap Reasons': scoreGapReasons,
   'SSE Attachment': scoreSseAttachment,
   'Evidence Honesty': scoreEvidenceHonesty,
   'Proposal Presence': scoreProposalPresence,
