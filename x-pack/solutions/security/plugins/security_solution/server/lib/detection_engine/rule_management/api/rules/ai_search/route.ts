@@ -44,7 +44,6 @@ const toErrorResponse = (response: KibanaResponseFactory, err: unknown): IKibana
   return buildSiemResponse(response).error({ statusCode: error.statusCode, body: error.message });
 };
 
-/** The routes of the AI search section of Rule settings. */
 export const ruleAiSearchRoutes = (
   router: SecuritySolutionPluginRouter,
   ruleAiSearch: RuleAiSearchService

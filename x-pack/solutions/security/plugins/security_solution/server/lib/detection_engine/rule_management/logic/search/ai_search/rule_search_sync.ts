@@ -23,11 +23,9 @@ import {
 } from './rule_search_index';
 import type { RuleSearchRuleDocument } from './rule_search_index';
 
-/** Rules read, compared and written in one page. */
 const SYNC_PAGE_SIZE = 200;
 /** Rules with the same `updatedAt` that one run can read. A larger group fails the run. */
 const MAX_SAME_TIME_RULES = 10_000;
-/** Retries of a page after a 429 error, before the run fails. */
 const RATE_LIMIT_RETRIES = 3;
 const RETRY_BASE_DELAY_MS = 1_000;
 const RETRY_MAX_DELAY_MS = 60_000;
@@ -40,7 +38,6 @@ export interface SyncRuleSearchParams {
   esClient: ElasticsearchClient;
   /** Delete the documents and the marker of the space first, so every rule is embedded again. */
   rebuild: boolean;
-  /** Set when the run times out or is cancelled. */
   abortSignal?: AbortSignal;
   /** When the run times out. A retry that would wait past it stops the run instead. */
   deadline?: Date;
@@ -243,7 +240,6 @@ class RuleSearchSync {
     }
   }
 
-  /** One `mget`, then a load of the rules with a new update time, then one `_bulk`. */
   private async syncBatch(rules: RuleVersion[]): Promise<void> {
     const { esClient, rulesClient, spaceId } = this.params;
     const { docs } = await esClient.mget<DocumentVersion>({

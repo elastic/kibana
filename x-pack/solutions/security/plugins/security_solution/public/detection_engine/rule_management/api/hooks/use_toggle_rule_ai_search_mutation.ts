@@ -10,7 +10,6 @@ import { useMutation } from '@kbn/react-query';
 import { disableRuleAiSearch, enableRuleAiSearch } from '../api';
 import { useInvalidateRuleAiSearchStatusQuery } from './use_rule_ai_search_status_query';
 
-/** Turns AI search for installed rules on (`true`) or off (`false`) in the current space. */
 export const useToggleRuleAiSearchMutation = (
   options?: UseMutationOptions<void, Error, boolean>
 ) => {

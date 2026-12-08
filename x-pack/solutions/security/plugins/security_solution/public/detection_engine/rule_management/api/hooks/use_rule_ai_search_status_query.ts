@@ -15,7 +15,6 @@ const RULE_AI_SEARCH_STATUS_QUERY_KEY = ['GET', RULE_AI_SEARCH_STATUS_URL];
 
 const SYNC_POLL_INTERVAL_MS = 3_000;
 
-/** The status of AI search for installed rules in the current space. */
 export const useRuleAiSearchStatusQuery = () => {
   const isFeatureEnabled = useIsExperimentalFeatureEnabled('installedRulesAiSearchEnabled');
   return useQuery(RULE_AI_SEARCH_STATUS_QUERY_KEY, fetchRuleAiSearchStatus, {

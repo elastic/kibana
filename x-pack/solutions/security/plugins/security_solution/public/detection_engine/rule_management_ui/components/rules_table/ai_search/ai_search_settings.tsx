@@ -29,7 +29,6 @@ import { useRunRuleAiSearchMutation } from '../../../../rule_management/api/hook
 import { useToggleRuleAiSearchMutation } from '../../../../rule_management/api/hooks/use_toggle_rule_ai_search_mutation';
 import * as i18n from './translations';
 
-/** One line about the state of AI search in the space. */
 const getStatusText = (status: GetRuleAiSearchStatusResponse | undefined): string | undefined => {
   if (!status) {
     return undefined;
@@ -48,7 +47,6 @@ const getStatusText = (status: GetRuleAiSearchStatusResponse | undefined): strin
     : i18n.STATUS_SYNC_STARTING;
 };
 
-/** The progress of a first sync or a rebuild, and the time of the last full sync. */
 const StatusDetails = ({ status }: { status: GetRuleAiSearchStatusResponse }) => {
   const { firstSyncComplete, progress, lastSyncAt } = status;
   const isStale =

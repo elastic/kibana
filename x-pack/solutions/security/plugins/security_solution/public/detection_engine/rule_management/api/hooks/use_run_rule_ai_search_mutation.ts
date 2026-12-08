@@ -14,7 +14,6 @@ import type {
 import { runRuleAiSearch } from '../api';
 import { useInvalidateRuleAiSearchStatusQuery } from './use_rule_ai_search_status_query';
 
-/** Starts a sync of AI search for installed rules in the current space now. */
 export const useRunRuleAiSearchMutation = (
   options?: UseMutationOptions<RunRuleAiSearchResponse, Error, RunRuleAiSearchRequestBodyInput>
 ) => {

@@ -14,7 +14,6 @@ import {
 import { RULE_SEARCH_INDEX } from './rule_search_index';
 import type { RuleSearchRuleDocument } from './rule_search_index';
 
-/** The reranker model on the Elastic Inference Service. */
 export const RULE_SEARCH_RERANK_MODEL = '.jina-reranker-v3.5';
 
 /**
@@ -27,7 +26,6 @@ const RULE_SEARCH_SCORE_CUT = { min: 0.15, relative: 0.6 } as const;
 
 export interface RankedRule {
   ruleId: string;
-  /** The text that the reranker reads. */
   text: string;
 }
 

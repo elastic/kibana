@@ -49,7 +49,6 @@ interface RegisterSkillsOpts {
   ml: EntityAnalyticsRoutesDeps['ml'];
   options: {
     endpointAppContextService: EndpointAppContextService;
-    /** Set when AI search for installed rules is on. */
     ruleAiSearch?: RuleAiSearchService;
   };
 }

@@ -132,7 +132,6 @@ export const findRulesSchema = z
   })
   .strict();
 
-/** With AI search for installed rules: the same parameters and `query`. */
 export const findRulesWithQuerySchema = lazySchema(() =>
   findRulesSchema.extend({
     query: z

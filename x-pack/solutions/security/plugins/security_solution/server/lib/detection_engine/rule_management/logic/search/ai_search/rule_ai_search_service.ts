@@ -61,7 +61,6 @@ export type RuleAiSearchParams = Omit<SearchRulesWithAiParams, 'esClient' | 'log
   request: KibanaRequest;
 };
 
-/** AI search for installed rules: everything that needs Kibana services. */
 export class RuleAiSearchService {
   private startDeps?: RuleAiSearchStartDeps;
   private managedClient?: Promise<
@@ -91,7 +90,6 @@ export class RuleAiSearchService {
     return { spaceId, workflowIdSuffix: spaceId };
   }
 
-  /** Whether AI search can run, for the space and the user of the request. */
   public async checkGate(request: KibanaRequest): Promise<RuleAiSearchGateResult> {
     const { core, licensing } = this.deps;
     return checkRuleAiSearchGate({

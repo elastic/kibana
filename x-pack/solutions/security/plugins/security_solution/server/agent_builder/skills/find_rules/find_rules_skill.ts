@@ -18,7 +18,6 @@ import { createDiscoverRuleTagsInlineTool } from './discover_rule_tags_tool';
 interface FindRulesSkillDeps {
   getStartServices: StartServicesAccessor<SecuritySolutionPluginStartDependencies>;
   logger: Logger;
-  /** Set when AI search for installed rules is on. */
   ruleAiSearch?: RuleAiSearchService;
 }
 

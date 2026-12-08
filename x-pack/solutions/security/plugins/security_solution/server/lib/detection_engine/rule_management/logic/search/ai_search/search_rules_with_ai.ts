@@ -22,11 +22,9 @@ export interface SearchRulesWithAiParams {
   rulesClient: RulesClient;
   spaceId: string;
   term: string;
-  /** The KQL filter of the request. */
   filter?: string;
   /** Rule ids that another filter selected, such as the gap filter of the Rules table. */
   filterRuleIds?: string[];
-  /** The fields to load for each rule. */
   fields?: string[];
   logger: Logger;
 }

@@ -45,7 +45,6 @@ const MESSAGES: Record<RuleAiSearchErrorReason, string> = {
   rerank_failed: `The AI search reranker failed or took more than ${TIMEOUT_SECONDS} seconds.`,
 };
 
-/** AI search for installed rules cannot do what was asked. */
 export class RuleAiSearchError extends Error {
   public readonly statusCode: 400 | 503;
 

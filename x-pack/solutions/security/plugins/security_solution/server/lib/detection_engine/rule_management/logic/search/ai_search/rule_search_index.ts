@@ -33,7 +33,6 @@ export interface RuleSearchRuleDocument {
   text_hash: string;
 }
 
-/** One marker document for each space: the sync state of the space. */
 export interface RuleSearchMarkerDocument {
   type: 'marker';
   space_id: string;
