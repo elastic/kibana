@@ -146,8 +146,7 @@ const alertRulePreviewBody = () =>
       ...webPreviewShape(),
       templateId: z.literal('error_group_spike'),
       errorType: boundedString({ maxLength: MAX_ERROR_TYPE_LENGTH }).optional(),
-      errorGroupId: z
-        .string()
+      errorGroupId: boundedString({ maxLength: 64 })
         .regex(/^[0-9a-f]{64}$/)
         .optional(),
     }),
