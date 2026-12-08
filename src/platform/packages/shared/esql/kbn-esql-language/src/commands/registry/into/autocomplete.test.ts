@@ -65,6 +65,10 @@ describe('INTO autocomplete', () => {
     await complete('FROM index | INTO dest ', ['WITH { $0 }']);
   });
 
+  it.each(['W', 'WI', 'WIT'])('keeps suggesting WITH while %s is typed', async (typed) => {
+    await complete(`FROM index | INTO dest ${typed}`, ['WITH { $0 }']);
+  });
+
   it('suggests a config placeholder after WITH', async () => {
     await complete('FROM index | INTO dest WITH ', ['{ $0 }']);
   });
@@ -84,6 +88,18 @@ describe('INTO autocomplete', () => {
   it('suggests the unused options after a value that contains a closing brace', async () => {
     await complete('FROM index | INTO dest WITH { "collisions": "}", ', [
       '"refresh": ',
+      '"keep_going": ',
+    ]);
+  });
+
+  it('matches option names case-insensitively', async () => {
+    await complete('FROM index | INTO dest WITH { "COLLISIONS": ', [
+      '"abort"',
+      '"replace"',
+      '"keep"',
+    ]);
+    await complete('FROM index | INTO dest WITH { "REFRESH": true, ', [
+      '"collisions": "$0"',
       '"keep_going": ',
     ]);
   });

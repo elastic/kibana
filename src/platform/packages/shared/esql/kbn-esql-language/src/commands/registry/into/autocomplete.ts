@@ -52,10 +52,14 @@ export const getPosition = (
 
   const { destination } = command;
   // Still typing the destination: `INTO`, `INTO `, `INTO des`.
-  if (!destination || !endsWithWhitespace(innerText)) {
+  if (!destination) {
     return IntoPosition.DESTINATION;
   }
-  return IntoPosition.AFTER_DESTINATION;
+  // Whitespace after the destination, even with a partial keyword typed (`INTO dest W`), means the
+  // destination is done.
+  return /^\s/.test(innerText.slice(destination.location.max + 1))
+    ? IntoPosition.AFTER_DESTINATION
+    : IntoPosition.DESTINATION;
 };
 
 // Built lazily: the registry imports this file while `complete_items` is still loading.
@@ -118,7 +122,7 @@ export async function autocomplete(
     }
 
     case IntoPosition.WITHIN_OPTIONS:
-      return getCommandMapExpressionSuggestions(innerText, getMapParameters());
+      return getCommandMapExpressionSuggestions(innerText, getMapParameters(), false, true);
 
     case IntoPosition.AFTER_COMMAND:
       return [];
