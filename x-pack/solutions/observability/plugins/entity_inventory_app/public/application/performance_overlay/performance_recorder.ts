@@ -7,7 +7,7 @@
 
 import { BehaviorSubject } from 'rxjs';
 import type { Observable } from 'rxjs';
-import type { ListResponse } from '@kbn/entity-inventory-plugin/common';
+import type { ListQueryDiagnostic, ListResponse } from '@kbn/entity-inventory-plugin/common';
 
 export const PERFORMANCE_RECORDER_CAPACITY = 20;
 
@@ -18,6 +18,8 @@ export type ListCallDiagnostics = Pick<
   ListResponse,
   'queries' | 'probes' | 'timings' | 'truncated' | 'unavailableColumns'
 > & {
+  /** The alert count query of the call; null when the call did not ask for counts or none could be built. */
+  alertCountsQuery: ListQueryDiagnostic | null;
   rowCount: number;
 };
 

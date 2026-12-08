@@ -89,7 +89,8 @@ export const ListCallDetail = ({ call, list }: ListCallDetailProps) => {
     prefix: 'entityInventoryPerformanceUnavailable',
   });
   const { browserMs, route, startedAt, status } = call;
-  const { timings, queries, probes, rowCount, truncated, unavailableColumns } = list;
+  const { timings, queries, probes, alertCountsQuery, rowCount, truncated, unavailableColumns } =
+    list;
   const unavailable = dedupeUnavailableColumns(unavailableColumns);
 
   const subtitle = [
@@ -132,6 +133,15 @@ export const ListCallDetail = ({ call, list }: ListCallDetailProps) => {
       <Section title={SECTION_TITLES.queries} testSubj="entityInventoryPerformanceQueries">
         <QueriesTable queries={queries} />
       </Section>
+
+      {alertCountsQuery && (
+        <Section
+          title={SECTION_TITLES.alertCounts}
+          testSubj="entityInventoryPerformanceAlertCounts"
+        >
+          <QueriesTable queries={[alertCountsQuery]} caption={SECTION_TITLES.alertCounts} />
+        </Section>
+      )}
 
       <Section title={SECTION_TITLES.probes} testSubj="entityInventoryPerformanceProbes">
         <ProbesTable probes={probes} />
