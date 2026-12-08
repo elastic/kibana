@@ -14,6 +14,13 @@ import type {
 } from '../../../services/unit_health_client/unit_health_client';
 import { pageVisible$ as defaultPageVisible$ } from '../state_management/page_visibility';
 
+/** The liveness states of the server. `satisfies` keeps each value one the schema allows. */
+export const LIVENESS_STATE = {
+  up: 'up',
+  down: 'down',
+  noHeartbeat: 'no_heartbeat',
+} as const satisfies Record<string, StreamsUnit.LivenessState>;
+
 /**
  * The outcomes of the health request that carry no liveness from the server.
  * - `pending`: no response yet.

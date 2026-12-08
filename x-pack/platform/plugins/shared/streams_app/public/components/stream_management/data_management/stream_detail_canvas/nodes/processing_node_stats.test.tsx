@@ -196,6 +196,7 @@ describe('ProcessingNodeStats', () => {
         status: 'error',
         eventsRate: null,
         durationAverage: null,
+        errorCode: 'unavailable',
         errorReason: 'Elasticsearch is unavailable',
       });
 
@@ -210,6 +211,7 @@ describe('ProcessingNodeStats', () => {
         status: 'error',
         eventsRate: null,
         durationAverage: null,
+        errorCode: 'unavailable',
         errorReason: 'Elasticsearch is unavailable',
       });
 
