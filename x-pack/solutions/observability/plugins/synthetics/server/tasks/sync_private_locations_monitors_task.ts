@@ -131,12 +131,12 @@ export class SyncPrivateLocationMonitorsTask {
     const { lastStartedAt, lastSyncedMwUpdatedAt } = taskInstance.state;
     // On first run or after a long outage, avoid syncing everything: look back 10 minutes
     // only. The gap is measured on the run clock, since a watermark that is simply old
-    // is the steady state when nobody edits a window.
+    // is the steady state when nobody edits a window. Tasks upgrading from state without
+    // a watermark fall back to `lastStartedAt` while it is within the lookback window.
     const changedSince =
-      lastSyncedMwUpdatedAt &&
       lastStartedAt &&
       moment(lastStartedAt).isSameOrAfter(moment().subtract(MAX_LOOKBACK_HOURS, 'hour'))
-        ? lastSyncedMwUpdatedAt
+        ? (lastSyncedMwUpdatedAt ?? lastStartedAt)
         : moment().subtract(10, 'minute').toISOString();
     const taskState = this.getNewTaskState({ taskInstance });
     const syncedState: SyncTaskState = {
@@ -276,17 +276,21 @@ export class SyncPrivateLocationMonitorsTask {
         return { error, state: taskInstance.state as SyncTaskState };
       }
       const failedRunCount = (taskInstance.state.failedRunCount ?? 0) + 1;
+      // Preserve the comparison boundary across retries and the safety-net fallback,
+      // including bootstrap/upgrade/post-outage runs where no prior watermark was saved.
+      const failedState: SyncTaskState = {
+        ...taskState,
+        lastSyncedMwUpdatedAt: changedSince,
+      };
       if (failedRunCount > MAX_FAILED_RUN_RETRIES) {
         logger.error(
           `Giving up retrying the sync of private location monitors after ${MAX_FAILED_RUN_RETRIES} retries`
         );
-        // `taskState` carries the previous watermark forward, so the safety-net run
-        // still sees the edits these runs failed to apply.
-        return { error, state: taskState, schedule };
+        return { error, state: failedState, schedule };
       }
       return {
         error,
-        state: { ...taskState, failedRunCount },
+        state: { ...failedState, failedRunCount },
         runAt: new Date(Date.now() + FAILED_RUN_RETRY_DELAY_MS),
       };
     }
