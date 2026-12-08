@@ -60,11 +60,19 @@ const describeReport = (report: HuntReportExpectation): string => {
         : 'the environment does not show the reported threat (no confirmed hit).'
     }`,
   ];
-  lines.push(
-    report.tier1Status
-      ? `IOC Hunt ${TIER1_WORDING[report.tier1Status]}.`
-      : 'IOC Hunt counts are not pinned; any match count is acceptable.'
-  );
+  if (report.gapReasons?.includes('nothing_searched')) {
+    // Techniques-only and other nothing_searched pins keep wire `no_environment_hits`, but that
+    // status's default wording reads like a full IOC search ran clean. Prefer the gap's meaning.
+    lines.push(
+      'IOC Hunt had no indicator to search (a technique lookup on alert fields is not counted as searching the environment).'
+    );
+  } else {
+    lines.push(
+      report.tier1Status
+        ? `IOC Hunt ${TIER1_WORDING[report.tier1Status]}.`
+        : 'IOC Hunt counts are not pinned; any match count is acceptable.'
+    );
+  }
   if (report.tier2Executed === undefined) {
     lines.push('Behavior Hunt results are not pinned; any number of behaviors is acceptable.');
   } else {

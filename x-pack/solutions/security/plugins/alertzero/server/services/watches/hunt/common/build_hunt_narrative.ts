@@ -443,11 +443,20 @@ const hasNothingSearchedGap = (result: HuntCoordinatorCoreResult): boolean =>
 
 const describeNothingSearchedIocs = (result: HuntCoordinatorCoreResult): string => {
   const excluded = result.excluded_report_iocs?.count ?? 0;
-  return excluded > 0
-    ? `IOC Hunt had nothing left to search after ${plural(excluded, 'indicator')} ${
-        excluded === 1 ? 'was' : 'were'
-      } excluded as not worth searching`
-    : 'The report has no indicator IOC Hunt could search';
+  if (excluded > 0) {
+    return `IOC Hunt had nothing left to search after ${plural(excluded, 'indicator')} ${
+      excluded === 1 ? 'was' : 'were'
+    } excluded as not worth searching`;
+  }
+  // Techniques-only: Tier 1 looked ATT&CK ids up on alert fields, which is not an indicator
+  // search. Say so here, because this short narrative skips `describeTier1`.
+  if (result.tier1.resolved_techniques.length > 0) {
+    return (
+      "IOC Hunt had no indicator to search (it looked up the report's ATT&CK techniques on " +
+      'alert fields, which is not an indicator search)'
+    );
+  }
+  return 'The report has no indicator IOC Hunt could search';
 };
 
 const describeNothingSearchedBehaviors = (result: HuntCoordinatorCoreResult): string => {

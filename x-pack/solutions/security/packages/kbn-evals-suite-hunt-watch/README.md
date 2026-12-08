@@ -22,7 +22,8 @@ Each row has a gate tag in its `metadata`:
   the scope gate, fault handling, or no Proposal without a hit. A miss fails any model.
 - `capability`: the pin needs the subject model to ground its Tier 2 query and finish `completed`
   (`golden-hit-aws-iam-behavior-only`, `golden-clean-aws-iam-clean`, `hard-clean-repeat`,
-  `holdout-clean-aws-iam-clean`). A miss fails only the reference models. For every other model
+  `hard-techniques-only-nothing-searched`, `holdout-clean-aws-iam-clean`), or to leave bland
+  techniques-only prose unexecuted. A miss fails only the reference models. For every other model
   it is logged as a capability report and does not fail the run.
 
 The reference models are `anthropic-claude-5.5-opus` and `openai-gpt-6-sol`

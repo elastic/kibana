@@ -96,6 +96,17 @@ describe('judge_analysis', () => {
     expect(groundTruth).toContain('Coverage gaps include: nothing_searched.');
   });
 
+  it('words nothing_searched Tier 1 pins as no indicator search, not a clean IOC miss', () => {
+    const groundTruth = buildGroundTruth(
+      buildOutput({
+        tier1Status: 'no_environment_hits',
+        gapReasons: ['nothing_searched'],
+      })
+    );
+    expect(groundTruth).toContain('IOC Hunt had no indicator to search');
+    expect(groundTruth).not.toContain('found no indicator matches in the environment');
+  });
+
   it('states unpinned counts as open rather than as zero', () => {
     const groundTruth = buildGroundTruth(
       buildOutput({ pendingProposals: undefined, tier2Executed: undefined })

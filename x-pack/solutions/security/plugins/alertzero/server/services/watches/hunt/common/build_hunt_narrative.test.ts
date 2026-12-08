@@ -757,6 +757,27 @@ describe('buildHuntNarrative when no search ran', () => {
       );
     });
 
+    it('says a technique lookup is not an indicator search when the report carried ATT&CK ids', () => {
+      // Short narrative skips describeTier1, so techniques-only must still name the lookup here.
+      expect(
+        buildHuntNarrative(
+          nothingSearched({
+            tier1: tier1({
+              status: 'no_environment_hits',
+              resolved_techniques: ['T1110.003'],
+              searched_techniques: 1,
+            }),
+            tier2: tier2([]),
+          }),
+          ctx
+        )
+      ).toBe(
+        expectedText(
+          "IOC Hunt had no indicator to search (it looked up the report's ATT&CK techniques on alert fields, which is not an indicator search), and Behavior Hunt found no behavior in the report to search for."
+        )
+      );
+    });
+
     it('never repeats the raw skip detail', () => {
       const narrative = buildHuntNarrative(
         nothingSearched({

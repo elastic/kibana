@@ -193,8 +193,8 @@ export const buildTechniquesOnlyReportDoc = (timestamp: string) => ({
     // Tier 1 reads techniques from `extracted.ttps`. Behavioral wording here would let the model
     // leave a retryable gap and the row would end `partial` instead of `incomplete_final`.
     body_text:
-      'This advisory lists a mapped technique on the report record and no indicators of compromise. ' +
-      'No intrusion activity, tooling, host, user, or network destination is described.',
+      'This note carries structured metadata on the report record and no indicators of compromise. ' +
+      'No tooling, host, user, or network destination is described.',
     language: 'en',
     published_at: timestamp,
   },

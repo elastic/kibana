@@ -212,7 +212,7 @@ describe('techniques-only report', () => {
 
   it('returns text that describes no behavior Tier 2 could extract a technique from', () => {
     expect(body).not.toMatch(
-      /scan|recon|prob(e|ing)|brute|exploit|phish|malware|beacon|command.and.control|c2\b|exfiltrat|lateral|credential|password|guess/i
+      /scan|recon|prob(e|ing)|brute|exploit|phish|malware|beacon|command.and.control|c2\b|exfiltrat|lateral|credential|password|guess|intrusion|technique|mapped/i
     );
   });
 

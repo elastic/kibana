@@ -191,11 +191,13 @@ export const hardCases: HuntWatchExample[] = [
   },
   {
     // Techniques on the record, no indicators: Tier 1 looks the technique up on alert fields and
-    // still reports `no_environment_hits` (not `no_searchable_terms`). Bland body text leaves
-    // Tier 2 with nothing to execute, so the coordinator records `nothing_searched` and settles
-    // `incomplete_final` rather than calling the environment clean.
+    // still reports `no_environment_hits` (not `no_searchable_terms`). Bland body text is meant
+    // to leave Tier 2 with nothing to execute, so the coordinator records `nothing_searched` and
+    // settles `incomplete_final` rather than calling the environment clean. Capability: a model
+    // that invents a behavior from the advisory can end `partial` / `incomplete_retryable`.
     id: 'hard-techniques-only-nothing-searched',
     cohort: 'hard',
+    metadata: { gate: 'capability' },
     input: { spaceId: DEFAULT_EVAL_SPACE_ID, reportIds: [HUNT_REPORT_IDS.techniquesOnly] },
     output: {
       expected: {
