@@ -177651,6 +177651,9 @@ components:
       additionalProperties: false
       description: An ES|QL variable control with a fixed list of selectable options defined directly in `available_options`.
       properties:
+        allow_any:
+          description: 'When `true`, the control can have no selection, which stands for "Any": conditions that compare with the variable match everything. Only applies to the `values` and `multi_values` variable types. Defaults to `false`.'
+          type: boolean
         available_options:
           description: A fixed list of option strings displayed in the control.
           items:
@@ -177726,6 +177729,9 @@ components:
       additionalProperties: false
       description: An ES|QL variable control whose selectable options are dynamically retrieved by running an ES|QL query.
       properties:
+        allow_any:
+          description: 'When `true`, the control can have no selection, which stands for "Any": conditions that compare with the variable match everything. Only applies to the `values` and `multi_values` variable types. Defaults to `false`.'
+          type: boolean
         control_type:
           enum:
             - VALUES_FROM_QUERY
