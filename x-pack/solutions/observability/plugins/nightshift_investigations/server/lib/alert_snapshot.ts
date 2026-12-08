@@ -43,6 +43,7 @@ import {
   ALERT_URL,
   ALERT_UUID,
   OBSERVABILITY_RULE_TYPE_IDS,
+  SPACE_IDS,
   STACK_RULE_TYPE_IDS_SUPPORTED_BY_OBSERVABILITY,
   TIMESTAMP,
 } from '@kbn/rule-data-utils';
@@ -113,9 +114,15 @@ const buildClassicSnapshot = (alert: Record<string, unknown>): AlertSnapshot =>
     start: alert[ALERT_START] ?? alert[TIMESTAMP],
   });
 
+export type EnrichAlertSnapshot = (
+  snapshot: AlertSnapshot,
+  alert: Record<string, unknown>
+) => Promise<AlertSnapshot>;
+
 const fetchClassicSnapshots = async (
   alertsClient: AlertsClient,
-  alertIds: string[]
+  alertIds: string[],
+  enrich?: EnrichAlertSnapshot
 ): Promise<Map<string, AlertSnapshot>> => {
   const indices = (await alertsClient.getAuthorizedAlertsIndices(INVESTIGABLE_RULE_TYPE_IDS)) ?? [];
   if (!indices.length) {
@@ -129,11 +136,51 @@ const fetchClassicSnapshots = async (
     query: { terms: { [ALERT_UUID]: alertIds } },
     size: alertIds.length,
   });
-  return new Map(
-    hits.flatMap(({ _source: alert }) =>
-      alert ? [[String(alert[ALERT_UUID]), buildClassicSnapshot({ ...alert })]] : []
-    )
+  const entries = await Promise.all(
+    hits.flatMap(({ _source: alert }) => {
+      if (!alert) return [];
+      const source = { ...alert };
+      const snapshot = buildClassicSnapshot(source);
+      return [
+        (enrich ? enrich(snapshot, source) : Promise.resolve(snapshot)).then(
+          (enriched) => [String(alert[ALERT_UUID]), enriched] as const
+        ),
+      ];
+    })
   );
+  return new Map(entries);
+};
+
+export const fetchClassicAlertSourceAsInternalUser = async ({
+  esClient,
+  spaceId,
+  alertId,
+  ruleTypeId,
+}: {
+  esClient: ElasticsearchClient;
+  spaceId: string;
+  alertId: string;
+  ruleTypeId: string;
+}): Promise<Record<string, unknown> | undefined> => {
+  const {
+    hits: { hits },
+  } = await esClient.search<Record<string, unknown>>({
+    index: '.alerts-*',
+    expand_wildcards: ['open', 'hidden'],
+    ignore_unavailable: true,
+    allow_no_indices: true,
+    size: 1,
+    query: {
+      bool: {
+        filter: [
+          { term: { [ALERT_UUID]: alertId } },
+          { term: { [SPACE_IDS]: spaceId } },
+          { term: { [ALERT_RULE_TYPE_ID]: ruleTypeId } },
+        ],
+      },
+    },
+  });
+  return hits[0]?._source;
 };
 
 const fetchRuleNames = async (
@@ -282,13 +329,15 @@ const fetchV2Snapshots = async (
 export const fetchInvestigationAlertSnapshots = async ({
   alertsClient,
   alertIds,
+  enrich,
   ...lookup
 }: EpisodeLookup & {
   alertsClient: AlertsClient;
   alertIds: string[];
+  enrich?: EnrichAlertSnapshot;
 }): Promise<InvestigationAlertSnapshot[]> => {
   const ids = [...new Set(alertIds)];
-  const classic = await fetchClassicSnapshots(alertsClient, ids);
+  const classic = await fetchClassicSnapshots(alertsClient, ids, enrich);
   const unresolved = ids.filter((id) => !classic.has(id));
   const universal = unresolved.length
     ? await fetchV2Snapshots(lookup, unresolved)

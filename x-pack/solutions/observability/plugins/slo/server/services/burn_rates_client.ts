@@ -48,7 +48,8 @@ export interface BurnRatesClient {
     slo: SLODefinition,
     instanceId: string,
     lookbackWindows: LookbackWindow[],
-    remoteName?: string
+    remoteName?: string,
+    at?: Date
   ): Promise<BurnRateResult[]>;
   calculateBatch(params: CalculateBatchParams[]): Promise<BurnRateResult[][]>;
 }
@@ -71,7 +72,8 @@ export class DefaultBurnRatesClient implements BurnRatesClient {
     slo: SLODefinition,
     instanceId: string,
     lookbackWindows: LookbackWindow[],
-    remoteName?: string
+    remoteName?: string,
+    at: Date = new Date()
   ): Promise<Array<{ burnRate: number; sli: number; name: WindowName }>> {
     const sortedLookbackWindows = [...lookbackWindows].sort((a, b) =>
       a.duration.isShorterThan(b.duration) ? 1 : -1
@@ -79,7 +81,7 @@ export class DefaultBurnRatesClient implements BurnRatesClient {
     const longestLookbackWindow = sortedLookbackWindows[0];
     const delayInSeconds = getDelayInSecondsFromSLO(slo);
     const longestDateRange = getLookbackDateRange(
-      new Date(),
+      at,
       longestLookbackWindow.duration,
       delayInSeconds
     );
