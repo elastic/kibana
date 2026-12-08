@@ -127,4 +127,38 @@ describe('CaseDetailsLink', () => {
     });
     expect(await screen.findByRole('link')).toHaveAttribute('href', '/cases/test');
   });
+
+  describe('in a new tab', () => {
+    it('opens the case view href in a new tab', async () => {
+      render(<CaseDetailsLink {...props} title="my title" target="_blank" />);
+
+      const link = await screen.findByRole('link');
+      expect(link).toHaveAttribute('href', '/cases/test');
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(getCaseViewUrl).toHaveBeenCalledWith({ detailName: props.detailName });
+    });
+
+    it('is named by its text and says it opens in a new tab', async () => {
+      render(
+        <CaseDetailsLink {...props} title="my title" target="_blank">
+          {'my title'}
+        </CaseDetailsLink>
+      );
+
+      expect(
+        await screen.findByRole('link', { name: /^my title \(.*opens in a new tab or window\)$/ })
+      ).toBeInTheDocument();
+    });
+
+    it('leaves the click to the browser instead of navigating in the app', async () => {
+      render(<CaseDetailsLink {...props} target="_blank" />);
+
+      const link = await screen.findByRole('link');
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+      link.dispatchEvent(click);
+
+      expect(click.defaultPrevented).toBe(false);
+      expect(navigateToCaseView).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -167,7 +167,12 @@ export const SharedObservablesFlyout = ({
               values={{
                 count: list.totalShared,
                 caseLink: (
-                  <CaseDetailsLink detailName={similarCase.id} title={similarCase.title}>
+                  <CaseDetailsLink
+                    detailName={similarCase.id}
+                    title={similarCase.title}
+                    // Keeps the flyout and the source case open while the similar case is viewed.
+                    target="_blank"
+                  >
                     {similarCase.title}
                   </CaseDetailsLink>
                 ),
