@@ -312,7 +312,9 @@ export const useProvisioningCallback = ({
         sendDeleteProvisioningCallback(previousId).catch(() => {});
       }
 
-      const { data, error } = await sendCreateProvisioningCallback(toCreateBody(provider, identity));
+      const { data, error } = await sendCreateProvisioningCallback(
+        toCreateBody(provider, identity)
+      );
       if (error?.statusCode === 412) {
         // The server's public URL stopped being one a stack can report to; show its reason.
         recheckAvailability();

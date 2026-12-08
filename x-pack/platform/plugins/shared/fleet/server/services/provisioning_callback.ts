@@ -544,7 +544,9 @@ class ProvisioningCallbackService {
       if (!target) {
         return { outcome: 'gone' };
       }
-      if (!reportMatchesConnector(target, receiver.toConnector(report, identityOf(so.attributes)))) {
+      if (
+        !reportMatchesConnector(target, receiver.toConnector(report, identityOf(so.attributes)))
+      ) {
         return {
           outcome: 'invalid',
           message: 'the report is not of the deployment of the identity the update belongs to',

@@ -120,8 +120,8 @@ export const renderArtifactTemplate = async ({
     stackParams: deploymentId
       ? extraStackParams
       : extraStackParams
-      ? { ...stackParams, ...extraStackParams }
-      : stackParams,
+        ? { ...stackParams, ...extraStackParams }
+        : stackParams,
     staticUrl,
   });
   return launchUrl
