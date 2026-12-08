@@ -92,8 +92,13 @@ export async function getAgentUploads(
         .format('YYYY-MM-DDTHH-mm-ss')}Z-00.zip`;
     const filePath = file ? agentRouteService.getAgentFileDownloadLink(file.id, file.name) : '';
     const isActionExpired = action.expiration ? Date.parse(action.expiration) < Date.now() : false;
+    // A file that is still awaiting upload or in progress after its action expired will never
+    // complete (e.g. the agent went offline mid-upload), so report it as expired.
+    const isFileUnfinished = file?.Status === 'AWAITING_UPLOAD' || file?.Status === 'IN_PROGRESS';
     const status =
-      file?.Status ?? (isActionExpired ? 'EXPIRED' : action.error ? 'FAILED' : 'IN_PROGRESS');
+      isActionExpired && (!file || isFileUnfinished)
+        ? 'EXPIRED'
+        : file?.Status ?? (action.error ? 'FAILED' : 'IN_PROGRESS');
     const result = {
       actionId: action.actionId,
       id: file?.id ?? action.actionId,
