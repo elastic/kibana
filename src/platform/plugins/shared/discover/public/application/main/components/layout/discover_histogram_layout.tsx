@@ -51,8 +51,10 @@ export const DiscoverHistogramLayout = ({
   );
   const layoutProps = layoutPropsMap[localStorageKeyPrefix ?? DEFAULT_HISTOGRAM_KEY_PREFIX];
   const isMainPanelHidden = useAppStateSelector((state) => Boolean(state.hideTable));
+  const isChartAvailable = Boolean(layoutProps?.isChartAvailable);
   const { chartToolbarPanelsToggle, tableToolbarPanelsToggle } = useLinkedPanelsToggles({
-    isChartAvailable: Boolean(layoutProps?.isChartAvailable),
+    isChartAvailable,
+    isChartVisible: isChartAvailable && Boolean(layoutProps?.chart && !layoutProps.chart.hidden),
   });
 
   if (!layoutProps) {

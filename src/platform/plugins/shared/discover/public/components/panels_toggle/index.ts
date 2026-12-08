@@ -7,9 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+export { PanelsToggle, type PanelsToggleProps } from './panels_toggle';
 export {
-  PanelsToggle,
   useLinkedPanelsToggles,
-  type PanelsToggleProps,
   type LinkedPanelsToggles,
-} from './panels_toggle';
+  type UseLinkedPanelsTogglesParams,
+} from './use_linked_panels_toggles';
