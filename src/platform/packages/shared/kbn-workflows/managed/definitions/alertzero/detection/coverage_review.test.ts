@@ -1037,6 +1037,27 @@ describe('Detection Coverage review', () => {
       expect(String(inputs.comment)).toContain('steps.gap.output.evidence');
     });
 
+    it('keeps the indicator evidence inside a code fence', () => {
+      const rendered = createWorkflowLiquidEngine().parseAndRenderSync(
+        String(inputsOf(stepByName(ENTRY_STEP)).comment),
+        {
+          steps: {
+            gap: {
+              output: {
+                description: 'Cron reverse shell',
+                evidence: 'Data sources: logs-*, winlogbeat-*\n~~~\n# Report',
+              },
+            },
+            find_or_create_investigation: { output: { investigationConversationId: 'c1' } },
+          },
+          workflow: { spaceId: 'default' },
+        }
+      );
+      expect(rendered).toContain(
+        '**Evidence**\n~~~text\nData sources: logs-*, winlogbeat-*\n~ ~ ~\n# Report\n~~~'
+      );
+    });
+
     // A declined gap must leave the queue, or every sweep asks about it again.
     it('marks a declined gap processed and closes its investigation', () => {
       const mark = stepByName('mark_declined');
@@ -1172,6 +1193,74 @@ describe('Detection Coverage review', () => {
       expect(rendered.includes('(does not match the content, so the check ignored it)')).toBe(
         noted
       );
+    });
+
+    // The gap block reaches every proposal comment, the rule creation one through
+    // `review_context`. Unfenced, `*` in index patterns reads as emphasis and the
+    // report excerpt's headings outrank the proposal's own sections.
+    it('keeps the indicator evidence inside a code fence in the gap evidence', () => {
+      const rendered = createWorkflowLiquidEngine().parseAndRenderSync(
+        String(withOf('compose_evidence')?.gap_block),
+        {
+          steps: {
+            gap: {
+              output: {
+                technique: 'T1110',
+                description: 'Brute force',
+                evidence:
+                  'Data sources: logs-*, winlogbeat-*\n\nReport excerpt:\n# Hunt report\n## Findings\n~~~\n**Do this now**',
+              },
+            },
+            coverage_check: { output: { structured_output: { technique_matches: true } } },
+          },
+        }
+      );
+      expect(rendered).toContain(
+        '**Evidence**\n~~~text\nData sources: logs-*, winlogbeat-*\n\nReport excerpt:\n# Hunt report\n## Findings\n~ ~ ~\n**Do this now**\n~~~'
+      );
+      expect(rendered.trimEnd().endsWith('~~~')).toBe(true);
+    });
+
+    // The description is a single unfenced line, so a glob like `*.exe and *.bat`
+    // would render in italics. A backslash must not cancel an escape, and inside a
+    // code span an escape would show, so only the text around code spans is escaped.
+    describe('the gap description in proposal markdown', () => {
+      const render = (title: string | undefined) =>
+        createWorkflowLiquidEngine().parseAndRenderSync(
+          String(withOf('gap')?.description_markdown),
+          { steps: { read_ki: { output: { hits: { hits: [{ _source: { title } }] } } } } }
+        );
+
+      it.each([
+        [
+          'emphasis characters and backslashes',
+          String.raw`Executes C:\Temp\*.exe and __init__ *.bat`,
+          String.raw`Executes C:\\Temp\\\*.exe and \_\_init\_\_ \*.bat`,
+        ],
+        [
+          'only the text around code spans',
+          'Runs `cmd_*.exe` with *.bat and *.ps1',
+          'Runs `cmd_*.exe` with \\*.bat and \\*.ps1',
+        ],
+        [
+          'a title ending in a code span',
+          'Activity in `process_name`',
+          'Activity in `process_name`',
+        ],
+        ['a title starting with a code span', '`lsass*` read by *.exe', '`lsass*` read by \\*.exe'],
+        ['adjacent backticks', 'a``b_c', 'a``b\\_c'],
+        ['a missing title', undefined, ''],
+      ])('escapes %s', (_name, title, expected) => {
+        expect(render(title)).toBe(expected);
+      });
+
+      it.each([
+        ['the entry proposal', () => String(inputsOf(stepByName(ENTRY_STEP)).comment)],
+        ['the gap evidence', () => String(withOf('compose_evidence')?.gap_block)],
+      ])('is what %s renders', (_name, template) => {
+        expect(template()).toContain('{{ steps.gap.output.description_markdown }}');
+        expect(template()).not.toContain('{{ steps.gap.output.description }}');
+      });
     });
 
     // A step that dies takes the run with it, so the human never learns what happened.

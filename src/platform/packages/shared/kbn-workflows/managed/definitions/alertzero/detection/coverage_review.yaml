@@ -139,6 +139,24 @@ steps:
     with:
       technique: "{{ steps.read_ki.output.hits.hits[0]._source.attributes.technique | truncate: 32, '' }}"
       description: "{{ steps.read_ki.output.hits.hits[0]._source.title | truncate: 2000, '' }}"
+      # The description for the unfenced proposal markdown. Outside code spans `\`, `*`
+      # and `_` are escaped, so `*.exe and *.bat` keeps its asterisks; inside them an
+      # escape would show, so code spans pass as written. `split` drops trailing empty
+      # segments, so a sentinel segment is appended and skipped, and a title ending in
+      # a code span keeps its closing backtick.
+      description_markdown: |-
+        {%- assign parts = steps.read_ki.output.hits.hits[0]._source.title | truncate: 2000, '' | append: '` ' | split: '`' -%}
+        {%- for part in parts -%}
+          {%- unless forloop.last -%}
+            {%- unless forloop.first -%}`{%- endunless -%}
+            {%- assign in_code = forloop.index0 | modulo: 2 -%}
+            {%- if in_code == 1 -%}
+              {{- part -}}
+            {%- else -%}
+              {{- part | replace: '\\', '\\\\' | replace: '*', '\\*' | replace: '_', '\\_' -}}
+            {%- endif -%}
+          {%- endunless -%}
+        {%- endfor -%}
       evidence: "{{ steps.read_ki.output.hits.hits[0]._source.content | truncate: 4000, '' }}"
       # The indicator for the check. Text fields are cut one by one and the attributes
       # pass whole, so the JSON stays valid and new attributes need no change here.
@@ -265,10 +283,12 @@ steps:
 
               **Detection gap**
               {% if steps.gap.output.technique != null and steps.gap.output.technique != '' %}ATT&CK technique: {{ steps.gap.output.technique }}
-              {% endif %}{{ steps.gap.output.description }}
+              {% endif %}{{ steps.gap.output.description_markdown }}
               {% if steps.gap.output.evidence != null and steps.gap.output.evidence != '' %}
               **Evidence**
-              {{ steps.gap.output.evidence }}
+              ~~~text
+              {{ steps.gap.output.evidence | replace: '~~~', '~ ~ ~' }}
+              ~~~
               {% endif %}
               **On approval**
               If you approve, the agent checks whether a rule already covers this gap. It then makes one proposal: enable a disabled rule, install a prebuilt rule, confirm an enabled rule, or draft a new rule. You must approve this second proposal before anything changes. If you dismiss, the gap is removed from future coverage checks.
@@ -609,7 +629,9 @@ steps:
 
   # Evidence shared by every proposal comment below. Links carry the space prefix:
   # the review runs in the space of the sweep that started it, and a link without
-  # it opens the default space.
+  # it opens the default space. The indicator content is fenced as in post_indicator,
+  # so its `*` and `#` lines render as text, not as emphasis and headings. The
+  # description is one line of prose, so it is escaped instead (`gap.description_markdown`).
   - name: compose_evidence
     type: data.set
     with:
@@ -630,10 +652,12 @@ steps:
       gap_block: |-
         **Detection gap**
         {% if steps.gap.output.technique != null and steps.gap.output.technique != '' %}ATT&CK technique: {{ steps.gap.output.technique }}{% if steps.coverage_check.output.structured_output.technique_matches == false %} (does not match the content, so the check ignored it){% endif %}
-        {% endif %}{{ steps.gap.output.description }}
+        {% endif %}{{ steps.gap.output.description_markdown }}
         {% if steps.gap.output.evidence != null and steps.gap.output.evidence != '' %}
         **Evidence**
-        {{ steps.gap.output.evidence }}
+        ~~~text
+        {{ steps.gap.output.evidence | replace: '~~~', '~ ~ ~' }}
+        ~~~
         {% endif %}
 
   # Body shared by the four report proposals below: what the check found and that
