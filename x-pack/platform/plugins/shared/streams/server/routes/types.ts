@@ -27,6 +27,7 @@ import type { StreamsSettingsStorageClient } from '../lib/streams/storage/stream
 import type { UnitConfigHooks } from '../lib/unit_config/types';
 import type { InvalidateApiKeysAsInternalUser } from '../lib/unit_config/unit_api_keys';
 import type { ComponentCatalogueService } from '../lib/component_catalogue/component_catalogue_service';
+import type { PreviewServiceClient } from '../lib/unit_preview/preview_service_client';
 
 export type GetScopedClients = (params: {
   request: KibanaRequest;
@@ -63,6 +64,7 @@ export interface RouteDependencies {
   getSpaceId: (request: KibanaRequest) => Promise<string>;
   unitConfigHooks: UnitConfigHooks;
   componentCatalogue: ComponentCatalogueService;
+  unitPreview: PreviewServiceClient;
 }
 
 export type StreamsRouteHandlerResources = RouteDependencies & DefaultRouteHandlerResources;

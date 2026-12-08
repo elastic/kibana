@@ -82,9 +82,9 @@ export const UserMessage = ({
 
   const inputContainerStyles = css`
     width: 100%;
-    background: ${isCurrentUser
-      ? euiTheme.colors.backgroundLightPrimary
-      : euiTheme.colors.backgroundLightText};
+    background: ${
+      isCurrentUser ? euiTheme.colors.backgroundLightPrimary : euiTheme.colors.backgroundLightText
+    };
     ${euiTextBreakWord()}
     white-space: pre-wrap;
     border-radius: ${euiTheme.border.radius.small} ${euiTheme.size.base} ${euiTheme.size.base}
@@ -125,7 +125,7 @@ export const UserMessage = ({
                 hasBorder={false}
                 aria-label={labels.userMessage}
               >
-                <EuiFlexGroup direction="column" gutterSize="s">
+                <EuiFlexGroup direction="column" gutterSize="none">
                   <UserMessageImages thumbnails={thumbnails} hoveredImageName={hoveredImageName} />
                   <EuiFlexItem grow={false}>
                     <EuiText size="s">
