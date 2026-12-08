@@ -1764,7 +1764,7 @@ describe('Lists beside an open flyout', () => {
     // Fixed layout, and never narrower than the name's minimum plus the other columns.
     const table = screen.getByTestId('nightshiftTeamsTable');
     expect(table.querySelector('table')).toHaveStyle({ tableLayout: 'fixed' });
-    expect(table).toHaveStyle({ minWidth: '732px' });
+    expect(table).toHaveStyle({ minWidth: '724px' });
   });
 
   it('a service name does the same', () => {
@@ -1867,6 +1867,31 @@ describe('Sortable columns', () => {
     expect(new URLSearchParams(history.location.search).get('sort')).toBe('serviceCount:desc');
     expect(headerOf('nightshiftTeamsTable', 'Services')).toHaveAttribute('aria-sort', 'descending');
     expect(rowNames('nightshiftTeamsTable')).toEqual(['Checkout', 'Calm']);
+  });
+
+  it.each([
+    ['nightshiftTeamsTable', 'nightshiftTeams', () => renderTeam('/teams')],
+    [
+      'nightshiftServicesTable',
+      'nightshiftServices',
+      () => renderAt('/services', '/services', ServicesList),
+    ],
+  ])('%s: State is an icon header with a legend and no help icon', (table, prefix, open) => {
+    const history = open();
+    const header = within(screen.getByTestId(table))
+      .getAllByRole('columnheader')
+      .find((cell) => within(cell).queryByTestId('nightshiftStateColumnHeader'))!;
+    expect(within(header).getByRole('img', { name: 'State' })).toBeInTheDocument();
+    expect(header).not.toHaveTextContent('S…');
+    expect(header.querySelector('[data-euiicon-type="question"]')).toBeNull();
+    expect(header.querySelector('[data-euiicon-type="questionInCircle"]')).toBeNull();
+    const legend = screen.getByTestId(`${prefix}StateLegend`);
+    expect(within(legend).getByTestId(`${prefix}StateLegend-confirmed`)).toBeInTheDocument();
+    expect(within(legend).getByTestId(`${prefix}StateLegend-suggested`)).toBeInTheDocument();
+    expect(legend).toHaveTextContent('Confirmed');
+    expect(legend).toHaveTextContent('Suggested');
+    fireEvent.click(within(header).getByRole('button'));
+    expect(new URLSearchParams((history as any).location.search).get('sort')).toBe('state:asc');
   });
 
   it('a sort in the URL is applied, kept across a filter, and remembered for next time', () => {

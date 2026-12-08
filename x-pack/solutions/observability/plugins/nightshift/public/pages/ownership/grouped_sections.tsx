@@ -20,7 +20,7 @@ import { GROUP_PAGE_SIZE, GroupCard, StackedBar } from '../../components/ui/grou
 import { PopoverSelect } from '../knowledge/popover_select';
 import type { GroupBy, GroupableRow, RowGroup } from './grouping';
 import type { KnownState } from './ownership_model';
-import { STATE_LABELS, StateMark } from './state_badge';
+import { STATE_LABELS, StateLegend, StateMark } from './state_badge';
 
 const OPTION_LABELS: Record<GroupBy, string> = {
   none: i18n.translate('xpack.nightshift.grouping.none', { defaultMessage: 'None' }),
@@ -223,6 +223,7 @@ export const ResultsToolbar = ({
   onExpandAll,
   onCollapseAll,
   testSubject,
+  showStateLegend = false,
 }: {
   summary: string;
   groupBy: GroupBy;
@@ -232,6 +233,8 @@ export const ResultsToolbar = ({
   onExpandAll: () => void;
   onCollapseAll: () => void;
   testSubject: string;
+  /** Key to the State column, for lists that have one. */
+  showStateLegend?: boolean;
 }) => (
   <EuiFlexGroup
     gutterSize="s"
@@ -239,12 +242,23 @@ export const ResultsToolbar = ({
     justifyContent="spaceBetween"
     responsive={false}
     wrap
+    // The legend measures this row, not the window, as a flyout narrows the list.
+    css={{ containerType: 'inline-size' }}
     data-test-subj={`${testSubject}ResultsToolbar`}
   >
     <EuiFlexItem grow={false}>
-      <EuiText size="xs" color="subdued" data-test-subj={`${testSubject}Showing`}>
-        {summary}
-      </EuiText>
+      <EuiFlexGroup gutterSize="l" alignItems="center" responsive={false} wrap={false}>
+        <EuiFlexItem grow={false}>
+          <EuiText size="xs" color="subdued" data-test-subj={`${testSubject}Showing`}>
+            {summary}
+          </EuiText>
+        </EuiFlexItem>
+        {showStateLegend ? (
+          <EuiFlexItem grow={false}>
+            <StateLegend testSubject={testSubject} />
+          </EuiFlexItem>
+        ) : null}
+      </EuiFlexGroup>
     </EuiFlexItem>
     <EuiFlexItem grow={false}>
       <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>

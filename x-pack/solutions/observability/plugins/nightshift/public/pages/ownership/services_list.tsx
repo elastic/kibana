@@ -73,7 +73,7 @@ import {
 } from './grouping';
 import { SetOwnerFlyout } from './set_owner_flyout';
 import { SeenInLogos, SourceMultiFilter, sourceOptionsFor } from './seen_in_sources';
-import { STATE_LABELS, StateMark, stateMarkLabel } from './state_badge';
+import { STATE_LABELS, StateColumnHeader, StateMark, stateMarkLabel } from './state_badge';
 import { ASK_LIST_MAX, askOwnersForServices } from './ask_missing';
 import { oneLine } from './flyout_section';
 import {
@@ -235,13 +235,8 @@ export const ServicesList = () => {
   const stateColumn: EuiBasicTableColumn<ServiceRow> = {
     field: 'state',
     sortable: true,
-    name: i18n.translate('xpack.nightshift.servicesList.state', { defaultMessage: 'State' }),
-    nameTooltip: {
-      content: i18n.translate('xpack.nightshift.ownershipPages.stateKey', {
-        defaultMessage: 'Solid green tick: confirmed. Dashed circle: suggested, not confirmed yet.',
-      }),
-    },
-    width: '72px',
+    name: <StateColumnHeader />,
+    width: '64px',
     align: 'center',
     render: (_state: unknown, row: ServiceRow) => (
       <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
@@ -626,6 +621,7 @@ export const ServicesList = () => {
             onExpandAll={() => setOpenGroups(new Set(groups.map(groupKey)))}
             onCollapseAll={() => setOpenGroups(new Set())}
             testSubject="nightshiftServices"
+            showStateLegend
           />
           {filters.unowned && unownedNames.length > 0 ? (
             <AskListShortcut

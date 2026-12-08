@@ -5,7 +5,15 @@
  * 2.0.
  */
 
-import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiIcon, EuiToolTip } from '@elastic/eui';
+import {
+  EuiBadge,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiIcon,
+  EuiScreenReaderOnly,
+  EuiText,
+  EuiToolTip,
+} from '@elastic/eui';
 import type { LastSet, SeenSignal } from '@kbn/nightshift-investigations-plugin/common';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
@@ -175,17 +183,20 @@ export const stateMarkLabel = ({
 export const StateMark = ({
   state,
   label,
+  testSubject,
 }: {
   state: MarkState;
   /** From {@link stateMarkLabel}. */
   label?: string;
+  /** Replaces the per-state default, so a legend's marks are not counted as rows'. */
+  testSubject?: string;
 }) => {
   const name = label ?? stateMarkLabel({ state });
   const common = {
     role: 'img',
     'aria-label': name,
     tabIndex: 0,
-    'data-test-subj': `nightshiftState-${state}`,
+    'data-test-subj': testSubject ?? `nightshiftState-${state}`,
   } as const;
   const mark =
     state === 'confirmed' ? (
@@ -207,3 +218,59 @@ export const StateMark = ({
     </EuiToolTip>
   );
 };
+
+/**
+ * The State column's header: the confirmed tick instead of the word, named "State" for assistive
+ * tech. Not a StateMark itself, as the header is already a button and a mark is focusable.
+ */
+export const StateColumnHeader = () => {
+  const name = i18n.translate('xpack.nightshift.stateMark.columnName', {
+    defaultMessage: 'State',
+  });
+  return (
+    <span
+      role="img"
+      aria-label={name}
+      data-test-subj="nightshiftStateColumnHeader"
+      css={{ display: 'inline-flex', lineHeight: 0, textDecoration: 'none' }}
+    >
+      <EuiIcon type="checkCircleFill" color="success" size="m" aria-hidden />
+      <EuiScreenReaderOnly>
+        <span>{name}</span>
+      </EuiScreenReaderOnly>
+    </span>
+  );
+};
+
+/** Below this toolbar width the legend is hidden so it never meets the Group by control. */
+export const STATE_LEGEND_MIN_WIDTH = 480;
+
+/** "Confirmed" and "Suggested" beside their marks: the key to the State column, from StateMark. */
+export const StateLegend = ({ testSubject }: { testSubject: string }) => (
+  <EuiFlexGroup
+    gutterSize="m"
+    alignItems="center"
+    responsive={false}
+    wrap={false}
+    data-test-subj={`${testSubject}StateLegend`}
+    css={{
+      whiteSpace: 'nowrap',
+      [`@container (max-width: ${STATE_LEGEND_MIN_WIDTH - 1}px)`]: { display: 'none' },
+    }}
+  >
+    {(['confirmed', 'suggested'] as const).map((state) => (
+      <EuiFlexItem grow={false} key={state}>
+        <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
+          <EuiFlexItem grow={false}>
+            <StateMark state={state} testSubject={`${testSubject}StateLegend-${state}`} />
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiText size="xs" color="subdued">
+              {STATE_LABELS[state]}
+            </EuiText>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      </EuiFlexItem>
+    ))}
+  </EuiFlexGroup>
+);
