@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { HuntForThreatResult, HuntIoc } from '@kbn/alertzero-common';
+import type { HuntForThreatResult, HuntIncompleteness, HuntIoc } from '@kbn/alertzero-common';
 import type {
   HuntCoordinatorCoreResult,
   HuntCoordinatorTier2SkipReason,
@@ -308,8 +308,27 @@ const describeCoverage = (result: HuntCoordinatorCoreResult): string[] => {
     ...(result.tier2?.incomplete ?? []),
   ];
   const seen = new Set<string>();
+  const distinct = gaps.filter(({ reason, detail }) => {
+    const key = `${reason}:${detail}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  // A retryable run can carry final gaps too. Only the ones a later run picks up belong under the
+  // heading that calls them transient: a final reason, or a technique the run gave up on, is not
+  // searched again.
+  const retryable = result.completeness === 'incomplete_retryable';
+  const carriedForward =
+    result.pending_technique_ids === undefined ? undefined : new Set(result.pending_technique_ids);
+  const isRetried = ({ reason, technique_id: techniqueId }: HuntIncompleteness): boolean =>
+    isRetryableIncompleteReason(reason) &&
+    (techniqueId === undefined || carriedForward === undefined || carriedForward.has(techniqueId));
+  const retried = retryable ? distinct.filter(isRetried) : distinct;
+  const notRetried = retryable ? distinct.filter((gap) => !isRetried(gap)) : [];
+  const bullet = ({ reason, detail }: HuntIncompleteness): string =>
+    `- ${reason.replace(/_/g, ' ')}: ${detail}`;
   const lines: string[] = [
-    result.completeness === 'incomplete_retryable'
+    retryable
       ? result.has_confirmed_hit
         ? '**Coverage: incomplete, retryable.** The confirmed hit stands, but part of the search did not run for a transient reason, so this run is not a statement about everything the report describes.'
         : '**Coverage: incomplete, retryable.** Part of the search did not run for a transient reason, so the report is not marked as hunted, stays eligible for a later sweep, and this run is not a statement that the environment is clean.'
@@ -317,34 +336,24 @@ const describeCoverage = (result: HuntCoordinatorCoreResult): string[] => {
         ? '**Coverage: incomplete.** The confirmed hit stands, but part of the search did not run, and repeating the run is not expected to change that; the report is retired without a full search.'
         : '**Coverage: incomplete.** Part of the search did not run, and repeating the run is not expected to change that; the report is retired, but this run is not a statement that the environment is clean.',
   ];
-  for (const gap of gaps) {
-    const key = `${gap.reason}:${gap.detail}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    lines.push(`- ${gap.reason.replace(/_/g, ' ')}: ${gap.detail}`);
-  }
-  // Name what a later run will pick up, so an analyst reading a recorded hit knows which part of
-  // the report is still unsearched. Only retryable gaps, and only the techniques the run carries
-  // forward: a final one, or one the run gave up on, is never searched.
-  const carriedForward =
-    result.pending_technique_ids === undefined ? undefined : new Set(result.pending_technique_ids);
+  lines.push(...retried.map(bullet));
   const stillToSearch = [
     ...new Set(
-      gaps
-        .filter(
-          ({ reason, technique_id: techniqueId }) =>
-            techniqueId &&
-            isRetryableIncompleteReason(reason) &&
-            (carriedForward === undefined || carriedForward.has(techniqueId))
-        )
-        .map(({ technique_id: techniqueId }) => techniqueId as string)
+      retried.flatMap(({ technique_id: techniqueId }) => (techniqueId ? [techniqueId] : []))
     ),
   ];
-  if (result.completeness === 'incomplete_retryable' && stillToSearch.length > 0) {
+  if (retryable && stillToSearch.length > 0) {
     lines.push(
       `**Still to be searched (${stillToSearch.length}):** ${codeList(
         stillToSearch
       )}. A later sweep continues with these while the report is still inside the sweep's publish-date window; techniques this run already searched are not repeated.`
+    );
+  }
+  if (notRetried.length > 0) {
+    lines.push(
+      '',
+      '**Not retried.** These are final for this report, so a later sweep does not repeat them.',
+      ...notRetried.map(bullet)
     );
   }
   return lines;
