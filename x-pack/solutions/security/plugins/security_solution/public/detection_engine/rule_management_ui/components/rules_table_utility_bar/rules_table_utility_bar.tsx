@@ -33,24 +33,23 @@ export const getShowingRulesParams = ({ page, perPage, total: totalRules }: Pagi
 
 export interface RulesTableUtilityBarProps {
   canBulkEdit: boolean;
-  canSelectAll?: boolean;
   onGetBulkItemsPopoverContent?: (closePopover: () => void) => EuiContextMenuPanelDescriptor[];
   onToggleSelectAll: () => void;
   isBulkActionInProgress?: boolean;
 }
 
 export const RulesTableUtilityBar = React.memo<RulesTableUtilityBarProps>(
-  ({
-    canBulkEdit,
-    canSelectAll = true,
-    onGetBulkItemsPopoverContent,
-    onToggleSelectAll,
-    isBulkActionInProgress,
-  }) => {
+  ({ canBulkEdit, onGetBulkItemsPopoverContent, onToggleSelectAll, isBulkActionInProgress }) => {
     const { startTransaction } = useStartTransaction();
     const rulesTableContext = useRulesTableContext();
-    const { pagination, selectedRuleIds, isRefreshOn, isAllSelected, loadingRulesAction } =
-      rulesTableContext.state;
+    const {
+      pagination,
+      selectedRuleIds,
+      isRefreshOn,
+      isAllSelected,
+      loadingRulesAction,
+      isAiSearch,
+    } = rulesTableContext.state;
     const { reFetchRules, setIsRefreshOn } = rulesTableContext.actions;
     const selectedRulesCount = isAllSelected ? pagination.total : selectedRuleIds.length;
     const isAnyRuleSelected = selectedRulesCount > 0;
@@ -82,7 +81,9 @@ export const RulesTableUtilityBar = React.memo<RulesTableUtilityBarProps>(
         <UtilityBarSection>
           <UtilityBarGroup>
             <UtilityBarText dataTestSubj="showingRules">
-              {i18n.SHOWING_RULES(...getShowingRulesParams(pagination))}
+              {isAiSearch
+                ? i18n.SHOWING_RULES_COUNT(pagination.total)
+                : i18n.SHOWING_RULES(...getShowingRulesParams(pagination))}
             </UtilityBarText>
           </UtilityBarGroup>
           <>
@@ -91,7 +92,7 @@ export const RulesTableUtilityBar = React.memo<RulesTableUtilityBarProps>(
                 {i18n.SELECTED_RULES(selectedRulesCount)}
               </UtilityBarText>
 
-              {canBulkEdit && canSelectAll && (
+              {canBulkEdit && !isAiSearch && (
                 <UtilityBarAction
                   disabled={hasDisabledActions}
                   dataTestSubj="selectAllRules"

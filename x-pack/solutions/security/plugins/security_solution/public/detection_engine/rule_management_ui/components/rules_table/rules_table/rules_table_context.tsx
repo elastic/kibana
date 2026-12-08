@@ -362,8 +362,8 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
     refetchOnReconnect: isRefreshOn && !isActionInProgress,
     refetchInterval: isRefreshOn && !isActionInProgress && autoRefreshSettings.value,
     keepPreviousData: true, // Use this option so that the state doesn't jump between "success" and "loading" on page change
-    // The table shows a failed AI search with its reason, so it needs no toast.
-    ...(isAiSearch ? { onError: noop } : {}),
+    // The table shows a failed AI search with its reason at once, with no toast and no retry.
+    ...(isAiSearch ? { onError: noop, retry: false } : {}),
   });
 
   const aiSearchError =
