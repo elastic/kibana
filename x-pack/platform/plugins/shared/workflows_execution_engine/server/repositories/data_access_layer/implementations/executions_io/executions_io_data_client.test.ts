@@ -355,4 +355,75 @@ describe('ExecutionsIoDataClient', () => {
     expect(result.errors).toBe(false);
     expect(result.items.map((item) => item.id)).toEqual(['input:step-1', 'output:step-2']);
   });
+
+  it('writes input and output of one step in a single upsert', async () => {
+    stepExecutionsDataClient.bulk.mockResolvedValue({
+      errors: false,
+      items: [{ id: 'step-1', result: 'updated' }],
+    });
+
+    const result = await client.bulkCreate({
+      documents: [
+        { executionId: 'step-1', type: 'input', value: { a: 1 }, size: 8 },
+        { executionId: 'step-1', type: 'output', value: { b: 2 }, size: 4 },
+      ],
+    });
+
+    expect(esClient.bulk).not.toHaveBeenCalled();
+    expect(stepExecutionsDataClient.bulk).toHaveBeenCalledWith({
+      refresh: undefined,
+      items: [
+        {
+          operation: 'upsert',
+          document: { id: 'step-1', input: { a: 1 }, output: { b: 2 } },
+        },
+      ],
+    });
+    expect(result.errors).toBe(false);
+    expect(result.items.map((item) => item.id)).toEqual(['input:step-1', 'output:step-1']);
+  });
+
+  it('replaces an existing step payload instead of merging it', async () => {
+    const stepIndex = '.workflows-step-executions';
+    stepExecutionsDataClient.getByIds.mockResolvedValue({
+      items: [
+        {
+          document: { id: 'step-1', input: { a: 1, b: 2 } },
+          index: stepIndex,
+        },
+      ],
+      missing: [],
+    });
+    esClient.bulk.mockResolvedValue({
+      errors: false,
+      items: [{ update: { _id: 'step-1', _index: stepIndex, result: 'updated' } }],
+    } as never);
+
+    const result = await client.bulkCreate({
+      documents: [{ executionId: 'step-1', type: 'input', value: { a: 3 }, size: 8 }],
+    });
+
+    expect(stepExecutionsDataClient.bulk).not.toHaveBeenCalled();
+    expect(esClient.bulk).toHaveBeenCalledWith({
+      refresh: undefined,
+      operations: [
+        {
+          update: {
+            _index: stepIndex,
+            _id: 'step-1',
+            retry_on_conflict: 3,
+          },
+        },
+        {
+          script: {
+            source:
+              "if (params.containsKey('input')) { ctx._source.input = params.input; } if (params.containsKey('output')) { ctx._source.output = params.output; }",
+            params: { input: { a: 3 } },
+          },
+        },
+      ],
+    });
+    expect(result.errors).toBe(false);
+    expect(result.items.map((item) => item.id)).toEqual(['input:step-1']);
+  });
 });

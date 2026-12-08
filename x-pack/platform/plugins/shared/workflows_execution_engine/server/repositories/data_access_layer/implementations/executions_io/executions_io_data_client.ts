@@ -116,24 +116,83 @@ export class ExecutionsIoDataClient implements ExecutionsIoClient {
       '@timestamp': document['@timestamp'] || timestamp,
     }));
     const writtenById = new Map<string, BulkItemResponse>();
+    const groups = coalesceStepPayloads(documents);
 
-    // Temporary. After this branch is in serverless, remove this upsert.
-    const stepResponse = await this.deps.stepExecutionsDataClient.bulk({
-      refresh: request.refresh,
-      items: documents.map((document) => ({
-        operation: 'upsert',
-        document:
-          document.type === 'input'
-            ? { id: document.executionId, input: document.value ?? null }
-            : { id: document.executionId, output: document.value ?? null },
-      })),
+    // Temporary. After this branch is in serverless, remove this step write.
+    // One write per step so a conflict retry cannot drop the other side, and a
+    // script replaces the payload instead of merging a partial object.
+    const located = await this.deps.stepExecutionsDataClient.getByIds([...groups.keys()], {
+      sourceIncludes: ['id'],
     });
-    documents.forEach((document, index) => {
-      const item = stepResponse.items[index];
-      if (item) {
-        writtenById.set(document.id, { ...item, id: document.id });
-      }
-    });
+    const indexByExecutionId = new Map(
+      located.items.flatMap((item) => (item.index ? [[item.document.id, item.index] as const] : []))
+    );
+    const present = [...groups.values()].filter((group) =>
+      indexByExecutionId.has(group.executionId)
+    );
+    const missing = [...groups.values()].filter(
+      (group) => !indexByExecutionId.has(group.executionId)
+    );
+
+    if (present.length > 0) {
+      const response = await this.deps.esClient.bulk({
+        refresh: request.refresh,
+        operations: present.flatMap((group) => {
+          const index = indexByExecutionId.get(group.executionId);
+          if (index === undefined) {
+            return [];
+          }
+          const params: { input?: EsExecutionIo['value']; output?: EsExecutionIo['value'] } = {};
+          if (group.hasInput) params.input = group.input;
+          if (group.hasOutput) params.output = group.output;
+          return [
+            {
+              update: {
+                _index: index,
+                _id: group.executionId,
+                retry_on_conflict: 3,
+              },
+            },
+            {
+              script: {
+                source:
+                  "if (params.containsKey('input')) { ctx._source.input = params.input; } if (params.containsKey('output')) { ctx._source.output = params.output; }",
+                params,
+              },
+            },
+          ];
+        }),
+      });
+      present.forEach((group, index) => {
+        const item = toBulkItemResponse(group.executionId, response.items[index]);
+        for (const ioId of group.ioIds) {
+          writtenById.set(ioId, { ...item, id: ioId });
+        }
+      });
+    }
+
+    if (missing.length > 0) {
+      const stepResponse = await this.deps.stepExecutionsDataClient.bulk({
+        refresh: request.refresh,
+        items: missing.map((group) => ({
+          operation: 'upsert' as const,
+          document: {
+            id: group.executionId,
+            ...(group.hasInput ? { input: group.input } : {}),
+            ...(group.hasOutput ? { output: group.output } : {}),
+          },
+        })),
+      });
+      missing.forEach((group, index) => {
+        const item = stepResponse.items[index];
+        if (!item) {
+          return;
+        }
+        for (const ioId of group.ioIds) {
+          writtenById.set(ioId, { ...item, id: ioId });
+        }
+      });
+    }
 
     // Next serverless release: delete the step upsert above and uncomment this create.
     // A rolling upgrade still runs nodes from the previous version, and those nodes read
@@ -467,6 +526,40 @@ type FoundMgetDoc<TSource> = estypes.GetGetResult<TSource> & {
   found: true;
   _source: TSource;
 };
+
+interface CoalescedStepPayload {
+  executionId: string;
+  hasInput: boolean;
+  hasOutput: boolean;
+  input?: EsExecutionIo['value'];
+  output?: EsExecutionIo['value'];
+  ioIds: string[];
+}
+
+/** One payload per step. A later write of the same side in this batch wins. */
+function coalesceStepPayloads(
+  documents: IdentifiedExecutionIoDocument[]
+): Map<string, CoalescedStepPayload> {
+  const groups = new Map<string, CoalescedStepPayload>();
+  for (const document of documents) {
+    const group = groups.get(document.executionId) ?? {
+      executionId: document.executionId,
+      hasInput: false,
+      hasOutput: false,
+      ioIds: [],
+    };
+    group.ioIds.push(document.id);
+    if (document.type === 'input') {
+      group.hasInput = true;
+      group.input = document.value ?? null;
+    } else {
+      group.hasOutput = true;
+      group.output = document.value ?? null;
+    }
+    groups.set(document.executionId, group);
+  }
+  return groups;
+}
 
 function isFoundMgetDoc<TSource>(
   doc: estypes.MgetResponseItem<TSource>
