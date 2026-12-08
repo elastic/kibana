@@ -2,11 +2,11 @@
 
 ## Overview
 
-This test plan has two goals for the ES|QL rule type (`siem.esqlRule`). First, confirm that every exception that works today keeps working: exceptions on the source documents, applied as a DSL filter on the `_query` request. Second, validate the new capability: exceptions on the columns that the ES|QL query outputs, which the user chooses with `applies_to: esql_output_columns` and which the executor applies as one `WHERE` stage at the end of the query, together with the rules for items that cannot be applied and for items that declare a column type that is not the type that the query outputs.
+This test plan has two goals for the ES|QL rule type (`siem.esqlRule`). First, confirm that every exception that works today keeps working: exceptions on the source documents, applied as a DSL filter on the `_query` request. Second, validate the new capability: exceptions on the columns that the ES|QL query outputs, which the user chooses with `applies_to: esql_output_columns` and which the executor applies as one `WHERE` stage at the end of the query, together with the rules for the items that are not applied and for the items that fail the rule because the type of their column does not accept them.
 
 ## Feature Background
 
-An ES|QL rule applies exceptions as a DSL filter that Elasticsearch runs on the source documents before the rule's ES|QL pipeline. An exception cannot reference a column that the pipeline computes with `STATS`, `EVAL` or `RENAME`, because the column does not exist when the filter runs. Each exception item now says what it applies to: `applies_to` absent or `source_documents` (every item created before this change) means the source documents, and `esql_output_columns` means the columns that the query outputs. Each entry of an item on the output columns declares its `value_type`, and the exceptions API validates the type, the operator and the value when the item is saved. The executor splits the items by `applies_to` and does not inspect the source indices to decide where an item goes: the source items are the DSL filter, as for every rule type, and the items on the output columns go only to ES|QL rules. A rule that has at least one item on the output columns that has not expired reads the output columns of its query with one `_query` request that ends in `| LIMIT 0` (the probe), and appends one `WHERE` stage to the query. An item with an entry that has an inclusive operator on a column that the query does not output is not applied and is recorded in the rule execution log, never as a rule warning. A declared column type that is not the type that the query outputs, and a stored value that the stage cannot write for its type, fail the rule. The design and the supported types are in `esql_exceptions_proposal.md`.
+An ES|QL rule applies exceptions as a DSL filter that Elasticsearch runs on the source documents before the rule's ES|QL pipeline. An exception cannot reference a column that the pipeline computes with `STATS`, `EVAL` or `RENAME`, because the column does not exist when the filter runs. Each exception item now has the property `applies_to`: absent or `source_documents` (every item created before this change) means the source documents, and `esql_output_columns` means the columns that the query outputs. An entry of an item on the output columns does not say the type of its column. The exceptions API checks only the structure of the item when it is saved, because the type of a column is only known when the rule runs. The executor splits the items by `applies_to` and does not inspect the source indices to decide where an item goes: the source items are the DSL filter, as for every rule type, and the items on the output columns go only to ES|QL rules. A rule that has at least one item on the output columns that has not expired reads the output columns of its query with one `_query` request that ends in `| LIMIT 0` (the probe), and appends one `WHERE` stage to the query. An item with an entry that has an inclusive operator on a column that the query does not output is not applied and is recorded in the rule execution log, never as a rule warning. The executor writes each entry for the type that the query outputs for its column. The rule fails before the query runs when the type of the column is not supported, when the type does not support the operator, or when a value cannot be written for the type. The design and the supported types are in `esql_exceptions_proposal.md`.
 
 ## Scope
 
@@ -14,19 +14,20 @@ An ES|QL rule applies exceptions as a DSL filter that Elasticsearch runs on the 
 - Regression of every exception entry type and operator on source fields for the ES|QL rule type: "is", "is not", "is one of", "is not one of", "matches", "does not match", "exists", "does not exist", "is in list", "is not in list", and nested entries.
 - Regression of rule-level behavior: multi-valued fields, date rounding, AND of entries and OR of items, aggregating rules, expired items, default and shared lists, rule preview, alert suppression.
 - Exceptions on the output columns (`applies_to: esql_output_columns`) for the 11 supported column types and the four entry types (`match`, `match_any`, `wildcard`, `exists`) and their exclusive operators, including `text` columns that alias a source field, which are compared as `keyword` columns, on the whole value and respecting case.
-- Placement by `applies_to`: items on the source documents (including every item that does not say what it applies to) in the DSL filter, items on the output columns at the end of the query of ES|QL rules only, a shared list on an ES|QL rule and on a query rule, and a source item and an item on the output columns with the same name that the query redefines.
-- Items on the output columns that are not applied (an entry with an inclusive operator on a column that the query does not output, an item whose entries all have an exclusive operator on such columns) and how they are logged and reported, the items that the exceptions API refuses (unsupported types, operators, values, list and nested entries, `os_types`) with the second check of the executor for an item stored without that validation, and the rule failure when a declared column type is not the type that the query outputs.
+- Placement by `applies_to`: items on the source documents (including every item without `applies_to`) in the DSL filter, items on the output columns at the end of the query of ES|QL rules only, a shared list on an ES|QL rule and on a query rule, and a source item and an item on the output columns with the same name that the query redefines.
+- Items on the output columns that are not applied (an entry with an inclusive operator on a column that the query does not output, an item whose entries all have an exclusive operator on such columns) and how they are logged and reported. The items that the exceptions API refuses (list and nested entries, `os_types`, a list of an Endpoint artifact, a wildcard value that is too long), with the second check of the executor for such an item that is stored anyway. The values, operators and column types that the API saves without a check, with the rule failure when an entry is on a column of a type that is not supported, when the type does not support the operator, or when a value cannot be written for the type.
 - The limits of the end of the query (200 comparisons in total, 500 left parentheses in a `WHERE` stage, 1,000,000 characters) and the failure that names them, the single `MV_INTERSECTS` call of an "is one of" list, the one probe request of the output columns (none when the rule has no item on them) and the failure path when the probe fails.
 - Dependency data lifecycle: exception items deleted or edited between runs, mappings that change, rule queries that are edited.
-- Closing alerts from the exception flyout for an item on computed columns: "Close this alert", "Close all alerts that match this exception" with the runtime field type that the entry declares, the rules and statuses that the close touches, and the warning of the flyout.
+- Column suggestions in the exception create and edit form for an item on computed columns: the columns of the rule query with their type, the free name, the columns of a type that is not supported (a warning), the combo box without suggestions when the columns cannot be read (query error, no privilege), the plain text box when the form has no single ES|QL rule to ask (shared list, several rules), the "Computed columns" choice that is disabled when none of the rules of the item is an ES|QL rule.
+- Closing alerts from the exception flyout for an item on computed columns: "Close this alert", "Close all alerts that match this exception" with the runtime field type that comes from the columns of the rule query (or `keyword` with a warning when they are not available), the rules and statuses that the close touches, the warning of the flyout.
 
 **Out of scope:**
 - Value lists as lookup indices with `LOOKUP JOIN`: a later iteration; value lists keep running through the DSL filter.
 - In-memory filtering of large value lists: the ES|QL executor does not do it today and it is not part of this delivery.
 - Applying source-field exceptions as a `WHERE` stage right after `FROM`: rejected in the proposal as too risky; the DSL filter stays.
 - A `text` source field and a `text` computed column can exclude different documents for the same exception: the DSL filter compares the analyzed text of a source field, and a computed column is compared on the whole value as the exceptions documentation describes. This is documented in the proposal and covered by a manual scenario.
-- Upgrade and migration scenarios: the change adds the optional attributes `applies_to` and `value_type` to the exception list item saved object (a new model version, with its own unit tests in `x-pack/solutions/security/plugins/lists/server/saved_objects/model_versions.test.ts`). An item stored before the change keeps working as a source item, which the placement scenarios cover; confirm the upgrade path before publishing.
-- CRUD of exception lists and items, and of rules: the exceptions API, the import and the exception flyout have their own tests for `applies_to` and `value_type` (`applies_to.test.ts` in the lists plugin and in the exceptions common package, and the API integration tests in `applies_to_exception_list_items.ts`). The executor only reads these objects, and the scenarios here check only what the API refuses where the executor relies on it.
+- Upgrade and migration scenarios: the change adds the optional attribute `applies_to` to the exception list item saved object (a new model version, with its own unit tests in `x-pack/solutions/security/plugins/lists/server/saved_objects/model_versions.test.ts`). An item stored before the change keeps working as a source item, which the placement scenarios cover; confirm the upgrade path before publishing.
+- CRUD of exception lists and items, and of rules: the exceptions API, the import and the exception flyout have their own tests for `applies_to` (`applies_to.test.ts` in the lists plugin and in the exceptions common package, `validate_item.test.ts` in the exceptions common package, and the API integration tests in `applies_to_exception_list_items.ts`). The executor only reads these objects. The scenarios here check what the API saves and what it refuses only where the result of the rule depends on it.
 - Performance: outside the scope of the functional test plan.
 
 ## Terminology
@@ -34,7 +35,7 @@ An ES|QL rule applies exceptions as a DSL filter that Elasticsearch runs on the 
 | Term | Definition |
 |---|---|
 | Source field | A field of the documents of the indices in the rule's `FROM`. An item whose `applies_to` is absent or `source_documents` tests it, in the DSL filter, even when the query redefines the name. |
-| Item on the output columns | An exception item whose `applies_to` is `esql_output_columns`. Each of its entries declares a `value_type`. It applies only to ES\|QL rules. |
+| Item on the output columns | An exception item whose `applies_to` is `esql_output_columns`. Its entries do not say the type of their column: the executor reads the type from the output of the query when the rule runs. It applies only to ES\|QL rules. |
 | Computed column (transient column) | A column that exists only in the output of the ES\|QL query, created or renamed by `EVAL`, `STATS` or `RENAME`. An item on the output columns can also test a column that has the name of a source field, such as `host.name` after `STATS ... BY host.name`. |
 | DSL filter | The Query DSL filter built from the items on the source documents and sent with the `_query` request; it runs on the source documents before the query. It never holds an item on the output columns. |
 | Probe | The `_query` request of the rule query followed by a new line and `| LIMIT 0`, sent with the `filter` of the real request. It returns the name and the type of every output column. A rule sends it only when it has an item on the output columns that has not expired. |
@@ -48,7 +49,7 @@ An ES|QL rule applies exceptions as a DSL filter that Elasticsearch runs on the 
 - **Data setup:** A reference index with documents that have these fields: `host.name` (keyword), `user.name` (keyword), `message` (text), `process.pid` (long), `source.ip` (ip), `event.allowed` (boolean), `event.start` (date), `agent.version` (version), `labels` (flattened), `tags` (keyword, several values per document), `geo.loc` (geo_point) and `groups` (nested, with `name` and `role`). Documents are chosen per scenario so that one matches, one does not match and one lacks the field.
 - **Rule execution log:** The messages of the scenarios that check the log are written only with extended rule execution logging: the experimental feature `extendedRuleExecutionLoggingEnabled` and a minimum level of Info or lower in the advanced setting "Extended rule execution logging: min level". They are read from `.kibana-event-log-*` (provider `securitySolution.ruleExecution`, action `message`).
 - **Always on:** Exceptions on the output columns apply to every ES|QL rule that has an item with `applies_to: esql_output_columns`, from the next rule run, with nothing to enable. A rule with no such item that has not expired sends no probe request.
-- **Reading the scenarios:** An exception on a source field is an item whose `applies_to` is absent or `source_documents`. In the areas "Exceptions on computed columns", "Items that are not applied or refused, and how they are reported" and "Failure handling", an exception on a computed column or on a column of the output is an item whose `applies_to` is `esql_output_columns`, and each of its entries declares the type of its column (`keyword` unless the scenario says another type). The exceptions API refuses the values, operators, entry types and attributes that the scenarios of refused items list. The executor checks them again, because an item can be stored without the API validation (for example written straight to the saved object). Those scenarios say "stored without the API validation".
+- **Reading the scenarios:** An exception on a source field is an item whose `applies_to` is absent or `source_documents`. In the areas "Exceptions on computed columns", "Items that are not applied or refused, and how they are reported" and "Failure handling", an exception on a computed column or on a column of the output is an item whose `applies_to` is `esql_output_columns`. The query outputs its column as a `keyword` unless the scenario says another type. The exceptions API checks only the structure of such an item: it refuses a `list` or `nested` entry, `os_types`, a list of an Endpoint artifact and a wildcard value of more than 1,000 characters. It saves any value and any operator, because the type of a column is only known when the rule runs. The executor checks the entry types and `os_types` again, because an item can be stored without the API validation (for example written straight to the saved object). Those scenarios say "stored without the API validation".
 - **Deployment type:** Self-managed (stateful). Serverless and ECH are not verified.
 - **Elasticsearch version:** ⚠️ The design was checked on an Elasticsearch 9.6 snapshot. The minimum version that supports `MV_CONTAINS`, `MV_INTERSECTS`, `MV_LIKE` and `MV_IN_RANGE` is not confirmed; run the plan on every supported version before release.
 - **Target version:** ⚠️ Not specified: please confirm before publishing (upgrade is recorded under Out of scope).
@@ -61,17 +62,18 @@ No GitHub issue exists for this work. The criteria below are inferred from `esql
 2. The executor splits the items by `applies_to` and does not read the data to decide where an item goes: no request reads the fields of the source indices. The DSL filter never holds an item on the output columns, and every rule type other than ES|QL drops these items. A source item on a field that the query redefines applies to the source field in the DSL filter, and an item on the output columns with the same name tests the column. A source item on a field that exists nowhere behaves as today: an exclusive operator such as "is not" still matches every document.
 3. A rule with no item on the output columns that has not expired sends no probe request and builds the same request as today. A rule with at least one sends one `_query` request, `<rule query>` followed by a new line and `| LIMIT 0`, with the `filter` of the real request: the time range, the rule filters, the data tiers, the namespaces, the exception filter built from the source items only, and the excluded documents.
 4. An item on the output columns is tested on the columns of the probe. An entry with an inclusive operator (is, is one of, matches, exists) on a column that the query does not output, or outputs with the type `null`, means that the item can never match: the item is skipped with the log code `item_never_matches` and the reason `"<field>" is not in the output of the query`. An entry with an exclusive operator (is not, is not one of, does not match, does not exist) on such a column is true for every row and is omitted from the stage. An item with no entry left is true for every row and excludes every row of the rule (the executor writes `| WHERE false`), as the DSL filter does for an exclusive operator on a field that exists nowhere. The rule shows a warning (status partial failure) that names the item and says that the rule creates no alerts because of it. Product chose this over a failure and over no warning.
-5. A column that the query outputs with another type than the entry declares fails the rule before the query runs, as a user error, with the message `The rule did not run because exception items declare a column type that is not the type that the query outputs: the exception item "<item name>" (exception list "<list_id>", exception item "<item_id>") declares the column "<field>" as <declared>, and the query outputs it as <actual>. Fix the type in these exception items, or remove them from this rule.` The message names the first 5 and then ` and N more`. The declared type has to be the output type exactly.
+5. The executor writes each entry for the type that the query outputs for its column, which the probe returns. An item has no column type of its own. The entry `count is 3` is written as a string comparison when the query outputs `count` as a `keyword`. It is written as `3::long` when the query outputs `count` as a `long`. When a user edits the rule query so that a column has another type, the entry is written for the new type from the next run.
 6. The items that apply are appended as `| WHERE` stages, each on a new line, placed before the final limit that the executor adds. A stage holds the items in their order while it stays within 500 left parentheses, and the next item starts a new stage.
-7. The API validates the type, the operator and the value of each entry when the item is saved. `exists` is allowed on all 11 types (`keyword`, `text`, `boolean`, `integer`, `long`, `unsigned_long`, `double`, `ip`, `version`, `date`, `date_nanos`), "is" and "is one of" on all but `double` (a `float` is widened to `double`, and an equality can miss the value), and "matches" on `keyword` and `text` only. An item on the output columns has no `list` or `nested` entry and no `os_types`, and lives only in a `detection` or `rule_default` list. A `text` column is compared as a `keyword` column, on the whole value and respecting case, as the exceptions documentation describes. No full-text function is used, and the commands of the rule query do not matter.
-8. Values are cast to the column type, and a value that does not cast never excludes every row. A stored value that the stage cannot write for its declared type, or an entry with no `value_type`, fails the rule before the query runs, as a user error, with the message `The rule did not run because exception items have a value or a column type that cannot be used at the end of the query: <items>. Fix or delete these exception items.` The message names the item, its list, the value and the field of the first 5 items. That covers a value that is not valid for the type (`bogus` for an `ip` column) and a value that is valid but that the compiler does not write (`1e3` on a `long` column, a date in an unsupported format).
+7. The API validates only the structure of an item on the output columns when it is saved. It does not check the values, the operators or the column types. When the rule runs, `exists` is supported on all 11 types (`keyword`, `text`, `boolean`, `integer`, `long`, `unsigned_long`, `double`, `ip`, `version`, `date`, `date_nanos`), "is" and "is one of" on all but `double` (a `float` is widened to `double`, and an equality can miss the value), and "matches" on `keyword` and `text` only. An item on the output columns has no `list` or `nested` entry, no `os_types` and no wildcard value of more than 1,000 characters. It lives only in a `detection` or `rule_default` list. The API refuses an item that breaks one of these rules. A `text` column is compared as a `keyword` column, on the whole value and respecting case, as the exceptions documentation describes. No full-text function is used, and the commands of the rule query do not matter.
+8. Values are cast to the type that the query outputs for the column. A value that does not cast never excludes every row. The rule fails before the query runs, as a user error, in three cases: an entry is on a column of a type that is not supported, the type does not support the operator ("matches" outside `keyword` and `text`, "is" and "is one of" on `double`), or a value cannot be written for the type. The message is `The rule did not run because exception items have a value, an operator or a column type that cannot be used at the end of the query: <items>. Fix or delete these exception items.` It names the item, its list, the reason and the field of the first 5 items, and then ` and N more`. The reason for a type that is not supported reads `the column "<field>" is output with the type "<type>", which is not supported at the end of the query`. A value fails when it is not valid for the type (`bogus` on an `ip` column). A value also fails when it is valid but the compiler does not write it (`1e3` on a `long` column, a date in an unsupported format).
 9. An item that cannot be applied adds no warning to the rule, with one exception: an item that excludes every row (see criterion 4) adds one warning. The rule execution log has one JSON message for the run (type `esql_exceptions`) with the final query, the items applied at the end of the query, and for each item that is not applied a stable code, a reason and its fields.
 10. The items at the end of the query are written in `WHERE` stages of at most 200 comparisons in total, in a query of at most 1,000,000 characters. An item that needs more than 500 left parentheses on its own fails the rule. A limit that the items reach fails the rule as a user error, before the query runs, and the message names the limit and the items with the most comparisons, and tells the user to remove values or items. An "is one of" list is written as one `MV_INTERSECTS` call and has no limit on its number of values besides the length of the query. When Elasticsearch rejects the query for too many clauses, the message says that the WHERE expressions of the rule query and the exceptions on the output columns are counted together.
 11. A `text` column is compared the same after any command of the rule query, `LIMIT`, `STATS` and `MV_EXPAND` included, because the comparison is a plain `MV_CONTAINS`, `MV_INTERSECTS` or `MV_LIKE` and not a full-text function. The probe is the only request that the exceptions add.
 12. If the probe fails, the rule fails before the query runs, with the message `The rule did not run because the output columns of its query could not be read to apply its exceptions on them: <reason of the failed request>`, and no alerts are created. It is a user error only when the failed request is one. Nothing of this runs for a rule with no item on the output columns.
 13. Expired items are not applied in either position, and a rule whose only items on the output columns expired sends no probe.
 14. An item on the output columns with `os_types` is refused by the API, and the executor skips one that is stored anyway with the code `os_types_not_supported`. A source item keeps its `os_types` in the DSL filter. A column named with a word that ES|QL reserves (`first`, `by`) is quoted, and a comment at the end of the rule query does not swallow the appended stages.
-15. The flyout offers both options to close alerts for an item on computed columns. "Close this alert" closes the alert by its id. "Close all alerts that match this exception" finds the alerts by the entries: an alert stores the computed columns in its `_source`, the alerts index does not map them, and the close request gives each column as a runtime field that reads the value from `_source`, with a type that follows the `value_type` of the entry (`ip` as `ip`, `integer` and `long` as `long`, `double` as `double`, `boolean` as `boolean`, `date` and `date_nanos` as `date`, and `keyword`, `text`, `version` and `unsigned_long` as `keyword`). An entry on a `date` or `date_nanos` column is tested as a range from its value to itself. A value that names a unit then covers the unit. A `date_nanos` value with a fraction of a second also matches the alerts with other nanoseconds in the same millisecond, and an integer above 2^53 on a `long` or `unsigned_long` column is compared with the rounded number that the alert stores. A computed column named `event.total` is read under that name, not under `kibana.alert.original_event.total`. The close touches only the open, acknowledged and in-progress alerts of the rules that the item is added to.
+15. The flyout offers both options to close alerts for an item on computed columns. "Close this alert" closes the alert by its id. "Close all alerts that match this exception" finds the alerts by the entries: an alert stores the computed columns in its `_source`, the alerts index does not map them. The close request gives each column as a runtime field that reads the value from `_source`. The type of the runtime field comes from the columns of the saved query, which the form has read with `| LIMIT 0`: `ip` for an `ip` column and `date` for a `date` or `date_nanos` column. Any other type is read as `keyword`. A column is read as `keyword` when one of its entries does not fit the type. When the columns of the query are not available (the request failed or the form was not opened from a single ES|QL rule, as on the shared lists page), every computed column is read as `keyword` and the flyout shows its warning for fields that could not be resolved, which says that they are matched as plain strings. A `date` runtime field reads a stored text written as an instant, with an offset, without a zone (as UTC) or as a day (as midnight UTC). A `keyword` runtime field compares strings, numbers and booleans as text. An entry whose values are dates is tested as a range from its value to itself. A value that names a unit then covers the unit. A year or a month value (`2026`, `2026-09`) is compared as text. A date value with a fraction of a second also matches the alerts of a `date_nanos` column with other nanoseconds in the same millisecond. An integer above 2^53 on a `long` or `unsigned_long` column is rounded when the alert stores it, because Kibana reads the `_query` response as JSON numbers. The close request compares the digits of the stored number as text: it matches the rounded value and not the exact one. A computed column named `event.total` is read under that name, not under `kibana.alert.original_event.total`. The close touches only the open, acknowledged and in-progress alerts of the rules that the item is added to.
+16. When the exception form has exactly one rule and it is an ES|QL rule, the field of an entry on the computed columns suggests the columns that the saved query of the rule returns (the browser runs the query followed by `| limit 0` as the current user), each with its ES|QL type. A column of a type that is not supported is listed with the note "(not supported)" and can be selected. The selected column shows only its type. The field warns that the rule fails when it runs. The field also warns, with the type of the column known, when an operator cannot test the type ("matches" outside keyword and text, "is" and "is one of" on a double) or when a value cannot be written for it, because the rule fails when it runs. The user can enter any other name with Enter or by leaving the field. The field also stays a combo box, with no suggestions and no error, when the columns cannot be read (the request fails, the user cannot read the indices). The field is a plain text box when the form has no single ES|QL rule (no rule, several rules, an item that is added to shared exception lists) or when the item applies to the source documents. The source field list is unchanged. For a form whose rules are all of another type, the "Computed columns" choice is disabled and the source field list is shown. A column that holds no value (type null) shows no warning, because the rule does not fail on it. The warning of an entry does not depend on the other entries of the item: a column that the query does not output now can be output later. A pattern longer than 1000 characters shows a warning that the API refuses the item.
 
 ## Known Limitations
 
@@ -85,14 +87,17 @@ No GitHub issue exists for this work. The criteria below are inferred from `esql
 - ⚠️ The area "Spaces and cross-cluster search (to confirm)" is included because rules are space-aware and the probe of the output columns queries Elasticsearch indices, including remote ones. Confirm that both are in the release scope before executing it.
 - ⚠️ The scenario "If the output columns cannot be read, the rule fails" needs a failing probe request, which is hard to cause by hand; it is best covered by an automated test with a failing Elasticsearch client.
 - ⚠️ A rule with at least one item on the output columns that has not expired sends one more `_query` request on every run (the probe). A rule with none sends none.
-- ⚠️ The declared column type belongs to the item. When a user edits the rule query so that a column has another type, the rule fails until the type is fixed in the items or the items are removed from the rule.
-- ⚠️ The exceptions API refuses a value, an operator, an entry type or an attribute that the end of the query cannot test, and the executor fails or skips the same cases again for an item that is stored without that validation. The scenarios that need such an item ("stored without the API validation") need the saved object to be written directly; unit tests cover that second check best.
+- ⚠️ An item has no column type of its own: the executor reads the type of each column from the output of the query on every run. When a user edits the rule query so that a column has another type, the entries are written for the new type from the next run. The rule then fails when the new type is not supported, does not support the operator of an entry or cannot hold one of its values. It fails until the items are fixed or deleted.
+- ⚠️ The exceptions API does not check the values, the operators or the column types of an item on the output columns, because the type of a column is only known when the rule runs. The exception form warns about them when it knows the columns of the rule query. It still saves the item. A user learns of such an item from the failure of the rule. The API refuses only a `list` or `nested` entry, `os_types`, a list of an Endpoint artifact and a wildcard value that is too long. The executor skips an item that is stored anyway with a `list` or `nested` entry or with `os_types`. The scenarios that need such an item ("stored without the API validation") need the saved object to be written directly; unit tests cover that second check best.
 - ⚠️ A `text` source field stays in the DSL filter, where `is` ignores the case and finds the value inside a longer one, and `matches` compares lowercase tokens. The exceptions documentation says that exceptions are case-sensitive: the same exception can exclude different documents on a source field and on a computed column. Run the manual scenario about it and agree the wording of the user documentation.
 - ⚠️ The minimum Elasticsearch version for the ES|QL functions used at the end of the query is not confirmed (see Assumptions).
 - Required testing types: positive, negative, edge-case and error-handling scenarios are present in the first four areas. State-based coverage is in "Dependency data lifecycle". Performance, accessibility, i18n and visual testing are outside the scope of this skill.
 - Optional sections not included: RBAC (the proposal does not change privileges) and multi-tenant (serverless is not in scope).
 - Float and half-float columns computed from a source field are not covered because equality with typed decimals does not work at the end of the query; the types are listed as unsupported in the proposal.
 - The team critical-workflows map for the Security Solution was applied: "Rule execution and alert generation" is P0: scenarios whose failure would change which alerts a rule creates are P0.
+- The warnings about an operator or a value need the type of the column, so a name that the user typed and that is not a suggestion gets none. An empty value gets none, because the entry is not complete.
+- The suggestions come from the rule that the page loaded, and a query that is unchanged is cached for 60 seconds. A rule that was changed outside the page shows its previous columns until the page is reloaded. A shared list, and the form to create an item from the shared lists page, have no rule, so they have no suggestions.
+- The field of an entry with suggestions enters the text that the user typed when it loses focus, so text that was left over from filtering the list (for example `host` when the user meant `host.name`) becomes the field. The name keeps its case, and a name in the plain text box loses its leading and trailing spaces when the field loses focus. The clear button does not erase text that was typed after a selection, and typing in a field with a selected column appends to it, as for any plain text combo box of EUI.
 
 ## Test Scenarios
 
@@ -103,7 +108,7 @@ No GitHub issue exists for this work. The criteria below are inferred from `esql
 
 **Priority:** P0
 
-**Automation coverage**: 1 API integration test (`x-pack/solutions/security/test/security_solution_api_integration/test_suites/detections_response/detection_engine/rule_execution_logic/esql/trial_license_complete_tier/esql.ts`: "with exceptions › should apply exceptions", an "is" entry on `client.ip` in a rule preview), partial: only the "is" operator on one field type. 2 unit tests (`x-pack/solutions/security/plugins/lists/server/services/exception_lists/build_exception_filter.test.ts`: "it should build boolean filter when operator is \"included\"", "it should build boolean filter when operator is \"excluded\"") (buildMatchClause), partial: they cover the DSL clause, not the rule result.
+**Automation coverage**: 1 API integration test (`x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/detections_response/detection_engine/rule_execution_logic/esql/trial_license_complete_tier/esql.ts`: "with exceptions › should apply exceptions", an "is" entry on `client.ip` in a rule preview), partial: only the "is" operator on one field type. 2 unit tests (`x-pack/solutions/security/plugins/lists/server/services/exception_lists/build_exception_filter.test.ts`: "it should build boolean filter when operator is \"included\"", "it should build boolean filter when operator is \"excluded\"") (buildMatchClause), partial: they cover the DSL clause, not the rule result.
 ```gherkin
 Scenario Outline: "is" on a source field
   Given an ES|QL rule whose query returns every document of the reference index
@@ -588,7 +593,7 @@ _If Fail or Blocked, reply to this comment with details (env, build, repro steps
 
 **Priority:** P1
 
-**Automation coverage**: 1 API integration test (`x-pack/solutions/security/test/security_solution_api_integration/test_suites/detections_response/detection_engine/rule_execution_logic/esql/trial_license_complete_tier/esql.ts`: "with exceptions › should apply exceptions"), partial: one "is" entry.
+**Automation coverage**: 1 API integration test (`x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/detections_response/detection_engine/rule_execution_logic/esql/trial_license_complete_tier/esql.ts`: "with exceptions › should apply exceptions"), partial: one "is" entry.
 ```gherkin
 Given an ES|QL rule that is not yet saved
 And an exception item with the entry host.name is web-01
@@ -626,7 +631,7 @@ _If Fail or Blocked, reply to this comment with details (env, build, repro steps
 
 **Priority:** P2
 
-**Automation coverage**: 1 API integration test (`x-pack/solutions/security/test/security_solution_api_integration/test_suites/detections_response/detection_engine/rule_execution_logic/esql/trial_license_complete_tier/esql_suppression.ts`: "with exceptions › should apply exceptions"), partial: one "is" entry on a rule with alert suppression.
+**Automation coverage**: 1 API integration test (`x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/detections_response/detection_engine/rule_execution_logic/esql/trial_license_complete_tier/esql_suppression.ts`: "with exceptions › should apply exceptions"), partial: one "is" entry on a rule with alert suppression.
 ```gherkin
 Given an ES|QL rule with alert suppression on host.name
 And an exception item with the entry host.name is web-01
@@ -647,7 +652,7 @@ _If Fail or Blocked, reply to this comment with details (env, build, repro steps
 ---
 
 <details>
-<summary><strong>Exceptions on computed columns</strong>: 42 scenarios (P0: 8, P1: 24, P2: 10)</summary>
+<summary><strong>Exceptions on computed columns</strong>: 44 scenarios (P0: 8, P1: 25, P2: 11)</summary>
 
 In this area, an exception on a computed column or on a column of the output is an item with `applies_to: esql_output_columns` whose entries declare the type of their column, and an exception on a source field is an item with `applies_to` absent or `source_documents`.
 
@@ -1297,11 +1302,11 @@ _If Fail or Blocked, reply to this comment with details (env, build, repro steps
 
 **Priority:** P1
 
-**Automation coverage**: 1 API integration test (`x-pack/solutions/security/test/security_solution_api_integration/test_suites/detections_response/detection_engine/rule_execution_logic/esql/trial_license_complete_tier/esql_suppression.ts`: "with exceptions › on a column that the query computes › should create no alert for the rows that the exception excludes and not count them as suppressed"), 2 unit tests (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/esql.test.ts`: "exceptions at the end of the query › with alert suppression › applies the exceptions at the end of the query and gives the suppression the rows that remain", "exceptions at the end of the query › with alert suppression › fails the rule before the query runs when an exception has a value that cannot be written, as it does without suppression"), and the script `esql_exceptions_suppression.mjs` (scenario 1), partial: the unit tests mock Elasticsearch, and the API integration test is written but has not been run yet.
+**Automation coverage**: 1 API integration test (`x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/detections_response/detection_engine/rule_execution_logic/esql/trial_license_complete_tier/esql_suppression.ts`: "with exceptions › on a column that the query computes › should create no alert for the rows that the exception excludes and not count them as suppressed"), 2 unit tests (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/esql.test.ts`: "exceptions at the end of the query › with alert suppression › applies the exceptions at the end of the query and gives the suppression the rows that remain", "exceptions at the end of the query › with alert suppression › fails the rule before the query runs when an exception has a value that cannot be written, as it does without suppression"), and the script `esql_exceptions_suppression.mjs` (scenario 1), partial: the unit tests mock Elasticsearch, and the API integration test is written but has not been run yet.
 ```gherkin
 Given an ES|QL rule with the query "FROM idx METADATA _id | EVAL tier = TO_UPPER(tier_src) | KEEP _id, doc, host, user, tier"
 And alert suppression on host, per rule execution
-And the exception items "tier is GOLD" (on the output columns, column type keyword) and "user is svc" (on the source documents)
+And the exception items "tier is GOLD" (on the output columns) and "user is svc" (on the source documents)
 And host-a has 4 rows with tier GOLD
 And host-b has 3 rows with tier SILVER
 And host-c has 2 rows with tier SILVER and 1 row with tier GOLD
@@ -1349,32 +1354,31 @@ _If Fail or Blocked, reply to this comment with details (env, build, repro steps
 
 **Priority:** P1
 
-**Automation coverage**: 3 unit tests (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/build_end_stage_clause.test.ts`: "double columns › does not apply \"%s\", because a float is widened and an equality can miss the value", "double columns › still applies \"exists\"", "double columns › does not apply \"is\" on a double column, whatever the value" (the first one is parameterized)), 1 unit test (`x-pack/solutions/security/plugins/lists/server/services/exception_lists/applies_to.test.ts`: "rejects a value that does not fit its value_type, and an operation that the type does not support"), partial: the unit tests cover the compiler and the refusal when the item is saved, not a float field in a running rule.
+**Automation coverage**: 6 unit tests (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/build_end_stage_clause.test.ts`: "double columns › does not apply \"%s\", because a float is widened and an equality can miss the value", "double columns › still applies \"exists\"", "double columns › does not apply \"is\" on a double column, whatever the value" (the first one is parameterized); `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/apply_end_stage_exceptions.test.ts`: "columns that the query outputs with a type that the item cannot be written for › throws before the query runs when an operator is not supported on the type that the query outputs"; `x-pack/solutions/security/packages/kbn-securitysolution-exceptions-common/esql_output_columns/entry_column_type_problem.test.ts`: "does not support %s on a double column" (parameterized); `x-pack/solutions/security/plugins/lists/server/services/exception_lists/applies_to.test.ts`: "createExceptionListItem › does not check the values against a type, because the type of the column is only known when the rule runs"), partial: the unit tests cover the compiler, the failure with mocked clients and the save, not a float field in a running rule.
 ```gherkin
 Scenario Outline: Operators on a double column
-  Given an ES|QL rule whose query groups a float field with STATS ... BY g = f
-  And an exception item on the output columns with the entry g <operator> <value> and the column type double
-  When the user saves the item
+  Given an ES|QL rule whose query groups a float field with STATS ... BY g = f, which outputs g as a double
+  And an exception item on the output columns with the entry g <operator> <value>
+  When the user saves the item through the API
+  Then the item is saved
+  When the rule runs
   Then <result>
 
   Examples:
-    | operator      | value | result                                                                                          |
-    | is            | 0.1   | the API refuses the item, and says that the entry type is not supported on a column of type double |
-    | is not        | 0.1   | the API refuses the item, as for "is"                                                           |
-    | is one of     | 0.1   | the API refuses the item, as for "is"                                                           |
-    | is not one of | 0.1   | the API refuses the item, as for "is"                                                           |
-    | exists        |       | the item is saved                                                                               |
+    | operator      | value | result                                                                                   |
+    | is            | 0.1   | the rule fails before the query runs: "is" is not supported on a double column           |
+    | is not        | 0.1   | the rule fails, as for "is"                                                              |
+    | is one of     | 0.1   | the rule fails before the query runs: "is one of" is not supported on a double column    |
+    | is not one of | 0.1   | the rule fails, as for "is one of"                                                       |
+    | exists        |       | the rows with a value in g are excluded                                                  |
 
-Scenario: "exists" on a double column
-  Given a saved item with the entry g exists and the column type double
+Scenario: The failure for "is" on a double column
+  Given the saved item with the entry g is 0.1
   When the rule runs
-  Then the rows with a value in g are excluded
-
-Scenario: An item with "is" on a double column that is stored without the API validation
-  Given an item with the entry g is 0.1 and the column type double
-  When the rule runs
-  Then the item is not applied and the rule execution log records the code operator_not_supported_on_type
-  And the row alerts
+  Then the message starts with "The rule did not run because exception items have a value, an operator or a column type that cannot be used at the end of the query"
+  And the message names the item, its list and the field g
+  And the failure is a user error
+  And no alerts are created
 ```
 
 **Execution:**
@@ -1403,8 +1407,8 @@ Scenario Outline: A query that redefines a source field
     | no applies_to (an item created before the change)  | web01 | "web01", by its source value                   |
     | applies_to source_documents                        | web01 | "web01", by its source value                   |
     | applies_to source_documents                        | APP03 | no document, because the source holds "app03"  |
-    | applies_to esql_output_columns, column type keyword | APP03 | "app03", because the column holds "APP03"      |
-    | applies_to esql_output_columns, column type keyword | web01 | no document, because the column holds "WEB01"  |
+    | applies_to esql_output_columns                    | APP03 | "app03", because the column holds "APP03"      |
+    | applies_to esql_output_columns                    | web01 | no document, because the column holds "WEB01"  |
 
 Scenario: A source item on a field that the query turns into another type
   Given the query FROM logs METADATA _id | EVAL name = TO_IP(name)
@@ -1413,9 +1417,11 @@ Scenario: A source item on a field that the query turns into another type
   Then the rule does not fail
   And the item is in the DSL filter, and the rule execution log has no esql_exceptions message
 
-  Given an exception item on the output columns with name is bogus and the column type ip
-  When the user saves the item
-  Then the API refuses it because "bogus" is not valid for a column of type ip
+  Given an exception item on the output columns with name is bogus
+  When the user saves the item through the API
+  Then the item is saved, because the API does not check the value
+  When the rule runs
+  Then the rule fails as a user error before the query runs, because "bogus" cannot be written for a column of type ip
 
 Scenario: An aggregation
   Given the query FROM logs | STATS n = COUNT(*) BY host.name
@@ -1423,7 +1429,7 @@ Scenario: An aggregation
   When the rule runs
   Then the item is applied in the DSL filter, before the aggregation, and only there
 
-  Given an exception item on the output columns with host.name is dc-01 and the column type keyword
+  Given an exception item on the output columns with host.name is dc-01
   When the rule runs
   Then the aggregation counts the dc-01 documents
   And the final query has a WHERE stage that removes its row
@@ -1553,17 +1559,21 @@ Then the row is not excluded, because x holds abc
 
 _If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
 
-#### Scenario: A date format that the compiler does not write is refused when the item is saved, and fails the rule if it is stored without the API validation
+#### Scenario: A date format that the compiler does not write is saved by the API and fails the rule
 
 **Priority:** P2
 
-**Automation coverage**: 1 unit test (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/build_end_stage_clause.test.ts`: "reports the date value %s on a %s column that the compiler does not write" (parameterized, including `2026-09-30Z` and the hour or minute only forms on `date_nanos`)), 1 unit test (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/apply_end_stage_exceptions.test.ts`: "values that cannot be written for the type of the column › throws before the query runs"), partial: the unit tests cover the compiler and the failure with mocked clients.
+**Automation coverage**: 2 unit tests (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/build_end_stage_clause.test.ts`: "reports the date value %s on a %s column that the compiler does not write" (parameterized, including `2026-09-30Z` and the hour or minute only forms on `date_nanos`); `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/apply_end_stage_exceptions.test.ts`: "values that cannot be written for the type of the column › throws before the query runs"), partial: the unit tests cover the compiler and the failure with mocked clients.
 ```gherkin
 Scenario Outline: Format that Elasticsearch rejects for the default date format
   Given an ES|QL rule whose query adds a column of type <type> with EVAL
-  And an exception item on the output columns with that column is <value> and the column type <type>
-  When the user saves the item
-  Then the API refuses the item and names the value
+  And an exception item on the output columns with that column is <value>
+  When the user saves the item through the API
+  Then the item is saved
+  When the rule runs
+  Then the rule fails as a user error before the query runs
+  And the message names the item, the value and the field
+  And no alerts are created
 
   Examples:
     | type       | value            |
@@ -1571,13 +1581,6 @@ Scenario Outline: Format that Elasticsearch rejects for the default date format
     | date       | 2026Z            |
     | date_nanos | 2026-09-30T14    |
     | date_nanos | 2026-09-30T14:05 |
-
-Scenario: The same item stored without the API validation
-  Given the item with the date value 2026-09-30Z for a date column
-  When the rule runs
-  Then the rule fails as a user error before the query runs
-  And the message names the item, the value and the field
-  And no alerts are created
 ```
 
 **Execution:**
@@ -1623,7 +1626,7 @@ _If Fail or Blocked, reply to this comment with details (env, build, repro steps
 Scenario Outline: Query with commands after which a full-text function is rejected
   Given an index with a text field message and the documents "Connection to good.com failed", "GOOD morning" and "good.com"
   And an ES|QL rule with the query <query>
-  And an exception item on the output columns with the entry msg is "good.com" and the column type text
+  And an exception item on the output columns with the entry msg is "good.com"
   When the rule runs
   Then the rule execution log records the item as applied
   And no alert is created for the row of "good.com"
@@ -1701,20 +1704,19 @@ _If Fail or Blocked, reply to this comment with details (env, build, repro steps
 <details>
 <summary><strong>Items that are not applied or refused, and how they are reported</strong>: 14 scenarios (P0: 1, P1: 9, P2: 4)</summary>
 
-In this area, an item on the output columns declares the type of each of its columns. "Stored without the API validation" means an item that is written straight to the saved object, which the exceptions API would refuse.
+In this area, each scenario says the type that the query outputs for a column when the type matters. The exceptions API saves an item on the output columns with any value and any operator. "Stored without the API validation" means an item that is written straight to the saved object, which the exceptions API would refuse (a `list` or `nested` entry, `os_types`).
 
-#### Scenario: A value that does not fit the column type is refused when the item is saved, and fails the rule if it is stored without the API validation
+#### Scenario: A value that does not fit the column type is saved by the API and fails the rule
 
 **Priority:** P0
 
-**Automation coverage**: 6 unit tests (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/build_end_stage_clause.test.ts`: "reports the value of a %s column that cannot be written: %s", "reports a value that cannot be written together with the entries that are skipped for another reason" (the first one is parameterized); `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/apply_end_stage_exceptions.test.ts`: "values that cannot be written for the type of the column › throws before the query runs", "values that cannot be written for the type of the column › names every item with an invalid value"; `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/esql.test.ts`: "exceptions at the end of the query › fails the rule as a user error, without running the query, when an exception has a value that cannot be written for its column"; `x-pack/solutions/security/plugins/lists/server/services/exception_lists/applies_to.test.ts`: "rejects a value that does not fit its value_type, and an operation that the type does not support"), 1 API integration test (`x-pack/solutions/security/test/security_solution_api_integration/test_suites/lists_and_exception_lists/exception_lists_items/trial_license_complete_tier/items/applies_to_exception_list_items.ts`: "items that apply to the ES|QL output columns › name every entry that cannot be saved"), partial: the unit tests use mocked clients, not a running rule.
+**Automation coverage**: 15 unit tests (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/build_end_stage_clause.test.ts`: "reports the value of a %s column that cannot be written: %s", "reports a value that cannot be written together with the entries that are skipped for another reason", "reports the value that cannot be written of each entry", "reports every value of a list that cannot be written, and none of the valid ones" (the first one is parameterized); `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/resolve_end_stage_items.test.ts`: "reports each value that cannot be written for the type of its column, and does not write the item"; `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/apply_end_stage_exceptions.test.ts`: "values that cannot be written for the type of the column › throws before the query runs", "values that cannot be written for the type of the column › does not report it as an inspection failure or as an applied exception", "values that cannot be written for the type of the column › names every item with an invalid value"; `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/invalid_exception_values_error.test.ts`: "names the item, its list, the value and the field", "names each reason of an item", "names the first 5 reasons and counts the others"; `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/esql.test.ts`: "exceptions at the end of the query › fails the rule as a user error, without running the query, when an exception has a value that cannot be written for its column", "exceptions at the end of the query › fails the rule as a user error, without running the query, when a value cannot be written for the type that the query outputs for its column"; `x-pack/solutions/security/plugins/lists/server/services/exception_lists/applies_to.test.ts`: "createExceptionListItem › does not check the values against a type, because the type of the column is only known when the rule runs"; `x-pack/solutions/security/packages/kbn-securitysolution-exceptions-common/esql_output_columns/validate_item.test.ts`: "items that apply to the ES|QL output columns › does not check the values against a type, because the type of the column is only known when the rule runs"), 1 API integration test that is written and has not been run (`x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/lists_and_exception_lists/exception_lists_items/trial_license_complete_tier/items/applies_to_exception_list_items.ts`: "items that apply to the ES|QL output columns › do not check the values against a type, because the rule reads the type of each column from its query"), partial: the unit tests use mocked clients, not a running rule.
 ```gherkin
-Scenario Outline: Value that does not belong to the column type
+Scenario Outline: The API saves a value that does not belong to the column type
   Given an ES|QL rule whose query adds a column of type <type> with EVAL
-  And an exception item on the output columns with the entry that column is <value> and the column type <type>
-  When the user saves the item
-  Then the API refuses it and the message names the value and the column type
-  And the item is not stored
+  And an exception item on the output columns with the entry that column is <value>
+  When the user saves the item through the API
+  Then the item is saved with the value as it was sent
 
   Examples:
     | type    | value       |
@@ -1723,12 +1725,12 @@ Scenario Outline: Value that does not belong to the column type
     | integer | many        |
     | boolean | TRUE        |
 
-Scenario Outline: The same item stored without the API validation
-  Given an item with the entry that column is <value> and the column type <type>, stored without the API validation
+Scenario Outline: The rule fails for that item
+  Given the saved item with the entry that column is <value>, on a rule whose query outputs the column with the type <type>
   When the rule runs
   Then the rule status is failed before the query runs
-  And the message starts with "The rule did not run because exception items have a value or a column type that cannot be used at the end of the query"
-  And the message names the item, its list, the value and the field
+  And the message starts with "The rule did not run because exception items have a value, an operator or a column type that cannot be used at the end of the query"
+  And the message names the item, its list, the value, the column type and the field
   And the message ends with "Fix or delete these exception items."
   And the failure is a user error
   And no alerts are created
@@ -1740,6 +1742,16 @@ Scenario Outline: The same item stored without the API validation
     | ip      | 10.0.0.0/33 |
     | integer | many        |
     | boolean | TRUE        |
+
+Scenario: More than 5 reasons that an item cannot be used
+  Given 7 exception items on the output columns, each with a value that cannot be written for the type of its column
+  When the rule runs
+  Then the message names the first 5 reasons and then says "and 2 more"
+
+Scenario: An item with several invalid values
+  Given one exception item with an "is one of" entry that has 2 values that cannot be written for the type of its column
+  When the rule runs
+  Then the message names the item once for each value. Each one counts as a reason of the 5
 
 Scenario: The same value on a source field
   Given an ES|QL rule over an index with an ip field f
@@ -1756,31 +1768,17 @@ Scenario: The same value on a source field
 
 _If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
 
-#### Scenario: A value that the DSL filter accepts and the compiler does not write is refused when the item is saved, and fails the rule if it is stored without the API validation
+#### Scenario: A value that the DSL filter accepts and the compiler does not write is saved by the API and fails the rule
 
 **Priority:** P1
 
-**Automation coverage**: 3 unit tests (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/build_end_stage_clause.test.ts`: "reports the value of a %s column that the DSL accepts and the compiler does not write: %s", "reports the date value %s on a %s column that the compiler does not write" (both parameterized); `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/apply_end_stage_exceptions.test.ts`: "values that cannot be written for the type of the column › throws before the query runs"), 1 unit test (`x-pack/solutions/security/plugins/lists/server/services/exception_lists/applies_to.test.ts`: "rejects a value that does not fit its value_type, and an operation that the type does not support"), partial: the unit tests use mocked clients, not a running rule.
+**Automation coverage**: 4 unit tests (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/build_end_stage_clause.test.ts`: "reports the value of a %s column that the DSL accepts and the compiler does not write: %s", "reports the date value %s on a %s column that the compiler does not write" (both parameterized); `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/apply_end_stage_exceptions.test.ts`: "values that cannot be written for the type of the column › throws before the query runs"; `x-pack/solutions/security/plugins/lists/server/services/exception_lists/applies_to.test.ts`: "createExceptionListItem › does not check the values against a type, because the type of the column is only known when the rule runs"), partial: the unit tests use mocked clients, not a running rule.
 ```gherkin
 Scenario Outline: Value that is accepted by the DSL filter
   Given an ES|QL rule whose query adds a column of type <type> with EVAL
-  And an exception item on the output columns with the entry that column is <value> and the column type <type>
-  When the user saves the item
-  Then the API refuses it and the message names the value
-
-  Examples:
-    | type    | value                     |
-    | integer | 2147483648                |
-    | integer | 1e3                       |
-    | long    | 1e3                       |
-    | ip      | ::/0                      |
-    | date    | 1759240800000             |
-    | ip      | fe80::1%eth0/64           |
-    | version | 99999999999999999999.1.1  |
-    | version | x.y                       |
-
-Scenario Outline: The same item stored without the API validation
-  Given an item with the entry that column is <value> and the column type <type>, stored without the API validation
+  And an exception item on the output columns with the entry that column is <value>
+  When the user saves the item through the API
+  Then the item is saved
   When the rule runs
   Then the rule fails as a user error before the query runs
   And the message names the item, the value and the field
@@ -1909,36 +1907,30 @@ And alerts are created for every row
 
 _If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
 
-#### Scenario: A column type that cannot be tested is refused when the item is saved, and a query that outputs one fails the rule
+#### Scenario: An entry on a column of a type that is not supported is saved by the API and fails the rule
 
 **Priority:** P1
 
-**Automation coverage**: 1 unit test (`x-pack/solutions/security/packages/kbn-securitysolution-exceptions-common/api/applies_to.test.ts`: "rejects %s" (parameterized: an applies_to that does not exist, a value_type that does not exist), 2 unit tests (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/build_end_stage_clause.test.ts`: "items › does not compile a column of type %s", "items › does not compile an entry that does not declare the type of its column" (the first one is parameterized)) for an item that is stored without the API validation, 1 unit test (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/resolve_end_stage_items.test.ts`: "reports an entry that declares another type than the column has, and does not write the item"), partial: the unit tests cover the schema, the compiler and the resolution, not a running rule.
+**Automation coverage**: 5 unit tests (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/build_end_stage_clause.test.ts`: "items › does not compile a column of type %s" (parameterized); `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/resolve_end_stage_items.test.ts`: "reports a column that the query outputs with a type that is not supported at the end of the query"; `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/apply_end_stage_exceptions.test.ts`: "columns that the query outputs with a type that the item cannot be written for › throws before the query runs when the query outputs a type that is not supported at the end of the query", "columns that the query outputs with a type that the item cannot be written for › does not report it as an inspection failure"; `x-pack/solutions/security/plugins/lists/server/services/exception_lists/applies_to.test.ts`: "createExceptionListItem › does not check the values against a type, because the type of the column is only known when the rule runs"), partial: the unit tests cover the compiler, the resolution, the failure with mocked clients and the save, not a running rule.
 ```gherkin
-Scenario Outline: Exception on an unsupported column
-  Given an ES|QL rule whose output has a column of type <type>
-  And an exception item on the output columns with the entry that column is <value> and the column type <type>
-  When the user saves the item
-  Then the API refuses it because <type> is not one of the column types that an entry can declare
+Scenario Outline: Exception on a column of a type that is not supported
+  Given an ES|QL rule whose output has a column named loc of type <type>
+  And an exception item on the output columns with the entry loc <operator> <value>
+  When the user saves the item through the API
+  Then the item is saved, because the API does not know the type of the column
+  When the rule runs
+  Then the rule fails as a user error before the query runs
+  And the message starts with "The rule did not run because exception items have a value, an operator or a column type that cannot be used at the end of the query"
+  And the message names the item and its list
+  And the message says: the column "loc" is output with the type "<type>", which is not supported at the end of the query
+  And no alerts are created
+  And the failure is not reported as a failure to read the output columns
 
   Examples:
-    | type            | value        |
-    | geo_point       | 41.12,-71.34 |
-    | cartesian_point | 1.0,2.0      |
-
-Scenario: A query that outputs a column of a type that cannot be declared
-  Given an ES|QL rule whose query outputs a geo_point column named loc
-  And an exception item on the output columns with the entry loc exists and the column type keyword
-  When the rule runs
-  Then the rule fails as a user error before the query runs
-  And the message says that the item declares the column "loc" as keyword and that the query outputs it as geo_point
-  And no alerts are created
-
-Scenario: An entry with no column type that is stored without the API validation
-  Given an exception item on the output columns with the entry risk is low and no value_type
-  When the rule runs
-  Then the rule fails as a user error before the query runs
-  And the message starts with "The rule did not run because exception items have a value or a column type that cannot be used at the end of the query"
+    | type            | operator | value        |
+    | geo_point       | is       | 41.12,-71.34 |
+    | geo_point       | exists   |              |
+    | cartesian_point | is       | 1.0,2.0      |
 ```
 
 **Execution:**
@@ -1948,22 +1940,22 @@ Scenario: An entry with no column type that is stored without the API validation
 
 _If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
 
-#### Scenario: "matches" on a column that is not a string is refused when the item is saved
+#### Scenario: "matches" on a column that is not a string is saved by the API and fails the rule
 
 **Priority:** P1
 
-**Automation coverage**: 1 unit test (`x-pack/solutions/security/plugins/lists/server/services/exception_lists/applies_to.test.ts`: "rejects a value that does not fit its value_type, and an operation that the type does not support"), 1 unit test (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/build_end_stage_clause.test.ts`: "does not compile \"matches\" on a column that is not a string") for an item that is stored without the API validation, partial: the unit tests cover the refusal and the compiler, not the rule execution log.
+**Automation coverage**: 3 unit tests (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/build_end_stage_clause.test.ts`: "wildcard (\"matches\") › does not compile \"matches\" on a column that is not a string"; `x-pack/solutions/security/packages/kbn-securitysolution-exceptions-common/esql_output_columns/entry_column_type_problem.test.ts`: "does not support \"matches\" on a %s column" (parameterized); `x-pack/solutions/security/plugins/lists/server/services/exception_lists/applies_to.test.ts`: "createExceptionListItem › does not check the values against a type, because the type of the column is only known when the rule runs"), partial: the unit tests cover the compiler and the save. The failure of the rule for an operator that the type does not support is tested with "is" on a double column, not with "matches".
 ```gherkin
 Given an ES|QL rule whose output has a long column named count
-And an exception item on the output columns with the entry count matches 4* and the column type long
-When the user saves the item
-Then the API refuses it because an entry of type wildcard is not supported on a column of type long
+And an exception item on the output columns with the entry count matches 4*
+When the user saves the item through the API
+Then the item is saved
 
-Given the same item stored without the API validation
+Given the saved item
 When the rule runs
-Then no warning is shown on the rule
-And the rule execution log records the item as not applied with the code operator_not_supported_on_type
-And no alert is excluded by that item
+Then the rule fails as a user error before the query runs
+And the message names the item and says that "matches" with value "4*" is not supported on a long column
+And no alerts are created
 ```
 
 **Execution:**
@@ -1977,7 +1969,7 @@ _If Fail or Blocked, reply to this comment with details (env, build, repro steps
 
 **Priority:** P1
 
-**Automation coverage**: 1 unit test (`x-pack/solutions/security/plugins/lists/server/services/exception_lists/applies_to.test.ts`: "rejects an item with os_types, a value list and a nested entry"), 1 API integration test (`x-pack/solutions/security/test/security_solution_api_integration/test_suites/lists_and_exception_lists/exception_lists_items/trial_license_complete_tier/items/applies_to_exception_list_items.ts`: "items that apply to the ES|QL output columns › reject os_types, value lists and nested entries"), 1 unit test (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/build_end_stage_clause.test.ts`: "items › does not compile %s entries" (parameterized over list and nested)) for an item that is stored without the API validation, partial: the unit tests cover the refusal and the compiler, not the rule execution log.
+**Automation coverage**: 1 unit test (`x-pack/solutions/security/plugins/lists/server/services/exception_lists/applies_to.test.ts`: "rejects an item with os_types, a value list and a nested entry"), 1 API integration test (`x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/lists_and_exception_lists/exception_lists_items/trial_license_complete_tier/items/applies_to_exception_list_items.ts`: "items that apply to the ES|QL output columns › reject os_types, value lists and nested entries"), 1 unit test (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/build_end_stage_clause.test.ts`: "items › does not compile %s entries" (parameterized over list and nested)) for an item that is stored without the API validation, partial: the unit tests cover the refusal and the compiler, not the rule execution log.
 ```gherkin
 Given an ES|QL rule whose query adds a tier column with EVAL
 And an exception item on the output columns with an entry that uses a value list on the tier column
@@ -2121,6 +2113,43 @@ And no alerts are created
 
 _If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
 
+#### Scenario: An update keeps `applies_to` while an overwrite import validates the result
+
+**Priority:** P1
+
+**Automation coverage**: unit tests and 1 API integration test (`x-pack/solutions/security/plugins/lists/server/services/exception_lists/applies_to.test.ts`: "rejects an update that does not say what an item on the ES|QL output columns applies to, as a client that does not know applies_to would send", "rejects an update that turns an item on the source documents into one on the ES|QL output columns", "rejects a change of what an item applies to", "updates an item that does not say what it applies to, as before"; `x-pack/solutions/security/plugins/lists/server/services/exception_lists/utils/import/sort_exception_items_applies_to.test.ts`: "overwrites an item with one that applies to something else, as an overwrite replaces the item", "does not overwrite an item with an item on the ES|QL output columns that is not valid"; `x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/lists_and_exception_lists/exception_lists_items/trial_license_complete_tier/items/applies_to_exception_list_items.ts`: "cannot change what they apply to, as a client that does not know applies_to would do", not run in this pass), partial: no test runs the import route.
+```gherkin
+Given an item that applies to esql_output_columns
+When a client sends the whole item with PUT and no applies_to
+Then the API answers 400 and the message asks to send "applies_to" with the value "esql_output_columns"
+And the stored item is the same as before
+
+Given an item on the source documents without `applies_to`
+When a client sends the whole item with PUT and no applies_to
+Then the item is updated, as before this feature
+
+Given an item that applies to esql_output_columns
+When a client sends only its name with PATCH
+Then the item is updated and still applies to esql_output_columns
+
+Given a list with an item "a" on esql_output_columns
+When a file with the same list and an item "a" on source_documents, or with no applies_to, is imported with overwrite
+Then the list and its items are replaced, as for any import with overwrite
+And the item "a" applies to the source documents
+
+Given a list with an item "a" on the source documents
+When a file with only an item "a" on esql_output_columns with an entry of type "nested" is imported with overwrite
+Then the response has an error for the item "a"
+And the stored item "a" is the same as before
+```
+
+**Execution:**
+- [ ] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
 #### Scenario: An item with os_types is refused when it applies to the output columns, and a source item keeps its os_types in the DSL filter
 
 **Priority:** P1
@@ -2154,7 +2183,7 @@ _If Fail or Blocked, reply to this comment with details (env, build, repro steps
 ---
 
 <details>
-<summary><strong>Failure handling</strong>: 4 scenarios (P0: 2, P1: 2, P2: 0)</summary>
+<summary><strong>Failure handling</strong>: 4 scenarios (P0: 1, P1: 3, P2: 0)</summary>
 
 #### Scenario: A rule with no items on the output columns sends no probe request
 
@@ -2208,47 +2237,6 @@ And the failure is a user error only when the failed request is one (for example
 
 _If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
 
-#### Scenario: A declared column type that is not the type that the query outputs fails the rule
-
-**Priority:** P0
-
-**Automation coverage**: 9 unit tests (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/resolve_end_stage_items.test.ts`: "reports an entry that declares another type than the column has, and does not write the item", "reports each entry with a mismatch", "keeps writing the other items when one has a mismatch or is skipped"; `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/column_type_mismatch_error.test.ts`: "names the item, its list, the column and both types", "names the first 5 mismatches and counts the others"; `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/apply_end_stage_exceptions.test.ts`: "columns that the query outputs with another type than the item declares › throws before the query runs, and names the item, the column and both types", "columns that the query outputs with another type than the item declares › names every item that has a mismatch, and none of the others", "columns that the query outputs with another type than the item declares › does not report it as an inspection failure"; `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/esql.test.ts`: "exceptions at the end of the query › fails the rule as a user error, without running the query, when the query outputs a column with another type than the item declares"), partial: the unit tests use mocked Elasticsearch clients, not a running rule.
-```gherkin
-Scenario Outline: The declared type is not the type of the column
-  Given an ES|QL rule whose query outputs a column named count of type long
-  And an exception item on the output columns with the entry count is 3 and the column type <declared>
-  When the rule runs
-  Then <result>
-
-  Examples:
-    | declared | result                                                                              |
-    | keyword  | the rule fails before the query runs, with the message below                        |
-    | integer  | the rule fails before the query runs, with the message below                        |
-    | long     | the item is applied and the row with count 3 is excluded                            |
-
-Scenario: The message of the failure
-  Given the rule of the first scenario with the declared type keyword
-  When the rule runs
-  Then the rule status is failed as a user error
-  And the message starts with "The rule did not run because exception items declare a column type that is not the type that the query outputs:"
-  And the message names the item, its list and its id, the column, the declared type and the type that the query outputs, as in "declares the column "count" as keyword, and the query outputs it as long"
-  And the message ends with "Fix the type in these exception items, or remove them from this rule."
-  And no alerts are created
-  And the failure is not reported as a failure to read the output columns
-
-Scenario: More than 5 items with a mismatch
-  Given 7 exception items on the output columns that declare a type that the query does not output
-  When the rule runs
-  Then the message names the first 5 items and then says "and 2 more"
-```
-
-**Execution:**
-- [ ] ✅ Pass
-- [ ] ❌ Fail
-- [ ] 🚫 Blocked
-
-_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
-
 #### Scenario: The probe of the output columns sends the filter of the real request
 
 **Priority:** P1
@@ -2265,6 +2253,30 @@ And the probe carries the exception filter that is built from the source items, 
 
 **Execution:**
 - [ ] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
+#### Scenario: When a cluster sets a parser limit below the default, a rule with many exceptions fails and the message names the setting
+
+**Priority:** P1
+
+**Automation coverage**: 6 unit tests and 2 executor tests (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/exceptions_clause_limit_error.test.ts`: "explains the limit of binary operators and names its cluster setting and default", "explains the limit of left parentheses and names its cluster setting and default", "keeps only the sentence of the parser when Elasticsearch wraps it in root causes", "explains the limits of a version that does not name a cluster setting, without naming one", "leaves any other error as it is", "leaves an error without a message as it is"; `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/esql.test.ts`: "fails the rule as a user error, and says that the exceptions share the limit, when the parser of Elasticsearch rejects the query for its %s" (parameterized: binary operators, left parentheses)), partial: the tests use a mocked error. Elasticsearch resets the count of binary operators at every comma, and every comparison except "exists" is a function call with commas, so the binary operators case needs items with an "exists" entry.
+```gherkin
+Given a non-aggregating ES|QL rule over a local index with 100 exception items on a computed column
+And the items have an "is" entry, and the cluster setting esql.query.max_parentheses_count is 400
+Or the items have an "exists" entry, and the cluster setting esql.query.max_binary_operators_per_expression is 50
+When the rule runs
+Then the rule fails and creates no alert
+And the error says that the rule did not run because Elasticsearch rejected the query for passing a parser limit, with the sentence of the parser that names the cluster setting
+And the error asks to set the cluster setting to at least 1000, or to remove comparisons in the rule query or exception items
+When the cluster setting is reset to its default
+Then the next run of the rule succeeds
+```
+
+**Execution:**
+- [x] ✅ Pass
 - [ ] ❌ Fail
 - [ ] 🚫 Blocked
 
@@ -2340,9 +2352,10 @@ _If Fail or Blocked, reply to this comment with details (env, build, repro steps
 
 **Priority:** P2
 
-**Automation coverage**: 2 unit tests (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/resolve_end_stage_items.test.ts`: "skips an item with an entry that has an inclusive operator on a column that the query does not output, because it never matches", "reports an entry that declares another type than the column has, and does not write the item"), partial: the unit tests cover the resolution against the output columns, not a rule that is edited between runs.
+**Automation coverage**: 3 unit tests (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/resolve_end_stage_items.test.ts`: "skips an item with an entry that has an inclusive operator on a column that the query does not output, because it never matches", "writes the value for the type that the query outputs for the column", "reports each value that cannot be written for the type of its column, and does not write the item"), partial: the unit tests cover the resolution against the output columns, not a rule that is edited between runs.
 ```gherkin
-Given an ES|QL rule with an exception item on the output columns for the column target_host, of type keyword
+Given an ES|QL rule whose query outputs the keyword column target_host
+And an exception item on the output columns with the entry target_host is web-01
 When the user edits the query so that the column is named dest_host and the rule runs
 Then the item is not applied, and the rule execution log records the code item_never_matches
 And no warning is shown on the rule
@@ -2351,7 +2364,13 @@ And no alert is excluded by that item
 Given the user edits the query again so that target_host is a long
 When the rule runs
 Then the rule fails as a user error before the query runs
-And the message says that the item declares the column "target_host" as keyword and that the query outputs it as long
+And the message says that the value "web-01" cannot be written for a column of type long
+
+Given an ES|QL rule whose query outputs the keyword column code
+And an exception item on the output columns with the entry code is 3
+When the user edits the query so that code is a long and the rule runs
+Then the rule does not fail
+And the row with code 3 is excluded, because the entry is written for the new type
 ```
 
 **Execution:**
@@ -2366,7 +2385,7 @@ _If Fail or Blocked, reply to this comment with details (env, build, repro steps
 ---
 
 <details>
-<summary><strong>Closing alerts from the exception flyout</strong>: 6 scenarios (P0: 0, P1: 4, P2: 2)</summary>
+<summary><strong>Closing alerts from the exception flyout</strong>: 7 scenarios (P0: 1, P1: 4, P2: 2)</summary>
 
 #### Scenario: "Close this alert" closes the alert that the user started from, for an item on computed columns
 
@@ -2377,7 +2396,7 @@ _If Fail or Blocked, reply to this comment with details (env, build, repro steps
 Given an ES|QL rule with EVAL c_kw = CONCAT(t, "-z") that created three alerts
 When the user opens the exception flyout from the first alert
 And chooses "Computed columns" for what the exception applies to
-And adds the entry c_kw is a-z with the column type keyword
+And adds the entry c_kw is a-z
 And checks "Close this alert" and saves
 Then the exception item is saved with applies_to esql_output_columns
 And only the alert that the user started from is closed
@@ -2395,19 +2414,19 @@ _If Fail or Blocked, reply to this comment with details (env, build, repro steps
 
 **Priority:** P1
 
-**Automation coverage**: 2 unit tests (`x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions/components/flyout_components/alerts_actions/utils.test.ts`: "#collectRuntimeFieldTypes › uses the column type that an entry on a computed column declares, and does not count the field as untyped", "#mapColumnTypeToRuntimeType › maps %s to %s"), partial: they cover the runtime type that the flyout sends, not the close. The request of the flyout (the filter that the lists API builds from the item, and the status route with `runtime_fields`) was also sent by hand to a local stack for "is", "matches" and "exists" on a keyword column, one alert each for "is" and "matches" and all three for "exists", not through the flyout.
+**Automation coverage**: 4 unit tests (`x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions/components/flyout_components/alerts_actions/utils.test.ts`: "#getComputedColumnRuntimeType" (all cases), "#collectRuntimeFieldTypes › reads a computed column as keyword and counts it as untyped when the columns of the rule query are not known"; `x-pack/solutions/security/packages/kbn-securitysolution-exceptions-common/esql_output_columns/infer_runtime_type.test.ts`: "reads %s as a keyword", "reads a wildcard and an exists entry as a keyword"), partial: they cover the runtime type that the flyout sends, not the close. The request of the flyout (the filter that the lists API builds from the item and the status route with `runtime_fields`) was also sent by hand to a local stack for "is", "matches" and "exists" on a keyword column, one alert each for "is" and "matches" and all three for "exists", not through the flyout.
 ```gherkin
 Given an ES|QL rule with EVAL c_kw = CONCAT(t, "-z") that created three alerts, with c_kw a-z, b-z and c-z
-When the user adds the exception c_kw is a-z with the column type keyword
+When the user adds the exception c_kw is a-z
 And checks "Close all alerts that match this exception" and saves
 Then the alert with c_kw a-z is closed
 And the other two alerts stay open
 
-Given the exception c_kw matches a-* with the column type keyword
+Given the exception c_kw matches a-*
 When the user closes all the alerts that match it
 Then only the alert with c_kw a-z is closed
 
-Given the exception c_kw exists with the column type keyword
+Given the exception c_kw exists
 When the user closes all the alerts that match it
 Then the three alerts are closed
 ```
@@ -2419,42 +2438,92 @@ Then the three alerts are closed
 
 _If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
 
-#### Scenario: Bulk close finds the alerts by an ip, a numeric, an aggregated, a date or an unsigned_long computed column with the declared column type
+#### Scenario: Bulk close reads the type of a computed column from the query of the rule and reads it as text with a warning when the type is not known
+
+**Priority:** P0
+
+**Automation coverage**: 26 unit tests (`x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions/components/flyout_components/alerts_actions/utils.test.ts`: "#getComputedColumnRuntimeType" (all cases), "#collectRuntimeFieldTypes › with the columns of the rule query" (all cases), "#collectRuntimeFieldTypes › reads a computed column as keyword and counts it as untyped when the columns of the rule query are not known"; `x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions/components/flyout_components/alerts_actions/use_runtime_fields_for_bulk_close.test.ts`: "with a computed column of an ES|QL rule" (all cases); `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/routes/signals/bulk_close_runtime_mappings.test.ts`: "reads each value of a date field with a function that accepts an instant, an offset, a time without a zone and a day", "leaves the alert without a value when a date field cannot read the text", "defines the date function only for a date field"), partial: the Painless function is checked only against a running Elasticsearch. The form to the close request is checked only by hand.
+```gherkin
+Given an ES|QL rule with EVAL c_day = DATE_FORMAT("yyyy-MM-dd", event.start) that created five alerts, with c_day 2026-09-30 (two alerts), 2026-10-01, 2026-10-02 and 2026-08-01
+When the user adds the exception c_day is not 2026-09-30
+And closes all the alerts that match it
+Then the close request reads c_day as a keyword, because the query outputs it as a keyword
+And the three alerts of the other days are closed
+And the two alerts of 2026-09-30 stay open
+
+Given the same alerts and the exception c_day is 2026-09-30
+When the user closes all the alerts that match it
+Then only the two alerts of 2026-09-30 are closed
+
+Given the columns of the query are not available, because the request failed or the form was not opened from a single ES|QL rule
+When the user checks "Close all alerts that match this exception" for the exception c_day is not 2026-09-30
+Then the flyout shows the warning that some fields could not be resolved and are matched as plain strings
+And the close request reads c_day as a keyword, whatever the values are
+And the two alerts of 2026-09-30 stay open
+
+Given the exception has the entries c_kw is not 10.0.0.1 and c_kw is web-01
+When the user closes all the alerts that match it
+Then the close request reads c_kw as a keyword, because the entries do not agree
+And the request does not fail
+```
+
+**Execution:**
+- [ ] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
+#### Scenario: Bulk close finds the alerts by an ip, a numeric, an aggregated, a date or an unsigned_long computed column with the type of the column of the query
 
 **Priority:** P1
 
-**Automation coverage**: 11 unit tests (`x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions/components/flyout_components/alerts_actions/utils.test.ts`: "#mapColumnTypeToRuntimeType › maps %s to %s", "#mapColumnTypeToRuntimeType › has a runtime type for every column type that an exception can declare", "#collectRuntimeFieldTypes › uses the column type that an entry on a computed column declares, and does not count the field as untyped", "#collectRuntimeFieldTypes › prefers the declared column type to the type of a source field that has the same name"; `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/routes/signals/bulk_close_runtime_mappings.test.ts`: "writes each value of a keyword field as text, because _source can hold a number there", "parses each value of a date field from its ISO-8601 text into epoch milliseconds"; `x-pack/solutions/security/plugins/lists/server/services/exception_lists/build_exception_filter.test.ts`: "buildMatchClause › it should test a value on a %s column as a range from the value to itself", "buildMatchClause › it should keep match_phrase for a column type that is not a date", "buildMatchClause › it should negate the range when operator is \"excluded\"", "buildMatchAnyClause › it should test each value on a date column as a range from the value to itself"; `x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions/utils/helpers.test.tsx`: "#prepareExceptionItemsForBulkClose › should not update entry fields that start with 'event.' on an item that applies to computed columns"), partial: they cover the runtime type, the script and the filter, not the close. By hand, against a local stack, the request of the flyout was also sent for these columns, not through the flyout. With the runtime type `keyword` (what the flyout sent before) the close matched no alert for an ip CIDR, for a number and for a `STATS` column, and with the declared type it matched the alert. For a date column, a day, an hour, a minute, a second, a month, a year, a value with an offset, an exact instant and a list closed the alerts that the unit ranges of "Date values" exclude. `unsigned_long` values up to 2^53 and `version` values closed the right alerts. A `date_nanos` value with a fraction of a second also closed the alerts with other nanoseconds in the same millisecond, and `unsigned_long` values above 2^53 closed nothing, because the alert holds the rounded number. A `STATS` column named `event.total` closed no alert when the flyout renamed it to `kibana.alert.original_event.total`, and closed the right alerts with the field kept.
+**Automation coverage**: 19 unit tests (`x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions/components/flyout_components/alerts_actions/utils.test.ts`: "#getComputedColumnRuntimeType" (all cases), "#collectRuntimeFieldTypes › reads a computed column as the type of the column instead of the type of a source field that has the same name", "#collectRuntimeFieldTypes › reads the type of the source field for an item on the source fields"; `x-pack/solutions/security/packages/kbn-securitysolution-exceptions-common/esql_output_columns/infer_runtime_type.test.ts`: "reads %s as an ip", "reads %s as a date", "reads %s as a keyword", "reads a list when every value has the same type", "reads a list that mixes types, or an empty list, as a keyword", "reads a wildcard and an exists entry as a keyword"; `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/routes/signals/bulk_close_runtime_mappings.test.ts`: "writes each value of a keyword field as text, because _source can hold a number there", "parses each value of a date field from its ISO-8601 text into epoch milliseconds"; `x-pack/solutions/security/plugins/lists/server/services/exception_lists/build_exception_filter.test.ts`: "buildMatchClause › it should test a value on a date column as a range from the value to itself", "buildMatchClause › it should keep match_phrase for a column that is not a date column", "buildMatchClause › it should negate the range when operator is \"excluded\"", "buildMatchAnyClause › it should test each value on a date column as a range from the value to itself", "buildExceptionItemFilter › the values that are dates › it should test a date on a computed column of an ES|QL rule as a range, because the column is not mapped", "buildExceptionItemFilter › the values that are dates › it should keep match_phrase for a value that is not a date in an item on an ES|QL rule"; `x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions/utils/helpers.test.tsx`: "#prepareExceptionItemsForBulkClose › should not update entry fields that start with 'event.' on an item that applies to computed columns"), partial: they cover the type of the runtime field, the script and the filter, not the close. No automated test closes alerts by a computed column. The request of the flyout was also sent by hand for these columns, not through the flyout, before the type came from the columns of the query. An ip CIDR closed the alerts in the range with the runtime type `ip`. For a date column, a day, an hour, a minute, a second, a value with an offset, an exact instant and a list closed the alerts that the unit ranges of "Date values" exclude, with the runtime type `date`. `unsigned_long` values up to 2^53 and `version` values closed the right alerts with the runtime type `keyword`. A date value with a fraction of a second also closed the alerts of a `date_nanos` column with other nanoseconds in the same millisecond. A `STATS` column named `event.total` closed no alert when the flyout renamed it to `kibana.alert.original_event.total`. It closed the right alerts with the field kept. For an integer above 2^53, the alert stores the rounded number, because Kibana reads the `_query` response as JSON numbers. The runtime field reads the stored number from `_source` exactly. The close request compares its digits as text: it matches the rounded value and not the exact one. ⚠️ The close by a number on an `integer` or `long` column or by a year or a month value has no run with the type `keyword` yet.
 ```gherkin
 Given an ES|QL rule with EVAL c_ip = TO_IP(ip_s), c_n = n * 2 that created three alerts, with c_ip 10.0.0.5, 10.0.1.9 and 192.168.1.1, and c_n 4, 6 and 8
-When the user adds the exception c_ip is one of 10.0.0.0/24 with the column type ip
+When the user adds the exception c_ip is one of 10.0.0.0/24
 And closes all the alerts that match it
-Then the alert with c_ip 10.0.0.5 is closed and the other two stay open
+Then the close request reads c_ip as an ip, because every value is an address or a CIDR block
+And the alert with c_ip 10.0.0.5 is closed and the other two stay open
 
-Given the exception c_n is 4 with the column type long
+Given the exception c_n is 4
 When the user closes all the alerts that match it
-Then the alert with c_n 4 is closed and the other two stay open
+Then the close request reads c_n as a keyword and compares the number as text
+And the alert with c_n 4 is closed and the other two stay open
 
 Given an ES|QL rule with STATS c_total = SUM(n) BY t that created three alerts, with c_total 2, 3 and 4
-And the exception c_total is 3 with the column type long
+And the exception c_total is 3
 When the user closes all the alerts that match it
 Then only the alert with c_total 3 is closed
 
 Given an ES|QL rule with EVAL c_date = ts that created three alerts, with c_date 2026-09-30T14:25:07.000Z, 2026-09-30T23:59:59.999Z and 2026-10-01T00:00:00.000Z
-And the exception c_date is 2026-09-30 with the column type date
+And the exception c_date is 2026-09-30
 When the user closes all the alerts that match it
-Then the first two alerts are closed and the third stays open
+Then the close request reads c_date as a date, because the value names a day
+And the first two alerts are closed and the third stays open
 
-Given the exception c_date is 2026-09-30T14:25 with the column type date
+Given the exception c_date is 2026-09-30T14:25
 When the user closes all the alerts that match it
 Then only the first alert is closed
 
+Given the exception c_date is 2026-09, which names a month
+When the user closes all the alerts that match it
+Then the close request reads c_date as a keyword and compares the value as text
+And no alert is closed, because no alert stores the text 2026-09 (to confirm)
+
 Given an ES|QL rule with EVAL c_big = big that created two alerts, with c_big 1000 and 5
-And the exception c_big is 1000 with the column type unsigned_long
+And the exception c_big is 1000
 When the user closes all the alerts that match it
 Then only the alert with c_big 1000 is closed
 
+Given an alert of a row whose c_big is 9007199254740993, which the alert stores as the rounded number 9007199254740992
+When the user closes all the alerts that match the exception c_big is 9007199254740993
+Then no alert is closed, because the close request compares the digits of the stored number
+When the user closes all the alerts that match the exception c_big is 9007199254740992
+Then the alert is closed
+
 Given an ES|QL rule with STATS event.total = COUNT(*) BY grp that created alerts with event.total 2, 2, 2 and 1
-And the exception event.total is 2 with the column type long
+And the exception event.total is 2
 When the user closes all the alerts that match it
 Then the three alerts with event.total 2 are closed and the other stays open
 ```
@@ -2474,7 +2543,7 @@ _If Fail or Blocked, reply to this comment with details (env, build, repro steps
 ```gherkin
 Given two ES|QL rules with the same EVAL c_kw = CONCAT(t, "-z") that created alerts with c_kw a-z
 And one of the alerts of the first rule is already closed
-When the user adds the exception c_kw is a-z with the column type keyword to the first rule only
+When the user adds the exception c_kw is a-z to the first rule only
 And closes all the alerts that match it
 Then the open alerts of the first rule with c_kw a-z are closed
 And the alerts of the second rule stay open
@@ -2488,17 +2557,22 @@ And the alert that was already closed keeps its status and its reason
 
 _If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
 
-#### Scenario: The flyout warns that the exception uses runtime or non-ECS fields, and does not warn that a computed column cannot be resolved
+#### Scenario: The flyout warns that the exception uses runtime or non-ECS fields and warns that a computed column could not be resolved only when the columns of the query are not known
 
 **Priority:** P2
 
-**Automation coverage**: 1 unit test (`x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions/components/flyout_components/alerts_actions/utils.test.ts`: "#collectRuntimeFieldTypes › uses the column type that an entry on a computed column declares, and does not count the field as untyped"), partial: it checks that the field is not untyped, not the text that the flyout shows.
+**Automation coverage**: 2 unit tests (`x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions/components/flyout_components/alerts_actions/utils.test.ts`: "#collectRuntimeFieldTypes › reads a computed column as keyword and counts it as untyped when the columns of the rule query are not known", "#collectRuntimeFieldTypes › with the columns of the rule query › reads a date column as a date and an address column as an ip"), partial: they check whether the field is untyped, not the text that the flyout shows.
 ```gherkin
 Given an ES|QL rule with EVAL c_kw = CONCAT(t, "-z")
-When the user adds the exception c_kw is a-z with the column type keyword
+When the user adds the exception c_kw is a-z
 And checks "Close all alerts that match this exception"
 Then the flyout shows the warning "This exception uses runtime or non-ECS fields", because the alerts index does not map c_kw
 And it does not show the warning that some fields could not be resolved against the data view of the rule
+
+Given the columns of the query could not be read or the form was not opened from a single ES|QL rule
+When the user checks "Close all alerts that match this exception"
+Then the flyout also shows the warning that some fields could not be resolved
+And the computed columns are matched as plain strings
 ```
 
 **Execution:**
@@ -2515,7 +2589,7 @@ _If Fail or Blocked, reply to this comment with details (env, build, repro steps
 **Automation coverage**: No existing tests found covering this scenario. No run of these cases exists: the runtime field reads each value from the `_source` of the alert.
 ```gherkin
 Given an ES|QL rule with EVAL c_kw = CONCAT(t, "-z") that created three alerts
-When the user adds the exception c_kw is not a-z with the column type keyword
+When the user adds the exception c_kw is not a-z
 And closes all the alerts that match it
 Then the alerts whose c_kw is not a-z are closed, as for an exception on a source field (to confirm)
 
@@ -2536,7 +2610,439 @@ _If Fail or Blocked, reply to this comment with details (env, build, repro steps
 ---
 
 <details>
-<summary><strong>Spaces and cross-cluster search (to confirm)</strong>: 2 scenarios (P0: 0, P1: 0, P2: 2)</summary>
+<summary><strong>Column suggestions in the exception form</strong>: 15 scenarios (P0: 0, P1: 12, P2: 3)</summary>
+
+#### Scenario: The form suggests the columns that the rule query returns, with their type
+
+**Priority:** P1
+
+**Automation coverage**: 4 unit tests (`x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions/logic/use_esql_output_column_options.test.ts`: "returns the columns of the query of the only rule, with their ES|QL type"; `x-pack/solutions/security/plugins/lists/public/exceptions/components/builder/entry_esql_output_column.test.tsx`: "suggests the columns with their type"; `x-pack/solutions/security/plugins/lists/public/exceptions/components/builder/exception_items_renderer_esql_output_columns.test.tsx`: "suggests the columns for the field"; `x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions/components/flyout_components/item_conditions/index.test.tsx`: "gives the builder the columns"), partial: they mock the request of the columns, so they do not run the query.
+```gherkin
+Given an ES|QL rule with the query FROM logs-* METADATA _id | EVAL risk = "low", n = 1
+When the user opens "Add rule exception" from the exceptions tab of the rule
+And chooses "Computed columns" for what the exception applies to
+And opens the list of the field of the first entry
+Then the list has the columns that the query returns, each with its ES|QL type, for example risk keyword and n integer
+And the list has the columns of the source fields that the query keeps, for example host.name keyword
+And it has no column that the query dropped with KEEP or DROP
+```
+
+**Execution:**
+- [x] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
+#### Scenario: For an aggregating rule, the form suggests only the columns of the aggregation
+
+**Priority:** P1
+
+**Automation coverage**: No existing tests found: the aggregation is resolved by Elasticsearch, which the unit tests mock.
+```gherkin
+Given an ES|QL rule with the query FROM logs-* | STATS total = COUNT(*) BY host.name
+When the user opens the field list of an entry on the computed columns
+Then the list has total long and host.name keyword
+And it has no other source field
+```
+
+**Execution:**
+- [x] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
+#### Scenario: An item created with a suggested column excludes the rows of that column
+
+**Priority:** P1
+
+**Automation coverage**: 1 unit test (`x-pack/solutions/security/plugins/lists/public/exceptions/components/builder/exception_items_renderer_esql_output_columns.test.tsx`: "reports the item with the selected column"), partial: it checks the item that the builder reports, not the rule.
+```gherkin
+Given an ES|QL rule with EVAL risk = CASE(host.name == "a", "low", "high") that created two alerts
+When the user selects the column risk in the field list
+And chooses the operator is, enters low and saves
+Then the item is saved with applies_to esql_output_columns and the entry field risk
+And the next run of the rule creates an alert only for the row with risk high
+```
+
+**Execution:**
+- [x] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
+#### Scenario: The form for editing an item shows its saved column, and the user can change it to another suggestion
+
+**Priority:** P1
+
+**Automation coverage**: 1 unit test (`x-pack/solutions/security/plugins/lists/public/exceptions/components/builder/entry_esql_output_column.test.tsx`: "shows a saved column that is not one of the suggestions as selected"), partial: it covers the entry, not the flyout.
+```gherkin
+Given an item on the computed columns with the entry risk is low on an ES|QL rule
+When the user opens "Edit rule exception" from the exceptions tab of the rule
+Then the field shows risk as selected
+And the list of the field has the columns of the rule query
+
+When the user selects the column n and saves
+Then the item has the entry field n
+
+Given the saved column renamed does not exist in the output of the query
+When the user edits the item
+Then the field shows renamed as selected, and the user can keep it or change it
+```
+
+**Execution:**
+- [x] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
+#### Scenario: The exception flyout of an alert of an ES|QL rule suggests the columns of that rule
+
+**Priority:** P1
+
+**Automation coverage**: 1 unit test (`x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions/components/flyout_components/item_conditions/index.test.tsx`: "asks for the columns of the rules and of what the item applies to"), partial: the flyout wiring is mocked.
+```gherkin
+Given an alert of an ES|QL rule
+When the user chooses "Add exception" in the actions of the alert
+And chooses "Computed columns"
+Then the field list has the columns of the query of the rule of the alert
+```
+
+**Execution:**
+- [x] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
+#### Scenario: The user can enter a column name that is not a suggestion
+
+**Priority:** P1
+
+**Automation coverage**: 3 unit tests (`x-pack/solutions/security/plugins/lists/public/exceptions/components/builder/entry_esql_output_column.test.tsx`: "accepts a name that is not a suggestion when the user presses Enter", "keeps the name that the user typed when the user leaves the field without pressing Enter", "shows the combo box without options while the columns load, and accepts a name").
+```gherkin
+Given the field list of an entry with suggestions
+When the user types Esql.other and presses Enter
+Then the field is Esql.other
+
+When the user types another name and leaves the field without pressing Enter (the first Tab moves to the clear button, the second Tab or a click outside leaves it)
+Then the field is the name that the user typed
+
+When the user types ri and clicks the suggestion risk
+Then the field is risk, and it is still risk after the field loses focus
+
+When the user clears the field with the clear button
+Then the field is empty, and the item cannot be saved until it has a field
+```
+
+**Execution:**
+- [x] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
+#### Scenario: A column of a type that is not supported can be selected, and the form warns that the rule fails
+
+**Priority:** P2
+
+**Automation coverage**: 5 unit tests (`x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions/logic/use_esql_output_column_options.test.ts`: "returns the columns of the query of the only rule, with their ES|QL type", "marks a column without a type as not supported"; `x-pack/solutions/security/plugins/lists/public/exceptions/components/builder/entry_esql_output_column.test.tsx`: "lets the user select a column of a type that is not supported, and warns what the rule does", "shows the warning for a saved column of a type that is not supported, on every entry", "removes the warning when the user selects a column that can be tested"), partial: the failure of the rule has its own scenario in "Items that are not applied or refused, and how they are reported".
+```gherkin
+Given an ES|QL rule whose query outputs a geo_point column named location
+When the user opens the field list of an entry on the computed columns
+Then location is listed with the type label "geo_point (not supported)"
+
+When the user selects location
+Then the field is location
+And the field shows the type label "geo_point" without the note
+And the field shows the warning "Columns of type geo_point are not supported in exceptions. The rule will fail until you remove or change this entry."
+And the form still saves the item
+
+When the user selects a column that can be tested, or clears the field
+Then the warning disappears
+
+Given the item is saved and the rule runs
+Then the rule fails before the query runs, and the message names the item and the column
+```
+
+**Execution:**
+- [ ] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
+#### Scenario: The form warns that an operator cannot test the type of the selected column, and the rule fails when it runs
+
+**Priority:** P1
+
+**Automation coverage**: 4 unit tests (`x-pack/solutions/security/plugins/lists/public/exceptions/components/builder/entry_esql_output_column.test.tsx`: "warns that \"matches\" cannot test a column that is not a keyword or text", "names the operator that the entry has, including an exclusive one", "updates the warning when the user changes the value or the operator"; `x-pack/solutions/security/packages/kbn-securitysolution-exceptions-common/esql_output_columns/entry_column_type_problem.test.ts`: "does not support \"matches\" on a %s column", "does not support %s on a double column"), plus 726 combinations in `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/build_end_stage_clause.test.ts` ("agreement with getEntryColumnTypeProblem, which the exception form uses to warn") that check the form and the compiler agree.
+```gherkin
+Given an ES|QL rule that outputs the integer column n
+When the user adds an entry on the field n with the operator "matches" and the value ewew
+Then the field shows the warning 'The operator "matches" cannot test a column of type integer. The rule fails when it runs, and creates no alerts, until you change this entry.'
+And the form still saves the item
+
+When the user changes the operator to "is" and the value to 7
+Then the warning disappears
+
+Given the column is a double and the operator is "is" or "is one of", with any value
+Then the field shows the same warning with that operator
+
+Given the item is saved with "matches" on n and the rule runs
+Then the rule fails before the query runs, and the message names the item and the column
+```
+
+**Execution:**
+- [ ] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
+#### Scenario: The form warns that a value cannot be used on the type of the selected column, and the rule fails when it runs
+
+**Priority:** P1
+
+**Automation coverage**: 5 unit tests (`x-pack/solutions/security/plugins/lists/public/exceptions/components/builder/entry_esql_output_column.test.tsx`: "warns that a value cannot be used on the type of the column", "names the values of an \"is one of\" entry that cannot be used, up to three, and counts the others", "cuts a long value in the warning", "shows no warning for a value that fits the type, an empty value, an exists entry or a name that is not a suggestion"; `x-pack/solutions/security/packages/kbn-securitysolution-exceptions-common/esql_output_columns/entry_column_type_problem.test.ts`: "rejects %s value %s"), plus the agreement test in `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/build_end_stage_clause.test.ts`.
+```gherkin
+Given an ES|QL rule that outputs the integer column n
+When the user adds an entry on n with the operator "is" and the value ewew
+Then the field shows the warning 'The value "ewew" cannot be used on a column of type integer. The rule fails when it runs, and creates no alerts, until you change this entry.'
+
+When the value is an "is one of" list with 10.0.0.1, a, b, c and d on an ip column
+Then the warning names "a", "b", "c" and 1 more, and not 10.0.0.1
+
+When the value is empty, or the entry is "exists", or the field is a name that is not a suggestion
+Then there is no warning
+
+Given the item is saved and the rule runs
+Then the rule fails before the query runs, and the message names the item, the value and the column
+```
+
+**Execution:**
+- [ ] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
+#### Scenario: The form shows no warning for a column of type null, keeps the warning of an entry when another entry names a missing column, and warns about a pattern that is too long
+
+**Priority:** P1
+
+**Automation coverage**: 5 unit tests (`x-pack/solutions/security/plugins/lists/public/exceptions/components/builder/entry_esql_output_column.test.tsx`: "shows no warning for a column that holds no value (type null), because the rule does not fail on it", "warns that the item cannot be saved when a pattern is longer than the API accepts"; `x-pack/solutions/security/plugins/lists/public/exceptions/components/builder/exception_items_renderer_esql_output_columns.test.tsx`: "keeps the warning of an entry when another entry is on a column that the query does not output"; `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/resolve_end_stage_items.test.ts`: "treats a column of the type null as a column that the query does not output"), partial: the form is not driven against a running rule.
+```gherkin
+Given an ES|QL rule whose query is `... | EVAL x = NULL`
+When the user adds an entry on the field x with any value
+Then the list shows x with the type null
+And the field shows no warning, because the rule skips the item and does not fail
+
+Given an item with two entries: location (type geo_point) and a name that the query does not output, such as ghost
+Then the form still warns on location, with any operator on the second entry
+And the reason is that the query can output ghost later, and the rule then fails on location
+
+Given an entry with the operator "matches" and a value of more than 1000 characters
+Then the field shows 'A value of the operator "matches" cannot be longer than 1000 characters. The API refuses the item when you save it.'
+```
+
+**Execution:**
+- [ ] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
+#### Scenario: If the query cannot be run, the field has no suggestions and the user can still create the item
+
+**Priority:** P1
+
+**Automation coverage**: 4 unit tests (`x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions/logic/use_esql_output_column_options.test.ts`: "returns no options when the columns cannot be read"; `x-pack/solutions/security/plugins/lists/public/exceptions/components/builder/entry_esql_output_column.test.tsx`: "keeps the combo box when the columns could not be read, and takes any name", "keeps the combo box and what the user typed when the columns turn out to be unknown", "does not change the field when the columns turn out to be unknown and nothing was typed"), partial: the failing request is mocked.
+```gherkin
+Given an ES|QL rule whose query reads an index that was deleted, so the request of the columns fails
+When the user opens the form for an item on the computed columns
+Then the field is a combo box with the placeholder "Column name" and no list of options
+And the form shows no error and no toast for the failed request
+And the user types the column name and presses Enter, or leaves the field
+And the field takes the name, and the user enters the operator and the value, and saves
+And the item is saved with the typed field
+
+Given the request is slow and the user types a name in the field before it fails
+Then the field keeps the name that the user typed, and keeps its focus
+```
+
+**Execution:**
+- [ ] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
+#### Scenario: If the user cannot read the indices of the query, the field has no suggestions
+
+**Priority:** P1
+
+**Automation coverage**: No existing tests found: it needs a user with a role that has no read access to the indices of the rule.
+```gherkin
+Given an ES|QL rule that reads logs-*
+And a user who can edit the exceptions of the rule and has no read privilege on logs-*
+When the user opens the form for an item on the computed columns
+Then the field is a combo box without options
+And no error is shown, and the user can save an item with a typed column
+```
+
+**Execution:**
+- [ ] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
+#### Scenario: The form has no suggestions for a shared list, for several rules, or for source documents
+
+**Priority:** P1
+
+**Automation coverage**: 5 unit tests (`x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions/logic/use_esql_output_column_options.test.ts`: "makes no request and returns nothing when %s" for each of these cases; `x-pack/solutions/security/plugins/lists/public/exceptions/components/builder/exception_items_renderer_esql_output_columns.test.tsx`: "does not change the field of an item on the source documents", "keeps the text box for the field when the form cannot suggest columns"; `x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions/components/flyout_components/item_conditions/index.test.tsx`: "asks for no rule when the item is added to shared exception lists", "gives the builder no columns when the form cannot suggest any"), partial: the flyouts are not rendered.
+```gherkin
+Given the exception form opened from a shared list
+When the user chooses "Computed columns"
+Then the field is a text box and no request of the columns is sent
+
+Given the form to create an item from the shared lists page, with one ES|QL rule linked in "Add to rules"
+Then the field is a text box, because the form has no rule until the item is saved
+
+Given the form opened from the exceptions tab of an ES|QL rule, with "Computed columns" chosen
+When the user selects "Add to shared exception lists"
+Then the field is a text box and the suggestions of the rule disappear
+
+Given the form opened for several rules at once
+Then the field is a text box
+
+Given the form opened for an EQL or query rule
+Then the "Computed columns" choice is disabled and the field list is the list of source fields
+
+Given the form for an ES|QL rule with "Source fields" chosen
+Then the field list is the list of source fields, as before this feature, with no change in its options
+```
+
+**Execution:**
+- [ ] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
+#### Scenario: The "Computed columns" choice is disabled only when none of the rules of the item is an ES|QL rule
+
+**Priority:** P1
+
+**Automation coverage**: 10 unit tests (`x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions/components/flyout_components/item_conditions/index.test.tsx`: "availability of the computed columns", one test for each case below), partial: the add flyout that passes the selected rules is not rendered.
+```gherkin
+Given the form opened from the exceptions tab of an EQL or query rule
+Then the "Computed columns" choice is disabled with a tooltip
+
+Given the form opened from the exceptions tab of a query rule
+When the user selects "Add to shared exception lists"
+Then the "Computed columns" choice is enabled
+
+Given the form opened from the shared lists page
+When the user chooses "Add to rules" and links only a query rule
+Then the "Computed columns" choice is disabled
+
+Given the form opened from the shared lists page
+When the user links a query rule and an ES|QL rule
+Then the "Computed columns" choice is enabled
+
+Given the form opened from the shared lists page
+When the user has linked no rule yet
+Then the "Computed columns" choice is enabled
+
+Given the "Computed columns" choice is selected and the user links only a query rule
+Then the form goes back to "Source fields"
+```
+
+**Execution:**
+- [ ] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
+#### Scenario: "Investigate in timeline" leaves out the items on computed columns
+
+**Priority:** P2
+
+**Automation coverage**: 3 unit tests (`x-pack/solutions/security/plugins/lists/server/routes/utils/get_source_document_items.test.ts`: the three tests of "getSourceDocumentItems"), partial: the route and the Timeline action are not run.
+```gherkin
+Given a shared exception list with an item on a source field and an item on a computed column "c_missing" with the operator "is not"
+When the user chooses "Investigate in timeline" for a threshold, new terms or suppressed alert of a rule that uses the list
+Then the filter of Timeline has the clause of the source field item and no clause for "c_missing"
+And the events of Timeline are not all excluded
+
+Given a list that only has items on computed columns
+When the user chooses "Investigate in timeline"
+Then Timeline shows the events of the alert with no exception filter
+```
+
+**Execution:**
+- [ ] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
+#### Scenario: The field shows a loading state while the columns load, and the user can type meanwhile
+
+**Priority:** P2
+
+**Automation coverage**: 1 unit test (`x-pack/solutions/security/plugins/lists/public/exceptions/components/builder/entry_esql_output_column.test.tsx`: "shows the combo box without options while the columns load, and accepts a name"), partial: no real latency.
+```gherkin
+Given an ES|QL rule whose columns take a few seconds to return
+When the user opens the form for an item on the computed columns
+Then the field is a combo box that shows a loading indicator
+And the user types a name and presses Enter
+Then the field takes the name
+And when the columns arrive, the list shows them and the typed name stays selected
+```
+
+**Execution:**
+- [x] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
+#### Scenario: The suggestions follow the saved query of the rule after it is edited
+
+**Priority:** P2
+
+**Automation coverage**: No existing tests found: the columns are cached for 60 seconds, which no test covers.
+```gherkin
+Given the form showed the columns of the rule query
+When the user edits the rule, adds EVAL extra = 1 to the query and saves
+And opens the form again without reloading the page
+Then the field list has extra, because a changed query is requested at once
+
+Given the rule was changed outside the page, for example with the API
+Then the form keeps the columns of the rule that the page loaded until the page is reloaded
+```
+
+**Execution:**
+- [x] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
+</details>
+
+---
+
+<details>
+<summary><strong>Spaces and cross-cluster search (to confirm)</strong>: 7 scenarios (P0: 0, P1: 3, P2: 4)</summary>
 
 #### Scenario: Exceptions on a computed column apply for a rule in a non-default space
 
@@ -2576,32 +3082,146 @@ And the probe of the output columns does not fail because of the remote index
 
 _If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
 
+
+#### Scenario: A remote cluster that does not know a function of the exceptions is named in a warning that lists the exception items
+
+**Priority:** P1
+
+**Automation coverage**: 3 unit tests and 1 executor test (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/get_exception_stage_ccs_failures.test.ts`: "attributes to the exceptions a cluster that does not know the function that they call"; `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/build_unsupported_function_warning.test.ts`: "names the function, the item with its ids and the entry with its operator, but not its value"; `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/report_cluster_failures.test.ts`: "adds the warning for the exceptions, and none from the generic message, for a cluster that does not know their function"; `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/esql.test.ts`: "warns with the exception items that need the function, and not with the generic message"), partial: the tests use a mocked response, not a remote cluster that runs an older Elasticsearch version.
+```gherkin
+Given a non-aggregating ES|QL rule with FROM logs-*,remote:logs-*
+And the remote cluster runs an Elasticsearch version that does not have MV_CONTAINS
+And an exception item on a computed column with an "is" entry, in a list with a known list_id and item_id
+When the rule runs
+Then the rule succeeds and the remote cluster returns no rows
+And the rule has one warning that names the remote cluster and the function MV_CONTAINS
+And the warning names the exception item with its item_id and list_id and the entry as the field followed by "is"
+And the warning does not show the value of the entry
+And the warning ends with the advice to upgrade the cluster, or remove or change the exceptions
+And the generic warning about shard failures does not repeat the failure
+```
+
+**Execution:**
+- [x] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
+#### Scenario: The warning for a remote cluster names at most 5 exception items and counts the others
+
+**Priority:** P2
+
+**Automation coverage**: 3 unit tests (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/build_unsupported_function_warning.test.ts`: "names the first 5 items of a function and counts the others", "does not count the items of another function in the cap", "groups the items by function, with the entries of an item on one line"), partial: the tests build the text from fixed input, not from a rule that runs against a remote cluster. Elasticsearch reports only the first function that a cluster does not know, so a live run names one function, and the grouping by function is covered by the unit test only.
+```gherkin
+Given a non-aggregating ES|QL rule that reads a remote cluster that does not know MV_LIKE
+And 7 exception items on a computed column, each with a "matches" entry
+When the rule runs
+Then the warning names the remote cluster and the function MV_LIKE
+And the warning names 5 of the items, each with its item_id and list_id and the entry as the field followed by "matches"
+And the warning ends the list with "and 2 more items"
+```
+
+**Execution:**
+- [x] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
+#### Scenario: A function that the rule query calls is not blamed on the exceptions, even when the exceptions call it too
+
+**Priority:** P1
+
+**Automation coverage**: 2 unit tests and 2 executor tests (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/get_exception_stage_ccs_failures.test.ts`: "does not attribute a function that the exceptions do not call, because the rule query can call it", "does not attribute a function that the exceptions and the rule query both call, in any letter case"; `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/esql.test.ts`: "does not blame the exceptions for a function that only the rule query calls", "adds only the generic warning when the rule has no exceptions at the end of the query"), partial: the tests use a mocked response, not a remote cluster that runs an older Elasticsearch version. The check reads the text of the rule query, so a function that the query reaches without naming it (for example through a view) is not seen.
+```gherkin
+Given a non-aggregating ES|QL rule with FROM logs-*,remote:logs-* and MV_LIKE in its own query
+And the remote cluster does not have MV_LIKE
+And one of these exception items: none, an item with an "is" entry (MV_CONTAINS), or an item with a "matches" entry (MV_LIKE, the function that the query calls)
+When the rule runs
+Then the rule has only the generic warning about shard failures, which names the failure for MvLike
+And no warning blames the exceptions
+```
+
+**Execution:**
+- [x] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
+#### Scenario: When the remote cluster lacks a function of the rule query and one of the exceptions, only the first one in the query is reported
+
+**Priority:** P1
+
+**Automation coverage**: 2 unit tests and 1 executor test (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/get_exception_stage_ccs_failures.test.ts`: "attributes the function of the exceptions and leaves the other one, when the error names both"; `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/report_cluster_failures.test.ts`: "adds both warnings when the cluster also fails for another cause"; `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/esql.test.ts`: "adds the generic warning too for the failure that the exceptions do not cause, when the rule query calls that function"), partial: the tests use a mocked response with both failures, which Elasticsearch does not return. It stops at the first function that a node does not know (checked against Elasticsearch 8.19 and read in `ComputeService` and `NamedWriteableRegistry` on main), so one cluster reports one failure. Two clusters, one failing on each function, would give both warnings (not checked).
+```gherkin
+Given a non-aggregating ES|QL rule with FROM logs-*,remote:logs-* and MV_LIKE in its own query
+And the remote cluster has neither MV_LIKE nor MV_CONTAINS
+And an exception item on a computed column with an "is" entry (MV_CONTAINS)
+When the rule runs
+Then the rule has only the generic warning about shard failures, which names the failure for MvLike
+And no warning names MV_CONTAINS
+And once the rule query no longer calls MV_LIKE, the next run has the warning that names MV_CONTAINS and the exception item
+```
+
+**Execution:**
+- [x] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
+#### Scenario: An aggregating rule that reads an older remote cluster has no warning about the exceptions
+
+**Priority:** P2
+
+**Automation coverage**: 2 tests (`x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/report_cluster_failures.test.ts`: "leaves the generic warning for the failure of an aggregating rule"; `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/esql.test.ts`: "adds only the generic warning for an aggregating rule, whose stages at the end run on the coordinator"), partial: the tests use a mocked response. The claim that the stages after STATS run on the coordinator comes from a manual check against an 8.19 remote.
+```gherkin
+Given an aggregating ES|QL rule with FROM logs-*,remote:logs-* and STATS in its query
+And the remote cluster runs an Elasticsearch version that does not have MV_CONTAINS
+And an exception item on a computed column with an "is" entry
+When the rule runs
+Then the remote cluster is not skipped and its rows are part of the aggregation
+And the exception excludes its rows on the coordinator
+And the rule has no warning about a function that a cluster does not support
+```
+
+**Execution:**
+- [x] ✅ Pass
+- [ ] ❌ Fail
+- [ ] 🚫 Blocked
+
+_If Fail or Blocked, reply to this comment with details (env, build, repro steps)._
+
 </details>
 
 ---
 
 ## Test Coverage Summary
 
-**Total scenarios:** 98
+**Total scenarios:** 119
 
 | Feature area | Scenarios | P0 | P1 | P2 | Automated | Manual only |
 |---|---|---|---|---|---|---|
 | Exceptions on source fields keep working | 24 | 10 | 12 | 2 | 17 | 7 |
 | Exceptions on computed columns | 44 | 8 | 25 | 11 | 35 | 9 |
 | Items that are not applied or refused, and how they are reported | 14 | 1 | 9 | 4 | 14 | 0 |
-| Failure handling | 4 | 2 | 2 | 0 | 4 | 0 |
+| Failure handling | 4 | 1 | 3 | 0 | 4 | 0 |
 | Dependency data lifecycle | 4 | 0 | 2 | 2 | 1 | 3 |
-| Closing alerts from the exception flyout | 6 | 0 | 4 | 2 | 4 | 2 |
-| Spaces and cross-cluster search (to confirm) | 2 | 0 | 0 | 2 | 0 | 2 |
-| **Total** | **98** | **21** | **54** | **23** | **75** | **23** |
+| Closing alerts from the exception flyout | 7 | 1 | 4 | 2 | 5 | 2 |
+| Column suggestions in the exception form | 15 | 0 | 12 | 3 | 12 | 3 |
+| Spaces and cross-cluster search (to confirm) | 7 | 0 | 3 | 4 | 5 | 2 |
+| **Total** | **119** | **21** | **70** | **28** | **93** | **26** |
 
 **Automated coverage notes:**
 - The Automated column counts scenarios with at least one matching unit or API integration test. Almost all of them are partial: the tests check the generated clause, the compiler, the resolution of the items against the output columns or the split of the items by `applies_to` with mocked clients, not the alerts of a running rule. Only the "is" operator on one source field, and one exception on a column that the query computes with alert suppression, have an API integration test that runs a rule.
 - Unit tests (Jest) for the DSL filter builder in `x-pack/solutions/security/plugins/lists/server/services/exception_lists/build_exception_filter.test.ts`: they cover the DSL clause per entry type, not the result of an ES|QL rule.
-- Unit tests (Jest) for the new code in `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/` (`build_end_stage_clause.test.ts`, `resolve_end_stage_items.test.ts`, `column_type_mismatch_error.test.ts`, `apply_end_stage_exceptions.test.ts`, `invalid_exception_values_error.test.ts`, `build_exceptions_log_entry.test.ts`), in `esql.test.ts` ("exceptions at the end of the query") and in `utils/get_exception_items_for_rule.test.ts`: they cover the compiler, the resolution of the items against the output columns, the split of the items by `applies_to`, the orchestration and the wiring with mocked Elasticsearch clients. The write-time validation has its own tests: `x-pack/solutions/security/plugins/lists/server/services/exception_lists/applies_to.test.ts`, `x-pack/solutions/security/packages/kbn-securitysolution-exceptions-common/api/applies_to.test.ts` and the API integration tests in `x-pack/solutions/security/test/security_solution_api_integration/test_suites/lists_and_exception_lists/exception_lists_items/trial_license_complete_tier/items/applies_to_exception_list_items.ts`. The scenarios that name them cover the refusal when the item is saved, not what the rule does.
-- API integration tests in `x-pack/solutions/security/test/security_solution_api_integration/test_suites/detections_response/detection_engine/rule_execution_logic/esql/trial_license_complete_tier/`: `esql.ts` and `esql_suppression.ts` each have one "with exceptions › should apply exceptions" test with an "is" entry on `client.ip`. `esql_suppression.ts` also has one test for an exception on a column that the query computes ("with exceptions › on a column that the query computes"), which creates its item with `applies_to: esql_output_columns` and a `value_type`. These tests are written but have not been run yet.
+- Unit tests (Jest) for the new code in `x-pack/solutions/security/plugins/security_solution/server/lib/detection_engine/rule_types/esql/utils/end_stage_exceptions/` (`build_end_stage_clause.test.ts`, `resolve_end_stage_items.test.ts`, `apply_end_stage_exceptions.test.ts`, `invalid_exception_values_error.test.ts`, `end_stage_limit_exceeded_error.test.ts`, `build_exceptions_log_entry.test.ts`, `get_exception_stage_ccs_failures.test.ts`, `build_unsupported_function_warning.test.ts`, `report_cluster_failures.test.ts`, `exceptions_clause_limit_error.test.ts`), in `esql.test.ts` ("exceptions at the end of the query") and in `utils/get_exception_items_for_rule.test.ts`: they cover the compiler, the resolution of the items against the output columns, the split of the items by `applies_to`, the orchestration and the wiring with mocked Elasticsearch clients. The validation of the structure of an item when it is saved has its own tests: `x-pack/solutions/security/plugins/lists/server/services/exception_lists/applies_to.test.ts`, `x-pack/solutions/security/packages/kbn-securitysolution-exceptions-common/esql_output_columns/validate_item.test.ts`, `x-pack/solutions/security/packages/kbn-securitysolution-exceptions-common/api/applies_to.test.ts` and the API integration tests in `x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/lists_and_exception_lists/exception_lists_items/trial_license_complete_tier/items/applies_to_exception_list_items.ts`. The API integration tests are written and have not been run. The scenarios that name these tests cover what the API saves or refuses, not what the rule does.
+- API integration tests in `x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/detections_response/detection_engine/rule_execution_logic/esql/trial_license_complete_tier/`: `esql.ts` and `esql_suppression.ts` each have one "with exceptions › should apply exceptions" test with an "is" entry on `client.ip`. `esql_suppression.ts` also has one test for an exception on a column that the query computes ("with exceptions › on a column that the query computes"), which creates its item with `applies_to: esql_output_columns`. These tests are written but have not been run yet.
 - Four scripts at the root of the repository run against a live stack. `esql_exceptions_try_matrix.mjs` runs `esql_exceptions_try.mjs` for 3,832 combinations of exception kind, field type, operator and invalid value (one item, two items, and lists of two or three exceptions), and every run ended as the script predicts. `esql_exceptions_suppression.mjs` runs a rule with alert suppression and two exceptions (one on a computed column, one on a source field), and then a second run over a 30-minute suppression window, and compares the suppressed document counts of the alerts with what it expects. `esql_exceptions_smoke.mjs` creates lists with several exceptions, each with several items, one target document per exception and one document that no exception excludes, runs the rule through Kibana, and compares the alerts with what it expects. `esql_exceptions_try.mjs` is interactive: you describe an exception (where its field lives, its type, its operator, and whether its value is invalid), and it creates the rule, runs it and compares the alerts and the rule execution log with the expected placement. Two earlier runs, which are not in the repository, excluded the expected rows for 27 operator and type cases against Elasticsearch, and compared `is`, `matches` and their negatives on a computed `text` column with the same exceptions on a `keyword` field, through real rules in Kibana.
-- Closing alerts: the unit tests in `alerts_actions/utils.test.ts` check the runtime type that the flyout sends for an entry on a computed column, and `add_exception_flyout/index.test.tsx` checks that the options are offered. The close itself has no automated test for computed columns. A by-hand request against a local stack (not through the flyout) closed the right alerts for keyword columns, and for ip, numeric and aggregated columns only with the declared type.
+- Column suggestions: Jest tests in `x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions/logic/use_esql_output_column_options.test.ts` (which rules and which `applies_to` give columns, the type mapping, no request otherwise), `x-pack/solutions/security/plugins/lists/public/exceptions/components/builder/entry_esql_output_column.test.tsx` and `exception_items_renderer_esql_output_columns.test.tsx` (the combo box, the free name, the warnings, the saved column, loading, the combo box without suggestions, the text box and the unchanged source field list), `x-pack/solutions/security/packages/kbn-securitysolution-exceptions-common/esql_output_columns/entry_column_type_problem.test.ts` (the operator and value check that the form uses) and the agreement test with the compiler in `build_end_stage_clause.test.ts` and `.../flyout_components/item_conditions/index.test.tsx` (the wiring). They mock the request of the columns; none of them runs the query, and no Scout or Cypress test covers the form. A run by hand with a headless browser checked the scenarios of the area before these changes: a column of a type that is not supported is selectable and shows a warning, a failed request leaves the combo box without options, no warning for a column of type null or for a skipped item, the shared list choice in a rule form, the case and spaces of the typed name, and the warnings of the operator and the value. The scenarios that these changes touch have their boxes unticked. Unit tests cover them.
+- Closing alerts: the unit tests in `alerts_actions/utils.test.ts` and in `esql_output_columns/infer_runtime_type.test.ts` check the runtime type that the flyout sends for a computed column, which comes from the columns of the rule query, or is `keyword` with the warning when they are not available. `add_exception_flyout/index.test.tsx` checks that the options are offered. The close itself has no automated test for computed columns. Requests sent by hand, not through the flyout, closed the right alerts for keyword, ip and date columns. The close by a number on an `integer` or `long` column has no run with the type `keyword` yet.
 - Not covered: no Scout or Cypress test exercises exceptions on the output columns, and the only API integration test that does (the one on alert suppression) has not been run. No automated test checks, with a running rule, the log message of skipped items, the probe request or the regression matrix of operators and field types for ES|QL rules. Every scenario marked "No existing tests found" needs manual execution or a new automated test.
 
 ## Test Execution Notes
@@ -2625,9 +3245,8 @@ _If Fail or Blocked, reply to this comment with details (env, build, repro steps
 - "is" on a text computed column excludes the rows by the whole value and respecting case, as on a keyword column
 - A shared list with source items and output-column items applies each item in the right place, and a query rule drops the output-column items
 - Placement follows applies_to: a source item and an item on the output columns with the same name test different values
-- A value that does not fit the column type is refused when the item is saved, and fails the rule if it is stored without the API validation
+- A value that does not fit the column type is saved by the API and fails the rule
 - If the output columns cannot be read, the rule fails
-- A declared column type that is not the type that the query outputs fails the rule
 
 **P1: run before release, high-impact regressions:**
 - "is not one of" excludes the documents that hold none of the values
@@ -2659,7 +3278,6 @@ _If Fail or Blocked, reply to this comment with details (env, build, repro steps
 - A row with no value in the computed column is kept by "is"
 - Many exception items are joined with AND in one WHERE stage
 - Items that need more than 500 left parentheses are written as several WHERE stages in their order
-- An item that needs more than 500 left parentheses on its own fails the rule and names the item
 - A CIDR value on a computed ip column excludes every address in the range, including multi-valued columns
 - An exception on a computed column excludes rows before alert suppression: they create no alert and are not counted as suppressed
 - A rule with alert suppression over a time window applies the exception on every run
@@ -2668,28 +3286,48 @@ _If Fail or Blocked, reply to this comment with details (env, build, repro steps
 - More than 200 comparisons fail the rule, name the limit and the largest items
 - A text column is compared the same after STATS, LIMIT and MV_EXPAND
 - "matches" and "does not match" on a text computed column compare the whole value and respect case, as on a keyword column
-- A value that the DSL filter accepts and the compiler does not write is refused when the item is saved, and fails the rule if it is stored without the API validation
+- A value that the DSL filter accepts and the compiler does not write is saved by the API and fails the rule
 - An item with an entry that has an inclusive operator on a column that the query does not output is not applied and creates no warning
 - An entry with an exclusive operator on a column that the query does not output is left out of the item
 - An item whose entries all have an exclusive operator on columns that the query does not output excludes every row and warns the rule
-- A column type that cannot be tested is refused when the item is saved, and a query that outputs one fails the rule
-- "matches" on a column that is not a string is refused when the item is saved
+- An entry on a column of a type that is not supported is saved by the API and fails the rule
+- "matches" on a column that is not a string is saved by the API and fails the rule
 - A value list or nested entry on an item on the output columns is refused when the item is saved
 - The rule execution log has one JSON message with the final query, the applied items and the items that are not applied
 - An item with os_types is refused when it applies to the output columns, and a source item keeps its os_types in the DSL filter
 - A rule with no items on the output columns sends no probe request
 - The probe of the output columns sends the filter of the real request
+- When a cluster sets a parser limit below the default, a rule with many exceptions fails and the message names the setting
 - A deleted exception item stops excluding on the next run, in both positions
 - An edited exception value applies on the next run
 - "Close this alert" closes the alert that the user started from, for an item on computed columns
 - "Close all alerts that match this exception" closes the alerts that hold the value of a keyword computed column
-- Bulk close finds the alerts by an ip, a numeric, an aggregated, a date or an unsigned_long computed column with the declared column type
+- Bulk close finds the alerts by an ip, a numeric, an aggregated, a date or an unsigned_long computed column with the type of the column of the query
 - Bulk close closes only the open alerts of the rules that the item is added to
+- The form suggests the columns that the rule query returns, with their type
+- For an aggregating rule, the form suggests only the columns of the aggregation
+- An item created with a suggested column excludes the rows of that column
+- The form for editing an item shows its saved column, and the user can change it to another suggestion
+- The exception flyout of an alert of an ES|QL rule suggests the columns of that rule
+- The user can enter a column name that is not a suggestion
+- The form shows no warning for a column of type null, keeps the warning of an entry when another entry names a missing column, and warns about a pattern that is too long
+- If the query cannot be run, the field has no suggestions and the user can still create the item
+- If the user cannot read the indices of the query, the field has no suggestions
+- The form has no suggestions for a shared list, for several rules, or for source documents
+- An update keeps `applies_to` while an overwrite import validates the result
+- The "Computed columns" choice is disabled only when none of the rules of the item is an ES|QL rule
+- "Investigate in timeline" leaves out the items on computed columns
+- The form warns that an operator cannot test the type of the selected column, and the rule fails when it runs
+- The form warns that a value cannot be used on the type of the selected column, and the rule fails when it runs
+- A remote cluster that does not know a function of the exceptions is named in a warning that lists the exception items
+- A function that the rule query calls is not blamed on the exceptions, even when the exceptions call it too
+- When the remote cluster lacks a function of the rule query and one of the exceptions, only the first one in the query is reported
 
 **P2: run as capacity allows, limited blast radius:**
 - A field mapped with different types in two indices is matched per index by the DSL filter
 - Exceptions apply on a rule that uses alert suppression
 - A date value on a computed date_nanos column excludes the unit that it names
+- An item that needs more than 500 left parentheses on its own fails the rule and names the item
 - A multi-valued computed column is excluded when any value matches
 - A column name with a hyphen or a dot can be used in an exception
 - An aggregating rule with alert suppression applies the exception to the aggregated rows
@@ -2697,7 +3335,7 @@ _If Fail or Blocked, reply to this comment with details (env, build, repro steps
 - A comment at the end of the rule query does not swallow the exception stages
 - After MV_EXPAND, an exception on a computed column excludes the row and an exception on the source field excludes the document
 - A keyword field with a normalizer differs between the DSL filter and a computed column
-- A date format that the compiler does not write is refused when the item is saved, and fails the rule if it is stored without the API validation
+- A date format that the compiler does not write is saved by the API and fails the rule
 - A text source field and a computed text column can exclude different documents for the same exception
 - Splitting an item into several items does not change the count of comparisons
 - A rule query with many WHERE conditions of its own shares the clause budget with the exceptions
@@ -2709,6 +3347,11 @@ _If Fail or Blocked, reply to this comment with details (env, build, repro steps
 - Exceptions apply for a rule that reads a remote cluster
 - The flyout warns that the exception uses runtime or non-ECS fields, and does not warn that a computed column cannot be resolved
 - Closing alerts by an exclusive operator or a multi-valued column is checked before release (not verified yet)
+- A column of a type that is not supported can be selected, and the form warns that the rule fails
+- The field shows a loading state while the columns load, and the user can type meanwhile
+- The suggestions follow the saved query of the rule after it is edited
+- The warning for a remote cluster names at most 5 exception items and counts the others
+- An aggregating rule that reads an older remote cluster has no warning about the exceptions
 
 ---
 

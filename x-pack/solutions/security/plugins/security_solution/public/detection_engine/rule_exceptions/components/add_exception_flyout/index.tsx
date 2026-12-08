@@ -43,6 +43,7 @@ import {
   WildCardWithWrongOperatorCallout,
 } from '@kbn/securitysolution-exception-list-components';
 import type { Moment } from 'moment';
+import { isEsqlOutputColumnsItem } from '@kbn/securitysolution-exceptions-common/esql_output_columns';
 import type { Status } from '../../../../../common/api/detection_engine';
 import type { AlertClosingReason } from '../../../../../common/types';
 import * as i18n from './translations';
@@ -62,6 +63,7 @@ import { useFetchIndexPatterns } from '../../logic/use_exception_flyout_data';
 import type { Rule } from '../../../rule_management/logic/types';
 import { ExceptionItemsFlyoutAlertsActions } from '../flyout_components/alerts_actions';
 import { useRuntimeFieldsForBulkClose } from '../flyout_components/alerts_actions/use_runtime_fields_for_bulk_close';
+import { useEsqlOutputColumnOptions } from '../../logic/use_esql_output_column_options';
 import { useSignalIndexPatterns } from '../flyout_components/alerts_actions/use_signal_index_patterns';
 import { ExceptionsAddToRulesOrLists } from '../flyout_components/add_exception_to_rule_or_list';
 import { useAddNewExceptionItems } from './use_add_new_exceptions';
@@ -203,6 +205,13 @@ export const AddExceptionFlyout = memo(function AddExceptionFlyout({
     areSignalIndexPatternsReady,
   } = useSignalIndexPatterns();
 
+  // The type of a computed column, to match the alerts that hold it. It is read from the query of the rule, which the form has already asked for.
+  const { options: esqlOutputColumns, isLoading: isEsqlOutputColumnsLoading } =
+    useEsqlOutputColumnOptions({
+      rules: bulkCloseAlerts ? rules : null,
+      appliesTo: exceptionItems.some(isEsqlOutputColumnsItem) ? 'esql_output_columns' : undefined,
+    });
+
   const runtimeFieldsResolution = useRuntimeFieldsForBulkClose({
     exceptionListItems: exceptionItems,
     shouldBulkCloseAlert: bulkCloseAlerts,
@@ -210,6 +219,8 @@ export const AddExceptionFlyout = memo(function AddExceptionFlyout({
     isSourceIndexPatternsLoading: isLoading,
     alertsIndexPatterns: signalIndexPatterns,
     areAlertsIndexPatternsReady: areSignalIndexPatternsReady,
+    esqlOutputColumns,
+    isEsqlOutputColumnsLoading,
   });
 
   /**
@@ -644,6 +655,8 @@ export const AddExceptionFlyout = memo(function AddExceptionFlyout({
           exceptionListType={listType}
           indexPatterns={indexPatterns}
           rules={rules}
+          selectedRulesToAddTo={selectedRulesToAddTo}
+          isAddedToSharedLists={addExceptionToRadioSelection === 'add_to_lists'}
           selectedOs={selectedOs}
           showOsTypeOptions={listType === ExceptionListTypeEnum.ENDPOINT && !hasAlertData}
           isEdit={false}

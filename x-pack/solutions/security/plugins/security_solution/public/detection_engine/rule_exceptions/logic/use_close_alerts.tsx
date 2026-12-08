@@ -6,10 +6,15 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { partition } from 'lodash';
+import type { Filter } from '@kbn/es-query';
 import type { ExceptionListItemSchema } from '@kbn/securitysolution-io-ts-list-types';
+import { isEsqlOutputColumnsItem } from '@kbn/securitysolution-exceptions-common/esql_output_columns';
+import { ESQL_RULE_TYPE_ID } from '@kbn/securitysolution-rules';
 import type { RuntimeFieldType } from '../../../../common/api/detection_engine/signals/set_signal_status/set_signals_status_route.gen';
 import {
   buildAlertsFilterByRuleIds,
+  buildAlertsFilterByRuleTypeId,
   buildAlertStatusesFilter,
 } from '../../../detections/components/alerts_table/default_config';
 import { getEsQueryFilter } from '../utils/get_es_query_filter';
@@ -95,24 +100,42 @@ export const useCloseAlertsFromExceptions = (): ReturnUseCloseAlertsFromExceptio
 
           const filterByRuleIds = buildAlertsFilterByRuleIds(ruleStaticIds);
 
-          const filter = await getEsQueryFilter(
-            '',
-            'kuery',
-            [...filterByRuleIds, ...alertStatusFilter],
-            bulkCloseIndex,
-            prepareExceptionItemsForBulkClose(exceptionItems),
-            false
+          // An item on the output columns of an ES|QL rule only applies to the alerts that ES|QL rules generated, whichever rules
+          // the exception was added to. An alert of another rule type that has a field with the same name is not matched.
+          const [computedColumnItems, sourceFieldItems] = partition(
+            exceptionItems,
+            isEsqlOutputColumnsItem
           );
+          const groups = [
+            { items: sourceFieldItems, extraFilters: [] as Filter[] },
+            {
+              items: computedColumnItems,
+              extraFilters: buildAlertsFilterByRuleTypeId(ESQL_RULE_TYPE_ID),
+            },
+          ].filter(({ items }) => items.length > 0);
 
-          const bulkResponse = await updateAlertStatus({
-            query: filter,
-            status: 'closed',
-            signal: abortCtrl.signal,
-            runtimeFields,
-            reason,
-          });
-          bulkUpdated = bulkResponse.updated;
-          bulkConflicts = bulkResponse.version_conflicts ?? 0;
+          for (const { items, extraFilters } of groups.length > 0
+            ? groups
+            : [{ items: exceptionItems, extraFilters: [] as Filter[] }]) {
+            const filter = await getEsQueryFilter(
+              '',
+              'kuery',
+              [...filterByRuleIds, ...extraFilters, ...alertStatusFilter],
+              bulkCloseIndex,
+              prepareExceptionItemsForBulkClose(items),
+              false
+            );
+
+            const bulkResponse = await updateAlertStatus({
+              query: filter,
+              status: 'closed',
+              signal: abortCtrl.signal,
+              runtimeFields,
+              reason,
+            });
+            bulkUpdated += bulkResponse.updated;
+            bulkConflicts += bulkResponse.version_conflicts ?? 0;
+          }
         }
 
         // NOTE: there could be some overlap here... it's possible that the first response had conflicts

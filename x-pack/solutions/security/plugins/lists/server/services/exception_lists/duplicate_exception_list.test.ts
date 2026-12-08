@@ -135,7 +135,6 @@ describe('duplicateExceptionListAndItems', () => {
               applies_to: 'esql_output_columns',
               entries: [
                 {
-                  value_type: 'keyword',
                   field: 'target_host',
                   operator: 'included',
                   type: 'match',
@@ -160,6 +159,5 @@ describe('duplicateExceptionListAndItems', () => {
     const [[{ items }]] = (bulkCreateExceptionListItems as jest.Mock).mock.calls;
     expect(items[0]).not.toHaveProperty('applies_to');
     expect(items[1].applies_to).toBe('esql_output_columns');
-    expect(items[1].entries).toEqual([expect.objectContaining({ value_type: 'keyword' })]);
   });
 });

@@ -1000,6 +1000,75 @@ describe('build_exceptions_filter', () => {
   });
 
   describe('buildExceptionItemFilter', () => {
+    describe('the values that are dates', () => {
+      const dateEntry = {
+        field: 'c_date',
+        operator: 'included',
+        type: 'match',
+        value: '2026-09-30',
+      };
+      const dateRange = {
+        bool: {
+          minimum_should_match: 1,
+          should: [{ range: { c_date: { gte: '2026-09-30', lte: '2026-09-30' } } }],
+        },
+      };
+      const datePhrase = {
+        bool: {
+          minimum_should_match: 1,
+          should: [{ match_phrase: { c_date: '2026-09-30' } }],
+        },
+      };
+
+      test('it should test a date on a computed column of an ES|QL rule as a range, because the column is not mapped', async () => {
+        const filter = await buildExceptionItemFilter(
+          {
+            ...getExceptionListItemSchemaMock(),
+            applies_to: 'esql_output_columns',
+            entries: [dateEntry],
+          } as ExceptionListItemSchema,
+          listClient
+        );
+
+        expect(filter).toEqual([dateRange]);
+      });
+
+      test('it should keep match_phrase for the same value in an item on source fields, as every item does today', async () => {
+        const withoutAppliesTo = await buildExceptionItemFilter(
+          { ...getExceptionListItemSchemaMock(), entries: [dateEntry] } as ExceptionListItemSchema,
+          listClient
+        );
+        const onSourceDocuments = await buildExceptionItemFilter(
+          {
+            ...getExceptionListItemSchemaMock(),
+            applies_to: 'source_documents',
+            entries: [dateEntry],
+          } as ExceptionListItemSchema,
+          listClient
+        );
+
+        expect(withoutAppliesTo).toEqual([datePhrase]);
+        expect(onSourceDocuments).toEqual([datePhrase]);
+      });
+
+      test('it should keep match_phrase for a value that is not a date in an item on an ES|QL rule', async () => {
+        const filter = await buildExceptionItemFilter(
+          {
+            ...getExceptionListItemSchemaMock(),
+            applies_to: 'esql_output_columns',
+            entries: [{ ...dateEntry, value: '2026' }],
+          } as ExceptionListItemSchema,
+          listClient
+        );
+
+        expect(filter).toEqual([
+          {
+            bool: { minimum_should_match: 1, should: [{ match_phrase: { c_date: '2026' } }] },
+          },
+        ]);
+      });
+    });
+
     test('it should build exception item boolean filter from entries', async () => {
       const exceptionItemFilter = await buildExceptionItemFilter(
         {
@@ -1229,47 +1298,47 @@ describe('build_exceptions_filter', () => {
       });
     });
 
-    test.each(['date', 'date_nanos'] as const)(
-      'it should test a value on a %s column as a range from the value to itself',
-      (columnType) => {
-        const booleanFilter = buildMatchClause({
+    test('it should test a value on a date column as a range from the value to itself', () => {
+      const booleanFilter = buildMatchClause(
+        {
           ...getEntryMatchMock(),
-          value_type: columnType,
           field: 'c_date',
           value: '2026-09-30',
-        } as EntryMatch);
+        } as EntryMatch,
+        { isDateColumn: true }
+      );
 
-        expect(booleanFilter).toEqual({
-          bool: {
-            minimum_should_match: 1,
-            should: [{ range: { c_date: { gte: '2026-09-30', lte: '2026-09-30' } } }],
-          },
-        });
-      }
-    );
+      expect(booleanFilter).toEqual({
+        bool: {
+          minimum_should_match: 1,
+          should: [{ range: { c_date: { gte: '2026-09-30', lte: '2026-09-30' } } }],
+        },
+      });
+    });
 
-    test('it should keep match_phrase for a column type that is not a date', () => {
+    test('it should keep match_phrase for a column that is not a date column', () => {
       const booleanFilter = buildMatchClause({
         ...getEntryMatchMock(),
-        value_type: 'long',
-        value: '4',
+        value: '2026-09-30',
       } as EntryMatch);
 
       expect(booleanFilter).toEqual({
         bool: {
           minimum_should_match: 1,
-          should: [{ match_phrase: { 'host.name': '4' } }],
+          should: [{ match_phrase: { 'host.name': '2026-09-30' } }],
         },
       });
     });
 
     test('it should negate the range when operator is "excluded"', () => {
-      const booleanFilter = buildMatchClause({
-        ...getEntryMatchExcludeMock(),
-        value_type: 'date',
-        field: 'c_date',
-        value: '2026-09-30',
-      } as EntryMatch);
+      const booleanFilter = buildMatchClause(
+        {
+          ...getEntryMatchExcludeMock(),
+          field: 'c_date',
+          value: '2026-09-30',
+        } as EntryMatch,
+        { isDateColumn: true }
+      );
 
       expect(booleanFilter).toEqual({
         bool: {
@@ -1286,12 +1355,14 @@ describe('build_exceptions_filter', () => {
 
   describe('buildMatchAnyClause', () => {
     test('it should test each value on a date column as a range from the value to itself', () => {
-      const booleanFilter = buildMatchAnyClause({
-        ...modifiedGetEntryMatchAnyMock(),
-        value_type: 'date',
-        field: 'c_date',
-        value: ['2026-09-30', '2026-09-15'],
-      } as EntryMatchAny);
+      const booleanFilter = buildMatchAnyClause(
+        {
+          ...modifiedGetEntryMatchAnyMock(),
+          field: 'c_date',
+          value: ['2026-09-30', '2026-09-15'],
+        } as EntryMatchAny,
+        { isDateColumn: true }
+      );
 
       expect(booleanFilter).toEqual({
         bool: {

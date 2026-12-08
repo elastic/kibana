@@ -25,17 +25,26 @@ import {
   toLikePattern,
 } from '@kbn/securitysolution-exceptions-common/esql_output_columns';
 import type { DateColumnType } from '@kbn/securitysolution-exceptions-common/esql_output_columns';
-import type { EndStageColumnType, EndStageItem, SkipReason } from './types';
-import { SkipReasonCode, isEndStageColumnType } from './types';
+import type {
+  EndStageColumnType,
+  EndStageFunction,
+  EndStageItem,
+  EntryFunctionUsage,
+  OutputColumns,
+  SkipReason,
+} from './types';
+import { END_STAGE_FUNCTIONS, SkipReasonCode, isEndStageColumnType } from './types';
 
 type Entry = EntriesArray[number];
 /** The reasons that an item or an entry cannot be written, one for each problem that was found. */
 interface SkipResult {
   skipReasons: SkipReason[];
 }
-type Compiled = { clause: string; terms: number } | SkipResult;
+type Compiled = { clause: string; terms: number; usages: EntryFunctionUsage[] } | SkipResult;
 /** `predicate` is true for the rows the entry matches. `excluded` entries (is not, does not exist, ...) negate it. */
-type CompiledEntry = { predicate: string; terms: number; negated?: boolean } | SkipResult;
+type CompiledEntry =
+  | { predicate: string; terms: number; negated?: boolean; functions: EndStageFunction[] }
+  | SkipResult;
 
 /** The result for an entry or an item that cannot be written, with the reason of each problem found. */
 const toSkipResult = (...skipReasons: SkipReason[]): SkipResult => ({ skipReasons });
@@ -85,22 +94,17 @@ const STRING_ESCAPES: Readonly<Record<string, string>> = {
 const escapeEsqlString = (value: string): string =>
   value.replace(/[\\"\n\r\t]/g, (char) => STRING_ESCAPES[char] ?? char);
 
-/** Quotes each dotted segment of a column name that is not a plain identifier, is a reserved word or is a lone `_` or `@`, or the whole name when a segment is empty. */
-export const quoteColumn = (column: string): string => {
-  const segments = column.split('.');
-  if (segments.some((segment) => segment === '')) {
-    return `\`${column.replace(/`/g, '``')}\``;
-  }
-  return segments
-    .map((segment) =>
-      SAFE_SEGMENT.test(segment) &&
-      !LONE_PREFIX_SEGMENTS.has(segment) &&
-      !RESERVED_WORDS.has(segment.toLowerCase())
-        ? segment
-        : `\`${segment.replace(/`/g, '``')}\``
-    )
-    .join('.');
-};
+const isPlainSegment = (segment: string): boolean =>
+  SAFE_SEGMENT.test(segment) &&
+  !LONE_PREFIX_SEGMENTS.has(segment) &&
+  !RESERVED_WORDS.has(segment.toLowerCase());
+
+/**
+ * Quotes the whole column name when any of its dotted segments is not a plain identifier, is a reserved word, is a lone `_` or `@`, or is
+ * empty. Otherwise the name is written as it is. A quoted name is the same column as the dotted name.
+ */
+export const quoteColumn = (column: string): string =>
+  column.split('.').every(isPlainSegment) ? column : `\`${column.replace(/`/g, '``')}\``;
 
 const toIntegerLiteral = (value: string, type: IntegerColumnType): string | undefined => {
   const parsed = parseIntegerValue(value, type);
@@ -157,7 +161,7 @@ const toDatePredicate = (
   column: string,
   value: string,
   type: EndStageColumnType
-): { predicate: string } | SkipReason => {
+): { predicate: string; function: EndStageFunction } | SkipReason => {
   const parsed = parseDateValue(value, type as DateColumnType);
   if (parsed === undefined) {
     return {
@@ -171,7 +175,7 @@ const toDatePredicate = (
     const instant = hasOffset
       ? `${new Date(lowerMs).toISOString().slice(0, 19)}.${fraction}Z`
       : value;
-    return { predicate: `MV_CONTAINS(${column}, "${instant}"::${type})` };
+    return { predicate: `MV_CONTAINS(${column}, "${instant}"::${type})`, function: 'MV_CONTAINS' };
   }
   const lower = new Date(lowerMs).toISOString();
   const lastInstant = new Date(lowerMs + unitMs - 1).toISOString();
@@ -179,6 +183,7 @@ const toDatePredicate = (
   const upper = type === 'date_nanos' ? lastInstant.replace('Z', '999999Z') : lastInstant;
   return {
     predicate: `MV_IN_RANGE(${column}, "${lower}"::${type}, "${upper}"::${type})`,
+    function: 'MV_IN_RANGE',
   };
 };
 
@@ -217,7 +222,7 @@ const SUPPORTED_ENTRY_TYPES: ReadonlySet<string> = new Set([
 const isSupportedEntry = (entry: Entry): entry is SupportedEntry =>
   SUPPORTED_ENTRY_TYPES.has(entry.type);
 
-const compileEntry = (entry: Entry): CompiledEntry => {
+const compileEntry = (entry: Entry, outputColumns: OutputColumns): CompiledEntry => {
   if (!isSupportedEntry(entry)) {
     return toSkipResult({
       code: SkipReasonCode.EntryTypeNotSupported,
@@ -225,21 +230,26 @@ const compileEntry = (entry: Entry): CompiledEntry => {
       fields: [entry.field],
     });
   }
-  // The API requires `value_type` on every entry of an item on the output columns, so a missing or unknown type means that the stored item is not valid
-  const columnType = entry.value_type;
+  // The value is written for the type that the query outputs for the column. A type that is not supported at the end of the query fails the rule.
+  const columnType = outputColumns.get(entry.field);
   if (columnType == null || !isEndStageColumnType(columnType)) {
     return toSkipResult({
       code: SkipReasonCode.ColumnTypeNotSupported,
-      explanation: `the entry for column "${entry.field}" has the type "${
+      explanation: `the column "${entry.field}" is output with the type "${
         columnType ?? 'unknown'
-      }", which cannot be tested at the end of the query`,
+      }", which is not supported at the end of the query`,
       fields: [entry.field],
     });
   }
   const column = quoteColumn(entry.field);
 
   if (entry.type === ListOperatorTypeEnum.EXISTS) {
-    return { predicate: `${column} IS NOT NULL`, terms: 1, negated: isExcluded(entry) };
+    return {
+      predicate: `${column} IS NOT NULL`,
+      terms: 1,
+      negated: isExcluded(entry),
+      functions: [],
+    };
   }
 
   if (entry.type === ListOperatorTypeEnum.WILDCARD) {
@@ -258,6 +268,7 @@ const compileEntry = (entry: Entry): CompiledEntry => {
       predicate: `MV_LIKE(${column}, "${escapeEsqlString(pattern)}")`,
       terms: 1,
       negated: isExcluded(entry),
+      functions: ['MV_LIKE'],
     };
   }
 
@@ -282,7 +293,7 @@ const compileEntry = (entry: Entry): CompiledEntry => {
   }
   const compileValue = (
     value: string
-  ): { predicate: string } | { listElement: string } | SkipReason => {
+  ): { predicate: string; function: EndStageFunction } | { listElement: string } | SkipReason => {
     if (columnType === 'ip' && value.includes('/')) {
       const range = toIpRange(value);
       if (range == null) {
@@ -290,6 +301,7 @@ const compileEntry = (entry: Entry): CompiledEntry => {
       }
       return {
         predicate: `MV_IN_RANGE(${column}, "${range.first}"::ip, "${range.last}"::ip)`,
+        function: 'MV_IN_RANGE',
       };
     }
     if (DATE_TYPES.has(columnType)) {
@@ -302,10 +314,11 @@ const compileEntry = (entry: Entry): CompiledEntry => {
     }
     return isList
       ? { listElement: toListElement(literal, columnType) }
-      : { predicate: `MV_CONTAINS(${column}, ${literal})` };
+      : { predicate: `MV_CONTAINS(${column}, ${literal})`, function: 'MV_CONTAINS' };
   };
 
   const predicates: string[] = [];
+  const functions = new Set<EndStageFunction>();
   const listElements: string[] = [];
   const invalidValues: SkipReason[] = [];
   for (const value of values) {
@@ -316,6 +329,7 @@ const compileEntry = (entry: Entry): CompiledEntry => {
       listElements.push(compiled.listElement);
     } else {
       predicates.push(compiled.predicate);
+      functions.add(compiled.function);
     }
   }
   // Every value that cannot be written is reported, not only the first.
@@ -325,19 +339,24 @@ const compileEntry = (entry: Entry): CompiledEntry => {
   // One call tests the whole list, so the values of an "is one of" add one level to the expression, not one each.
   if (listElements.length > 0) {
     predicates.unshift(`MV_INTERSECTS(${column}, ${toListExpression(listElements, columnType)})`);
+    functions.add('MV_INTERSECTS');
   }
   return {
     predicate: predicates.join(' OR '),
     terms: predicates.length,
     negated: isExcluded(entry),
+    functions: END_STAGE_FUNCTIONS.filter((fn) => functions.has(fn)),
   };
 };
 
 /**
  * Compiles an exception item into the expression of a `WHERE` stage that keeps the rows the item does not exclude. Each entry
- * is written for the `value_type` that it declares.
+ * is written for the type that the query outputs for its column.
  */
-export const compileEndStageItem = (item: ExceptionListItemSchema): Compiled => {
+export const compileEndStageItem = (
+  item: ExceptionListItemSchema,
+  outputColumns: OutputColumns
+): Compiled => {
   if (item.os_types != null && item.os_types.length > 0) {
     return toSkipResult({
       code: SkipReasonCode.OsTypesNotSupported,
@@ -348,13 +367,24 @@ export const compileEndStageItem = (item: ExceptionListItemSchema): Compiled => 
     });
   }
   const entries: Array<{ predicate: string; terms: number; negated?: boolean }> = [];
+  const usages: EntryFunctionUsage[] = [];
   const skipReasons: SkipReason[] = [];
   for (const entry of item.entries) {
-    const compiled = compileEntry(entry);
+    const compiled = compileEntry(entry, outputColumns);
     if ('skipReasons' in compiled) {
       skipReasons.push(...compiled.skipReasons);
     } else {
       entries.push(compiled);
+      if (isSupportedEntry(entry)) {
+        usages.push(
+          ...compiled.functions.map((fn) => ({
+            function: fn,
+            field: entry.field,
+            entryType: entry.type,
+            excluded: isExcluded(entry),
+          }))
+        );
+      }
     }
   }
   if (skipReasons.length > 0) {
@@ -369,18 +399,25 @@ export const compileEndStageItem = (item: ExceptionListItemSchema): Compiled => 
   const terms = entries.reduce((sum, entry) => sum + entry.terms, 0);
   if (entries.length === 1) {
     const [{ predicate, negated }] = entries;
-    return { clause: negated ? predicate : `NOT (${predicate})`, terms };
+    return { clause: negated ? predicate : `NOT (${predicate})`, terms, usages };
   }
   const excluded = entries
     .map(({ predicate, negated }) => `(${negated ? `NOT (${predicate})` : predicate})`)
     .join(' AND ');
-  return { clause: `NOT (${excluded})`, terms };
+  return { clause: `NOT (${excluded})`, terms, usages };
 };
 
 /** The most comparisons in all the `WHERE` stages together, which keeps the clauses of the query under the limit of Elasticsearch (see the proposal). */
 export const MAX_COMPARISONS = 200;
 
-/** Elasticsearch rejects a pipeline step with more than 500 left parentheses, function calls included. A pipe starts a new count, so each `WHERE` stage has its own. */
+/**
+ * Elasticsearch rejects a pipeline step with more than 500 left parentheses, function calls included. A pipe starts a new count, so each `WHERE`
+ * stage has its own. From Elasticsearch 9.7 this is half of the cluster setting `esql.query.max_parentheses_count` (default 1000). The first
+ * iteration requires the setting to be at its default or higher, and a rule fails with a message that says so when the cluster rejects a stage.
+ * The cluster setting `esql.query.max_binary_operators_per_expression` (default 1000) is not modeled. Elasticsearch resets that count at every
+ * comma, and each comparison but `exists` is a function call with commas, so only a run of `exists` entries chains operators: a stage of
+ * `MAX_COMPARISONS` comparisons has about as many, far below the default.
+ */
 export const MAX_STAGE_LEFT_PARENTHESES = 500;
 
 /** ES|QL rejects a statement of more than 1,000,000 characters (`ESQL statement is too large`). The rule query counts. */

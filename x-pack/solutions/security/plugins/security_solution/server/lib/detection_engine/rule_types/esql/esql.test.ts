@@ -533,13 +533,11 @@ describe('esqlExecutor', () => {
   });
 
   describe('exceptions at the end of the query', () => {
-    const columnItem = (id: string, field: string, value: string, columnType = 'keyword') => ({
+    const columnItem = (id: string, field: string, value: string) => ({
       ...getExceptionListItemSchemaMock({
         item_id: id,
         name: id,
-        entries: [
-          { field, operator: 'included', type: 'match', value, value_type: columnType },
-        ] as EntriesArray,
+        entries: [{ field, operator: 'included', type: 'match', value }] as EntriesArray,
       }),
       applies_to: 'esql_output_columns' as const,
     });
@@ -673,7 +671,7 @@ describe('esqlExecutor', () => {
         withSuppression();
         mockedArguments.sharedParams = {
           ...mockedArguments.sharedParams,
-          outputColumnExceptionItems: [columnItem('computed', 'risk', 'low', 'integer')],
+          outputColumnExceptionItems: [columnItem('computed', 'risk', 'low')],
         };
         probeMock().mockResolvedValue({ columns: [{ name: 'risk', type: 'integer' }], values: [] });
 
@@ -732,7 +730,6 @@ describe('esqlExecutor', () => {
                   operator: 'excluded',
                   type: 'match',
                   value: 'x',
-                  value_type: 'keyword',
                 },
               ] as EntriesArray,
             }),
@@ -792,14 +789,12 @@ describe('esqlExecutor', () => {
                   operator: 'included',
                   type: 'match',
                   value: 'low',
-                  value_type: 'keyword',
                 },
                 {
                   field: 'ghost.field',
                   operator: 'included',
                   type: 'match',
                   value: 'x',
-                  value_type: 'keyword',
                 },
               ] as EntriesArray,
             }),
@@ -817,7 +812,7 @@ describe('esqlExecutor', () => {
       );
     });
 
-    it('fails the rule as a user error, without running the query, when the query outputs a column with another type than the item declares', async () => {
+    it('fails the rule as a user error, without running the query, when a value cannot be written for the type that the query outputs for its column', async () => {
       probeMock().mockResolvedValue({ columns: [{ name: 'risk', type: 'long' }], values: [] });
       withExceptions();
 
@@ -827,7 +822,7 @@ describe('esqlExecutor', () => {
       expect(result.userError).toBe(true);
       expect(result.errors).toEqual([
         expect.stringContaining(
-          `the exception item "computed" (exception list "${computedItem.list_id}", exception item "computed") declares the column "risk" as keyword, and the query outputs it as long`
+          `the exception item "computed" (exception list "${computedItem.list_id}", exception item "computed"): value "low" cannot be written for a column of type long at the end of the query, in the field "risk"`
         ),
       ]);
       expect(result.createdSignalsCount).toBe(0);
@@ -912,7 +907,7 @@ describe('esqlExecutor', () => {
       probeMock().mockResolvedValue({ columns: [{ name: 'src_ip', type: 'ip' }], values: [] });
       mockedArguments.sharedParams = {
         ...sharedParams,
-        outputColumnExceptionItems: [columnItem('bogus-ip', 'src_ip', 'bogus', 'ip')],
+        outputColumnExceptionItems: [columnItem('bogus-ip', 'src_ip', 'bogus')],
       };
 
       const result = await esqlExecutor(mockedArguments);
@@ -921,7 +916,7 @@ describe('esqlExecutor', () => {
       expect(result.userError).toBe(true);
       expect(result.errors).toEqual([
         expect.stringContaining(
-          'The rule did not run because exception items have a value or a column type that cannot be used at the end of the query: the exception item "bogus-ip"'
+          'The rule did not run because exception items have a value, an operator or a column type that cannot be used at the end of the query: the exception item "bogus-ip"'
         ),
       ]);
       expect(result.createdSignalsCount).toBe(0);
@@ -946,6 +941,39 @@ describe('esqlExecutor', () => {
         ),
       ]);
     });
+
+    it.each([
+      [
+        'binary operators',
+        'line 1:1: ES|QL statement exceeded the maximum number of binary operators allowed between commas or pipes (1000), set by the [esql.query.max_binary_operators_per_expression] cluster setting',
+        'Set [esql.query.max_binary_operators_per_expression] to at least 1000, or remove comparisons in your rule query or exception items.',
+      ],
+      [
+        'left parentheses',
+        'line 1:1: ES|QL statement exceeded the maximum number of left parentheses allowed in an expression (500), which is half of the [esql.query.max_parentheses_count] cluster setting',
+        'Set [esql.query.max_parentheses_count] to at least 1000, or remove comparisons in your rule query or exception items.',
+      ],
+    ])(
+      'fails the rule as a user error, and says that the exceptions share the limit, when the parser of Elasticsearch rejects the query for its %s',
+      async (_limit, elasticsearchError, expectedSetting) => {
+        withExceptions();
+        asyncQueryMock().mockRejectedValue(new Error(elasticsearchError));
+
+        const result = await esqlExecutor(mockedArguments);
+
+        expect(result.success).toBe(false);
+        expect(result.userError).toBe(true);
+        expect(result.errors).toEqual([
+          expect.stringContaining(
+            `The rule did not run: Elasticsearch rejected the query for passing a parser limit (${elasticsearchError.replace(
+              'line 1:1: ',
+              ''
+            )}).`
+          ),
+        ]);
+        expect(result.errors[0]).toContain(expectedSetting);
+      }
+    );
 
     it('leaves the error of Elasticsearch as it is when no exception was added to the query', async () => {
       mockedArguments.sharedParams = { ...sharedParams, outputColumnExceptionItems: [] };
@@ -972,14 +1000,12 @@ describe('esqlExecutor', () => {
               operator: 'included',
               type: 'match_any',
               value: Array.from({ length: 5 }, (_, i) => `v${i}`),
-              value_type: 'keyword',
             },
             ...Array.from({ length: 205 }, (_, i) => ({
               field: 'risk',
               operator: 'included',
               type: 'match',
               value: `w${i}`,
-              value_type: 'keyword',
             })),
           ] as EntriesArray,
         }),
@@ -1000,6 +1026,117 @@ describe('esqlExecutor', () => {
         ),
       ]);
       expect(asyncQueryMock()).not.toHaveBeenCalled();
+    });
+
+    describe('when a cluster does not know a function of the exceptions', () => {
+      const unknownMvContains = {
+        shard: -1,
+        index: null,
+        reason: {
+          type: 'illegal_argument_exception',
+          reason:
+            'Unknown NamedWriteable [org.elasticsearch.xpack.esql.core.expression.Expression][MvContains]',
+        },
+      };
+      const unknownMvLike = {
+        ...unknownMvContains,
+        reason: {
+          ...unknownMvContains.reason,
+          reason: unknownMvContains.reason.reason.replace('MvContains', 'MvLike'),
+        },
+      };
+
+      const respondWithClusterFailures = (failures: unknown[]) =>
+        asyncQueryMock().mockResolvedValue({
+          id: 'QUERY-ID',
+          is_running: false,
+          is_partial: true,
+          columns: [{ name: '_id', type: 'keyword' }],
+          values: [],
+          _clusters: { details: { remote: { status: 'skipped', failures } } },
+        });
+
+      const withQuery = (query: string) => {
+        withExceptions();
+        mockedArguments.sharedParams = {
+          ...mockedArguments.sharedParams,
+          completeRule: {
+            ...sharedParams.completeRule,
+            ruleParams: { ...params, query },
+          },
+        };
+      };
+
+      it('warns with the exception items that need the function, and not with the generic message', async () => {
+        withExceptions();
+        respondWithClusterFailures([unknownMvContains]);
+
+        const result = await esqlExecutor(mockedArguments);
+
+        expect(result.success).toBe(true);
+        expect(result.warningMessages).toEqual([
+          [
+            'The cluster "remote" does not support MV_CONTAINS, which Kibana uses to apply these exceptions on computed columns:',
+            `- item "computed" (item_id: computed, list_id: ${computedItem.list_id}): risk is`,
+            'Upgrade the cluster, or remove or change these exceptions.',
+          ].join('\n'),
+        ]);
+      });
+
+      it('adds the generic warning too for the failure that the exceptions do not cause, when the rule query calls that function', async () => {
+        withQuery('FROM logs-*,remote:logs-* METADATA _id | WHERE MV_LIKE(name, "a*")');
+        respondWithClusterFailures([unknownMvLike, unknownMvContains]);
+
+        const result = await esqlExecutor(mockedArguments);
+
+        expect(result.warningMessages).toEqual([
+          expect.stringContaining('does not support MV_CONTAINS'),
+          expect.stringContaining(
+            'The ES|QL event query was only executed on the available shards'
+          ),
+        ]);
+        expect(result.warningMessages[1]).toContain('MvLike');
+        expect(result.warningMessages[1]).not.toContain('MvContains');
+      });
+
+      it('does not blame the exceptions for a function that only the rule query calls', async () => {
+        withQuery('FROM logs-*,remote:logs-* METADATA _id | WHERE MV_LIKE(name, "a*")');
+        respondWithClusterFailures([unknownMvLike]);
+
+        const result = await esqlExecutor(mockedArguments);
+
+        expect(result.warningMessages).toEqual([
+          expect.stringContaining(
+            'The ES|QL event query was only executed on the available shards'
+          ),
+        ]);
+      });
+
+      it('adds only the generic warning when the rule has no exceptions at the end of the query', async () => {
+        mockedArguments.sharedParams = { ...sharedParams, outputColumnExceptionItems: [] };
+        respondWithClusterFailures([unknownMvContains]);
+
+        const result = await esqlExecutor(mockedArguments);
+
+        expect(result.warningMessages).toEqual([
+          expect.stringContaining(
+            'The ES|QL event query was only executed on the available shards'
+          ),
+        ]);
+      });
+
+      it('adds only the generic warning for an aggregating rule, whose stages at the end run on the coordinator', async () => {
+        withQuery('FROM logs-*,remote:logs-* | STATS c = COUNT(*) BY risk');
+        respondWithClusterFailures([unknownMvContains]);
+
+        const result = await esqlExecutor(mockedArguments);
+
+        expect(result.warningMessages).toEqual([
+          expect.stringContaining(
+            'The ES|QL event query was only executed on the available shards'
+          ),
+        ]);
+      });
     });
   });
 

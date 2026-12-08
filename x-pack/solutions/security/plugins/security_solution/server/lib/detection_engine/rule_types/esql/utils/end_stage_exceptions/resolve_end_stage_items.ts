@@ -10,13 +10,12 @@ import { ListOperatorEnum } from '@kbn/securitysolution-io-ts-list-types';
 
 import { compileEndStageItem } from './build_end_stage_clause';
 import type {
-  ColumnTypeMismatch,
   OutputColumnType,
   OutputColumns,
   ResolveEndStageItemsResult,
   SkippedItem,
 } from './types';
-import { INVALID_ITEM_CODES, SkipReasonCode } from './types';
+import { SkipReasonCode } from './types';
 
 type ItemEntry = ExceptionListItemSchema['entries'][number];
 
@@ -26,10 +25,6 @@ const NULL_COLUMN_TYPE = 'null';
 /** An entry with an exclusive operator (`is not`, `does not exist`, ...): `excluded` is the operator that the lists API stores. */
 const hasExclusiveOperator = (entry: ItemEntry): boolean =>
   'operator' in entry && entry.operator === ListOperatorEnum.EXCLUDED;
-
-/** The column type that an entry declares, which entries of a type other than the ones of an item on the output columns do not have. */
-const getDeclaredType = (entry: ItemEntry): string | undefined =>
-  'value_type' in entry ? entry.value_type : undefined;
 
 /** Writes each field name in double quotes, separated by commas: `a` and `b` give `"a", "b"`. */
 const joinQuotedFields = (fields: readonly string[]): string =>
@@ -41,7 +36,6 @@ const EXCLUDE_EVERY_ROW = 'false';
 const NOTHING: ResolveEndStageItemsResult = {
   endStageItems: [],
   skippedItems: [],
-  typeMismatches: [],
 };
 
 const resolveItem = (
@@ -77,37 +71,22 @@ const resolveItem = (
   if (entries.length === 0 && item.entries.length > 0) {
     return {
       ...NOTHING,
-      endStageItems: [{ item, clause: EXCLUDE_EVERY_ROW, terms: 1, excludesEveryRow: true }],
+      endStageItems: [
+        { item, clause: EXCLUDE_EVERY_ROW, terms: 1, usages: [], excludesEveryRow: true },
+      ],
     };
   }
 
-  // The values of the entries that are left come before the declared types: a value that cannot be written for its declared type
-  // is not valid whatever the output of the query is.
-  const compiled = compileEndStageItem({ ...item, entries });
-  if (
-    'skipReasons' in compiled &&
-    compiled.skipReasons.some(({ code }) => INVALID_ITEM_CODES.has(code))
-  ) {
-    return {
-      ...NOTHING,
-      skippedItems: compiled.skipReasons.map((reason) => ({ item, ...reason })),
-    };
-  }
-
-  const typeMismatches = entries.flatMap((entry): ColumnTypeMismatch[] => {
-    const declaredType = getDeclaredType(entry);
-    const actualType = getActualType(entry.field);
-    return declaredType != null && actualType != null && declaredType !== actualType
-      ? [{ item, field: entry.field, declaredType, actualType }]
-      : [];
-  });
-  if (typeMismatches.length > 0) {
-    return { ...NOTHING, typeMismatches };
-  }
-
+  // The values of the entries that are left are written for the types that the query outputs for their columns.
+  const compiled = compileEndStageItem({ ...item, entries }, outputColumns);
   return 'skipReasons' in compiled
     ? { ...NOTHING, skippedItems: compiled.skipReasons.map((reason) => ({ item, ...reason })) }
-    : { ...NOTHING, endStageItems: [{ item, clause: compiled.clause, terms: compiled.terms }] };
+    : {
+        ...NOTHING,
+        endStageItems: [
+          { item, clause: compiled.clause, terms: compiled.terms, usages: compiled.usages },
+        ],
+      };
 };
 
 /**
@@ -116,9 +95,8 @@ const resolveItem = (
  *
  * A column that the query does not output has no values. An entry with an inclusive operator on it never matches, so the item excludes nothing
  * and is skipped. An entry with an exclusive operator on it is true for every row, so the clause leaves it out, and an item that has only such
- * entries is true for every row and excludes all of them, as the DSL filter does for a field that exists nowhere. An entry for a column that the
- * query outputs with another type than the entry declares is reported, because the clause would not run or would not test
- * what the user meant. The values of the entries that are left are checked before their declared types.
+ * entries is true for every row and excludes all of them, as the DSL filter does for a field that exists nowhere. The values of the entries that
+ * are left are written for the types that the query outputs for their columns, and a value that cannot be written for one of them is reported.
  */
 export const resolveEndStageItems = ({
   items,
@@ -131,6 +109,5 @@ export const resolveEndStageItems = ({
   return {
     endStageItems: resolved.flatMap(({ endStageItems }) => endStageItems),
     skippedItems: resolved.flatMap(({ skippedItems }) => skippedItems),
-    typeMismatches: resolved.flatMap(({ typeMismatches }) => typeMismatches),
   };
 };

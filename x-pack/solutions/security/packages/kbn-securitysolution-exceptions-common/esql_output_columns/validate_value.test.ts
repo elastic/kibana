@@ -7,9 +7,7 @@
 
 import {
   MAX_WILDCARD_LENGTH,
-  getInvalidValueReason,
   isBooleanValue,
-  isIpOrCidrValue,
   isIpValue,
   isVersionValue,
   parseDateValue,
@@ -67,25 +65,6 @@ describe('other scalar values', () => {
       expect(isIpValue(value)).toBe(false);
     }
   );
-
-  it.each(['10.0.0.0/24', '10.0.0.7/32', '2001:db8::/32', '10.0.0.1'])(
-    'accepts the ip or the CIDR block %s',
-    (value) => {
-      expect(isIpOrCidrValue(value)).toBe(true);
-    }
-  );
-
-  it.each([
-    '10.0.0.0/33',
-    '10.0.0.0/',
-    '10.0.0.0/24/1',
-    'bogus/24',
-    '::ffff:10.0.0.0/120',
-    'fe80::1%eth0/64',
-    '/24',
-  ])('rejects the CIDR block %p', (value) => {
-    expect(isIpOrCidrValue(value)).toBe(false);
-  });
 
   it.each(['1', '1.2', '1.2.3', '1.2.3-rc1', '1.2.3+build.5', '999999999.1.1'])(
     'accepts the version %s',
@@ -204,53 +183,5 @@ describe('toLikePattern', () => {
   it('accepts a value of the longest length and rejects a longer one', () => {
     expect(toLikePattern('a'.repeat(MAX_WILDCARD_LENGTH))).toBe('a'.repeat(MAX_WILDCARD_LENGTH));
     expect(toLikePattern('a'.repeat(MAX_WILDCARD_LENGTH + 1))).toBeUndefined();
-  });
-});
-
-describe('getInvalidValueReason', () => {
-  it('says that a wildcard value is too long, without repeating the value', () => {
-    const reason = getInvalidValueReason({
-      columnType: 'keyword',
-      entryType: 'wildcard',
-      value: 'a'.repeat(MAX_WILDCARD_LENGTH + 1),
-    });
-
-    expect(reason).toBe(`a wildcard value cannot be longer than ${MAX_WILDCARD_LENGTH} characters`);
-  });
-
-  it('accepts a valid value', () => {
-    expect(
-      getInvalidValueReason({ columnType: 'ip', entryType: 'match', value: '10.0.0.1' })
-    ).toBeUndefined();
-    expect(
-      getInvalidValueReason({ columnType: 'keyword', entryType: 'wildcard', value: 'a*' })
-    ).toBeUndefined();
-    expect(
-      getInvalidValueReason({ columnType: 'double', entryType: 'exists', value: '' })
-    ).toBeUndefined();
-  });
-
-  it('names the entry type that the column type does not support', () => {
-    expect(getInvalidValueReason({ columnType: 'double', entryType: 'match', value: '1' })).toBe(
-      'an entry of type "match" is not supported on a column of type double'
-    );
-    expect(getInvalidValueReason({ columnType: 'ip', entryType: 'wildcard', value: '10.*' })).toBe(
-      'an entry of type "wildcard" is not supported on a column of type ip'
-    );
-  });
-
-  it('names the value that does not fit the column type', () => {
-    expect(getInvalidValueReason({ columnType: 'ip', entryType: 'match', value: 'bogus' })).toBe(
-      'value "bogus" is not valid for a column of type ip'
-    );
-    expect(
-      getInvalidValueReason({ columnType: 'long', entryType: 'match_any', value: '1e3' })
-    ).toBe('value "1e3" is not valid for a column of type long');
-    expect(
-      getInvalidValueReason({ columnType: 'boolean', entryType: 'match', value: 'maybe' })
-    ).toBe('value "maybe" is not valid for a column of type boolean');
-    expect(getInvalidValueReason({ columnType: 'text', entryType: 'wildcard', value: 'a\\' })).toBe(
-      'value "a\\" cannot end in a lone backslash'
-    );
   });
 });

@@ -29,20 +29,18 @@ const legacyItem = {
 
 const esqlEntries = [
   {
-    value_type: 'keyword',
     field: 'target_host',
     operator: 'included',
     type: 'match',
     value: 'dc-01',
   },
   {
-    value_type: 'ip',
     field: 'src_ip',
     operator: 'excluded',
     type: 'match_any',
     value: ['10.0.0.1', '10.0.0.0/24'],
   },
-  { value_type: 'double', field: 'score', operator: 'included', type: 'exists' },
+  { field: 'score', operator: 'included', type: 'exists' },
 ];
 
 const esqlItem = {
@@ -108,21 +106,13 @@ export default ({ getService }: FtrProviderContext) => {
         expect(body.applies_to).to.eql('source_documents');
       });
 
-      it('reject a value_type, which only the entries of an item on the output columns have', async () => {
-        const { body } = await createItem({
-          ...legacyItem,
-          entries: [{ ...legacyItem.entries[0], value_type: 'keyword' }],
-        }).expect(400);
-        expect(body.message).to.contain('value_type can only be set on the entries of an item');
-      });
-
       it('reject an applies_to that does not exist', async () => {
         await createItem({ ...legacyItem, applies_to: 'document_level_filter' }).expect(400);
       });
     });
 
     describe('items that apply to the ES|QL output columns', () => {
-      it('are created, read, found and updated with their column types', async () => {
+      it('are created, read, found and updated', async () => {
         const { body: created } = await createItem(esqlItem).expect(200);
         expect(created.applies_to).to.eql('esql_output_columns');
         expect(created.entries).to.eql(esqlEntries);
@@ -146,43 +136,27 @@ export default ({ getService }: FtrProviderContext) => {
         expect(updated.entries).to.eql([esqlEntries[0]]);
       });
 
-      it('name every entry that cannot be saved', async () => {
+      it('do not check the values against a type, because the rule reads the type of each column from its query', async () => {
+        await createItem({
+          ...esqlItem,
+          item_id: 'untyped-esql-item',
+          entries: [
+            { field: 'src_ip', operator: 'included', type: 'match', value: 'bogus' },
+            { field: 'count', operator: 'included', type: 'wildcard', value: '1*' },
+            { field: 'ratio', operator: 'included', type: 'match', value: '1' },
+          ],
+        }).expect(200);
+      });
+
+      it('reject a wildcard that is longer than the compiler accepts', async () => {
         const { body } = await createItem({
           ...esqlItem,
           entries: [
-            {
-              value_type: 'ip',
-              field: 'src_ip',
-              operator: 'included',
-              type: 'match',
-              value: 'bogus',
-            },
-            {
-              value_type: 'long',
-              field: 'count',
-              operator: 'included',
-              type: 'wildcard',
-              value: '1*',
-            },
-            {
-              value_type: 'double',
-              field: 'ratio',
-              operator: 'included',
-              type: 'match',
-              value: '1',
-            },
-            { field: 'plain', operator: 'included', type: 'match', value: 'x' },
+            { field: 'name', operator: 'included', type: 'wildcard', value: 'a'.repeat(1001) },
           ],
         }).expect(400);
 
-        expect(body.message).to.contain('value "bogus" is not valid for a column of type ip');
-        expect(body.message).to.contain(
-          'of type wildcard is not supported on a column of type long'
-        );
-        expect(body.message).to.contain(
-          'of type match is not supported on a column of type double'
-        );
-        expect(body.message).to.contain('the entry on the field "plain" needs a value_type');
+        expect(body.message).to.contain('a wildcard value cannot be longer than 1000 characters');
       });
 
       it('reject os_types, value lists and nested entries', async () => {
@@ -210,7 +184,7 @@ export default ({ getService }: FtrProviderContext) => {
         const { applies_to: _appliesTo, ...withoutAppliesTo } = esqlItem;
         const { body: omitted } = await updateItem(withoutAppliesTo).expect(400);
         expect(omitted.message).to.contain(
-          'it applies to "esql_output_columns" and cannot change to "source_documents"'
+          'it applies to "esql_output_columns". The request needs to send "applies_to" with that value'
         );
 
         const { body: read } = await readItem('esql-item').expect(200);
@@ -280,13 +254,7 @@ export default ({ getService }: FtrProviderContext) => {
           {
             ...esqlItem,
             entries: [
-              {
-                value_type: 'ip',
-                field: 'src_ip',
-                operator: 'included',
-                type: 'match',
-                value: 'bogus',
-              },
+              { field: 'name', operator: 'included', type: 'wildcard', value: 'a'.repeat(1001) },
             ],
             item_id: 'invalid-esql-item',
             list_id: 'imported-list',
@@ -300,7 +268,7 @@ export default ({ getService }: FtrProviderContext) => {
         expect(body.errors[0].item_id).to.eql('invalid-esql-item');
         expect(body.errors[0].error.status_code).to.eql(400);
         expect(body.errors[0].error.message).to.contain(
-          'value "bogus" is not valid for a column of type ip'
+          'a wildcard value cannot be longer than 1000 characters'
         );
       });
     });

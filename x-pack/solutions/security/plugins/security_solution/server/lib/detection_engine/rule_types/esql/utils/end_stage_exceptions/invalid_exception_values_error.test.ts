@@ -24,7 +24,7 @@ describe('InvalidExceptionValuesError', () => {
 
     expect(error).toBeInstanceOf(Error);
     expect(error.message).toBe(
-      'The rule did not run because exception items have a value or a column type that cannot be used at the end of the query: the exception item "Name of a" (exception list "list-1", exception item "a"): value "bogus" cannot be written for a column of type ip at the end of the query, in the field "source.ip". Fix or delete these exception items.'
+      'The rule did not run because exception items have a value, an operator or a column type that cannot be used at the end of the query: the exception item "Name of a" (exception list "list-1", exception item "a"): value "bogus" cannot be written for a column of type ip at the end of the query, in the field "source.ip". Fix or delete these exception items.'
     );
   });
 

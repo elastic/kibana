@@ -30,6 +30,7 @@ import * as helpers from '../../utils/helpers';
 import type { Rule } from '../../../rule_management/logic/types';
 
 import { TestProviders } from '../../../../common/mock';
+import { useEsqlOutputColumnOptions } from '../../logic/use_esql_output_column_options';
 
 import {
   getRulesEqlSchemaMock,
@@ -43,6 +44,9 @@ jest.mock('../../../../common/containers/source');
 jest.mock('../../logic/use_create_update_exception');
 jest.mock('../../logic/use_exception_flyout_data');
 jest.mock('@kbn/lists-plugin/public');
+jest.mock('../../logic/use_esql_output_column_options', () => ({
+  useEsqlOutputColumnOptions: jest.fn(() => ({ options: undefined, isLoading: false })),
+}));
 jest.mock('../../../../detections/containers/detection_engine/alerts/use_alerts_privileges');
 jest.mock('../../../rule_management/api/hooks/use_fetch_rule_by_id_query');
 
@@ -58,6 +62,7 @@ const mockFetchIndexPatterns = useFetchIndexPatterns as jest.Mock<
 const mockUseSignalIndex = useSignalIndex as jest.Mock<Partial<ReturnType<typeof useSignalIndex>>>;
 const mockUseFetchIndex = useFetchIndex as jest.Mock;
 const mockUseAlertsPrivileges = useAlertsPrivileges as jest.Mock;
+const mockUseEsqlOutputColumnOptions = useEsqlOutputColumnOptions as jest.Mock;
 
 const alertDataMock: AlertData = {
   '@timestamp': '1234567890',
@@ -1279,15 +1284,23 @@ describe('When the add exception modal is opened', () => {
       expect(screen.queryByTestId('exceptionAppliesTo')).toBeNull();
     });
 
-    it('says that the exception has no effect when none of the rules is an ES|QL rule', () => {
+    it('disables the computed columns when none of the rules is an ES|QL rule', () => {
       renderFlyout({
         rules: [{ ...getRulesSchemaMock(), exceptions_list: [] } as Rule],
       });
 
+      expect(screen.getByTestId('exceptionAppliesToComputedColumns')).toBeDisabled();
+      expect(screen.getByTestId('exceptionAppliesToSourceDocuments')).toBeEnabled();
+    });
+
+    it('reads the columns of the query of the rule to match the alerts, for an item on the computed columns', () => {
+      renderFlyout({ rules: [esqlRule] });
+      mockUseEsqlOutputColumnOptions.mockClear();
+
       fireEvent.click(screen.getByTestId('exceptionAppliesToComputedColumns'));
 
-      expect(screen.getByTestId('exceptionComputedColumnsWarning')).toHaveTextContent(
-        'This exception has no effect on the selected rules'
+      expect(mockUseEsqlOutputColumnOptions).toHaveBeenCalledWith(
+        expect.objectContaining({ appliesTo: 'esql_output_columns' })
       );
     });
 
@@ -1297,6 +1310,7 @@ describe('When the add exception modal is opened', () => {
         isBulkAction: true,
       });
 
+      expect(screen.getByTestId('exceptionAppliesToComputedColumns')).toBeEnabled();
       fireEvent.click(screen.getByTestId('exceptionAppliesToComputedColumns'));
 
       expect(screen.getByTestId('exceptionComputedColumnsWarning')).toHaveTextContent(

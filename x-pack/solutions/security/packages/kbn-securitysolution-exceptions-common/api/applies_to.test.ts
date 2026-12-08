@@ -5,12 +5,11 @@
  * 2.0.
  */
 
-import { EXCEPTION_APPLIES_TO_VALUES, ESQL_OUTPUT_COLUMN_TYPES } from '../esql_output_columns';
+import { EXCEPTION_APPLIES_TO_VALUES } from '../esql_output_columns';
 
 import {
   CreateExceptionListItemRequestBody,
   CreateRuleExceptionListItemProps,
-  EsqlOutputColumnType,
   ExceptionListItem,
   ExceptionListItemAppliesTo,
   UpdateExceptionListItemRequestBody,
@@ -20,16 +19,15 @@ const entry = { type: 'match', field: 'target_host', operator: 'included', value
 
 const createBody = {
   description: 'item',
-  entries: [{ ...entry, value_type: 'keyword' }],
+  entries: [entry],
   list_id: 'list-1',
   name: 'item',
   type: 'simple',
 };
 
-describe('applies_to and value_type of the exceptions API', () => {
+describe('applies_to of the exceptions API', () => {
   it('has the values of the shared constants', () => {
     expect([...ExceptionListItemAppliesTo.options]).toEqual([...EXCEPTION_APPLIES_TO_VALUES]);
-    expect([...EsqlOutputColumnType.options]).toEqual([...ESQL_OUTPUT_COLUMN_TYPES]);
   });
 
   describe('creating an item', () => {
@@ -39,7 +37,6 @@ describe('applies_to and value_type of the exceptions API', () => {
         applies_to: appliesTo,
       });
       expect(parsed).toEqual(expect.objectContaining({ applies_to: appliesTo }));
-      expect(parsed.entries?.[0]).toEqual(expect.objectContaining({ value_type: 'keyword' }));
     });
 
     it('does not write applies_to when the body does not have it, so the item stays as it is today', () => {
@@ -48,44 +45,16 @@ describe('applies_to and value_type of the exceptions API', () => {
         entries: [entry],
       });
       expect(parsed).not.toHaveProperty('applies_to');
-      expect(parsed.entries?.[0]).not.toHaveProperty('value_type');
     });
 
-    it.each([
-      ['an applies_to that does not exist', { ...createBody, applies_to: 'esql_output_column' }],
-      [
-        'a value_type that does not exist',
-        { ...createBody, entries: [{ ...entry, value_type: 'geo_point' }] },
-      ],
-    ])('rejects %s', (_, body) => {
-      expect(CreateExceptionListItemRequestBody.safeParse(body).success).toBe(false);
+    it('rejects an applies_to that does not exist', () => {
+      expect(
+        CreateExceptionListItemRequestBody.safeParse({
+          ...createBody,
+          applies_to: 'esql_output_column',
+        }).success
+      ).toBe(false);
     });
-
-    it.each(ESQL_OUTPUT_COLUMN_TYPES)(
-      'accepts the value_type %s on every entry type that has one',
-      (columnType) => {
-        const entries = [
-          { ...entry, value_type: columnType },
-          {
-            type: 'match_any',
-            field: 'f',
-            operator: 'included',
-            value: ['v'],
-            value_type: columnType,
-          },
-          {
-            type: 'wildcard',
-            field: 'f',
-            operator: 'included',
-            value: 'v*',
-            value_type: columnType,
-          },
-          { type: 'exists', field: 'f', operator: 'excluded', value_type: columnType },
-        ];
-        const parsed = CreateExceptionListItemRequestBody.parse({ ...createBody, entries });
-        expect(parsed.entries).toEqual(entries);
-      }
-    );
   });
 
   it('accepts applies_to when updating an item', () => {

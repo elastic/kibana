@@ -8,6 +8,7 @@
 import { useMemo } from 'react';
 
 import type { DataViewBase } from '@kbn/es-query';
+import type { EsqlOutputColumnOption } from '@kbn/lists-plugin/public';
 import type { ExceptionsBuilderReturnExceptionItem } from '@kbn/securitysolution-list-utils';
 
 import type { RuntimeFieldType } from '../../../../../../common/api/detection_engine/signals/set_signal_status/set_signals_status_route.gen';
@@ -36,6 +37,9 @@ interface UseRuntimeFieldsForBulkCloseArgs {
   /** The alerts-index fields, e.g. from `useSignalIndexPatterns`. */
   alertsIndexPatterns: DataViewBase;
   areAlertsIndexPatternsReady: boolean;
+  /** The columns of the query of the rule, to read the type of a computed column. Without them a computed column is read as text. */
+  esqlOutputColumns?: EsqlOutputColumnOption[];
+  isEsqlOutputColumnsLoading?: boolean;
 }
 
 const IDLE_RESOLUTION: RuntimeFieldsResolution = {
@@ -53,7 +57,8 @@ const PENDING_RESOLUTION: RuntimeFieldsResolution = {
 /**
  * Resolves the `runtimeFields` map bulk-close sends with the close-by-query
  * request: for every exception entry field missing from the alerts index,
- * the field's ES type looked up on the rule's source indices.
+ * the field's ES type looked up on the rule's source indices. For a computed
+ * column of an ES|QL rule the type comes from the columns of its query.
  *
  * Pure derivation over its inputs — the index-field fetches feeding it are
  * owned by the caller (see `useSignalIndexPatterns`).
@@ -65,16 +70,27 @@ export const useRuntimeFieldsForBulkClose = ({
   isSourceIndexPatternsLoading,
   alertsIndexPatterns,
   areAlertsIndexPatternsReady,
+  esqlOutputColumns,
+  isEsqlOutputColumnsLoading = false,
 }: UseRuntimeFieldsForBulkCloseArgs): RuntimeFieldsResolution => {
   return useMemo((): RuntimeFieldsResolution => {
     if (!shouldBulkCloseAlert || sourceIndexPatterns == null) {
       return IDLE_RESOLUTION;
     }
-    if (isSourceIndexPatternsLoading || !areAlertsIndexPatternsReady) {
+    if (
+      isSourceIndexPatternsLoading ||
+      !areAlertsIndexPatternsReady ||
+      isEsqlOutputColumnsLoading
+    ) {
       return PENDING_RESOLUTION;
     }
     return {
-      ...collectRuntimeFieldTypes(exceptionListItems, sourceIndexPatterns, alertsIndexPatterns),
+      ...collectRuntimeFieldTypes(
+        exceptionListItems,
+        sourceIndexPatterns,
+        alertsIndexPatterns,
+        esqlOutputColumns
+      ),
       isResolving: false,
     };
   }, [
@@ -84,5 +100,7 @@ export const useRuntimeFieldsForBulkClose = ({
     areAlertsIndexPatternsReady,
     alertsIndexPatterns,
     exceptionListItems,
+    esqlOutputColumns,
+    isEsqlOutputColumnsLoading,
   ]);
 };

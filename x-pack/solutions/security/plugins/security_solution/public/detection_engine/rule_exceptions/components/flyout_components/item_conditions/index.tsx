@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo } from 'react';
 import type { EuiComboBoxOptionOption } from '@elastic/eui';
 import {
   EuiBadge,
@@ -44,6 +44,7 @@ import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 import { hasEqlSequenceQuery } from '../../../../../../common/detection_engine/utils';
 import type { Rule } from '../../../../rule_management/logic/types';
 import { useKibana } from '../../../../../common/lib/kibana';
+import { useEsqlOutputColumnOptions } from '../../../logic/use_esql_output_column_options';
 import * as i18n from './translations';
 import * as sharedI18n from '../../../utils/translations';
 import { ShowValueListModal } from '../../../../../value_list/components/show_value_list_modal';
@@ -100,6 +101,10 @@ interface ExceptionsFlyoutConditionsComponentProps {
   indexPatterns: DataViewBase;
   /* Exception items can be added to zero (just being added to a shared list), one or more rules */
   rules: Rule[] | null;
+  /* The rules that the item is added to, when the user can choose them. They take the place of `rules` to know if the computed columns are available */
+  selectedRulesToAddTo?: Rule[];
+  /* The item is added to shared exception lists and not to the exception list of the rule. No rule gives column suggestions then */
+  isAddedToSharedLists?: boolean;
   /* OS options required for endpoint exceptions */
   showOsTypeOptions: boolean;
   /* Selected OS option required for endpoint exceptions */
@@ -128,6 +133,8 @@ const ExceptionsConditionsComponent: React.FC<ExceptionsFlyoutConditionsComponen
   exceptionListItems,
   indexPatterns,
   rules,
+  selectedRulesToAddTo,
+  isAddedToSharedLists = false,
   exceptionListType,
   showOsTypeOptions,
   selectedOs,
@@ -236,9 +243,14 @@ const ExceptionsConditionsComponent: React.FC<ExceptionsFlyoutConditionsComponen
   }, [isEdit]);
 
   const isEsqlOutputColumns = isEsqlOutputColumnsItem({ applies_to: appliesTo });
-  // Only known when the rules are, and an item that is added to a shared list has none
-  const hasNoEsqlRule =
-    rules != null && rules.length > 0 && rules.every(({ type }) => type !== 'esql');
+  const { options: esqlOutputColumns, isLoading: isLoadingEsqlOutputColumns } =
+    useEsqlOutputColumnOptions({ rules: isAddedToSharedLists ? null : rules, appliesTo });
+  // Only known when the rules are. A shared list has none. An empty list means that no rule is chosen yet
+  const rulesToCheck = isAddedToSharedLists ? null : selectedRulesToAddTo ?? rules;
+  const isComputedColumnsAvailable =
+    rulesToCheck == null ||
+    rulesToCheck.length === 0 ||
+    rulesToCheck.some(({ type }) => type === 'esql');
   const appliesToOptions = useMemo(
     () => [
       {
@@ -250,10 +262,19 @@ const ExceptionsConditionsComponent: React.FC<ExceptionsFlyoutConditionsComponen
         id: EXCEPTION_APPLIES_TO.ESQL_OUTPUT_COLUMNS,
         label: i18n.APPLIES_TO_COMPUTED_COLUMNS,
         'data-test-subj': 'exceptionAppliesToComputedColumns',
+        isDisabled: !isComputedColumnsAvailable,
+        toolTipContent: isComputedColumnsAvailable
+          ? undefined
+          : i18n.APPLIES_TO_COMPUTED_COLUMNS_UNAVAILABLE,
       },
     ],
-    []
+    [isComputedColumnsAvailable]
   );
+  useEffect(() => {
+    if (!isComputedColumnsAvailable && isEsqlOutputColumns) {
+      onAppliesToChange?.(EXCEPTION_APPLIES_TO.SOURCE_DOCUMENTS);
+    }
+  }, [isComputedColumnsAvailable, isEsqlOutputColumns, onAppliesToChange]);
   const handleAppliesToChange = useCallback(
     (id: string): void => {
       onAppliesToChange?.(
@@ -321,16 +342,10 @@ const ExceptionsConditionsComponent: React.FC<ExceptionsFlyoutConditionsComponen
             color="warning"
             iconType="warning"
             size="s"
-            title={
-              hasNoEsqlRule
-                ? i18n.COMPUTED_COLUMNS_NO_EFFECT_WARNING_TITLE
-                : i18n.COMPUTED_COLUMNS_WARNING_TITLE
-            }
+            title={i18n.COMPUTED_COLUMNS_WARNING_TITLE}
             data-test-subj="exceptionComputedColumnsWarning"
           >
-            {hasNoEsqlRule
-              ? i18n.COMPUTED_COLUMNS_NO_EFFECT_WARNING_BODY
-              : i18n.COMPUTED_COLUMNS_WARNING_BODY}
+            {i18n.COMPUTED_COLUMNS_WARNING_BODY}
           </EuiCallOut>
         </>
       )}
@@ -369,6 +384,8 @@ const ExceptionsConditionsComponent: React.FC<ExceptionsFlyoutConditionsComponen
         {getExceptionBuilderComponentLazy({
           allowLargeValueLists,
           appliesTo,
+          esqlOutputColumns,
+          isLoadingEsqlOutputColumns,
           httpService: http,
           autocompleteService: kql.autocomplete,
           exceptionListItems: isEsqlOutputColumns && !isEdit ? [] : exceptionListItems,

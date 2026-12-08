@@ -14,10 +14,7 @@ import type {
   ExceptionListSchema,
   ImportExceptionListItemSchemaDecoded,
 } from '@kbn/securitysolution-io-ts-list-types';
-import {
-  getEsqlOutputColumnsItemErrors,
-  getExceptionAppliesTo,
-} from '@kbn/securitysolution-exceptions-common/esql_output_columns';
+import { getEsqlOutputColumnsItemErrors } from '@kbn/securitysolution-exceptions-common/esql_output_columns';
 
 import type { ExceptionListSoSchema } from '../../../../schemas/saved_objects';
 import { transformCreateCommentsToComments, transformUpdateCommentsToComments } from '..';
@@ -67,29 +64,16 @@ export const sortExceptionItemsToUpdateOrCreate = ({
     } = chunk;
     const dateNow = new Date().toISOString();
     const savedObjectType = getSavedObjectType({ namespaceType });
-    const existingItem = existingItems[itemId];
     // An item that cannot be saved is reported and skipped, and the rest of the import goes on
     const invalidReasons =
       existingLists[listId] == null
         ? []
-        : [
-            ...getEsqlOutputColumnsItemErrors({
-              appliesTo,
-              entries,
-              listType: existingLists[listId].type,
-              osTypes,
-            }),
-            ...(existingItem != null &&
-            isOverwrite &&
-            getExceptionAppliesTo({ applies_to: existingItem.applies_to }) !==
-              getExceptionAppliesTo({ applies_to: appliesTo })
-              ? [
-                  `it applies to "${getExceptionAppliesTo({
-                    applies_to: existingItem.applies_to,
-                  })}" and cannot change to "${getExceptionAppliesTo({ applies_to: appliesTo })}"`,
-                ]
-              : []),
-          ];
+        : getEsqlOutputColumnsItemErrors({
+            appliesTo,
+            entries,
+            listType: existingLists[listId].type,
+            osTypes,
+          });
 
     if (invalidReasons.length > 0) {
       results.errors = [

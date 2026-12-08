@@ -7,16 +7,13 @@
 
 import type { ExceptionAppliesTo } from './applies_to';
 import { EXCEPTION_APPLIES_TO, getExceptionAppliesTo } from './applies_to';
-import { isEsqlOutputColumnType } from './column_types';
-import { isEntryTypeSupportedOnColumnType, isEsqlOutputColumnEntryType } from './entry_support';
-import type { InvalidValueProblem } from './validate_value';
-import { describeInvalidValueProblem, getInvalidValueProblem } from './validate_value';
+import { isEsqlOutputColumnEntryType } from './entry_support';
+import { MAX_WILDCARD_LENGTH } from './validate_value';
 
 /** The part of an entry that the validation reads: both the stored entries and the entries of a request fit it. */
 interface EntryLike {
   type: string;
   field: string;
-  value_type?: string;
   value?: unknown;
   entries?: readonly EntryLike[];
 }
@@ -35,73 +32,21 @@ export interface ValidateEsqlOutputColumnsItemOptions {
   listType: string | undefined;
 }
 
-const getColumnTypeFields = (entries: readonly EntryLike[]): string[] =>
-  entries.flatMap(({ field, value_type: columnType, entries: inner = [] }) => [
-    ...(columnType !== undefined ? [field] : []),
-    ...getColumnTypeFields(inner),
-  ]);
-
-const getValues = (entry: EntryLike): string[] => {
-  if (entry.type === 'match' || entry.type === 'wildcard') {
-    return typeof entry.value === 'string' ? [entry.value] : [];
-  }
-  if (entry.type === 'match_any' && Array.isArray(entry.value)) {
-    return entry.value.filter((value): value is string => typeof value === 'string');
-  }
-  return [];
-};
-
-/** A value of an entry that the type of its column cannot be tested with, and why. */
-export interface EntryValueProblem {
-  value: string;
-  problem: InvalidValueProblem;
-}
-
 /**
- * The problems of the values of an entry, for an entry with a supported type and a known column type: one for each value that the
- * column type cannot be tested with. The form of the exception flyout shows them while the user types, and the API returns them.
- * An entry with no column type yet, or with a type that does not exist, has no problem here (`getEsqlOutputColumnsItemErrors`
- * reports those).
+ * The problems of the structure of an entry. The values are not checked against types here: the type of a column is only known when
+ * the rule runs, and the rule fails then if a value cannot be written for it.
  */
-export const getEntryValueProblems = (entry: {
-  type: string;
-  value_type?: string;
-  value?: unknown;
-}): EntryValueProblem[] => {
-  const { type, value_type: columnType } = entry;
-  if (
-    !isEsqlOutputColumnEntryType(type) ||
-    columnType === undefined ||
-    !isEsqlOutputColumnType(columnType)
-  ) {
-    return [];
-  }
-  return getValues({ ...entry, field: '' }).flatMap((value) => {
-    const problem = getInvalidValueProblem({ columnType, entryType: type, value });
-    return problem === undefined ? [] : [{ value, problem }];
-  });
-};
-
-const getEntryErrors = (entry: EntryLike): string[] => {
-  const { type, field, value_type: columnType } = entry;
+const getEntryErrors = ({ type, field, value }: EntryLike): string[] => {
   const prefix = `the entry on the field "${field}"`;
   if (!isEsqlOutputColumnEntryType(type)) {
     return [
       `${prefix} has the type "${type}", and only match, match_any, wildcard and exists are supported`,
     ];
   }
-  if (columnType === undefined) {
-    return [`${prefix} needs a value_type`];
+  if (type === 'wildcard' && typeof value === 'string' && value.length > MAX_WILDCARD_LENGTH) {
+    return [`${prefix}: a wildcard value cannot be longer than ${MAX_WILDCARD_LENGTH} characters`];
   }
-  if (!isEsqlOutputColumnType(columnType)) {
-    return [`${prefix} has the value_type "${columnType}", which is not supported`];
-  }
-  if (!isEntryTypeSupportedOnColumnType(type, columnType)) {
-    return [`${prefix} of type ${type} is not supported on a column of type ${columnType}`];
-  }
-  return getEntryValueProblems(entry).map(
-    ({ problem }) => `${prefix}: ${describeInvalidValueProblem(problem)}`
-  );
+  return [];
 };
 
 /** Why the item cannot be saved, one message for each problem. An empty list means that the item is valid. */
@@ -112,14 +57,7 @@ export const getEsqlOutputColumnsItemErrors = ({
   listType,
 }: ValidateEsqlOutputColumnsItemOptions): string[] => {
   if (getExceptionAppliesTo({ applies_to: appliesTo }) === EXCEPTION_APPLIES_TO.SOURCE_DOCUMENTS) {
-    const fields = getColumnTypeFields(entries);
-    return fields.length > 0
-      ? [
-          `value_type can only be set on the entries of an item that applies to "${
-            EXCEPTION_APPLIES_TO.ESQL_OUTPUT_COLUMNS
-          }" (found on the fields ${fields.map((field) => `"${field}"`).join(', ')})`,
-        ]
-      : [];
+    return [];
   }
 
   const errors: string[] = [];

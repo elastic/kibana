@@ -69,7 +69,6 @@ const esqlItem = {
   applies_to: 'esql_output_columns',
   entries: [
     {
-      value_type: 'keyword',
       field: 'target_host',
       operator: 'included',
       type: 'match',
@@ -80,7 +79,7 @@ const esqlItem = {
 };
 
 describe('exception list saved object model versions', () => {
-  it('has the baseline and the version that adds applies_to and value_type, in this order', () => {
+  it('has the baseline and the version that adds applies_to, in this order', () => {
     expect(Object.keys(exceptionListModelVersions)).toEqual(['1', '2']);
   });
 
@@ -108,13 +107,12 @@ describe('exception list saved object model versions', () => {
     });
   });
 
-  describe('the version that adds applies_to and value_type (2)', () => {
-    it('adds only mappings, as keywords with ignore_above', () => {
+  describe('the version that adds applies_to (2)', () => {
+    it('adds only a mapping, as a keyword with ignore_above', () => {
       expect((exceptionListModelVersions[2] as { changes: unknown[] }).changes).toEqual([
         {
           addedMappings: {
             applies_to: { ignore_above: 1024, type: 'keyword' },
-            entries: { properties: { value_type: { ignore_above: 1024, type: 'keyword' } } },
           },
           type: 'mappings_addition',
         },
@@ -124,9 +122,6 @@ describe('exception list saved object model versions', () => {
     it('maps what it adds in the mappings of the types', () => {
       const { properties } = exceptionListType.mappings;
       expect(properties.applies_to).toEqual({ ignore_above: 1024, type: 'keyword' });
-      expect(
-        (properties.entries as { properties: Record<string, unknown> }).properties.value_type
-      ).toEqual({ ignore_above: 1024, type: 'keyword' });
     });
 
     it.each([
@@ -141,14 +136,8 @@ describe('exception list saved object model versions', () => {
       expect(() => exceptionListSchemaV2.validate(document)).not.toThrow();
     });
 
-    it('does not accept a value_type or an applies_to that is not a string', () => {
+    it('does not accept an applies_to that is not a string', () => {
       expect(() => exceptionListSchemaV2.validate({ ...legacyItem, applies_to: 1 })).toThrow();
-      expect(() =>
-        exceptionListSchemaV2.validate({
-          ...legacyItem,
-          entries: [{ value_type: 1, field: 'f', type: 'match', value: 'x' }],
-        })
-      ).toThrow();
     });
   });
 
@@ -171,13 +160,6 @@ describe('exception list saved object model versions', () => {
         'applies_to',
         'esql_output_columns'
       );
-    });
-
-    it('keeps the value_type of the entries, which are objects that allow unknown attributes', () => {
-      const { entries } = forwardCompatibility(1).validate(esqlItem) as {
-        entries: Array<Record<string, unknown>>;
-      };
-      expect(entries[0].value_type).toBe('keyword');
     });
   });
 });

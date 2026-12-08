@@ -29,13 +29,18 @@ interface AppliesToChange {
 }
 
 /**
- * An item cannot change what it applies to. A client that reads an item and writes it back, and does not know
+ * An item cannot change its `applies_to`. A client that reads an item and writes it back, and does not know
  * `applies_to`, would drop it and turn an item on the output columns into one on the source documents, which would
  * then exclude other alerts than it was written for.
  */
 export const assertAppliesToIsNotChanged = ({ stored, requested }: AppliesToChange): void => {
   const storedAppliesTo = getExceptionAppliesTo({ applies_to: stored });
   const requestedAppliesTo = getExceptionAppliesTo({ applies_to: requested });
+  if (requested == null && storedAppliesTo !== EXCEPTION_APPLIES_TO.SOURCE_DOCUMENTS) {
+    throw new BadRequestError(
+      `Invalid exception item: it applies to "${storedAppliesTo}". The request needs to send "applies_to" with that value`
+    );
+  }
   if (storedAppliesTo !== requestedAppliesTo) {
     throw new BadRequestError(
       `Invalid exception item: it applies to "${storedAppliesTo}" and cannot change to "${requestedAppliesTo}"`

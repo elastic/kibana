@@ -11,7 +11,6 @@ import type { ExceptionListItemSchema } from '@kbn/securitysolution-io-ts-list-t
 
 import type { IRuleExecutionLogForExecutors } from '../../../../rule_monitoring';
 import { toEndStageQuerySuffix } from './build_end_stage_clause';
-import { ColumnTypeMismatchError } from './column_type_mismatch_error';
 import { EndStageLimitExceededError } from './end_stage_limit_exceeded_error';
 import { buildExceptionsLogEntry } from './build_exceptions_log_entry';
 import { buildExcludeEveryRowWarning } from './exclude_every_row_warning';
@@ -19,6 +18,7 @@ import { ExceptionsInspectionFailedError } from './exceptions_inspection_failed_
 import { InvalidExceptionValuesError } from './invalid_exception_values_error';
 import { resolveEndStageItems } from './resolve_end_stage_items';
 import { INVALID_ITEM_CODES } from './types';
+import type { ExceptionFunctionUsage } from './types';
 import { fetchOutputColumns } from './get_exception_schemas';
 
 export interface EndStageExceptionsResult {
@@ -26,6 +26,8 @@ export interface EndStageExceptionsResult {
   query: string;
   /** Warnings for the rule: the rule runs, and these tell the user about exceptions that it should check. */
   warnings: string[];
+  /** The ES|QL functions that the `WHERE` stages call, with the exception items and entries that need them. Empty when no stage is added. */
+  usages: ExceptionFunctionUsage[];
 }
 
 /** Runs the request and, when it fails, throws `ExceptionsInspectionFailedError` with the reason of the failure. */
@@ -39,8 +41,8 @@ const withInspectionError = async <T>(request: () => Promise<T>): Promise<T> => 
 
 /**
  * Applies the exception items on the output columns of the query by appending `WHERE` stages to the query, and returns the
- * query to run. The type of each column comes from the item, and the output columns of the query are read to find the columns
- * that the query does not output (the item is skipped) and the columns that it outputs with another type (the rule fails).
+ * query to run. The output columns of the query are read to find the columns that the query does not output (the item is skipped)
+ * and the type of each other column, which the values of the items are written for (the rule fails when a value cannot be).
  */
 export const applyEndStageExceptions = async ({
   esClient,
@@ -59,22 +61,19 @@ export const applyEndStageExceptions = async ({
   probeFilter?: estypes.QueryDslQueryContainer;
 }): Promise<EndStageExceptionsResult> => {
   if (items.length === 0) {
-    return { query, warnings: [] };
+    return { query, warnings: [], usages: [] };
   }
 
   const outputColumns = await withInspectionError(() =>
     fetchOutputColumns({ esClient, query, filter: probeFilter })
   );
-  const { endStageItems, skippedItems, typeMismatches } = resolveEndStageItems({
+  const { endStageItems, skippedItems } = resolveEndStageItems({
     items,
     outputColumns,
   });
   const invalidItems = skippedItems.filter(({ code }) => INVALID_ITEM_CODES.has(code));
   if (invalidItems.length > 0) {
     throw new InvalidExceptionValuesError(invalidItems);
-  }
-  if (typeMismatches.length > 0) {
-    throw new ColumnTypeMismatchError(typeMismatches);
   }
   const endStages = toEndStageQuerySuffix(endStageItems, query.length);
   if ('limit' in endStages) {
@@ -86,5 +85,13 @@ export const applyEndStageExceptions = async ({
     JSON.stringify(buildExceptionsLogEntry({ query: finalQuery, endStageItems, skippedItems }))
   );
   const warning = buildExcludeEveryRowWarning(endStageItems);
-  return { query: finalQuery, warnings: warning === undefined ? [] : [warning] };
+  const usages = endStageItems.flatMap(({ item, usages: entryUsages }) =>
+    entryUsages.map((usage) => ({
+      ...usage,
+      itemName: item.name,
+      itemId: item.item_id,
+      listId: item.list_id,
+    }))
+  );
+  return { query: finalQuery, warnings: warning === undefined ? [] : [warning], usages };
 };

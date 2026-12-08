@@ -28,7 +28,9 @@ describe('buildExceptionsLogEntry', () => {
   it('describes the final query, the items applied at the end of the query and the items that are not applied', () => {
     const entry = buildExceptionsLogEntry({
       query: 'FROM a | WHERE NOT (x IS NOT NULL)',
-      endStageItems: [{ item: item('applied'), clause: 'NOT (x IS NOT NULL)', terms: 1 }],
+      endStageItems: [
+        { item: item('applied'), clause: 'NOT (x IS NOT NULL)', terms: 1, usages: [] },
+      ],
       skippedItems: [skipped('skipped')],
     });
 

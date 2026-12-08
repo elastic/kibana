@@ -6,19 +6,13 @@
  */
 
 import { ESQL_OUTPUT_COLUMN_TYPES, isEsqlOutputColumnType } from './column_types';
-import type { EsqlOutputColumnType } from './column_types';
 import {
   DEFAULT_EXCEPTION_APPLIES_TO,
   EXCEPTION_APPLIES_TO,
   getExceptionAppliesTo,
   isEsqlOutputColumnsItem,
 } from './applies_to';
-import {
-  ESQL_OUTPUT_COLUMN_ENTRY_TYPES,
-  getColumnTypesSupportedByEntryType,
-  isEntryTypeSupportedOnColumnType,
-  isEsqlOutputColumnEntryType,
-} from './entry_support';
+import { ESQL_OUTPUT_COLUMN_ENTRY_TYPES, isEsqlOutputColumnEntryType } from './entry_support';
 
 describe('column types', () => {
   it('lists the 11 types that the end of the query can test', () => {
@@ -52,26 +46,7 @@ describe('applies_to', () => {
   });
 });
 
-describe('isEntryTypeSupportedOnColumnType', () => {
-  const supportedTypes = (entryType: (typeof ESQL_OUTPUT_COLUMN_ENTRY_TYPES)[number]) =>
-    ESQL_OUTPUT_COLUMN_TYPES.filter((columnType: EsqlOutputColumnType) =>
-      isEntryTypeSupportedOnColumnType(entryType, columnType)
-    );
-
-  it('supports exists on every type', () => {
-    expect(supportedTypes('exists')).toEqual([...ESQL_OUTPUT_COLUMN_TYPES]);
-  });
-
-  it('supports match and match_any on every type but double', () => {
-    const expected = ESQL_OUTPUT_COLUMN_TYPES.filter((type) => type !== 'double');
-    expect(supportedTypes('match')).toEqual(expected);
-    expect(supportedTypes('match_any')).toEqual(expected);
-  });
-
-  it('supports a wildcard on keyword and text only', () => {
-    expect(supportedTypes('wildcard')).toEqual(['keyword', 'text']);
-  });
-
+describe('entry types', () => {
   it('only accepts match, match_any, wildcard and exists entries', () => {
     expect([...ESQL_OUTPUT_COLUMN_ENTRY_TYPES]).toEqual([
       'match',
@@ -83,31 +58,4 @@ describe('isEntryTypeSupportedOnColumnType', () => {
     expect(isEsqlOutputColumnEntryType('nested')).toBe(false);
     expect(isEsqlOutputColumnEntryType(undefined)).toBe(false);
   });
-});
-
-describe('getColumnTypesSupportedByEntryType', () => {
-  it('lists every type for exists', () => {
-    expect(getColumnTypesSupportedByEntryType('exists')).toEqual([...ESQL_OUTPUT_COLUMN_TYPES]);
-  });
-
-  it('lists the types of is and is one of, which are all but double', () => {
-    const expected = ESQL_OUTPUT_COLUMN_TYPES.filter((type) => type !== 'double');
-    expect(getColumnTypesSupportedByEntryType('match')).toEqual(expected);
-    expect(getColumnTypesSupportedByEntryType('match_any')).toEqual(expected);
-  });
-
-  it('lists only keyword and text for matches', () => {
-    expect(getColumnTypesSupportedByEntryType('wildcard')).toEqual(['keyword', 'text']);
-  });
-
-  it.each([...ESQL_OUTPUT_COLUMN_ENTRY_TYPES])(
-    'agrees with isEntryTypeSupportedOnColumnType for %s',
-    (entryType) => {
-      for (const columnType of ESQL_OUTPUT_COLUMN_TYPES) {
-        expect(getColumnTypesSupportedByEntryType(entryType).includes(columnType)).toBe(
-          isEntryTypeSupportedOnColumnType(entryType, columnType)
-        );
-      }
-    }
-  );
 });

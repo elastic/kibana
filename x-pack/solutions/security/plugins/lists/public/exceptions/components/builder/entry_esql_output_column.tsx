@@ -5,63 +5,66 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import type { EuiComboBoxOptionOption } from '@elastic/eui';
-import { EuiComboBox, EuiFieldText, EuiFlexGroup, EuiFlexItem, EuiFormRow } from '@elastic/eui';
+import {
+  EuiComboBox,
+  EuiFieldText,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiFormRow,
+  EuiTextColor,
+} from '@elastic/eui';
 import styled from '@emotion/styled';
-import type { ColumnType } from '@kbn/securitysolution-io-ts-list-types';
 import { ListOperatorTypeEnum as OperatorTypeEnum } from '@kbn/securitysolution-io-ts-list-types';
-import { getEntryValueProblems } from '@kbn/securitysolution-exceptions-common/esql_output_columns';
-import type { InvalidValueProblem } from '@kbn/securitysolution-exceptions-common/esql_output_columns';
 import type { BuilderEntry, OperatorOption } from '@kbn/securitysolution-list-utils';
 import {
   ESQL_OUTPUT_COLUMN_OPERATORS,
-  getColumnTypesForOperator,
   getEntryOnEsqlOutputColumnFieldChange,
   getEntryOnEsqlOutputColumnOperatorChange,
-  getEntryOnEsqlOutputColumnTypeChange,
   getEntryOnEsqlOutputColumnValueChange,
   getEsqlOutputColumnOperator,
 } from '@kbn/securitysolution-list-utils';
+import {
+  MAX_WILDCARD_LENGTH,
+  getEntryColumnTypeProblem,
+} from '@kbn/securitysolution-exceptions-common/esql_output_columns';
 
 import { getEmptyValue } from '../../../common/empty_value';
 
-import type { EntryFieldError } from './reducer';
+import type { EsqlOutputColumnOption } from './esql_output_column_option';
+import { NULL_COLUMN_TYPE } from './esql_output_column_option';
 import * as i18n from './translations';
 
 const SINGLE_SELECTION = { asPlainText: true };
 const FIXED_WIDTH_STYLE = { width: '150px' };
+const NO_COLUMNS: readonly EsqlOutputColumnOption[] = [];
+const MAX_VALUES_IN_WARNING = 3;
+const MAX_VALUE_LENGTH_IN_WARNING = 30;
 
 const FieldFlexItem = styled(EuiFlexItem)`
   overflow: hidden;
+`;
+
+// A value that the warning quotes can be a long word with no place to break, and the item of the field clips what does not fit
+const WarningText = styled(EuiTextColor)`
+  overflow-wrap: anywhere;
 `;
 
 export interface EsqlOutputColumnEntryItemProps {
   entry: BuilderEntry;
   entryIndex: number;
   exceptionItemIndex: number;
+  /**
+   * The columns that the query of the rule returns. Without this prop the field is a plain text box. With it, even with no columns (the
+   * request failed), the field is a combo box where the user can type any name.
+   */
+  esqlOutputColumns?: readonly EsqlOutputColumnOption[];
   isDisabled?: boolean;
+  isLoadingEsqlOutputColumns?: boolean;
   onChange: (entry: BuilderEntry, entryIndex: number) => void;
-  /** Tells the form that the entry has an error, so that the item cannot be saved until the user fixes it */
-  setErrorsExist: (error: EntryFieldError) => void;
   showLabel: boolean;
 }
-
-const MAX_PROBLEMS_SHOWN = 3;
-
-/** The problem as the user reads it in the form. The API returns the same problems in English. */
-const describeProblem = (problem: InvalidValueProblem): string => {
-  if (problem.code === 'value_not_valid_for_column_type') {
-    return i18n.ESQL_OUTPUT_COLUMN_VALUE_NOT_VALID(problem.value, problem.columnType);
-  }
-  if (problem.code === 'wildcard_ends_with_backslash') {
-    return i18n.ESQL_OUTPUT_COLUMN_WILDCARD_ENDS_WITH_BACKSLASH(problem.value);
-  }
-  if (problem.code === 'wildcard_too_long') {
-    return i18n.ESQL_OUTPUT_COLUMN_WILDCARD_TOO_LONG(problem.maxLength);
-  }
-  return i18n.ESQL_OUTPUT_COLUMN_OPERATOR_NOT_SUPPORTED(problem.columnType);
-};
 
 const getValues = (entry: BuilderEntry): string[] =>
   'value' in entry && Array.isArray(entry.value) ? entry.value : [];
@@ -70,33 +73,21 @@ const getValue = (entry: BuilderEntry): string =>
   'value' in entry && typeof entry.value === 'string' ? entry.value : '';
 
 /**
- * An entry of an item that applies to the ES|QL output columns. The field is the name of a column that the query returns,
- * so it is typed, and the column type that the user picks is limited to the types that the operator supports.
+ * An entry of an item that applies to the ES|QL output columns. The field is the name of a column that the query returns.
+ * It is a combo box that suggests the columns of the rule query when the form can read them, and a text box otherwise. Either way,
+ * the user can enter any name. The type of the column is only known when the rule runs, and the rule fails then if the value cannot be written for it.
  */
 export const BuilderEsqlOutputColumnEntryItem: React.FC<EsqlOutputColumnEntryItemProps> = ({
   entry,
   entryIndex,
   exceptionItemIndex,
+  esqlOutputColumns,
   isDisabled = false,
+  isLoadingEsqlOutputColumns = false,
   onChange,
-  setErrorsExist,
   showLabel,
 }): JSX.Element => {
   const operator = getEsqlOutputColumnOperator(entry);
-  // The same check as the API makes, from the exceptions package, so that the user fixes the value before saving
-  const valueErrors = useMemo(
-    (): string[] => [
-      ...new Set(getEntryValueProblems(entry).map(({ problem }) => describeProblem(problem))),
-    ],
-    [entry]
-  );
-  const hasErrors = valueErrors.length > 0;
-  const errorKey = entry.id ?? `${exceptionItemIndex}-${entryIndex}`;
-  useEffect(() => {
-    setErrorsExist({ [errorKey]: hasErrors });
-    return (): void => setErrorsExist({ [errorKey]: false });
-  }, [errorKey, hasErrors, setErrorsExist]);
-  const columnTypes = useMemo(() => getColumnTypesForOperator(operator), [operator]);
   const ariaLabel = useCallback(
     (name: string): string => i18n.EXCEPTION_ITEM_ARIA_LABEL(name, exceptionItemIndex, entryIndex),
     [exceptionItemIndex, entryIndex]
@@ -105,6 +96,116 @@ export const BuilderEsqlOutputColumnEntryItem: React.FC<EsqlOutputColumnEntryIte
   const handleFieldChange = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>): void => {
       onChange(getEntryOnEsqlOutputColumnFieldChange(entry, event.target.value), entryIndex);
+    },
+    [entry, entryIndex, onChange]
+  );
+  // The name of a column has no leading or trailing spaces, and typing them in the text box would only make an entry that never matches
+  const handleFieldTextBlur = useCallback((): void => {
+    const field = entry.field ?? '';
+    if (field !== field.trim()) {
+      onChange(getEntryOnEsqlOutputColumnFieldChange(entry, field.trim()), entryIndex);
+    }
+  }, [entry, entryIndex, onChange]);
+
+  const hasFieldSuggestions = esqlOutputColumns != null;
+  const columns = esqlOutputColumns ?? NO_COLUMNS;
+  const hasColumnsToSuggest = isLoadingEsqlOutputColumns || columns.length > 0;
+  const fieldOptions = useMemo(
+    (): EuiComboBoxOptionOption[] =>
+      columns.map(({ name, type, supported }) => ({
+        // A column of a type that is not supported is listed with a note and can be selected. The field then warns about what the rule does.
+        append:
+          type == null ? undefined : (
+            <EuiTextColor color="subdued">
+              {supported || type === NULL_COLUMN_TYPE
+                ? type
+                : i18n.ESQL_OUTPUT_COLUMN_TYPE_NOT_SUPPORTED(type)}
+            </EuiTextColor>
+          ),
+        key: name,
+        label: name,
+      })),
+    [columns]
+  );
+  // What the rule does with the entry, when the type of its column is known: the rule fails before the query runs. A column that holds no value
+  // (type null) makes no warning, because the rule does not fail on it. Other entries of the item do not matter: a column that the query does
+  // not output now can be output later.
+  const fieldWarning = useMemo((): string | undefined => {
+    // The API refuses a pattern that is too long when the item is saved, whatever the column is
+    if (entry.type === OperatorTypeEnum.WILDCARD && getValue(entry).length > MAX_WILDCARD_LENGTH) {
+      return i18n.ESQL_OUTPUT_COLUMN_WILDCARD_TOO_LONG_WARNING(MAX_WILDCARD_LENGTH);
+    }
+    const column =
+      entry.field == null || entry.field === ''
+        ? undefined
+        : columns.find(({ name }) => name === entry.field);
+    if (column == null || column.type === NULL_COLUMN_TYPE) {
+      return undefined;
+    }
+    const type = column.type ?? 'unknown';
+    if (!column.supported) {
+      return i18n.ESQL_OUTPUT_COLUMN_TYPE_NOT_SUPPORTED_WARNING(type);
+    }
+    const problem = getEntryColumnTypeProblem({
+      columnType: type,
+      entryType: entry.type,
+      value: 'value' in entry ? entry.value : undefined,
+    });
+    if (problem?.kind === 'operator_not_supported') {
+      return i18n.ESQL_OUTPUT_COLUMN_OPERATOR_NOT_SUPPORTED_WARNING(operator.message, type);
+    }
+    if (problem?.kind === 'value_not_supported') {
+      const shown = problem.values
+        .slice(0, MAX_VALUES_IN_WARNING)
+        .map(
+          (value) =>
+            `"${
+              value.length > MAX_VALUE_LENGTH_IN_WARNING
+                ? `${value.slice(0, MAX_VALUE_LENGTH_IN_WARNING)}...`
+                : value
+            }"`
+        )
+        .join(', ');
+      return i18n.ESQL_OUTPUT_COLUMN_VALUE_NOT_SUPPORTED_WARNING({
+        count: problem.values.length,
+        more: Math.max(problem.values.length - MAX_VALUES_IN_WARNING, 0),
+        type,
+        values: shown,
+      });
+    }
+    return undefined;
+  }, [entry, columns, operator.message]);
+  const selectedFieldOptions = useMemo((): EuiComboBoxOptionOption[] => {
+    const field = entry.field ?? '';
+    if (field === '') {
+      return [];
+    }
+    // The selected column shows its type without the note, because the warning under the field says what the rule does with it.
+    // A name that is not in the suggestions stays selected, because any column name is accepted.
+    const column = columns.find(({ name }) => name === field);
+    return [
+      column?.type == null
+        ? { label: field }
+        : {
+            append: <EuiTextColor color="subdued">{column.type}</EuiTextColor>,
+            key: field,
+            label: field,
+          },
+    ];
+  }, [entry.field, columns]);
+  const handleFieldSelect = useCallback(
+    ([selected]: EuiComboBoxOptionOption[]): void => {
+      onChange(getEntryOnEsqlOutputColumnFieldChange(entry, selected?.label ?? ''), entryIndex);
+    },
+    [entry, entryIndex, onChange]
+  );
+  // The combo box also calls this when the user leaves it with text that was not entered, so the text becomes the name of the column
+  const handleCreateField = useCallback(
+    (searchValue: string): void => {
+      const field = searchValue.trim();
+      if (field !== '') {
+        onChange(getEntryOnEsqlOutputColumnFieldChange(entry, field), entryIndex);
+      }
     },
     [entry, entryIndex, onChange]
   );
@@ -123,23 +224,6 @@ export const BuilderEsqlOutputColumnEntryItem: React.FC<EsqlOutputColumnEntryIte
       if (selected?.value) {
         onChange(getEntryOnEsqlOutputColumnOperatorChange(entry, selected.value), entryIndex);
       }
-    },
-    [entry, entryIndex, onChange]
-  );
-
-  const columnTypeOptions = useMemo(
-    (): Array<EuiComboBoxOptionOption<ColumnType>> =>
-      columnTypes.map((type) => ({ label: type, value: type })),
-    [columnTypes]
-  );
-  const selectedColumnType = 'value_type' in entry ? entry.value_type : undefined;
-  const selectedColumnTypeOptions = useMemo(
-    () => columnTypeOptions.filter(({ value }) => value === selectedColumnType),
-    [columnTypeOptions, selectedColumnType]
-  );
-  const handleColumnTypeChange = useCallback(
-    ([selected]: Array<EuiComboBoxOptionOption<ColumnType>>): void => {
-      onChange(getEntryOnEsqlOutputColumnTypeChange(entry, selected?.value), entryIndex);
     },
     [entry, entryIndex, onChange]
   );
@@ -175,6 +259,11 @@ export const BuilderEsqlOutputColumnEntryItem: React.FC<EsqlOutputColumnEntryIte
     [entry, entryIndex, onChange]
   );
 
+  const selectedValueOptions = useMemo(
+    (): EuiComboBoxOptionOption[] => getValues(entry).map((label) => ({ label })),
+    [entry]
+  );
+
   const renderValue = (): JSX.Element => {
     switch (entry.type) {
       case OperatorTypeEnum.MATCH_ANY:
@@ -183,9 +272,8 @@ export const BuilderEsqlOutputColumnEntryItem: React.FC<EsqlOutputColumnEntryIte
             noSuggestions
             fullWidth
             isDisabled={isDisabled}
-            isInvalid={hasErrors}
             placeholder={i18n.ESQL_OUTPUT_COLUMN_VALUES_PLACEHOLDER}
-            selectedOptions={getValues(entry).map((label) => ({ label }))}
+            selectedOptions={selectedValueOptions}
             onChange={handleValuesChange}
             onCreateOption={handleCreateValue}
             aria-label={ariaLabel(i18n.VALUE)}
@@ -207,7 +295,6 @@ export const BuilderEsqlOutputColumnEntryItem: React.FC<EsqlOutputColumnEntryIte
           <EuiFieldText
             fullWidth
             disabled={isDisabled}
-            isInvalid={hasErrors}
             placeholder={i18n.ESQL_OUTPUT_COLUMN_VALUE_PLACEHOLDER}
             value={getValue(entry)}
             onChange={handleValueChange}
@@ -229,17 +316,53 @@ export const BuilderEsqlOutputColumnEntryItem: React.FC<EsqlOutputColumnEntryIte
         <EuiFormRow
           fullWidth
           label={showLabel ? i18n.FIELD : ''}
-          helpText={showLabel ? i18n.ESQL_OUTPUT_COLUMN_FIELD_HELP_TEXT : undefined}
+          helpText={
+            fieldWarning != null ? (
+              <WarningText color="warning" data-test-subj="exceptionBuilderEsqlEntryFieldWarning">
+                {fieldWarning}
+              </WarningText>
+            ) : showLabel ? (
+              hasFieldSuggestions && hasColumnsToSuggest ? (
+                i18n.ESQL_OUTPUT_COLUMN_FIELD_SUGGESTIONS_HELP_TEXT
+              ) : (
+                i18n.ESQL_OUTPUT_COLUMN_FIELD_HELP_TEXT
+              )
+            ) : undefined
+          }
         >
-          <EuiFieldText
-            fullWidth
-            disabled={isDisabled}
-            placeholder={i18n.ESQL_OUTPUT_COLUMN_FIELD_PLACEHOLDER}
-            value={entry.field ?? ''}
-            onChange={handleFieldChange}
-            aria-label={ariaLabel(i18n.FIELD)}
-            data-test-subj="exceptionBuilderEsqlEntryField"
-          />
+          {hasFieldSuggestions ? (
+            <EuiComboBox
+              fullWidth
+              isClearable
+              isDisabled={isDisabled}
+              isCaseSensitive
+              isLoading={isLoadingEsqlOutputColumns}
+              noSuggestions={!hasColumnsToSuggest}
+              placeholder={
+                hasColumnsToSuggest
+                  ? i18n.ESQL_OUTPUT_COLUMN_FIELD_SELECT_PLACEHOLDER
+                  : i18n.ESQL_OUTPUT_COLUMN_FIELD_PLACEHOLDER
+              }
+              options={fieldOptions}
+              selectedOptions={selectedFieldOptions}
+              singleSelection={SINGLE_SELECTION}
+              onChange={handleFieldSelect}
+              onCreateOption={handleCreateField}
+              aria-label={ariaLabel(i18n.FIELD)}
+              data-test-subj="exceptionBuilderEsqlEntryFieldComboBox"
+            />
+          ) : (
+            <EuiFieldText
+              fullWidth
+              disabled={isDisabled}
+              placeholder={i18n.ESQL_OUTPUT_COLUMN_FIELD_PLACEHOLDER}
+              value={entry.field ?? ''}
+              onChange={handleFieldChange}
+              onBlur={handleFieldTextBlur}
+              aria-label={ariaLabel(i18n.FIELD)}
+              data-test-subj="exceptionBuilderEsqlEntryField"
+            />
+          )}
         </EuiFormRow>
       </FieldFlexItem>
       <EuiFlexItem grow={false}>
@@ -257,29 +380,8 @@ export const BuilderEsqlOutputColumnEntryItem: React.FC<EsqlOutputColumnEntryIte
           />
         </EuiFormRow>
       </EuiFlexItem>
-      <EuiFlexItem grow={false}>
-        <EuiFormRow label={showLabel ? i18n.COLUMN_TYPE : ''}>
-          <EuiComboBox
-            isClearable={false}
-            isDisabled={isDisabled}
-            options={columnTypeOptions}
-            placeholder={i18n.COLUMN_TYPE_PLACEHOLDER}
-            selectedOptions={selectedColumnTypeOptions}
-            singleSelection={SINGLE_SELECTION}
-            onChange={handleColumnTypeChange}
-            style={FIXED_WIDTH_STYLE}
-            aria-label={ariaLabel(i18n.COLUMN_TYPE)}
-            data-test-subj="exceptionBuilderEsqlEntryColumnType"
-          />
-        </EuiFormRow>
-      </EuiFlexItem>
       <FieldFlexItem grow={5}>
-        <EuiFormRow
-          fullWidth
-          label={showLabel ? i18n.VALUE : ''}
-          isInvalid={hasErrors}
-          error={valueErrors.slice(0, MAX_PROBLEMS_SHOWN)}
-        >
+        <EuiFormRow fullWidth label={showLabel ? i18n.VALUE : ''}>
           {renderValue()}
         </EuiFormRow>
       </FieldFlexItem>

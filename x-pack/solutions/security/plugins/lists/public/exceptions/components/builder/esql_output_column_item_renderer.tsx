@@ -17,7 +17,7 @@ import { getUpdatedEntriesOnDelete } from '@kbn/securitysolution-list-utils';
 import { BuilderAndBadgeComponent } from './and_badge';
 import { BuilderEntryDeleteButtonComponent } from './entry_delete_button';
 import { BuilderEsqlOutputColumnEntryItem } from './entry_esql_output_column';
-import type { EntryFieldError } from './reducer';
+import type { EsqlOutputColumnOption } from './esql_output_column_option';
 
 const MyOverflowContainer = styled(EuiFlexItem)`
   overflow: hidden;
@@ -28,25 +28,27 @@ interface BuilderEsqlOutputColumnExceptionItemProps {
   andLogicIncluded: boolean;
   exceptionItem: ExceptionsBuilderExceptionItem;
   exceptionItemIndex: number;
+  esqlOutputColumns?: readonly EsqlOutputColumnOption[];
   isDisabled?: boolean;
+  isLoadingEsqlOutputColumns?: boolean;
   isOnlyItem: boolean;
   onChangeExceptionItem: (item: ExceptionsBuilderExceptionItem, index: number) => void;
   onDeleteExceptionItem: (item: ExceptionsBuilderExceptionItem, index: number) => void;
-  setErrorsExist: (error: EntryFieldError) => void;
 }
 
-/** An exception item that applies to the ES|QL output columns: its entries are typed by hand, and there are no nested entries. */
+/** An exception item that applies to the ES|QL output columns: its entries can name a suggested column or any other, and there are no nested entries. */
 export const BuilderEsqlOutputColumnExceptionItem =
   React.memo<BuilderEsqlOutputColumnExceptionItemProps>(
     ({
       andLogicIncluded,
       exceptionItem,
       exceptionItemIndex,
+      esqlOutputColumns,
       isDisabled = false,
+      isLoadingEsqlOutputColumns = false,
       isOnlyItem,
       onChangeExceptionItem,
       onDeleteExceptionItem,
-      setErrorsExist,
     }) => {
       const handleEntryChange = useCallback(
         (entry: BuilderEntry, entryIndex: number): void => {
@@ -94,9 +96,10 @@ export const BuilderEsqlOutputColumnExceptionItem =
                           entry={entry}
                           entryIndex={index}
                           exceptionItemIndex={exceptionItemIndex}
+                          esqlOutputColumns={esqlOutputColumns}
                           isDisabled={isDisabled}
+                          isLoadingEsqlOutputColumns={isLoadingEsqlOutputColumns}
                           onChange={handleEntryChange}
-                          setErrorsExist={setErrorsExist}
                           showLabel={exceptionItemIndex === 0 && index === 0}
                         />
                       </MyOverflowContainer>

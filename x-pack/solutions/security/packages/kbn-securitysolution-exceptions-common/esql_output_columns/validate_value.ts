@@ -6,10 +6,7 @@
  */
 
 import type { EsqlOutputColumnType } from './column_types';
-import type { EsqlOutputColumnEntryType } from './entry_support';
-import { isEntryTypeSupportedOnColumnType } from './entry_support';
 import { isIP } from './ip';
-import { toIpRange } from './ip_range';
 
 export type IntegerColumnType = Extract<EsqlOutputColumnType, 'integer' | 'long' | 'unsigned_long'>;
 export type DateColumnType = Extract<EsqlOutputColumnType, 'date' | 'date_nanos'>;
@@ -52,10 +49,6 @@ export const parseIntegerValue = (value: string, type: IntegerColumnType): bigin
 export const isBooleanValue = (value: string): boolean => value === 'true' || value === 'false';
 
 export const isIpValue = (value: string): boolean => isIP(value) !== 0;
-
-/** An address, or a block of addresses in CIDR notation, which the compiler writes as the range from its first to its last address. */
-export const isIpOrCidrValue = (value: string): boolean =>
-  value.includes('/') ? toIpRange(value) !== undefined : isIpValue(value);
 
 export const isVersionValue = (value: string): boolean => VERSION_PATTERN.test(value);
 
@@ -233,96 +226,4 @@ export const toLikePattern = (value: string): string | undefined => {
     }
   }
   return pattern;
-};
-
-/** Whether the value can be written for the column type, which a `double` or a `geo_point` column cannot. */
-const isValueValidForColumnType = (value: string, columnType: EsqlOutputColumnType): boolean => {
-  switch (columnType) {
-    case 'keyword':
-    case 'text':
-      return true;
-    case 'boolean':
-      return isBooleanValue(value);
-    case 'integer':
-    case 'long':
-    case 'unsigned_long':
-      return parseIntegerValue(value, columnType) !== undefined;
-    case 'ip':
-      return isIpOrCidrValue(value);
-    case 'version':
-      return isVersionValue(value);
-    case 'date':
-    case 'date_nanos':
-      return parseDateValue(value, columnType) !== undefined;
-    default:
-      // a `double` has no equality that is safe to write
-      return false;
-  }
-};
-
-/** Why an entry cannot be tested on a column of the type. The UI translates the problem, and `describeInvalidValueProblem` writes it in English. */
-export type InvalidValueProblem =
-  | {
-      code: 'entry_type_not_supported_on_column_type';
-      entryType: EsqlOutputColumnEntryType;
-      columnType: EsqlOutputColumnType;
-    }
-  | { code: 'wildcard_too_long'; maxLength: number }
-  | { code: 'wildcard_ends_with_backslash'; value: string }
-  | { code: 'value_not_valid_for_column_type'; value: string; columnType: EsqlOutputColumnType };
-
-/**
- * The problem of the value of an entry that cannot be tested on a column of the type, or `undefined` when it can: the entry type
- * is not supported on the type, or the value does not fit it.
- */
-export const getInvalidValueProblem = ({
-  entryType,
-  columnType,
-  value,
-}: {
-  entryType: EsqlOutputColumnEntryType;
-  columnType: EsqlOutputColumnType;
-  value: string;
-}): InvalidValueProblem | undefined => {
-  if (!isEntryTypeSupportedOnColumnType(entryType, columnType)) {
-    return { code: 'entry_type_not_supported_on_column_type', entryType, columnType };
-  }
-  if (entryType === 'exists') {
-    return undefined;
-  }
-  if (entryType === 'wildcard') {
-    if (value.length > MAX_WILDCARD_LENGTH) {
-      return { code: 'wildcard_too_long', maxLength: MAX_WILDCARD_LENGTH };
-    }
-    return toLikePattern(value) === undefined
-      ? { code: 'wildcard_ends_with_backslash', value }
-      : undefined;
-  }
-  return isValueValidForColumnType(value, columnType)
-    ? undefined
-    : { code: 'value_not_valid_for_column_type', value, columnType };
-};
-
-/** The problem in English, as the API returns it. */
-export const describeInvalidValueProblem = (problem: InvalidValueProblem): string => {
-  switch (problem.code) {
-    case 'entry_type_not_supported_on_column_type':
-      return `an entry of type "${problem.entryType}" is not supported on a column of type ${problem.columnType}`;
-    case 'wildcard_too_long':
-      return `a wildcard value cannot be longer than ${problem.maxLength} characters`;
-    case 'wildcard_ends_with_backslash':
-      return `value "${problem.value}" cannot end in a lone backslash`;
-    case 'value_not_valid_for_column_type':
-      return `value "${problem.value}" is not valid for a column of type ${problem.columnType}`;
-  }
-};
-
-/** Why the value of an entry cannot be tested on a column of the type, in English, or `undefined` when it can. */
-export const getInvalidValueReason = (args: {
-  entryType: EsqlOutputColumnEntryType;
-  columnType: EsqlOutputColumnType;
-  value: string;
-}): string | undefined => {
-  const problem = getInvalidValueProblem(args);
-  return problem === undefined ? undefined : describeInvalidValueProblem(problem);
 };

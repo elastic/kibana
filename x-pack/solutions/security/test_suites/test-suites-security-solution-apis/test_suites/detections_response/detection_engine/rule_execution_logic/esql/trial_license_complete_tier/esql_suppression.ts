@@ -2075,7 +2075,6 @@ export default ({ getService }: FtrProviderContext) => {
                   operator: 'included',
                   type: 'match',
                   value: 'GOLD',
-                  value_type: 'keyword',
                 },
               ],
             ],

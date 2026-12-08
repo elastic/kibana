@@ -31,17 +31,34 @@ export type BulkCloseRuntimeMappings = Record<string, RuntimeFieldMapping>;
 export const MAX_RUNTIME_FIELDS_PER_REQUEST = 100;
 
 /**
+ * Converts a value of `_source` into epoch milliseconds for a `date` runtime field. A number is taken as epoch milliseconds. A text is
+ * read as an instant (`2026-09-30T14:05:09Z`), as a date with an offset, as a date and time without a zone (read as UTC), or as a day
+ * (`2026-09-30`, read as midnight UTC). A column that the rule query outputs as text can hold any of these. Text in another format
+ * throws. `on_script_error: continue` then leaves the alert without a value.
+ */
+const TO_EPOCH_MILLIS_FUNCTION = `
+  long toEpochMillis(def value) {
+    if (value instanceof Number) { return ((Number) value).longValue(); }
+    String text = value.toString().trim();
+    try { return Instant.parse(text).toEpochMilli(); } catch (DateTimeException e) {}
+    try { return OffsetDateTime.parse(text).toInstant().toEpochMilli(); } catch (DateTimeException e) {}
+    try { return LocalDateTime.parse(text).toInstant(ZoneOffset.UTC).toEpochMilli(); } catch (DateTimeException e) {}
+    return LocalDate.parse(text).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli();
+  }
+`;
+
+/**
  * What the script emits for each value that it reads from `_source`. A `keyword` runtime field takes a string, and
  * `_source` can hold a number there (an `unsigned_long` column of an ES|QL rule alert). The value is written as text. A
- * `date` runtime field takes epoch milliseconds, and `_source` holds a date as ISO-8601 text (or as epoch milliseconds). The
- * text is parsed. The other types take the value as it is.
+ * `date` runtime field takes epoch milliseconds. `_source` holds a date as text or as epoch milliseconds (see
+ * `TO_EPOCH_MILLIS_FUNCTION`). The other types take the value as it is.
  */
 const getEmittedValue = (type: estypes.MappingRuntimeFieldType, variable: string): string => {
   switch (type) {
     case 'keyword':
       return `String.valueOf(${variable})`;
     case 'date':
-      return `(${variable} instanceof String ? Instant.parse(${variable}).toEpochMilli() : ((Number) ${variable}).longValue())`;
+      return `toEpochMillis(${variable})`;
     default:
       return variable;
   }
@@ -53,7 +70,8 @@ const getEmittedValue = (type: estypes.MappingRuntimeFieldType, variable: string
  * and the flat-dotted-key fallback (`{"source.ip_ecs": ...}`), and emits
  * each element if the stored value is an array. A `keyword` field emits
  * each value as text, and a `date` field emits it as epoch milliseconds
- * (see `getEmittedValue`).
+ * (see `getEmittedValue`). A value that a `date` field cannot read leaves the
+ * alert without a value.
  *
  * `on_script_error: 'continue'` tells ES that if the emit throws (typically
  * because the value in `_source` doesn't match the declared runtime type —
@@ -74,7 +92,7 @@ export const buildSourceReadingRuntimeField = (
   type,
   on_script_error: 'continue',
   script: {
-    source: `
+    source: `${type === 'date' ? TO_EPOCH_MILLIS_FUNCTION : ''}
       def v = params._source[params.fieldName];
       if (v == null) {
         def cur = params._source;

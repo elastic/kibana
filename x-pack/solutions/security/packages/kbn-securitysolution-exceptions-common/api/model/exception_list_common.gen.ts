@@ -193,7 +193,8 @@ export type ExceptionListItemType = z.infer<typeof ExceptionListItemType>;
 /**
   * What the exception item applies to:
 * `source_documents`: the documents of the source indices, before the query of the rule runs. This is how every exception works, and an item without `applies_to` has this value.
-* `esql_output_columns`: the rows that the query of an ES|QL rule outputs, tested on the output columns of the query. Every entry of such an item needs a `value_type`. Only ES|QL rules apply these items, and no other rule type does.
+* `esql_output_columns`: the rows that the query of an ES|QL rule outputs, tested on the output columns of the query. The value of each entry is written for the type that the query outputs for its column, when the rule runs. Only ES|QL rules apply these items, and no other rule type does.
+An item cannot change its `applies_to`. A request that updates an item with `applies_to` set to `esql_output_columns` must send `applies_to` with that value, because a request without it is read as `source_documents`.
 
   */
 export const ExceptionListItemAppliesTo = lazySchema(() =>

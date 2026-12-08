@@ -37,12 +37,12 @@ import {
 import { fetchSourceDocuments } from './fetch_source_documents';
 import { applyEndStageExceptions } from './utils/end_stage_exceptions/apply_end_stage_exceptions';
 import type { EndStageExceptionsResult } from './utils/end_stage_exceptions/apply_end_stage_exceptions';
-import { ColumnTypeMismatchError } from './utils/end_stage_exceptions/column_type_mismatch_error';
 import { EndStageLimitExceededError } from './utils/end_stage_exceptions/end_stage_limit_exceeded_error';
 import {
   ExceptionsClauseLimitError,
   explainClauseLimit,
 } from './utils/end_stage_exceptions/exceptions_clause_limit_error';
+import { reportClusterFailures } from './utils/end_stage_exceptions/report_cluster_failures';
 import { InvalidExceptionValuesError } from './utils/end_stage_exceptions/invalid_exception_values_error';
 import { buildReasonMessageForEsqlAlert } from '../utils/reason_formatters';
 import type { BuildReasonMessage } from '../utils/reason_formatters';
@@ -51,7 +51,6 @@ import type { SecurityRuleServices, SecuritySharedParams, SignalSource } from '.
 import { getDataTierFilter } from '../utils/get_data_tier_filter';
 import { getDataStreamNamespaceFilter } from '../utils/get_data_stream_namespace_filter';
 import { checkErrorDetails } from '../utils/check_error_details';
-import { logClusterShardFailuresEsql } from '../utils/log_cluster_shard_failures_esql';
 import type { ExcludedDocument, EsqlState } from './types';
 
 import {
@@ -103,7 +102,7 @@ const getQueryWithOutputColumnExceptions = async ({
   } = sharedParams;
   const items = removeExpiredExceptions(outputColumnExceptionItems ?? [], startedAt);
   if (items.length === 0) {
-    return { query: transformedQuery, warnings: [] };
+    return { query: transformedQuery, warnings: [], usages: [] };
   }
 
   return applyEndStageExceptions({
@@ -194,19 +193,24 @@ export const esqlExecutor = async ({
     let iteration = 0;
     let totalEventsFound = 0;
     const removedMetadataColumns = new Set<string>();
+    // the clusters that the warning for the exceptions at the end of the query already named
+    const reportedClusters = new Set<string>();
     try {
       // The exceptions on the output columns of the query are inlined at the end of the query. The other exceptions
       // are in the DSL filter, which the common wrapper builds from them alone.
-      const { query: queryToRun, warnings: outputColumnExceptionWarnings } =
-        await getQueryWithOutputColumnExceptions({
-          sharedParams,
-          services,
-          transformedQuery,
-          size,
-          filters: [...dataTiersFilters, ...dataStreamNamespaceFilters],
-          excludedDocuments,
-          ruleExecutionTimeout,
-        });
+      const {
+        query: queryToRun,
+        warnings: outputColumnExceptionWarnings,
+        usages: exceptionFunctionUsages,
+      } = await getQueryWithOutputColumnExceptions({
+        sharedParams,
+        services,
+        transformedQuery,
+        size,
+        filters: [...dataTiersFilters, ...dataStreamNamespaceFilters],
+        excludedDocuments,
+        ruleExecutionTimeout,
+      });
       result.warningMessages.push(...outputColumnExceptionWarnings);
 
       while (result.createdSignalsCount <= tuple.maxSignals) {
@@ -264,7 +268,14 @@ export const esqlExecutor = async ({
           throw error;
         });
 
-        logClusterShardFailuresEsql({ response, result });
+        reportClusterFailures({
+          response,
+          result,
+          usages: exceptionFunctionUsages,
+          ruleQuery: transformedQuery,
+          isRuleAggregating,
+          reportedClusters,
+        });
 
         if (!isRuleAggregating && iteration === 0) {
           const missingIdWarning = checkMissingIdFieldWarning({
@@ -446,7 +457,6 @@ export const esqlExecutor = async ({
       if (
         checkErrorDetails(error).isUserError ||
         error instanceof InvalidExceptionValuesError ||
-        error instanceof ColumnTypeMismatchError ||
         error instanceof EndStageLimitExceededError ||
         error instanceof ExceptionsClauseLimitError
       ) {

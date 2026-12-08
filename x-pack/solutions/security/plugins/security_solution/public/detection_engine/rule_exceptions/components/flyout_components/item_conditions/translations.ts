@@ -80,18 +80,11 @@ export const COMPUTED_COLUMNS_WARNING_TITLE = i18n.translate(
   }
 );
 
-export const COMPUTED_COLUMNS_NO_EFFECT_WARNING_TITLE = i18n.translate(
-  'xpack.securitySolution.rule_exceptions.flyoutComponents.itemConditions.computedColumnsNoEffectWarningTitle',
-  {
-    defaultMessage: 'This exception has no effect on the selected rules',
-  }
-);
-
-export const COMPUTED_COLUMNS_NO_EFFECT_WARNING_BODY = i18n.translate(
-  'xpack.securitySolution.rule_exceptions.flyoutComponents.itemConditions.computedColumnsNoEffectWarningBody',
+export const APPLIES_TO_COMPUTED_COLUMNS_UNAVAILABLE = i18n.translate(
+  'xpack.securitySolution.rule_exceptions.flyoutComponents.itemConditions.appliesToComputedColumnsUnavailable',
   {
     defaultMessage:
-      'It only applies to ES|QL rules, and none of the selected rules is an ES|QL rule. It takes effect on ES|QL rules that use the list that holds it.',
+      'Computed columns only exist in ES|QL rules. None of the selected rules is an ES|QL rule.',
   }
 );
 

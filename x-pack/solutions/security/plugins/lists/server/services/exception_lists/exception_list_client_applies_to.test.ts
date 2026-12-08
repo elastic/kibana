@@ -18,13 +18,12 @@ import { getCreateExceptionListItemOptionsMock } from './exception_list_client.m
 
 const esqlEntries: ExceptionListItemEntryArray = [
   {
-    value_type: 'keyword',
     field: 'target_host',
     operator: 'included',
     type: 'match',
     value: 'dc-01',
   },
-  { value_type: 'double', field: 'score', operator: 'excluded', type: 'exists' },
+  { field: 'score', operator: 'excluded', type: 'exists' },
 ];
 
 const listSavedObject = {

@@ -62,15 +62,10 @@ export const exceptionListSchemaV1 = schema.object(
   { unknowns: 'allow' }
 );
 
-/** Adds what an item that applies to the ES|QL output columns needs: `applies_to` on the item and `value_type` on its entries. */
+/** Adds what an item that applies to the ES|QL output columns needs: `applies_to` on the item. */
 export const exceptionListSchemaV2 = exceptionListSchemaV1.extends(
   {
     applies_to: schema.maybe(schema.string()),
-    entries: schema.maybe(
-      schema.arrayOf(
-        entrySchemaV1.extends({ value_type: schema.maybe(schema.string()) }, { unknowns: 'allow' })
-      )
-    ),
   },
   { unknowns: 'allow' }
 );
@@ -89,11 +84,6 @@ export const exceptionListModelVersions: SavedObjectsModelVersionMap = {
       {
         addedMappings: {
           applies_to: { ignore_above: 1024, type: 'keyword' },
-          entries: {
-            properties: {
-              value_type: { ignore_above: 1024, type: 'keyword' },
-            },
-          },
         },
         type: 'mappings_addition',
       },

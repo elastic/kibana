@@ -123,6 +123,65 @@ describe('useCloseAlertsFromExceptions', () => {
     });
   });
 
+  describe('bulk closing alerts for items on the output columns of an ES|QL rule', () => {
+    const computedItem = {
+      ...getExceptionListItemSchemaMock(),
+      applies_to: 'esql_output_columns' as const,
+    };
+    const ruleTypeFilter = expect.objectContaining({
+      query: { term: { 'kibana.alert.rule.rule_type_id': 'siem.esqlRule' } },
+    });
+
+    it('only matches the alerts that ES|QL rules generated', async () => {
+      const closeAlerts = renderCloseAlerts();
+
+      await act(async () => {
+        await closeAlerts({ ruleStaticIds, exceptionItems: [computedItem], bulkCloseIndex });
+      });
+
+      expect(getEsQueryFilterMock).toHaveBeenCalledTimes(1);
+      expect(getEsQueryFilterMock.mock.calls[0][2]).toEqual(
+        expect.arrayContaining([ruleTypeFilter])
+      );
+      expect(updateAlertStatusMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not restrict the alerts of an item on the source fields', async () => {
+      const closeAlerts = renderCloseAlerts();
+
+      await act(async () => {
+        await closeAlerts({ ruleStaticIds, exceptionItems, bulkCloseIndex });
+      });
+
+      expect(getEsQueryFilterMock.mock.calls[0][2]).not.toEqual(
+        expect.arrayContaining([ruleTypeFilter])
+      );
+    });
+
+    it('closes the alerts of the items on the source fields and the ones of the computed columns with one request each, and adds up the result', async () => {
+      const closeAlerts = renderCloseAlerts();
+      updateAlertStatusMock
+        .mockResolvedValueOnce({ updated: 2, version_conflicts: 1 })
+        .mockResolvedValueOnce({ updated: 3, version_conflicts: 0 });
+
+      await act(async () => {
+        await closeAlerts({
+          ruleStaticIds,
+          exceptionItems: [...exceptionItems, computedItem],
+          bulkCloseIndex,
+        });
+      });
+
+      expect(updateAlertStatusMock).toHaveBeenCalledTimes(2);
+      expect(getEsQueryFilterMock.mock.calls[0][2]).not.toEqual(
+        expect.arrayContaining([ruleTypeFilter])
+      );
+      expect(getEsQueryFilterMock.mock.calls[1][2]).toEqual(
+        expect.arrayContaining([ruleTypeFilter])
+      );
+    });
+  });
+
   it('forwards the closing reason to both requests when closing a single alert and bulk closing', async () => {
     const closeAlerts = renderCloseAlerts();
 

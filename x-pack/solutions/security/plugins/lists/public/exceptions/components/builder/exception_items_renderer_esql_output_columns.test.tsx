@@ -50,11 +50,11 @@ const lastItems = (onChange: jest.Mock): Array<Record<string, unknown>> =>
   onChange.mock.calls[onChange.mock.calls.length - 1][0].exceptionItems;
 
 describe('ExceptionBuilderComponent with an item that applies to the ES|QL output columns', () => {
-  it('shows an entry with a typed field and a column type, and no field suggestions', () => {
+  it('shows an entry with a typed field, and no column type and no field suggestions', () => {
     renderBuilder({ appliesTo: 'esql_output_columns' });
 
     expect(screen.getByTestId('exceptionBuilderEsqlEntryField')).toBeInTheDocument();
-    expect(screen.getByTestId('exceptionBuilderEsqlEntryColumnType')).toBeInTheDocument();
+    expect(screen.queryByTestId('exceptionBuilderEsqlEntryColumnType')).toBeNull();
     expect(screen.queryByTestId('fieldAutocompleteComboBox')).toBeNull();
   });
 
@@ -73,67 +73,41 @@ describe('ExceptionBuilderComponent with an item that applies to the ES|QL outpu
     expect(screen.queryByTestId('exceptionBuilderEsqlEntryField')).toBeNull();
   });
 
-  it('does not report an item until its entry has a column type', async () => {
+  it('does not report an item until its entry has a field and a value', async () => {
     const onChange = renderBuilder({ appliesTo: 'esql_output_columns' });
 
     await userEvent.type(screen.getByTestId('exceptionBuilderEsqlEntryField'), 'risk');
-    await userEvent.type(screen.getByTestId('exceptionBuilderEsqlEntryValue'), 'low');
 
     expect(lastItems(onChange)).toEqual([]);
   });
 
-  it('reports the item with applies_to and the column type of its entries once the entry is complete', async () => {
+  it('reports the item with applies_to once the entry is complete, without the type of the column', async () => {
     const onChange = renderBuilder({ appliesTo: 'esql_output_columns' });
 
     await userEvent.type(screen.getByTestId('exceptionBuilderEsqlEntryField'), 'risk');
-    await userEvent.click(
-      within(screen.getByTestId('exceptionBuilderEsqlEntryColumnType')).getByTestId(
-        'comboBoxToggleListButton'
-      )
-    );
-    await userEvent.click(screen.getByRole('option', { name: 'keyword' }));
     await userEvent.type(screen.getByTestId('exceptionBuilderEsqlEntryValue'), 'low');
 
     await waitFor(() => {
       const [item] = lastItems(onChange);
       expect(item).toMatchObject({
         applies_to: 'esql_output_columns',
-        entries: [
-          {
-            value_type: 'keyword',
-            field: 'risk',
-            operator: 'included',
-            type: 'match',
-            value: 'low',
-          },
-        ],
+        entries: [{ field: 'risk', operator: 'included', type: 'match', value: 'low' }],
       });
+      expect((item.entries as Array<Record<string, unknown>>)[0]).not.toHaveProperty('value_type');
     });
   });
 
-  it('tells the parent that the item has an error while a value does not fit the column type, so that it cannot be saved', async () => {
+  it('does not report an error for a value, whatever the column is, because the rule checks it when it runs', async () => {
     const onChange = renderBuilder({ appliesTo: 'esql_output_columns' });
-    const lastErrorExists = (): boolean =>
-      onChange.mock.calls[onChange.mock.calls.length - 1][0].errorExists;
 
     await userEvent.type(screen.getByTestId('exceptionBuilderEsqlEntryField'), 'src_ip');
-    await userEvent.click(
-      within(screen.getByTestId('exceptionBuilderEsqlEntryColumnType')).getByTestId(
-        'comboBoxToggleListButton'
-      )
-    );
-    await userEvent.click(screen.getByRole('option', { name: 'ip' }));
     await userEvent.type(screen.getByTestId('exceptionBuilderEsqlEntryValue'), 'bogus');
 
-    await waitFor(() => expect(lastErrorExists()).toBe(true));
-    expect(
-      screen.getByText('"bogus" is not a valid value for a column of type ip')
-    ).toBeInTheDocument();
-
-    await userEvent.clear(screen.getByTestId('exceptionBuilderEsqlEntryValue'));
-    await userEvent.type(screen.getByTestId('exceptionBuilderEsqlEntryValue'), '10.0.0.1');
-
-    await waitFor(() => expect(lastErrorExists()).toBe(false));
+    await waitFor(() => {
+      const [item] = lastItems(onChange);
+      expect(item).toBeDefined();
+    });
+    expect(onChange.mock.calls[onChange.mock.calls.length - 1][0].errorExists).toBe(false);
   });
 
   it('adds an entry, and an item with OR, that apply to the same', async () => {
@@ -152,5 +126,88 @@ describe('ExceptionBuilderComponent with an item that applies to the ES|QL outpu
 
     await waitFor(() => expect(onChange).toHaveBeenCalled());
     expect(lastItems(onChange).every((item) => !('applies_to' in item))).toBe(true);
+  });
+
+  describe('with the columns of the rule query', () => {
+    const esqlOutputColumns = [
+      { name: 'risk', supported: true, type: 'keyword' },
+      { name: 'location', supported: false, type: 'geo_point' },
+    ];
+
+    it('suggests the columns for the field', async () => {
+      renderBuilder({ appliesTo: 'esql_output_columns', esqlOutputColumns });
+
+      await userEvent.click(
+        within(screen.getByTestId('exceptionBuilderEsqlEntryFieldComboBox')).getByTestId(
+          'comboBoxToggleListButton'
+        )
+      );
+
+      expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+        'riskkeyword',
+        'locationgeo_point (not supported)',
+      ]);
+    });
+
+    it('reports the item with the selected column', async () => {
+      const onChange = renderBuilder({ appliesTo: 'esql_output_columns', esqlOutputColumns });
+
+      await userEvent.click(
+        within(screen.getByTestId('exceptionBuilderEsqlEntryFieldComboBox')).getByTestId(
+          'comboBoxToggleListButton'
+        )
+      );
+      await userEvent.click(screen.getByRole('option', { name: /^risk/ }));
+      await userEvent.type(screen.getByTestId('exceptionBuilderEsqlEntryValue'), 'low');
+
+      await waitFor(() => {
+        expect(lastItems(onChange)[0]).toMatchObject({
+          applies_to: 'esql_output_columns',
+          entries: [{ field: 'risk', operator: 'included', type: 'match', value: 'low' }],
+        });
+      });
+    });
+
+    it('keeps the warning of an entry when another entry is on a column that the query does not output', async () => {
+      renderBuilder({ appliesTo: 'esql_output_columns', esqlOutputColumns });
+
+      await userEvent.click(screen.getByTestId('exceptionsAndButton'));
+      const [first, second] = screen.getAllByTestId('exceptionBuilderEsqlEntryFieldComboBox');
+      await userEvent.click(within(first).getByTestId('comboBoxToggleListButton'));
+      await userEvent.click(screen.getByRole('option', { name: /^location/ }));
+      await userEvent.type(within(second).getByRole('combobox'), 'ghost{enter}');
+
+      expect(screen.getAllByTestId('exceptionBuilderEsqlEntryFieldWarning')).toHaveLength(1);
+    });
+
+    it('shows the combo box for the field of every entry', async () => {
+      renderBuilder({ appliesTo: 'esql_output_columns', esqlOutputColumns });
+
+      await userEvent.click(screen.getByTestId('exceptionsAndButton'));
+
+      expect(screen.getAllByTestId('exceptionBuilderEsqlEntryFieldComboBox')).toHaveLength(2);
+    });
+
+    it('keeps the text box for the field when the form cannot suggest columns', () => {
+      renderBuilder({ appliesTo: 'esql_output_columns' });
+
+      expect(screen.getByTestId('exceptionBuilderEsqlEntryField')).toBeInTheDocument();
+      expect(screen.queryByTestId('exceptionBuilderEsqlEntryFieldComboBox')).toBeNull();
+    });
+
+    it('keeps the combo box for the field when the columns could not be read', () => {
+      renderBuilder({ appliesTo: 'esql_output_columns', esqlOutputColumns: [] });
+
+      expect(screen.getByTestId('exceptionBuilderEsqlEntryFieldComboBox')).toBeInTheDocument();
+      expect(screen.queryByTestId('exceptionBuilderEsqlEntryField')).toBeNull();
+    });
+
+    it('does not change the field of an item on the source documents', () => {
+      renderBuilder({ esqlOutputColumns, isLoadingEsqlOutputColumns: true });
+
+      expect(screen.getByTestId('fieldAutocompleteComboBox')).toBeInTheDocument();
+      expect(screen.queryByTestId('exceptionBuilderEsqlEntryFieldComboBox')).toBeNull();
+      expect(screen.queryByTestId('exceptionBuilderEsqlEntryField')).toBeNull();
+    });
   });
 });

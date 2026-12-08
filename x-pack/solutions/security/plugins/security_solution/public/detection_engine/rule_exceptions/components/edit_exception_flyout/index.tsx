@@ -42,6 +42,7 @@ import {
 
 import type { Moment } from 'moment';
 import moment from 'moment';
+import { isEsqlOutputColumnsItem } from '@kbn/securitysolution-exceptions-common/esql_output_columns';
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import {
   isEqlRule,
@@ -57,6 +58,7 @@ import { ExceptionsLinkedToLists } from '../flyout_components/linked_to_list';
 import { ExceptionsLinkedToRule } from '../flyout_components/linked_to_rule';
 import { ExceptionItemsFlyoutAlertsActions } from '../flyout_components/alerts_actions';
 import { useRuntimeFieldsForBulkClose } from '../flyout_components/alerts_actions/use_runtime_fields_for_bulk_close';
+import { useEsqlOutputColumnOptions } from '../../logic/use_esql_output_column_options';
 import { useSignalIndexPatterns } from '../flyout_components/alerts_actions/use_signal_index_patterns';
 import { ExceptionsConditions } from '../flyout_components/item_conditions';
 
@@ -167,6 +169,13 @@ const EditExceptionFlyoutComponent: React.FC<EditExceptionFlyoutProps> = ({
     areSignalIndexPatternsReady,
   } = useSignalIndexPatterns();
 
+  // The type of a computed column, to match the alerts that hold it. It is read from the query of the rule, which the form has already asked for.
+  const { options: esqlOutputColumns, isLoading: isEsqlOutputColumnsLoading } =
+    useEsqlOutputColumnOptions({
+      rules: bulkCloseAlerts ? rules : null,
+      appliesTo: exceptionItems.some(isEsqlOutputColumnsItem) ? 'esql_output_columns' : undefined,
+    });
+
   const runtimeFieldsResolution = useRuntimeFieldsForBulkClose({
     exceptionListItems: exceptionItems,
     shouldBulkCloseAlert: bulkCloseAlerts,
@@ -174,6 +183,8 @@ const EditExceptionFlyoutComponent: React.FC<EditExceptionFlyoutProps> = ({
     isSourceIndexPatternsLoading: isLoading,
     alertsIndexPatterns: signalIndexPatterns,
     areAlertsIndexPatternsReady: areSignalIndexPatternsReady,
+    esqlOutputColumns,
+    isEsqlOutputColumnsLoading,
   });
 
   const allowLargeValueLists = useMemo((): boolean => {

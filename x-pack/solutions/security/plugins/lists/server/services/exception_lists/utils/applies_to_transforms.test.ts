@@ -71,16 +71,6 @@ describe('transforms of the items and what they apply to', () => {
         ).toBe(appliesTo);
       }
     );
-
-    it('reads the value_type of the entries', () => {
-      const entries = [
-        { value_type: 'keyword', field: 'f', operator: 'included', type: 'match', value: 'v' },
-      ] as ExceptionListSoSchema['entries'];
-      expect(
-        transformSavedObjectToExceptionListItem({ savedObject: itemSavedObject({ entries }) })
-          .entries
-      ).toEqual(entries);
-    });
   });
 
   describe('transformSavedObjectUpdateToExceptionListItem', () => {

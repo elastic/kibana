@@ -7,7 +7,9 @@
 
 export * from './applies_to';
 export * from './column_types';
+export * from './entry_column_type_problem';
 export * from './entry_support';
+export * from './infer_runtime_type';
 export * from './ip';
 export * from './ip_range';
 export * from './validate_item';

@@ -18,6 +18,7 @@ import { buildExceptionFilter } from '../../services/exception_lists/build_excep
 import type { ListsPluginRouter } from '../../types';
 import { getExceptionFilterRequest } from '../../../common/api';
 import { buildRouteValidation, buildSiemResponse } from '../utils';
+import { getSourceDocumentItems } from '../utils/get_source_document_items';
 
 const MAX_EXCEPTION_LIST_IDS = 10_000;
 const MAX_EXCEPTIONS = 1_000;
@@ -108,7 +109,8 @@ export const getExceptionFilterRoute = (router: ListsPluginRouter): void => {
               sortField: undefined,
               sortOrder: undefined,
             });
-            exceptionItems.push(...items);
+            // Timeline searches source events, where a computed column does not exist
+            exceptionItems.push(...getSourceDocumentItems(items));
           } else {
             const { exceptions } = request.body;
             if (exceptions.length > MAX_EXCEPTIONS) {

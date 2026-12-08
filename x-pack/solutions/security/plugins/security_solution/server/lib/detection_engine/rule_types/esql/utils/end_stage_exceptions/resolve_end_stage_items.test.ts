@@ -16,9 +16,8 @@ type Entry = EntriesArray[number];
 const match = (
   field: string,
   value: string,
-  columnType: string,
   operator: 'included' | 'excluded' = 'included'
-): Entry => ({ field, operator, type: 'match', value, value_type: columnType } as Entry);
+): Entry => ({ field, operator, type: 'match', value });
 
 const itemOf = (id: string, entries: Entry[]) =>
   getExceptionListItemSchemaMock({ item_id: id, name: id, entries: entries as EntriesArray });
@@ -27,7 +26,7 @@ const columns = (entries: Array<[string, string]>): OutputColumns => new Map(ent
 
 describe('resolveEndStageItems', () => {
   it('writes an item whose columns the query outputs with the declared types', () => {
-    const item = itemOf('a', [match('risk', 'low', 'keyword'), match('count', '3', 'long')]);
+    const item = itemOf('a', [match('risk', 'low'), match('count', '3')]);
 
     const result = resolveEndStageItems({
       items: [item],
@@ -38,18 +37,21 @@ describe('resolveEndStageItems', () => {
     });
 
     expect(result.skippedItems).toEqual([]);
-    expect(result.typeMismatches).toEqual([]);
     expect(result.endStageItems).toEqual([
       {
         item,
         clause: 'NOT ((MV_CONTAINS(risk, "low")) AND (MV_CONTAINS(count, 3::long)))',
         terms: 2,
+        usages: [
+          { function: 'MV_CONTAINS', field: 'risk', entryType: 'match', excluded: false },
+          { function: 'MV_CONTAINS', field: 'count', entryType: 'match', excluded: false },
+        ],
       },
     ]);
   });
 
   it('skips an item with an entry that has an inclusive operator on a column that the query does not output, because it never matches', () => {
-    const item = itemOf('a', [match('risk', 'low', 'keyword'), match('ghost', 'x', 'keyword')]);
+    const item = itemOf('a', [match('risk', 'low'), match('ghost', 'x')]);
 
     const result = resolveEndStageItems({
       items: [item],
@@ -68,11 +70,7 @@ describe('resolveEndStageItems', () => {
   });
 
   it('names every column that the query does not output, once', () => {
-    const item = itemOf('a', [
-      match('x', '1', 'keyword'),
-      match('y', '1', 'keyword'),
-      match('x', '2', 'keyword'),
-    ]);
+    const item = itemOf('a', [match('x', '1'), match('y', '1'), match('x', '2')]);
 
     const { skippedItems } = resolveEndStageItems({ items: [item], outputColumns: columns([]) });
 
@@ -80,10 +78,7 @@ describe('resolveEndStageItems', () => {
   });
 
   it('leaves out an entry with an exclusive operator on a column that the query does not output, because it is true for every row', () => {
-    const item = itemOf('a', [
-      match('risk', 'low', 'keyword'),
-      match('ghost', 'x', 'keyword', 'excluded'),
-    ]);
+    const item = itemOf('a', [match('risk', 'low'), match('ghost', 'x', 'excluded')]);
 
     const result = resolveEndStageItems({
       items: [item],
@@ -92,30 +87,32 @@ describe('resolveEndStageItems', () => {
 
     expect(result.skippedItems).toEqual([]);
     expect(result.endStageItems).toEqual([
-      { item, clause: 'NOT (MV_CONTAINS(risk, "low"))', terms: 1 },
+      {
+        item,
+        clause: 'NOT (MV_CONTAINS(risk, "low"))',
+        terms: 1,
+        usages: [{ function: 'MV_CONTAINS', field: 'risk', entryType: 'match', excluded: false }],
+      },
     ]);
   });
 
   it('excludes every row for an item whose entries all have an exclusive operator on columns that the query does not output, as the DSL filter does for a field that exists nowhere', () => {
-    const item = itemOf('a', [match('ghost', 'x', 'keyword', 'excluded')]);
+    const item = itemOf('a', [match('ghost', 'x', 'excluded')]);
 
     const result = resolveEndStageItems({ items: [item], outputColumns: columns([]) });
 
     expect(result.skippedItems).toEqual([]);
     expect(result.endStageItems).toEqual([
-      { item, clause: 'false', terms: 1, excludesEveryRow: true },
+      { item, clause: 'false', terms: 1, usages: [], excludesEveryRow: true },
     ]);
   });
 
   it('does the same when there are several entries with an exclusive operator, and not when one of them has an inclusive operator', () => {
     const allExclusive = itemOf('a', [
-      match('ghost', 'x', 'keyword', 'excluded'),
-      match('other', 'y', 'keyword', 'excluded'),
+      match('ghost', 'x', 'excluded'),
+      match('other', 'y', 'excluded'),
     ]);
-    const withInclusive = itemOf('b', [
-      match('ghost', 'x', 'keyword', 'excluded'),
-      match('other', 'y', 'keyword'),
-    ]);
+    const withInclusive = itemOf('b', [match('ghost', 'x', 'excluded'), match('other', 'y')]);
 
     const result = resolveEndStageItems({
       items: [allExclusive, withInclusive],
@@ -140,7 +137,7 @@ describe('resolveEndStageItems', () => {
   });
 
   it('treats a column of the type null as a column that the query does not output', () => {
-    const item = itemOf('a', [match('risk', 'low', 'keyword')]);
+    const item = itemOf('a', [match('risk', 'low')]);
 
     const result = resolveEndStageItems({
       items: [item],
@@ -148,45 +145,47 @@ describe('resolveEndStageItems', () => {
     });
 
     expect(result.skippedItems).toEqual([expect.objectContaining({ code: 'item_never_matches' })]);
-    expect(result.typeMismatches).toEqual([]);
   });
 
-  it('reports an entry that declares another type than the column has, and does not write the item', () => {
-    const item = itemOf('a', [match('count', '3', 'keyword')]);
+  it('writes the value for the type that the query outputs for the column', () => {
+    const item = itemOf('a', [match('count', '3')]);
 
     const result = resolveEndStageItems({
       items: [item],
       outputColumns: columns([['count', 'long']]),
     });
 
-    expect(result.endStageItems).toEqual([]);
     expect(result.skippedItems).toEqual([]);
-    expect(result.typeMismatches).toEqual([
-      { item, field: 'count', declaredType: 'keyword', actualType: 'long' },
+    expect(result.endStageItems).toEqual([
+      expect.objectContaining({ clause: 'NOT (MV_CONTAINS(count, 3::long))' }),
     ]);
   });
 
-  it('reports each entry with a mismatch', () => {
-    const item = itemOf('a', [match('a', '10.0.0.1', 'ip'), match('b', '1', 'long')]);
+  it('reports each value that cannot be written for the type of its column, and does not write the item', () => {
+    const item = itemOf('a', [match('a', 'bogus'), match('b', 'many')]);
 
-    const { typeMismatches } = resolveEndStageItems({
+    const result = resolveEndStageItems({
       items: [item],
       outputColumns: columns([
-        ['a', 'keyword'],
-        ['b', 'integer'],
+        ['a', 'ip'],
+        ['b', 'long'],
       ]),
     });
 
-    expect(typeMismatches.map(({ field }) => field)).toEqual(['a', 'b']);
+    expect(result.endStageItems).toEqual([]);
+    expect(result.skippedItems.map(({ code, fields }) => [code, fields])).toEqual([
+      ['value_not_supported', ['a']],
+      ['value_not_supported', ['b']],
+    ]);
   });
 
-  it('keeps writing the other items when one has a mismatch or is skipped', () => {
-    const good = itemOf('good', [match('risk', 'low', 'keyword')]);
-    const mismatched = itemOf('mismatched', [match('count', '3', 'keyword')]);
-    const ghost = itemOf('ghost', [match('ghost', 'x', 'keyword')]);
+  it('keeps writing the other items when one is skipped or cannot be written', () => {
+    const good = itemOf('good', [match('risk', 'low')]);
+    const invalid = itemOf('invalid', [match('count', 'many')]);
+    const ghost = itemOf('ghost', [match('ghost', 'x')]);
 
     const result = resolveEndStageItems({
-      items: [mismatched, good, ghost],
+      items: [invalid, good, ghost],
       outputColumns: columns([
         ['risk', 'keyword'],
         ['count', 'long'],
@@ -194,19 +193,15 @@ describe('resolveEndStageItems', () => {
     });
 
     expect(result.endStageItems.map(({ item }) => item.item_id)).toEqual(['good']);
-    expect(result.skippedItems.map(({ item }) => item.item_id)).toEqual(['ghost']);
-    expect(result.typeMismatches.map(({ item }) => item.item_id)).toEqual(['mismatched']);
+    expect(result.skippedItems.map(({ item }) => item.item_id)).toEqual(['invalid', 'ghost']);
   });
 
-  it('checks the values of the entries that are left before their declared types', () => {
-    const invalidOnAbsentColumn = itemOf('a', [match('ghost', 'bogus', 'ip')]);
-    const invalidAndMismatched = itemOf('b', [
-      match('count', '3', 'keyword'),
-      match('addr', 'bogus', 'ip'),
-    ]);
+  it('checks the values of the entries that are left, and skips an item with an entry on a column that the query does not output', () => {
+    const onAbsentColumn = itemOf('a', [match('ghost', 'bogus', 'ip')]);
+    const invalid = itemOf('b', [match('count', '3'), match('addr', 'bogus', 'ip')]);
 
     const result = resolveEndStageItems({
-      items: [invalidOnAbsentColumn, invalidAndMismatched],
+      items: [onAbsentColumn, invalid],
       outputColumns: columns([
         ['count', 'long'],
         ['addr', 'ip'],
@@ -214,7 +209,6 @@ describe('resolveEndStageItems', () => {
     });
 
     expect(result.endStageItems).toEqual([]);
-    expect(result.typeMismatches).toEqual([]);
     // the entry on the column that the query does not output is not checked: it makes the item skipped
     expect(result.skippedItems.map(({ item, code }) => [item.item_id, code])).toEqual([
       ['a', 'item_never_matches'],
@@ -222,18 +216,17 @@ describe('resolveEndStageItems', () => {
     ]);
   });
 
-  it('does not decide by the type of an entry that does not declare one: the compiler reports it', () => {
-    const entry = { field: 'risk', operator: 'included', type: 'match', value: 'low' } as Entry;
-    const item = itemOf('a', [entry]);
+  it('reports a column that the query outputs with a type that is not supported at the end of the query', () => {
+    const item = itemOf('a', [match('location', '1,2')]);
 
     const result = resolveEndStageItems({
       items: [item],
-      outputColumns: columns([['risk', 'keyword']]),
+      outputColumns: columns([['location', 'geo_point']]),
     });
 
-    expect(result.typeMismatches).toEqual([]);
+    expect(result.endStageItems).toEqual([]);
     expect(result.skippedItems).toEqual([
-      expect.objectContaining({ code: 'column_type_not_supported' }),
+      expect.objectContaining({ code: 'column_type_not_supported', fields: ['location'] }),
     ]);
   });
 });

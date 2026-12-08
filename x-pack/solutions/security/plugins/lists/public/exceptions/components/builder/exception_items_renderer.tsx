@@ -46,6 +46,7 @@ import deepEqual from 'fast-deep-equal';
 import { AndOrBadge } from '../and_or_badge';
 
 import { BuilderEsqlOutputColumnExceptionItem } from './esql_output_column_item_renderer';
+import type { EsqlOutputColumnOption } from './esql_output_column_option';
 import { BuilderExceptionListItemComponent } from './exception_item_renderer';
 import { BuilderLogicButtons } from './logic_buttons';
 import { getTotalErrorExist } from './selectors';
@@ -90,6 +91,8 @@ export interface ExceptionBuilderProps {
   /** What the items of the builder apply to. The items that apply to the ES|QL output columns have typed fields and column types, and no nested entries. */
   appliesTo?: ExceptionAppliesTo;
   autocompleteService: AutocompleteStart;
+  /** The columns that the query of the rule returns, offered for the field of the items that apply to the ES|QL output columns. Without this prop the field is a plain text box. With it, even empty, the field is a combo box that takes any name. */
+  esqlOutputColumns?: readonly EsqlOutputColumnOption[];
   exceptionListItems: ExceptionsBuilderExceptionItem[];
   httpService: HttpStart;
   osTypes?: OsTypeArray;
@@ -98,6 +101,8 @@ export interface ExceptionBuilderProps {
   isNestedDisabled: boolean;
   isOrDisabled: boolean;
   isOrHidden?: boolean;
+  /** The columns of the rule query are being loaded. */
+  isLoadingEsqlOutputColumns?: boolean;
   listId: string | undefined;
   listNamespaceType: NamespaceType | undefined;
   listType: ExceptionListType;
@@ -115,6 +120,7 @@ export const ExceptionBuilderComponent = ({
   allowLargeValueLists,
   appliesTo,
   autocompleteService,
+  esqlOutputColumns,
   exceptionListItems,
   httpService,
   indexPatterns,
@@ -122,6 +128,7 @@ export const ExceptionBuilderComponent = ({
   isNestedDisabled,
   isOrDisabled,
   isOrHidden = false,
+  isLoadingEsqlOutputColumns = false,
   listId,
   listNamespaceType,
   listType,
@@ -475,12 +482,13 @@ export const ExceptionBuilderComponent = ({
                   andLogicIncluded={andLogicIncluded}
                   exceptionItem={exceptionListItem}
                   exceptionItemIndex={index}
+                  esqlOutputColumns={esqlOutputColumns}
                   isDisabled={isDisabled}
+                  isLoadingEsqlOutputColumns={isLoadingEsqlOutputColumns}
                   isOnlyItem={exceptions.length === 1}
                   key={getExceptionListItemId(exceptionListItem, index)}
                   onChangeExceptionItem={handleExceptionItemChange}
                   onDeleteExceptionItem={handleDeleteExceptionItem}
-                  setErrorsExist={setErrorsExist}
                 />
               ) : (
                 <BuilderExceptionListItemComponent

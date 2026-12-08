@@ -46,13 +46,29 @@ describe('buildSourceReadingRuntimeField', () => {
     expect(source).toContain('emit(String.valueOf(v))');
   });
 
-  it('parses each value of a date field from its ISO-8601 text into epoch milliseconds', () => {
+  it('reads each value of a date field with a function that accepts an instant, an offset, a time without a zone and a day', () => {
     const asDate = buildSourceReadingRuntimeField('c_date', 'date');
     const source = (asDate.script as { source: string }).source;
     expect(asDate.type).toBe('date');
-    expect(source).toContain('Instant.parse(item).toEpochMilli()');
-    expect(source).toContain('Instant.parse(v).toEpochMilli()');
-    expect(source).toContain('((Number) v).longValue()');
+    expect(source).toContain('emit(toEpochMillis(item))');
+    expect(source).toContain('emit(toEpochMillis(v))');
+    expect(source).toContain('Instant.parse(text)');
+    expect(source).toContain('OffsetDateTime.parse(text)');
+    expect(source).toContain('LocalDateTime.parse(text)');
+    expect(source).toContain('LocalDate.parse(text).atStartOfDay()');
+    expect(source).toContain('((Number) value).longValue()');
+  });
+
+  it('leaves the alert without a value when a date field cannot read the text', () => {
+    const asDate = buildSourceReadingRuntimeField('c_date', 'date');
+    expect(asDate.on_script_error).toBe('continue');
+  });
+
+  it('defines the date function only for a date field', () => {
+    const asKeyword = buildSourceReadingRuntimeField('c_kw', 'keyword');
+    const asIp = buildSourceReadingRuntimeField('c_ip', 'ip');
+    expect((asKeyword.script as { source: string }).source).not.toContain('toEpochMillis');
+    expect((asIp.script as { source: string }).source).not.toContain('toEpochMillis');
   });
 });
 

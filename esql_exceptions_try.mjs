@@ -11,12 +11,11 @@
 //
 // An exception item (exception in this script) has `applies_to`:
 //   - absent or "source_documents": the item goes to the DSL filter of the request, as for every rule type
-//   - "esql_output_columns": the item is applied as one `| WHERE NOT (...)` stage at the end of the rule query. Every entry (item in
-//     this script) carries `value_type`. When such an item exists, the executor runs one probe (`<query> | LIMIT 0`) to read the output
-//     columns: an entry with an inclusive operator on a column that is not in the output skips the item, one with an exclusive operator is dropped from the stage, and a
-//     column whose output type is not the declared `value_type` fails the rule.
-// The API rejects some output-column items at creation (400): "is" and "is one of" on double, "matches" on a type that is not keyword or
-// text, and a value that does not parse for the declared type.
+//   - "esql_output_columns": the item is applied as `| WHERE NOT (...)` stages at the end of the rule query. When such an item exists, the
+//     executor runs one probe (`<query> | LIMIT 0`) to read the output columns: an entry with an inclusive operator on a column that is not in
+//     the output skips the item, one with an exclusive operator is dropped from the stage, and a value that cannot be written for the type that
+//     the query outputs for its column, or an operator that the type does not support, fails the rule.
+// The entries do not declare the type of their column. The API only checks the structure of an output-column item.
 
 import { createInterface } from 'node:readline/promises';
 
@@ -163,7 +162,7 @@ const KIND_INFO = {
   },
   computed: {
     appliesTo: OUTPUT_COLUMNS,
-    help: 'a column that the query computes (EVAL c = f), declared with its real type',
+    help: 'a column that the query computes (EVAL c = f)',
   },
   redefined: {
     appliesTo: SOURCE_DOCUMENTS,
@@ -181,17 +180,13 @@ const KIND_INFO = {
     appliesTo: OUTPUT_COLUMNS,
     help: 'a column that is not in the output: an entry with an inclusive operator skips the item, one with an exclusive operator is dropped',
   },
-  wrong_type: {
-    appliesTo: OUTPUT_COLUMNS,
-    help: 'a computed column whose declared value_type is not the type that the query outputs: the rule fails',
-  },
 };
 const KINDS = Object.keys(KIND_INFO);
 const KIND_HELP = 'Kind of item';
 const isMissing = (it) => it.kind === 'missing' || it.kind === 'output_missing';
 const isRedefined = (it) => it.kind === 'redefined' || it.kind === 'output_redefined';
 // A column that the query computes from the source field of the item
-const isComputedColumn = (it) => it.kind === 'computed' || it.kind === 'wrong_type';
+const isComputedColumn = (it) => it.kind === 'computed';
 // A redefined field of a keyword or text type becomes its uppercase value (EVAL f = TO_UPPER(f)); the other types keep their value (EVAL f = f)
 const SHOWN_TYPES = ['keyword', 'text'];
 const toShown = (value) => String(value).toUpperCase();
@@ -209,19 +204,24 @@ const getItemValue = (it) => {
 };
 const STRING_TYPES = ['keyword', 'text'];
 
-// What the API refuses when it creates an item that applies to the output columns (every other item is accepted).
-const apiRejection = (it) => {
+// What makes the rule fail when an entry is on a column that the query outputs: the value cannot be written for the type of the column, or the
+// type does not support the operator. The API accepts these items, because it does not know the type of the column.
+const runtimeProblem = (it) => {
   if (it.appliesTo !== OUTPUT_COLUMNS) return undefined;
-  if (it.base === 'matches' && !STRING_TYPES.includes(it.declared))
-    return `"matches" is only accepted on keyword and text columns, not on ${it.declared}`;
-  if (['is', 'is_one_of'].includes(it.base) && it.declared === 'double')
-    return '"is" and "is one of" are not accepted on double columns';
+  const type = outputTypeOf(it);
+  if (it.base === 'matches' && !STRING_TYPES.includes(type))
+    return `"matches" is not supported on a ${type} column`;
+  if (['is', 'is_one_of'].includes(it.base) && type === 'double')
+    return `"${it.base === 'is' ? 'is' : 'is one of'}" is not supported on a double column`;
   if (it.invalid)
-    return `${JSON.stringify(INVALID_VALUES[it.type])} is not a valid ${it.declared} value`;
+    return `value ${JSON.stringify(
+      INVALID_VALUES[it.type]
+    )} cannot be written for a column of type ${type}`;
   return undefined;
 };
 
-const MISMATCH_NEEDLE = 'declare a column type that is not the type that the query outputs';
+const INVALID_NEEDLE =
+  'have a value, an operator or a column type that cannot be used at the end of the query';
 const PROBE_NEEDLE =
   'The rule did not run because the output columns of its query could not be read to apply its exceptions on them';
 
@@ -261,7 +261,6 @@ const FIELD_PREFIX = {
   missing: 'no_such_field_',
   output_redefined: 'f',
   output_missing: 'no_such_field_',
-  wrong_type: 'c',
 };
 
 let itemCount = 0;
@@ -269,17 +268,8 @@ const askItem = async (allowedKinds) => {
   const id = ++itemCount;
   const kind = await choose(`    ${KIND_HELP}`, allowedKinds);
   const type = await choose('    Field type', Object.keys(TYPES));
-  // The declared column type of an item that applies to the output columns: the type that the query outputs, except for wrong_type
-  let declared = type;
-  if (kind === 'wrong_type') {
-    declared = await choose(
-      '    Column type that the item declares (the query outputs the field type)',
-      Object.keys(TYPES).filter((t) => t !== type)
-    );
-  } else if (kind === 'output_redefined' && SHOWN_TYPES.includes(type)) {
-    // the query makes the column with TO_UPPER, which outputs a keyword, and the declared type has to be the output type
-    declared = 'keyword';
-  }
+  // The type that the query outputs for the column. A redefined keyword or text field is the result of TO_UPPER, which outputs a keyword.
+  const columnType = kind === 'output_redefined' && SHOWN_TYPES.includes(type) ? 'keyword' : type;
   const operator = await choose('    Operator', OPERATORS);
   const base = operator
     .replace(/^is_not/, 'is')
@@ -289,23 +279,20 @@ const askItem = async (allowedKinds) => {
     !operator.startsWith('is_not') &&
     operator !== 'does_not_match' &&
     operator !== 'does_not_exist';
-  const canBeInvalid =
-    kind !== 'wrong_type' &&
-    INVALID_VALUES[type] !== undefined &&
-    ['is', 'is_one_of'].includes(base);
+  const canBeInvalid = INVALID_VALUES[type] !== undefined && ['is', 'is_one_of'].includes(base);
   const invalid =
     canBeInvalid &&
     (await yesNo(
       `    Use a value that is not a ${type} (${JSON.stringify(INVALID_VALUES[type])})`
     ));
-  // The values of the item are written for the declared type
+  // The values of the item are written for the type that the query outputs
   let cfg = invalid
     ? {
         ...TYPES[type],
         value: INVALID_VALUES[type],
         list: [TYPES[type].list[0], INVALID_VALUES[type]],
       }
-    : TYPES[declared];
+    : TYPES[columnType];
   const redefined = kind === 'redefined' || kind === 'output_redefined';
   if (redefined && SHOWN_TYPES.includes(type) && !invalid) {
     const mode = await choose(
@@ -333,7 +320,6 @@ const askItem = async (allowedKinds) => {
     id,
     kind,
     type,
-    declared,
     appliesTo,
     operator,
     base,
@@ -341,7 +327,7 @@ const askItem = async (allowedKinds) => {
     invalid,
     cfg,
     field,
-    entry: appliesTo === OUTPUT_COLUMNS ? { ...entry, value_type: declared } : entry,
+    entry,
     sourceField: `f${id}`,
     upper: redefined && SHOWN_TYPES.includes(type),
   };
@@ -370,7 +356,8 @@ rl.close();
 
 const describeItem = (it) => {
   const value = it.base === 'exists' ? '' : ' ' + JSON.stringify(getItemValue(it));
-  const typeNote = it.declared === it.type ? it.type : `${it.type}, declared ${it.declared}`;
+  const typeNote =
+    outputTypeOf(it) === it.type ? it.type : `${it.type}, output as ${outputTypeOf(it)}`;
   return `${it.field} (${typeNote}, ${it.kind}) ${OPERATOR_LABELS[it.operator]}${value}`;
 };
 const describeException = (ex) => ex.items.map(describeItem).join('  AND  ');
@@ -433,16 +420,10 @@ const itemIdOf = (ex) => `${LIST_ID}-${ex.k}`;
 const nameOf = (ex) => `exception ${ex.k}`;
 
 // An exception is placed whole, in one place, by its applies_to: the DSL filter for source_documents, the end of the query for
-// esql_output_columns. The API can refuse an output-column exception when it is created.
+// esql_output_columns.
 const planFor = () => {
   const failures = [];
   const plans = exceptions.map((ex) => {
-    const rejection = ex.items.map(apiRejection).find(Boolean);
-    if (rejection)
-      return {
-        status: 'rejected',
-        text: `rejected by the API at creation (400): ${rejection}`,
-      };
     if (ex.appliesTo === SOURCE_DOCUMENTS) {
       // A "matches" or "exists" entry with an inclusive operator on a field that exists nowhere makes Elasticsearch rewrite the whole item to
       // match nothing before it builds the other entries. A wildcard or a value that it would reject on another entry then does not fail the
@@ -471,7 +452,7 @@ const planFor = () => {
       };
     }
     // applies_to esql_output_columns. The executor first skips an item that has an entry with an inclusive operator on a column that the query does not
-    // output, because it can never match. Then it checks the declared type of each entry against the type that the probe reads.
+    // output, because it can never match. Then it writes the value of each entry for the type that the probe reads, and fails the rule when it cannot.
     const absentInclusive = ex.items.find((it) => isMissing(it) && it.included);
     if (absentInclusive)
       return {
@@ -479,17 +460,15 @@ const planFor = () => {
         code: 'item_never_matches',
         text: `not applied (item_never_matches): "${absentInclusive.field}" is not in the output of the query`,
       };
-    const mismatch = ex.items.find((it) => !isMissing(it) && it.declared !== outputTypeOf(it));
-    if (mismatch) {
-      const message = `The rule did not run because exception items declare a column type that is not the type that the query outputs: the exception item "${nameOf(
+    const unusable = ex.items.find((it) => !isMissing(it) && runtimeProblem(it) !== undefined);
+    if (unusable) {
+      const message = `The rule did not run because exception items ${INVALID_NEEDLE}: the exception item "${nameOf(
         ex
-      )}" (exception list "${LIST_ID}", exception item "${itemIdOf(ex)}") declares the column "${
-        mismatch.field
-      }" as ${mismatch.declared}, and the query outputs it as ${outputTypeOf(
-        mismatch
-      )}. Fix the type in these exception items, or remove them from this rule.`;
+      )}" (exception list "${LIST_ID}", exception item "${itemIdOf(ex)}"): ${runtimeProblem(
+        unusable
+      )}`;
       failures.push({
-        cause: 'column_type',
+        cause: 'value',
         text: `Kibana fails the rule before the query runs: ${message}`,
       });
       return { status: 'fails', text: `fails the rule: ${message}` };
@@ -594,7 +573,7 @@ const list = must(
     namespace_type: 'single',
   })
 );
-// The answer of the API is part of the result: a refusal is expected for some output-column exceptions
+// The answer of the API is part of the result: it accepts every exception, because it does not know the type of the columns
 for (const ex of exceptions) {
   ex.api = await kbn('/api/exception_lists/items', 'POST', {
     list_id: LIST_ID,
@@ -613,18 +592,11 @@ const apiText = (ex) =>
       ? ex.api.body
       : ex.api.body?.message ?? JSON.stringify(ex.api.body)
   }`.slice(0, 400);
-const creationMismatches = exceptions.flatMap((ex, i) => {
-  const rejected = plan.plans[i].status === 'rejected';
-  const ok = rejected ? ex.api.status === 400 : ex.api.status < 400;
-  return ok
+const creationMismatches = exceptions.flatMap((ex) =>
+  ex.api.status < 400
     ? []
-    : [
-        `exception ${ex.k}: expected ${
-          rejected ? 'a 400' : 'a success'
-        }, the API answered ${apiText(ex)}`,
-      ];
-});
-const anyCreated = plan.plans.some((p) => p.status !== 'rejected');
+    : [`exception ${ex.k}: expected a success, the API answered ${apiText(ex)}`]
+);
 
 console.log(`\nRule query: ${query}`);
 console.log(
@@ -632,7 +604,6 @@ console.log(
 );
 exceptions.forEach((ex, i) => {
   console.log(`  ${ex.k}. ${describeException(ex)}\n     ${plan.plans[i].text}`);
-  if (plan.plans[i].status === 'rejected') console.log(`     API answered: ${apiText(ex)}`);
 });
 console.log('\nSource documents (each target document holds the unique fields of one exception):');
 for (const d of outcomes(plan)) {
@@ -652,16 +623,11 @@ const getMessageNeedle = () => {
   if (!plan.failures.length) return undefined;
   if (dslFails && hasProbe) return PROBE_NEEDLE;
   if (dslFails) return undefined;
-  return MISMATCH_NEEDLE;
+  return INVALID_NEEDLE;
 };
 const messageNeedle = getMessageNeedle();
 console.log('\nWhat to expect:');
-for (const [i, ex] of exceptions.entries())
-  if (plan.plans[i].status === 'rejected')
-    console.log(`  API: exception ${ex.k} is rejected with a 400 at creation`);
-if (!anyCreated) {
-  console.log('  Every exception is rejected by the API. No rule is created.');
-} else if (plan.failures.length) {
+if (plan.failures.length) {
   console.log(
     `  The rule fails and creates no alerts. ${[...new Set(plan.failures.map((f) => f.text))].join(
       '; '
@@ -675,9 +641,7 @@ if (!anyCreated) {
   console.log(`  Alerts for: ${expectedAlerts.join(', ') || '(none)'}`);
 }
 const expectsLog =
-  anyCreated &&
-  !plan.failures.length &&
-  plan.plans.some((p) => ['end', 'skipped'].includes(p.status));
+  !plan.failures.length && plan.plans.some((p) => ['end', 'skipped'].includes(p.status));
 const expectedApplied = exceptions
   .filter((ex, i) => plan.plans[i].status === 'end')
   .map(itemIdOf)
@@ -687,12 +651,11 @@ const expectedNotApplied = exceptions
     plan.plans[i].status === 'skipped' ? [`${itemIdOf(ex)}:${plan.plans[i].code}`] : []
   )
   .sort();
-if (anyCreated)
-  console.log(
-    expectsLog
-      ? '  The execution log should have an esql_exceptions message with the final query.'
-      : '  No esql_exceptions message: every exception remains in the DSL filter or was rejected, or the rule fails first.'
-  );
+console.log(
+  expectsLog
+    ? '  The execution log should have an esql_exceptions message with the final query.'
+    : '  No esql_exceptions message: every exception remains in the DSL filter, or the rule fails first.'
+);
 
 const sameList = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -824,9 +787,6 @@ if (creationMismatches.length) {
   creationMismatches.forEach((line) => console.log(`  ${line}`));
   console.log('This DIFFERS from what to expect.');
   process.exitCode = 2;
-} else if (!anyCreated) {
-  console.log('\nResult: the API rejected every exception, as expected');
-  console.log('This matches what to expect.');
 } else {
   await runAndCheck();
 }

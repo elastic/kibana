@@ -15,10 +15,10 @@ const esqlItem = (
 ): ValidateEsqlOutputColumnsItemOptions => ({
   appliesTo: 'esql_output_columns',
   entries: [
-    { value_type: 'keyword', field: 'target_host', type: 'match', value: 'dc-01' },
-    { value_type: 'ip', field: 'src_ip', type: 'match_any', value: ['10.0.0.1', '10.0.0.2'] },
-    { value_type: 'text', field: 'user', type: 'wildcard', value: 'svc-*' },
-    { value_type: 'double', field: 'score', type: 'exists' },
+    { field: 'target_host', type: 'match', value: 'dc-01' },
+    { field: 'src_ip', type: 'match_any', value: ['10.0.0.1', '10.0.0.2'] },
+    { field: 'user', type: 'wildcard', value: 'svc-*' },
+    { field: 'score', type: 'exists' },
   ],
   listType: 'rule_default',
   osTypes: [],
@@ -34,7 +34,7 @@ describe('validateEsqlOutputColumnsItem', () => {
     const run = (): void =>
       validateEsqlOutputColumnsItem(
         esqlItem({
-          entries: [{ value_type: 'ip', field: 'c', type: 'match', value: 'bogus' }],
+          entries: [{ field: 'c', type: 'list' }],
           listType: 'endpoint',
           osTypes: ['linux'],
         })
@@ -43,23 +43,18 @@ describe('validateEsqlOutputColumnsItem', () => {
     expect(run).toThrow(/^Invalid exception item: /);
     expect(run).toThrow(/cannot have os_types/);
     expect(run).toThrow(/the type "endpoint"/);
-    expect(run).toThrow(/value "bogus" is not valid for a column of type ip/);
+    expect(run).toThrow(/the entry on the field "c" has the type "list"/);
   });
 
   it('reports at most 10 problems and counts the others', () => {
-    const entries = Array.from({ length: 13 }, (_, i) => ({
-      value_type: 'ip',
-      field: `c${i}`,
-      type: 'match',
-      value: `bogus${i}`,
-    }));
+    const entries = Array.from({ length: 13 }, (_, i) => ({ field: `c${i}`, type: 'list' }));
     let message = '';
     try {
       validateEsqlOutputColumnsItem(esqlItem({ entries }));
     } catch (error) {
       ({ message } = error);
     }
-    expect(message.match(/is not valid for a column of type ip/g)).toHaveLength(10);
+    expect(message.match(/has the type "list"/g)).toHaveLength(10);
     expect(message).toMatch(/; and 3 more$/);
   });
 });

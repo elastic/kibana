@@ -28,14 +28,12 @@ jest.mock('./get_exception_list_item');
 
 const esqlEntries: ExceptionListItemEntryArray = [
   {
-    value_type: 'keyword',
     field: 'target_host',
     operator: 'included',
     type: 'match',
     value: 'dc-01',
   },
   {
-    value_type: 'ip',
     field: 'src_ip',
     operator: 'included',
     type: 'match_any',
@@ -189,47 +187,26 @@ describe('exception items and what they apply to', () => {
       expect(savedObjectsClient.create).not.toHaveBeenCalled();
     });
 
-    it('rejects an entry that has a value_type in an item that applies to the source documents', async () => {
+    it('does not check the values against a type, because the type of the column is only known when the rule runs', async () => {
+      const entries: ExceptionListItemEntryArray = [
+        { field: 'src_ip', operator: 'included', type: 'match', value: 'bogus' },
+        { field: 'count', operator: 'included', type: 'wildcard', value: '1*' },
+        { field: 'ratio', operator: 'included', type: 'match', value: '1' },
+      ];
+      savedObjectsClient.create.mockResolvedValue(
+        savedObject({ applies_to: 'esql_output_columns', entries })
+      );
+
       await expect(
         createExceptionListItem({
-          ...createOptions({ entries: esqlEntries }),
+          ...createOptions({ appliesTo: 'esql_output_columns', entries }),
           savedObjectsClient,
         })
-      ).rejects.toThrow('value_type can only be set on the entries of an item that applies to');
-      expect(savedObjectsClient.create).not.toHaveBeenCalled();
-    });
-
-    it('rejects a value that does not fit its value_type, and an operation that the type does not support', async () => {
-      const entries: ExceptionListItemEntryArray = [
-        { value_type: 'ip', field: 'src_ip', operator: 'included', type: 'match', value: 'bogus' },
-        {
-          value_type: 'long',
-          field: 'count',
-          operator: 'included',
-          type: 'wildcard',
-          value: '1*',
-        },
-        { value_type: 'double', field: 'ratio', operator: 'included', type: 'match', value: '1' },
-        { field: 'plain', operator: 'included', type: 'match', value: 'x' },
-      ];
-
-      const create = createExceptionListItem({
-        ...createOptions({
-          appliesTo: 'esql_output_columns',
-          entries,
-        }),
-        savedObjectsClient,
-      });
-
-      await expect(create).rejects.toThrow('value "bogus" is not valid for a column of type ip');
-      await expect(create).rejects.toThrow(
-        'of type wildcard is not supported on a column of type long'
+      ).resolves.toBeDefined();
+      expect(savedObjectsClient.create).toHaveBeenCalledWith(
+        'exception-list',
+        expect.objectContaining({ applies_to: 'esql_output_columns', entries })
       );
-      await expect(create).rejects.toThrow(
-        'of type match is not supported on a column of type double'
-      );
-      await expect(create).rejects.toThrow('the entry on the field "plain" needs a value_type');
-      expect(savedObjectsClient.create).not.toHaveBeenCalled();
     });
 
     it('rejects an item with os_types, a value list and a nested entry', async () => {
@@ -332,7 +309,7 @@ describe('exception items and what they apply to', () => {
 
       await expect(update).rejects.toThrow(BadRequestError);
       await expect(update).rejects.toThrow(
-        'it applies to "esql_output_columns" and cannot change to "source_documents"'
+        'it applies to "esql_output_columns". The request needs to send "applies_to" with that value'
       );
       expect(savedObjectsClient.create).not.toHaveBeenCalled();
     });
@@ -376,18 +353,12 @@ describe('exception items and what they apply to', () => {
           ...updateOptions({
             appliesTo: 'esql_output_columns',
             entries: [
-              {
-                value_type: 'ip',
-                field: 'src_ip',
-                operator: 'included',
-                type: 'match',
-                value: 'bogus',
-              },
+              { field: 'ip', list: { id: 'l', type: 'ip' }, operator: 'included', type: 'list' },
             ],
           }),
           savedObjectsClient,
         })
-      ).rejects.toThrow('value "bogus" is not valid for a column of type ip');
+      ).rejects.toThrow('the entry on the field "ip" has the type "list"');
     });
   });
 
@@ -437,10 +408,14 @@ describe('exception items and what they apply to', () => {
 
       await expect(
         updateExceptionListItem({
-          ...patchOptions({ entries: legacyEntries }),
+          ...patchOptions({
+            entries: [
+              { field: 'ip', list: { id: 'l', type: 'ip' }, operator: 'included', type: 'list' },
+            ],
+          }),
           savedObjectsClient,
         })
-      ).rejects.toThrow('the entry on the field "host.name" needs a value_type');
+      ).rejects.toThrow('the entry on the field "ip" has the type "list"');
     });
 
     it('rejects a change of what an item applies to', async () => {

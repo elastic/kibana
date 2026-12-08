@@ -24,11 +24,9 @@ import { filterExceptionItems, getNewExceptionItem } from '../helpers';
 import type { BuilderEntry, CreateExceptionListItemBuilderSchema } from '../types';
 import {
   ESQL_OUTPUT_COLUMN_OPERATORS,
-  getColumnTypesForOperator,
   getDefaultEsqlOutputColumnEntry,
   getEntryOnEsqlOutputColumnFieldChange,
   getEntryOnEsqlOutputColumnOperatorChange,
-  getEntryOnEsqlOutputColumnTypeChange,
   getEntryOnEsqlOutputColumnValueChange,
   getEsqlOutputColumnOperator,
   isEsqlOutputColumnEntryComplete,
@@ -36,7 +34,6 @@ import {
 
 const matchEntry = (overrides: Record<string, unknown> = {}): BuilderEntry =>
   ({
-    value_type: 'keyword',
     field: 'target_host',
     id: 'entry-1',
     operator: OperatorEnum.INCLUDED,
@@ -73,29 +70,6 @@ describe('the entries of an item that applies to the ES|QL output columns', () =
     });
   });
 
-  describe('the column types of an operator', () => {
-    it('are all of them for exists and does not exist', () => {
-      expect(getColumnTypesForOperator(existsOperator)).toHaveLength(11);
-      expect(getColumnTypesForOperator(doesNotExistOperator)).toHaveLength(11);
-    });
-
-    it.each([isOperator, isNotOperator, isOneOfOperator, isNotOneOfOperator])(
-      'are all but double for $message',
-      (operator) => {
-        const types = getColumnTypesForOperator(operator);
-        expect(types).toHaveLength(10);
-        expect(types).not.toContain('double');
-      }
-    );
-
-    it.each([matchesOperator, doesNotMatchOperator])(
-      'are keyword and text for $message',
-      (operator) => {
-        expect(getColumnTypesForOperator(operator)).toEqual(['keyword', 'text']);
-      }
-    );
-  });
-
   describe('changing an entry', () => {
     it('changes the field and nothing else', () => {
       expect(getEntryOnEsqlOutputColumnFieldChange(matchEntry(), 'risk')).toEqual(
@@ -103,43 +77,32 @@ describe('the entries of an item that applies to the ES|QL output columns', () =
       );
     });
 
-    it('sets the column type, and removes it', () => {
-      expect(getEntryOnEsqlOutputColumnTypeChange(matchEntry(), 'ip')).toEqual(
-        matchEntry({ value_type: 'ip' })
-      );
-      expect(getEntryOnEsqlOutputColumnTypeChange(matchEntry(), undefined)).not.toHaveProperty(
-        'value_type'
-      );
-    });
-
-    it('keeps the column type and the value when the operator changes to one of the same shape that supports it', () => {
+    it('keeps the value when the operator changes to one of the same shape', () => {
       expect(getEntryOnEsqlOutputColumnOperatorChange(matchEntry(), isNotOperator)).toEqual(
         matchEntry({ operator: OperatorEnum.EXCLUDED })
       );
     });
 
-    it('clears the column type when the new operator does not support it', () => {
+    it('clears the value when the new operator has another shape', () => {
       const updated = getEntryOnEsqlOutputColumnOperatorChange(
-        matchEntry({ value_type: 'ip', value: '10.0.0.1' }),
+        matchEntry({ value: '10.0.0.1' }),
         matchesOperator
       );
-      expect(updated).not.toHaveProperty('value_type');
       expect(updated).toMatchObject({ type: 'wildcard', operator: 'included', value: '' });
     });
 
     it('turns an is entry into an is one of entry with an empty list, and back with an empty value', () => {
       const oneOf = getEntryOnEsqlOutputColumnOperatorChange(matchEntry(), isOneOfOperator);
-      expect(oneOf).toMatchObject({ type: 'match_any', value: [], value_type: 'keyword' });
+      expect(oneOf).toMatchObject({ type: 'match_any', value: [] });
       expect(getEntryOnEsqlOutputColumnOperatorChange(oneOf, isOperator)).toMatchObject({
         type: 'match',
         value: '',
       });
     });
 
-    it('drops the value of an exists entry and keeps the column type', () => {
+    it('drops the value of an exists entry', () => {
       const updated = getEntryOnEsqlOutputColumnOperatorChange(matchEntry(), existsOperator);
       expect(updated).toEqual({
-        value_type: 'keyword',
         field: 'target_host',
         id: 'entry-1',
         operator: 'included',
@@ -166,34 +129,31 @@ describe('the entries of an item that applies to the ES|QL output columns', () =
       ).toMatchObject({ type: 'wildcard', value: 'dc-*' });
     });
 
-    it('keeps the id, the operator and the column type when the value changes', () => {
+    it('keeps the id and the operator when the value changes', () => {
       expect(
         getEntryOnEsqlOutputColumnValueChange(
-          matchEntry({ operator: OperatorEnum.EXCLUDED, value_type: 'ip' }),
+          matchEntry({ operator: OperatorEnum.EXCLUDED }),
           '10.0.0.1'
         )
-      ).toMatchObject({ id: 'entry-1', operator: 'excluded', value_type: 'ip' });
+      ).toMatchObject({ id: 'entry-1', operator: 'excluded' });
     });
 
-    it('starts with an empty is entry that has no column type', () => {
+    it('starts with an empty is entry', () => {
       const entry = getDefaultEsqlOutputColumnEntry();
       expect(entry).toMatchObject({ field: '', operator: 'included', type: 'match', value: '' });
-      expect(entry).not.toHaveProperty('value_type');
     });
   });
 
   describe('isEsqlOutputColumnEntryComplete', () => {
-    it('is true for an entry with a field, a supported column type and a value', () => {
+    it('is true for an entry with a field and a value', () => {
       expect(isEsqlOutputColumnEntryComplete(matchEntry())).toBe(true);
     });
 
     it.each([
       ['no field', { field: '' }],
       ['a blank field', { field: '  ' }],
-      ['no column type', { value_type: undefined }],
       ['no value', { value: '' }],
       ['a blank value', { value: '   ' }],
-      ['a column type that the operator does not support', { value_type: 'double' }],
       ['an empty list', { type: OperatorTypeEnum.MATCH_ANY, value: [] }],
       ['a blank value in the list', { type: OperatorTypeEnum.MATCH_ANY, value: ['a', ' '] }],
     ])('is false for an entry with %s', (_, overrides) => {
@@ -235,7 +195,7 @@ describe('the entries of an item that applies to the ES|QL output columns', () =
         namespaceType: 'single',
         appliesTo,
       }),
-      entries: [matchEntry({ id: 'a' }), matchEntry({ id: 'b', value_type: undefined })],
+      entries: [matchEntry({ id: 'a' }), matchEntry({ id: 'b', field: '' })],
     });
 
     it('is created without applies_to for the source documents, as every item is today', () => {
@@ -260,22 +220,15 @@ describe('the entries of an item that applies to the ES|QL output columns', () =
       const [filtered] = filterExceptionItems([item('esql_output_columns')]);
       expect(filtered).toHaveProperty('applies_to', 'esql_output_columns');
       expect(filtered.entries).toHaveLength(1);
-      expect(filtered.entries[0]).toMatchObject({ value_type: 'keyword', field: 'target_host' });
+      expect(filtered.entries[0]).toMatchObject({ field: 'target_host' });
     });
 
     it('drops the item when none of its entries is complete', () => {
       expect(
         filterExceptionItems([
-          { ...item('esql_output_columns'), entries: [matchEntry({ value_type: undefined })] },
+          { ...item('esql_output_columns'), entries: [matchEntry({ field: '' })] },
         ])
       ).toEqual([]);
-    });
-
-    it('does not ask for a column type in an item on the source documents', () => {
-      const [filtered] = filterExceptionItems([
-        { ...item(undefined), entries: [matchEntry({ value_type: undefined })] },
-      ]);
-      expect(filtered.entries).toHaveLength(1);
     });
   });
 });

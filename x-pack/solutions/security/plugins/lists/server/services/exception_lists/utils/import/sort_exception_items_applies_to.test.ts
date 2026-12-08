@@ -28,7 +28,6 @@ const esqlItem = (
   applies_to: 'esql_output_columns',
   entries: [
     {
-      value_type: 'keyword',
       field: 'target_host',
       operator: 'included',
       type: 'match',
@@ -76,11 +75,10 @@ describe('importing the items that apply to the ES|QL output columns', () => {
         esqlItem({
           entries: [
             {
-              value_type: 'ip',
               field: 'src_ip',
+              list: { id: 'l', type: 'ip' },
               operator: 'included',
-              type: 'match',
-              value: 'bogus',
+              type: 'list',
             },
           ],
         }),
@@ -112,11 +110,10 @@ describe('importing the items that apply to the ES|QL output columns', () => {
         esqlItem({
           entries: [
             {
-              value_type: 'ip',
               field: 'src_ip',
+              list: { id: 'l', type: 'ip' },
               operator: 'included',
-              type: 'match',
-              value: 'bogus',
+              type: 'list',
             },
           ],
           os_types: ['linux'],
@@ -131,21 +128,8 @@ describe('importing the items that apply to the ES|QL output columns', () => {
     expect(result.errors[0].error.message).toContain('cannot have os_types');
     expect(result.errors[0].error.message).toContain('the type "endpoint_trusted_apps"');
     expect(result.errors[0].error.message).toContain(
-      'value "bogus" is not valid for a column of type ip'
+      'the entry on the field "src_ip" has the type "list"'
     );
-  });
-
-  it('reports a value_type in an item that applies to the source documents', () => {
-    const result = sortExceptionItemsToUpdateOrCreate({
-      existingItems: {},
-      existingLists: lists(),
-      isOverwrite: false,
-      items: [esqlItem({ applies_to: undefined })],
-      user: 'elastic',
-    });
-
-    expect(result.itemsToCreate).toEqual([]);
-    expect(result.errors[0].error.message).toContain('value_type can only be set on the entries');
   });
 
   it('overwrites an item that applies to the ES|QL output columns with one that applies to the same', () => {
@@ -171,7 +155,7 @@ describe('importing the items that apply to the ES|QL output columns', () => {
     );
   });
 
-  it('does not overwrite an item with one that applies to something else', () => {
+  it('overwrites an item with one that applies to something else, as an overwrite replaces the item', () => {
     const existing = (
       appliesTo?: 'esql_output_columns'
     ): Record<string, ExceptionListItemSchema> => ({
@@ -190,10 +174,9 @@ describe('importing the items that apply to the ES|QL output columns', () => {
       items: [getImportExceptionsListItemSchemaDecodedMock('item-id-1', 'list-id-1')],
       user: 'elastic',
     });
-    expect(toSource.itemsToUpdate).toEqual([]);
-    expect(toSource.errors[0].error.message).toContain(
-      'it applies to "esql_output_columns" and cannot change to "source_documents"'
-    );
+    expect(toSource.errors).toEqual([]);
+    expect(toSource.itemsToUpdate).toHaveLength(1);
+    expect(toSource.itemsToUpdate[0].attributes.applies_to).toBeUndefined();
 
     const toEsql = sortExceptionItemsToUpdateOrCreate({
       existingItems: existing(),
@@ -202,10 +185,29 @@ describe('importing the items that apply to the ES|QL output columns', () => {
       items: [esqlItem()],
       user: 'elastic',
     });
-    expect(toEsql.itemsToUpdate).toEqual([]);
-    expect(toEsql.errors[0].error.message).toContain(
-      'it applies to "source_documents" and cannot change to "esql_output_columns"'
-    );
+    expect(toEsql.errors).toEqual([]);
+    expect(toEsql.itemsToUpdate).toHaveLength(1);
+    expect(toEsql.itemsToUpdate[0].attributes.applies_to).toBe('esql_output_columns');
+  });
+
+  it('does not overwrite an item with an item on the ES|QL output columns that is not valid', () => {
+    const result = sortExceptionItemsToUpdateOrCreate({
+      existingItems: {
+        'item-id-1': getExceptionListItemSchemaMock({
+          id: 'existing-id',
+          item_id: 'item-id-1',
+          list_id: 'list-id-1',
+        }),
+      },
+      existingLists: lists(),
+      isOverwrite: true,
+      items: [esqlItem({ os_types: ['linux'] })],
+      user: 'elastic',
+    });
+
+    expect(result.itemsToUpdate).toEqual([]);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0].error.message).toContain('cannot have os_types');
   });
 
   it('keeps importing the items that do not say what they apply to, with the feature off', () => {

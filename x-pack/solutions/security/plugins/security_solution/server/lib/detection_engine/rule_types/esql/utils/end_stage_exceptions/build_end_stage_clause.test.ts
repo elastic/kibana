@@ -6,6 +6,7 @@
  */
 
 import type { EntriesArray } from '@kbn/securitysolution-io-ts-list-types';
+import { getEntryColumnTypeProblem } from '@kbn/securitysolution-exceptions-common/esql_output_columns';
 import { getExceptionListItemSchemaMock } from '@kbn/lists-plugin/common/schemas/response/exception_list_item_schema.mock';
 
 import {
@@ -45,21 +46,16 @@ const wildcard = (field: string, value: string, operator: Operator = 'included')
   value,
 });
 
-/** Declares for each entry the type of its column, as an item on the output columns does. A column that is not in `columns` has no declared type. */
-const withColumnTypes = (entries: Entry[], columns: Record<string, string>): EntriesArray =>
-  entries.map((entry) =>
-    entry.field in columns ? { ...entry, value_type: columns[entry.field] } : entry
-  ) as EntriesArray;
-
 const compileWithWeight = (entries: Entry[], columns: Record<string, string>) =>
   compileEndStageItem(
-    getExceptionListItemSchemaMock({ entries: withColumnTypes(entries, columns) })
+    getExceptionListItemSchemaMock({ entries: entries as EntriesArray }),
+    new Map(Object.entries(columns))
   );
 
 const compile = (entries: Entry[], columns: Record<string, string>) => {
   const compiled = compileWithWeight(entries, columns);
   if ('terms' in compiled) {
-    const { terms, ...rest } = compiled;
+    const { terms, usages, ...rest } = compiled;
     return rest;
   }
   return compiled;
@@ -514,11 +510,11 @@ describe('compileEndStageItem', () => {
   });
 
   describe('items with os_types', () => {
-    const entries = withColumnTypes([match('risk', 'low')], { risk: 'keyword' });
+    const entries = [match('risk', 'low')] as EntriesArray;
 
     it('does not apply an item that is restricted to operating systems, which only the DSL filter applies', () => {
       const item = getExceptionListItemSchemaMock({ entries, os_types: ['windows', 'linux'] });
-      expect(compileEndStageItem(item)).toEqual({
+      expect(compileEndStageItem(item, new Map([['risk', 'keyword']]))).toEqual({
         skipReasons: [
           {
             code: 'os_types_not_supported',
@@ -532,7 +528,7 @@ describe('compileEndStageItem', () => {
 
     it('applies an item with an empty os_types', () => {
       const item = getExceptionListItemSchemaMock({ entries, os_types: [] });
-      expect(compileEndStageItem(item)).toHaveProperty('clause');
+      expect(compileEndStageItem(item, new Map([['risk', 'keyword']]))).toHaveProperty('clause');
     });
   });
 
@@ -578,9 +574,9 @@ describe('compileEndStageItem', () => {
       });
     });
 
-    it('quotes only the segment that is a reserved word', () => {
-      expect(quoteColumn('a.by')).toBe('a.`by`');
-      expect(quoteColumn('not.x')).toBe('`not`.x');
+    it('quotes the whole name when one segment is a reserved word', () => {
+      expect(quoteColumn('a.by')).toBe('`a.by`');
+      expect(quoteColumn('not.x')).toBe('`not.x`');
     });
 
     it('does not quote a name that only contains a reserved word', () => {
@@ -655,15 +651,16 @@ describe('compileEndStageItem', () => {
       expect(compile([match('host-name', 'a')], { 'host-name': 'keyword' })).toEqual({
         clause: 'NOT (MV_CONTAINS(`host-name`, "a"))',
       });
-      expect(quoteColumn('a.b-c')).toBe('a.`b-c`');
+      expect(quoteColumn('a.b-c')).toBe('`a.b-c`');
+      expect(quoteColumn('host.name')).toBe('host.name');
       expect(quoteColumn('@timestamp')).toBe('@timestamp');
     });
 
     it('quotes a segment that is only an underscore or an at sign, which the ES|QL lexer cannot read unquoted', () => {
       expect(quoteColumn('_')).toBe('`_`');
       expect(quoteColumn('@')).toBe('`@`');
-      expect(quoteColumn('a._')).toBe('a.`_`');
-      expect(quoteColumn('@.b')).toBe('`@`.b');
+      expect(quoteColumn('a._')).toBe('`a._`');
+      expect(quoteColumn('@.b')).toBe('`@.b`');
       expect(quoteColumn('_id')).toBe('_id');
       expect(quoteColumn('__')).toBe('__');
     });
@@ -684,7 +681,7 @@ describe('compileEndStageItem', () => {
           skipReasons: [
             {
               code: 'column_type_not_supported',
-              explanation: `the entry for column "col" has the type "${type}", which cannot be tested at the end of the query`,
+              explanation: `the column "col" is output with the type "${type}", which is not supported at the end of the query`,
               fields: ['col'],
             },
           ],
@@ -692,13 +689,13 @@ describe('compileEndStageItem', () => {
       }
     );
 
-    it('does not compile an entry that does not declare the type of its column', () => {
+    it('does not compile an entry on a column that the query does not output', () => {
       expect(compile([match('missing', 'a')], {})).toEqual({
         skipReasons: [
           {
             code: 'column_type_not_supported',
             explanation:
-              'the entry for column "missing" has the type "unknown", which cannot be tested at the end of the query',
+              'the column "missing" is output with the type "unknown", which is not supported at the end of the query',
             fields: ['missing'],
           },
         ],
@@ -909,4 +906,156 @@ describe('toEndStageQuerySuffix', () => {
       );
     });
   });
+});
+
+describe('the functions that the clause of an item calls', () => {
+  const usagesOf = (entries: Entry[], columns: Record<string, string>) => {
+    const compiled = compileWithWeight(entries, columns);
+    return 'usages' in compiled
+      ? compiled.usages.map(({ function: fn, field, entryType, excluded }) => [
+          fn,
+          field,
+          entryType,
+          excluded,
+        ])
+      : compiled;
+  };
+
+  it('is MV_CONTAINS for an "is" entry on a keyword column', () => {
+    expect(usagesOf([match('risk', 'low')], { risk: 'keyword' })).toEqual([
+      ['MV_CONTAINS', 'risk', 'match', false],
+    ]);
+  });
+
+  it('is MV_CONTAINS for an "is" entry on a date column with a time of day that has a fraction of a second', () => {
+    expect(usagesOf([match('seen', '2026-01-02T03:04:05.123Z')], { seen: 'date' })).toEqual([
+      ['MV_CONTAINS', 'seen', 'match', false],
+    ]);
+  });
+
+  it('is MV_IN_RANGE for an "is" entry on a date column with a value that names a day', () => {
+    expect(usagesOf([match('seen', '2026-01-02')], { seen: 'date' })).toEqual([
+      ['MV_IN_RANGE', 'seen', 'match', false],
+    ]);
+  });
+
+  it('is MV_IN_RANGE for an "is" entry on an ip column with a CIDR block', () => {
+    expect(usagesOf([match('src', '10.0.0.0/8')], { src: 'ip' })).toEqual([
+      ['MV_IN_RANGE', 'src', 'match', false],
+    ]);
+  });
+
+  it('is MV_INTERSECTS for an "is one of" entry on a keyword column, once for all the values', () => {
+    expect(usagesOf([matchAny('risk', ['low', 'medium', 'high'])], { risk: 'keyword' })).toEqual([
+      ['MV_INTERSECTS', 'risk', 'match_any', false],
+    ]);
+  });
+
+  it('is MV_INTERSECTS and MV_IN_RANGE for an "is one of" entry on an ip column with plain values and a CIDR block', () => {
+    expect(usagesOf([matchAny('src', ['192.168.0.1', '10.0.0.0/8'])], { src: 'ip' })).toEqual([
+      ['MV_INTERSECTS', 'src', 'match_any', false],
+      ['MV_IN_RANGE', 'src', 'match_any', false],
+    ]);
+  });
+
+  it('is MV_LIKE for a "matches" entry', () => {
+    expect(usagesOf([wildcard('name', 'abc*')], { name: 'keyword' })).toEqual([
+      ['MV_LIKE', 'name', 'wildcard', false],
+    ]);
+  });
+
+  it('marks the entries with an exclusive operator', () => {
+    expect(usagesOf([match('risk', 'low', 'excluded')], { risk: 'keyword' })).toEqual([
+      ['MV_CONTAINS', 'risk', 'match', true],
+    ]);
+  });
+
+  it('has no function for an "exists" entry', () => {
+    expect(usagesOf([exists('risk')], { risk: 'keyword' })).toEqual([]);
+  });
+
+  it('lists the entries of an item with several entries, each with its own function', () => {
+    expect(
+      usagesOf([match('risk', 'low'), wildcard('name', 'abc*'), exists('risk')], {
+        risk: 'keyword',
+        name: 'keyword',
+      })
+    ).toEqual([
+      ['MV_CONTAINS', 'risk', 'match', false],
+      ['MV_LIKE', 'name', 'wildcard', false],
+    ]);
+  });
+});
+
+describe('agreement with getEntryColumnTypeProblem, which the exception form uses to warn', () => {
+  const COLUMN_TYPES = [
+    'keyword',
+    'text',
+    'boolean',
+    'integer',
+    'long',
+    'unsigned_long',
+    'double',
+    'ip',
+    'version',
+    'date',
+    'date_nanos',
+  ];
+  const VALUES = [
+    'low',
+    'a*',
+    'a\\',
+    'true',
+    'yes',
+    '42',
+    '-1',
+    '1.5',
+    '2147483648',
+    '9223372036854775808',
+    '10.0.0.1',
+    '10.0.0.0/8',
+    '10.0.0.0/99',
+    '2001:db8::1',
+    '8.19.0',
+    'abc',
+    '2026-12-02',
+    '2026-12-02T10:00:00Z',
+    '2026-12-02T10:00:00.123456789Z',
+    'yesterday',
+    '1960-01-01',
+    'a'.repeat(1001),
+  ];
+  const ENTRY_BUILDERS: Array<[string, (value: string) => Entry]> = [
+    ['match', (value) => match('col', value)],
+    ['match_any', (value) => matchAny('col', [value])],
+    ['wildcard', (value) => wildcard('col', value)],
+  ];
+
+  const cases = COLUMN_TYPES.flatMap((columnType) =>
+    ENTRY_BUILDERS.flatMap(([entryType, build]) =>
+      VALUES.map((value) => ({ columnType, entryType, build, value }))
+    )
+  );
+
+  it.each(
+    cases.map((testCase) => [
+      testCase.columnType,
+      testCase.entryType,
+      testCase.value.slice(0, 20),
+      testCase,
+    ])
+  )(
+    'on a %s column, %s with the value %s',
+    (_columnType, _entryType, _value, { columnType, entryType, build, value }) => {
+      const compiled = compileWithWeight([build(value)], { col: columnType });
+      const fails = 'skipReasons' in compiled;
+      const problem = getEntryColumnTypeProblem({
+        entryType,
+        columnType,
+        value: entryType === 'match_any' ? [value] : value,
+      });
+
+      expect(problem !== undefined).toBe(fails);
+    }
+  );
 });

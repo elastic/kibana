@@ -85,7 +85,6 @@ describe('what the services write to the exception list saved objects', () => {
       'esql_output_columns' as const,
       [
         {
-          value_type: 'ip' as const,
           field: 'src_ip',
           operator: 'included' as const,
           type: 'match_any' as const,

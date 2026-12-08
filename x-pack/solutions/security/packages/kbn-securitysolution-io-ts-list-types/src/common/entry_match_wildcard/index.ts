@@ -8,17 +8,13 @@
 import * as t from 'io-ts';
 import { NonEmptyString } from '@kbn/securitysolution-io-ts-types';
 import { listOperator as operator } from '../list_operator';
-import { columnType } from '../column_type';
 
 export const entriesMatchWildcard = t.exact(
-  t.intersection([
-    t.type({
-      field: NonEmptyString,
-      operator,
-      type: t.keyof({ wildcard: null }),
-      value: NonEmptyString,
-    }),
-    t.partial({ value_type: columnType }),
-  ])
+  t.type({
+    field: NonEmptyString,
+    operator,
+    type: t.keyof({ wildcard: null }),
+    value: NonEmptyString,
+  })
 );
 export type EntryMatchWildcard = t.TypeOf<typeof entriesMatchWildcard>;

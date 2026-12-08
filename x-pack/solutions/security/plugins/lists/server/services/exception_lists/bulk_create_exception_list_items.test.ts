@@ -34,7 +34,6 @@ describe('bulkCreateExceptionListItems', () => {
           applies_to: 'esql_output_columns',
           entries: [
             {
-              value_type: 'keyword',
               field: 'target_host',
               operator: 'included',
               type: 'match',
@@ -53,7 +52,6 @@ describe('bulkCreateExceptionListItems', () => {
     expect(objects[1].attributes).toEqual(
       expect.objectContaining({
         applies_to: 'esql_output_columns',
-        entries: [expect.objectContaining({ value_type: 'keyword' })],
       })
     );
   });

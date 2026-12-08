@@ -36,42 +36,33 @@ const entries = {
   exists: { type: 'exists', field: 'f', operator: 'excluded' },
 };
 
-describe('value_type of the entries', () => {
+describe('the entries', () => {
   describe.each([
     ['match', entriesMatch],
     ['match_any', entriesMatchAny],
     ['wildcard', entriesMatchWildcard],
     ['exists', entriesExists],
   ] as const)('%s', (type, codec) => {
-    test('it validates an entry that does not have it, as before', () => {
+    test('it validates an entry', () => {
       const payload = entries[type];
       expect(decode(codec, payload)).toEqual({ errors: [], schema: payload });
     });
 
-    test.each(['keyword', 'ip', 'date_nanos'])(
-      'it validates an entry with the value_type %s',
-      (columnType) => {
-        const payload = { ...entries[type], value_type: columnType };
-        expect(decode(codec, payload)).toEqual({ errors: [], schema: payload });
-      }
-    );
-
-    test('it fails to validate an unknown value_type', () => {
-      expect(decode(codec, { ...entries[type], value_type: 'geo_point' }).errors).not.toEqual([]);
+    test('it rejects a value_type, because an entry does not declare the type of its column', () => {
+      expect(decode(codec, { ...entries[type], value_type: 'keyword' }).errors).toEqual([
+        'invalid keys "value_type"',
+      ]);
     });
 
-    test('it still rejects an unknown property', () => {
+    test('it rejects an unknown property', () => {
       expect(decode(codec, { ...entries[type], other: 1 }).errors).toEqual([
         'invalid keys "other"',
       ]);
     });
   });
 
-  test('the entries arrays validate entries with a value_type', () => {
-    const payload = [
-      { ...entries.match, value_type: 'keyword' },
-      { ...entries.wildcard, value_type: 'text' },
-    ];
+  test('the entries arrays validate the entries', () => {
+    const payload = [entries.match, entries.wildcard];
     expect(decode(entriesArray, payload)).toEqual({ errors: [], schema: payload });
     expect(decode(nonEmptyEntriesArray, payload)).toEqual({ errors: [], schema: payload });
   });
@@ -80,7 +71,7 @@ describe('value_type of the entries', () => {
 describe('applies_to of the items', () => {
   const create = {
     description: 'item',
-    entries: [{ ...entries.match, value_type: 'keyword' }],
+    entries: [entries.match],
     list_id: 'list-1',
     name: 'item',
     type: 'simple',

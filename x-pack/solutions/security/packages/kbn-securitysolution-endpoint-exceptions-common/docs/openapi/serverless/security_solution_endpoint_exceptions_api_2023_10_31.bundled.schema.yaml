@@ -854,25 +854,6 @@ components:
           type: object
     EndpointListItem:
       $ref: '#/components/schemas/ExceptionListItem'
-    EsqlOutputColumnType:
-      description: >
-        The ES|QL type of the output column that the entry is tested on. Only
-        used, and then required, in the entries of an
-
-        item whose `applies_to` is `esql_output_columns`.
-      enum:
-        - keyword
-        - text
-        - integer
-        - long
-        - unsigned_long
-        - double
-        - boolean
-        - ip
-        - version
-        - date
-        - date_nanos
-      type: string
     ExceptionList:
       type: object
       properties:
@@ -1039,9 +1020,10 @@ components:
         without `applies_to` has this value.
 
         * `esql_output_columns`: the rows that the query of an ES|QL rule
-        outputs, tested on the output columns of the query. Every entry of such
-        an item needs a `value_type`. Only ES|QL rules apply these items, and
-        no other rule type does.
+        outputs, tested on the output columns of the query. The value of each
+        entry is written for the type that the query outputs for its column,
+        when the rule runs. Only ES|QL rules apply these items, and no other
+        rule type does.
       enum:
         - source_documents
         - esql_output_columns
@@ -1098,8 +1080,6 @@ components:
     ExceptionListItemEntryExists:
       type: object
       properties:
-        value_type:
-          $ref: '#/components/schemas/EsqlOutputColumnType'
         field:
           $ref: '#/components/schemas/NonEmptyString'
         operator:
@@ -1141,8 +1121,6 @@ components:
     ExceptionListItemEntryMatch:
       type: object
       properties:
-        value_type:
-          $ref: '#/components/schemas/EsqlOutputColumnType'
         field:
           $ref: '#/components/schemas/NonEmptyString'
         operator:
@@ -1161,8 +1139,6 @@ components:
     ExceptionListItemEntryMatchAny:
       type: object
       properties:
-        value_type:
-          $ref: '#/components/schemas/EsqlOutputColumnType'
         field:
           $ref: '#/components/schemas/NonEmptyString'
         operator:
@@ -1184,8 +1160,6 @@ components:
     ExceptionListItemEntryMatchWildcard:
       type: object
       properties:
-        value_type:
-          $ref: '#/components/schemas/EsqlOutputColumnType'
         field:
           $ref: '#/components/schemas/NonEmptyString'
         operator:

@@ -12,38 +12,29 @@ import { getExceptionListItemSchemaMock } from '@kbn/lists-plugin/common/schemas
 import { ruleExecutionLogMock } from '../../../../rule_monitoring/mocks';
 import { applyEndStageExceptions } from './apply_end_stage_exceptions';
 import { countLeftParentheses } from './build_end_stage_clause';
-import { ColumnTypeMismatchError } from './column_type_mismatch_error';
 import { ExceptionsInspectionFailedError } from './exceptions_inspection_failed_error';
 import { EndStageLimitExceededError } from './end_stage_limit_exceeded_error';
 import { InvalidExceptionValuesError } from './invalid_exception_values_error';
 
-const item = (
-  id: string,
-  field: string,
-  value: string,
-  columnType: string = 'keyword'
-): ExceptionListItemSchema =>
+const item = (id: string, field: string, value: string): ExceptionListItemSchema =>
   getExceptionListItemSchemaMock({
     item_id: id,
     name: id,
-    entries: [
-      { field, operator: 'included', type: 'match', value, value_type: columnType },
-    ] as EntriesArray,
+    entries: [{ field, operator: 'included', type: 'match', value }] as EntriesArray,
   });
 
 const computedItem = item('computed', 'risk', 'low');
-const textItem = item('text', 'msg', 'to good.com', 'text');
+const textItem = item('text', 'msg', 'to good.com');
 const ghostItem = getExceptionListItemSchemaMock({
   item_id: 'ghost',
   name: 'ghost',
   entries: [
-    { field: 'risk', operator: 'included', type: 'match', value: 'low', value_type: 'keyword' },
+    { field: 'risk', operator: 'included', type: 'match', value: 'low' },
     {
       field: 'process.name',
       operator: 'included',
       type: 'match',
       value: 'ping',
-      value_type: 'keyword',
     },
   ] as EntriesArray,
 });
@@ -51,13 +42,12 @@ const reducedItem = getExceptionListItemSchemaMock({
   item_id: 'reduced',
   name: 'reduced',
   entries: [
-    { field: 'risk', operator: 'included', type: 'match', value: 'low', value_type: 'keyword' },
+    { field: 'risk', operator: 'included', type: 'match', value: 'low' },
     {
       field: 'process.name',
       operator: 'excluded',
       type: 'match',
       value: 'ping',
-      value_type: 'keyword',
     },
   ] as EntriesArray,
 });
@@ -93,6 +83,8 @@ describe('applyEndStageExceptions', () => {
         { name: 'user.name', type: 'keyword' },
         { name: 'risk', type: 'keyword' },
         { name: 'msg', type: 'text' },
+        { name: 'score', type: 'double' },
+        { name: 'location', type: 'geo_point' },
       ],
       values: [],
     });
@@ -195,7 +187,6 @@ describe('applyEndStageExceptions', () => {
             operator: 'excluded',
             type: 'match',
             value: 'ping',
-            value_type: 'keyword',
           },
         ] as EntriesArray,
       }),
@@ -219,7 +210,6 @@ describe('applyEndStageExceptions', () => {
             operator: 'excluded',
             type: 'match',
             value: 'x',
-            value_type: 'keyword',
           },
         ] as EntriesArray,
       });
@@ -268,7 +258,6 @@ describe('applyEndStageExceptions', () => {
             field: 'process.name',
             operator: 'excluded',
             type: 'exists',
-            value_type: 'keyword',
           },
         ] as EntriesArray,
       }),
@@ -286,45 +275,44 @@ describe('applyEndStageExceptions', () => {
     );
   });
 
-  describe('columns that the query outputs with another type than the item declares', () => {
-    it('throws before the query runs, and names the item, the column and both types', async () => {
-      const mismatched = item('mismatched', 'event_count', 'many', 'keyword');
+  describe('columns that the query outputs with a type that the item cannot be written for', () => {
+    it('writes the same value for the type that the query outputs for each column', async () => {
+      const result = await apply([
+        item('as-text', 'risk', '25'),
+        item('as-number', 'event_count', '25'),
+      ]);
 
-      await expect(apply([mismatched])).rejects.toThrow(ColumnTypeMismatchError);
-      await expect(apply([mismatched])).rejects.toThrow(
-        `the exception item "mismatched" (exception list "${mismatched.list_id}", exception item "mismatched") declares the column "event_count" as keyword, and the query outputs it as long`
+      expect(result).toContain('MV_CONTAINS(risk, "25")');
+      expect(result).toContain('MV_CONTAINS(event_count, 25::long)');
+    });
+
+    it('throws before the query runs when an operator is not supported on the type that the query outputs', async () => {
+      const onDouble = item('on-double', 'score', '1.5');
+
+      await expect(apply([onDouble])).rejects.toThrow(InvalidExceptionValuesError);
+      await expect(apply([onDouble])).rejects.toThrow(
+        /the exception item "on-double" \(exception list ".*", exception item "on-double"\): "is" is not supported on a double column/
       );
     });
 
-    it('names every item that has a mismatch, and none of the others', async () => {
-      const first = item('first', 'event_count', '1', 'keyword');
-      const second = item('second', 'user.name', '10.0.0.1', 'ip');
+    it('throws before the query runs when the query outputs a type that is not supported at the end of the query', async () => {
+      const onGeoPoint = item('on-geo', 'location', '1,2');
 
-      const error = await apply([first, computedItem, second]).catch((e) => e);
-
-      expect(error).toBeInstanceOf(ColumnTypeMismatchError);
-      expect(
-        error.mismatches.map(({ item: { item_id: id } }: { item: { item_id: string } }) => id)
-      ).toEqual(['first', 'second']);
-      expect(error.message).not.toContain('"computed"');
+      await expect(apply([onGeoPoint])).rejects.toThrow(InvalidExceptionValuesError);
+      await expect(apply([onGeoPoint])).rejects.toThrow(
+        /the column "location" is output with the type "geo_point", which is not supported at the end of the query, in the field "location"/
+      );
     });
 
     it('does not report it as an inspection failure', async () => {
-      await expect(apply([item('mismatched', 'event_count', '1', 'keyword')])).rejects.not.toThrow(
+      await expect(apply([item('on-double', 'score', '1.5')])).rejects.not.toThrow(
         ExceptionsInspectionFailedError
       );
     });
   });
 
-  it('reports a value that cannot be written before a declared type that is not the output type', async () => {
-    const mismatched = item('mismatched', 'event_count', '1', 'keyword');
-    const invalid = item('invalid', 'user.name', 'bogus', 'ip');
-
-    await expect(apply([mismatched, invalid])).rejects.toThrow(InvalidExceptionValuesError);
-  });
-
   describe('values that cannot be written for the type of the column', () => {
-    const invalidItem = item('invalid', 'event_count', 'many', 'long');
+    const invalidItem = item('invalid', 'event_count', 'many');
 
     it('throws before the query runs', async () => {
       await expect(apply([invalidItem])).rejects.toThrow(InvalidExceptionValuesError);
@@ -339,24 +327,12 @@ describe('applyEndStageExceptions', () => {
     });
 
     it('names every item with an invalid value', async () => {
-      const other = item('other', 'event_count', 'few', 'long');
+      const other = item('other', 'event_count', 'few');
 
       const error = await apply([invalidItem, computedItem, other]).catch((e) => e);
 
       expect(error).toBeInstanceOf(InvalidExceptionValuesError);
       expect(error.invalidItems).toHaveLength(2);
-    });
-
-    it('throws for an item that does not declare the type of its column, because it is not valid', async () => {
-      const untyped = getExceptionListItemSchemaMock({
-        item_id: 'untyped',
-        name: 'untyped',
-        entries: [
-          { field: 'risk', operator: 'included', type: 'match', value: 'low' },
-        ] as EntriesArray,
-      });
-
-      await expect(apply([untyped])).rejects.toThrow(InvalidExceptionValuesError);
     });
   });
 
@@ -373,7 +349,6 @@ describe('applyEndStageExceptions', () => {
             operator: 'included',
             type: 'match_any',
             value: longValues(n),
-            value_type: 'keyword',
           },
         ] as EntriesArray,
       });
@@ -395,14 +370,12 @@ describe('applyEndStageExceptions', () => {
           operator: 'included',
           type: 'match_any',
           value: Array.from({ length: 10 }, (_, i) => `v${i}`),
-          value_type: 'keyword',
         },
         ...Array.from({ length: 205 }, (_, i) => ({
           field: 'risk',
           operator: 'included',
           type: 'match',
           value: `w${i}`,
-          value_type: 'keyword',
         })),
       ] as EntriesArray,
     });
@@ -435,7 +408,6 @@ describe('applyEndStageExceptions', () => {
         operator: 'excluded',
         type: 'wildcard',
         value: `w${i}*`,
-        value_type: 'keyword',
       })) as EntriesArray,
     });
 
@@ -461,6 +433,36 @@ describe('applyEndStageExceptions', () => {
       await apply([computedItem]).catch(() => undefined);
 
       expect(ruleExecutionLogger.info).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the functions that the stages call', () => {
+    it('returns them with the item and the entry that need them', async () => {
+      const { usages } = await applyWithWarnings([computedItem]);
+
+      expect(usages).toEqual([
+        {
+          function: 'MV_CONTAINS',
+          field: 'risk',
+          entryType: 'match',
+          excluded: false,
+          itemName: 'computed',
+          itemId: 'computed',
+          listId: computedItem.list_id,
+        },
+      ]);
+    });
+
+    it('returns none when there are no items', async () => {
+      const { usages } = await applyWithWarnings([]);
+
+      expect(usages).toEqual([]);
+    });
+
+    it('does not return the functions of an item that is skipped', async () => {
+      const { usages } = await applyWithWarnings([ghostItem]);
+
+      expect(usages).toEqual([]);
     });
   });
 });
