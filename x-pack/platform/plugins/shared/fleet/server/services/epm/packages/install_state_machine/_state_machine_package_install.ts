@@ -101,6 +101,8 @@ export interface InstallContext extends StateContext<StateNames> {
   // Keys (`type:id`) of the installed_es refs that were already missing from ES before this install
   // started. Undefined when no pre-install check ran (resume at verify_assets, or the check failed).
   preInstallMissingEsRefs?: Set<string>;
+  // install_started_at written by this installation (set by stepCreateRestartInstallation).
+  installStartedAt?: string;
   // When set (upload path only), caps multispace propagation to the Spaces authorized
   // by preflight, preventing gated assets from reaching Spaces added after preflight ran.
   authorizedSpaces?: string[];

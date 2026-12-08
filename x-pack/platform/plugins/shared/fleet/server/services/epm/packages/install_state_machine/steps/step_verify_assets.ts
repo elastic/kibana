@@ -13,6 +13,7 @@ import {
   verifyEsAssetsExist,
 } from '../../verify_es_assets';
 import { withPackageSpan } from '../../utils';
+import { getInstallationObject } from '../../get';
 
 import type { InstallContext } from '../_state_machine_package_install';
 
@@ -27,6 +28,9 @@ export async function stepVerifyAssets(context: InstallContext) {
     installType,
     skipAssetVerification,
     preInstallMissingEsRefs,
+    installStartedAt,
+    savedObjectsClient,
+    packageInstallContext,
   } = context;
 
   let mode = resolveAssetVerificationMode({ skipAssetVerification, installType });
@@ -79,6 +83,14 @@ export async function stepVerifyAssets(context: InstallContext) {
   }
 
   if (missingDuringInstall.length > 0) {
+    if (mode === 'enforce' && (await wasRestartedByAnotherInstall())) {
+      // Another installation of the same package (e.g. a concurrent Fleet setup run with force)
+      // restarted the install and may have deleted and recreated assets this one created.
+      logger.warn(
+        'stepVerifyAssets: another installation of the package started while this one was running, only reporting missing assets'
+      );
+      mode = 'warn';
+    }
     if (mode === 'enforce') {
       throw new PackageAssetsMissingDuringInstallError(missingDuringInstall);
     }
@@ -91,4 +103,23 @@ export async function stepVerifyAssets(context: InstallContext) {
   }
 
   logger.debug(`stepVerifyAssets: ${refsToVerify.length} ES asset(s) verified successfully`);
+
+  async function wasRestartedByAnotherInstall(): Promise<boolean> {
+    if (!installStartedAt || !savedObjectsClient) {
+      return false;
+    }
+    try {
+      const installation = await getInstallationObject({
+        savedObjectsClient,
+        pkgName: packageInstallContext.packageInfo.name,
+      });
+      return (
+        !!installation?.attributes.install_started_at &&
+        installation.attributes.install_started_at !== installStartedAt
+      );
+    } catch (err) {
+      logger.warn(`stepVerifyAssets: failed to read the installation: ${err.message}`);
+      return false;
+    }
+  }
 }

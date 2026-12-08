@@ -1397,6 +1397,7 @@ export async function restartInstallation(options: {
   installedAsDependencyOf?: { name: string; version: string };
   existingIsDependencyOf?: { name: string; version: string }[];
   dependencies?: PackageDependencies | null;
+  installStartedAt?: string;
 }) {
   const {
     savedObjectsClient,
@@ -1406,12 +1407,13 @@ export async function restartInstallation(options: {
     verificationResult,
     previousVersion,
     dependencies,
+    installStartedAt = new Date().toISOString(),
   } = options;
 
   let savedObjectUpdate: Partial<Installation> = {
     install_version: pkgVersion,
     install_status: 'installing',
-    install_started_at: new Date().toISOString(),
+    install_started_at: installStartedAt,
     install_source: installSource,
     previous_version: previousVersion,
     ...(dependencies ? { dependencies } : {}),
@@ -1456,6 +1458,7 @@ export async function createInstallation(options: {
   verificationResult?: PackageVerificationResult;
   installedAsDependencyOf?: { name: string; version: string };
   dependencies?: PackageDependencies | null;
+  installStartedAt?: string;
 }) {
   const {
     savedObjectsClient,
@@ -1464,6 +1467,7 @@ export async function createInstallation(options: {
     verificationResult,
     dependencies,
     installedAsDependencyOf,
+    installStartedAt = new Date().toISOString(),
   } = options;
   const { name: pkgName, version: pkgVersion } = packageInfo;
   const typedStreams = getNormalizedDataStreams(packageInfo, GENERIC_DATASET_NAME).filter(
@@ -1491,7 +1495,7 @@ export async function createInstallation(options: {
     version: pkgVersion,
     install_version: pkgVersion,
     install_status: 'installing',
-    install_started_at: new Date().toISOString(),
+    install_started_at: installStartedAt,
     install_source: installSource,
     install_format_schema_version: FLEET_INSTALL_FORMAT_VERSION,
     keep_policies_up_to_date: defaultKeepPoliciesUpToDate,

@@ -15,6 +15,7 @@ import {
 } from '../../../../../errors';
 import { appContextService } from '../../../../app_context';
 import { verifyEsAssetsExist } from '../../verify_es_assets';
+import { getInstallationObject } from '../../get';
 
 import { stepVerifyAssets } from './step_verify_assets';
 
@@ -25,6 +26,7 @@ jest.mock('../../verify_es_assets', () => ({
 jest.mock('../../utils', () => ({
   withPackageSpan: (_label: string, fn: () => unknown) => fn(),
 }));
+jest.mock('../../get');
 jest.mock('../../../../app_context', () => ({
   appContextService: { getConfig: jest.fn() },
 }));
@@ -209,6 +211,48 @@ describe('stepVerifyAssets', () => {
     );
 
     expect(mockVerifyEsAssetsExist).toHaveBeenCalledWith(esClient, currentRefs, logger);
+  });
+
+  describe('when another installation of the package started meanwhile', () => {
+    const installStartedAt = '2026-01-01T00:00:00.000Z';
+    const concurrentContext = () =>
+      baseContext({
+        installStartedAt,
+        savedObjectsClient: {},
+        packageInstallContext: { packageInfo: { name: 'endpoint' } },
+      });
+
+    it('only warns when the installation was restarted by another install', async () => {
+      mockMissingInEs([currentRefs[0]]);
+      jest.mocked(getInstallationObject).mockResolvedValue({
+        attributes: { install_started_at: '2026-01-01T00:00:05.000Z' },
+      } as any);
+
+      await expect(stepVerifyAssets(concurrentContext())).resolves.toBeUndefined();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('another installation of the package started')
+      );
+    });
+
+    it('fails when the installation is still the one this install started', async () => {
+      mockMissingInEs([currentRefs[0]]);
+      jest.mocked(getInstallationObject).mockResolvedValue({
+        attributes: { install_started_at: installStartedAt },
+      } as any);
+
+      await expect(stepVerifyAssets(concurrentContext())).rejects.toThrow(
+        PackageAssetsMissingDuringInstallError
+      );
+    });
+
+    it('fails when the installation cannot be read', async () => {
+      mockMissingInEs([currentRefs[0]]);
+      jest.mocked(getInstallationObject).mockRejectedValue(new Error('so error'));
+
+      await expect(stepVerifyAssets(concurrentContext())).rejects.toThrow(
+        PackageAssetsMissingDuringInstallError
+      );
+    });
   });
 
   it('skips verification when there are no refs', async () => {

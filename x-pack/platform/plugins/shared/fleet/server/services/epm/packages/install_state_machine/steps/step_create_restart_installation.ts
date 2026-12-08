@@ -32,6 +32,9 @@ export async function stepCreateRestartInstallation(context: InstallContext) {
   const { packageInfo } = packageInstallContext;
   const { name: pkgName, version: pkgVersion } = packageInfo;
   const dependencies = getPackageDependencies(packageInfo);
+  // Recorded on the installation and kept in the context, so later steps can tell whether another
+  // installation of the same package was started while this one was running.
+  const installStartedAt = new Date().toISOString();
 
   // if some installation already exists
   if (installedPkg) {
@@ -66,6 +69,7 @@ export async function stepCreateRestartInstallation(context: InstallContext) {
             installedAsDependencyOf,
             existingIsDependencyOf: installedPkg.attributes.is_dependency_of ?? [],
             dependencies,
+            installStartedAt,
           })
         );
       } else {
@@ -92,6 +96,7 @@ export async function stepCreateRestartInstallation(context: InstallContext) {
           installedAsDependencyOf,
           existingIsDependencyOf: installedPkg.attributes.is_dependency_of ?? [],
           dependencies,
+          installStartedAt,
         })
       );
     }
@@ -107,7 +112,10 @@ export async function stepCreateRestartInstallation(context: InstallContext) {
         verificationResult,
         installedAsDependencyOf,
         dependencies,
+        installStartedAt,
       })
     );
   }
+
+  return { installStartedAt };
 }
