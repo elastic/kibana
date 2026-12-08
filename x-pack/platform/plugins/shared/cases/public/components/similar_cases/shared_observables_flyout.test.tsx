@@ -265,16 +265,19 @@ describe('SharedObservablesFlyout', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('links to the similar case from its title', async () => {
+  it('links to the similar case from its title, in a new tab', () => {
     renderFlyout(similarCase({ observables: [ip('10.0.0.8')], totalObservables: 1 }));
 
-    const caseLink = within(screen.getByTestId(`${TEST_SUBJ}-subtitle`)).getByTestId(
-      'case-details-link'
-    );
+    const caseLink = within(screen.getByTestId(`${TEST_SUBJ}-subtitle`)).getByRole('link', {
+      name: /^Beaconing to acme-cdn\.net from finance hosts \(.*opens in a new tab or window\)$/,
+    });
     expect(caseLink).toHaveAttribute('href', '/app/security/cases/similar-case-id');
+    expect(caseLink).toHaveAttribute('target', '_blank');
 
-    await userEvent.click(caseLink);
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    caseLink.dispatchEvent(click);
 
-    expect(navigateToCaseView).toHaveBeenCalledWith({ detailName: 'similar-case-id' });
+    expect(click.defaultPrevented).toBe(false);
+    expect(navigateToCaseView).not.toHaveBeenCalled();
   });
 });
