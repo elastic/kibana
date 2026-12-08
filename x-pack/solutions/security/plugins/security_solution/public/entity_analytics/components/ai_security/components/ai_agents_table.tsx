@@ -381,8 +381,9 @@ export const AiAgentsTable = memo(
       topDetections,
     ]);
 
-    // The default order is by last seen, newest first, with the rows labelled Mock data after every real one. The table
-    // gets the rows in that order and no sort of its own, so a column the person picks is a plain sort on that column.
+    // The rows are in last-seen order, newest first, with the rows labelled Mock data after every real one. The table
+    // opens sorted by open alerts, most first, and the sort is stable, so rows with the same count keep this order. Where
+    // alerts can't be read it opens in this order with no sort shown. A column the person picks is a plain sort on it.
     const items = useMemo(
       () =>
         [...rows].sort(
@@ -398,7 +399,7 @@ export const AiAgentsTable = memo(
         items={items}
         columns={columns}
         loading={loading}
-        sorting={true}
+        sorting={alertsUnavailable ? true : { sort: { field: 'openAlerts', direction: 'desc' } }}
         pagination={{ initialPageSize, pageSizeOptions: [10, 25, 50, 100] }}
         rowProps={(row) => ({
           onClick: () => onOpenGroup(row),
