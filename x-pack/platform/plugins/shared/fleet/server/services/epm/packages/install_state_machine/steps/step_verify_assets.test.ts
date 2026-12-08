@@ -18,7 +18,10 @@ import { appContextService } from '../../../../app_context';
 import { verifyEsAssetsExist } from '../../verify_es_assets';
 import { getInstallationObject } from '../../get';
 
+import { handleState } from '../state_machine';
+
 import { stepVerifyAssets } from './step_verify_assets';
+import { updateLatestExecutedState } from './update_latest_executed_state';
 
 jest.mock('../../verify_es_assets', () => ({
   ...jest.requireActual('../../verify_es_assets'),
@@ -28,8 +31,9 @@ jest.mock('../../utils', () => ({
   withPackageSpan: (_label: string, fn: () => unknown) => fn(),
 }));
 jest.mock('../../get');
+jest.mock('../../../../audit_logging');
 jest.mock('../../../../app_context', () => ({
-  appContextService: { getConfig: jest.fn() },
+  appContextService: { getConfig: jest.fn(), getLogger: jest.fn() },
 }));
 
 const mockVerifyEsAssetsExist = verifyEsAssetsExist as jest.MockedFunction<
@@ -78,6 +82,7 @@ describe('stepVerifyAssets', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     mockGetConfig.mockReturnValue({ internal: {} });
+    jest.mocked(appContextService.getLogger).mockReturnValue(logger);
   });
 
   it('completes when all assets are present', async () => {
@@ -220,7 +225,7 @@ describe('stepVerifyAssets', () => {
       baseContext({
         installStartedAt,
         savedObjectsClient: {},
-        packageInstallContext: { packageInfo: { name: 'endpoint' } },
+        packageInstallContext: { packageInfo: { name: 'endpoint', version: '9.6.1' } },
       });
 
     it('stops without failing when the installation was restarted by another install', async () => {
@@ -232,6 +237,33 @@ describe('stepVerifyAssets', () => {
       await expect(stepVerifyAssets(concurrentContext())).rejects.toThrow(
         ConcurrentInstallOperationError
       );
+    });
+
+    it('does not write the latest executed state over the newer installation', async () => {
+      mockMissingInEs([currentRefs[0]]);
+      jest.mocked(getInstallationObject).mockResolvedValue({
+        attributes: { install_started_at: '2026-01-01T00:00:05.000Z' },
+      } as any);
+      const savedObjectsClient = { update: jest.fn() };
+      const context = { ...concurrentContext(), savedObjectsClient };
+
+      await expect(
+        handleState(
+          'verify_assets',
+          {
+            context,
+            states: {
+              verify_assets: {
+                onTransition: stepVerifyAssets,
+                onPostTransition: updateLatestExecutedState,
+                nextState: 'end',
+              },
+            },
+          },
+          context
+        )
+      ).rejects.toThrow(ConcurrentInstallOperationError);
+      expect(savedObjectsClient.update).not.toHaveBeenCalled();
     });
 
     it('stops a displaced installation in warn mode too, so it does not save its state', async () => {

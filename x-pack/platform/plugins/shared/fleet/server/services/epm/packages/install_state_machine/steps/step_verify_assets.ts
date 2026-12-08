@@ -92,10 +92,11 @@ export async function stepVerifyAssets(context: InstallContext) {
     // failing it or rolling it back: the newer one owns the installation saved object, and saving
     // this one's state in update_so would overwrite it.
     if (await wasRestartedByAnotherInstall()) {
+      // The message must start like the other concurrent install errors, so that
+      // updateLatestExecutedState doesn't write this install's state over the newer one's.
+      const { name, version } = packageInstallContext.packageInfo;
       throw new ConcurrentInstallOperationError(
-        `Another installation of ${
-          packageInstallContext.packageInfo.name
-        } started while this one was running, stopping this one. ES asset(s) missing: ${formatAssets(
+        `Concurrent installation or upgrade of ${name}-${version} detected: another installation started while this one was running, stopping this one. ES asset(s) missing: ${formatAssets(
           missingDuringInstall
         )}`
       );
