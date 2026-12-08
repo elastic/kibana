@@ -6,12 +6,13 @@
  */
 
 import Boom from '@hapi/boom';
-import { defer, retry } from 'rxjs';
+import { defer, EMPTY, retry, switchMap } from 'rxjs';
 import { boundedString, schema } from '@kbn/config-schema';
 import type { CoreSetup, KibanaRequest, Logger } from '@kbn/core/server';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { RunContext, TaskManagerSetupContract } from '@kbn/task-manager-plugin/server';
 import { throwRetryableError } from '@kbn/task-manager-plugin/server';
+import { APM_MANAGED_RUM_ENABLED_FEATURE_FLAG_KEY } from '../../../common/apm_feature_flags';
 import type { APMPluginStartDependencies } from '../../types';
 import { assertDeploymentWideRumWrite } from './rum_authz';
 import {
@@ -29,42 +30,44 @@ const writeSecurity = { authz: { requiredPrivileges: ['apm', 'apm_settings_write
 export const setupRum = (
   core: CoreSetup<APMPluginStartDependencies>,
   taskManager: TaskManagerSetupContract | undefined,
-  enabled: boolean,
   logger: Logger
 ): (() => void) | undefined => {
   core.savedObjects.registerType(rumPolicySavedObject);
   if (!taskManager) {
-    if (enabled) {
-      logger.warn('Managed RUM requires Task Manager');
-    }
+    logger.debug('Managed RUM requires Task Manager');
     return;
   }
 
   const startServices = core.getStartServices();
-  const service = enabled
-    ? startServices
-        .then(([coreStart, plugins]) => {
-          const agentless = plugins.fleet?.agentless.createRumClient();
-          if (!agentless || !plugins.taskManager) {
-            logger.warn('Managed RUM requires Fleet and Task Manager');
-            return;
-          }
-          if (!agentless.isConfigured()) {
-            logger.warn('Managed RUM requires the Fleet Agentless mTLS configuration');
-          }
-          return new RumPolicyService(
-            coreStart.savedObjects.getUnsafeInternalClient({
-              includedHiddenTypes: [RUM_POLICY_TYPE],
-            }),
-            agentless,
-            logger
-          );
-        })
-        .catch((error) => {
-          logger.error(`Failed to initialize the Managed RUM Agentless client: ${error.message}`);
-          return undefined;
-        })
-    : Promise.resolve(undefined);
+  // Evaluated on every use so the flag can be turned on or off without restarting Kibana.
+  const isEnabled = async () => {
+    const [coreStart] = await startServices;
+    return coreStart.featureFlags.getBooleanValue(APM_MANAGED_RUM_ENABLED_FEATURE_FLAG_KEY, false);
+  };
+  const service = startServices
+    .then(async ([coreStart, plugins]) => {
+      // Warn about missing dependencies only if Managed RUM is switched on at startup.
+      const warn = (await isEnabled()) ? logger.warn.bind(logger) : logger.debug.bind(logger);
+      const agentless = plugins.fleet?.agentless.createRumClient();
+      if (!agentless || !plugins.taskManager) {
+        warn('Managed RUM requires Fleet and Task Manager');
+        return;
+      }
+      if (!agentless.isConfigured()) {
+        warn('Managed RUM requires the Fleet Agentless mTLS configuration');
+      }
+      return new RumPolicyService(
+        coreStart.savedObjects.getUnsafeInternalClient({
+          includedHiddenTypes: [RUM_POLICY_TYPE],
+        }),
+        agentless,
+        logger
+      );
+    })
+    .catch((error) => {
+      logger.error(`Failed to initialize the Managed RUM Agentless client: ${error.message}`);
+      return undefined;
+    });
 
   taskManager.registerTaskDefinitions({
     [TASK_TYPE]: {
@@ -73,6 +76,9 @@ export const setupRum = (
       timeout: '30s',
       createTaskRunner: ({ signal }: RunContext) => ({
         async run() {
+          if (!(await isEnabled())) {
+            return;
+          }
           const policy = await service;
           // The Fleet config can be reloaded, so check it on every run.
           if (!policy?.isConfigured()) {
@@ -85,10 +91,6 @@ export const setupRum = (
       }),
     },
   });
-
-  if (!enabled) {
-    return;
-  }
 
   let scheduled: Promise<void> | undefined;
   const ensureRecoveryScheduled = () =>
@@ -111,9 +113,16 @@ export const setupRum = (
         throw Boom.serverUnavailable('Managed RUM policy recovery is unavailable');
       }));
 
-  // Keep retrying on idle deployments too, where no request will trigger scheduling.
-  const startup = defer(ensureRecoveryScheduled)
-    .pipe(retry({ delay: 60_000 }))
+  // Follow the flag on idle deployments too, where no request will trigger scheduling.
+  const startup = defer(() => startServices)
+    .pipe(
+      switchMap(([coreStart]) =>
+        coreStart.featureFlags.getBooleanValue$(APM_MANAGED_RUM_ENABLED_FEATURE_FLAG_KEY, false)
+      ),
+      switchMap((on) =>
+        on ? defer(ensureRecoveryScheduled).pipe(retry({ delay: 60_000 })) : EMPTY
+      )
+    )
     .subscribe();
 
   const getService = async (
@@ -121,6 +130,9 @@ export const setupRum = (
     { write }: { write: boolean }
   ): Promise<RumPolicyService> => {
     const [, plugins] = await startServices;
+    if (!(await isEnabled())) {
+      throw Boom.notFound();
+    }
     // Keeps the settings in one place; authorization for writes is checked globally below.
     const space = plugins.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
     if (space !== DEFAULT_SPACE_ID) {

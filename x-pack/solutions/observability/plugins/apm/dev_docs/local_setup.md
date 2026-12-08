@@ -103,10 +103,11 @@ Example:
 
 # Testing managed RUM policy recovery
 
-Start the Agentless API with its `/api/extensions/v1/rum-config` RUM endpoints (including `/_validate`), the `RUMConfig` CRD, and mTLS. Point Kibana at that API using the Fleet Agentless settings and enable the APM preview locally:
+Start the Agentless API with its `/api/extensions/v1/rum-config` RUM endpoints (including `/_validate`), the `RUMConfig` CRD, and mTLS. Point Kibana at that API using the Fleet Agentless settings and enable the `apm.managedRumEnabled` feature flag locally:
 
 ```yaml
-xpack.apm.managedRumEnabled: true
+feature_flags.overrides:
+  apm.managedRumEnabled: true
 xpack.fleet.agentless.api.url: https://localhost:8443
 xpack.fleet.agentless.api.tls.certificate: /path/to/kibana-client.crt
 xpack.fleet.agentless.api.tls.key: /path/to/kibana-client.key

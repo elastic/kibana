@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { BehaviorSubject } from 'rxjs';
 import {
   coreMock,
   httpServerMock,
@@ -69,6 +70,9 @@ describe('setupRum', () => {
       references: [],
       version: 'version-1',
     });
+    const flag$ = new BehaviorSubject(enabled);
+    coreStart.featureFlags.getBooleanValue.mockImplementation(async () => flag$.value);
+    coreStart.featureFlags.getBooleanValue$.mockReturnValue(flag$);
     coreStart.savedObjects.getUnsafeInternalClient.mockReturnValue(savedObjects);
     core.http.createRouter.mockReturnValue(router);
     core.getStartServices.mockResolvedValue([
@@ -104,6 +108,7 @@ describe('setupRum', () => {
 
     return {
       router,
+      flag$,
       logger,
       taskSetup,
       taskStart,
@@ -113,18 +118,39 @@ describe('setupRum', () => {
       runTask,
       callRoute,
       start: () => {
-        stop = setupRum(core, taskSetup, enabled, logger);
+        stop = setupRum(core, taskSetup, logger);
       },
     };
   };
 
-  it('keeps routes and scheduling disabled by default', () => {
-    const { router, taskStart, start } = setup(false);
+  it('returns 404 and skips scheduling while the feature flag is off', async () => {
+    jest.useFakeTimers();
+    const { router, taskStart, callRoute, start } = setup(false);
     start();
+    await jest.advanceTimersByTimeAsync(60_000);
 
-    expect(router.get).not.toHaveBeenCalled();
-    expect(router.put).not.toHaveBeenCalled();
+    const [, getHandler] = router.get.mock.calls[0];
+    await expect(callRoute(getHandler)).rejects.toMatchObject({ output: { statusCode: 404 } });
     expect(taskStart.ensureScheduled).not.toHaveBeenCalled();
+  });
+
+  it('follows the feature flag at runtime without a restart', async () => {
+    jest.useFakeTimers();
+    const { router, flag$, agentless, taskStart, callRoute, runTask, start } = setup(false);
+    start();
+    await jest.advanceTimersByTimeAsync(0);
+
+    const [, getHandler] = router.get.mock.calls[0];
+    await expect(callRoute(getHandler)).rejects.toMatchObject({ output: { statusCode: 404 } });
+    await runTask();
+    expect(agentless.publish).not.toHaveBeenCalled();
+    expect(taskStart.ensureScheduled).not.toHaveBeenCalled();
+
+    flag$.next(true);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(taskStart.ensureScheduled).toHaveBeenCalledTimes(1);
+    const response = await callRoute(getHandler);
+    expect(response.ok).toHaveBeenCalled();
   });
 
   it('blocks writes if recovery scheduling fails and retries scheduling on the next request', async () => {
@@ -170,13 +196,14 @@ describe('setupRum', () => {
 
   describe('authorization', () => {
     it('rejects every write without APM settings write access in all spaces', async () => {
+      jest.useFakeTimers();
       const { router, taskStart, savedObjects, agentless, globally, callRoute, start } = setup(
         true,
         { hasAllRequested: false }
       );
       start();
       // Let the startup scheduling settle before checking that requests do not schedule.
-      await new Promise(process.nextTick);
+      await jest.advanceTimersByTimeAsync(0);
       taskStart.ensureScheduled.mockClear();
       savedObjects.get.mockClear();
 
