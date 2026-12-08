@@ -25,6 +25,8 @@ const INVALIDATION_TASK_ID = 'invalidate_api_keys';
 
 const INVALIDATION_TIMEOUT_MS = 60_000;
 const RUN_INVALIDATION_TASK_INTERVAL_MS = 1_000;
+// The `removalDelay` of the server config set.
+const REMOVAL_DELAY_MS = 1_000;
 
 interface TaskWithApiKeys {
   id: string;
@@ -101,6 +103,18 @@ const expectApiKeysInvalidatedByInvalidationTask = async (
     .toStrictEqual({ esApiKeyInvalidated: true, uiamApiKeyRevoked: true });
 };
 
+/**
+ * Waits until the invalidation task reads a pending invalidation that was just queued. A run that
+ * starts before its removal delay has passed would handle the older ones without it.
+ */
+const waitForRemovalDelay = async (createdAt: string): Promise<void> => {
+  await expect
+    .poll(() => Date.now() - Date.parse(createdAt) > REMOVAL_DELAY_MS, {
+      timeout: INVALIDATION_TIMEOUT_MS,
+    })
+    .toBe(true);
+};
+
 // These tests cannot be run on MKI because they read the UIAM API keys from the local UIAM
 // emulator and rely on the invalidation task settings of the server config set. Only the local
 // target is tagged, so that a run against a cloud project does not select them.
@@ -169,7 +183,7 @@ apiTest.describe(
       for (const taskId of taskIdsToCleanup) {
         await deleteTaskManagerTaskSilently(apiClient, cookieHeader, taskId);
       }
-      // Left in place, a pending invalidation the task cannot get past would keep every later
+      // Left in place, a pending invalidation the task cannot get past would keep every other
       // key on this server from being invalidated.
       if (pendingInvalidationIdsToCleanup.length > 0) {
         await kbnClient.savedObjects.bulkDelete({
@@ -212,30 +226,34 @@ apiTest.describe(
 
         // A task that is removed while its keys cannot be decrypted used to queue the encrypted
         // value as the UIAM key. UIAM can never revoke a key with it, and the invalidation task
-        // failed on it on every run, before reaching the keys queued after it:
+        // failed on it on every run, before reaching the keys it reads after it:
         // https://github.com/elastic/response-ops-team/issues/907
         const { uiamApiKey: encryptedUiamApiKey } = await readTaskAttributes(
           esClient,
           taskDocId(task.id)
         );
+
+        await removeTask(apiClient, cookieHeader, task.id);
+
+        // The newest pending invalidation is the first one the invalidation task reads, so it is
+        // queued after the keys of the task.
         const undecryptedApiKeyId = `scout-undecrypted-uiam-api-key-${Date.now()}`;
+        const createdAt = new Date().toISOString();
         const { id: undecryptedPendingInvalidationId } = await kbnClient.savedObjects.create({
           type: PENDING_INVALIDATION_TYPE,
           overwrite: false,
           attributes: {
             apiKeyId: undecryptedApiKeyId,
             uiamApiKey: encryptedUiamApiKey,
-            // The oldest pending invalidation is the first one the invalidation task reads.
-            createdAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+            createdAt,
           },
         });
         pendingInvalidationIdsToCleanup.push(undecryptedPendingInvalidationId);
 
-        await removeTask(apiClient, cookieHeader, task.id);
-
         const apiKeyIds = [undecryptedApiKeyId, task.apiKeyId, task.uiamApiKeyId];
         expect(await readPendingInvalidations(esClient, apiKeyIds)).toStrictEqual(apiKeyIds);
 
+        await waitForRemovalDelay(createdAt);
         await expectApiKeysInvalidatedByInvalidationTask(apiClient, esClient, cookieHeader, task);
         await expect.poll(() => readPendingInvalidations(esClient, apiKeyIds)).toStrictEqual([]);
       }
@@ -247,14 +265,18 @@ apiTest.describe(
         const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
         const task = await scheduleTaskWithApiKeys(apiClient, esClient, cookieHeader);
 
+        await removeTask(apiClient, cookieHeader, task.id);
+
+        // The newest pending invalidation is the first one the invalidation task reads, so it is
+        // queued after the keys of the task.
+        const createdAt = new Date().toISOString();
         const { id: undecryptablePendingInvalidationId } = await kbnClient.savedObjects.create({
           type: PENDING_INVALIDATION_TYPE,
           overwrite: false,
           attributes: {
             apiKeyId: `scout-uiam-api-key-${Date.now()}`,
             uiamApiKey: 'essu_scout_api_key_invalidation',
-            // The oldest pending invalidation is the first one the invalidation task reads.
-            createdAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+            createdAt,
           },
         });
         pendingInvalidationIdsToCleanup.push(undecryptablePendingInvalidationId);
@@ -268,13 +290,12 @@ apiTest.describe(
           attributes: { apiKeyId: undecryptableApiKeyId },
         });
 
-        await removeTask(apiClient, cookieHeader, task.id);
-
         const apiKeyIds = [undecryptableApiKeyId, task.apiKeyId, task.uiamApiKeyId];
         expect(await readPendingInvalidations(esClient, apiKeyIds)).toStrictEqual(apiKeyIds);
 
+        await waitForRemovalDelay(createdAt);
         await expectApiKeysInvalidatedByInvalidationTask(apiClient, esClient, cookieHeader, task);
-        // The one that cannot be decrypted stays queued, without holding back the ones after it.
+        // The one that cannot be decrypted stays queued, without holding back the others.
         await expect
           .poll(() => readPendingInvalidations(esClient, apiKeyIds))
           .toStrictEqual([undecryptableApiKeyId]);

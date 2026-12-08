@@ -363,7 +363,7 @@ describe('invalidateApiKeysAndDeletePendingApiKeySavedObject', () => {
       const result = await invalidateApiKeysAndDeletePendingApiKeySavedObject({
         apiKeyIdsToInvalidate: [],
         uiamApiKeysToInvalidate: [
-          // The oldest SO holds a value that was queued without being decrypted.
+          // The first SO holds a value that was queued without being decrypted.
           { id: 'so_1', apiKeyId: 'uiam_key_1', uiamApiKey: 'bm90LWRlY3J5cHRlZC12YWx1ZQ==' },
           { id: 'so_2', apiKeyId: 'uiam_key_2', uiamApiKey: 'essu_cred_2' },
           {

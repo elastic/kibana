@@ -195,7 +195,7 @@ describe('runInvalidate', () => {
             filter: expectedFilter,
             pit,
             sortField: 'createdAt',
-            sortOrder: 'asc',
+            sortOrder: 'desc',
             perPage: 100,
           },
           undefined
@@ -279,7 +279,7 @@ describe('runInvalidate', () => {
             filter: expectedFilter,
             pit,
             sortField: 'createdAt',
-            sortOrder: 'asc',
+            sortOrder: 'desc',
             perPage: 100,
           },
           undefined
@@ -417,7 +417,7 @@ describe('runInvalidate', () => {
             filter: expectedFilter,
             pit,
             sortField: 'createdAt',
-            sortOrder: 'asc',
+            sortOrder: 'desc',
             perPage: 100,
           },
           undefined
@@ -537,7 +537,7 @@ describe('runInvalidate', () => {
             filter: expectedFilter,
             pit,
             sortField: 'createdAt',
-            sortOrder: 'asc',
+            sortOrder: 'desc',
             perPage: 100,
           },
           undefined
@@ -654,7 +654,7 @@ describe('runInvalidate', () => {
             filter: expectedFilter,
             pit,
             sortField: 'createdAt',
-            sortOrder: 'asc',
+            sortOrder: 'desc',
             perPage: 100,
           },
           undefined
@@ -668,7 +668,7 @@ describe('runInvalidate', () => {
             pit,
             searchAfter: ['2024-04-11T17:08:44.035Z', 100],
             sortField: 'createdAt',
-            sortOrder: 'asc',
+            sortOrder: 'desc',
             perPage: 100,
           },
           undefined
@@ -1007,7 +1007,7 @@ describe('runInvalidate', () => {
       });
     });
 
-    test('should invalidate the other API keys when the oldest one was queued without being decrypted', async () => {
+    test('should invalidate the other API keys when the first one read was queued without being decrypted', async () => {
       mockPendingPages([
         [
           pendingUiamApiKey('poison', 'uiam-key-1', 'bm90LWRlY3J5cHRlZC12YWx1ZQ=='),
@@ -1157,7 +1157,7 @@ describe('runInvalidate', () => {
           pit,
           searchAfter: ['2020-12-01T12:00:00.000Z', 99],
           sortField: 'createdAt',
-          sortOrder: 'asc',
+          sortOrder: 'desc',
           perPage: 100,
         },
         undefined

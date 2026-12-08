@@ -79,7 +79,7 @@ export async function getApiKeyIdsToInvalidate({
             );
         } catch (err) {
           // One that cannot be decrypted is left in place. Failing here would end the run on it
-          // every time, before the pending invalidations that were queued after it are reached.
+          // every time, before the other pending invalidations are reached.
           // One that no longer exists was removed after it was read, and needs nothing more.
           if (!SavedObjectsErrorHelpers.isNotFoundError(err)) {
             logger.error(

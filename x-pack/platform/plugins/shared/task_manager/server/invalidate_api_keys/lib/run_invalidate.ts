@@ -37,9 +37,11 @@ export interface RunInvalidateResult {
   missingApiKeyRetries: Record<string, number>;
 }
 
-// Reads the ids of the pending invalidations, oldest first, before any API key is invalidated.
-// Nothing but reading happens between two requests on the point in time, so it cannot expire
-// while an invalidation is slow, which would end the run before the remaining pages are read.
+// Reads the ids of the pending invalidations before any API key is invalidated. Nothing but
+// reading happens between two requests on the point in time, so it cannot expire while an
+// invalidation is slow, which would end the run before the remaining pages are read.
+// They are read newest first: the ones that a slow or interrupted run does not get to are then
+// the oldest, which are the most likely to have failed on earlier runs.
 const getPagesOfPendingInvalidationIds = async ({
   logger,
   removalDelay,
@@ -53,7 +55,7 @@ const getPagesOfPendingInvalidationIds = async ({
     type: savedObjectType,
     filter: getFindFilter({ removalDelay, savedObjectType }),
     sortField: 'createdAt',
-    sortOrder: 'asc',
+    sortOrder: 'desc',
     perPage: PAGE_SIZE,
   });
 
