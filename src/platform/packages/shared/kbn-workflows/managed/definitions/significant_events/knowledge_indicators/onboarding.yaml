@@ -105,13 +105,18 @@ triggers:
         required: false
         description: "Root workflow trigger type propagated by a managed driver."
 steps:
-  # Ahead of the budget, so a source that cannot be sampled takes no unit.
+  # Ahead of the budget, so a source with nothing to sample takes no unit.
   - name: check_source
     type: kibana.request
     if: '${{ inputs.skipFeatures == false and inputs.sourceType != "metrics" }}'
     with:
       method: GET
-      path: '/s/{{ workflow.spaceId }}/internal/streams/{{ inputs.sourceId }}/onboarding/_can_onboard'
+      path: |-
+        /s/{{ workflow.spaceId }}/internal/streams/{{ inputs.sourceId }}/onboarding/_can_onboard
+        {%- if inputs.featuresStart or inputs.featuresEnd %}?{% endif -%}
+        {%- if inputs.featuresStart %}start={{ inputs.featuresStart }}{% endif -%}
+        {%- if inputs.featuresStart and inputs.featuresEnd %}&{% endif -%}
+        {%- if inputs.featuresEnd %}end={{ inputs.featuresEnd }}{% endif -%}
       headers:
         x-elastic-internal-origin: 'kibana'
         x-nightshift-source-revision: "{{ inputs.sourceRevision }}"
@@ -123,10 +128,43 @@ steps:
     type: if
     condition: '${{ steps.check_source.output.canOnboard == false }}'
     steps:
-      - name: fail_cannot_onboard
-        type: workflow.fail
+      # The source gets no run, so its persistent KIs are kept alive here.
+      - name: keep_alive_blocked_source
+        type: kibana.request
         with:
-          message: '{{ steps.check_source.output.reason }}'
+          method: POST
+          path: '/s/{{ workflow.spaceId }}/internal/streams/{{ inputs.sourceId }}/knowledge_indicators/_keep_alive'
+          headers:
+            x-elastic-internal-origin: 'kibana'
+            x-nightshift-source-revision: "{{ inputs.sourceRevision }}"
+          body:
+            lastRefreshedBefore: '{{ "now" | date: "%Y-%m-%dT%H:%M:%S.000Z" }}'
+        on-failure:
+          continue: true
+      # Cancelled, not failed: nothing is broken. `reason` becomes the execution's cancellation
+      # reason, which telemetry reports, so it is the code alone; `detail` can name customer data.
+      - name: output_cannot_onboard
+        type: workflow.output
+        status: cancelled
+        with:
+          sourceId: '${{ inputs.sourceId }}'
+          featuresSkipped: true
+          featuresConnectorUsed: ''
+          discoveredFeatures: []
+          featuresTokensUsed: { prompt: 0, completion: 0, total: 0 }
+          queriesSkipped: true
+          queriesConnectorUsed: ''
+          persistedQueries: []
+          queriesTokensUsed: { prompt: 0, completion: 0, total: 0 }
+          metricsEntitiesCount: 0
+          metricsEntitiesUncoveredDatasetsCount: 0
+          metricsEntitiesExcludedSkipped: 0
+          metricsEntitiesDroppedOverflow: 0
+          metricsEntitiesHandled: false
+          metricsEntitiesSkipReason: ''
+          keepAliveRefreshed: '${{ steps.keep_alive_blocked_source.output.refreshed | default: 0 }}'
+          reason: '{{ steps.check_source.output.code }}'
+          detail: '{{ steps.check_source.output.reason }}'
 
   # Metrics sources are gated later, only when they fall back to the LLM path.
   - name: check_budget

@@ -32,6 +32,11 @@ const makeSource = (id: string, enabled: boolean) => ({
   esql_updated_at: '2020-01-01T00:00:00.000Z',
 });
 
+const keepAlivePersistentIndicators = jest.fn().mockResolvedValue({ refreshed: 0 });
+
+const scheduleSourceOnboarding = jest.fn().mockResolvedValue(true);
+const hasDocumentsByView: Record<string, boolean> = {};
+
 const makeHandlerParams = (): HandlerParams =>
   ({
     params: undefined,
@@ -44,10 +49,25 @@ const makeHandlerParams = (): HandlerParams =>
     },
     getScopedClients: jest.fn().mockResolvedValue({
       sourcesClient: {},
-      streamDataEsClient: {},
+      scheduleSourceOnboarding,
+      streamDataEsClient: {
+        esql: {
+          query: jest.fn(async ({ query }: { query: string }) => ({
+            values: [
+              [
+                Object.entries(hasDocumentsByView).some(
+                  ([view, has]) => query.includes(view) && !has
+                )
+                  ? 0
+                  : 1,
+              ],
+            ],
+          })),
+        },
+      },
       licensing: {},
       uiSettingsClient: { get: jest.fn().mockResolvedValue(true) },
-      getKnowledgeIndicatorClient: jest.fn().mockResolvedValue({}),
+      getKnowledgeIndicatorClient: jest.fn().mockResolvedValue({ keepAlivePersistentIndicators }),
     }),
   }) as unknown as HandlerParams;
 
@@ -68,6 +88,25 @@ describe('eligibleStreamsRoute', () => {
     expect(response.candidates.map(({ sourceId }) => sourceId)).toEqual(['on']);
   });
 
+  it('does not let reconciliation schedule a new source with nothing to sample', async () => {
+    hasDocumentsByView['view-empty'] = false;
+    (reconcileSourceCatalog as jest.Mock).mockImplementation(
+      async ({ scheduleSourceOnboarding: schedule }) => {
+        const sources = [makeSource('empty', true), makeSource('populated', true)];
+        const scheduled = [];
+        for (const source of sources) {
+          scheduled.push(await schedule(source));
+        }
+        expect(scheduled).toEqual([false, true]);
+        return { sources };
+      }
+    );
+
+    await eligibleRoute.handler(makeHandlerParams());
+
+    expect(scheduleSourceOnboarding.mock.calls.map(([{ id }]) => id)).toEqual(['populated']);
+  });
+
   it('leaves a source that cannot be sampled out of the candidates', async () => {
     (reconcileSourceCatalog as jest.Mock).mockResolvedValue({
       sources: [makeSource('no-timestamp', true), makeSource('ok', true)],
@@ -86,5 +125,8 @@ describe('eligibleStreamsRoute', () => {
 
     expect(response.candidates.map(({ sourceId }) => sourceId)).toEqual(['ok']);
     expect(response.unsupported.map(({ sourceId }) => sourceId)).toEqual(['no-timestamp']);
+    expect(keepAlivePersistentIndicators.mock.calls.map(([sourceId]) => sourceId)).toEqual([
+      'no-timestamp',
+    ]);
   });
 });

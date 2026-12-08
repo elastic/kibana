@@ -13,15 +13,15 @@ import {
 } from '@kbn/significant-events-schema';
 import { forbidden } from '@hapi/boom';
 import { assertSignificantEventsAccess } from '../../../utils/assert_significant_events_access';
-import { canOnboard } from '../extraction/select_supported_candidates';
+import { findOnboardingBlocker } from '../../../../lib/significant_events/onboarding/find_onboarding_blocker';
 import { internalKIOnboardingRoutes } from './route';
 
 jest.mock('../../../utils/assert_significant_events_access', () => ({
   assertSignificantEventsAccess: jest.fn().mockResolvedValue(undefined),
 }));
 
-jest.mock('../extraction/select_supported_candidates', () => ({
-  canOnboard: jest.fn(),
+jest.mock('../../../../lib/significant_events/onboarding/find_onboarding_blocker', () => ({
+  findOnboardingBlocker: jest.fn(),
 }));
 
 const mockResolveNightshiftModelForRequest = jest.fn(async ({ step }: { step: string }) =>
@@ -177,7 +177,7 @@ it('maps an unknown strict override to a 400 response', async () => {
 describe('canOnboardRoute', () => {
   it('reports why a source cannot be onboarded', async () => {
     const handlerParams = {
-      params: { path: { sourceId: 'logs.test' } },
+      params: { path: { sourceId: 'logs.test' }, query: { start: 1_000, end: 2_000 } },
       request: {},
       server: {},
       getScopedClients: jest.fn().mockResolvedValue({
@@ -187,10 +187,61 @@ describe('canOnboardRoute', () => {
       }),
     } as unknown as Parameters<typeof canOnboardRoute.handler>[0];
 
-    const refusal = { canOnboard: false, reason: 'no @timestamp' } as const;
-    jest.mocked(canOnboard).mockResolvedValueOnce(refusal);
-    await expect(canOnboardRoute.handler(handlerParams)).resolves.toEqual(refusal);
-    expect(canOnboard).toHaveBeenCalledWith(expect.objectContaining({ index: 'view-logs-test' }));
+    const blocker = { code: 'invalid_timestamp', reason: 'no @timestamp' } as const;
+    jest.mocked(findOnboardingBlocker).mockResolvedValueOnce(blocker);
+    await expect(canOnboardRoute.handler(handlerParams)).resolves.toEqual({
+      canOnboard: false,
+      ...blocker,
+    });
+    expect(findOnboardingBlocker).toHaveBeenCalledWith(
+      expect.objectContaining({ index: 'view-logs-test', start: 1_000, end: 2_000 })
+    );
+  });
+});
+
+describe('onboardingBulkStatusRoute cancellation', () => {
+  it('returns the reason only for sources the caller can read', async () => {
+    const canceled = (reason: string) => ({
+      status: SignificantEventsWorkflowStatus.Canceled,
+      executionId: 'exec-1',
+      cancellation: { code: 'no_documents', reason },
+    });
+    const handlerParams = {
+      params: { body: { sourceIds: ['readable', 'hidden'] } },
+      request: { spaceId: 'default' },
+      getScopedClients: jest.fn().mockResolvedValue({
+        licensing: {},
+        sourcesClient: {
+          list: jest.fn().mockResolvedValue({
+            sources: [
+              { id: 'readable', slug: 'readable' },
+              { id: 'hidden', slug: 'hidden' },
+            ],
+            total: 2,
+            page: 1,
+            per_page: 10_000,
+          }),
+          assertReadable: jest.fn(async (sourceId: string) => {
+            if (sourceId === 'hidden') {
+              throw forbidden();
+            }
+          }),
+        },
+      }),
+      server: {},
+      workflowClients: {
+        streamsKIsOnboardingClient: {
+          getStatuses: jest
+            .fn()
+            .mockResolvedValue({ readable: canceled('detail a'), hidden: canceled('detail b') }),
+        },
+      },
+    } as unknown as Parameters<typeof bulkStatusRoute.handler>[0];
+
+    await expect(bulkStatusRoute.handler(handlerParams)).resolves.toEqual({
+      readable: canceled('detail a'),
+      hidden: { ...canceled('detail b'), cancellation: { code: 'no_documents' } },
+    });
   });
 });
 

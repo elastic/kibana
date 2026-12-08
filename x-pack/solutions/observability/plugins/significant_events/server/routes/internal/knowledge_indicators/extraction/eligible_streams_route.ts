@@ -25,16 +25,20 @@ import {
   type SourceCandidate,
   type SourceClassificationResult,
 } from './classify_sources';
+import { parseError } from '../../../../lib/streams/parse_error';
+import { MS_PER_DAY } from '../../../../lib/significant_events/features/iteration_state';
+import { findOnboardingBlocker } from '../../../../lib/significant_events/onboarding/find_onboarding_blocker';
 import { reconcileSourceCatalog } from '../reconcile_source_catalog';
 import { selectSupportedCandidates, type UnsupportedSource } from './select_supported_candidates';
 
 const DEFAULT_LOOKBACK_HOURS = 24;
+const MILLISECONDS_PER_HOUR = 3_600_000;
 
 export interface EligibleStreamsResponse {
   candidates: Array<SourceCandidate & { sourceRevision: string }>;
   alreadyRunning: SourceClassificationResult['alreadyRunning'];
   upToDate: SourceCandidate[];
-  /** Probed candidates left out because feature identification could not sample them. */
+  /** Probed candidates left out because they cannot be onboarded for now, with the reason. */
   unsupported: UnsupportedSource[];
   skipped: SourceCandidate[];
   disabled: SourceClassificationResult['disabled'];
@@ -67,7 +71,7 @@ const eligibleStreamsRoute = createServerRoute({
     access: 'internal',
     summary: 'List sources eligible for KI extraction',
     description:
-      'Classifies sources into eligible candidates, already-running, up-to-date, unsupported, skipped, and disabled buckets based on extraction settings, workflow execution state, and whether the source can be sampled.',
+      'Classifies sources into eligible candidates, already-running, up-to-date, unsupported, skipped, and disabled buckets based on extraction settings, workflow execution state, and whether the source has something to sample.',
   },
   security: {
     authz: {
@@ -129,12 +133,33 @@ const eligibleStreamsRoute = createServerRoute({
     const maxStreams = query.maxScheduledStreams ?? MAX_SCHEDULED_STREAMS;
     const lookbackHours = query.lookbackHours ?? DEFAULT_LOOKBACK_HOURS;
 
+    const now = Date.now();
+    const start = now - lookbackHours * MILLISECONDS_PER_HOUR;
+    const eligibleLogger = logger.get('continuous_onboarding', 'eligible');
+
     const kiClient = await getKnowledgeIndicatorClient();
     const { sources } = await reconcileSourceCatalog({
       sourcesClient,
       kiClient,
       sourceKnowledgeState,
-      scheduleSourceOnboarding,
+      // Declining leaves the revision unscheduled, so a later sweep tries again. The window is
+      // the one `scheduleSourceOnboarding` gives the run, not this route's lookback.
+      scheduleSourceOnboarding: async (source) => {
+        const blocker = await findOnboardingBlocker({
+          index: source.view_name,
+          start: now - MS_PER_DAY,
+          end: now,
+          esClient: streamDataEsClient,
+          logger: eligibleLogger,
+        });
+        if (blocker) {
+          eligibleLogger.debug(
+            () => `Not scheduling onboarding of source ${source.id}: ${blocker.reason}`
+          );
+          return false;
+        }
+        return scheduleSourceOnboarding(source);
+      },
       getDetectionClient,
       maxScheduled: maxStreams,
       onboardingClient: streamsKIsOnboardingClient,
@@ -157,12 +182,26 @@ const eligibleStreamsRoute = createServerRoute({
       candidates,
       availableSlots,
       viewNames: new Map(sources.map(({ id, view_name: viewName }) => [id, viewName])),
+      timeRange: { start, end: now },
       esClient: streamDataEsClient,
-      logger: logger.get('continuous_onboarding', 'eligible'),
+      logger: eligibleLogger,
     });
 
-    const now = Date.now();
-    const start = now - lookbackHours * 3_600_000;
+    // A source left out gets no run, so no keep-alive; the interval cutoff matches a run's cadence.
+    const lastRefreshedBefore = new Date(now - intervalHours * MILLISECONDS_PER_HOUR).toISOString();
+    await Promise.all(
+      unsupported.map(({ sourceId }) =>
+        kiClient
+          .keepAlivePersistentIndicators(sourceId, { lastRefreshedBefore })
+          .catch((error) =>
+            eligibleLogger.warn(
+              `Could not keep alive the knowledge indicators of source ${sourceId}: ${
+                parseError(error).message
+              }`
+            )
+          )
+      )
+    );
 
     const revisions = new Map(sources.map((source) => [source.id, source.esql_updated_at]));
     return {

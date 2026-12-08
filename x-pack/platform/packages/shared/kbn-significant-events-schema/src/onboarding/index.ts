@@ -39,6 +39,20 @@ export interface KIsOnboardingResult {
   keepAlive: KIsOnboardingKeepAliveResult;
 }
 
+/** Why a source cannot be onboarded for now; a run that meets one is cancelled, not failed. */
+export const ONBOARDING_BLOCKER_CODES = [
+  'invalid_query',
+  'invalid_timestamp',
+  'no_documents',
+] as const;
+
+export type OnboardingBlockerCode = (typeof ONBOARDING_BLOCKER_CODES)[number];
+
+export interface OnboardingBlocker {
+  code: OnboardingBlockerCode;
+  reason: string;
+}
+
 export type KIsOnboardingStatusResult = SignificantEventsWorkflowStatusResult<KIsOnboardingResult>;
 
 export enum KIsOnboardingStep {

@@ -19,6 +19,12 @@ export enum SignificantEventsWorkflowStatus {
   Completed = 'completed',
 }
 
+export interface SignificantEventsWorkflowCancellation {
+  code: string;
+  /** Can name the source's data, so only callers who can read the source get it. */
+  reason?: string;
+}
+
 /**
  * Workflow execution status result, shared by both client and server.
  * `T` extends the `Completed` variant with workflow-specific output data.
@@ -30,6 +36,8 @@ export enum SignificantEventsWorkflowStatus {
  * `BeingCanceled` is a client-only optimistic state — the server never returns it,
  * but having it in the shared type is harmless since the server simply never
  * constructs that variant.
+ *
+ * `Canceled` carries `cancellation` only when the workflow cancelled itself.
  */
 export type SignificantEventsWorkflowStatusResult<T extends object = {}> =
   | { status: SignificantEventsWorkflowStatus.NotStarted; executionId: null }
@@ -40,7 +48,10 @@ export type SignificantEventsWorkflowStatusResult<T extends object = {}> =
       executionId?: string;
     }
   | ({ executionId: string } & (
-      | { status: SignificantEventsWorkflowStatus.Canceled }
+      | {
+          status: SignificantEventsWorkflowStatus.Canceled;
+          cancellation?: SignificantEventsWorkflowCancellation;
+        }
       | { status: SignificantEventsWorkflowStatus.Failed; error: string }
       | ({ status: SignificantEventsWorkflowStatus.Completed } & T)
     ));

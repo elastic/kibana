@@ -12,6 +12,7 @@ import {
   KIsOnboardingStep,
   SignificantEventsWorkflowStatus,
   type KIsOnboardingStatusResult,
+  type OnboardingBlocker,
   type SignificantEventsWorkflowStatusResult,
 } from '@kbn/significant-events-schema';
 
@@ -28,7 +29,8 @@ import {
   MAX_SOURCES_PER_QUERY,
   type SignificantEventsKIsOnboardingInputs,
 } from '../../../../lib/workflows/onboarding_workflow_client';
-import { canOnboard } from '../extraction/select_supported_candidates';
+import { MS_PER_DAY } from '../../../../lib/significant_events/features/iteration_state';
+import { findOnboardingBlocker } from '../../../../lib/significant_events/onboarding/find_onboarding_blocker';
 
 const timestampFromString = z
   .string()
@@ -42,12 +44,21 @@ const mapStepsToSkipFlags = (
   skipQueries: !steps.includes(KIsOnboardingStep.QueriesGeneration),
 });
 
+const withoutCancellationReason = <T extends SignificantEventsWorkflowStatusResult>(
+  status: T
+): T =>
+  status.status === SignificantEventsWorkflowStatus.Canceled && status.cancellation
+    ? { ...status, cancellation: { code: status.cancellation.code } }
+    : status;
+
 /**
  * The features, queries and keep-alive output of a completed run are stored knowledge, read as the
  * internal user. A caller who cannot read the source's data gets the status without them.
  */
 const withoutStoredOutput = (status: KIsOnboardingStatusResult): KIsOnboardingStatusResult =>
-  omit(status, ['features', 'queries', 'keepAlive']) as KIsOnboardingStatusResult;
+  withoutCancellationReason(
+    omit(status, ['features', 'queries', 'keepAlive']) as KIsOnboardingStatusResult
+  );
 
 const onboardingExecuteRoute = createServerRoute({
   endpoint: 'POST /internal/streams/{sourceId}/onboarding/_execute',
@@ -257,6 +268,22 @@ const canOnboardRoute = createServerRoute({
   params: lazySchema(() =>
     z.object({
       path: z.object({ sourceId: z.string().max(MAX_ID_LENGTH) }),
+      query: z
+        .object({
+          start: z.coerce
+            .number()
+            .int()
+            .positive()
+            .optional()
+            .describe('Start (epoch ms) of the window the run samples. Defaults to 24 h ago.'),
+          end: z.coerce
+            .number()
+            .int()
+            .positive()
+            .optional()
+            .describe('End (epoch ms) of the window the run samples. Defaults to now.'),
+        })
+        .optional(),
     })
   ),
   handler: async ({
@@ -265,12 +292,22 @@ const canOnboardRoute = createServerRoute({
     getScopedClients,
     server,
     logger,
-  }): Promise<{ canOnboard: boolean; reason?: string }> => {
+  }): Promise<{ canOnboard: true } | ({ canOnboard: false } & OnboardingBlocker)> => {
     const { licensing, sourcesClient, streamDataEsClient } = await getScopedClients({ request });
     await assertSignificantEventsAccess({ server, licensing });
 
     const { source } = await sourcesClient.get(params.path.sourceId);
-    return canOnboard({ index: source.view_name, esClient: streamDataEsClient, logger });
+    // Same defaults as feature identification, each bound on its own.
+    const now = Date.now();
+    const { start = now - MS_PER_DAY, end = now } = params.query ?? {};
+    const blocker = await findOnboardingBlocker({
+      index: source.view_name,
+      start,
+      end,
+      esClient: streamDataEsClient,
+      logger,
+    });
+    return blocker ? { canOnboard: false, ...blocker } : { canOnboard: true };
   },
 });
 
@@ -321,12 +358,20 @@ const onboardingBulkStatusRoute = createServerRoute({
       request,
     });
 
+    const idsWithReason = Object.entries(knownStatuses).flatMap(([sourceId, status]) =>
+      status.status === SignificantEventsWorkflowStatus.Canceled && status.cancellation?.reason
+        ? [sourceId]
+        : []
+    );
+    const readableIds = new Set(await filterReadableSourceIds(idsWithReason, sourcesClient));
+
     const statuses: Record<string, SignificantEventsWorkflowStatusResult> = {};
     for (const sourceId of sourceIds) {
-      statuses[sourceId] = knownStatuses[sourceId] ?? {
+      const status = knownStatuses[sourceId] ?? {
         status: SignificantEventsWorkflowStatus.NotStarted,
         executionId: null,
       };
+      statuses[sourceId] = readableIds.has(sourceId) ? status : withoutCancellationReason(status);
     }
     return statuses;
   },

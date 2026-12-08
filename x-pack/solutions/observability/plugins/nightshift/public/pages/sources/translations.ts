@@ -43,6 +43,11 @@ export const ONBOARDING_STATUS_COLUMN_HEADER = i18n.translate(
   { defaultMessage: 'Status' }
 );
 
+export const ONBOARDING_CANCELED_TOOLTIP = i18n.translate(
+  'xpack.nightshift.sources.onboardingCanceledTooltip',
+  { defaultMessage: 'Onboarding was canceled' }
+);
+
 export const ACTIONS_COLUMN_HEADER = i18n.translate('xpack.nightshift.sources.actionsColumnName', {
   defaultMessage: 'Actions',
 });

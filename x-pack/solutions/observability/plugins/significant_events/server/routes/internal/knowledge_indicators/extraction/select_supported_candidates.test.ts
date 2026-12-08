@@ -24,6 +24,13 @@ const TIMESTAMP_COLUMN = { name: '@timestamp', type: 'date' };
 const MISSING_TIMESTAMP_REASON =
   'Cannot sample [view-invalid]: The query must return a [@timestamp] column. Nightshift reads every source over time windows on it.';
 
+const TIME_RANGE = {
+  start: Date.parse('2026-01-01T00:00:00Z'),
+  end: Date.parse('2026-01-02T00:00:00Z'),
+};
+const NO_DOCUMENTS_REASON = (view: string) =>
+  `There are no documents to sample behind [${view}] between 2026-01-01T00:00:00.000Z and 2026-01-02T00:00:00.000Z.`;
+
 const makeCandidate = (sourceId: string): SourceCandidate => ({
   sourceId,
   sourceSlug: `${sourceId}-slug`,
@@ -62,6 +69,7 @@ const select = (sourceIds: string[], availableSlots: number, { hasDocuments = tr
     candidates: sourceIds.map(makeCandidate),
     availableSlots,
     viewNames: new Map(sourceIds.map((id) => [id, `view-${id}`])),
+    timeRange: TIME_RANGE,
     esClient,
     logger: loggingSystemMock.createLogger(),
   });
@@ -85,7 +93,12 @@ describe('selectSupportedCandidates', () => {
     expect(ids(toSchedule)).toEqual(['a', 'b']);
     expect(ids(skipped)).toEqual(['c']);
     expect(unsupported).toEqual([
-      { sourceId: 'invalid', sourceSlug: 'invalid-slug', reason: MISSING_TIMESTAMP_REASON },
+      {
+        sourceId: 'invalid',
+        sourceSlug: 'invalid-slug',
+        code: 'invalid_timestamp',
+        reason: MISSING_TIMESTAMP_REASON,
+      },
     ]);
     expect(getEsqlColumnSchemaMock).not.toHaveBeenCalledWith(
       expect.objectContaining({ index: 'view-c' })
@@ -106,19 +119,27 @@ describe('selectSupportedCandidates', () => {
     expect(toSchedule).toEqual([]);
     expect(unsupported).toEqual([
       expect.objectContaining({
+        code: 'invalid_query',
         reason:
           'Elasticsearch rejects the query behind [view-broken]: verification_exception\n\tRoot causes:\n\t\tverification_exception: Unknown column [gone_field]',
       }),
     ]);
   });
 
-  it('keeps a source with no index yet', async () => {
+  it('gives the slot of a source with no index yet to the next candidate', async () => {
     mockColumnsByView({ 'view-pending': [] });
 
     const { toSchedule, unsupported } = await select(['pending'], 1, { hasDocuments: false });
 
-    expect(ids(toSchedule)).toEqual(['pending']);
-    expect(unsupported).toEqual([]);
+    expect(toSchedule).toEqual([]);
+    expect(unsupported).toEqual([
+      {
+        sourceId: 'pending',
+        sourceSlug: 'pending-slug',
+        code: 'no_documents',
+        reason: NO_DOCUMENTS_REASON('view-pending'),
+      },
+    ]);
   });
 
   it('keeps a source whose probe cannot answer', async () => {
@@ -165,6 +186,7 @@ describe('selectSupportedCandidates', () => {
         candidates: [makeCandidate('orphan')],
         availableSlots: 1,
         viewNames: new Map(),
+        timeRange: TIME_RANGE,
         esClient,
         logger: loggingSystemMock.createLogger(),
       })

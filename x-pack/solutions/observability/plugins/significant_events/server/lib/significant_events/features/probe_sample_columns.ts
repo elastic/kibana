@@ -8,7 +8,7 @@
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
 import { esql } from '@elastic/esql';
-import { getEsqlColumnSchema, type EsqlColumnSchema } from '@kbn/ai-tools';
+import { esqlTimeRange, getEsqlColumnSchema, type EsqlColumnSchema } from '@kbn/ai-tools';
 import { SOURCE_TIMESTAMP_FIELD, getTimestampColumnProblem } from '@kbn/nightshift-shared';
 import { parseError } from '../../streams/parse_error';
 import { isIndexNotFoundError } from '../latest_source_query';
@@ -36,7 +36,7 @@ export const withSamplingErrorContext = async <T>(
 export type SampleColumnsProbe =
   | { kind: 'supported'; columns: EsqlColumnSchema[] | undefined }
   | { kind: 'empty' }
-  | { kind: 'unsupported'; problem: string };
+  | { kind: 'unsupported'; code: 'invalid_query' | 'invalid_timestamp'; problem: string };
 
 interface ProbeSampleColumnsParams {
   esClient: ElasticsearchClient;
@@ -76,10 +76,15 @@ const probeColumns = async ({
       signal,
     });
   } catch (error) {
+    // A concrete index that does not exist yet is missing data, not a query to fix.
+    if (isIndexNotFoundError(error)) {
+      return { kind: 'empty' };
+    }
     const { type, message } = parseError(error);
     if (type === 'verification_exception') {
       return {
         kind: 'unsupported',
+        code: 'invalid_query',
         problem: `Elasticsearch rejects the query behind [${index}]: ${message}`,
       };
     }
@@ -101,7 +106,7 @@ const probeColumns = async ({
   const fullColumns = await getEsqlColumnSchema({ esClient, index, signal });
   // An empty schema alone is not enough: an index that holds documents but maps no field
   // reports it too, and that one is an invalid source.
-  if (fullColumns.length === 0 && !(await hasAnyDocument({ esClient, index, signal }))) {
+  if (fullColumns.length === 0 && !(await hasDocuments({ esClient, index, signal }))) {
     return { kind: 'empty' };
   }
   // Normally a refusal: the source has data but no usable @timestamp. It passes only when an
@@ -113,24 +118,40 @@ const probeColumns = async ({
 const checkTimestampColumn = (index: string, columns: EsqlColumnSchema[]): SampleColumnsProbe => {
   const problem = getTimestampColumnProblem(columns);
   return problem
-    ? { kind: 'unsupported', problem: `Cannot sample [${index}]: ${problem}` }
+    ? {
+        kind: 'unsupported',
+        code: 'invalid_timestamp',
+        problem: `Cannot sample [${index}]: ${problem}`,
+      }
     : { kind: 'supported', columns };
 };
 
-/** One cheap `LIMIT 1` count: tells a view with no data yet apart from one that has documents. */
-const hasAnyDocument = async ({
+export const hasDocuments = async ({
   esClient,
   index,
+  timeRange,
   signal,
 }: {
   esClient: ElasticsearchClient;
   index: string;
+  timeRange?: { start: number; end: number };
   signal: AbortSignal;
 }): Promise<boolean> => {
+  const source = esql.from([index]);
+  const scoped = timeRange
+    ? source.where`${esqlTimeRange(timeRange.start, timeRange.end)}`
+    : source;
+  // A partial answer cannot prove absence: a shard or remote that did not respond may hold the data.
   const response = (await esClient.esql.query(
-    { query: esql.from([index]).limit(1).pipe`STATS total = COUNT(*)`.print('basic') },
+    {
+      query: scoped.limit(1).pipe`STATS total = COUNT(*)`.print('basic'),
+      allow_partial_results: false,
+    },
     { signal }
   )) as unknown as { values: unknown[][] };
   const total = response.values[0]?.[0];
-  return typeof total === 'number' && total > 0;
+  if (typeof total !== 'number') {
+    throw new Error(`Unexpected document count for [${index}]: ${JSON.stringify(total)}`);
+  }
+  return total > 0;
 };

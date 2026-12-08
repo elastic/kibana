@@ -35,6 +35,7 @@ import {
   ENABLED_COLUMN_HEADER,
   KNOWLEDGE_INDICATORS_COLUMN_HEADER,
   NO_SOURCES_MESSAGE,
+  ONBOARDING_CANCELED_TOOLTIP,
   ONBOARDING_STATUS_COLUMN_HEADER,
   QUERIES_COLUMN_HEADER,
   QUERY_COLUMN_HEADER,
@@ -185,8 +186,16 @@ export function SourcesTable({
           case SignificantEventsWorkflowStatus.BeingCanceled:
             return <EuiLoadingSpinner size="m" />;
           case SignificantEventsWorkflowStatus.NotStarted:
-          case SignificantEventsWorkflowStatus.Canceled:
             return '-';
+          case SignificantEventsWorkflowStatus.Canceled:
+            return (
+              <EuiIconTip
+                size="m"
+                type="minusCircle"
+                color="subdued"
+                content={onboardingResult.cancellation?.reason ?? ONBOARDING_CANCELED_TOOLTIP}
+              />
+            );
           case SignificantEventsWorkflowStatus.Completed:
             return <EuiIcon type="checkCircleFill" color="success" size="m" aria-hidden={true} />;
           case SignificantEventsWorkflowStatus.Failed:

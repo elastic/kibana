@@ -475,6 +475,25 @@ describe('SignificantEventsKIsOnboardingClient', () => {
       });
     });
 
+    it('returns the code and reason of a run that cancelled itself', async () => {
+      const { client } = createClient({
+        getWorkflowExecutions: jest.fn().mockResolvedValue({
+          results: [{ id: 'exec-1', status: ExecutionStatus.CANCELLED }],
+        }),
+        getWorkflowExecution: jest.fn().mockResolvedValue({
+          context: { output: { reason: 'no_documents', detail: 'nothing to sample' } },
+        }),
+      });
+
+      const result = await client.getStatus({ request: statusRequest, sourceId: 'logs.nginx' });
+
+      expect(result).toEqual({
+        status: SignificantEventsWorkflowStatus.Canceled,
+        executionId: 'exec-1',
+        cancellation: { code: 'no_documents', reason: 'nothing to sample' },
+      });
+    });
+
     it('queries with the correct concurrency group key', async () => {
       const { client, managementApi } = createClient();
 
@@ -739,6 +758,36 @@ describe('SignificantEventsKIsOnboardingClient', () => {
 
       expect(result).toEqual({
         'logs.nginx': { status: SignificantEventsWorkflowStatus.NotStarted, executionId: null },
+      });
+    });
+  });
+
+  describe('getStatuses cancellation', () => {
+    it('returns the code and reason of a run that cancelled itself', async () => {
+      const { client } = createClient({
+        getWorkflowExecutions: jest.fn().mockResolvedValue({
+          results: [
+            {
+              id: 'exec-1',
+              status: ExecutionStatus.CANCELLED,
+              concurrencyGroupKey: onboardingKeyOf('source-a'),
+            },
+          ],
+        }),
+        getWorkflowExecution: jest.fn().mockResolvedValue({
+          context: { output: { reason: 'no_documents', detail: 'nothing to sample' } },
+        }),
+      });
+
+      const result = await client.getStatuses({
+        request: statusRequest,
+        sources: [{ id: 'source-a', slug: slugOf('source-a') }],
+      });
+
+      expect(result['source-a']).toEqual({
+        status: SignificantEventsWorkflowStatus.Canceled,
+        executionId: 'exec-1',
+        cancellation: { code: 'no_documents', reason: 'nothing to sample' },
       });
     });
   });

@@ -26,6 +26,8 @@ interface WorkflowStep {
     metricsEntitiesDroppedOverflow?: string;
     metricsEntitiesHandled?: boolean;
     metricsEntitiesSkipReason?: string;
+    reason?: string;
+    detail?: string;
   };
 }
 
@@ -156,7 +158,27 @@ describe('KI onboarding workflow recency guard', () => {
 });
 
 describe('KI onboarding workflow source check', () => {
-  it('fails only on an explicit refusal', () => {
+  it('checks the window the run samples', () => {
+    const path = workflow.steps.find(({ name }) => name === 'check_source')?.with?.path ?? '';
+    const render = (inputs: Record<string, unknown>): string =>
+      createWorkflowLiquidEngine().parseAndRenderSync(path, {
+        workflow: { spaceId: 'default' },
+        inputs: { sourceId: 'source-a', ...inputs },
+      });
+
+    expect(render({ featuresStart: 1000, featuresEnd: 2000 })).toBe(
+      '/s/default/internal/streams/source-a/onboarding/_can_onboard?start=1000&end=2000'
+    );
+    expect(render({ featuresStart: 1000 })).toBe(
+      '/s/default/internal/streams/source-a/onboarding/_can_onboard?start=1000'
+    );
+    expect(render({ featuresEnd: 2000 })).toBe(
+      '/s/default/internal/streams/source-a/onboarding/_can_onboard?end=2000'
+    );
+    expect(render({})).toBe('/s/default/internal/streams/source-a/onboarding/_can_onboard');
+  });
+
+  it('cancels with the code, only on an explicit refusal', () => {
     const exit = workflow.steps.find(({ name }) => name === 'exit_if_cannot_onboard');
     const matches = (output?: { canOnboard: boolean }): boolean =>
       Boolean(
@@ -165,7 +187,14 @@ describe('KI onboarding workflow source check', () => {
         })
       );
 
-    expect(exit?.steps?.map(({ type }) => type)).toEqual(['workflow.fail']);
+    expect(exit?.steps?.map(({ type }) => type)).toEqual(['kibana.request', 'workflow.output']);
+    expect(exit?.steps?.[1]).toMatchObject({
+      status: 'cancelled',
+      with: {
+        reason: '{{ steps.check_source.output.code }}',
+        detail: '{{ steps.check_source.output.reason }}',
+      },
+    });
     expect(matches({ canOnboard: false })).toBe(true);
     expect(matches()).toBe(false);
   });

@@ -86,6 +86,7 @@ import {
   createSignificantEventsServices,
 } from './lib/significant_events/significant_events_clients';
 import { detectionsDataStream } from './lib/significant_events/detections';
+import { MS_PER_DAY } from './lib/significant_events/features/iteration_state';
 import { createKnowledgeIndicatorReader } from './lib/knowledge_indicators/contract/knowledge_indicator_reader';
 import { registerStreamsAgentBuilder } from './agent_builder/register';
 import { registerSignificantEventsSkills } from './agent_builder/skills/register_skills';
@@ -432,7 +433,7 @@ export class SignificantEventsPlugin implements Plugin<
               rootTriggeredBy: 'scheduled',
               features: {
                 skip: false,
-                start: now - 24 * 60 * 60_000,
+                start: now - MS_PER_DAY,
                 end: now,
                 recencyThresholdHours: 0,
               },
