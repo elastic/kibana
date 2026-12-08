@@ -47,6 +47,17 @@ describe('emitObservablesAddedEvent', () => {
     expect(payload.observableIds.length).toBe(payload.observableTypeKeys.length);
   });
 
+  it('sends only the first 50 of a larger add, as the trigger schema allows', () => {
+    const clientArgs = createCasesClientMockArgs();
+    const observables = Array.from({ length: 60 }, (_, i) => makeObservable({ id: `obs-${i}` }));
+
+    emitObservablesAddedEvent(clientArgs, makeCase(), observables);
+
+    const [[, payload]] = (clientArgs.casesEventBus.emitObservablesAdded as jest.Mock).mock.calls;
+    expect(payload.observableIds).toEqual(observables.slice(0, 50).map(({ id }) => id));
+    expect(payload.observableTypeKeys).toHaveLength(50);
+  });
+
   it('emits a single observable correctly', () => {
     const clientArgs = createCasesClientMockArgs();
     const theCase = makeCase();
