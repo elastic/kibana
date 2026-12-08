@@ -94,8 +94,6 @@ export const logged = async <T>(
 export const observableField = (name: keyof ObservablePersistedAttributes): string =>
   `${CASE_OBSERVABLE_SAVED_OBJECT}.${name}`;
 
-export const compareIds = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
 const SORT_FIELDS: Readonly<Record<ObservableSortField, string>> = {
   createdAt: observableField('created_at'),
   value: observableField('value'),
@@ -226,6 +224,9 @@ export const startsWithIgnoringCase = (value: string, prefix: string): boolean =
 /** Compares keywords by their UTF-8 bytes, the order Elasticsearch sorts them in. */
 const compareKeywords = (a: string, b: string): number =>
   Buffer.compare(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
+
+/** ES|QL orders `_id` as a keyword; use the same order when merging ties in memory. */
+export const compareIds = compareKeywords;
 
 /** Compares two sort values ascending, with a missing value last. */
 const compareSortValue = (left: string | number | null, right: string | number | null): number => {

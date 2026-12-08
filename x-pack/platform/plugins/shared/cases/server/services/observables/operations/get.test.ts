@@ -78,6 +78,11 @@ const searchResponse = <A = unknown>({
   ...(aggregations != null && { aggregations }),
 });
 
+const tiedIdsResponse = (...ids: string[]): estypes.EsqlQueryResponse => ({
+  columns: [{ name: '_id', type: 'keyword' }],
+  values: ids.map((id) => [`${CASE_OBSERVABLE_SAVED_OBJECT}:${id}`]),
+});
+
 const withFieldObservables = (id: string, count: number): CaseWithFieldObservables => ({
   id,
   observables: Array.from({ length: count }, (_, index) => ({
@@ -355,6 +360,7 @@ describe('ObservableGetter', () => {
         total: 7,
       });
       expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledTimes(1);
+      expect(unsecuredSavedObjectsClient.esql).not.toHaveBeenCalled();
     });
 
     it('fails when Elasticsearch returns sort values it cannot page with', async () => {
@@ -368,12 +374,11 @@ describe('ObservableGetter', () => {
 
     it('uses the smallest IDs in the entire boundary tie, not just the hits ES returned', async () => {
       const sort = [null, 'ipv4', 42];
-      const ids = ['e', 'b', 'd', 'a', 'c'];
+      unsecuredSavedObjectsClient.esql.mockResolvedValueOnce(tiedIdsResponse('a', 'b'));
       unsecuredSavedObjectsClient.search
         .mockResolvedValueOnce(
           searchResponse({ hits: ['e', 'b', 'd'].map((id) => rawHit(id, {}, sort)), total: 5 })
         )
-        .mockResolvedValueOnce(searchResponse({ hits: ids.map((id) => rawHit(id)) }))
         .mockResolvedValueOnce(searchResponse({ hits: [rawHit('b'), rawHit('a')] }));
 
       const page = await getter.findPage({
@@ -385,10 +390,16 @@ describe('ObservableGetter', () => {
 
       expect(page.items.map(({ observable: { id } }) => id)).toEqual(['a', 'b']);
       expect(page.total).toBe(5);
-      expect(unsecuredSavedObjectsClient.search.mock.calls[1][0]).toMatchObject({
-        _source: false,
+      const [idQuery] = unsecuredSavedObjectsClient.esql.mock.calls[0];
+      expect(idQuery.pipeline.toRequest()).toEqual({
+        query: 'WHERE _id > ?after | SORT _id ASC | LIMIT ?size | KEEP _id',
+        params: [{ after: '' }, { size: 2 }],
+      });
+      expect(idQuery).toMatchObject({
+        type: CASE_OBSERVABLE_SAVED_OBJECT,
+        metadata: ['_id'],
         namespaces: [NAMESPACE],
-        query: {
+        filter: {
           bool: {
             filter: [
               { bool: { filter: [caseReferenceQuery([CASE_ID])] } },
@@ -404,11 +415,11 @@ describe('ObservableGetter', () => {
     it('resumes inside a tie and fills the rest of the page from later sort values', async () => {
       const sort = [42, 'ipv4', '10.0.0.8'];
       savedObjectsSerializer.generateRawId.mockReturnValue(`${CASE_OBSERVABLE_SAVED_OBJECT}:b`);
+      unsecuredSavedObjectsClient.esql.mockResolvedValueOnce(tiedIdsResponse('c'));
       unsecuredSavedObjectsClient.search
         .mockResolvedValueOnce(
           searchResponse({ hits: [rawHit('z', {}, [43, 'ipv4', '10.0.0.9'])], total: 4 })
         )
-        .mockResolvedValueOnce(searchResponse({ hits: ['c', 'a', 'b'].map((id) => rawHit(id)) }))
         .mockResolvedValueOnce(searchResponse({ hits: [rawHit('c')] }));
 
       const page = await getter.findPage({
@@ -422,13 +433,16 @@ describe('ObservableGetter', () => {
 
       expect(page.items.map(({ observable: { id } }) => id)).toEqual(['c', 'z']);
       expect(page.total).toBe(4);
+      expect(unsecuredSavedObjectsClient.esql.mock.calls[0][0].pipeline.toRequest().params).toEqual(
+        [{ after: `${CASE_OBSERVABLE_SAVED_OBJECT}:b` }, { size: 2 }]
+      );
     });
 
     it('does not report the end of the list if a tied row disappears between reads', async () => {
       savedObjectsSerializer.generateRawId.mockReturnValue(`${CASE_OBSERVABLE_SAVED_OBJECT}:a`);
+      unsecuredSavedObjectsClient.esql.mockResolvedValueOnce(tiedIdsResponse('b'));
       unsecuredSavedObjectsClient.search
         .mockResolvedValueOnce(searchResponse({ total: 3 }))
-        .mockResolvedValueOnce(searchResponse({ hits: ['a', 'b', 'c'].map((id) => rawHit(id)) }))
         .mockResolvedValueOnce(searchResponse({}));
 
       await expect(
