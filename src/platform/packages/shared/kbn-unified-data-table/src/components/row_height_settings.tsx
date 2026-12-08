@@ -55,9 +55,9 @@ export function RowHeightSettings({
 }: RowHeightSettingsProps) {
   // The form row only wires its label and error to its direct child (the flex group), so the number field is linked explicitly
   const errorId = useGeneratedHtmlId({ prefix: 'unifiedDataTableLineCountError' });
-  const isCustomMode = rowHeight === RowHeightMode.custom;
+  const isLineCountDisabled = rowHeight !== RowHeightMode.custom;
   const isLineCountInvalid =
-    isCustomMode &&
+    !isLineCountDisabled &&
     (lineCountInput === undefined || !isLineCountValid(lineCountInput, maxRowHeight));
 
   const lineCountError = i18n.translate('unifiedDataTable.rowHeight.lineCountError', {
@@ -122,7 +122,7 @@ export function RowHeightSettings({
             aria-label={label}
             aria-describedby={isLineCountInvalid ? errorId : undefined}
             step={1}
-            disabled={rowHeight !== RowHeightMode.custom}
+            disabled={isLineCountDisabled}
             data-test-subj={`${dataTestSubj}_lineCountNumber`}
           />
         </EuiFlexGroup>
