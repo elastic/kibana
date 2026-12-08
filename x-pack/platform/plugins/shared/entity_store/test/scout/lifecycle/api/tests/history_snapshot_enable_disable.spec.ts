@@ -172,6 +172,17 @@ apiTest.describe('Entity Store history snapshot enable/disable', { tag: ENTITY_S
     async ({ apiClient, kbnClient, esClient }) => {
       await install(apiClient);
 
+      // A snapshot of an empty latest index creates no history index.
+      const createResponse = await apiClient.post(
+        ENTITY_STORE_ROUTES.public.CRUD_CREATE('generic'),
+        {
+          headers: adminHeaders,
+          responseType: 'json',
+          body: { entity: { id: 'history-snapshot-enable-disable' } },
+        }
+      );
+      expect(createResponse.statusCode).toBe(200);
+
       // Force an immediate snapshot to create at least one history index.
       // The internal force route requires an admin session — it is not exposed publicly.
       const forceResponse = await apiClient.post(

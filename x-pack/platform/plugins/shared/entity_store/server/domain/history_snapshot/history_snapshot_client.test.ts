@@ -117,10 +117,10 @@ describe('HistorySnapshotClient', () => {
       .mocked(toReindexResult)
       .mockImplementation(jest.requireActual('../../infra/elasticsearch/reindex').toReindexResult);
     mockLogger = loggerMock.create();
-    mockEsClient = {} as jest.Mocked<ElasticsearchClient>;
-    mockInternalEsClient = {
+    mockEsClient = {
       count: jest.fn().mockResolvedValue({ count: 5 }),
     } as unknown as jest.Mocked<ElasticsearchClient>;
+    mockInternalEsClient = {} as jest.Mocked<ElasticsearchClient>;
     mockGlobalStateClient = createMockGlobalStateClient();
     mockTaskManager = createMockTaskManager();
     mockResolveLatestEntitiesIndexName.mockResolvedValue('.entities.v2.latest.default-00001');
@@ -276,37 +276,27 @@ describe('HistorySnapshotClient', () => {
       );
     });
 
-    it('keeps the history index when it holds documents', async () => {
+    it('counts the latest index before creating the history index', async () => {
       mockPollTaskUntil.mockResolvedValueOnce(completed({ total: 5, created: 5 }));
-
-      const result = await client.runHistorySnapshot();
-
-      expect(result).toEqual(expect.objectContaining({ ok: true, docCount: 5 }));
-      expect(mockInternalEsClient.count).toHaveBeenCalledWith({
-        index: expect.stringMatching(/\.entities\.v2\.history\.default\./),
-      });
-      expect(mockDeleteIndex).not.toHaveBeenCalled();
-    });
-
-    it('keeps a reused history index that holds documents when nothing was copied', async () => {
-      mockPollTaskUntil.mockResolvedValueOnce(completed({ total: 0 }));
 
       await client.runHistorySnapshot();
 
-      expect(mockDeleteIndex).not.toHaveBeenCalled();
+      expect(mockEsClient.count).toHaveBeenCalledWith({ index: latestIndex });
+      expect(mockCreateIndex).toHaveBeenCalledTimes(1);
     });
 
-    it('returns success with docCount 0 and deletes the empty history index when latest index has no docs', async () => {
-      jest.mocked(mockInternalEsClient.count).mockResolvedValueOnce({ count: 0 } as never);
-      mockPollTaskUntil.mockResolvedValueOnce(completed({ total: 0 }));
+    it('returns success with docCount 0 without creating a history index when latest index has no docs', async () => {
+      jest.mocked(mockEsClient.count).mockResolvedValueOnce({ count: 0 } as never);
 
       const result = await client.runHistorySnapshot();
 
-      expect(result).toEqual(expect.objectContaining({ ok: true, docCount: 0 }));
-      expect(mockDeleteIndex).toHaveBeenCalledWith(
-        mockInternalEsClient,
-        expect.stringMatching(/\.entities\.v2\.history\.default\./)
-      );
+      expect(result).toEqual({
+        ok: true,
+        historySnapshotIndex: expect.stringMatching(/\.entities\.v2\.history\.default\./),
+        docCount: 0,
+      });
+      expect(mockCreateIndex).not.toHaveBeenCalled();
+      expect(mockStartReindex).not.toHaveBeenCalled();
       expect(mockGlobalStateClient.update).toHaveBeenCalledWith({
         historySnapshot: { lastExecutionTimestamp: expect.any(String), lastError: null },
       });
