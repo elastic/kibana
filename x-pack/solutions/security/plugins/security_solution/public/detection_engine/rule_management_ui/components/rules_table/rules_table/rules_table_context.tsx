@@ -141,6 +141,11 @@ export interface RulesTableState {
    * Warning, such as when the number of rules with gaps is greater than the limit.
    */
   warnings?: WarningSchema[];
+  /**
+   * The current results come from AI search: at most 50 rules, best first, with no paging, no
+   * sort and no "select all".
+   */
+  isAiSearch: boolean;
 }
 
 export type LoadingRuleAction =
@@ -254,6 +259,7 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
 
   const findRulesQueryArgs = useMemo(() => {
     const searchTerm = filterOptions.filter?.trim();
+    const searchMode = filterOptions.aiSearch ? ('ai' as const) : ('legacy' as const);
     const structuredKql = convertRulesFilterToKQL({ ...filterOptions, filter: '' });
 
     const shouldApplyGaps = Boolean(filterOptions.gapFillStatuses?.length);
@@ -264,7 +270,7 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
       sort_field: sortingOptions.field,
       sort_order: sortingOptions.order,
       pagination,
-      ...(searchTerm !== '' ? { search: { term: searchTerm, mode: 'legacy' as const } } : {}),
+      ...(searchTerm !== '' ? { search: { term: searchTerm, mode: searchMode } } : {}),
       ...(shouldApplyGaps ? { gap_fill_statuses: filterOptions.gapFillStatuses } : {}),
       ...(gapRange ? { gaps_range_start: gapRange.start, gaps_range_end: gapRange.end } : {}),
       ...(activeSchedulerId ? { gap_auto_fill_scheduler_id: activeSchedulerId } : {}),
@@ -336,6 +342,8 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
     refetchInterval: isRefreshOn && !isActionInProgress && autoRefreshSettings.value,
     keepPreviousData: true, // Use this option so that the state doesn't jump between "success" and "loading" on page change
   });
+
+  const isAiSearch = findRulesQueryArgs.search?.mode === 'ai';
 
   // Fetch rules snooze settings
   const {
@@ -443,6 +451,7 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
           total,
         }),
         warnings,
+        isAiSearch,
       },
       actions,
     };
@@ -471,6 +480,7 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
     sortingOptions,
     actions,
     warnings,
+    isAiSearch,
   ]);
 
   return <RulesTableContext.Provider value={providerValue}>{children}</RulesTableContext.Provider>;

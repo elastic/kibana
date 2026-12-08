@@ -96,6 +96,7 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
       selectedRuleIds,
       sortingOptions,
       warnings,
+      isAiSearch,
     },
     actions: {
       setFilterOptions,
@@ -184,13 +185,22 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
   });
 
   const paginationMemo = useMemo(() => {
+    // AI search shows all its results, best first, on one page with no page controls.
+    if (isAiSearch) {
+      return {
+        pageIndex: 0,
+        pageSize: Math.max(rules.length, 1),
+        totalItemCount: rules.length,
+        showPerPageOptions: false,
+      };
+    }
     return {
       pageIndex: pagination.page - 1,
       pageSize: pagination.perPage,
       totalItemCount: pagination.total,
       pageSizeOptions: RULES_TABLE_PAGE_SIZE_OPTIONS,
     };
-  }, [pagination.page, pagination.perPage, pagination.total]);
+  }, [isAiSearch, rules.length, pagination.page, pagination.perPage, pagination.total]);
 
   const tableOnChangeCallback = useCallback(
     ({ page, sort }: EuiBasicTableOnChange) => {
@@ -386,6 +396,7 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
           <RulesTableWarnings warnings={warnings} />
           <RulesTableUtilityBar
             canBulkEdit={canReadRules}
+            canSelectAll={!isAiSearch}
             onGetBulkItemsPopoverContent={getBulkItemsPopoverContent}
             onToggleSelectAll={toggleSelectAll}
             isBulkActionInProgress={isBulkActionsDryRunLoading || loadingRulesAction != null}
@@ -398,13 +409,17 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
             onChange={tableOnChangeCallback}
             pagination={paginationMemo}
             selection={isTableSelectable ? euiBasicTableSelectionProps : undefined}
-            sorting={{
-              sort: {
-                // EuiBasicTable has incorrect `sort.field` types which accept only `keyof Item` and reject fields in dot notation
-                field: sortingOptions.field as keyof Rule,
-                direction: sortingOptions.order,
-              },
-            }}
+            sorting={
+              isAiSearch
+                ? undefined
+                : {
+                    sort: {
+                      // EuiBasicTable has incorrect `sort.field` types which accept only `keyof Item` and reject fields in dot notation
+                      field: sortingOptions.field as keyof Rule,
+                      direction: sortingOptions.order,
+                    },
+                  }
+            }
             {...tableProps}
             tableLayout="auto"
             scrollableInline
