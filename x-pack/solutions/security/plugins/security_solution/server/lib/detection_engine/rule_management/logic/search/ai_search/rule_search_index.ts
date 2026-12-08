@@ -23,9 +23,11 @@ export const RULE_SEARCH_RERANK_MODEL = '.jina-reranker-v3.5';
 
 /**
  * A rule stays when its reranker score is at least `max(min, relative × best score)`. Each
- * reranker has its own score range, so a new reranker needs new values.
+ * reranker has its own score range, so a new reranker needs new values. With
+ * `.jina-reranker-v3.5`, the best relevant rule scored 0.34 to 0.58, and the best rule of a query
+ * that matches no rule scored -0.15 to 0.14.
  */
-export const RULE_SEARCH_SCORE_CUT = { min: 0.1, relative: 0.6 } as const;
+export const RULE_SEARCH_SCORE_CUT = { min: 0.15, relative: 0.6 } as const;
 
 /** One document for each rule in each space, `_id` = `<space id>:<rule id>`. */
 export interface RuleSearchRuleDocument {

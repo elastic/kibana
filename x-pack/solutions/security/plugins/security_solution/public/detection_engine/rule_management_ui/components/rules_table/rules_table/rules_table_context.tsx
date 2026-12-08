@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { isEqual } from 'lodash';
+import { isEqual, noop } from 'lodash';
 import React, {
   createContext,
   useCallback,
@@ -36,6 +36,8 @@ import type {
 } from '../../../../rule_management/logic/types';
 import type { WarningSchema } from '../../../../../../common/api/detection_engine';
 import { useFindRules } from '../../../../rule_management/logic/use_find_rules';
+import type { RuleAiSearchErrorInfo } from '../ai_search/ai_search_error_callout';
+import { getRuleAiSearchErrorInfo } from '../ai_search/ai_search_error_callout';
 import { RULES_TABLE_STATE_STORAGE_KEY } from '../constants';
 import {
   DEFAULT_FILTER_OPTIONS,
@@ -146,6 +148,10 @@ export interface RulesTableState {
    * sort and no "select all".
    */
   isAiSearch: boolean;
+  /**
+   * Why the last AI search failed. The table shows it with a button that turns AI search off.
+   */
+  aiSearchError?: RuleAiSearchErrorInfo;
 }
 
 export type LoadingRuleAction =
@@ -200,6 +206,8 @@ export interface RulesTableContextType {
 }
 
 const RulesTableContext = createContext<RulesTableContextType | null>(null);
+
+const NO_RULES: Rule[] = [];
 
 interface RulesTableContextProviderProps {
   children: React.ReactNode;
@@ -326,9 +334,16 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
     }
   }, [selectedRuleIds, isRefreshOn]);
 
+  const isAiSearch = findRulesQueryArgs.search?.mode === 'ai';
+
   // Fetch rules
   const {
-    data: { rules, total, warnings } = { rules: [], total: 0, warnings: [] },
+    data: { rules: fetchedRules, total: fetchedTotal, warnings } = {
+      rules: [],
+      total: 0,
+      warnings: [],
+    },
+    error: findRulesError,
     refetch,
     dataUpdatedAt,
     isFetched,
@@ -341,9 +356,15 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
     refetchOnReconnect: isRefreshOn && !isActionInProgress,
     refetchInterval: isRefreshOn && !isActionInProgress && autoRefreshSettings.value,
     keepPreviousData: true, // Use this option so that the state doesn't jump between "success" and "loading" on page change
+    // The table shows a failed AI search with its reason, so it needs no toast.
+    ...(isAiSearch ? { onError: noop } : {}),
   });
 
-  const isAiSearch = findRulesQueryArgs.search?.mode === 'ai';
+  const aiSearchError =
+    isAiSearch && findRulesError ? getRuleAiSearchErrorInfo(findRulesError) : undefined;
+  // After a failed AI search, the previous results do not belong to the current search.
+  const rules = aiSearchError ? NO_RULES : fetchedRules;
+  const total = aiSearchError ? 0 : fetchedTotal;
 
   // Fetch rules snooze settings
   const {
@@ -452,6 +473,7 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
         }),
         warnings,
         isAiSearch,
+        aiSearchError,
       },
       actions,
     };
@@ -481,6 +503,7 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
     actions,
     warnings,
     isAiSearch,
+    aiSearchError,
   ]);
 
   return <RulesTableContext.Provider value={providerValue}>{children}</RulesTableContext.Provider>;

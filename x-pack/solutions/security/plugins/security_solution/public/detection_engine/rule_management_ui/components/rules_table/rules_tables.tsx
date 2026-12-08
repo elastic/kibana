@@ -50,6 +50,7 @@ import { BulkFillRuleGapsRuleLimitErrorModal } from './bulk_actions/bulk_schedul
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import { RulesWithGapsOverviewPanel } from '../../../rule_gaps/components/rules_with_gaps_overview_panel';
 import { RulesTableWarnings } from './rules_table_warnings';
+import { AiSearchErrorCallout } from './ai_search/ai_search_error_callout';
 
 const INITIAL_SORT_FIELD = 'enabled';
 
@@ -97,6 +98,7 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
       sortingOptions,
       warnings,
       isAiSearch,
+      aiSearchError,
     },
     actions: {
       setFilterOptions,
@@ -394,6 +396,12 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
           )}
           <RulesTableFilters selectedTab={selectedTab} />
           <RulesTableWarnings warnings={warnings} />
+          {aiSearchError && (
+            <AiSearchErrorCallout
+              error={aiSearchError}
+              onSearchWithoutAi={() => setFilterOptions({ aiSearch: false })}
+            />
+          )}
           <RulesTableUtilityBar
             canBulkEdit={canReadRules}
             canSelectAll={!isAiSearch}
