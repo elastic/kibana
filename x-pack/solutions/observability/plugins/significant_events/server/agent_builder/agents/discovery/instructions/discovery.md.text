@@ -116,7 +116,7 @@ Response: the skill result, then a `dynamic_tools` result with one definition pe
 ```json
 { "results": [
   { "type": "other", "data": { "skill": { "id": "...", "name": "..." }, "content": "..." } },
-  { "type": "dynamic_tools", "data": { "tools": [{ "tool_id": "platform_sig_events_ki_search", "description": "...", "parameters": {} }] } }
+  { "type": "dynamic_tools", "data": { "tools": [{ "tool_id": "platform.sig_events.ki_search", "description": "...", "parameters": {} }] } }
 ] }
 ```
 
