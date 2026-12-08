@@ -602,6 +602,33 @@ a batch.
 The workflow definitions set `max-step-size`, the Liquid limits and `max-iterations` themselves,
 so a change to the engine defaults does not change what a dreaming run can carry.
 
+## Dreaming windows
+
+The dreaming workflows (`dreaming`, `dreaming_transcripts`, `relationships` and
+`maintenance`) read what changed since they last got, and a run with nothing to
+resume from starts 7 days back (`default_hours: 168`). The window a run derives on
+its own, from the last successful run or a saved cursor, is never older than 30 days
+(`max_hours: 720`). A schedule that was paused or failing for longer resumes from 30
+days back, and a backlog older than that is not read automatically, so the first
+scheduled run has a bounded model cost.
+
+To read an older backlog once, run the workflow manually with the optional `since`
+input, an ISO 8601 time:
+
+```json
+{ "since": "2026-01-01T00:00:00.000Z" }
+```
+
+`since` replaces the derived window and is not clamped, so it can reach past 30 days.
+It ignores the saved cursor and the last run's resume point, and the run reads from
+`since` onward, up to the workflow's read limit. When it stops at that limit, the run
+it queues continues from where it stopped (see "Dreaming progress and failures").
+Use `dry_run` with `since` first to see what a catch-up would write. Setting `since`
+to `1970-01-01T00:00:00.000Z` reads the whole history.
+
+The 7 and 30 day defaults are part of the managed workflow definitions and are not
+configured per AI index; `since` is the supported way to move the window.
+
 ## Memory smoke tests
 
 Two runs of one scenario check the whole memory path: `_remember` stores a unique project fact under one session, dreaming promotes it into an AI index, and a fresh `_recall` that names no session returns it.
