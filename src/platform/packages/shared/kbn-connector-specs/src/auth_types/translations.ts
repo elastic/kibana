@@ -116,6 +116,10 @@ export const OAUTH_TOKEN_TYPE_LABEL = i18n.translate('connectorSpecs.oauthTokenT
   defaultMessage: 'Token type',
 });
 
+export const OAUTH_AUDIENCE_LABEL = i18n.translate('connectorSpecs.oauthAudience.label', {
+  defaultMessage: 'Audience',
+});
+
 export const OAUTH_CLIENT_ID_LABEL = i18n.translate('connectorSpecs.oauthClientId.label', {
   defaultMessage: 'Client ID',
 });
@@ -443,7 +447,7 @@ export const BEARER_WITH_TLS_AUTH_CA_HELP_TEXT = i18n.translate(
   'connectorSpecs.bearerWithTlsAuth.ca.helpText',
   {
     defaultMessage:
-      'Paste the PEM-encoded certificate authority used to verify the server. Leave empty to rely on the system trust store or to disable verification.',
+      'Upload the PEM-encoded certificate authority used to verify the server. Leave empty to rely on the system trust store or to disable verification.',
   }
 );
 
