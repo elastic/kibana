@@ -97,7 +97,7 @@ const createdChunks = () =>
 describe('saving new observables as cases-observables objects', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockGetObservablesWriteMode.mockReturnValue(toObservablesWriteMode(true));
+    mockGetObservablesWriteMode.mockResolvedValue(toObservablesWriteMode(true));
     mockLicensingService.isAtLeastPlatinum.mockResolvedValue(true);
     mockClientArgs.authorization.ensureAuthorized.mockResolvedValue(undefined);
     mockCaseService.getCase.mockReset();
@@ -112,7 +112,7 @@ describe('saving new observables as cases-observables objects', () => {
   });
 
   afterAll(() => {
-    mockGetObservablesWriteMode.mockReturnValue(toObservablesWriteMode(false));
+    mockGetObservablesWriteMode.mockResolvedValue(toObservablesWriteMode(false));
   });
 
   it('saves new observables only as objects and sets the total, updated_at and updated_by on the case', async () => {
@@ -176,7 +176,7 @@ describe('saving new observables as cases-observables objects', () => {
 
   it('reads the write mode once per add, so a flag change never splits an add across stores', async () => {
     mockObservableService.bulkCreate.mockImplementationOnce(async (args) => {
-      mockGetObservablesWriteMode.mockReturnValue(toObservablesWriteMode(false));
+      mockGetObservablesWriteMode.mockResolvedValue(toObservablesWriteMode(false));
       return args.observables.map((observable) => ({ ...observable, updatedAt: null }));
     });
 
@@ -382,6 +382,38 @@ describe('saving new observables as cases-observables objects', () => {
       );
     });
 
+    it('updates the case from a fresh read, not the version read before the writes', async () => {
+      const staleCase = { ...withFieldObservables([]), version: 'before-writes' };
+      const freshCase = { ...withFieldObservables([]), version: 'after-writes' };
+      mockCaseService.getCase.mockResolvedValueOnce(staleCase).mockResolvedValue(freshCase);
+
+      await applyObservablesToCase(caseSO.id, ipv4Posts(1), mockClientArgs);
+
+      expect(patches().map(({ version }) => version)).toEqual(['after-writes']);
+    });
+
+    it('fails, rather than keeping the add, when the case owner changes during the add', async () => {
+      mockCaseService.getCase.mockResolvedValueOnce(withFieldObservables([])).mockResolvedValue({
+        ...withFieldObservables([]),
+        attributes: { ...caseSO.attributes, observables: [], owner: 'observability' },
+      });
+
+      await expect(applyObservablesToCase(caseSO.id, ipv4Posts(1), mockClientArgs)).rejects.toThrow(
+        'changed while its observables were being saved'
+      );
+      expect(mockCaseService.patchCase).not.toHaveBeenCalled();
+    });
+
+    it('throws the chunk error, not a later case update error', async () => {
+      const { create } = holdInType();
+      mockObservableService.bulkCreate.mockImplementationOnce(create).mockRejectedValue(writeError);
+      mockCaseService.patchCase.mockRejectedValue(new Error('case update failed'));
+
+      await expect(
+        applyObservablesToCase(caseSO.id, ipv4Posts(1_500), mockClientArgs)
+      ).rejects.toThrow(writeError);
+    });
+
     it('throws without writing the case when nothing was written', async () => {
       mockObservableService.bulkCreate.mockRejectedValue(writeError);
 
@@ -447,7 +479,7 @@ describe('saving new observables as cases-observables objects', () => {
 
   describe('with the flag off', () => {
     beforeEach(() => {
-      mockGetObservablesWriteMode.mockReturnValue(toObservablesWriteMode(false));
+      mockGetObservablesWriteMode.mockResolvedValue(toObservablesWriteMode(false));
     });
 
     it('adds to the case field with the limit of 50, and writes no objects', async () => {

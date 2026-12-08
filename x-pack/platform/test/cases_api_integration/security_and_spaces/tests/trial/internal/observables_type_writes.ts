@@ -178,12 +178,15 @@ export default ({ getService }: FtrProviderContext): void => {
 
     it('raises the limit to 10,000 across both stores', async () => {
       const theCase = await createCase(supertest, getPostCaseRequest());
-      await seedHostnames(theCase.id, MAX_STORED_OBSERVABLES_PER_CASE - 1);
+      await setObservablesTypeWrites(supertest, false);
+      await addIpv4Observable(theCase.id, '10.0.0.1');
+      await setObservablesTypeWrites(supertest, true);
+      await seedHostnames(theCase.id, MAX_STORED_OBSERVABLES_PER_CASE - 2);
 
-      const fullCase = await addIpv4Observable(theCase.id, '10.0.0.1');
+      const fullCase = await addIpv4Observable(theCase.id, '10.0.0.2');
       expect(fullCase.total_observables).to.be(MAX_STORED_OBSERVABLES_PER_CASE);
 
-      expect(await getAddError(theCase.id, '10.0.0.2')).to.contain(
+      expect(await getAddError(theCase.id, '10.0.0.3')).to.contain(
         `Max ${MAX_STORED_OBSERVABLES_PER_CASE} observables per case is allowed.`
       );
       expect((await getStoredCase(theCase.id)).total_observables).to.be(

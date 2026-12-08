@@ -72,7 +72,7 @@ export interface CasesClientArgs {
   readonly usageCounter?: IUsageCounter;
   readonly config: ConfigType;
   /** Where new observables are saved and their limit, per OBSERVABLES_TYPE_WRITES_FEATURE_FLAG. */
-  readonly getObservablesWriteMode: () => ObservablesWriteMode;
+  readonly getObservablesWriteMode: () => Promise<ObservablesWriteMode>;
   readonly casesEventBus?: CasesEventBus;
   readonly request: KibanaRequest;
   readonly closeReasonValidator?: (closeReason: string, owner: string) => Promise<boolean>;

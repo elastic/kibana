@@ -89,6 +89,8 @@ interface ObservablesWrite<TResult> {
 interface ObservablesWriteArgs<TResult, TComputed extends ObservablesWrite<TResult> | undefined> {
   caseId: string;
   prefetchedCase?: CaseSavedObjectTransformed;
+  /** The owner the caller authorized; the first read's owner when left out. */
+  authorizedOwner?: string;
   caseService: CasesClientArgs['services']['caseService'];
   observableService: CasesClientArgs['services']['observableService'];
   /** Receives the case and how many `cases-observables` objects it holds, counted after the case is read. */
@@ -124,13 +126,14 @@ function writeObservablesWithRetry<TResult>(
 async function writeObservablesWithRetry<TResult>({
   caseId,
   prefetchedCase,
+  authorizedOwner,
   caseService,
   observableService,
   compute,
 }: ObservablesWriteArgs<TResult, ObservablesWrite<TResult> | undefined>): Promise<
   ObservablesWriteOutcome<TResult> | undefined
 > {
-  let ownerAtFirstRead: string | undefined;
+  let ownerAtFirstRead = authorizedOwner;
 
   for (let attempt = 1; attempt <= MAX_OBSERVABLES_WRITE_ATTEMPTS; attempt++) {
     // Writers to the type change its objects before they write the case, so counting after the case
@@ -174,9 +177,14 @@ async function writeObservablesWithRetry<TResult>({
   }
 
   throw Boom.conflict(
-    `The observables of case ${caseId} were modified concurrently ${MAX_OBSERVABLES_WRITE_ATTEMPTS} times in a row. Retry the request.`
+    `The observables of case ${caseId} were modified concurrently ${MAX_OBSERVABLES_WRITE_ATTEMPTS} times in a row. Retry the request.`,
+    { attemptsExhausted: true }
   );
 }
+
+/** Whether `writeObservablesWithRetry` gave up because other writers kept changing the case. */
+const isAttemptsExhaustedConflict = (error: unknown): boolean =>
+  Boom.isBoom(error, 409) && error.data?.attemptsExhausted === true;
 
 /**
  * Wraps an observable write failure in a 400, keeping a version conflict's 409 so the caller knows to retry.
@@ -495,9 +503,11 @@ const addObservablesToType = async ({
 
   let caseWithPatch = retrievedCase;
   try {
+    // The case is read again: the version read before the writes is likely stale when other adds
+    // run at the same time, and would spend an attempt on a certain conflict.
     const { retrievedCase: latestCase, patchedCase } = await writeObservablesWithRetry({
       caseId: retrievedCase.id,
-      prefetchedCase: retrievedCase,
+      authorizedOwner: retrievedCase.attributes.owner,
       caseService,
       observableService,
       compute: () => ({
@@ -509,8 +519,8 @@ const addObservablesToType = async ({
   } catch (error) {
     // The observables are saved, so writers racing on the case must not fail the add. Responses
     // count both stores themselves, and the next observable write stores the total again.
-    if (!Boom.isBoom(error, 409)) {
-      throw error;
+    if (!isAttemptsExhaustedConflict(error)) {
+      throw writeError ?? error;
     }
     logger.warn(
       `Saved ${newlyAddedObservables.length} observable(s) for case ${caseId} without updating the case: ${error.message}`
@@ -579,7 +589,7 @@ export const applyObservablesToCase = async (
   clientArgs: CasesClientArgs,
   prefetchedCase?: CaseSavedObjectTransformed
 ): Promise<ApplyObservablesResult> => {
-  const { store, maxPerCase } = clientArgs.getObservablesWriteMode();
+  const { store, maxPerCase } = await clientArgs.getObservablesWriteMode();
 
   if (observables.length === 0) {
     return {

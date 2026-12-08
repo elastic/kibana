@@ -314,8 +314,8 @@ export const createCasesClientMockArgs = () => {
       assigneeIdentity: { enabled: true },
     },
     // New observables go to the case field; a test saves them to the type with
-    // getObservablesWriteMode.mockReturnValue(toObservablesWriteMode(true)).
-    getObservablesWriteMode: jest.fn(() => toObservablesWriteMode(false)),
+    // getObservablesWriteMode.mockResolvedValue(toObservablesWriteMode(true)).
+    getObservablesWriteMode: jest.fn(async () => toObservablesWriteMode(false)),
     casesEventBus: createCasesEventBusMock(),
     request: httpServerMock.createKibanaRequest(),
     clientSource: 'rest_api' as CasesClientSource,
@@ -343,7 +343,7 @@ export const createCasesClientFactoryMockArgs = () => {
       )
     ),
     config: ConfigSchema.validate({}),
-    getObservablesWriteMode: jest.fn(() => toObservablesWriteMode(false)),
+    getObservablesWriteMode: jest.fn(async () => toObservablesWriteMode(false)),
     unifiedAttachmentTypeRegistry: createUnifiedAttachmentTypeRegistryMock(),
     casesEventBus: createCasesEventBusMock(),
     // Tests don't drive analytics v2; the no-op writers keep every hook

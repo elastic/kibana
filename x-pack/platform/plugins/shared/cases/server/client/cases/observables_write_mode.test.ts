@@ -7,6 +7,7 @@
 
 import { Subject } from 'rxjs';
 import { coreMock } from '@kbn/core/server/mocks';
+import type { ObservablesWriteMode } from './observables_write_mode';
 import { ObservablesWriteModeTracker, toObservablesWriteMode } from './observables_write_mode';
 
 const CASE_FIELD_MODE = { store: 'case', maxPerCase: 50 };
@@ -31,36 +32,56 @@ describe('ObservablesWriteModeTracker', () => {
     return { featureFlags, flag$, tracker };
   };
 
-  it('saves to the case field before start and until the flag is first evaluated', () => {
-    const { featureFlags, tracker } = setup();
-    expect(tracker.getMode()).toEqual(CASE_FIELD_MODE);
-
+  it('waits for the first evaluation of the flag after start', async () => {
+    const { featureFlags, flag$, tracker } = setup();
     tracker.start(featureFlags);
+    let mode: ObservablesWriteMode | undefined;
+    const pending = tracker.getMode().then((resolved) => {
+      mode = resolved;
+    });
 
+    await Promise.resolve();
+    expect(mode).toBeUndefined();
+
+    flag$.next(true);
+    await pending;
+
+    expect(mode).toEqual(TYPE_MODE);
     expect(featureFlags.getBooleanValue$).toHaveBeenCalledWith(
       'cases.observablesTypeWritesEnabled',
       false
     );
-    expect(tracker.getMode()).toEqual(CASE_FIELD_MODE);
   });
 
-  it('follows every change of the flag', () => {
+  it('follows every change of the flag', async () => {
     const { featureFlags, flag$, tracker } = setup();
     tracker.start(featureFlags);
 
     flag$.next(true);
-    expect(tracker.getMode()).toEqual(TYPE_MODE);
+    await expect(tracker.getMode()).resolves.toEqual(TYPE_MODE);
 
     flag$.next(false);
-    expect(tracker.getMode()).toEqual(CASE_FIELD_MODE);
+    await expect(tracker.getMode()).resolves.toEqual(CASE_FIELD_MODE);
   });
 
-  it('stops following the flag on stop', () => {
+  it('stops following the flag on stop and keeps answering with its last value', async () => {
     const { featureFlags, flag$, tracker } = setup();
     tracker.start(featureFlags);
+    flag$.next(true);
 
     tracker.stop();
 
     expect(flag$.observed).toBe(false);
+    await expect(tracker.getMode()).resolves.toEqual(TYPE_MODE);
+  });
+
+  it('answers an add waiting for a first evaluation with the default on stop', async () => {
+    const { featureFlags, tracker } = setup();
+    tracker.start(featureFlags);
+    const pending = tracker.getMode();
+
+    tracker.stop();
+
+    await expect(pending).resolves.toEqual(CASE_FIELD_MODE);
   });
 });
