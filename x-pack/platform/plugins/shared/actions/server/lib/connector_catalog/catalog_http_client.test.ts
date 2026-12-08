@@ -9,7 +9,7 @@ import { AxiosError } from 'axios';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { actionsConfigMock } from '../../actions_config.mock';
 import { createAxiosResponse, request } from '../axios_utils';
-import { createCatalogHttpClient } from './catalog_http_client';
+import { createCatalogHttpClient, createCatalogRegistryReader } from './catalog_http_client';
 
 jest.mock('../axios_utils', () => ({
   ...jest.requireActual('../axios_utils'),
@@ -80,5 +80,51 @@ describe('createCatalogHttpClient', () => {
     await expect(getClient().get(url)).rejects.toThrow(
       /request to "\/epr\/example\.zip" failed: HTTP 404/
     );
+  });
+});
+
+describe('createCatalogRegistryReader', () => {
+  const configurationUtilities = actionsConfigMock.create();
+  const logger = loggingSystemMock.createLogger();
+  const requestMock = jest.mocked(request);
+
+  beforeEach(() => requestMock.mockReset());
+
+  it('reads a registry URL through the catalog client, with its limits and the caller signal', async () => {
+    const bytes = Buffer.from('[]');
+    requestMock.mockResolvedValue(createAxiosResponse({ data: bytes }));
+    const read = createCatalogRegistryReader({
+      timeoutMs: 1000,
+      maxResponseBytes: 12345,
+      configurationUtilities,
+      logger,
+    });
+
+    await expect(
+      read('https://epr.test/search?package=kibana_connector_specs', {
+        signal: new AbortController().signal,
+      })
+    ).resolves.toEqual(bytes);
+    expect(requestMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'https://epr.test/search?package=kibana_connector_specs',
+        maxContentLength: 12345,
+        maxRedirects: 0,
+        timeout: 1000,
+        configurationUtilities,
+      })
+    );
+  });
+
+  it('rejects what is not a URL before any request', async () => {
+    const read = createCatalogRegistryReader({
+      timeoutMs: 1000,
+      maxResponseBytes: 12345,
+      configurationUtilities,
+      logger,
+    });
+
+    await expect(read('not a url')).rejects.toThrow();
+    expect(requestMock).not.toHaveBeenCalled();
   });
 });

@@ -859,10 +859,7 @@ describe('config validation', () => {
     });
 
     test('accepts true in development mode', () => {
-      const result = configSchema.validate(
-        { catalog: { enabled: true, registryUrl: 'https://catalog.test' } },
-        { dev: true }
-      );
+      const result = configSchema.validate({ catalog: { enabled: true } }, { dev: true });
       expect(result.catalog.enabled).toBe(true);
     });
 
@@ -877,62 +874,18 @@ describe('config validation', () => {
       );
     });
 
+    test('rejects a registry URL, which the package registry plugin holds', () => {
+      expect(() =>
+        configSchema.validate({ catalog: { registryUrl: 'https://catalog.test' } }, { dev: true })
+      ).toThrow(
+        "[catalog.registryUrl]: Additional properties are not allowed ('registryUrl' was unexpected)"
+      );
+    });
+
     test('rejects true when the dev context is not provided', () => {
       expect(() => configSchema.validate({ catalog: { enabled: true } })).toThrow(
         '[catalog.enabled]: expected value to equal [false]'
       );
-    });
-  });
-
-  describe('catalog.registryUrl', () => {
-    test('is optional when the catalog is disabled', () => {
-      expect(
-        configSchema.validate({ catalog: { enabled: false } }).catalog.registryUrl
-      ).toBeUndefined();
-    });
-
-    test('is required when the catalog is enabled', () => {
-      expect(() => configSchema.validate({ catalog: { enabled: true } }, { dev: true })).toThrow(
-        'must specify [catalog.registryUrl] when [catalog.enabled] is true'
-      );
-    });
-
-    test.each(['http://catalog.test', 'https://catalog.test'])(
-      'accepts %s in development mode',
-      (registryUrl) => {
-        expect(
-          configSchema.validate({ catalog: { enabled: true, registryUrl } }, { dev: true }).catalog
-            .registryUrl
-        ).toBe(registryUrl);
-      }
-    );
-
-    test.each(['http://catalog.test', 'https://catalog.test'])(
-      'rejects %s outside development mode',
-      (registryUrl) => {
-        expect(() => configSchema.validate({ catalog: { registryUrl } }, { dev: false })).toThrow(
-          "[catalog.registryUrl]: a value wasn't expected to be present"
-        );
-      }
-    );
-
-    test('is optional outside development mode', () => {
-      expect(configSchema.validate({}, { dev: false }).catalog.registryUrl).toBeUndefined();
-    });
-
-    test('rejects a value that is not a URL', () => {
-      expect(() =>
-        configSchema.validate({ catalog: { registryUrl: 'catalog' } }, { dev: true })
-      ).toThrow('[catalog.registryUrl]: expected URI with scheme [https|http].');
-    });
-
-    test('rejects a URL that the URL parser cannot parse', () => {
-      expect(() =>
-        configSchema.validate(
-          { catalog: { registryUrl: 'http://catalog.test:65536/connectors' } },
-          { dev: true }
-        )
-      ).toThrow('[catalog.registryUrl]: must be a valid URL');
     });
   });
 

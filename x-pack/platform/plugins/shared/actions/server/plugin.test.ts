@@ -22,6 +22,7 @@ import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { eventLogMock } from '@kbn/event-log-plugin/server/mocks';
 import { serverlessPluginMock } from '@kbn/serverless/server/mocks';
 import { usageApiPluginMock } from '@kbn/usage-api-plugin/server/mocks';
+import { packageRegistryPluginMock } from '@kbn/package-registry-plugin/server/mocks';
 import type { ActionType, ActionsApiRequestHandlerContext, InMemoryConnector } from './types';
 import type { ActionsConfig } from './config';
 import { ActionTypeRegistry } from './action_type_registry';
@@ -51,6 +52,7 @@ import { defaultCatalogConfigs, defaultInboundEventsLimitConfigs } from './confi
 import { registerConnectorEventTopics } from './inbound/register_connector_event_topics';
 import * as publishConnectorEvent from './inbound/publish_connector_event';
 import {
+  CATALOG_PACKAGE_MAX_UNCOMPRESSED_BYTES,
   CATALOG_START_LOAD_TIMEOUT_MS,
   CATALOG_REQUEST_WAIT_MS,
   CONNECTOR_TYPE_CATALOG_INDEX,
@@ -191,6 +193,7 @@ describe('Actions Plugin', () => {
         usageCollection: usageCollectionPluginMock.createSetupContract(),
         features: featuresPluginMock.createSetup(),
         cloud: cloudMock.createSetup(),
+        packageRegistry: packageRegistryPluginMock.createSetupContract(),
         usageApi: usageApiPluginMock.createSetupContract(),
       };
       coreSetup.getStartServices.mockResolvedValue([
@@ -490,6 +493,7 @@ describe('Actions Plugin', () => {
           usageCollection: usageCollectionPluginMock.createSetupContract(),
           features: featuresPluginMock.createSetup(),
           cloud: cloudMock.createSetup(),
+          packageRegistry: packageRegistryPluginMock.createSetupContract(),
         };
       }
 
@@ -518,6 +522,7 @@ describe('Actions Plugin', () => {
           features: featuresPluginMock.createSetup(),
           serverless: serverlessPluginMock.createSetupContract(),
           cloud: cloudMock.createSetup(),
+          packageRegistry: packageRegistryPluginMock.createSetupContract(),
         };
       }
 
@@ -670,6 +675,7 @@ describe('Actions Plugin', () => {
         usageCollection: usageCollectionPluginMock.createSetupContract(),
         features: featuresPluginMock.createSetup(),
         cloud: cloudMock.createSetup(),
+        packageRegistry: packageRegistryPluginMock.createSetupContract(),
       };
       pluginsStart = {
         licensing: licensingMock.createStart(),
@@ -779,7 +785,6 @@ describe('Actions Plugin', () => {
     describe('connector catalog', () => {
       const SPEC_TYPE_ID = '.abuseipdb';
       const flush = () => new Promise((resolve) => setImmediate(resolve));
-      const registryUrl = 'https://epr.test';
       const createSource = jest.mocked(createEprCatalogSource);
       const source = {
         getLatestVersion: jest.fn(),
@@ -842,14 +847,11 @@ describe('Actions Plugin', () => {
 
       const setupPlugin = async (
         enabledActionTypes?: string[],
-        {
-          catalogEnabled = true,
-          registryUrl: url,
-        }: { catalogEnabled?: boolean; registryUrl?: string } = {}
+        { catalogEnabled = true }: { catalogEnabled?: boolean } = {}
       ) => {
         context = coreMock.createPluginInitializerContext<ActionsConfig>({
           ...getConfig({
-            catalog: { ...defaultCatalogConfigs, enabled: catalogEnabled, registryUrl: url },
+            catalog: { ...defaultCatalogConfigs, enabled: catalogEnabled },
           }),
           ...(enabledActionTypes && { enabledActionTypes }),
         });
@@ -918,20 +920,21 @@ describe('Actions Plugin', () => {
             });
           const { promise, resolve } = Promise.withResolvers<string>();
           source.getManifest.mockReturnValue(promise);
-          await setupPlugin(undefined, { registryUrl });
+          await setupPlugin();
 
           const pluginStart = plugin.start(coreStart, pluginsStart);
           const onReady = jest.fn();
           const ready = pluginStart.whenCatalogReady().then(onReady);
           await flush();
 
+          expect(pluginsSetup.packageRegistry.createClient).toHaveBeenCalledWith({
+            read: expect.any(Function),
+          });
           expect(createSource).toHaveBeenCalledWith(
             expect.objectContaining({
-              registryUrl,
+              client: jest.mocked(pluginsSetup.packageRegistry.createClient).mock.results[0].value,
               packageName: 'kibana_connector_specs',
-              kibanaVersion: context.env.packageInfo.version,
-              timeoutMs: defaultCatalogConfigs.responseTimeout.asMilliseconds(),
-              maxResponseBytes: defaultCatalogConfigs.maxResponseContentLength.getValueInBytes(),
+              maxUnpackedBytes: CATALOG_PACKAGE_MAX_UNCOMPRESSED_BYTES,
             })
           );
           expect(syncConnectorCatalog).toHaveBeenCalledTimes(1);
@@ -950,7 +953,7 @@ describe('Actions Plugin', () => {
 
         it('skips the sync and the registry when a manifest is stored', async () => {
           seedCatalog();
-          await setupPlugin(undefined, { registryUrl });
+          await setupPlugin();
 
           const pluginStart = plugin.start(coreStart, pluginsStart);
           await pluginStart.whenCatalogReady();
@@ -967,7 +970,7 @@ describe('Actions Plugin', () => {
           seedCatalog();
           getEsClient().get.mockRejectedValueOnce(notFound()).mockResolvedValue(manifestDoc);
           source.getManifest.mockRejectedValue(new Error('source unavailable'));
-          await setupPlugin(undefined, { registryUrl });
+          await setupPlugin();
 
           const pluginStart = plugin.start(coreStart, pluginsStart);
           await expect(pluginStart.whenCatalogReady()).resolves.toBeUndefined();
@@ -1189,7 +1192,12 @@ describe('Actions Plugin', () => {
         });
 
         it('ends the load at 30 s and resolves whenCatalogReady() then', async () => {
-          getEsClient().get.mockReturnValue(new Promise(() => {}));
+          // The sync finds no stored manifest and fails at once; then the load hangs.
+          getEsClient()
+            .get.mockRejectedValueOnce(notFound())
+            .mockRejectedValueOnce(notFound())
+            .mockReturnValue(new Promise(() => {}));
+          source.getLatestVersion.mockRejectedValue(new Error('registry unavailable'));
           await setupPlugin();
           const pluginStart = plugin.start(coreStart, pluginsStart);
           const ready = trackSettled(pluginStart.whenCatalogReady());
@@ -1260,7 +1268,7 @@ describe('Actions Plugin', () => {
 
         it('does not call Elasticsearch for the catalog index, even when the flag is on', async () => {
           seedCatalog();
-          await setupPlugin(undefined, { catalogEnabled: false, registryUrl });
+          await setupPlugin(undefined, { catalogEnabled: false });
 
           const pluginStart = plugin.start(coreStart, pluginsStart);
           await pluginStart.whenCatalogReady();
@@ -1320,6 +1328,7 @@ describe('Actions Plugin', () => {
           usageCollection: usageCollectionPluginMock.createSetupContract(),
           features: featuresPluginMock.createSetup(),
           cloud: cloudMock.createSetup(),
+          packageRegistry: packageRegistryPluginMock.createSetupContract(),
         };
         pluginsStart = {
           licensing: licensingMock.createStart(),
