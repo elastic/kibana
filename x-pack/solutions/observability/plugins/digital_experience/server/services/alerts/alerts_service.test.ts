@@ -155,6 +155,21 @@ describe('alerts_service', () => {
     );
   });
 
+  it('keeps listing a rule whose builder type was cleared by an ES|QL edit', async () => {
+    const shopRule = makeRuleResponse('rule-shop');
+    const editedRule = { ...shopRule, metadata: { ...shopRule.metadata, builder: undefined } };
+    const findRules = jest
+      .fn()
+      .mockResolvedValue({ items: [editedRule], total: 1, page: 1, per_page: 100 });
+
+    const { rules } = await listAlertRules({
+      services: makeServices({ findRules }),
+      request: makeRequest(),
+      serviceName: 'otel-shop',
+    });
+    expect(rules).toEqual([expect.objectContaining({ id: 'rule-shop', templateId: 'web_vital' })]);
+  });
+
   it('falls back to the generic tag for an application name too long for a tag', async () => {
     const findRules = jest.fn().mockResolvedValue({ items: [], total: 0, page: 1, per_page: 100 });
 

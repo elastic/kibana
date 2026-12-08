@@ -477,8 +477,11 @@ export const alertServiceNameFromRule = (
 ): string | null =>
   alertServiceNameFromTags(rule.metadata.tags) ?? alertServiceNameFromQuery(rule.query.base);
 
-export const isDigitalExperienceRule = (rule: Pick<RuleResponse, 'metadata'>): boolean =>
-  rule.metadata.builder?.type === DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE;
+// Saving a rule in the Rules page's ES|QL mode clears its builder type, so fall back to our tags.
+export const isDigitalExperienceRule = ({ metadata }: Pick<RuleResponse, 'metadata'>): boolean =>
+  metadata.builder?.type === DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE ||
+  (Boolean(metadata.tags?.includes(DIGITAL_EXPERIENCE_ALERT_TAG)) &&
+    alertTemplateIdFromTags(metadata.tags) !== null);
 
 const formatGroupSuffix = (
   groupBy: readonly AlertGroupByField[],
