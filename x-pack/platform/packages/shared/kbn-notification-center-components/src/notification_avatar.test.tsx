@@ -60,9 +60,9 @@ describe('NotificationAvatar', () => {
       />
     );
 
-    expect(container.querySelector('[data-test-subj="notificationCenterSenderAvatar"]')).toHaveStyle(
-      'background-image: url(data:image/png;base64,AAAA)'
-    );
+    expect(
+      container.querySelector('[data-test-subj="notificationCenterSenderAvatar"]')
+    ).toHaveStyle('background-image: url(data:image/png;base64,AAAA)');
   });
 
   it('falls back to initials when the sender has no image', () => {
