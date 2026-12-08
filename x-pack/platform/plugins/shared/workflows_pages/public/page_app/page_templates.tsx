@@ -25,6 +25,7 @@ import type {
   FieldTemplateProps,
   IconButtonProps,
   ObjectFieldTemplateProps,
+  RJSFSchema,
   SubmitButtonProps,
   TemplatesType,
 } from '@rjsf/utils';
@@ -49,6 +50,11 @@ const addLabel = i18n.translate('workflowsPages.form.array.add', { defaultMessag
 const clearLabel = i18n.translate('workflowsPages.form.clear', { defaultMessage: 'Clear' });
 
 const ROOT_ID = 'root';
+
+/** The page state that the form templates read. */
+export interface PageFormContext {
+  isSubmitting: boolean;
+}
 
 /**
  * One field in an EUI form row. Every author text (label, description, help) renders as plain
@@ -269,7 +275,10 @@ const iconButton =
     />
   );
 
-const SubmitButton = ({ uiSchema }: SubmitButtonProps) => {
+const SubmitButton = ({
+  uiSchema,
+  registry,
+}: SubmitButtonProps<unknown, RJSFSchema, PageFormContext>) => {
   const { norender, submitText } = getSubmitButtonOptions(uiSchema);
   if (norender) {
     return null;
@@ -278,7 +287,12 @@ const SubmitButton = ({ uiSchema }: SubmitButtonProps) => {
     <>
       <EuiSpacer size="l" />
       <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
-        <EuiButton type="submit" fill data-test-subj="workflowPageSubmit">
+        <EuiButton
+          type="submit"
+          fill
+          isLoading={registry.formContext.isSubmitting}
+          data-test-subj="workflowPageSubmit"
+        >
           {submitText}
         </EuiButton>
       </EuiFlexGroup>

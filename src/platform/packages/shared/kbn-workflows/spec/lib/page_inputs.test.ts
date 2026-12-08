@@ -162,6 +162,37 @@ describe('validatePageInputs', () => {
   it('rejects a value outside the declared choices', () => {
     expect(validatePageInputs(cveSchema, { image_type: 'other' }).success).toBe(false);
   });
+
+  it('reports a missing choice as required, not as an invalid option', () => {
+    const schema: PageInputs = {
+      type: 'object',
+      properties: { plan: { type: 'string', enum: ['basic', 'pro'] } },
+      required: ['plan'],
+    };
+    expect(validatePageInputs(schema, {})).toEqual({
+      success: false,
+      issues: [{ path: ['plan'], message: PAGE_INPUT_REQUIRED_MESSAGE }],
+    });
+  });
+
+  it('rejects an empty required list and keeps an empty optional list', () => {
+    const schema: PageInputs = {
+      type: 'object',
+      properties: {
+        topics: { type: 'array', items: { type: 'string' } },
+        tags: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['topics'],
+    };
+    expect(validatePageInputs(schema, { topics: [], tags: [] })).toEqual({
+      success: false,
+      issues: [{ path: ['topics'], message: PAGE_INPUT_REQUIRED_MESSAGE }],
+    });
+    expect(validatePageInputs(schema, { topics: ['a'], tags: [] })).toEqual({
+      success: true,
+      data: { topics: ['a'], tags: [] },
+    });
+  });
 });
 
 describe('getAllPageInputFields', () => {

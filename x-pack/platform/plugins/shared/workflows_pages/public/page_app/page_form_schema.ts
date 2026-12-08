@@ -192,6 +192,34 @@ const withFieldWidgets = (field: JSONSchema7, fieldUi: UiSchema): UiSchema => {
 };
 
 /**
+ * The field order without a `ui:order`: the root fields, with the fields of each rule's branches
+ * right after the last field that its `if` checks. RJSF would add the branch fields at the end.
+ */
+const defaultFieldOrder = (inputs: PageInputs | undefined): string[] => {
+  const order = Object.keys(toFieldSchemas(inputs?.properties));
+  const branchFields = new Set<string>();
+  for (const rule of inputs?.allOf ?? []) {
+    const anchors = isSchemaObject(rule.if as JSONSchema7Definition)
+      ? Object.keys(toFieldSchemas((rule.if as JSONSchema7).properties))
+      : [];
+    let at = Math.max(...anchors.map((name) => order.indexOf(name)), -1);
+    at = at < 0 ? order.length : at + 1;
+    // After the fields that an earlier rule put after the same field.
+    while (at < order.length && branchFields.has(order[at])) {
+      at++;
+    }
+    const added = [rule.then, rule.else]
+      .flatMap((branch) =>
+        Object.keys(toFieldSchemas((branch as JSONSchema7 | undefined)?.properties))
+      )
+      .filter((name, index, names) => !order.includes(name) && names.indexOf(name) === index);
+    added.forEach((name) => branchFields.add(name));
+    order.splice(at, 0, ...added);
+  }
+  return order;
+};
+
+/**
  * The `uiSchema` RJSF renders. Every field gets a widget component, not a widget name: RJSF
  * resolves a name with `react-is`, and a component skips that lookup.
  *
@@ -203,10 +231,12 @@ export const toFormUiSchema = (
   ui: PageUi | undefined,
   activeFields: ReadonlySet<string>
 ): UiSchema => {
-  const order = ui?.['ui:order']?.filter((name) => name === '*' || activeFields.has(name));
+  const order = (ui?.['ui:order'] ?? defaultFieldOrder(inputs)).filter(
+    (name) => name === '*' || activeFields.has(name)
+  );
   const resolved: UiSchema = {
     ...ui,
-    ...(order ? { 'ui:order': order.includes('*') ? order : [...order, '*'] } : {}),
+    'ui:order': order.includes('*') ? order : [...order, '*'],
     'ui:submitButtonOptions': {
       submitText: i18n.translate('workflowsPages.form.submit', { defaultMessage: 'Submit' }),
       ...ui?.['ui:submitButtonOptions'],

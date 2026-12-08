@@ -40,6 +40,7 @@ import { ElasticWordmark } from './elastic_wordmark';
 import { toFormSchema, toFormUiSchema } from './page_form_schema';
 import type { PageFormData } from './page_form_validator';
 import { PageFormValidator, toErrorSchema } from './page_form_validator';
+import type { PageFormContext } from './page_templates';
 import { pageTemplates } from './page_templates';
 import { pageWidgets } from './page_widgets';
 
@@ -134,6 +135,8 @@ export const PageApp = ({ http, page }: { http: HttpSetup; page: WorkflowPageRef
     () => toFormUiSchema(inputs, definition?.ui, activeFields),
     [inputs, definition?.ui, activeFields]
   );
+
+  const formContext = useMemo<PageFormContext>(() => ({ isSubmitting }), [isSubmitting]);
 
   const onSubmit = useCallback(
     async ({ formData: submitted }: IChangeEvent<PageFormData>) => {
@@ -240,6 +243,7 @@ export const PageApp = ({ http, page }: { http: HttpSetup; page: WorkflowPageRef
           // The fields show the errors. Without a handler, RJSF logs each failed check.
           onError={ignoreValidationErrors}
           disabled={isSubmitting}
+          formContext={formContext}
           showErrorList={false}
           focusOnFirstError
           noHtml5Validate
