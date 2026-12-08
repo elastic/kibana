@@ -12,24 +12,30 @@ import { i18n } from '@kbn/i18n';
 
 export const SyncInstalledRuleSearchStepId = 'security.syncInstalledRuleSearch' as const;
 
-export const syncInstalledRuleSearchInputSchema = lazySchema(() => z.object({
-  rebuild: z
-    .boolean()
-    .optional()
-    .describe('Delete the documents of the space first, so the run embeds every rule again.'),
-}));
+export const syncInstalledRuleSearchInputSchema = lazySchema(() =>
+  z.object({
+    rebuild: z
+      .boolean()
+      .optional()
+      .describe('Delete the documents of the space first, so the run embeds every rule again.'),
+  })
+);
 
-export const syncInstalledRuleSearchOutputSchema = lazySchema(() => z.object({
-  rulesCompared: z.number().describe('The rules of the space that the run compared.'),
-  documentsWritten: z.number().describe('Rules with a new text, written and embedded again.'),
-  documentsTouched: z
-    .number()
-    .describe('Rules with a new update time and the same text, updated with no new embedding.'),
-  documentsDeleted: z.number().describe('Documents of rules that are not in the space anymore.'),
-  completed: z
-    .boolean()
-    .describe('The run compared every rule. False when the run stopped between two pages.'),
-}));
+export const syncInstalledRuleSearchOutputSchema = lazySchema(() =>
+  z.object({
+    rulesCompared: z.number().describe('The rules of the space that the run compared.'),
+    documentsWritten: z.number().describe('Rules with a new text, written and embedded again.'),
+    documentsTimeUpdated: z
+      .number()
+      .describe('Rules with a new update time and the same text, updated with no new embedding.'),
+    documentsDeleted: z.number().describe('Documents of rules that are not in the space anymore.'),
+    completed: z
+      .boolean()
+      .describe(
+        'The run compared every rule. False when the run timed out or was cancelled first.'
+      ),
+  })
+);
 
 export const syncInstalledRuleSearchStepCommonDefinition: CommonStepDefinition<
   typeof syncInstalledRuleSearchInputSchema,

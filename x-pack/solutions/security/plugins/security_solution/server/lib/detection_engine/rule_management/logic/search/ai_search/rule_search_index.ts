@@ -153,16 +153,55 @@ export const readRuleSearchMarker = async (
   }
 };
 
+/** The version of a marker document. `null` means that the space has no marker. */
+export type RuleSearchMarkerVersion = { seqNo: number; primaryTerm: number } | null;
+
+export const readRuleSearchMarkerVersion = async (
+  esClient: ElasticsearchClient,
+  spaceId: string
+): Promise<RuleSearchMarkerVersion> => {
+  try {
+    const result = await esClient.get({
+      index: RULE_SEARCH_INDEX,
+      id: ruleSearchMarkerId(spaceId),
+      _source: false,
+    });
+    return result._seq_no !== undefined && result._primary_term !== undefined
+      ? { seqNo: result._seq_no, primaryTerm: result._primary_term }
+      : null;
+  } catch (error) {
+    if (error?.meta?.statusCode === 404) {
+      return null;
+    }
+    throw error;
+  }
+};
+
+/**
+ * Writes the marker of the space. With `expected`, the write happens only when the marker still
+ * has that version, and returns false when another write changed it first.
+ */
 export const writeRuleSearchMarker = async (
   esClient: ElasticsearchClient,
-  marker: RuleSearchMarkerDocument
-): Promise<void> => {
-  await esClient.index({
-    index: RULE_SEARCH_INDEX,
-    id: ruleSearchMarkerId(marker.space_id),
-    document: marker,
-    refresh: 'wait_for',
-  });
+  marker: RuleSearchMarkerDocument,
+  expected?: RuleSearchMarkerVersion
+): Promise<boolean> => {
+  try {
+    await esClient.index({
+      index: RULE_SEARCH_INDEX,
+      id: ruleSearchMarkerId(marker.space_id),
+      document: marker,
+      refresh: 'wait_for',
+      ...(expected === null ? { op_type: 'create' as const } : {}),
+      ...(expected ? { if_seq_no: expected.seqNo, if_primary_term: expected.primaryTerm } : {}),
+    });
+    return true;
+  } catch (error) {
+    if (expected !== undefined && error?.meta?.statusCode === 409) {
+      return false;
+    }
+    throw error;
+  }
 };
 
 /** The number of rule documents of the space. */

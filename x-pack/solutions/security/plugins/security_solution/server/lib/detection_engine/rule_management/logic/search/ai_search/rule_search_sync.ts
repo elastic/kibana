@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { setTimeout as setTimeoutPromise } from 'timers/promises';
 import { chunk, uniqBy } from 'lodash';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { RulesClient } from '@kbn/alerting-plugin/server';
@@ -16,6 +17,7 @@ import {
   deleteRuleSearchDocumentsNotIn,
   deleteRuleSearchSpace,
   ensureRuleSearchIndex,
+  readRuleSearchMarkerVersion,
   ruleSearchDocumentId,
   writeRuleSearchMarker,
 } from './rule_search_index';
@@ -38,21 +40,26 @@ export interface SyncRuleSearchParams {
   esClient: ElasticsearchClient;
   /** Delete the documents and the marker of the space first, so every rule is embedded again. */
   rebuild: boolean;
-  /** Set when the run times out. The sync stops before the next page. */
+  /** Set when the run times out or is cancelled. */
   abortSignal?: AbortSignal;
+  /** When the run times out. A retry that would wait past it stops the run instead. */
+  deadline?: Date;
   logger: Logger;
-  /** Waits before a retry. Tests replace it. */
-  sleep?: (ms: number) => Promise<void>;
+  /** Waits before a retry, and ends early when the signal aborts. Tests replace it. */
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
 
 export interface SyncRuleSearchResult {
   rulesCompared: number;
   documentsWritten: number;
-  documentsTouched: number;
+  documentsTimeUpdated: number;
   documentsDeleted: number;
-  /** False when the run stopped between two pages: no delete and no marker write happened. */
+  /** False when the run stopped before the end: no delete and no marker write happened. */
   completed: boolean;
 }
+
+/** The run must stop now. The documents written so far stay, and the next run continues. */
+class SyncStoppedError extends Error {}
 
 type DocumentVersion = Pick<RuleSearchRuleDocument, 'text_hash' | 'source_updated_at'>;
 
@@ -65,7 +72,8 @@ type BulkEntry =
   | { action: 'index'; id: string; document: RuleSearchRuleDocument }
   | { action: 'update'; id: string; sourceUpdatedAt: string };
 
-const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const defaultSleep = (ms: number, signal?: AbortSignal): Promise<void> =>
+  setTimeoutPromise(ms, undefined, { signal }).catch(() => {});
 
 const toIsoString = (value: Date | string | number): string => new Date(value).toISOString();
 
@@ -89,30 +97,32 @@ const parseRetryAfterMs = (error: unknown): number | undefined => {
   return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());
 };
 
-/** Exponential backoff with full jitter, and never shorter than `Retry-After`. */
+/** Exponential backoff with full jitter, capped at 60 seconds, and never shorter than `Retry-After`. */
 const getRetryDelayMs = (attempt: number, retryAfterMs: number | undefined): number => {
   const backoff = Math.min(RETRY_MAX_DELAY_MS, RETRY_BASE_DELAY_MS * 2 ** attempt);
   const jittered = backoff / 2 + Math.random() * (backoff / 2);
-  return Math.min(RETRY_MAX_DELAY_MS, Math.max(jittered, retryAfterMs ?? 0));
+  return Math.max(jittered, retryAfterMs ?? 0);
 };
 
 class RuleSearchSync {
   private readonly result: SyncRuleSearchResult = {
     rulesCompared: 0,
     documentsWritten: 0,
-    documentsTouched: 0,
+    documentsTimeUpdated: 0,
     documentsDeleted: 0,
     completed: false,
   };
   private readonly ruleIds = new Set<string>();
-  private readonly sleep: (ms: number) => Promise<void>;
+  private readonly sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
 
   constructor(private readonly params: SyncRuleSearchParams) {
     this.sleep = params.sleep ?? defaultSleep;
   }
 
-  private get isAborted(): boolean {
-    return this.params.abortSignal?.aborted === true;
+  private throwIfAborted(): void {
+    if (this.params.abortSignal?.aborted) {
+      throw new SyncStoppedError('the run timed out or was cancelled');
+    }
   }
 
   public async run(): Promise<SyncRuleSearchResult> {
@@ -126,30 +136,48 @@ class RuleSearchSync {
         first_sync_complete: false,
       });
     }
+    // A Rebuild that is requested while this run works changes the marker. Then this run must not
+    // mark the sync complete.
+    const markerVersion = await readRuleSearchMarkerVersion(esClient, spaceId);
 
-    let searchAfter: SortResults | undefined;
-    do {
-      if (this.isAborted) {
+    try {
+      let searchAfter: SortResults | undefined;
+      do {
+        this.throwIfAborted();
+        const page = await this.readPage(searchAfter);
+        await this.syncRules(page.rules);
+        searchAfter = page.next;
+      } while (searchAfter);
+      this.throwIfAborted();
+    } catch (error) {
+      if (error instanceof SyncStoppedError) {
         logger.warn(
-          `AI search sync of space [${spaceId}] stopped after ${this.ruleIds.size} rules: the run timed out. The next run continues.`
+          `AI search sync of space [${spaceId}] stopped after ${this.ruleIds.size} rules: ${error.message}. The next run continues.`
         );
         return this.result;
       }
-      const page = await this.readPage(searchAfter);
-      await this.syncRules(page.rules);
-      searchAfter = page.next;
-    } while (searchAfter);
+      throw error;
+    }
 
     this.result.rulesCompared = this.ruleIds.size;
     this.result.documentsDeleted = await deleteRuleSearchDocumentsNotIn(esClient, spaceId, [
       ...this.ruleIds,
     ]);
-    await writeRuleSearchMarker(esClient, {
-      type: 'marker',
-      space_id: spaceId,
-      first_sync_complete: true,
-      last_sync_at: new Date().toISOString(),
-    });
+    const markerWritten = await writeRuleSearchMarker(
+      esClient,
+      {
+        type: 'marker',
+        space_id: spaceId,
+        first_sync_complete: true,
+        last_sync_at: new Date().toISOString(),
+      },
+      markerVersion
+    );
+    if (!markerWritten) {
+      logger.info(
+        `AI search sync of space [${spaceId}] did not update the marker: a Rebuild was requested during the run.`
+      );
+    }
     this.result.completed = true;
     return this.result;
   }
@@ -207,6 +235,7 @@ class RuleSearchSync {
 
   private async syncRules(rules: RuleVersion[]): Promise<void> {
     for (const batch of chunk(rules, SYNC_PAGE_SIZE)) {
+      this.throwIfAborted();
       await this.syncBatch(batch);
       for (const { id } of batch) {
         this.ruleIds.add(id);
@@ -268,72 +297,93 @@ class RuleSearchSync {
   /**
    * Writes the entries with `_bulk`. Elasticsearch embeds each new text with a call to the
    * Elastic Inference Service. When it answers 429, the entries that failed are written again
-   * after a backoff, at most 3 times, then the run fails. The next run continues: the text hash
-   * skips the rules that are already embedded.
+   * after a backoff, at most 3 times, then the run fails. A wait that ends after the run times out
+   * stops the run instead. The next run continues: the text hash skips the rules that are already
+   * embedded.
    */
   private async writeWithRetries(entries: BulkEntry[]): Promise<void> {
-    const { esClient } = this.params;
     let pending = entries;
     for (let attempt = 0; pending.length > 0; attempt++) {
-      const batch = pending;
-      let rateLimited: BulkEntry[] = [];
-      let retryAfterMs: number | undefined;
-      try {
-        const response = await esClient.bulk({
-          index: RULE_SEARCH_INDEX,
-          operations: batch.flatMap((entry): Array<BulkOperationContainer | object> =>
-            entry.action === 'index'
-              ? [{ index: { _id: entry.id } }, entry.document]
-              : [
-                  { update: { _id: entry.id } },
-                  { doc: { source_updated_at: entry.sourceUpdatedAt } },
-                ]
-          ),
-        });
-        const failures: string[] = [];
-        response.items.forEach((item, index) => {
-          const outcome = item.index ?? item.update;
-          if (!outcome?.error) {
-            if (batch[index].action === 'index') {
-              this.result.documentsWritten += 1;
-            } else {
-              this.result.documentsTouched += 1;
-            }
-          } else if (outcome.status === 429) {
-            rateLimited.push(batch[index]);
-          } else {
-            failures.push(`${outcome._id}: ${outcome.error.reason ?? outcome.error.type}`);
-          }
-        });
-        if (failures.length > 0) {
-          throw new Error(
-            `Could not write ${failures.length} rule search documents: ${failures
-              .slice(0, 5)
-              .join('; ')}`
-          );
-        }
-      } catch (error) {
-        if (getStatusCode(error) !== 429) {
-          throw error;
-        }
-        rateLimited = batch;
-        retryAfterMs = parseRetryAfterMs(error);
-      }
-
+      const { rateLimited, retryAfterMs } = await this.write(pending);
       if (rateLimited.length > 0) {
         if (attempt >= RATE_LIMIT_RETRIES) {
           throw new Error(
             `The Elastic Inference Service rate limit (429) stopped the write of ${rateLimited.length} rules after ${RATE_LIMIT_RETRIES} retries. The next run continues.`
           );
         }
-        const delayMs = getRetryDelayMs(attempt, retryAfterMs);
-        this.params.logger.warn(
-          `AI search sync of space [${this.params.spaceId}]: ${rateLimited.length} rules got a 429 error. Retry ${attempt + 1} of ${RATE_LIMIT_RETRIES} in ${Math.round(delayMs)} ms.`
-        );
-        await this.sleep(delayMs);
+        await this.waitBeforeRetry(attempt, retryAfterMs, rateLimited.length);
       }
       pending = rateLimited;
     }
+  }
+
+  /** One `_bulk`. Returns the entries that got a 429 error. Any other error fails the run. */
+  private async write(
+    batch: BulkEntry[]
+  ): Promise<{ rateLimited: BulkEntry[]; retryAfterMs?: number }> {
+    let response;
+    try {
+      response = await this.params.esClient.bulk({
+        index: RULE_SEARCH_INDEX,
+        operations: batch.flatMap((entry): Array<BulkOperationContainer | object> =>
+          entry.action === 'index'
+            ? [{ index: { _id: entry.id } }, entry.document]
+            : [{ update: { _id: entry.id } }, { doc: { source_updated_at: entry.sourceUpdatedAt } }]
+        ),
+      });
+    } catch (error) {
+      if (getStatusCode(error) !== 429) {
+        throw error;
+      }
+      return { rateLimited: batch, retryAfterMs: parseRetryAfterMs(error) };
+    }
+
+    const rateLimited: BulkEntry[] = [];
+    const failures: string[] = [];
+    response.items.forEach((item, index) => {
+      const outcome = item.index ?? item.update;
+      if (!outcome?.error) {
+        if (batch[index].action === 'index') {
+          this.result.documentsWritten += 1;
+        } else {
+          this.result.documentsTimeUpdated += 1;
+        }
+      } else if (outcome.status === 429) {
+        rateLimited.push(batch[index]);
+      } else {
+        failures.push(`${outcome._id}: ${outcome.error.reason ?? outcome.error.type}`);
+      }
+    });
+    if (failures.length > 0) {
+      throw new Error(
+        `Could not write ${failures.length} rule search documents: ${failures
+          .slice(0, 5)
+          .join('; ')}`
+      );
+    }
+    return { rateLimited };
+  }
+
+  private async waitBeforeRetry(
+    attempt: number,
+    retryAfterMs: number | undefined,
+    rateLimitedCount: number
+  ): Promise<void> {
+    const { abortSignal, deadline, logger, spaceId } = this.params;
+    const delayMs = getRetryDelayMs(attempt, retryAfterMs);
+    const seconds = Math.ceil(delayMs / 1000);
+    if (deadline && Date.now() + delayMs >= deadline.getTime()) {
+      throw new SyncStoppedError(
+        `the rate limit (429) asks to wait ${seconds} s, which ends after the run times out`
+      );
+    }
+    logger.warn(
+      `AI search sync of space [${spaceId}]: ${rateLimitedCount} rules got a 429 error. Retry ${
+        attempt + 1
+      } of ${RATE_LIMIT_RETRIES} in ${seconds} s.`
+    );
+    await this.sleep(delayMs, abortSignal);
+    this.throwIfAborted();
   }
 }
 
@@ -344,6 +394,7 @@ class RuleSearchSync {
  *    built. A new text is written with `_bulk` and embedded. The same text updates the time only.
  * 3. After the last page, one `delete_by_query` deletes the documents of rules not in the list.
  * 4. The marker of the space gets `first_sync_complete: true` and the time of this sync.
+ * A run that times out or is cancelled stops before the next batch, and skips steps 3 and 4.
  */
 export const syncRuleSearch = (params: SyncRuleSearchParams): Promise<SyncRuleSearchResult> =>
   new RuleSearchSync(params).run();

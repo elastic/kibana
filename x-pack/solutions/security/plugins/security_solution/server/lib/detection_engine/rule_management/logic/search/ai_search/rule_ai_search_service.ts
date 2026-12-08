@@ -341,11 +341,13 @@ export class RuleAiSearchService {
     spaceId,
     rebuild,
     abortSignal,
+    deadline,
   }: {
     request: KibanaRequest;
     spaceId: string;
     rebuild: boolean;
     abortSignal?: AbortSignal;
+    deadline?: Date;
   }): Promise<SyncRuleSearchResult> {
     const gate = await this.checkGate(request);
     if (!gate.open) {
@@ -364,6 +366,7 @@ export class RuleAiSearchService {
       esClient: this.esClient,
       rebuild,
       abortSignal,
+      deadline,
       logger: this.setupDeps.logger,
     });
   }
