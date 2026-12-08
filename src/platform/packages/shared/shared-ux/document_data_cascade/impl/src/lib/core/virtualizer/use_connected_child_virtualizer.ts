@@ -157,7 +157,10 @@ export const useConnectedChildVirtualizer = <T extends VirtualizerItem>({
     scrollMargin: isDetached ? 0 : rootScrollMargin + scrollMarginOffset,
     scrollPaddingStart: isDetached ? 0 : scrollPaddingStart,
     scrollPaddingEnd: isDetached ? 0 : scrollPaddingEnd,
-    initialOffset: controller.getInitialOffset,
+    // The virtualizer scrolls its scroll element to this offset when it attaches to it: the cascade's scroll
+    // element stays where it is, whereas the private one of a view that connects while the cell is detached
+    // (e.g. a view swapped in while in full screen mode) starts at the top
+    initialOffset: () => (isDetached ? 0 : controller.getInitialOffset()),
     initialMeasurementsCache,
     onChange: reportState,
   });

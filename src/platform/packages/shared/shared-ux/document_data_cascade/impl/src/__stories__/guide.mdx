@@ -63,7 +63,7 @@ this purpose, which are passed to the `useConnectedChildVirtualizer` hook:
 ```tsx
 import { useConnectedChildVirtualizer } from '@kbn/shared-ux-document-data-cascade';
 
-const { virtualizer, handle, isActive, isDetached } = useConnectedChildVirtualizer({
+const { virtualizer, handle, isDetached } = useConnectedChildVirtualizer({
   controller: virtualizerController,
   cellId,
   // optional, names this view of the cell's content when the cell has more than one (see below)
@@ -81,8 +81,9 @@ const { virtualizer, handle, isActive, isDetached } = useConnectedChildVirtualiz
 
 - `virtualizer` exposes `getVirtualItems()`, `getTotalSize()` and `measureElement` like a regular virtualizer. Item positions are
   relative to the cascade scroll container, so render them translated by `items[0].start - virtualizer.measurementsCache[0].start`.
-- `isActive` is `false` until the controller activates the cell. Activation is staggered across cells to keep the main thread
-  responsive, and the hook provides no items while inactive.
+- The hook provides no items until the controller activates the cell. Activation is staggered across cells to keep the main
+  thread responsive; `controller.shouldActivate(cellId)` tells whether the cell is active, for content that renders a placeholder
+  until then.
 - `handle.detachScrollElement()` and `handle.reattachScrollElement()` switch the child to `privateScrollElement` and back, for
   views that temporarily take over scrolling such as full screen mode. The cascade lets a detached cell out of its row and scroll
   container, but elements with a z-index of their own (e.g. the row header) still paint above a full screen `EuiDataGrid`, so the
@@ -93,13 +94,13 @@ const { virtualizer, handle, isActive, isDetached } = useConnectedChildVirtualiz
   and its own `connectionId`: scroll anchors and measurements belong to the view, so the views keep independent positions. A cell
   has one current connection at a time; connecting another view replaces it and takes the cell over atomically, so the row stays
   activated (and detached, e.g. in full screen) across the swap, only the current view contributes sizing and scroll updates,
-  and the replaced view restores its own position when it connects again. Changing `rowIndex` (the cell moved to another row)
-  reconnects and keeps the scroll position. Anchors of views that are currently swapped out are kept in the cascade's restorable
-  state, so they survive a remount of the cascade.
-- Once a connection has reported its state to the controller, its child virtualizer owns scroll compensation for the row: the
-  cascade's root virtualizer no longer adjusts the scroll position when that row changes size, since the child compensates for its
-  own content. A connection that replaces an owning one inherits the ownership until it reports (or disconnects) itself, which
-  keeps a child's scroll restoration intact when the cell content is swapped and avoids compensating the same change twice.
+  and the replaced view restores its own position when it connects again. A connection is made for a `cellId` and
+  `connectionId` pair, `rowIndex` places the content at its row. Anchors of views that are currently swapped out are kept in the
+  cascade's restorable state, so they survive a remount of the cascade.
+- While a connection is attached to its row (i.e. not detached), its child virtualizer owns scroll compensation for the row: the
+  cascade's root virtualizer does not adjust the scroll position when that row changes size, since the child compensates for its
+  own content. A view replacing another one takes the connection over without a gap, which keeps a child's scroll restoration
+  intact when the cell content is swapped and avoids compensating the same change twice.
 - A row whose connection was just made or reattached stays rendered until the root virtualizer has measured its new size,
   so that a scroll position restored deep inside the child's content does not virtualize the row away based on its
   previous size.

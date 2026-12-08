@@ -145,6 +145,15 @@ spaceTest.describe(
                 return element.getBoundingClientRect().top - container.getBoundingClientRect().top;
               });
 
+            const openComparison = async () => {
+              await expandedRow.locator('[data-test-subj="unifiedDataTableSelectionBtn"]').click();
+              await expect(page.testSubj.locator('unifiedDataTableSelectionMenu')).toBeVisible();
+              await page.testSubj.click('unifiedDataTableCompareSelectedDocuments');
+              await expect(page.testSubj.locator('unifiedDataTableComparisonDisplay')).toHaveText(
+                'Comparing 2 results'
+              );
+            };
+
             // The cascade grid body renders rows with its own virtualizer, which doesn't set the
             // `data-grid-visible-row-index` attribute `dataGrid.selectRow()` relies on, so the
             // checkboxes are addressed through the `select` control column cells instead.
@@ -163,17 +172,39 @@ spaceTest.describe(
             }, documentRowHeight * 1.5);
             const documentRowOffset = await getRowOffset(documentRow);
 
+            // Leaving the comparison brings the documents back to the position they were left at.
+            const expectDocumentsRestored = async () => {
+              await expect(expandedRowGrid.rows).not.toHaveCount(0);
+              await expect(async () => {
+                expect(
+                  Math.abs((await getRowOffset(documentRow)) - documentRowOffset)
+                ).toBeLessThanOrEqual(1);
+              }).toPass();
+            };
+
+            // Entering the comparison from the scrolled group puts its first field right below the group's
+            // pinned header, where the documents were.
+            await openComparison();
+            await expect(comparisonGrid).toBeVisible();
+            const pinnedHeader = expandedRow.getByTestId('dataCascadeInlineStickyHeader');
+            await expect(async () => {
+              const headerBottom = await pinnedHeader.evaluate(
+                (header) => header.getBoundingClientRect().bottom
+              );
+              const firstFieldTop = await rowAt(comparisonGrid, 0).evaluate(
+                (row) => row.getBoundingClientRect().top
+              );
+              expect(firstFieldTop).toBeGreaterThanOrEqual(headerBottom - 1);
+            }).toPass();
+            await expect(rowAt(comparisonGrid, 0)).toBeInViewport();
+            await dataGrid.exitComparisonMode();
+            await expectDocumentsRestored();
+
             // Entering the comparison keeps the grid in full screen, the comparison grid takes its place.
             await fullScreenButton.click();
             await expect(fullScreenGrid).toBeVisible();
-            await expandedRow.locator('[data-test-subj="unifiedDataTableSelectionBtn"]').click();
-            await expect(page.testSubj.locator('unifiedDataTableSelectionMenu')).toBeVisible();
-            await page.testSubj.click('unifiedDataTableCompareSelectedDocuments');
-
+            await openComparison();
             await expect(comparisonGrid.and(fullScreenGrid)).toBeVisible();
-            await expect(page.testSubj.locator('unifiedDataTableComparisonDisplay')).toHaveText(
-              'Comparing 2 results'
-            );
             // The comparison grid is rendered through the cascade's connected custom body, so it has no
             // inner virtualized (scrolling) container of its own: only the cascade scrolls.
             await expect(
@@ -203,14 +234,8 @@ spaceTest.describe(
               await expect(rowAt(comparisonGrid, comparisonFieldCount - 1)).toBeInViewport();
             }).toPass();
 
-            // Leaving the comparison brings the documents back to the position they were left at.
             await dataGrid.exitComparisonMode();
-            await expect(expandedRowGrid.rows).not.toHaveCount(0);
-            await expect(async () => {
-              expect(
-                Math.abs((await getRowOffset(documentRow)) - documentRowOffset)
-              ).toBeLessThanOrEqual(1);
-            }).toPass();
+            await expectDocumentsRestored();
           }
         );
 

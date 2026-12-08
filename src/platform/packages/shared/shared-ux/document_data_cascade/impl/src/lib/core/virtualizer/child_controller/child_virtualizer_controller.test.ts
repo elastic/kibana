@@ -23,6 +23,7 @@ const createMockRootVirtualizer = (
     scrollElement,
     elementsCache: new Map<number, Element>(),
     options: {
+      count: 7,
       getItemKey: (index: number) => index,
       measureElement: jest.fn(() => 240),
     },
@@ -1075,6 +1076,19 @@ describe('ChildVirtualizerController', () => {
       expect(mockRoot.options.measureElement).toHaveBeenCalledWith(rowElement, undefined, mockRoot);
       expect(mockRoot.resizeItem).toHaveBeenCalledWith(2, 240);
       rowElement.remove();
+    });
+
+    it('skips the measurement of a row that left the cascade before the frame', () => {
+      // like the cascade's own, the key of a row that does not exist can't be read
+      mockRoot.options.getItemKey = (index: number) => {
+        if (index >= mockRoot.options.count) throw new TypeError(`no row at ${index}`);
+        return index;
+      };
+      controller.connect('cell-a', 6);
+      mockRoot.options.count = 6;
+
+      expect(flushRaf).not.toThrow();
+      expect(mockRoot.resizeItem).not.toHaveBeenCalled();
     });
   });
 

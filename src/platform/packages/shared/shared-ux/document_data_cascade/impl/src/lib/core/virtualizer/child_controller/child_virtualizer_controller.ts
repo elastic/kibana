@@ -182,6 +182,8 @@ export const createChildVirtualizerController = ({
       rowsToMeasure.clear();
       if (!root) return;
       for (const index of rowIndexes) {
+        // the row may have left the cascade since (e.g. its group collapsed), there is nothing to measure then
+        if (index >= root.options.count) continue;
         const element = root.elementsCache.get(root.options.getItemKey(index));
         if (element?.isConnected) {
           root.resizeItem(index, root.options.measureElement(element, undefined, root));

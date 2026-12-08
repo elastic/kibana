@@ -320,6 +320,34 @@ describe('useConnectedChildVirtualizer', () => {
     expect(scrollIndex).toHaveBeenCalledWith(49, undefined);
   });
 
+  it('starts a view that connects while the cell is detached at the top of its private scroll element', () => {
+    const renderView = (connectionId?: string) =>
+      renderHook(() =>
+        useConnectedChildVirtualizer({
+          controller,
+          cellId: 'fullscreen',
+          connectionId,
+          rowIndex: 2,
+          rows,
+          privateScrollElement: { current: document.createElement('div') },
+        })
+      );
+    jest.mocked(useVirtualizer).mockClear();
+    const documents = renderView();
+    act(flushRaf);
+    const documentsInstance = getNativeVirtualizer();
+    // attached, the view takes the cascade's scroll element over where it is
+    expect(documentsInstance.scrollOffset).toBe(500);
+    act(() => documents.result.current.handle.detachScrollElement());
+
+    renderView('comparison');
+    const comparisonInstance = jest
+      .mocked(useVirtualizer)
+      .mock.results.map(({ value }) => value)
+      .find((instance) => instance !== documentsInstance);
+    expect(comparisonInstance?.scrollOffset).toBe(0);
+  });
+
   describe('restoring the saved document', () => {
     const renderRestoringChild = () => {
       controller.destroy();
