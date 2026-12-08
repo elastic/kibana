@@ -144,6 +144,22 @@ describe('InvestigationSection', () => {
     );
   });
 
+  it('is expanded by default when nothing is stored', () => {
+    render(
+      <IntlProvider locale="en">
+        <Provider store={store}>
+          <Router history={history}>
+            <InvestigationSection hit={mockHit} renderCellActions={mockRenderCellActions} />
+          </Router>
+        </Provider>
+      </IntlProvider>
+    );
+
+    expect(mockUseExpandSection).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultValue: true })
+    );
+  });
+
   it('renders the component collapsed if value is false in local storage', () => {
     mockUseExpandSection.mockReturnValue(false);
 

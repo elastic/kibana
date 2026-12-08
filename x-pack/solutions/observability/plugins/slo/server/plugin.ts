@@ -38,6 +38,7 @@ import {
   sloGlobalSettings,
   sloSettings,
   SO_SLO_COMPOSITE_TYPE,
+  SO_SLO_GLOBAL_SETTINGS_TYPE,
   SO_SLO_SETTINGS_TYPE,
   SO_SLO_TEMPLATE_TYPE,
   SO_SLO_TYPE,
@@ -50,6 +51,7 @@ import {
   ResourceInstallState,
 } from './services';
 import { DefaultCompositeSLORepository } from './services/composites/composite_slo_repository';
+import { DefaultSLOGlobalSettingsRepository } from './services/global_settings';
 import { DefaultSLOSettingsRepository } from './services/slo_settings_repository';
 import { DefaultSLOTemplateRepository } from './services/slo_template_repository';
 import { DefaultSummaryTransformGenerator } from './services/summary_transform_generator/summary_transform_generator';
@@ -58,6 +60,7 @@ import { CompositeSloSummaryTask } from './services/tasks/composite_slo_summary_
 import { HealthScanTask } from './services/tasks/health_scan_task/health_scan_task';
 import { OrphanSummaryCleanupTask } from './services/tasks/orphan_summary_cleanup_task/orphan_summary_cleanup_task';
 import { ResourcesReconcileTask } from './services/tasks/resources_reconcile_task/resources_reconcile_task';
+import { SliRetentionTask } from './services/tasks/sli_retention_task/sli_retention_task';
 import { StaleInstancesCleanupTask } from './services/tasks/stale_instances_cleanup_task/stale_instances_cleanup_task';
 import { TempSummaryCleanupTask } from './services/tasks/temp_summary_cleanup_task/temp_summary_cleanup_task';
 import { createTransformGenerators } from './services/transform_generators';
@@ -86,6 +89,7 @@ export class SLOPlugin implements Plugin<
   private staleInstancesCleanupTask?: StaleInstancesCleanupTask;
   private compositeSloSummaryTask?: CompositeSloSummaryTask;
   private resourcesReconcileTask?: ResourcesReconcileTask;
+  private sliRetentionTask?: SliRetentionTask;
 
   constructor(private readonly initContext: PluginInitializerContext) {
     this.logger = this.initContext.logger.get();
@@ -126,7 +130,7 @@ export class SLOPlugin implements Plugin<
           catalogue: [sloFeatureId, 'observability'],
           api: ['slo_write', 'slo_read', 'rac'],
           savedObject: {
-            all: savedObjectTypes,
+            all: [...savedObjectTypes, SO_SLO_GLOBAL_SETTINGS_TYPE],
             read: [],
           },
           alerting: {
@@ -221,6 +225,7 @@ export class SLOPlugin implements Plugin<
           isServerless: this.isServerless,
           isCpsEnabled: this.isCpsEnabled,
           compositeSloSummaryTaskEnabled: this.config.compositeSloSummaryTaskEnabled,
+          sliRetention: this.config.sliRetention,
         },
         getScopedClients: async ({ request, logger }) => {
           const [coreStart, pluginsStart] = await core.getStartServices();
@@ -230,7 +235,11 @@ export class SLOPlugin implements Plugin<
           );
 
           const soClient = coreStart.savedObjects.getScopedClient(request, {
-            includedHiddenTypes: [SO_SLO_TEMPLATE_TYPE, SO_SLO_COMPOSITE_TYPE],
+            includedHiddenTypes: [
+              SO_SLO_TEMPLATE_TYPE,
+              SO_SLO_COMPOSITE_TYPE,
+              SO_SLO_GLOBAL_SETTINGS_TYPE,
+            ],
           });
           const rawScopedClusterClient = coreStart.elasticsearch.client.asScoped(request);
 
@@ -258,6 +267,7 @@ export class SLOPlugin implements Plugin<
           const repository = new DefaultSLODefinitionRepository(soClient, logger);
           const compositeRepository = new DefaultCompositeSLORepository(soClient, logger);
           const settingsRepository = new DefaultSLOSettingsRepository(soClient);
+          const globalSettingsRepository = new DefaultSLOGlobalSettingsRepository(soClient, logger);
           const templateRepository = new DefaultSLOTemplateRepository(soClient);
 
           const transformManager = new DefaultTransformManager(
@@ -284,6 +294,7 @@ export class SLOPlugin implements Plugin<
             repository,
             compositeRepository,
             settingsRepository,
+            globalSettingsRepository,
             templateRepository,
             transformManager,
             summaryTransformManager,
@@ -333,6 +344,13 @@ export class SLOPlugin implements Plugin<
       resourceInstallState,
     });
 
+    this.sliRetentionTask = new SliRetentionTask({
+      core,
+      taskManager: plugins.taskManager,
+      logFactory: this.initContext.logger,
+      config: this.config,
+    });
+
     new BulkDeleteTask({
       core,
       taskManager: plugins.taskManager,
@@ -363,6 +381,9 @@ export class SLOPlugin implements Plugin<
     this.staleInstancesCleanupTask?.start(plugins).catch(() => {});
     this.compositeSloSummaryTask?.start(plugins).catch(() => {});
     this.resourcesReconcileTask?.start(plugins).catch(() => {});
+    this.sliRetentionTask
+      ?.start(plugins)
+      .catch((e) => this.logger.error(`Failed to start the SLI retention task: ${e}`));
 
     return {
       getSloClientWithRequest: async (request: KibanaRequest) => {

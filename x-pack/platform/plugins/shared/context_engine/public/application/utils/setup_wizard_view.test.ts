@@ -32,16 +32,19 @@ const createStep = ({
   isDone = false,
   isAvailable,
   isOptional,
+  isIntro,
 }: {
   id: string;
   isDone?: boolean;
   isAvailable?: boolean;
   isOptional?: boolean;
+  isIntro?: boolean;
 }): SetupWizardStepRules => ({
   id,
   isDone: () => isDone,
   ...(isAvailable !== undefined && { isAvailable: () => isAvailable }),
   ...(isOptional !== undefined && { isOptional }),
+  ...(isIntro !== undefined && { isIntro }),
 });
 
 const getStepIds = (view: ReturnType<typeof getSetupWizardView>) =>
@@ -121,6 +124,44 @@ describe('getSetupWizardView', () => {
     ];
 
     expect(getSetupWizardView({ steps, progress, stored: undefined })).toEqual({ show: false });
+  });
+
+  describe('with an intro step', () => {
+    const intro = createStep({ id: 'intro', isIntro: true });
+
+    it('opens on the intro step while no step is stored', () => {
+      const steps = [intro, createStep({ id: 'a', isDone: true }), createStep({ id: 'b' })];
+
+      expect(getSetupWizardView({ steps, progress, stored: undefined })).toMatchObject({
+        initialStepId: 'intro',
+      });
+    });
+
+    it('opens on the stored step once there is one', () => {
+      const steps = [intro, createStep({ id: 'a' }), createStep({ id: 'b' })];
+
+      expect(getSetupWizardView({ steps, progress, stored: 'b' })).toMatchObject({
+        initialStepId: 'b',
+      });
+    });
+
+    it('opens on the first step that is not done when the stored step no longer exists', () => {
+      const steps = [intro, createStep({ id: 'a', isDone: true }), createStep({ id: 'b' })];
+
+      expect(getSetupWizardView({ steps, progress, stored: 'removed' })).toMatchObject({
+        initialStepId: 'b',
+      });
+    });
+
+    it('does not keep the wizard shown once every required step is done', () => {
+      const steps = [
+        intro,
+        createStep({ id: 'a', isDone: true }),
+        createStep({ id: 'b', isOptional: true }),
+      ];
+
+      expect(getSetupWizardView({ steps, progress, stored: undefined })).toEqual({ show: false });
+    });
   });
 });
 

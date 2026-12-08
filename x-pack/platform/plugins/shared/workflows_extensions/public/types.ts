@@ -43,6 +43,17 @@ export interface WorkflowsExtensionsPublicPluginSetup {
   ): void;
 
   /**
+   * Register several user-facing step definitions with a single loader.
+   * This should be called during the plugin's setup phase.
+   * Prefer it over one `registerStepDefinition` loader per step when a plugin registers several steps:
+   * each `import()` adds its own chunk-loading code to the plugin's page load bundle.
+   * A definition whose step type ID is already registered is logged and skipped; the others are still registered.
+   *
+   * @param loader - A function that returns a promise of the definitions (e.g. `() => import('./step_definitions').then((m) => m.myStepDefinitions)`)
+   */
+  registerStepDefinitions(loader: () => Promise<readonly PublicStepDefinition[]>): void;
+
+  /**
    * Register user-facing definition for a workflow trigger.
    * This should be called during the plugin's setup phase.
    * Must be paired with server-side registration (registerTrigger) for the same trigger id.
