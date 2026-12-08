@@ -641,13 +641,12 @@ steps:
     // The default: 60 submits per page each minute. Every test publishes its own page, so the
     // budgets of other tests do not count.
     apiTest(
-      'a page over its submit budget answers 429 with Retry-After and still serves the form',
+      'a page over its submit budget answers 429 with Retry-After and still serves the page',
       async ({ apiClient }) => {
         apiTest.setTimeout(RUN_TEST_TIMEOUT_MS);
         const { id, path } = await createPublishedPage(apiClient);
         // An invalid form spends the budget like a valid one, answers 400, and starts no run.
-        const invalidSubmit = () =>
-          apiClient.post(path, { headers: FORM, body: 'summary=x', responseType: 'text' });
+        const invalidSubmit = () => submit(apiClient, path, { summary: 'x' });
 
         // One at a time: submits in parallel would also meet the in-flight cap.
         for (let request = 1; request <= 60; request++) {
@@ -671,17 +670,15 @@ steps:
         expect(Number(limited.headers['retry-after'])).toBeGreaterThanOrEqual(1);
         expect(Number(limited.headers['retry-after'])).toBeLessThanOrEqual(60);
         expect(limited.headers['cache-control']).toContain('no-store');
-        expect(limited.body).toContain('Too many requests');
+        expect(limited.body.message).toContain('too many requests');
 
-        // Opening the form and the confirmation do not count.
+        // Opening the page and loading the form do not count.
         expect(await apiClient.get(path, { responseType: 'text' })).toHaveStatusCode(200);
-        expect(
-          await apiClient.get(`${path}?submitted=1`, { responseType: 'text' })
-        ).toHaveStatusCode(200);
+        expect(await getDefinition(apiClient, path)).toHaveStatusCode(200);
 
         // Spend the budget again right before the valid submit, so a boundary does not admit it.
         await exhaustBudget();
-        expect(await submit(apiClient, path, 'summary=Login+fails')).toHaveStatusCode(429);
+        expect(await submit(apiClient, path, { summary: 'Login fails' })).toHaveStatusCode(429);
         expect(await listExecutions(apiClient, id)).toStrictEqual([]);
       }
     );
