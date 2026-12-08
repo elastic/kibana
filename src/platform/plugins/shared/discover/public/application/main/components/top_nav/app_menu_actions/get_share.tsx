@@ -10,7 +10,7 @@
 import React from 'react';
 import { AppMenuActionId, type DiscoverAppMenuItemType } from '@kbn/discover-utils';
 import type { AppHeaderShareAction } from '@kbn/app-header';
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/public';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-browser';
 import { i18n } from '@kbn/i18n';
 import { isOfAggregateQueryType, type TimeRange } from '@kbn/es-query';
 import { KbnInfoCallout } from '@kbn/ui-callout';
