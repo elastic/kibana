@@ -1,0 +1,36 @@
+{
+  "sha1": "92b3781f444f10876acf3b3183301ff12030d446",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "98eb85691c80619-f17086bfcf26f09",
+      "title": "Reindex service API batch size reindexes large documents in batches sized by the average document size",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/reindex_service/test/scout/api/tests/reindex_batch_size.spec.ts",
+        "line": 122,
+        "column": 5
+      }
+    },
+    {
+      "id": "98eb85691c80619-0784609cda356ae",
+      "title": "Reindex service API batch size reindexes small documents with the default batch size",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/reindex_service/test/scout/api/tests/reindex_batch_size.spec.ts",
+        "line": 166,
+        "column": 27
+      }
+    }
+  ]
+}

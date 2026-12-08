@@ -32,8 +32,6 @@ allowBuilds:
   'core-js': false # donation banner
   'core-js-pure': false # donation banner
   'es5-ext': false # prints an informational message
-  'lmdb': false # native bindings; prebuilds are sufficient
-  'msgpackr-extract': false # native bindings; prebuilds are sufficient
   'msw': false # copies a worker script if configured; unused
   'nice-napi': false # optional piscina nice-value helper
   'node-liblzma': false # optional native dep of just-bash; lazy-loads with fallback
@@ -54,7 +52,7 @@ overrides:
   # Generated from package.json#resolutions by `kbn bootstrap` — edit
   # resolutions, not this block (yarn keys are mapped: `**/a` -> `a`, `a/b` -> `a>b`).
   # START GENERATED OVERRIDES
-  '@actions/http-client>undici': '6.29.1'
+  '@actions/http-client>undici': '6.29.2'
   '@aws-sdk/client-bedrock-agent-runtime': '3.1089.0'
   '@aws-sdk/client-bedrock-runtime': '3.1089.0'
   '@aws-sdk/client-kendra': '3.1089.0'
@@ -70,8 +68,8 @@ overrides:
   '@babel/runtime': '7.29.7'
   '@babel/traverse': '7.29.8'
   '@babel/types': '7.29.8'
-  '@elastic/opamp-client-node>undici': '6.29.1'
-  '@elastic/transport@8>undici': '6.29.1'
+  '@elastic/opamp-client-node>undici': '6.29.2'
+  '@elastic/transport@8>undici': '6.29.2'
   '@emotion/sheet': 'npm:@elastic/emotion-sheet@1.4.1'
   '@hapi/mimos>mime-db': '1.53.0'
   '@hello-pangea/dnd': '18.0.1'
@@ -850,6 +848,7 @@ packages:
   - 'src/platform/packages/shared/kbn-osquery-io-ts-types'
   - 'src/platform/packages/shared/kbn-otel-demo'
   - 'src/platform/packages/shared/kbn-otel-semantic-conventions'
+  - 'src/platform/packages/shared/kbn-oxfmt'
   - 'src/platform/packages/shared/kbn-palettes'
   - 'src/platform/packages/shared/kbn-profiler'
   - 'src/platform/packages/shared/kbn-profiling-utils'

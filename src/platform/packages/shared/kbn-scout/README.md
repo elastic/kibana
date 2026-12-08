@@ -368,9 +368,10 @@ The format is `@limit/<selection-method>-<target-attr>`:
 | `only`           | Run the test only if the attribute is present  |
 | `except`         | Run the test only if the attribute is _absent_ |
 
-| Target attribute | Description                             |
-| ---------------- | --------------------------------------- |
-| `fips`           | Kibana is running with FIPS-mode enabled |
+| Target attribute   | Description                                             |
+| ------------------ | ------------------------------------------------------- |
+| `fips`             | Kibana is running with FIPS-mode enabled                |
+| `upgradeAssistant` | A stack upgrade environment for Upgrade Assistant tests |
 
 A test without any limit tag is attribute-agnostic and runs in both cases.
 
@@ -426,6 +427,8 @@ export SCOUT_TARGET_ATTRIBUTES=fips
 
 On CI, `.buildkite/scripts/common/env.sh` exports `SCOUT_TARGET_ATTRIBUTES=fips` whenever FIPS mode is enabled for the build (`TEST_ENABLE_FIPS_VERSION` or a `ci:enable-fips-140-*-agent` PR label), and the Scout test-run builder passes `--targetAttribute fips` to the distribution commands.
 
+No CI pipeline declares `upgradeAssistant` yet, so `tags.limit.only.upgradeAssistant` suites don't run on CI. Use it instead of `.skip` for Upgrade Assistant suites that wait on that environment.
+
 Limits are applied the same way test targets are: as a Playwright `--grep-invert` next to the `--grep` that selects the target. `scout run-tests` builds it from the declared attributes; CI lanes, which call the Playwright binary directly, receive the one `create-test-tracks` built for their track. A plain `playwright test` applies neither, so it runs every test regardless of target or limit — which is also what lets committed test config manifests (`**/test/scout/.meta/*.json`) record every test with its raw tags.
 
 #### Target attributes in test events and runtime statistics
@@ -435,6 +438,16 @@ Every Scout test event records the attributes its run was executed under as `tes
 When an attribute has no history, lane packing falls back to statistics measured without attributes (logging a warning) rather than to a full-lane estimate per config. Attribute history is slow to appear — the attribute-carrying pipelines run daily rather than per commit, and `update-test-config-stats` looks at one pipeline at a time — so this fallback is the normal state for a while after a new attribute is introduced, not a rare edge case.
 
 The `test_run.target.attributes` mapping ships with the code. `scout initialize-report-datastream` applies it explicitly; failing that, the first event carrying the field creates it dynamically. Until either happens the column does not exist, and `update-test-config-stats` logs a warning and falls back to attribute-blind statistics rather than failing.
+
+#### Published runtime statistics
+
+`scout export-test-config-stats --outputDir <dir>` writes the runtime statistics of every pipeline that reported Scout runs in the past 7 days (`--lookbackDays`) to `<dir>/<pipeline slug>.json`, one `update-test-config-stats` result per pipeline. It fails rather than writing nothing when no pipeline reported runs.
+
+On CI, the 3-hourly `kibana-batch-testing` build publishes them to `gs://kibana-ci-scout-metadata/test_config_stats/` (`.buildkite/scripts/steps/test/scout/publish_test_config_stats.sh`), so they can be baked into the CI agent images. The upload mirrors the directory, so pipelines that stop reporting are removed. When the export fails, including on partial results from Elasticsearch, nothing is uploaded: the published stats stay as they were and the step soft-fails, so the batch build's test results are unaffected. Each file records when it was generated as `lastUpdated`, since copies lose their file modification time.
+
+#### Target branch in test events
+
+Every Scout test event records the branch its build targets as `buildkite.target_branch`: the pull request's or merge queue's target branch, or the build's own branch (`buildkite.branch`) otherwise. On pull request and merge queue builds `buildkite.branch` is the source or a temporary branch, so `target_branch` is the one to group runs by.
 
 #### Test run scope in test events
 
@@ -762,6 +775,12 @@ node scripts/scout run-tests \
 ```
 
 - **`--location cloud`**: Run tests against a Cloud deployment (ECH or MKI).
+
+Logging in to the Cloud console is a shared endpoint that starts responding with `429` when many test
+processes authenticate at once. The session token depends on the console hostname and the user
+credentials only, so it is cached in `data/cloud_sessions` and reused by every test process started
+from the same checkout. Set `TEST_CLOUD_SESSION_CACHE_TTL_MINS` to change the cache lifetime in
+minutes; the default is 30 minutes and `0` disables the cache.
 
 **Using Playwright CLI:**
 
