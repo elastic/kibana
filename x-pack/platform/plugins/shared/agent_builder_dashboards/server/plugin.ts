@@ -56,13 +56,16 @@ export class AgentBuilderDashboardsPlugin implements Plugin<
           dashboard.client.read(savedObjectsClient, id, { isDashboardAppRequest: true }),
       };
     };
+    // UI capabilities are all false on the fake request of an agent run on Task Manager.
     const canWriteDashboards = async (request: KibanaRequest): Promise<boolean> => {
-      const [coreStart] = await coreSetup.getStartServices();
-      const { dashboard_v2: dashboardCapabilities } =
-        await coreStart.capabilities.resolveCapabilities(request, {
-          capabilityPath: 'dashboard_v2.*',
-        });
-      return dashboardCapabilities?.showWriteControls === true;
+      const [, { security }] = await coreSetup.getStartServices();
+      if (!security) {
+        return true;
+      }
+      const { hasAllRequested } = await security.authz.checkPrivilegesDynamicallyWithRequest(
+        request
+      )({ kibana: [security.authz.actions.ui.get('dashboard_v2', 'showWriteControls')] });
+      return hasAllRequested;
     };
     const getDashboardValidator = async () => {
       const [, startDeps] = await coreSetup.getStartServices();

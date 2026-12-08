@@ -9,6 +9,7 @@ import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
 import type { AgentBuilderSmlPluginSetup } from '@kbn/agent-builder-sml-plugin/server';
 import type { DashboardPluginStart } from '@kbn/dashboard-plugin/server';
 import type { EmbeddableStart } from '@kbn/embeddable-plugin/server';
+import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 
 export interface AgentBuilderDashboardsSetupDependencies {
   agentBuilder: AgentBuilderPluginSetup;
@@ -18,6 +19,7 @@ export interface AgentBuilderDashboardsSetupDependencies {
 export interface AgentBuilderDashboardsStartDependencies {
   dashboard: DashboardPluginStart;
   embeddable: EmbeddableStart;
+  security?: SecurityPluginStart;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
