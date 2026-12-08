@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   EuiAccordion,
   EuiBadge,
@@ -45,6 +45,8 @@ export interface GroupedListProps extends Omit<KnowledgeListProps, 'nodes' | 'pa
   describe: (value: string) => GroupDescription;
   /** Set when the select is elsewhere and the buttons are driven from here. */
   expandSignal?: { open: boolean; at: number };
+  /** Open this group and scroll to it, e.g. after its tile in the overview was clicked. */
+  reveal?: { value: string; at: number };
 }
 
 const GroupHeader = ({
@@ -93,6 +95,7 @@ export const GroupedList = ({
   index,
   describe,
   expandSignal,
+  reveal,
   ...tableProps
 }: GroupedListProps) => {
   const { euiTheme } = useEuiTheme();
@@ -108,6 +111,22 @@ export const GroupedList = ({
     setLastSignal(expandSignal.at);
     setOverrides(new Map(groups.map((group) => [keyOf(group), expandSignal.open])));
   }
+
+  const [lastReveal, setLastReveal] = useState(0);
+  if (reveal && reveal.at !== lastReveal) {
+    setLastReveal(reveal.at);
+    setOverrides((current) => new Map(current).set(`${dimension}:${reveal.value}`, true));
+  }
+  useEffect(() => {
+    if (reveal) {
+      const target = `nightshiftKnowledgeGroup-${reveal.value}`;
+      [...document.querySelectorAll('[data-test-subj^="nightshiftKnowledgeGroup-"]')]
+        .find((element) => element.getAttribute('data-test-subj') === target)
+        ?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    }
+    // Only a new click scrolls.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reveal?.at]);
 
   return (
     <div data-test-subj="nightshiftKnowledgeGroupedList">
@@ -147,7 +166,12 @@ export const GroupedList = ({
               {isOpen(group) ? (
                 <>
                   <EuiSpacer size="s" />
-                  <KnowledgeList {...tableProps} nodes={shown} paginated={false} />
+                  <KnowledgeList
+                    {...tableProps}
+                    nodes={shown}
+                    paginated={false}
+                    groupedBy={{ dimension, value: group.value }}
+                  />
                 </>
               ) : null}
               {isOpen(group) && group.nodes.length > GROUP_PAGE ? (

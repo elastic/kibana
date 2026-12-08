@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { COLUMN_WIDTH, columnLayout } from './knowledge_list';
+import { COLUMN_WIDTH, columnLayout, columnsForGroup } from './knowledge_list';
 import { flyoutWidths } from './entry_flyout';
 
 describe('columnLayout', () => {
@@ -38,6 +38,29 @@ describe('columnLayout', () => {
   it('puts type and confidence under the title when they do not fit as columns', () => {
     expect(columnLayout(420)).toEqual({ columns: ['title'], compact: true });
     expect(columnLayout(300).columns).toEqual(['title']);
+  });
+});
+
+describe('columnsForGroup', () => {
+  const all = ['title', 'type', 'confidence', 'sources', 'foundIn', 'updated', 'related'];
+  it('keeps every column when not grouped, or grouped by team or service', () => {
+    expect(columnsForGroup(1100)).toEqual(all);
+    expect(columnsForGroup(1100, 'team')).toEqual(all);
+    expect(columnsForGroup(1100, 'service')).toEqual(all);
+  });
+
+  it.each([
+    ['type', 'type'],
+    ['confidence', 'confidence'],
+    ['source', 'sources'],
+    ['investigation', 'foundIn'],
+  ] as const)('leaves out the column a list grouped by %s repeats', (dimension, column) => {
+    expect(columnsForGroup(1100, dimension)).toEqual(all.filter((key) => key !== column));
+  });
+
+  it('gives the freed width to the title and keeps more columns at the same width', () => {
+    expect(columnsForGroup(700, 'type')).toEqual(['title', 'confidence', 'sources', 'foundIn']);
+    expect(columnLayout(430, ['type', 'confidence']).compact).toBe(false);
   });
 });
 

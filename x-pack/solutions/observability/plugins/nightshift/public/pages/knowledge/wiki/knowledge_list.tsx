@@ -20,7 +20,13 @@ import {
 import { css } from '@emotion/css';
 import { i18n } from '@kbn/i18n';
 import { FormattedRelative } from '@kbn/i18n-react';
-import type { KnowledgeGraph, KnowledgeNode } from './knowledge_graph';
+import type { Dimension } from './facets';
+import {
+  serviceNodeId,
+  teamNodeId,
+  type KnowledgeGraph,
+  type KnowledgeNode,
+} from './knowledge_graph';
 import { getKindLabel, getKindSingularLabel } from './kind_labels';
 import { KIND_ICONS, useKindColors } from './kind_style';
 import { confidenceOf } from './confidence';
@@ -117,16 +123,19 @@ export interface ColumnLayout {
  * the title would have less than its minimum: type and confidence, sources, then updated and
  * related. Below that, type and confidence go under the title.
  */
-export const columnLayout = (width: number): ColumnLayout => {
+export const columnLayout = (width: number, hidden: readonly ColumnKey[] = []): ColumnLayout => {
   const columns: ColumnKey[] = ['title'];
   let budget = width - COLUMN_WIDTH.title;
   const add = (key: ColumnKey, size: number) => {
-    if (budget >= size) {
+    if (!hidden.includes(key) && budget >= size) {
       columns.push(key);
       budget -= size;
     }
   };
-  const compact = !(budget >= COLUMN_WIDTH.type + COLUMN_WIDTH.confidence);
+  // A column the list is grouped by is said once, in the group header, so its width goes to the
+  // title and the rest.
+  const lead = (['type', 'confidence'] as const).filter((key) => !hidden.includes(key));
+  const compact = lead.length > 0 && budget < lead.reduce((sum, key) => sum + COLUMN_WIDTH[key], 0);
   if (!compact) {
     add('type', COLUMN_WIDTH.type);
     add('confidence', COLUMN_WIDTH.confidence);
@@ -138,6 +147,21 @@ export const columnLayout = (width: number): ColumnLayout => {
   return { columns, compact };
 };
 
+/** The column that repeats what a group header already says. */
+export const COLUMN_FOR_GROUP: Partial<Record<Dimension, ColumnKey>> = {
+  type: 'type',
+  confidence: 'confidence',
+  source: 'sources',
+  investigation: 'foundIn',
+};
+
+/** The columns left inside a group of the given dimension. */
+export const columnsForGroup = (width: number, dimension?: Dimension): ColumnKey[] =>
+  columnLayout(
+    width,
+    dimension && COLUMN_FOR_GROUP[dimension] ? [COLUMN_FOR_GROUP[dimension]!] : []
+  ).columns;
+
 export interface KnowledgeListProps {
   graph: KnowledgeGraph;
   nodes: KnowledgeNode[];
@@ -146,6 +170,8 @@ export interface KnowledgeListProps {
   paginated?: boolean;
   /** Filters the wiki by the investigation that found a row's entry. */
   onFilterInvestigation?: (id: string) => void;
+  /** Set inside a group: what the group is, so its column and its own team or service are left out. */
+  groupedBy?: { dimension: Dimension; value: string };
 }
 
 /** A small button on a row: "Found in <title> — filter the wiki by it". */
@@ -189,12 +215,24 @@ export const KnowledgeList = ({
   onOpen,
   paginated = true,
   onFilterInvestigation,
+  groupedBy,
 }: KnowledgeListProps) => {
   // Newest first; the table's own sorting only applies once someone clicks a header.
-  const rows = useMemo(() => sortByUpdated(buildRows(graph, nodes)), [graph, nodes]);
+  const rows = useMemo(() => {
+    const own =
+      groupedBy?.dimension === 'team'
+        ? teamNodeId(groupedBy.value)
+        : groupedBy?.dimension === 'service'
+          ? serviceNodeId(groupedBy.value)
+          : undefined;
+    return sortByUpdated(buildRows(graph, nodes)).map((row) =>
+      own ? { ...row, related: row.related.filter((node) => node.id !== own) } : row
+    );
+  }, [graph, nodes, groupedBy]);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const width = useElementWidth(container);
-  const layout = columnLayout(width ?? 1200);
+  const hidden = groupedBy && COLUMN_FOR_GROUP[groupedBy.dimension];
+  const layout = columnLayout(width ?? 1200, hidden ? [hidden] : []);
 
   const all: Record<ColumnKey, EuiBasicTableColumn<KnowledgeRow>> = {
     title: {
@@ -240,12 +278,16 @@ export const KnowledgeList = ({
                 margin-block-start: 2px;
               `}
             >
-              <EuiFlexItem grow={false}>
-                <KindLabel node={row.node} />
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <ConfidenceIndicator node={row.node} />
-              </EuiFlexItem>
+              {hidden !== 'type' ? (
+                <EuiFlexItem grow={false}>
+                  <KindLabel node={row.node} />
+                </EuiFlexItem>
+              ) : null}
+              {hidden !== 'confidence' ? (
+                <EuiFlexItem grow={false}>
+                  <ConfidenceIndicator node={row.node} />
+                </EuiFlexItem>
+              ) : null}
             </EuiFlexGroup>
           ) : null}
         </div>

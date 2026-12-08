@@ -6,13 +6,21 @@
  */
 
 import React from 'react';
-import { EuiFlexGroup, EuiFlexItem, EuiIcon, EuiText, useEuiTheme } from '@elastic/eui';
+import {
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiIcon,
+  EuiText,
+  useEuiTheme,
+  type IconType,
+} from '@elastic/eui';
 import { css } from '@emotion/css';
 import { i18n } from '@kbn/i18n';
 import { FormattedRelative } from '@kbn/i18n-react';
 import { useQueryClient } from '@kbn/react-query';
 import { confidenceOf, getConfidenceLabel, type ConfidenceLevel } from './confidence';
 import { ConfidenceMeter } from './confidence_indicator';
+import type { Breakdown } from './facets';
 import type { KnowledgeGraph, KnowledgeNode, KnowledgeNodeKind } from './knowledge_graph';
 import { getKindLabel, getKindSingularLabel } from './kind_labels';
 import { KIND_ICONS, useKindColors } from './kind_style';
@@ -260,6 +268,94 @@ export const NodeHoverCard = ({ graph, node }: { graph: KnowledgeGraph; node: Kn
           </EuiText>
         </EuiFlexItem>
       </EuiFlexGroup>
+    </div>
+  );
+};
+
+export interface GroupHoverData {
+  label: string;
+  /** What the group is: "Type", "Team"… */
+  dimensionLabel: string;
+  icon?: IconType;
+  color?: string;
+  count: number;
+  percent: number;
+  breakdown: Pick<Breakdown, 'high' | 'medium' | 'low'>;
+  /** The first few entries in the group. */
+  top: string[];
+}
+
+/** The same card as a map node's, for a group of entries: its size, how sure we are, the top few. */
+export const GroupHoverCard = ({ data }: { data: GroupHoverData }) => {
+  const { euiTheme } = useEuiTheme();
+  return (
+    <div data-test-subj="nightshiftKnowledgeHoverCard">
+      <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
+        {data.icon ? (
+          <EuiFlexItem grow={false}>
+            <EuiIcon type={data.icon} color={data.color} aria-hidden />
+          </EuiFlexItem>
+        ) : null}
+        <EuiFlexItem
+          className={css`
+            min-width: 0;
+          `}
+        >
+          <EuiText size="xs" color="subdued">
+            {data.dimensionLabel}
+          </EuiText>
+          <EuiText
+            size="s"
+            className={css`
+              font-weight: ${euiTheme.font.weight.semiBold};
+            `}
+            data-test-subj="nightshiftKnowledgeHoverCardTitle"
+          >
+            {data.label}
+          </EuiText>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+      <EuiText
+        size="xs"
+        className={css`
+          margin-block-start: ${euiTheme.size.xs};
+        `}
+      >
+        <div>
+          {i18n.translate('xpack.nightshift.knowledge.hover.groupCount', {
+            defaultMessage: '{count, plural, one {# entry} other {# entries}} · {percent}%',
+            values: { count: data.count, percent: data.percent },
+          })}
+        </div>
+        <div>
+          {i18n.translate('xpack.nightshift.knowledge.hover.mix', {
+            defaultMessage: 'High {high} · Medium {medium} · Low {low}',
+            values: data.breakdown,
+          })}
+        </div>
+      </EuiText>
+      {data.top.length > 0 ? (
+        <EuiText
+          size="xs"
+          color="subdued"
+          className={css`
+            margin-block-start: ${euiTheme.size.xs};
+          `}
+        >
+          {data.top.slice(0, 3).map((title) => (
+            <div
+              key={title}
+              className={css`
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+              `}
+            >
+              {title}
+            </div>
+          ))}
+        </EuiText>
+      ) : null}
     </div>
   );
 };

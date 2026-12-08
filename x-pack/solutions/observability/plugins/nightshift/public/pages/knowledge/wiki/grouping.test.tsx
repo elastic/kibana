@@ -13,7 +13,7 @@ import { I18nProvider } from '@kbn/i18n-react';
 import type { Team } from '@kbn/nightshift-investigations-plugin/common';
 import { buildKnowledgeGraph } from './knowledge_graph';
 import { buildFacetIndex } from './facets';
-import { OTHER_GROUP, defaultOpen, groupNodes } from './grouping';
+import { OTHER_GROUP, defaultOpen, groupNodes, stripDimension } from './grouping';
 import { GROUP_PAGE, GroupedList } from './grouped_list';
 import { filtersFromParams } from './tab';
 import type { WikiPageSummary } from './types';
@@ -113,6 +113,12 @@ describe('groupNodes', () => {
     expect(sources[0].nodes).toHaveLength(2);
   });
 
+  it('shows the overview by the list grouping, and by type when the list is flat', () => {
+    expect(stripDimension('team')).toBe('team');
+    expect(stripDimension('confidence')).toBe('confidence');
+    expect(stripDimension('none')).toBe('type');
+  });
+
   it('starts groups collapsed, except when there is only one', () => {
     expect(defaultOpen(3)).toBe(false);
     expect(defaultOpen(2)).toBe(false);
@@ -172,6 +178,38 @@ describe('GroupedList', () => {
     expect(onOpen).toHaveBeenCalledWith(
       expect.objectContaining({ label: 'Shipping quote runbook' })
     );
+  });
+
+  it('leaves out the column the list is grouped by, inside each group', () => {
+    wrap(<GroupedList {...props} onOpen={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeGroupToggle-runbook'));
+    const headers = within(screen.getByTestId('nightshiftKnowledgeList'))
+      .getAllByRole('columnheader')
+      .map((header) => header.textContent);
+    expect(headers.some((text) => text?.includes('Title'))).toBe(true);
+    expect(headers.some((text) => text?.includes('Confidence'))).toBe(true);
+    expect(headers.some((text) => text?.includes('Type'))).toBe(false);
+  });
+
+  it('opens the group a tile was clicked for', () => {
+    const view = (reveal?: { value: string; at: number }) => (
+      <QueryClientProvider client={queryClient}>
+        <EuiProvider>
+          <I18nProvider>
+            <GroupedList {...props} onOpen={jest.fn()} reveal={reveal} />
+          </I18nProvider>
+        </EuiProvider>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(view());
+    expect(tableCount()).toBe(0);
+    rerender(view({ value: 'alert', at: 1 }));
+    expect(tableCount()).toBe(1);
+    expect(
+      within(screen.getByTestId('nightshiftKnowledgeGroup-alert')).getByTestId(
+        'nightshiftKnowledgeList'
+      )
+    ).toBeInTheDocument();
   });
 
   it('expands and collapses all, and keeps a group open across a filter change', () => {

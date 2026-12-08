@@ -5,10 +5,6 @@
  * 2.0.
  */
 
-import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { EuiProvider } from '@elastic/eui';
-import { I18nProvider } from '@kbn/i18n-react';
 import {
   OTHER_KEY,
   colorIndexFor,
@@ -17,7 +13,6 @@ import {
   squarify,
   withOtherTile,
 } from './treemap_layout';
-import { TreemapView, type TreemapTile } from './treemap_view';
 
 const items = [
   { key: 'memory', value: 58 },
@@ -140,98 +135,5 @@ describe('helpers', () => {
     expect(readableTextColor('#fef9d1')).toBe('#1a1c21');
     expect(colorIndexFor('team-cloud', 10)).toBe(colorIndexFor('team-cloud', 10));
     expect(colorIndexFor('team-cloud', 10)).toBeLessThan(10);
-  });
-});
-
-describe('TreemapView', () => {
-  const tiles: TreemapTile[] = [
-    {
-      value: 'runbook',
-      label: 'Runbooks',
-      breakdown: { count: 13, high: 8, medium: 0, low: 5 },
-      top: ['A', 'B'],
-    },
-    {
-      value: 'alert',
-      label: 'Alerts',
-      breakdown: { count: 11, high: 2, medium: 3, low: 6 },
-      top: [],
-    },
-    {
-      value: 'query',
-      label: 'Queries',
-      breakdown: { count: 0, high: 0, medium: 0, low: 0 },
-      top: [],
-    },
-  ];
-  const renderView = (
-    selected: string[],
-    handlers: Partial<React.ComponentProps<typeof TreemapView>> = {}
-  ) =>
-    render(
-      <EuiProvider>
-        <I18nProvider>
-          <TreemapView
-            dimension="type"
-            tiles={tiles}
-            selected={selected}
-            total={24}
-            height={400}
-            onDimensionChange={jest.fn()}
-            onToggle={jest.fn()}
-            onViewEntries={jest.fn()}
-            {...handlers}
-          />
-        </I18nProvider>
-      </EuiProvider>
-    );
-
-  it('draws a tile per type with results, and none for empty ones', () => {
-    renderView([]);
-    expect(screen.getByTestId('nightshiftKnowledgeTreemapTile-runbook')).toHaveAttribute(
-      'aria-pressed',
-      'false'
-    );
-    expect(screen.getByTestId('nightshiftKnowledgeTreemapTile-alert')).toBeInTheDocument();
-    expect(screen.queryByTestId('nightshiftKnowledgeTreemapTile-query')).not.toBeInTheDocument();
-  });
-
-  it('applies a filter when a tile is clicked, and removes it when a selected tile is clicked', () => {
-    const onToggle = jest.fn();
-    const { rerender } = renderView([], { onToggle });
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeTreemapTile-runbook'));
-    expect(onToggle).toHaveBeenCalledWith('runbook');
-    rerender(
-      <EuiProvider>
-        <I18nProvider>
-          <TreemapView
-            dimension="type"
-            tiles={tiles}
-            selected={['runbook']}
-            total={24}
-            height={400}
-            onDimensionChange={jest.fn()}
-            onToggle={onToggle}
-            onViewEntries={jest.fn()}
-          />
-        </I18nProvider>
-      </EuiProvider>
-    );
-    expect(screen.getByTestId('nightshiftKnowledgeTreemapTile-runbook')).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeTreemapTile-runbook'));
-    expect(onToggle).toHaveBeenLastCalledWith('runbook');
-  });
-
-  it('offers every grouping and switches between them', () => {
-    const onDimensionChange = jest.fn();
-    renderView([], { onDimensionChange });
-    for (const id of ['type', 'team', 'service', 'confidence', 'source']) {
-      expect(screen.getByTestId(`nightshiftKnowledgeTreemapBy-${id}`)).toBeInTheDocument();
-    }
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeTreemapBy-team'));
-    expect(onDimensionChange).toHaveBeenCalledWith('team');
   });
 });

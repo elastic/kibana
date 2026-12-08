@@ -70,3 +70,6 @@ export const groupNodes = (
 
 /** Groups start collapsed, except when there is only one: nothing to choose between. */
 export const defaultOpen = (groupCount: number): boolean => groupCount === 1;
+
+/** What the overview strip shows its tiles by: the list's grouping, or type when the list is flat. */
+export const stripDimension = (group: GroupBy): Dimension => (group === 'none' ? 'type' : group);

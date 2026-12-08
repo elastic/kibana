@@ -52,7 +52,7 @@ import { useAskNightshift, useAskNightshiftMessage } from './use_ask_nightshift'
 import { KnowledgeList } from './knowledge_list';
 import { GroupedList } from './grouped_list';
 import { GroupByControl } from './group_by_control';
-import { GROUP_OPTIONS, type GroupBy } from './grouping';
+import { GROUP_OPTIONS, stripDimension, type GroupBy } from './grouping';
 import { EntryFlyout } from './entry_flyout';
 import { KIND_ICONS, useKindColors } from './kind_style';
 import { getKindLabel, getKindSingularLabel } from './kind_labels';
@@ -79,13 +79,13 @@ import {
 } from './filter_list';
 import { StatsRow, type WikiStats } from './stats_row';
 import { NodeHoverCard } from './node_hover_card';
-import { TreemapView, type TreemapTile } from './treemap_view';
+import { OverviewStrip, type StripTile } from './overview_strip';
 import { SearchPills } from './search_bar';
 import { buildVocabulary } from './suggestions';
 import { useSourceResolver } from './sources';
 import { useInvestigationInfos } from './use_investigation_infos';
 
-type WikiView = 'map' | 'list' | 'treemap';
+type WikiView = 'map' | 'list';
 
 const MAP_HEIGHT = 640;
 
@@ -125,17 +125,6 @@ const VIEW_OPTIONS = [
       defaultMessage: 'View list',
     }),
     'data-test-subj': 'nightshiftKnowledgeViewList',
-  },
-  {
-    id: 'treemap',
-    label: i18n.translate('xpack.nightshift.knowledge.view.treemap', {
-      defaultMessage: 'View treemap',
-    }),
-    iconType: 'grid',
-    toolTipContent: i18n.translate('xpack.nightshift.knowledge.view.treemapTooltip', {
-      defaultMessage: 'View treemap',
-    }),
-    'data-test-subj': 'nightshiftKnowledgeViewTreemap',
   },
   {
     id: 'map',
@@ -202,24 +191,19 @@ export function WikiTab() {
   const filters = useMemo(() => filtersFromParams(params), [params]);
   const modes = useMemo(() => modesFromParams(params), [params]);
   const viewParam = params.get('view');
-  const view: WikiView = viewParam === 'map' || viewParam === 'treemap' ? viewParam : 'list';
+  // Old `?view=treemap` links fall back to the list.
+  const view: WikiView = viewParam === 'map' ? 'map' : 'list';
   const groupParam = params.get('group');
   // Grouped by type unless asked otherwise; `?group=none` is the flat table.
   const group: GroupBy = (GROUP_OPTIONS as readonly string[]).includes(groupParam ?? '')
     ? (groupParam as GroupBy)
     : 'type';
-  const byParam = params.get('by');
-  const groupBy: Dimension =
-    byParam === 'team' ||
-    byParam === 'service' ||
-    byParam === 'confidence' ||
-    byParam === 'source' ||
-    byParam === 'investigation'
-      ? byParam
-      : 'type';
+  // The overview strip follows the list's grouping; a flat list shows it by type.
+  const groupBy: Dimension = stripDimension(group);
 
   const [focusKey, setFocusKey] = useState(0);
   const [expandSignal, setExpandSignal] = useState<{ open: boolean; at: number }>();
+  const [reveal, setReveal] = useState<{ value: string; at: number }>();
   const isNarrow = useIsNarrower(NARROW_WIDTH);
   // `auto` follows the flyout: the filters step aside to a rail while an entry is open, until the
   // person opens or closes them themselves.
@@ -319,7 +303,7 @@ export function WikiTab() {
   );
   // The entries you came through inside the flyout, so "Back to …" steps back through them.
   const [trail, setTrail] = useState<string[]>([]);
-  /** From the list, map or treemap: a fresh start. */
+  /** From the list or map: a fresh start. */
   const open = useCallback(
     (node: KnowledgeNode) => {
       setTrail([]);
@@ -587,8 +571,8 @@ export function WikiTab() {
         ]
       : []),
   ];
-  const treemapBreakdown = facets.breakdownFor(groupBy);
-  const treemapValues: Record<Dimension, string[]> = {
+  const stripBreakdown = facets.breakdownFor(groupBy);
+  const stripValues: Record<Dimension, string[]> = {
     type: kindOptions,
     team: teams.map((team) => team.slug),
     service: serviceOptions,
@@ -596,7 +580,7 @@ export function WikiTab() {
     source: sourceOptions,
     investigation: investigationOptions,
   };
-  const treemapTiles: TreemapTile[] = treemapValues[groupBy].map((value) => {
+  const stripTiles: StripTile[] = stripValues[groupBy].map((value) => {
     const icon = iconOf(groupBy, value);
     const entries = results
       .filter((node) => valuesOf(index, node, groupBy).includes(value))
@@ -608,10 +592,31 @@ export function WikiTab() {
         groupBy === 'type' ? getKindLabel(value as KnowledgeNodeKind) : labelOf(groupBy, value),
       icon: icon.icon,
       color: groupBy === 'type' ? colors[value as KnowledgeNodeKind] : undefined,
-      breakdown: treemapBreakdown.get(value) ?? { count: 0, high: 0, medium: 0, low: 0 },
+      breakdown: stripBreakdown.get(value) ?? { count: 0, high: 0, medium: 0, low: 0 },
       top: entries,
     };
   });
+  const labelOfDimension = (dimension: Dimension) =>
+    ({
+      type: i18n.translate('xpack.nightshift.knowledge.overview.dim.type', {
+        defaultMessage: 'Type',
+      }),
+      team: i18n.translate('xpack.nightshift.knowledge.overview.dim.team', {
+        defaultMessage: 'Team',
+      }),
+      service: i18n.translate('xpack.nightshift.knowledge.overview.dim.service', {
+        defaultMessage: 'Service',
+      }),
+      confidence: i18n.translate('xpack.nightshift.knowledge.overview.dim.confidence', {
+        defaultMessage: 'Confidence',
+      }),
+      source: i18n.translate('xpack.nightshift.knowledge.overview.dim.source', {
+        defaultMessage: 'Source',
+      }),
+      investigation: i18n.translate('xpack.nightshift.knowledge.overview.dim.investigation', {
+        defaultMessage: 'Investigation',
+      }),
+    })[dimension];
   const activeFilters = sections.reduce((total, item) => total + item.selected.length, 0);
   const clearAll = () =>
     navigate({
@@ -693,7 +698,7 @@ export function WikiTab() {
             })}
             idSelected={view}
             options={VIEW_OPTIONS}
-            onChange={(id) => navigate({ view: id === 'map' || id === 'treemap' ? id : undefined })}
+            onChange={(id) => navigate({ view: id === 'map' ? id : undefined })}
             data-test-subj="nightshiftKnowledgeView"
           />
         </EuiFlexItem>
@@ -907,28 +912,7 @@ export function WikiTab() {
                 margin-block-start: 8px;
               `}
             >
-              {view === 'treemap' ? (
-                <TreemapView
-                  dimension={groupBy}
-                  tiles={treemapTiles}
-                  selected={filters[groupBy] ?? []}
-                  total={facets.matching.length}
-                  height={Math.max(260, (scrollerHeight ?? 520) - 56)}
-                  onDimensionChange={(next) => navigate({ by: next === 'type' ? undefined : next })}
-                  onToggle={(value) => toggleFilter(groupBy, value)}
-                  onViewEntries={(value) =>
-                    navigate({
-                      ...filterChanges({
-                        ...filters,
-                        [groupBy]: (filters[groupBy] ?? []).includes(value)
-                          ? (filters[groupBy] ?? [])
-                          : [...(filters[groupBy] ?? []), value],
-                      }),
-                      view: undefined,
-                    })
-                  }
-                />
-              ) : view === 'map' ? (
+              {view === 'map' ? (
                 <KnowledgeMap
                   // A new set of results is a new picture: fit it again from scratch.
                   key={`${JSON.stringify(filters)}|${relatedTo ?? ''}|${showEmpty}`}
@@ -941,12 +925,30 @@ export function WikiTab() {
                   renderHoverCard={(node) => <NodeHoverCard graph={graph} node={node} />}
                   height={Math.max(320, (scrollerHeight ?? MAP_HEIGHT) - 4)}
                 />
-              ) : group !== 'none' ? (
+              ) : null}
+              {view === 'list' ? (
+                <OverviewStrip
+                  dimension={groupBy}
+                  dimensionLabel={labelOfDimension(groupBy)}
+                  tiles={stripTiles}
+                  selected={filters[groupBy] ?? []}
+                  total={facets.matching.length}
+                  onToggle={(value) => {
+                    // Adding a tile's filter also opens its group in the list below.
+                    if (group === groupBy && !(filters[groupBy] ?? []).includes(value)) {
+                      setReveal({ value, at: Date.now() });
+                    }
+                    toggleFilter(groupBy, value);
+                  }}
+                />
+              ) : null}
+              {view === 'map' ? null : group !== 'none' ? (
                 <GroupedList
                   graph={graph}
                   nodes={results}
                   onOpen={open}
                   onFilterInvestigation={(id) => toggleFilter('investigation', id)}
+                  reveal={reveal}
                   dimension={group}
                   index={index}
                   describe={describeGroup}
