@@ -14,9 +14,9 @@ import type { RuleSearchRuleDocument } from './rule_search_index';
 export const RULE_SEARCH_RERANK_MODEL = '.jina-reranker-v3.5';
 
 /**
- * When the best reranker score is below this, the query matches no rule. Each reranker has its own
- * score range, so a new reranker needs a new value. With `.jina-reranker-v3.5`, the best relevant
- * rule scored 0.34 to 0.58, and the best rule of a query that matches no rule scored -0.15 to 0.14.
+ * When the best reranker score is below this, the query matches no rule. A new reranker needs a new
+ * value. With `.jina-reranker-v3.5` on 30 test queries, the best score was at most 0.049 for a query
+ * with no relevant rule, and at least 0.131 for the others.
  */
 const RULE_SEARCH_MIN_BEST_SCORE = 0.1;
 export const RULE_SEARCH_MAX_RESULTS = 20;
