@@ -41,7 +41,7 @@ describe("resolveNotificationVisibility", () => {
     ).toBe(false);
   });
 
-  it.each(["superuser", "system_indices_superuser"])(
+  it.each(["superuser", "system_indices_superuser", "admin"])(
     "lets %s include system notifications",
     (role) => {
       expect(

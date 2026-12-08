@@ -59,8 +59,11 @@ export const buildNotificationVisibilityFilters = (
   return [spaceFilter, audienceFilter];
 };
 
-/** `system_indices_superuser` is the superset role local serverless dev clusters authenticate with. */
-const SUPERUSER_ROLES = ["superuser", "system_indices_superuser"];
+/**
+ * Roles treated as admin. `system_indices_superuser` is the superset role local serverless dev
+ * clusters authenticate with. `admin` is the project admin role on serverless and cloud realms.
+ */
+const SUPERUSER_ROLES = ["superuser", "system_indices_superuser", "admin"];
 
 /** Resolve visibility from the caller's space, profile, and superuser role. */
 export const resolveNotificationVisibility = (
