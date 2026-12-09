@@ -18,7 +18,7 @@
       "contentManagement"
     ],
     "optionalPlugins": ["licensing", "savedObjectsTaggingOss", "usageCollection"],
-    "requiredBundles": ["kibanaReact", "kibanaUtils", "unifiedSearch"],
+    "requiredBundles": ["kibanaReact", "unifiedSearch"],
     "extraPublicDirs": ["common"]
   }
 }

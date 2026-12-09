@@ -240,6 +240,13 @@ export class SecurityPlugin implements Plugin<
 
   private olsService?: OlsService;
 
+  private readonly getOlsService = () => {
+    if (!this.olsService) {
+      throw new Error(`olsService is not registered!`);
+    }
+    return this.olsService;
+  };
+
   private elasticsearchUrl?: string;
 
   constructor(private readonly initializerContext: PluginInitializerContext) {
@@ -441,10 +448,12 @@ export class SecurityPlugin implements Plugin<
         getAuthc: this.getAuthentication.bind(this),
         getSession: this.getSession,
         getServiceAccounts: this.getServiceAccountsService,
+        getOlsService: this.getOlsService,
         getUiam: this.getUiam,
         organizationId,
         audit: this.auditSetup,
         config,
+        license,
         logger: this.logger,
       })
     ));
@@ -472,6 +481,8 @@ export class SecurityPlugin implements Plugin<
       getAnonymousAccessService: this.getAnonymousAccess,
       getUserProfileService: this.getUserProfileService,
       getServiceAccountsService: this.getServiceAccountsService,
+      getOlsService: this.getOlsService,
+      getSpaceId: (request) => spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
       serverlessProjectId: cloud?.serverless?.projectId,
       serverlessProjectType: cloud?.serverless?.projectType,
       analyticsService: this.analyticsService.setup({ analytics: core.analytics }),
@@ -606,13 +617,12 @@ export class SecurityPlugin implements Plugin<
 
     this.olsService = new OlsService({
       enabled: config.authz.ols.enabled,
+      license: this.securityLicense!,
       spacesEnabled: !!spaces,
       clusterClient,
       authz: this.authorizationSetup!,
       audit: this.auditSetup!,
-      // Core does not expose access policies yet, so no type is protected and the service decides
-      // nothing until the Core security delegate reads them from the Saved Objects type registry.
-      policies: { getAccessPolicy: () => undefined, getAllTypes: () => [] },
+      policies: core.savedObjects.getTypeRegistry(),
       userProfiles: this.userProfileStart,
       getAuthenticatedPrincipal: core.security.authc.getPrincipal,
       hasSession: async (request) => !!(await session.getSID(request)),
