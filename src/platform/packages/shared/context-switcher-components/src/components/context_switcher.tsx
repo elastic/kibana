@@ -13,7 +13,7 @@ import { i18n } from '@kbn/i18n';
 import { ContextSwitcherTriggerButton } from './context_switcher_trigger_button';
 import { ContextSwitcherPopoverContent } from './context_switcher_popover_content';
 import { type ContextSwitcherProps } from './types';
-import { ContextSwitcherStoreProvider } from './state';
+import { ContextSwitcherStateProvider } from './context';
 import { POPOVER_WIDTH_PX } from './constants';
 
 const CONTEXT_SWITCHER_ARIA_LABEL = i18n.translate('contextSwitcherComponents.popover.ariaLabel', {
@@ -46,7 +46,7 @@ export const ContextSwitcher = ({
   const closePopover = useCallback(() => setIsOpen(false), []);
 
   return (
-    <ContextSwitcherStoreProvider
+    <ContextSwitcherStateProvider
       spaces={spaces.items}
       activeSpaceId={spaces.active.id}
       environmentContext={environmentContext}
@@ -59,7 +59,7 @@ export const ContextSwitcher = ({
         closePopover={closePopover}
         anchorPosition="downLeft"
         panelStyle={{ width: POPOVER_WIDTH_PX }}
-        panelPaddingSize="s"
+        panelPaddingSize="none"
         panelProps={{ 'data-test-subj': 'contextSwitcherPopoverPanel' }}
         ownFocus
         repositionOnScroll
@@ -71,6 +71,6 @@ export const ContextSwitcher = ({
           spacesConfig={spaces}
         />
       </EuiPopover>
-    </ContextSwitcherStoreProvider>
+    </ContextSwitcherStateProvider>
   );
 };

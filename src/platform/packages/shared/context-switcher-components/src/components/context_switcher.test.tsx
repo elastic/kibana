@@ -277,6 +277,45 @@ describe('ContextSwitcher', () => {
     expect(screen.getByTestId('contextSwitcherSubmenuItem-manage')).toBeInTheDocument();
   });
 
+  it('renders the spaces panel heading without the Manage button inside h2 and keeps the back button label clean', async () => {
+    const user = userEvent.setup();
+    const onManageClick = jest.fn();
+    const props = buildProps({
+      environmentContext: buildEnvironmentContext(),
+      spaces: {
+        active: buildSpaces()[0],
+        items: buildSpaces(),
+        onSelect: jest.fn(),
+        headerAction: {
+          id: 'manageSpaces',
+          label: 'Manage',
+          onClick: onManageClick,
+          'data-test-subj': 'manageSpaces',
+        },
+      },
+    });
+
+    render(<ContextSwitcher {...props} />);
+
+    const trigger = screen.getByTestId('contextSwitcherTriggerButton');
+    await user.click(trigger);
+    await waitForEuiPopoverOpen();
+    await user.click(screen.getByTestId('contextSwitcherSpacesRow'));
+
+    const heading = await screen.findByRole('heading', { level: 2 });
+    const manageButton = screen.getByTestId('manageSpaces');
+    const backButton = screen.getByTestId('contextMenuPanelTitleButton');
+
+    expect(heading).toHaveTextContent('My spaces');
+    expect(heading).not.toContainElement(manageButton);
+    expect(backButton).toHaveAccessibleName('Close current panel: My spaces');
+
+    await user.click(manageButton);
+    expect(onManageClick).toHaveBeenCalledTimes(1);
+    await waitForEuiPopoverClose();
+    expect(trigger).toHaveAttribute('aria-pressed', 'false');
+  });
+
   it('calls spaces.onSelect and closes the popover when selecting a space from the spaces panel', async () => {
     // EuiContextMenu panels keep `pointer-events: none` until their CSS animation ends, which never fires in jsdom.
     const user = userEvent.setup({ pointerEventsCheck: 0 });

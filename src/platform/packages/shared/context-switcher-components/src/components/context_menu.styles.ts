@@ -8,17 +8,8 @@
  */
 
 import { css, keyframes } from '@emotion/react';
-import { euiCanAnimate } from '@elastic/eui';
+import { euiCanAnimate, type UseEuiTheme } from '@elastic/eui';
 
-export const ROOT_PANEL_CLASS = 'kbnContextSwitcher__panel--root';
-export const SPACES_PANEL_CLASS = 'kbnContextSwitcher__panel--spaces';
-
-/**
- * `EuiContextMenu` slides panels by a hard-coded 256px, regardless of their actual width.
- * Since our panels fill the popover (wider than 256px), the outgoing and incoming panels overlap
- * while transitioning. These keyframes slide by 100% of the panel's own width instead, so the
- * panels sit edge to edge.
- */
 const slideKeyframes = {
   inFromRight: keyframes`
     0% { transform: translateX(100%); }
@@ -38,39 +29,41 @@ const slideKeyframes = {
   `,
 };
 
-/**
- * While transitioning `EuiContextMenu` renders exactly two panels: the outgoing one first
- * and the incoming one last. A lone panel (idle state) is both first and last child, so it
- * is never matched and keeps no animation.
- *
- * Only `animation-name` is overridden; EUI keeps owning the duration, easing and fill mode.
- */
-const outgoing = ':first-child:not(:last-child)';
-const incoming = ':last-child:not(:first-child)';
+export const createContextMenuStyles = ({ euiTheme }: Pick<UseEuiTheme, 'euiTheme'>) => {
+  const slideBase = css`
+    animation-fill-mode: forwards;
+    animation-duration: ${euiTheme.animation.normal};
+    animation-timing-function: ${euiTheme.animation.resistance};
+  `;
 
-export const contextMenuStyles = css`
-  inline-size: 100%;
-  max-inline-size: 100%;
+  return {
+    container: css`
+      position: relative;
+      overflow: hidden;
+      inline-size: 100%;
+    `,
+    incoming: (direction: 'next' | 'previous') => css`
+      position: relative;
 
-  ${euiCanAnimate} {
-    /**
-     * transitioning from root -> spaces 
-     */
-    & > .${ROOT_PANEL_CLASS}${outgoing} {
-      animation-name: ${slideKeyframes.outToLeft};
-    }
-    & > .${SPACES_PANEL_CLASS}${incoming} {
-      animation-name: ${slideKeyframes.inFromRight};
-    }
+      ${euiCanAnimate} {
+        ${slideBase}
+        animation-name: ${
+          direction === 'next' ? slideKeyframes.inFromRight : slideKeyframes.inFromLeft
+        };
+      }
+    `,
+    outgoing: (direction: 'next' | 'previous') => css`
+      position: absolute;
+      inset-block-start: 0;
+      inset-inline: 0;
+      pointer-events: none;
 
-    /**
-     * transitioning from spaces -> root 
-     */
-    & > .${SPACES_PANEL_CLASS}${outgoing} {
-      animation-name: ${slideKeyframes.outToRight};
-    }
-    & > .${ROOT_PANEL_CLASS}${incoming} {
-      animation-name: ${slideKeyframes.inFromLeft};
-    }
-  }
-`;
+      ${euiCanAnimate} {
+        ${slideBase}
+        animation-name: ${
+          direction === 'next' ? slideKeyframes.outToLeft : slideKeyframes.outToRight
+        };
+      }
+    `,
+  };
+};

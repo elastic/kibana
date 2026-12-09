@@ -13,7 +13,7 @@ import type { IconType, UseEuiTheme } from '@elastic/eui';
 import { EuiButtonEmpty, EuiIcon, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { POPOVER_WIDTH_PX } from './constants';
-import { useContextSwitcherState } from './state';
+import { useContextSwitcherState } from './context';
 
 const createStyles = ({ euiTheme }: Pick<UseEuiTheme, 'euiTheme'>) => ({
   button: css`
