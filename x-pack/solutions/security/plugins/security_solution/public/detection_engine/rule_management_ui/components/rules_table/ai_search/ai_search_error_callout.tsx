@@ -45,7 +45,7 @@ export const AiSearchErrorCallout = ({ error, onSearchWithoutAi }: AiSearchError
       title={i18n.SEARCH_ERROR_TITLE}
       text={
         <p data-test-subj="rulesTableAiSearchErrorReason">
-          {error.reason ? i18n.SEARCH_ERROR_REASON(error.reason) : error.message}
+          {error.reason ? i18n.SEARCH_ERROR_REASONS[error.reason] : error.message}
         </p>
       }
       actionProps={{

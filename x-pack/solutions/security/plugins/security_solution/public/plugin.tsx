@@ -177,14 +177,9 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
     }
 
     if (workflowsExtensions) {
-      registerWorkflowSteps(workflowsExtensions);
-      if (this.experimentalFeatures.installedRulesAiSearchEnabled) {
-        workflowsExtensions.registerStepDefinition(() =>
-          import(
-            './workflows/step_types/sync_installed_rule_search_step/sync_installed_rule_search_step'
-          ).then((m) => m.syncInstalledRuleSearchStepDefinition)
-        );
-      }
+      registerWorkflowSteps(workflowsExtensions, {
+        experimentalFeatures: this.experimentalFeatures,
+      });
       registerEndpointWorkflowSteps(workflowsExtensions, {
         experimentalFeatures: this.experimentalFeatures,
       });

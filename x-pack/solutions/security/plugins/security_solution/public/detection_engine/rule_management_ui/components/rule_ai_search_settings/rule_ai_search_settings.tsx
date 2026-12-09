@@ -19,14 +19,15 @@ import {
   EuiTitle,
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { RULE_AI_SEARCH_STALE_SYNC_MS } from '../../../../../../common/detection_engine/rule_management/ai_search';
-import type { GetRuleAiSearchStatusResponse } from '../../../../../../common/api/detection_engine/rule_management';
-import { FormattedRelativePreferenceDate } from '../../../../../common/components/formatted_date';
-import { useAppToasts } from '../../../../../common/hooks/use_app_toasts';
-import { useKibana } from '../../../../../common/lib/kibana';
-import { useRuleAiSearchStatusQuery } from '../../../../rule_management/api/hooks/use_rule_ai_search_status_query';
-import { useRunRuleAiSearchMutation } from '../../../../rule_management/api/hooks/use_run_rule_ai_search_mutation';
-import { useToggleRuleAiSearchMutation } from '../../../../rule_management/api/hooks/use_toggle_rule_ai_search_mutation';
+import { RULE_AI_SEARCH_STALE_SYNC_MS } from '../../../../../common/detection_engine/rule_management/ai_search';
+import type { GetRuleAiSearchStatusResponse } from '../../../../../common/api/detection_engine/rule_management';
+import { FormattedRelativePreferenceDate } from '../../../../common/components/formatted_date';
+import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
+import { useKibana } from '../../../../common/lib/kibana';
+import { useRuleAiSearchStatusQuery } from '../../../rule_management/api/hooks/use_rule_ai_search_status_query';
+import { useRunRuleAiSearchMutation } from '../../../rule_management/api/hooks/use_run_rule_ai_search_mutation';
+import { useToggleRuleAiSearchMutation } from '../../../rule_management/api/hooks/use_toggle_rule_ai_search_mutation';
+import { GATE_REASONS } from '../rules_table/ai_search/translations';
 import * as i18n from './translations';
 
 const getStatusText = (status: GetRuleAiSearchStatusResponse | undefined): string | undefined => {
@@ -34,7 +35,7 @@ const getStatusText = (status: GetRuleAiSearchStatusResponse | undefined): strin
     return undefined;
   }
   if (status.gate.reason) {
-    return i18n.GATE_REASON(status.gate.reason);
+    return GATE_REASONS[status.gate.reason];
   }
   if (!status.enabled) {
     return i18n.STATUS_OFF;

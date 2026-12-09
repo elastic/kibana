@@ -65,8 +65,7 @@ const RulesPageContent = () => {
   const installedRulesAiSearchEnabled = useIsExperimentalFeatureEnabled(
     'installedRulesAiSearchEnabled'
   );
-  const canConfigureAiSearch =
-    installedRulesAiSearchEnabled && canReadRules && canEditRulesManagementSettings;
+  const canConfigureAiSearch = installedRulesAiSearchEnabled && canReadRules;
   const canAccessRuleSettings =
     canEditRulesManagementSettings &&
     (canConfigureAiSearch ||
