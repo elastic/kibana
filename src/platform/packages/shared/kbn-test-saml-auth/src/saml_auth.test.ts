@@ -194,6 +194,33 @@ describe('saml_auth', () => {
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
+    test('logs the status code, Retry-After and the time left for every retry', async () => {
+      const warningSpy = jest.spyOn(log, 'warning').mockImplementation(() => true);
+      fetchMock
+        .mockResolvedValueOnce(
+          new Response(null, { status: 429, headers: { 'retry-after': '45' } })
+        )
+        .mockResolvedValueOnce(new Response(null, { status: 503 }))
+        .mockResolvedValueOnce(jsonResponse({ token: 'recovered' }));
+
+      await createCloudSession({
+        hostname: 'cloud',
+        email: 'viewer@elastic.co',
+        password: 'changeme',
+        log,
+        retryBudgetMs: 120_000,
+      });
+
+      const messages = warningSpy.mock.calls.map(([message]) => String(message));
+      expect(messages[0]).toContain('returned 429; Retry-After: 45');
+      expect(messages[0]).toContain('Attempt 1 failed');
+      expect(messages[0]).toContain('(Retry-After)');
+      expect(messages[1]).toContain('returned 503; Retry-After: not sent');
+      expect(messages[1]).toContain('(backoff)');
+      expect(messages[1]).toMatch(/\d+ ms of the retry budget left/);
+      warningSpy.mockRestore();
+    });
+
     test('honors HTTP-date Retry-After on 503', async () => {
       nowMs = Date.UTC(2026, 11, 8, 6, 47, 0);
       fetchMock

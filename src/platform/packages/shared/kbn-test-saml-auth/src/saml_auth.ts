@@ -124,11 +124,14 @@ const retryCloudRequest = async <T>({
           : Math.max(jitteredDelayMs, retryAfterMs + Math.round(Math.random() * 1_000));
       if (waitMs <= 0 || waitMs + MIN_ATTEMPT_MS > remainingMs) {
         log.error(
-          `Cloud request retry budget exhausted after ${attempts} attempt(s): ${String(error)}`
+          `Cloud request retry budget exhausted after ${attempts} attempt(s): ${describeError(error)}`
         );
         throw error;
       }
-      log.warning(`${String(error)}\nWaiting ${waitMs} ms before the next attempt`);
+      log.warning(
+        `${describeError(error)}\nAttempt ${attempts} failed, waiting ${waitMs} ms before the next one ` +
+          `(${retryAfterMs === undefined ? 'backoff' : 'Retry-After'}), ${remainingMs} ms of the retry budget left`
+      );
       await delay(waitMs);
     } finally {
       clearTimeout(timeoutId);
@@ -136,14 +139,27 @@ const retryCloudRequest = async <T>({
   }
 };
 
+/** The error message, with the code of the underlying network failure when there is one. */
+const describeError = (error: unknown): string => {
+  const cause = error instanceof Error ? error.cause : undefined;
+  const code = cause instanceof Error && 'code' in cause ? String(cause.code) : undefined;
+  return code ? `${String(error)} (${code})` : String(error);
+};
+
 const cloudHttpError = (message: string, response: Response): CloudHttpError => {
   const retryAfter = response.headers.get('retry-after');
   const requestId = response.headers.get('x-request-id');
+  const isRateLimitedOrDown = response.status === 429 || response.status >= 500;
   return Object.assign(
     new Error(
       message +
         (requestId ? `; X-Request-ID: ${requestId}` : '') +
-        (retryAfter ? `; Retry-After: ${retryAfter}` : '')
+        // Say so when it is missing, to know whether Cloud tells us how long to wait
+        (retryAfter
+          ? `; Retry-After: ${retryAfter}`
+          : isRateLimitedOrDown
+            ? '; Retry-After: not sent'
+            : '')
     ),
     {
       kind: 'cloud-http' as const,
