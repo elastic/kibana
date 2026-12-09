@@ -244,6 +244,13 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
     identityFederationProvider,
     onIdentityFederationReadyChange,
     onIacTemplateRecorded,
+    onIdentityFederationCallbackWaitingChange,
+    isInputToggleLocked,
+    identityFederationHasNoEnabledInputs,
+    newIdentityLaunch,
+    onNewIdentityLaunchChange,
+    newIdentityDraft,
+    onNewIdentityDraftChange,
     isIdentityFederationSaveBlocked,
     submitAttempted,
     createDatasetTemplates,
@@ -619,7 +626,8 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
       const showBetaBadge = release !== undefined && release !== 'ga';
       return (
         <SetupTechnologySelector
-          disabled={false}
+          // Switching technology while a launched stack is created would drop the wait.
+          disabled={isInputToggleLocked}
           packageInfo={packageInfo}
           allowedSetupTechnologies={allowedSetupTechnologies}
           setupTechnology={selectedSetupTechnology}
@@ -643,6 +651,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
     selectedSetupTechnology,
     handleSetupTechnologyChange,
     packageInfo,
+    isInputToggleLocked,
   ]);
 
   const stepConfigurePackagePolicy = useMemo(
@@ -680,6 +689,13 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
                 provider: identityFederationProvider,
                 onReadyChange: onIdentityFederationReadyChange,
                 onIacTemplateRecorded,
+                onCallbackWaitingChange: onIdentityFederationCallbackWaitingChange,
+                isCallbackWaiting: isInputToggleLocked,
+                hasNoEnabledInputs: identityFederationHasNoEnabledInputs,
+                newIdentityLaunch,
+                onNewIdentityLaunchChange,
+                newIdentityDraft,
+                onNewIdentityDraftChange,
               }
             }
           />
@@ -695,6 +711,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
               submitAttempted={submitAttempted}
               isAgentlessSelected={isAgentlessSelected}
               varGroupSelections={packageVarGroups.selections}
+              isInputToggleLocked={isInputToggleLocked}
               bottomExtension={
                 createBottomExtensionView && packagePolicy.package?.name ? (
                   <ExtensionWrapper>
@@ -737,6 +754,13 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
       identityFederationProvider,
       onIdentityFederationReadyChange,
       onIacTemplateRecorded,
+      onIdentityFederationCallbackWaitingChange,
+      isInputToggleLocked,
+      identityFederationHasNoEnabledInputs,
+      newIdentityLaunch,
+      onNewIdentityLaunchChange,
+      newIdentityDraft,
+      onNewIdentityDraftChange,
       setupTechnologySelector,
       useCheckableCardsForSetupTechnologySelector,
       createDatasetTemplates,
