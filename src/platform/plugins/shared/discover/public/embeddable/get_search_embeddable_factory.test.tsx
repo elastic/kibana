@@ -897,6 +897,39 @@ describe('saved search embeddable', () => {
         });
         embeddableApi.setTitle('cute puppies');
       });
+
+      test('should emit and serialize the tab when its columns change on the panel', () => {
+        const onStateChange = jest.fn();
+        embeddableApi.anyStateChange$.subscribe(onStateChange);
+
+        embeddableApi.setColumns(['extension']);
+
+        expect(onStateChange).toHaveBeenCalledTimes(1);
+        expect(embeddableApi.serializeState()).toEqual(
+          expect.objectContaining({
+            tabs: [expect.objectContaining({ column_order: ['extension'] })],
+          })
+        );
+      });
+
+      test('should emit and serialize the tab when its filters change on the panel', () => {
+        const onStateChange = jest.fn();
+        const query = { match_phrase: { extension: 'png' } };
+        embeddableApi.anyStateChange$.subscribe(onStateChange);
+
+        embeddableApi.setFilters([{ meta: { index: dataViewMock.id }, query }]);
+
+        expect(onStateChange).toHaveBeenCalledTimes(1);
+        expect(embeddableApi.serializeState()).toEqual(
+          expect.objectContaining({
+            tabs: [
+              expect.objectContaining({
+                filters: [{ type: 'dsl', data_view_id: dataViewMock.id, dsl: { query } }],
+              }),
+            ],
+          })
+        );
+      });
     });
   });
 

@@ -9,18 +9,36 @@
 
 import type {
   DiscoverSessionApiEmbeddableOverrides,
+  DiscoverSessionApiEmbeddableTab,
   DiscoverSessionApiEsqlTab,
 } from '@kbn/as-code-discover-schema';
 import {
+  AS_CODE_DATA_VIEW_REFERENCE_TYPE,
   AS_CODE_DATA_VIEW_SPEC_TYPE,
   AS_CODE_ESQL_DATA_SOURCE_TYPE,
 } from '@kbn/as-code-data-views-schema';
 import { DataGridDensity, DiscoverTabType } from '@kbn/discover-session-constants';
 import { VIEW_MODE } from '@kbn/saved-search-plugin/common';
 import type { DiscoverSessionInternalData } from '../../../server/api/internal_schema';
-import { fromSessionApiTab, getTableSettingsOverrides } from './panel_tab';
+import {
+  fromSessionApiTab,
+  getTableSettingsOverrides,
+  withSearchSource,
+  withTableSettings,
+} from './panel_tab';
 
 const INLINE_DATA_VIEW_ID = 'inline-data-view';
+
+const classicTab: DiscoverSessionApiEmbeddableTab = {
+  type: DiscoverTabType.Default,
+  data_source: { type: AS_CODE_DATA_VIEW_REFERENCE_TYPE, ref_id: 'data-view' },
+  query: { language: 'kql', expression: '*' },
+  filters: [],
+  sort: [{ name: '@timestamp', direction: 'desc' }],
+  column_order: ['message'],
+  rows_per_page: 25,
+  view_mode: VIEW_MODE.DOCUMENT_LEVEL,
+};
 
 describe('fromSessionApiTab', () => {
   it('keeps the inline Data View ID apart and leaves out session-only settings', () => {
@@ -93,5 +111,90 @@ describe('getTableSettingsOverrides', () => {
     };
 
     expect(getTableSettingsOverrides({}, tableSettings)).toEqual(tableSettings);
+  });
+});
+
+describe('withTableSettings', () => {
+  it('applies the changed settings and keeps the inline Data View ID', () => {
+    expect(
+      withTableSettings(
+        { tab: classicTab, inlineDataViewId: INLINE_DATA_VIEW_ID },
+        { columns: ['host.name'] }
+      )
+    ).toEqual({
+      tab: { ...classicTab, column_order: ['host.name'] },
+      inlineDataViewId: INLINE_DATA_VIEW_ID,
+    });
+  });
+
+  it('clears a setting changed to undefined', () => {
+    const { rows_per_page: rowsPerPage, ...tabWithoutRowsPerPage } = classicTab;
+
+    expect(withTableSettings({ tab: classicTab }, { rowsPerPage: undefined })).toEqual({
+      tab: tabWithoutRowsPerPage,
+    });
+  });
+
+  it('leaves a panel without a tab unchanged', () => {
+    const panelTab = {};
+
+    expect(withTableSettings(panelTab, { columns: ['host.name'] })).toBe(panelTab);
+  });
+});
+
+describe('withSearchSource', () => {
+  it('replaces the query and filters of the tab', () => {
+    const filter = { meta: { index: 'data-view' }, query: { match_phrase: { status: 500 } } };
+
+    expect(
+      withSearchSource(
+        { tab: classicTab },
+        { index: 'data-view', query: { language: 'kuery', query: 'status:500' }, filter: [filter] }
+      )
+    ).toEqual({
+      tab: {
+        ...classicTab,
+        query: { language: 'kql', expression: 'status:500' },
+        filters: [
+          {
+            type: 'dsl',
+            data_view_id: 'data-view',
+            dsl: { query: { match_phrase: { status: 500 } } },
+          },
+        ],
+      },
+    });
+  });
+
+  it('keeps the Data View of the tab when the SearchSource has none', () => {
+    const { tab } = withSearchSource(
+      { tab: classicTab },
+      { query: { language: 'kuery', query: 'status:500' } }
+    );
+
+    expect(tab?.data_source).toEqual(classicTab.data_source);
+  });
+
+  it('reads the inline Data View ID of an inline Data View', () => {
+    expect(
+      withSearchSource(
+        { tab: classicTab },
+        {
+          index: { id: INLINE_DATA_VIEW_ID, title: 'logs-*' },
+          query: { language: 'kuery', query: '' },
+        }
+      )
+    ).toEqual({
+      tab: expect.objectContaining({
+        data_source: { type: AS_CODE_DATA_VIEW_SPEC_TYPE, index_pattern: 'logs-*' },
+      }),
+      inlineDataViewId: INLINE_DATA_VIEW_ID,
+    });
+  });
+
+  it('leaves a panel without a tab unchanged', () => {
+    const panelTab = {};
+
+    expect(withSearchSource(panelTab, { query: { language: 'kuery', query: '' } })).toBe(panelTab);
   });
 });
