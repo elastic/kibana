@@ -183,7 +183,7 @@ describe('triggerInvestigationStepDefinition', () => {
         );
       });
 
-      it('keeps the other supplied alerts and context keys when it enriches the first alert', async () => {
+      it('keeps the other supplied alerts and context keys when it enriches the subject alert', async () => {
         readAlertDocument();
         const otherAlert = { ...suppliedAlert, id: 'alert-2' };
 
@@ -205,6 +205,44 @@ describe('triggerInvestigationStepDefinition', () => {
               ],
             },
           }),
+          expect.anything()
+        );
+      });
+
+      it('enriches the subject alert wherever it sits among the supplied alerts', async () => {
+        readAlertDocument();
+        const otherAlert = { ...suppliedAlert, id: 'alert-2' };
+
+        const { start } = await run(createAlertContext(['slo.rules.burnRate']), {
+          alerts: [otherAlert, suppliedAlert],
+        });
+
+        expect(start).toHaveBeenCalledWith(
+          expect.objectContaining({
+            context: {
+              alerts: [
+                otherAlert,
+                expect.objectContaining({
+                  id: 'alert-1',
+                  rule_type_context: '<slo_context>…</slo_context>',
+                }),
+              ],
+            },
+          }),
+          expect.anything()
+        );
+      });
+
+      it('keeps the supplied alerts when none of them is the subject alert', async () => {
+        const otherAlert = { ...suppliedAlert, id: 'alert-2' };
+
+        const { start } = await run(createAlertContext(['slo.rules.burnRate']), {
+          alerts: [otherAlert],
+        });
+
+        expect(fetchInvestigationAlertSnapshots).not.toHaveBeenCalled();
+        expect(start).toHaveBeenCalledWith(
+          expect.objectContaining({ context: { alerts: [otherAlert] } }),
           expect.anything()
         );
       });
