@@ -335,8 +335,9 @@ describe('recall routes', () => {
         query: 'Why is checkout slow?',
         userId: undefined,
         include: ['ai_index:*'],
+        format: 'yaml',
       });
-      expect(response.ok).toHaveBeenCalledWith({ body: emptyResponse });
+      expect(response.ok).toHaveBeenCalledWith({ body: emptyYamlResponse });
     });
 
     it('forwards explicit yaml format to the client', async () => {
