@@ -1890,6 +1890,10 @@ describe('AiIndexDetailPage', () => {
 
       const codeBlock = screen.getByTestId('contextOnboardingPromptCodeBlock');
       expect(codeBlock).toHaveTextContent(`"${aiIndex.id}" AI index`);
+
+      fireEvent.click(screen.getByTestId('contextOnboardingAgentTab-codingAgent'));
+
+      expect(codeBlock).toHaveTextContent(`"${aiIndex.id}" AI index`);
       expect(codeBlock).toHaveTextContent(aiIndex.dest.value);
       expect(codeBlock).toHaveTextContent(
         `GET /api/context_engine/ai_index/${aiIndex.id}/_describe`
@@ -1931,6 +1935,7 @@ describe('AiIndexDetailPage', () => {
         await waitForAiIndexDetailLoaded();
 
         expect(screen.getByTestId('contextOnboardingConnectAgentPanel')).toBeInTheDocument();
+        fireEvent.click(screen.getByTestId('contextOnboardingAgentTab-codingAgent'));
         expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).toHaveTextContent(
           'ask the user for one thing about this project'
         );
