@@ -37,7 +37,7 @@ import {
 import { buildAiIndexOnboardingPrompt } from '../components/ai_index_detail/onboarding_prompt';
 import { SettingsTab } from '../components/ai_index_detail/settings';
 import { SETUP_WIZARD_STEPS, SetupWizard } from '../components/ai_index_detail/setup_wizard';
-import { ListKiPanel } from '../components/ki';
+import { KnowledgeDocumentsPanel } from '../components/ki';
 import { useAiIndex } from '../hooks/use_ai_index';
 import { useAgentConnection } from '../hooks/use_agent_connection';
 import { useSetupPoll } from '../hooks/use_setup_poll';
@@ -497,7 +497,7 @@ export const AiIndexDetailPage = () => {
         ]}
         exact
       >
-        {aiIndex ? <ListKiPanel aiIndex={aiIndex} discoverHref={discoverHref} /> : null}
+        {aiIndex ? <KnowledgeDocumentsPanel aiIndex={aiIndex} discoverHref={discoverHref} /> : null}
       </Route>
       <Route path={CONTEXT_ENGINE_PATHS.detailSettings} exact>
         <SettingsTab
