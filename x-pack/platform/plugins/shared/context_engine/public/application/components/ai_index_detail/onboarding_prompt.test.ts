@@ -12,6 +12,7 @@ describe('buildAiIndexOnboardingPrompt', () => {
     aiIndexId: 'my-ai-index',
     aiIndexDest: 'ai-index-ds-my-ai-index',
     kibanaUrl: 'https://my-kibana.example.com',
+    isMemoryEnabled: false,
   };
 
   it('substitutes the AI index id, dest, and Kibana URL values', () => {
@@ -38,5 +39,28 @@ describe('buildAiIndexOnboardingPrompt', () => {
     expect(prompt).toContain(
       '(plus `platform_context_engine_remember` when memory is on, and `platform_context_engine_forget`)'
     );
+  });
+
+  it('accepts an empty field list from describe, because a new AI index has none yet', () => {
+    const prompt = buildAiIndexOnboardingPrompt(params);
+
+    expect(prompt).toContain(
+      'confirm it returns without an error. A new AI index has no fields yet'
+    );
+    expect(prompt).not.toContain('confirm a real field list comes back');
+  });
+
+  it('asks the agent to save a first memory from the user, only with memory on', () => {
+    const withMemory = buildAiIndexOnboardingPrompt({ ...params, isMemoryEnabled: true });
+    const withoutMemory = buildAiIndexOnboardingPrompt(params);
+
+    expect(withMemory).toContain(
+      'ask the user for one thing about this project that is worth remembering for later work'
+    );
+    expect(withMemory).toContain('Save the answer with `platform_context_engine_remember`.');
+    expect(withMemory).toContain('Do not save made-up or test content.');
+    expect(withMemory).toContain('If the call fails, tell the user why.');
+    expect(withMemory).not.toContain('memory.session');
+    expect(withoutMemory).not.toContain('ask the user for one thing about this project');
   });
 });

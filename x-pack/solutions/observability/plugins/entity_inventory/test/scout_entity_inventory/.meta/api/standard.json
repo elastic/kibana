@@ -1,9 +1,137 @@
 {
-  "sha1": "3e0f9c409156751dbe6bf4dac7f3cbfad9f3e829",
+  "sha1": "7d2189b72d9ec6ffab9518417d592619cabeaa83",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
+    {
+      "id": "5d3aeb39ed6db82-db361455535b30a",
+      "title": "POST /internal/entity_inventory/entities/{type}/_details returns a series per metric for each requested deployment, in ascending bucket order",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/details.spec.ts",
+        "line": 38,
+        "column": 44
+      }
+    },
+    {
+      "id": "5d3aeb39ed6db82-63d6b46175d0917",
+      "title": "POST /internal/entity_inventory/entities/{type}/_details returns no entry for a requested deployment without documents in the window",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/details.spec.ts",
+        "line": 82,
+        "column": 32
+      }
+    },
+    {
+      "id": "5d3aeb39ed6db82-37067f706b4dc98",
+      "title": "POST /internal/entity_inventory/entities/{type}/_details merges the metrics of a deployment read from both the Agent and the OTel source into one entry",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/details.spec.ts",
+        "line": 107,
+        "column": 9
+      }
+    },
+    {
+      "id": "5d3aeb39ed6db82-0113d12af6c7e51",
+      "title": "POST /internal/entity_inventory/entities/{type}/_details reads no other deployment for an unmatched requested entity",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/details.spec.ts",
+        "line": 152,
+        "column": 15
+      }
+    },
+    {
+      "id": "5d3aeb39ed6db82-9267d2f7128fbae",
+      "title": "POST /internal/entity_inventory/entities/{type}/_details rejects an empty entity with 400",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/details.spec.ts",
+        "line": 165,
+        "column": 74
+      }
+    },
+    {
+      "id": "5d3aeb39ed6db82-6f7bd822415d791",
+      "title": "POST /internal/entity_inventory/entities/{type}/_details rejects an entity missing a field of its identity with 400",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/details.spec.ts",
+        "line": 182,
+        "column": 100
+      }
+    },
+    {
+      "id": "5d3aeb39ed6db82-c54a504a487994a",
+      "title": "POST /internal/entity_inventory/entities/{type}/_details rejects a field that is not an identity field with 400",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/details.spec.ts",
+        "line": 203,
+        "column": 24
+      }
+    },
+    {
+      "id": "5d3aeb39ed6db82-cece4f3706c0d03",
+      "title": "POST /internal/entity_inventory/entities/{type}/_details answers 404 for a type with no entity definition",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/details.spec.ts",
+        "line": 226,
+        "column": 24
+      }
+    },
     {
       "id": "0aea6caa61cbce3-8c14b010525bd2b",
       "title": "POST /internal/entity_inventory/filters/_values lists the clusters, merged from both sources",
