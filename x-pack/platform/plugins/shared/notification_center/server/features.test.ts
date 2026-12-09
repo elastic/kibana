@@ -12,7 +12,7 @@ import { uiPrivileges } from '../common/features';
 import { registerFeatures } from './features';
 
 describe('registerFeatures', () => {
-  it('registers read and all, and keeps mark-read off the read privilege', () => {
+  it('registers read and all, and keeps the update privilege off read', () => {
     const features = featuresPluginMock.createSetup();
 
     registerFeatures(features);

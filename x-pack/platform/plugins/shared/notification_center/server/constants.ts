@@ -12,7 +12,8 @@ import { apiPrivileges } from './api_privileges';
  * The All privilege's update API is checked and reported on `request.authzResult`
  * but does not gate the route: a read user still gets the notifications
  * addressed to them. System notifications that name no user are visible to
- * superusers only (see `resolveNotificationVisibility`).
+ * superusers and to callers granted the update privilege
+ * (see `resolveNotificationVisibility`).
  */
 export const NOTIFICATION_READ_AUTHZ = {
   authz: {

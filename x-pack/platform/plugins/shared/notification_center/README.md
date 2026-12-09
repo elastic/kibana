@@ -72,17 +72,19 @@ turn it off for a space. While it is off, the API privileges are not granted in 
 and every Notification Center route returns 403.
 
 Privilege names come from `ApiPrivileges`: `read_notifications` and `update_notifications`.
-Read and All do not share one API entry. A shared entry would let a read-only role call the
-mark routes.
+Mark-read and mark-all-read write only the caller's own read state, so the Read privilege is
+enough. The update API privilege stays on All and controls who can see system notifications
+that name no user.
 
 | Privilege | Routes | UI | Who can see what |
 | --------- | ------ | -- | ---------------- |
-| Read      | `GET` notifications and unread status | `show` (the bell) | Notifications whose `profile_uid` is the caller |
-| All       | Those, plus `POST` mark-read and mark-all-read | `show` and `update` | Those, plus system notifications that name no `profile_uid` |
+| Read      | `GET` notifications and unread status, plus `POST` mark-read and mark-all-read | `show` (the bell) | Notifications whose `profile_uid` is the caller |
+| All       | Those | `show` and `update` | Those, plus system notifications that name no `profile_uid` |
 
 A notification addressed to someone else is never returned. Read state stays per user either way.
-On Search projects the feature is filed under the Search category
-(`notificationCenter.category: enterpriseSearch`).
+The feature is registered under Management. Add a Search-project category override only once
+`xpack.notificationCenter.enabled` is on in that config; an override for an unregistered
+feature stops Kibana from starting.
 
 ## Notification-type flag strategy
 

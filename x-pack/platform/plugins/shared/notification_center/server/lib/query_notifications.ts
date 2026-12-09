@@ -42,19 +42,13 @@ export const NOTIFICATION_QUERY_RESULT_LIMIT = 1000;
 const buildFilters = (
   params: NotificationQueryParamsParsed,
   visibility: NotificationVisibility,
-  disabledNamespaces: readonly string[],
-  readAllBefore?: string
+  disabledNamespaces: readonly string[]
 ): QueryDslQueryContainer[] => {
   const { namespace, type, from, to } = params;
   const filters: QueryDslQueryContainer[] = [
     ...buildNotificationVisibilityFilters(visibility),
     ...buildDisabledNamespaceFilters(disabledNamespaces),
   ];
-  if (readAllBefore) {
-    // Cleared notifications stay in the index but leave the list. Nothing at or before the
-    // catch-up marker can be uncleared, so the range prunes backing indices and documents.
-    filters.push({ range: { '@timestamp': { gt: readAllBefore } } });
-  }
   if (namespace) {
     filters.push({ term: { namespace } });
   }
@@ -93,8 +87,8 @@ export class NotificationQueryService {
    * - Return only the newest doc per `notification_id`, collapse duplicates.
    * - Filter by the caller's space and audience, then disabled namespaces, namespace, type and time-range.
    * - Sort by newest first.
-   * - Leave out notifications the user cleared (read) when a read state is provided. They stay in
-   *   the index. Headless consumers don't have a read state and get the full list.
+   * - Annotate `isRead` when a read state is provided. Read rows stay in the list.
+   *   Headless consumers don't have a read state and get the list without `isRead`.
    */
   public async query(
     params: NotificationQueryParams = {},
@@ -107,8 +101,6 @@ export class NotificationQueryService {
     const resolvedReadState = await readState;
 
     // Over-fetch by one collapse group so a full page is distinguishable from a truncated one.
-    // Cleared overrides are dropped after the search, so allow for as many of them as exist.
-    const overrideCount = resolvedReadState ? Object.keys(resolvedReadState.overrides).length : 0;
     const response = await this.esClient.search<Notification>({
       index: NOTIFICATION_DATA_STREAM_NAME,
       // Elasticsearch creates the stream from its descriptor on the first submitted
@@ -116,17 +108,12 @@ export class NotificationQueryService {
       ignore_unavailable: true,
       query: {
         bool: {
-          filter: buildFilters(
-            validated,
-            visibility,
-            disabledNamespaces,
-            resolvedReadState?.readAllBefore
-          ),
+          filter: buildFilters(validated, visibility, disabledNamespaces),
         },
       },
       collapse: { field: 'notification_id' },
       sort: [{ '@timestamp': 'desc' }, { notification_id: 'asc' }],
-      size: NOTIFICATION_QUERY_RESULT_LIMIT + overrideCount + 1,
+      size: NOTIFICATION_QUERY_RESULT_LIMIT + 1,
       track_total_hits: false,
     });
 
@@ -143,10 +130,15 @@ export class NotificationQueryService {
       const notification = withoutLegacyDescription(parsed.data);
       if (!resolvedReadState) {
         items.push(notification);
-      } else if (
-        !isReadAt(resolvedReadState, notification.notification_id, notification['@timestamp'])
-      ) {
-        items.push({ ...notification, isRead: false });
+      } else {
+        items.push({
+          ...notification,
+          isRead: isReadAt(
+            resolvedReadState,
+            notification.notification_id,
+            notification['@timestamp']
+          ),
+        });
       }
     }
 

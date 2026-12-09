@@ -8,6 +8,7 @@
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { KibanaRequest, SecurityServiceStart } from '@kbn/core/server';
 import { ALL_SPACES } from '../../common/notification_schema';
+import { apiPrivileges } from '../api_privileges';
 
 /**
  * Who the caller is allowed to see notifications for.
@@ -18,7 +19,10 @@ export interface NotificationVisibility {
   spaceId: string;
   /** Absent for API keys and other callers with no user profile. */
   profileUid?: string;
-  /** Superuser: also include notifications that name no target user (system/Elastic). */
+  /**
+   * Also include notifications that name no target user. Granted to superusers and to
+   * callers with the All privilege (`update_notifications`).
+   */
   includeSystem: boolean;
 }
 
@@ -28,8 +32,9 @@ export interface NotificationVisibility {
  * A notification is in the current space when `space_ids` lists it or lists `*` (all spaces).
  * Notifications for other spaces are excluded.
  *
- * A regular user matches `profile_uid`. A superuser also matches documents with no
- * `profile_uid`. A caller who is neither addressed nor an admin matches nothing.
+ * A regular user matches `profile_uid`. A superuser, or a caller with the All privilege,
+ * also matches documents with no `profile_uid`. A caller who is neither addressed nor
+ * allowed to see system notifications matches nothing.
  */
 export const buildNotificationVisibilityFilters = (
   visibility: NotificationVisibility
@@ -60,16 +65,18 @@ export const buildNotificationVisibilityFilters = (
  */
 const SUPERUSER_ROLES = ['superuser', 'system_indices_superuser', 'admin'];
 
-/** Resolve visibility from the caller's space, profile, and superuser role. */
+/** Resolve visibility from the caller's space, profile, superuser role, and All privilege. */
 export const resolveNotificationVisibility = (
   request: KibanaRequest,
   security: SecurityServiceStart
 ): NotificationVisibility => {
   const user = security.authc.getCurrentUser(request);
   const profileUid = user?.profile_uid;
+  const hasAllPrivilege = request.authzResult?.[apiPrivileges.updateNotifications] === true;
   return {
     spaceId: request.spaceId,
     ...(profileUid && { profileUid }),
-    includeSystem: SUPERUSER_ROLES.some((role) => user?.roles?.includes(role)),
+    includeSystem:
+      hasAllPrivilege || SUPERUSER_ROLES.some((role) => user?.roles?.includes(role)),
   };
 };

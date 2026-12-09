@@ -14,7 +14,8 @@ export const NOTIFICATION_CENTER_FEATURE_ID = 'notificationCenter';
 
 /**
  * UI capabilities. `show` gates the header bell. `update` is granted only by
- * All and gates mark-read actions, matching the route privilege split.
+ * All and tracks the update API privilege (system notifications). Marking a
+ * notification read is available with Read, since it writes the caller's own state.
  */
 export const uiPrivileges = {
   show: 'show',

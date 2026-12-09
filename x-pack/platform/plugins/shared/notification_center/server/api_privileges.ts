@@ -10,8 +10,8 @@ import { ApiPrivileges } from '@kbn/core-security-server';
 /**
  * API privileges for the Notification Center feature.
  * Names come from `ApiPrivileges` (`read_notifications`, `update_notifications`).
- * `read` is on both feature privileges. `update` is only on All, so a read-only
- * role cannot mark notifications read.
+ * `read` is on both feature privileges and is enough to mark the caller's own
+ * notifications read. `update` is only on All and grants system-notification visibility.
  *
  * Lives on the server because `ApiPrivileges` ships from a server package.
  * The browser gates on UI capabilities (`show`, `update`) instead.

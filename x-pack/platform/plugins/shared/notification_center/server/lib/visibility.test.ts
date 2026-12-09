@@ -6,6 +6,7 @@
  */
 
 import type { KibanaRequest, SecurityServiceStart } from '@kbn/core/server';
+import { apiPrivileges } from '../api_privileges';
 import { resolveNotificationVisibility } from './visibility';
 
 const request = { spaceId: 'ops' } as unknown as KibanaRequest;
@@ -26,10 +27,22 @@ describe('resolveNotificationVisibility', () => {
     });
   });
 
-  it('does not treat an All-privilege role as a superuser', () => {
+  it('does not treat an All-privilege role name as a superuser', () => {
     expect(
       resolveNotificationVisibility(request, securityFor('u_admin', ['kibana_admin'])).includeSystem
     ).toBe(false);
+  });
+
+  it('includes system notifications when the All privilege is granted', () => {
+    const requestWithAll = {
+      spaceId: 'ops',
+      authzResult: { [apiPrivileges.updateNotifications]: true },
+    } as unknown as KibanaRequest;
+
+    expect(resolveNotificationVisibility(requestWithAll, securityFor())).toEqual({
+      spaceId: 'ops',
+      includeSystem: true,
+    });
   });
 
   it.each(['superuser', 'system_indices_superuser', 'admin'])(

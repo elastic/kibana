@@ -36,7 +36,7 @@ apiTest.describe(
       headers: Record<string, string>
     ) => {
       const response = await apiClient.post('api/core/capabilities', {
-        headers: { 'kbn-xsrf': 'scout', ...headers },
+        headers: { 'kbn-xsrf': 'scout', 'x-elastic-internal-origin': 'kibana', ...headers },
         body: { applications: [] },
         responseType: 'json',
       });
@@ -64,16 +64,18 @@ apiTest.describe(
       expect(capabilities.notificationCenter?.show).not.toBe(true);
     });
 
-    apiTest('lets a read role list notifications but not mark them read', async ({ apiClient }) => {
+    apiTest('lets a read role list notifications and mark them read', async ({ apiClient }) => {
       expect(await read.getNotifications(apiClient)).toHaveStatusCode(200);
       expect(await read.getUnreadStatus(apiClient)).toHaveStatusCode(200);
+      // Mark routes write only the caller's own read state, so Read is enough.
       expect(
         await read.markRead(apiClient, { notification_id: 'inference:modelStatus:model-1' })
-      ).toHaveStatusCode(403);
-      expect(await read.markAllRead(apiClient)).toHaveStatusCode(403);
+      ).toHaveStatusCode(200);
+      expect(await read.markAllRead(apiClient)).toHaveStatusCode(200);
 
       const capabilities = await capabilitiesFor(apiClient, readHeader);
       expect(capabilities.notificationCenter?.show).toBe(true);
+      // `update` stays on All: it tracks system-notification visibility, not mark-read.
       expect(capabilities.notificationCenter?.update).not.toBe(true);
     });
 

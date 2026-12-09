@@ -155,7 +155,7 @@ describe('notification read paths [integration]', () => {
       expect(items.find(({ notification_id: id }) => id === 'dup')?.title).toBe('dup v1');
     });
 
-    it('leaves cleared notifications out of the list, newest first', async () => {
+    it('keeps read rows in the list and annotates them, newest first', async () => {
       const { items } = await query(
         {},
         {
@@ -164,11 +164,15 @@ describe('notification read paths [integration]', () => {
         }
       );
 
-      // `recent-warning` is cleared by its override, the rest predate the marker.
+      // `recent-warning` is read via its override. Copies at or before the marker are read.
+      // Re-pushes after the marker stay unread.
       expect(items.map(({ notification_id: id, isRead }) => [id, isRead])).toEqual([
-        // Re-pushed after the marker, so the bulk catch-up is escaped.
+        ['recent-warning', true],
         ['revived', false],
         ['dup', false],
+        ['other-type', true],
+        ['old-error', true],
+        ['old-info', true],
       ]);
     });
 
