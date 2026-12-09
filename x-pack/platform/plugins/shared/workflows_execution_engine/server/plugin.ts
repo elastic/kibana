@@ -1153,6 +1153,22 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                     state: taskInstance.state,
                   };
                 }
+                // A workflow whose triggers no longer include a scheduled one has nothing to run on
+                // this schedule, for example after an upgrade by registered code dropped the trigger
+                // and left the task behind.
+                if (!workflow.definition?.triggers?.some(({ type }) => type === 'scheduled')) {
+                  logger.warn(
+                    `Skipping scheduled workflow ${workflowId}: it has no scheduled trigger anymore.`
+                  );
+                  stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+                    workflow_id: workflowId,
+                    space_id: spaceId,
+                    outcome: 'skipped',
+                  });
+                  return {
+                    state: taskInstance.state,
+                  };
+                }
                 // A task that carries a hash runs only when it matches what the workflow is bound to
                 // now. A mismatch means the workflow was saved again after the task was created or
                 // refreshed, so the run is skipped until the schedule is refreshed. A task without

@@ -434,8 +434,8 @@ describe('workflow:scheduled task runner', () => {
         id: workflowId,
         enabled: true,
         yaml: storedYaml,
-        ...workflowFields,
         definition: { name: 'test', enabled: true, triggers: [{ type: 'scheduled' }], steps: [] },
+        ...workflowFields,
       });
       const logger = initializerContext.logger.get();
       const warnSpy = jest.spyOn(logger, 'warn');
@@ -506,6 +506,55 @@ describe('workflow:scheduled task runner', () => {
       expectSkipped(
         await runWith({ definitionHash: computeDefinitionBinding({ yaml: 'name: other' }) })
       );
+    });
+
+    describe('for a workflow without a scheduled trigger', () => {
+      const expectSkippedForMissingTrigger = ({
+        result,
+        warnSpy,
+        setCustomTaskRunEventFields,
+      }: Awaited<ReturnType<typeof runWith>>) => {
+        expect(result).toEqual({ state: taskState });
+        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('no scheduled trigger'));
+        expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+          workflow_id: workflowId,
+          space_id: spaceId,
+          outcome: 'skipped',
+        });
+        expect(mockCheckAndSkipIfExistingScheduledExecution).not.toHaveBeenCalled();
+        expect(mockRunWorkflow).not.toHaveBeenCalled();
+      };
+
+      it('skips the run when the triggers no longer include a scheduled one', async () => {
+        expectSkippedForMissingTrigger(
+          await runWith(
+            { definitionHash: computeDefinitionBinding({ yaml: boundYaml }) },
+            boundYaml,
+            {
+              definition: {
+                name: 'test',
+                enabled: true,
+                triggers: [{ type: 'manual' }],
+                steps: [],
+              },
+            }
+          )
+        );
+      });
+
+      it('skips a task that has no definition hash too', async () => {
+        expectSkippedForMissingTrigger(
+          await runWith({ definitionHash: undefined }, boundYaml, {
+            definition: { name: 'test', enabled: true, triggers: [], steps: [] },
+          })
+        );
+      });
+
+      it('skips the run when the workflow has no valid definition', async () => {
+        expectSkippedForMissingTrigger(
+          await runWith({ definitionHash: undefined }, boundYaml, { definition: null })
+        );
+      });
     });
 
     describe('for a managed workflow', () => {
