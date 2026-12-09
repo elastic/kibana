@@ -134,6 +134,12 @@ const filteredFiles = filterFilesByPackages(
 
 On pull request builds, Jest unit and integration configs are narrowed to affected packages (see `pick_test_group_run_order` in CI stats). Moon's affected tasks are queried for comparison but do not change the scheduled configs. Add the GitHub label `ci:prevent-selective-testing` to run the full Jest suite instead. Touching files listed in `CRITICAL_FILES_JEST_*` in `const.ts` also skips filtering for the relevant test type.
 
+## PR FTR selection
+
+The FTR fanout uses the Git module dependency graph to recognize changes confined to one private solution. It then schedules only that solution's enabled FTR manifest entries, after the usual architecture, test-channel, and config-pattern filters. A change to shared or platform code, multiple solutions, an uncategorized path, or FTR runner/manifest inputs keeps the full eligible FTR set. Changes confined to known FTR-irrelevant paths or excluded test-only modules schedule no FTR configs. The `ci:prevent-selective-testing` label forces a full PR run.
+
+FTR starts a Kibana runtime, so module references do not describe every interaction a suite can observe. Solution-only selection is a coverage policy; on-merge builds still run the full FTR set and report the prospective selection in their shadow artifact. Keep unknown paths and dependency-resolution failures on the full-run path.
+
 ### Moon test tasks
 
 `regenerate_moon_projects` tags projects containing Jest, Jest integration, or Scout configs. One inherited task per runner and project exposes its config paths through Moon's `@files` token in `moon query tasks`. The selection helper maps changes inside a test suite to its config and treats shared source or upstream changes as affecting all configs in the project. CI compares that list with its current selection and retains its existing per-config sharding. Moon projects cannot be nested, so each config has one owning project.

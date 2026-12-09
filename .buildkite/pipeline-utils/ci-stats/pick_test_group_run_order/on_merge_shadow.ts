@@ -16,7 +16,7 @@ import {
   parseOnMergeSelection,
 } from '../../on-merge/selection.ts';
 import { resolveSelectiveTestingChanges } from './selective_changes.ts';
-import { getFtrSkipModules } from './selective_ftr.ts';
+import { filterFtrManifestEntries, getFtrSelection, type FtrSelection } from './selective_ftr.ts';
 import { isScoutPathOnlyDiff } from './selective_scout.ts';
 import {
   filterJestIntegrationConfigsByAffected,
@@ -38,19 +38,19 @@ export interface OnMergeShadowResult {
   changedFiles: number | null;
   jestUnit: ShadowTestTypeResult & { selectedConfigs: string[] };
   jestIntegration: ShadowTestTypeResult & { selectedConfigs: string[] };
-  ftr: ShadowTestTypeResult & { skipModules: string[] | null };
+  ftr: ShadowTestTypeResult & { selection: FtrSelection };
 }
 
 interface ShadowConfigs {
   jestUnitConfigs: string[];
   jestIntegrationConfigs: string[];
-  ftrConfigCount: number;
+  ftrManifestEntries: Array<{ path: string; domain: string }>;
 }
 
 /** Computes which Jest/FTR configs the on-merge selection would run, without changing the build. */
 export async function computeOnMergeShadow(
   selection: OnMergeSelection,
-  { jestUnitConfigs, jestIntegrationConfigs, ftrConfigCount }: ShadowConfigs
+  { jestUnitConfigs, jestIntegrationConfigs, ftrManifestEntries }: ShadowConfigs
 ): Promise<OnMergeShadowResult> {
   const { base, testTypes } = selection;
   const unitSelective = testTypes.jestUnit.mode === 'selective';
@@ -64,15 +64,15 @@ export async function computeOnMergeShadow(
 
   let selectedUnit = jestUnitConfigs;
   let selectedIntegration = jestIntegrationConfigs;
-  let ftrSkipModules: string[] | null = null;
+  let ftrSelection: FtrSelection = { mode: 'full' };
 
   if (changedFiles !== null && isScoutPathOnlyDiff(changedFiles)) {
     if (unitSelective) selectedUnit = [];
     if (integrationSelective) selectedIntegration = [];
-    if (ftrSelective) ftrSkipModules = [];
+    if (ftrSelective) ftrSelection = { mode: 'skip', modules: [] };
   } else if (changedFiles !== null) {
     if (ftrSelective) {
-      ftrSkipModules = await getFtrSkipModules(changedFiles);
+      ftrSelection = await getFtrSelection(changedFiles);
     }
     const selectiveCtx =
       unitSelective || integrationSelective
@@ -109,9 +109,9 @@ export async function computeOnMergeShadow(
     },
     ftr: {
       decision: testTypes.ftr,
-      total: ftrConfigCount,
-      selected: ftrSkipModules === null ? ftrConfigCount : 0,
-      skipModules: ftrSkipModules,
+      total: ftrManifestEntries.length,
+      selected: filterFtrManifestEntries(ftrManifestEntries, ftrSelection).length,
+      selection: ftrSelection,
     },
   };
 }
