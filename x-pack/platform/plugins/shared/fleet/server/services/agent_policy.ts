@@ -172,6 +172,7 @@ import {
   getFullAgentPolicy,
   validateOutputForPolicy,
   validateRequiredVersions,
+  isAutomaticAgentUpgradesAvailable,
 } from './agent_policies';
 import { auditLoggingService } from './audit_logging';
 import { licenseService } from './license';
@@ -1238,6 +1239,8 @@ class AgentPolicyService {
       'monitoring_http',
       'monitoring_diagnostics',
       'advanced_settings',
+      'keep_monitoring_alive',
+      'required_versions',
     ]);
     // Policies saved before the OpenTelemetry collector keys were denied may still hold them in
     // `overrides`: do not carry them into the new policy.
@@ -1249,6 +1252,14 @@ class AgentPolicyService {
         );
       }
       copiedAttributes.overrides = overrides;
+    }
+    // `create` rejects required_versions without the feature flag or an Enterprise license: drop
+    // them rather than failing the copy.
+    if (copiedAttributes.required_versions && !isAutomaticAgentUpgradesAvailable()) {
+      logger.warn(
+        `Not copying required_versions of agent policy [${id}]: automatic agent upgrades are not available`
+      );
+      delete copiedAttributes.required_versions;
     }
 
     const newAgentPolicy = await this.create(
