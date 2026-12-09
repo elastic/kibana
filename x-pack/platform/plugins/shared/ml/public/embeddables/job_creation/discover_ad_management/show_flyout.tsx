@@ -13,7 +13,8 @@ import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { DashboardStart } from '@kbn/dashboard-plugin/public';
 import type { CPSPluginStart } from '@kbn/cps/public/types';
 import type { DiscoverADManagementContext } from '@kbn/ml-ui-actions';
-import { createFlyout, type FlyoutComponentProps } from '../common/create_flyout';
+import type { FlyoutComponentProps } from '../common/create_flyout';
+import { createPushFlyout } from '../common/create_push_flyout';
 import { DiscoverADManagementFlyout } from './flyout/flyout';
 
 export async function showDiscoverADManagementFlyout(
@@ -33,5 +34,15 @@ export async function showDiscoverADManagementFlyout(
       }}
     />
   );
-  return createFlyout(Comp, coreStart, share, data, dashboardService, undefined, cps);
+  return createPushFlyout({
+    FlyoutComponent: Comp,
+    coreStart,
+    share,
+    data,
+    dashboardService,
+    cps,
+    size: '35vw',
+    ariaLabelledBy: 'ml-flyout-layer-title',
+    'data-test-subj': 'mlDiscoverADManagementFlyout',
+  });
 }

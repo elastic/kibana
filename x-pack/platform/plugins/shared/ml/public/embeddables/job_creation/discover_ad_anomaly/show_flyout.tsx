@@ -14,7 +14,8 @@ import type { DashboardStart } from '@kbn/dashboard-plugin/public';
 import { KibanaContextProvider, useKibana } from '@kbn/kibana-react-plugin/public';
 import type { DiscoverADAnomalyContext } from '@kbn/ml-ui-actions';
 import type { MlStartDependencies } from '../../../plugin';
-import { createFlyout, type FlyoutComponentProps } from '../common/create_flyout';
+import type { FlyoutComponentProps } from '../common/create_flyout';
+import { createPushFlyout } from '../common/create_push_flyout';
 import { DiscoverADAnomalyFlyout } from './flyout';
 
 // The charts and table use the other plugins' services, as the Anomaly Explorer page provides them
@@ -51,12 +52,15 @@ export async function showDiscoverADAnomalyFlyout(
     </WithPluginServices>
   );
 
-  // A resizable push flyout, so the chart stays usable beside it
-  await createFlyout(Comp, coreStart, share, data, dashboardService, undefined, undefined, {
-    type: 'push',
-    resizable: true,
-    ownFocus: false,
-    'aria-labelledby': 'mlDiscoverADAnomalyFlyoutTitle',
+  // A push flyout, so the chart stays usable beside it
+  await createPushFlyout({
+    FlyoutComponent: Comp,
+    coreStart,
+    share,
+    data,
+    dashboardService,
+    size: '35vw',
+    ariaLabelledBy: 'mlDiscoverADAnomalyFlyoutTitle',
     'data-test-subj': 'mlDiscoverADAnomalyFlyout',
   });
   onClose?.();
