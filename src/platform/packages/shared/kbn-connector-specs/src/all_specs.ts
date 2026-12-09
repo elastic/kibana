@@ -111,3 +111,4 @@ export * from './specs/crowdstrike2/crowdstrike2';
 export * from './specs/cisco_duo/cisco_duo';
 export * from './specs/pingone/pingone';
 export * from './specs/fortigate/fortigate';
+export * from './specs/onelogin/onelogin';

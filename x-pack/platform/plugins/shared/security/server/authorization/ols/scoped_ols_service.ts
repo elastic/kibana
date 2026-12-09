@@ -24,6 +24,7 @@ import {
   generalAccessPermits,
   getOperationsAtAccess,
   type InitialAccess,
+  isReservedOperation,
   ObjectAccessError,
   prepareAclChange,
   prepareInitialAcl,
@@ -173,6 +174,12 @@ export interface ScopedOlsServiceContract {
   prepareInitialAcl(params: OlsPrepareInitialAclParams): Promise<Acl | undefined>;
   /** See {@link ScopedOlsService.authorizeChange}. */
   authorizeChange(params: OlsAuthorizeChangeParams): Promise<OlsAuthorizedChange>;
+  /** See {@link ScopedOlsService.getPolicy}. */
+  getPolicy(type: string): AccessPolicy | undefined;
+  /** See {@link ScopedOlsService.getAccessPrivilegeActions}. */
+  getAccessPrivilegeActions(policy: AccessPolicy, access: EntryAccess): string[];
+  /** See {@link ScopedOlsService.getOperationPrivilegeActions}. */
+  getOperationPrivilegeActions(policy: AccessPolicy, names: string[]): string[];
 }
 
 /**
@@ -655,20 +662,56 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
     };
   }
 
-  private getPolicy(type: string) {
+  /**
+   * Returns the access policy of a type.
+   *
+   * @param type The object type.
+   * @returns The access policy, or `undefined` when the type has none.
+   */
+  public getPolicy(type: string): AccessPolicy | undefined {
     return this.params.policies.getAccessPolicy(type);
   }
 
   /**
    * Returns the privilege actions that every operation an access permits needs. The access doesn't
    * have to be one the type lets entries grant.
+   *
+   * @param policy The access policy of the type.
+   * @param access The access whose operations to collect.
+   * @returns Each privilege action one time.
    */
-  private getAccessPrivilegeActions(policy: AccessPolicy, access: EntryAccess) {
+  public getAccessPrivilegeActions(policy: AccessPolicy, access: EntryAccess): string[] {
+    // A reserved operation, such as `manage_access` for `manage`, belongs to the platform, so no
+    // policy defines it. It needs the privileges of the `edit` operation, which `manage` already
+    // collects. The other names are own operations of the policy.
+    return this.getOperationPrivilegeActions(
+      policy,
+      [...getOperationsAtAccess(policy, access)].filter((name) => !isReservedOperation(name))
+    );
+  }
+
+  /**
+   * Returns the privilege actions that the named operations need. A caller check uses it for the
+   * operation that it gates, as {@link getPermissions} does, because an access can permit other
+   * operations with privileges that the caller doesn't need.
+   *
+   * @param policy The access policy of the type.
+   * @param names The names of the operations.
+   * @returns Each privilege action one time. The list is empty when the operations need no feature
+   *   privileges.
+   * @throws When the policy doesn't define one of the operations as its own property, so that a
+   *   caller check fails closed rather than skip the operation.
+   */
+  public getOperationPrivilegeActions(policy: AccessPolicy, names: string[]): string[] {
     return [
       ...new Set(
-        [...getOperationsAtAccess(policy, access)].flatMap((name) => {
-          const operation = policy.operations[name];
-          return operation ? this.getPrivilegeActions(operation) : [];
+        names.flatMap((name) => {
+          // Only own properties, so that a name such as `toString` or an inherited operation finds
+          // no operation.
+          if (!Object.hasOwn(policy.operations, name)) {
+            throw new Error(`Operation "${name}" is not defined by the access policy.`);
+          }
+          return this.getPrivilegeActions(policy.operations[name]);
         })
       ),
     ];

@@ -7,6 +7,7 @@
     ".ansible_controller",
     ".aws",
     ".aws_lambda",
+    ".aws_ssm",
     ".azure-blob",
     ".bedrock",
     ".bigquery",
@@ -58,6 +59,7 @@
     ".notion",
     ".okta",
     ".one_drive",
+    ".onelogin",
     ".opsgenie",
     ".outlook",
     ".pagerduty",
@@ -162,6 +164,23 @@
     "aws_lambda.getFunction",
     "aws_lambda.invoke",
     "aws_lambda.listFunctions",
+    "aws_ssm.cancelCommand",
+    "aws_ssm.describeInstanceInformation",
+    "aws_ssm.findNodesByInventory",
+    "aws_ssm.getAutomationExecution",
+    "aws_ssm.getCommandInvocation",
+    "aws_ssm.getDocument",
+    "aws_ssm.getInventory",
+    "aws_ssm.getParameter",
+    "aws_ssm.listAutomationExecutions",
+    "aws_ssm.listCommandInvocations",
+    "aws_ssm.listCommands",
+    "aws_ssm.listDocuments",
+    "aws_ssm.putParameter",
+    "aws_ssm.sendCommand",
+    "aws_ssm.sendCommandToTargets",
+    "aws_ssm.startAutomationExecution",
+    "aws_ssm.stopAutomationExecution",
     "azure-blob.getBlob",
     "azure-blob.getBlobProperties",
     "azure-blob.listBlobs",
@@ -834,6 +853,16 @@
     "one_drive.listRecentFiles",
     "one_drive.listSharedWithMe",
     "one_drive.search",
+    "onelogin.deleteUser",
+    "onelogin.getEvents",
+    "onelogin.getUser",
+    "onelogin.getUserApps",
+    "onelogin.getUserRoles",
+    "onelogin.listUsers",
+    "onelogin.lockUser",
+    "onelogin.logUserOut",
+    "onelogin.setPasswordCleartext",
+    "onelogin.unlockUser",
     "opsgenie.closeAlert",
     "opsgenie.createAlert",
     "outlook.getAttachment",
@@ -1265,11 +1294,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "761a6fcdbe1b623e17087a295877131eaa024640a6c3d6037739e01feac05dd9"
+      "sha256": "0d6ed2529fb57c660f60208616ae10d8a2b48b3490310d7dfd23365a0b3ba92a"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "6a1e9096c13b4a3ca1123dcd52371a50444f902f8b6f576b4c816497b9ab75b3"
+      "sha256": "2a13dc3f4b25af17d00ec233b857ca842d1f4f18b047991e4a647ff8f9a9df53"
     }
   }
 }

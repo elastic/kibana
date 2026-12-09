@@ -1,5 +1,5 @@
 {
-  "sha1": "44759001fd903542baabbec4debabfdebde369c9",
+  "sha1": "96f705e35c19acc87b10753b218fa7fc5d12a65b",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -341,6 +341,76 @@
       }
     },
     {
+      "id": "c10239bffd694d2-74fa29c5afdf6d4",
+      "title": "deprecated `siem` versions keep their app: and api: actions pins the app: and api: actions of every siem privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_app_api_actions.spec.ts",
+        "line": 107,
+        "column": 26
+      }
+    },
+    {
+      "id": "c10239bffd694d2-604b49811ef9f5c",
+      "title": "deprecated `siem` versions keep their app: and api: actions pins the app: and api: actions of every siemV2 privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_app_api_actions.spec.ts",
+        "line": 107,
+        "column": 26
+      }
+    },
+    {
+      "id": "c10239bffd694d2-ea82614579fb6ac",
+      "title": "deprecated `siem` versions keep their app: and api: actions pins the app: and api: actions of every siemV3 privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_app_api_actions.spec.ts",
+        "line": 107,
+        "column": 26
+      }
+    },
+    {
+      "id": "c10239bffd694d2-5951a506d8f4785",
+      "title": "deprecated `siem` versions keep their app: and api: actions pins the app: and api: actions of every siemV4 privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_app_api_actions.spec.ts",
+        "line": 107,
+        "column": 26
+      }
+    },
+    {
+      "id": "c10239bffd694d2-dd2c744f602070f",
+      "title": "deprecated `siem` versions keep their app: and api: actions keeps the actions the endpoint list relies on in every deprecated version",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_app_api_actions.spec.ts",
+        "line": 134,
+        "column": 36
+      }
+    },
+    {
       "id": "60214e2b70f57e2-1dfffa94c293b93",
       "title": "deprecated `siem` versions map onto current `ui:` actions maps siem ui: actions onto siemV5 in both directions",
       "expectedStatus": "passed",
@@ -352,8 +422,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_ui_actions.spec.ts",
-        "line": 223,
-        "column": 11
+        "line": 197,
+        "column": 55
       }
     },
     {
@@ -368,8 +438,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_ui_actions.spec.ts",
-        "line": 223,
-        "column": 11
+        "line": 197,
+        "column": 55
       }
     },
     {
@@ -384,8 +454,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_ui_actions.spec.ts",
-        "line": 223,
-        "column": 11
+        "line": 197,
+        "column": 55
       }
     },
     {
@@ -400,8 +470,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_ui_actions.spec.ts",
-        "line": 223,
-        "column": 11
+        "line": 197,
+        "column": 55
       }
     },
     {

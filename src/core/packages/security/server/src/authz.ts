@@ -22,6 +22,11 @@ export interface CoreAuthorizationService {
 export enum AuthzOptOutReason {
   DelegateToESClient = 'Route delegates authorization to the scoped ES client',
   DelegateToSOClient = 'Route delegates authorization to the scoped SO client',
+  /**
+   * The route handler checks the access policy of the type and the feature privileges of the
+   * caller through the object-level security (OLS) service.
+   */
+  DelegateToOls = 'Route delegates authorization to the object-level security (OLS) service',
   ServeStaticFiles = 'Route serves static files that do not require authorization',
 }
 
@@ -39,6 +44,11 @@ export class AuthzDisabled {
   static readonly delegateToSOClient = AuthzDisabled.fromReason(
     AuthzOptOutReason.DelegateToSOClient
   );
+  /**
+   * The route handler checks the access policy of the type and the feature privileges of the
+   * caller through the object-level security (OLS) service.
+   */
+  static readonly delegateToOls = AuthzDisabled.fromReason(AuthzOptOutReason.DelegateToOls);
   static readonly serveStaticFiles = AuthzDisabled.fromReason(AuthzOptOutReason.ServeStaticFiles);
 }
 

@@ -1,5 +1,5 @@
 {
-  "sha1": "b756bed23b3025206bbe83827a6c184217f80d31",
+  "sha1": "387aaf231fb17d9acfebae3c3e18ef60ceb47bbb",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -20,8 +20,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/blocked_saved_objects_api.spec.ts",
-        "line": 49,
-        "column": 9
+        "line": 43,
+        "column": 12
       }
     },
     {
@@ -40,8 +40,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/blocked_saved_objects_api.spec.ts",
-        "line": 49,
-        "column": 9
+        "line": 43,
+        "column": 12
       }
     },
     {
@@ -60,8 +60,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/blocked_saved_objects_api.spec.ts",
-        "line": 49,
-        "column": 9
+        "line": 43,
+        "column": 12
       }
     },
     {
@@ -80,8 +80,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/blocked_saved_objects_api.spec.ts",
-        "line": 49,
-        "column": 9
+        "line": 43,
+        "column": 12
       }
     },
     {
@@ -100,8 +100,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/blocked_saved_objects_api.spec.ts",
-        "line": 49,
-        "column": 9
+        "line": 43,
+        "column": 12
       }
     },
     {
@@ -120,8 +120,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/blocked_saved_objects_api.spec.ts",
-        "line": 49,
-        "column": 9
+        "line": 43,
+        "column": 12
       }
     },
     {
@@ -140,8 +140,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/blocked_saved_objects_api.spec.ts",
-        "line": 49,
-        "column": 9
+        "line": 43,
+        "column": 12
       }
     },
     {
@@ -160,8 +160,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/blocked_saved_objects_api.spec.ts",
-        "line": 49,
-        "column": 9
+        "line": 43,
+        "column": 12
       }
     },
     {
@@ -180,8 +180,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/blocked_saved_objects_api.spec.ts",
-        "line": 49,
-        "column": 9
+        "line": 43,
+        "column": 12
       }
     },
     {
@@ -200,8 +200,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/blocked_saved_objects_api.spec.ts",
-        "line": 49,
-        "column": 9
+        "line": 43,
+        "column": 12
       }
     },
     {
@@ -213,8 +213,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/bundle_compression.spec.ts",
-        "line": 25,
-        "column": 12
+        "line": 30,
+        "column": 10
       }
     },
     {
@@ -226,8 +226,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/bundle_compression.spec.ts",
-        "line": 34,
-        "column": 7
+        "line": 40,
+        "column": 10
       }
     },
     {
@@ -239,8 +239,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/bundle_compression.spec.ts",
-        "line": 42,
-        "column": 72
+        "line": 50,
+        "column": 10
       }
     },
     {
@@ -252,8 +252,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/bundle_compression.spec.ts",
-        "line": 52,
-        "column": 18
+        "line": 60,
+        "column": 10
       }
     },
     {
@@ -272,8 +272,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/capabilities.spec.ts",
-        "line": 18,
-        "column": 11
+        "line": 22,
+        "column": 10
       }
     },
     {
@@ -292,8 +292,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/compression.spec.ts",
-        "line": 17,
-        "column": 11
+        "line": 21,
+        "column": 10
       }
     },
     {
@@ -312,8 +312,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/compression.spec.ts",
-        "line": 25,
-        "column": 24
+        "line": 32,
+        "column": 10
       }
     },
     {
@@ -325,8 +325,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/cookies.spec.ts",
-        "line": 17,
-        "column": 48
+        "line": 21,
+        "column": 10
       }
     },
     {
@@ -338,8 +338,21 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/cookies.spec.ts",
-        "line": 26,
-        "column": 8
+        "line": 33,
+        "column": 10
+      }
+    },
+    {
+      "id": "5eb07c12a1c42b6-758fd93e2449608",
+      "title": "status page without credentials renders the anonymous core app instead of redirecting to login",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/core/packages/core/test/scout/api/tests/status_page_anonymous.spec.ts",
+        "line": 20,
+        "column": 12
       }
     },
     {
@@ -358,8 +371,28 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/status.spec.ts",
-        "line": 21,
-        "column": 5
+        "line": 27,
+        "column": 10
+      }
+    },
+    {
+      "id": "26d01d6e2740e1e-033955f329ca2f4",
+      "title": "kibana status api returns at least the overall status level without credentials",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/core/packages/core/test/scout/api/tests/status.spec.ts",
+        "line": 70,
+        "column": 10
       }
     },
     {
@@ -378,8 +411,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/status.spec.ts",
-        "line": 58,
-        "column": 12
+        "line": 90,
+        "column": 10
       }
     },
     {
@@ -398,8 +431,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/translations.spec.ts",
-        "line": 27,
-        "column": 38
+        "line": 33,
+        "column": 10
       }
     },
     {
@@ -418,8 +451,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/translations.spec.ts",
-        "line": 43,
-        "column": 12
+        "line": 50,
+        "column": 10
       }
     },
     {
@@ -438,8 +471,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/translations.spec.ts",
-        "line": 55,
-        "column": 14
+        "line": 70,
+        "column": 10
       }
     },
     {
@@ -458,8 +491,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_crud.spec.ts",
-        "line": 36,
-        "column": 45
+        "line": 40,
+        "column": 10
       }
     },
     {
@@ -478,8 +511,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_crud.spec.ts",
-        "line": 58,
-        "column": 52
+        "line": 61,
+        "column": 10
       }
     },
     {
@@ -498,8 +531,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_crud.spec.ts",
-        "line": 72,
-        "column": 22
+        "line": 78,
+        "column": 10
       }
     },
     {
@@ -518,8 +551,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_crud.spec.ts",
-        "line": 84,
-        "column": 13
+        "line": 91,
+        "column": 10
       }
     },
     {
@@ -538,8 +571,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_crud.spec.ts",
-        "line": 97,
-        "column": 80
+        "line": 108,
+        "column": 10
       }
     },
     {
@@ -558,8 +591,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_crud.spec.ts",
-        "line": 112,
-        "column": 12
+        "line": 121,
+        "column": 10
       }
     },
     {
@@ -578,8 +611,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_metadata_unauthenticated.spec.ts",
-        "line": 21,
-        "column": 15
+        "line": 24,
+        "column": 14
       }
     },
     {
@@ -598,8 +631,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_metadata_unauthenticated.spec.ts",
-        "line": 21,
-        "column": 15
+        "line": 24,
+        "column": 14
       }
     },
     {
@@ -618,8 +651,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_metadata.spec.ts",
-        "line": 52,
-        "column": 11
+        "line": 58,
+        "column": 10
       }
     },
     {
@@ -638,8 +671,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_metadata.spec.ts",
-        "line": 68,
-        "column": 13
+        "line": 78,
+        "column": 10
       }
     },
     {
@@ -659,7 +692,7 @@
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_validate.spec.ts",
         "line": 31,
-        "column": 11
+        "column": 10
       }
     },
     {
@@ -678,8 +711,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_validate.spec.ts",
-        "line": 47,
-        "column": 7
+        "line": 50,
+        "column": 10
       }
     },
     {
@@ -698,8 +731,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_validate.spec.ts",
-        "line": 65,
-        "column": 7
+        "line": 68,
+        "column": 10
       }
     },
     {
@@ -718,8 +751,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_validate.spec.ts",
-        "line": 82,
-        "column": 7
+        "line": 85,
+        "column": 10
       }
     }
   ]

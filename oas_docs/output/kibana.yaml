@@ -92929,6 +92929,10 @@ paths:
                         timestampField: '@timestamp'
                         type: service
                     excludedUserNames: []
+                    historySnapshot:
+                      frequency: 24h
+                      retentionDays: 60
+                      status: started
                     status: running
           description: Indicates a successful response.
       summary: Get Entity Store status
@@ -190826,6 +190830,7 @@ components:
                     - read
                     - decrypt
                     - execute
+                    - configuration
                     - unknown
                     - license
                     - timeout
@@ -190926,6 +190931,7 @@ components:
                 - read
                 - decrypt
                 - execute
+                - configuration
                 - unknown
                 - license
                 - timeout
