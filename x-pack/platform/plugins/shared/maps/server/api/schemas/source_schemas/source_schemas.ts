@@ -6,8 +6,8 @@
  */
 
 import { z, lazySchema } from '@kbn/zod';
-import { SOURCE_TYPES } from '../../../../../common';
-import { MVT_FIELD_TYPE } from '../../../../../common/constants';
+import { SOURCE_TYPES } from '../../../../common';
+import { MVT_FIELD_TYPE } from '../../../../common/constants';
 import {
   ESGeoGridSourceSchema,
   ESGeoLineSourceSchema,

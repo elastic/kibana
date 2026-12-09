@@ -4,9 +4,12 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import type { ContentManagementServicesDefinition as ServicesDefinition } from '@kbn/object-versioning';
+import type {
+  ContentManagementServicesDefinition as ServicesDefinition,
+  Version,
+} from '@kbn/object-versioning';
 import { savedObjectSchema } from '@kbn/content-management-utils/zod';
-import { mapAttributesSchema } from './map_attributes_schema/map_attributes_schema';
+import { mapAttributesSchema } from '../api/schemas/map_attributes_schema/map_attributes_schema';
 
 export const mapSavedObjectSchema = savedObjectSchema(mapAttributesSchema);
 
@@ -20,4 +23,8 @@ export const serviceDefinition: ServicesDefinition = {
       },
     },
   },
+};
+
+export const cmServicesDefinition: { [version: Version]: ServicesDefinition } = {
+  1: serviceDefinition,
 };

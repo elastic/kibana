@@ -6,11 +6,7 @@
  */
 
 import { z, lazySchema } from '@kbn/zod';
-import {
-  COLOR_MAP_TYPE,
-  DATA_MAPPING_FUNCTION,
-  STYLE_TYPE,
-} from '../../../../../../common/constants';
+import { COLOR_MAP_TYPE, DATA_MAPPING_FUNCTION, STYLE_TYPE } from '../../../../../common/constants';
 import { fieldMetaOptionsSchema } from './field_meta_options_schema';
 import { styleFieldSchema } from './style_field_schema';
 

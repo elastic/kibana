@@ -7,7 +7,7 @@
 
 import { z, lazySchema } from '@kbn/zod';
 import { querySchema } from '@kbn/es-query-server';
-import { SOURCE_TYPES } from '../../../../../common';
+import { SOURCE_TYPES } from '../../../../common';
 import { BaseESAggSourceSchema } from './es_agg_source_schemas';
 
 export const ESJoinSourceSchema = lazySchema(() =>

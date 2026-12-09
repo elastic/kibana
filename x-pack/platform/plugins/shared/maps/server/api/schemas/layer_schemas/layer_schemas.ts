@@ -7,7 +7,7 @@
 
 import { z, lazySchema } from '@kbn/zod';
 import { querySchema } from '@kbn/es-query-server';
-import { LAYER_TYPE } from '../../../../../common';
+import { LAYER_TYPE } from '../../../../common';
 import {
   EMSFileSourceSchema,
   EMSTMSSourceSchema,
