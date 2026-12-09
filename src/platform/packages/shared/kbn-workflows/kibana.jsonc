@@ -31,7 +31,6 @@
       "!managed/definitions/nightshift_investigations/investigation/bound_investigation_workflow.yaml",
       "!managed/definitions/nightshift_investigations/sandbox_materialize_workspace/sandbox_materialize_workspace_workflow.yaml",
       "!managed/definitions/nightshift_investigations/slack_thread/slack_thread_workflow.yaml",
-      "!managed/definitions/security_rule_search/rule_search.yaml",
       "!managed/definitions/significant_events/scheduled_detection.yaml",
       "!managed/definitions/significant_events/scheduled_review.yaml"
     ]

@@ -40,7 +40,11 @@ export const ruleSearchDocumentId = (spaceId: string, ruleId: string): string =>
 
 const ruleSearchMarkerId = (spaceId: string): string => `marker:${spaceId}`;
 
+/** Bump on each mapping change. Only add fields: `putMapping` cannot change or remove a field. */
+const MAPPINGS_VERSION = 1;
+
 const MAPPINGS: MappingTypeMapping = {
+  _meta: { version: MAPPINGS_VERSION },
   dynamic: 'strict',
   properties: {
     type: { type: 'keyword' },
@@ -60,6 +64,12 @@ const MAPPINGS: MappingTypeMapping = {
 
 export const ensureRuleSearchIndex = async (esClient: ElasticsearchClient): Promise<void> => {
   if (await esClient.indices.exists({ index: RULE_SEARCH_INDEX })) {
+    const { [RULE_SEARCH_INDEX]: current } = await esClient.indices.getMapping({
+      index: RULE_SEARCH_INDEX,
+    });
+    if (current?.mappings._meta?.version !== MAPPINGS_VERSION) {
+      await esClient.indices.putMapping({ index: RULE_SEARCH_INDEX, ...MAPPINGS });
+    }
     return;
   }
   try {

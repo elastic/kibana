@@ -991,7 +991,6 @@ export class Plugin implements ISecuritySolutionPlugin {
       core,
       licensing: plugins.licensing,
       alerting: plugins.alerting,
-      security: plugins.security,
       workflowsExtensions: plugins.workflowsExtensions,
       workflowsManagement: this.workflowsManagementApi,
     });

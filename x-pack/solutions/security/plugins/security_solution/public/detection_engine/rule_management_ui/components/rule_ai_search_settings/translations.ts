@@ -32,14 +32,6 @@ export const INDEXING_FAILED = i18n.translate(
   { defaultMessage: 'Indexing failed. AI search tries again in 10 minutes.' }
 );
 
-export const MANAGE_PRIVILEGE_REQUIRED = i18n.translate(
-  'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.managePrivilegeRequired',
-  {
-    defaultMessage:
-      'Only an administrator with the manage_security privilege can turn AI search on or off.',
-  }
-);
-
 export const READY = i18n.translate(
   'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.ready',
   { defaultMessage: 'Ready' }

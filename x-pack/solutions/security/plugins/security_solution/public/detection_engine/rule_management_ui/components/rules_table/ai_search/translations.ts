@@ -21,10 +21,6 @@ export const GATE_REASONS: Record<RuleAiSearchGateReason, string> = {
     'xpack.securitySolution.detectionEngine.rules.aiSearch.reason.aiFeaturesOff',
     { defaultMessage: 'The "Use AI features" setting is off in this space.' }
   ),
-  service_accounts_off: i18n.translate(
-    'xpack.securitySolution.detectionEngine.rules.aiSearch.reason.serviceAccountsOff',
-    { defaultMessage: 'Service accounts are not available in this deployment.' }
-  ),
   models_missing: i18n.translate(
     'xpack.securitySolution.detectionEngine.rules.aiSearch.reason.modelsMissing',
     {

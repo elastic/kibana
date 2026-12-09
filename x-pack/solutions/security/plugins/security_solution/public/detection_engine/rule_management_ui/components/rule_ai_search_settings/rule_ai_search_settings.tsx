@@ -45,13 +45,6 @@ const RuleAiSearchStatus = ({ status }: { status: GetRuleAiSearchStatusResponse 
   );
 };
 
-const getHint = (status: GetRuleAiSearchStatusResponse | undefined): string | undefined => {
-  if (status && !status.can_manage) {
-    return i18n.MANAGE_PRIVILEGE_REQUIRED;
-  }
-  return status?.gate.reason ? GATE_REASONS[status.gate.reason] : undefined;
-};
-
 interface RuleAiSearchSettingsProps {
   isShown: boolean;
   status: GetRuleAiSearchStatusResponse | undefined;
@@ -81,12 +74,15 @@ export const RuleAiSearchSettings = ({
         <p>{i18n.SETTINGS_DESCRIPTION}</p>
       </EuiText>
       <EuiSpacer size="s" />
-      <EuiFormRow helpText={getHint(status)} data-test-subj="ruleAiSearchSwitchRow">
+      <EuiFormRow
+        helpText={status?.gate.reason ? GATE_REASONS[status.gate.reason] : undefined}
+        data-test-subj="ruleAiSearchSwitchRow"
+      >
         <EuiSwitch
           label={i18n.SETTINGS_SWITCH_LABEL}
           checked={checked}
           // Turning off stays possible when the gate closes, for example after a license change.
-          disabled={isDisabled || !status?.can_manage || (status.gate.reason != null && !checked)}
+          disabled={isDisabled || !status || (status.gate.reason != null && !checked)}
           onChange={(event) => onChange(event.target.checked)}
           data-test-subj="ruleAiSearchSwitch"
         />

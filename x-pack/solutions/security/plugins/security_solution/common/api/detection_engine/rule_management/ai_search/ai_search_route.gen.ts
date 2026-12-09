@@ -20,7 +20,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
  * Why AI search cannot run at all, in the order the gate checks it.
  */
 export const RuleAiSearchGateReason = lazySchema(() =>
-  z.enum(['license', 'ai_features_off', 'service_accounts_off', 'models_missing'])
+  z.enum(['license', 'ai_features_off', 'models_missing'])
 );
 export type RuleAiSearchGateReason = z.infer<typeof RuleAiSearchGateReason>;
 export type RuleAiSearchGateReasonEnum = typeof RuleAiSearchGateReason.enum;
@@ -89,14 +89,6 @@ export const GetRuleAiSearchStatusResponse = lazySchema(() =>
         .boolean()
         .describe(
           'The first sync is not complete, and the last run of the workflow of the space failed.'
-        ),
-      /**
-       * The user can turn AI search on and off. It requires the `manage_security` cluster privilege.
-       */
-      can_manage: z
-        .boolean()
-        .describe(
-          'The user can turn AI search on and off. It requires the `manage_security` cluster privilege.'
         ),
     })
     .strict()

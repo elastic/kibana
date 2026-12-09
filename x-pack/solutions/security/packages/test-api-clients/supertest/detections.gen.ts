@@ -226,7 +226,6 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
   },
   /**
       * Turns off the workflow of the space. The rule documents of the space stay in the index.
-Requires the `manage_security` cluster privilege and a Kibana privilege in all spaces.
 
       */
   disableRuleAiSearch(kibanaSpace: string = 'default') {
@@ -237,9 +236,8 @@ Requires the `manage_security` cluster privilege and a Kibana privilege in all s
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
   },
   /**
-      * Creates the service account if it does not exist, installs or turns on the workflow of the
-space, and starts the first sync. Requires the `manage_security` cluster privilege and a Kibana
-privilege in all spaces.
+      * Installs or turns on the workflow of the space, and starts the first sync. The scheduled runs
+use an API key of the user who turns AI search on.
 
       */
   enableRuleAiSearch(kibanaSpace: string = 'default') {

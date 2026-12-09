@@ -25,7 +25,6 @@ paths:
                   - enabled
                   - first_sync_complete
                   - first_sync_failed
-                  - can_manage
                 properties:
                   gate:
                     $ref: '#/components/schemas/RuleAiSearchGate'
@@ -38,9 +37,6 @@ paths:
                   first_sync_failed:
                     type: boolean
                     description: The first sync is not complete, and the last run of the workflow of the space failed.
-                  can_manage:
-                    type: boolean
-                    description: The user can turn AI search on and off. It requires the `manage_security` cluster privilege.
 
   /internal/detection_engine/rules/ai_search/_enable:
     post:
@@ -50,9 +46,8 @@ paths:
       operationId: EnableRuleAiSearch
       summary: Turn on AI search in the space
       description: |
-        Creates the service account if it does not exist, installs or turns on the workflow of the
-        space, and starts the first sync. Requires the `manage_security` cluster privilege and a Kibana
-        privilege in all spaces.
+        Installs or turns on the workflow of the space, and starts the first sync. The scheduled runs
+        use an API key of the user who turns AI search on.
       tags:
         - Rules API
       responses:
@@ -70,8 +65,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RuleAiSearchErrorResponse'
-        '403':
-          description: The user does not have the `manage_security` cluster privilege or a Kibana privilege in all spaces.
 
   /internal/detection_engine/rules/ai_search/_disable:
     post:
@@ -82,7 +75,6 @@ paths:
       summary: Turn off AI search in the space
       description: |
         Turns off the workflow of the space. The rule documents of the space stay in the index.
-        Requires the `manage_security` cluster privilege and a Kibana privilege in all spaces.
       tags:
         - Rules API
       responses:
@@ -94,8 +86,6 @@ paths:
                 type: object
                 additionalProperties: false
                 properties: {}
-        '403':
-          description: The user does not have the `manage_security` cluster privilege or a Kibana privilege in all spaces.
 
 components:
   schemas:
@@ -105,7 +95,6 @@ components:
       enum:
         - license
         - ai_features_off
-        - service_accounts_off
         - models_missing
 
     RuleAiSearchErrorReason:

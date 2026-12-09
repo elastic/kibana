@@ -6,7 +6,6 @@ tags:
   - security
   - detection-rules
 settings:
-  run_as: __SERVICE_ACCOUNT_ID__
   timeout: "30m"
   concurrency:
     key: "rule-search-{{ workflow.spaceId }}"

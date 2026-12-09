@@ -5,11 +5,9 @@
  * 2.0.
  */
 
-import Boom from '@hapi/boom';
 import type { CoreStart, IUiSettingsClient, KibanaRequest, Logger } from '@kbn/core/server';
 import type { AlertingServerStart } from '@kbn/alerting-plugin/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
-import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import { ExecutionStatus } from '@kbn/workflows';
 import {
   getSecurityRuleSearchWorkflowId,
@@ -42,9 +40,6 @@ import type { SyncRuleSearchResult } from './rule_search_sync';
 import { searchRulesWithAi } from './search_rules_with_ai';
 import type { SearchRulesWithAiParams } from './search_rules_with_ai';
 
-const SERVICE_ACCOUNT_NAME = 'security_rule_search';
-/** No built-in role gives only "read detection rules". `viewer` is read-only and exists everywhere. */
-const SERVICE_ACCOUNT_ROLE = 'viewer';
 // "Use AI features: off" writes a different value on each settings page.
 const AI_OFF_CONNECTORS = new Set(['NO_DEFAULT_MODEL', 'NO_DEFAULT_CONNECTOR']);
 
@@ -65,7 +60,6 @@ interface RuleAiSearchStartDeps {
   core: CoreStart;
   licensing: LicensingPluginStart;
   alerting: AlertingServerStart;
-  security: SecurityPluginStart;
   workflowsExtensions: WorkflowsExtensionsServerPluginStart | undefined;
   workflowsManagement: WorkflowsServerPluginSetup['management'] | undefined;
 }
@@ -116,9 +110,6 @@ export class RuleAiSearchService {
     if (!(await areAiFeaturesOn(uiSettings))) {
       return 'ai_features_off';
     }
-    if (!core.security.serviceAccounts.isEnabled()) {
-      return 'service_accounts_off';
-    }
     if (checkModels && !(await this.areModelsAvailable())) {
       return 'models_missing';
     }
@@ -154,22 +145,6 @@ export class RuleAiSearchService {
       const message = `AI search could not read the inference endpoint [${inferenceId}]: ${error.message}`;
       this.setupDeps.logger.warn(message);
       throw new RuleAiSearchError('unavailable', message);
-    }
-  }
-
-  // The same check as the service account binding of Workflows, so the 403 comes before any write.
-  private async canManageServiceAccounts(request: KibanaRequest): Promise<boolean> {
-    const { hasAllRequested } = await this.deps.security.authz
-      .checkPrivilegesWithRequest(request)
-      .globally({ elasticsearch: { cluster: ['manage_security'], index: {} } });
-    return hasAllRequested;
-  }
-
-  private async assertCanManageServiceAccounts(request: KibanaRequest): Promise<void> {
-    if (!(await this.canManageServiceAccounts(request))) {
-      throw Boom.forbidden(
-        'Turning AI search on or off requires the manage_security cluster privilege and a Kibana privilege in all spaces.'
-      );
     }
   }
 
@@ -221,10 +196,7 @@ export class RuleAiSearchService {
     request: KibanaRequest;
     spaceId: string;
   }): Promise<GetRuleAiSearchStatusResponse> {
-    const [reason, canManage] = await Promise.all([
-      this.getUnavailableReason(request, { checkModels: true }),
-      this.canManageServiceAccounts(request),
-    ]);
+    const reason = await this.getUnavailableReason(request, { checkModels: true });
     const gate = reason ? { open: false, reason } : { open: true };
     // Without the license, the Workflows API rejects every call, and no sync can run.
     if (reason === 'license') {
@@ -233,7 +205,6 @@ export class RuleAiSearchService {
         enabled: false,
         first_sync_complete: false,
         first_sync_failed: false,
-        can_manage: canManage,
       };
     }
     const [enabled, marker] = await Promise.all([
@@ -247,35 +218,7 @@ export class RuleAiSearchService {
       first_sync_complete: firstSyncComplete,
       first_sync_failed:
         enabled && !firstSyncComplete && (await this.didLastRunFail(request, spaceId)),
-      can_manage: canManage,
     };
-  }
-
-  private async ensureServiceAccount(request: KibanaRequest): Promise<string> {
-    const managed = await this.getManagedClient();
-    const states = await managed.listInstalledWorkflowStates();
-    const knownId = states
-      .filter(({ definitionId }) => definitionId === SECURITY_RULE_SEARCH_WORKFLOW_ID)
-      .map(({ templateValues }) => templateValues?.serviceAccountId)
-      .find((id): id is string => typeof id === 'string');
-    if (knownId) {
-      return knownId;
-    }
-    try {
-      const account = await this.deps.core.security.serviceAccounts.create(request, {
-        name: SERVICE_ACCOUNT_NAME,
-        roles: [SERVICE_ACCOUNT_ROLE],
-        description: 'Reads the detection rules for AI search. Created by Security.',
-      });
-      return account.id;
-    } catch (error) {
-      // Only the Elasticsearch backend rejects a second account with the same name, and its
-      // account ids are `kibana/<name>`.
-      if (error?.output?.statusCode === 409 || error?.statusCode === 409) {
-        return `kibana/${SERVICE_ACCOUNT_NAME}`;
-      }
-      throw error;
-    }
   }
 
   public async enable({
@@ -286,44 +229,33 @@ export class RuleAiSearchService {
     spaceId: string;
   }): Promise<void> {
     await this.assertAvailable(request, { checkModels: true });
-    await this.assertCanManageServiceAccounts(request);
-    const { workflowsExtensions, workflowsManagement } = this.deps;
-    if (!workflowsExtensions || !workflowsManagement) {
+    const { workflowsManagement } = this.deps;
+    if (!workflowsManagement) {
       throw new Error('Workflows is not available');
     }
     if (await this.isEnabledInSpace(spaceId)) {
       return;
     }
 
-    const serviceAccountId = await this.ensureServiceAccount(request);
-    const client = await workflowsExtensions.getClient(request);
-    await client.managedWorkflows.install(APP_ID, SECURITY_RULE_SEARCH_WORKFLOW_ID, {
-      ...this.getWorkflowScope(spaceId),
-      values: { serviceAccountId },
-    });
-
+    const managed = await this.getManagedClient();
+    const scope = this.getWorkflowScope(spaceId);
+    await managed.install(SECURITY_RULE_SEARCH_WORKFLOW_ID, scope);
     await ensureRuleSearchIndex(this.esClient);
     await writeRuleSearchMarker(this.esClient, spaceId, false);
+    // Task Manager creates the API key that the scheduled runs use from this request.
     await workflowsManagement.updateWorkflow(
       getSecurityRuleSearchWorkflowId(spaceId),
       { enabled: true },
       spaceId,
       request
     );
-    await client.managedWorkflows.execute(APP_ID, SECURITY_RULE_SEARCH_WORKFLOW_ID, {
-      ...this.getWorkflowScope(spaceId),
+    await managed.execute(request, SECURITY_RULE_SEARCH_WORKFLOW_ID, {
+      ...scope,
       triggeredBy: 'manual',
     });
   }
 
-  public async disable({
-    request,
-    spaceId,
-  }: {
-    request: KibanaRequest;
-    spaceId: string;
-  }): Promise<void> {
-    await this.assertCanManageServiceAccounts(request);
+  public async disable({ spaceId }: { spaceId: string }): Promise<void> {
     const managed = await this.getManagedClient();
     await managed.disable(SECURITY_RULE_SEARCH_WORKFLOW_ID, this.getWorkflowScope(spaceId));
   }
@@ -338,12 +270,6 @@ export class RuleAiSearchService {
     abortSignal?: AbortSignal;
   }): Promise<SyncRuleSearchResult> {
     await this.assertAvailable(request, { checkModels: false });
-    const principal = this.deps.core.security.authc.getPrincipal(request);
-    if (principal?.type !== 'service_account') {
-      throw new Error(
-        'The AI search sync must run as the service account. Turn AI search off and on again in Rule settings.'
-      );
-    }
     const rulesClient = await this.deps.alerting.getRulesClientWithRequest(request);
     return syncRuleSearch({
       spaceId,
