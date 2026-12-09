@@ -143,7 +143,7 @@ export const dashboardPanelTitlesEvaluator = createRuleEvaluator(
  * Gradient area fills, xy legends outside at the bottom with a visibility set,
  * pie legends left to Lens, metrics that color the value, not the background,
  * and tables with at most one decorated column, none of them grouped by and
- * none left without a color, which Lens tints green.
+ * none left without a color, which leaves the colors to Lens's defaults.
  */
 export const dashboardChartStylingEvaluator = createRuleEvaluator(
   DASHBOARD_CHART_STYLING_EVALUATOR_NAME,
