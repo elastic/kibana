@@ -98,6 +98,7 @@ export type {
   WorkflowContextRegistry,
 } from './common/validation/context/registry';
 export { getContextSchemaForPath } from './common/validation/context/get_context_for_path';
+export { buildEventSchemaFromTriggers } from './common/validation/context/get_workflow_context_schema';
 export {
   createStepContextResolver,
   type StepContextResolver,

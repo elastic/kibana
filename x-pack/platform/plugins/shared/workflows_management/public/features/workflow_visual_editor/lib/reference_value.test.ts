@@ -12,7 +12,7 @@ import {
   lookupReferenceTypeLabel,
   normalizeReferenceForm,
   parseWholeReference,
-  tokenForInsert,
+  referenceInsertion,
   toValueFormToken,
 } from './reference_value';
 
@@ -44,30 +44,67 @@ describe('toValueFormToken', () => {
   });
 });
 
-describe('tokenForInsert', () => {
+describe('referenceInsertion', () => {
   const picked = '{{ steps.a.output.ok }}';
+  const valueForm = '${{ steps.a.output.ok }}';
 
   it('writes the value form when the pick fills the whole field', () => {
-    expect(tokenForInsert(picked, '', 0, 0, true)).toBe('${{ steps.a.output.ok }}');
-    expect(tokenForInsert(picked, '   ', 1, 1, true)).toBe('${{ steps.a.output.ok }}');
+    expect(referenceInsertion(picked, '', 0, 0, true)).toEqual({
+      token: valueForm,
+      from: 0,
+      to: 0,
+    });
+  });
+
+  it('replaces the whitespace around the pick, which the engine would read as text', () => {
+    expect(referenceInsertion(picked, '   ', 1, 1, true)).toEqual({
+      token: valueForm,
+      from: 0,
+      to: 3,
+    });
+    expect(referenceInsertion(picked, '\n  ', 3, 3, true)).toEqual({
+      token: valueForm,
+      from: 0,
+      to: 3,
+    });
   });
 
   it('counts the text a pick replaces as not there', () => {
-    expect(tokenForInsert(picked, '${{ x }}', 0, 8, true)).toBe('${{ steps.a.output.ok }}');
-    expect(tokenForInsert(picked, '{{', 0, 2, true)).toBe('${{ steps.a.output.ok }}');
+    expect(referenceInsertion(picked, '${{ x }}', 0, 8, true)).toEqual({
+      token: valueForm,
+      from: 0,
+      to: 8,
+    });
+    expect(referenceInsertion(picked, '{{', 0, 2, true)).toEqual({
+      token: valueForm,
+      from: 0,
+      to: 2,
+    });
   });
 
   it('keeps the text form next to other text', () => {
-    expect(tokenForInsert(picked, 'status : ', 9, 9, true)).toBe(picked);
-    expect(tokenForInsert(picked, 'a and b', 2, 5, true)).toBe(picked);
+    expect(referenceInsertion(picked, 'status : ', 9, 9, true)).toEqual({
+      token: picked,
+      from: 9,
+      to: 9,
+    });
+    expect(referenceInsertion(picked, 'a and b', 2, 5, true)).toEqual({
+      token: picked,
+      from: 2,
+      to: 5,
+    });
   });
 
   it('keeps the text form when the field does not ask for the value form', () => {
-    expect(tokenForInsert(picked, '', 0, 0, false)).toBe(picked);
+    expect(referenceInsertion(picked, ' ', 1, 1, false)).toEqual({ token: picked, from: 1, to: 1 });
   });
 
   it('leaves anything that is not a whole reference alone', () => {
-    expect(tokenForInsert('plain text', '', 0, 0, true)).toBe('plain text');
+    expect(referenceInsertion('plain text', ' ', 1, 1, true)).toEqual({
+      token: 'plain text',
+      from: 1,
+      to: 1,
+    });
   });
 });
 
