@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import {
   AGENT_BUILDER_HOOK_TRIGGER_SOURCE,
   TerminalExecutionStatuses,
@@ -34,17 +34,19 @@ import { createNightshiftInvestigationsServerRoute } from './create_server_route
 const TRACK_TIMEOUT_MS = 30_000;
 const TRACK_TIMEOUT_MESSAGE = `Alert outcome tracking timed out after ${TRACK_TIMEOUT_MS}ms`;
 
-const optimizeInputsSchema = z.object({
-  prompt: investigationRoundInputsSchema.prompt.optional(),
-  conversation_id: z.string().max(1024).optional(),
-  round_id: z.string().max(1024).optional(),
-  agent_id: z.string().max(1024).optional(),
-  connector_id: z.string().max(MAX_KEYWORD_LENGTH).optional(),
-  round_connector_id: z.string().max(MAX_KEYWORD_LENGTH).optional(),
-  tool_calls: toolCallsSchema,
-  tool_results: toolResultsSchema,
-  replay: z.boolean().optional(),
-});
+const optimizeInputsSchema = lazySchema(() =>
+  z.object({
+    prompt: investigationRoundInputsSchema.prompt.optional(),
+    conversation_id: z.string().max(1024).optional(),
+    round_id: z.string().max(1024).optional(),
+    agent_id: z.string().max(1024).optional(),
+    connector_id: z.string().max(MAX_KEYWORD_LENGTH).optional(),
+    round_connector_id: z.string().max(MAX_KEYWORD_LENGTH).optional(),
+    tool_calls: toolCallsSchema,
+    tool_results: toolResultsSchema,
+    replay: z.boolean().optional(),
+  })
+);
 
 const getDirectParentWorkflowId = (
   context: Record<string, unknown> | undefined
@@ -106,13 +108,15 @@ export const trackAlertOutcomeRoute = createNightshiftInvestigationsServerRoute(
       requiredPrivileges: ['agentBuilder:write'],
     },
   },
-  params: z.object({
-    body: z
-      .object({
-        execution_id: z.string().min(1).max(MAX_KEYWORD_LENGTH).optional(),
-      })
-      .nullish(),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      body: z
+        .object({
+          execution_id: z.string().min(1).max(MAX_KEYWORD_LENGTH).optional(),
+        })
+        .nullish(),
+    })
+  ),
   handler: async ({
     request,
     params,
