@@ -24,6 +24,7 @@ import {
   MAX_MEMORY_USER_ID_LENGTH,
   MAX_RECALL_INCLUDE_ENTRY_LENGTH,
   MAX_RECALL_INCLUDE_ITEMS,
+  MAX_RECALL_RESULTS,
   MAX_RECALL_SESSION_IDS,
   RECALL_PATH,
 } from '../../common/constants';
@@ -143,7 +144,9 @@ const sessionMemoryRecallResultSchema = schema.object(
     source: schema.oneOf([schema.literal('session_memory')], {
       meta: { description: 'Always `session_memory`.' },
     }),
-    date: schema.string({ meta: { description: 'When the memory was last revised.' } }),
+    date: schema.string({
+      meta: { description: 'When the memory was last revised, as an ISO 8601 timestamp.' },
+    }),
     content: schema.string({ meta: { description: 'The remembered text.' } }),
     attributes: schema.maybe(
       schema.recordOf(schema.string(), schema.string(), {
@@ -189,8 +192,8 @@ const recallResultSchema = schema.oneOf([
 const recallResponseSchema = () =>
   schema.object(
     {
-      // codeql[js/kibana/unbounded-array-in-schema] Response schema: validates server output, not request input
       results: schema.arrayOf(recallResultSchema, {
+        maxSize: MAX_RECALL_RESULTS,
         meta: {
           description: 'The recalled results from all included stores, most relevant first.',
         },

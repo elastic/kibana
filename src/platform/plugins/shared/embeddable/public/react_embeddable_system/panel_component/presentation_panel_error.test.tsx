@@ -9,8 +9,26 @@
 
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
-import { PresentationPanelError } from './presentation_panel_error';
 import { EuiThemeProvider } from '@elastic/eui';
+import { I18nProvider } from '@kbn/i18n-react';
+import { UnknownIndexError } from '@kbn/search-errors';
+import type { IEsError } from '@kbn/search-errors';
+import { PresentationPanelError } from './presentation_panel_error';
+
+const esError: IEsError = {
+  statusCode: 400,
+  message: 'verification_exception',
+  attributes: { error: { type: 'verification_exception', reason: 'Unknown index [logs-a]' } },
+};
+
+const renderPanelError = (error: Error) =>
+  render(
+    <I18nProvider>
+      <EuiThemeProvider>
+        <PresentationPanelError error={error} api={{ uuid: 'test' }} />
+      </EuiThemeProvider>
+    </I18nProvider>
+  );
 
 describe('PresentationPanelError', () => {
   test('should display error', async () => {
@@ -29,5 +47,14 @@ describe('PresentationPanelError', () => {
       </EuiThemeProvider>
     );
     await waitFor(() => screen.getByTestId('errorMessageMarkdown'));
+  });
+
+  test('shows the panel message instead of the error when the error has one', () => {
+    renderPanelError(
+      new UnknownIndexError(esError, 'Unknown index [logs-a]', jest.fn(), ['logs-a'])
+    );
+
+    expect(screen.getByTestId('dataSourceNotFoundMessage')).toBeInTheDocument();
+    expect(screen.queryByTestId('errMessage')).not.toBeInTheDocument();
   });
 });
