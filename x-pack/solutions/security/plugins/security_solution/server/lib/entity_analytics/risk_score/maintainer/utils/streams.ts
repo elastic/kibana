@@ -5,36 +5,6 @@
  * 2.0.
  */
 
-export interface ChunkRule<T, S> {
-  start: (first: T) => S;
-  fits: (state: S, next: T) => boolean;
-  add: (state: S, next: T) => S;
-}
-
-export function chunks<T, S>({
-  start,
-  fits,
-  add,
-}: ChunkRule<T, S>): (source: AsyncIterable<T>) => AsyncGenerator<T[]> {
-  return async function* (source) {
-    let chunk: { items: T[]; state: S } | undefined;
-    for await (const item of source) {
-      if (chunk !== undefined && fits(chunk.state, item)) {
-        chunk.items.push(item);
-        chunk.state = add(chunk.state, item);
-      } else {
-        if (chunk !== undefined) {
-          yield chunk.items;
-        }
-        chunk = { items: [item], state: start(item) };
-      }
-    }
-    if (chunk !== undefined) {
-      yield chunk.items;
-    }
-  };
-}
-
 export function map<T, U>(
   transform: (item: T) => U | Promise<U>
 ): (source: AsyncIterable<T>) => AsyncGenerator<U> {

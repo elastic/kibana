@@ -76,7 +76,6 @@ export const runResolutionScoringStep = async ({
   let scoresWrittenRiskIndex = 0;
   let scoresWrittenEntityStore = 0;
   let scoresFailed = 0;
-  let abortedBetweenPages = false;
   const newScores: Record<string, number> = {};
   const scoredTargetIds = new Set<string>();
 
@@ -117,6 +116,8 @@ export const runResolutionScoringStep = async ({
     esClient,
     crudClient,
     pageTimings,
+    logger: runLogger,
+    abortSignal,
     entityType,
     alertsIndex,
     alertFilters,
@@ -131,7 +132,6 @@ export const runResolutionScoringStep = async ({
   for await (const pageScores of resolutionScores(scoring, aliasFilter)) {
     if (abortSignal?.aborted) {
       runLogger.info('Resolution scoring aborted between pages');
-      abortedBetweenPages = true;
       break;
     }
     pagesProcessed += 1;
@@ -144,11 +144,12 @@ export const runResolutionScoringStep = async ({
       await writeScores(pageScores);
     }
   }
+  const aborted = abortSignal?.aborted === true;
 
   // A targeted run clears the stale score of a target whose group has no alert left, instead of
   // leaving it on screen until the next full run's `resetToZero`. A processed page means the store
   // holds the targets' groups, which is exact for the single target recalculation passes.
-  if (targetEntityIds && pagesProcessed > 0 && !abortedBetweenPages) {
+  if (targetEntityIds && pagesProcessed > 0 && !aborted) {
     const unscoredTargetIds = targetEntityIds.filter((id) => !scoredTargetIds.has(id));
     if (unscoredTargetIds.length > 0) {
       let zeroScores: EntityRiskScoreRecord[] = [];
@@ -166,7 +167,7 @@ export const runResolutionScoringStep = async ({
   }
 
   if (scoresWrittenRiskIndex === 0) {
-    const skipReason = abortedBetweenPages
+    const skipReason = aborted
       ? 'aborted'
       : pagesProcessed === 0
         ? 'no_alias_groups'
@@ -179,7 +180,7 @@ export const runResolutionScoringStep = async ({
       scoresWrittenEntityStore,
       scoresFailed,
       pagesProcessed,
-      skippedReason: !abortedBetweenPages && pagesProcessed === 0 ? 'no_alias_groups' : undefined,
+      skippedReason: !aborted && pagesProcessed === 0 ? 'no_alias_groups' : undefined,
       scores: newScores,
     };
   }

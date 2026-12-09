@@ -31,8 +31,9 @@ index to each page's scores. That cost belongs to the `esql` step, and base page
 read step. Resolution scoring joins the store twice in its ES|QL request: before `STATS`, to find
 the target of each alert's entity, and after `LIMIT`, to read each target's criticality and
 watchlists. Both joins belong to the `esql` step. Alias reads from the entity store are timed under
-`discovery` but are not attributed to a single page, because a page is emitted only once the next
-group has been read.
+`discovery`, with `esTookMs`, on the page they read for. A page makes one read, and more reads only
+when the rows read do not yet hold two targets. The zero scores of a single-entity recalculation read
+their aliases on a page record of their own.
 Request wall time includes client scheduling, serialization, transport and response decoding.
 `esTookMs` is the accumulated duration reported by Elasticsearch for responses that expose it.
 The difference includes all of that client-side and transport work.
@@ -52,7 +53,8 @@ estimates. Failed operations contribute elapsed time and preserve their original
 Percentiles describe individual step invocations. A fixed 256-bucket histogram uses eight
 buckets per doubling of `(milliseconds + 1)`; percentile values use the bucket upper bound,
 capped by the observed maximum. Memory stays bounded as page counts grow. Discovery of an
-empty terminal base page contributes its request time and zero scored pages.
+empty terminal page contributes its request time and zero scored pages. Resolution records one only
+when there are no aliases.
 
 Counters expose partial ES|QL responses, base scores whose entity is missing from the
 store, resolution targets missing from the

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { flow, pipe } from 'fp-ts/function';
+import { pipe } from 'fp-ts/function';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { QueryDslQueryContainer, SortResults } from '@elastic/elasticsearch/lib/api/types';
 import type { Entity } from '@kbn/entity-store/common';
@@ -19,16 +19,12 @@ import {
   RESOLUTION_SCORE_ROW_COLUMNS,
   getResolutionPageScoreESQL,
 } from '../../calculate_esql_risk_scores';
-import {
-  MAX_ENTITY_SEARCH_PAGE_SIZE,
-  MAX_RESOLUTION_TARGETS_PER_PAGE,
-  RISK_SCORING_REQUEST_TIMEOUT,
-} from '../../constants';
+import { MAX_RESOLUTION_TARGETS_PER_PAGE, RISK_SCORING_REQUEST_TIMEOUT } from '../../constants';
 import { summarizeEsqlPage } from '../instrumentation/esql_page_profile';
 import type { PageStepTimings } from '../instrumentation/page_timing_types';
 import { normalizeModifierEntity } from '../utils/fetch_entities_by_ids';
-import { chunks, map } from '../utils/streams';
-import type { ChunkRule } from '../utils/streams';
+import { map } from '../utils/streams';
+import type { ScopedLogger } from '../utils/with_log_context';
 import { parseEsqlResolutionScoreRow } from './parse_esql_row';
 import type { ParsedResolutionScore } from './parse_esql_row';
 import type { RiskScoreModifierEntity } from './pipeline_types';
@@ -40,6 +36,8 @@ export interface ResolutionScoring {
   esClient: ElasticsearchClient;
   crudClient: EntityUpdateClient;
   pageTimings: PageStepTimings;
+  logger: ScopedLogger;
+  abortSignal?: AbortSignal;
   entityType: EntityType;
   alertsIndex: string;
   alertFilters: QueryDslQueryContainer[];
@@ -50,7 +48,8 @@ export interface ResolutionScoring {
   watchlistConfigs: Map<string, WatchlistObject>;
 }
 
-type Alias = Awaited<ReturnType<EntityUpdateClient['listEntityRiskInputs']>>['entities'][number];
+type AliasRead = Awaited<ReturnType<EntityUpdateClient['listEntityRiskInputs']>>;
+type Alias = AliasRead['entities'][number];
 type AliasQuery = Parameters<EntityUpdateClient['listEntityRiskInputs']>[0];
 
 interface AliasRow {
@@ -58,14 +57,10 @@ interface AliasRow {
   alias: Alias;
 }
 
-interface Group {
-  targetId: string;
-  aliases: Alias[];
-}
-
-interface Page {
-  targets: string[];
-  aliases: Map<string, Alias>;
+interface AliasCursor {
+  rows: AliasRow[];
+  searchAfter: SortResults | undefined;
+  exhausted: boolean;
 }
 
 interface Scored {
@@ -93,42 +88,79 @@ export function resolutionScores(
   scoring: ResolutionScoring,
   aliasFilter: QueryDslQueryContainer
 ): AsyncIterable<EntityRiskScoreRecord[]> {
-  const { crudClient, pageTimings, entityType, now, calculationRunId, watchlistConfigs } = scoring;
+  const { pageTimings, entityType, now, calculationRunId, watchlistConfigs } = scoring;
   const limit = Math.min(scoring.pageSize, MAX_RESOLUTION_TARGETS_PER_PAGE);
   return pipe(
-    readAliases(crudClient, pageTimings, entityType, aliasFilter),
-    groups,
-    pages(limit),
-    map(async (page) =>
-      applyResolutionModifiers({
-        ...(await scorePage(scoring, limit, page)),
-        now,
-        entityType,
-        calculationRunId,
-        watchlistConfigs,
-      })
-    )
+    aliasPages(scoring, aliasFilter, limit),
+    map(async (page) => {
+      const scored = await scorePage(scoring, limit, page);
+      return pageTimings.timeSync(['modifiers'], () =>
+        applyResolutionModifiers({ ...scored, now, entityType, calculationRunId, watchlistConfigs })
+      );
+    })
   );
 }
 
-async function* readAliases(
-  client: EntityUpdateClient,
-  pageTimings: PageStepTimings,
-  entityType: EntityType,
-  aliasFilter: QueryDslQueryContainer
-): AsyncGenerator<AliasRow> {
+async function* aliasPages(
+  scoring: ResolutionScoring,
+  aliasFilter: QueryDslQueryContainer,
+  limit: number
+): AsyncGenerator<AliasRow[]> {
+  const { pageTimings, logger, abortSignal } = scoring;
+  const read = aliasReader(scoring, aliasFilter, limit);
+  let cursor: AliasCursor = { rows: [], searchAfter: undefined, exhausted: false };
+  while (!cursor.exhausted || cursor.rows.length > 0) {
+    if (abortSignal?.aborted) {
+      logger.info('Resolution scoring aborted between pages');
+      return;
+    }
+    pageTimings.startPage();
+    const filled = await readUntilTwoTargets(read, cursor);
+    if (filled.rows.length === 0) {
+      pageTimings.dropPage();
+      return;
+    }
+    const cut = filled.exhausted ? filled.rows.length : lastTargetStart(filled.rows);
+    cursor = { ...filled, rows: filled.rows.slice(cut) };
+    yield filled.rows.slice(0, cut);
+  }
+}
+
+function aliasReader(
+  { crudClient, pageTimings, entityType }: ResolutionScoring,
+  aliasFilter: QueryDslQueryContainer,
+  limit: number
+): (searchAfter: SortResults | undefined) => Promise<AliasRead> {
   const query: AliasQuery = {
     filter: [{ term: { [ENGINE_METADATA_TYPE_FIELD]: entityType } }, aliasFilter],
-    size: MAX_ENTITY_SEARCH_PAGE_SIZE,
+    size: limit,
     sort: [{ [RESOLVED_TO]: 'asc' }, { 'entity.id': 'asc' }],
   };
-  let searchAfter: SortResults | undefined;
-  do {
-    const request = { ...query, searchAfter };
-    const read = await pageTimings.time(['discovery'], () => client.listEntityRiskInputs(request));
-    yield* read.entities.flatMap(aliasWithTarget);
-    searchAfter = read.nextSearchAfter;
-  } while (searchAfter !== undefined);
+  return (searchAfter) =>
+    pageTimings.time(
+      ['discovery'],
+      () => crudClient.listEntityRiskInputs({ ...query, searchAfter }),
+      (result) => result.took
+    );
+}
+
+async function readUntilTwoTargets(
+  read: (searchAfter: SortResults | undefined) => Promise<AliasRead>,
+  cursor: AliasCursor
+): Promise<AliasCursor> {
+  if (cursor.exhausted || hasTwoTargets(cursor.rows)) {
+    return cursor;
+  }
+  const result = await read(cursor.searchAfter);
+  return readUntilTwoTargets(read, {
+    rows: [...cursor.rows, ...result.entities.flatMap(aliasWithTarget)],
+    searchAfter: result.nextSearchAfter,
+    exhausted: result.nextSearchAfter === undefined,
+  });
+}
+
+function hasTwoTargets(rows: AliasRow[]): boolean {
+  return rows.length > 0 && rows[0].targetId !== rows[rows.length - 1].targetId;
 }
 
 function aliasWithTarget(alias: Alias): AliasRow[] {
@@ -136,67 +168,34 @@ function aliasWithTarget(alias: Alias): AliasRow[] {
   return targetId === undefined ? [] : [{ targetId, alias }];
 }
 
-const groups = flow(chunks(sameTarget()), map(toGroup));
-
-function sameTarget(): ChunkRule<AliasRow, string> {
-  return {
-    start: (row) => row.targetId,
-    fits: (targetId, row) => row.targetId === targetId,
-    add: (targetId) => targetId,
-  };
+function lastTargetStart(rows: AliasRow[]): number {
+  const lastTarget = rows[rows.length - 1].targetId;
+  return rows.findIndex((row) => row.targetId === lastTarget);
 }
 
-function toGroup(rows: AliasRow[]): Group {
-  return { targetId: rows[0].targetId, aliases: rows.map(({ alias }) => alias) };
-}
-
-const pages = (limit: number) => flow(chunks(untilAliasCount(limit)), map(toPage));
-
-function untilAliasCount(limit: number): ChunkRule<Group, number> {
-  return {
-    start: aliasCount,
-    fits: (count) => count < limit,
-    add: (count, group) => count + aliasCount(group),
-  };
-}
-
-function aliasCount(group: Group): number {
-  return group.aliases.length;
-}
-
-function toPage(pageGroups: Group[]): Page {
-  return {
-    targets: pageGroups.map(({ targetId }) => targetId),
-    aliases: new Map(
-      pageGroups.flatMap(({ aliases }) => aliases.map((alias) => [alias.entity.id, alias] as const))
-    ),
-  };
-}
-
-async function scorePage(scoring: ResolutionScoring, limit: number, page: Page): Promise<Scored> {
-  scoring.pageTimings.startPage();
+async function scorePage(
+  scoring: ResolutionScoring,
+  limit: number,
+  page: AliasRow[]
+): Promise<Scored> {
+  const targets = [...new Set(page.map(({ targetId }) => targetId))];
+  const aliases = new Map(page.map(({ alias }) => [alias.entity.id, alias] as const));
   const query = getResolutionPageScoreESQL({
     entityType: scoring.entityType,
-    first: page.targets[0],
-    last: page.targets[page.targets.length - 1],
+    first: targets[0],
+    last: targets[targets.length - 1],
     sampleSize: scoring.sampleSize,
     pageSize: limit,
     alertsIndex: scoring.alertsIndex,
     entityStoreIndex: await scoring.crudClient.latestIndexName(),
   });
-  const filter = { bool: { filter: [...scoring.alertFilters, memberFilter(page)] } };
+  const filter = { bool: { filter: [...scoring.alertFilters, memberFilter(targets, aliases)] } };
   const rows = await pageRows(scoring.esClient, scoring.pageTimings, { query, filter });
-  return parsePage(
-    rows,
-    page.aliases,
-    scoring.pageTimings,
-    scoring.alertsIndex,
-    scoring.sampleSize
-  );
+  return parsePage(rows, aliases, scoring.pageTimings, scoring.alertsIndex, scoring.sampleSize);
 }
 
-function memberFilter(page: Page): QueryDslQueryContainer {
-  const members = [...new Set([...page.targets, ...page.aliases.keys()])];
+function memberFilter(targets: string[], aliases: Map<string, Alias>): QueryDslQueryContainer {
+  const members = [...new Set([...targets, ...aliases.keys()])];
   if (members.length > MAX_RESOLUTION_PAGE_MEMBERS) {
     throw new Error(
       `Resolution page has ${members.length} members, more than the ${MAX_RESOLUTION_PAGE_MEMBERS} a terms query accepts`
@@ -254,25 +253,28 @@ export async function zeroResolutionScores(
 ): Promise<EntityRiskScoreRecord[]> {
   const { crudClient, pageTimings, entityType, now, calculationRunId, watchlistConfigs } = scoring;
   const targets = await previouslyScoredTargets(crudClient, targetIds);
-  const targetGroups = await Array.fromAsync(
-    pipe(readAliases(crudClient, pageTimings, entityType, aliasesOf([...targets.keys()])), groups)
+  if (targets.size === 0) {
+    return [];
+  }
+  const limit = Math.min(scoring.pageSize, MAX_RESOLUTION_TARGETS_PER_PAGE);
+  const filter = aliasesOf([...targets.keys()]);
+  const rows = (await Array.fromAsync(aliasPages(scoring, filter, limit))).flat();
+  return pageTimings.timeSync(['modifiers'], () =>
+    applyResolutionModifiers({
+      parsedScores: [...new Set(rows.map(({ targetId }) => targetId))].map((targetId) => ({
+        ...ZERO_SCORE,
+        resolution_target_id: targetId,
+      })),
+      memberEntities: new Map<string, RiskScoreModifierEntity>([
+        ...targets,
+        ...rows.map(({ alias }) => [alias.entity.id, alias] as const),
+      ]),
+      now,
+      entityType,
+      calculationRunId,
+      watchlistConfigs,
+    })
   );
-  return applyResolutionModifiers({
-    parsedScores: targetGroups.map(({ targetId }) => ({
-      ...ZERO_SCORE,
-      resolution_target_id: targetId,
-    })),
-    memberEntities: new Map<string, RiskScoreModifierEntity>([
-      ...targets,
-      ...targetGroups.flatMap(({ aliases }) =>
-        aliases.map((alias) => [alias.entity.id, alias] as const)
-      ),
-    ]),
-    now,
-    entityType,
-    calculationRunId,
-    watchlistConfigs,
-  });
 }
 
 async function previouslyScoredTargets(
