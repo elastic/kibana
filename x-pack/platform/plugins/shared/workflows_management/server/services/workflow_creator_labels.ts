@@ -28,6 +28,13 @@ interface CreatorAggBucket {
 
 type CreatorLabelDeps = Pick<WorkflowSearchDeps, 'userProfile' | 'logger'>;
 
+interface Creator {
+  username: string;
+  docCount: number;
+  name: string;
+  email?: string;
+}
+
 const getDisplayName = ({ full_name: fullName, email, username }: UserProfileUserInfo): string =>
   fullName || email || username;
 
@@ -65,6 +72,7 @@ const findUserByUsername = async (
  * Maps `createdBy` buckets, labelling numeric (UIAM) usernames with the creator's display name. The
  * key stays the username, so filtering is unchanged. The owner profile counts only when its
  * username is the creator's, because making an older workflow private sets another user as owner.
+ * Creators that share a name also get their email, so they can be told apart.
  */
 export const labelCreatorBuckets = async (
   deps: CreatorLabelDeps,
@@ -76,20 +84,33 @@ export const labelCreatorBuckets = async (
     new Set(uiamBuckets.flatMap(({ owner_id: owner }) => owner?.buckets[0]?.key ?? []))
   );
 
-  return pMap(
+  const creators = await pMap(
     buckets,
-    async ({ key, doc_count: docCount, owner_id: owner }) => {
+    async ({ key, doc_count: docCount, owner_id: owner }): Promise<Creator> => {
       const username = String(key);
-      const bucket = { key: username, label: username, doc_count: docCount };
       if (!NUMERIC_USERNAME.test(username)) {
-        return bucket;
+        return { username, docCount, name: username };
       }
       const ownerUid = owner?.buckets[0]?.key;
       const ownerUser = ownerUid ? usersByUid.get(ownerUid) : undefined;
       const user =
         ownerUser?.username === username ? ownerUser : await findUserByUsername(deps, username);
-      return user ? { ...bucket, label: getDisplayName(user) } : bucket;
+      return {
+        username,
+        docCount,
+        name: user ? getDisplayName(user) : username,
+        email: user?.email,
+      };
     },
     { concurrency: SUGGEST_CONCURRENCY }
   );
+
+  const nameCounts = new Map<string, number>();
+  creators.forEach(({ name }) => nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1));
+
+  return creators.map(({ username, docCount, name, email }) => ({
+    key: username,
+    label: (nameCounts.get(name) ?? 0) > 1 && email && email !== name ? `${name} (${email})` : name,
+    doc_count: docCount,
+  }));
 };

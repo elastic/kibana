@@ -617,6 +617,26 @@ describe('WorkflowSearchService', () => {
       ]);
     });
 
+    it('labels creators once when createdBy is requested more than once', async () => {
+      const { deps, storageClient, userProfile } = makeDeps();
+      storageClient.search.mockResolvedValue({
+        aggregations: {
+          createdBy: {
+            buckets: [
+              { key: '1142639743', doc_count: 1, owner_id: { buckets: [{ key: 'u_jane' }] } },
+            ],
+          },
+        },
+      });
+      userProfile.bulkGet.mockResolvedValue([]);
+
+      const service = new WorkflowSearchService(deps);
+      const result = await service.getWorkflowAggs(['createdBy', 'createdBy'], 'default');
+
+      expect(userProfile.bulkGet).toHaveBeenCalledTimes(1);
+      expect(Object.keys(result)).toEqual(['createdBy']);
+    });
+
     it('passes managed filter into the aggregation query', async () => {
       const { deps, storageClient } = makeDeps();
       storageClient.search.mockResolvedValue({ aggregations: {} });

@@ -443,7 +443,7 @@ export class WorkflowSearchService {
       const result: WorkflowAggsDto = {};
       const responseAggs = aggsResponse.aggregations ?? {};
 
-      for (const field of fields) {
+      for (const field of Object.keys(aggs)) {
         const termsAggregation = (responseAggs as WorkflowAggsResponse)[field];
         if (termsAggregation && Array.isArray(termsAggregation.buckets)) {
           result[field] =

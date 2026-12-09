@@ -94,6 +94,27 @@ describe('labelCreatorBuckets', () => {
     ]);
   });
 
+  it('adds the email to the label of creators that share a name', async () => {
+    const { userProfile, deps } = setup();
+    userProfile.bulkGet.mockResolvedValue([
+      profile('u_a', { username: '1142639743', full_name: 'Jane Doe', email: 'jane@a.com' }),
+      profile('u_b', { username: '2242639743', full_name: 'Jane Doe', email: 'jane@b.com' }),
+      profile('u_c', { username: '3342639743', full_name: 'John Roe', email: 'john@c.com' }),
+    ]);
+
+    const result = await labelCreatorBuckets(deps, [
+      bucket('1142639743', 'u_a'),
+      bucket('2242639743', 'u_b'),
+      bucket('3342639743', 'u_c'),
+    ]);
+
+    expect(result).toStrictEqual([
+      { key: '1142639743', label: 'Jane Doe (jane@a.com)', doc_count: 1 },
+      { key: '2242639743', label: 'Jane Doe (jane@b.com)', doc_count: 1 },
+      { key: '3342639743', label: 'John Roe', doc_count: 1 },
+    ]);
+  });
+
   it('keeps usernames that are not numeric, even with an owner profile', async () => {
     const { userProfile, deps } = setup();
 
