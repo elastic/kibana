@@ -10,6 +10,7 @@ import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createActor, createMachine } from 'xstate';
+import { isolateSourceLine } from '../../services/unit_connections';
 import type { ProcessingNodeRef } from '../../services/unit_graph';
 import type { Unit } from '../../services/unit_repository';
 import { singleProcessorCatalogue } from '../component_definition_form/test_helpers';
@@ -269,6 +270,60 @@ describe('preview pane', () => {
     expect(screen.queryByTestId('streamsSamplePreviewPane')).not.toBeInTheDocument();
     expect(screen.getByTestId('streamsProcessingFlyoutStepTitle')).toBeInTheDocument();
     expect(sample).toHaveBeenCalledTimes(1);
+  });
+
+  it('samples a line that shares its pipeline as the pipeline of its own it would get', async () => {
+    // One source feeds two destinations from one pipeline.
+    const sharedUnit: Unit = {
+      ...emptyUnit,
+      unit: {
+        sources: [{ id: 'source', type: 'otlp', supported_telemetry: ['logs'] }],
+        destinations: [
+          { id: 'es', type: 'elasticsearch', supported_telemetry: ['logs'] },
+          { id: 'es-2', type: 'elasticsearch', supported_telemetry: ['logs'] },
+        ],
+        pipelines: [
+          {
+            id: 'main',
+            supported_telemetry: ['logs'],
+            config: [
+              { name: 'sources', value: ['source'] },
+              { name: 'destinations', value: ['es', 'es-2'] },
+            ],
+          },
+        ],
+      },
+    };
+    mockSavedUnit.current = sharedUnit;
+    mockStagedUnit.current = sharedUnit;
+    const line = { sourceId: 'source', destinationId: 'es-2' };
+    const isolated = isolateSourceLine(sharedUnit, line.sourceId, line.destinationId);
+    if (!isolated) {
+      throw new Error('The line cannot be isolated');
+    }
+    const lineSlot: ProcessingNodeRef = { kind: 'pipeline', pipelineId: isolated.pipelineId };
+    const ref = createActor(processingFlyoutMachine, {
+      input: {
+        slot: lineSlot,
+        telemetry: ['logs'],
+        processors: [],
+        editable: true,
+        parentRef: createActor(createMachine({})).start(),
+      },
+    }).start();
+    render(
+      <EuiProvider>
+        <UnitPreviewClientProvider client={previewClient}>
+          <ProcessingFlyout flyout={{ slot: lineSlot, ref, line }} />
+        </UnitPreviewClientProvider>
+      </EuiProvider>
+    );
+
+    expect(await screen.findByTestId('streamsSamplePreviewEmpty-noData')).toBeInTheDocument();
+    expect(mockSample).toHaveBeenCalledTimes(1);
+    const [request] = mockSample.mock.calls[0];
+    expect(request.node).toEqual({ pipeline: isolated.pipelineId });
+    expect(request.unit.pipelines.map(({ id }) => id)).toContain(isolated.pipelineId);
   });
 
   it('does not sample for a node that is not in the unit yet', () => {

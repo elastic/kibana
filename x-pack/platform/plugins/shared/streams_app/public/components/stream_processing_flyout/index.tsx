@@ -32,6 +32,7 @@ import { SUPPORTED_COMPONENT_CATALOGUE_SCHEMA_VERSIONS } from '@kbn/streams-sche
 import { useDiscardConfirm } from '../../hooks/use_discard_confirm';
 import { useKibana } from '../../hooks/use_kibana';
 import { createComponentChecker, useComponentCatalogue } from '../../services/component_catalogue';
+import { isolateSourceLine } from '../../services/unit_connections';
 import { usedComponentIds } from '../../services/unit_pipeline';
 import { getSharedProcessorIds, type DraftProcessor } from '../../services/unit_processing';
 import type { ComponentReferenceOption } from '../component_definition_form';
@@ -162,6 +163,22 @@ function ProcessingFlyoutContent({
     () => new Set([...usedComponentIds(unit), ...usedComponentIds(savedUnit)]),
     [unit, savedUnit]
   );
+  // A line that shares its pipeline with other lines gets a pipeline of its own when processing
+  // is applied. Until then that pipeline is not in the staged unit, so the preview samples the
+  // unit as applying would make it, which is the one the slot of the flyout points into.
+  const { line, slot } = flyout;
+  const previewUnit = useMemo(() => {
+    if (!line) {
+      return unit;
+    }
+    const isolated = isolateSourceLine(
+      unit,
+      line.sourceId,
+      line.destinationId,
+      usedComponentIds(savedUnit)
+    );
+    return isolated?.pipelineId === slot.pipelineId ? isolated.unit : unit;
+  }, [unit, savedUnit, line, slot]);
 
   const isCatalogueUnsupported = unsupportedVersion !== undefined;
   const canEdit = editable && !isCatalogueUnsupported && !readOnly;
@@ -369,7 +386,7 @@ function ProcessingFlyoutContent({
   );
   const preview = (
     <SamplePreviewPane
-      unit={unit}
+      unit={previewUnit}
       slot={flyout.slot}
       readOnly={readOnly}
       onNotConfigured={hidePreview}
