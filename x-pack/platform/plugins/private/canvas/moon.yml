@@ -6,7 +6,7 @@ $schema: https://moonrepo.dev/schemas/project.json
 id: '@kbn/canvas-plugin'
 layer: unknown
 owners:
-  defaultOwner: '@elastic/kibana-presentation'
+  defaultOwner: '@elastic/kibana-dashboards'
 toolchains:
   default: node
 language: typescript
@@ -14,7 +14,7 @@ project:
   title: '@kbn/canvas-plugin'
   description: Moon project for @kbn/canvas-plugin
   channel: ''
-  owner: '@elastic/kibana-presentation'
+  owner: '@elastic/kibana-dashboards'
   sourceRoot: x-pack/platform/plugins/private/canvas
 dependsOn:
   - '@kbn/core'
@@ -26,7 +26,6 @@ dependsOn:
   - '@kbn/home-plugin'
   - '@kbn/inspector-plugin'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/presentation-util-plugin'
   - '@kbn/ui-actions-plugin'
   - '@kbn/usage-collection-plugin'
@@ -76,14 +75,17 @@ dependsOn:
   - '@kbn/core-http-browser'
   - '@kbn/scout'
   - '@kbn/rison'
-  - '@kbn/as-code-shared-schemas'
   - '@kbn/ui-callout'
+  - '@kbn/vis-type-vega-plugin'
+  - '@kbn/kibana-utils-common'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
   - group-platform
   - private
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - '*.ts'
@@ -98,6 +100,4 @@ fileGroups:
     - test/scout/**/*
     - types/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

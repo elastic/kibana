@@ -17,6 +17,7 @@ project:
   owner: '@elastic/kibana-management'
   sourceRoot: x-pack/platform/plugins/private/transform
 dependsOn:
+  - '@kbn/app-header'
   - '@kbn/core'
   - '@kbn/features-plugin'
   - '@kbn/licensing-plugin'
@@ -36,7 +37,6 @@ dependsOn:
   - '@kbn/kibana-react-plugin'
   - '@kbn/es-ui-shared-plugin'
   - '@kbn/discover-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/usage-collection-plugin'
   - '@kbn/core-http-browser'
   - '@kbn/std'
@@ -78,7 +78,6 @@ dependsOn:
   - '@kbn/search-types'
   - '@kbn/core-elasticsearch-server-mocks'
   - '@kbn/test-jest-helpers'
-  - '@kbn/monaco'
   - '@kbn/json-schemas'
   - '@kbn/ml-field-stats-flyout'
   - '@kbn/ml-validators'
@@ -96,20 +95,25 @@ dependsOn:
   - '@kbn/task-manager-plugin'
   - '@kbn/cps-utils'
   - '@kbn/core-notifications-browser'
+  - '@kbn/cps-common'
+  - '@kbn/mock-idp-utils'
+  - '@kbn/ui-callout'
+  - '@kbn/shared-ux-label-formatter'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
   - group-platform
   - private
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*
     - public/**/*
     - server/**/*
     - test/scout/**/*
+    - test/scout_cps_local/**/*
     - public/**/*.json
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

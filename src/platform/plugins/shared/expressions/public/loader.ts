@@ -12,7 +12,7 @@ import { BehaviorSubject, delay, filter, map, shareReplay, Subject } from 'rxjs'
 import { defaults } from 'lodash';
 import type { SerializableRecord, UnwrapObservable } from '@kbn/utility-types';
 import type { Adapters } from '@kbn/inspector-plugin/public';
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
 import type { IExpressionLoaderParams } from './types';
 import type { ExpressionAstExpression } from '../common';
 import type { ExecutionContract } from '../common/execution/execution_contract';
@@ -87,7 +87,7 @@ export class ExpressionLoader {
 
     this.setParams(params);
 
-    if (expression) {
+    if (expression && !params?.abortController?.signal.aborted) {
       this.loadingSubject.next(true);
       this.loadData(expression, this.params);
     }
@@ -123,6 +123,10 @@ export class ExpressionLoader {
 
   update(expression?: string | ExpressionAstExpression, params?: IExpressionLoaderParams): void {
     this.setParams(params);
+
+    if (params?.abortController?.signal.aborted) {
+      return;
+    }
 
     this.loadingSubject.next(true);
     if (expression) {

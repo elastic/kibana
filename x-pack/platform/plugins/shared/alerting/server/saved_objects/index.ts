@@ -12,7 +12,7 @@ import type {
   SavedObjectsServiceSetup,
 } from '@kbn/core/server';
 import type { EncryptedSavedObjectsPluginSetup } from '@kbn/encrypted-saved-objects-plugin/server';
-import type { MigrateFunctionsObject } from '@kbn/kibana-utils-plugin/common';
+import type { MigrateFunctionsObject } from '@kbn/kibana-utils-common';
 import {
   triggersActionsRoute,
   createRuleFromTemplateRoute,
@@ -86,6 +86,7 @@ export const RuleAttributesIncludedInAAD = [
 // update from AAD
 export type RuleAttributesNotPartiallyUpdatable =
   | 'apiKey'
+  | 'uiamApiKey'
   | 'enabled'
   | 'name'
   | 'tags'
@@ -219,6 +220,10 @@ export function setupSavedObjects(
         apiKeyId: {
           type: 'keyword',
         },
+        uiamApiKeyId: {
+          type: 'keyword',
+          ignore_above: 1024,
+        },
         createdAt: {
           type: 'date',
         },
@@ -291,7 +296,9 @@ export function setupSavedObjects(
     modelVersions: ruleTemplateModelVersions,
   });
 
-  // Serverless only saved object used to track the status of UIAM API keys provisioning.
+  // Historical saved object used to track UIAM API key provisioning status. The
+  // background provisioning tasks have been removed; this type remains so existing
+  // documents continue to migrate cleanly.
   savedObjects.registerType({
     name: UIAM_API_KEYS_PROVISIONING_STATUS_SAVED_OBJECT_TYPE,
     indexPattern: ALERTING_CASES_SAVED_OBJECT_INDEX,

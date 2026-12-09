@@ -16,7 +16,7 @@ import { cloneDeep } from 'lodash';
 import { dump } from './utils';
 import type { EndpointSecurityRoleDefinitions } from './roles_users';
 import { getAllEndpointSecurityRoles } from './roles_users';
-import { catchAxiosErrorFormatAndThrow } from '../../../common/endpoint/format_axios_error';
+import { catchHttpErrorFormatAndThrow } from '../../../common/endpoint/format_http_error';
 import { COMMON_API_HEADERS } from './constants';
 
 const ignoreHttp409Error = (error: KbnClientRequesterError) => {
@@ -57,9 +57,9 @@ export interface RoleAndUserLoaderInterface<R extends Record<string, Role> = Rec
 /**
  * A generic class for loading roles and creating associated user into kibana
  */
-export class RoleAndUserLoader<R extends Record<string, Role> = Record<string, Role>>
-  implements RoleAndUserLoaderInterface<R>
-{
+export class RoleAndUserLoader<
+  R extends Record<string, Role> = Record<string, Role>,
+> implements RoleAndUserLoaderInterface<R> {
   protected readonly logPromiseError: (error: Error) => never;
 
   constructor(
@@ -161,7 +161,7 @@ export class RoleAndUserLoader<R extends Record<string, Role> = Record<string, R
         return response;
       })
       .catch(ignoreHttp409Error)
-      .catch(catchAxiosErrorFormatAndThrow)
+      .catch(catchHttpErrorFormatAndThrow)
       .catch(this.logPromiseError);
   }
 
@@ -194,7 +194,7 @@ export class RoleAndUserLoader<R extends Record<string, Role> = Record<string, R
         return response;
       })
       .catch(ignoreHttp409Error)
-      .catch(catchAxiosErrorFormatAndThrow)
+      .catch(catchHttpErrorFormatAndThrow)
       .catch(this.logPromiseError);
   }
 }
@@ -203,7 +203,10 @@ export class RoleAndUserLoader<R extends Record<string, Role> = Record<string, R
  * Role and user loader for Endpoint security dev/testing
  */
 export class EndpointSecurityTestRolesLoader extends RoleAndUserLoader<EndpointSecurityRoleDefinitions> {
-  constructor(protected readonly kbnClient: KbnClient, protected readonly logger: ToolingLog) {
+  constructor(
+    protected readonly kbnClient: KbnClient,
+    protected readonly logger: ToolingLog
+  ) {
     super(kbnClient, logger, getAllEndpointSecurityRoles());
   }
 }

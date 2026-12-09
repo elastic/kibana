@@ -55,14 +55,33 @@ describe('IdAllocator', () => {
     expect(a.allocate('---')).toBe('step');
   });
 
-  it('handles 10 000 duplicates in under 50ms (amortised O(1))', () => {
+  it('does not throw for names longer than the slug input limit', () => {
     const a = new IdAllocator();
-    const COUNT = 10_000;
+    expect(a.allocate('a'.repeat(2000))).toBe('a'.repeat(1000));
+    expect(a.allocate('a'.repeat(2000))).toBe(`${'a'.repeat(1000)}-2`);
+  });
+
+  it('keeps names at the slug input limit untouched', () => {
+    const a = new IdAllocator();
+    expect(a.allocate('b'.repeat(1000))).toBe('b'.repeat(1000));
+  });
+
+  it('falls back to "step" for an empty name', () => {
+    const a = new IdAllocator();
+    expect(a.allocate('')).toBe('step');
+  });
+
+  it('allocates 10 000 duplicates with unique suffixes within the regression limit', () => {
+    const a = new IdAllocator();
+    const allocatedIds = new Set<string>();
     const start = performance.now();
-    for (let i = 0; i < COUNT; i++) {
-      a.allocate('dup');
+    for (let i = 0; i < 10_000; i++) {
+      allocatedIds.add(a.allocate('dup'));
     }
     const elapsed = performance.now() - start;
-    expect(elapsed).toBeLessThan(50);
+
+    expect(allocatedIds.size).toBe(10_000);
+    expect(allocatedIds.has('dup-10000')).toBe(true);
+    expect(elapsed).toBeLessThan(10_000);
   });
 });

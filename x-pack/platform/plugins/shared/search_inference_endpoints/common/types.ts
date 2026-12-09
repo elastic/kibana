@@ -7,11 +7,14 @@
 
 import type { InferenceAPIConfigResponse } from '@kbn/ml-trained-models-utils';
 import type {
+  ChatCompletionReasoning,
   InferenceConnector,
+  InferenceTaskType,
   EisInferenceEndpointMetadata,
   CspRegion,
 } from '@kbn/inference-common';
 import { INFERENCE_CONNECTORS_INTERNAL_API_PATH } from '@kbn/inference-common';
+import type { TESTABLE_TASK_TYPES } from './constants';
 
 export type { CspRegion };
 
@@ -22,11 +25,27 @@ export const APIRoutes = {
   GET_INFERENCE_SERVICES: 'internal/inference_endpoints/_inference/_services',
   GET_INFERENCE_SETTINGS: '/internal/search_inference_endpoints/settings',
   PUT_INFERENCE_SETTINGS: '/internal/search_inference_endpoints/settings',
+  GET_FEATURE_SETTINGS: '/api/model_management/feature_settings',
+  PUT_FEATURE_SETTINGS: '/api/model_management/feature_settings',
+  PUT_SINGLE_FEATURE_SETTING: '/api/model_management/feature_settings/{feature_id}',
   GET_INFERENCE_FEATURES: '/internal/search_inference_endpoints/features',
   GET_INFERENCE_CONNECTORS: INFERENCE_CONNECTORS_INTERNAL_API_PATH,
   // Single path shared by GET, PUT, and DELETE region policy operations
   REGION_POLICY: '/internal/search_inference_endpoints/region_policy',
+  TEST_INFERENCE_ENDPOINT: '/internal/search_inference_endpoints/endpoints/{id}/_test',
 } as const;
+
+export type TestableTaskType = (typeof TESTABLE_TASK_TYPES)[number];
+
+export interface TestEndpointResponse {
+  ok: boolean;
+  latencyMs: number;
+  statusCode?: number;
+  raw?: unknown;
+  error?: {
+    reason: string;
+  };
+}
 
 export interface InferenceConnectorsResponse {
   connectors: InferenceConnector[];
@@ -38,8 +57,13 @@ export interface SearchInferenceEndpointsConfigType {
   };
 }
 
+export interface InferenceEndpointParameters {
+  reasoning?: Pick<ChatCompletionReasoning, 'effort'>;
+}
+
 export interface InferenceEndpointSetting {
   id: string;
+  parameters?: InferenceEndpointParameters;
 }
 
 export interface InferenceFeatureSetting {
@@ -58,7 +82,12 @@ export interface InferenceSettingsResponse {
     updatedAt?: string;
   };
   data: InferenceSettingsAttributes;
-  invalidEndpoints?: string[];
+  invalidEndpoints?: InvalidEndpoint[];
+}
+
+export interface InvalidEndpoint {
+  id: string;
+  taskType: InferenceTaskType;
 }
 
 export interface InferenceFeaturesResponse {
@@ -70,12 +99,15 @@ export interface InferenceFeatureResponse {
   parentFeatureId?: string;
   featureName: string;
   featureDescription: string;
-  taskType: string;
+  taskType: InferenceTaskType;
   maxNumberOfEndpoints?: number;
   recommendedEndpoints: string[];
+  recommendedEndpointParameters?: Record<string, InferenceEndpointParameters>;
   isBeta?: boolean;
   isTechPreview?: boolean;
   ignoreGlobalDefault?: boolean;
+  /** When true, Add model lists only endpoints that accept a prompt template. */
+  allowTemplateRequiredModels?: boolean;
   visibilityCondition?: {
     key: string;
     value: string | number | boolean | null;
@@ -120,6 +152,14 @@ export interface RegionPolicyResponse {
   created_by?: string;
   updated_at?: string;
   updated_by?: string;
+}
+
+export type RegionPolicyConflictRef = string | string[];
+
+export interface RegionPolicyConflictAttributes {
+  denied_endpoint_ids: RegionPolicyConflictRef;
+  referencing_pipelines?: RegionPolicyConflictRef;
+  referencing_indexes?: RegionPolicyConflictRef;
 }
 
 export type ReasoningEffortLevel = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';

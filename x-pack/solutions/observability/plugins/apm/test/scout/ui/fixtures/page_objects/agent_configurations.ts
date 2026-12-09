@@ -13,11 +13,13 @@
  */
 
 import type { KibanaUrl, ScoutPage } from '@kbn/scout-oblt';
-import { EuiFieldTextWrapper } from '@kbn/scout-oblt';
 import { waitForApmMainContainer } from '../page_helpers';
 
 export class AgentConfigurationsPage {
-  constructor(private readonly page: ScoutPage, private readonly kbnUrl: KibanaUrl) {}
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {}
 
   async goto() {
     await this.page.goto(`${this.kbnUrl.app('apm')}/settings/agent-configuration`);
@@ -79,10 +81,7 @@ export class AgentConfigurationsPage {
   }
 
   async selectSettingValue(settingKey: string, value: string) {
-    const inputField = new EuiFieldTextWrapper(this.page, {
-      dataTestSubj: `row_${settingKey}`,
-    });
-    await inputField.fill(value);
+    await this.page.testSubj.locator(`row_${settingKey}`).locator('input').fill(value);
   }
 
   async clickSaveConfiguration() {

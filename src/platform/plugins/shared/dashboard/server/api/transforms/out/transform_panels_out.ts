@@ -12,13 +12,16 @@ import { flow } from 'lodash';
 import type { SavedObjectReference } from '@kbn/core/server';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import { transformTimeRangeOut, transformTitlesOut } from '@kbn/presentation-publishing';
-
-import { AS_CODE_USE_GA_SCHEMAS_FEATURE_FLAG_DEFAULT } from '@kbn/as-code-shared-schemas';
 import { ZodError } from '@kbn/zod';
 import { stringifyZodError } from '@kbn/zod-helpers/v4';
+import type {
+  DashboardPanel,
+  DashboardSection,
+  DashboardState,
+} from '@kbn/as-code-dashboard-schema';
 import type { SavedDashboardPanel, SavedDashboardSection } from '../../../dashboard_saved_object';
 import { embeddableService, logger } from '../../../kibana_services';
-import type { DashboardPanel, DashboardSection, DashboardState, Warnings } from '../../types';
+import type { Warnings } from '../../types';
 import { getPanelReferences } from './get_panel_references';
 import { panelBwc } from './panel_bwc';
 
@@ -27,7 +30,7 @@ export function transformPanelsOut(
   sections: SavedDashboardSection[] = [],
   containerReferences: SavedObjectReference[] = [],
   isDashboardAppRequest: boolean = false,
-  useGASchemas: boolean = AS_CODE_USE_GA_SCHEMAS_FEATURE_FLAG_DEFAULT
+  migratePanelTypes: boolean = false
 ): { panels: DashboardState['panels']; warnings: Warnings } {
   const topLevelPanels: DashboardPanel[] = [];
   const warnings: Warnings = [];
@@ -63,7 +66,7 @@ export function transformPanelsOut(
         panelReferences,
         containerReferences,
         isDashboardAppRequest,
-        useGASchemas
+        migratePanelTypes
       );
     } catch (err) {
       let message = err.message;
@@ -114,7 +117,7 @@ function transformPanel(
   panelReferences: SavedObjectReference[],
   containerReferences: SavedObjectReference[] = [],
   isDashboardAppRequest: boolean = false,
-  useGASchemas: boolean = AS_CODE_USE_GA_SCHEMAS_FEATURE_FLAG_DEFAULT
+  migratePanelTypes: boolean = false
 ) {
   const { embeddableConfig, gridData, panelIndex, type } = panel;
 
@@ -127,22 +130,28 @@ function transformPanel(
 
   const transforms = embeddableService?.getTransforms(transformType);
   let transformedPanelConfig =
-    transforms?.transformOut?.(
-      embeddableConfig,
-      panelReferences,
-      containerReferences,
-      undefined,
-      useGASchemas
-    ) ?? defaultTransform(embeddableConfig);
+    transforms?.transformOut?.(embeddableConfig, panelReferences, containerReferences, undefined) ??
+    defaultTransform(embeddableConfig);
 
-  if (transforms?.schema) {
-    transformedPanelConfig = transforms.schema.parse(transformedPanelConfig);
+  let panelType = type;
+  let schema = transforms?.schema;
+
+  const replacement = migratePanelTypes
+    ? transforms?.getReplacementPanel?.(transformedPanelConfig)
+    : undefined;
+  if (replacement) {
+    ({ type: panelType, config: transformedPanelConfig } = replacement);
+    schema = embeddableService?.getTransforms(panelType)?.schema;
+  }
+
+  if (schema) {
+    transformedPanelConfig = schema.parse(transformedPanelConfig);
   }
 
   return {
     grid: restOfGrid,
     config: transformedPanelConfig,
     id: panelIndex,
-    type,
+    type: panelType,
   };
 }

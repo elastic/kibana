@@ -87,8 +87,37 @@ export const OAUTH_LABEL = i18n.translate('connectorSpecs.oauth.label', {
   defaultMessage: 'OAuth Client Credentials',
 });
 
+export const OAUTH_PASSWORD_LABEL = i18n.translate('connectorSpecs.oauthPassword.label', {
+  defaultMessage: 'OAuth 2.0 Password Grant',
+});
+
+export const OAUTH_USERNAME_FIELD_LABEL = i18n.translate(
+  'connectorSpecs.oauthUsernameField.label',
+  {
+    defaultMessage: 'Username field',
+  }
+);
+
+export const OAUTH_REQUEST_BODY_FORMAT_LABEL = i18n.translate(
+  'connectorSpecs.oauthRequestBodyFormat.label',
+  { defaultMessage: 'Token request body format' }
+);
+
+export const OAUTH_HTTPS_TOKEN_URL_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.oauthHttpsTokenUrl.requiredMessage',
+  { defaultMessage: 'Enter an HTTPS token URL without credentials or a fragment.' }
+);
+
 export const OAUTH_TOKEN_URL_LABEL = i18n.translate('connectorSpecs.oauthTokenUrl.label', {
   defaultMessage: 'Token URL',
+});
+
+export const OAUTH_TOKEN_TYPE_LABEL = i18n.translate('connectorSpecs.oauthTokenType.label', {
+  defaultMessage: 'Token type',
+});
+
+export const OAUTH_AUDIENCE_LABEL = i18n.translate('connectorSpecs.oauthAudience.label', {
+  defaultMessage: 'Audience',
 });
 
 export const OAUTH_CLIENT_ID_LABEL = i18n.translate('connectorSpecs.oauthClientId.label', {
@@ -315,6 +344,10 @@ export const EARS_LABEL = i18n.translate('connectorSpecs.ears.label', {
   defaultMessage: 'Quick Connect OAuth 2.0',
 });
 
+export const RELAY_LABEL = i18n.translate('connectorSpecs.relay.label', {
+  defaultMessage: 'Elastic app (bot user)',
+});
+
 export const GCP_SERVICE_ACCOUNT_LABEL = i18n.translate('connectorSpecs.gcpServiceAccount.label', {
   defaultMessage: 'GCP Service Account',
 });
@@ -356,6 +389,24 @@ export const GCP_SERVICE_ACCOUNT_SCOPE_HELP_TEXT = i18n.translate(
   }
 );
 
+export const API_KEY_QUERY_AUTHENTICATION_LABEL = i18n.translate(
+  'connectorSpecs.apiKeyQueryAuthentication.label',
+  {
+    defaultMessage: 'API key query authentication',
+  }
+);
+
+export const API_KEY_QUERY_LABEL = i18n.translate('connectorSpecs.apiKeyQuery.label', {
+  defaultMessage: 'API key',
+});
+
+export const API_KEY_QUERY_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.apiKeyQuery.requiredMessage',
+  {
+    defaultMessage: 'API key is required',
+  }
+);
+
 export const BEARER_WITH_TLS_AUTH_LABEL = i18n.translate('connectorSpecs.bearerWithTlsAuth.label', {
   defaultMessage: 'API token',
 });
@@ -374,6 +425,38 @@ export const BEARER_WITH_TLS_AUTH_TOKEN_REQUIRED_MESSAGE = i18n.translate(
   }
 );
 
+export const API_KEY_HEADER_WITH_TLS_AUTH_LABEL = i18n.translate(
+  'connectorSpecs.apiKeyHeaderWithTlsAuth.label',
+  {
+    defaultMessage: 'API key header (with TLS)',
+  }
+);
+
+export const BASIC_WITH_TLS_AUTH_LABEL = i18n.translate('connectorSpecs.basicWithTlsAuth.label', {
+  defaultMessage: 'Basic authentication (with TLS)',
+});
+
+export const BASIC_LOGIN_TOKEN_AUTH_LABEL = i18n.translate(
+  'connectorSpecs.basicLoginTokenAuth.label',
+  {
+    defaultMessage: 'Username and password (token login)',
+  }
+);
+
+export const BASIC_LOGIN_TOKEN_AUTH_LOGIN_PATH_LABEL = i18n.translate(
+  'connectorSpecs.basicLoginTokenAuth.loginPath.label',
+  {
+    defaultMessage: 'Login path',
+  }
+);
+
+export const BASIC_LOGIN_TOKEN_AUTH_LOGIN_PATH_MESSAGE = i18n.translate(
+  'connectorSpecs.basicLoginTokenAuth.loginPath.message',
+  {
+    defaultMessage: 'The login path must start with a single / and hold no query or fragment.',
+  }
+);
+
 export const BEARER_WITH_TLS_AUTH_CA_LABEL = i18n.translate(
   'connectorSpecs.bearerWithTlsAuth.ca.label',
   {
@@ -385,7 +468,7 @@ export const BEARER_WITH_TLS_AUTH_CA_HELP_TEXT = i18n.translate(
   'connectorSpecs.bearerWithTlsAuth.ca.helpText',
   {
     defaultMessage:
-      'Paste the PEM-encoded certificate authority used to verify the server. Leave empty to rely on the system trust store or to disable verification.',
+      'Upload the PEM-encoded certificate authority used to verify the server. Leave empty to rely on the system trust store or to disable verification.',
   }
 );
 

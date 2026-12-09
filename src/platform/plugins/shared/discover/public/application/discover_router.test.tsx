@@ -86,11 +86,17 @@ describe('DiscoverRouter', () => {
     expect(screen.getByTestId('context-app-route')).toBeInTheDocument();
     expect(history.location.pathname).toBe('/context/test-dataview/test-id');
   });
+
+  it('should show NotFoundRoute component for /yeti route', () => {
+    const history = renderWithRouter('/yeti');
+    expect(screen.getByTestId('not-found-route')).toBeInTheDocument();
+    expect(history.location.pathname).toBe('/yeti');
+  });
 });
 
 describe('getReadOnlyBadge', () => {
   const capabilitiesWithSave = (save: boolean) =>
-    ({ discover_v2: { save } } as unknown as Capabilities);
+    ({ discover_v2: { save } }) as unknown as Capabilities;
 
   it('returns undefined when the user has save privileges', () => {
     expect(getReadOnlyBadge({ capabilities: capabilitiesWithSave(true) })).toBeUndefined();

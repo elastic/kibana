@@ -4,35 +4,93 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import type { ScoutPage, ScoutTestConfig } from '@kbn/scout-oblt';
+import {
+  AppMenu,
+  ObservabilityNavigation,
+  type Locator,
+  type ScoutPage,
+  type ScoutTestConfig,
+} from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/ui';
 
 export class SLOApp {
-  constructor(private readonly page: ScoutPage, private readonly config: ScoutTestConfig) {}
+  private readonly appMenu: AppMenu;
+  private readonly nav: ObservabilityNavigation;
+  readonly settingsPage: Locator;
+  readonly spaceSettingsTab: Locator;
+  readonly globalSettingsTab: Locator;
+  readonly globalSettingsForm: Locator;
+  readonly sliRetentionSwitch: Locator;
+  readonly sliRetentionPeriod: Locator;
+  readonly globalSettingsSaveButton: Locator;
+  readonly sliRetentionConfirmModal: Locator;
 
-  /** Navigate to SLO app (main list). Waits for "Manage SLOs" header link. */
-  async goto() {
-    await this.page.gotoApp('slo');
-    await expect(this.page.getByText('Manage SLOs')).toBeVisible();
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly config: ScoutTestConfig
+  ) {
+    this.appMenu = new AppMenu(page);
+    this.nav = new ObservabilityNavigation(page);
+    this.settingsPage = page.testSubj.locator('slosSettingsPage');
+    this.spaceSettingsTab = page.testSubj.locator('sloSettingsTabSpace');
+    this.globalSettingsTab = page.testSubj.locator('sloSettingsTabGlobal');
+    this.globalSettingsForm = page.testSubj.locator('sloGlobalSettingsForm');
+    this.sliRetentionSwitch = page.testSubj.locator('sloGlobalSettingsRetentionSwitch');
+    this.sliRetentionPeriod = page.testSubj.locator('sloGlobalSettingsRetentionPeriod');
+    this.globalSettingsSaveButton = page.testSubj.locator('sloGlobalSettingsSaveButton');
+    this.sliRetentionConfirmModal = page.testSubj.locator('sloSliRetentionConfirmModal');
   }
 
-  /** Navigate to SLO Management page (Actions > Health scan). Clicks "Manage SLOs" link from the list view. */
+  /** Navigate to SLO app (main list). Waits for the Manage SLOs header item. */
+  async goto() {
+    await this.page.gotoApp('slo');
+    await this.appMenu.revealItem('sloHeaderManageLink');
+  }
+
+  /** Navigate to SLO Management page (Actions > Health scan). Clicks Manage SLOs from the list view. */
   async gotoManagement() {
     await this.page.gotoApp('slo');
-    await expect(this.page.getByRole('link', { name: 'Manage SLOs' })).toBeVisible({
-      timeout: 15000,
-    });
-    await this.page.getByRole('link', { name: 'Manage SLOs' }).click();
+    await this.appMenu.clickItem('sloHeaderManageLink');
     await expect(this.page.getByTestId('headerControlActionsButton')).toBeVisible({
       timeout: 15000,
     });
   }
 
+  /** Navigate to the SLO settings page (Space tab). */
+  async gotoSettings() {
+    await this.page.gotoApp('slo/settings', { readyWhen: this.settingsPage });
+  }
+
+  /** Opens the Global tab of the SLO settings page and waits for its form. */
+  async openGlobalSettingsTab() {
+    await this.globalSettingsTab.click();
+    await this.globalSettingsForm.waitFor({ state: 'visible' });
+  }
+
+  /** Opens the Space tab of the SLO settings page. */
+  async openSpaceSettingsTab() {
+    await this.spaceSettingsTab.click();
+    await expect(this.spaceSettingsTab).toHaveAttribute('aria-selected', 'true');
+  }
+
+  /** Turns SLI retention on, sets its period, and clicks Apply. */
+  async enableSliRetention(periodDays: number) {
+    await this.sliRetentionSwitch.click();
+    await this.sliRetentionPeriod.fill(String(periodDays));
+    await this.globalSettingsSaveButton.click();
+  }
+
+  /** Confirms the SLI retention modal. */
+  async confirmSliRetention() {
+    await this.sliRetentionConfirmModal.waitFor({ state: 'visible' });
+    await this.sliRetentionConfirmModal.getByTestId('confirmModalConfirmButton').click();
+  }
+
   async openFromSideMenu() {
-    if (this.config.isCloud) {
-      await this.page.testSubj.hover('kbnChromeNav-moreMenuTrigger');
-      await this.page.testSubj.waitForSelector('side-nav-popover-More');
-      await this.page.locator('#slo').click();
+    if (this.config.serverless || this.config.isCloud) {
+      // New chrome nav: the shared helper resolves whether SLOs render in the
+      // primary nav or the "More" overflow menu.
+      await this.nav.clickBodyNavItemByDeepLinkId('slo');
     } else {
       await this.page.getByTestId('observability-nav-slo-slos').click();
     }

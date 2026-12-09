@@ -6,7 +6,7 @@ description: "This tutorial demonstrates how to generate OpenAPI specification f
 # Generating OAS for HTTP APIs
 
 :::{note} OAS is required for all public routes
-If your route declares `access: 'public'` you **must** provide up-to-date OpenAPI specification for it. Docs for these routes get hosted on [on our docs site](https://www.elastic.co/docs/api/doc/serverless) and are used for client integrations. For example: our [Elastic stack terraform provider](https://github.com/elastic/terraform-provider-elasticstack).
+If your route declares `access: 'public'` you **must** provide up-to-date OpenAPI specification for it. Docs for these routes get hosted on [on our docs site](https://www.elastic.co/docs/api/kibana-serverless) and are used for client integrations. For example: our [Elastic stack terraform provider](https://github.com/elastic/terraform-provider-elasticstack).
 :::
 
 :::{warning} Designing good code-first APIs
@@ -127,7 +127,8 @@ function registerFooRoute(router: IRouter, docLinks: DoclinksStart) {
     .post({
       path: '/api/foo',
       access: 'public',
-      summary: 'Create a foo resource'
+      summary: 'Create a foo resource',
+      operationId: 'create-foo', // kebab-case verb-resource. SDK and CLI generators use this ID.
       description: `A foo resource enables baz. See the following [documentation](${docLinks.links.fooResource}).`,
       deprecated: true,  // An indicator that the operation is deprecated
       options: {
@@ -168,6 +169,12 @@ function registerFooRoute(router: IRouter, docLinks: DoclinksStart) {
   );
 }
 ```
+
+##### Set an operation ID
+
+Set an explicit `operationId` on public routes. If you omit it, the generator derives an ID from the method and path, which yields names like `post-foo`. SDK and CLI generators turn that ID into method and command names, so in some cases setting an explicit, user-friendly ID is recommended.
+
+Prefer kebab-case `verb-resource` names such as `create-foo`. The ID must be unique in the generated document. A duplicate raises an error during OAS generation.
 
 ##### Adding examples
 
@@ -359,7 +366,7 @@ At the time of writing we only capture OAS for a subset of Kibana's HTTP APIs to
 
 To publish OAS to our docs site create a pull request updating [this command](https://github.com/elastic/kibana/blob/970e9fe4a3c29df81ccff6761d4986d316338398/.buildkite/scripts/steps/checks/capture_oas_snapshot.sh#L11) to include your HTTP API path.
 
-The OAS will be pushed and published to our [stateful](https://www.elastic.co/docs/api/doc/kibana/) and [serverless](https://www.elastic.co/docs/api/doc/serverless/) docs hosted by bump.sh.
+The OAS will be pushed and published to our [stateful](https://www.elastic.co/docs/api/kibana/) and [serverless](https://www.elastic.co/docs/api/kibana-serverless/) docs hosted by bump.sh.
 
 If you would like to preview your docs before merging, you can do the following:
 

@@ -54,6 +54,7 @@ export enum RuleAuditAction {
   GET_RULES_WITH_GAPS = 'rule_get_rules_with_gaps',
   GET_GAPS_SUMMARY_BY_RULE_IDS = 'rule_get_gaps_summary_by_rule_ids',
   BULK_CREATE = 'rule_bulk_create',
+  BULK_UPDATE = 'rule_bulk_update',
 }
 
 export enum AdHocRunAuditAction {
@@ -172,6 +173,7 @@ const ruleEventVerbs: Record<RuleAuditAction, VerbsTuple> = {
     'got gaps summary by rule ids',
   ],
   rule_bulk_create: ['bulk create', 'bulk creating', 'bulk created'],
+  rule_bulk_update: ['bulk update', 'bulk updating', 'bulk updated'],
 };
 
 const adHocRunEventVerbs: Record<AdHocRunAuditAction, VerbsTuple> = {
@@ -221,6 +223,7 @@ const ruleEventTypes: Record<RuleAuditAction, ArrayElement<EcsEvent['type']>> = 
   rule_get_rules_with_gaps: 'access',
   rule_get_gaps_summary_by_rule_ids: 'access',
   rule_bulk_create: 'creation',
+  rule_bulk_update: 'change',
 };
 
 const adHocRunEventTypes: Record<AdHocRunAuditAction, ArrayElement<EcsEvent['type']>> = {
@@ -260,8 +263,8 @@ export function ruleAuditEvent({
   const message = error
     ? `Failed attempt to ${present} ${doc}`
     : outcome === 'unknown'
-    ? `User is ${progressive} ${doc}`
-    : `User has ${past} ${doc}`;
+      ? `User is ${progressive} ${doc}`
+      : `User has ${past} ${doc}`;
   const type = ruleEventTypes[action];
 
   return {
@@ -300,8 +303,8 @@ export function adHocRunAuditEvent({
   const message = error
     ? `Failed attempt to ${present} ${doc}`
     : outcome === 'unknown'
-    ? `User is ${progressive} ${doc}`
-    : `User has ${past} ${doc}`;
+      ? `User is ${progressive} ${doc}`
+      : `User has ${past} ${doc}`;
   const type = adHocRunEventTypes[action];
 
   return {
@@ -362,8 +365,8 @@ export function ruleTemplateAuditEvent({
   const message = error
     ? `Failed attempt to ${present} ${doc}`
     : outcome === 'unknown'
-    ? `User is ${progressive} ${doc}`
-    : `User has ${past} ${doc}`;
+      ? `User is ${progressive} ${doc}`
+      : `User has ${past} ${doc}`;
   const type = ruleTemplateEventTypes[action];
 
   return {
@@ -441,8 +444,8 @@ export function gapAutoFillSchedulerAuditEvent({
   const message = error
     ? `Failed attempt to ${present} ${doc}`
     : outcome === 'unknown'
-    ? `User is ${progressive} ${doc}`
-    : `User has ${past} ${doc}`;
+      ? `User is ${progressive} ${doc}`
+      : `User has ${past} ${doc}`;
   const type = gapAutoFillSchedulerEventTypes[action];
 
   return {

@@ -11,7 +11,7 @@ import { randomUUID } from 'crypto';
 import { withInferenceContext } from '@kbn/inference-tracing';
 import type { SomeDevLog } from '@kbn/some-dev-log';
 import type { Model } from '@kbn/inference-common';
-import { DATASET_UUID_NAMESPACE } from '@kbn/evals-common';
+import { DEFAULT_SPACE_ID, getDatasetId } from '@kbn/evals-common';
 import type {
   EvalsExecutorClient,
   Evaluator,
@@ -20,16 +20,14 @@ import type {
   ExperimentTask,
   OnEvaluationComplete,
   OnExperimentStart,
+  OnExperimentComplete,
   DatasetRunResult,
   TaskOutput,
 } from '../types';
 import { getCurrentTraceId, withEvaluatorSpan, withTaskSpan } from '../utils/tracing';
+import { DEFAULT_EXPERIMENT_CONCURRENCY } from '../utils/concurrency';
 
 const EXPERIMENT_UUID_NAMESPACE = 'c7e6c018-66dc-4511-b97d-046e2194d017';
-
-function computeDatasetId(name: string): string {
-  return uuidv5(name, DATASET_UUID_NAMESPACE);
-}
 
 function computeExperimentId(
   executionId: string | undefined,
@@ -54,21 +52,30 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
       model: Model;
       executionId?: string;
       repetitions?: number;
-      upsertDataset?: (dataset: EvaluationDataset) => Promise<void>;
+      /** Examples each experiment runs at once when the spec doesn't pass its own. */
+      concurrency?: number;
+      /** What `--concurrency` / `EVAL_CONCURRENCY` asked for, so overriding it can be reported. */
+      requestedConcurrency?: number;
+      /**
+       * Persists the dataset and resolves to the id the server stored it under,
+       * which scores are stamped with. An id it didn't return would detach them.
+       */
+      upsertDataset?: (dataset: EvaluationDataset) => Promise<string>;
       getDatasetByName?: (
         datasetName: string
       ) => Promise<EvaluationDataset | EvaluationDatasetWithId | null>;
       onEvaluationComplete?: OnEvaluationComplete;
       onExperimentStart?: OnExperimentStart;
+      onExperimentComplete?: OnExperimentComplete;
     }
   ) {}
 
   private async resolveDataset(
     dataset: EvaluationDataset,
     trustUpstreamDataset: boolean
-  ): Promise<EvaluationDataset> {
+  ): Promise<{ dataset: EvaluationDataset; upstreamId?: string }> {
     if (!trustUpstreamDataset) {
-      return dataset;
+      return { dataset };
     }
 
     if (!this.options.getDatasetByName) {
@@ -84,19 +91,22 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
       );
     }
 
-    const { name, description, tags, maturity, examples } = upstreamDataset;
+    const { id, name, description, tags, maturity, examples } = upstreamDataset;
     return {
-      name,
-      description,
-      tags,
-      maturity,
-      examples,
+      dataset: {
+        name,
+        description,
+        tags,
+        maturity,
+        examples,
+      },
+      upstreamId: id,
     };
   }
 
   async runExperiment<
     TEvaluationDataset extends EvaluationDataset,
-    TTaskOutput extends TaskOutput = TaskOutput
+    TTaskOutput extends TaskOutput = TaskOutput,
   >(
     {
       name,
@@ -105,6 +115,7 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
       metadata: experimentMetadata,
       concurrency,
       trustUpstreamDataset = false,
+      selectExample,
     }: {
       name?: string;
       datasets: TEvaluationDataset[];
@@ -112,10 +123,12 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
       task: ExperimentTask<TEvaluationDataset['examples'][number], TTaskOutput>;
       concurrency?: number;
       trustUpstreamDataset?: boolean;
+      selectExample?: (example: TEvaluationDataset['examples'][number], index: number) => boolean;
     },
     evaluators: Array<Evaluator<TEvaluationDataset['examples'][number], TTaskOutput>>
   ): Promise<DatasetRunResult[]> {
     const experimentName = name ?? datasets[0].name;
+    const runConcurrency = this.resolveConcurrency(experimentName, concurrency);
 
     const results: DatasetRunResult[] = [];
     for (const ds of datasets) {
@@ -126,8 +139,9 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
             dataset: ds,
             task,
             metadata: experimentMetadata,
-            concurrency,
+            concurrency: runConcurrency,
             trustUpstreamDataset,
+            selectExample,
           },
           evaluators
         )
@@ -136,9 +150,27 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
     return results;
   }
 
+  private resolveConcurrency(experimentName: string, specConcurrency?: number): number {
+    const {
+      concurrency = DEFAULT_EXPERIMENT_CONCURRENCY,
+      requestedConcurrency,
+      log,
+    } = this.options;
+    if (specConcurrency === undefined) {
+      return concurrency;
+    }
+
+    if (requestedConcurrency !== undefined && specConcurrency !== requestedConcurrency) {
+      log.warning(
+        `Experiment "${experimentName}" sets its own concurrency (${specConcurrency}), so the requested --concurrency / EVAL_CONCURRENCY (${requestedConcurrency}) does not apply to it.`
+      );
+    }
+    return specConcurrency;
+  }
+
   private async runSingleDatasetExperiment<
     TEvaluationDataset extends EvaluationDataset,
-    TTaskOutput extends TaskOutput = TaskOutput
+    TTaskOutput extends TaskOutput = TaskOutput,
   >(
     {
       experimentName,
@@ -147,21 +179,30 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
       metadata: experimentMetadata,
       concurrency,
       trustUpstreamDataset = false,
+      selectExample = () => true,
     }: {
       experimentName: string;
       dataset: TEvaluationDataset;
       metadata?: Record<string, unknown>;
       task: ExperimentTask<TEvaluationDataset['examples'][number], TTaskOutput>;
-      concurrency?: number;
+      concurrency: number;
       trustUpstreamDataset?: boolean;
+      selectExample?: (example: TEvaluationDataset['examples'][number], index: number) => boolean;
     },
     evaluators: Array<Evaluator<TEvaluationDataset['examples'][number], TTaskOutput>>
   ): Promise<DatasetRunResult> {
     return withInferenceContext(async () => {
-      const resolvedDataset = await this.resolveDataset(dataset, trustUpstreamDataset);
-      await this.options.upsertDataset?.(resolvedDataset);
+      const { dataset: resolvedDataset, upstreamId } = await this.resolveDataset(
+        dataset,
+        trustUpstreamDataset
+      );
+      const upsertedId = await this.options.upsertDataset?.(resolvedDataset);
 
-      const datasetId = computeDatasetId(resolvedDataset.name);
+      // Scores are stamped with this id, so it has to be the one the server
+      // stored the dataset under. Deriving it locally is a last resort: ids
+      // follow the owning space, which only the server knows here.
+      const datasetId =
+        upsertedId || upstreamId || getDatasetId(DEFAULT_SPACE_ID, resolvedDataset.name);
       const experimentId = computeExperimentId(
         this.options.executionId,
         experimentName,
@@ -169,7 +210,7 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
       );
       await this.options.onExperimentStart?.({ experimentId });
       const repetitions = this.options.repetitions ?? 3;
-      const runConcurrency = Math.max(1, concurrency ?? 5);
+      const runConcurrency = Math.max(1, concurrency);
       const limiter = pLimit(runConcurrency);
 
       const evaluationRuns: DatasetRunResult['evaluationRuns'] = [];
@@ -181,8 +222,13 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
         `🧪 Starting experiment "${experimentName} - Dataset: ${resolvedDataset.name}" with ${evaluators.length} evaluators and ${runConcurrency} concurrent runs`
       );
 
+      // Selected up front, so a selector that throws fails the experiment before any task starts.
+      const selectedExamples = resolvedDataset.examples.flatMap((example, exampleIndex) =>
+        selectExample(example, exampleIndex) ? [{ example, exampleIndex }] : []
+      );
+
       for (let rep = 0; rep < repetitions; rep++) {
-        resolvedDataset.examples.forEach((example, exampleIndex) => {
+        selectedExamples.forEach(({ example, exampleIndex }) => {
           runJobs.push(
             limiter(async () => {
               const runKey = `${exampleIndex}-${rep}-${randomUUID()}`;
@@ -255,17 +301,39 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
                   this.options.log.info(
                     `✅ Evaluator "${evaluator.name}" on run (exampleIndex=${exampleIndex}, repetition=${rep}) completed`
                   );
-                  return { evaluatorName: evaluator.name, result, evaluatorTraceId };
+                  return {
+                    evaluatorName: evaluator.name,
+                    direction: evaluator.direction,
+                    result,
+                    evaluatorTraceId,
+                    kind: evaluator.kind,
+                    // Read after `evaluate` so evaluators that learn their model from
+                    // the `_evaluate` response have it by now.
+                    model: evaluator.getModel?.(),
+                    version: evaluator.getVersion?.(),
+                  };
                 })
               );
 
-              for (const { evaluatorName, result, evaluatorTraceId } of results) {
+              for (const {
+                evaluatorName,
+                direction,
+                result,
+                evaluatorTraceId,
+                kind,
+                model,
+                version,
+              } of results) {
                 const evalRun = {
                   name: evaluatorName,
+                  ...(version && { version }),
                   result,
                   experimentRunId: runKey,
                   traceId: evaluatorTraceId,
                   exampleId: example.id,
+                  direction,
+                  kind,
+                  ...(model && { model }),
                 };
                 evaluationRuns.push(evalRun);
 
@@ -292,7 +360,23 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
         });
       }
 
-      await Promise.all(runJobs);
+      // A failing job fails the experiment straight away. Nothing cancels the other jobs, so
+      // they keep running in the background (until the worker shuts down) and may report
+      // after the hook, which runs either way.
+      try {
+        await Promise.all(runJobs);
+      } finally {
+        if (this.options.onExperimentComplete) {
+          try {
+            await this.options.onExperimentComplete({ experimentId });
+          } catch (err) {
+            this.options.log.warning(
+              `Experiment completion hook failed for experiment "${experimentName}": ${err}`
+            );
+          }
+        }
+      }
+
       this.options.log.info(`✅ Experiment ${experimentId} completed`);
 
       const result: DatasetRunResult = {

@@ -3,12 +3,11 @@
   "compilerOptions": {
     "outDir": "target/types",
   },
-  "include": ["*.ts", "common/**/*", "public/**/*", "server/**/*", "test/**/*"],
+  "include": ["*.ts", "common/**/*", "public/**/*", "server/**/*"],
   "kbn_references": [
     "@kbn/core",
     "@kbn/discover-plugin",
     "@kbn/share-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/usage-collection-plugin",
     "@kbn/embeddable-plugin",
     "@kbn/ui-actions-plugin",
@@ -18,7 +17,12 @@
     "@kbn/presentation-publishing",
     "@kbn/data-views-plugin",
     "@kbn/unified-search-plugin",
-    "@kbn/scout",
+    "@kbn/kibana-utils-browser",
+    "@kbn/data-plugin",
+    "@kbn/field-formats-plugin",
+    "@kbn/file-upload-plugin",
+    "@kbn/kql",
+    "@kbn/index-editor",
   ],
   "exclude": [
     "target/**/*",

@@ -27,7 +27,7 @@ export type ColumnConfigWithIndex = DatatableColumnConfig['columns'][number] & {
 // Utility functions
 // -----------------------------
 
-export const getBadgeLabel = (value: unknown) =>
+const getBadgeLabel = (value: unknown) =>
   i18n.translate('xpack.lens.table.dynamicColoring.badge.filterLabel', {
     defaultMessage: 'Filter by value: {value}',
     values: { value: String(value) },
@@ -148,8 +148,8 @@ export const FormattedCell = ({
 );
 
 export interface LinkCellProps {
-  content: string;
-  linkColor: string;
+  content: ReactNode;
+  linkColor?: string;
   onClick: () => void;
   alignment: Alignment;
   fitRowToContent?: boolean;
@@ -166,7 +166,12 @@ export const LinkCell = ({
     data-test-subj="lnsTableCellContent"
     className={getCellClassName(alignment, fitRowToContent)}
   >
-    <EuiLink style={{ color: linkColor }} onClick={onClick}>
+    <EuiLink
+      // Pin primary so these stay action-colored if EuiLink's default becomes `text`.
+      color="primary"
+      style={linkColor ? { color: linkColor } : undefined}
+      onClick={onClick}
+    >
       {content}
     </EuiLink>
   </div>

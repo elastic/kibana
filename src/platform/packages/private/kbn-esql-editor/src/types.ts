@@ -12,7 +12,7 @@ import type { AggregateQuery } from '@kbn/es-query';
 import type { FieldsMetadataPublicStart } from '@kbn/fields-metadata-plugin/public';
 import type { ILicense } from '@kbn/licensing-types';
 import type { UsageCollectionStart } from '@kbn/usage-collection-plugin/public';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import type { KqlPluginStart } from '@kbn/kql/public';
 import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
@@ -27,6 +27,7 @@ import type {
   EsqlView,
 } from '@kbn/esql-types';
 import type { ESQLDependencies } from '@kbn/code-editor';
+import type { EditorCommandHeat } from './query_heat/query_heat';
 
 export interface DataErrorsControl {
   enabled: boolean;
@@ -70,6 +71,8 @@ export interface ESQLEditorProps {
   hideQueryHistory?: boolean;
   /** hide quick search **/
   hideQuickSearch?: boolean;
+  /** set when the quick search visor is rendered next to the editor, so the empty editor doesn't advertise its own AI entry point **/
+  hasExternalVisor?: boolean;
   /** adds border in the editor **/
   hasOutline?: boolean;
   /** adds a documentation icon in the footer which opens the inline docs as a flyout **/
@@ -90,9 +93,38 @@ export interface ESQLEditorProps {
   mergeExternalMessages?: boolean;
   /** Enable data source browser suggestion & command integration */
   enableResourceBrowser?: boolean;
+  /**
+   * Shows the action to create an ES|QL view from the current query.
+   */
+  enableCreateView?: boolean;
+  /**
+   * Adds a warning to the warnings popover explaining that the query has no time field, so the
+   * time picker does not add a time filter, and how to make it. The host sets it when it knows
+   * it is the case. Defaults to false.
+   */
+  showNoTimeFieldWarning?: boolean;
   /** Stats about the last request made */
   queryStats?: ESQLQueryStats;
+  /**
+   * Where the query spent its time, command by command, from a query profile. It is shown next to
+   * the commands while the query text still equals the text it was measured on.
+   */
+  commandHeat?: EditorCommandHeat;
+  /** Callback invoked when the ES|QL docs flyout (opened from the help menu) toggles visibility */
+  onESQLDocsFlyoutVisibilityChanged?: (isOpen: boolean) => void;
+  /**
+   * Called once the editor has set up its NL-to-ES|QL review handler.
+   * The parent receives `handler` and can pass it as `onNlResult` to a sibling
+   * QuickSearchVisor (the non-inline case where the visor lives outside the editor).
+   */
+  onVisorNlResultReady?: (handler: VisorNlResultHandler) => void;
 }
+
+/** Receives the generated ES|QL for review and the callbacks for the user's decision */
+export type VisorNlResultHandler = (
+  generatedQuery: string,
+  review: { onAccept: () => void; onReject?: () => void }
+) => void;
 
 interface ESQLVariableService {
   isCreateControlSuggestionEnabled: boolean;
@@ -103,9 +135,11 @@ interface ESQLVariableService {
   addVariable: (variable: ESQLControlVariable) => void;
 }
 
-export interface EsqlPluginStartBase {
+interface EsqlPluginStartBase {
   variablesService: ESQLVariableService;
   getLicense: () => Promise<ILicense | undefined>;
+  /** False when the optional inference plugin is absent; NL / suggest-fix UI should stay hidden. */
+  isInferenceAvailable?: boolean;
   isServerless: boolean;
   enrichSources: (sources: ESQLSourceResult[]) => Promise<ESQLSourceResult[]>;
   enrichViews: (views: EsqlView[]) => Promise<EsqlView[]>;

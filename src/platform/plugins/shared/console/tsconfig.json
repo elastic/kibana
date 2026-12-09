@@ -19,7 +19,6 @@
     "@kbn/dev-tools-plugin",
     "@kbn/es-ui-shared-plugin",
     "@kbn/home-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/share-plugin",
     "@kbn/usage-collection-plugin",
     "@kbn/i18n",
@@ -59,6 +58,10 @@
     "@kbn/esql-types",
     "@kbn/core-application-common",
     "@kbn/core-chrome-layout-constants",
+    "@kbn/ui-callout",
+    "@kbn/core-http-router-server-mocks",
+    "@kbn/core-http-server",
+    "@kbn/kibana-utils-browser"
   ],
   "exclude": [
     "target/**/*",

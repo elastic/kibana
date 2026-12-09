@@ -21,6 +21,7 @@ const createSetupContractMock = (): AgentBuilderPluginSetupMock => {
     agents: {
       register: jest.fn(),
       registerType: jest.fn(),
+      registerAiIndexResolver: jest.fn(),
     },
     tools: {
       register: jest.fn(),
@@ -31,14 +32,30 @@ const createSetupContractMock = (): AgentBuilderPluginSetupMock => {
     renderers: {
       register: jest.fn(),
     },
+    conversationEvents: {
+      register: jest.fn(),
+    },
     skills: {
       register: jest.fn(),
     },
     hooks: {
       register: jest.fn(),
+      registerCycleHook: jest.fn(),
     },
     plugins: {
       register: jest.fn(),
+    },
+    conversationTemplates: {
+      register: jest.fn(),
+    },
+    conversations: {
+      enableUpdatedTrigger: jest.fn(),
+      onConversationDeleted: jest.fn(),
+    },
+    callbacks: {
+      registerConversationResolver: jest.fn(),
+      registerOnBeforeNewConversation: jest.fn(),
+      registerTransport: jest.fn(),
     },
     topSnippets: { numSnippets: 2, numWords: 750 },
   };
@@ -77,6 +94,19 @@ const createStartContractMock = (): AgentBuilderPluginStartMock => {
         get: jest.fn(),
         list: jest.fn(),
       }),
+    },
+    attachments: {
+      getScopedClient: jest.fn().mockResolvedValue({
+        create: jest.fn(),
+        get: jest.fn(),
+        update: jest.fn(),
+        delete: jest.fn(),
+        list: jest.fn().mockResolvedValue({ results: [], total_token_estimate: 0 }),
+      }),
+    },
+    conversationTemplates: {
+      get: jest.fn(),
+      list: jest.fn(),
     },
   };
 };

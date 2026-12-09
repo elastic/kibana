@@ -7,8 +7,7 @@
 
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import React from 'react';
-// Necessary until components being tested are migrated of styled-components https://github.com/elastic/kibana/issues/219037
-import 'jest-styled-components';
+import { setupStyledComponentsSnapshots } from '@kbn/test-jest-helpers';
 
 import { DEFAULT_MAX_TABLE_QUERY_SIZE } from '../../../../common/constants';
 
@@ -19,6 +18,10 @@ import { ThemeProvider } from 'styled-components';
 import { getMockTheme } from '../../../common/lib/kibana/kibana_react.mock';
 import { Direction } from '../../../../common/search_strategy';
 import { useQueryToggle } from '../../../common/containers/query_toggle';
+
+// Necessary until components being tested are migrated of styled-components https://github.com/elastic/kibana/issues/219037
+setupStyledComponentsSnapshots();
+
 jest.mock('../../../common/containers/query_toggle');
 
 jest.mock('react', () => {
@@ -204,6 +207,36 @@ describe('Paginated Table Component', () => {
       fireEvent.click(pickSizeButton!);
 
       expect(updateLimitPagination).toHaveBeenCalled();
+    });
+
+    test('Should mark only the selected rows per page option with aria-current', () => {
+      renderComponent({ limit: 5 });
+      const popoverButton = screen.getByTestId('loadingMoreSizeRowPopover').querySelector('button');
+      fireEvent.click(popoverButton!);
+
+      expect(screen.getByTestId('loadingMorePickSizeRow-5')).toHaveAttribute(
+        'aria-current',
+        'true'
+      );
+      expect(screen.getByTestId('loadingMorePickSizeRow-2')).not.toHaveAttribute('aria-current');
+    });
+
+    test('Should move aria-current to the newly selected rows per page option', () => {
+      const { rerender } = renderComponent({ limit: 5 });
+      const popoverButton = screen.getByTestId('loadingMoreSizeRowPopover').querySelector('button');
+      fireEvent.click(popoverButton!);
+
+      rerender(
+        <ThemeProvider theme={mockTheme}>
+          <PaginatedTable {...testProps} limit={10} />
+        </ThemeProvider>
+      );
+
+      expect(screen.getByTestId('loadingMorePickSizeRow-10')).toHaveAttribute(
+        'aria-current',
+        'true'
+      );
+      expect(screen.getByTestId('loadingMorePickSizeRow-5')).not.toHaveAttribute('aria-current');
     });
 
     test('Should call onChange when you choose a new sort in the table', () => {

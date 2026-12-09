@@ -18,12 +18,13 @@ import { v4 as uuidv4 } from 'uuid';
 import { useGlobalTime } from '../../../../common/containers/use_global_time';
 import { AlertsTreemap, DEFAULT_MIN_CHART_HEIGHT } from './alerts_treemap';
 import { KpiPanel } from '../common/components';
-import { useInspectButton } from '../common/hooks';
+import { useInspectButton, usePageDataView } from '../common/hooks';
 import { useQueryAlerts } from '../../../containers/detection_engine/alerts/use_query';
 import { ALERTS_QUERY_NAMES } from '../../../containers/detection_engine/alerts/constants';
 import { FieldSelection } from '../common/field_selection';
 import { HeaderSection } from '../../../../common/components/header_section';
 import { InspectButtonContainer } from '../../../../common/components/inspect';
+import { ALERT_DETAILS_TOGGLE_ARIA_LABEL } from '../common/translations';
 import { DEFAULT_STACK_BY_FIELD0_SIZE, getAlertsRiskQuery } from './alerts_treemap/query';
 import type { AlertsTreeMapAggregation } from './alerts_treemap/types';
 import { useKibana } from '../../../../common/lib/kibana';
@@ -95,12 +96,17 @@ const AlertsTreemapPanelComponent: React.FC<Props> = ({
   // create a unique, but stable (across re-renders) query id
   const uniqueQueryId = useMemo(() => `${ALERTS_TREEMAP_ID}-${uuidv4()}`, []);
 
+  const { dataView, status: dataViewStatus } = usePageDataView();
+  // The data view starts as an empty placeholder, so a query sent before it loads is aborted and sent again.
+  // A data view that failed to load still queries, without the nested field mappings, rather than never loading.
+  const isDataViewLoading = dataViewStatus === 'pristine' || dataViewStatus === 'loading';
   const additionalFilters = useMemo(() => {
     try {
       const config = getEsQueryConfig(uiSettings);
       return [
         buildEsQuery(
-          undefined,
+          // filters on nested fields only match once wrapped in a nested query, which needs the field mappings
+          dataView,
           query != null ? [query] : [],
           filters?.filter((f) => f.meta.disabled === false) ?? [],
           config
@@ -109,7 +115,7 @@ const AlertsTreemapPanelComponent: React.FC<Props> = ({
     } catch (e) {
       return [];
     }
-  }, [query, filters, uiSettings]);
+  }, [dataView, query, filters, uiSettings]);
 
   const {
     data: alertsData,
@@ -128,7 +134,7 @@ const AlertsTreemapPanelComponent: React.FC<Props> = ({
       stackByField1,
       to,
     }),
-    skip: !isPanelExpanded,
+    skip: !isPanelExpanded || isDataViewLoading,
     indexName: signalIndexName,
     queryName: ALERTS_QUERY_NAMES.TREE_MAP,
   });
@@ -185,6 +191,7 @@ const AlertsTreemapPanelComponent: React.FC<Props> = ({
           titleSize="s"
           toggleQuery={setIsPanelExpanded}
           toggleStatus={isPanelExpanded}
+          toggleAriaLabel={ALERT_DETAILS_TOGGLE_ARIA_LABEL}
         >
           {isPanelExpanded && (
             <FieldSelection

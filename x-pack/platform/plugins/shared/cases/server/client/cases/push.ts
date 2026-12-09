@@ -20,10 +20,10 @@ import type {
   ConfigurationAttributes,
 } from '../../../common/types/domain';
 import {
-  CaseRt,
   CaseStatuses,
   UserActionTypes,
   AttachmentType,
+  CaseSchema,
 } from '../../../common/types/domain';
 import {
   CASE_COMMENT_SAVED_OBJECT,
@@ -31,6 +31,7 @@ import {
   CASE_SAVED_OBJECT,
   MAX_DOCS_PER_PAGE,
   OWNER_FIELD,
+  SECURITY_ATTACK_ATTACHMENT_TYPE,
 } from '../../../common/constants';
 import { UNIFIED_ALERT_TYPES_ARRAY } from '../../../common/utils/attachments';
 
@@ -43,15 +44,17 @@ import {
 import { createCaseError } from '../../common/error';
 import {
   createAlertUpdateStatusRequest,
+  createAttackUpdateStatusRequest,
   flattenCaseSavedObject,
   getAlertInfoFromComments,
+  mergeObservablesPreview,
 } from '../../common/utils';
 import type { CasesClient, CasesClientArgs } from '..';
 import { Operations } from '../../authorization';
 import { casesConnectors } from '../../connectors';
 import { getAlerts } from '../alerts/get';
 import { buildFilter, combineFilters, NodeBuilderOperators } from '../utils';
-import { decodeOrThrow } from '../../common/runtime_types';
+import { decodeOrThrowZod } from '../../common/runtime_types';
 import type { ExternalServiceResponse } from '../../../common/types/api';
 
 /**
@@ -66,22 +69,24 @@ function shouldCloseByPush(
   );
 }
 
+/**
+ * Closes the alert and attack documents attached to a case that was closed by a push.
+ */
 const changeAlertsStatusToClose = async (
   caseId: string,
   caseService: CasesClientArgs['services']['caseService'],
-  alertsService: CasesClientArgs['services']['alertsService'],
-  isCasesAttachmentsEnabled: boolean
+  alertsService: CasesClientArgs['services']['alertsService']
 ) => {
   const legacyAlertFilter = nodeBuilder.is(
     `${CASE_COMMENT_SAVED_OBJECT}.attributes.type`,
     AttachmentType.alert
   );
 
-  const alertFilter = combineFilters(
+  const syncFilter = combineFilters(
     [
       legacyAlertFilter,
       buildFilter({
-        filters: UNIFIED_ALERT_TYPES_ARRAY,
+        filters: [...UNIFIED_ALERT_TYPES_ARRAY, SECURITY_ATTACK_ATTACHMENT_TYPE],
         field: 'type',
         operator: 'or',
         type: CASE_ATTACHMENT_SAVED_OBJECT,
@@ -90,24 +95,25 @@ const changeAlertsStatusToClose = async (
     NodeBuilderOperators.or
   );
 
-  const alertAttachments = await caseService.getAllCaseComments({
+  const syncableAttachments = await caseService.getAllCaseComments({
     id: [caseId],
     options: {
-      filter: alertFilter,
+      filter: syncFilter,
     },
-    mode: isCasesAttachmentsEnabled ? 'unified' : 'legacy',
   });
 
-  const alerts = alertAttachments.saved_objects
-    .map((attachment) =>
-      createAlertUpdateStatusRequest({
-        comment: attachment.attributes,
-        status: CaseStatuses.closed,
-      })
-    )
-    .flat();
+  const documentsToClose = syncableAttachments.saved_objects.flatMap((attachment) => [
+    ...createAlertUpdateStatusRequest({
+      comment: attachment.attributes,
+      status: CaseStatuses.closed,
+    }),
+    ...createAttackUpdateStatusRequest({
+      comment: attachment.attributes,
+      status: CaseStatuses.closed,
+    }),
+  ]);
 
-  await alertsService.updateAlertsStatus(alerts);
+  await alertsService.updateAlertsStatus(documentsToClose);
 };
 
 /**
@@ -146,6 +152,7 @@ export const push = async (
       caseConfigureService,
       userActionService,
       alertsService,
+      observableService,
     },
     actionsClient,
     user,
@@ -155,10 +162,7 @@ export const push = async (
     spaceId,
     publicBaseUrl,
     usageCounter,
-    config,
   } = clientArgs;
-
-  const isCasesAttachmentsEnabled = config.attachments?.enabled === true;
 
   try {
     /* Start of push to external service */
@@ -253,7 +257,7 @@ export const push = async (
 
     const shouldMarkAsClosed = shouldCloseByPush(myCaseConfigure);
 
-    const [updatedCase, updatedComments] = await Promise.all([
+    const [updatedCase, updatedComments, observablesPreviews] = await Promise.all([
       caseService.patchCase({
         originalCase: myCase,
         caseId,
@@ -301,6 +305,11 @@ export const push = async (
         refresh: false,
         requestWithoutType: true,
       }),
+
+      observableService.getter.getPreviews(
+        [{ id: myCase.id, observables: myCase.attributes.observables }],
+        { ignoreErrors: true }
+      ),
     ]);
 
     if (shouldMarkAsClosed) {
@@ -316,12 +325,7 @@ export const push = async (
       });
 
       if (myCase.attributes.settings.syncAlerts) {
-        await changeAlertsStatusToClose(
-          myCase.id,
-          caseService,
-          alertsService,
-          isCasesAttachmentsEnabled
-        );
+        await changeAlertsStatusToClose(myCase.id, caseService, alertsService);
       }
     }
 
@@ -336,31 +340,34 @@ export const push = async (
     });
 
     /* End of update case with push information */
-    const res = flattenCaseSavedObject({
-      savedObject: {
-        ...myCase,
-        ...updatedCase,
-        attributes: { ...myCase.attributes, ...updatedCase?.attributes },
-        references: myCase.references,
-      },
-      comments: comments.saved_objects.map((origComment) => {
-        const foundComment = updatedComments.saved_objects.find((c) => c.id === origComment.id);
-        const updatedComment =
-          foundComment && !isSavedObjectErrorResult(foundComment) ? foundComment : undefined;
-        return {
-          ...origComment,
-          ...updatedComment,
-          attributes: {
-            ...origComment.attributes,
-            ...updatedComment?.attributes,
-          } as AttachmentAttributes,
-          version: updatedComment?.version ?? origComment.version,
-          references: origComment?.references ?? [],
-        };
+    const res = mergeObservablesPreview(
+      flattenCaseSavedObject({
+        savedObject: {
+          ...myCase,
+          ...updatedCase,
+          attributes: { ...myCase.attributes, ...updatedCase?.attributes },
+          references: myCase.references,
+        },
+        comments: comments.saved_objects.map((origComment) => {
+          const foundComment = updatedComments.saved_objects.find((c) => c.id === origComment.id);
+          const updatedComment =
+            foundComment && !isSavedObjectErrorResult(foundComment) ? foundComment : undefined;
+          return {
+            ...origComment,
+            ...updatedComment,
+            attributes: {
+              ...origComment.attributes,
+              ...updatedComment?.attributes,
+            } as AttachmentAttributes,
+            version: updatedComment?.version ?? origComment.version,
+            references: origComment?.references ?? [],
+          };
+        }),
       }),
-    });
+      observablesPreviews.get(myCase.id)
+    );
 
-    return decodeOrThrow(CaseRt)(res);
+    return decodeOrThrowZod(CaseSchema)(res);
   } catch (error) {
     throw createCaseError({ message: `Failed to push case: ${error}`, error, logger });
   }

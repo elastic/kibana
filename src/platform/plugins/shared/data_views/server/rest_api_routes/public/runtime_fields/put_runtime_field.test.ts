@@ -25,7 +25,7 @@ describe('put runtime field', () => {
             runtimeField: {},
           }),
           getRuntimeField: jest.fn(),
-        } as unknown as DataViewLazy)
+        }) as unknown as DataViewLazy
     );
 
     await putRuntimeField({
@@ -38,6 +38,6 @@ describe('put runtime field', () => {
         type: 'keyword',
       },
     });
-    expect(usageCollection.incrementCounter).toBeCalledTimes(1);
+    expect(usageCollection.incrementCounter).toHaveBeenCalledTimes(1);
   });
 });

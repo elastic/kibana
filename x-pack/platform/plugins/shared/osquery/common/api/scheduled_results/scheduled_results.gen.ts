@@ -17,10 +17,8 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 
 import {
-  KueryOrUndefined,
   PageOrUndefined,
   PageSizeOrUndefined,
-  SortOrUndefined,
   SortOrderOrUndefined,
 } from '../model/schema/common_attributes.gen';
 import { GetScheduledActionResultsResponse } from './get_scheduled_action_results.gen';
@@ -32,7 +30,7 @@ export const OsqueryExportScheduledQueryResultsRequestQuery = lazySchema(() =>
     /**
      * The output format of the exported file.
      */
-    format: ExportFormat,
+    format: ExportFormat.describe('The output format of the exported file.'),
   })
 );
 export type OsqueryExportScheduledQueryResultsRequestQuery = z.infer<
@@ -47,11 +45,17 @@ export const OsqueryExportScheduledQueryResultsRequestParams = lazySchema(() =>
     /**
      * The schedule ID of the scheduled query.
      */
-    scheduleId: z.string(),
+    scheduleId: z.string().max(1024).describe('The schedule ID of the scheduled query.'),
     /**
      * The execution counter for the scheduled query run whose results are exported. Must be a non-negative integer.
      */
-    executionCount: z.number().int().min(0),
+    executionCount: z
+      .number()
+      .int()
+      .min(0)
+      .describe(
+        'The execution counter for the scheduled query run whose results are exported. Must be a non-negative integer.'
+      ),
   })
 );
 export type OsqueryExportScheduledQueryResultsRequestParams = z.infer<
@@ -82,23 +86,36 @@ export const OsqueryGetScheduledActionResultsRequestQuery = lazySchema(() =>
     /**
      * The kuery to filter the results by.
      */
-    kuery: KueryOrUndefined.optional(),
+    kuery: z
+      .string()
+      .max(65536)
+      .nullable()
+      .optional()
+      .describe('The kuery to filter the results by.'),
     /**
      * The page number to return. The default is 1.
      */
-    page: PageOrUndefined.optional(),
+    page: PageOrUndefined.optional().describe('The page number to return. The default is 1.'),
     /**
      * The number of results to return per page. The default is 20.
      */
-    pageSize: PageSizeOrUndefined.optional(),
+    pageSize: PageSizeOrUndefined.optional().describe(
+      'The number of results to return per page. The default is 20.'
+    ),
     /**
      * The field that is used to sort the results.
      */
-    sort: SortOrUndefined.optional(),
+    sort: z
+      .string()
+      .max(256)
+      .nullable()
+      .optional()
+      .default('createdAt')
+      .describe('The field that is used to sort the results.'),
     /**
      * Specifies the sort order.
      */
-    sortOrder: SortOrderOrUndefined.optional(),
+    sortOrder: SortOrderOrUndefined.optional().describe('Specifies the sort order.'),
   })
 );
 export type OsqueryGetScheduledActionResultsRequestQuery = z.infer<
@@ -113,11 +130,11 @@ export const OsqueryGetScheduledActionResultsRequestParams = lazySchema(() =>
     /**
      * The schedule ID of the scheduled query.
      */
-    scheduleId: z.string(),
+    scheduleId: z.string().max(1024).describe('The schedule ID of the scheduled query.'),
     /**
      * The execution count for this scheduled query run.
      */
-    executionCount: z.number().int(),
+    executionCount: z.number().int().describe('The execution count for this scheduled query run.'),
   })
 );
 export type OsqueryGetScheduledActionResultsRequestParams = z.infer<
@@ -138,27 +155,54 @@ export const OsqueryGetScheduledQueryResultsRequestQuery = lazySchema(() =>
     /**
      * The kuery to filter the results by.
      */
-    kuery: KueryOrUndefined.optional(),
+    kuery: z
+      .string()
+      .max(65536)
+      .nullable()
+      .optional()
+      .describe('The kuery to filter the results by.'),
+    /**
+     * A JSON-encoded array of Kibana filters, such as the search bar filter pills, to apply to the results. A value that is not valid JSON or not a filters array returns a 400 error.
+     */
+    esFilters: z
+      .string()
+      .max(65536)
+      .optional()
+      .describe(
+        'A JSON-encoded array of Kibana filters, such as the search bar filter pills, to apply to the results. A value that is not valid JSON or not a filters array returns a 400 error.'
+      ),
     /**
      * The page number to return. The default is 1.
      */
-    page: PageOrUndefined.optional(),
+    page: PageOrUndefined.optional().describe('The page number to return. The default is 1.'),
     /**
      * The number of results to return per page. The default is 20.
      */
-    pageSize: PageSizeOrUndefined.optional(),
+    pageSize: PageSizeOrUndefined.optional().describe(
+      'The number of results to return per page. The default is 20.'
+    ),
     /**
      * The field that is used to sort the results.
      */
-    sort: SortOrUndefined.optional(),
+    sort: z
+      .string()
+      .max(256)
+      .nullable()
+      .optional()
+      .default('createdAt')
+      .describe('The field that is used to sort the results.'),
     /**
      * Specifies the sort order.
      */
-    sortOrder: SortOrderOrUndefined.optional(),
+    sortOrder: SortOrderOrUndefined.optional().describe('Specifies the sort order.'),
     /**
      * The start date filter (ISO 8601) to narrow down results.
      */
-    startDate: z.string().optional(),
+    startDate: z
+      .string()
+      .max(64)
+      .optional()
+      .describe('The start date filter (ISO 8601) to narrow down results.'),
   })
 );
 export type OsqueryGetScheduledQueryResultsRequestQuery = z.infer<
@@ -173,11 +217,11 @@ export const OsqueryGetScheduledQueryResultsRequestParams = lazySchema(() =>
     /**
      * The schedule ID of the scheduled query.
      */
-    scheduleId: z.string(),
+    scheduleId: z.string().max(1024).describe('The schedule ID of the scheduled query.'),
     /**
      * The execution count for this scheduled query run.
      */
-    executionCount: z.number().int(),
+    executionCount: z.number().int().describe('The execution count for this scheduled query run.'),
   })
 );
 export type OsqueryGetScheduledQueryResultsRequestParams = z.infer<

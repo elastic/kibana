@@ -16,7 +16,11 @@ import type { HasTypeDisplayName } from './has_type';
  * edited, and an isEditingEnabled function.
  */
 export interface HasEditCapabilities extends HasTypeDisplayName {
-  onEdit: ({ isNewPanel }?: { isNewPanel?: boolean }) => Promise<void>;
+  onEdit: (options?: {
+    isNewPanel?: boolean;
+    /** Returns focus to the control that opened the editor, when available. */
+    returnFocus?: () => void;
+  }) => Promise<void>;
   isEditingEnabled: () => boolean;
   getEditHref?: () => Promise<string | undefined>;
 }
@@ -27,11 +31,11 @@ export interface HasEditCapabilities extends HasTypeDisplayName {
 export const hasEditCapabilities = (root: unknown): root is HasEditCapabilities => {
   return Boolean(
     root &&
-      (root as HasEditCapabilities).onEdit &&
-      typeof (root as HasEditCapabilities).onEdit === 'function' &&
-      (root as HasEditCapabilities).getTypeDisplayName &&
-      typeof (root as HasEditCapabilities).getTypeDisplayName === 'function' &&
-      (root as HasEditCapabilities).isEditingEnabled &&
-      typeof (root as HasEditCapabilities).isEditingEnabled === 'function'
+    (root as HasEditCapabilities).onEdit &&
+    typeof (root as HasEditCapabilities).onEdit === 'function' &&
+    (root as HasEditCapabilities).getTypeDisplayName &&
+    typeof (root as HasEditCapabilities).getTypeDisplayName === 'function' &&
+    (root as HasEditCapabilities).isEditingEnabled &&
+    typeof (root as HasEditCapabilities).isEditingEnabled === 'function'
   );
 };

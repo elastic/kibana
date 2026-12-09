@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useMemo } from 'react';
-import type { FavoriteButtonStatus } from '@kbn/favorite-button';
+import type { FavoriteButtonStatus } from '@kbn/ui-favorite-button';
 import { useAddFavorite, useFavorites, useRemoveFavorite } from './favorites_query';
 import { useFavoritesClient } from './favorites_context';
 
@@ -48,12 +48,12 @@ export const useFavorite = ({ id }: { id?: string }): FavoriteToggleState | unde
     !id || !data
       ? undefined
       : isAdding
-      ? 'adding'
-      : isRemoving
-      ? 'removing'
-      : isPersistedFavorite
-      ? 'favorited'
-      : 'unfavorited';
+        ? 'adding'
+        : isRemoving
+          ? 'removing'
+          : isPersistedFavorite
+            ? 'favorited'
+            : 'unfavorited';
 
   return useMemo(() => (status ? { status, onToggle } : undefined), [status, onToggle]);
 };

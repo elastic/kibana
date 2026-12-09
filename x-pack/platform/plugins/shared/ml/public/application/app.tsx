@@ -11,7 +11,7 @@ import { pick } from 'lodash';
 
 import type { AppMountParameters, CoreStart } from '@kbn/core/public';
 import { DatePickerContextProvider, type DatePickerDependencies } from '@kbn/ml-date-picker';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { UI_SETTINGS } from '@kbn/data-plugin/common';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { KibanaRenderContextProvider } from '@kbn/react-kibana-context-render';
@@ -95,10 +95,9 @@ export const App: FC<AppProps> = ({
       licenseManagement: deps.licenseManagement,
       maps: deps.maps,
       observabilityAIAssistant: deps.observabilityAIAssistant,
-      presentationUtil: deps.presentationUtil,
       savedObjectsManagement: deps.savedObjectsManagement,
       savedSearch: deps.savedSearch,
-      security: deps.security,
+      security: { ...coreStart.security, ...deps.security },
       share: deps.share,
       storage: localStorage,
       triggersActionsUi: deps.triggersActionsUi,

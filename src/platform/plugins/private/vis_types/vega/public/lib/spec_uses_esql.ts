@@ -7,17 +7,29 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { CONSTANTS } from '../data_model/types';
-import type { Data, VegaSpec } from '../data_model/types';
+import type { AggregateQuery } from '@kbn/es-query';
+import { getESQLQueryVariables } from '@kbn/esql-utils';
+import { getEsqlQueriesFromSpec } from '@kbn/vega-utils';
+import type { VegaSpec } from '../data_model/types';
 
 /**
- * Whether a Vega specification contains at least one ES|QL data source.
+ * Derived ES|QL query for related-panel highlighting. Multi-source specs publish a synthetic
+ * query whose variable names are the union of those used in each source.
  */
-export function specUsesEsql(spec: VegaSpec): boolean {
-  const isEsqlDataObject = (dataObj: Data) =>
-    Boolean(dataObj.url && dataObj.url[CONSTANTS.TYPE] === 'esql');
+export function getPublishedEsqlQuery(spec: VegaSpec | undefined): AggregateQuery | undefined {
+  if (!spec) {
+    return undefined;
+  }
 
-  if (!spec.data) return false;
+  const queries = getEsqlQueriesFromSpec(spec);
+  if (queries.length === 0) {
+    return undefined;
+  }
+  if (queries.length === 1) {
+    return { esql: queries[0] };
+  }
 
-  return Array.isArray(spec.data) ? spec.data.some(isEsqlDataObject) : isEsqlDataObject(spec.data);
+  const names = [...new Set(queries.flatMap((query) => getESQLQueryVariables(query)))];
+  const where = names.map((name) => `?${name} == ?${name}`).join(' AND ');
+  return { esql: where ? `FROM index | WHERE ${where}` : 'FROM index' };
 }

@@ -17,6 +17,7 @@ import type {
   PackagePolicyInputStream,
 } from '../../../../common/types';
 import { PackagePolicyValidationError } from '../../../../common/errors';
+import { validateStructuredSecretYaml } from '../../../../common/services/validate_package_policy';
 import { toCompiledSecretRef } from '../../secrets';
 import { PackageInvalidArchiveError } from '../../../errors';
 import { appContextService } from '../..';
@@ -121,7 +122,10 @@ export function compileTemplate(
   compiledTemplate = compiledTemplate.replace(/'(?:[^']|'')*'|"(?:[^"\\]|\\.)*"/gs, (match) => {
     if (match[0] === "'") return match; // single-quoted scalar — no escaping needed
     return match.includes('\n')
-      ? match.replace(/\n+/g, (newlines) => '\\n'.repeat(newlines.length - 1))
+      ? match.replace(/\n+/g, (newlines) =>
+          // YAML 1.1 folds a single newline to a space; N≥2 consecutive → N-1 \n escapes.
+          newlines.length === 1 ? ' ' : '\\n'.repeat(newlines.length - 1)
+        )
       : match;
   });
 
@@ -202,47 +206,78 @@ function buildTemplateVariables(
   metaVariable: MetaVariable
 ) {
   const yamlValues: { [k: string]: any } = {};
-  const vars = Object.entries(variables).reduce((acc, [key, recordEntry]) => {
-    // support variables with . like key.patterns
-    const keyParts = key.split('.');
-    const lastKeyPart = keyParts.pop();
+  const vars = Object.entries(variables).reduce(
+    (acc, [key, recordEntry]) => {
+      // support variables with . like key.patterns
+      const keyParts = key.split('.');
+      const lastKeyPart = keyParts.pop();
 
-    if (!lastKeyPart || !isValidKey(lastKeyPart)) {
-      throw new PackageInvalidArchiveError(
-        `Error while compiling agent template: Invalid key ${lastKeyPart}`
-      );
-    }
-
-    let varPart = acc;
-    for (const keyPart of keyParts) {
-      if (!isValidKey(keyPart)) {
+      if (!lastKeyPart || !isValidKey(lastKeyPart)) {
         throw new PackageInvalidArchiveError(
-          `Error while compiling agent template: Invalid key ${keyPart}`
+          `Error while compiling agent template: Invalid key ${lastKeyPart}`
         );
       }
-      if (!varPart[keyPart]) {
-        varPart[keyPart] = {};
-      }
-      varPart = varPart[keyPart];
-    }
 
-    if (recordEntry.type && recordEntry.type === 'yaml') {
-      const yamlKeyPlaceholder = `##${key}##`;
-      varPart[lastKeyPart] = recordEntry.value ? `"${yamlKeyPlaceholder}"` : null;
-      // Coerce to string before parsing to match the behavior of js-yaml.load,
-      // which internally calls String(input). The yaml package requires a string.
-      yamlValues[yamlKeyPlaceholder] = recordEntry.value ? parse(String(recordEntry.value)) : null;
-    } else if (recordEntry.value && recordEntry.value.isSecretRef) {
-      if (recordEntry.value.ids) {
-        varPart[lastKeyPart] = recordEntry.value.ids.map((id: string) => toCompiledSecretRef(id));
-      } else {
-        varPart[lastKeyPart] = toCompiledSecretRef(recordEntry.value.id);
+      let varPart = acc;
+      for (const keyPart of keyParts) {
+        if (!isValidKey(keyPart)) {
+          throw new PackageInvalidArchiveError(
+            `Error while compiling agent template: Invalid key ${keyPart}`
+          );
+        }
+        if (!varPart[keyPart]) {
+          varPart[keyPart] = {};
+        }
+        varPart = varPart[keyPart];
       }
-    } else {
-      varPart[lastKeyPart] = recordEntry.value;
-    }
-    return acc;
-  }, {} as { [k: string]: any });
+
+      if (recordEntry.type && recordEntry.type === 'yaml') {
+        const yamlKeyPlaceholder = `##${key}##`;
+        varPart[lastKeyPart] = recordEntry.value ? `"${yamlKeyPlaceholder}"` : null;
+        if (recordEntry.value && recordEntry.value.isSecretRef === true) {
+          if (recordEntry.value.yaml !== undefined) {
+            const parsedSecretYaml = parse(String(recordEntry.value.yaml));
+            const allowedIds = new Set<string>(
+              Array.isArray(recordEntry.value.ids)
+                ? recordEntry.value.ids
+                : recordEntry.value.id
+                  ? [recordEntry.value.id]
+                  : []
+            );
+            const yamlError = validateStructuredSecretYaml(parsedSecretYaml, allowedIds);
+            if (yamlError) {
+              throw new PackagePolicyValidationError(
+                `Invalid structured YAML secret reference for "${key}": ${yamlError}`
+              );
+            }
+            yamlValues[yamlKeyPlaceholder] = parsedSecretYaml;
+          } else if (recordEntry.value.ids) {
+            yamlValues[yamlKeyPlaceholder] = recordEntry.value.ids.map((id: string) =>
+              toCompiledSecretRef(id)
+            );
+          } else {
+            yamlValues[yamlKeyPlaceholder] = toCompiledSecretRef(recordEntry.value.id);
+          }
+        } else {
+          // Coerce to string before parsing to match the behavior of js-yaml.load,
+          // which internally calls String(input). The yaml package requires a string.
+          yamlValues[yamlKeyPlaceholder] = recordEntry.value
+            ? parse(String(recordEntry.value))
+            : null;
+        }
+      } else if (recordEntry.value && recordEntry.value.isSecretRef === true) {
+        if (recordEntry.value.ids) {
+          varPart[lastKeyPart] = recordEntry.value.ids.map((id: string) => toCompiledSecretRef(id));
+        } else {
+          varPart[lastKeyPart] = toCompiledSecretRef(recordEntry.value.id);
+        }
+      } else {
+        varPart[lastKeyPart] = recordEntry.value;
+      }
+      return acc;
+    },
+    {} as { [k: string]: any }
+  );
 
   vars._meta = metaVariable;
 

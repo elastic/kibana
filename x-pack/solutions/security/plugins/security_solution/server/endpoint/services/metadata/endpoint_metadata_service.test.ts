@@ -217,9 +217,19 @@ describe('EndpointMetadataService', () => {
       expect(unitedIndexQuery.runtime_mappings?.status).toBeDefined();
       // @ts-expect-error runtime_mappings is not typed
       unitedIndexQuery.runtime_mappings.status.script.source = expect.any(String);
+      // the offline cutoff is computed from the current time, which differs between this query and the
+      // one built by the service
+      // @ts-expect-error runtime_mappings is not typed
+      unitedIndexQuery.runtime_mappings.status.script.params = {
+        inactivityCutoffs: {},
+        offlineCutoff: expect.any(Number),
+      };
 
-      expect(esClient.search).toBeCalledWith(unitedIndexQuery);
-      expect(agentPolicyServiceMock.getByIds).toBeCalledWith(expect.anything(), agentPolicyIds);
+      expect(esClient.search).toHaveBeenCalledWith(unitedIndexQuery);
+      expect(agentPolicyServiceMock.getByIds).toHaveBeenCalledWith(
+        expect.anything(),
+        agentPolicyIds
+      );
       expect(metadataListResponse).toEqual({
         data: [
           {
@@ -308,7 +318,9 @@ describe('EndpointMetadataService', () => {
 
       await metadataService.getHostMetadataList(queryOptions);
 
-      expect(agentPolicyServiceMock.getByIds).toBeCalledWith(expect.anything(), [basePolicyId]);
+      expect(agentPolicyServiceMock.getByIds).toHaveBeenCalledWith(expect.anything(), [
+        basePolicyId,
+      ]);
     });
 
     it('should return the stripped `policy_id` in the applied agent policy info.', async () => {
@@ -325,7 +337,7 @@ describe('EndpointMetadataService', () => {
 
       const response = await metadataService.getHostMetadataList(queryOptions);
 
-      expect(agentPolicyServiceMock.getByIds).toBeCalledWith(expect.anything(), [policyId]);
+      expect(agentPolicyServiceMock.getByIds).toHaveBeenCalledWith(expect.anything(), [policyId]);
       expect(response.data[0].policy_info?.agent.applied.id).toEqual(policyId);
     });
 
@@ -335,12 +347,14 @@ describe('EndpointMetadataService', () => {
       await metadataService.getHostMetadataList(queryOptions);
 
       expect(basePolicyId).toEqual('test-agent-policy-id#blah');
-      expect(agentPolicyServiceMock.getByIds).toBeCalledWith(expect.anything(), [basePolicyId]);
+      expect(agentPolicyServiceMock.getByIds).toHaveBeenCalledWith(expect.anything(), [
+        basePolicyId,
+      ]);
     });
   });
 
   describe('#getAllEndpointPackagePolicies', () => {
-    it('gets all endpoint package policies', async () => {
+    it.each([false, true])('gets all endpoint package policies (aborted: %s)', async (aborted) => {
       const mockPolicy: PackagePolicy = {
         id: '1',
         policy_id: 'test-id-1',
@@ -353,9 +367,18 @@ describe('EndpointMetadataService', () => {
         page: 1,
       });
 
-      const endpointPackagePolicies = await metadataService.getAllEndpointPackagePolicies();
-      const expected: PackagePolicy[] = [mockPolicy];
-      expect(endpointPackagePolicies).toEqual(expected);
+      if (aborted) {
+        const controller = new AbortController();
+        controller.abort();
+        await expect(
+          metadataService.getAllEndpointPackagePolicies(controller.signal)
+        ).rejects.toThrow();
+        expect(mockPackagePolicyService.list).not.toHaveBeenCalled();
+      } else {
+        const endpointPackagePolicies = await metadataService.getAllEndpointPackagePolicies();
+        const expected: PackagePolicy[] = [mockPolicy];
+        expect(endpointPackagePolicies).toEqual(expected);
+      }
     });
   });
 
@@ -393,8 +416,10 @@ describe('EndpointMetadataService', () => {
     beforeEach(() => {
       readEsClientMock = elasticsearchServiceMock.createElasticsearchClient();
       request = httpServerMock.createKibanaRequest();
-      testMockedContext.endpointAppContextService.isCpsEnabled.mockReturnValue(true);
-      testMockedContext.endpointAppContextService.getReadEsClient.mockReturnValue(readEsClientMock);
+      testMockedContext.endpointAppContextService.isCpsActive.mockResolvedValue(true);
+      testMockedContext.endpointAppContextService.getReadEsClient.mockResolvedValue(
+        readEsClientMock
+      );
       // Default: empty search results so tests that only care about client routing don't throw
       readEsClientMock.search.mockResolvedValue({
         took: 0,
@@ -406,9 +431,10 @@ describe('EndpointMetadataService', () => {
 
     describe('#getHostMetadataList', () => {
       it('should read as the request user so the list can fan out to linked projects', async () => {
+        const scoped = await testMockedContext.endpointAppContextService.asScoped(request);
         await metadataService.getHostMetadataList(
           { page: 0, pageSize: 10, kuery: '', hostStatuses: [] },
-          testMockedContext.endpointAppContextService.asScoped(request)
+          scoped
         );
 
         expect(testMockedContext.endpointAppContextService.getReadEsClient).toHaveBeenCalledWith(
@@ -440,9 +466,10 @@ describe('EndpointMetadataService', () => {
       it('should pass `ignoreMissing: true` to `agentPolicy.getByIds` so missing linked-project policies do not throw', async () => {
         testMockedContext.fleetServices.agentPolicy.getByIds.mockResolvedValue([]);
 
+        const scoped = await testMockedContext.endpointAppContextService.asScoped(request);
         await metadataService.getHostMetadataList(
           { page: 0, pageSize: 10, kuery: '', hostStatuses: [] },
-          testMockedContext.endpointAppContextService.asScoped(request)
+          scoped
         );
 
         expect(testMockedContext.fleetServices.agentPolicy.getByIds).toHaveBeenCalledWith(
@@ -453,7 +480,7 @@ describe('EndpointMetadataService', () => {
       });
 
       it('should leave the origin-only policy lookup exactly as it was when CPS is off', async () => {
-        testMockedContext.endpointAppContextService.isCpsEnabled.mockReturnValue(false);
+        testMockedContext.endpointAppContextService.isCpsActive.mockResolvedValue(false);
         esClient.search.mockResolvedValue({
           took: 0,
           timed_out: false,
@@ -490,9 +517,10 @@ describe('EndpointMetadataService', () => {
         // which enrichHostMetadata catches and logs — the row is still produced
         testMockedContext.fleetServices.agentPolicy.get.mockResolvedValue(null);
 
+        const scoped = await testMockedContext.endpointAppContextService.asScoped(request);
         const result = await metadataService.getHostMetadataList(
           { page: 0, pageSize: 10, kuery: '', hostStatuses: [] },
-          testMockedContext.endpointAppContextService.asScoped(request)
+          scoped
         );
 
         expect(result.data).toHaveLength(1);
@@ -525,11 +553,9 @@ describe('EndpointMetadataService', () => {
           new Error('agent is not visible in this space')
         );
 
+        const scoped = await testMockedContext.endpointAppContextService.asScoped(request);
         await expect(
-          metadataService.getHostMetadata(
-            endpointMetadataDoc.agent.id,
-            testMockedContext.endpointAppContextService.asScoped(request)
-          )
+          metadataService.getHostMetadata(endpointMetadataDoc.agent.id, scoped)
         ).rejects.toThrow();
       });
 
@@ -582,11 +608,9 @@ describe('EndpointMetadataService', () => {
         // No locally enrolled agent → the document belongs to the linked project
         (testMockedContext.fleetServices.fetchAgentsById as jest.Mock).mockResolvedValue([]);
 
+        const scoped = await testMockedContext.endpointAppContextService.asScoped(request);
         await expect(
-          metadataService.getHostMetadata(
-            endpointMetadataDoc.agent.id,
-            testMockedContext.endpointAppContextService.asScoped(request)
-          )
+          metadataService.getHostMetadata(endpointMetadataDoc.agent.id, scoped)
         ).resolves.toBeDefined();
       });
 
@@ -637,11 +661,9 @@ describe('EndpointMetadataService', () => {
         );
         (testMockedContext.fleetServices.fetchAgentsById as jest.Mock).mockResolvedValue([]);
 
+        const scoped = await testMockedContext.endpointAppContextService.asScoped(request);
         await expect(
-          metadataService.getHostMetadata(
-            endpointMetadataDoc.agent.id,
-            testMockedContext.endpointAppContextService.asScoped(request)
-          )
+          metadataService.getHostMetadata(endpointMetadataDoc.agent.id, scoped)
         ).resolves.toBeDefined();
       });
 
@@ -681,11 +703,9 @@ describe('EndpointMetadataService', () => {
         );
         (testMockedContext.fleetServices.fetchAgentsById as jest.Mock).mockResolvedValue([]);
 
+        const scoped = await testMockedContext.endpointAppContextService.asScoped(request);
         await expect(
-          metadataService.getHostMetadata(
-            endpointMetadataDoc.agent.id,
-            testMockedContext.endpointAppContextService.asScoped(request)
-          )
+          metadataService.getHostMetadata(endpointMetadataDoc.agent.id, scoped)
         ).rejects.toThrow();
       });
 
@@ -725,11 +745,9 @@ describe('EndpointMetadataService', () => {
         );
         (testMockedContext.fleetServices.fetchAgentsById as jest.Mock).mockResolvedValue([]);
 
+        const scoped = await testMockedContext.endpointAppContextService.asScoped(request);
         await expect(
-          metadataService.getHostMetadata(
-            endpointMetadataDoc.agent.id,
-            testMockedContext.endpointAppContextService.asScoped(request)
-          )
+          metadataService.getHostMetadata(endpointMetadataDoc.agent.id, scoped)
         ).rejects.toThrow();
       });
 
@@ -781,7 +799,7 @@ describe('EndpointMetadataService', () => {
         (testMockedContext.fleetServices.fetchAgentsById as jest.Mock).mockResolvedValue([]);
 
         // Build a scoped object where getSpace rejects — the space does not exist on this project
-        const scoped = testMockedContext.endpointAppContextService.asScoped(request);
+        const scoped = await testMockedContext.endpointAppContextService.asScoped(request);
         const scopedWithInvalidSpace = {
           ...scoped,
           getSpace: () => Promise.reject(new Error('Saved object [space/only-there] not found')),
@@ -823,11 +841,9 @@ describe('EndpointMetadataService', () => {
           localAgent,
         ]);
 
+        const scoped = await testMockedContext.endpointAppContextService.asScoped(request);
         await expect(
-          metadataService.getHostMetadata(
-            endpointMetadataDoc.agent.id,
-            testMockedContext.endpointAppContextService.asScoped(request)
-          )
+          metadataService.getHostMetadata(endpointMetadataDoc.agent.id, scoped)
         ).rejects.toThrow();
       });
     });
@@ -843,7 +859,7 @@ describe('EndpointMetadataService', () => {
 
       await metadataService.getMetadataForEndpoints(agentIds);
 
-      expect(testMockedContext.esClient.search).toBeCalledWith({
+      expect(testMockedContext.esClient.search).toHaveBeenCalledWith({
         ...getESQueryHostMetadataByIDs(agentIds),
         size: agentIds.length,
       });

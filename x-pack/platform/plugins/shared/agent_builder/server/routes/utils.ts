@@ -6,7 +6,9 @@
  */
 
 import type { Connector } from '@kbn/actions-plugin/server';
-import { getConnectorSpec, isToolAction } from '@kbn/connector-specs';
+import type { ConnectorSpecSummaryProvider } from '@kbn/agent-builder-server';
+import { filterSpecActionsBySelection } from '@kbn/agent-builder-server';
+import type { SelectedActions } from '@kbn/connector-specs';
 import type { ConnectorItem, ConnectorSubAction, OAuthStatus } from '../../common/http_api/tools';
 
 export const getTechnicalPreviewWarning = (featureName: string) => {
@@ -25,26 +27,31 @@ export const getSSEResponseHeaders = (): Record<string, string> => ({
   'Content-Type': 'text/event-stream',
   'Content-Encoding': 'identity',
   'Cache-Control': 'no-cache',
-  Connection: 'keep-alive',
-  'Transfer-Encoding': 'chunked',
   'X-Content-Type-Options': 'nosniff',
   'X-Accel-Buffering': 'no',
 });
 
-export const getConnectorSubActions = (actionTypeId: string): ConnectorSubAction[] => {
-  const spec = getConnectorSpec(actionTypeId);
+export const getConnectorSubActions = (
+  specProvider: ConnectorSpecSummaryProvider,
+  actionTypeId: string,
+  selectedActions?: SelectedActions
+): ConnectorSubAction[] => {
+  const spec = specProvider.getSpec(actionTypeId);
   if (!spec) return [];
-  return Object.entries(spec.actions)
-    .filter(([name]) => isToolAction(spec, name))
-    .map(([name, action]) => ({ name, description: action.description }));
+
+  return filterSpecActionsBySelection(spec.actions, selectedActions).map(
+    ({ name, description }) => ({ name, description })
+  );
 };
 
 export const toConnectorItem = (
   connector: Connector,
-  options?: {
+  options: {
+    specProvider: ConnectorSpecSummaryProvider;
     oauthStatus?: OAuthStatus;
   }
 ): ConnectorItem => {
+  const selectedActions = connector.config?.selectedActions as SelectedActions;
   return {
     id: connector.id,
     name: connector.name,
@@ -56,7 +63,11 @@ export const toConnectorItem = (
     isConnectorTypeDeprecated: connector.isConnectorTypeDeprecated,
     config: connector.config,
     authMode: connector.authMode,
-    oauthStatus: options?.oauthStatus,
-    subActions: getConnectorSubActions(connector.actionTypeId),
+    oauthStatus: options.oauthStatus,
+    subActions: getConnectorSubActions(
+      options.specProvider,
+      connector.actionTypeId,
+      selectedActions
+    ),
   };
 };

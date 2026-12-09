@@ -10,22 +10,27 @@
 import React from 'react';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { of } from 'rxjs';
+import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
 import { createDiscoverServicesMock } from '../../../../__mocks__/services';
 import { FetchStatus } from '../../../types';
 import { DiscoverDocuments, onResize } from './discover_documents';
 import { dataViewMock, esHitsMock } from '@kbn/discover-utils/src/__mocks__';
-import { buildDataTableRecord, type DataTableColumnsMeta } from '@kbn/discover-utils';
+import { buildDataTableRecord } from '@kbn/discover-utils';
 import type { EsHitRecord } from '@kbn/discover-utils/types';
 import type { InternalStateMockToolkit } from '../../../../__mocks__/discover_state.mock';
 import { getDiscoverInternalStateMock } from '../../../../__mocks__/discover_state.mock';
 import { DEFAULT_EXPANDED_DOC_OWNER, internalStateActions } from '../../state_management/redux';
 import { DiscoverToolkitTestProvider } from '../../../../__mocks__/test_provider';
 import type { DiscoverServices } from '../../../../build_services';
+import type { AggregateQuery } from '@kbn/es-query';
+import { createMockEsqlSource } from '@kbn/data-source/src/__mocks__/esql_source.mock';
 import { createEsqlDataSource } from '../../../../../common/data_sources';
 import { createContextAwarenessMocks } from '../../../../context_awareness/__mocks__';
 import { DiscoverGrid } from '../../../../components/discover_grid';
 import { DiscoverGridFlyout } from '../../../../components/discover_grid_flyout';
+import type { RenderViewModeToggle } from '../../../../components/view_mode_toggle';
 
 jest.mock('../../../../components/discover_grid', () => ({
   ...jest.requireActual('../../../../components/discover_grid'),
@@ -38,13 +43,7 @@ jest.mock('../../../../components/discover_grid_flyout', () => ({
 }));
 
 const discoverGridMock = jest.mocked(DiscoverGrid);
-const discoverGridFlyoutMock = jest.mocked(DiscoverGridFlyout);
 const singleEsHit = esHitsMock.slice(0, 1);
-const cascadedColumnsMeta: DataTableColumnsMeta = {
-  bytes: {
-    type: 'number',
-  },
-};
 
 const setup = async ({ services }: { services?: DiscoverServices } = {}) => {
   const toolkit = getDiscoverInternalStateMock({ services });
@@ -63,11 +62,15 @@ async function mountComponent({
   hits,
   toolkit,
   isEsqlMode,
+  error,
+  query,
 }: {
   fetchStatus: FetchStatus;
   hits: EsHitRecord[];
   toolkit?: InternalStateMockToolkit;
   isEsqlMode?: boolean;
+  error?: Error;
+  query?: AggregateQuery;
 }) {
   if (!toolkit) {
     ({ toolkit } = await setup());
@@ -87,7 +90,17 @@ async function mountComponent({
 
   const testDocuments = {
     fetchStatus,
+    error,
+    query,
     result: hits.map((hit) => buildDataTableRecord(hit, dataViewMock)),
+    ...(isEsqlMode
+      ? {
+          dataSource: createMockEsqlSource(
+            [],
+            [{ id: 'message', name: 'message', meta: { type: 'string' as const } }]
+          ),
+        }
+      : {}),
   };
 
   const dataStateContainer = toolkit.getCurrentTabDataStateContainer();
@@ -98,7 +111,10 @@ async function mountComponent({
   dataStateContainer.data$.documents$.next = jest.fn();
 
   const props = {
-    viewModeToggle: <div data-test-subj="viewModeToggle">test</div>,
+    renderViewModeToggle: jest.fn<
+      ReturnType<RenderViewModeToggle>,
+      Parameters<RenderViewModeToggle>
+    >(() => <div data-test-subj="viewModeToggle">test</div>),
     dataView: dataViewMock,
     onAddFilter: jest.fn(),
     onFieldEdited: jest.fn(),
@@ -130,6 +146,58 @@ describe('Discover documents layout', () => {
     await mountComponent({ fetchStatus: FetchStatus.LOADING, hits: [] });
     expect(screen.getByText('Loading documents')).toBeVisible();
     expect(screen.queryByTestId('discoverDocumentsTable')).not.toBeInTheDocument();
+  });
+
+  test('render the error instead of the documents when fetching them failed', async () => {
+    await mountComponent({
+      fetchStatus: FetchStatus.ERROR,
+      hits: [],
+      isEsqlMode: true,
+      error: new Error('This query failed'),
+    });
+    expect(screen.getByText('This query failed')).toBeVisible();
+    expect(screen.queryByTestId('discoverDocumentsTable')).not.toBeInTheDocument();
+  });
+
+  test('offers to explain the ES|QL error with AI when the documents failed to load', async () => {
+    const services = createDiscoverServicesMock();
+    services.licensing = {
+      license$: of({ isActive: true, hasAtLeast: () => true }),
+    } as unknown as LicensingPluginStart;
+    const { toolkit } = await setup({ services });
+
+    await mountComponent({
+      fetchStatus: FetchStatus.ERROR,
+      hits: [],
+      toolkit,
+      isEsqlMode: true,
+      error: new Error('This query failed'),
+      // the failed query is still the active one
+      query: { esql: 'from *' },
+    });
+
+    expect(await screen.findByTestId('discoverErrorExplainButton')).toBeInTheDocument();
+    expect(screen.queryByTestId('discoverDocumentsTable')).not.toBeInTheDocument();
+  });
+
+  test('does not offer to explain the error of a query which is not the active one anymore', async () => {
+    const services = createDiscoverServicesMock();
+    services.licensing = {
+      license$: of({ isActive: true, hasAtLeast: () => true }),
+    } as unknown as LicensingPluginStart;
+    const { toolkit } = await setup({ services });
+
+    await mountComponent({
+      fetchStatus: FetchStatus.ERROR,
+      hits: [],
+      toolkit,
+      isEsqlMode: true,
+      error: new Error('This query failed'),
+      query: { esql: 'from previous' },
+    });
+
+    expect(screen.getByText('This query failed')).toBeVisible();
+    expect(screen.queryByTestId('discoverErrorExplainButton')).not.toBeInTheDocument();
   });
 
   test('render complete when loading but documents were already fetched', async () => {
@@ -236,7 +304,7 @@ describe('Discover documents layout', () => {
       jest
         .mocked(DiscoverGridFlyout)
         .mockImplementation((props) => (
-          <div data-test-subj="discoverGridFlyoutMock">{props.hit.id}</div>
+          <div data-test-subj="discoverGridFlyoutMock">{props.hit?.id ?? 'no-expanded-doc'}</div>
         ));
     });
 
@@ -264,10 +332,9 @@ describe('Discover documents layout', () => {
       expect(discoverGridProps.expandedDoc).toEqual(expandedDoc);
       expect(discoverGridProps.setRenderDocumentViewMeta).toEqual(expect.any(Function));
       expect(toolkit.getCurrentTab().expandedDocOwner).toBe(DEFAULT_EXPANDED_DOC_OWNER);
-      expect(screen.queryByTestId('discoverGridFlyoutMock')).not.toBeInTheDocument();
     });
 
-    it('hides expanded state from the main grid and preserves the active owner through flyout navigation', async () => {
+    it('hides expanded state from the main grid and preserves the active owner when another grid owns the flyout', async () => {
       const { toolkit } = await setup();
       const tabId = toolkit.getCurrentTab().id;
       const expandedDoc = buildDataTableRecord(esHitsMock[0], dataViewMock);
@@ -291,14 +358,8 @@ describe('Discover documents layout', () => {
         })
       );
 
-      toolkit.internalState.dispatch(
-        internalStateActions.setCascadedDocumentsState({
-          tabId,
-          cascadedDocumentsState: {
-            ...toolkit.getCurrentTab().cascadedDocumentsState,
-            columnsMeta: cascadedColumnsMeta,
-          },
-        })
+      toolkit.runtimeStateManager.tabs.byId[tabId].cascadedLeafDataSource$.next(
+        createMockEsqlSource([{ name: 'bytes', type: 'number', source: 'index' }])
       );
 
       await mountComponent({
@@ -325,25 +386,6 @@ describe('Discover documents layout', () => {
       expect(toolkit.getCurrentTab().renderDocumentViewMeta).toEqual({
         displayedRows: [expandedDoc, nextExpandedDoc],
         displayedColumns: ['bytes'],
-      });
-
-      await waitFor(() => {
-        expect(screen.getByTestId('discoverGridFlyoutMock')).toBeVisible();
-      });
-
-      const flyoutProps = discoverGridFlyoutMock.mock.lastCall?.[0]!;
-      expect(flyoutProps.hit).toEqual(expandedDoc);
-      expect(flyoutProps.hits).toEqual([expandedDoc, nextExpandedDoc]);
-      expect(flyoutProps.columns).toEqual(['bytes']);
-      expect(flyoutProps.columnsMeta).toEqual(cascadedColumnsMeta);
-
-      act(() => {
-        flyoutProps.setExpandedDoc(nextExpandedDoc);
-      });
-
-      await waitFor(() => {
-        expect(toolkit.getCurrentTab().expandedDoc).toEqual(nextExpandedDoc);
-        expect(toolkit.getCurrentTab().expandedDocOwner).toBe('nested-grid');
       });
     });
   });

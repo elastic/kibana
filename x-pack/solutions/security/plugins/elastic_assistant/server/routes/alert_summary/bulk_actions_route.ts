@@ -146,7 +146,7 @@ export const bulkAlertSummaryRoute = (router: ElasticAssistantPluginRouter, logg
         const operationsCount =
           (body?.update ? body.update?.length : 0) +
           (body?.create ? body.create?.length : 0) +
-          (body?.delete ? body.delete?.ids?.length ?? 0 : 0);
+          (body?.delete ? (body.delete?.ids?.length ?? 0) : 0);
         if (operationsCount > PROMPTS_TABLE_MAX_PAGE_SIZE) {
           return assistantResponse.error({
             body: `More than ${PROMPTS_TABLE_MAX_PAGE_SIZE} ids sent for bulk edit action.`,
@@ -178,7 +178,7 @@ export const bulkAlertSummaryRoute = (router: ElasticAssistantPluginRouter, logg
             const result = await dataClient?.findDocuments<EsAlertSummarySchema>({
               perPage: 100,
               page: 1,
-              filter: `(${body.create.map((c) => `alertId:${c.alertId}`).join(' OR ')})`,
+              filter: body.create.map((c) => `alert_id:"${c.alertId}"`).join(' OR '),
               fields: ['name'],
             });
             if (result?.data != null && result.total > 0) {

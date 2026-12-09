@@ -7,9 +7,14 @@
 
 import type { SavedObject, SavedObjectsFindResponse } from '@kbn/core/server';
 import { makeLensEmbeddableFactory } from '@kbn/lens-plugin/server/embeddable/make_lens_embeddable_factory';
-import { OWNER_INFO, SECURITY_SOLUTION_OWNER } from '../../common/constants';
+import {
+  MAX_OBSERVABLES_PER_CASE,
+  OWNER_INFO,
+  SECURITY_SOLUTION_OWNER,
+} from '../../common/constants';
 import {
   flattenCaseSavedObject,
+  mergeObservablesPreview,
   transformNewComment,
   countAlerts,
   countAlertsForID,
@@ -26,6 +31,8 @@ import {
   getCaseViewPath,
   countUserAttachments,
   isPersistableStateOrExternalReference,
+  getAlertInfoFromComments,
+  getEventInfoFromComments,
 } from './utils';
 import { newCase } from '../routes/api/__mocks__/request_responses';
 import { CASE_VIEW_PAGE_TABS } from '../../common/types';
@@ -33,8 +40,11 @@ import { mockCases, mockCaseComments } from '../mocks';
 import { createAlertAttachment, createUserAttachment } from '../services/attachments/test_utils';
 import type {
   AttachmentAttributes,
+  AttachmentAttributesV2,
   Case,
   CaseConnector,
+  EventAttachmentPayload,
+  Observable,
   UserCommentAttachmentPayload,
 } from '../../common/types/domain';
 import {
@@ -44,11 +54,13 @@ import {
   CustomFieldTypes,
 } from '../../common/types/domain';
 import type { AttachmentRequest } from '../../common/types/api';
+import { SECURITY_EVENT_ATTACHMENT_TYPE } from '../../common/constants/attachments';
 import {
   createAlertRequests,
   createExternalReferenceRequests,
   createPersistableStateRequests,
   createUserRequests,
+  createUnifiedAlertRequests,
 } from './limiter_checker/test_utils';
 
 interface CommentReference {
@@ -828,18 +840,20 @@ describe('common utils', () => {
           "closed_by": null,
           "comments": Array [
             Object {
-              "comment": "Wow, good luck catching that bad meanie!",
               "created_at": "2019-11-25T21:55:00.177Z",
               "created_by": Object {
                 "email": "testemail@elastic.co",
                 "full_name": "elastic",
                 "username": "elastic",
               },
+              "data": Object {
+                "content": "Wow, good luck catching that bad meanie!",
+              },
               "id": "mock-comment-1",
               "owner": "securitySolution",
               "pushed_at": null,
               "pushed_by": null,
-              "type": "user",
+              "type": "comment",
               "updated_at": "2019-11-25T21:55:00.177Z",
               "updated_by": Object {
                 "email": "testemail@elastic.co",
@@ -1028,6 +1042,99 @@ describe('common utils', () => {
     });
   });
 
+  describe('mergeObservablesPreview', () => {
+    const createObservables = (count: number, prefix: string): Observable[] =>
+      Array.from({ length: count }, (_, index) => ({
+        id: `${prefix}-${index}`,
+        typeKey: 'observable-type-ipv4',
+        value: `10.0.0.${index}`,
+        description: null,
+        createdAt: '2026-11-06T09:30:00.000Z',
+        updatedAt: null,
+      }));
+
+    const ids = (observables: Observable[]): string[] => observables.map(({ id }) => id);
+
+    it('lists the field first, then the oldest objects until 50 are listed', () => {
+      const field = createObservables(10, 'field');
+      const oldest = createObservables(50, 'type');
+
+      const merged = mergeObservablesPreview(
+        { id: 'case-1', observables: field },
+        { count: 200, oldest }
+      );
+
+      expect(ids(merged.observables)).toEqual([...ids(field), ...ids(oldest.slice(0, 40))]);
+    });
+
+    it('counts both stores in the total', () => {
+      const merged = mergeObservablesPreview(
+        { id: 'case-1', observables: createObservables(10, 'field') },
+        { count: 200, oldest: createObservables(40, 'type') }
+      );
+
+      expect(merged.total_observables).toBe(210);
+    });
+
+    it('keeps the order of the objects the service returned', () => {
+      const oldest = createObservables(3, 'type').reverse();
+
+      const merged = mergeObservablesPreview(
+        { id: 'case-1', observables: [] },
+        { count: 3, oldest }
+      );
+
+      expect(ids(merged.observables)).toEqual(['type-2', 'type-1', 'type-0']);
+    });
+
+    it('lists every observable of a field that holds more than 50, and none of the type', () => {
+      const field = createObservables(MAX_OBSERVABLES_PER_CASE + 10, 'field');
+
+      const merged = mergeObservablesPreview(
+        { id: 'case-1', observables: field },
+        { count: 5, oldest: [] }
+      );
+
+      expect(ids(merged.observables)).toEqual(ids(field));
+      expect(merged.total_observables).toBe(MAX_OBSERVABLES_PER_CASE + 15);
+    });
+
+    it('lists only the type for a case whose field is empty', () => {
+      const oldest = createObservables(MAX_OBSERVABLES_PER_CASE, 'type');
+
+      const merged = mergeObservablesPreview(
+        { id: 'case-1', observables: [] },
+        { count: 75, oldest }
+      );
+
+      expect(ids(merged.observables)).toEqual(ids(oldest));
+      expect(merged.total_observables).toBe(75);
+    });
+
+    it('lists and counts only the field when the case has no objects of the type', () => {
+      const field = createObservables(3, 'field');
+
+      const merged = mergeObservablesPreview({ id: 'case-1', observables: field }, undefined);
+
+      expect(merged.observables).toEqual(field);
+      expect(merged.total_observables).toBe(3);
+    });
+
+    it('keeps the other fields of the case', () => {
+      const merged = mergeObservablesPreview(
+        { id: 'case-1', observables: [], title: 'a case', total_observables: 0 },
+        { count: 1, oldest: createObservables(1, 'type') }
+      );
+
+      expect(merged).toEqual({
+        id: 'case-1',
+        title: 'a case',
+        observables: createObservables(1, 'type'),
+        total_observables: 1,
+      });
+    });
+  });
+
   describe('transformComments', () => {
     it('transforms correctly', () => {
       const comments = {
@@ -1059,13 +1166,23 @@ describe('common utils', () => {
   });
 
   describe('flattenCommentSavedObject', () => {
+    type LegacyCommentAttributes = Extract<
+      (typeof mockCaseComments)[0]['attributes'],
+      { comment: string }
+    >;
+
+    const unifiedAttributes = () => {
+      const { comment, type, ...rest } = mockCaseComments[0].attributes as LegacyCommentAttributes;
+      return { ...rest, type: 'comment', data: { content: comment } };
+    };
+
     it('flattens correctly', () => {
       const comment = { ...mockCaseComments[0] };
       const res = flattenAttachmentSavedObject(comment);
       expect(res).toEqual({
         id: comment.id,
         version: comment.version,
-        ...comment.attributes,
+        ...unifiedAttributes(),
       });
     });
 
@@ -1076,8 +1193,39 @@ describe('common utils', () => {
       expect(res).toEqual({
         id: comment.id,
         version: '0',
-        ...comment.attributes,
+        ...unifiedAttributes(),
       });
+    });
+
+    it('keeps a legacy shape for an unrecognized attachment type (no errors channel to reject it into)', () => {
+      // persistableState is self-contained (no SO-reference injection needed, unlike
+      // externalReference), so it decodes against the legacy Rt without extra setup.
+      const unrecognizedAttachment = {
+        id: 'unrecognized-1',
+        version: '1',
+        references: [],
+        attributes: {
+          type: AttachmentType.persistableState,
+          owner: 'cases',
+          persistableStateAttachmentTypeId: 'unknown-third-party-type',
+          persistableStateAttachmentState: {},
+          created_at: '2020-01-01T00:00:00.000Z',
+          created_by: { username: 'elastic', full_name: null, email: null },
+          pushed_at: null,
+          pushed_by: null,
+          updated_at: null,
+          updated_by: null,
+        },
+      } as unknown as SavedObject<AttachmentAttributesV2>;
+
+      const res = flattenAttachmentSavedObject(unrecognizedAttachment);
+
+      expect(res).toEqual(
+        expect.objectContaining({
+          type: AttachmentType.persistableState,
+          persistableStateAttachmentTypeId: 'unknown-third-party-type',
+        })
+      );
     });
   });
 
@@ -1646,6 +1794,15 @@ describe('common utils', () => {
 
       expect(countUserAttachments(attachments)).toBe(0);
     });
+
+    it('counts a unified comment attachment', () => {
+      const attachments = [
+        createUserAttachment({ type: 'comment', comment: undefined, data: { content: 'hi' } }),
+        createAlertAttachment(),
+      ];
+
+      expect(countUserAttachments(attachments)).toBe(1);
+    });
   });
 
   describe('isPersistableStateOrExternalReference', () => {
@@ -1666,6 +1823,213 @@ describe('common utils', () => {
       expect(isPersistableStateOrExternalReference(createAlertRequests(1, 'alert-id')[0])).toBe(
         false
       );
+    });
+  });
+
+  describe('getAlertInfoFromComments', () => {
+    it('extracts id/index pairs for legacy alert attachments', () => {
+      const requests = createAlertRequests(1, ['alert-1', 'alert-2']);
+
+      expect(getAlertInfoFromComments(requests)).toEqual([
+        { id: 'alert-1', index: 'alert-1' },
+        { id: 'alert-2', index: 'alert-2' },
+      ]);
+    });
+
+    it('extracts id/index pairs for unified alert attachments when metadata.index is present', () => {
+      const requests = createUnifiedAlertRequests(1, ['alert-1', 'alert-2']).map((request) => ({
+        ...request,
+        metadata: { index: ['index-1', 'index-2'] },
+      }));
+
+      expect(getAlertInfoFromComments(requests)).toEqual([
+        { id: 'alert-1', index: 'index-1' },
+        { id: 'alert-2', index: 'index-2' },
+      ]);
+    });
+
+    it('silently drops a unified alert attachment that omits metadata.index', () => {
+      // Lenient by default so reads of already-persisted (possibly malformed) data don't fail;
+      // write-time validation passes `strict: true` instead (see below).
+      const requests = createUnifiedAlertRequests(1, 'alert-1');
+
+      expect(getAlertInfoFromComments(requests)).toEqual([]);
+    });
+
+    it('silently drops when attachmentId and a metadata.index array have mismatched lengths', () => {
+      const requests = createUnifiedAlertRequests(1, ['alert-1', 'alert-2']).map((request) => ({
+        ...request,
+        metadata: { index: ['index-1'] },
+      }));
+
+      expect(getAlertInfoFromComments(requests)).toEqual([]);
+    });
+
+    it('broadcasts a scalar metadata.index across every id (no length mismatch)', () => {
+      const requests = createUnifiedAlertRequests(1, ['alert-1', 'alert-2']).map((request) => ({
+        ...request,
+        metadata: { index: 'shared-index' },
+      }));
+
+      expect(getAlertInfoFromComments(requests)).toEqual([
+        { id: 'alert-1', index: 'shared-index' },
+        { id: 'alert-2', index: 'shared-index' },
+      ]);
+    });
+
+    it('ignores non-alert attachments', () => {
+      expect(getAlertInfoFromComments(createUserRequests(1))).toEqual([]);
+    });
+  });
+
+  describe('getAlertInfoFromComments (strict: true)', () => {
+    it('extracts id/index pairs for unified alert attachments when metadata.index is present', () => {
+      const requests = createUnifiedAlertRequests(1, ['alert-1', 'alert-2']).map((request) => ({
+        ...request,
+        metadata: { index: ['index-1', 'index-2'] },
+      }));
+
+      expect(getAlertInfoFromComments(requests, true)).toEqual([
+        { id: 'alert-1', index: 'index-1' },
+        { id: 'alert-2', index: 'index-2' },
+      ]);
+    });
+
+    it('throws instead of silently skipping when a unified alert attachment omits metadata.index', () => {
+      // the exact shape that let ensureAlertsAuthorized be bypassed before this fix.
+      const requests = createUnifiedAlertRequests(1, 'alert-1');
+
+      expect(() => getAlertInfoFromComments(requests, true)).toThrow(
+        /missing a valid index reference/
+      );
+    });
+
+    it('broadcasts a scalar metadata.index across every id instead of throwing', () => {
+      const requests = createUnifiedAlertRequests(1, ['alert-1', 'alert-2']).map((request) => ({
+        ...request,
+        metadata: { index: 'shared-index' },
+      }));
+
+      expect(getAlertInfoFromComments(requests, true)).toEqual([
+        { id: 'alert-1', index: 'shared-index' },
+        { id: 'alert-2', index: 'shared-index' },
+      ]);
+    });
+
+    it('throws when attachmentId and a metadata.index array have mismatched lengths', () => {
+      const requests = createUnifiedAlertRequests(1, ['alert-1', 'alert-2']).map((request) => ({
+        ...request,
+        metadata: { index: ['index-1'] },
+      }));
+
+      expect(() => getAlertInfoFromComments(requests, true)).toThrow(
+        /missing a valid index reference/
+      );
+    });
+
+    it('ignores non-alert attachments', () => {
+      expect(getAlertInfoFromComments(createUserRequests(1), true)).toEqual([]);
+    });
+  });
+
+  describe('getEventInfoFromComments', () => {
+    it('extracts id/index pairs for legacy event attachments', () => {
+      const requests: EventAttachmentPayload[] = [
+        {
+          type: AttachmentType.event as const,
+          eventId: 'event-1',
+          index: 'event-index-1',
+          owner: 'test',
+        },
+      ];
+
+      expect(getEventInfoFromComments(requests)).toEqual([
+        { id: 'event-1', index: 'event-index-1' },
+      ]);
+    });
+
+    it('extracts id/index pairs for unified security.event attachments when metadata.index is present', () => {
+      const requests = [
+        {
+          type: SECURITY_EVENT_ATTACHMENT_TYPE,
+          attachmentId: 'event-1',
+          metadata: { index: 'event-index-1' },
+          owner: 'test',
+        },
+      ];
+
+      expect(getEventInfoFromComments(requests)).toEqual([
+        { id: 'event-1', index: 'event-index-1' },
+      ]);
+    });
+
+    it('silently drops a unified event attachment that omits metadata.index', () => {
+      // getEventInfoFromComments stays lenient by default — see the getAlertInfoFromComments
+      // comment above for why. Write-time validation passes `strict: true` instead.
+      const requests = [
+        {
+          type: SECURITY_EVENT_ATTACHMENT_TYPE,
+          attachmentId: 'event-1',
+          owner: 'test',
+        },
+      ];
+
+      expect(getEventInfoFromComments(requests)).toEqual([]);
+    });
+
+    it('broadcasts a scalar metadata.index across every id (no length mismatch)', () => {
+      const requests = [
+        {
+          type: SECURITY_EVENT_ATTACHMENT_TYPE,
+          attachmentId: ['event-1', 'event-2'],
+          metadata: { index: 'shared-index' },
+          owner: 'test',
+        },
+      ];
+
+      expect(getEventInfoFromComments(requests)).toEqual([
+        { id: 'event-1', index: 'shared-index' },
+        { id: 'event-2', index: 'shared-index' },
+      ]);
+    });
+
+    it('ignores non-event attachments', () => {
+      expect(getEventInfoFromComments(createAlertRequests(1, 'alert-1'))).toEqual([]);
+    });
+  });
+
+  describe('getEventInfoFromComments (strict: true)', () => {
+    it('extracts id/index pairs for unified security.event attachments when metadata.index is present', () => {
+      const requests = [
+        {
+          type: SECURITY_EVENT_ATTACHMENT_TYPE,
+          attachmentId: 'event-1',
+          metadata: { index: 'event-index-1' },
+          owner: 'test',
+        },
+      ];
+
+      expect(getEventInfoFromComments(requests, true)).toEqual([
+        { id: 'event-1', index: 'event-index-1' },
+      ]);
+    });
+
+    it('throws instead of silently skipping when a unified event attachment omits metadata.index', () => {
+      const requests = [
+        {
+          type: SECURITY_EVENT_ATTACHMENT_TYPE,
+          attachmentId: 'event-1',
+          owner: 'test',
+        },
+      ];
+
+      expect(() => getEventInfoFromComments(requests, true)).toThrow(
+        /missing a valid index reference/
+      );
+    });
+
+    it('ignores non-event attachments', () => {
+      expect(getEventInfoFromComments(createAlertRequests(1, 'alert-1'), true)).toEqual([]);
     });
   });
 });

@@ -7,8 +7,8 @@
 
 import React from 'react';
 
-import { EuiCallOut, EuiFlexGroup, EuiFlexItem, EuiLink } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { KbnInfoCallout } from '@kbn/ui-callout';
 
 import { docLinks } from '../doc_links/doc_links';
 
@@ -29,7 +29,7 @@ export const LicensingCallout: React.FC<{ feature: LICENSING_FEATURE }> = ({ fea
       'xpack.enterpriseSearch.content.licensingCallout.nativeConnector.contentOne',
       {
         defaultMessage:
-          'Built-in connectors require a Platinum license or higher and are not available to Standard license self-managed deployments. You need to upgrade to use this feature.',
+          'Built-in content crawlers require a Platinum license or higher and are not available to Standard license self-managed deployments. You need to upgrade to use this feature.',
       }
     ),
     [LICENSING_FEATURE.CRAWLER]: i18n.translate(
@@ -74,7 +74,7 @@ export const LicensingCallout: React.FC<{ feature: LICENSING_FEATURE }> = ({ fea
       'xpack.enterpriseSearch.content.licensingCallout.contentTwo',
       {
         defaultMessage:
-          "Did you know that built-in connectors are available with a Standard Elastic Cloud license? Elastic Cloud gives you the flexibility to run where you want. Deploy our managed service on Google Cloud, Microsoft Azure, or Amazon Web Services, and we'll handle the maintenance and upkeep for you.",
+          "Did you know that built-in content crawlers are available with a Standard Elastic Cloud license? Elastic Cloud gives you the flexibility to run where you want. Deploy our managed service on Google Cloud, Microsoft Azure, or Amazon Web Services, and we'll handle the maintenance and upkeep for you.",
       }
     ),
     [LICENSING_FEATURE.CRAWLER]: i18n.translate(
@@ -115,29 +115,38 @@ export const LicensingCallout: React.FC<{ feature: LICENSING_FEATURE }> = ({ fea
   };
 
   return (
-    <EuiCallOut
+    <KbnInfoCallout
       title={i18n.translate('xpack.enterpriseSearch.content.licensingCallout.title', {
         defaultMessage: 'Platinum features',
       })}
-    >
-      <p>{firstContentBlock[feature]}</p>
-      <p>{secondContentBlock[feature]}</p>
-      <EuiFlexGroup>
-        <EuiFlexItem>
-          <EuiLink external href={docLinks.licenseManagement}>
-            {i18n.translate('xpack.enterpriseSearch.workplaceSearch.explorePlatinumFeatures.link', {
-              defaultMessage: 'Explore Platinum features',
-            })}
-          </EuiLink>
-        </EuiFlexItem>
-        <EuiFlexItem>
-          <EuiLink href="https://www.elastic.co/subscriptions/cloud" external>
-            {i18n.translate('xpack.enterpriseSearch.content.licensingCallout.contentCloudTrial', {
-              defaultMessage: 'Explore Enterprise Search on Elastic Cloud ',
-            })}
-          </EuiLink>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-    </EuiCallOut>
+      text={
+        <>
+          <p>{firstContentBlock[feature]}</p>
+          <p>{secondContentBlock[feature]}</p>
+        </>
+      }
+      actionProps={{
+        primary: {
+          children: i18n.translate(
+            'xpack.enterpriseSearch.workplaceSearch.explorePlatinumFeatures.link',
+            { defaultMessage: 'Explore Platinum features' }
+          ),
+          href: docLinks.licenseManagement,
+          iconSide: 'right',
+          iconType: 'external',
+          target: '_blank',
+        },
+        secondary: {
+          children: i18n.translate(
+            'xpack.enterpriseSearch.content.licensingCallout.contentCloudTrial',
+            { defaultMessage: 'Explore Enterprise Search on Elastic Cloud ' }
+          ),
+          href: 'https://www.elastic.co/subscriptions/cloud',
+          iconSide: 'right',
+          iconType: 'external',
+          target: '_blank',
+        },
+      }}
+    />
   );
 };

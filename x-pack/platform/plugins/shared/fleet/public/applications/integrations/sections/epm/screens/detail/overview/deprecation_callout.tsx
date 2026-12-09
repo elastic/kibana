@@ -6,7 +6,8 @@
  */
 
 import React from 'react';
-import { EuiCallOut, EuiSpacer, EuiLink, EuiAccordion } from '@elastic/eui';
+import { EuiSpacer, EuiLink, EuiAccordion } from '@elastic/eui';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
@@ -51,7 +52,7 @@ export const DeprecationCallout: React.FC<{
       {' '}
       {deprecated ? (
         <>
-          <EuiCallOut
+          <KbnWarningCallout
             announceOnMount
             data-test-subj="deprecationCallout"
             title={
@@ -62,46 +63,47 @@ export const DeprecationCallout: React.FC<{
                     values: { version: deprecated.since },
                   })
                 : isUpcoming
-                ? i18n.translate('xpack.fleet.epm.futureDeprecatedIntegrationTitle', {
-                    defaultMessage: 'This integration will be deprecated in a future version',
-                  })
-                : i18n.translate('xpack.fleet.epm.deprecatedIntegrationTitle', {
-                    defaultMessage: 'This integration is deprecated',
-                  })
+                  ? i18n.translate('xpack.fleet.epm.futureDeprecatedIntegrationTitle', {
+                      defaultMessage: 'This integration will be deprecated in a future version',
+                    })
+                  : i18n.translate('xpack.fleet.epm.deprecatedIntegrationTitle', {
+                      defaultMessage: 'This integration is deprecated',
+                    })
             }
-            color="warning"
-            iconType="warning"
-          >
-            <p>{deprecated?.description}</p>
-            {deprecated?.since && !isUpcomingDeprecation(packageInfo.version, deprecated) && (
-              <p>
-                <FormattedMessage
-                  id="xpack.fleet.epm.deprecatedSinceVersion"
-                  defaultMessage="Deprecated since version {version}"
-                  values={{ version: deprecated?.since }}
-                />
-              </p>
-            )}
-            {deprecated?.replaced_by?.package && (
-              <p>
-                <FormattedMessage
-                  id="xpack.fleet.epm.replacedByPackage"
-                  defaultMessage="Use {link} instead."
-                  values={{
-                    link: (
-                      <EuiLink
-                        href={getHref('integration_details_overview', {
-                          pkgkey: deprecated.replaced_by.package,
-                        })}
-                      >
-                        {deprecated.replaced_by.package}
-                      </EuiLink>
-                    ),
-                  }}
-                />
-              </p>
-            )}
-          </EuiCallOut>
+            text={
+              <>
+                <p>{deprecated?.description}</p>
+                {deprecated?.since && !isUpcomingDeprecation(packageInfo.version, deprecated) && (
+                  <p>
+                    <FormattedMessage
+                      id="xpack.fleet.epm.deprecatedSinceVersion"
+                      defaultMessage="Deprecated since version {version}"
+                      values={{ version: deprecated?.since }}
+                    />
+                  </p>
+                )}
+                {deprecated?.replaced_by?.package && (
+                  <p>
+                    <FormattedMessage
+                      id="xpack.fleet.epm.replacedByPackage"
+                      defaultMessage="Use {link} instead."
+                      values={{
+                        link: (
+                          <EuiLink
+                            href={getHref('integration_details_overview', {
+                              pkgkey: deprecated.replaced_by.package,
+                            })}
+                          >
+                            {deprecated.replaced_by.package}
+                          </EuiLink>
+                        ),
+                      }}
+                    />
+                  </p>
+                )}
+              </>
+            }
+          />
           <EuiSpacer size="m" />
         </>
       ) : null}
@@ -120,13 +122,11 @@ const deprecatedVars = (
 ): DeprecatedFeature[] =>
   vars
     .filter((v): v is typeof v & { deprecated: { description: string } } => !!v.deprecated)
-    .map(
-      (v): DeprecatedFeature => ({
-        type: 'variable',
-        name: v.title || v.name,
-        description: v.deprecated.description,
-      })
-    );
+    .map((v): DeprecatedFeature => ({
+      type: 'variable',
+      name: v.title || v.name,
+      description: v.deprecated.description,
+    }));
 
 const getDeprecatedFeatures = (packageInfo: PackageInfo): DeprecatedFeature[] => {
   const hasIntegrations = doesPackageHaveIntegrations(packageInfo);
@@ -135,13 +135,11 @@ const getDeprecatedFeatures = (packageInfo: PackageInfo): DeprecatedFeature[] =>
     ? []
     : (packageInfo.policy_templates || [])
         .filter((pt) => !!pt.deprecated)
-        .map(
-          (pt): DeprecatedFeature => ({
-            type: 'policy template',
-            name: pt.title,
-            description: pt.deprecated!.description,
-          })
-        );
+        .map((pt): DeprecatedFeature => ({
+          type: 'policy template',
+          name: pt.title,
+          description: pt.deprecated!.description,
+        }));
 
   const deprecatedInputFeatures = (packageInfo.policy_templates || []).flatMap((policyTemplate) => {
     const inputs = getNormalizedInputs(policyTemplate);
@@ -229,16 +227,14 @@ export const DeprecatedFeaturesCallout: React.FC<{ packageInfo: PackageInfo }> =
 
   return (
     <>
-      <EuiCallOut
+      <KbnWarningCallout
         data-test-subj="deprecatedFeaturesCallout"
         title={i18n.translate('xpack.fleet.epm.deprecatedFeaturesTitle', {
           defaultMessage: 'This integration contains deprecated features',
         })}
-        color="warning"
-        iconType="warning"
       >
         <DeprecatedFeaturesList packageInfo={packageInfo} />
-      </EuiCallOut>
+      </KbnWarningCallout>
       <EuiSpacer size="m" />
     </>
   );

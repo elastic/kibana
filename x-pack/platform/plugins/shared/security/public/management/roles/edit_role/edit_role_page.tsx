@@ -15,33 +15,35 @@ import {
   EuiForm,
   EuiFormRow,
   EuiIconTip,
+  EuiPageSection,
   EuiPanel,
   EuiSpacer,
-  EuiText,
-  EuiTitle,
   EuiToolTip,
 } from '@elastic/eui';
-import type { ChangeEvent, FocusEvent, FunctionComponent, HTMLProps } from 'react';
-import React, { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import type { ChangeEvent, FocusEvent, FunctionComponent } from 'react';
+import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AsyncState } from 'react-use/lib/useAsync';
 import useAsync from 'react-use/lib/useAsync';
 
+import { AppHeader } from '@kbn/app-header';
 import type { BuildFlavor } from '@kbn/config';
 import type {
+  ApplicationStart,
   Capabilities,
   DocLinksStart,
   FatalErrorsSetup,
   HttpStart,
   NotificationsStart,
+  OverlayStart,
   ScopedHistory,
 } from '@kbn/core/public';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import type { DataViewsContract } from '@kbn/data-views-plugin/public';
+import { SectionLoading } from '@kbn/es-ui-shared-plugin/public';
 import type { KibanaFeature } from '@kbn/features-plugin/common';
 import type { FeaturesPluginStart } from '@kbn/features-plugin/public';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { reactRouterNavigate } from '@kbn/kibana-react-plugin/public';
 import { useKibanaIsDarkMode } from '@kbn/react-kibana-context-theme';
 import { toMountPoint } from '@kbn/react-kibana-mount';
 import type { Cluster } from '@kbn/remote-clusters-plugin/public';
@@ -49,11 +51,13 @@ import { REMOTE_CLUSTERS_PATH } from '@kbn/remote-clusters-plugin/public';
 import { KibanaPrivileges } from '@kbn/security-role-management-model';
 import { API_VERSIONS as SPACES_API_VERSIONS } from '@kbn/spaces-plugin/common';
 import type { Space, SpacesApiUi } from '@kbn/spaces-plugin/public';
+import { KbnDangerCallout } from '@kbn/ui-callout';
+import { useUnsavedChangesPrompt } from '@kbn/unsaved-changes-prompt';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 
 import { DeleteRoleButton } from './delete_role_button';
+import { hasRoleChanged } from './has_role_changed';
 import { ElasticsearchPrivileges, KibanaPrivilegesRegion } from './privileges';
-import { ReservedRoleBadge } from './reserved_role_badge';
 import type { RoleValidationResult } from './validate_role';
 import { RoleValidator } from './validate_role';
 import type { StartServices } from '../../..';
@@ -73,11 +77,55 @@ import {
   prepareRoleClone,
 } from '../../../../common/model';
 import { useCapabilities } from '../../../components/use_capabilities';
+import { reservedBadgeLabel } from '../../badges';
 import type { CheckSecurityFeaturesResponse } from '../../security_features';
 import type { UserAPIClient } from '../../users';
 import type { IndicesAPIClient } from '../indices_api_client';
 import type { PrivilegesAPIClient } from '../privileges_api_client';
 import type { RolesAPIClient } from '../roles_api_client';
+
+const rolesListTitle = i18n.translate('xpack.security.management.roles.roleTitle', {
+  defaultMessage: 'Roles',
+});
+
+const customRolesListTitle = i18n.translate('xpack.security.management.roles.customRoleTitle', {
+  defaultMessage: 'Custom Roles',
+});
+
+const viewingRoleTitle = i18n.translate('xpack.security.management.editRole.viewingRoleTitle', {
+  defaultMessage: 'Viewing role',
+});
+
+const editRoleTitle = i18n.translate('xpack.security.management.editRole.editRoleTitle', {
+  defaultMessage: 'Edit role',
+});
+
+const createRoleTitle = i18n.translate('xpack.security.management.editRole.createRoleTitle', {
+  defaultMessage: 'Create role',
+});
+
+const editRoleDescriptionTraditional = i18n.translate(
+  'xpack.security.management.editRole.setPrivilegesKibanaSpacesDescription',
+  {
+    defaultMessage:
+      'Set privileges on your Elasticsearch data and control access to your Kibana spaces.',
+  }
+);
+
+const editRoleDescriptionServerless = i18n.translate(
+  'xpack.security.management.editRole.setPrivilegesProjectSpacesDescription',
+  {
+    defaultMessage:
+      'Set privileges on your Elasticsearch data and control access to your Project spaces.',
+  }
+);
+
+const reservedRoleDescription = i18n.translate(
+  'xpack.security.management.editRole.modifyingReversedRolesDescription',
+  {
+    defaultMessage: 'Reserved roles are built-in and cannot be removed or modified.',
+  }
+);
 
 export interface Props extends StartServices {
   action: 'edit' | 'clone';
@@ -95,6 +143,8 @@ export interface Props extends StartServices {
   notifications: NotificationsStart;
   fatalErrors: FatalErrorsSetup;
   history: ScopedHistory;
+  overlays: OverlayStart;
+  navigateToUrl: ApplicationStart['navigateToUrl'];
   spacesApiUi?: SpacesApiUi;
   buildFlavor: BuildFlavor;
   cloudOrgUrl?: string;
@@ -109,21 +159,23 @@ interface CheckSecurityFeaturesResponseWhenServerless {
 }
 function useFeatureCheck(
   http: HttpStart,
-  buildFlavor: 'serverless'
+  buildFlavor: 'serverless',
+  attempt: number
 ): AsyncState<CheckSecurityFeaturesResponseWhenServerless>;
 
 function useFeatureCheck(
   http: HttpStart,
-  buildFlavor: BuildFlavor
+  buildFlavor: BuildFlavor,
+  attempt: number
 ): AsyncState<CheckSecurityFeaturesResponse>;
 
-function useFeatureCheck(http: HttpStart, buildFlavor?: BuildFlavor) {
+function useFeatureCheck(http: HttpStart, buildFlavor: BuildFlavor, attempt: number) {
   return useAsync(async () => {
     if (buildFlavor !== 'serverless') {
       return http.get<CheckSecurityFeaturesResponse>('/internal/security/_check_security_features');
     }
     return { value: true };
-  }, [http, buildFlavor]);
+  }, [http, buildFlavor, attempt]);
 }
 
 function useRunAsUsers(
@@ -208,6 +260,9 @@ function useRole(
   roleName?: string
 ) {
   const [role, setRole] = useState<Role | null>(null);
+  // A pristine copy of the role as it was loaded, used to detect unsaved changes. It has to be a
+  // deep copy: the privilege forms edit their own copy of the role in place.
+  const [initialRole, setInitialRole] = useState<Role | null>(null);
 
   useEffect(() => {
     const rolePromise = roleName
@@ -251,7 +306,10 @@ function useRole(
           fetchedRole.elasticsearch.indices.push(emptyOption);
         }
 
-        setRole(action === 'clone' ? prepareRoleClone(fetchedRole) : copyRole(fetchedRole));
+        const loadedRole =
+          action === 'clone' ? prepareRoleClone(fetchedRole) : copyRole(fetchedRole);
+        setInitialRole(copyRole(loadedRole));
+        setRole(loadedRole);
       })
       .catch((err: IHttpFetchError) => {
         if (err.response?.status === 404) {
@@ -268,7 +326,7 @@ function useRole(
       });
   }, [roleName, action, fatalErrors, rolesAPIClient, notifications, license, backToRoleList]);
 
-  return [role, setRole] as [Role | null, typeof setRole];
+  return { role, setRole, initialRole };
 }
 
 function useSpaces(http: HttpStart, fatalErrors: FatalErrorsSetup) {
@@ -335,12 +393,17 @@ export const EditRolePage: FunctionComponent<Props> = ({
   uiCapabilities,
   notifications,
   history,
+  overlays,
+  navigateToUrl,
   spacesApiUi,
   buildFlavor,
   cloudOrgUrl,
   ...startServices
 }) => {
   const isDarkMode = useKibanaIsDarkMode();
+  // Gate Data Federation-related RBAC UI on plugin enablement (xpack.dataFederation.enabled).
+  // When disabled, the Data Federation plugin does not register its feature, so its capability key is absent.
+  const isDataFederationEnabled = uiCapabilities.data_federation !== undefined;
 
   if (!dataViews) {
     // The dataViews plugin is technically marked as an optional dependency because we don't need to pull it in for Anonymous pages (such
@@ -349,7 +412,8 @@ export const EditRolePage: FunctionComponent<Props> = ({
     // so this error edge case is an acceptable tradeoff.
     throw new Error('The dataViews plugin is required for this page, but it is not available');
   }
-  const backToRoleList = useCallback(() => history.push('/'), [history]);
+  const [isLeaving, setIsLeaving] = useState(false);
+  const backToRoleList = useCallback(() => setIsLeaving(true), []);
   const hasReadOnlyPrivileges = !useCapabilities('roles').save;
 
   // We should keep the same mutable instance of Validator for every re-render since we'll
@@ -357,15 +421,20 @@ export const EditRolePage: FunctionComponent<Props> = ({
   const { current: validator } = useRef(new RoleValidator({ shouldValidate: false, buildFlavor }));
   const [formError, setFormError] = useState<RoleValidationResult | null>(null);
   const [creatingRoleAlreadyExists, setCreatingRoleAlreadyExists] = useState<boolean>(false);
-  const [previousName, setPreviousName] = useState<string>('');
+  const [nameCheckError, setNameCheckError] = useState<string>();
+  const lastCheckedName = useRef<string>();
+  const nameCheckRequest = useRef(0);
+  const saveInProgress = useRef(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [featureCheckAttempt, setFeatureCheckAttempt] = useState(0);
   const runAsUsers = useRunAsUsers(userAPIClient, fatalErrors, buildFlavor);
   const indexPatternsTitles = useIndexPatternsTitles(dataViews, fatalErrors, notifications);
   const privileges = usePrivileges(privilegesAPIClient, fatalErrors);
   const spaces = useSpaces(http, fatalErrors);
   const features = useFeatures(getFeatures, fatalErrors);
-  const featureCheckState = useFeatureCheck(http, buildFlavor);
+  const featureCheckState = useFeatureCheck(http, buildFlavor, featureCheckAttempt);
   const remoteClustersState = useRemoteClusters(http);
-  const [role, setRole] = useRole(
+  const { role, setRole, initialRole } = useRole(
     rolesAPIClient,
     fatalErrors,
     notifications,
@@ -383,61 +452,137 @@ export const EditRolePage: FunctionComponent<Props> = ({
     }
   }, [hasReadOnlyPrivileges, isEditingExistingRole]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (
+  const hasUnsavedChanges = useMemo(
+    () => Boolean(role && initialRole && !isLeaving && hasRoleChanged(initialRole, role)),
+    [role, initialRole, isLeaving]
+  );
+
+  useUnsavedChangesPrompt({
+    hasUnsavedChanges,
+    http,
+    openConfirm: overlays.openConfirm,
+    navigateToUrl,
+    history,
+    titleText: i18n.translate('xpack.security.management.editRole.unsavedChangesPromptTitle', {
+      defaultMessage: 'Leave without saving?',
+    }),
+    messageText: i18n.translate('xpack.security.management.editRole.unsavedChangesPromptMessage', {
+      defaultMessage: "Unsaved changes won't be applied to the role and will be lost.",
+    }),
+    cancelButtonText: i18n.translate('xpack.security.management.editRole.keepEditingButton', {
+      defaultMessage: 'Keep editing',
+    }),
+    confirmButtonText: i18n.translate('xpack.security.management.editRole.leavePageButton', {
+      defaultMessage: 'Leave',
+    }),
+  });
+
+  useEffect(() => {
+    if (isLeaving) {
+      history.push('/');
+    }
+  }, [isLeaving, history]);
+
+  const isPageLoading =
     !role ||
     !runAsUsers ||
     !indexPatternsTitles ||
     !privileges ||
     !spaces ||
     !features ||
-    !featureCheckState.value
-  ) {
-    return null;
+    !featureCheckState.value;
+
+  const isRoleReadOnly = role ? hasReadOnlyPrivileges || checkIfRoleReadOnly(role) : false;
+  const isRoleReserved = role ? checkIfRoleReserved(role) : false;
+  const isDeprecatedRole = role ? checkIfRoleDeprecated(role) : false;
+
+  const getPageTitle = () => {
+    if (isPageLoading) {
+      return isEditingExistingRole ? viewingRoleTitle : createRoleTitle;
+    }
+    if (isRoleReserved || isRoleReadOnly) {
+      return viewingRoleTitle;
+    }
+    if (isEditingExistingRole) {
+      return editRoleTitle;
+    }
+    return createRoleTitle;
+  };
+
+  const listTitle = buildFlavor === 'serverless' ? customRolesListTitle : rolesListTitle;
+  const editRoleDescription =
+    buildFlavor === 'serverless' ? editRoleDescriptionServerless : editRoleDescriptionTraditional;
+  const header = (
+    <>
+      <AppHeader
+        title={getPageTitle()}
+        description={isRoleReserved ? reservedRoleDescription : editRoleDescription}
+        badges={
+          isRoleReserved
+            ? [
+                {
+                  label: reservedBadgeLabel,
+                  color: 'hollow',
+                  'data-test-subj': 'reservedRoleBadge',
+                },
+              ]
+            : undefined
+        }
+        back={{
+          href: history.createHref({ pathname: '/' }),
+          label: listTitle,
+        }}
+        spacing="bleed"
+      />
+      <EuiSpacer size="l" />
+    </>
+  );
+
+  if (featureCheckState.error && !featureCheckState.loading) {
+    return (
+      <div className="editRolePage">
+        {header}
+        <KbnDangerCallout
+          title={i18n.translate('xpack.security.management.editRole.featureCheckErrorMessage', {
+            defaultMessage: 'Unable to load the role editor',
+          })}
+          text={i18n.translate('xpack.security.management.editRole.featureCheckErrorDescription', {
+            defaultMessage:
+              "Kibana couldn't check which role settings are available. Try again. If the problem continues, contact your administrator.",
+          })}
+          actionProps={{
+            primary: {
+              onClick: () => setFeatureCheckAttempt((attempt) => attempt + 1),
+              children: i18n.translate(
+                'xpack.security.management.editRole.retryFeatureCheckButtonLabel',
+                {
+                  defaultMessage: 'Try again',
+                }
+              ),
+            },
+          }}
+        />
+      </div>
+    );
   }
 
-  const isRoleReadOnly = hasReadOnlyPrivileges || checkIfRoleReadOnly(role);
-  const isRoleReserved = checkIfRoleReserved(role);
-  const isDeprecatedRole = checkIfRoleDeprecated(role);
+  if (isPageLoading) {
+    return (
+      <div className="editRolePage">
+        {header}
+        <EuiPageSection alignment="center" color="subdued">
+          <SectionLoading inline data-test-subj="sectionLoading">
+            <FormattedMessage
+              id="xpack.security.management.editRole.loadingRoleDescription"
+              defaultMessage="Loading…"
+            />
+          </SectionLoading>
+        </EuiPageSection>
+      </div>
+    );
+  }
 
   const [kibanaPrivileges, builtInESPrivileges] = privileges;
-
-  const getFormTitle = () => {
-    let titleText: JSX.Element;
-    const props: HTMLProps<HTMLDivElement> = {
-      tabIndex: 0,
-    };
-    if (isRoleReserved || isRoleReadOnly) {
-      titleText = (
-        <FormattedMessage
-          id="xpack.security.management.editRole.viewingRoleTitle"
-          defaultMessage="Viewing role"
-        />
-      );
-      props['aria-describedby'] = 'reservedRoleDescription';
-    } else if (isEditingExistingRole) {
-      titleText = (
-        <FormattedMessage
-          id="xpack.security.management.editRole.editRoleTitle"
-          defaultMessage="Edit role"
-        />
-      );
-    } else {
-      titleText = (
-        <FormattedMessage
-          id="xpack.security.management.editRole.createRoleTitle"
-          defaultMessage="Create role"
-        />
-      );
-    }
-
-    return (
-      <EuiTitle size="l">
-        <h1 {...props}>
-          {titleText} <ReservedRoleBadge role={role} />
-        </h1>
-      </EuiTitle>
-    );
-  };
 
   const getActionButton = () => {
     if (isEditingExistingRole && !isRoleReadOnly) {
@@ -456,7 +601,28 @@ export const EditRolePage: FunctionComponent<Props> = ({
     return null;
   };
 
+  const getRoleNameValidation = (): RoleValidationResult => {
+    const localValidation = validator.validateRoleName(role);
+    if (localValidation.isInvalid) {
+      return localValidation;
+    }
+    if (creatingRoleAlreadyExists) {
+      return {
+        isInvalid: true,
+        error: i18n.translate(
+          'xpack.security.management.editRole.roleNameAlreadyExistsErrorMessage',
+          { defaultMessage: 'A role with this name already exists.' }
+        ),
+      };
+    }
+    if (nameCheckError) {
+      return { isInvalid: true, error: nameCheckError };
+    }
+    return localValidation;
+  };
+
   const getRoleNameAndDescription = () => {
+    const roleNameValidation = getRoleNameValidation();
     return (
       <EuiPanel hasShadow={false} hasBorder={true}>
         <EuiFlexGroup>
@@ -482,10 +648,7 @@ export const EditRolePage: FunctionComponent<Props> = ({
                   />
                 ) : undefined
               }
-              {...validator.validateRoleName(role)}
-              {...(creatingRoleAlreadyExists
-                ? { error: 'A role with this name already exists.', isInvalid: true }
-                : {})}
+              {...roleNameValidation}
             >
               <EuiFieldText
                 name={'name'}
@@ -493,8 +656,8 @@ export const EditRolePage: FunctionComponent<Props> = ({
                 onChange={onNameChange}
                 onBlur={onNameBlur}
                 data-test-subj={'roleFormNameInput'}
-                disabled={isRoleReserved || isEditingExistingRole || isRoleReadOnly}
-                isInvalid={creatingRoleAlreadyExists}
+                disabled={isRoleReserved || isEditingExistingRole || isRoleReadOnly || isSaving}
+                isInvalid={roleNameValidation.isInvalid}
               />
             </EuiFormRow>
           </EuiFlexItem>
@@ -536,18 +699,44 @@ export const EditRolePage: FunctionComponent<Props> = ({
     );
   };
 
-  const onNameChange = (e: ChangeEvent<HTMLInputElement>) =>
+  const onNameChange = (e: ChangeEvent<HTMLInputElement>) => {
+    nameCheckRequest.current++;
+    lastCheckedName.current = undefined;
+    setCreatingRoleAlreadyExists(false);
+    setNameCheckError(undefined);
     setRole({
       ...role,
       name: e.target.value,
     });
+  };
 
-  const onNameBlur = (_e: FocusEvent<HTMLInputElement>) => {
-    if (!isEditingExistingRole && previousName !== role.name) {
-      setPreviousName(role.name);
-      doesRoleExist().then((roleExists) => {
-        setCreatingRoleAlreadyExists(roleExists);
-      });
+  const onNameBlur = async (_e: FocusEvent<HTMLInputElement>) => {
+    if (isEditingExistingRole || !role.name || lastCheckedName.current === role.name) {
+      return;
+    }
+    const requestId = ++nameCheckRequest.current;
+    try {
+      await rolesAPIClient.getRole(role.name);
+      if (requestId === nameCheckRequest.current) {
+        lastCheckedName.current = role.name;
+        setNameCheckError(undefined);
+        setCreatingRoleAlreadyExists(true);
+      }
+    } catch (error) {
+      if (requestId !== nameCheckRequest.current) {
+        return;
+      }
+      if (error?.body?.statusCode === 404) {
+        lastCheckedName.current = role.name;
+        setCreatingRoleAlreadyExists(false);
+        setNameCheckError(undefined);
+      } else {
+        setNameCheckError(
+          i18n.translate('xpack.security.management.editRole.nameCheckErrorMessage', {
+            defaultMessage: 'Unable to check whether this role name is available. Try again.',
+          })
+        );
+      }
     }
   };
 
@@ -571,6 +760,7 @@ export const EditRolePage: FunctionComponent<Props> = ({
         builtinESPrivileges={builtInESPrivileges}
         license={license}
         docLinks={docLinks}
+        isDataFederationEnabled={isDataFederationEnabled}
         canUseRemoteIndices={
           buildFlavor === 'traditional' && featureCheckState.value?.canUseRemoteIndices
         }
@@ -603,10 +793,6 @@ export const EditRolePage: FunctionComponent<Props> = ({
   };
 
   const getFormButtons = () => {
-    if (isRoleReadOnly) {
-      return getReturnToRoleListButton();
-    }
-
     return (
       <EuiFlexGroup responsive={false}>
         <EuiFlexItem grow={false}>{getSaveButton()}</EuiFlexItem>
@@ -614,21 +800,6 @@ export const EditRolePage: FunctionComponent<Props> = ({
         <EuiFlexItem grow={true} />
         {getActionButton()}
       </EuiFlexGroup>
-    );
-  };
-
-  const getReturnToRoleListButton = () => {
-    return (
-      <EuiButton
-        {...reactRouterNavigate(history, '')}
-        iconType="chevronSingleLeft"
-        data-test-subj="roleFormReturnButton"
-      >
-        <FormattedMessage
-          id="xpack.security.management.editRole.returnToRoleListButtonLabel"
-          defaultMessage="Back to roles"
-        />
-      </EuiButton>
     );
   };
 
@@ -650,7 +821,8 @@ export const EditRolePage: FunctionComponent<Props> = ({
         data-test-subj={`roleFormSaveButton`}
         fill
         onClick={saveRole}
-        disabled={isRoleReserved || creatingRoleAlreadyExists}
+        isLoading={isSaving}
+        disabled={isRoleReserved || creatingRoleAlreadyExists || isSaving}
       >
         {saveText}
       </EuiButton>
@@ -669,6 +841,9 @@ export const EditRolePage: FunctionComponent<Props> = ({
   };
 
   const saveRole = async () => {
+    if (saveInProgress.current) {
+      return;
+    }
     validator.enableValidation();
 
     const result = validator.validateForSave(role);
@@ -676,11 +851,17 @@ export const EditRolePage: FunctionComponent<Props> = ({
       setFormError(result);
     } else {
       setFormError(null);
+      // The save request checks name availability itself, so drop any pending or failed lookup.
+      nameCheckRequest.current++;
+      setNameCheckError(undefined);
+      saveInProgress.current = true;
+      setIsSaving(true);
 
       try {
         await rolesAPIClient.saveRole({ role, createOnly: !isEditingExistingRole });
       } catch (error) {
         if (!isEditingExistingRole && error?.body?.statusCode === 409) {
+          lastCheckedName.current = undefined;
           setCreatingRoleAlreadyExists(true);
           window.scroll({ top: 0, behavior: 'smooth' });
           return;
@@ -692,6 +873,9 @@ export const EditRolePage: FunctionComponent<Props> = ({
             })
         );
         return;
+      } finally {
+        saveInProgress.current = false;
+        setIsSaving(false);
       }
 
       if (buildFlavor === 'serverless') {
@@ -738,15 +922,6 @@ export const EditRolePage: FunctionComponent<Props> = ({
       }
 
       backToRoleList();
-    }
-  };
-
-  const doesRoleExist = async (): Promise<boolean> => {
-    try {
-      await rolesAPIClient.getRole(role.name);
-      return true;
-    } catch (error) {
-      return false;
     }
   };
 
@@ -806,32 +981,9 @@ export const EditRolePage: FunctionComponent<Props> = ({
 
   return (
     <div className="editRolePage">
+      {header}
       <EuiForm {...formError} fullWidth>
         <EuiFlexGroup direction="column">
-          <EuiFlexItem>
-            {getFormTitle()}
-            <EuiSpacer />
-            <EuiText size="s">
-              <FormattedMessage
-                id="xpack.security.management.editRole.setPrivilegesToKibanaSpacesDescription"
-                defaultMessage="Set privileges on your Elasticsearch data and control access to your Project spaces."
-              />
-            </EuiText>
-          </EuiFlexItem>
-          <EuiFlexItem>
-            {isRoleReserved && (
-              <Fragment>
-                <EuiText size="s" color="subdued">
-                  <p id="reservedRoleDescription" tabIndex={0}>
-                    <FormattedMessage
-                      id="xpack.security.management.editRole.modifyingReversedRolesDescription"
-                      defaultMessage="Reserved roles are built-in and cannot be removed or modified."
-                    />
-                  </p>
-                </EuiText>
-              </Fragment>
-            )}
-          </EuiFlexItem>
           <EuiFlexItem>
             {isDeprecatedRole && (
               <Fragment>
@@ -886,9 +1038,11 @@ export const EditRolePage: FunctionComponent<Props> = ({
               {getKibanaPrivileges()}
             </EuiFormRow>
           </EuiFlexItem>
-          <EuiFlexItem>
-            <EuiFormRow fullWidth={false}>{getFormButtons()}</EuiFormRow>
-          </EuiFlexItem>
+          {!isRoleReadOnly && (
+            <EuiFlexItem>
+              <EuiFormRow fullWidth={false}>{getFormButtons()}</EuiFormRow>
+            </EuiFlexItem>
+          )}
         </EuiFlexGroup>
       </EuiForm>
     </div>

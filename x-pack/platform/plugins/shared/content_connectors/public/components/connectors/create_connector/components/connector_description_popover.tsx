@@ -11,7 +11,6 @@ import { css } from '@emotion/react';
 import {
   EuiButton,
   EuiButtonIcon,
-  EuiCallOut,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
@@ -21,6 +20,7 @@ import {
   EuiText,
   EuiToolTip,
 } from '@elastic/eui';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import { i18n } from '@kbn/i18n';
 import { useAppContext } from '../../../../app_context';
 
@@ -36,7 +36,7 @@ const nativePopoverPanels = [
   {
     description: i18n.translate(
       'xpack.contentConnectors.connectorDescriptionPopover.connectorDescriptionBadge.native.configureConnectorLabel',
-      { defaultMessage: 'Configure your connector using our Kibana UI' }
+      { defaultMessage: 'Configure your content crawler using our Kibana UI' }
     ),
     icons: [
       <EuiIcon size="l" type="plugs" aria-hidden={true} />,
@@ -60,7 +60,7 @@ const connectorClientPopoverPanels = [
       'xpack.contentConnectors.connectorDescriptionPopover.connectorDescriptionBadge.client.configureConnectorLabel',
       {
         defaultMessage:
-          'Deploy connector code on your own infrastructure by running from source or using Docker',
+          'Deploy content crawler code on your own infrastructure by running from source or using Docker',
       }
     ),
     icons: [
@@ -106,7 +106,7 @@ export const ConnectorDescriptionPopover: React.FC<ConnectorDescriptionPopoverPr
   return (
     <EuiPopover
       aria-label={i18n.translate('xpack.contentConnectors.createConnector.infoPopover.ariaLabel', {
-        defaultMessage: 'Connector description',
+        defaultMessage: 'Content crawler description',
       })}
       anchorPosition="upCenter"
       button={
@@ -143,7 +143,7 @@ export const ConnectorDescriptionPopover: React.FC<ConnectorDescriptionPopoverPr
             <>
               <EuiFlexGroup>
                 <EuiFlexItem>
-                  <EuiCallOut
+                  <KbnWarningCallout
                     announceOnMount
                     title={
                       showIsOnlySelfManaged
@@ -151,20 +151,18 @@ export const ConnectorDescriptionPopover: React.FC<ConnectorDescriptionPopoverPr
                             'xpack.contentConnectors.createConnector.connectorDescriptionBadge.isOnlySelfManagedAvailableTitle',
                             {
                               defaultMessage:
-                                'This connector is not available as an Elastic-managed Connector',
+                                'This content crawler is not available as an Elastic-managed content crawler',
                             }
                           )
                         : i18n.translate(
                             'xpack.contentConnectors.createConnector.connectorDescriptionBadge.isRunningLocallyTitle',
                             {
                               defaultMessage:
-                                'Elastic managed connectors are only available in Elastic Cloud',
+                                'Elastic managed content crawlers are only available in Elastic Cloud',
                             }
                           )
                     }
                     size="s"
-                    iconType="warning"
-                    color="warning"
                   />
                 </EuiFlexItem>
               </EuiFlexGroup>
@@ -175,17 +173,15 @@ export const ConnectorDescriptionPopover: React.FC<ConnectorDescriptionPopoverPr
           <>
             <EuiFlexGroup>
               <EuiFlexItem>
-                <EuiCallOut
+                <KbnWarningCallout
                   announceOnMount
                   title={i18n.translate(
                     'xpack.contentConnectors.createConnector.connectorDescriptionBadge.elasticManagedDiscontinuedTitle',
                     {
-                      defaultMessage: 'Elastic managed Connector are no longer supported',
+                      defaultMessage: 'Elastic managed content crawlers are no longer supported',
                     }
                   )}
                   size="s"
-                  iconType="warning"
-                  color="warning"
                 />
               </EuiFlexItem>
             </EuiFlexGroup>
@@ -244,7 +240,7 @@ export const ConnectorDescriptionPopover: React.FC<ConnectorDescriptionPopoverPr
                     'xpack.contentConnectors.createConnector.connectorDescriptionBadge.learnMore',
                     {
                       defaultMessage:
-                        'Take advantage of Elastic managed connectors and generative AI capabilities to address search challenges across your organization in real time, at scale.',
+                        'Take advantage of Elastic managed content crawlers and generative AI capabilities to address search challenges across your organization in real time, at scale.',
                     }
                   )}
                 </EuiText>

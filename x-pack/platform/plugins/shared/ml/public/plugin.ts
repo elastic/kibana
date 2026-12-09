@@ -48,7 +48,6 @@ import type { DashboardStart } from '@kbn/dashboard-plugin/public';
 import type { ChartsPluginStart } from '@kbn/charts-plugin/public';
 import type { CasesPublicSetup, CasesPublicStart } from '@kbn/cases-plugin/public';
 import type { SavedSearchPublicPluginStart } from '@kbn/saved-search-plugin/public';
-import type { PresentationUtilPluginStart } from '@kbn/presentation-util-plugin/public';
 import type { DataViewEditorStart } from '@kbn/data-view-editor-plugin/public';
 import type { DataViewFieldEditorStart } from '@kbn/data-view-field-editor-plugin/public';
 import type { FieldFormatsRegistry } from '@kbn/field-formats-plugin/common';
@@ -58,6 +57,7 @@ import type { MlCapabilities } from '@kbn/ml-common-types/capabilities';
 import type { FileUploadPluginStart } from '@kbn/file-upload-plugin/public';
 import type { KqlPluginStart } from '@kbn/kql/public';
 import type { CPSPluginSetup, CPSPluginStart } from '@kbn/cps/public/types';
+import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import { ProjectRoutingAccess } from '@kbn/cps-utils/types';
 import type { MlSharedServices } from './application/services/get_shared_ml_services';
 import { getMlSharedServices } from './application/services/get_shared_ml_services';
@@ -88,6 +88,7 @@ import { registerEmbeddables } from './embeddables';
 import { registerMlUiActions } from './ui_actions';
 
 export interface MlStartDependencies {
+  agentBuilder?: AgentBuilderPluginStart;
   cases?: CasesPublicStart;
   charts: ChartsPluginStart;
   contentManagement: ContentManagementPublicStart;
@@ -102,7 +103,6 @@ export interface MlStartDependencies {
   licensing: LicensingPluginStart;
   maps?: MapsStartApi;
   observabilityAIAssistant?: ObservabilityAIAssistantPublicStart;
-  presentationUtil: PresentationUtilPluginStart;
   savedObjectsManagement: SavedObjectsManagementPluginStart;
   savedSearch: SavedSearchPublicPluginStart;
   security: SecurityPluginStart;
@@ -218,7 +218,6 @@ export class MlPlugin implements Plugin<MlPluginSetup, MlPluginStart> {
             licensing: pluginsStart.licensing,
             maps: pluginsStart.maps,
             observabilityAIAssistant: pluginsStart.observabilityAIAssistant,
-            presentationUtil: pluginsStart.presentationUtil,
             savedObjectsManagement: pluginsStart.savedObjectsManagement,
             savedSearch: pluginsStart.savedSearch,
             security: pluginsStart.security,
@@ -287,9 +286,8 @@ export class MlPlugin implements Plugin<MlPluginSetup, MlPluginStart> {
               );
             }
 
-            const { registerSearchLinks, registerCasesAttachments } = await import(
-              './register_helper'
-            );
+            const { registerSearchLinks, registerCasesAttachments } =
+              await import('./register_helper');
             registerSearchLinks(
               this.appUpdater$,
               fullLicense,
@@ -325,6 +323,17 @@ export class MlPlugin implements Plugin<MlPluginSetup, MlPluginStart> {
                     pluginStart,
                     pluginsSetup.usageCollection
                   );
+                }
+
+                if (pluginStart.agentBuilder) {
+                  const { registerAgentBuilderAttachments } =
+                    await import('./agent_builder/register_agent_builder_attachments');
+                  registerAgentBuilderAttachments(pluginStart.agentBuilder, {
+                    application: coreStart.application,
+                    unifiedSearch: pluginStart.unifiedSearch,
+                    embeddable: pluginStart.embeddable,
+                    locator: this.locator,
+                  });
                 }
 
                 pluginStart.cps?.cpsManager?.registerAppAccess('ml', (location: string) =>

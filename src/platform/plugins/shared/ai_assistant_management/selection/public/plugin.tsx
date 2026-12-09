@@ -47,19 +47,16 @@ export interface SetupDependencies {
 }
 
 export interface StartDependencies {
-  licensing: LicensingPluginStart;
+  licensing?: LicensingPluginStart;
   spaces?: SpacesPluginStart;
 }
 
-export class AIAssistantManagementPlugin
-  implements
-    Plugin<
-      AIAssistantManagementSelectionPluginPublicSetup,
-      AIAssistantManagementSelectionPluginPublicStart,
-      SetupDependencies,
-      StartDependencies
-    >
-{
+export class AIAssistantManagementPlugin implements Plugin<
+  AIAssistantManagementSelectionPluginPublicSetup,
+  AIAssistantManagementSelectionPluginPublicStart,
+  SetupDependencies,
+  StartDependencies
+> {
   private readonly kibanaBranch: string;
   private readonly buildFlavor: BuildFlavor;
   private readonly isServerless: boolean;
@@ -246,18 +243,7 @@ export class AIAssistantManagementPlugin
         };
       };
 
-      coreStart.chrome.navControls.registerRight({
-        mount: mountAiPicker,
-        // before the user profile
-        order: 1001,
-      });
-
-      // Chrome Next transition: also expose this control as an AI button so it renders in the
-      // Chrome Next global header (behind the `core.chrome.next` feature flag). Chrome Next does
-      // not render HeaderNavControls (`registerRight` mount points), so we dual-register for now.
-      // Remove the `registerRight` registration once Chrome Next is the only chrome.
-      // See https://github.com/elastic/kibana/issues/260010
-      coreStart.chrome.next.aiButton.register({
+      coreStart.chrome.controls.aiButton.register({
         content: mountAiPicker,
       });
     }

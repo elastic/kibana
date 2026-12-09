@@ -9,6 +9,7 @@
 
 import type { SavedObjectUnsanitizedDoc } from '@kbn/core-saved-objects-server';
 import type { TypeOf } from '@kbn/config-schema';
+import type { SavedObjectsFullModelVersion } from '@kbn/core-saved-objects-server';
 import { VIEW_MODE } from '../../common';
 import { MODEL_VERSIONS, typeVersionGuesser } from './model_versions';
 import type { SCHEMA_DISCOVER_SESSION_V13 } from './schema';
@@ -31,6 +32,32 @@ describe('model_versions', () => {
         ...LEGACY_MODEL_VERSIONS,
         ...DISCOVER_SESSION_MODEL_VERSIONS,
       });
+    });
+  });
+
+  describe('model version 20', () => {
+    const modelVersion20 = DISCOVER_SESSION_MODEL_VERSIONS[20] as SavedObjectsFullModelVersion;
+
+    it('should not change the mappings', () => {
+      expect(modelVersion20.changes).toEqual([]);
+    });
+
+    it('should accept documents with and without historySequence', () => {
+      const base = {
+        title: 'discover session',
+        description: '',
+        tabs: [
+          {
+            id: 'tab-1',
+            label: 'Tab 1',
+            attributes: { kibanaSavedObjectMeta: { searchSourceJSON: '{}' } },
+          },
+        ],
+      };
+      const schema = modelVersion20.schemas?.create;
+      expect(() => schema?.validate(base)).not.toThrow();
+      expect(() => schema?.validate({ ...base, historySequence: 3 })).not.toThrow();
+      expect(() => schema?.validate({ ...base, historySequence: 0 })).toThrow();
     });
   });
 
@@ -92,7 +119,7 @@ describe('model_versions', () => {
       expect(typeVersionGuesser(createDocument(attributes))).toBe(12);
     });
 
-    it('should return the discover session version for v13 documents', () => {
+    it('should return a non-legacy version for v13+ documents', () => {
       const attributes: TypeOf<typeof SCHEMA_DISCOVER_SESSION_V13> = {
         title: 'discover session',
         description: '',
@@ -116,7 +143,7 @@ describe('model_versions', () => {
         ],
       };
 
-      expect(typeVersionGuesser(createDocument(attributes))).toBe(13);
+      expect(typeVersionGuesser(createDocument(attributes))).toBeGreaterThan(12);
     });
 
     it('should preserve the pre-guesser fallback by returning the latest version when no schema matches', () => {
@@ -126,7 +153,8 @@ describe('model_versions', () => {
         tabs: [],
       });
 
-      expect(typeVersionGuesser(document)).toBe(13);
+      const latestVersion = Math.max(...Object.keys(DISCOVER_SESSION_MODEL_VERSIONS).map(Number));
+      expect(typeVersionGuesser(document)).toBe(latestVersion);
     });
   });
 });

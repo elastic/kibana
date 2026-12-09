@@ -11,6 +11,9 @@ import { authTypeSpecs as authTypeDefinitions } from '.';
 import { authTypeSpecs as serverAuthTypeSpecs } from './server';
 
 const SERVER_OVERRIDE_AUTH_TYPES = [
+  'ApiKeyHeaderWithTlsAuth',
+  'BasicLoginTokenAuth',
+  'BasicWithTlsAuth',
   'BearerWithTlsAuth',
   'KubernetesAksAuth',
   'KubernetesEksAuth',

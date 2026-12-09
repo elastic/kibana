@@ -10,7 +10,7 @@ import { EuiProgress, EuiTablePagination, useEuiTheme } from '@elastic/eui';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PLUGIN_ID } from '@kbn/fleet-plugin/common';
 import { pagePathGetters } from '@kbn/fleet-plugin/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { UnifiedDataTable, DataLoadingState, DataGridDensity } from '@kbn/unified-data-table';
 import { CellActionsProvider } from '@kbn/cell-actions';
 import { useActionResults } from './use_action_results';
@@ -24,7 +24,7 @@ import { getStatusCellRenderers } from './status_cell_renderers';
 import { euiProgressCss } from '../results/results_table_shared';
 import { useBulkAgentDetails } from './use_bulk_agent_details';
 import { enrichEdgesWithErrors } from './enrich_edges';
-import type { ActionResultsSummaryProps } from './legacy_action_results_summary';
+import type { ActionResultsSummaryProps } from './types';
 
 const DEFAULT_PAGE_SIZE = 20;
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
@@ -55,10 +55,6 @@ const COLUMN_DISPLAY_SETTINGS = {
       }),
     },
   },
-};
-
-const STATUS_COLUMNS_META = {
-  'action_response.osquery.count': { type: 'number' as const },
 };
 
 let storageInstance: Storage;
@@ -269,7 +265,6 @@ const UnifiedActionResultsSummaryComponent: React.FC<ActionResultsSummaryProps> 
               totalHits={totalItemCount}
               services={unifiedDataTableServices}
               consumer="osquery"
-              columnsMeta={STATUS_COLUMNS_META}
               showColumnTokens={false}
               settings={COLUMN_DISPLAY_SETTINGS}
               onSetColumns={noop}

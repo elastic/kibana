@@ -9,12 +9,16 @@ import type { AgentPolicy } from '@kbn/fleet-plugin/common';
 import { ALL_SPACES_ID } from '@kbn/spaces-plugin/common/constants';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggerMock } from '@kbn/logging-mocks';
-import { addPrivateLocationRoute, getAgentPolicySpaceIds } from './add_private_location';
+import {
+  addPrivateLocationRoute,
+  getAgentPolicySpaceIds,
+  PrivateLocationSchema,
+} from './add_private_location';
 import { PrivateLocationRepository } from '../../../repositories/private_location_repository';
 
 jest.mock('./migrate_legacy_private_locations');
 
-const agentPolicy = (space_ids?: string[]) => ({ space_ids } as AgentPolicy);
+const agentPolicy = (space_ids?: string[]) => ({ space_ids }) as AgentPolicy;
 
 describe('getAgentPolicySpaceIds', () => {
   it('maps an empty space_ids to all spaces when Fleet space awareness is off', () => {
@@ -165,5 +169,13 @@ describe('PrivateLocationRepository.getLocationSpaces', () => {
 
   it('falls back to agentPolicySpaces when locationSpaces is undefined', () => {
     expect(repo().getLocationSpaces({ agentPolicySpaces: ['default'] })).toEqual(['default']);
+  });
+});
+
+describe('PrivateLocationSchema', () => {
+  const base = { label: 'loc', agentPolicyId: 'ap' };
+
+  it('rejects unknown keys', () => {
+    expect(() => PrivateLocationSchema.parse({ ...base, unexpectedField: true })).toThrow();
   });
 });

@@ -8,6 +8,12 @@
  */
 
 import type {
+  CoreOlsService,
+  CoreScopedOlsService,
+  CoreSecurityDelegateHandle,
+  CoreServiceAccountsService,
+  ResolvedServiceAccountWorkload,
+  ServiceAccountBoundWorkloadRef,
   SecurityServiceSetup,
   SecurityServiceStart,
   SecurityRequestHandlerContext,
@@ -23,15 +29,64 @@ import type { MockAuthenticatedUserProps } from '@kbn/core-security-common/mocks
 import { mockAuthenticatedUser } from '@kbn/core-security-common/mocks';
 import { lazyObject } from '@kbn/lazy-object';
 
+const createServiceAccountsStartMock = (): jest.MockedObjectDeep<CoreServiceAccountsService> =>
+  lazyObject({
+    isEnabled: jest.fn().mockReturnValue(false),
+    create: jest.fn(),
+    delete: jest.fn(),
+    bindWorkload: jest.fn(),
+    unbindWorkload: jest.fn(),
+    bulkUpdateWorkloadBindings: jest.fn().mockResolvedValue([]),
+    getWorkloadBinding: jest.fn().mockResolvedValue(null),
+    getWorkloadServiceAccountSummary: jest.fn().mockResolvedValue(null),
+    withScopedRequestForWorkload: jest.fn(),
+  });
+
+const createDelegateHandleMock = (): jest.MockedObjectDeep<CoreSecurityDelegateHandle> =>
+  lazyObject({
+    serviceAccounts: lazyObject({
+      getWorkloadTypeName: jest.fn().mockReturnValue(undefined),
+      resolveBoundWorkloads: jest
+        .fn()
+        .mockImplementation(
+          async (
+            bindings: ReadonlyArray<ServiceAccountBoundWorkloadRef>
+          ): Promise<ResolvedServiceAccountWorkload[]> =>
+            bindings.map(() => ({ status: 'unknown' }))
+        ),
+    }),
+  });
+
 const createSetupMock = () => {
   const mock: jest.Mocked<SecurityServiceSetup> = lazyObject({
-    registerSecurityDelegate: jest.fn(),
+    registerSecurityDelegate: jest.fn().mockImplementation(createDelegateHandleMock),
     acquireFakeRequestEnricher: jest.fn().mockReturnValue(jest.fn()),
     fips: { isEnabled: jest.fn() },
+    serviceAccounts: lazyObject({
+      registerWorkloadType: jest.fn(),
+    }),
   });
 
   return mock;
 };
+
+// Start contracts default to `authz.ols: null`, which means OLS is disabled in configuration. Tests
+// that need OLS assign `createOls()`. Its scoped service is enabled and refuses nothing until a test
+// mocks a decision.
+const createScopedOlsMock = (): jest.Mocked<CoreScopedOlsService> => ({
+  enabled: true,
+  getPrincipal: jest.fn().mockResolvedValue(undefined),
+  getPermissions: jest.fn(),
+  authorizeObjectAccess: jest.fn().mockResolvedValue(new Map()),
+  ensureObjectAccess: jest.fn().mockResolvedValue(undefined),
+  filterVisible: jest.fn().mockImplementation(async ({ objects }) => objects),
+  getReadFilter: jest.fn().mockResolvedValue(undefined),
+  validateInitialAcl: jest.fn().mockResolvedValue(undefined),
+});
+
+const createOlsMock = (): jest.MockedObjectDeep<CoreOlsService> => ({
+  asScoped: jest.fn().mockImplementation(createScopedOlsMock),
+});
 
 export type SecurityStartMock = jest.MockedObjectDeep<Omit<SecurityServiceStart, 'audit'>> & {
   audit: MockedAuditService;
@@ -41,10 +96,19 @@ const createStartMock = (): SecurityStartMock => {
   const mock = lazyObject({
     authc: lazyObject({
       getCurrentUser: jest.fn(),
+      getPrincipal: jest.fn(),
       getRedactedSessionId: jest.fn().mockResolvedValue(undefined),
       apiKeys: apiKeysMock.create(),
     }),
+    authz: lazyObject({
+      uiam: lazyObject({
+        canViewBillingDetails: jest.fn().mockResolvedValue(false),
+        canInviteOrganizationMembers: jest.fn().mockResolvedValue(false),
+      }),
+      ols: null,
+    }),
     audit: auditServiceMock.create(),
+    serviceAccounts: createServiceAccountsStartMock(),
   });
 
   return mock;
@@ -55,9 +119,12 @@ const createInternalSetupMock = () => {
   // logic, wrap the method in a jest.fn so callers can still spy on / override it.
   const uiam = createCoreUiamService('some-shared-secret');
   const mock: jest.Mocked<InternalSecurityServiceSetup> = lazyObject({
-    registerSecurityDelegate: jest.fn(),
+    registerSecurityDelegate: jest.fn().mockImplementation(createDelegateHandleMock),
     acquireFakeRequestEnricher: jest.fn().mockReturnValue(jest.fn()),
     fips: { isEnabled: jest.fn() },
+    serviceAccounts: lazyObject({
+      registerWorkloadType: jest.fn(),
+    }),
     uiam: {
       getElasticsearchClientAuthentication: jest.fn(uiam.getElasticsearchClientAuthentication),
     },
@@ -76,10 +143,21 @@ const createInternalStartMock = (): InternalSecurityStartMock => {
   const mock = lazyObject({
     authc: lazyObject({
       getCurrentUser: jest.fn(),
+      getPrincipal: jest.fn(),
       getRedactedSessionId: jest.fn().mockResolvedValue(undefined),
       apiKeys: apiKeysMock.create(),
     }),
+    authz: lazyObject({
+      uiam: lazyObject({
+        canViewBillingDetails: jest.fn().mockResolvedValue(false),
+        canInviteOrganizationMembers: jest.fn().mockResolvedValue(false),
+      }),
+      ols: null,
+    }),
     audit: auditServiceMock.create(),
+    serviceAccounts: lazyObject({
+      asScopedToPlugin: jest.fn().mockImplementation(createServiceAccountsStartMock),
+    }),
   });
 
   return mock;
@@ -99,6 +177,7 @@ const createRequestHandlerContextMock = () => {
   const mock: jest.MockedObjectDeep<SecurityRequestHandlerContext> = lazyObject({
     authc: lazyObject({
       getCurrentUser: jest.fn(),
+      getPrincipal: jest.fn(),
       apiKeys: lazyObject({
         areAPIKeysEnabled: jest.fn(),
         create: jest.fn(),
@@ -107,9 +186,16 @@ const createRequestHandlerContextMock = () => {
         invalidate: jest.fn(),
         uiam: {
           grant: jest.fn(),
+          grantOrClone: jest.fn(),
           invalidate: jest.fn(),
           convert: jest.fn(),
         },
+      }),
+    }),
+    authz: lazyObject({
+      uiam: lazyObject({
+        canViewBillingDetails: jest.fn().mockResolvedValue(false),
+        canInviteOrganizationMembers: jest.fn().mockResolvedValue(false),
       }),
     }),
     audit: lazyObject({
@@ -126,6 +212,10 @@ const createRequestHandlerContextMock = () => {
 export const securityServiceMock = {
   create: createServiceMock,
   createSetup: createSetupMock,
+  createServiceAccounts: createServiceAccountsStartMock,
+  createOls: createOlsMock,
+  createScopedOls: createScopedOlsMock,
+  createDelegateHandle: createDelegateHandleMock,
   createStart: createStartMock,
   createInternalSetup: createInternalSetupMock,
   createInternalStart: createInternalStartMock,

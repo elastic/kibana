@@ -30,7 +30,6 @@ import type { DataPublicPluginSetup, DataPublicPluginStart } from '@kbn/data-plu
 import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';
 import type { LicensingPluginSetup, LicensingPluginStart } from '@kbn/licensing-plugin/public';
 import type { FileUploadPluginStart } from '@kbn/file-upload-plugin/public';
-import type { PresentationUtilPluginStart } from '@kbn/presentation-util-plugin/public';
 import type { SavedObjectTaggingPluginStart } from '@kbn/saved-objects-tagging-plugin/public';
 import type { ChartsPluginStart } from '@kbn/charts-plugin/public';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
@@ -107,7 +106,6 @@ export interface MapsPluginStartDependencies {
   share: SharePluginStart;
   visualizations: VisualizationsStart;
   savedObjectsTagging?: SavedObjectTaggingPluginStart;
-  presentationUtil: PresentationUtilPluginStart;
   spaces?: SpacesPluginStart;
   mapsEms: MapsEmsPluginPublicStart;
   contentManagement: ContentManagementPublicStart;
@@ -126,15 +124,12 @@ export type MapsPluginSetup = ReturnType<MapsPlugin['setup']>;
 export type MapsPluginStart = ReturnType<MapsPlugin['start']>;
 
 /** @internal */
-export class MapsPlugin
-  implements
-    Plugin<
-      MapsPluginSetup,
-      MapsPluginStart,
-      MapsPluginSetupDependencies,
-      MapsPluginStartDependencies
-    >
-{
+export class MapsPlugin implements Plugin<
+  MapsPluginSetup,
+  MapsPluginStart,
+  MapsPluginSetupDependencies,
+  MapsPluginStartDependencies
+> {
   readonly _initializerContext: PluginInitializerContext<MapsXPackConfig>;
 
   constructor(initializerContext: PluginInitializerContext<MapsXPackConfig>) {
@@ -267,6 +262,13 @@ export class MapsPlugin
     return {
       createLayerDescriptors,
       suggestEMSTermJoinConfig,
+      getMap: async (id: string) => {
+        const { mapsLibraryClient } = await import('./library');
+        const {
+          data: { tags, ...attributes },
+        } = await mapsLibraryClient.get(id);
+        return attributes;
+      },
       Map: MapRendererLazy,
       PassiveMap: PassiveMapLazy,
     };

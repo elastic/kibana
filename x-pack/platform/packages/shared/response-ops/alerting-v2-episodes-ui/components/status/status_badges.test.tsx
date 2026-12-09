@@ -29,7 +29,7 @@ describe('AlertEpisodeStatusBadges', () => {
         status={ALERT_EPISODE_STATUS.ACTIVE}
         groupAction={{
           lastSnoozeAction: ALERT_EPISODE_ACTION_TYPE.SNOOZE,
-          snoozeExpiry: null,
+          snoozedUntil: null,
         }}
       />
     );
@@ -42,43 +42,103 @@ describe('AlertEpisodeStatusBadges', () => {
         status={ALERT_EPISODE_STATUS.ACTIVE}
         groupAction={{
           lastSnoozeAction: ALERT_EPISODE_ACTION_TYPE.SNOOZE,
-          snoozeExpiry: '2020-01-01T00:00:00.000Z',
+          snoozedUntil: '2020-01-01T00:00:00.000Z',
         }}
       />
     );
     expect(screen.queryByTestId('alertEpisodeStatusCellSnoozeIndicator')).not.toBeInTheDocument();
   });
 
-  it('shows snooze expiry in tooltip on hover when snoozeExpiry is set', async () => {
+  it('shows the snooze expiry in the tooltip on hover when snoozedUntil is set', async () => {
     const user = userEvent.setup();
     renderWithI18n(
       <AlertEpisodeStatusBadges
         status={ALERT_EPISODE_STATUS.ACTIVE}
         groupAction={{
           lastSnoozeAction: ALERT_EPISODE_ACTION_TYPE.SNOOZE,
-          snoozeExpiry: '2035-06-15T14:30:00.000Z',
+          snoozedUntil: '2035-06-15T14:30:00.000Z',
         }}
       />
     );
     await user.hover(screen.getByTestId('alertEpisodeStatusCellSnoozeIndicator'));
     const tooltip = await screen.findByRole('tooltip');
-    expect(tooltip).toHaveTextContent(/snoozed until/i);
+    expect(tooltip).toHaveTextContent(/will unsnooze on/i);
     expect(tooltip).toHaveTextContent(/2035/);
   });
 
-  it('shows generic snooze tooltip when snoozeExpiry is missing', async () => {
+  it('reports an indefinite snooze in the tooltip when snoozedUntil is missing', async () => {
     const user = userEvent.setup();
     renderWithI18n(
       <AlertEpisodeStatusBadges
         status={ALERT_EPISODE_STATUS.ACTIVE}
         groupAction={{
           lastSnoozeAction: ALERT_EPISODE_ACTION_TYPE.SNOOZE,
-          snoozeExpiry: null,
+          snoozedUntil: null,
         }}
       />
     );
     await user.hover(screen.getByTestId('alertEpisodeStatusCellSnoozeIndicator'));
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(/snoozed/i);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/indefinitely/i);
+  });
+
+  it('summarizes the snooze conditions in the tooltip when the snooze has any', async () => {
+    const user = userEvent.setup();
+    renderWithI18n(
+      <AlertEpisodeStatusBadges
+        status={ALERT_EPISODE_STATUS.ACTIVE}
+        groupAction={{
+          lastSnoozeAction: ALERT_EPISODE_ACTION_TYPE.SNOOZE,
+          snoozedUntil: null,
+          snoozeConditions: [
+            { type: 'severity_change' },
+            { type: 'field_change', field: 'host.name' },
+          ],
+          snoozeConditionOperator: 'all',
+        }}
+      />
+    );
+    await user.hover(screen.getByTestId('alertEpisodeStatusCellSnoozeIndicator'));
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('severity is changed');
+    expect(tooltip).toHaveTextContent('and');
+    expect(tooltip).toHaveTextContent('field "host.name" is changed');
+  });
+
+  it('reports a muted alert as indefinite even when the snooze has conditions', async () => {
+    const user = userEvent.setup();
+    renderWithI18n(
+      <AlertEpisodeStatusBadges
+        status={ALERT_EPISODE_STATUS.ACTIVE}
+        groupAction={{
+          lastSnoozeAction: ALERT_EPISODE_ACTION_TYPE.SNOOZE,
+          snoozedUntil: null,
+          snoozeConditions: [{ type: 'severity_change' }],
+          isMuted: true,
+        }}
+      />
+    );
+    await user.hover(screen.getByTestId('alertEpisodeStatusCellSnoozeIndicator'));
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('indefinitely');
+    expect(tooltip).not.toHaveTextContent('severity is changed');
+  });
+
+  it('reports a muted alert as indefinite rather than reporting the expiry it replaces', async () => {
+    const user = userEvent.setup();
+    renderWithI18n(
+      <AlertEpisodeStatusBadges
+        status={ALERT_EPISODE_STATUS.ACTIVE}
+        groupAction={{
+          lastSnoozeAction: ALERT_EPISODE_ACTION_TYPE.SNOOZE,
+          snoozedUntil: '2099-01-01T00:00:00.000Z',
+          isMuted: true,
+        }}
+      />
+    );
+    await user.hover(screen.getByTestId('alertEpisodeStatusCellSnoozeIndicator'));
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('indefinitely');
+    expect(tooltip).not.toHaveTextContent('2099');
   });
 
   it('renders checkCircle badge when acknowledged via episodeAction', () => {
@@ -92,6 +152,8 @@ describe('AlertEpisodeStatusBadges', () => {
           lastAckAction: ALERT_EPISODE_ACTION_TYPE.ACK,
           lastAssigneeUid: null,
           lastAckActor: null,
+          lastDeactivateAction: null,
+          lastDeactivateActor: null,
         }}
       />
     );
@@ -110,6 +172,8 @@ describe('AlertEpisodeStatusBadges', () => {
           lastAckAction: ALERT_EPISODE_ACTION_TYPE.ACK,
           lastAssigneeUid: null,
           lastAckActor: null,
+          lastDeactivateAction: null,
+          lastDeactivateActor: null,
         }}
       />
     );
@@ -126,7 +190,7 @@ describe('AlertEpisodeStatusBadges', () => {
     renderWithI18n(
       <AlertEpisodeStatusBadges
         status={status}
-        groupAction={{ lastSnoozeAction: null, snoozeExpiry: null }}
+        groupAction={{ lastSnoozeAction: null, snoozedUntil: null }}
       />
     );
     expect(screen.getByText(expectedLabel)).toBeInTheDocument();
@@ -141,6 +205,11 @@ describe('AlertEpisodeStatusBadges', () => {
     renderWithI18n(
       <AlertEpisodeStatusBadges status={ALERT_EPISODE_STATUS.ACTIVE} isFlapping={false} />
     );
+    expect(screen.queryByTestId('alertEpisodeFlappingBadge')).not.toBeInTheDocument();
+  });
+
+  it('does not render flapping indicator for a recovered alert even when isFlapping is true', () => {
+    renderWithI18n(<AlertEpisodeStatusBadges status={ALERT_EPISODE_STATUS.INACTIVE} isFlapping />);
     expect(screen.queryByTestId('alertEpisodeFlappingBadge')).not.toBeInTheDocument();
   });
 });

@@ -1,26 +1,9 @@
 {
-  "sha1": "7d5b5b9d255fd56d821a72345826885129735ff5",
+  "sha1": "384eb296ce6e5b9260d7af8b4321ada91812bc1b",
   "testChannels": [
-    "ci-on-commit",
-    "ci-batch-3h"
+    "ci-on-commit"
   ],
   "tests": [
-    {
-      "id": "b24d1ecdbd533dc-9b4248bf82e44c0",
-      "title": "Clean up APM data after UI parallel tests",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/global.teardown.ts",
-        "line": 6,
-        "column": 1
-      }
-    },
     {
       "id": "5e91b4cbd08e25e-f2cd2d3cdc77643",
       "title": "Ingest data to Elasticsearch",
@@ -47,7 +30,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/alerts/alert_details_apm.spec.ts",
-        "line": 80,
+        "line": 78,
         "column": 40
       }
     },
@@ -61,7 +44,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/alerts/alert_details_apm.spec.ts",
-        "line": 82,
+        "line": 80,
         "column": 13
       }
     },
@@ -75,7 +58,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/alerts/alert_details_chart_layout.spec.ts",
-        "line": 82,
+        "line": 83,
         "column": 43
       }
     },
@@ -89,7 +72,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/alerts/alert_details_chart_layout.spec.ts",
-        "line": 82,
+        "line": 83,
         "column": 66
       }
     },
@@ -103,7 +86,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/alerts/alert_details_chart_layout.spec.ts",
-        "line": 85,
+        "line": 86,
         "column": 5
       }
     },
@@ -117,7 +100,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/alerts/alert_details_chart_layout.spec.ts",
-        "line": 90,
+        "line": 91,
         "column": 5
       }
     },
@@ -131,7 +114,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/alerts/alert_details_chart_layout.spec.ts",
-        "line": 96,
+        "line": 97,
         "column": 5
       }
     },
@@ -145,7 +128,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/alerts/alert_details_chart_layout.spec.ts",
-        "line": 102,
+        "line": 103,
         "column": 5
       }
     },
@@ -349,8 +332,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/dependencies/dependency_operation_detail.spec.ts",
-        "line": 61,
-        "column": 15
+        "line": 62,
+        "column": 9
       }
     },
     {
@@ -365,8 +348,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/dependencies/dependency_operation_detail.spec.ts",
-        "line": 71,
-        "column": 10
+        "line": 72,
+        "column": 11
       }
     },
     {
@@ -701,7 +684,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/errors/errors.spec.ts",
-        "line": 81,
+        "line": 79,
         "column": 12
       }
     },
@@ -717,7 +700,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/errors/errors.spec.ts",
-        "line": 119,
+        "line": 117,
         "column": 15
       }
     },
@@ -733,7 +716,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/errors/errors.spec.ts",
-        "line": 129,
+        "line": 127,
         "column": 93
       }
     },
@@ -749,7 +732,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/errors/errors.spec.ts",
-        "line": 144,
+        "line": 142,
         "column": 20
       }
     },
@@ -813,7 +796,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/feature_controls/apm_security.spec.ts",
-        "line": 68,
+        "line": 70,
         "column": 10
       }
     },
@@ -829,7 +812,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/feature_controls/apm_security.spec.ts",
-        "line": 74,
+        "line": 76,
         "column": 13
       }
     },
@@ -1315,8 +1298,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/onboarding/tutorial.spec.ts",
-        "line": 55,
-        "column": 60
+        "line": 70,
+        "column": 8
       }
     },
     {
@@ -1329,8 +1312,36 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/onboarding/tutorial.spec.ts",
-        "line": 61,
+        "line": 75,
         "column": 5
+      }
+    },
+    {
+      "id": "aa5fa6620320cc6-dc2f79ce1a7892f",
+      "title": "APM tutorial \"Learn more\" opens the APM get started docs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/onboarding/tutorial.spec.ts",
+        "line": 80,
+        "column": 99
+      }
+    },
+    {
+      "id": "aa5fa6620320cc6-eba0207c53adb21",
+      "title": "APM tutorial the RUM (JS) documentation link opens the RUM configuration docs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/onboarding/tutorial.spec.ts",
+        "line": 87,
+        "column": 51
       }
     },
     {
@@ -1361,7 +1372,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_dashboards/service_dashboards.spec.ts",
-        "line": 83,
+        "line": 82,
         "column": 15
       }
     },
@@ -1441,7 +1452,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_inventory/service_inventory.spec.ts",
-        "line": 61,
+        "line": 59,
         "column": 29
       }
     },
@@ -1457,7 +1468,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_inventory/service_inventory.spec.ts",
-        "line": 67,
+        "line": 65,
         "column": 9
       }
     },
@@ -1473,7 +1484,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_a11y.spec.ts",
-        "line": 21,
+        "line": 23,
         "column": 13
       }
     },
@@ -1489,8 +1500,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_a11y.spec.ts",
-        "line": 37,
-        "column": 17
+        "line": 40,
+        "column": 15
       }
     },
     {
@@ -1505,7 +1516,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_a11y.spec.ts",
-        "line": 79,
+        "line": 81,
         "column": 15
       }
     },
@@ -1581,13 +1592,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_detailed.spec.ts",
-        "line": 80,
-        "column": 14
+        "line": 75,
+        "column": 13
       }
     },
     {
-      "id": "6a80f754a8758b3-c5a4af62fc020af",
-      "title": "Service map - nodes, edges and popovers shows popover when clicking on an edge",
+      "id": "6a80f754a8758b3-84f5007b89a3502",
+      "title": "Service map - nodes, edges and popovers opens the request flyout when clicking on an edge",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1597,8 +1608,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_detailed.spec.ts",
-        "line": 95,
-        "column": 9
+        "line": 86,
+        "column": 18
       }
     },
     {
@@ -1613,8 +1624,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_detailed.spec.ts",
-        "line": 103,
-        "column": 13
+        "line": 108,
+        "column": 7
       }
     },
     {
@@ -1629,8 +1640,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_detailed.spec.ts",
-        "line": 111,
-        "column": 13
+        "line": 121,
+        "column": 54
       }
     },
     {
@@ -1645,8 +1656,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_detailed.spec.ts",
-        "line": 123,
-        "column": 20
+        "line": 130,
+        "column": 26
       }
     },
     {
@@ -1661,8 +1672,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_detailed.spec.ts",
-        "line": 132,
-        "column": 14
+        "line": 139,
+        "column": 11
       }
     },
     {
@@ -1677,8 +1688,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_detailed.spec.ts",
-        "line": 138,
-        "column": 67
+        "line": 149,
+        "column": 7
       }
     },
     {
@@ -1693,8 +1704,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_detailed.spec.ts",
-        "line": 149,
-        "column": 22
+        "line": 154,
+        "column": 11
       }
     },
     {
@@ -1709,8 +1720,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_detailed.spec.ts",
-        "line": 155,
-        "column": 65
+        "line": 165,
+        "column": 14
       }
     },
     {
@@ -1741,7 +1752,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_embeddable.spec.ts",
-        "line": 236,
+        "line": 220,
         "column": 16
       }
     },
@@ -1853,7 +1864,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/alerts_tab.spec.ts",
-        "line": 62,
+        "line": 60,
         "column": 15
       }
     },
@@ -1901,7 +1912,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/metrics_dashboards.spec.ts",
-        "line": 239,
+        "line": 242,
         "column": 28
       }
     },
@@ -1917,7 +1928,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/metrics_dashboards.spec.ts",
-        "line": 239,
+        "line": 242,
         "column": 28
       }
     },
@@ -1933,7 +1944,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/metrics_dashboards.spec.ts",
-        "line": 239,
+        "line": 242,
         "column": 28
       }
     },
@@ -1949,7 +1960,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/metrics_dashboards.spec.ts",
-        "line": 239,
+        "line": 242,
         "column": 28
       }
     },
@@ -1965,7 +1976,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/metrics_dashboards.spec.ts",
-        "line": 239,
+        "line": 242,
         "column": 28
       }
     },
@@ -1981,7 +1992,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/metrics_dashboards.spec.ts",
-        "line": 239,
+        "line": 242,
         "column": 28
       }
     },
@@ -1997,7 +2008,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/metrics_dashboards.spec.ts",
-        "line": 239,
+        "line": 242,
         "column": 28
       }
     },
@@ -2013,7 +2024,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/metrics_dashboards.spec.ts",
-        "line": 239,
+        "line": 242,
         "column": 28
       }
     },
@@ -2029,7 +2040,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/metrics_dashboards.spec.ts",
-        "line": 239,
+        "line": 242,
         "column": 28
       }
     },
@@ -2045,7 +2056,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/metrics_dashboards.spec.ts",
-        "line": 239,
+        "line": 242,
         "column": 28
       }
     },
@@ -2061,7 +2072,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/metrics_dashboards.spec.ts",
-        "line": 239,
+        "line": 242,
         "column": 28
       }
     },
@@ -2077,7 +2088,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/metrics_dashboards.spec.ts",
-        "line": 239,
+        "line": 242,
         "column": 28
       }
     },
@@ -2093,7 +2104,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/metrics_dashboards.spec.ts",
-        "line": 239,
+        "line": 242,
         "column": 28
       }
     },
@@ -2109,7 +2120,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/metrics_dashboards.spec.ts",
-        "line": 239,
+        "line": 242,
         "column": 28
       }
     },
@@ -2125,7 +2136,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/metrics_dashboards.spec.ts",
-        "line": 239,
+        "line": 242,
         "column": 28
       }
     },
@@ -2141,7 +2152,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/metrics_dashboards.spec.ts",
-        "line": 239,
+        "line": 242,
         "column": 28
       }
     },
@@ -2157,7 +2168,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/metrics_dashboards.spec.ts",
-        "line": 239,
+        "line": 242,
         "column": 28
       }
     },
@@ -2941,7 +2952,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/service_overview_transaction_details.spec.ts",
-        "line": 18,
+        "line": 19,
         "column": 25
       }
     },
@@ -2957,7 +2968,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/service_overview_transaction_details.spec.ts",
-        "line": 42,
+        "line": 41,
         "column": 13
       }
     },
@@ -2973,7 +2984,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/service_overview_transaction_details.spec.ts",
-        "line": 53,
+        "line": 52,
         "column": 13
       }
     },
@@ -2989,7 +3000,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/service_overview_transaction_details.spec.ts",
-        "line": 84,
+        "line": 83,
         "column": 9
       }
     },
@@ -3005,8 +3016,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/service_overview_transaction_details.spec.ts",
-        "line": 112,
-        "column": 20
+        "line": 108,
+        "column": 11
       }
     },
     {
@@ -3021,7 +3032,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/service_overview_transaction_details.spec.ts",
-        "line": 128,
+        "line": 125,
         "column": 15
       }
     },
@@ -3079,12 +3090,14 @@
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
-        "@cloud-stateful-classic"
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/settings/agent_explorer.spec.ts",
-        "line": 12,
-        "column": 14
+        "line": 18,
+        "column": 10
       }
     },
     {
@@ -3093,12 +3106,14 @@
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
-        "@cloud-stateful-classic"
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/settings/agent_explorer.spec.ts",
-        "line": 22,
-        "column": 54
+        "line": 28,
+        "column": 15
       }
     },
     {
@@ -3107,12 +3122,14 @@
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
-        "@cloud-stateful-classic"
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/settings/agent_explorer.spec.ts",
-        "line": 31,
-        "column": 9
+        "line": 40,
+        "column": 13
       }
     },
     {
@@ -3121,12 +3138,14 @@
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
-        "@cloud-stateful-classic"
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/settings/agent_explorer.spec.ts",
-        "line": 40,
-        "column": 5
+        "line": 49,
+        "column": 20
       }
     },
     {
@@ -3173,8 +3192,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/settings/custom_links_template_validation.spec.ts",
-        "line": 34,
-        "column": 66
+        "line": 36,
+        "column": 26
       }
     },
     {
@@ -3189,8 +3208,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/settings/custom_links_template_validation.spec.ts",
-        "line": 38,
-        "column": 26
+        "line": 41,
+        "column": 22
       }
     },
     {
@@ -3205,8 +3224,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/settings/custom_links_template_validation.spec.ts",
-        "line": 53,
-        "column": 62
+        "line": 57,
+        "column": 13
       }
     },
     {
@@ -3221,8 +3240,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/settings/custom_links.spec.ts",
-        "line": 45,
-        "column": 40
+        "line": 25,
+        "column": 7
       }
     },
     {
@@ -3237,8 +3256,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/settings/custom_links.spec.ts",
-        "line": 55,
-        "column": 39
+        "line": 32,
+        "column": 25
       }
     },
     {
@@ -3417,7 +3436,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/transaction_details/span_links.spec.ts",
-        "line": 99,
+        "line": 100,
         "column": 17
       }
     },
@@ -3433,7 +3452,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/transaction_details/span_links.spec.ts",
-        "line": 134,
+        "line": 138,
         "column": 24
       }
     },
@@ -3449,8 +3468,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/transaction_details/span_links.spec.ts",
-        "line": 163,
-        "column": 48
+        "line": 168,
+        "column": 40
       }
     },
     {
@@ -3577,7 +3596,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/transaction_details/transaction_details.spec.ts",
-        "line": 56,
+        "line": 54,
         "column": 9
       }
     },
@@ -3593,7 +3612,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/transaction_details/transaction_details.spec.ts",
-        "line": 73,
+        "line": 71,
         "column": 45
       }
     },
@@ -3627,6 +3646,22 @@
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/transactions_overview/transactions_overview.spec.ts",
         "line": 32,
         "column": 24
+      }
+    },
+    {
+      "id": "b24d1ecdbd533dc-9b4248bf82e44c0",
+      "title": "Clean up APM data after UI parallel tests",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/global.teardown.ts",
+        "line": 6,
+        "column": 1
       }
     }
   ]

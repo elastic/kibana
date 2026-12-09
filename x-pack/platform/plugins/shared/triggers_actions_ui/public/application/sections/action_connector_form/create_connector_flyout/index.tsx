@@ -5,19 +5,34 @@
  * 2.0.
  */
 
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  memo,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   EuiButton,
+  EuiButtonEmpty,
   EuiButtonGroup,
   EuiCallOut,
   EuiFlyout,
   EuiFlyoutBody,
+  EuiFlyoutHeader,
+  EuiMarkdownFormat,
+  EuiTitle,
   EuiLoadingSpinner,
   EuiFlexGroup,
   EuiFlexItem,
   EuiSpacer,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 import type { IconType } from '@elastic/eui';
+import type { ConnectorFormHiddenSection } from '@kbn/alerts-ui-shared';
 import { i18n } from '@kbn/i18n';
 import {
   AgentBuilderConnectorFeatureId,
@@ -25,11 +40,14 @@ import {
   getConnectorFeatureName,
 } from '@kbn/actions-plugin/common';
 import { isLLMConnectorTypeId } from '@kbn/response-ops-rule-form/src/constants';
+import { connectorTypeIsDual, connectorTypeIsInboundOnly } from '@kbn/connector-specs';
 import {
   DEPRECATED_LLM_CONNECTOR_CALLOUT_TITLE,
   DEPRECATED_LLM_CONNECTOR_INFO,
 } from '@kbn/response-ops-rule-form/src/translations';
+import { connectorTypePublishesKeys, getConnectorSetupGuide } from '@kbn/connector-specs';
 import { isConnectorTypeTestable } from '../../../lib/is_connector_type_testable';
+import { SectionLoading } from '../../../components/section_loading';
 import { CreateConnectorFilter } from './create_connector_filter';
 import type {
   ActionConnector,
@@ -44,34 +62,67 @@ import type { ResetForm } from '../connector_form';
 import { ConnectorForm } from '../connector_form';
 import { useConnectorCreateForm } from '../use_connector_create_form';
 import { useKibana } from '../../../../common/lib/kibana';
+import { ConnectorContext } from '../../../context/connector_context';
 import { EditConnectorFlyoutContent } from '../edit_connector_flyout';
 import { FlyoutHeader } from './header';
 import { FlyoutFooter } from './footer';
 import { UpgradeLicenseCallOut } from './upgrade_license_callout';
+import { InboundEventsSaveToGenerateCallout } from '../inbound_events_save_to_generate_callout';
+import {
+  readClusterInboundEventsEnabled,
+  shouldRotateInboundAfterSave,
+} from '../../../lib/inbound_ingress';
+import { useRotateInboundIngress } from '../../../hooks/use_rotate_inbound_ingress';
 
 export interface CreateConnectorFlyoutProps {
   actionTypeRegistry: ActionTypeRegistryContract;
   onClose: () => void;
   featureId?: string;
   onConnectorCreated?: (connector: ActionConnector) => void;
+  onConnectorUpdated?: (connector: ActionConnector) => void;
   onTestConnector?: (connector: ActionConnector) => void;
   isServerless?: boolean;
   initialConnector?: Partial<Omit<ActionConnector, 'secrets'>> & { actionTypeId: string };
   icon?: IconType;
   size?: 's' | 'm' | 'l';
+  /**
+   * Skips the "Created '<name>'" success toast, for hosts that confirm the create with their own
+   * toast from `onConnectorCreated`. Errors are still toasted.
+   */
+  hideSuccessToast?: boolean;
+  /**
+   * Sections of the connector form to hide. A hidden section keeps its form value, so the
+   * connector is still created with it.
+   */
+  hiddenSections?: ConnectorFormHiddenSection[];
 }
+
+const managedFlyoutMenuProps = {
+  title: i18n.translate('xpack.triggersActionsUI.createConnectorFlyout.managedFlyoutTitle', {
+    defaultMessage: 'Create connector',
+  }),
+};
 
 const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
   actionTypeRegistry,
   featureId,
   onClose,
   onConnectorCreated,
+  onConnectorUpdated,
   onTestConnector,
   initialConnector,
   icon,
   size,
+  hideSuccessToast,
+  hiddenSections,
 }) => {
-  const { docLinks } = useKibana().services;
+  const services = useKibana().services;
+  const connectorContext = useContext(ConnectorContext);
+  const { docLinks } = services;
+  const isClusterInboundEventsEnabled = readClusterInboundEventsEnabled(
+    services,
+    connectorContext?.services
+  );
   const [allActionTypes, setAllActionTypes] = useState<ActionTypeIndex | undefined>(undefined);
   const [actionType, setActionType] = useState<ActionType | null>(null);
   const [hasActionsUpgradeableByTrial, setHasActionsUpgradeableByTrial] = useState<boolean>(false);
@@ -99,6 +150,7 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
     actionTypeRegistry,
     actionTypeId: actionType?.id,
     initialConnector,
+    hideSuccessToast,
   });
 
   useEffect(() => {
@@ -159,6 +211,7 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
             isDeprecated: false,
             config: {},
             secrets: {},
+            ...(connectorTypeIsDual(id) ? { isInboundEventsEnabled: false } : {}),
           },
         });
       }
@@ -168,24 +221,54 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
   const resetActionType = useCallback(() => setActionType(null), []);
 
   const [connectorToTest, setConnectorToTest] = useState<ActionConnector | null>(null);
+  const [editTab, setEditTab] = useState(EditConnectorTabs.Test);
   const [isFormModified, setIsFormModified] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const { isLoading: isRotating, rotateIngress } = useRotateInboundIngress();
 
   const testConnector = useCallback(async () => {
     const createdConnector = await validateAndCreateConnector();
 
-    if (createdConnector) {
-      if (onConnectorCreated) {
-        onConnectorCreated(createdConnector);
-      }
-
-      if (onTestConnector) {
-        onTestConnector(createdConnector);
-      }
-
-      setConnectorToTest(createdConnector);
+    if (!createdConnector) {
+      return;
     }
-  }, [validateAndCreateConnector, onConnectorCreated, onTestConnector]);
+
+    let connectorForTest = createdConnector;
+    if (shouldRotateInboundAfterSave(createdConnector, isClusterInboundEventsEnabled)) {
+      try {
+        const rotated = await rotateIngress(createdConnector.id);
+        connectorForTest = {
+          ...createdConnector,
+          secrets: { ingestToken: rotated.ingestToken },
+        } as ActionConnector;
+      } catch {
+        // Danger toast is shown by the rotate hook. Edit the connector that was created.
+        if (onConnectorCreated) {
+          onConnectorCreated(createdConnector);
+        }
+        setEditTab(EditConnectorTabs.Configuration);
+        setConnectorToTest(createdConnector);
+        return;
+      }
+    }
+
+    if (onConnectorCreated) {
+      onConnectorCreated(connectorForTest);
+    }
+
+    if (onTestConnector) {
+      onTestConnector(connectorForTest);
+    }
+
+    setEditTab(EditConnectorTabs.Test);
+    setConnectorToTest(connectorForTest);
+  }, [
+    validateAndCreateConnector,
+    onConnectorCreated,
+    onTestConnector,
+    rotateIngress,
+    isClusterInboundEventsEnabled,
+  ]);
 
   const onSubmit = useCallback(async () => {
     const createdConnector = await validateAndCreateConnector();
@@ -194,9 +277,37 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
         onConnectorCreated(createdConnector);
       }
 
+      if (shouldRotateInboundAfterSave(createdConnector, isClusterInboundEventsEnabled)) {
+        let connectorForEdit = createdConnector;
+        try {
+          const rotated = await rotateIngress(createdConnector.id);
+          connectorForEdit = {
+            ...createdConnector,
+            secrets: { ingestToken: rotated.ingestToken },
+          } as ActionConnector;
+        } catch {
+          // Danger toast is shown by the rotate hook. Edit the connector that was created.
+        }
+        setEditTab(EditConnectorTabs.Configuration);
+        setConnectorToTest(connectorForEdit);
+        return;
+      }
+
+      if (connectorTypePublishesKeys(createdConnector.actionTypeId)) {
+        setEditTab(EditConnectorTabs.Configuration);
+        setConnectorToTest(createdConnector);
+        return;
+      }
+
       onClose();
     }
-  }, [validateAndCreateConnector, onClose, onConnectorCreated]);
+  }, [
+    validateAndCreateConnector,
+    onClose,
+    onConnectorCreated,
+    rotateIngress,
+    isClusterInboundEventsEnabled,
+  ]);
 
   const handleSearchValueChange = useCallback((newValue: string) => {
     setSearchValue(newValue);
@@ -236,11 +347,64 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
     node?.focus();
   }, []);
 
+  const inboundSettingsContent = useMemo(() => {
+    if (actionType == null) {
+      return undefined;
+    }
+    if (isClusterInboundEventsEnabled && connectorTypeIsInboundOnly(actionType.id)) {
+      return <InboundEventsSaveToGenerateCallout />;
+    }
+    if (connectorTypeIsDual(actionType.id) && isClusterInboundEventsEnabled) {
+      return <InboundEventsSaveToGenerateCallout />;
+    }
+    return undefined;
+  }, [actionType, isClusterInboundEventsEnabled]);
+
+  // `initialConnector` gives the type before the action types load, so a host-preselected type
+  // starts as a managed flyout and is never remounted.
+  const setupGuideTypeId = actionType?.id ?? initialConnector?.actionTypeId;
+  const setupGuide = setupGuideTypeId ? getConnectorSetupGuide(setupGuideTypeId) : undefined;
+  const [isSetupGuideOpen, setIsSetupGuideOpen] = useState(false);
+  const openSetupGuide = useCallback(() => setIsSetupGuideOpen(true), []);
+  const closeSetupGuide = useCallback(() => setIsSetupGuideOpen(false), []);
+  const flyoutHistoryKeyRef = useRef(Symbol('create-connector-flyout'));
+  const setupGuideTitleId = useGeneratedHtmlId({ prefix: 'createConnectorSetupGuideTitle' });
+
+  useEffect(() => {
+    setIsSetupGuideOpen(false);
+  }, [setupGuide]);
+
+  const settingsTitleAction = useMemo(
+    () =>
+      setupGuide ? (
+        <EuiButtonEmpty
+          size="xs"
+          iconType="documentation"
+          onClick={openSetupGuide}
+          data-test-subj="create-connector-flyout-setup-guide-button"
+        >
+          {setupGuide.buttonLabel}
+        </EuiButtonEmpty>
+      ) : undefined,
+    [setupGuide, openSetupGuide]
+  );
+
+  const beforeCloseRef = useRef<() => void>(() => undefined);
+
+  const handleEmbeddedConnectorUpdated = useCallback(
+    (updated: ActionConnector) => {
+      setConnectorToTest(updated);
+      onConnectorUpdated?.(updated);
+    },
+    [onConnectorUpdated]
+  );
+
   const onFlyoutClose = useCallback(() => {
     if (connectorToTest && isFormModified) {
       setShowConfirmModal(true);
       return;
     }
+    beforeCloseRef.current();
     onClose();
   }, [connectorToTest, isFormModified, onClose]);
 
@@ -256,241 +420,285 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
           actionTypeRegistry={actionTypeRegistry}
           connector={connectorToTest}
           onClose={onClose}
-          tab={EditConnectorTabs.Test}
-          onConnectorUpdated={setConnectorToTest}
+          tab={editTab}
+          onConnectorUpdated={handleEmbeddedConnectorUpdated}
           icon={icon}
           isFormModified={isFormModified}
           onFormModifiedChange={setIsFormModified}
           onCloseAttempt={onFlyoutClose}
           showConfirmModal={showConfirmModal}
           onConfirmModalCancel={() => setShowConfirmModal(false)}
+          beforeCloseRef={beforeCloseRef}
         />
       </EuiFlyout>
     );
   }
 
   return (
-    <EuiFlyout
-      onClose={onClose}
-      data-test-subj="create-connector-flyout"
-      aria-label={i18n.translate('xpack.triggersActionsUI.createConnectorFlyout', {
-        defaultMessage: '{headerName} flyout',
-        values: {
-          headerName: flyoutHeaderName,
-        },
-      })}
-      size={size}
-    >
-      <FlyoutHeader
-        icon={icon ?? actionTypeModel?.iconClass}
-        actionTypeName={flyoutHeaderName}
-        actionTypeMessage={actionTypeModel?.selectMessage}
-        compatibility={getConnectorCompatibility(actionType?.supportedFeatureIds)}
-        isExperimental={actionTypeModel?.isExperimental}
-        docsUrl={actionTypeModel?.docsUrl}
-        selectConnectorDocsUrl={
-          featureId === AgentBuilderConnectorFeatureId
-            ? docLinks.links.alerting.agentBuilderConnectors
-            : undefined
-        }
-      />
-      <EuiFlyoutBody
-        banner={!actionType && hasActionsUpgradeableByTrial ? <UpgradeLicenseCallOut /> : null}
+    <>
+      <EuiFlyout
+        // The setup guide opens as a managed child flyout, so the main flyout must then start a
+        // session. EUI closes a flyout that switches from standard to managed, so remount instead.
+        key={setupGuide ? 'managed' : 'standard'}
+        onClose={onClose}
+        session={setupGuide ? 'start' : undefined}
+        historyKey={setupGuide ? flyoutHistoryKeyRef.current : undefined}
+        // EUI registers a managed flyout under its title (`flyoutMenuProps.title`, else the
+        // changing `aria-label`). A new title re-registers it, and it then loses its measured
+        // width, so the setup guide would open behind it instead of beside it.
+        flyoutMenuProps={setupGuide ? managedFlyoutMenuProps : undefined}
+        data-test-subj="create-connector-flyout"
+        aria-label={i18n.translate('xpack.triggersActionsUI.createConnectorFlyout', {
+          defaultMessage: '{headerName} flyout',
+          values: {
+            headerName: flyoutHeaderName,
+          },
+        })}
+        size={size}
       >
-        {!hasConnectorTypeSelected && (
-          <>
-            <CreateConnectorFilter
-              searchValue={searchValue}
-              onSearchValueChange={handleSearchValueChange}
-              selectedFeatureIds={selectedFeatureIds}
-              onSelectedFeatureIdsChange={handleSelectedFeatureIdsChange}
-              featureOptions={featureFilterOptions}
-              featureFilterDisabled={Boolean(featureId)}
-            />
-            <EuiSpacer size="m" />
-          </>
-        )}
+        <FlyoutHeader
+          icon={icon ?? actionTypeModel?.iconClass}
+          actionTypeName={flyoutHeaderName}
+          actionTypeMessage={actionTypeModel?.selectMessage}
+          compatibility={getConnectorCompatibility(actionType?.supportedFeatureIds)}
+          isExperimental={actionTypeModel?.isExperimental}
+          docsUrl={actionTypeModel?.docsUrl}
+          selectConnectorDocsUrl={
+            featureId === AgentBuilderConnectorFeatureId
+              ? docLinks.links.alerting.agentBuilderConnectors
+              : undefined
+          }
+        />
+        <EuiFlyoutBody
+          banner={!actionType && hasActionsUpgradeableByTrial ? <UpgradeLicenseCallOut /> : null}
+        >
+          {!hasConnectorTypeSelected && (
+            <>
+              <CreateConnectorFilter
+                searchValue={searchValue}
+                onSearchValueChange={handleSearchValueChange}
+                selectedFeatureIds={selectedFeatureIds}
+                onSelectedFeatureIdsChange={handleSelectedFeatureIdsChange}
+                featureOptions={featureFilterOptions}
+                featureFilterDisabled={Boolean(featureId)}
+              />
+              <EuiSpacer size="m" />
+            </>
+          )}
 
-        {hasConnectorTypeSelected ? (
-          <>
-            {groupActionButtons.length > 0 && (
-              <>
-                <EuiButtonGroup
-                  isFullWidth
-                  buttonSize="m"
-                  color="primary"
-                  legend=""
-                  options={groupActionButtons}
-                  idSelected={actionType.id}
-                  onChange={onChangeGroupAction}
-                  data-test-subj="slackTypeChangeButton"
-                />
-                <EuiSpacer size="xs" />
-              </>
-            )}
-
-            {showLoadingSpinner && (
-              <EuiFlexGroup
-                direction="column"
-                justifyContent="center"
-                alignItems="center"
-                style={{ minHeight: 200 }}
-              >
-                <EuiFlexItem grow={false}>
-                  <EuiLoadingSpinner size="xl" />
-                </EuiFlexItem>
-                <EuiFlexItem grow={false}>
-                  {i18n.translate(
-                    'xpack.triggersActionsUI.sections.actionConnectorAdd.loadingConnectorConfiguration',
-                    {
-                      defaultMessage: 'Loading connector configuration...',
-                    }
-                  )}
-                </EuiFlexItem>
-              </EuiFlexGroup>
-            )}
-
-            {actionTypeModelError && (
-              <>
-                <EuiCallOut
-                  announceOnMount
-                  size="s"
-                  color="danger"
-                  iconType="error"
-                  data-test-subj="connector-spec-load-error"
-                  title={i18n.translate(
-                    'xpack.triggersActionsUI.sections.actionConnectorAdd.specLoadError',
-                    {
-                      defaultMessage: 'Failed to load connector configuration',
-                    }
-                  )}
-                >
-                  <p>
-                    {i18n.translate(
-                      'xpack.triggersActionsUI.sections.actionConnectorAdd.specLoadErrorDescription',
-                      {
-                        defaultMessage:
-                          'The connector form could not be loaded. Try again, or contact your administrator if the problem persists.',
-                      }
-                    )}
-                  </p>
-                  <EuiSpacer size="s" />
-                  <EuiButton
-                    color="danger"
-                    data-test-subj="connector-spec-load-retry"
-                    onClick={() => refetchConnectorSpec()}
-                  >
-                    {i18n.translate(
-                      'xpack.triggersActionsUI.sections.actionConnectorAdd.specLoadErrorRetry',
-                      { defaultMessage: 'Retry' }
-                    )}
-                  </EuiButton>
-                </EuiCallOut>
-                <EuiSpacer size="m" />
-              </>
-            )}
-
-            {isLLMConnectorTypeId(actionType.id) && (
-              <>
-                <EuiCallOut
-                  announceOnMount={false}
-                  size="s"
-                  color="warning"
-                  iconType="warning"
-                  data-test-subj="deprecatedLLMConnectorCallout"
-                  title={DEPRECATED_LLM_CONNECTOR_CALLOUT_TITLE}
-                >
-                  {DEPRECATED_LLM_CONNECTOR_INFO}
-                </EuiCallOut>
-                <EuiSpacer size="m" />
-              </>
-            )}
-
-            {showFormErrors && (
-              <>
-                <EuiCallOut
-                  tabIndex={-1}
-                  announceOnMount
-                  ref={handleErrorFocus}
-                  size="s"
-                  color="danger"
-                  iconType="warning"
-                  data-test-subj="connector-form-header-error-label"
-                  role="alert"
-                  aria-label={i18n.translate(
-                    'xpack.triggersActionsUI.sections.actionConnectorAdd.connectorFormErrorDialog',
-                    {
-                      defaultMessage: 'Connector form error notification',
-                    }
-                  )}
-                  title={i18n.translate(
-                    'xpack.triggersActionsUI.sections.actionConnectorAdd.headerFormLabel',
-                    {
-                      defaultMessage: 'There are errors in the form',
-                    }
-                  )}
-                />
-                <EuiSpacer size="m" />
-              </>
-            )}
-
-            {createConnectorError && (
-              <>
-                <EuiCallOut
-                  announceOnMount
-                  size="s"
-                  color="danger"
-                  iconType="error"
-                  data-test-subj="create-connector-api-error"
-                  title={createConnectorError.title}
-                >
-                  <p>{createConnectorError.message}</p>
-                </EuiCallOut>
-                <EuiSpacer size="m" />
-              </>
-            )}
-
-            {!isLoadingActionTypeModel &&
-              !showLoadingSpinner &&
-              !actionTypeModelError &&
-              actionTypeModel && (
+          {hasConnectorTypeSelected ? (
+            <>
+              {groupActionButtons.length > 0 && (
                 <>
-                  <ConnectorForm
-                    actionTypeModel={actionTypeModel}
-                    connector={defaultConnector}
-                    isEdit={false}
-                    onChange={setFormState}
-                    setResetForm={setResetForm}
+                  <EuiButtonGroup
+                    isFullWidth
+                    buttonSize="m"
+                    legend=""
+                    options={groupActionButtons}
+                    idSelected={actionType.id}
+                    onChange={onChangeGroupAction}
+                    data-test-subj="slackTypeChangeButton"
                   />
-                  {!!preSubmitValidationErrorMessage && <p>{preSubmitValidationErrorMessage}</p>}
+                  <EuiSpacer size="xs" />
                 </>
               )}
-          </>
-        ) : (
-          <ActionTypeMenu
-            featureId={featureId}
-            onActionTypeChange={setActionType}
-            setHasActionsUpgradeableByTrial={setHasActionsUpgradeableByTrial}
-            setAllActionTypes={setAllActionTypes}
-            actionTypeRegistry={actionTypeRegistry}
-            searchValue={searchValue}
-            selectedFeatureIds={selectedFeatureIds}
-          />
-        )}
-      </EuiFlyoutBody>
-      <FlyoutFooter
-        hasConnectorTypeSelected={hasConnectorTypeSelected}
-        onBack={resetActionType}
-        onCancel={onClose}
-        isUsingInitialConnector={isUsingInitialConnector}
-        onTestConnector={onTestConnector}
-        disabled={disabled}
-        isSaving={isSaving}
-        onSubmit={onSubmit}
-        testConnector={testConnector}
-        isTestable={isTestable}
-      />
-    </EuiFlyout>
+
+              {showLoadingSpinner && (
+                <EuiFlexGroup
+                  direction="column"
+                  justifyContent="center"
+                  alignItems="center"
+                  style={{ minHeight: 200 }}
+                >
+                  <EuiFlexItem grow={false}>
+                    <EuiLoadingSpinner size="xl" />
+                  </EuiFlexItem>
+                  <EuiFlexItem grow={false}>
+                    {i18n.translate(
+                      'xpack.triggersActionsUI.sections.actionConnectorAdd.loadingConnectorConfiguration',
+                      {
+                        defaultMessage: 'Loading connector configuration...',
+                      }
+                    )}
+                  </EuiFlexItem>
+                </EuiFlexGroup>
+              )}
+
+              {actionTypeModelError && (
+                <>
+                  <EuiCallOut
+                    announceOnMount
+                    size="s"
+                    color="danger"
+                    iconType="error"
+                    data-test-subj="connector-spec-load-error"
+                    title={i18n.translate(
+                      'xpack.triggersActionsUI.sections.actionConnectorAdd.specLoadError',
+                      {
+                        defaultMessage: 'Failed to load connector configuration',
+                      }
+                    )}
+                  >
+                    <p>
+                      {i18n.translate(
+                        'xpack.triggersActionsUI.sections.actionConnectorAdd.specLoadErrorDescription',
+                        {
+                          defaultMessage:
+                            'The connector form could not be loaded. Try again, or contact your administrator if the problem persists.',
+                        }
+                      )}
+                    </p>
+                    <EuiSpacer size="s" />
+                    <EuiButton
+                      color="danger"
+                      data-test-subj="connector-spec-load-retry"
+                      onClick={() => refetchConnectorSpec()}
+                    >
+                      {i18n.translate(
+                        'xpack.triggersActionsUI.sections.actionConnectorAdd.specLoadErrorRetry',
+                        { defaultMessage: 'Retry' }
+                      )}
+                    </EuiButton>
+                  </EuiCallOut>
+                  <EuiSpacer size="m" />
+                </>
+              )}
+
+              {isLLMConnectorTypeId(actionType.id) && (
+                <>
+                  <EuiCallOut
+                    announceOnMount={false}
+                    size="s"
+                    color="warning"
+                    iconType="warning"
+                    data-test-subj="deprecatedLLMConnectorCallout"
+                    title={DEPRECATED_LLM_CONNECTOR_CALLOUT_TITLE}
+                  >
+                    {DEPRECATED_LLM_CONNECTOR_INFO}
+                  </EuiCallOut>
+                  <EuiSpacer size="m" />
+                </>
+              )}
+
+              {showFormErrors && (
+                <>
+                  <EuiCallOut
+                    tabIndex={-1}
+                    announceOnMount
+                    ref={handleErrorFocus}
+                    size="s"
+                    color="danger"
+                    iconType="warning"
+                    data-test-subj="connector-form-header-error-label"
+                    role="alert"
+                    aria-label={i18n.translate(
+                      'xpack.triggersActionsUI.sections.actionConnectorAdd.connectorFormErrorDialog',
+                      {
+                        defaultMessage: 'Connector form error notification',
+                      }
+                    )}
+                    title={i18n.translate(
+                      'xpack.triggersActionsUI.sections.actionConnectorAdd.headerFormLabel',
+                      {
+                        defaultMessage: 'There are errors in the form',
+                      }
+                    )}
+                  />
+                  <EuiSpacer size="m" />
+                </>
+              )}
+
+              {createConnectorError && (
+                <>
+                  <EuiCallOut
+                    announceOnMount
+                    size="s"
+                    color="danger"
+                    iconType="error"
+                    data-test-subj="create-connector-api-error"
+                    title={createConnectorError.title}
+                  >
+                    <p>{createConnectorError.message}</p>
+                  </EuiCallOut>
+                  <EuiSpacer size="m" />
+                </>
+              )}
+
+              {!isLoadingActionTypeModel &&
+                !showLoadingSpinner &&
+                !actionTypeModelError &&
+                actionTypeModel && (
+                  <>
+                    <ConnectorForm
+                      actionTypeModel={actionTypeModel}
+                      connector={defaultConnector}
+                      isEdit={false}
+                      onChange={setFormState}
+                      setResetForm={setResetForm}
+                      settingsContent={inboundSettingsContent}
+                      settingsTitleAction={settingsTitleAction}
+                      hiddenSections={hiddenSections}
+                    />
+                    {!!preSubmitValidationErrorMessage && <p>{preSubmitValidationErrorMessage}</p>}
+                  </>
+                )}
+            </>
+          ) : (
+            <Suspense
+              fallback={
+                <SectionLoading>
+                  {i18n.translate(
+                    'xpack.triggersActionsUI.sections.actionsConnectorsList.loadingConnectorTypesDescription',
+                    { defaultMessage: 'Loading connector types…' }
+                  )}
+                </SectionLoading>
+              }
+            >
+              <ActionTypeMenu
+                featureId={featureId}
+                onActionTypeChange={setActionType}
+                setHasActionsUpgradeableByTrial={setHasActionsUpgradeableByTrial}
+                setAllActionTypes={setAllActionTypes}
+                actionTypeRegistry={actionTypeRegistry}
+                searchValue={searchValue}
+                selectedFeatureIds={selectedFeatureIds}
+              />
+            </Suspense>
+          )}
+        </EuiFlyoutBody>
+        <FlyoutFooter
+          hasConnectorTypeSelected={hasConnectorTypeSelected}
+          onBack={resetActionType}
+          onCancel={onClose}
+          isUsingInitialConnector={isUsingInitialConnector}
+          onTestConnector={onTestConnector}
+          disabled={disabled}
+          isSaving={isSaving || isRotating}
+          onSubmit={onSubmit}
+          testConnector={testConnector}
+          isTestable={isTestable}
+        />
+      </EuiFlyout>
+      {setupGuide && isSetupGuideOpen ? (
+        <EuiFlyout
+          session="inherit"
+          historyKey={flyoutHistoryKeyRef.current}
+          size="s"
+          onClose={closeSetupGuide}
+          aria-labelledby={setupGuideTitleId}
+          data-test-subj="create-connector-setup-guide-flyout"
+        >
+          <EuiFlyoutHeader hasBorder>
+            <EuiTitle size="m">
+              <h2 id={setupGuideTitleId}>{setupGuide.title}</h2>
+            </EuiTitle>
+          </EuiFlyoutHeader>
+          <EuiFlyoutBody>
+            <EuiMarkdownFormat textSize="s">{setupGuide.content}</EuiMarkdownFormat>
+          </EuiFlyoutBody>
+        </EuiFlyout>
+      ) : null}
+    </>
   );
 };
 

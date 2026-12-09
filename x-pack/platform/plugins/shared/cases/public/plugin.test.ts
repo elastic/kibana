@@ -16,7 +16,7 @@ import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { embeddablePluginMock } from '@kbn/embeddable-plugin/public/mocks';
 import { lensPluginMock } from '@kbn/lens-plugin/public/mocks';
 import { contentManagementMock } from '@kbn/content-management-plugin/public/mocks';
-import { mockStorage } from '@kbn/kibana-utils-plugin/public/storage/hashed_item_store/mock';
+import { StubBrowserStorage } from '@kbn/test-jest-helpers';
 import { triggersActionsUiMock } from '@kbn/triggers-actions-ui-plugin/public/mocks';
 import type { CasesPublicStartDependencies, CasesPublicSetupDependencies } from './types';
 import { CasesUiPlugin } from './plugin';
@@ -25,6 +25,9 @@ import { fieldFormatsMock } from '@kbn/field-formats-plugin/common/mocks';
 import {
   CASE_MARKDOWN_EDITOR_PLUGIN_CLICKED_EVENT_TYPE,
   CASE_PAGE_VIEW_EVENT_TYPE,
+  CASES_TEMPLATE_APPLIED_EVENT_TYPE,
+  CASES_TEMPLATE_APPLIED_ON_CREATE_EVENT_TYPE,
+  CASES_TEMPLATE_CLEARED_EVENT_TYPE,
   CASE_VIEW_ATTACH_BUTTON_CLICKED_EVENT_TYPE,
   CASE_VIEW_ATTACH_MENU_ITEM_CLICKED_EVENT_TYPE,
   CASE_VIEW_ATTACHMENT_ACCORDION_OPENED_EVENT_TYPE,
@@ -33,6 +36,8 @@ import {
 } from '../common/constants';
 import { toastsServiceMock } from '@kbn/core-notifications-browser-mocks/src/toasts_service.mock';
 
+const mockStorage = new StubBrowserStorage();
+
 function getConfig(overrides = {}) {
   return {
     markdownPlugins: { lens: true },
@@ -40,6 +45,7 @@ function getConfig(overrides = {}) {
     stack: { enabled: true },
     incrementalId: { enabled: true },
     templates: { enabled: true },
+    runWorkflows: { enabled: true },
     ...overrides,
   };
 }
@@ -93,6 +99,7 @@ describe('Cases Ui Plugin', () => {
           createESSearchSourceLayerDescriptor: jest.fn(),
         },
         suggestEMSTermJoinConfig: jest.fn(),
+        getMap: jest.fn(),
       },
       contentManagement: contentManagementMock.createStartContract(),
       storage: {
@@ -120,9 +127,7 @@ describe('Cases Ui Plugin', () => {
       expect(setup).toMatchInlineSnapshot(`
         Object {
           "attachmentFramework": Object {
-            "registerExternalReference": [Function],
-            "registerPersistableState": [Function],
-            "registerUnified": [Function],
+            "registerAttachment": [Function],
           },
         }
       `);
@@ -218,6 +223,39 @@ describe('Cases Ui Plugin', () => {
       );
     });
 
+    it('registers the template apply event types', async () => {
+      plugin.setup(coreSetup, pluginsSetup);
+
+      expect(coreSetup.analytics.registerEventType).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventType: CASES_TEMPLATE_APPLIED_ON_CREATE_EVENT_TYPE,
+          schema: expect.objectContaining({
+            owner: expect.objectContaining({ type: 'keyword' }),
+            entry_point: expect.objectContaining({ type: 'keyword' }),
+          }),
+        })
+      );
+      expect(coreSetup.analytics.registerEventType).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventType: CASES_TEMPLATE_APPLIED_EVENT_TYPE,
+          schema: expect.objectContaining({
+            owner: expect.objectContaining({ type: 'keyword' }),
+            entry_point: expect.objectContaining({ type: 'keyword' }),
+            apply_mode: expect.objectContaining({ type: 'keyword' }),
+          }),
+        })
+      );
+      expect(coreSetup.analytics.registerEventType).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventType: CASES_TEMPLATE_CLEARED_EVENT_TYPE,
+          schema: expect.objectContaining({
+            owner: expect.objectContaining({ type: 'keyword' }),
+            entry_point: expect.objectContaining({ type: 'keyword' }),
+          }),
+        })
+      );
+    });
+
     it('should register kibana feature when stack is enabled', async () => {
       plugin.setup(coreSetup, pluginsSetup);
 
@@ -259,7 +297,7 @@ describe('Cases Ui Plugin', () => {
           templatesEnabled: true,
           attachmentsEnabled: false,
           chatEnabled: false,
-          casesRedesign: { list: false, details: false, settings: false },
+          runWorkflowsEnabled: true,
         },
         helpers: {
           canUseCases: expect.any(Function),

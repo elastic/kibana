@@ -1,5 +1,8 @@
 {
-  "sha1": "73067c6e200de4cc04cc3ee4c076c9e78ceb8d42",
+  "sha1": "a4540012fcf74b49e85eac743e7fbad54fcae5b3",
+  "testChannels": [
+    "ci-on-commit"
+  ],
   "tests": [
     {
       "id": "d757255593aedce-9575d128928e2f0",
@@ -10,21 +13,21 @@
       ],
       "location": {
         "file": "examples/content_management_examples/test/scout_examples/ui/tests/content_management.spec.ts",
-        "line": 22,
-        "column": 7
+        "line": 18,
+        "column": 8
       }
     },
     {
-      "id": "d757255593aedce-3392f09e4640d48",
-      "title": "Content Management Examples MSearch demo displays sample flights data",
+      "id": "d757255593aedce-329eb76055a571d",
+      "title": "Content Management Examples MSearch demo displays and searches sample flights data",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic"
       ],
       "location": {
         "file": "examples/content_management_examples/test/scout_examples/ui/tests/content_management.spec.ts",
-        "line": 78,
-        "column": 7
+        "line": 64,
+        "column": 44
       }
     },
     {
@@ -36,8 +39,8 @@
       ],
       "location": {
         "file": "examples/content_management_examples/test/scout_examples/ui/tests/content_management.spec.ts",
-        "line": 103,
-        "column": 7
+        "line": 78,
+        "column": 88
       }
     }
   ]

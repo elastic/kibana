@@ -20,8 +20,8 @@ import {
   EuiTitle,
   EuiSpacer,
   EuiIconTip,
-  EuiCallOut,
 } from '@elastic/eui';
+import { KbnInfoCallout } from '@kbn/ui-callout';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { FC } from 'react';
@@ -191,10 +191,12 @@ export const FieldStatisticsInitializer: FC<FieldStatsInitializerProps> = ({
             -webkit-mask-image: none;
             padding-left: inherit;
             margin-left: inherit;
-            ${!isScrollable &&
-            `
+            ${
+              !isScrollable &&
+              `
                 overflow-y: hidden;
-              `}
+              `
+            }
             > * {
               pointer-events: auto;
             }
@@ -214,10 +216,9 @@ export const FieldStatisticsInitializer: FC<FieldStatsInitializerProps> = ({
           gutterSize="none"
         >
           {isNewPanel ? (
-            <EuiCallOut
+            <KbnInfoCallout
               announceOnMount={false}
               size="s"
-              iconType="info"
               title={
                 <FormattedMessage
                   id="xpack.dataVisualizer.fieldStatisticsDashboardPanel.config.description"

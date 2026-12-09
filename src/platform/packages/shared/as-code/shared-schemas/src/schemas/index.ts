@@ -7,9 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+export { asCodeEsqlApproximationSchema } from './esql_approximation';
 export { asCodeIdSchema } from './id';
 export { asCodeMetaSchema, getMeta, type AsCodeMeta } from './meta';
 export { asCodeQuerySchema, type AsCodeQuery } from './query';
 export { asCodePaginationParamsSchema, asCodePaginationResponseMetaSchema } from './pagination';
-export { asCodeSearchRequestSchema } from './search';
+export { asCodeRelatedItemSchema, type AsCodeRelatedItem } from './related_item';
+export { asCodeSearchRequestSchema, getAsCodeSearchRequestSchema } from './search';
+export { asCodeSpacesSchema } from './spaces';
 export { getAsCodeTagsSchema } from './tags';

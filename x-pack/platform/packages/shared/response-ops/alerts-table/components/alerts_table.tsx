@@ -356,7 +356,7 @@ const AlertsTableContent = typedForwardRef(
       () =>
         [bulkActionsState, dispatchBulkAction] as [
           typeof bulkActionsState,
-          typeof dispatchBulkAction
+          typeof dispatchBulkAction,
         ],
       [bulkActionsState, dispatchBulkAction]
     );
@@ -557,7 +557,7 @@ const AlertsTableContent = typedForwardRef(
           onExpandedAlertIndexChange: updateExpandedAlertIndex,
           renderExpandedAlertView,
           isMutedAlertsEnabled,
-        } as RenderContext<AC>),
+        }) as RenderContext<AC>,
       [
         additionalContext,
         columnsWithFieldsData,
@@ -688,17 +688,7 @@ const AlertsTableContent = typedForwardRef(
         )}
         {alertsCount > 0 &&
           (isCasesContextAvailable ? (
-            <CasesContext
-              owner={casesConfiguration?.owner ?? []}
-              permissions={casesPermissions}
-              features={{
-                alerts: { sync: casesConfiguration?.syncAlerts ?? false },
-                observables: {
-                  enabled: true,
-                  autoExtract: casesConfiguration?.extractObservables ?? false,
-                },
-              }}
-            >
+            <CasesContext owner={casesConfiguration?.owner ?? []} permissions={casesPermissions}>
               <AlertsDataGrid {...dataGridProps} />
             </CasesContext>
           ) : (

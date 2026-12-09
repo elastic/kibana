@@ -41,7 +41,7 @@ import type {
 import type { DataPublicPluginSetup, DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { HomePublicPluginSetup } from '@kbn/home-plugin/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
 import type { GlobalSearchPluginSetup } from '@kbn/global-search-plugin/public';
 
@@ -82,6 +82,8 @@ import type {
 
 import { API_VERSIONS } from '../common/constants';
 
+import { registerIacProvisionerTelemetryEvents } from '../common/telemetry/iac_provisioner_events';
+
 import { CUSTOM_LOGS_INTEGRATION_NAME, INTEGRATIONS_BASE_PATH } from './constants';
 import type { RequestError } from './hooks';
 import { licenseService, sendGetBulkAssets } from './hooks';
@@ -97,6 +99,10 @@ import type {
 import { LazyCustomLogsAssetsExtension } from './lazy_custom_logs_assets_extension';
 import { setCustomIntegrations, setCustomIntegrationsStart } from './services/custom_integrations';
 import { getFleetDeepLinks } from './deep_links';
+import { createIngestHubStart, registerIngestHubApps } from './ingest_hub/register';
+import type { IngestFlow, IngestHubStart } from './ingest_hub/types';
+import { createAddIntegrationModalStart } from './lazy_add_integration_modal';
+import type { AddIntegrationModalStart } from './applications/integrations/add_integration_modal/types';
 
 export type { FleetConfigType } from '../common/types';
 
@@ -121,6 +127,10 @@ export interface FleetStart {
       ) => Promise<SendRequestResponse<GetBulkAssetsResponse, RequestError>>;
     };
   };
+  /** Ingest Hub: lets other plugins register ingest flows and read its navigation availability. */
+  ingestHub: IngestHubStart;
+  /** A modal that lets the user pick an integration to add, without leaving the host app. */
+  addIntegrationModal: AddIntegrationModalStart;
 }
 
 export interface FleetSetupDeps {
@@ -148,6 +158,7 @@ export interface FleetStartDeps {
   embeddable: EmbeddableStart;
   logsDataAccess: LogsDataAccessPluginStart;
   reporting?: ReportingStart;
+  spaces?: SpacesPluginStart;
 }
 
 export interface FleetStartServices extends CoreStart, Exclude<FleetStartDeps, 'cloud'> {
@@ -161,6 +172,26 @@ export interface FleetStartServices extends CoreStart, Exclude<FleetStartDeps, '
   authz: FleetAuthz;
 }
 
+const buildFleetStartServices = ({
+  coreStart,
+  startDeps,
+  cloudSetup,
+  storage,
+  authz,
+}: {
+  coreStart: CoreStart;
+  startDeps: FleetStartDeps;
+  cloudSetup?: CloudSetup;
+  storage: Storage;
+  authz: FleetAuthz;
+}): FleetStartServices => ({
+  ...coreStart,
+  ...startDeps,
+  storage,
+  cloud: cloudSetup && startDeps.cloud ? { ...cloudSetup, ...startDeps.cloud } : undefined,
+  authz,
+});
+
 export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDeps, FleetStartDeps> {
   private config: FleetConfigType;
   private kibanaVersion: string;
@@ -169,6 +200,8 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
   private storage = new Storage(localStorage);
   private appUpdater$ = new Subject<AppUpdater>();
   private logger: Logger;
+  private ingestFlows: IngestFlow[] = [];
+  private cloudSetup?: CloudSetup;
 
   constructor(private readonly initializerContext: PluginInitializerContext) {
     this.config = this.initializerContext.config.get<FleetConfigType>();
@@ -185,6 +218,8 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
     const kibanaVersion = this.kibanaVersion;
     const extensions = this.extensions;
 
+    this.cloudSetup = deps.cloud;
+
     // registerEventType is on AnalyticsServiceSetup (setup), not AnalyticsServiceStart (start).
     registerAwsOnboardingEvents(core.analytics);
 
@@ -194,6 +229,8 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
     // variable from plugin setup.  Refactor to an abstraction, if necessary.
     // Set up http client
     setHttpClient(core.http);
+
+    registerIacProvisionerTelemetryEvents(core.analytics);
 
     // Register Integrations app
     core.application.register({
@@ -206,20 +243,17 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
       order: 9019,
       euiIconType: 'logoElastic',
       mount: async (params: AppMountParameters) => {
-        const [coreStartServices, startDepsServices, fleetStart] = await core.getStartServices();
-        const cloud =
-          deps.cloud && startDepsServices.cloud
-            ? { ...deps.cloud, ...startDepsServices.cloud }
-            : undefined;
-
-        const startServices: FleetStartServices = {
-          ...coreStartServices,
-          ...startDepsServices,
+        const [coreStart, startDeps, fleetStart] = await core.getStartServices();
+        const startServices = buildFleetStartServices({
+          coreStart,
+          startDeps,
+          cloudSetup: this.cloudSetup,
           storage: this.storage,
-          cloud,
           authz: fleetStart.authz,
-        };
-        const { renderApp, teardownIntegrations } = await import('./applications/integrations');
+        });
+        const { renderApp, teardownIntegrations } = await import(
+          /* webpackChunkName: "fleet-integrations-app" */ './applications/integrations'
+        );
 
         const Tracker =
           deps.usageCollection?.components.ApplicationUsageTrackingProvider ?? React.Fragment;
@@ -250,18 +284,14 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
       updater$: this.appUpdater$,
       deepLinks: getFleetDeepLinks(this.experimentalFeatures),
       mount: async (params: AppMountParameters) => {
-        const [coreStartServices, startDepsServices, fleetStart] = await core.getStartServices();
-        const cloud =
-          deps.cloud && startDepsServices.cloud
-            ? { ...deps.cloud, ...startDepsServices.cloud }
-            : undefined;
-        const startServices: FleetStartServices = {
-          ...coreStartServices,
-          ...startDepsServices,
+        const [coreStart, startDeps, fleetStart] = await core.getStartServices();
+        const startServices = buildFleetStartServices({
+          coreStart,
+          startDeps,
+          cloudSetup: this.cloudSetup,
           storage: this.storage,
-          cloud,
           authz: fleetStart.authz,
-        };
+        });
         const { renderApp, teardownFleet } = await import('./applications/fleet');
         const unmount = renderApp(startServices, params, config, kibanaVersion, extensions);
         return () => {
@@ -314,14 +344,18 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
       });
     }
 
+    registerIngestHubApps({
+      core,
+      kibanaVersion,
+      ingestFlows: this.ingestFlows,
+      cloudSetup: deps.cloud,
+    });
+
     if (deps.globalSearch) {
       const { globalSearch } = deps;
       import('./search_provider')
-        .then(({ createPackageSearchProvider, createCustomIntegrationsSearchProvider }) => {
+        .then(({ createPackageSearchProvider }) => {
           globalSearch.registerResultProvider(createPackageSearchProvider(core));
-          globalSearch.registerResultProvider(
-            createCustomIntegrationsSearchProvider(deps.customIntegrations)
-          );
         })
         .catch(() => {
           this.logger.error('Failed to load search providers.');
@@ -392,10 +426,31 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
     // Set the custom integrations language clients
     setCustomIntegrationsStart(deps.customIntegrations);
 
+    // Fleet UI embedded in another app (the Add integration modal) gets Fleet's own services, so
+    // the host doesn't have to assemble them.
+    const addIntegrationModal = createAddIntegrationModalStart({
+      startServices: buildFleetStartServices({
+        coreStart: core,
+        startDeps: deps,
+        cloudSetup: this.cloudSetup,
+        storage: this.storage,
+        authz,
+      }),
+      config: this.config,
+      kibanaVersion: this.kibanaVersion,
+      extensions: this.extensions,
+    });
+
     //  capabilities.fleetv2 returns fleet privileges and capabilities.fleet returns integrations privileges
     return {
       authz,
       config: this.config,
+      ingestHub: createIngestHubStart({
+        core,
+        deps: { spaces: deps.spaces, cloud: deps.cloud },
+        isServerless: this.initializerContext.env.packageInfo.buildFlavor === 'serverless',
+        ingestFlows: this.ingestFlows,
+      }),
       isInitialized: once(async () => {
         const permissionsResponse = await getPermissions();
 
@@ -424,8 +479,13 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
           getBulkAssets: sendGetBulkAssets,
         },
       },
+
+      addIntegrationModal,
     };
   }
 
-  public stop() {}
+  public stop() {
+    // Stopped here, not when an app unmounts: embedded Fleet UI outside the apps still reads it.
+    licenseService.stop();
+  }
 }

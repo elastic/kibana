@@ -1,0 +1,372 @@
+{
+  "sha1": "93973a54485fb92fa46efebd9efa99978263703f",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "589c46b714999b6-931ae77bdaa043f",
+      "title": "AWS Identity Federation on the create package policy page hides the option when the release flag is off",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 358,
+        "column": 10
+      }
+    },
+    {
+      "id": "589c46b714999b6-9fc01a35cd1fe10",
+      "title": "AWS Identity Federation on the create package policy page uses the static package template in the shared form with the provisioner off",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 367,
+        "column": 43
+      }
+    },
+    {
+      "id": "589c46b714999b6-6b516ae1d76de9b",
+      "title": "AWS Identity Federation on the create package policy page blocks Save with the provisioner on and restores Save for valid access keys",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 389,
+        "column": 13
+      }
+    },
+    {
+      "id": "589c46b714999b6-f07fa3ac0b04388",
+      "title": "AWS Identity Federation on the create package policy page opens manual setup when Kibana cannot receive the callback",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 457,
+        "column": 10
+      }
+    },
+    {
+      "id": "589c46b714999b6-d2721effe80566e",
+      "title": "AWS Identity Federation on the create package policy page creates an identity manually, then saves the policy with it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 477,
+        "column": 69
+      }
+    },
+    {
+      "id": "589c46b714999b6-dd78b69b99107cb",
+      "title": "AWS Identity Federation on the create package policy page creates an identity through the CloudFormation callback, then saves the policy with it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 500,
+        "column": 13
+      }
+    },
+    {
+      "id": "589c46b714999b6-644f26e0a752f51",
+      "title": "AWS Identity Federation on the create package policy page saves with an existing identity whose template covers the enabled inputs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 612,
+        "column": 18
+      }
+    },
+    {
+      "id": "589c46b714999b6-a4c317f023ba619",
+      "title": "AWS Identity Federation on the create package policy page holds Save for an existing identity that needs a stack update, then saves and records the template",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 656,
+        "column": 13
+      }
+    },
+    {
+      "id": "589c46b714999b6-9427c9e414c0804",
+      "title": "AWS Identity Federation on the create package policy page locks the inputs while the stack is created, and unlocks them when the wait is cancelled",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 719,
+        "column": 22
+      }
+    },
+    {
+      "id": "589c46b714999b6-640f161b23d9ad7",
+      "title": "AWS Identity Federation on the create package policy page asks for the stack again when inputs change after a cancelled launch, and blocks Create until they match",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 762,
+        "column": 12
+      }
+    },
+    {
+      "id": "589c46b714999b6-310adf80e4d0016",
+      "title": "AWS Identity Federation on the create package policy page asks for a stack update when inputs widen after the stack created the identity",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 819,
+        "column": 76
+      }
+    },
+    {
+      "id": "589c46b714999b6-d90271abc460306",
+      "title": "AWS Identity Federation on the create package policy page asks for a smaller stack when inputs narrow after the stack created the identity",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 862,
+        "column": 11
+      }
+    },
+    {
+      "id": "3226ce79bb8150a-a7a3bb015012ddb",
+      "title": "AWS Identity Federation on the edit package policy page opens with the saved identity locked to Existing Identity and saves it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
+        "line": 351,
+        "column": 7
+      }
+    },
+    {
+      "id": "3226ce79bb8150a-338f1c279d340b9",
+      "title": "AWS Identity Federation on the edit package policy page saves a rename for a policy saved by the older form, with the update callout as a notice",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
+        "line": 383,
+        "column": 13
+      }
+    },
+    {
+      "id": "3226ce79bb8150a-5e1f8f5c9f1c2a1",
+      "title": "AWS Identity Federation on the edit package policy page holds Save for a policy saved by the older form once its inputs change, until its stack is updated",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
+        "line": 411,
+        "column": 13
+      }
+    },
+    {
+      "id": "3226ce79bb8150a-beff8d5cc786f89",
+      "title": "AWS Identity Federation on the edit package policy page saves an input turned off without a stack update",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
+        "line": 440,
+        "column": 13
+      }
+    },
+    {
+      "id": "3226ce79bb8150a-0b82ff66c3a38b2",
+      "title": "AWS Identity Federation on the edit package policy page holds Save when an enabled input widens the saved identity, until its stack update is launched",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
+        "line": 532,
+        "column": 21
+      }
+    },
+    {
+      "id": "3226ce79bb8150a-46c4c3112f8cd7a",
+      "title": "AWS Identity Federation on the edit package policy page points to the identity details when a widened identity has no stack ARN",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
+        "line": 506,
+        "column": 20
+      }
+    },
+    {
+      "id": "3226ce79bb8150a-ea80e616fcef849",
+      "title": "AWS Identity Federation on the edit package policy page saves a switch to another identity that covers the inputs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
+        "line": 523,
+        "column": 45
+      }
+    },
+    {
+      "id": "3226ce79bb8150a-f809010c3ca4d5d",
+      "title": "AWS Identity Federation on the edit package policy page holds Save after switching to an identity whose template does not cover the inputs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
+        "line": 546,
+        "column": 9
+      }
+    },
+    {
+      "id": "3226ce79bb8150a-282f3f10c4d37d7",
+      "title": "AWS Identity Federation on the edit package policy page holds Save when an input widens a switched-to identity",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
+        "line": 575,
+        "column": 13
+      }
+    },
+    {
+      "id": "3226ce79bb8150a-eda2eb6654cdb19",
+      "title": "AWS Identity Federation on the edit package policy page shows the shared setup without a template check when the provisioner flag is off",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
+        "line": 598,
+        "column": 9
+      }
+    },
+    {
+      "id": "3226ce79bb8150a-e8944945c61bd25",
+      "title": "AWS Identity Federation on the edit package policy page keeps a saved identity editable when the release flag is off",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
+        "line": 620,
+        "column": 95
+      }
+    },
+    {
+      "id": "3226ce79bb8150a-3b17736bc107cbb",
+      "title": "AWS Identity Federation on the edit package policy page saves an edit with every input off, offering no stack update, when another policy uses the identity",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
+        "line": 639,
+        "column": 61
+      }
+    },
+    {
+      "id": "3226ce79bb8150a-9a5bba0eb90ff84",
+      "title": "AWS Identity Federation on the edit package policy page grants both inputs when one is swapped for another, until the swap is saved",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
+        "line": 673,
+        "column": 96
+      }
+    },
+    {
+      "id": "3226ce79bb8150a-e568151bec86177",
+      "title": "AWS Identity Federation on the edit package policy page offers the stack update once the stack ARN is added in the identity details, without a reload",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
+        "line": 700,
+        "column": 13
+      }
+    },
+    {
+      "id": "3226ce79bb8150a-5bfbb976ff6e733",
+      "title": "AWS Identity Federation on the edit package policy page keeps a saved identity that the identity list leaves out",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
+        "line": 729,
+        "column": 22
+      }
+    },
+    {
+      "id": "3226ce79bb8150a-03cd13e60571694",
+      "title": "AWS Identity Federation on the edit package policy page saves an edit with every input off on the only policy using the identity, pausing collection",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
+        "line": 756,
+        "column": 74
+      }
+    }
+  ]
+}

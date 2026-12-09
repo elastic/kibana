@@ -10,19 +10,17 @@ import { uniq } from 'lodash';
 
 import type { CustomIntegration } from '@kbn/custom-integrations-plugin/common';
 
-import type { IntegrationPreferenceType } from '../../../components/integration_preference';
 import { useAgentless } from '../../../../../../fleet/sections/agent_policy/create_package_policy_page/single_page_layout/hooks/setup_technology';
 import {
+  useAuthz,
   useGetPackagesQuery,
   useGetCategoriesQuery,
   useGetAppendCustomIntegrationsQuery,
-  useGetReplacementCustomIntegrationsQuery,
   useGetPackageVerificationKeyId,
 } from '../../../../../hooks';
-import { useMergeEprPackagesWithReplacements } from '../../../../../hooks/use_merge_epr_with_replacements';
 
 import { mapToCard } from '..';
-import type { PackageList, PackageListItem } from '../../../../../types';
+import type { PackageList, PackageListItem, RegistryPolicyTemplate } from '../../../../../types';
 
 import { doesPackageHaveIntegrations } from '../../../../../services';
 
@@ -30,13 +28,19 @@ import {
   isInputOnlyPolicyTemplate,
   isIntegrationPolicyTemplate,
   filterPolicyTemplatesTiles,
+  shouldAddIntegrationFromCatalog,
 } from '../../../../../../../../common/services';
+import { FLEET_APM_PACKAGE } from '../../../../../../../../common/constants';
+
+import { ExperimentalFeaturesService } from '../../../../../services';
 
 import {
   isOnlyAgentlessPolicyTemplate,
   isOnlyAgentlessIntegration,
   isAgentlessIntegration,
+  policyTemplateSupportsDeploymentMode,
 } from '../../../../../../../../common/services/agentless_policy_helper';
+import type { IntegrationDeploymentMode } from '../../../../../../../../common/services/agentless_policy_helper';
 
 import type { IntegrationCardItem } from '..';
 
@@ -47,12 +51,12 @@ import { mergeCategoriesAndCount } from '../util';
 
 import { useBuildIntegrationsUrl } from './use_build_integrations_url';
 import { useOnboardingOverride } from './use_onboarding_override';
+import { applyGrouping } from './apply_grouping';
 
 export interface IntegrationsURLParameters {
   searchString?: string;
   categoryId?: string;
   subCategoryId?: string;
-  onlyAgentless?: boolean;
   showDeprecated?: boolean;
 }
 
@@ -111,6 +115,9 @@ const packageListToIntegrationsList = (packages: PackageList): PackageList => {
         })
       : [];
 
+    // Classify before `policy_templates` is stripped from the tiles above
+    const addIntegrationFromCatalog = shouldAddIntegrationFromCatalog(pkg);
+
     const tiles = filterPolicyTemplatesTiles<PackageListItem>(
       pkg.policy_templates_behavior,
       topPackage,
@@ -119,6 +126,7 @@ const packageListToIntegrationsList = (packages: PackageList): PackageList => {
       return {
         ...tile,
         supportsAgentless: isAgentlessIntegration(pkg, tile.integration || tile.name),
+        addIntegrationFromCatalog,
       };
     });
 
@@ -128,6 +136,7 @@ const packageListToIntegrationsList = (packages: PackageList): PackageList => {
 
 // Return filtered packages based on deployment mode,
 // Currently filters out agentless only packages and policy templates if agentless is not available
+// Returns new package objects: the list comes from the shared query cache, which must not change.
 const filterPackageListDeploymentModes = (packages: PackageList, isAgentlessEnabled: boolean) => {
   return isAgentlessEnabled
     ? packages
@@ -135,23 +144,90 @@ const filterPackageListDeploymentModes = (packages: PackageList, isAgentlessEnab
         .filter((pkg) => {
           return !isOnlyAgentlessIntegration(pkg);
         })
-        .map((pkg) => {
-          pkg.policy_templates = (pkg.policy_templates || []).filter((policyTemplate) => {
+        .map((pkg) => ({
+          ...pkg,
+          policy_templates: (pkg.policy_templates || []).filter((policyTemplate) => {
             return !isOnlyAgentlessPolicyTemplate(policyTemplate);
-          });
-          return pkg;
-        });
+          }),
+        }));
+};
+
+/**
+ * Keeps the tiles that can be deployed in at least one of the given modes. It filters tiles, not
+ * the packages' policy templates, so each package keeps the tiles it has on the browse page:
+ * dropping templates first would change how many tiles a package gets, and could drop all of them.
+ * An integration's tile checks that integration's policy template; a package's tile checks all of
+ * its templates. A package without policy templates has nothing to deploy agentless, so it is kept
+ * only when `default` is allowed.
+ */
+export const filterIntegrationsByDeploymentModes = (
+  integrations: PackageList,
+  packages: PackageList,
+  allowedDeploymentModes: readonly IntegrationDeploymentMode[]
+): PackageList => {
+  const policyTemplatesByPackage = new Map(
+    packages.map(({ name, policy_templates: policyTemplates = [] }) => [name, policyTemplates])
+  );
+  const supportsAllowedMode = (policyTemplate: RegistryPolicyTemplate) =>
+    allowedDeploymentModes.some((mode) =>
+      policyTemplateSupportsDeploymentMode(policyTemplate, mode)
+    );
+
+  return integrations.filter(({ name, integration }) => {
+    const policyTemplates = policyTemplatesByPackage.get(name) ?? [];
+    if (integration) {
+      const policyTemplate = policyTemplates.find((template) => template.name === integration);
+      return policyTemplate !== undefined && supportsAllowedMode(policyTemplate);
+    }
+    return policyTemplates.length === 0
+      ? allowedDeploymentModes.includes('default')
+      : policyTemplates.some(supportsAllowedMode);
+  });
 };
 
 export type AvailablePackagesHookType = typeof useAvailablePackages;
 
 export const useAvailablePackages = ({
   prereleaseIntegrationsEnabled,
+  enableCollectionGrouping = false,
+  includeCustomIntegrations = true,
+  enableOnboardingOverride = true,
+  includeCategories = true,
+  allowedDeploymentModes,
 }: {
   prereleaseIntegrationsEnabled: boolean;
+  /**
+   * When true, packages sharing a `group` id are collapsed into a single collection
+   * tile (subject to the `enableIntegrationCollectionTiles` feature flag).
+   * Omit or pass false in contexts where collection tiles are not appropriate
+   * (e.g. the agent policy add-integration flyout).
+   * Hosts outside the Integrations app that enable this must also pass
+   * `collectionReturnLocation` to `PackageListGrid` (or render their own chooser), otherwise a
+   * click on a collection tile has nowhere to go.
+   */
+  enableCollectionGrouping?: boolean;
+  /**
+   * When false, only Fleet packages are returned: custom integrations (language clients, sample
+   * data and other UI links) are neither fetched nor shown. Defaults to true.
+   */
+  includeCustomIntegrations?: boolean;
+  /**
+   * When false, AWS packages are shown as ordinary cards instead of behind the onboarding tile,
+   * which navigates to another app. Defaults to true.
+   */
+  enableOnboardingOverride?: boolean;
+  /**
+   * Keeps only the tiles that can be deployed in at least one of these modes. `agentless` is
+   * ignored when agentless isn't available on this deployment, so `['agentless']` then keeps
+   * nothing. Pass a stable array. Omit to keep every tile.
+   */
+  allowedDeploymentModes?: readonly IntegrationDeploymentMode[];
+  /**
+   * When false, categories are not fetched and only the "All" category is returned, for callers
+   * that don't show category facets. Defaults to true.
+   */
+  includeCategories?: boolean;
 }) => {
-  const [preference, setPreference] = useState<IntegrationPreferenceType>('agent');
-
   const { isAgentlessEnabled } = useAgentless();
   const { applyOnboardingOverride } = useOnboardingOverride();
 
@@ -160,7 +236,6 @@ export const useAvailablePackages = ({
   const {
     initialSelectedCategory,
     initialSubcategory,
-    initialOnlyAgentless,
     setUrlandPushHistory,
     setUrlandReplaceHistory,
     getHref,
@@ -174,7 +249,6 @@ export const useAvailablePackages = ({
     initialSubcategory
   );
   const [searchTerm, setSearchTerm] = useState(searchParam || '');
-  const [onlyAgentlessFilter, setOnlyAgentlessFilter] = useState(initialOnlyAgentless);
 
   const {
     data: eprPackages,
@@ -182,107 +256,158 @@ export const useAvailablePackages = ({
     error: eprPackageLoadingError,
   } = useGetPackagesQuery({ prerelease: prereleaseIntegrationsEnabled });
 
-  // Remove Kubernetes package granularity
-  if (eprPackages?.items) {
-    eprPackages.items.forEach(function (element) {
-      if (element.id === 'kubernetes') {
-        element.policy_templates = [];
-      }
-    });
-  }
-
   const eprIntegrationList = useMemo(() => {
-    const filteredPackageList =
-      filterPackageListDeploymentModes(eprPackages?.items || [], isAgentlessEnabled) || [];
+    // Remove Kubernetes package granularity, without changing the cached package.
+    const packages = (eprPackages?.items || []).map((pkg) =>
+      pkg.id === 'kubernetes' ? { ...pkg, policy_templates: [] } : pkg
+    );
+    const filteredPackageList = filterPackageListDeploymentModes(packages, isAgentlessEnabled);
     const integrations = packageListToIntegrationsList(filteredPackageList);
-    return integrations;
-  }, [eprPackages?.items, isAgentlessEnabled]);
-
-  const {
-    data: replacementCustomIntegrations,
-    isInitialLoading: isLoadingReplacmentCustomIntegrations,
-  } = useGetReplacementCustomIntegrationsQuery();
+    if (!allowedDeploymentModes) {
+      return integrations;
+    }
+    // A template may declare agentless, but agentless can't be used where it isn't available.
+    const availableDeploymentModes = isAgentlessEnabled
+      ? allowedDeploymentModes
+      : allowedDeploymentModes.filter((mode) => mode !== 'agentless');
+    return filterIntegrationsByDeploymentModes(
+      integrations,
+      filteredPackageList,
+      availableDeploymentModes
+    );
+  }, [eprPackages?.items, isAgentlessEnabled, allowedDeploymentModes]);
 
   const { isInitialLoading: isLoadingAppendCustomIntegrations, data: appendCustomIntegrations } =
-    useGetAppendCustomIntegrationsQuery();
+    useGetAppendCustomIntegrationsQuery({ enabled: includeCustomIntegrations });
 
-  const mergedEprPackages: Array<PackageListItem | CustomIntegration> =
-    useMergeEprPackagesWithReplacements(
-      preference === 'beats' ? [] : eprIntegrationList,
-      preference === 'agent' ? [] : replacementCustomIntegrations || []
-    );
+  // The APM EPR package is never shown in the catalog, APM has special handling.
+  const eprPackagesWithoutApm = useMemo(
+    () => eprIntegrationList.filter((pkg) => pkg.name !== FLEET_APM_PACKAGE),
+    [eprIntegrationList]
+  );
 
-  // All cards before any filter (no agentless filter, no category filter).
-  // Used by useBrowseIntegrationHook which applies both filters from the live URL.
+  const { enableIntegrationCollectionTiles } = ExperimentalFeaturesService.get();
+  // `authz` is not provided when the hook is used outside of Fleet (e.g. Observability onboarding),
+  // where the privileges are enforced by the destination page.
+  const canAddIntegration = useAuthz()?.integrations?.all ?? true;
+
+  // All cards before the category filter.
+  // Used by useBrowseIntegrationHook which applies its own filters from the live URL.
   const allCards: IntegrationCardItem[] = useMemo(() => {
-    const eprAndCustomPackages = [...mergedEprPackages, ...(appendCustomIntegrations || [])];
-    const mapped = eprAndCustomPackages
-      .map((item) =>
+    const eprAndCustomPackages = [
+      ...eprPackagesWithoutApm,
+      ...(includeCustomIntegrations ? appendCustomIntegrations || [] : []),
+    ];
+
+    let itemsToMap: Array<PackageListItem | CustomIntegration>;
+    let extraCards: IntegrationCardItem[] = [];
+
+    if (enableIntegrationCollectionTiles && enableCollectionGrouping) {
+      const { collectionCards, ungroupedItems } = applyGrouping({
+        items: eprAndCustomPackages,
+        getHref,
+        getAbsolutePath,
+        addBasePath,
+        packageVerificationKeyId,
+        canAddIntegration,
+      });
+      itemsToMap = ungroupedItems;
+      extraCards = collectionCards;
+    } else {
+      itemsToMap = eprAndCustomPackages;
+    }
+
+    const mapped = [
+      ...extraCards,
+      ...itemsToMap.map((item) =>
         mapToCard({
           getAbsolutePath,
           getHref,
           item,
           addBasePath,
           packageVerificationKeyId,
+          canAddIntegration,
         })
-      )
-      .sort((a, b) => a.title.localeCompare(b.title));
-    return applyOnboardingOverride(mapped);
+      ),
+    ].sort((a, b) => a.title.localeCompare(b.title));
+
+    return enableOnboardingOverride ? applyOnboardingOverride(mapped) : mapped;
   }, [
     addBasePath,
     appendCustomIntegrations,
+    enableOnboardingOverride,
+    includeCustomIntegrations,
+    canAddIntegration,
     applyOnboardingOverride,
+    enableCollectionGrouping,
+    enableIntegrationCollectionTiles,
     getAbsolutePath,
     getHref,
-    mergedEprPackages,
+    eprPackagesWithoutApm,
     packageVerificationKeyId,
   ]);
 
-  // Cards with the agentless filter applied (used by the old home page and
-  // its category sidebar counts). Derived from allCards so the sort/map work
-  // is not duplicated.
-  const cards: IntegrationCardItem[] = useMemo(() => {
-    if (isAgentlessEnabled && onlyAgentlessFilter) {
-      return allCards.filter((item) => item.supportsAgentless === true);
-    }
-    return allCards;
-  }, [allCards, isAgentlessEnabled, onlyAgentlessFilter]);
-
   // Packages to show
-  // Filters out based on selected category and subcategory (if any)
-  const filteredCards = useMemo(
-    () =>
-      cards.filter((c) => {
-        if (selectedCategory === '') {
-          return true;
-        }
-        if (!selectedSubCategory) return c.categories.includes(selectedCategory);
-
-        return c.categories.includes(selectedSubCategory);
-      }),
-    [cards, selectedCategory, selectedSubCategory]
-  );
+  // Filters out based on selected category and subcategory (if any).
+  // For collection cards, filters groupMembers too so badge counts and flyout
+  // variants reflect the active filter state. Re-sorted after filtering because
+  // singleton degradation can change a card's title, shifting its position.
+  const filteredCards = useMemo(() => {
+    if (selectedCategory === '') return allCards;
+    const categoryMatch = (c: IntegrationCardItem) =>
+      selectedSubCategory
+        ? c.categories.includes(selectedSubCategory)
+        : c.categories.includes(selectedCategory);
+    const result: IntegrationCardItem[] = [];
+    for (const card of allCards) {
+      if (!card.isCollectionCard) {
+        if (categoryMatch(card)) result.push(card);
+        continue;
+      }
+      const filteredMembers = (card.groupMembers ?? []).filter(categoryMatch);
+      if (filteredMembers.length === 0) continue;
+      if (filteredMembers.length === 1) {
+        result.push(filteredMembers[0]);
+        continue;
+      }
+      const filteredCategories = [...new Set(filteredMembers.flatMap((m) => m.categories))];
+      const filteredSearchableContent = filteredMembers
+        .flatMap((m) => [m.name, m.title, m.description ?? ''])
+        .join(' ');
+      result.push({
+        ...card,
+        groupMembers: filteredMembers,
+        categories: filteredCategories,
+        searchableContent: filteredSearchableContent,
+      });
+    }
+    return result.sort((a, b) => a.title.localeCompare(b.title));
+  }, [allCards, selectedCategory, selectedSubCategory]);
 
   const {
     data: eprCategoriesRes,
-    isLoading: isLoadingCategories,
+    // `isInitialLoading`, not `isLoading`: a disabled query stays in the loading state.
+    isInitialLoading: isLoadingCategories,
     error: eprCategoryLoadingError,
-  } = useGetCategoriesQuery({ prerelease: prereleaseIntegrationsEnabled });
+  } = useGetCategoriesQuery(
+    { prerelease: prereleaseIntegrationsEnabled },
+    { enabled: includeCategories }
+  );
 
   const eprCategories = useMemo(() => eprCategoriesRes?.items || [], [eprCategoriesRes]);
 
   const allCategories: CategoryFacet[] = useMemo(() => {
     const eprAndCustomCategories: CategoryFacet[] = isLoadingCategories
       ? []
-      : mergeCategoriesAndCount(eprCategories ? eprCategories : [], cards);
+      : mergeCategoriesAndCount(eprCategories ? eprCategories : [], allCards);
     return [
       {
         ...ALL_CATEGORY,
-        count: cards.length,
+        count: allCards.length,
       },
       ...(eprAndCustomCategories ? eprAndCustomCategories : []),
     ];
-  }, [cards, eprCategories, isLoadingCategories]);
+  }, [allCards, eprCategories, isLoadingCategories]);
 
   // Filter out subcategories
   const mainCategories = useMemo(() => {
@@ -306,16 +431,8 @@ export const useAvailablePackages = ({
     setSearchTerm,
     setUrlandPushHistory,
     setUrlandReplaceHistory,
-    preference,
-    setPreference,
-    onlyAgentlessFilter,
-    setOnlyAgentlessFilter,
     isAgentlessEnabled,
-    isLoading:
-      isLoadingReplacmentCustomIntegrations ||
-      isLoadingAppendCustomIntegrations ||
-      isLoadingCategories ||
-      isLoadingAllPackages,
+    isLoading: isLoadingAppendCustomIntegrations || isLoadingCategories || isLoadingAllPackages,
     isLoadingCategories,
     isLoadingAllPackages,
     isLoadingAppendCustomIntegrations,

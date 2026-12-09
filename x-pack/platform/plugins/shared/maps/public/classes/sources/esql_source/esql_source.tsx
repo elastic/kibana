@@ -18,16 +18,19 @@ import {
   getIndexPatternFromESQLQuery,
   getLimitFromESQLQuery,
   getProjectRoutingFromEsqlQuery,
-  getStartEndParams,
+  getNamedParams,
+  getGeoPrecisionParamValues,
   hasStartEndParams,
 } from '@kbn/esql-utils';
 import { buildEsQuery, getTimeZoneFromSettings } from '@kbn/es-query';
 import type { Filter, Query } from '@kbn/es-query';
+import { ESQL_ASYNC_SEARCH_STRATEGY } from '@kbn/data-plugin/common';
 import type { ESQLSearchParams, ESQLSearchResponse } from '@kbn/es-types';
 import { getEsQueryConfig } from '@kbn/data-service/src/es_query';
 import { getTime } from '@kbn/data-plugin/public';
 import type { GeoJsonProperties } from 'geojson';
 import { asyncMap } from '@kbn/std';
+import { DEFAULT_GRID_RESOLUTION } from '@kbn/geo-precision';
 import {
   FIELD_ORIGIN,
   GEOJSON_FEATURE_ID_PROPERTY_NAME,
@@ -35,6 +38,7 @@ import {
   VECTOR_SHAPE_TYPE,
 } from '../../../../common/constants';
 import type {
+  DataFilters,
   ESQLSourceDescriptor,
   VectorSourceRequestMeta,
 } from '../../../../common/descriptor_types';
@@ -55,8 +59,9 @@ import { ESQLField } from '../../fields/esql_field';
 
 type ESQLSourceSyncMeta = Pick<
   ESQLSourceDescriptor,
-  'dateField' | 'esql' | 'geoField' | 'narrowByMapBounds' | 'narrowByGlobalTime'
->;
+  'date_field' | 'esql' | 'geo_field' | 'narrow_by_map_bounds' | 'narrow_by_global_time'
+> &
+  ReturnType<typeof getGeoPrecisionParamValues>;
 
 export const sourceTitle = i18n.translate('xpack.maps.source.esqlSearchTitle', {
   defaultMessage: 'ES|QL',
@@ -66,7 +71,10 @@ export type NormalizedESQLSourceDescriptor = ESQLSourceDescriptor &
   Required<
     Pick<
       ESQLSourceDescriptor,
-      'narrowByGlobalSearch' | 'narrowByGlobalTime' | 'narrowByMapBounds' | 'applyForceRefresh'
+      | 'narrow_by_global_search'
+      | 'narrow_by_global_time'
+      | 'narrow_by_map_bounds'
+      | 'apply_force_refresh'
     >
   >;
 
@@ -94,20 +102,22 @@ export class ESQLSource
       id: isValidStringConfig(descriptor.id) ? descriptor.id! : uuidv4(),
       type: SOURCE_TYPES.ESQL,
       esql: descriptor.esql!,
-      narrowByGlobalSearch:
-        typeof descriptor.narrowByGlobalSearch !== 'undefined'
-          ? descriptor.narrowByGlobalSearch
+      narrow_by_global_search:
+        typeof descriptor.narrow_by_global_search !== 'undefined'
+          ? descriptor.narrow_by_global_search
           : true,
-      narrowByGlobalTime:
-        typeof descriptor.narrowByGlobalTime !== 'undefined'
-          ? descriptor.narrowByGlobalTime
-          : descriptor.dateField !== 'undefined',
-      narrowByMapBounds:
-        typeof descriptor.narrowByMapBounds !== 'undefined'
-          ? descriptor.narrowByMapBounds
-          : descriptor.geoField !== 'undefined',
-      applyForceRefresh:
-        typeof descriptor.applyForceRefresh !== 'undefined' ? descriptor.applyForceRefresh : true,
+      narrow_by_global_time:
+        typeof descriptor.narrow_by_global_time !== 'undefined'
+          ? descriptor.narrow_by_global_time
+          : descriptor.date_field !== 'undefined',
+      narrow_by_map_bounds:
+        typeof descriptor.narrow_by_map_bounds !== 'undefined'
+          ? descriptor.narrow_by_map_bounds
+          : descriptor.geo_field !== 'undefined',
+      apply_force_refresh:
+        typeof descriptor.apply_force_refresh !== 'undefined'
+          ? descriptor.apply_force_refresh
+          : true,
     };
   }
 
@@ -155,23 +165,23 @@ export class ESQLSource
   }
 
   getApplyGlobalQuery() {
-    return this._descriptor.narrowByGlobalSearch || hasStartEndParams(this._descriptor.esql);
+    return this._descriptor.narrow_by_global_search || hasStartEndParams(this._descriptor.esql);
   }
 
   async isTimeAware() {
-    return this._descriptor.narrowByGlobalTime || hasStartEndParams(this._descriptor.esql);
+    return this._descriptor.narrow_by_global_time || hasStartEndParams(this._descriptor.esql);
   }
 
   getApplyGlobalTime() {
-    return this._descriptor.narrowByGlobalTime;
+    return this._descriptor.narrow_by_global_time;
   }
 
   getApplyForceRefresh() {
-    return this._descriptor.applyForceRefresh;
+    return this._descriptor.apply_force_refresh;
   }
 
   isFilterByMapBounds() {
-    return this._descriptor.narrowByMapBounds;
+    return this._descriptor.narrow_by_map_bounds;
   }
 
   async getSupportedShapeTypes() {
@@ -205,7 +215,7 @@ export class ESQLSource
 
     const query: Query[] = [];
     const filters: Filter[] = [];
-    if (this._descriptor.narrowByGlobalSearch) {
+    if (this._descriptor.narrow_by_global_search) {
       if (requestMeta.query) {
         query.push(requestMeta.query);
       }
@@ -218,8 +228,8 @@ export class ESQLSource
       }
     }
 
-    if (this._descriptor.narrowByMapBounds && requestMeta.buffer) {
-      if (!this._descriptor.geoField) {
+    if (this._descriptor.narrow_by_map_bounds && requestMeta.buffer) {
+      if (!this._descriptor.geo_field) {
         throw new Error(
           i18n.translate('xpack.maps.source.esql.noGeoFieldError', {
             defaultMessage:
@@ -227,7 +237,7 @@ export class ESQLSource
           })
         );
       }
-      const extentFilter = createExtentFilter(requestMeta.buffer, [this._descriptor.geoField]);
+      const extentFilter = createExtentFilter(requestMeta.buffer, [this._descriptor.geo_field]);
       filters.push(extentFilter);
     }
 
@@ -240,7 +250,7 @@ export class ESQLSource
       : requestMeta.timeFilters;
 
     if (requestMeta.applyGlobalTime) {
-      if (!this._descriptor.dateField) {
+      if (!this._descriptor.date_field) {
         throw new Error(
           i18n.translate('xpack.maps.source.esql.noDateFieldError', {
             defaultMessage:
@@ -249,7 +259,7 @@ export class ESQLSource
         );
       }
       const timeFilter = getTime(undefined, timeRange, {
-        fieldName: this._descriptor.dateField,
+        fieldName: this._descriptor.date_field,
       });
 
       if (timeFilter) {
@@ -257,7 +267,10 @@ export class ESQLSource
       }
     }
 
-    const namedParams = getStartEndParams(this._descriptor.esql, timeRange);
+    const namedParams = getNamedParams(this._descriptor.esql, timeRange, undefined, {
+      zoom: requestMeta.zoom,
+      resolution: this._getResolution(),
+    });
     if (namedParams.length) {
       params.params = namedParams;
     }
@@ -285,8 +298,9 @@ export class ESQLSource
         .search.search(
           { params },
           {
-            strategy: 'esql',
+            strategy: ESQL_ASYNC_SEARCH_STRATEGY,
             abortSignal: abortController.signal,
+            sessionId: requestMeta.searchSessionId,
             projectRouting: requestMeta.projectRouting,
           }
         )
@@ -308,6 +322,7 @@ export class ESQLSource
     return {
       data: convertToGeoJson(esqlSearchResponse),
       meta: {
+        approximationApplied: esqlSearchResponse.approximation_applied,
         resultsCount,
         areResultsTrimmed: resultsCount >= limit,
       },
@@ -360,7 +375,7 @@ export class ESQLSource
     return columns.map(({ name }) => this.getFieldByName(name));
   }
 
-  renderSourceSettingsEditor({ onChange }: SourceEditorArgs) {
+  renderSourceSettingsEditor({ onChange }: SourceEditorArgs<ESQLSourceDescriptor>) {
     return (
       <UpdateSourceEditor
         onChange={onChange}
@@ -370,13 +385,20 @@ export class ESQLSource
     );
   }
 
-  getSyncMeta(): ESQLSourceSyncMeta {
+  private _getResolution() {
+    return this._descriptor.resolution ?? DEFAULT_GRID_RESOLUTION;
+  }
+
+  getSyncMeta(dataFilters?: DataFilters): ESQLSourceSyncMeta {
     return {
-      dateField: this._descriptor.dateField,
+      ...(dataFilters
+        ? getGeoPrecisionParamValues(this._descriptor.esql, dataFilters.zoom, this._getResolution())
+        : {}),
+      date_field: this._descriptor.date_field,
       esql: this._descriptor.esql,
-      geoField: this._descriptor.geoField,
-      narrowByMapBounds: this._descriptor.narrowByMapBounds,
-      narrowByGlobalTime: this._descriptor.narrowByGlobalTime,
+      geo_field: this._descriptor.geo_field,
+      narrow_by_map_bounds: this._descriptor.narrow_by_map_bounds,
+      narrow_by_global_time: this._descriptor.narrow_by_global_time,
     };
   }
 
@@ -401,7 +423,7 @@ export class ESQLSource
   }
 
   getGeoFieldName() {
-    return this._descriptor.geoField;
+    return this._descriptor.geo_field;
   }
 
   getESQL() {

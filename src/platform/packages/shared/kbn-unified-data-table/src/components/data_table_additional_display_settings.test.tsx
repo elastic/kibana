@@ -15,7 +15,10 @@ import { render, screen } from '@testing-library/react';
 import { RowHeightMode } from './row_height_settings';
 import { UnifiedDataTableAdditionalDisplaySettings } from './data_table_additional_display_settings';
 
-jest.spyOn(lodash, 'debounce').mockImplementation((fn: any) => fn);
+const actualDebounce = lodash.debounce;
+const immediateDebounce = (fn: any) =>
+  Object.assign((...args: unknown[]) => fn(...args), { cancel: jest.fn(), flush: jest.fn() });
+const debounceSpy = jest.spyOn(lodash, 'debounce').mockImplementation(immediateDebounce);
 
 const defaultDisplaySettingsProps = {
   headerLineCountInput: 5,
@@ -23,6 +26,8 @@ const defaultDisplaySettingsProps = {
   lineCountInput: 10,
   rowHeight: RowHeightMode.custom,
   sampleSize: 10,
+  documentsDisplayMode: 'table' as const,
+  jsonModeSettings: {},
 };
 
 const getSampleSizeNumberInput = () => screen.getByRole('spinbutton', { name: 'Sample size' });
@@ -83,6 +88,124 @@ describe('UnifiedDataTableAdditionalDisplaySettings', () => {
       expect(getSampleSizeNumberInput()).toHaveValue(invalidValue);
 
       expect(onChangeSampleSizeMock).not.toHaveBeenCalled();
+    });
+
+    it('should explain the allowed range when the input is above the maximum', async () => {
+      renderDisplaySettings({
+        maxAllowedSampleSize: 500,
+        onChangeSampleSize: jest.fn(),
+        sampleSize: 50,
+      });
+
+      const input = getSampleSizeNumberInput();
+      expect(input).not.toBeInvalid();
+      expect(screen.queryByText(/Sample size must be between/)).not.toBeInTheDocument();
+
+      await replaceNumberInputValue(input, '502');
+
+      expect(screen.getByText('Sample size must be between 1 and 500.')).toBeVisible();
+      expect(input).toBeInvalid();
+      expect(input).toHaveAccessibleDescription('Sample size must be between 1 and 500.');
+    });
+
+    it('should show the error and not apply a value below the minimum', async () => {
+      const onChangeSampleSizeMock = jest.fn();
+
+      renderDisplaySettings({
+        maxAllowedSampleSize: 500,
+        onChangeSampleSize: onChangeSampleSizeMock,
+        sampleSize: 50,
+      });
+
+      const input = getSampleSizeNumberInput();
+      await replaceNumberInputValue(input, '0');
+
+      expect(input).toHaveValue(0);
+      expect(screen.getByText('Sample size must be between 1 and 500.')).toBeVisible();
+      expect(onChangeSampleSizeMock).not.toHaveBeenCalled();
+    });
+
+    it('should clear the error once the value is back in range', async () => {
+      const onChangeSampleSizeMock = jest.fn();
+
+      renderDisplaySettings({
+        maxAllowedSampleSize: 500,
+        onChangeSampleSize: onChangeSampleSizeMock,
+        sampleSize: 50,
+      });
+
+      const input = getSampleSizeNumberInput();
+      await replaceNumberInputValue(input, '502');
+      expect(screen.getByText('Sample size must be between 1 and 500.')).toBeVisible();
+
+      await replaceNumberInputValue(input, '200');
+
+      expect(screen.queryByText(/Sample size must be between/)).not.toBeInTheDocument();
+      expect(input).not.toBeInvalid();
+      expect(onChangeSampleSizeMock).toHaveBeenLastCalledWith(200);
+    });
+
+    describe('when typing with a real debounce', () => {
+      beforeEach(() => {
+        jest.useFakeTimers();
+        debounceSpy.mockImplementation(actualDebounce);
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+        debounceSpy.mockImplementation(immediateDebounce);
+      });
+
+      it('should not commit a partial value when the final value is out of range', async () => {
+        const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+        const onChangeSampleSizeMock = jest.fn();
+
+        renderDisplaySettings({
+          maxAllowedSampleSize: 500,
+          onChangeSampleSize: onChangeSampleSizeMock,
+          sampleSize: 100,
+        });
+
+        const input = getSampleSizeNumberInput();
+        await user.clear(input);
+        await user.type(input, '502');
+        jest.advanceTimersByTime(500);
+
+        expect(onChangeSampleSizeMock).not.toHaveBeenCalled();
+        expect(input).toHaveValue(502);
+        expect(screen.getByText('Sample size must be between 1 and 500.')).toBeVisible();
+      });
+
+      it('should commit the final value when it is in range', async () => {
+        const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+        const onChangeSampleSizeMock = jest.fn();
+
+        renderDisplaySettings({
+          maxAllowedSampleSize: 500,
+          onChangeSampleSize: onChangeSampleSizeMock,
+          sampleSize: 100,
+        });
+
+        const input = getSampleSizeNumberInput();
+        await user.clear(input);
+        await user.type(input, '250');
+        jest.advanceTimersByTime(500);
+
+        expect(onChangeSampleSizeMock).toHaveBeenCalledTimes(1);
+        expect(onChangeSampleSizeMock).toHaveBeenCalledWith(250);
+      });
+    });
+
+    it('should not show an error while the input is cleared', async () => {
+      renderDisplaySettings({
+        maxAllowedSampleSize: 500,
+        onChangeSampleSize: jest.fn(),
+        sampleSize: 50,
+      });
+
+      await userEvent.clear(getSampleSizeNumberInput());
+
+      expect(screen.queryByText(/Sample size must be between/)).not.toBeInTheDocument();
     });
 
     it('should render value changes correctly', async () => {
@@ -286,6 +409,163 @@ describe('UnifiedDataTableAdditionalDisplaySettings', () => {
       );
 
       expect(onChangeHeaderRowHeight).toHaveBeenCalledWith('auto');
+    });
+  });
+
+  describe('view mode', () => {
+    const renderWithAllControls = (
+      props: Partial<UnifiedDataTableAdditionalDisplaySettingsProps> = {}
+    ) =>
+      renderDisplaySettings({
+        onChangeSampleSize: jest.fn(),
+        onChangeRowHeight: jest.fn(),
+        onChangeRowHeightLines: jest.fn(),
+        onChangeHeaderRowHeight: jest.fn(),
+        onChangeHeaderRowHeightLines: jest.fn(),
+        onChangeDocumentsDisplayMode: jest.fn(),
+        onChangeJsonModeSettings: jest.fn(),
+        densityControl: <div data-test-subj="mockDensityControl">density</div>,
+        ...props,
+      });
+
+    it('should not render the view mode toggle when onChangeDocumentsDisplayMode is undefined', () => {
+      renderWithAllControls({ onChangeDocumentsDisplayMode: undefined });
+
+      expect(screen.queryByTestId('unifiedDataTableViewModeSettings')).not.toBeInTheDocument();
+    });
+
+    it('should render the view mode toggle with "Table" selected initially', () => {
+      renderWithAllControls();
+
+      expect(screen.getByTestId('unifiedDataTableViewModeSettings')).toBeVisible();
+      expect(screen.getByTestId('unifiedDataTableViewModeSettings_viewMode_table')).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+    });
+
+    it('should show the default controls and hide the JSON-only settings while in "Table" mode', () => {
+      renderWithAllControls();
+
+      expect(screen.getByTestId('mockDensityControl')).toBeVisible();
+      expect(screen.getByTestId('unifiedDataTableHeaderRowHeightSettings')).toBeVisible();
+      expect(screen.getByTestId('unifiedDataTableRowHeightSettings')).toBeVisible();
+      expect(screen.getByText('Sample size')).toBeVisible();
+      expect(screen.queryByTestId('unifiedDataTableHideNullsSettings')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('unifiedDataTableWrapLinesSettings')).not.toBeInTheDocument();
+    });
+
+    it('should call onChangeDocumentsDisplayMode when the view mode is switched to JSON', async () => {
+      const onChangeDocumentsDisplayMode = jest.fn();
+
+      renderWithAllControls({ onChangeDocumentsDisplayMode });
+
+      await userEvent.click(screen.getByTestId('unifiedDataTableViewModeSettings_viewMode_json'));
+
+      expect(onChangeDocumentsDisplayMode).toHaveBeenCalledWith('json');
+    });
+
+    it('should only show sample size, view mode, hide-nulls, and wrap-lines in "JSON" mode', () => {
+      renderWithAllControls({
+        documentsDisplayMode: 'json',
+      });
+
+      expect(screen.getByText('Sample size')).toBeVisible();
+      expect(screen.getByTestId('unifiedDataTableViewModeSettings')).toBeVisible();
+      expect(screen.queryByTestId('unifiedDataTableRowHeightSettings')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('unifiedDataTableHeaderRowHeightSettings')
+      ).not.toBeInTheDocument();
+      expect(screen.queryByTestId('mockDensityControl')).not.toBeInTheDocument();
+
+      // The JSON-only button groups appear with "Hide nulls" off and "Wrap lines" on by default
+      expect(screen.getByTestId('unifiedDataTableHideNulls_off')).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+      expect(screen.getByTestId('unifiedDataTableWrapLines_on')).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+    });
+
+    it('should reflect the provided jsonModeSettings on the button groups', () => {
+      renderWithAllControls({
+        documentsDisplayMode: 'json',
+        jsonModeSettings: { hideNulls: true, wrapLines: false },
+      });
+
+      expect(screen.getByTestId('unifiedDataTableHideNulls_on')).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+      expect(screen.getByTestId('unifiedDataTableWrapLines_off')).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+    });
+
+    it('should call onChangeJsonModeSettings when a JSON setting is toggled', async () => {
+      const onChangeJsonModeSettings = jest.fn();
+
+      renderWithAllControls({
+        documentsDisplayMode: 'json',
+        jsonModeSettings: { wrapLines: true },
+        onChangeJsonModeSettings,
+      });
+
+      await userEvent.click(screen.getByTestId('unifiedDataTableHideNulls_on'));
+
+      expect(onChangeJsonModeSettings).toHaveBeenCalledWith({ hideNulls: true, wrapLines: true });
+    });
+  });
+
+  describe('defaultRenderedNodes', () => {
+    const renderJsonMode = (props: Partial<UnifiedDataTableAdditionalDisplaySettingsProps> = {}) =>
+      renderDisplaySettings({
+        documentsDisplayMode: 'json',
+        onChangeDocumentsDisplayMode: jest.fn(),
+        onChangeJsonModeSettings: jest.fn(),
+        ...props,
+      });
+
+    const getLinesShownInput = () =>
+      screen.getByTestId(
+        (id, el) =>
+          id === 'unifiedDataTableRenderedNodesInput' && el?.getAttribute('type') === 'number'
+      );
+
+    it('is not rendered in table mode', () => {
+      renderJsonMode({ documentsDisplayMode: 'table' });
+
+      expect(screen.queryByTestId('unifiedDataTableRenderedNodesInput')).not.toBeInTheDocument();
+    });
+
+    it('defaults to 50 when unset', () => {
+      renderJsonMode({ jsonModeSettings: {} });
+
+      expect(screen.getByText('Lines shown')).toBeVisible();
+      expect(getLinesShownInput()).toHaveValue(50);
+    });
+
+    it('clamps values above the maximum before propagating', async () => {
+      const onChangeJsonModeSettings = jest.fn();
+      renderJsonMode({ jsonModeSettings: {}, onChangeJsonModeSettings });
+
+      await replaceNumberInputValue(getLinesShownInput(), '999');
+
+      expect(getLinesShownInput()).toHaveValue(200);
+      expect(onChangeJsonModeSettings).toHaveBeenLastCalledWith({ defaultRenderedNodes: 200 });
+    });
+
+    it('clamps values below the minimum before propagating', async () => {
+      const onChangeJsonModeSettings = jest.fn();
+      renderJsonMode({ jsonModeSettings: {}, onChangeJsonModeSettings });
+
+      await replaceNumberInputValue(getLinesShownInput(), '3');
+
+      expect(getLinesShownInput()).toHaveValue(10);
+      expect(onChangeJsonModeSettings).toHaveBeenLastCalledWith({ defaultRenderedNodes: 10 });
     });
   });
 });

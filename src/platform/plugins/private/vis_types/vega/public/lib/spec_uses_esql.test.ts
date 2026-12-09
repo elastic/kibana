@@ -7,73 +7,49 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { specUsesEsql } from './spec_uses_esql';
+import { getESQLQueryVariables } from '@kbn/esql-utils';
+import { getPublishedEsqlQuery } from './spec_uses_esql';
 
-describe('specUsesEsql', () => {
-  it('should return true when data is a single ES|QL data object', () => {
+describe('getPublishedEsqlQuery', () => {
+  it('publishes a single ES|QL source query verbatim', () => {
+    const query = 'FROM logs-* | WHERE machine.os.keyword == ?fizzbuzz';
     const spec = {
       data: {
-        name: 'metric',
         url: {
           '%type%': 'esql',
-          query: 'FROM logs-* | STATS count=COUNT()',
+          query,
         },
       },
     };
 
-    expect(specUsesEsql(spec)).toBe(true);
+    expect(getPublishedEsqlQuery(spec)).toEqual({ esql: query });
   });
 
-  it('should return true when at least one data object in an array is ES|QL', () => {
+  it('publishes a synthetic query whose variables are the union of multi-source names', () => {
     const spec = {
       data: [
         {
-          name: 'regular',
-          url: {
-            '%type%': 'elasticsearch',
-            index: 'logs-*',
-          },
-        },
-        {
-          name: 'metric',
           url: {
             '%type%': 'esql',
-            query: 'FROM logs-* | STATS count=COUNT()',
+            query: 'FROM logs-* | WHERE machine.os.keyword == ?fizzbuzz',
           },
         },
-      ],
-    };
-
-    expect(specUsesEsql(spec)).toBe(true);
-  });
-
-  it('should return false when no data object uses ES|QL', () => {
-    const spec = {
-      data: [
         {
-          name: 'regular',
           url: {
-            '%type%': 'elasticsearch',
-            index: 'logs-*',
+            '%type%': 'esql',
+            query: 'FROM logs-* | WHERE color.keyword == ?color',
           },
         },
       ],
     };
 
-    expect(specUsesEsql(spec)).toBe(false);
+    const published = getPublishedEsqlQuery(spec);
+    expect(published).toBeDefined();
+    expect(new Set(getESQLQueryVariables(published!.esql))).toEqual(new Set(['color', 'fizzbuzz']));
   });
 
-  it('should return false when the spec has no data', () => {
-    expect(specUsesEsql({})).toBe(false);
-  });
-
-  it('should return false when data.url is a string, not an ES|QL object', () => {
-    const spec = {
-      data: {
-        url: 'https://example.com/data.json',
-      },
-    };
-
-    expect(specUsesEsql(spec)).toBe(false);
+  it('is unset when the spec has no ES|QL source', () => {
+    expect(getPublishedEsqlQuery({ mark: 'point' })).toBeUndefined();
+    expect(getPublishedEsqlQuery(undefined)).toBeUndefined();
   });
 });

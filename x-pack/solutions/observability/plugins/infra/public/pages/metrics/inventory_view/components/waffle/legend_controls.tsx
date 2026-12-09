@@ -88,7 +88,7 @@ const createDraftState = (
     bounds: convertBoundsToPercents(boundsOverride),
     legend: {
       ...options,
-      rules: type === 'steps' ? options.rules ?? defaultSteps : options.rules,
+      rules: type === 'steps' ? (options.rules ?? defaultSteps) : options.rules,
     },
     type,
   };
@@ -275,7 +275,6 @@ export const LegendControls = ({
         })}
       </EuiPopoverTitle>
       <EuiButtonGroup
-        color="primary"
         idSelected={draft.type}
         isFullWidth={true}
         legend={i18n.translate('xpack.infra.legendControls.legendOptionsPopoverTypeLabel', {

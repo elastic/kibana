@@ -8,26 +8,28 @@
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import {
+  ES_ARCHIVE_PATHS,
+  KIBANA_SAMPLE_DATA_LOGS_TSDB_INDEX,
+  TSDB_IN_RANGE_DATES,
+} from '../../../common/fixtures/constants';
+import {
   ROLLED_UP_MEDIAN_WARNING,
   TSDB_DATA_VIEW_ID,
   TSDB_DOWNSAMPLED_DATA_VIEW_ID,
-  TSDB_ES_ARCHIVE,
-  TSDB_INDEX,
-  TSDB_TIME_RANGE,
   test,
 } from '../fixtures';
 
 test.describe('Lens TSDB query and editor behavior', { tag: tags.deploymentAgnostic }, () => {
   let downsampledTargetIndex = '';
-  const downsampledDataViewTitle = `${TSDB_INDEX},${TSDB_INDEX}_downsampled`;
+  const downsampledDataViewTitle = `${KIBANA_SAMPLE_DATA_LOGS_TSDB_INDEX},${KIBANA_SAMPLE_DATA_LOGS_TSDB_INDEX}_downsampled`;
   const createdDataViewIds: string[] = [];
 
   test.beforeAll(async ({ apiServices, esArchiver, tsdbHelper, uiSettings }) => {
-    await esArchiver.loadIfNeeded(TSDB_ES_ARCHIVE);
+    await esArchiver.loadIfNeeded(ES_ARCHIVE_PATHS.KIBANA_SAMPLE_DATA_LOGS_TSDB);
 
     const { data: tsdbDataView } = await apiServices.dataViews.create({
       id: TSDB_DATA_VIEW_ID,
-      title: TSDB_INDEX,
+      title: KIBANA_SAMPLE_DATA_LOGS_TSDB_INDEX,
       timeFieldName: '@timestamp',
       override: true,
     });
@@ -35,12 +37,13 @@ test.describe('Lens TSDB query and editor behavior', { tag: tags.deploymentAgnos
 
     await uiSettings.set({
       'dateFormat:tz': 'UTC',
-      'timepicker:timeDefaults': JSON.stringify(TSDB_TIME_RANGE),
+      'timepicker:timeDefaults': JSON.stringify(TSDB_IN_RANGE_DATES),
     });
 
-    downsampledTargetIndex = await tsdbHelper.downsampleTSDBIndex(TSDB_INDEX, {
-      isStream: false,
-    });
+    downsampledTargetIndex = await tsdbHelper.downsampleTSDBIndex(
+      KIBANA_SAMPLE_DATA_LOGS_TSDB_INDEX,
+      { isStream: false }
+    );
     const { data: downsampleDataView } = await apiServices.dataViews.create({
       id: TSDB_DOWNSAMPLED_DATA_VIEW_ID,
       title: downsampledDataViewTitle,
@@ -63,7 +66,7 @@ test.describe('Lens TSDB query and editor behavior', { tag: tags.deploymentAgnos
     if (downsampledTargetIndex) {
       await esClient.indices.delete({ index: downsampledTargetIndex }, { ignore: [404] });
     }
-    await esClient.indices.delete({ index: TSDB_INDEX }, { ignore: [404] });
+    await esClient.indices.delete({ index: KIBANA_SAMPLE_DATA_LOGS_TSDB_INDEX }, { ignore: [404] });
   });
 
   test('defaults to median without warnings for non-rolled-up metrics', async ({
@@ -72,7 +75,7 @@ test.describe('Lens TSDB query and editor behavior', { tag: tags.deploymentAgnos
     uiSettings,
   }) => {
     await uiSettings.set({ defaultIndex: TSDB_DATA_VIEW_ID });
-    await pageObjects.lens.openFullEditor();
+    await pageObjects.lens.workspace.openFullEditor();
 
     await test.step('defaults to median', async () => {
       const fieldLocator = page.testSubj.locator('lnsFieldListPanelField-bytes_gauge');
@@ -99,7 +102,7 @@ test.describe('Lens TSDB query and editor behavior', { tag: tags.deploymentAgnos
     uiSettings,
   }) => {
     await uiSettings.set({ defaultIndex: TSDB_DOWNSAMPLED_DATA_VIEW_ID });
-    await pageObjects.lens.openFullEditor();
+    await pageObjects.lens.workspace.openFullEditor();
     await expect(page.testSubj.locator('lns_layerIndexPatternLabel')).toHaveAttribute(
       'title',
       downsampledDataViewTitle
@@ -117,20 +120,20 @@ test.describe('Lens TSDB query and editor behavior', { tag: tags.deploymentAgnos
     await expect(page.testSubj.locator('median-partial-warning')).toBeVisible();
     await page.testSubj.locator('lns-indexPatternDimension-median').click();
     await pageObjects.lens.waitForVisualization('xyVisChart');
-    await pageObjects.lens.openMessageList();
-    await expect(pageObjects.lens.getMessageListItems('warning')).toContainText(
+    await pageObjects.lens.workspace.openMessageList();
+    await expect(pageObjects.lens.workspace.getMessageListItems('warning')).toContainText(
       ROLLED_UP_MEDIAN_WARNING
     );
-    await pageObjects.lens.closeMessageList();
+    await pageObjects.lens.workspace.closeMessageList();
     await pageObjects.lens.closeDimensionEditor();
 
     await pageObjects.lens.save('New', { addToDashboard: 'new' });
     await pageObjects.dashboard.waitForRenderComplete();
-    await pageObjects.lens.openMessageList();
-    await expect(pageObjects.lens.getMessageListItems('warning')).toContainText(
+    await pageObjects.lens.workspace.openMessageList();
+    await expect(pageObjects.lens.workspace.getMessageListItems('warning')).toContainText(
       ROLLED_UP_MEDIAN_WARNING
     );
-    await pageObjects.lens.closeMessageList();
+    await pageObjects.lens.workspace.closeMessageList();
   });
 
   test('allows supported operations and rejects unsupported operations for time series fields', async ({
@@ -166,7 +169,7 @@ test.describe('Lens TSDB query and editor behavior', { tag: tags.deploymentAgnos
 
       await test.step(`supported ${fieldType} operations`, async () => {
         // Reset editor for each field type to get empty dimension slots
-        await pageObjects.lens.openFullEditor();
+        await pageObjects.lens.workspace.openFullEditor();
 
         await pageObjects.lens.configureDimension({
           dimension: 'lnsXY_xDimensionPanel > lns-empty-dimension',
@@ -185,9 +188,10 @@ test.describe('Lens TSDB query and editor behavior', { tag: tags.deploymentAgnos
             page.testSubj.locator(`lns-indexPatternDimension-${operation} incompatible`)
           ).toHaveCount(0);
           await pageObjects.lens.selectOperation(operation);
-          // .euiFormErrorText is an EUI-internal CSS class — no data-test-subj available yet
           await expect(
-            page.locator('[data-test-subj="indexPattern-field-selection-row"] .euiFormErrorText')
+            page.testSubj
+              .locator('indexPattern-field-selection-row')
+              .getByText('This field does not work with the selected function.')
           ).toHaveCount(0);
           await pageObjects.lens.selectOperation('min');
         }
@@ -205,10 +209,11 @@ test.describe('Lens TSDB query and editor behavior', { tag: tags.deploymentAgnos
             page.testSubj.locator(`lns-indexPatternDimension-${operation} incompatible`)
           ).toBeVisible();
           await pageObjects.lens.selectOperation(operation, true);
-          // .euiFormErrorText is an EUI-internal CSS class — no data-test-subj available yet
           await expect(
-            page.locator('[data-test-subj="indexPattern-field-selection-row"] .euiFormErrorText')
-          ).toHaveText('This field does not work with the selected function.');
+            page.testSubj
+              .locator('indexPattern-field-selection-row')
+              .getByText('This field does not work with the selected function.')
+          ).toBeVisible();
           await pageObjects.lens.selectOperation('min');
         }
         await pageObjects.lens.closeDimensionEditor();
@@ -222,7 +227,7 @@ test.describe('Lens TSDB query and editor behavior', { tag: tags.deploymentAgnos
     uiSettings,
   }) => {
     await uiSettings.set({ defaultIndex: TSDB_DATA_VIEW_ID });
-    await pageObjects.lens.openFullEditor();
+    await pageObjects.lens.workspace.openFullEditor();
     await pageObjects.lens.configureDimension({
       dimension: 'lnsXY_xDimensionPanel > lns-empty-dimension',
       operation: 'date_histogram',
@@ -248,7 +253,7 @@ test.describe('Lens TSDB query and editor behavior', { tag: tags.deploymentAgnos
     ).toBeVisible();
     await pageObjects.lens.closeDimensionEditor();
 
-    await pageObjects.lens.openFullEditor();
+    await pageObjects.lens.workspace.openFullEditor();
     await pageObjects.lens.configureDimension({
       dimension: 'lnsXY_yDimensionPanel > lns-empty-dimension',
       operation: 'min',

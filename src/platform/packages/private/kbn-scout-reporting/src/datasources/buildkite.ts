@@ -12,8 +12,10 @@
  */
 export interface BuildkiteMetadata {
   branch?: string;
+  target_branch?: string;
   commit?: string;
   job_id?: string;
+  retry_count?: number;
   message?: string;
   build: {
     id?: string;
@@ -46,6 +48,11 @@ export interface BuildkiteMetadata {
   };
 }
 
+const parseRetryCount = (value: string | undefined): number => {
+  const parsed = Number.parseInt(value ?? '', 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+};
+
 /**
  * Buildkite information extracted from environment variables
  *
@@ -55,8 +62,14 @@ export const buildkite: BuildkiteMetadata =
   process.env.BUILDKITE === 'true'
     ? {
         branch: process.env.BUILDKITE_BRANCH,
+        target_branch:
+          process.env.GITHUB_PR_TARGET_BRANCH ||
+          process.env.MERGE_QUEUE_TARGET_BRANCH ||
+          process.env.BUILDKITE_PULL_REQUEST_BASE_BRANCH ||
+          process.env.BUILDKITE_BRANCH,
         commit: process.env.BUILDKITE_COMMIT,
         job_id: process.env.BUILDKITE_JOB_ID,
+        retry_count: parseRetryCount(process.env.BUILDKITE_RETRY_COUNT),
         build: {
           id: process.env.BUILDKITE_BUILD_ID,
           number: process.env.BUILDKITE_BUILD_NUMBER,

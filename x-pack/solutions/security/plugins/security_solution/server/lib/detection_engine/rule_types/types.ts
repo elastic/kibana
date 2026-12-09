@@ -22,6 +22,7 @@ import type {
   AlertInstanceState,
   AlertInstanceContext,
   RuleExecutorServices,
+  CpsData,
 } from '@kbn/alerting-plugin/server';
 import type { WithoutReservedActionGroups } from '@kbn/alerting-plugin/common';
 import type { ListClient } from '@kbn/lists-plugin/server';
@@ -33,6 +34,7 @@ import type { Filter } from '@kbn/es-query';
 import type { LicensingPluginSetup } from '@kbn/licensing-plugin/server';
 import type { DocLinksServiceSetup, KibanaRequest } from '@kbn/core/server';
 import type { EntityStoreStartContract, EntityStoreCRUDClient } from '@kbn/entity-store/server';
+import type { DetectionRulesAuthz } from '../../../../common/detection_engine/rule_management/authz';
 import type { EndpointAppContextService } from '../../../endpoint/endpoint_app_context_services';
 import type { CheckOsqueryResponseActionAuthz } from '../../../endpoint/services/actions/utils/rule_response_actions_validators';
 import type { RulePreviewLoggedRequest } from '../../../../common/api/detection_engine/rule_preview/rule_preview.gen';
@@ -94,6 +96,10 @@ export interface SecuritySharedParams<TParams extends RuleParams = RuleParams> {
   mergeStrategy: ConfigType['alertMergeStrategy'];
   primaryTimestamp: string;
   secondaryTimestamp?: string;
+  /** Timestamp fields mapped as date_nanos in at least one of the input indices */
+  dateNanosTimestampFields: string[];
+  /** Timestamp fields mapped as both date and date_nanos across the input indices */
+  mixedTimestampFields: string[];
   aggregatableTimestampField: string;
   unprocessedExceptions: ExceptionListItemSchema[];
   exceptionFilter: Filter | undefined;
@@ -109,13 +115,16 @@ export interface SecuritySharedParams<TParams extends RuleParams = RuleParams> {
   eventsTelemetry: ITelemetryEventsSender | undefined;
   licensing: LicensingPluginSetup;
   scheduleNotificationResponseActionsService: ScheduleNotificationResponseActionsService;
+  analytics?: AnalyticsServiceSetup;
+  /** Cross-project search scope of the rule run, when CPS is enabled */
+  cpsData?: CpsData;
 }
 
 type SecurityActionGroupId = 'default';
 
 export type SecurityExecutorOptions<
   TParams extends RuleParams,
-  TState extends RuleTypeState
+  TState extends RuleTypeState,
 > = RuleExecutorOptions<
   TParams,
   TState,
@@ -166,6 +175,7 @@ export interface CreateSecurityRuleTypeWrapperProps {
   scheduleNotificationResponseActionsService: ScheduleNotificationResponseActionsService;
   endpointAppContextService: EndpointAppContextService;
   getEntityStore: () => Promise<EntityStoreStartContract>;
+  getRulesAuthz: (request: KibanaRequest) => Promise<DetectionRulesAuthz>;
   /**
    * Returns a request-scoped osquery response action authorization checker, used
    * when authorizing rule `responseActions` on write paths. Optional because
@@ -250,7 +260,7 @@ export type EventHit = Exclude<TypeOfFieldMap<EcsFieldMap>, '@timestamp'> & {
 export type WrappedEventHit = BaseHit<EventHit>;
 
 export type SignalSearchResponse<
-  TAggregations = Record<estypes.AggregateName, estypes.AggregationsAggregate>
+  TAggregations = Record<estypes.AggregateName, estypes.AggregationsAggregate>,
 > = estypes.SearchResponse<SignalSource, TAggregations>;
 export type SignalSourceHit = estypes.SearchHit<SignalSource>;
 export type AlertSourceHit = estypes.SearchHit<DetectionAlert800>;

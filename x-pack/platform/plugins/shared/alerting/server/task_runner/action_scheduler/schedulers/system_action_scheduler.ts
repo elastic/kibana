@@ -7,6 +7,7 @@
 
 import type { AlertInstanceState, AlertInstanceContext } from '@kbn/alerting-state-types';
 import type { RuleSystemAction, RuleTypeParams } from '@kbn/alerting-types';
+import { createTaskRunnerLogger } from '../../lib';
 import type { CombinedSummarizedAlerts } from '../../../types';
 import type { RuleTypeState, RuleAlertData } from '../../../../common';
 import type { GetSummarizedAlertsParams } from '../../../alerts_client/types';
@@ -31,9 +32,8 @@ export class SystemActionScheduler<
   Context extends AlertInstanceContext,
   ActionGroupIds extends string,
   RecoveryActionGroupId extends string,
-  AlertData extends RuleAlertData
-> implements IActionScheduler<State, Context, ActionGroupIds, RecoveryActionGroupId>
-{
+  AlertData extends RuleAlertData,
+> implements IActionScheduler<State, Context, ActionGroupIds, RecoveryActionGroupId> {
   private actions: RuleSystemAction[] = [];
   private snoozedAlertIdsSet: Set<string> = new Set();
 
@@ -55,7 +55,7 @@ export class SystemActionScheduler<
     this.snoozedAlertIdsSet = context.activeSnoozedIds ?? new Set();
 
     // only process system actions when rule type supports summarized alerts
-    this.actions = canGetSummarizedAlerts ? context.rule.systemActions ?? [] : [];
+    this.actions = canGetSummarizedAlerts ? (context.rule.systemActions ?? []) : [];
   }
 
   public get priority(): number {
@@ -70,6 +70,14 @@ export class SystemActionScheduler<
       summarizedAlerts: CombinedSummarizedAlerts;
     }> = [];
     const results: ActionsToSchedule[] = [];
+    const logger = createTaskRunnerLogger({
+      logger: this.context.logger,
+      labels: {
+        ruleId: this.context.rule.id,
+        ruleType: this.context.ruleType.id,
+        spaceId: this.context.taskInstance.params.spaceId,
+      },
+    });
 
     for (const action of this.actions) {
       const options: GetSummarizedAlertsParams = {
@@ -99,7 +107,7 @@ export class SystemActionScheduler<
     const ruleUrl = buildRuleUrl({
       getViewInAppRelativeUrl: this.context.ruleType.getViewInAppRelativeUrl,
       kibanaBaseUrl: this.context.taskRunnerContext.kibanaBaseUrl,
-      logger: this.context.logger,
+      logger,
       rule: this.context.rule,
       spaceId: this.context.taskInstance.params.spaceId,
     });
@@ -112,7 +120,7 @@ export class SystemActionScheduler<
           action,
           actionsConfigMap: this.context.taskRunnerContext.actionsConfigMap,
           isActionExecutable: this.context.taskRunnerContext.actionsPlugin.isActionExecutable,
-          logger: this.context.logger,
+          logger,
           ruleId: this.context.rule.id,
           ruleRunMetricsStore: this.context.ruleRunMetricsStore,
         })
@@ -126,8 +134,16 @@ export class SystemActionScheduler<
 
       // System actions without an adapter cannot be executed
       if (!hasConnectorAdapter) {
-        this.context.logger.warn(
-          `Rule "${this.context.rule.id}" skipped scheduling system action "${action.id}" because no connector adapter is configured`
+        logger.warn(
+          `Rule "${this.context.rule.id}" skipped scheduling system action "${action.id}" because no connector adapter is configured`,
+          {
+            labels: {
+              actionId: action.id,
+              actionTypeId: action.actionTypeId,
+              ruleId: this.context.rule.id,
+              executionId: this.context.executionId,
+            },
+          }
         );
 
         continue;
@@ -164,6 +180,8 @@ export class SystemActionScheduler<
           action: actionToRun,
           apiKey: this.context.apiKey,
           apiKeyId: this.context.apiKeyId,
+          uiamApiKeyId: this.context.uiamApiKeyId,
+          uiamApiKeyExternal: this.context.uiamApiKeyExternal,
           executionId: this.context.executionId,
           priority: this.context.priority,
           ruleConsumer: this.context.ruleConsumer,

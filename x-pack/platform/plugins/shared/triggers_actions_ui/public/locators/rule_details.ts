@@ -7,11 +7,12 @@
 
 import type { FilterControlConfig } from '@kbn/alerts-ui-shared';
 import { DEFAULT_CONTROLS } from '@kbn/alerts-ui-shared/src/alert_filter_controls/constants';
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/public';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-browser';
 import type { LocatorDefinition } from '@kbn/share-plugin/public';
 import {
   RULE_DETAILS_ALERTS_TAB,
   RULE_DETAILS_HISTORY_TAB,
+  STACK_MANAGEMENT_RULES_HOST,
   getRulesAppDetailsRoute,
   ruleDetailsLocatorID,
   type RuleDetailsLocatorParams,
@@ -26,7 +27,9 @@ export class RuleDetailsLocatorDefinition implements LocatorDefinition<RuleDetai
   public readonly id = ruleDetailsLocatorID;
 
   public readonly getLocation = async (params: RuleDetailsLocatorParams) => {
-    const { controlConfigs, ruleId, kuery, rangeTo, tabId, rangeFrom } = params;
+    const { controlConfigs, ruleId, kuery, rangeTo, tabId, rangeFrom, host } = params;
+    const { app, pathPrefix } = host ?? STACK_MANAGEMENT_RULES_HOST;
+
     const appState: {
       tabId?: RuleDetailsTabId;
       rangeFrom?: string;
@@ -41,7 +44,7 @@ export class RuleDetailsLocatorDefinition implements LocatorDefinition<RuleDetai
     appState.controlConfigs =
       (controlConfigs as FilterControlConfig[] | undefined) ?? DEFAULT_CONTROLS;
 
-    let path = getRuleDetailsPath(ruleId);
+    let path = `${pathPrefix}${getRuleDetailsPath(ruleId)}`;
 
     if (tabId === RULE_DETAILS_ALERTS_TAB) {
       path = `${path}?tabId=${tabId}`;
@@ -56,7 +59,7 @@ export class RuleDetailsLocatorDefinition implements LocatorDefinition<RuleDetai
     }
 
     return {
-      app: 'rules',
+      app,
       path,
       state: {},
     };

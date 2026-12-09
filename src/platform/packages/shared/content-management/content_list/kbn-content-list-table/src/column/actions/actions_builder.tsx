@@ -13,8 +13,9 @@ import { EuiFlexGroup, EuiFlexItem, EuiSkeletonRectangle } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { ContentListItem } from '@kbn/content-list-provider';
-import type { ParsedPart, SkeletonOutput } from '@kbn/content-list-assembly';
+import type { ParsedPart } from '@kbn/ui-react-assembly';
 import { CONTENT_LIST_TEST_SUBJECTS } from '@kbn/content-list-common';
+import type { SkeletonOutput } from '../../skeleton/descriptor';
 import type { ColumnBuilderContext } from '../types';
 import { column } from '../part';
 import { getColumnLayoutProps, pickAttribute, type ColumnLayoutProps } from '../layout';
@@ -73,8 +74,10 @@ const getActionsColumnDefaultWidth = (
  * These are the declarative attributes consumers pass in JSX. The actions builder
  * reads them directly from the parsed attributes.
  */
-export interface ActionsColumnProps
-  extends Pick<ColumnLayoutProps, 'width' | 'minWidth' | 'maxWidth'> {
+export interface ActionsColumnProps extends Pick<
+  ColumnLayoutProps,
+  'width' | 'minWidth' | 'maxWidth'
+> {
   /** Custom column title. Defaults to `'Actions'`. */
   columnTitle?: string;
   /**

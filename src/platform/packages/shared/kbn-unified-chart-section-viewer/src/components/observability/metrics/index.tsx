@@ -8,13 +8,14 @@
  */
 
 import React from 'react';
-import { PerformanceContextProvider } from '@kbn/ebt-tools';
+import { PerformanceContextProvider } from '@kbn/ebt-tools/react';
 import { MetricsExperienceGrid } from './metrics_experience_grid';
 import { withRestorableState } from '../../../restorable_state';
 import { MetricsExperienceStateProvider } from './context/metrics_experience_state_provider';
 import { EventBasedTelemetryProvider } from '../../../context/ebt_telemetry_context';
 import { ChartSectionInspectorProvider } from '../../../context/chart_section_inspector';
 import { ExternalServicesProvider } from '../../../context/external_services';
+import { ChartLoadedContextProvider } from '../../../context/chart_loaded_context';
 import type { UnifiedMetricsGridProps } from '../../../types';
 
 const InternalUnifiedMetricsExperienceGrid = (props: UnifiedMetricsGridProps) => {
@@ -22,9 +23,9 @@ const InternalUnifiedMetricsExperienceGrid = (props: UnifiedMetricsGridProps) =>
     <PerformanceContextProvider>
       <EventBasedTelemetryProvider analytics={props.services.analytics}>
         <ChartSectionInspectorProvider setLensRequestAdapter={props.setLensRequestAdapter}>
-          <ExternalServicesProvider externalServices={props.externalServices}>
+          <ChartLoadedContextProvider onChartLoaded={props.onChartLoaded}>
             <MetricsExperienceGrid {...props} />
-          </ExternalServicesProvider>
+          </ChartLoadedContextProvider>
         </ChartSectionInspectorProvider>
       </EventBasedTelemetryProvider>
     </PerformanceContextProvider>
@@ -33,16 +34,20 @@ const InternalUnifiedMetricsExperienceGrid = (props: UnifiedMetricsGridProps) =>
 
 const InternalUnifiedMetricsExperienceGridWithState = (props: UnifiedMetricsGridProps) => {
   return (
-    <MetricsExperienceStateProvider
-      profileId={props.profileId}
-      gridSettings={props.gridSettings}
-      onGridSettingsChange={props.onGridSettingsChange}
-      getRecentlyExploredMetrics={props.getRecentlyExploredMetrics}
-      discoverFetch$={props.fetch$}
-      onMetricExplored={props.onMetricExplored}
-    >
-      <InternalUnifiedMetricsExperienceGrid {...props} />
-    </MetricsExperienceStateProvider>
+    <ExternalServicesProvider externalServices={props.externalServices}>
+      <MetricsExperienceStateProvider
+        profileId={props.profileId}
+        gridSettings={props.gridSettings}
+        onGridSettingsChange={props.onGridSettingsChange}
+        metricsSort={props.metricsSort}
+        onMetricsSortChange={props.onMetricsSortChange}
+        getRecentlyExploredMetrics={props.getRecentlyExploredMetrics}
+        discoverFetch$={props.fetch$}
+        onMetricExplored={props.onMetricExplored}
+      >
+        <InternalUnifiedMetricsExperienceGrid {...props} />
+      </MetricsExperienceStateProvider>
+    </ExternalServicesProvider>
   );
 };
 

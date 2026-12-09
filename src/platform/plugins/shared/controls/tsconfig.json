@@ -8,10 +8,12 @@
     "public/**/*",
     "public/**/*.json",
     "server/**/*",
+    "test/scout/**/*",
     "../../../../../typings/**/*",
     "./jest_setup.ts"
   ],
   "kbn_references": [
+    "@kbn/data-source",
     "@kbn/core",
     "@kbn/embeddable-plugin",
     "@kbn/dashboard-plugin",
@@ -19,7 +21,6 @@
     "@kbn/data-plugin",
     "@kbn/es-query",
     "@kbn/data-views-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/i18n",
     "@kbn/i18n-react",
     "@kbn/datemath",
@@ -28,10 +29,13 @@
     "@kbn/presentation-publishing",
     "@kbn/content-management-utils",
     "@kbn/field-formats-plugin",
+    "@kbn/field-types",
     "@kbn/std",
     "@kbn/esql-types",
     "@kbn/css-utils",
     "@kbn/esql-utils",
+    "@kbn/esql-controls-utils",
+    "@kbn/esql-browser",
     "@kbn/search-types",
     "@kbn/controls-constants",
     "@kbn/controls-schemas",
@@ -44,8 +48,9 @@
     "@kbn/esql",
     "@kbn/presentation-publishing-schemas",
     "@kbn/controls-renderer",
-    "@kbn/field-formats-common",
-    "@kbn/ui-callout"
+    "@kbn/ui-callout",
+    "@kbn/kibana-utils-server",
+    "@kbn/scout"
   ],
   "exclude": ["target/**/*"]
 }

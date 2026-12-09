@@ -26,6 +26,8 @@ import type { TaskClaimerOpts, TaskClaimerFn, ClaimOwnershipResult } from '../ta
 import { getTaskClaimer } from '../task_claimers';
 import type { TaskPartitioner } from '../lib/task_partitioner';
 import { createWrappedLogger } from '../lib/wrapped_logger';
+import type { TaskExecutionControlState } from '../execution_control';
+import { DEFAULT_EXECUTION_CONTROL_STATE } from '../execution_control';
 
 export type { ClaimOwnershipResult } from '../task_claimers';
 export interface TaskClaimingOpts {
@@ -35,8 +37,12 @@ export interface TaskClaimingOpts {
   taskStore: TaskStore;
   maxAttempts: number;
   excludedTaskTypes: string[];
+  // Ids of individual tasks held back by configuration. Defaults to none.
+  excludedTaskIds?: string[];
   getAvailableCapacity: (taskType?: string) => number;
   taskPartitioner: TaskPartitioner;
+  // Runtime task execution control (pause/resume). Defaults to unpaused.
+  getExecutionControlState?: () => TaskExecutionControlState;
 }
 
 export interface OwnershipClaimingOpts {
@@ -82,7 +88,9 @@ export class TaskClaiming {
   private logger: Logger;
   private readonly taskClaimingBatchesByType: TaskClaimingBatches;
   private readonly taskMaxAttempts: Record<string, number>;
-  private readonly excludedTaskTypes: string[];
+  private readonly staticExcludedTaskTypes: string[];
+  private readonly staticExcludedTaskIds: string[];
+  private readonly getExecutionControlState: () => TaskExecutionControlState;
   private readonly taskClaimer: TaskClaimerFn;
   private readonly taskPartitioner: TaskPartitioner;
 
@@ -100,7 +108,10 @@ export class TaskClaiming {
     this.logger = createWrappedLogger({ logger: opts.logger, tags: ['taskClaiming'] });
     this.taskClaimingBatchesByType = this.partitionIntoClaimingBatches(this.definitions);
     this.taskMaxAttempts = Object.fromEntries(this.normalizeMaxAttempts(this.definitions));
-    this.excludedTaskTypes = opts.excludedTaskTypes;
+    this.staticExcludedTaskTypes = opts.excludedTaskTypes;
+    this.staticExcludedTaskIds = opts.excludedTaskIds ?? [];
+    this.getExecutionControlState =
+      opts.getExecutionControlState ?? (() => DEFAULT_EXECUTION_CONTROL_STATE);
     this.taskClaimer = getTaskClaimer(this.logger, opts.strategy);
     this.events$ = new Subject<TaskClaim>();
     this.taskPartitioner = opts.taskPartitioner;
@@ -113,8 +124,8 @@ export class TaskClaiming {
         definition.maxConcurrency
           ? 'limitedConcurrency'
           : definition.maxConcurrency === 0
-          ? 'skippedTypes'
-          : 'unlimitedConcurrency'
+            ? 'skippedTypes'
+            : 'unlimitedConcurrency'
     );
 
     if (skippedTypes?.length) {
@@ -157,6 +168,14 @@ export class TaskClaiming {
   public async claimAvailableTasksIfCapacityIsAvailable(
     claimingOptions: Omit<OwnershipClaimingOpts, 'size' | 'taskTypes'>
   ): Promise<Result<ClaimOwnershipResult, FillPoolResult>> {
+    const executionControl = this.getExecutionControlState();
+    if (executionControl.paused) {
+      this.logger.debug(
+        `[Task Ownership]: Task Manager execution is paused by an operator; skipping claim cycle.`
+      );
+      return asErr(FillPoolResult.NoTasksClaimed);
+    }
+
     if (this.getAvailableCapacity()) {
       try {
         const opts: TaskClaimerOpts = {
@@ -167,7 +186,10 @@ export class TaskClaiming {
           getCapacity: this.getAvailableCapacity,
           definitions: this.definitions,
           taskMaxAttempts: this.taskMaxAttempts,
-          excludedTaskTypes: this.excludedTaskTypes,
+          // Merge the statically-excluded task types (config) with the
+          // runtime paused task types so both are dropped from the claim.
+          excludedTaskTypes: [...this.staticExcludedTaskTypes, ...executionControl.pausedTaskTypes],
+          excludedTaskIds: this.staticExcludedTaskIds,
           logger: this.logger,
           taskPartitioner: this.taskPartitioner,
         };

@@ -17,9 +17,11 @@ project:
   owner: '@elastic/workchat-eng'
   sourceRoot: x-pack/platform/plugins/shared/agent_builder_workflows
 dependsOn:
+  - '@kbn/agent-builder-elastic-ai-index-ki-types'
   - '@kbn/core'
   - '@kbn/logging'
   - '@kbn/config-schema'
+  - '@kbn/actions-plugin'
   - '@kbn/agent-builder-server'
   - '@kbn/agent-builder-browser'
   - '@kbn/agent-builder-common'
@@ -42,6 +44,8 @@ dependsOn:
   - '@kbn/react-query'
   - '@kbn/agent-builder-workflow-gen'
   - '@kbn/security-plugin-types-server'
+  - '@kbn/workflows-extensions'
+  - '@kbn/triggers-actions-ui-plugin'
 tags:
   - plugin
   - prod
@@ -55,6 +59,4 @@ fileGroups:
     - server/**/*
     - '!target/**/*'
     - '!.storybook/**/*.js'
-  jest-config:
-    - jest.config.js
 tasks: {}

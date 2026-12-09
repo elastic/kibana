@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import {
   AppStatus,
   DEFAULT_APP_CATEGORIES,
@@ -20,7 +21,10 @@ import { i18n } from '@kbn/i18n';
 import { CONTEXT_ENGINE_ENABLED_SETTING_ID } from '@kbn/management-settings-ids';
 import { from, map, switchMap } from 'rxjs';
 import { CONTEXT_ENGINE_APP_ID, CONTEXT_ENGINE_APP_PATH } from '../common/features';
+import type { ContextEngineAppChromeAdapter } from './app_chrome_adapter';
+import { registerContextEngineStepDefinitions } from './step_types';
 import type {
+  AgentBuilderIntegration,
   ContextEnginePluginSetup,
   ContextEnginePluginStart,
   ContextEngineSetupDependencies,
@@ -37,19 +41,34 @@ const VISIBLE_LOCATIONS: readonly AppDeepLinkLocations[] = [
   'globalSearch',
 ];
 
-export class ContextEnginePlugin
-  implements
-    Plugin<
-      ContextEnginePluginSetup,
-      ContextEnginePluginStart,
-      ContextEngineSetupDependencies,
-      ContextEngineStartDependencies
-    >
-{
+export class ContextEnginePlugin implements Plugin<
+  ContextEnginePluginSetup,
+  ContextEnginePluginStart,
+  ContextEngineSetupDependencies,
+  ContextEngineStartDependencies
+> {
+  private agentBuilderPromise: Promise<AgentBuilderPluginStart | undefined> =
+    Promise.resolve(undefined);
+  private appChromeAdapter: ContextEngineAppChromeAdapter | undefined;
+
+  /** Registered suggest-automation hooks from context_engine_agent_builder. */
+  private agentBuilderIntegration?: AgentBuilderIntegration;
+
   constructor(_context: PluginInitializerContext) {}
 
-  setup(core: CoreSetup<ContextEngineStartDependencies>): ContextEnginePluginSetup {
+  setup(
+    core: CoreSetup<ContextEngineStartDependencies, ContextEnginePluginStart>,
+    setupDeps: ContextEngineSetupDependencies
+  ): ContextEnginePluginSetup {
+    registerContextEngineStepDefinitions(setupDeps.workflowsExtensions);
+
+    this.setupAgentBuilderStart(core);
+
     const startServices = core.getStartServices();
+    const getAgentBuilder = () => this.agentBuilderPromise;
+    const getAppChromeAdapter = () => this.appChromeAdapter;
+    const getAgentBuilderIntegration = (): AgentBuilderIntegration | undefined =>
+      this.agentBuilderIntegration;
 
     core.application.register({
       id: CONTEXT_ENGINE_APP_ID,
@@ -57,6 +76,7 @@ export class ContextEnginePlugin
       category: DEFAULT_APP_CATEGORIES.enterpriseSearch,
       title: APP_TITLE,
       euiIconType: 'logoElasticsearch',
+      order: 2061,
       visibleIn: [...VISIBLE_LOCATIONS],
       // Inaccessible by default: the app and its routes are gated until the advanced
       // setting is on. While inaccessible, core also removes it from every navigation
@@ -66,34 +86,60 @@ export class ContextEnginePlugin
       updater$: from(startServices).pipe(
         switchMap(([coreStart]) =>
           coreStart.uiSettings.get$<boolean>(CONTEXT_ENGINE_ENABLED_SETTING_ID, false).pipe(
-            map(
-              (settingEnabled): AppUpdater =>
-                () => ({
-                  status: settingEnabled ? AppStatus.accessible : AppStatus.inaccessible,
-                })
-            )
+            map((settingEnabled): AppUpdater => () => ({
+              status: settingEnabled ? AppStatus.accessible : AppStatus.inaccessible,
+            }))
           )
         )
       ),
       defaultPath: '/',
       async mount(params: AppMountParameters) {
-        const { mountApp } = await import('./application');
+        const [{ mountApp }, { createAnalyzeChatOpener }] = await Promise.all([
+          import('./application'),
+          import('./analyze_chat_opener'),
+        ]);
         const [coreStart, pluginsStart] = await core.getStartServices();
+        const agentBuilder = await getAgentBuilder();
+        const chatOpener = createAnalyzeChatOpener({ coreStart, agentBuilder });
         coreStart.chrome.docTitle.change(APP_TITLE);
+        const appChrome = getAppChromeAdapter();
+        await appChrome?.handleOnAppMount();
         return mountApp({
           core: coreStart,
           plugins: pluginsStart,
           element: params.element,
           history: params.history,
+          getChatOpener: () => chatOpener,
+          appChrome,
+          getAgentBuilderIntegration,
         });
       },
     });
 
-    return {};
+    return {
+      registerAppChromeAdapter: (adapter: ContextEngineAppChromeAdapter) => {
+        this.appChromeAdapter = adapter;
+      },
+    };
+  }
+
+  private setupAgentBuilderStart(core: CoreSetup<ContextEngineStartDependencies>): void {
+    try {
+      this.agentBuilderPromise = core.plugins
+        .onStart<{ agentBuilder: AgentBuilderPluginStart }>('agentBuilder')
+        .then(({ agentBuilder }) => (agentBuilder.found ? agentBuilder.contract : undefined))
+        .catch(() => undefined);
+    } catch {
+      this.agentBuilderPromise = Promise.resolve(undefined);
+    }
   }
 
   start(_core: CoreStart): ContextEnginePluginStart {
-    return {};
+    return {
+      registerAgentBuilderIntegration: (integration: AgentBuilderIntegration) => {
+        this.agentBuilderIntegration = integration;
+      },
+    };
   }
 
   stop() {}

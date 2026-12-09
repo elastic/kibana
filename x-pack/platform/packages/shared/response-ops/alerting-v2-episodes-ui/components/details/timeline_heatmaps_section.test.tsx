@@ -18,17 +18,22 @@ import { AlertEpisodeTimelineHeatmapsSection } from './timeline_heatmaps_section
 
 jest.mock('../../utils/run_esql_async_search');
 
-// Mock the heavy heatmap building blocks since the section dynamically imports them.
-jest.mock('./lifecycle_heatmap', () => ({
-  AlertEpisodeLifecycleHeatmap: ({ eventRows }: { eventRows: unknown[] }) => (
-    <div data-test-subj="alertingV2EpisodeLifecycleHeatmapMock">{eventRows.length}</div>
-  ),
-}));
-
-jest.mock('./severity_heatmap', () => ({
-  AlertEpisodeSeverityHeatmap: ({ eventRows }: { eventRows: unknown[] }) => (
-    <div data-test-subj="alertingV2EpisodeSeverityHeatmapMock">{eventRows.length}</div>
-  ),
+// Mock the heavy chart building blocks since the section dynamically imports them.
+jest.mock('./episode_alert_timeline', () => ({
+  AlertEpisodeAlertTimeline: ({ eventRows }: { eventRows: unknown[] }) => {
+    const [isSelected, setIsSelected] = React.useState(false);
+    return (
+      <div data-test-subj="alertingV2EpisodeAlertTimelineMock">
+        {eventRows.length}
+        <button
+          type="button"
+          data-test-subj="alertingV2EpisodeAlertTimelineMockSelect"
+          onClick={() => setIsSelected(true)}
+        />
+        {isSelected && <span data-test-subj="alertingV2EpisodeAlertTimelineMockSelection" />}
+      </div>
+    );
+  },
 }));
 
 const runEsqlAsyncSearchMock = jest.mocked(runEsqlAsyncSearch);
@@ -44,7 +49,7 @@ describe('AlertEpisodeTimelineHeatmapsSection', () => {
     queryClient.clear();
   });
 
-  it('renders both heatmaps inside a single shared panel once events are loaded', async () => {
+  it('passes all episode events to the combined alert timeline', async () => {
     runEsqlAsyncSearchMock.mockResolvedValue({
       columns: [
         { name: '@timestamp', type: 'date' },
@@ -66,11 +71,11 @@ describe('AlertEpisodeTimelineHeatmapsSection', () => {
     );
 
     const panel = screen.getByTestId('alertingV2EpisodeTimelineHeatmapsSection');
-    expect(panel).toContainElement(screen.getByTestId('alertingV2EpisodeLifecycleHeatmapMock'));
-    expect(panel).toContainElement(screen.getByTestId('alertingV2EpisodeSeverityHeatmapMock'));
+    expect(panel).toContainElement(screen.getByTestId('alertingV2EpisodeAlertTimelineMock'));
+    expect(screen.getByTestId('alertingV2EpisodeAlertTimelineMock')).toHaveTextContent('1');
   });
 
-  it('renders only the lifecycle heatmap when there are no supported severity events', async () => {
+  it('renders the combined timeline when there are no supported severity events', async () => {
     runEsqlAsyncSearchMock.mockResolvedValue({
       columns: [
         { name: '@timestamp', type: 'date' },
@@ -88,9 +93,8 @@ describe('AlertEpisodeTimelineHeatmapsSection', () => {
     );
 
     await waitFor(() =>
-      expect(screen.getByTestId('alertingV2EpisodeLifecycleHeatmapMock')).toBeInTheDocument()
+      expect(screen.getByTestId('alertingV2EpisodeAlertTimelineMock')).toBeInTheDocument()
     );
-    expect(screen.queryByTestId('alertingV2EpisodeSeverityHeatmapMock')).not.toBeInTheDocument();
   });
 
   it('renders the loading state while events are loading', () => {
@@ -104,8 +108,42 @@ describe('AlertEpisodeTimelineHeatmapsSection', () => {
     );
 
     expect(
-      screen.getByTestId('alertingV2EpisodeTimelineHeatmapsSectionLoading')
-    ).toBeInTheDocument();
+      screen
+        .getByTestId('alertingV2EpisodeTimelineHeatmapsSectionLoading')
+        .querySelector('.euiSkeletonRectangle')
+    ).not.toBeNull();
+  });
+
+  it('resets the timeline selection when paging to another cached episode', async () => {
+    runEsqlAsyncSearchMock.mockResolvedValue({
+      columns: [
+        { name: '@timestamp', type: 'date' },
+        { name: 'episode.status', type: 'keyword' },
+        { name: 'severity', type: 'keyword' },
+      ],
+      values: [['2024-01-01T00:00:00.000Z', 'active', 'high']],
+    });
+    const renderSection = (episodeId: string) => (
+      <I18nProvider>
+        <AlertEpisodeTimelineHeatmapsSection episodeId={episodeId} services={mockServices} />
+      </I18nProvider>
+    );
+
+    const { rerender } = render(renderSection('ep-1'), { wrapper });
+    await screen.findByTestId('alertingV2EpisodeAlertTimelineMock');
+    rerender(renderSection('ep-2'));
+    await screen.findByTestId('alertingV2EpisodeAlertTimelineMock');
+    rerender(renderSection('ep-1'));
+
+    screen.getByTestId('alertingV2EpisodeAlertTimelineMockSelect').click();
+    await screen.findByTestId('alertingV2EpisodeAlertTimelineMockSelection');
+
+    rerender(renderSection('ep-2'));
+
+    expect(screen.getByTestId('alertingV2EpisodeAlertTimelineMock')).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('alertingV2EpisodeAlertTimelineMockSelection')
+    ).not.toBeInTheDocument();
   });
 
   it('renders an error state when events fail to load', async () => {

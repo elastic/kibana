@@ -18,6 +18,7 @@ import { buildMapPayload } from '../../map/build_map_payload';
 import type { DiscoverSessionPayload } from '../../discover_session/build_discover_session_payload';
 import { buildDiscoverSessionPayload } from '../../discover_session/build_discover_session_payload';
 import { useKibana, useToasts } from '../../../../common/lib/kibana';
+import { KibanaServices } from '../../../../common/lib/kibana/services';
 import { useCreateAttachments } from '../../../../containers/use_create_attachments';
 import { useRefreshCaseViewPage } from '../../../case_view/use_on_refresh_case_view_page';
 import { SO_TYPE_TO_ATTACHMENT_TYPE, type SupportedSavedObjectType } from './helpers';
@@ -48,7 +49,7 @@ export const useAttachSavedObject = ({
   onAttached,
 }: UseAttachSavedObjectArgs): UseAttachSavedObjectResult => {
   const {
-    services: { contentManagement, dashboard },
+    services: { maps, dashboard },
   } = useKibana();
   const toasts = useToasts();
   const refreshCaseViewPage = useRefreshCaseViewPage();
@@ -72,7 +73,13 @@ export const useAttachSavedObject = ({
       try {
         let attachment: DashboardPayload | MapPayload | DiscoverSessionPayload;
         if (supportedType === MAP_SO_TYPE) {
-          attachment = await buildMapPayload({ contentManagement, id: object.id, title });
+          // Some hosts (e.g. Observability) don't provide `maps` in the Kibana context,
+          // so fall back to the Cases plugin's own start services.
+          attachment = await buildMapPayload({
+            maps: maps ?? KibanaServices.get().maps,
+            id: object.id,
+            title,
+          });
         } else if (supportedType === DASHBOARD_SO_TYPE) {
           attachment = await buildDashboardPayload({ dashboard, id: object.id, title });
         } else {
@@ -86,8 +93,10 @@ export const useAttachSavedObject = ({
           attachments: [attachment],
         });
         toasts.addSuccess({
-          title: i18n.ATTACH_SUCCESS_TITLE,
-          text: title,
+          title: i18n.ATTACH_SUCCESS_TITLE({
+            soType: supportedType,
+            objectTitle: title,
+          }),
         });
         refreshCaseViewPage();
         onAttached();
@@ -95,16 +104,7 @@ export const useAttachSavedObject = ({
         setAttachmentId(null);
       }
     },
-    [
-      caseId,
-      caseOwner,
-      contentManagement,
-      createAttachments,
-      dashboard,
-      onAttached,
-      refreshCaseViewPage,
-      toasts,
-    ]
+    [caseId, caseOwner, maps, createAttachments, dashboard, onAttached, refreshCaseViewPage, toasts]
   );
 
   return { attach, attachmentId, isAttaching };

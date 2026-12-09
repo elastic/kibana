@@ -10,7 +10,7 @@ import type { Ast } from '@kbn/interpreter';
 import { textBasedQueryStateToExpressionAst } from '@kbn/data-plugin/common';
 import type { ExpressionAstFunction } from '@kbn/expressions-plugin/common';
 import type { TextBasedPrivateState, TextBasedLayer, IndexPatternRef } from '@kbn/lens-common';
-import type { OriginalColumn } from '../../../common/types';
+import type { OriginalColumn } from '@kbn/lens-common';
 
 function getExpressionForLayer(
   layer: TextBasedLayer,
@@ -27,7 +27,7 @@ function getExpressionForLayer(
     // `interval: never` discriminant that doesn't apply to text-based columns.
     const entry: OriginalColumn = {
       id: col.columnId,
-      label: col.customLabel ? col.label ?? col.fieldName : col.fieldName,
+      label: col.customLabel ? (col.label ?? col.fieldName) : col.fieldName,
       variable: col.variable,
       ...(col.params?.dropPartials !== undefined ? { dropPartials: col.params.dropPartials } : {}),
       format: col.params?.format,

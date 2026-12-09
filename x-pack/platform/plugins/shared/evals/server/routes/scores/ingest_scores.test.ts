@@ -13,12 +13,15 @@ import {
   API_VERSIONS,
   EVALS_SCORES_URL,
   IngestScoresRequestBody,
+  IngestScoresRequestQuery,
   type IngestScoresRequestBodyInput,
+  type IngestScoresRequestQueryInput,
 } from '@kbn/evals-common';
 import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { createEvaluatorRegistryMock } from '../../evaluators/registry.mock';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { WriteResult } from '../../storage/evaluation_score_service';
+import type { WriteResult } from '../../storage/scores/evaluation_score_service';
 import { registerIngestScoresRoute } from './ingest_scores';
 
 const getBasePayload = (): IngestScoresRequestBodyInput => ({
@@ -79,8 +82,8 @@ describe('POST /internal/evals/scores', () => {
       router,
       logger,
       canEncrypt: false,
-      evaluatorRegistry: { list: () => [], get: () => undefined },
-      getInferenceStart: async () => ({ getClient: jest.fn() } as unknown as InferenceServerStart),
+      evaluatorRegistry: createEvaluatorRegistryMock(),
+      getInferenceStart: async () => ({ getClient: jest.fn() }) as unknown as InferenceServerStart,
       getEncryptedSavedObjectsStart: async () => encryptedSavedObjectsMock.createStart(),
       getInternalRemoteConfigsSoClient: async () => savedObjectsClientMock.create(),
       getSpaceId: options?.getSpaceId,
@@ -105,11 +108,15 @@ describe('POST /internal/evals/scores', () => {
     return { handler, context, evaluationScoreService, route };
   };
 
-  const makeRequest = (body: IngestScoresRequestBodyInput) =>
+  const makeRequest = (
+    body: IngestScoresRequestBodyInput,
+    query: IngestScoresRequestQueryInput = {}
+  ) =>
     httpServerMock.createKibanaRequest({
       method: 'post',
       path: EVALS_SCORES_URL,
       body,
+      query,
     });
 
   const mockWriteResult = (
@@ -126,9 +133,50 @@ describe('POST /internal/evals/scores', () => {
 
     const response = await handler(context as any, makeRequest(payload), kibanaResponseFactory);
 
-    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['default']);
+    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['default'], {
+      waitForRefresh: true,
+    });
     expect(response.status).toBe(200);
     expect(response.payload).toEqual({ ingested: 1, conflicted: 0, failed: [] });
+  });
+
+  it('writes without waiting for a refresh when refresh=false', async () => {
+    const { handler, context, evaluationScoreService } = setup();
+    const payload = getBasePayload();
+
+    const response = await handler(
+      context as any,
+      makeRequest(payload, { refresh: 'false' }),
+      kibanaResponseFactory
+    );
+
+    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['default'], {
+      waitForRefresh: false,
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it('waits for a refresh when refresh=wait_for', async () => {
+    const { handler, context, evaluationScoreService } = setup();
+    const payload = getBasePayload();
+
+    await handler(
+      context as any,
+      makeRequest(payload, { refresh: 'wait_for' }),
+      kibanaResponseFactory
+    );
+
+    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['default'], {
+      waitForRefresh: true,
+    });
+  });
+
+  it('defaults the refresh query parameter to wait_for', () => {
+    expect(IngestScoresRequestQuery.parse({})).toEqual({ refresh: 'wait_for' });
+  });
+
+  it('rejects refresh values other than wait_for and false', () => {
+    expect(IngestScoresRequestQuery.safeParse({ refresh: 'true' }).success).toBe(false);
   });
 
   it('stamps scores with the active space when no space_ids are provided', async () => {
@@ -138,7 +186,9 @@ describe('POST /internal/evals/scores', () => {
 
     await handler(context as any, makeRequest(payload), kibanaResponseFactory);
 
-    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['marketing']);
+    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['marketing'], {
+      waitForRefresh: true,
+    });
   });
 
   it('honors explicit space_ids over the active space when the caller is authorized', async () => {
@@ -154,7 +204,9 @@ describe('POST /internal/evals/scores', () => {
 
     // Only spaces other than the active one need an explicit cross-space privilege check.
     expect(checkManageEvalsPrivileges).toHaveBeenCalledWith(expect.anything(), ['sales', 'ops']);
-    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['sales', 'ops']);
+    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['sales', 'ops'], {
+      waitForRefresh: true,
+    });
   });
 
   it('does not run a cross-space privilege check when the only target is the active space', async () => {
@@ -169,7 +221,9 @@ describe('POST /internal/evals/scores', () => {
     await handler(context as any, makeRequest(payload), kibanaResponseFactory);
 
     expect(checkManageEvalsPrivileges).not.toHaveBeenCalled();
-    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['marketing']);
+    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['marketing'], {
+      waitForRefresh: true,
+    });
   });
 
   it('returns 403 and does not write when the caller lacks privileges in a target space', async () => {
@@ -330,6 +384,54 @@ describe('POST /internal/evals/scores', () => {
     expect(result.success).toBe(false);
   });
 
+  it('accepts a per-score evaluator model and kind', () => {
+    const payload = getBasePayload();
+    const result = IngestScoresRequestBody.safeParse({
+      ...payload,
+      scores: [
+        {
+          ...payload.scores[0],
+          evaluator: {
+            ...payload.scores[0].evaluator,
+            version: '1.2.0',
+            kind: 'llm',
+            model: { id: 'gpt-4o', family: 'GPT', provider: 'OpenAI' },
+          },
+        },
+      ],
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.data?.scores[0].evaluator).toMatchObject({
+      version: '1.2.0',
+      kind: 'llm',
+      model: { id: 'gpt-4o', family: 'GPT', provider: 'OpenAI' },
+    });
+  });
+
+  it('accepts scores that omit the evaluator model and kind', () => {
+    const result = IngestScoresRequestBody.safeParse(getBasePayload());
+
+    expect(result.success).toBe(true);
+    expect(result.data?.scores[0].evaluator.model).toBeUndefined();
+    expect(result.data?.scores[0].evaluator.kind).toBeUndefined();
+  });
+
+  it('rejects an evaluator kind outside llm and code', () => {
+    const payload = getBasePayload();
+    const result = IngestScoresRequestBody.safeParse({
+      ...payload,
+      scores: [
+        {
+          ...payload.scores[0],
+          evaluator: { ...payload.scores[0].evaluator, kind: 'heuristic' },
+        },
+      ],
+    });
+
+    expect(result.success).toBe(false);
+  });
+
   it('fails validation when more than 1000 scores are provided', () => {
     const payload = getBasePayload();
     const score = payload.scores[0];
@@ -351,8 +453,8 @@ describe('POST /internal/evals/scores', () => {
       router,
       logger,
       canEncrypt: false,
-      evaluatorRegistry: { list: () => [], get: () => undefined },
-      getInferenceStart: async () => ({ getClient: jest.fn() } as unknown as InferenceServerStart),
+      evaluatorRegistry: createEvaluatorRegistryMock(),
+      getInferenceStart: async () => ({ getClient: jest.fn() }) as unknown as InferenceServerStart,
       getEncryptedSavedObjectsStart: async () => encryptedSavedObjectsMock.createStart(),
       getInternalRemoteConfigsSoClient: async () => savedObjectsClientMock.create(),
     });

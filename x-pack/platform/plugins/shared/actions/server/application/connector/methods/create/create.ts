@@ -6,26 +6,98 @@
  */
 
 import Boom from '@hapi/boom';
+import {
+  OUTBOUND_ENABLED_CONFIG_KEY,
+  connectorTypeHasInboundEvents,
+  connectorTypeIsDual,
+  connectorTypePublishesKeys,
+} from '@kbn/connector-specs';
 import { i18n } from '@kbn/i18n';
-import type { SavedObjectAttributes } from '@kbn/core/server';
+import { omit } from 'lodash';
 import { SavedObjectsUtils, SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { ACTION_TYPE_SOURCES } from '@kbn/actions-types';
+import {
+  createConnectorSigningKey,
+  getSigningKeyPublicBaseUrl,
+} from '../../../../lib/connector_signing_keys';
+import { resolveInboundEventsSpaceId } from '../../../../inbound/resolve_inbound_events_space_id';
+import type { Connector } from '../../types';
 import type { ConnectorCreateParams } from './types';
 import { ConnectorAuditAction, connectorAuditEvent } from '../../../../lib/audit_events';
 import { validateConfig, validateConnector, validateSecrets } from '../../../../lib';
 import { isConnectorDeprecated } from '../../lib';
-import type { HookServices, ActionResult } from '../../../../types';
+import type { HookServices, RawAction } from '../../../../types';
 import { tryCatch } from '../../../../lib';
 import { invokePostCreateListeners } from '../../../../lib/invoke_lifecycle_listeners';
+import {
+  getConnectorAuthType,
+  getConnectorCreateErrorType,
+  recordConnectorCreate,
+  toBoundedLabel,
+} from '../../../../lib/connector_metrics';
 import { ensureConfigAuthType } from '../../../../lib/ensure_config_auth_type';
+import { ensureNotKibanaManagedAuthType } from '../../../../lib/ensure_not_kibana_managed_auth_type';
 import { inferAuthMode } from '../../../../lib/infer_auth_mode';
+import { resolveConnectorSpecVersion } from '../../../../lib/resolve_connector_spec_version';
 import { validateConnectorId } from '../../../../../common/validate_connector_id';
+import {
+  invalidateStoredConnectorEventIdentity,
+  mintInboundEventIdentityAttributes,
+  toRawActionIdentityAttributes,
+} from '../../../../inbound/event_identity';
+import {
+  assertInboundEventsToggleAllowed,
+  resolveCreateInboundEventsEnabled,
+} from '../../../../inbound/inbound_events_enabled';
+import {
+  applyOutboundEnabledToConfig,
+  assertInboundOrOutboundEnabled,
+  areSecretsOmitted,
+  assertOutboundActionsToggleAllowed,
+  getOutboundDisabledValidationType,
+  resolveCreateOutboundActionsEnabled,
+} from '../../../../lib/outbound_actions_enabled';
 
-export async function create({
+export async function create(params: ConnectorCreateParams): Promise<Connector> {
+  const { actionTypeId, config, secrets } = params.action;
+  const authType = getConnectorAuthType({ config, secrets });
+
+  try {
+    const connector = await createConnector(params);
+    recordConnectorCreate({
+      connectorType: actionTypeId,
+      authType,
+      specBased: params.context.actionTypeRegistry.isSpecActionType(actionTypeId),
+    });
+    return connector;
+  } catch (error) {
+    // A failed request can carry values that were never validated, so unregistered ones are not used as labels.
+    const { actionTypeRegistry, authTypeRegistry } = params.context;
+    recordConnectorCreate({
+      connectorType: toBoundedLabel(actionTypeId, actionTypeRegistry.has(actionTypeId)),
+      authType: toBoundedLabel(authType, authType === 'none' || authTypeRegistry.has(authType)),
+      specBased: actionTypeRegistry.isSpecActionType(actionTypeId),
+      errorType: getConnectorCreateErrorType(error),
+    });
+    throw error;
+  }
+}
+
+async function createConnector({
   context,
-  action: { actionTypeId, name, config, secrets },
+  action: {
+    actionTypeId,
+    name,
+    config: requestConfig,
+    secrets,
+    specVersion,
+    isInboundEventsEnabled: requestedInboundEventsEnabled,
+    isOutboundActionsEnabled: requestedOutboundActionsEnabled,
+  },
   options,
-}: ConnectorCreateParams): Promise<ActionResult> {
+}: ConnectorCreateParams): Promise<Connector> {
+  // The reserved key is set from the top-level switch only. A client value is ignored.
+  const config = omit(requestConfig, OUTBOUND_ENABLED_CONFIG_KEY);
   const id = options?.id || SavedObjectsUtils.generateId();
 
   try {
@@ -73,18 +145,61 @@ export async function create({
     );
   }
 
-  const actionType = context.actionTypeRegistry.get(actionTypeId);
+  ensureNotKibanaManagedAuthType({ actionTypeId, secrets, config });
+  assertInboundEventsToggleAllowed({
+    actionTypeId,
+    requestedEnabled: requestedInboundEventsEnabled,
+  });
+  assertOutboundActionsToggleAllowed({
+    actionTypeId,
+    requestedEnabled: requestedOutboundActionsEnabled,
+  });
+  const isInboundEventsEnabled = resolveCreateInboundEventsEnabled({
+    actionTypeId,
+    requestedEnabled: requestedInboundEventsEnabled,
+  });
+  const isOutboundActionsEnabled = resolveCreateOutboundActionsEnabled({
+    actionTypeId,
+    requestedEnabled: requestedOutboundActionsEnabled,
+  });
+  assertInboundOrOutboundEnabled({
+    actionTypeId,
+    isInboundEventsEnabled,
+    isOutboundActionsEnabled,
+  });
+
   const configurationUtilities = context.actionTypeRegistry.getUtils();
+  const { resolvedSpecVersion, actionTypeForValidation } = resolveConnectorSpecVersion({
+    actionType: context.actionTypeRegistry.get(actionTypeId),
+    specVersion,
+    configurationUtilities,
+  });
+  // With outbound off, spec config fields are optional and secrets can be omitted.
+  const actionType = isOutboundActionsEnabled
+    ? actionTypeForValidation
+    : getOutboundDisabledValidationType({
+        actionType: actionTypeForValidation,
+        spec: context.actionTypeRegistry.getSpec(actionTypeId, resolvedSpecVersion),
+      });
+
   const validatedActionTypeConfig = validateConfig(actionType, config, {
     configurationUtilities,
   });
-  const validatedActionTypeSecrets = validateSecrets(actionType, secrets, {
-    configurationUtilities,
-  });
+  const validatedActionTypeSecrets =
+    !isOutboundActionsEnabled && areSecretsOmitted(secrets)
+      ? {}
+      : validateSecrets(actionType, secrets, {
+          configurationUtilities,
+        });
   if (actionType.validate?.connector) {
     validateConnector(actionType, { config, secrets });
   }
   context.actionTypeRegistry.ensureActionTypeEnabled(actionTypeId);
+
+  const publishesKeys = connectorTypePublishesKeys(actionTypeId);
+  if (publishesKeys) {
+    getSigningKeyPublicBaseUrl(context.publicBaseUrl);
+  }
 
   if (options?.id) {
     validateConnectorId(options.id);
@@ -130,29 +245,62 @@ export async function create({
     config,
   });
 
-  const configForSave =
+  const configWithAuthType =
     actionType.source === ACTION_TYPE_SOURCES.spec
       ? ensureConfigAuthType(
           validatedActionTypeConfig as Record<string, unknown>,
           validatedActionTypeSecrets as Record<string, unknown>
         )
       : validatedActionTypeConfig;
+  const configForSave = connectorTypeIsDual(actionTypeId)
+    ? applyOutboundEnabledToConfig(configWithAuthType, isOutboundActionsEnabled)
+    : configWithAuthType;
+  const identityAttributes = isInboundEventsEnabled
+    ? await mintInboundEventIdentityAttributes(context, {
+        connectorId: id,
+        actionTypeId,
+      })
+    : undefined;
 
   const result = await tryCatch(
     async () =>
-      await context.unsecuredSavedObjectsClient.create(
+      await context.unsecuredSavedObjectsClient.create<RawAction>(
         'action',
         {
           actionTypeId,
           name,
           isMissingSecrets: false,
-          config: configForSave as SavedObjectAttributes,
-          secrets: validatedActionTypeSecrets as SavedObjectAttributes,
+          config: configForSave,
+          secrets: validatedActionTypeSecrets,
           ...(authMode !== undefined ? { authMode } : {}),
+          ...(identityAttributes ? toRawActionIdentityAttributes(identityAttributes) : {}),
+          hasInboundEventIdentity: Boolean(identityAttributes),
+          ...(resolvedSpecVersion !== undefined ? { specVersion: resolvedSpecVersion } : {}),
         },
         { id }
       )
   );
+
+  if (result instanceof Error) {
+    await invalidateStoredConnectorEventIdentity(context, id, identityAttributes);
+  }
+
+  // The key is written only after this request owns the connector ID, so a conflicting create
+  // cannot overwrite the key of an existing connector.
+  if (publishesKeys && !(result instanceof Error)) {
+    try {
+      await createConnectorSigningKey({
+        unsecuredSavedObjectsClient: context.unsecuredSavedObjectsClient,
+        publicBaseUrl: context.publicBaseUrl,
+        spaceId: resolveInboundEventsSpaceId(context),
+        connectorTypeId: actionTypeId,
+        connectorId: id,
+      });
+    } catch (error) {
+      await context.unsecuredSavedObjectsClient.delete('action', id);
+      throw error;
+    }
+  }
 
   const wasSuccessful = !(result instanceof Error);
   const label = `connectorId: "${id}"; type: ${actionTypeId}`;
@@ -215,6 +363,11 @@ export async function create({
     isSystemAction: false,
     isDeprecated: isConnectorDeprecated(result.attributes),
     isConnectorTypeDeprecated: context.actionTypeRegistry.isDeprecated(actionTypeId),
+    ...(result.attributes.specVersion !== undefined
+      ? { specVersion: result.attributes.specVersion }
+      : {}),
     ...(result.attributes.authMode !== undefined ? { authMode: result.attributes.authMode } : {}),
+    ...(connectorTypeHasInboundEvents(actionTypeId) ? { isInboundEventsEnabled } : {}),
+    ...(connectorTypeIsDual(actionTypeId) ? { isOutboundActionsEnabled } : {}),
   };
 }

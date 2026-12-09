@@ -17,6 +17,16 @@ import type { ESQLEditorTelemetryService } from '../telemetry/telemetry_service'
 import { getToggleCommentLines } from '../helpers';
 import type { ESQLEditorProps } from '../types';
 
+/** Hooks a pending AI review into the query actions: running accepts it, replacing the query dismisses it. */
+export interface PendingReviewActions {
+  /** Accepts the pending review, which submits the resulting query itself; false if nothing was pending. */
+  accept: () => boolean;
+  /** Ends the pending review and removes its generated lines from the editor. */
+  dismiss: () => void;
+  /** Cancels AI requests still running, whose result would belong to the previous query. */
+  cancel: () => void;
+}
+
 interface UseQueryActionsParams {
   editorRef: React.MutableRefObject<monaco.editor.IStandaloneCodeEditor | undefined>;
   editorModel: React.MutableRefObject<monaco.editor.ITextModel | undefined>;
@@ -26,6 +36,7 @@ interface UseQueryActionsParams {
   onTextLangQuerySubmit: ESQLEditorProps['onTextLangQuerySubmit'];
   onQueryUpdate: (value: string) => void;
   telemetryService: ESQLEditorTelemetryService;
+  pendingReviewRef: React.MutableRefObject<PendingReviewActions>;
 }
 
 export const useQueryActions = ({
@@ -37,6 +48,7 @@ export const useQueryActions = ({
   onTextLangQuerySubmit,
   onQueryUpdate,
   telemetryService,
+  pendingReviewRef,
 }: UseQueryActionsParams) => {
   const [isQueryLoading, setIsQueryLoading] = useState(true);
   // Read via ref inside onQuerySubmit to avoid recreating the callback on every loading toggle,
@@ -51,6 +63,9 @@ export const useQueryActions = ({
         abortControllerRef.current.abort();
         setIsQueryLoading(false);
       } else {
+        // Running the current query with a pending AI proposal accepts it: the editor still
+        // holds both the original and generated lines, and accepting submits the result itself.
+        if (source === QuerySource.MANUAL && pendingReviewRef.current.accept()) return;
         setIsQueryLoading(true);
         const abc = new AbortController();
         abortControllerRef.current = abc;
@@ -66,7 +81,14 @@ export const useQueryActions = ({
         onTextLangQuerySubmit({ esql: currentValue } as AggregateQuery, abc);
       }
     },
-    [isLoading, allowQueryCancellation, onTextLangQuerySubmit, telemetryService, editorRef]
+    [
+      isLoading,
+      allowQueryCancellation,
+      onTextLangQuerySubmit,
+      telemetryService,
+      editorRef,
+      pendingReviewRef,
+    ]
   );
 
   const onUpdateAndSubmitQuery = useCallback(
@@ -75,6 +97,9 @@ export const useQueryActions = ({
       if (querySource === QuerySource.HISTORY || querySource === QuerySource.STARRED) {
         telemetryService.trackQueryHistoryClicked(querySource === QuerySource.STARRED);
       }
+      // The new query supersedes whatever a pending AI proposal was about to change.
+      pendingReviewRef.current.cancel();
+      pendingReviewRef.current.dismiss();
       // Update the query state first, then submit on the next tick so React
       // processes the state change before the submit reads the editor value.
       onQueryUpdate(newQuery);
@@ -82,10 +107,12 @@ export const useQueryActions = ({
         onQuerySubmit(querySource);
       }, 0);
     },
-    [onQuerySubmit, onQueryUpdate, telemetryService]
+    [onQuerySubmit, onQueryUpdate, telemetryService, pendingReviewRef]
   );
 
   const onPrettifyQuery = useCallback(() => {
+    // Format the query itself, not a query with a pending suggestion inserted in it.
+    pendingReviewRef.current.dismiss();
     const qs = editorRef.current?.getValue();
     if (qs) {
       const editor = editorRef.current;
@@ -99,7 +126,7 @@ export const useQueryActions = ({
         onQueryUpdate(prettyCode);
       }
     }
-  }, [editorRef, onQueryUpdate, measuredEditorWidth]);
+  }, [editorRef, onQueryUpdate, measuredEditorWidth, pendingReviewRef]);
 
   const onCommentLine = useCallback(() => {
     const currentSelection = editorRef?.current?.getSelection();

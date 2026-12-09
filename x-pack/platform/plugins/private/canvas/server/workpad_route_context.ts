@@ -12,10 +12,6 @@ import type {
   SavedObjectsResolveResponse,
 } from '@kbn/core/server';
 import { isSavedObjectErrorResult } from '@kbn/core/server';
-import {
-  AS_CODE_USE_GA_SCHEMAS_FEATURE_FLAG,
-  AS_CODE_USE_GA_SCHEMAS_FEATURE_FLAG_DEFAULT,
-} from '@kbn/as-code-shared-schemas';
 import type { WorkpadAttributes } from './routes/workpad/workpad_attributes';
 import { CANVAS_TYPE } from '../common/lib/constants';
 import { getId } from '../common/lib/get_id';
@@ -45,10 +41,6 @@ export const createWorkpadRouteContext: () => IContextProvider<
   return async (context) => {
     const core = await context.core;
     const soClient = core.savedObjects.client;
-    const useGASchemas = await core.featureFlags.getBooleanValue(
-      AS_CODE_USE_GA_SCHEMAS_FEATURE_FLAG,
-      AS_CODE_USE_GA_SCHEMAS_FEATURE_FLAG_DEFAULT
-    );
 
     return {
       workpad: {
@@ -59,10 +51,7 @@ export const createWorkpadRouteContext: () => IContextProvider<
           const id = maybeId ? maybeId : getId('workpad');
 
           // embeddables transform in
-          const { attributes: transformedAttributes, references } = transformWorkpadIn(
-            attributes,
-            useGASchemas
-          );
+          const { attributes: transformedAttributes, references } = transformWorkpadIn(attributes);
 
           return await soClient.create<WorkpadAttributes>(
             CANVAS_TYPE,
@@ -88,8 +77,7 @@ export const createWorkpadRouteContext: () => IContextProvider<
 
           // embeddables transform in
           const { attributes, references } = transformWorkpadIn(
-            workpadWithoutId as WorkpadAttributes,
-            useGASchemas
+            workpadWithoutId as WorkpadAttributes
           );
           return await soClient.create<WorkpadAttributes>(
             CANVAS_TYPE,
@@ -111,7 +99,7 @@ export const createWorkpadRouteContext: () => IContextProvider<
           const workpad = await soClient.get<WorkpadAttributes>(CANVAS_TYPE, id);
 
           // embeddables transform out
-          workpad.attributes = transformWorkpadOut(workpad.attributes, workpad.references);
+          workpad.attributes = transformWorkpadOut(workpad.attributes, workpad.references, true);
 
           return workpad;
         },
@@ -125,7 +113,8 @@ export const createWorkpadRouteContext: () => IContextProvider<
           // embeddables transform out
           resolved.saved_object.attributes = transformWorkpadOut(
             resolved.saved_object.attributes,
-            resolved.saved_object.references
+            resolved.saved_object.references,
+            true
           );
 
           return resolved;

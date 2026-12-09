@@ -97,9 +97,9 @@ describe('stream handler', () => {
         ],
         failed: [],
       }).subscribe(() => {
-        expect(mockShowDanger).not.toBeCalled();
-        expect(mockShowSuccess).toBeCalledTimes(1);
-        expect(mockShowWarning).not.toBeCalled();
+        expect(mockShowDanger).not.toHaveBeenCalled();
+        expect(mockShowSuccess).toHaveBeenCalledTimes(1);
+        expect(mockShowWarning).not.toHaveBeenCalled();
         expect(mockShowSuccess.mock.calls).toMatchSnapshot();
         done();
       });
@@ -119,9 +119,9 @@ describe('stream handler', () => {
         ],
         failed: [],
       }).subscribe(() => {
-        expect(mockShowDanger).not.toBeCalled();
-        expect(mockShowSuccess).not.toBeCalled();
-        expect(mockShowWarning).toBeCalledTimes(1);
+        expect(mockShowDanger).not.toHaveBeenCalled();
+        expect(mockShowSuccess).not.toHaveBeenCalled();
+        expect(mockShowWarning).toHaveBeenCalledTimes(1);
         expect(mockShowWarning.mock.calls).toMatchSnapshot();
         done();
       });
@@ -141,9 +141,9 @@ describe('stream handler', () => {
         ],
         failed: [],
       }).subscribe(() => {
-        expect(mockShowDanger).not.toBeCalled();
-        expect(mockShowSuccess).not.toBeCalled();
-        expect(mockShowWarning).toBeCalledTimes(1);
+        expect(mockShowDanger).not.toHaveBeenCalled();
+        expect(mockShowSuccess).not.toHaveBeenCalled();
+        expect(mockShowWarning).toHaveBeenCalledTimes(1);
         expect(mockShowWarning.mock.calls).toMatchSnapshot();
         done();
       });
@@ -162,9 +162,31 @@ describe('stream handler', () => {
           } as JobSummary,
         ],
       }).subscribe(() => {
-        expect(mockShowSuccess).not.toBeCalled();
-        expect(mockShowWarning).not.toBeCalled();
-        expect(mockShowDanger).toBeCalledTimes(1);
+        expect(mockShowSuccess).not.toHaveBeenCalled();
+        expect(mockShowWarning).not.toHaveBeenCalled();
+        expect(mockShowDanger).toHaveBeenCalledTimes(1);
+        expect(mockShowDanger.mock.calls).toMatchSnapshot();
+        done();
+      });
+    });
+
+    it('show failed job toast explaining why the report was not retried', (done) => {
+      const sh = new TestReportingNotifierStreamHandler(jobQueueClientMock, core);
+      sh.testShowNotifications({
+        completed: [],
+        failed: [
+          {
+            id: 'yas7',
+            title: 'Yas 7',
+            jobtype: 'yas',
+            status: 'failed',
+            errorCode: 'browser_unexpectedly_closed_error',
+            attempts: 1,
+            maxAttempts: 3,
+          } as JobSummary,
+        ],
+      }).subscribe(() => {
+        expect(mockShowDanger).toHaveBeenCalledTimes(1);
         expect(mockShowDanger.mock.calls).toMatchSnapshot();
         done();
       });
@@ -204,9 +226,9 @@ describe('stream handler', () => {
           } as JobSummary,
         ],
       }).subscribe(() => {
-        expect(mockShowSuccess).toBeCalledTimes(1);
-        expect(mockShowWarning).toBeCalledTimes(2);
-        expect(mockShowDanger).toBeCalledTimes(1);
+        expect(mockShowSuccess).toHaveBeenCalledTimes(1);
+        expect(mockShowWarning).toHaveBeenCalledTimes(2);
+        expect(mockShowDanger).toHaveBeenCalledTimes(1);
         done();
       });
     });

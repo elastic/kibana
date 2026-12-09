@@ -25,7 +25,8 @@ import { useCascadedDocumentsContext } from '../cascaded_documents_provider';
 import { useCascadedDocumentsTelemetry } from '../telemetry';
 
 interface UseGroupedCascadeDataProps
-  extends Pick<UnifiedDataTableProps, 'rows'>,
+  extends
+    Pick<UnifiedDataTableProps, 'rows'>,
     Pick<CascadedDocumentsContext, 'selectedCascadeGroups' | 'esqlVariables'> {
   queryMeta: ESQLStatsQueryMeta;
 }
@@ -165,7 +166,7 @@ export function useDataCascadeRowExpansionHandlers({
     DataCascadeRowCellProps<ESQLDataGroupNode, DataTableRecord>,
     'onCascadeLeafNodeExpanded' | 'onCascadeLeafNodeCollapsed'
   > {
-  const { cascadedDocumentsFetcher, esqlQuery, esqlVariables, timeRange, isApproximate } =
+  const { cascadedDocumentsFetcher, esqlQuery, esqlVariables, timeRange, esqlApproximation } =
     useCascadedDocumentsContext();
   const { trackCascadeExpanded, trackCascadeCollapsed } = useCascadedDocumentsTelemetry();
 
@@ -211,7 +212,7 @@ export function useDataCascadeRowExpansionHandlers({
       esqlVariables,
       timeRange,
       dataView,
-      isApproximate,
+      esqlApproximation,
     });
   });
 

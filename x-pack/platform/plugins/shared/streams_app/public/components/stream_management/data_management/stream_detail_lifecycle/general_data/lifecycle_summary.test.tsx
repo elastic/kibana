@@ -59,6 +59,10 @@ const mockKibana = {
   isServerless: false,
 };
 
+jest.mock('../../../../../hooks/use_streams_privileges', () => ({
+  useStreamsPrivileges: jest.fn(() => ({ features: { canvas: { enabled: false } } })),
+}));
+
 jest.mock('../../../../../hooks/use_kibana', () => ({
   useKibana: () => mockKibana,
 }));
@@ -154,7 +158,7 @@ describe('LifecycleSummary', () => {
           downsample,
         },
       },
-    } as unknown as Streams.ingest.all.GetResponse);
+    }) as unknown as Streams.ingest.all.GetResponse;
 
   const createFrozenDslDefinition = (frozenAfter: string, dataRetention?: string) =>
     ({
@@ -171,7 +175,7 @@ describe('LifecycleSummary', () => {
       effective_lifecycle: {
         dsl: { frozen_after: frozenAfter, data_retention: dataRetention },
       },
-    } as unknown as Streams.ingest.all.GetResponse);
+    }) as unknown as Streams.ingest.all.GetResponse;
 
   const createWiredDslDefinition = ({
     name,
@@ -224,7 +228,7 @@ describe('LifecycleSummary', () => {
       data_stream_exists: true,
       dashboards: [],
       rules: [],
-    } as unknown as Streams.WiredStream.GetResponse);
+    }) as unknown as Streams.WiredStream.GetResponse;
 
   const createIlmDefinition = () =>
     ({
@@ -237,7 +241,7 @@ describe('LifecycleSummary', () => {
           policy: 'test-policy',
         },
       },
-    } as unknown as Streams.ingest.all.GetResponse);
+    }) as unknown as Streams.ingest.all.GetResponse;
 
   const createDisabledDefinition = () =>
     ({
@@ -246,7 +250,7 @@ describe('LifecycleSummary', () => {
         lifecycle: true,
       },
       effective_lifecycle: { disabled: {} },
-    } as Streams.ingest.all.GetResponse);
+    }) as Streams.ingest.all.GetResponse;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -698,6 +702,23 @@ describe('LifecycleSummary', () => {
       renderWithSync(<LifecycleSummary definition={definition} isMetricsStream />);
 
       expect(screen.getByTestId('dataLifecycleSummary-title')).toBeInTheDocument();
+    });
+
+    it('gives the "Add data phase" button an accessible name matching its visible label', () => {
+      const definition = createIlmDefinition();
+
+      renderWithSync(
+        <LifecycleSummary
+          definition={definition}
+          isMetricsStream={false}
+          onAddDataPhase={jest.fn()}
+        />
+      );
+
+      // WCAG 2.5.3 Label in Name: the accessible name must match the visible text.
+      expect(screen.getByTestId('dataLifecycleSummaryAddPhaseButton')).toHaveAccessibleName(
+        'Add data phase'
+      );
     });
 
     it('should show loading skeleton while fetching ILM stats', () => {

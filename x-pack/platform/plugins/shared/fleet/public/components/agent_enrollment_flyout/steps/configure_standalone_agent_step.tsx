@@ -16,10 +16,10 @@ import {
   EuiCopy,
   EuiCodeBlock,
   EuiLink,
-  EuiCallOut,
   EuiFieldText,
   EuiFormAppend,
 } from '@elastic/eui';
+import { KbnSuccessCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { i18n } from '@kbn/i18n';
 
@@ -52,6 +52,19 @@ export const ConfigureStandaloneAgentStep = ({
   const canReadSettings = useAuthz().fleet.readSettings;
   const { docLinks } = core;
 
+  const standaloneAccessGuideLink = (
+    <EuiLink external href={docLinks.links.fleet.grantESAccessToStandaloneAgents} target="_blank">
+      <FormattedMessage
+        id="xpack.fleet.fleet.agentEnrollment.standaloneAgentAccessLinkText"
+        defaultMessage="Grant standalone Elastic Agents access to Elasticsearch"
+      />
+    </EuiLink>
+  );
+
+  // Only in the YAML for policies with OTel integrations, until an API key is generated in
+  // the flyout.
+  const hasEncodedApiKeyPlaceholder = yaml?.includes('${ENCODED_API_KEY}');
+
   const policyMsg =
     isK8s === 'IS_KUBERNETES' ? (
       <FormattedMessage
@@ -74,6 +87,19 @@ export const ConfigureStandaloneAgentStep = ({
           ),
         }}
       />
+    ) : hasEncodedApiKeyPlaceholder ? (
+      <FormattedMessage
+        id="xpack.fleet.agentEnrollment.stepConfigureAgentDescriptionWithEncodedApiKey"
+        defaultMessage="Copy this policy to the {fileName} on the host where the Elastic Agent is installed. Either use an existing API key and modify {apiKeyVariable} in the {outputSection} section and {encodedApiKeyVariable} in the {exportersSection} section of {fileName}, or click the button below to generate a new one. {encodedApiKeyVariable} takes the base64 encoded form of the key. Refer to {guideLink} for details."
+        values={{
+          fileName: <EuiCode>elastic-agent.yml</EuiCode>,
+          apiKeyVariable: <EuiCode>API_KEY</EuiCode>,
+          outputSection: <EuiCode>outputs</EuiCode>,
+          encodedApiKeyVariable: <EuiCode>ENCODED_API_KEY</EuiCode>,
+          exportersSection: <EuiCode>exporters</EuiCode>,
+          guideLink: standaloneAccessGuideLink,
+        }}
+      />
     ) : (
       <FormattedMessage
         id="xpack.fleet.agentEnrollment.stepConfigureAgentDescription"
@@ -82,18 +108,7 @@ export const ConfigureStandaloneAgentStep = ({
           fileName: <EuiCode>elastic-agent.yml</EuiCode>,
           apiKeyVariable: <EuiCode>API_KEY</EuiCode>,
           outputSection: <EuiCode>outputs</EuiCode>,
-          guideLink: (
-            <EuiLink
-              external
-              href={docLinks.links.fleet.grantESAccessToStandaloneAgents}
-              target="_blank"
-            >
-              <FormattedMessage
-                id="xpack.fleet.fleet.agentEnrollment.standaloneAgentAccessLinkText"
-                defaultMessage="Grant standalone Elastic Agents access to Elasticsearch"
-              />
-            </EuiLink>
-          ),
+          guideLink: standaloneAccessGuideLink,
         }}
       />
     );
@@ -122,20 +137,19 @@ export const ConfigureStandaloneAgentStep = ({
             <>{policyMsg}</>
             <EuiSpacer size="m" />
             {apiKey && (
-              <EuiCallOut
+              <KbnSuccessCallout
                 announceOnMount={false}
                 title={i18n.translate('xpack.fleet.agentEnrollment.apiKeyBanner.created', {
                   defaultMessage: 'API key created.',
                 })}
-                color="success"
-                iconType="check"
                 data-test-subj="obltOnboardingLogsApiKeyCreated"
-              >
-                <p>
-                  {i18n.translate('xpack.fleet.agentEnrollment.apiKeyBanner.created.description', {
+                text={i18n.translate(
+                  'xpack.fleet.agentEnrollment.apiKeyBanner.created.description',
+                  {
                     defaultMessage: `Remember to store this information in a safe place. It won't be displayed anymore after you continue.`,
-                  })}
-                </p>
+                  }
+                )}
+              >
                 <EuiFieldText
                   data-test-subj="apmAgentKeyCallOutFieldText"
                   readOnly
@@ -161,7 +175,7 @@ export const ConfigureStandaloneAgentStep = ({
                     </EuiCopy>
                   }
                 />
-              </EuiCallOut>
+              </KbnSuccessCallout>
             )}
             <EuiSpacer size="s" />
             <EuiFlexGroup gutterSize="m">
@@ -207,23 +221,20 @@ export const ConfigureStandaloneAgentStep = ({
             <EuiSpacer size="m" />
             {!canReadSettings && (
               <>
-                <EuiCallOut
+                <KbnWarningCallout
                   announceOnMount
                   title={i18n.translate(
                     'xpack.fleet.agentEnrollment.secretsRedactedCallout.title',
                     { defaultMessage: 'Some proxy credentials may not be shown' }
                   )}
-                  color="warning"
-                  iconType="warning"
-                >
-                  {i18n.translate(
+                  text={i18n.translate(
                     'xpack.fleet.agentEnrollment.secretsRedactedCallout.description',
                     {
                       defaultMessage:
                         'Proxy headers and TLS private keys are only visible to users with the Fleet Settings: Read Kibana privilege.',
                     }
                   )}
-                </EuiCallOut>
+                />
                 <EuiSpacer size="m" />
               </>
             )}

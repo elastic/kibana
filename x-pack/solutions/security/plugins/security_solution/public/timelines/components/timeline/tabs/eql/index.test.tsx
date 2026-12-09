@@ -20,7 +20,8 @@ import { useTimelineEventsDetails } from '../../../../containers/details';
 import { useIsExperimentalFeatureEnabled } from '../../../../../common/hooks/use_experimental_features';
 import type { ExperimentalFeatures } from '../../../../../../common';
 import { allowedExperimentalValues } from '../../../../../../common';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { DataTableRecord } from '@kbn/discover-utils';
 import * as notesApi from '../../../../../notes/api/api';
 import { timelineActions } from '../../../../store';
 import { DefaultCellRenderer } from '../../cell_rendering/default_cell_renderer';
@@ -28,12 +29,11 @@ import { defaultRowRenderers } from '../../body/renderers';
 import { useDispatch } from 'react-redux-v7';
 import { useUserPrivileges } from '../../../../../common/components/user_privileges';
 import { initialUserPrivilegesState } from '../../../../../common/components/user_privileges/user_privileges_context';
-import { useExpandableFlyoutApi } from '@kbn/expandable-flyout';
-import { createExpandableFlyoutApiMock } from '../../../../../common/mock/expandable_flyout';
 import { useFlyoutApi } from '../../../../../flyout_v2/use_flyout_api';
 import { createFlyoutApiMock } from '../../../../../flyout_v2/use_flyout_api.mock';
-import { useIsNewFlyoutEnabled } from '../../../../../common/hooks/use_is_new_flyout_enabled';
 import { FLYOUT_ORIGIN } from '../../../../../common/lib/telemetry';
+import type { UnifiedTimelineBodyProps } from '../../body/unified_timeline_body';
+import { UnifiedTimelineBody } from '../../body/unified_timeline_body';
 
 const SPECIAL_TEST_TIMEOUT = 30000;
 
@@ -47,10 +47,6 @@ jest.mock('../../../fields_browser', () => ({
   useFieldBrowserOptions: jest.fn(),
 }));
 
-jest.mock('../../../../../sourcerer/containers/use_signal_helpers', () => ({
-  useSignalHelpers: () => ({ signalIndexNeedsInit: false }),
-}));
-
 jest.mock('../../../../../common/hooks/use_experimental_features');
 const useIsExperimentalFeatureEnabledMock = useIsExperimentalFeatureEnabled as jest.Mock;
 
@@ -62,9 +58,38 @@ jest.mock('../../../../../common/lib/kibana');
 
 jest.mock('../../../../../common/components/user_privileges');
 
-jest.mock('@kbn/expandable-flyout');
 jest.mock('../../../../../flyout_v2/use_flyout_api');
-jest.mock('../../../../../common/hooks/use_is_new_flyout_enabled');
+
+jest.mock('../../body/unified_timeline_body', () => ({
+  UnifiedTimelineBody: jest.fn(
+    ({ header, events, rowAdditionalLeadingControls }: UnifiedTimelineBodyProps) => (
+      <>
+        {header}
+        {events.map((event, rowIndex) => (
+          <div key={event._id}>
+            {rowAdditionalLeadingControls?.[0].render(
+              () => (
+                <></>
+              ),
+              {
+                record: {} as DataTableRecord,
+                rowIndex,
+              }
+            )}
+          </div>
+        ))}
+      </>
+    )
+  ),
+}));
+
+const getUnifiedTimelineBodyProps = () => {
+  const props = jest.mocked(UnifiedTimelineBody).mock.lastCall?.[0];
+  if (!props) {
+    throw new Error('UnifiedTimelineBody was not rendered');
+  }
+  return props;
+};
 
 let useTimelineEventsMock = jest.fn();
 
@@ -101,10 +126,148 @@ const TestComponent = (props: Partial<ComponentProps<typeof EqlTabContentCompone
   return <EqlTabContentComponent {...testComponentDefaultProps} {...props} />;
 };
 
-// Failing: See https://github.com/elastic/kibana/issues/277361
-describe.skip('EQL Tab', () => {
+describe('EQL partial results callout', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useTimelineEventsMock = jest.fn(() => [
+      false,
+      {
+        events: mockTimelineData.slice(0, 1),
+        rawEvents: [],
+        isPartial: false,
+        shardFailures: [],
+        timedOut: false,
+        pageInfo: {
+          activePage: 0,
+          totalPages: 10,
+        },
+      },
+    ]);
+    (useTimelineEvents as jest.Mock).mockImplementation(useTimelineEventsMock);
+    (useTimelineEventsDetails as jest.Mock).mockReturnValue([false, {}]);
+
+    (useIsExperimentalFeatureEnabledMock as jest.Mock).mockImplementation(
+      (feature: keyof ExperimentalFeatures) => {
+        return allowedExperimentalValues[feature];
+      }
+    );
+
+    (useUserPrivileges as jest.Mock).mockReturnValue({
+      ...initialUserPrivilegesState(),
+      notesPrivileges: { read: true },
+    });
+
+    jest.mocked(useFlyoutApi).mockReturnValue(createFlyoutApiMock());
+
+    HTMLElement.prototype.getBoundingClientRect = jest.fn(() => {
+      return {
+        width: 1000,
+        height: 1000,
+        x: 0,
+        y: 0,
+      } as DOMRect;
+    });
+  });
+
+  it(
+    'renders the incomplete results callout when the EQL response is partial',
+    async () => {
+      (useTimelineEvents as jest.Mock).mockReturnValue([
+        false,
+        {
+          events: mockTimelineData.slice(0, 1),
+          rawEvents: [],
+          pageInfo: { activePage: 0, totalPages: 10 },
+          totalCount: 1,
+          isPartial: true,
+          shardFailures: [
+            {
+              index: 'logs-test',
+              shard: 0,
+              reason: { type: 'script_exception', reason: 'boom' },
+            },
+          ],
+          timedOut: false,
+        },
+      ]);
+
+      render(
+        <TestProviders store={createMockStore(mockState)}>
+          <TestComponent />
+        </TestProviders>
+      );
+
+      expect(await screen.findByTestId('eql-partial-results-warning')).toBeVisible();
+    },
+    SPECIAL_TEST_TIMEOUT
+  );
+
+  it(
+    'renders shard failure details when the EQL response is partial',
+    async () => {
+      (useTimelineEvents as jest.Mock).mockReturnValue([
+        false,
+        {
+          events: mockTimelineData.slice(0, 1),
+          rawEvents: [],
+          pageInfo: { activePage: 0, totalPages: 10 },
+          totalCount: 1,
+          isPartial: true,
+          shardFailures: [
+            {
+              index: 'logs-test',
+              shard: 0,
+              reason: { type: 'script_exception', reason: 'boom' },
+            },
+          ],
+          timedOut: false,
+        },
+      ]);
+
+      render(
+        <TestProviders store={createMockStore(mockState)}>
+          <TestComponent />
+        </TestProviders>
+      );
+
+      expect(await screen.findByTestId('eql-partial-results-warning-details')).toHaveTextContent(
+        'logs-test'
+      );
+    },
+    SPECIAL_TEST_TIMEOUT
+  );
+
+  it(
+    'hides the incomplete results callout when the EQL response is complete',
+    async () => {
+      (useTimelineEvents as jest.Mock).mockReturnValue([
+        false,
+        {
+          events: mockTimelineData.slice(0, 1),
+          rawEvents: [],
+          pageInfo: { activePage: 0, totalPages: 10 },
+          totalCount: 1,
+          isPartial: false,
+          shardFailures: [],
+          timedOut: false,
+        },
+      ]);
+
+      render(
+        <TestProviders store={createMockStore(mockState)}>
+          <TestComponent />
+        </TestProviders>
+      );
+      await screen.findByTestId('timelineHeader');
+
+      expect(screen.queryByTestId('eql-partial-results-warning')).toBeNull();
+    },
+    SPECIAL_TEST_TIMEOUT
+  );
+});
+
+describe('EQL Tab', () => {
   const props = {} as EqlTabContentComponentProps;
-  const mockOpenFlyout = jest.fn();
   let flyoutApi: ReturnType<typeof createFlyoutApiMock>;
 
   beforeAll(() => {
@@ -117,15 +280,15 @@ describe.skip('EQL Tab', () => {
   });
 
   beforeEach(() => {
-    // Clear call history between tests. `mockOpenFlyout` is declared once at describe scope, so
-    // without this a legacy `openFlyout` call from one test leaks into the next and trips the
-    // `expect(mockOpenFlyout).not.toHaveBeenCalled()` assertions.
     jest.clearAllMocks();
     useTimelineEventsMock = jest.fn(() => [
       false,
       {
         events: mockTimelineData.slice(0, 1),
         rawEvents: [],
+        isPartial: false,
+        shardFailures: [],
+        timedOut: false,
         pageInfo: {
           activePage: 0,
           totalPages: 10,
@@ -147,12 +310,7 @@ describe.skip('EQL Tab', () => {
     });
 
     flyoutApi = createFlyoutApiMock();
-    jest.mocked(useExpandableFlyoutApi).mockReturnValue({
-      ...createExpandableFlyoutApiMock(),
-      openFlyout: mockOpenFlyout,
-    });
     jest.mocked(useFlyoutApi).mockReturnValue(flyoutApi);
-    jest.mocked(useIsNewFlyoutEnabled).mockReturnValue(false);
 
     HTMLElement.prototype.getBoundingClientRect = jest.fn(() => {
       return {
@@ -166,20 +324,10 @@ describe.skip('EQL Tab', () => {
 
   describe('rendering', () => {
     const fetchNotesMock = jest.spyOn(notesApi, 'fetchNotesByDocumentIds');
-    test(
-      'should render the timeline table',
-      async () => {
-        fetchNotesMock.mockImplementation(jest.fn());
-        render(
-          <TestProviders store={createMockStore(mockState)}>
-            <TestComponent />
-          </TestProviders>
-        );
 
-        expect(await screen.findByTestId('discoverDocTable')).toBeVisible();
-      },
-      SPECIAL_TEST_TIMEOUT
-    );
+    beforeEach(() => {
+      fetchNotesMock.mockImplementation(jest.fn());
+    });
 
     test(
       'it renders the timeline column headers',
@@ -190,46 +338,69 @@ describe.skip('EQL Tab', () => {
           </TestProviders>
         );
 
-        expect(await screen.findByTestId('discoverDocTable')).toBeVisible();
+        await screen.findByTestId('timelineHeader');
+        const expectedColumnIds = mockState.timeline.timelineById[TimelineId.test].columns.map(
+          ({ id }) => id
+        );
+        expect(expectedColumnIds.length).toBeGreaterThan(0);
+        expect(getUnifiedTimelineBodyProps().columns?.map(({ id }) => id)).toEqual(
+          expectedColumnIds
+        );
       },
       SPECIAL_TEST_TIMEOUT
     );
 
     test(
-      'should render correct placeholder when there are not results',
+      'should send a total count of 0 to the body once the EQL query is blank',
       async () => {
         (useTimelineEvents as jest.Mock).mockReturnValue([
           false,
           {
-            events: [],
+            events: mockTimelineData.slice(0, 1),
             rawEvents: [],
             pageInfo: {
               activePage: 0,
               totalPages: 10,
             },
+            totalCount: 5,
+            isPartial: false,
+            shardFailures: [],
+            timedOut: false,
           },
         ]);
 
+        const store = createMockStore(mockState);
         render(
-          <TestProviders store={createMockStore(mockState)}>
+          <TestProviders store={store}>
             <TestComponent />
           </TestProviders>
         );
 
-        expect(await screen.findByText('No results found')).toBeVisible();
+        await screen.findByTestId('timelineHeader');
+        expect(getUnifiedTimelineBodyProps().totalCount).toBe(5);
+
+        act(() => {
+          store.dispatch(
+            timelineActions.updateEqlOptions({ id: TimelineId.test, field: 'query', value: '' })
+          );
+        });
+
+        await waitFor(() => {
+          expect(getUnifiedTimelineBodyProps().totalCount).toBe(0);
+        });
       },
       SPECIAL_TEST_TIMEOUT
     );
 
-    // FLAKY: https://github.com/elastic/kibana/issues/224186
-    describe.skip('pagination', () => {
+    describe('pagination', () => {
       beforeEach(() => {
         // pagination tests need more than 1 record so here
         // we return 5 records instead of just 1.
+        const events = structuredClone(mockTimelineData.slice(0, 5));
         useTimelineEventsMock = jest.fn(() => [
           false,
           {
-            events: structuredClone(mockTimelineData.slice(0, 5)),
+            events,
             rawEvents: [],
             pageInfo: {
               activePage: 0,
@@ -244,6 +415,9 @@ describe.skip('EQL Tab', () => {
              * This helps in testing `sampleSize` and `loadMore`
              */
             totalCount: 50,
+            isPartial: false,
+            shardFailures: [],
+            timedOut: false,
             loadPage: loadPageMock,
           },
         ]);
@@ -286,43 +460,35 @@ describe.skip('EQL Tab', () => {
             </TestProviders>
           );
 
-          expect(await screen.findByTestId('discoverDocTable')).toBeVisible();
-
-          expect(screen.getByTestId('pagination-button-previous')).toBeVisible();
-
-          expect(screen.getByTestId('pagination-button-0')).toHaveAttribute('aria-current', 'page');
-          expect(fetchNotesMock).toHaveBeenCalledWith(['1']);
+          await waitFor(() => {
+            expect(fetchNotesMock).toHaveBeenCalledWith([mockTimelineData[0]._id]);
+          });
+          expect(getUnifiedTimelineBodyProps().itemsPerPage).toBe(1);
+          expect(getUnifiedTimelineBodyProps().events).toHaveLength(5);
 
           // Page : 2
 
           fetchNotesMock.mockClear();
-          expect(screen.getByTestId('pagination-button-1')).toBeVisible();
-
-          fireEvent.click(screen.getByTestId('pagination-button-1'));
+          act(() => {
+            getUnifiedTimelineBodyProps().onUpdatePageIndex?.(1);
+          });
 
           await waitFor(() => {
-            expect(screen.getByTestId('pagination-button-1')).toHaveAttribute(
-              'aria-current',
-              'page'
-            );
-
             expect(fetchNotesMock).toHaveBeenNthCalledWith(1, [mockTimelineData[1]._id]);
           });
+          expect(fetchNotesMock).toHaveBeenCalledTimes(1);
 
           // Page : 3
 
           fetchNotesMock.mockClear();
-          expect(screen.getByTestId('pagination-button-2')).toBeVisible();
-          fireEvent.click(screen.getByTestId('pagination-button-2'));
+          act(() => {
+            getUnifiedTimelineBodyProps().onUpdatePageIndex?.(2);
+          });
 
           await waitFor(() => {
-            expect(screen.getByTestId('pagination-button-2')).toHaveAttribute(
-              'aria-current',
-              'page'
-            );
-
             expect(fetchNotesMock).toHaveBeenNthCalledWith(1, [mockTimelineData[2]._id]);
           });
+          expect(fetchNotesMock).toHaveBeenCalledTimes(1);
         },
         SPECIAL_TEST_TIMEOUT
       );
@@ -348,32 +514,28 @@ describe.skip('EQL Tab', () => {
             },
           };
 
+          const store = createMockStore({
+            ...structuredClone(mockStateWithNoteInTimeline),
+          });
+
           render(
-            <TestProviders
-              store={createMockStore({
-                ...structuredClone(mockStateWithNoteInTimeline),
-              })}
-            >
+            <TestProviders store={store}>
               <TestComponent {...props} />
             </TestProviders>
           );
 
-          expect(await screen.findByTestId('discoverDocTable')).toBeVisible();
-
-          expect(screen.getByTestId('pagination-button-previous')).toBeVisible();
-
-          expect(screen.getByTestId('pagination-button-0')).toHaveAttribute('aria-current', 'page');
-          expect(screen.getByTestId('tablePaginationPopoverButton')).toHaveTextContent(
-            'Rows per page: 1'
-          );
-          fireEvent.click(screen.getByTestId('tablePaginationPopoverButton'));
-
           await waitFor(() => {
-            expect(screen.getByTestId('tablePagination-2-rows')).toBeVisible();
+            expect(fetchNotesMock).toHaveBeenCalledWith([mockTimelineData[0]._id]);
           });
+          expect(getUnifiedTimelineBodyProps().itemsPerPage).toBe(1);
+          expect(getUnifiedTimelineBodyProps().itemsPerPageOptions).toEqual([1, 2, 3, 4, 5]);
 
           fetchNotesMock.mockClear();
-          fireEvent.click(screen.getByTestId('tablePagination-2-rows'));
+          act(() => {
+            store.dispatch(
+              timelineActions.updateItemsPerPage({ id: TimelineId.test, itemsPerPage: 2 })
+            );
+          });
 
           await waitFor(() => {
             expect(fetchNotesMock).toHaveBeenNthCalledWith(1, [
@@ -381,6 +543,8 @@ describe.skip('EQL Tab', () => {
               mockTimelineData[1]._id,
             ]);
           });
+          expect(fetchNotesMock).toHaveBeenCalledTimes(1);
+          expect(getUnifiedTimelineBodyProps().itemsPerPage).toBe(2);
         },
         SPECIAL_TEST_TIMEOUT
       );
@@ -406,12 +570,15 @@ describe.skip('EQL Tab', () => {
             activePage: 0,
             totalPages: 10,
           },
+          isPartial: false,
+          shardFailures: [],
+          timedOut: false,
         },
       ]);
     });
 
     it(
-      'should open the legacy notes flyout when the new flyout is disabled',
+      'should open the notes flyout',
       async () => {
         render(
           <TestProviders store={createMockStore(mockState)}>
@@ -419,45 +586,11 @@ describe.skip('EQL Tab', () => {
           </TestProviders>
         );
 
-        expect(await screen.findByTestId('discoverDocTable')).toBeVisible();
+        const notesButton = await screen.findByTestId('timeline-notes-button-small');
+        expect(notesButton).toBeVisible();
+        expect(notesButton).not.toBeDisabled();
 
-        await waitFor(() => {
-          expect(screen.getByTestId('timeline-notes-button-small')).not.toBeDisabled();
-        });
-
-        fireEvent.click(screen.getByTestId('timeline-notes-button-small'));
-
-        await waitFor(() => {
-          expect(mockOpenFlyout).toHaveBeenCalledWith(
-            expect.objectContaining({
-              right: expect.objectContaining({ id: 'document-details-right' }),
-              left: expect.objectContaining({ id: 'document-details-left' }),
-            })
-          );
-        });
-        expect(flyoutApi.openNotes).not.toHaveBeenCalled();
-      },
-      SPECIAL_TEST_TIMEOUT
-    );
-
-    it(
-      'should open the new notes flyout when the new flyout is enabled',
-      async () => {
-        jest.mocked(useIsNewFlyoutEnabled).mockReturnValue(true);
-
-        render(
-          <TestProviders store={createMockStore(mockState)}>
-            <TestComponent />
-          </TestProviders>
-        );
-
-        expect(await screen.findByTestId('discoverDocTable')).toBeVisible();
-
-        await waitFor(() => {
-          expect(screen.getByTestId('timeline-notes-button-small')).not.toBeDisabled();
-        });
-
-        fireEvent.click(screen.getByTestId('timeline-notes-button-small'));
+        fireEvent.click(notesButton);
 
         await waitFor(() => {
           expect(flyoutApi.openNotes).toHaveBeenCalledWith({
@@ -465,7 +598,6 @@ describe.skip('EQL Tab', () => {
             origin: FLYOUT_ORIGIN.TIMELINE,
           });
         });
-        expect(mockOpenFlyout).not.toHaveBeenCalled();
       },
       SPECIAL_TEST_TIMEOUT
     );

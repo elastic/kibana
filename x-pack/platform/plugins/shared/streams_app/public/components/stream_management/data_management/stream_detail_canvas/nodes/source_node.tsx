@@ -6,12 +6,15 @@
  */
 
 import React from 'react';
-import { css } from '@emotion/react';
-import { EuiFlexGroup, EuiFlexItem, EuiIcon, EuiPanel, EuiText, useEuiTheme } from '@elastic/eui';
-import { Handle, Position, type NodeProps } from '@xyflow/react';
+import { EuiPanel, useEuiTheme } from '@elastic/eui';
+import { Position, type NodeProps } from '@xyflow/react';
+import { ConnectionHandle } from './connection_handle';
 import type { SourceNode as SourceNodeType } from '../types';
 import { SOURCE_NODE_WIDTH } from '../canvas_constants';
-import { getNodeCardStyles } from './node_card_styles';
+import { NodeCardLayout } from './node_card_layout';
+import { getCompactCardPaddingStyles, getNodeCardStyles } from './node_card_styles';
+import { SourceNodeStats } from './source_node_stats';
+import { SOURCE_TYPES_WITH_STATS } from './source_stats_status';
 
 export function SourceNode({ data, selected, dragging }: NodeProps<SourceNodeType>) {
   const { euiTheme } = useEuiTheme();
@@ -26,41 +29,32 @@ export function SourceNode({ data, selected, dragging }: NodeProps<SourceNodeTyp
         hasBorder
         paddingSize="m"
         data-test-subj="streamsCanvasSourceNode"
-        css={getNodeCardStyles(euiTheme, { width: SOURCE_NODE_WIDTH, selected, dragging })}
+        css={[
+          getNodeCardStyles(euiTheme, { width: SOURCE_NODE_WIDTH, selected, dragging }),
+          getCompactCardPaddingStyles(euiTheme),
+        ]}
       >
-        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiPanel
-              hasShadow={false}
-              hasBorder
-              paddingSize="none"
-              color="subdued"
-              css={css`
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                padding: ${euiTheme.size.xs};
-              `}
-            >
-              <EuiIcon type={data.iconType} size="s" aria-hidden={true} />
-            </EuiPanel>
-          </EuiFlexItem>
-          <EuiFlexItem
-            grow
-            css={css`
-              overflow: hidden;
-            `}
-          >
-            <EuiText size="xs">
-              <strong>{data.title}</strong>
-            </EuiText>
-            <EuiText size="xs" color="subdued">
-              {data.subtitle}
-            </EuiText>
-          </EuiFlexItem>
-        </EuiFlexGroup>
+        <NodeCardLayout
+          title={data.title}
+          caption={data.subtitle}
+          captionTestSubj="streamsCanvasSourceType"
+          iconType={data.iconType}
+          signals={data.signals}
+          signalBadgeTestSubj="streamsCanvasSourceSignalBadge"
+        >
+          {data.sourceId &&
+            data.sourceType &&
+            SOURCE_TYPES_WITH_STATS.includes(data.sourceType) && (
+              <SourceNodeStats sourceId={data.sourceId} />
+            )}
+        </NodeCardLayout>
       </EuiPanel>
-      <Handle type="source" position={Position.Right} isConnectable={false} />
+      <ConnectionHandle
+        id={data.sourceId}
+        type="source"
+        position={Position.Right}
+        isConnectable={Boolean(data.sourceId)}
+      />
     </>
   );
 }

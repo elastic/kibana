@@ -6,7 +6,7 @@ $schema: https://moonrepo.dev/schemas/project.json
 id: '@kbn/controls-plugin'
 layer: unknown
 owners:
-  defaultOwner: '@elastic/kibana-presentation'
+  defaultOwner: '@elastic/kibana-dashboards'
 toolchains:
   default: node
 language: typescript
@@ -14,9 +14,10 @@ project:
   title: '@kbn/controls-plugin'
   description: Moon project for @kbn/controls-plugin
   channel: ''
-  owner: '@elastic/kibana-presentation'
+  owner: '@elastic/kibana-dashboards'
   sourceRoot: src/platform/plugins/shared/controls
 dependsOn:
+  - '@kbn/data-source'
   - '@kbn/core'
   - '@kbn/embeddable-plugin'
   - '@kbn/dashboard-plugin'
@@ -24,7 +25,6 @@ dependsOn:
   - '@kbn/data-plugin'
   - '@kbn/es-query'
   - '@kbn/data-views-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/i18n'
   - '@kbn/i18n-react'
   - '@kbn/datemath'
@@ -33,10 +33,13 @@ dependsOn:
   - '@kbn/presentation-publishing'
   - '@kbn/content-management-utils'
   - '@kbn/field-formats-plugin'
+  - '@kbn/field-types'
   - '@kbn/std'
   - '@kbn/esql-types'
   - '@kbn/css-utils'
   - '@kbn/esql-utils'
+  - '@kbn/esql-controls-utils'
+  - '@kbn/esql-browser'
   - '@kbn/search-types'
   - '@kbn/controls-constants'
   - '@kbn/controls-schemas'
@@ -49,22 +52,23 @@ dependsOn:
   - '@kbn/esql'
   - '@kbn/presentation-publishing-schemas'
   - '@kbn/controls-renderer'
-  - '@kbn/field-formats-common'
   - '@kbn/ui-callout'
+  - '@kbn/kibana-utils-server'
+  - '@kbn/scout'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*
     - public/**/*
     - public/**/*.json
     - server/**/*
+    - test/scout/**/*
     - ./jest_setup.ts
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

@@ -6,20 +6,29 @@
  */
 
 import React from 'react';
-import type { RuleBuilderDefinition } from './types';
+import type { RuleBuilderCreateOption, RuleBuilderDefinition } from './types';
 import type { ThresholdFormValues } from './threshold/form_types';
 import {
   areAllStatsValid,
   DEFAULT_THRESHOLD_FORM_VALUES,
   generateId,
   getAvailableMetricLabels,
+  getSeverityValidationError,
+  hasReservedSeverityLabel,
+  isMultiSeveritySupported,
+  isSeveritySupported,
   reconcileAlertConditionMetrics,
 } from './threshold/form_types';
 import { getInvalidExpressionReferences } from './threshold/validate_metric_references';
 import { RuleBuilderAlertConditionStep } from './threshold/alert_condition_step';
 import { BuilderRecoveryForm } from './threshold/recovery_condition_step';
-import { parseThresholdEsql } from './threshold/parse_esql';
-import { THRESHOLD_STEP_TITLE } from './threshold/translations';
+import { parseDiscoverQueryForBuilder, parseThresholdEsql } from './threshold/parse_esql';
+import {
+  THRESHOLD_CREATE_FLYOUT_TITLE,
+  THRESHOLD_RULE_DESCRIPTION,
+  THRESHOLD_RULE_TITLE,
+  THRESHOLD_STEP_TITLE,
+} from './threshold/translations';
 
 const defineBuilder = <TState>(def: RuleBuilderDefinition<TState>): RuleBuilderDefinition =>
   def as RuleBuilderDefinition;
@@ -29,6 +38,24 @@ const areAllEvaluationReferencesValid = (values: ThresholdFormValues): boolean =
   return values.evaluations.every(
     (e) => getInvalidExpressionReferences(e.expression, availableLabels).length === 0
   );
+};
+
+const isSeverityConfigValid = (values: ThresholdFormValues): boolean => {
+  // Severity must be representable by ES|QL generation, which only emits it for a single,
+  // non-reserved-label condition. Reject unsupported states explicitly.
+  if (!values.severity) return true;
+
+  if (!isSeveritySupported(values.alertConditions)) return false;
+  if (hasReservedSeverityLabel(values.stats, values.evaluations, values.groupByFields)) {
+    return false;
+  }
+  const [firstCondition] = values.alertConditions;
+  if (values.severity.mode === 'multi' && !isMultiSeveritySupported(firstCondition.comparator)) {
+    return false;
+  }
+  if (getSeverityValidationError(values.severity, firstCondition) !== null) return false;
+
+  return true;
 };
 
 const isThresholdFormValid = (values: ThresholdFormValues): boolean => {
@@ -42,6 +69,8 @@ const isThresholdFormValid = (values: ThresholdFormValues): boolean => {
     (c) => c.metric.trim() && c.threshold.length > 0
   );
   if (!hasValidCondition) return false;
+
+  if (!isSeverityConfigValid(values)) return false;
 
   if (values.recovery) {
     const hasValidRecovery = values.recovery.conditions.some(
@@ -65,6 +94,14 @@ const getValidatedThresholdValues = (values: ThresholdFormValues): ThresholdForm
 const thresholdDefinition = defineBuilder<ThresholdFormValues>({
   type: 'threshold',
   stepTitle: THRESHOLD_STEP_TITLE,
+  createOption: {
+    title: THRESHOLD_RULE_TITLE,
+    description: THRESHOLD_RULE_DESCRIPTION,
+    iconType: 'chartThreshold',
+    order: 10,
+    flyoutTitle: THRESHOLD_CREATE_FLYOUT_TITLE,
+    dataTestSubj: 'createThresholdRuleCard',
+  },
   createDefaultState: () => ({
     ...DEFAULT_THRESHOLD_FORM_VALUES,
     stats: DEFAULT_THRESHOLD_FORM_VALUES.stats.map((s) => ({ ...s, id: generateId() })),
@@ -75,24 +112,67 @@ const thresholdDefinition = defineBuilder<ThresholdFormValues>({
     })),
     groupByFields: [],
   }),
-  renderStep: (props) =>
-    React.createElement(RuleBuilderAlertConditionStep, {
-      state: props.state,
-      dispatch: props.dispatch,
-      services: props.services,
-    }),
-  renderRecoveryStep: (props) =>
-    React.createElement(BuilderRecoveryForm, {
-      state: props.state,
-      dispatch: props.dispatch,
-    }),
+  renderStep: (props) => React.createElement(RuleBuilderAlertConditionStep, props),
+  renderRecoveryStep: (props) => React.createElement(BuilderRecoveryForm, props),
   validate: (_state, builderState) =>
     // No builder state means the step cannot be valid yet (unlike ES|QL mode, which can proceed
     // on queryCommitted alone before builder state is initialized).
     builderState ? isThresholdFormValid(getValidatedThresholdValues(builderState)) : false,
-  parseState: parseThresholdEsql,
+  parseState: ({ query, recoveryQuery, timeField }) => {
+    const values = parseThresholdEsql(query, recoveryQuery);
+    if (!values) {
+      return null;
+    }
+    return timeField ? { ...values, timeField } : values;
+  },
+  seedFromQuery: parseDiscoverQueryForBuilder,
+  clearRecovery: ({ recovery: _, ...rest }) => rest,
 });
 
-export const RULE_BUILDER_REGISTRY: Record<string, RuleBuilderDefinition> = {
-  threshold: thresholdDefinition,
-};
+export const thresholdRuleBuilder: RuleBuilderDefinition = thresholdDefinition;
+
+export interface RuleBuilderCreateCard extends RuleBuilderCreateOption {
+  type: string;
+}
+
+export interface RuleBuilderRegistryContract {
+  register(definition: RuleBuilderDefinition): void;
+  has(type: string): boolean;
+  get(type: string): RuleBuilderDefinition | undefined;
+  getCreateOptions(): RuleBuilderCreateCard[];
+}
+
+export class RuleBuilderRegistry implements RuleBuilderRegistryContract {
+  private readonly definitions = new Map<string, RuleBuilderDefinition>();
+
+  constructor() {
+    this.register(thresholdDefinition);
+  }
+
+  public register(definition: RuleBuilderDefinition): void {
+    const type = definition.type.trim();
+    if (!type) {
+      throw new Error('Rule builder type must be a non-empty string');
+    }
+    if (this.definitions.has(type)) {
+      throw new Error(`Rule builder "${type}" is already registered`);
+    }
+    this.definitions.set(type, type === definition.type ? definition : { ...definition, type });
+  }
+
+  public has(type: string): boolean {
+    return this.definitions.has(type.trim());
+  }
+
+  public get(type: string): RuleBuilderDefinition | undefined {
+    return this.definitions.get(type.trim());
+  }
+
+  public getCreateOptions(): RuleBuilderCreateCard[] {
+    return [...this.definitions.values()]
+      .flatMap((definition) =>
+        definition.createOption ? [{ type: definition.type, ...definition.createOption }] : []
+      )
+      .sort((a, b) => a.order - b.order || a.type.localeCompare(b.type));
+  }
+}

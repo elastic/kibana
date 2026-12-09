@@ -26,7 +26,7 @@ import type {
 import { doesLogsEndpointActionsIndexExist } from '../../utils';
 
 const formatRequestParams = <
-  T extends string | ResponseActionsApiCommandNames | ResponseActionAgentType
+  T extends string | ResponseActionsApiCommandNames | ResponseActionAgentType,
 >(
   value: T | T[] | undefined
 ): T[] | undefined => (typeof value === 'string' ? [value] : value);
@@ -63,7 +63,7 @@ export const actionListHandler = (
     } = req;
     const esClient = (await context.core).elasticsearch.client.asInternalUser;
     const activeSpaceId = (await context.securitySolution).getSpaceId();
-    const scoped = endpointContext.service.asScoped(req);
+    const scoped = await endpointContext.service.asScoped(req);
 
     try {
       // The probe is origin-only, so under CPS an origin that has never dispatched an action would

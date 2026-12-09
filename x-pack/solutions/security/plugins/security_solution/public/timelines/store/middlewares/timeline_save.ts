@@ -22,7 +22,7 @@ import {
 
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import { PageScope } from '../../../data_view_manager/constants';
-import { sourcererAdapterSelector } from '../../../data_view_manager/redux/selectors';
+import { scopedDataViewSelector } from '../../../data_view_manager/redux/selectors';
 import {
   endTimelineSaving,
   saveTimeline,
@@ -51,10 +51,9 @@ function isSaveTimelineAction(action: Action): action is ReturnType<typeof saveT
   return action.type === saveTimeline.type;
 }
 
+// WARN: this is disabled because we need to support experimental data view picker here.
+// once it is stable, remove the override
 export const saveTimelineMiddleware: (kibana: CoreStart) => Middleware<{}, State> =
-  // WARN: this is disabled because we need to support experimental data view picker here.
-  // once it is stable, remove the override
-
   (kibana: CoreStart) => (store) => (next) => async (action: Action) => {
     if (!isSaveTimelineAction(action)) {
       return next(action);
@@ -68,9 +67,7 @@ export const saveTimelineMiddleware: (kibana: CoreStart) => Middleware<{}, State
 
     const timelineTimeRange = inputsSelectors.timelineTimeRangeSelector(storeState);
 
-    const { dataViewId: reduxDataViewId } = sourcererAdapterSelector(PageScope.timeline)(
-      storeState
-    );
+    const { dataViewId: reduxDataViewId } = scopedDataViewSelector(PageScope.timeline)(storeState);
 
     let dataViewId: string | null = null;
     let indexNames: string[] = [];

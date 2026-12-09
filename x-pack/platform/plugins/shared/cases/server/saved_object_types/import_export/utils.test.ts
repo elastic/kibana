@@ -12,6 +12,8 @@ import {
   CASE_ATTACHMENT_SAVED_OBJECT,
   CASE_COMMENT_SAVED_OBJECT,
   CASE_FIELD_DEFINITION_SAVED_OBJECT,
+  CASE_OBSERVABLE_SAVED_OBJECT,
+  CASE_SAVED_OBJECT,
   CASE_TEMPLATE_SAVED_OBJECT,
   CASE_USER_ACTION_SAVED_OBJECT,
   MAX_DOCS_PER_PAGE,
@@ -38,7 +40,7 @@ const makeCaseSO = (
     type: 'cases',
     references: [],
     attributes: { owner, template } as unknown as CasePersistedAttributes,
-  } as SavedObject<CasePersistedAttributes>);
+  }) as SavedObject<CasePersistedAttributes>;
 
 // Minimal template SO factory
 const makeTemplateSO = (
@@ -59,7 +61,7 @@ const makeTemplateSO = (
       definition: yamlStringify({ fields: [] }),
       ...attrs,
     } as Template,
-  } as SavedObject<Template>);
+  }) as SavedObject<Template>;
 
 // Minimal field-def SO factory
 const makeFieldDefSO = (
@@ -75,7 +77,7 @@ const makeFieldDefSO = (
       definition: '',
       ...attrs,
     } as FieldDefinition,
-  } as SavedObject<FieldDefinition>);
+  }) as SavedObject<FieldDefinition>;
 
 describe('import_export utils', () => {
   describe('getAttachmentsAndUserActionsForCases', () => {
@@ -101,6 +103,48 @@ describe('import_export utils', () => {
           type: CASE_USER_ACTION_SAVED_OBJECT,
         })
       );
+    });
+
+    it('exports every cases-observables object of the cases, after the attachments and user actions', async () => {
+      const objectOf = (type: string) => ({
+        id: `${type}-1`,
+        type,
+        references: [],
+        attributes: {},
+      });
+      const createPointInTimeFinder = jest
+        .fn()
+        .mockImplementation(({ type }: { type: string | string[] }) => ({
+          async *find() {
+            yield { saved_objects: [type].flat().map(objectOf) };
+          },
+        }));
+      const savedObjectsClient = {
+        createPointInTimeFinder,
+      } as unknown as SavedObjectsClientContract;
+
+      const result = await getAttachmentsAndUserActionsForCases(savedObjectsClient, [
+        'case-1',
+        'case-2',
+      ]);
+
+      expect(createPointInTimeFinder).toHaveBeenCalledWith({
+        type: CASE_OBSERVABLE_SAVED_OBJECT,
+        hasReferenceOperator: 'OR',
+        hasReference: [
+          { type: CASE_SAVED_OBJECT, id: 'case-1' },
+          { type: CASE_SAVED_OBJECT, id: 'case-2' },
+        ],
+        perPage: MAX_DOCS_PER_PAGE,
+        sortField: 'created_at',
+        sortOrder: 'asc',
+      });
+      expect(result.map(({ type }) => type)).toEqual([
+        CASE_COMMENT_SAVED_OBJECT,
+        CASE_ATTACHMENT_SAVED_OBJECT,
+        CASE_USER_ACTION_SAVED_OBJECT,
+        CASE_OBSERVABLE_SAVED_OBJECT,
+      ]);
     });
   });
 
@@ -154,6 +198,31 @@ describe('import_export utils', () => {
       expect(find).toHaveBeenCalledWith(
         expect.objectContaining({ type: CASE_FIELD_DEFINITION_SAVED_OBJECT })
       );
+    });
+
+    it('strips legacyKey from bundled field definitions', async () => {
+      // legacyKey only holds in the space it was written in — an exported copy must not carry
+      // it (see stripLegacyKeyForExport), or a re-import could collide with a definition
+      // already using that legacyKey at the destination.
+      const globalFieldDef = makeFieldDefSO('fd-global', {
+        name: 'environment',
+        owner: 'securitySolution',
+        isGlobal: true,
+        legacyKey: 'cf_environment',
+      });
+
+      const find = jest.fn().mockResolvedValueOnce({ saved_objects: [globalFieldDef] });
+      const savedObjectsClient = { find } as unknown as SavedObjectsClientContract;
+      const cases = [makeCaseSO('case-1', 'securitySolution')];
+
+      const result = await getTemplatesAndFieldDefinitionsForCases(
+        savedObjectsClient,
+        cases,
+        logger
+      );
+
+      const bundled = result.find((so) => so.id === 'fd-global');
+      expect(bundled?.attributes).not.toHaveProperty('legacyKey');
     });
 
     it('fetches the template SO matching the case template reference', async () => {

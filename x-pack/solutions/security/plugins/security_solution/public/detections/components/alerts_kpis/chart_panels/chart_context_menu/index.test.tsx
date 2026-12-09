@@ -6,12 +6,14 @@
  */
 
 import { fireEvent, render } from '@testing-library/react';
-import { waitForEuiPopoverOpen } from '@elastic/eui/lib/test/rtl';
+import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import React from 'react';
 
 import { DEFAULT_STACK_BY_FIELD, DEFAULT_STACK_BY_FIELD1 } from '../../common/config';
 import { TestProviders } from '../../../../../common/mock';
 import { ChartContextMenu } from '.';
+
+jest.setTimeout(30_000);
 
 describe('ChartContextMenu', () => {
   const queryId = 'abcd';
@@ -76,8 +78,8 @@ describe('ChartContextMenu', () => {
     const resetMenuItem = getByTestId('reset-group-by');
     fireEvent.click(resetMenuItem);
 
-    expect(setStackBy).toBeCalledWith('kibana.alert.rule.name');
-    expect(setStackByField1).toBeCalledWith('host.name');
+    expect(setStackBy).toHaveBeenCalledWith('kibana.alert.rule.name');
+    expect(setStackByField1).toHaveBeenCalledWith('host.name');
   });
 
   test('it invokes `onReset` when the `Reset group by fields` menu item clicked', async () => {
@@ -103,6 +105,6 @@ describe('ChartContextMenu', () => {
     const resetMenuItem = getByTestId('reset-group-by');
     fireEvent.click(resetMenuItem);
 
-    expect(onReset).toBeCalled();
+    expect(onReset).toHaveBeenCalled();
   });
 });

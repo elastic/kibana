@@ -22,7 +22,8 @@ import { css } from '@emotion/react';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import useObservable from 'react-use/lib/useObservable';
 import { i18n } from '@kbn/i18n';
-import { getESQLAdHocDataview, getEditorExtensions } from '@kbn/esql-utils';
+import { getEditorExtensions, getSourceCommandQueryFromESQLQuery } from '@kbn/esql-utils';
+import { EsqlSource } from '@kbn/data-source';
 import {
   type RecommendedQuery,
   type ESQLRegistrySolutionId,
@@ -30,31 +31,49 @@ import {
   ESQL_CLASSIC_SOLUTION_ID,
 } from '@kbn/esql-types';
 import { getRecommendedQueriesTemplates } from '@kbn/esql-language/src/commands/registry/options/recommended_queries';
-import { LanguageDocumentationFlyout } from '@kbn/language-documentation';
 import { getCategorizationField } from '@kbn/aiops-utils';
 import { prettifyQueryTemplate } from '@kbn/esql-language/src/commands/registry/options/recommended_queries/utils';
+import {
+  getEffectiveProjectRouting,
+  usePickerProjectRouting,
+} from '../hooks/use_effective_project_routing';
 import { ESQLEditorTelemetryService } from '../telemetry/telemetry_service';
 import { reportEsqlError } from '../report_error';
 import type { ESQLEditorDeps } from '../types';
 import { useEsqlEditorActions } from '../editor_actions_context';
-import { helpLabel } from './menu_i18n';
+import { HELP_PANEL_ID, RECOMMENDED_QUERIES_PANEL_ID } from './menu_constants';
+import { documentationLabel, helpLabel } from './menu_i18n';
 
-export const HelpPopover: React.FC<{
-  onESQLDocsFlyoutVisibilityChanged?: (isOpen: boolean) => void;
-}> = ({ onESQLDocsFlyoutVisibilityChanged }) => {
-  const kibana = useKibana<ESQLEditorDeps>();
-  const { core, data } = kibana.services;
-  const { docLinks, http, chrome, analytics } = core;
-
+export const useMenuPopoverStyles = () => {
   const { euiTheme } = useEuiTheme();
+  return css`
+    width: 240px;
+    padding: ${euiTheme.size.s};
+    max-height: 350px;
+    overflow-y: auto;
+    ${useEuiScrollBar()};
+  `;
+};
+
+export const useHelpMenuPanels = ({
+  isOpen,
+  hideRecommendedQueries,
+  onOpenDocs,
+  closeMenu,
+}: {
+  isOpen: boolean;
+  hideRecommendedQueries?: boolean;
+  onOpenDocs: () => void;
+  closeMenu: () => void;
+}): EuiContextMenuPanelDescriptor[] => {
+  const { http, chrome, analytics } = useKibana<ESQLEditorDeps>().services.core;
   const actions = useEsqlEditorActions();
   const currentQueryRef = useRef<string>('');
   currentQueryRef.current = actions?.currentQuery ?? '';
+  const pickerProjectRouting = usePickerProjectRouting();
 
   const activeSolutionNavId = useObservable(chrome.getActiveSolutionNavId$());
   const activeSolutionId = activeSolutionNavId ?? ESQL_CLASSIC_SOLUTION_ID;
-  const [isESQLMenuPopoverOpen, setIsESQLMenuPopoverOpen] = useState(false);
-  const [isLanguageComponentOpen, setIsLanguageComponentOpen] = useState(false);
 
   const [dataviewDerived, setDataviewDerived] = useState<{
     queryForRecommendedQueries: string;
@@ -68,10 +87,6 @@ export const HelpPopover: React.FC<{
     dataviewName: undefined,
   });
 
-  useEffect(() => {
-    onESQLDocsFlyoutVisibilityChanged?.(isLanguageComponentOpen);
-  }, [isLanguageComponentOpen, onESQLDocsFlyoutVisibilityChanged]);
-
   const [solutionsRecommendedQueries, setSolutionsRecommendedQueries] = useState<
     RecommendedQuery[]
   >([]);
@@ -80,7 +95,7 @@ export const HelpPopover: React.FC<{
 
   useEffect(() => {
     let isMounted = true;
-    if (!isESQLMenuPopoverOpen) {
+    if (!isOpen || hideRecommendedQueries) {
       return () => {
         isMounted = false;
       };
@@ -96,28 +111,29 @@ export const HelpPopover: React.FC<{
     };
 
     const getDataViewForQuery = async () => {
-      const currentQuery = currentQueryRef.current;
+      const sourceQuery = getSourceCommandQueryFromESQLQuery(currentQueryRef.current);
+      if (!sourceQuery) {
+        resetDataviewDerived();
+        return;
+      }
       try {
-        const dataView = await getESQLAdHocDataview({
-          dataViewsService: data.dataViews,
-          query: currentQuery || '',
+        const source = await EsqlSource.create({
+          query: sourceQuery,
           http,
+          projectRouting: getEffectiveProjectRouting(currentQueryRef.current, pickerProjectRouting),
         });
         if (!isMounted) return;
-        if (dataView) {
-          const textFields = dataView.fields?.getByType('string') ?? [];
-          const tempCategorizationField = textFields.length
-            ? getCategorizationField(textFields.map((field) => field.name))
-            : undefined;
-          setDataviewDerived({
-            queryForRecommendedQueries: `FROM ${dataView.name}`,
-            timeFieldName: dataView.timeFieldName ?? dataView.fields?.getByType('date')?.[0]?.name,
-            categorizationField: tempCategorizationField,
-            dataviewName: dataView.name,
-          });
-        } else {
-          resetDataviewDerived();
-        }
+        const columns = source.getColumns();
+        const textFields = columns.filter(({ type }) => type === 'string');
+        const tempCategorizationField = textFields.length
+          ? getCategorizationField(textFields.map(({ name }) => name))
+          : undefined;
+        setDataviewDerived({
+          queryForRecommendedQueries: `FROM ${source.title}`,
+          timeFieldName: source.timeFieldName ?? columns.find(({ type }) => type === 'date')?.name,
+          categorizationField: tempCategorizationField,
+          dataviewName: source.title,
+        });
       } catch (error) {
         if (isMounted) {
           resetDataviewDerived();
@@ -129,7 +145,7 @@ export const HelpPopover: React.FC<{
     return () => {
       isMounted = false;
     };
-  }, [data.dataViews, http, isESQLMenuPopoverOpen]);
+  }, [http, pickerProjectRouting, isOpen, hideRecommendedQueries]);
 
   const { queryForRecommendedQueries, timeFieldName, categorizationField, dataviewName } =
     dataviewDerived;
@@ -168,23 +184,6 @@ export const HelpPopover: React.FC<{
       cancelled = true;
     };
   }, [activeSolutionId, http, queryForRecommendedQueries]);
-
-  const toggleLanguageComponent = useCallback(() => {
-    if (actions?.editorIsInline) {
-      actions.toggleLanguageComponent();
-      setIsESQLMenuPopoverOpen(false);
-      return;
-    }
-    setIsLanguageComponentOpen(!isLanguageComponentOpen);
-    setIsESQLMenuPopoverOpen(false);
-  }, [actions, isLanguageComponentOpen]);
-
-  const onHelpMenuVisibilityChange = useCallback(
-    (status: boolean) => {
-      setIsLanguageComponentOpen(status);
-    },
-    [setIsLanguageComponentOpen]
-  );
 
   const esqlContextMenuPanels = useMemo(() => {
     const recommendedQueries = [];
@@ -225,32 +224,31 @@ export const HelpPopover: React.FC<{
     }
     const panels = [
       {
-        id: 0,
+        id: HELP_PANEL_ID,
         items: [
           {
-            name: i18n.translate('esqlEditor.menu.quickReference', {
-              defaultMessage: 'Help',
-            }),
+            name: documentationLabel,
             icon: 'documentation',
             renderItem: () => (
               <EuiContextMenuItem
                 key="quickReference"
                 data-test-subj="esql-quick-reference"
-                onClick={() => toggleLanguageComponent()}
+                onClick={() => {
+                  closeMenu();
+                  onOpenDocs();
+                }}
               >
-                {i18n.translate('esqlEditor.menu.quickReference', {
-                  defaultMessage: 'Help',
-                })}
+                {documentationLabel}
               </EuiContextMenuItem>
             ),
           },
-          ...(Boolean(recommendedQueries.length)
+          ...(!hideRecommendedQueries && Boolean(recommendedQueries.length)
             ? [
                 {
                   name: i18n.translate('esqlEditor.menu.exampleQueries', {
                     defaultMessage: 'Recommended queries',
                   }),
-                  panel: 1,
+                  panel: RECOMMENDED_QUERIES_PANEL_ID,
                   'data-test-subj': 'esql-recommended-queries',
                 },
               ]
@@ -258,7 +256,7 @@ export const HelpPopover: React.FC<{
         ],
       },
       {
-        id: 1,
+        id: RECOMMENDED_QUERIES_PANEL_ID,
         title: i18n.translate('esqlEditor.menu.exampleQueries', {
           defaultMessage: 'Recommended queries',
         }),
@@ -275,7 +273,7 @@ export const HelpPopover: React.FC<{
                 source: QuerySource.HELP,
                 query: query.queryString,
               });
-              setIsESQLMenuPopoverOpen(false);
+              closeMenu();
             },
           };
         }),
@@ -286,56 +284,56 @@ export const HelpPopover: React.FC<{
     actions,
     categorizationField,
     dataviewName,
+    hideRecommendedQueries,
     queryForRecommendedQueries,
     solutionsRecommendedQueries,
     timeFieldName,
-    toggleLanguageComponent,
+    onOpenDocs,
+    closeMenu,
   ]);
 
-  const esqlMenuPopoverStyles = css`
-    width: 240px;
-    padding: ${euiTheme.size.s};
-    max-height: 350px;
-    overflow-y: auto;
-    ${useEuiScrollBar()};
-  `;
+  return esqlContextMenuPanels;
+};
+
+export const HelpPopover: React.FC<{
+  onOpenDocs: () => void;
+  /**
+   * Hides the recommended-queries section (and skips deriving it). Use when the embedder
+   * can't apply a picked query — i.e. no `submitEsqlQuery` action is wired.
+   */
+  hideRecommendedQueries?: boolean;
+}> = ({ onOpenDocs, hideRecommendedQueries }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const closeMenu = useCallback(() => setIsOpen(false), []);
+  const panels = useHelpMenuPanels({ isOpen, hideRecommendedQueries, onOpenDocs, closeMenu });
+  const popoverStyles = useMenuPopoverStyles();
 
   return (
-    <>
-      <EuiPopover
-        aria-label={helpLabel}
-        button={
-          <EuiToolTip position="top" content={helpLabel} disableScreenReaderOutput>
-            <EuiButtonIcon
-              color="text"
-              onClick={() => setIsESQLMenuPopoverOpen(!isESQLMenuPopoverOpen)}
-              data-test-subj="esql-help-popover-button"
-              size="xs"
-              iconType="question"
-              aria-label={helpLabel}
-            />
-          </EuiToolTip>
-        }
-        panelProps={{
-          ['data-test-subj']: 'esql-menu-popover',
-        }}
-        isOpen={isESQLMenuPopoverOpen}
-        closePopover={() => setIsESQLMenuPopoverOpen(false)}
-        panelPaddingSize="none"
-        display="block"
-      >
-        <div css={esqlMenuPopoverStyles}>
-          <EuiContextMenu initialPanelId={0} panels={esqlContextMenuPanels} />
-        </div>
-      </EuiPopover>
-      {!actions?.editorIsInline && (
-        <LanguageDocumentationFlyout
-          searchInDescription
-          linkToDocumentation={docLinks?.links?.query?.queryESQL ?? ''}
-          isHelpMenuOpen={isLanguageComponentOpen}
-          onHelpMenuVisibilityChange={onHelpMenuVisibilityChange}
-        />
-      )}
-    </>
+    <EuiPopover
+      aria-label={helpLabel}
+      button={
+        <EuiToolTip position="top" content={helpLabel} disableScreenReaderOutput>
+          <EuiButtonIcon
+            color="text"
+            onClick={() => setIsOpen(!isOpen)}
+            data-test-subj="esql-help-popover-button"
+            size="xs"
+            iconType="question"
+            aria-label={helpLabel}
+          />
+        </EuiToolTip>
+      }
+      panelProps={{
+        ['data-test-subj']: 'esql-menu-popover',
+      }}
+      isOpen={isOpen}
+      closePopover={closeMenu}
+      panelPaddingSize="none"
+      display="block"
+    >
+      <div css={popoverStyles}>
+        <EuiContextMenu initialPanelId={HELP_PANEL_ID} panels={panels} />
+      </div>
+    </EuiPopover>
   );
 };

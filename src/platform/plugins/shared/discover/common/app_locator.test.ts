@@ -7,12 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import {
-  hashedItemStore,
-  getStatesFromKbnUrl,
-  setStateToKbnUrl,
-} from '@kbn/kibana-utils-plugin/public';
-import { mockStorage } from '@kbn/kibana-utils-plugin/public/storage/hashed_item_store/mock';
+import { hashedItemStore, getStatesFromKbnUrl, setStateToKbnUrl } from '@kbn/kibana-utils-browser';
+import { StubBrowserStorage } from '@kbn/test-jest-helpers';
 import { FilterStateStore } from '@kbn/es-query';
 import type { DiscoverAppLocatorParams } from './app_locator';
 import { DISCOVER_APP_LOCATOR } from './app_locator';
@@ -29,6 +25,7 @@ import { NEW_TAB_ID } from './constants';
 
 const dataViewId: string = 'c367b774-a4c2-11ea-bb37-0242ac130002';
 const savedSearchId: string = '571aaf70-4c88-11e8-b3d7-01146121b73d';
+const mockStorage = new StubBrowserStorage();
 
 interface SetupParams {
   useHash?: boolean;
@@ -340,7 +337,7 @@ describe('Discover url generator', () => {
           boxColor: 'transparent',
           unknownValue: 'ignored',
         },
-        metricsGridSettings: {
+        metricsState: {
           counterAggregation: 'max',
           gaugeAggregation: 'last_value',
           histogramPercentile: 'p90',
@@ -356,16 +353,16 @@ describe('Discover url generator', () => {
       exampleProfileState: {
         boxColor: 'transparent',
       },
+      metricsState: {
+        counterAggregation: 'max',
+        gaugeAggregation: 'last_value',
+        histogramPercentile: 'p90',
+      },
     });
     expect(state).toEqual({
       profileState: {
         exampleProfileState: {
           rowControlColor: 'text',
-        },
-        metricsGridSettings: {
-          counterAggregation: 'max',
-          gaugeAggregation: 'last_value',
-          histogramPercentile: 'p90',
         },
       },
     });
@@ -456,23 +453,56 @@ describe('Discover url generator', () => {
     });
   });
 
-  describe('when isApproximate is used', () => {
-    test('should include isApproximate in appState', async () => {
+  describe('when esqlApproximation is used', () => {
+    test('should include esqlApproximation in appState', async () => {
       const { locator } = await setup();
-      const { path } = await locator.getLocation({ isApproximate: true });
+      const { path } = await locator.getLocation({ esqlApproximation: true });
       const { _a } = getStatesFromKbnUrl(path, ['_a']);
 
-      expect((_a as Record<string, unknown>).isApproximate).toBe(true);
+      expect((_a as Record<string, unknown>).esqlApproximation).toBe(true);
     });
   });
 
-  describe('when isApproximate is not used', () => {
-    test('isApproximate should not be set in appState', async () => {
+  describe('when esqlApproximation is not used', () => {
+    test('esqlApproximation should not be set in appState', async () => {
       const { locator } = await setup();
       const { path } = await locator.getLocation({ dataViewId });
       const { _a } = getStatesFromKbnUrl(path, ['_a']);
 
-      expect((_a as Record<string, unknown>).isApproximate).toBeUndefined();
+      expect((_a as Record<string, unknown>).esqlApproximation).toBeUndefined();
+    });
+  });
+
+  describe('when expandedDoc is used', () => {
+    test('should include expandedDoc in appState', async () => {
+      const { locator } = await setup();
+      const expandedDoc = {
+        id: 'doc-1',
+        index: 'logs-2024.01.01',
+        routing: 'route-1',
+        extraKey: 'discarded',
+      };
+      const { path } = await locator.getLocation({
+        dataViewId,
+        expandedDoc,
+      });
+      const { _a } = getStatesFromKbnUrl(path, ['_a']);
+
+      expect((_a as Record<string, unknown>).expandedDoc).toEqual({
+        id: 'doc-1',
+        index: 'logs-2024.01.01',
+        routing: 'route-1',
+      });
+    });
+  });
+
+  describe('when expandedDoc is not used', () => {
+    test('expandedDoc should not be set in appState', async () => {
+      const { locator } = await setup();
+      const { path } = await locator.getLocation({ dataViewId });
+      const { _a } = getStatesFromKbnUrl(path, ['_a']);
+
+      expect((_a as Record<string, unknown>).expandedDoc).toBeUndefined();
     });
   });
 

@@ -16,6 +16,7 @@ import {
 } from '@kbn/evals-common';
 import type { EncryptedSavedObjectsPluginStart } from '@kbn/encrypted-saved-objects-plugin/server';
 import type { SavedObjectsClientContract } from '@kbn/core/server';
+import { createEvaluatorRegistryMock } from '../../evaluators/registry.mock';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { registerGetProjectTracesRoute } from './get_project_traces';
 
@@ -33,10 +34,10 @@ describe('GET /internal/evals/tracing/projects/{projectName}/traces', () => {
       router,
       logger,
       canEncrypt: false,
-      evaluatorRegistry: { list: () => [], get: () => undefined },
-      getInferenceStart: async () => ({ getClient: jest.fn() } as unknown as InferenceServerStart),
-      getEncryptedSavedObjectsStart: async () => ({} as EncryptedSavedObjectsPluginStart),
-      getInternalRemoteConfigsSoClient: async () => ({} as SavedObjectsClientContract),
+      evaluatorRegistry: createEvaluatorRegistryMock(),
+      getInferenceStart: async () => ({ getClient: jest.fn() }) as unknown as InferenceServerStart,
+      getEncryptedSavedObjectsStart: async () => ({}) as EncryptedSavedObjectsPluginStart,
+      getInternalRemoteConfigsSoClient: async () => ({}) as SavedObjectsClientContract,
     });
 
     const versionedRouter = router.versioned as MockedVersionedRouter;

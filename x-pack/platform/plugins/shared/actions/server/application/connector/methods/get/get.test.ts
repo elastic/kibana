@@ -24,6 +24,20 @@ import type { InMemoryConnector } from '../../../../types';
 import { actionExecutorMock } from '../../../../lib/action_executor.mock';
 import { connectorTokenClientMock } from '../../../../lib/connector_token_client.mock';
 import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
+import { connectorTypeHasInboundEvents, connectorTypeIsDual } from '@kbn/connector-specs';
+
+jest.mock('@kbn/connector-specs', () => {
+  const actual = jest.requireActual('@kbn/connector-specs');
+  return {
+    ...actual,
+    connectorTypeHasInboundEvents: jest.fn((actionTypeId: string) =>
+      actual.connectorTypeHasInboundEvents(actionTypeId)
+    ),
+    connectorTypeIsDual: jest.fn((actionTypeId: string) =>
+      actual.connectorTypeIsDual(actionTypeId)
+    ),
+  };
+});
 
 jest.mock('../../../../data/connector', () => ({
   getConnectorSo: jest.fn(),
@@ -89,6 +103,12 @@ describe('get()', () => {
     jest.clearAllMocks();
     authorization.ensureAuthorized.mockResolvedValue(undefined);
     (actionTypeRegistry.isDeprecated as jest.Mock).mockReturnValue(false);
+    (connectorTypeHasInboundEvents as jest.Mock).mockImplementation((actionTypeId: string) =>
+      jest.requireActual('@kbn/connector-specs').connectorTypeHasInboundEvents(actionTypeId)
+    );
+    (connectorTypeIsDual as jest.Mock).mockImplementation((actionTypeId: string) =>
+      jest.requireActual('@kbn/connector-specs').connectorTypeIsDual(actionTypeId)
+    );
   });
 
   describe('authorization', () => {
@@ -224,6 +244,38 @@ describe('get()', () => {
   });
 
   describe('in-memory connectors', () => {
+    test('reports a preconfigured dual connector as off from its raw config', async () => {
+      const inMemoryConnector: InMemoryConnector = {
+        id: 'preconfigured-off',
+        actionTypeId: '.slack2',
+        name: 'Preconfigured Slack',
+        isPreconfigured: true,
+        isSystemAction: false,
+        isDeprecated: false,
+        isConnectorTypeDeprecated: false,
+        config: { outboundEnabled: false },
+        secrets: {},
+      };
+
+      // The config of an in-memory connector can be hidden in the result.
+      connectorFromInMemoryConnectorMock.mockReturnValueOnce({
+        id: 'preconfigured-off',
+        actionTypeId: '.slack2',
+        name: 'Preconfigured Slack',
+        isPreconfigured: true,
+        isSystemAction: false,
+        isDeprecated: false,
+        isConnectorTypeDeprecated: false,
+      });
+
+      const result = await get({
+        context: { ...mockContext, inMemoryConnectors: [inMemoryConnector] },
+        id: 'preconfigured-off',
+      });
+
+      expect(result.isOutboundActionsEnabled).toBe(false);
+    });
+
     test('gets a preconfigured connector successfully', async () => {
       const inMemoryConnector: InMemoryConnector = {
         id: 'preconfigured-1',
@@ -418,6 +470,253 @@ describe('get()', () => {
       });
     });
 
+    test('does not return last-saver identity fields', async () => {
+      getConnectorSoMock.mockResolvedValueOnce({
+        id: '1',
+        type: 'action',
+        attributes: {
+          name: 'Inbound',
+          actionTypeId: '.inboundWebhook',
+          config: {},
+          isMissingSecrets: false,
+          apiKey: 'should-not-leak',
+          uiamApiKey: 'should-not-leak-uiam',
+          uiamApiKeyExternal: false,
+        },
+        references: [],
+      });
+
+      const result = await get({
+        context: mockContext,
+        id: '1',
+      });
+
+      expect(result).not.toHaveProperty('apiKey');
+      expect(result).not.toHaveProperty('uiamApiKey');
+      expect(result).not.toHaveProperty('uiamApiKeyExternal');
+      expect(result.isInboundEventsEnabled).toBe(true);
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    test('reports inbound events off for a dual connector without identity', async () => {
+      (connectorTypeHasInboundEvents as jest.Mock).mockImplementation(
+        (actionTypeId: string) => actionTypeId === '.dual'
+      );
+      (connectorTypeIsDual as jest.Mock).mockImplementation(
+        (actionTypeId: string) => actionTypeId === '.dual'
+      );
+      getConnectorSoMock.mockResolvedValueOnce({
+        id: '1',
+        type: 'action',
+        attributes: {
+          name: 'Datadog',
+          actionTypeId: '.dual',
+          config: {},
+          isMissingSecrets: false,
+        },
+        references: [],
+      });
+
+      const result = await get({
+        context: mockContext,
+        id: '1',
+      });
+
+      expect(result.isInboundEventsEnabled).toBe(false);
+      expect(logger.warn).not.toHaveBeenCalled();
+      expect(unsecuredSavedObjectsClient.find).not.toHaveBeenCalled();
+    });
+
+    test('reports inbound events on for a dual connector with identity', async () => {
+      (connectorTypeHasInboundEvents as jest.Mock).mockImplementation(
+        (actionTypeId: string) => actionTypeId === '.dual'
+      );
+      (connectorTypeIsDual as jest.Mock).mockImplementation(
+        (actionTypeId: string) => actionTypeId === '.dual'
+      );
+      getConnectorSoMock.mockResolvedValueOnce({
+        id: '1',
+        type: 'action',
+        attributes: {
+          name: 'Datadog',
+          actionTypeId: '.dual',
+          config: {},
+          isMissingSecrets: false,
+          hasInboundEventIdentity: true,
+          apiKey: 'should-not-enable-from-encrypted-key',
+        },
+        references: [],
+      });
+
+      const result = await get({
+        context: mockContext,
+        id: '1',
+      });
+
+      expect(result.isInboundEventsEnabled).toBe(true);
+      expect(result).not.toHaveProperty('apiKey');
+      expect(result).not.toHaveProperty('hasInboundEventIdentity');
+      expect(logger.warn).not.toHaveBeenCalled();
+      expect(unsecuredSavedObjectsClient.find).not.toHaveBeenCalled();
+    });
+
+    test('does not treat a visible apiKey as inbound enabled for dual connectors', async () => {
+      (connectorTypeHasInboundEvents as jest.Mock).mockImplementation(
+        (actionTypeId: string) => actionTypeId === '.dual'
+      );
+      (connectorTypeIsDual as jest.Mock).mockImplementation(
+        (actionTypeId: string) => actionTypeId === '.dual'
+      );
+      getConnectorSoMock.mockResolvedValueOnce({
+        id: '1',
+        type: 'action',
+        attributes: {
+          name: 'Datadog',
+          actionTypeId: '.dual',
+          config: {},
+          isMissingSecrets: false,
+          apiKey: 'stripped-in-production',
+        },
+        references: [],
+      });
+
+      const result = await get({
+        context: mockContext,
+        id: '1',
+      });
+
+      expect(result.isInboundEventsEnabled).toBe(false);
+    });
+
+    test('reports inbound events on for an in-memory connector with events enabled', async () => {
+      (connectorTypeHasInboundEvents as jest.Mock).mockImplementation(
+        (actionTypeId: string) => actionTypeId === '.slack2'
+      );
+      (connectorTypeIsDual as jest.Mock).mockImplementation(
+        (actionTypeId: string) => actionTypeId === '.slack2'
+      );
+      const inMemoryConnector: InMemoryConnector = {
+        id: 'elastic-apps-slack',
+        actionTypeId: '.slack2',
+        name: 'Slack (Elastic app)',
+        isPreconfigured: true,
+        isSystemAction: false,
+        isDeprecated: false,
+        isConnectorTypeDeprecated: false,
+        config: {},
+        secrets: {},
+        isDynamic: true,
+        isInboundEventsEnabled: true,
+      };
+      connectorFromInMemoryConnectorMock.mockReturnValueOnce({
+        id: 'elastic-apps-slack',
+        actionTypeId: '.slack2',
+        name: 'Slack (Elastic app)',
+        isPreconfigured: true,
+        isSystemAction: false,
+        isDeprecated: false,
+        isConnectorTypeDeprecated: false,
+      });
+
+      const result = await get({
+        context: { ...mockContext, inMemoryConnectors: [inMemoryConnector] },
+        id: 'elastic-apps-slack',
+      });
+
+      expect(result.isInboundEventsEnabled).toBe(true);
+      expect(getConnectorSoMock).not.toHaveBeenCalled();
+    });
+
+    test('reports outbound actions on for a dual connector without the config key', async () => {
+      jest
+        .mocked(connectorTypeIsDual)
+        .mockImplementation((actionTypeId: string) => actionTypeId === '.dual');
+      getConnectorSoMock.mockResolvedValueOnce({
+        id: '1',
+        type: 'action',
+        attributes: { name: 'Datadog', actionTypeId: '.dual', config: {}, isMissingSecrets: false },
+        references: [],
+      });
+
+      const result = await get({ context: mockContext, id: '1' });
+
+      expect(result.isOutboundActionsEnabled).toBe(true);
+    });
+
+    test('reports outbound actions off for a dual connector with config.outboundEnabled false', async () => {
+      jest
+        .mocked(connectorTypeIsDual)
+        .mockImplementation((actionTypeId: string) => actionTypeId === '.dual');
+      getConnectorSoMock.mockResolvedValueOnce({
+        id: '1',
+        type: 'action',
+        attributes: {
+          name: 'Datadog',
+          actionTypeId: '.dual',
+          config: { outboundEnabled: false },
+          isMissingSecrets: false,
+        },
+        references: [],
+      });
+
+      const result = await get({ context: mockContext, id: '1' });
+
+      expect(result.isOutboundActionsEnabled).toBe(false);
+    });
+
+    test('does not report outbound actions for a connector that is not dual', async () => {
+      getConnectorSoMock.mockResolvedValueOnce({
+        id: '1',
+        type: 'action',
+        attributes: {
+          name: 'Slack',
+          actionTypeId: '.slack',
+          config: { outboundEnabled: false },
+          isMissingSecrets: false,
+        },
+        references: [],
+      });
+
+      const result = await get({ context: mockContext, id: '1' });
+
+      expect(result.isOutboundActionsEnabled).toBeUndefined();
+    });
+
+    test('reports outbound actions off for a preconfigured connector with hidden config', async () => {
+      jest
+        .mocked(connectorTypeIsDual)
+        .mockImplementation((actionTypeId: string) => actionTypeId === '.slack2');
+      const inMemoryConnector: InMemoryConnector = {
+        id: 'preconfigured-slack',
+        actionTypeId: '.slack2',
+        name: 'Slack',
+        isPreconfigured: true,
+        isSystemAction: false,
+        isDeprecated: false,
+        isConnectorTypeDeprecated: false,
+        config: { outboundEnabled: false },
+        secrets: {},
+        exposeConfig: false,
+      };
+      connectorFromInMemoryConnectorMock.mockReturnValueOnce({
+        id: 'preconfigured-slack',
+        actionTypeId: '.slack2',
+        name: 'Slack',
+        isPreconfigured: true,
+        isSystemAction: false,
+        isDeprecated: false,
+        isConnectorTypeDeprecated: false,
+      });
+
+      const result = await get({
+        context: { ...mockContext, inMemoryConnectors: [inMemoryConnector] },
+        id: 'preconfigured-slack',
+      });
+
+      expect(result.isOutboundActionsEnabled).toBe(false);
+      expect(result.config).toBeUndefined();
+    });
+
     test('gets a connector with authMode "shared"', async () => {
       getConnectorSoMock.mockResolvedValueOnce({
         id: '1',
@@ -483,6 +782,49 @@ describe('get()', () => {
       });
 
       expect(result.authMode).toBe('shared');
+    });
+
+    test('returns the pinned specVersion', async () => {
+      getConnectorSoMock.mockResolvedValueOnce({
+        id: '1',
+        type: 'action',
+        attributes: {
+          name: 'Test Connector',
+          actionTypeId: '.abuseipdb',
+          config: {},
+          isMissingSecrets: false,
+          specVersion: '1.3',
+        },
+        references: [],
+      });
+
+      const result = await get({
+        context: mockContext,
+        id: '1',
+      });
+
+      expect(result.specVersion).toBe('1.3');
+    });
+
+    test('omits specVersion when the connector has no pinned version', async () => {
+      getConnectorSoMock.mockResolvedValueOnce({
+        id: '1',
+        type: 'action',
+        attributes: {
+          name: 'Test Connector',
+          actionTypeId: '.abuseipdb',
+          config: {},
+          isMissingSecrets: false,
+        },
+        references: [],
+      });
+
+      const result = await get({
+        context: mockContext,
+        id: '1',
+      });
+
+      expect(result).not.toHaveProperty('specVersion');
     });
 
     test('sets isMissingSecrets correctly', async () => {
@@ -593,6 +935,25 @@ describe('get()', () => {
       expect(logger.warn).toHaveBeenCalledWith(
         expect.stringContaining('Error validating connector: 1')
       );
+    });
+
+    test('does not warn when isInboundEventsEnabled is attached after validation', async () => {
+      getConnectorSoMock.mockResolvedValueOnce({
+        id: '1',
+        type: 'action',
+        attributes: {
+          name: 'Inbound',
+          actionTypeId: '.inboundWebhook',
+          config: {},
+          isMissingSecrets: false,
+        },
+        references: [],
+      });
+
+      const result = await get({ context: mockContext, id: '1' });
+
+      expect(result.isInboundEventsEnabled).toBe(true);
+      expect(logger.warn).not.toHaveBeenCalled();
     });
 
     test('does not log a warning when connector schema validation passes', async () => {

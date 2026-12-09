@@ -27,6 +27,7 @@ import {
 } from '@elastic/eui';
 
 import type { EuiContainedStepProps } from '@elastic/eui/src/components/steps/steps';
+import { AppHeader } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { useUnsavedChangesPrompt } from '@kbn/unsaved-changes-prompt';
@@ -36,6 +37,8 @@ import { HttpLogic } from '../../../../shared/http';
 import { KibanaLogic } from '../../../../shared/kibana';
 
 import { AddConnectorApiLogic } from '../../../api/connector/add_connector_api_logic';
+import { CONNECTORS_PATH } from '../../../routes';
+import { getEnterpriseSearchContentUrl } from '../../../utils/get_enterprise_search_content_url';
 import { EnterpriseSearchContentPageTemplate } from '../../layout';
 import { NewConnectorLogic } from '../../new_index/method_connector/new_connector_logic';
 import { connectorsBreadcrumbs } from '../connectors';
@@ -158,12 +161,12 @@ export const CreateConnector: React.FC = () => {
     http,
     messageText: i18n.translate('xpack.enterpriseSearch.createConnector.unsavedPrompt.body', {
       defaultMessage:
-        'Your connector is created but missing some details. You can complete the setup later in the connector configuration page, but this guided flow offers more help.',
+        'Your content crawler is created but missing some details. You can complete the setup later in the content crawler configuration page, but this guided flow offers more help.',
     }),
     navigateToUrl: application.navigateToUrl,
     openConfirm: overlays?.openConfirm ?? (() => Promise.resolve(false)),
     titleText: i18n.translate('xpack.enterpriseSearch.createConnector.unsavedPrompt.title', {
-      defaultMessage: 'Your connector is not fully configured',
+      defaultMessage: 'Your content crawler is not fully configured',
     }),
   });
 
@@ -172,19 +175,28 @@ export const CreateConnector: React.FC = () => {
       pageChrome={[
         ...connectorsBreadcrumbs,
         i18n.translate('xpack.enterpriseSearch.createConnector..breadcrumb', {
-          defaultMessage: 'New connector',
+          defaultMessage: 'New content crawler',
         }),
       ]}
       pageViewTelemetry="create_connector"
       isLoading={false}
-      pageHeader={{
-        description: i18n.translate('xpack.enterpriseSearch.createConnector.description', {
-          defaultMessage: 'Extract, transform, index and sync data from a third-party data source.',
-        }),
-        pageTitle: i18n.translate('xpack.enterpriseSearch.createConnector..title', {
-          defaultMessage: 'Create a connector',
-        }),
-      }}
+      appHeader={
+        <AppHeader
+          title={i18n.translate('xpack.enterpriseSearch.createConnector..title', {
+            defaultMessage: 'Create a content crawler',
+          })}
+          description={i18n.translate('xpack.enterpriseSearch.createConnector.description', {
+            defaultMessage:
+              'Extract, transform, index and sync data from a third-party data source.',
+          })}
+          back={{
+            href: getEnterpriseSearchContentUrl(CONNECTORS_PATH),
+            label: i18n.translate('xpack.enterpriseSearch.content.connectors.breadcrumb', {
+              defaultMessage: 'Content crawlers',
+            }),
+          }}
+        />
+      }
       data-test-subj="searchCreateConnectorPage"
     >
       <EuiFlexGroup gutterSize="m">
@@ -196,9 +208,11 @@ export const CreateConnector: React.FC = () => {
             color="subdued"
             paddingSize="l"
             css={css`
-              ${currentStep === 'start'
-                ? `background-image: url(${connectorsBackgroundImage});`
-                : ''}
+              ${
+                currentStep === 'start'
+                  ? `background-image: url(${connectorsBackgroundImage});`
+                  : ''
+              }
               background-size: contain;
               background-repeat: no-repeat;
               background-position: bottom center;
@@ -230,7 +244,7 @@ export const CreateConnector: React.FC = () => {
                       {selectedConnector?.name}
                       {i18n.translate(
                         'xpack.enterpriseSearch.createConnector.connectorDocsLinkLabel',
-                        { defaultMessage: ' connector reference' }
+                        { defaultMessage: ' content crawler reference' }
                       )}
                     </EuiLink>
                   </p>
@@ -243,7 +257,7 @@ export const CreateConnector: React.FC = () => {
                 <EuiFormRow
                   label={i18n.translate(
                     'xpack.enterpriseSearch.createConnector.euiFormRow.connectorLabel',
-                    { defaultMessage: 'Connector' }
+                    { defaultMessage: 'Content crawler' }
                   )}
                 >
                   <EuiSuperSelect

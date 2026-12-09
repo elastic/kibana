@@ -18,6 +18,10 @@ import { AzureReusableConnectorForm } from './azure_reusable_connector_form';
 
 // Mock the useGetCloudConnectors hook
 jest.mock('../hooks/use_get_cloud_connectors');
+// A selected identity the list leaves out is read by id; these tests select listed ones.
+jest.mock('../hooks/use_get_cloud_connector', () => ({
+  useGetCloudConnector: () => ({ data: undefined }),
+}));
 
 interface UseGetCloudConnectorsReturn {
   data:
@@ -175,6 +179,7 @@ describe('AzureReusableConnectorForm', () => {
 
       // Verify setCredentials was called with correct values
       expect(mockSetCredentials).toHaveBeenCalledWith({
+        name: 'Azure Connector 1',
         tenantId: 'tenant-123',
         clientId: 'client-456',
         azure_credentials_cloud_connector_id: 'azure-cc-789',
@@ -197,6 +202,7 @@ describe('AzureReusableConnectorForm', () => {
 
       // Verify setCredentials was called with correct values
       expect(mockSetCredentials).toHaveBeenCalledWith({
+        name: 'Azure Connector 2',
         tenantId: 'tenant-abc',
         clientId: 'client-def',
         azure_credentials_cloud_connector_id: 'azure-cc-ghi',
@@ -214,7 +220,6 @@ describe('AzureReusableConnectorForm', () => {
         cloudProvider: 'azure',
         accountType: undefined,
         packageName: undefined,
-        policyTemplate: undefined,
       });
     });
 
@@ -225,7 +230,6 @@ describe('AzureReusableConnectorForm', () => {
         cloudProvider: 'azure',
         accountType: 'single-account',
         packageName: undefined,
-        policyTemplate: undefined,
       });
     });
 
@@ -238,7 +242,6 @@ describe('AzureReusableConnectorForm', () => {
         cloudProvider: 'azure',
         accountType: 'organization-account',
         packageName: undefined,
-        policyTemplate: undefined,
       });
     });
 

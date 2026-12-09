@@ -9,8 +9,14 @@ import sinon from 'sinon';
 import { loggerMock } from '@kbn/logging-mocks';
 import { AuthTypeRegistry, registerAuthTypes } from '../auth_types';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
-import { buildUserAgent, getAxiosInstanceWithAuth } from './get_axios_instance';
+import {
+  buildUserAgent,
+  getAxiosInstanceWithAuth,
+  getCredentialWithAuth,
+  UnsupportedAuthProducerError,
+} from './get_axios_instance';
 import { actionsConfigMock } from '../actions_config.mock';
+import { connectorAuthCounter } from './connector_metrics';
 import { getCustomAgents } from './get_custom_agents';
 import { connectorTokenClientMock } from './connector_token_client.mock';
 import { requestOAuthClientCredentialsToken } from './request_oauth_client_credentials_token';
@@ -139,6 +145,20 @@ describe('getAxiosInstance', () => {
     expect(logger.error).toHaveBeenCalledWith(
       `Error getting configured axios instance configured for auth type "foo": Auth type "foo" is not registered. `
     );
+  });
+
+  test('throws when getting credentials for an auth type without getAuthHeaders', async () => {
+    const getCredential = getCredentialWithAuth({
+      authTypeRegistry,
+      configurationUtilities,
+      logger,
+    });
+    const credential = getCredential({
+      connectorId: '1',
+      secrets: { authType: 'oauth_password' },
+    });
+
+    await expect(credential.getAuthHeaders()).rejects.toBeInstanceOf(UnsupportedAuthProducerError);
   });
 
   test('returns axios instance configured for basic auth', async () => {
@@ -318,7 +338,8 @@ describe('getAxiosInstance', () => {
       logger,
       { clientId: 'my-client-id', clientSecret: 'my-client-secret', scope: 'grant' },
       configurationUtilities,
-      'client_secret_post'
+      'client_secret_post',
+      undefined
     );
 
     expect(result).not.toBeUndefined();
@@ -338,6 +359,103 @@ describe('getAxiosInstance', () => {
     // @ts-expect-error
     const result2 = result!.interceptors.request.handlers[0].fulfilled({ url: 'http://test5' });
     expect(getCustomAgents).toHaveBeenCalledWith(configurationUtilities, logger, 'http://test5');
+  });
+
+  describe('token metrics', () => {
+    const oauthSecrets = {
+      authType: 'oauth_client_credentials',
+      tokenUrl: 'https://test/oauth/token',
+      clientId: 'my-client-id',
+      clientSecret: 'my-client-secret',
+      scope: 'grant',
+    };
+
+    beforeEach(() => {
+      jest.spyOn(connectorAuthCounter, 'add').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    test('records a successful token request by auth type', async () => {
+      (requestOAuthClientCredentialsToken as jest.Mock).mockResolvedValueOnce({
+        tokenType: 'Bearer',
+        accessToken: 'brandnewaccesstoken',
+        expiresIn: 1000,
+      });
+      const getAxios = getAxiosInstanceWithAuth({
+        authTypeRegistry,
+        configurationUtilities,
+        logger,
+      });
+
+      await getAxios({
+        connectorId: '1',
+        connectorTypeId: '.google_drive',
+        secrets: oauthSecrets,
+      });
+
+      expect(connectorAuthCounter.add).toHaveBeenCalledWith(1, {
+        'auth.phase': 'token',
+        'connector.auth_type': 'oauth_client_credentials',
+        'connector.type': '.google_drive',
+        success: true,
+      });
+    });
+
+    test('records a null token as a failed token request', async () => {
+      (getOAuthAuthorizationCodeAccessToken as jest.Mock).mockResolvedValueOnce(null);
+      const getAxios = getAxiosInstanceWithAuth({
+        authTypeRegistry,
+        configurationUtilities,
+        logger,
+      });
+
+      // The auth type itself rejects a missing token, which is existing behavior and unchanged here.
+      await expect(
+        getAxios({
+          connectorId: '1',
+          connectorTypeId: '.github',
+          connectorTokenClient,
+          secrets: {
+            authType: 'oauth_authorization_code',
+            clientId: 'client-id',
+            clientSecret: 'client-secret',
+            tokenUrl: 'https://test/oauth/token',
+          },
+        })
+      ).rejects.toThrow('No access token available');
+
+      expect(connectorAuthCounter.add).toHaveBeenCalledTimes(1);
+      expect(connectorAuthCounter.add).toHaveBeenCalledWith(1, {
+        'auth.phase': 'token',
+        'connector.auth_type': 'oauth_authorization_code',
+        'connector.type': '.github',
+        success: false,
+        'error.type': 'token_request_failed',
+      });
+    });
+
+    test('records a failed token request and rethrows the error', async () => {
+      (requestOAuthClientCredentialsToken as jest.Mock).mockRejectedValueOnce(
+        new Error('token endpoint unavailable')
+      );
+      const getAxios = getAxiosInstanceWithAuth({
+        authTypeRegistry,
+        configurationUtilities,
+        logger,
+      });
+
+      await expect(getAxios({ connectorId: '1', secrets: oauthSecrets })).rejects.toThrow();
+
+      expect(connectorAuthCounter.add).toHaveBeenCalledWith(1, {
+        'auth.phase': 'token',
+        'connector.auth_type': 'oauth_client_credentials',
+        success: false,
+        'error.type': 'token_request_failed',
+      });
+    });
   });
 
   test('returns axios instance configured for oauth client credentials auth when connector token client is defined and token exists', async () => {
@@ -428,6 +546,34 @@ describe('getAxiosInstance', () => {
     const result = await getAxios({ connectorId: '1', secrets: {} });
 
     expect(typeof result.defaults.beforeRedirect).toBe('function');
+  });
+
+  test('beforeRedirect drops headers set by the auth type on a cross-origin redirect', async () => {
+    const getAxios = getAxiosInstanceWithAuth({
+      authTypeRegistry,
+      configurationUtilities,
+      logger,
+    });
+    const result = await getAxios({
+      connectorId: '1',
+      additionalHeaders: { 'Accept-Language': 'en' },
+      // The secret is stored under a header name that is on the cross-origin safe list.
+      secrets: { authType: 'api_key_header', Accept: 'secret-api-key' },
+    });
+    const headers: Record<string, string> = {
+      Accept: 'secret-api-key',
+      'Accept-Language': 'en',
+    };
+
+    const { beforeRedirect } = result.defaults;
+    expect(beforeRedirect).toBeDefined();
+    beforeRedirect?.(
+      { hostname: 'other.example.com', href: 'https://other.example.com/', headers },
+      { headers: {}, statusCode: 302 },
+      { headers: { ...headers }, method: 'GET', url: 'https://api.example.com/' }
+    );
+
+    expect(headers).toEqual({ 'Accept-Language': 'en' });
   });
 
   test('allowlist interceptor validates the effective URL before dispatch', async () => {

@@ -89,7 +89,8 @@ spaceTest.describe('Lens ad hoc data view', { tag: '@local-stateful-classic' }, 
       // Default terms size is Top 9 (+ Other). Exact bucket values belong at the API layer.
       await expect
         .poll(async () => {
-          const bars = (await lens.getCurrentChartDebugState('xyVisChart')).bars?.[0]?.bars ?? [];
+          const bars =
+            (await lens.workspace.getCurrentChartDebugState('xyVisChart')).bars?.[0]?.bars ?? [];
           return {
             length: bars.length,
             hasOther: bars.some((bar) => bar.x === 'Other'),
@@ -121,14 +122,12 @@ spaceTest.describe('Lens ad hoc data view', { tag: '@local-stateful-classic' }, 
         await page.testSubj.locator('fieldListLoading').waitFor({ state: 'hidden' });
 
         await page.testSubj.locator('lnsIndexPatternFieldSearch').fill('runtime');
-        const availableRuntimeField = page.testSubj
+        await page.testSubj
           .locator('lnsIndexPatternAvailableFields')
-          .getByTestId('lnsFieldListPanelField-runtimefield');
-        await availableRuntimeField.waitFor({ state: 'visible' });
+          .getByTestId('lnsFieldListPanelField-runtimefield')
+          .waitFor({ state: 'visible' });
 
-        const workspace = page.testSubj.locator('lnsWorkspace');
-        await availableRuntimeField.dragTo(workspace);
-        await lens.waitForVisualization();
+        await lens.dragFieldToWorkspace('runtimefield', 'lnsVisualizationContainer');
 
         const runtimeHeader = page.testSubj
           .locator('lnsVisualizationContainer')
@@ -141,10 +140,10 @@ spaceTest.describe('Lens ad hoc data view', { tag: '@local-stateful-classic' }, 
 
       await spaceTest.step('switch to another data view and back', async () => {
         await page.testSubj.locator('lnsIndexPatternFieldSearch').fill('');
-        await lens.switchDataPanelIndexPattern(testData.DATA_VIEW_ID.LOGSTASH);
+        await lens.dragDrop.switchDataPanelIndexPattern(testData.DATA_VIEW_ID.LOGSTASH);
         await expect(page.testSubj.locator('lnsFieldListPanelField-runtimefield')).toHaveCount(0);
 
-        await lens.switchDataPanelIndexPattern(testData.AD_HOC_DATA_VIEW_NAME);
+        await lens.dragDrop.switchDataPanelIndexPattern(testData.AD_HOC_DATA_VIEW_NAME);
         // Scope to Available fields — the same test subject also appears under Selected.
         await expect(
           page.testSubj
@@ -193,7 +192,7 @@ spaceTest.describe('Lens ad hoc data view', { tag: '@local-stateful-classic' }, 
       await lens.waitForVisualization('mtrVis');
       await expect
         .poll(async () => {
-          const metric = (await lens.getMetricVisualizationData())[0];
+          const metric = (await lens.metric.getMetricVisualizationData())[0];
           if (!metric?.title || !metric?.value) {
             return null;
           }
@@ -235,7 +234,7 @@ spaceTest.describe('Lens ad hoc data view', { tag: '@local-stateful-classic' }, 
       // Poll title + value together — chart tiles can briefly disappear after save.
       await expect
         .poll(async () => {
-          const metric = (await lens.getMetricVisualizationData())[0];
+          const metric = (await lens.metric.getMetricVisualizationData())[0];
           if (!metric?.title || !metric?.value) {
             return null;
           }
@@ -316,7 +315,7 @@ spaceTest.describe('Lens ad hoc data view', { tag: '@local-stateful-classic' }, 
       // Stable chart + data before Export — empty activeData makes CSV auto-download a no-op.
       await expect
         .poll(async () => {
-          const metric = (await lens.getMetricVisualizationData())[0];
+          const metric = (await lens.metric.getMetricVisualizationData())[0];
           if (!metric?.title || !metric?.value) {
             return null;
           }
@@ -360,7 +359,7 @@ spaceTest.describe('Lens ad hoc data view', { tag: '@local-stateful-classic' }, 
   spaceTest(
     'should navigate to Discover correctly from Lens with an ad hoc data view',
     async ({ page, pageObjects, context }) => {
-      const { visualize, lens } = pageObjects;
+      const { appMenu, visualize, lens } = pageObjects;
 
       await visualize.goto();
       await visualize.openNewVisualizationWizard();
@@ -382,7 +381,7 @@ spaceTest.describe('Lens ad hoc data view', { tag: '@local-stateful-classic' }, 
       await lens.waitForVisualization('mtrVis');
 
       const discoverPagePromise = context.waitForEvent('page');
-      await page.testSubj.click('lnsApp_openInDiscover');
+      await appMenu.clickOverflowItem('lnsApp_openInDiscover');
       const discoverPage = await discoverPagePromise;
 
       try {
@@ -393,7 +392,7 @@ spaceTest.describe('Lens ad hoc data view', { tag: '@local-stateful-classic' }, 
         await expect(queryHits).toBeVisible();
         await expect(queryHits).not.toHaveText('');
 
-        const dvName = await dvSwitch.getAttribute('title');
+        const dvName = await dvSwitch.getByTestId('fullText').innerText();
         await dvSwitch.click();
         const hasBadge = discoverPage.getByTestId(`dataViewItemTempBadge-${dvName}`);
         await expect(hasBadge).toBeVisible();
@@ -449,7 +448,7 @@ spaceTest.describe('Lens ad hoc data view', { tag: '@local-stateful-classic' }, 
 
       const assertDiscoverNavigation = async () => {
         const discoverPagePromise = context.waitForEvent('page');
-        await dashboard.clickPanelAction('embeddablePanelAction-ACTION_OPEN_IN_DISCOVER');
+        await dashboard.clickPanelAction(testData.DATA_TEST_SUBJECTS.OPEN_IN_DISCOVER_ACTION);
         const discoverPage = await discoverPagePromise;
 
         try {
@@ -461,7 +460,7 @@ spaceTest.describe('Lens ad hoc data view', { tag: '@local-stateful-classic' }, 
           await expect(queryHits).toBeVisible();
           await expect(queryHits).not.toHaveText('');
 
-          const dvName = await dvSwitch.getAttribute('title');
+          const dvName = await dvSwitch.getByTestId('fullText').innerText();
           await dvSwitch.click();
           const hasBadge = discoverPage.getByTestId(`dataViewItemTempBadge-${dvName}`);
           await expect(hasBadge).toBeVisible();

@@ -32,7 +32,7 @@ import { useDataView } from '../../../data_view_manager/hooks/use_data_view';
 import type { InputsModelId } from '../../store/inputs/constants';
 import { NO_ALERT_INDEX } from '../../../../common/constants';
 import * as i18n from './translations';
-import { getScopeFromPath } from '../../../sourcerer/containers/sourcerer_paths';
+import { getScopeFromPath } from '../../../data_view_manager/utils/paths';
 
 export interface ModalInspectProps {
   adHocDataViews?: string[] | null;
@@ -175,7 +175,7 @@ export const ModalInspectQuery = ({
               {formatIndexPatternRequested(
                 adHocDataViews != null && adHocDataViews.length > 0
                   ? adHocDataViews
-                  : inspectRequests[0]?.index ?? []
+                  : (inspectRequests[0]?.index ?? [])
               )}
             </p>
 
@@ -202,8 +202,8 @@ export const ModalInspectQuery = ({
             {inspectResponses[0]?.took === 0
               ? '0ms'
               : inspectResponses[0]?.took
-              ? `${numeral(inspectResponses[0].took).format('0,0')}ms`
-              : i18n.SOMETHING_WENT_WRONG}
+                ? `${numeral(inspectResponses[0].took).format('0,0')}ms`
+                : i18n.SOMETHING_WENT_WRONG}
           </span>
         ),
       },

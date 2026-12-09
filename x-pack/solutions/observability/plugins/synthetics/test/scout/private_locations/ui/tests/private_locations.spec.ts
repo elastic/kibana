@@ -32,6 +32,10 @@ test.describe('PrivateLocationsSettings', { tag: tags.stateful.classic }, () => 
     browserAuth,
     syntheticsServices,
   }) => {
+    // 9 UI steps across Synthetics and Fleet plus package install take ~40s idle and can cross the
+    // default 60s timeout under shared-lane ES/Fleet load.
+    test.setTimeout(120_000);
+
     await test.step('login and navigate to settings', async () => {
       await browserAuth.loginAsAdmin();
       await pageObjects.syntheticsApp.navigateToSettings();
@@ -44,7 +48,7 @@ test.describe('PrivateLocationsSettings', { tag: tags.stateful.classic }, () => 
       await expect(
         page.locator('[data-test-subj="euiComboBoxPill"]:has-text("Default")')
       ).toBeHidden();
-      await page.click('[aria-label="Select agent policy"]');
+      await page.testSubj.click('syntheticsAgentPolicySelect');
       await page.click('button[role="option"]:has-text("Test fleet policyAgents: 0")');
       await expect(
         page.locator('[data-test-subj="euiComboBoxPill"]:has-text("Default")')
@@ -71,9 +75,9 @@ test.describe('PrivateLocationsSettings', { tag: tags.stateful.classic }, () => 
       });
     });
 
-    await test.step('edit location label and verify disabled fields', async () => {
+    await test.step('edit location label and verify editable and disabled fields', async () => {
       await page.testSubj.click('action-edit');
-      await expect(page.locator('[aria-label="Select agent policy"]')).toBeDisabled();
+      await expect(page.testSubj.locator('syntheticsAgentPolicySelect')).toBeEnabled();
       await expect(page.locator('[aria-label="Tags"]')).toBeEnabled();
       await expect(page.locator('[aria-label="Spaces "]')).toBeDisabled();
       await page.testSubj.fill('syntheticsLocationFormFieldText', NEW_LOCATION_LABEL);
@@ -98,8 +102,7 @@ test.describe('PrivateLocationsSettings', { tag: tags.stateful.classic }, () => 
     });
 
     await test.step('location cannot be deleted with assigned monitor', async () => {
-      await page.testSubj.click('settings-page-link');
-      await pageObjects.syntheticsApp.navigateToSettingsTab('Private Locations');
+      await pageObjects.syntheticsApp.navigateToPrivateLocations();
       await expect(page.locator(`td:has-text("${NEW_LOCATION_LABEL}")`)).toBeVisible();
       const deleteLocationButton = page.testSubj.locator('action-delete');
       await expect(deleteLocationButton).toBeDisabled();
@@ -112,17 +115,17 @@ test.describe('PrivateLocationsSettings', { tag: tags.stateful.classic }, () => 
       await pageObjects.syntheticsApp.deleteLocation();
       await expect(page.getByText('Create your first private location')).toBeVisible();
     });
+  });
 
-    await test.step('viewer cannot create locations', async () => {
-      await browserAuth.loginAsViewer();
-      await pageObjects.syntheticsApp.navigateToSettings();
-      await pageObjects.syntheticsApp.navigateToSettingsTab('Private Locations');
-      const createBtn = page.getByRole('button', { name: 'Create location' });
-      await expect(createBtn).toBeDisabled();
-      await createBtn.hover({ force: true });
-      await expect(
-        page.getByText('You do not have sufficient permissions to perform this action.')
-      ).toBeVisible();
-    });
+  test('viewer cannot create locations', async ({ pageObjects, page, browserAuth }) => {
+    await browserAuth.loginAsViewer();
+    await pageObjects.syntheticsApp.navigateToSettings();
+    await pageObjects.syntheticsApp.navigateToSettingsTab('Private Locations');
+    const createBtn = page.testSubj.locator('addPrivateLocationButton');
+    await expect(createBtn).toBeDisabled();
+    await createBtn.hover({ force: true });
+    await expect(
+      page.getByText('You do not have sufficient permissions to perform this action.')
+    ).toBeVisible();
   });
 });

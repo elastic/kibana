@@ -154,6 +154,22 @@ const FILE_SYSTEM_PATH_NAMES = [
   'x-pack',
 ];
 
+const EXECUTABLE_FILE_EXTENSIONS = Object.freeze([
+  '.exe',
+  '.bat',
+  '.cmd',
+  '.com',
+  '.msi',
+  '.msix',
+  '.ps1',
+  '.apk',
+  '.vbs',
+  '.app',
+  '.run',
+  '.bin',
+  '.sh',
+]);
+
 const toEsSearchHit = <T extends object = object>(
   hitSource: T,
   index: string = 'some-index'
@@ -197,9 +213,9 @@ const toEsSearchResponse = <T extends object = object>(
  */
 export class BaseDataGenerator<GeneratedDoc extends {} = {}> {
   /** A javascript seeded random number (float between 0 and 1). Don't use `Math.random()` */
-  protected random: seedrandom.prng;
+  protected random: seedrandom.PRNG;
 
-  constructor(seed: string | seedrandom.prng = Math.random().toString()) {
+  constructor(seed: string | seedrandom.PRNG = Math.random().toString()) {
     if (typeof seed === 'string') {
       this.random = seedrandom(seed);
     } else {
@@ -313,7 +329,10 @@ export class BaseDataGenerator<GeneratedDoc extends {} = {}> {
    * @param paths number of path segments to generate
    */
   protected randomFileSystemPath(paths: number = 3): string {
-    return this.randomArray(paths, () => this.randomChoice(FILE_SYSTEM_PATH_NAMES)).join('/');
+    return (
+      this.randomArray(paths, () => this.randomChoice(FILE_SYSTEM_PATH_NAMES)).join('/') +
+      this.randomChoice(EXECUTABLE_FILE_EXTENSIONS)
+    );
   }
 
   /**

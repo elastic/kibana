@@ -21,6 +21,7 @@ import type {
   IndexPattern,
   IndexPatternField,
 } from '@kbn/lens-common';
+import { toEsqlRegistry, RANGE_ID } from '@kbn/lens-common';
 import { RangeEditor } from './range_editor';
 import type { OperationDefinition } from '..';
 import { updateColumnParam } from '../../layer_helpers';
@@ -34,7 +35,7 @@ export type UpdateParamsFnType = <K extends keyof RangeColumnParams>(
   value: RangeColumnParams[K]
 ) => void;
 
-export const isRangeWithin = (range: RangeType): boolean => range.from <= range.to;
+const isRangeWithin = (range: RangeType): boolean => range.from <= range.to;
 const isFullRange = (range: RangeTypeLens): range is FullRangeTypeLens =>
   isValidNumber(range.from) && isValidNumber(range.to);
 export const isValidRange = (range: RangeTypeLens): boolean => {
@@ -111,9 +112,9 @@ export const rangeOperation: OperationDefinition<
 
     return Boolean(
       newField &&
-        newField.type === 'number' &&
-        newField.aggregatable &&
-        (!newField.aggregationRestrictions || newField.aggregationRestrictions.range)
+      newField.type === 'number' &&
+      newField.aggregatable &&
+      (!newField.aggregationRestrictions || newField.aggregationRestrictions.range)
     );
   },
   onFieldChange: (oldColumn, field) => {
@@ -123,9 +124,7 @@ export const rangeOperation: OperationDefinition<
       sourceField: field.name,
     };
   },
-  toESQL: (column, columnId, _indexPattern, layer, uiSettings) => {
-    return undefined;
-  },
+  toESQL: toEsqlRegistry[RANGE_ID],
   toEsAggsFn: (column, columnId, indexPattern, layer, uiSettings) => {
     const { sourceField, params } = column;
     if (params.type === MODES.Range) {

@@ -5,17 +5,7 @@
  * 2.0.
  */
 
-export const ACTION_POLICY_EVENT_PROVIDER = 'alerting_v2' as const;
-
-export const ACTION_POLICY_EVENT_ACTIONS = {
-  DISPATCHED: 'dispatched',
-  THROTTLED: 'throttled',
-  UNMATCHED: 'unmatched',
-  DISPATCH_FAILED: 'dispatch_failed',
-} as const;
-
-export type ActionPolicyEventAction =
-  (typeof ACTION_POLICY_EVENT_ACTIONS)[keyof typeof ACTION_POLICY_EVENT_ACTIONS];
+import type { DispatchFailureReason as SchemaDispatchFailureReason } from '@kbn/alerting-v2-schemas';
 
 /**
  * Machine-readable causes for a failed action-group → workflow dispatch. Stored
@@ -31,7 +21,8 @@ export const DISPATCH_FAILURE_REASONS = {
   WORKFLOW_DISABLED: 'workflow_disabled',
   /** Scheduling the workflow execution threw (e.g. Task Manager error). */
   SCHEDULE_ERROR: 'schedule_error',
-} as const;
+  /** The cluster license does not allow action policies, so workflows are not scheduled. */
+  LICENSE_NOT_SUPPORTED: 'license_not_supported',
+} as const satisfies Record<string, SchemaDispatchFailureReason>;
 
-export type DispatchFailureReason =
-  (typeof DISPATCH_FAILURE_REASONS)[keyof typeof DISPATCH_FAILURE_REASONS];
+export type DispatchFailureReason = SchemaDispatchFailureReason;

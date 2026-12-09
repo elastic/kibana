@@ -14,10 +14,11 @@ import type { FieldSpec } from '@kbn/data-plugin/common';
 import { i18n } from '@kbn/i18n';
 import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
 import type { GlobalTimeArgs } from '../../../../common/containers/use_global_time';
-import { getScopeFromPath } from '../../../../sourcerer/containers/sourcerer_paths';
+import { getScopeFromPath } from '../../../../data_view_manager/utils/paths';
 import { getAllFieldsByName } from '../../../../common/containers/source';
 import { isLensSupportedType } from '../../../../common/utils/lens';
 import { useBrowserFields } from '../../../../data_view_manager/hooks/use_browser_fields';
+import type { UseDataViewReturnValue } from '../../../../data_view_manager/hooks/use_data_view';
 import { useDataView } from '../../../../data_view_manager/hooks/use_data_view';
 
 export interface UseInspectButtonParams extends Pick<GlobalTimeArgs, 'setQuery' | 'deleteQuery'> {
@@ -97,12 +98,15 @@ export function getAggregatableFields(
   return result;
 }
 
-export const useStackByFields = (useLensCompatibleFields?: boolean) => {
+/** Returns the data view of the page the KPI panel is rendered on, and its load status. */
+export const usePageDataView = (): UseDataViewReturnValue => {
   const { pathname } = useLocation();
-  const { addError } = useAppToasts();
-  const pageScope = getScopeFromPath(pathname);
+  return useDataView(getScopeFromPath(pathname));
+};
 
-  const { dataView } = useDataView(pageScope);
+export const useStackByFields = (useLensCompatibleFields?: boolean) => {
+  const { addError } = useAppToasts();
+  const { dataView } = usePageDataView();
   const browserFields = useBrowserFields(dataView);
 
   return useCallback(() => {

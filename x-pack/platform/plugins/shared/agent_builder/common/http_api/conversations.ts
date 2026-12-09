@@ -5,28 +5,38 @@
  * 2.0.
  */
 
-import type { Conversation, ConversationWithoutRounds } from '@kbn/agent-builder-common';
+import type {
+  UserMessageEvent,
+  ConversationAccessControl,
+  ConversationAccessControlEntryInput,
+  ConversationAccessControlMode,
+  ConversationAddEventInput,
+  Conversation,
+  ConversationEvent,
+  ConversationWithPermissions,
+  ConversationWithoutRoundsWithPermissions,
+} from '@kbn/agent-builder-common';
 
-export interface ConversationPermissions {
-  rename: boolean;
-  delete: boolean;
-}
-
-export type ConversationWithPermissions = Conversation & {
-  permissions: ConversationPermissions;
-};
-
-export type ConversationWithoutRoundsWithPermissions = ConversationWithoutRounds & {
-  permissions: ConversationPermissions;
-};
+export type {
+  ConversationPermissions,
+  ConversationWithPermissions,
+  ConversationWithoutRoundsWithPermissions,
+} from '@kbn/agent-builder-common';
 
 export type GetConversationResponse = ConversationWithPermissions;
 
 export type ListConversationsResponseItem = ConversationWithoutRoundsWithPermissions;
 
 export interface ListConversationsResponse {
+  pagination: {
+    total: number;
+    page: number;
+    per_page: number;
+  };
   results: ListConversationsResponseItem[];
 }
+
+export type SearchConversationsResponse = ListConversationsResponse;
 
 export interface DeleteConversationResponse {
   success: boolean;
@@ -45,4 +55,56 @@ export interface MarkReadConversationResponse {
 export interface MarkPinnedConversationResponse {
   id: string;
   pinned: boolean;
+}
+
+export type CreateConversationResponse = ConversationWithPermissions;
+
+export interface SteerConversationRequestBody {
+  message: string;
+  /** Client-generated idempotency key. */
+  event_id: string;
+}
+
+/** Returns the canonical stored event. */
+export interface SteerConversationResponse {
+  event: UserMessageEvent;
+  /** Present and true when an earlier request already stored this `event_id`. */
+  already_stored?: boolean;
+}
+
+export interface UpdateConversationAccessControlRequestBody {
+  access_mode: ConversationAccessControlMode;
+  entries: ConversationAccessControlEntryInput[];
+}
+
+export type UpdateConversationAccessControlResponse = ConversationAccessControl;
+
+export interface AddConversationEventsRequestBody {
+  events: ConversationAddEventInput[];
+}
+
+export interface AddConversationEventsResponse {
+  events: ConversationEvent[];
+}
+
+export interface CreateThreadRequest {
+  conversation_id?: string;
+  cut_event_id?: string;
+  title?: string;
+}
+
+export type CreateThreadResponse = ConversationWithPermissions;
+
+/** What a parent shows of one of its threads. */
+export type ThreadSummary = Pick<Conversation, 'id' | 'title' | 'created_at' | 'updated_at'> & {
+  /** The thread's first user message after `thread_started`, absent until someone writes in it. */
+  user_message?: UserMessageEvent;
+  /** User messages and agent responses after `thread_started`. */
+  message_count: number;
+  /** Distinct users who wrote a message after `thread_started`. */
+  participant_count: number;
+};
+
+export interface ListThreadsResponse {
+  results: ThreadSummary[];
 }

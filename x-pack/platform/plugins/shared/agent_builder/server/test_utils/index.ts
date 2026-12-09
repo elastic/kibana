@@ -18,8 +18,11 @@ export {
   type CreateRunnerDepsMock,
   createToolHandlerContextMock,
   type ToolHandlerContextMock,
+  createToolScopeMock,
+  type ToolScopeMock,
   createAgentHandlerContextMock,
   type AgentHandlerContextMock,
+  createInMemoryConversationTemplates,
 } from './runner';
 export {
   createToolsServiceStartMock,

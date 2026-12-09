@@ -40,7 +40,7 @@ const createMockTelemetryService = () =>
   ({
     trackQuerySubmitted: jest.fn(),
     trackQueryHistoryClicked: jest.fn(),
-  } as unknown as ESQLEditorTelemetryService);
+  }) as unknown as ESQLEditorTelemetryService;
 
 const defaultParams = () => ({
   editorRef: createMockEditorRef(),
@@ -53,6 +53,9 @@ const defaultParams = () => ({
     .mockResolvedValue(undefined) as unknown as ESQLEditorProps['onTextLangQuerySubmit'],
   onQueryUpdate: jest.fn(),
   telemetryService: createMockTelemetryService(),
+  pendingReviewRef: {
+    current: { accept: jest.fn(() => false), dismiss: jest.fn(), cancel: jest.fn() },
+  },
 });
 
 describe('useQueryActions', () => {
@@ -116,12 +119,61 @@ describe('useQueryActions', () => {
 
       // Should have cancelled, not submitted
       expect(params.onTextLangQuerySubmit).not.toHaveBeenCalled();
+      expect(params.pendingReviewRef.current.accept).not.toHaveBeenCalled();
       expect(result.current.isQueryLoading).toBe(false);
+    });
+
+    it('accepts a pending AI review instead of submitting when run manually', () => {
+      const params = defaultParams();
+      params.pendingReviewRef.current.accept.mockReturnValue(true);
+      const { result } = renderHook(() => useQueryActions(params));
+
+      act(() => {
+        result.current.onQuerySubmit(QuerySource.MANUAL);
+      });
+
+      expect(params.pendingReviewRef.current.accept).toHaveBeenCalledTimes(1);
+      expect(params.onTextLangQuerySubmit).not.toHaveBeenCalled();
+      expect(params.telemetryService.trackQuerySubmitted).not.toHaveBeenCalled();
+    });
+
+    it('submits the editor value when a pending review declines to accept', () => {
+      const params = defaultParams();
+      params.editorRef = createMockEditorRef('FROM traces-*');
+      params.pendingReviewRef.current.accept.mockReturnValue(false);
+      const { result } = renderHook(() => useQueryActions(params));
+
+      act(() => {
+        result.current.onQuerySubmit(QuerySource.MANUAL);
+      });
+
+      expect(params.pendingReviewRef.current.accept).toHaveBeenCalledTimes(1);
+      expect(params.onTextLangQuerySubmit).toHaveBeenCalledWith(
+        { esql: 'FROM traces-*' },
+        expect.any(AbortController)
+      );
+      expect(params.telemetryService.trackQuerySubmitted).toHaveBeenCalledWith({
+        source: QuerySource.MANUAL,
+        query: 'FROM traces-*',
+      });
+    });
+
+    it('does not consult the pending AI review for other query sources', () => {
+      const params = defaultParams();
+      params.pendingReviewRef.current.accept.mockReturnValue(true);
+      const { result } = renderHook(() => useQueryActions(params));
+
+      act(() => {
+        result.current.onQuerySubmit(QuerySource.HISTORY);
+      });
+
+      expect(params.pendingReviewRef.current.accept).not.toHaveBeenCalled();
+      expect(params.onTextLangQuerySubmit).toHaveBeenCalled();
     });
   });
 
   describe('onUpdateAndSubmitQuery', () => {
-    it('updates query then submits', () => {
+    it('dismisses a pending AI review, updates the query, then submits', () => {
       jest.useFakeTimers();
       const params = defaultParams();
       const { result } = renderHook(() => useQueryActions(params));
@@ -130,6 +182,8 @@ describe('useQueryActions', () => {
         result.current.onUpdateAndSubmitQuery('FROM new_index', QuerySource.HISTORY);
       });
 
+      expect(params.pendingReviewRef.current.dismiss).toHaveBeenCalledTimes(1);
+      expect(params.pendingReviewRef.current.cancel).toHaveBeenCalledTimes(1);
       expect(params.onQueryUpdate).toHaveBeenCalledWith('FROM new_index');
       expect(params.telemetryService.trackQueryHistoryClicked).toHaveBeenCalledWith(false);
 
@@ -152,6 +206,24 @@ describe('useQueryActions', () => {
 
       expect(params.telemetryService.trackQueryHistoryClicked).toHaveBeenCalledWith(true);
       jest.useRealTimers();
+    });
+  });
+
+  describe('onPrettifyQuery', () => {
+    it('dismisses a pending AI review before formatting the query', () => {
+      const params = defaultParams();
+      const { result } = renderHook(() => useQueryActions(params));
+
+      act(() => {
+        result.current.onPrettifyQuery();
+      });
+
+      expect(params.pendingReviewRef.current.dismiss).toHaveBeenCalledTimes(1);
+      const dismissOrder = (params.pendingReviewRef.current.dismiss as jest.Mock).mock
+        .invocationCallOrder[0];
+      const readOrder = (params.editorRef.current?.getValue as jest.Mock).mock
+        .invocationCallOrder[0];
+      expect(dismissOrder).toBeLessThan(readOrder);
     });
   });
 

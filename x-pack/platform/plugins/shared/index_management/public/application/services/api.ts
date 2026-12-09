@@ -236,8 +236,8 @@ export async function loadIndices(
     const aliasList = Array.isArray(aliases)
       ? aliases
       : typeof aliases === 'string' && aliases !== 'none'
-      ? [aliases]
-      : [];
+        ? [aliases]
+        : [];
 
     aliasList.forEach((alias) => {
       if (!alias) return;
@@ -611,6 +611,13 @@ export async function loadIndexDocCount(indexName: string) {
     path: `${INTERNAL_API_BASE_PATH}/index_doc_count`,
     method: 'post',
     body: { indexNames: [indexName] },
+  });
+}
+
+export async function loadIndexVectorCount(indexName: string) {
+  return sendRequest<{ vectorCount: number | null }>({
+    path: `${INTERNAL_API_BASE_PATH}/indices/${encodeURIComponent(indexName)}/vector_count`,
+    method: 'get',
   });
 }
 

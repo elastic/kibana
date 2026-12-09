@@ -14,8 +14,12 @@ import type {
   SavedObjectsServiceStart,
 } from '@kbn/core/server';
 import { isAllowedBuiltinAgent } from '@kbn/agent-builder-server/allow_lists';
-import type { AgentAvailabilityConfig, AgentTypeRegistry } from '@kbn/agent-builder-server/agents';
-import { agentBuilderDefaultAiIndexId, chatAgentTypeId } from '@kbn/agent-builder-common';
+import type {
+  AgentAvailabilityConfig,
+  AgentTypeRegistry,
+  AiIndexResolver,
+} from '@kbn/agent-builder-server/agents';
+import { chatAgentTypeId } from '@kbn/agent-builder-common';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import { createConfigurationResolver } from './resolve_configuration';
 import { getCurrentSpaceId } from '../../utils/spaces';
@@ -28,6 +32,8 @@ import type {
 } from './types';
 import type { AgentsUsingSkillsResult, AgentsUsingToolsResult } from './persisted/types';
 import type { ToolsServiceStart } from '../tools';
+import { AvailabilityCache } from '../common/availability_cache';
+import type { PrincipalKeyResolver } from '../common/principal_key';
 import {
   createBuiltinAgentRegistry,
   createBuiltinProviderFn,
@@ -49,6 +55,8 @@ export interface AgentsServiceStartDeps {
   uiSettings: UiSettingsServiceStart;
   savedObjects: SavedObjectsServiceStart;
   toolsService: ToolsServiceStart;
+  /** Identifies the caller for availability results cached per principal. */
+  getPrincipalKey: PrincipalKeyResolver;
 }
 
 export class AgentsService {
@@ -56,6 +64,9 @@ export class AgentsService {
   private typeRegistry: AgentTypeRegistry;
   /** In-memory availability for persisted agents, keyed by agent id. Filled by `ensure`. */
   private readonly availabilityByAgentId = new Map<string, AgentAvailabilityConfig>();
+  /** In-memory UI visibility overrides for persisted agents, keyed by agent id. Filled by `ensure`. */
+  private readonly hiddenByAgentId = new Map<string, boolean>();
+  private aiIndexResolver?: AiIndexResolver;
 
   private setupDeps?: AgentsServiceSetupDeps;
 
@@ -67,10 +78,7 @@ export class AgentsService {
   setup(setupDeps: AgentsServiceSetupDeps): AgentsServiceSetup {
     this.setupDeps = setupDeps;
 
-    this.typeRegistry.register({
-      id: chatAgentTypeId,
-      baseConfiguration: { ai_indices: [agentBuilderDefaultAiIndexId] },
-    });
+    this.typeRegistry.register({ id: chatAgentTypeId, baseConfiguration: {} });
 
     return {
       register: (agent) => {
@@ -82,6 +90,12 @@ export class AgentsService {
       },
       registerType: (type) => {
         this.typeRegistry.register(type);
+      },
+      registerAiIndexResolver: (resolver) => {
+        if (this.aiIndexResolver) {
+          throw new Error('An AI index resolver is already registered');
+        }
+        this.aiIndexResolver = resolver;
       },
     };
   }
@@ -102,7 +116,15 @@ export class AgentsService {
     }
 
     const { logger } = this.setupDeps;
-    const { security, elasticsearch, spaces, toolsService, uiSettings, savedObjects } = startDeps;
+    const {
+      security,
+      elasticsearch,
+      spaces,
+      toolsService,
+      uiSettings,
+      savedObjects,
+      getPrincipalKey,
+    } = startDeps;
 
     this.validateAgentTypes();
 
@@ -111,13 +133,22 @@ export class AgentsService {
       logger,
     });
 
-    const builtinProviderFn = createBuiltinProviderFn({ registry: this.builtinRegistry });
+    // Created once per service start, so that availability results are reused across requests.
+    // Both providers share it: `ensure` rejects a persisted agent that uses a built-in agent's id.
+    const availabilityCache = new AvailabilityCache({ getPrincipalKey });
+
+    const builtinProviderFn = createBuiltinProviderFn({
+      registry: this.builtinRegistry,
+      availabilityCache,
+    });
     const persistedProviderFn = createPersistedProviderFn({
       elasticsearch,
       security,
       toolsService,
       logger,
       availabilityByAgentId: this.availabilityByAgentId,
+      hiddenByAgentId: this.hiddenByAgentId,
+      availabilityCache,
     });
 
     const getAgentClient = async ({ request }: { request: KibanaRequest }) => {
@@ -145,7 +176,12 @@ export class AgentsService {
       });
     };
 
-    const ensure: AgentsServiceStart['ensure'] = async ({ spaceId, agent, availability }) => {
+    const ensure: AgentsServiceStart['ensure'] = async ({
+      spaceId,
+      agent,
+      availability,
+      hidden,
+    }) => {
       if (this.builtinRegistry.has(agent.id)) {
         throw new Error(
           `Cannot ensure persisted agent "${agent.id}": a built-in agent uses this id`
@@ -158,6 +194,9 @@ export class AgentsService {
       if (availability) {
         this.availabilityByAgentId.set(agent.id, availability);
       }
+      if (hidden !== undefined) {
+        this.hiddenByAgentId.set(agent.id, hidden);
+      }
 
       const systemClient = createSystemClient({ space: spaceId, elasticsearch, logger });
       await systemClient.ensureAgent(agent);
@@ -168,11 +207,19 @@ export class AgentsService {
       request,
     }) => {
       const spaceId = getCurrentSpaceId({ request, spaces });
-      return configurationResolver({
+      return configurationResolver.resolveConfig({
         agentType: agent.type,
         configuration: agent.configuration,
         ctx: { request, spaceId },
       });
+    };
+
+    const resolveAgentBaseConfiguration: AgentsServiceStart['resolveAgentBaseConfiguration'] = ({
+      agentType,
+      request,
+    }) => {
+      const spaceId = getCurrentSpaceId({ request, spaces });
+      return configurationResolver.resolveBase(agentType, { request, spaceId });
     };
 
     const removeToolRefsFromAgents = async ({
@@ -227,12 +274,14 @@ export class AgentsService {
       getRegistry,
       ensure,
       resolveAgentConfiguration,
+      resolveAgentBaseConfiguration,
       removeToolRefsFromAgents,
       getAgentsUsingTools,
       removePluginRefsFromAgents,
       getAgentsUsingPlugins,
       removeSkillRefsFromAgents,
       getAgentsUsingSkills,
+      getAiIndexResolver: () => this.aiIndexResolver,
     };
   }
 }

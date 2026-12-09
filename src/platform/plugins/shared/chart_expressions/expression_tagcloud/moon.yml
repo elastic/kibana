@@ -6,7 +6,7 @@ $schema: https://moonrepo.dev/schemas/project.json
 id: '@kbn/expression-tagcloud-plugin'
 layer: unknown
 owners:
-  defaultOwner: '@elastic/kibana-visualizations'
+  defaultOwner: '@elastic/kibana-dashboards'
 toolchains:
   default: node
 language: typescript
@@ -14,7 +14,7 @@ project:
   title: '@kbn/expression-tagcloud-plugin'
   description: Moon project for @kbn/expression-tagcloud-plugin
   channel: ''
-  owner: '@elastic/kibana-visualizations'
+  owner: '@elastic/kibana-dashboards'
   sourceRoot: src/platform/plugins/shared/chart_expressions/expression_tagcloud
 dependsOn:
   - '@kbn/core'
@@ -23,7 +23,6 @@ dependsOn:
   - '@kbn/usage-collection-plugin'
   - '@kbn/charts-plugin'
   - '@kbn/field-formats-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/utility-types'
   - '@kbn/coloring'
   - '@kbn/i18n'
@@ -37,6 +36,9 @@ dependsOn:
   - '@kbn/ebt-tools'
   - '@kbn/react-kibana-context-theme'
   - '@kbn/visualizations-common'
+  - '@kbn/visualizations-components'
+  - '@kbn/palettes-components'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
@@ -49,6 +51,4 @@ fileGroups:
     - public/**/*
     - server/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

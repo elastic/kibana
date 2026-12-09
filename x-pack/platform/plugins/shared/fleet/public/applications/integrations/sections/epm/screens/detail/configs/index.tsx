@@ -12,10 +12,10 @@ import {
   EuiCodeBlock,
   EuiSpacer,
   EuiSkeletonText,
-  EuiCallOut,
   EuiLink,
   EuiCode,
 } from '@elastic/eui';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 
 import { FormattedMessage } from '@kbn/i18n-react';
 
@@ -24,6 +24,7 @@ import type { PackageInfo } from '../../../../../types';
 import { useGetInputsTemplatesQuery, useStartServices } from '../../../../../hooks';
 
 import { isPackagePrerelease } from '../../../../../../../../common/services';
+import { installationStatuses } from '../../../../../../../../common/constants';
 import { SideBarColumn } from '../../../components/side_bar_column';
 import { PrereleaseCallout } from '../overview/prerelease_callout';
 
@@ -34,7 +35,7 @@ interface ConfigsProps {
 export const Configs: React.FC<ConfigsProps> = ({ packageInfo }) => {
   const { docLinks } = useStartServices();
   const { name: pkgName, version: pkgVersion, title: pkgTitle } = packageInfo;
-  const notInstalled = packageInfo.status !== 'installing';
+  const notInstalled = packageInfo.status !== installationStatuses.Installed;
 
   const isPrerelease = isPackagePrerelease(packageInfo.version);
   const {
@@ -51,7 +52,7 @@ export const Configs: React.FC<ConfigsProps> = ({ packageInfo }) => {
       <SideBarColumn grow={1} />
       {error ? (
         <EuiFlexItem grow={7}>
-          <EuiCallOut
+          <KbnWarningCallout
             announceOnMount
             data-test-subj="configsTab.errorCallout"
             title={
@@ -60,16 +61,13 @@ export const Configs: React.FC<ConfigsProps> = ({ packageInfo }) => {
                 defaultMessage="Unsupported"
               />
             }
-            color="warning"
-            iconType="warning"
-          >
-            <p>
+            text={
               <FormattedMessage
                 id="xpack.fleet.epm.InputTemplates.error"
                 defaultMessage="This integration doesn't support automatic generation of sample configurations."
               />
-            </p>
-          </EuiCallOut>
+            }
+          />
         </EuiFlexItem>
       ) : (
         <EuiFlexItem grow={7}>
@@ -112,7 +110,7 @@ export const Configs: React.FC<ConfigsProps> = ({ packageInfo }) => {
               {notInstalled && (
                 <>
                   <EuiSpacer size="s" />
-                  <EuiCallOut
+                  <KbnWarningCallout
                     announceOnMount
                     data-test-subj="configsTab.notInstalled"
                     title={
@@ -121,8 +119,6 @@ export const Configs: React.FC<ConfigsProps> = ({ packageInfo }) => {
                         defaultMessage="Install the integration to use the following configs."
                       />
                     }
-                    color="warning"
-                    iconType="warning"
                   />
                 </>
               )}

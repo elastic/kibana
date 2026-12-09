@@ -10,7 +10,6 @@ import type { ComponentProps } from 'react';
 
 import {
   EuiButtonIcon,
-  EuiCallOut,
   EuiCode,
   EuiConfirmModal,
   EuiCopy,
@@ -28,6 +27,8 @@ import {
 import { i18n } from '@kbn/i18n';
 
 import type { Connector } from '@kbn/search-connectors';
+
+import { KbnSuccessCallout } from '@kbn/ui-callout';
 
 import { MANAGE_API_KEYS_URL } from '../../../../../../common/constants';
 import { generateEncodedPath } from '../../../../shared/encode_path_params';
@@ -150,7 +151,7 @@ export const GeneratedConfigFields: React.FC<GeneratedConfigFieldsProps> = ({
                   <p>
                     {i18n.translate(
                       'xpack.enterpriseSearch.connectorDeployment.connectorCreatedFlexItemLabel',
-                      { defaultMessage: 'Connector created' }
+                      { defaultMessage: 'Content crawler created' }
                     )}
                   </p>
                 </EuiText>
@@ -192,7 +193,7 @@ export const GeneratedConfigFields: React.FC<GeneratedConfigFieldsProps> = ({
                     <EuiToolTip
                       content={i18n.translate(
                         'xpack.enterpriseSearch.connectorDeployment.copyConnectorId',
-                        { defaultMessage: 'Copy connector ID' }
+                        { defaultMessage: 'Copy content crawler ID' }
                       )}
                       disableScreenReaderOutput
                     >
@@ -203,7 +204,7 @@ export const GeneratedConfigFields: React.FC<GeneratedConfigFieldsProps> = ({
                         onClick={copy}
                         aria-label={i18n.translate(
                           'xpack.enterpriseSearch.connectorDeployment.copyConnectorId',
-                          { defaultMessage: 'Copy connector ID' }
+                          { defaultMessage: 'Copy content crawler ID' }
                         )}
                       />
                     </EuiToolTip>
@@ -341,9 +342,8 @@ export const GeneratedConfigFields: React.FC<GeneratedConfigFieldsProps> = ({
         {showApiKeyBanner && (
           <>
             <EuiSpacer size="m" />
-            <EuiCallOut
+            <KbnSuccessCallout
               announceOnMount
-              color="success"
               size="s"
               title={i18n.translate(
                 'xpack.enterpriseSearch.connectorDeployment.generatedConfigCallout',
@@ -351,7 +351,6 @@ export const GeneratedConfigFields: React.FC<GeneratedConfigFieldsProps> = ({
                   defaultMessage: `You'll only see this API key once, so save it somewhere safe. We don't store your API keys, so if you lose a key you'll need to generate a replacement`,
                 }
               )}
-              iconType="asterisk"
             />
           </>
         )}

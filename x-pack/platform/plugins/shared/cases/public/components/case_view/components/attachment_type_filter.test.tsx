@@ -9,6 +9,7 @@ import React from 'react';
 import { z } from '@kbn/zod/v4';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import { licensingMock } from '@kbn/licensing-plugin/public/mocks';
 
 import { AttachmentTypeFilter } from './attachment_type_filter';
@@ -24,30 +25,30 @@ const buildRegistry = () => {
   const registry = new UnifiedAttachmentTypeRegistry();
   registry.register({
     id: 'comment',
-    displayName: 'Comment',
-    icon: 'comment',
-    getAttachmentViewObject: () => ({ event: 'added a comment' }),
+    getLabel: () => 'Comment',
+    getIcon: () => 'comment',
+    getCreationActivity: () => ({ event: 'added a comment' }),
     schema: z.object({}),
   });
   registry.register({
     id: 'security.alert',
-    displayName: 'Alert',
-    icon: 'bell',
-    getAttachmentViewObject: () => ({ event: 'added an alert' }),
+    getLabel: () => 'Alert',
+    getIcon: () => 'bell',
+    getCreationActivity: () => ({ event: 'added an alert' }),
     schema: z.object({}),
   });
   registry.register({
     id: 'security.event',
-    displayName: 'Event',
-    icon: 'bell',
-    getAttachmentViewObject: () => ({ event: 'added an event' }),
+    getLabel: () => 'Event',
+    getIcon: () => 'bell',
+    getCreationActivity: () => ({ event: 'added an event' }),
     schema: z.object({}),
   });
   registry.register({
     id: 'observability.alert',
-    displayName: 'Alert',
-    icon: 'bell',
-    getAttachmentViewObject: () => ({ event: 'added an alert' }),
+    getLabel: () => 'Alert',
+    getIcon: () => 'bell',
+    getCreationActivity: () => ({ event: 'added an alert' }),
     schema: z.object({}),
   });
   return registry;
@@ -189,6 +190,8 @@ describe('AttachmentTypeFilter', () => {
     );
 
     await userEvent.click(screen.getByTestId('options-filter-popover-button-attachmentType'));
+    // The popover panel ignores pointer events until it has finished opening.
+    await waitForEuiPopoverOpen();
     await userEvent.click(await screen.findByTestId('options-filter-popover-item-security.alert'));
 
     await waitFor(() => {

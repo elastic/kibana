@@ -30,6 +30,7 @@ export default function ({ loadTestFile, getService }: FtrProviderContext) {
     loadTestFile(require.resolve('./install_remove_kbn_assets_in_space'));
     loadTestFile(require.resolve('./install_remove_multiple'));
     loadTestFile(require.resolve('./install_update'));
+    loadTestFile(require.resolve('./install_breaking_changes'));
     loadTestFile(require.resolve('./install_tsds_disable'));
     loadTestFile(require.resolve('./install_tsds_enable'));
     loadTestFile(require.resolve('./install_tag_assets'));
@@ -46,6 +47,7 @@ export default function ({ loadTestFile, getService }: FtrProviderContext) {
     loadTestFile(require.resolve('./package_install_complete'));
     loadTestFile(require.resolve('./remove_legacy_templates'));
     loadTestFile(require.resolve('./install_error_rollback'));
+    loadTestFile(require.resolve('./install_verify_assets'));
     loadTestFile(require.resolve('./final_pipeline'));
     loadTestFile(require.resolve('./custom_ingest_pipeline'));
     loadTestFile(require.resolve('./verification_key_id'));
@@ -65,5 +67,6 @@ export default function ({ loadTestFile, getService }: FtrProviderContext) {
     loadTestFile(require.resolve('./knowledge_base'));
     loadTestFile(require.resolve('./review_upgrade'));
     loadTestFile(require.resolve('./install_custom_dataset_templates'));
+    loadTestFile(require.resolve('./delete_package_datastream_assets'));
   });
 }

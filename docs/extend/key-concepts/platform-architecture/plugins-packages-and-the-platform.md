@@ -102,8 +102,8 @@ An extension point is a function provided by core, or a plugin's plugin API, tha
 - `core.application.register` (The extension point talked about above)
 - `core.notifications.toasts.addSuccess`
 - `core.overlays.showModal`
-- `embeddables.registerEmbeddableFactory`
-- `uiActions.registerAction`
+- `embeddables.registerEmbeddableServerDefinition`
+- `uiActions.registerActionAsync`
 - `core.savedObjects.registerType`
 
 ## Follow up material

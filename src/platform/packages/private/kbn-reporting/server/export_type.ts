@@ -52,7 +52,7 @@ export abstract class ExportType<
   JobParamsType extends object = any,
   TaskPayloadType extends object = any,
   SetupDepsType extends BaseExportTypeSetupDeps = BaseExportTypeSetupDeps,
-  StartDepsType extends BaseExportTypeStartDeps = BaseExportTypeStartDeps
+  StartDepsType extends BaseExportTypeStartDeps = BaseExportTypeStartDeps,
 > {
   abstract id: string; // ID for exportTypesRegistry.getById()
   abstract name: string; // user-facing string
@@ -116,10 +116,10 @@ export abstract class ExportType<
       const spaceId = spacesService?.getSpaceId(request);
 
       if (spaceId !== DEFAULT_SPACE_ID) {
-        logger.info(`Request uses Space ID: ${spaceId}`);
+        logger.trace(`Request uses Space ID: ${spaceId}`);
         return spaceId;
       } else {
-        logger.debug(`Request uses default Space`);
+        logger.trace(`Request uses default Space`);
       }
     }
   }
