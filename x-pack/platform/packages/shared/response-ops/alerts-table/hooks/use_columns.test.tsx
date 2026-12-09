@@ -325,4 +325,29 @@ describe('useColumns', () => {
       });
     });
   });
+
+  describe('fields', () => {
+    it('should not request the internal _source field because ES cannot fetch values for it', () => {
+      const columns = [...defaultColumns, { id: '_id' }, { id: '_index' }, { id: '_source' }];
+      const { result } = renderHook(
+        () =>
+          useColumns({
+            columns,
+            updateColumns: jest.fn(),
+            defaultColumns,
+            visibleColumns: columns.map((col) => col.id),
+            updateVisibleColumns: jest.fn(),
+            defaultVisibleColumns,
+            alertsFields,
+          }),
+        { wrapper }
+      );
+
+      const requested = result.current.fields.map(({ field }) => field);
+      expect(requested).not.toContain('_source');
+      expect(requested).toEqual(expect.arrayContaining(['_id', '_index', '@timestamp']));
+      // the column itself stays, so the user can still remove it
+      expect(result.current.columnsWithFieldsData.map((c) => c.id)).toContain('_source');
+    });
+  });
 });
