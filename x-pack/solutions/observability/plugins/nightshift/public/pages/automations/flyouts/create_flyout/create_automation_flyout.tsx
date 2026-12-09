@@ -73,17 +73,6 @@ const getDiscardBody = (name: string) =>
     values: { name },
   });
 
-const discardModalButtonProps = {
-  cancelButtonProps: getEbtProps({
-    action: NIGHTSHIFT_EBT_ACTIONS.KEEP_EDITING_AUTOMATION_DRAFT,
-    element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_CREATE_FLYOUT,
-  }),
-  confirmButtonProps: getEbtProps({
-    action: NIGHTSHIFT_EBT_ACTIONS.DISCARD_AUTOMATION_DRAFT,
-    element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_CREATE_FLYOUT,
-  }),
-};
-
 export const CreateAutomationFlyout = ({
   onClose,
   onCreated,
@@ -168,7 +157,14 @@ export const CreateAutomationFlyout = ({
           confirmButtonText={labels.discard}
           buttonColor="danger"
           data-test-subj="automationDiscardModal"
-          {...discardModalButtonProps}
+          cancelButtonProps={getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.KEEP_EDITING_AUTOMATION_DRAFT,
+            element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_CREATE_FLYOUT,
+          })}
+          confirmButtonProps={getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.DISCARD_AUTOMATION_DRAFT,
+            element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_CREATE_FLYOUT,
+          })}
         >
           <p>{getDiscardBody(values.name || labels.untitled)}</p>
         </EuiConfirmModal>
