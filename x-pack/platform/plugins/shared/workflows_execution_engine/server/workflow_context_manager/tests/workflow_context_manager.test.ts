@@ -1870,51 +1870,54 @@ describe('WorkflowContextManager', () => {
         ['__proto__', ['steps', 'fetchData', 'output', 'parsed', '__proto__', 'toString']],
         ['constructor', ['steps', 'fetchData', 'output', 'parsed', 'constructor', 'name']],
         ['prototype', ['steps', 'fetchData', 'output', 'parsed', 'prototype', 'valueOf']],
-      ])('renders paths through reserved key %s from the full context', async (key, referencedPath) => {
-        const originalToString = Object.prototype.toString;
-        const fetchDataExecution = {
-          id: 'exec-fetchData',
-          state: { status: 'completed' },
-          output: {
-            parsed: JSON.parse(
-              '{"__proto__":{"toString":"x"},"constructor":{"name":"x"},"prototype":{"valueOf":"x"}}'
-            ),
-          },
-          error: null,
-        };
-        testContainer.workflowExecutionState.getLatestStepExecution = jest
-          .fn()
-          .mockImplementation((stepId) =>
-            stepId === 'fetchData' ? fetchDataExecution : undefined
-          );
-        testContainer.workflowExecutionState.getStepExecution = jest
-          .fn()
-          .mockImplementation((executionId: string) =>
-            executionId === fetchDataExecution.id ? fetchDataExecution : undefined
-          );
-        testContainer.templatingEngineMock.extractGlobalVariableSegments = jest
-          .fn()
-          .mockReturnValue([referencedPath]);
-        // The snapshot is taken in prepareContext. Rebuild it after this execution is installed.
-        await testContainer.underTest.prepareContext(`{{ ${referencedPath.join('.')} }}`);
+      ])(
+        'renders paths through reserved key %s from the full context',
+        async (key, referencedPath) => {
+          const originalToString = Object.prototype.toString;
+          const fetchDataExecution = {
+            id: 'exec-fetchData',
+            state: { status: 'completed' },
+            output: {
+              parsed: JSON.parse(
+                '{"__proto__":{"toString":"x"},"constructor":{"name":"x"},"prototype":{"valueOf":"x"}}'
+              ),
+            },
+            error: null,
+          };
+          testContainer.workflowExecutionState.getLatestStepExecution = jest
+            .fn()
+            .mockImplementation((stepId) =>
+              stepId === 'fetchData' ? fetchDataExecution : undefined
+            );
+          testContainer.workflowExecutionState.getStepExecution = jest
+            .fn()
+            .mockImplementation((executionId: string) =>
+              executionId === fetchDataExecution.id ? fetchDataExecution : undefined
+            );
+          testContainer.templatingEngineMock.extractGlobalVariableSegments = jest
+            .fn()
+            .mockReturnValue([referencedPath]);
+          // The snapshot is taken in prepareContext. Rebuild it after this execution is installed.
+          await testContainer.underTest.prepareContext(`{{ ${referencedPath.join('.')} }}`);
 
-        try {
-          testContainer.underTest.renderValueAccordingToContext(
-            `{{ ${referencedPath.join('.')} }}`
-          );
+          try {
+            testContainer.underTest.renderValueAccordingToContext(
+              `{{ ${referencedPath.join('.')} }}`
+            );
 
-          expect(Object.prototype.toString).toBe(originalToString);
-          const renderArgs = (testContainer.templatingEngineMock.render as jest.Mock).mock
-            .calls[0][1];
-          // Own keys with reserved names stay plain data, as Liquid renders them.
-          const { parsed } = renderArgs.steps.fetchData.output;
-          expect(Object.hasOwn(parsed, key)).toBe(true);
-          expect(Object.getPrototypeOf(parsed)).toBe(Object.prototype);
-        } finally {
-          // A regression would leave the prototype broken for every later test in this worker.
-          Reflect.set(Object.prototype, 'toString', originalToString);
+            expect(Object.prototype.toString).toBe(originalToString);
+            const renderArgs = (testContainer.templatingEngineMock.render as jest.Mock).mock
+              .calls[0][1];
+            // Own keys with reserved names stay plain data, as Liquid renders them.
+            const { parsed } = renderArgs.steps.fetchData.output;
+            expect(Object.hasOwn(parsed, key)).toBe(true);
+            expect(Object.getPrototypeOf(parsed)).toBe(Object.prototype);
+          } finally {
+            // A regression would leave the prototype broken for every later test in this worker.
+            Reflect.set(Object.prototype, 'toString', originalToString);
+          }
         }
-      });
+      );
 
       it('does not copy inherited members into the narrowed context', () => {
         testContainer.templatingEngineMock.extractGlobalVariableSegments = jest
