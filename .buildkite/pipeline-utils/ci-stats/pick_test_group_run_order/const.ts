@@ -137,3 +137,5 @@ export const STEP_KEYS = {
 
 /** PR label that prevents selective testing. */
 export const PREVENT_SELECTIVE_TESTS_LABEL = 'ci:prevent-selective-testing';
+
+export const VALID_SOLUTIONS = ['observability', 'search', 'security', 'vectordb'] as const;

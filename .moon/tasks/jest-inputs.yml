@@ -1,0 +1,10 @@
+# Generated from the Jest preset by node scripts/regenerate_moon_projects.js --update
+
+$schema: https://moonrepo.dev/schemas/v2/tasks.json
+fileGroups:
+  excludeJestTests:
+    - '!/**/*.test.{js,mjs,ts,tsx}'
+    - '!/**/__snapshots__/*.test.{js,mjs,ts,tsx}.snap'
+  integrationTestFiles:
+    - '**/integration_tests*/**/*.test.{js,mjs,ts,tsx}'
+    - '**/integration_tests*/**/__snapshots__/*.test.{js,mjs,ts,tsx}.snap'

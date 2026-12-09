@@ -134,12 +134,6 @@ const filteredFiles = filterFilesByPackages(
 
 On pull request builds, Jest unit and integration configs are narrowed to affected packages (see `pick_test_group_run_order` in CI stats). Moon's affected tasks are queried for comparison but do not change the scheduled configs. Add the GitHub label `ci:prevent-selective-testing` to run the full Jest suite instead. Touching files listed in `CRITICAL_FILES_JEST_*` in `const.ts` also skips filtering for the relevant test type.
 
-## PR FTR selection
-
-The FTR fanout uses the Git module dependency graph to recognize changes confined to one private solution. It then schedules only that solution's enabled FTR manifest entries, after the usual architecture, test-channel, and config-pattern filters. A change to shared or platform code, multiple solutions, an uncategorized path, or FTR runner/manifest inputs keeps the full eligible FTR set. Changes confined to known FTR-irrelevant paths or excluded test-only modules schedule no FTR configs. The `ci:prevent-selective-testing` label forces a full PR run.
-
-FTR starts a Kibana runtime, so module references do not describe every interaction a suite can observe. Solution-only selection is a coverage policy; on-merge builds still run the full FTR set and report the prospective selection in their shadow artifact. Keep unknown paths and dependency-resolution failures on the full-run path.
-
 ### Moon test tasks
 
 `regenerate_moon_projects` tags projects containing Jest, Jest integration, or Scout configs. Inherited tasks expose config paths through Moon's `@files` token in `moon query tasks`, and CI reads configs from every task carrying a runner tag. Scout configs are split into UI and API tasks by Scout's category directories. The selection helper maps changes inside a Scout test suite to its config and treats shared source or upstream changes as affecting all configs of an affected task. CI compares that list with its current selection and retains its existing per-config sharding. Moon projects cannot be nested, so each config has one owning project.
@@ -155,6 +149,18 @@ Merge-queue builds select Jest unit tests affected by changes since the group's 
 Some integration suites boot a full Kibana and snapshot a *global registry* (rule-type params, connector types, task types, …) populated at runtime by downstream publishers that sit **upstream** of the suite's own package. `includeDownstream` expansion never reaches them, so a publisher-only change can silently skip the snapshot. Configs listed in `ALWAYS_RUN_JEST_INTEGRATION_CONFIGS` (`const.ts`) are re-added after affected-filtering so they run on every PR regardless of the graph. Keep the list tiny — it is a deliberate escape hatch.
 
 Moon models these edges declaratively instead: the `registry-checks` project depends on every plugin tagged as a registry publisher (see `.moon/README.md`). The Actions connector registry suite is modeled there; until Moon selection is authoritative, the always-run list stays in place.
+
+## PR FTR selection
+
+Buildkite validates the comparison range and asks `moon query changed-files --remote` for committed changes, including deleted files and both paths of renames. It sends the full diff to `moon query tasks --project '^ftr$' --affected --downstream deep`. [Moon's FTR tasks](../../../.moon/README.md#ftr) own the input exclusions and project dependencies.
+
+The [task runner](../../scripts/moon_ftr.ts) and the CI picker use the [same manifest resolver](../ci-stats/pick_test_group_run_order/ftr_workloads.ts). A config belongs to a solution only when its manifest domain and path under `x-pack/solutions/<solution>/` agree. Platform suites in solution manifests stay in `ftr:platform`. CI applies the build's channel, architecture and config filters, then groups the selected configs by queue and historical runtime.
+
+- If no workloads are affected, CI verifies that Moon still models every workload before skipping FTR.
+- Platform and one affected solution select their combined configs.
+- Multiple affected solutions, incomplete results, an empty comparison or a failed Moon query keep full coverage. An explicit `LIMIT_SOLUTIONS` takes precedence over automatic narrowing. The `ci:prevent-selective-testing` label disables selection.
+
+FTR boots Kibana, so the dependency graph cannot capture every runtime interaction. On-merge builds run all eligible configs. The shadow artifact and annotation show what selection would have scheduled.
 
 ## Scout selective testing: Moon comparison
 

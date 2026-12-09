@@ -7,59 +7,86 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { execSync } from 'child_process';
+import { execFileSync, execSync } from 'child_process';
 import { existsSync } from 'fs';
 import path from 'path';
 import { getKibanaDir } from '../utils.ts';
 
-const REPO_ROOT = getKibanaDir();
+const moonOptions = () => ({
+  cwd: getKibanaDir(),
+  encoding: 'utf8' as const,
+  maxBuffer: 64 * 1024 * 1024,
+  timeout: 120_000,
+});
 
 /** Resolves `moon`'s absolute path — run via `node`, not yarn, so it's not on `PATH`. */
 export function getMoonBinPath(): string {
-  const moonBinPath = path.resolve(REPO_ROOT, 'node_modules/.bin/moon');
+  const moonBinPath = path.resolve(getKibanaDir(), 'node_modules/.bin/moon');
   if (existsSync(moonBinPath)) {
     return moonBinPath;
   }
 
-  return execSync('pnpm --silent exec which moon', { cwd: REPO_ROOT, encoding: 'utf8' }).trim();
+  return execSync('pnpm --silent exec which moon', {
+    cwd: getKibanaDir(),
+    encoding: 'utf8',
+  }).trim();
+}
+
+/** Ask Moon for committed changes, including deletions and both sides of renames. */
+export function queryMoonChangedFiles(base: string, head: string): string[] {
+  const output = execFileSync(
+    getMoonBinPath(),
+    [
+      'query',
+      'changed-files',
+      '--remote',
+      '--default-branch=false',
+      '--base',
+      base,
+      '--head',
+      head,
+    ],
+    moonOptions()
+  );
+  const { files } = JSON.parse(output) as { files: string[] };
+  if (!Array.isArray(files) || !files.every((file) => typeof file === 'string' && file.length)) {
+    throw new Error('Invalid changed files from Moon');
+  }
+  return files;
+}
+
+interface MoonTask {
+  args?: readonly string[];
+  deps?: ReadonlyArray<{ target: string }>;
+}
+
+/** Query a project's runnable tasks, optionally restricting them to the affected graph. */
+export function queryMoonTasks(
+  project: string,
+  files?: readonly string[]
+): Record<string, MoonTask> {
+  const args = ['query', 'tasks', '--project', `^${project}$`];
+  if (files) args.push('--affected', '--downstream', 'deep');
+  const output = execFileSync(getMoonBinPath(), args, {
+    ...moonOptions(),
+    input: files && JSON.stringify({ files }),
+  });
+  const { tasks } = JSON.parse(output) as { tasks: Record<string, Record<string, MoonTask>> };
+  return tasks[project] ?? {};
 }
 
 export function getAffectedProjectsMoon(
   mergeBase: string,
   includeDownstream: boolean
 ): Set<string> {
-  const execOptions = {
-    cwd: REPO_ROOT,
-    encoding: 'utf8' as const,
-    maxBuffer: 30 * 1024 * 1024, // 30MB buffer
-  };
-
-  // Mirror the git strategy: recompute the actual merge base instead of trusting `mergeBase` as-is.
-  const actualBase = execSync(`git merge-base ${mergeBase} HEAD`, execOptions).trim();
-
-  const downstreamFlag = includeDownstream ? '--downstream deep' : '';
-  const command = `"${getMoonBinPath()}" query projects --affected ${downstreamFlag}`;
-
-  const output = execSync(command, {
-    ...execOptions,
-    timeout: 30000, // 30 seconds
-    env: {
-      ...process.env,
-      MOON_BASE: actualBase,
-      // An explicit head keeps generated files in the working tree out of the comparison.
-      MOON_HEAD: 'HEAD',
-    },
+  const options = moonOptions();
+  const base = execFileSync('git', ['merge-base', mergeBase, 'HEAD'], options).trim();
+  const args = ['query', 'projects', '--affected'];
+  if (includeDownstream) args.push('--downstream', 'deep');
+  const output = execFileSync(getMoonBinPath(), args, {
+    ...options,
+    env: { ...process.env, MOON_BASE: base, MOON_HEAD: 'HEAD' },
   });
-
-  const result = JSON.parse(output);
-
-  const packageIds = new Set<string>();
-  if (result.projects && Array.isArray(result.projects)) {
-    for (const project of result.projects) {
-      if (project.id) {
-        packageIds.add(project.id);
-      }
-    }
-  }
-  return packageIds;
+  const { projects } = JSON.parse(output) as { projects: Array<{ id: string }> };
+  return new Set(projects.map(({ id }) => id));
 }

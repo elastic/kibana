@@ -10,16 +10,8 @@
 import { allChangedFilesInScope, createScopeMatcher } from '../../affected-packages/index.ts';
 
 /**
- * Scout test scopes shared by the Jest/FTR orchestrator.
- *
- * When a PR's diff contains only Scout test files (Playwright configs, specs,
- * generated `.meta` manifests, co-located helpers/constants), no Jest
- * integration or FTR config can be affected, so the orchestrator omits them.
- * Jest unit selection uses Moon's task inputs alongside the existing package
- * selection. The Scout pipeline runs in parallel.
- *
- * Changes under a Scout `fixtures/` directory are excluded: their entry points
- * can be imported by other plugins, so they're treated as regular changes.
+ * Scout test scopes for the PR pipeline and Jest selection. FTR evaluates
+ * Scout paths independently through the Moon inputs in .moon/projects/ftr/moon.yml.
  *
  * The three arrays below duplicate constants in `@kbn/scout-info`'s `paths.ts`
  * (the source of truth) — `pipeline-utils/` may not import `@kbn/*`. A unit test
@@ -65,10 +57,7 @@ export function isScoutTestsOnlyDiff(changedFiles: readonly string[]): boolean {
 }
 
 /**
- * Returns `true` when every changed file sits inside a Scout test scope
- * (fixtures included). Unlike `isScoutTestsOnlyDiff`, fixtures aren't
- * excluded here: Jest/FTR can't consume Scout fixtures either way, so the
- * tests-only/dependency-tree distinction only matters to Scout's own pipeline.
+ * Jest can skip Scout-only changes, including Scout fixtures shared across plugins.
  */
 export function isScoutPathOnlyDiff(changedFiles: readonly string[]): boolean {
   return allChangedFilesInScope(

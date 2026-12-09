@@ -57,27 +57,24 @@ export async function computeOnMergeShadow(
   const integrationSelective = testTypes.jestIntegration.mode === 'selective';
   const ftrSelective = testTypes.ftr.mode === 'selective';
 
-  const changedFiles =
+  const { jestChanges, ftrChanges } =
     base && (unitSelective || integrationSelective || ftrSelective)
-      ? resolveSelectiveTestingChanges(base, 'on-merge')
-      : null;
+      ? resolveSelectiveTestingChanges(base, 'on-merge', {
+          jest: unitSelective || integrationSelective,
+          ftr: ftrSelective,
+        })
+      : { jestChanges: null, ftrChanges: null };
 
   let selectedUnit = jestUnitConfigs;
   let selectedIntegration = jestIntegrationConfigs;
-  let ftrSelection: FtrSelection = { mode: 'full' };
+  const ftrSelection: FtrSelection =
+    ftrChanges === null ? { mode: 'full' } : getFtrSelection(ftrChanges);
 
-  if (changedFiles !== null && isScoutPathOnlyDiff(changedFiles)) {
+  if (jestChanges !== null && isScoutPathOnlyDiff(jestChanges)) {
     if (unitSelective) selectedUnit = [];
     if (integrationSelective) selectedIntegration = [];
-    if (ftrSelective) ftrSelection = { mode: 'skip', modules: [] };
-  } else if (changedFiles !== null) {
-    if (ftrSelective) {
-      ftrSelection = await getFtrSelection(changedFiles);
-    }
-    const selectiveCtx =
-      unitSelective || integrationSelective
-        ? await resolveSelectiveTestingContext(changedFiles)
-        : null;
+  } else if (jestChanges !== null) {
+    const selectiveCtx = await resolveSelectiveTestingContext(jestChanges);
     if (selectiveCtx !== null) {
       if (unitSelective) {
         selectedUnit = filterJestUnitConfigsByAffected(jestUnitConfigs, selectiveCtx);
@@ -94,7 +91,7 @@ export async function computeOnMergeShadow(
   return {
     commit: selection.commit,
     base,
-    changedFiles: changedFiles?.length ?? null,
+    changedFiles: jestChanges?.length ?? ftrChanges?.length ?? null,
     jestUnit: {
       decision: testTypes.jestUnit,
       total: jestUnitConfigs.length,
@@ -124,7 +121,7 @@ const formatTestType = (
     decision.mode === 'full' ? ` (full: ${decision.reason})` : ''
   }`;
 
-/** Records the on-merge shadow selection for Jest/FTR as an artifact and annotation; never throws. */
+/** Records the on-merge selection for Jest/FTR as an artifact and annotation; never throws. */
 export async function recordOnMergeShadow(
   bk: BuildkiteClient,
   configs: ShadowConfigs

@@ -12,12 +12,19 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as gitStrategy from '../../affected-packages/strategy_git.ts';
+import * as moon from '../../affected-packages/strategy_moon.ts';
 
 let mockRepoRoot: string;
 jest.mock('../../get_kibana_dir.ts', () => ({ getKibanaDir: () => mockRepoRoot }));
 jest.mock('../../utils.ts', () => ({ getKibanaDir: () => mockRepoRoot }));
 
-import { resolveSelectiveTestingChanges } from './selective_changes.ts';
+import { resolveSelectiveTestingChanges, type SelectionBaseKind } from './selective_changes.ts';
+
+const resolveJestChanges = (base: string | undefined, kind: SelectionBaseKind) =>
+  resolveSelectiveTestingChanges(base, kind, { jest: true, ftr: false }).jestChanges;
+
+const resolveFtrChanges = (base: string, kind: SelectionBaseKind) =>
+  resolveSelectiveTestingChanges(base, kind, { jest: false, ftr: true }).ftrChanges;
 
 const git = (...args: string[]): string =>
   execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], {
@@ -56,19 +63,42 @@ describe('resolveSelectiveTestingChanges', () => {
     rmSync(mockRepoRoot, { recursive: true, force: true });
   });
 
+  it.each(['pr', 'merge-queue', 'on-merge'] as const)(
+    'uses only Moon to list FTR changes for %s',
+    (kind) => {
+      const list = jest.spyOn(gitStrategy, 'listChangedFiles');
+      const files = ['first.ts', 'renamed.test.ts'];
+      const query = jest.spyOn(moon, 'queryMoonChangedFiles').mockReturnValue(files);
+      expect(resolveFtrChanges(groupBase, kind)).toEqual(files);
+      expect(query).toHaveBeenCalledWith(groupBase, groupHead);
+      expect(list).not.toHaveBeenCalled();
+    }
+  );
+
+  it('keeps the two file lists independent when both runners are enabled', () => {
+    jest.spyOn(moon, 'queryMoonChangedFiles').mockReturnValue(['from-moon.ts']);
+    expect(resolveSelectiveTestingChanges(groupBase, 'pr', { jest: true, ftr: true })).toEqual({
+      jestChanges: ['first.ts', 'second.ts'],
+      ftrChanges: ['from-moon.ts'],
+    });
+  });
+
+  it('keeps full FTR coverage without falling back to Git when Moon fails', () => {
+    const list = jest.spyOn(gitStrategy, 'listChangedFiles');
+    jest.spyOn(moon, 'queryMoonChangedFiles').mockImplementation(() => {
+      throw new Error('Moon timeout');
+    });
+    expect(resolveFtrChanges(groupBase, 'pr')).toBeNull();
+    expect(list).not.toHaveBeenCalled();
+  });
+
   it('keeps the entire pinned group but excludes earlier queued changes as main advances', () => {
     git('update-ref', 'refs/heads/main', originalBase);
-    expect(resolveSelectiveTestingChanges(groupBase, 'merge-queue')).toEqual([
-      'first.ts',
-      'second.ts',
-    ]);
+    expect(resolveJestChanges(groupBase, 'merge-queue')).toEqual(['first.ts', 'second.ts']);
     git('update-ref', 'refs/heads/main', groupHead);
-    expect(resolveSelectiveTestingChanges(groupBase, 'merge-queue')).toEqual([
-      'first.ts',
-      'second.ts',
-    ]);
+    expect(resolveJestChanges(groupBase, 'merge-queue')).toEqual(['first.ts', 'second.ts']);
     expect(console.log).toHaveBeenCalledWith(
-      `Selective testing comparison: base=${groupBase} head=${groupHead} changedFiles=2`
+      `Selective testing comparison: base=${groupBase} head=${groupHead} jestChanges=2 ftrChanges=n/a`
     );
   });
 
@@ -76,13 +106,13 @@ describe('resolveSelectiveTestingChanges', () => {
     [undefined, 'BUILDKITE_MERGE_QUEUE_BASE_COMMIT is not set'],
     ['main', 'BUILDKITE_MERGE_QUEUE_BASE_COMMIT must be a full commit SHA'],
   ])('fails for a missing or invalid pinned base (%s)', (base, message) => {
-    expect(() => resolveSelectiveTestingChanges(base, 'merge-queue')).toThrow(message);
+    expect(() => resolveJestChanges(base, 'merge-queue')).toThrow(message);
   });
 
   it.each(['merge-queue', 'on-merge', 'pr'] as const)(
     'propagates Git lookup failures (%s)',
     (kind) => {
-      expect(() => resolveSelectiveTestingChanges('f'.repeat(40), kind)).toThrow(
+      expect(() => resolveJestChanges('f'.repeat(40), kind)).toThrow(
         'Command failed: git rev-parse'
       );
     }
@@ -94,7 +124,7 @@ describe('resolveSelectiveTestingChanges', () => {
       jest.spyOn(gitStrategy, 'listChangedFiles').mockImplementationOnce(() => {
         throw new Error('git diff failed');
       });
-      expect(() => resolveSelectiveTestingChanges(groupBase, kind)).toThrow('git diff failed');
+      expect(() => resolveJestChanges(groupBase, kind)).toThrow('git diff failed');
     }
   );
 
@@ -103,24 +133,21 @@ describe('resolveSelectiveTestingChanges', () => {
     const divergentBase = commitFile('unrelated.ts');
     git('checkout', '--detach', groupHead);
 
-    expect(() => resolveSelectiveTestingChanges(divergentBase, 'merge-queue')).toThrow(
+    expect(() => resolveJestChanges(divergentBase, 'merge-queue')).toThrow(
       `${divergentBase} is not an ancestor of HEAD=${groupHead}`
     );
   });
 
   it('uses the pinned on-merge base and rejects non-ancestors', () => {
-    expect(resolveSelectiveTestingChanges(groupBase, 'on-merge')).toEqual([
-      'first.ts',
-      'second.ts',
-    ]);
+    expect(resolveJestChanges(groupBase, 'on-merge')).toEqual(['first.ts', 'second.ts']);
 
     git('checkout', '--detach', originalBase);
     const divergentBase = commitFile('unrelated.ts');
     git('checkout', '--detach', groupHead);
-    expect(() => resolveSelectiveTestingChanges(divergentBase, 'on-merge')).toThrow(
+    expect(() => resolveJestChanges(divergentBase, 'on-merge')).toThrow(
       `on-merge-selection base=${divergentBase} is not an ancestor of HEAD=${groupHead}`
     );
-    expect(() => resolveSelectiveTestingChanges('main', 'on-merge')).toThrow(
+    expect(() => resolveJestChanges('main', 'on-merge')).toThrow(
       'on-merge-selection base must be a full commit SHA'
     );
   });
@@ -130,13 +157,13 @@ describe('resolveSelectiveTestingChanges', () => {
     const divergentBase = commitFile('unrelated.ts');
     git('checkout', '--detach', groupHead);
 
-    expect(resolveSelectiveTestingChanges(divergentBase, 'pr')).toEqual([
+    expect(resolveJestChanges(divergentBase, 'pr')).toEqual([
       'first.ts',
       'package.json',
       'second.ts',
     ]);
     expect(console.log).toHaveBeenCalledWith(
-      `Selective testing comparison: base=${originalBase} head=${groupHead} changedFiles=3`
+      `Selective testing comparison: base=${originalBase} head=${groupHead} jestChanges=3 ftrChanges=n/a`
     );
   });
 });

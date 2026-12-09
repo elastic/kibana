@@ -8,4 +8,7 @@
  */
 
 require('@kbn/setup-node-env');
-require('@kbn/moon').regenerateMoonProjects();
+require('@kbn/moon').regenerateMoonProjects({
+  solutions: require('@kbn/projects-solutions-groups').KIBANA_SOLUTIONS,
+  jestTestMatch: require('@kbn/jest/jest-preset').testMatch,
+});

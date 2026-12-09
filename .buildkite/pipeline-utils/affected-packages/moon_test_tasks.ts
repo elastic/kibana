@@ -79,7 +79,7 @@ export const queryMoonTestSelections = (
         cwd,
         encoding: 'utf8',
         input,
-        maxBuffer: 30 * 1024 * 1024,
+        maxBuffer: 64 * 1024 * 1024,
         timeout: 120_000,
       })
     ) as T;

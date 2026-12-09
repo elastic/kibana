@@ -36,13 +36,20 @@ const CONFIGS = {
   jestUnitConfigs: ['src/a/jest.config.js', 'src/b/jest.config.js'],
   jestIntegrationConfigs: ['src/a/jest.integration.config.js'],
   ftrManifestEntries: [
-    ...Array.from({ length: 4 }, (_, index) => ({ path: `platform-${index}`, domain: 'platform' })),
+    ...Array.from({ length: 3 }, (_, index) => ({ path: `platform-${index}`, domain: 'platform' })),
+    {
+      path: 'x-pack/platform/test/serverless/functional/configs/security/config.ts',
+      domain: 'security',
+    },
     ...Array.from({ length: 3 }, (_, index) => ({
-      path: `observability-${index}`,
+      path: `x-pack/solutions/observability/test/config-${index}.ts`,
       domain: 'observability',
     })),
-    ...Array.from({ length: 2 }, (_, index) => ({ path: `security-${index}`, domain: 'security' })),
-    { path: 'search', domain: 'search' },
+    ...Array.from({ length: 2 }, (_, index) => ({
+      path: `x-pack/solutions/security/test/config-${index}.ts`,
+      domain: 'security',
+    })),
+    { path: 'x-pack/solutions/search/test/config.ts', domain: 'search' },
   ],
 };
 
@@ -61,17 +68,28 @@ const selection = (overrides: Partial<OnMergeSelection['testTypes']> = {}): OnMe
 });
 
 describe('computeOnMergeShadow', () => {
+  afterEach(() => {
+    expect(CONFIGS.ftrManifestEntries).toHaveLength(10);
+  });
+
   beforeEach(() => {
     jest.resetAllMocks();
-    mockResolveSelectiveTestingChanges.mockReturnValue(['src/a/index.ts']);
-    mockGetFtrSelection.mockResolvedValue({ mode: 'full' });
+    mockResolveSelectiveTestingChanges.mockImplementation((_base, _kind, runners) => ({
+      jestChanges: runners.jest ? ['src/a/index.ts'] : null,
+      ftrChanges: runners.ftr ? ['src/moon/index.ts'] : null,
+    }));
+    mockGetFtrSelection.mockReturnValue({ mode: 'full' });
     mockResolveSelectiveTestingContext.mockResolvedValue({});
   });
 
   it('reports the selected configs for selective test types', async () => {
     const result = await computeOnMergeShadow(selection(), CONFIGS);
 
-    expect(mockResolveSelectiveTestingChanges).toHaveBeenCalledWith(BASE, 'on-merge');
+    expect(mockResolveSelectiveTestingChanges).toHaveBeenCalledWith(BASE, 'on-merge', {
+      jest: true,
+      ftr: true,
+    });
+    expect(mockGetFtrSelection).toHaveBeenCalledWith(['src/moon/index.ts']);
     expect(result).toMatchObject({
       changedFiles: 1,
       jestUnit: { total: 2, selected: 1, selectedConfigs: ['src/a/jest.config.js'] },
@@ -98,32 +116,60 @@ describe('computeOnMergeShadow', () => {
   });
 
   it('reports FTR as skipped when the diff cannot affect it', async () => {
-    mockGetFtrSelection.mockResolvedValue({ mode: 'skip', modules: ['@kbn/scout'] });
+    mockGetFtrSelection.mockReturnValue({ mode: 'skip' });
 
     const result = await computeOnMergeShadow(selection(), CONFIGS);
 
     expect(result.ftr).toMatchObject({
       selected: 0,
-      selection: { mode: 'skip', modules: ['@kbn/scout'] },
+      selection: { mode: 'skip' },
     });
   });
 
-  it('reports the selected solution config count', async () => {
-    mockGetFtrSelection.mockResolvedValue({ mode: 'solution', solution: 'observability' });
+  it('counts platform and selected solution configs in the shadow report', async () => {
+    mockGetFtrSelection.mockReturnValue({
+      mode: 'workloads',
+      workloads: ['observability', 'platform'],
+    });
 
     const result = await computeOnMergeShadow(selection(), CONFIGS);
 
     expect(result.ftr).toMatchObject({
       total: 10,
-      selected: 3,
-      selection: { mode: 'solution', solution: 'observability' },
+      selected: 7,
+      selection: { mode: 'workloads', workloads: ['observability', 'platform'] },
     });
   });
 
-  it('skips Jest and FTR for Scout-test-only diffs', async () => {
-    mockResolveSelectiveTestingChanges.mockReturnValue([
-      'x-pack/platform/plugins/foo/test/scout/ui/tests/foo.spec.ts',
-    ]);
+  it('does not skip FTR when only the Jest comparison reports Scout files', async () => {
+    mockResolveSelectiveTestingChanges.mockReturnValue({
+      jestChanges: ['src/foo/test/scout/ui/tests/foo.spec.ts'],
+      ftrChanges: null,
+    });
+    const result = await computeOnMergeShadow(selection(), CONFIGS);
+    expect(result.ftr.selected).toBe(10);
+    expect(mockGetFtrSelection).not.toHaveBeenCalled();
+  });
+
+  it('uses only Moon for an FTR-only shadow decision', async () => {
+    const full = { mode: 'full', reason: 'forced' } as const;
+    const result = await computeOnMergeShadow(
+      selection({ jestUnit: full, jestIntegration: full }),
+      CONFIGS
+    );
+    expect(result.changedFiles).toBe(1);
+    expect(mockResolveSelectiveTestingChanges).toHaveBeenCalledWith(BASE, 'on-merge', {
+      jest: false,
+      ftr: true,
+    });
+    expect(mockResolveSelectiveTestingContext).not.toHaveBeenCalled();
+    expect(mockGetFtrSelection).toHaveBeenCalledWith(['src/moon/index.ts']);
+  });
+
+  it('reports zero Jest and FTR configs for Scout-test-only diffs', async () => {
+    const files = ['x-pack/platform/plugins/foo/test/scout/ui/tests/foo.spec.ts'];
+    mockResolveSelectiveTestingChanges.mockReturnValue({ jestChanges: files, ftrChanges: files });
+    mockGetFtrSelection.mockReturnValue({ mode: 'skip' });
 
     const result = await computeOnMergeShadow(selection(), CONFIGS);
 
@@ -131,11 +177,11 @@ describe('computeOnMergeShadow', () => {
     expect(result).toMatchObject({
       jestUnit: { selected: 0 },
       jestIntegration: { selected: 0 },
-      ftr: { selected: 0, selection: { mode: 'skip', modules: [] } },
+      ftr: { selected: 0, selection: { mode: 'skip' } },
     });
   });
 
-  it('keeps every config when the selection is fully full', async () => {
+  it('reports all configs for a forced full run', async () => {
     const result = await computeOnMergeShadow(fullSelection(COMMIT, 'forced full run'), CONFIGS);
 
     expect(mockResolveSelectiveTestingChanges).not.toHaveBeenCalled();
@@ -145,5 +191,17 @@ describe('computeOnMergeShadow', () => {
       jestIntegration: { selected: 1 },
       ftr: { selected: 10 },
     });
+  });
+
+  it('reports full FTR when forced even for Scout-only changes', async () => {
+    mockResolveSelectiveTestingChanges.mockReturnValue({
+      jestChanges: ['src/platform/plugins/shared/discover/test/scout/ui/tests/foo.spec.ts'],
+      ftrChanges: null,
+    });
+    const result = await computeOnMergeShadow(
+      selection({ ftr: { mode: 'full', reason: 'previous FTR run failed' } }),
+      CONFIGS
+    );
+    expect(result.ftr).toMatchObject({ selected: 10, selection: { mode: 'full' } });
   });
 });
