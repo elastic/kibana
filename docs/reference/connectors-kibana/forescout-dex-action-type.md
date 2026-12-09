@@ -84,7 +84,7 @@ The Forescout DEX connector exposes the following actions.
 
     * `hostKeyType`: how the endpoint is identified, `ip` (default) or `mac`.
     * `hostKey` with `hostKeyType` `ip`: the IPv4 address of the endpoint, for example `10.0.0.5`. DEX doesn't support IPv6 addresses.
-    * `hostKey` with `hostKeyType` `mac`: the MAC address of the endpoint, separated by colons, for example `00:50:56:a1:b2:c3`.
+    * `hostKey` with `hostKeyType` `mac`: the MAC address of the endpoint, for example `00:50:56:a1:b2:c3`. You can also use the form that the Forescout eyeSight connector returns, `005056a1b2c3`, or dashes or dots as separators, in upper or lower case. The connector sends the address to Forescout in lower case with colons.
     * `properties`: up to 50 host properties, each with `name` (the DEX property name) and `values` (1 to 100 values, or one value for a single-value property).
     * `compositeProperties`: up to 20 composite (table) properties, each with `name` and up to 50 `rows`. Each row has up to 50 `fields`, each with `name` and `value`.
 

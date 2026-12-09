@@ -11,6 +11,14 @@ import { z, lazySchema } from '@kbn/zod/v4';
 
 const isNotBlank = (value: string) => value.trim().length > 0;
 
+/** A MAC address of 12 hex digits: plain, or with one kind of separator (colons, dashes or dots). */
+const MAC_FORMS =
+  /^(?:[0-9a-f]{2}([:-]?)(?:[0-9a-f]{2}\1){4}[0-9a-f]{2}|[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4})$/i;
+
+/** Forescout matches endpoints by lower-case hex, and DEX accepted the colon form. */
+const toColonMac = (mac: string): string =>
+  (mac.replace(/[:.-]/g, '').toLowerCase().match(/.{2}/g) ?? []).join(':');
+
 /** A name or value sent as is (no trimming, no case change); blank values are refused. */
 const text = (max: number) =>
   z.string().min(1).max(max).refine(isNotBlank, { message: 'Must not be blank' });
@@ -67,7 +75,7 @@ export const UpdateHostFieldsInputSchema = lazySchema(() =>
         .string()
         .max(17)
         .describe(
-          'IPv4 address of the endpoint, for example 10.0.0.5, or its MAC address (00:50:56:a1:b2:c3) when hostKeyType is mac'
+          'IPv4 address of the endpoint, for example 10.0.0.5, or its MAC address when hostKeyType is mac, for example 00:50:56:a1:b2:c3 or 005056a1b2c3 as listHosts returns it'
         ),
       properties: z
         .array(PropertySchema)
@@ -81,6 +89,11 @@ export const UpdateHostFieldsInputSchema = lazySchema(() =>
         .describe('Composite (table) host properties to set, each with a name and its rows'),
     })
     .strict()
+    .overwrite((input) =>
+      input.hostKeyType === 'mac' && MAC_FORMS.test(input.hostKey)
+        ? { ...input, hostKey: toColonMac(input.hostKey) }
+        : input
+    )
     .refine(
       ({ hostKeyType, hostKey }) =>
         (hostKeyType === 'mac' ? z.mac() : z.ipv4()).safeParse(hostKey).success,

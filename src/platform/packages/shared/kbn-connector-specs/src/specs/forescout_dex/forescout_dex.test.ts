@@ -196,6 +196,47 @@ describe('ForescoutDex', () => {
       );
     });
 
+    it.each([
+      ['plain hex, as eyeSight listHosts returns it', '005056a1b2c3'],
+      ['plain upper-case hex', '005056A1B2C3'],
+      ['colons', '00:50:56:a1:b2:c3'],
+      ['upper-case colons', '00:50:56:A1:B2:C3'],
+      ['dashes', '00-50-56-A1-B2-C3'],
+      ['dots', '0050.56a1.b2c3'],
+    ])('sends a MAC given as %s in lower-case colon form', async (_form, hostKey) => {
+      await runAction('updateHostFields', {
+        hostKeyType: 'mac',
+        hostKey,
+        properties: [{ name: 'dex_risk', values: ['low'] }],
+      });
+      expect(mockClient.post.mock.calls[0][1]).toContain(
+        '<HOST_KEY NAME="mac" VALUE="00:50:56:a1:b2:c3"/>'
+      );
+    });
+
+    it.each([
+      ['mixed separators', '00:50-56:a1-b2:c3'],
+      ['11 hex digits', '005056a1b2c'],
+      ['13 hex digits', '005056a1b2c3d'],
+      ['non-hex digits', '005056a1b2cz'],
+      ['dots in the wrong places', '0050.56a1b2.c3'],
+    ])('refuses a MAC given as %s', (_form, hostKey) => {
+      const result = ForescoutDex.actions.updateHostFields.input.safeParse({
+        hostKeyType: 'mac',
+        hostKey,
+        properties: [{ name: 'dex_risk', values: ['low'] }],
+      });
+      expect(result.success).toBe(false);
+    });
+
+    it('leaves an IP host key alone and does not read it as a MAC', async () => {
+      await runAction('updateHostFields', {
+        hostKey: '10.0.0.5',
+        properties: [{ name: 'dex_risk', values: ['low'] }],
+      });
+      expect(mockClient.post.mock.calls[0][1]).toContain('<HOST_KEY NAME="ip" VALUE="10.0.0.5"/>');
+    });
+
     it('accepts a composite field name of 128 characters and refuses 129', () => {
       const { input } = ForescoutDex.actions.updateHostFields;
       const parseField = (name: string) =>
