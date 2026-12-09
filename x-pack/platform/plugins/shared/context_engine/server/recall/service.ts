@@ -6,10 +6,14 @@
  */
 
 import {
+  DEFAULT_RECALL_TOKEN_BUDGET,
+  MAX_RECALL_TOKEN_BUDGET,
+  MIN_RECALL_TOKEN_BUDGET,
   RECALL_AI_INDEX_PREFIX,
   type AiIndexRecallResult,
   type RecallJsonResponse,
   type RecallRequest,
+  type RecallResult,
   type SessionEventRecallResult,
   type SessionMemoryRecallResult,
 } from '@kbn/context-engine-common';
@@ -20,7 +24,13 @@ import type {
 } from '../ai_indices/data_read_service';
 import type { SessionEventSearchResult, SessionEventsService } from '../session_events/types';
 import type { SessionMemory, SessionMemoryService } from '../session_memory/types';
-import { parseRecallInclude, type RecallAiIndexSelector } from './include';
+import {
+  parseRecallInclude,
+  type ParsedRecallInclude,
+  type RecallAiIndexSelector,
+} from './include';
+import type { RecallReranker } from './reranker';
+import { packResultsToTokenBudget } from './token_budget';
 
 export interface RecallContext {
   readonly aiIndexDataReadService: Pick<AiIndexDataReadServiceApi, 'search'>;
@@ -30,6 +40,7 @@ export interface RecallContext {
 export interface CreateRecallServiceParams {
   readonly sessionMemoryService: Pick<SessionMemoryService, 'search'>;
   readonly sessionEventsService: Pick<SessionEventsService, 'search'>;
+  readonly reranker: RecallReranker;
   readonly getNow?: () => number;
 }
 
@@ -37,29 +48,40 @@ export interface RecallService {
   recall(context: RecallContext, request: RecallRequest): Promise<RecallJsonResponse>;
 }
 
-const DEFAULT_RECALL_CANDIDATE_LIMIT = 100;
+const RECALL_CANDIDATE_POOL_SIZE = 100;
+
+const getCandidateLimits = ({
+  sessionEvents,
+  sessionMemory,
+  aiIndices,
+}: ParsedRecallInclude): { sessionEvents: number; sessionMemory: number; aiIndices: number } => {
+  const hasAi = aiIndices.kind !== 'none';
+  const totalWeight = (sessionEvents ? 1 : 0) + (sessionMemory ? 1 : 0) + (hasAi ? 2 : 0);
+  if (totalWeight === 0) {
+    return { sessionEvents: 0, sessionMemory: 0, aiIndices: 0 };
+  }
+  const sessionShare = Math.floor(RECALL_CANDIDATE_POOL_SIZE / totalWeight);
+  const eventsLimit = sessionEvents ? sessionShare : 0;
+  const memoryLimit = sessionMemory ? sessionShare : 0;
+  return {
+    sessionEvents: eventsLimit,
+    sessionMemory: memoryLimit,
+    aiIndices: hasAi ? RECALL_CANDIDATE_POOL_SIZE - eventsLimit - memoryLimit : 0,
+  };
+};
 
 const searchSelectedAiIndices = async (
   { aiIndexDataReadService }: RecallContext,
   selector: RecallAiIndexSelector,
-  { query, userId }: Pick<SearchAiIndicesRequest, 'query' | 'userId'>
+  { query, userId, size }: Pick<SearchAiIndicesRequest, 'query' | 'userId' | 'size'>
 ): Promise<AiIndexSearchResult[]> => {
   switch (selector.kind) {
     case 'none':
       return [];
     case 'all':
-      return aiIndexDataReadService.search({
-        query,
-        userId,
-        size: DEFAULT_RECALL_CANDIDATE_LIMIT,
-      });
+      return aiIndexDataReadService.search({ query, userId, size });
     case 'ids':
-      return aiIndexDataReadService.search({
-        query,
-        userId,
-        aiIndexIds: selector.ids,
-        size: DEFAULT_RECALL_CANDIDATE_LIMIT,
-      });
+      return aiIndexDataReadService.search({ query, userId, aiIndexIds: selector.ids, size });
     default: {
       const exhaustive: never = selector;
       throw new Error(`Unknown AI index selector: ${JSON.stringify(exhaustive)}`);
@@ -114,6 +136,7 @@ const toSessionEventRecallResult = ({
 export const createRecallService = ({
   sessionMemoryService,
   sessionEventsService,
+  reranker,
   getNow = Date.now,
 }: CreateRecallServiceParams): RecallService => ({
   recall: async (context, request) => {
@@ -132,30 +155,50 @@ export const createRecallService = ({
     if (!parsed.ok) {
       throw new Error(parsed.error);
     }
+    const tokenBudget = request.token_budget ?? DEFAULT_RECALL_TOKEN_BUDGET;
+    if (
+      !Number.isInteger(tokenBudget) ||
+      tokenBudget < MIN_RECALL_TOKEN_BUDGET ||
+      tokenBudget > MAX_RECALL_TOKEN_BUDGET
+    ) {
+      throw new Error(
+        `Recall token_budget must be an integer between ${MIN_RECALL_TOKEN_BUDGET} and ${MAX_RECALL_TOKEN_BUDGET}`
+      );
+    }
 
+    const limits = getCandidateLimits(parsed.include);
     const sessionSearchScope = { space: context.spaceId, userId };
     const sessionSearchInput = {
       query,
       ...(request.session_ids !== undefined ? { sessionIds: request.session_ids } : {}),
-      size: DEFAULT_RECALL_CANDIDATE_LIMIT,
     };
 
     const [aiIndexResults, sessionMemoryResults, sessionEventResults] = await Promise.all([
-      searchSelectedAiIndices(context, parsed.include.aiIndices, { query, userId }),
-      parsed.include.sessionMemory
-        ? sessionMemoryService.search(sessionSearchScope, sessionSearchInput)
+      searchSelectedAiIndices(context, parsed.include.aiIndices, {
+        query,
+        userId,
+        size: limits.aiIndices,
+      }),
+      limits.sessionMemory > 0
+        ? sessionMemoryService.search(sessionSearchScope, {
+            ...sessionSearchInput,
+            size: limits.sessionMemory,
+          })
         : [],
-      parsed.include.sessionEvents
-        ? sessionEventsService.search(sessionSearchScope, sessionSearchInput)
+      limits.sessionEvents > 0
+        ? sessionEventsService.search(sessionSearchScope, {
+            ...sessionSearchInput,
+            size: limits.sessionEvents,
+          })
         : [],
     ]);
-    return {
-      results: [
-        ...aiIndexResults.map(toAiIndexRecallResult),
-        ...sessionMemoryResults.map(toSessionMemoryRecallResult),
-        ...sessionEventResults.map(toSessionEventRecallResult),
-      ],
-      took_ms: Math.max(0, getNow() - startedAt),
-    };
+    const candidates: RecallResult[] = [
+      ...aiIndexResults.map(toAiIndexRecallResult),
+      ...sessionMemoryResults.map(toSessionMemoryRecallResult),
+      ...sessionEventResults.map(toSessionEventRecallResult),
+    ];
+    const reranked = await reranker.rerank({ query, candidates });
+    const results = packResultsToTokenBudget(reranked, tokenBudget);
+    return { results, took_ms: Math.max(0, getNow() - startedAt) };
   },
 });

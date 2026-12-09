@@ -6,12 +6,25 @@
  */
 
 import { PROFILES_API_PATH, RULES_API_PATH } from '../../../../common/constants';
+import {
+  getProfileApiPath,
+  getProfileDeletedRulesApiPath,
+  getRuleApiPath,
+  getRuleFallbacksApiPath,
+} from '../../../../common/api_paths';
 
 export { apiTest } from '@kbn/scout';
 
 // `apiClient` expects a path relative to the Kibana base URL (no leading slash).
-export const PROFILES_PATH = PROFILES_API_PATH.replace(/^\//, '');
-export const RULES_PATH = RULES_API_PATH.replace(/^\//, '');
+const toRelativePath = (path: string) => path.replace(/^\//, '');
+
+export const PROFILES_PATH = toRelativePath(PROFILES_API_PATH);
+export const RULES_PATH = toRelativePath(RULES_API_PATH);
+export const getRulePath = (name: string) => toRelativePath(getRuleApiPath(name));
+export const getProfilePath = (name: string) => toRelativePath(getProfileApiPath(name));
+export const getRuleFallbacksPath = (name: string) => toRelativePath(getRuleFallbacksApiPath(name));
+export const getProfileDeletedRulesPath = (name: string) =>
+  toRelativePath(getProfileDeletedRulesApiPath(name));
 
 export const COMMON_HEADERS = {
   'kbn-xsrf': 'some-xsrf-token',

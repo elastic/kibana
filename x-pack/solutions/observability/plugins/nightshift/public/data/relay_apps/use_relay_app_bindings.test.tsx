@@ -58,7 +58,7 @@ describe('useAvailableChannels', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(httpGet).toHaveBeenCalledWith(
-      '/internal/significant_events/apps/slack/available_channels',
+      '/internal/elastic_apps/slack/available_channels',
       expect.any(Object)
     );
     expect(result.current).toMatchObject({
@@ -117,7 +117,7 @@ describe('useAllRelayAppBindings', () => {
     await flush();
     expect(httpGet).toHaveBeenNthCalledWith(
       2,
-      '/internal/significant_events/apps/slack/bindings',
+      '/internal/elastic_apps/slack/bindings',
       expect.objectContaining({ query: { perPage: 200, cursor: 'cursor-2' } })
     );
     expect(result.current.bindings).toEqual([
@@ -207,10 +207,7 @@ describe('useBindChannels', () => {
         ]);
       });
 
-      expect(httpPost).toHaveBeenNthCalledWith(
-        2,
-        '/internal/significant_events/apps/slack/bindings/G2/bind'
-      );
+      expect(httpPost).toHaveBeenNthCalledWith(2, '/internal/elastic_apps/slack/bindings/G2/bind');
       expect(failed).toEqual([
         {
           channelId: 'G2',
@@ -314,9 +311,7 @@ describe('useUnbindChannel', () => {
       await result.current.unbind('C123');
     });
 
-    expect(httpPost).toHaveBeenCalledWith(
-      '/internal/significant_events/apps/slack/bindings/C123/unbind'
-    );
+    expect(httpPost).toHaveBeenCalledWith('/internal/elastic_apps/slack/bindings/C123/unbind');
   });
 
   it('shows an error toast when unbind fails', async () => {

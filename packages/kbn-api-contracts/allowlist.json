@@ -1240,12 +1240,74 @@
       "expiresAt": "2026-12-02"
     },
     {
+      "path": "/api/dashboards",
+      "method": "post",
+      "reason": "False positive: the pinned options list and range slider control config schemas were renamed (`kbn-controls-schemas-pinned-*`) so they can accept the new optional `required` boolean (default `false`). oasdiff reports the old `$ref` names as removed from the request `oneOf`, but the accepted request shape only gains that optional property, so existing requests remain valid.",
+      "approvedBy": "@elastic/kibana-dashboards",
+      "oasdiffId": "request-property-one-of-removed"
+    },
+    {
+      "path": "/api/dashboards/{id}",
+      "method": "put",
+      "reason": "False positive: the pinned options list and range slider control config schemas were renamed (`kbn-controls-schemas-pinned-*`) so they can accept the new optional `required` boolean (default `false`). oasdiff reports the old `$ref` names as removed from the request `oneOf`, but the accepted request shape only gains that optional property, so existing requests remain valid.",
+      "approvedBy": "@elastic/kibana-dashboards",
+      "oasdiffId": "request-property-one-of-removed"
+    },
+    {
       "path": "/api/osquery/live_queries",
       "method": "post",
       "reason": "Intentional: reject empty-string alert_ids. An empty id is falsy in the route and skipped every alert lookup, so it bypassed the alert access check. Empty ids carry no meaning, so valid clients are unaffected.",
       "approvedBy": "@elastic/security-defend-workflows",
       "oasdiffId": "request-property-min-length-increased",
       "prUrl": "https://github.com/elastic/kibana/pull/307027"
+    },
+    {
+      "path": "/api/dashboards",
+      "method": "post",
+      "reason": "False positive: the Vega HJSON spec `value` now allows an empty string (minLength 1 to 0) so legacy Vega panels with an empty spec migrate to `vega` panels instead of being dropped; the Vega renderer shows the spec error in place. Requests are more permissive, and responses only contain an empty spec when one was stored. The Vega panel schema and `/api/vega` were added in 9.7.0 and have not shipped in a stack release.",
+      "approvedBy": "@elastic/kibana-dashboards",
+      "oasdiffId": "response-property-min-length-decreased",
+      "prUrl": "https://github.com/elastic/kibana/pull/298196"
+    },
+    {
+      "path": "/api/dashboards/{id}",
+      "method": "get",
+      "reason": "False positive: the Vega HJSON spec `value` now allows an empty string (minLength 1 to 0) so legacy Vega panels with an empty spec migrate to `vega` panels instead of being dropped; the Vega renderer shows the spec error in place. Requests are more permissive, and responses only contain an empty spec when one was stored. The Vega panel schema and `/api/vega` were added in 9.7.0 and have not shipped in a stack release.",
+      "approvedBy": "@elastic/kibana-dashboards",
+      "oasdiffId": "response-property-min-length-decreased",
+      "prUrl": "https://github.com/elastic/kibana/pull/298196"
+    },
+    {
+      "path": "/api/dashboards/{id}",
+      "method": "put",
+      "reason": "False positive: the Vega HJSON spec `value` now allows an empty string (minLength 1 to 0) so legacy Vega panels with an empty spec migrate to `vega` panels instead of being dropped; the Vega renderer shows the spec error in place. Requests are more permissive, and responses only contain an empty spec when one was stored. The Vega panel schema and `/api/vega` were added in 9.7.0 and have not shipped in a stack release.",
+      "approvedBy": "@elastic/kibana-dashboards",
+      "oasdiffId": "response-property-min-length-decreased",
+      "prUrl": "https://github.com/elastic/kibana/pull/298196"
+    },
+    {
+      "path": "/api/vega",
+      "method": "post",
+      "reason": "False positive: the Vega HJSON spec `value` now allows an empty string (minLength 1 to 0) so legacy Vega panels with an empty spec migrate to `vega` panels instead of being dropped; the Vega renderer shows the spec error in place. Requests are more permissive, and responses only contain an empty spec when one was stored. The Vega panel schema and `/api/vega` were added in 9.7.0 and have not shipped in a stack release.",
+      "approvedBy": "@elastic/kibana-dashboards",
+      "oasdiffId": "response-property-min-length-decreased",
+      "prUrl": "https://github.com/elastic/kibana/pull/298196"
+    },
+    {
+      "path": "/api/vega/{id}",
+      "method": "get",
+      "reason": "False positive: the Vega HJSON spec `value` now allows an empty string (minLength 1 to 0) so legacy Vega panels with an empty spec migrate to `vega` panels instead of being dropped; the Vega renderer shows the spec error in place. Requests are more permissive, and responses only contain an empty spec when one was stored. The Vega panel schema and `/api/vega` were added in 9.7.0 and have not shipped in a stack release.",
+      "approvedBy": "@elastic/kibana-dashboards",
+      "oasdiffId": "response-property-min-length-decreased",
+      "prUrl": "https://github.com/elastic/kibana/pull/298196"
+    },
+    {
+      "path": "/api/vega/{id}",
+      "method": "put",
+      "reason": "False positive: the Vega HJSON spec `value` now allows an empty string (minLength 1 to 0) so legacy Vega panels with an empty spec migrate to `vega` panels instead of being dropped; the Vega renderer shows the spec error in place. Requests are more permissive, and responses only contain an empty spec when one was stored. The Vega panel schema and `/api/vega` were added in 9.7.0 and have not shipped in a stack release.",
+      "approvedBy": "@elastic/kibana-dashboards",
+      "oasdiffId": "response-property-min-length-decreased",
+      "prUrl": "https://github.com/elastic/kibana/pull/298196"
     },
     {
       "path": "/api/detection_engine/rules/_bulk_action",

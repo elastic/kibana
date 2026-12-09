@@ -9,7 +9,10 @@ import { useCallback, useMemo, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { CoreStart } from '@kbn/core/public';
-import { sendUpdateCloudConnector, sendVerifyCloudConnectorIacKey } from '../../../..';
+import {
+  sendUpdateCloudConnector,
+  sendVerifyCloudConnectorIacKey,
+} from '../../../../hooks/use_request/cloud_connector';
 
 import type { AwsServiceMatrixEntry } from '../../aws_service_matrix';
 import { useOnboardingFlow } from '../../onboarding_flow_context';

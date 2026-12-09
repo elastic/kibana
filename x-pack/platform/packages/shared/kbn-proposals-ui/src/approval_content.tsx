@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { memo, useCallback, useState } from 'react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { type EuiButtonColor, useGeneratedHtmlId } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { isTodoProposal, type DismissReason } from '@kbn/proposals-common';
@@ -269,6 +269,24 @@ export const ApprovalContent = memo<ApprovalContentProps>(
       ));
     const isSettledOrTransient = approvalPhase !== 'pending';
 
+    // The footer is unmounted once a decision is in flight or made, taking the focused button
+    // with it, and focus then falls to `<body>`, outside a modal's focus trap, where Escape no
+    // longer reaches it. Hand focus to the outcome banner instead. Only when focus was actually
+    // lost, so a host without a modal (the chat card) never has focus pulled from where the user is.
+    const bannerRef = useRef<HTMLDivElement>(null);
+    const wasSettledOrTransient = useRef(isSettledOrTransient);
+    useEffect(() => {
+      const justLeftPending = isSettledOrTransient && !wasSettledOrTransient.current;
+      wasSettledOrTransient.current = isSettledOrTransient;
+      if (!justLeftPending) {
+        return;
+      }
+      const { activeElement } = document;
+      if (!activeElement || activeElement === document.body) {
+        bannerRef.current?.focus({ preventScroll: true });
+      }
+    }, [isSettledOrTransient]);
+
     // Only a marked-applied to-do can reopen: nothing automated ran, so undoing is safe.
     const canReopen =
       Boolean(onReopen) && isTodo && !isReplaced && approvalPhase === 'marked_applied';
@@ -350,6 +368,7 @@ export const ApprovalContent = memo<ApprovalContentProps>(
           }
           banner={banner}
           bannerSuffix={bannerSuffix}
+          bannerRef={bannerRef}
           actionError={actionError}
           basePath={basePath}
           data-test-subj={dataTestSubj}

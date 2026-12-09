@@ -1,5 +1,5 @@
 {
-  "sha1": "56175c6bf81e3e0bf0063da8232c881b8dbe6e32",
+  "sha1": "209ffb1f02d09f60684f1d56954c923af35a7280",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1313,8 +1313,8 @@
       }
     },
     {
-      "id": "7f6e5f5e0a18156-f3a8808eb1db8ce",
-      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads creates an empty thread with the parent history, and records it on the parent",
+      "id": "7f6e5f5e0a18156-fe02a15d851a39b",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads creates an empty thread with the parent history, and records it on the parent",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1324,13 +1324,13 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 90,
+        "line": 91,
         "column": 16
       }
     },
     {
-      "id": "7f6e5f5e0a18156-e76a00605e1a764",
-      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads a resend answers 409 and records the thread once",
+      "id": "7f6e5f5e0a18156-63e1a2f3dbfddc2",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads a resend answers 409 and records the thread once",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1340,13 +1340,13 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 115,
+        "line": 116,
         "column": 16
       }
     },
     {
-      "id": "7f6e5f5e0a18156-0a8730257243b6c",
-      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads starts no run, and answers a converse on the thread with the parent history",
+      "id": "7f6e5f5e0a18156-f57c1e28790a290",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads starts no run, and answers a converse on the thread with the parent history",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1356,13 +1356,13 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 129,
+        "line": 132,
         "column": 18
       }
     },
     {
-      "id": "7f6e5f5e0a18156-a3c9081b264bfc0",
-      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads creates a thread of a parent without events",
+      "id": "7f6e5f5e0a18156-872c88ff85d7c5d",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads lists a thread with its first message, its message count and its status",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1372,13 +1372,13 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 170,
+        "line": 175,
         "column": 29
       }
     },
     {
-      "id": "7f6e5f5e0a18156-de4e9589de8484f",
-      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads deleting the parent deletes its threads",
+      "id": "7f6e5f5e0a18156-61dd3f46e16651e",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads creates a thread of a parent without events",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1388,13 +1388,13 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 178,
-        "column": 24
+        "line": 210,
+        "column": 19
       }
     },
     {
-      "id": "7f6e5f5e0a18156-5f2a9bc8ca0f339",
-      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads refuses to start a thread from a thread",
+      "id": "7f6e5f5e0a18156-5e7e2e712948d85",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads deleting the parent deletes its threads",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1404,13 +1404,13 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 192,
-        "column": 62
+        "line": 217,
+        "column": 92
       }
     },
     {
-      "id": "7f6e5f5e0a18156-70b0b8b6e24c83d",
-      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads answers 404 for a missing parent",
+      "id": "7f6e5f5e0a18156-46c744ee4e7fab7",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads refuses to start a thread from a thread",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1420,13 +1420,13 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 203,
-        "column": 15
+        "line": 232,
+        "column": 31
       }
     },
     {
-      "id": "7f6e5f5e0a18156-e4205940af3f458",
-      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads answers 404 to another user for a private parent they cannot converse on",
+      "id": "7f6e5f5e0a18156-841831ae36f03d5",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads answers 404 for a missing parent",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1436,13 +1436,13 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 209,
-        "column": 65
+        "line": 243,
+        "column": 30
       }
     },
     {
-      "id": "7f6e5f5e0a18156-a9826dfa290a4a8",
-      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads answers 400 for a cut at an event that is not a message or an end",
+      "id": "7f6e5f5e0a18156-5310ceb221d2410",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads answers 404 to another user for a private parent they cannot converse on",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1452,13 +1452,13 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 216,
+        "line": 250,
         "column": 22
       }
     },
     {
-      "id": "7f6e5f5e0a18156-4339a86b0eafc99",
-      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads answers 404 while the threads setting is off",
+      "id": "7f6e5f5e0a18156-d2d881faf88aa23",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads answers 400 for a cut at an event that is not an agent response",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1468,8 +1468,24 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 226,
-        "column": 26
+        "line": 266,
+        "column": 7
+      }
+    },
+    {
+      "id": "7f6e5f5e0a18156-d5176a542de5dc8",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads answers 404 while the threads setting is off",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
+        "line": 272,
+        "column": 9
       }
     }
   ]
