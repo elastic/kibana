@@ -91,10 +91,95 @@ describe('beginCloudLogin', () => {
     expect(testInfo.timeout).toBe(132_000);
   });
 
+  it('keeps a positive beforeAll timeout across repeated Cloud logins', () => {
+    let hookTimeout = 90_000;
+    const testInfo = {
+      get timeout() {
+        return 90_000;
+      },
+      setTimeout(timeout: number) {
+        hookTimeout = timeout;
+      },
+    };
+    (test.info as jest.Mock).mockReturnValue(testInfo);
+    jest
+      .spyOn(Date, 'now')
+      .mockReturnValueOnce(10_000)
+      .mockReturnValueOnce(40_000)
+      .mockReturnValueOnce(40_000)
+      .mockReturnValueOnce(55_000);
+
+    beginCloudLogin()();
+    expect(hookTimeout).toBe(120_000);
+    beginCloudLogin()();
+    expect(hookTimeout).toBe(135_000);
+  });
+
+  it('keeps a timeout extension while another Cloud login is still active', () => {
+    let hookTimeout = 90_000;
+    const testInfo = {
+      get timeout() {
+        return 90_000;
+      },
+      setTimeout(timeout: number) {
+        hookTimeout = timeout;
+      },
+    };
+    (test.info as jest.Mock).mockReturnValue(testInfo);
+    jest
+      .spyOn(Date, 'now')
+      .mockReturnValueOnce(10_000)
+      .mockReturnValueOnce(10_000)
+      .mockReturnValueOnce(20_000)
+      .mockReturnValueOnce(30_000);
+
+    const finishFirst = beginCloudLogin();
+    const finishSecond = beginCloudLogin();
+    finishFirst();
+    expect(hookTimeout).toBe(220_000);
+    finishSecond();
+    expect(hookTimeout).toBe(120_000);
+  });
+
+  it('does not carry a beforeAll login extension into the test body', () => {
+    let currentTimeout = 90_000;
+    let inHook = true;
+    const testInfo = {
+      get timeout() {
+        return inHook ? 90_000 : currentTimeout;
+      },
+      setTimeout(timeout: number) {
+        currentTimeout = timeout;
+      },
+    };
+    (test.info as jest.Mock).mockReturnValue(testInfo);
+    jest
+      .spyOn(Date, 'now')
+      .mockReturnValueOnce(10_000)
+      .mockReturnValueOnce(40_000)
+      .mockReturnValueOnce(50_000)
+      .mockReturnValueOnce(60_000);
+
+    beginCloudLogin()();
+    inHook = false;
+    currentTimeout = 90_000;
+    beginCloudLogin()();
+    expect(testInfo.timeout).toBe(100_000);
+  });
+
   it('leaves non-Playwright callers alone', () => {
     (test.info as jest.Mock).mockImplementation(() => {
       throw new Error('no active test');
     });
     expect(beginCloudLogin()).not.toThrow();
+  });
+
+  it('leaves an unlimited Playwright timeout unchanged', () => {
+    const setTimeout = jest.fn();
+    (test.info as jest.Mock).mockReturnValue({ timeout: 0, setTimeout });
+
+    beginCloudLogin()();
+
+    expect(setTimeout).not.toHaveBeenCalled();
   });
 });

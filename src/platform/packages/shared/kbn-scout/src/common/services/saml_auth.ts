@@ -24,6 +24,15 @@ import type { ScoutLogger } from './logger';
 
 const CLOUD_LOGIN_RETRY_BUDGET_MS = 120_000;
 
+interface LoginTimeoutState {
+  baseTimeout: number;
+  spentMs: number;
+  activeLogins: number;
+  isHook: boolean;
+}
+
+const loginTimeoutStates = new WeakMap<ReturnType<typeof test.info>, LoginTimeoutState>();
+
 export const beginCloudLogin = (): (() => void) => {
   let testInfo;
   try {
@@ -32,12 +41,37 @@ export const beginCloudLogin = (): (() => void) => {
     return () => {};
   }
   if (!testInfo) return () => {};
+  if (testInfo.timeout === 0) return () => {};
 
   const startedAt = Date.now();
-  testInfo.setTimeout(testInfo.timeout + CLOUD_LOGIN_RETRY_BUDGET_MS);
+  const timeoutBefore = testInfo.timeout;
+  const previousState = loginTimeoutStates.get(testInfo);
+  const extendedTimeout =
+    (previousState?.baseTimeout ?? timeoutBefore) +
+    (previousState?.spentMs ?? 0) +
+    ((previousState?.activeLogins ?? 0) + 1) * CLOUD_LOGIN_RETRY_BUDGET_MS;
+  testInfo.setTimeout(extendedTimeout);
+
+  // In beforeAll/afterAll, timeout reads the test's default slot even though setTimeout changes
+  // the hook's slot. In a test, it reads the slot we just changed.
+  const isHook = testInfo.timeout !== extendedTimeout;
+  let state: LoginTimeoutState;
+  if (previousState && previousState.isHook === isHook) {
+    state = previousState;
+    state.activeLogins++;
+  } else {
+    state = { baseTimeout: timeoutBefore, spentMs: 0, activeLogins: 1, isHook };
+    loginTimeoutStates.set(testInfo, state);
+    if (previousState) testInfo.setTimeout(timeoutBefore + CLOUD_LOGIN_RETRY_BUDGET_MS);
+  }
+
   return () => {
     const elapsedMs = Math.min(Date.now() - startedAt, CLOUD_LOGIN_RETRY_BUDGET_MS);
-    testInfo.setTimeout(testInfo.timeout - CLOUD_LOGIN_RETRY_BUDGET_MS + elapsedMs);
+    state.spentMs += elapsedMs;
+    state.activeLogins--;
+    testInfo.setTimeout(
+      state.baseTimeout + state.spentMs + state.activeLogins * CLOUD_LOGIN_RETRY_BUDGET_MS
+    );
   };
 };
 
