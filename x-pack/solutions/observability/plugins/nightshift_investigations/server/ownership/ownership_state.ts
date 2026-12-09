@@ -776,13 +776,21 @@ export const addObservation = (
   owner: Owner,
   ctx: WriteContext,
   field: string,
-  observation: { value: string; source: string; evidence?: string }
+  observation: {
+    value: string;
+    source: string;
+    evidence?: string;
+    evidence_source?: string;
+    summary?: string;
+  }
 ) => {
   metaOf(owner, field).observation = {
     value: observation.value,
     source: observation.source,
     seen_at: iso(ctx),
     ...(observation.evidence ? { evidence: observation.evidence } : {}),
+    ...(observation.evidence_source ? { evidence_source: observation.evidence_source } : {}),
+    ...(observation.summary ? { summary: observation.summary } : {}),
   };
 };
 
@@ -792,7 +800,8 @@ export const upsertSuggestion = (
   field: string,
   value: string,
   source: string,
-  evidence?: string
+  evidence?: string,
+  extra: { evidence_source?: string; summary?: string } = {}
 ): FieldSuggestion => {
   const existing = owner.suggestions?.find((s) => s.field === field && s.source === source);
   if (existing) {
@@ -800,6 +809,12 @@ export const upsertSuggestion = (
     existing.seen_at = iso(ctx);
     if (evidence) {
       existing.evidence = evidence;
+    }
+    if (extra.evidence_source) {
+      existing.evidence_source = extra.evidence_source;
+    }
+    if (extra.summary) {
+      existing.summary = extra.summary;
     }
     return existing;
   }
@@ -809,6 +824,8 @@ export const upsertSuggestion = (
     value,
     source,
     ...(evidence ? { evidence } : {}),
+    ...(extra.evidence_source ? { evidence_source: extra.evidence_source } : {}),
+    ...(extra.summary ? { summary: extra.summary } : {}),
     seen_at: iso(ctx),
   };
   owner.suggestions = [...(owner.suggestions ?? []), suggestion];

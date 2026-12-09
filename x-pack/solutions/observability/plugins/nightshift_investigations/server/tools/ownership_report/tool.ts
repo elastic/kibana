@@ -10,7 +10,7 @@ import { ToolType } from '@kbn/agent-builder-common';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
 import { createErrorResult } from '@kbn/agent-builder-server';
-import { MAX_NAME_LENGTH } from '../../../common/ownership';
+import { EVIDENCE_SOURCES, MAX_NAME_LENGTH, MAX_SUMMARY_LENGTH } from '../../../common/ownership';
 import type { OwnershipClient } from '../../ownership/ownership_client';
 
 export const OWNERSHIP_REPORT_TOOL_ID = 'platform.nightshift.ownership.report';
@@ -38,13 +38,41 @@ const ownershipReportSchema = lazySchema(() =>
       .max(MAX_NAME_LENGTH)
       .optional()
       .describe('What the source says the field is.'),
+    evidence_source: z
+      .string()
+      .max(50)
+      .optional()
+      .describe(
+        `The system you actually read it in, not you: ${Object.keys(EVIDENCE_SOURCES)
+          .slice(0, 8)
+          .join(', ')}. An id we do not know is ignored.`
+      ),
+    summary: z
+      .string()
+      .max(MAX_SUMMARY_LENGTH)
+      .optional()
+      .describe('What you saw, in under 120 characters, e.g. "services.yaml lists Risk as owner".'),
     evidence: z
       .string()
       .max(500)
       .optional()
       .describe('Where you read it, quoting the source, for the person who decides.'),
+    url: z
+      .string()
+      .max(500)
+      .optional()
+      .describe('The link to the page you read it on. Shown as "Open in <system>".'),
   })
 );
+
+/** The evidence text with its link at the end, the text cut short rather than the link. */
+export const withLink = (evidence: string | undefined, url: string | undefined) => {
+  if (!url || evidence?.includes(url)) {
+    return evidence;
+  }
+  const room = Math.max(0, 500 - url.length - 1);
+  return [evidence?.slice(0, room), url].filter(Boolean).join(' ').slice(0, 500);
+};
 
 /**
  * Lets a Nightshift agent say what it saw about a team or service. It only calls the observations
@@ -58,7 +86,7 @@ export const createOwnershipReportTool = ({
 }): BuiltinToolDefinition<typeof ownershipReportSchema> => ({
   id: OWNERSHIP_REPORT_TOOL_ID,
   type: ToolType.builtin,
-  description: `Report what you saw about a team or service, for a person to accept. It can only report: it cannot accept, change an accepted value, dismiss or merge. Use it when a source you read (PagerDuty, Rootly, GitHub, Slack, telemetry) names the team that owns a service, a team's Slack channel, email or PagerDuty service, or a service's kind or telemetry names. Always include the evidence. If the conversation says a person set a value, leave it alone. The result says whether it became a suggestion, agreed with what is accepted (unchanged), or was ignored because a person dismissed it before.`,
+  description: `Report what you saw about a team or service, for a person to accept. It can only report: it cannot accept, change an accepted value, dismiss or merge. Use it when a source you read (PagerDuty, Rootly, GitHub, Slack, telemetry) names the team that owns a service, a team's Slack channel, email or PagerDuty service, or a service's kind or telemetry names. Always include evidence_source (the system you read, such as github or rootly), a short summary, the evidence text and its url; who reported it is added for you. If the conversation says a person set a value, leave it alone. The result says whether it became a suggestion, agreed with what is accepted (unchanged), or was ignored because a person dismissed it before.`,
   tags: ['investigation', 'ownership'],
   schema: ownershipReportSchema,
   annotations: {
@@ -69,7 +97,10 @@ export const createOwnershipReportTool = ({
     openWorldHint: false,
   },
   excludeFromMcp: true,
-  handler: async ({ entity, name, field, value, evidence }, context) => {
+  handler: async (
+    { entity, name, field, value, evidence, evidence_source: evidenceSource, summary, url },
+    context
+  ) => {
     const ownership = getOwnership();
     if (!ownership) {
       return {
@@ -84,7 +115,10 @@ export const createOwnershipReportTool = ({
         name,
         field,
         value,
-        evidence,
+        // The link travels in the evidence text, where the Evidence tab looks for it.
+        evidence: withLink(evidence, url),
+        evidence_source: evidenceSource,
+        summary,
         source: OWNERSHIP_REPORT_SOURCE,
       });
       return { results: [{ type: ToolResultType.other, data: result }] };

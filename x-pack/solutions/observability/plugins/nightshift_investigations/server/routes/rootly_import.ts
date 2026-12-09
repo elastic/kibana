@@ -9,6 +9,7 @@ import { badRequest, notFound } from '@hapi/boom';
 import { z } from '@kbn/zod/v4';
 import { getWikiNotEnabledMessage } from './error_messages';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
+import { resolveImportConnector } from './import_connector';
 import { wikiWritePrivileges } from './write_wiki_page';
 import {
   DEFAULT_MAX_INCIDENTS,
@@ -26,7 +27,7 @@ export const rootlyImportRoute = createNightshiftInvestigationsServerRoute({
     access: 'internal',
     summary: 'Import teams, services and retrospectives from Rootly',
     description:
-      'Reads Rootly through its HTTP connector and records suggested owners, service pages and a page per published retrospective. Existing pages keep their text and only gain Rootly as a source. Safe to run again.',
+      'Reads Rootly through its own connector or an HTTP connector and records suggested owners, service pages and a page per published retrospective. Existing pages keep their text and only gain Rootly as a source. Safe to run again.',
     // A full run reads a few dozen pages and about a hundred incidents.
     timeout: { idleSocket: 10 * 60 * 1000 },
   },
@@ -50,32 +51,25 @@ export const rootlyImportRoute = createNightshiftInvestigationsServerRoute({
     ownershipClient,
     listSandboxConnectors,
     executeConnector,
+    getConnectorSandboxCredentials,
   }) => {
     if (!isWikiEnabled()) throw notFound(getWikiNotEnabledMessage());
 
     // The caller's own connector, so Actions decides what they may use.
-    const connectors = await listSandboxConnectors(request);
-    const requested = params?.body?.connector_id;
-    const connector = requested
-      ? connectors.find(({ id }) => id === requested)
-      : connectors.find(
-          ({ id, name, connector_type_id: type }) =>
-            type === '.http' && (ROOTLY_PATTERN.test(id) || ROOTLY_PATTERN.test(name))
-        );
-    if (!connector) {
-      throw badRequest(
-        requested
-          ? `Connector "${requested}" was not found, or it is not an HTTP connector you can use.`
-          : 'No Rootly HTTP connector was found. Create one (URL https://api.rootly.com/v1) or pass connector_id.'
-      );
-    }
-    if (connector.connector_type_id !== '.http') {
-      throw badRequest(`Connector "${connector.id}" is not an HTTP connector.`);
-    }
-
-    const client = createRootlyClient({
-      execute: (call) => executeConnector(request, connector.id, call),
+    const { connector, execute } = await resolveImportConnector({
+      source: {
+        service: 'Rootly',
+        nativeTypeId: '.rootly',
+        nativeBaseUrl: 'https://api.rootly.com/v1',
+        httpNamePattern: ROOTLY_PATTERN,
+      },
+      request,
+      requestedId: params?.body?.connector_id,
+      listSandboxConnectors,
+      executeConnector,
+      getConnectorSandboxCredentials,
     });
+    const client = createRootlyClient({ execute });
     try {
       return await importFromRootly({
         client,

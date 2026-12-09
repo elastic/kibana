@@ -841,6 +841,16 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             const actionsClient = await this.actionsStart.getActionsClientWithRequest(request);
             return actionsClient.execute({ actionId: connectorId, params });
           },
+          getConnectorSandboxCredentials: async (request: KibanaRequest, connectorId: string) => {
+            if (!this.actionsStart) {
+              throw new Error('Connectors are not available in this deployment');
+            }
+            const actionsClient = await this.actionsStart.getActionsClientWithRequest(request);
+            const { headers, hosts } = await actionsClient.getSandboxCredentials({
+              id: connectorId,
+            });
+            return { headers, hosts };
+          },
           listSandboxConnectorTypes,
           sandboxAllowlistClient,
           customContextClient,

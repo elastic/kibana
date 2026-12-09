@@ -22,6 +22,7 @@ import {
   type ServiceOwners,
   type ServiceRecord,
   type Team,
+  normalizeEvidenceSource,
 } from '../../common/ownership';
 import {
   NIGHTSHIFT_OWNERSHIP_SO_ID,
@@ -48,6 +49,7 @@ import {
   findTeam,
   matchTeam,
   newContext,
+  addObservation,
   normalizeState,
   patchService as patchServiceRecord,
   createService as createServiceRecord,
@@ -70,6 +72,13 @@ export interface OwnershipClientDeps {
   spaces?: SpacesPluginStart;
   security?: CoreStart['security'];
 }
+
+/** Evidence text keeps its https links; a plain http one is dropped, as it is not safe to open. */
+const httpsOnly = (text: string | undefined): string | undefined =>
+  text
+    ?.replace(/\bhttp:\/\/[^\s)]+/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim() || undefined;
 
 export interface TeamImport extends TeamInput {
   name: string;
@@ -377,6 +386,8 @@ export const createOwnershipClient = ({
             continue;
           }
           const source = input.source ?? 'import';
+          // An import's source is the system it reads, so it is also where the evidence came from.
+          const evidenceSource = normalizeEvidenceSource(source);
           const known = matchTeam(state, input.name);
           let team = known;
           if (!team) {
@@ -399,6 +410,15 @@ export const createOwnershipClient = ({
               team.history[0].change = `added names from ${input.source ?? 'an import'}`;
             }
           }
+          // The name as this source knows it, with when and where: it is what the team's Evidence
+          // tab shows as "Known as X in <source>" with a link. The same name again only refreshes
+          // the time, and it is never a suggestion, even when it differs from the team's own name.
+          addObservation(team, ctx, 'name', {
+            value: input.name.trim(),
+            source,
+            evidence: httpsOnly(input.evidence),
+            evidence_source: evidenceSource,
+          });
           // Each contact field the source knows is an observation, through the same code as the
           // observe route: the same value refreshes it, a different one becomes a suggestion.
           for (const field of TEAM_FIELDS) {
@@ -411,11 +431,14 @@ export const createOwnershipClient = ({
                 value,
                 source,
                 evidence: input.evidence,
+                evidence_source: evidenceSource,
               });
             }
           }
           for (const name of splitServices(input.services)) {
-            const result = observeOwner(state, ctx, name, input.name, source, input.evidence);
+            const result = observeOwner(state, ctx, name, input.name, source, input.evidence, {
+              evidence_source: evidenceSource,
+            });
             if (result.linked) {
               addedServices += 1;
             }

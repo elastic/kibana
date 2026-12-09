@@ -9,6 +9,7 @@ import { z } from '@kbn/zod/v4';
 import {
   MAX_ALIASES,
   MAX_NAME_LENGTH,
+  MAX_SUMMARY_LENGTH,
   SERVICE_KINDS,
   isAccepted,
   type ServiceRecord,
@@ -379,6 +380,9 @@ export const postObservation = createNightshiftInvestigationsServerRoute({
       value: z.string().max(MAX_NAME_LENGTH).optional(),
       source: z.string().min(1).max(100),
       evidence: z.string().max(500).optional(),
+      // Not an enum: an id we do not know is dropped and the page works it out from the link.
+      evidence_source: z.string().max(50).optional(),
+      summary: z.string().max(MAX_SUMMARY_LENGTH).optional(),
     }),
   }),
   handler: async ({

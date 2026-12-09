@@ -55,12 +55,20 @@ export interface RecordMark {
   at: string;
 }
 
+/** The longest `summary` an observation keeps. */
+export const MAX_SUMMARY_LENGTH = 120;
+
 /** A source reporting a value: PagerDuty, Rootly, an investigation, an agent or a person. */
 export interface Observation {
   value: string;
+  /** Who reported it (an agent's name, an import): never the system the evidence came from. */
   source: string;
   seen_at: string;
   evidence?: string;
+  /** The system the evidence was read in: `github`, `elasticsearch`, `rootly`... (see EVIDENCE_SOURCES). */
+  evidence_source?: string;
+  /** A short line (under 120 characters) saying what was seen. */
+  summary?: string;
 }
 
 /** "Keep current": hides one source's disagreement until `until`, unless it changes its value. */
@@ -85,6 +93,9 @@ export interface FieldSuggestion {
   value: string;
   source: string;
   evidence?: string;
+  /** The system the evidence was read in, as on an Observation. */
+  evidence_source?: string;
+  summary?: string;
   seen_at: string;
 }
 
@@ -223,6 +234,39 @@ export interface SeenInSource {
   detail?: string;
   last_seen?: string;
 }
+
+/**
+ * The systems an agent can say it read something in, with the words that also mean them. An id
+ * outside this list is dropped, and the page works the source out from the link and the text.
+ */
+export const EVIDENCE_SOURCES: Record<string, readonly string[]> = {
+  github: ['github', 'githubmcp'],
+  gitlab: ['gitlab'],
+  elasticsearch: ['elasticsearch', 'elastic', 'es', 'esql', 'kibana', 'telemetry'],
+  rootly: ['rootly'],
+  pagerduty: ['pagerduty', 'pagerdutymcp'],
+  slack: ['slack'],
+  jira: ['jira', 'atlassian'],
+  confluence: ['confluence'],
+  opsgenie: ['opsgenie'],
+  datadog: ['datadog'],
+  grafana: ['grafana'],
+  servicenow: ['servicenow'],
+  backstage: ['backstage'],
+  notion: ['notion'],
+  googledrive: ['googledrive', 'drive'],
+};
+
+/** "PagerDuty", ".pagerduty_mcp" or "pager-duty" to `pagerduty`; undefined when it is not known. */
+export const normalizeEvidenceSource = (raw: string | undefined): string | undefined => {
+  const key = raw?.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!key) {
+    return undefined;
+  }
+  return Object.entries(EVIDENCE_SOURCES).find(
+    ([id, words]) => id === key || words.includes(key)
+  )?.[0];
+};
 
 /** The source id for names seen in `service.name` in Elasticsearch data. */
 export const SEEN_IN_ELASTICSEARCH = 'elasticsearch';

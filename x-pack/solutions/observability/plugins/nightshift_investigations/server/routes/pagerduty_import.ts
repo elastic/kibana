@@ -9,6 +9,7 @@ import { badRequest, notFound } from '@hapi/boom';
 import { z } from '@kbn/zod/v4';
 import { getWikiNotEnabledMessage } from './error_messages';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
+import { resolveImportConnector } from './import_connector';
 import { wikiWritePrivileges } from './write_wiki_page';
 import {
   DEFAULT_MAX_NEW_TEAMS,
@@ -25,7 +26,7 @@ export const pagerDutyImportRoute = createNightshiftInvestigationsServerRoute({
     access: 'internal',
     summary: 'Import teams and services from PagerDuty',
     description:
-      'Reads PagerDuty through its HTTP connector and records suggested owners, a team page and a service page, each with a link to it in PagerDuty. Escalation routes and retired services are skipped. Existing pages keep their text and only gain PagerDuty as a source. Safe to run again; pass dry_run to see what would be written.',
+      'Reads PagerDuty through its own connector or an HTTP connector and records suggested owners, a team page and a service page, each with a link to it in PagerDuty. Escalation routes and retired services are skipped. Existing pages keep their text and only gain PagerDuty as a source. Safe to run again; pass dry_run to see what would be written.',
     timeout: { idleSocket: 10 * 60 * 1000 },
   },
   security: { authz: { requiredPrivileges: wikiWritePrivileges } },
@@ -48,31 +49,25 @@ export const pagerDutyImportRoute = createNightshiftInvestigationsServerRoute({
     ownershipClient,
     listSandboxConnectors,
     executeConnector,
+    getConnectorSandboxCredentials,
   }) => {
     if (!isWikiEnabled()) throw notFound(getWikiNotEnabledMessage());
 
-    const connectors = await listSandboxConnectors(request);
-    const requested = params?.body?.connector_id;
-    const connector = requested
-      ? connectors.find(({ id }) => id === requested)
-      : connectors.find(
-          ({ id, name, connector_type_id: type }) =>
-            type === '.http' && (PAGERDUTY_PATTERN.test(id) || PAGERDUTY_PATTERN.test(name))
-        );
-    if (!connector) {
-      throw badRequest(
-        requested
-          ? `Connector "${requested}" was not found, or it is not an HTTP connector you can use.`
-          : 'No PagerDuty HTTP connector was found. Create one (URL https://api.pagerduty.com) or pass connector_id.'
-      );
-    }
-    if (connector.connector_type_id !== '.http') {
-      throw badRequest(`Connector "${connector.id}" is not an HTTP connector.`);
-    }
-
-    const client = createPagerDutyClient({
-      execute: (call) => executeConnector(request, connector.id, call),
+    // The caller's own connector, so Actions decides what they may use.
+    const { connector, execute } = await resolveImportConnector({
+      source: {
+        service: 'PagerDuty',
+        nativeTypeId: '.pagerduty_mcp',
+        nativeBaseUrl: 'https://api.pagerduty.com',
+        httpNamePattern: PAGERDUTY_PATTERN,
+      },
+      request,
+      requestedId: params?.body?.connector_id,
+      listSandboxConnectors,
+      executeConnector,
+      getConnectorSandboxCredentials,
     });
+    const client = createPagerDutyClient({ execute });
     try {
       return await importFromPagerDuty({
         client,

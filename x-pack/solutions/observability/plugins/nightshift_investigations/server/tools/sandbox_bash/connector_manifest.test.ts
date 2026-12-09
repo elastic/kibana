@@ -137,9 +137,9 @@ describe('writeConnectorManifest', () => {
         .content.toString('utf8');
 
       expect(guide).toContain('# Teams and services (ownership.report)');
-      expect(guide).toContain('The source name');
-      expect(guide).toContain('The exact link or path you saw');
-      expect(guide).toContain('What it showed');
+      expect(guide).toContain('`evidence_source`: the system you actually read it in');
+      expect(guide).toContain('`url`: the exact link you read it on');
+      expect(guide).toContain('quoting what the source showed');
       expect(guide).toContain('You cannot');
       expect(guide).toContain('accept');
     });

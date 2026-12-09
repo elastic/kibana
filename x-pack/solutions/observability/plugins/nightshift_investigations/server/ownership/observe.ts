@@ -7,8 +7,10 @@
 
 import {
   SERVICE_FIELDS,
+  MAX_SUMMARY_LENGTH,
   TEAM_FIELDS,
   isAccepted,
+  normalizeEvidenceSource,
   splitServices,
   teamSlug,
   type OwnedService,
@@ -37,7 +39,21 @@ export interface ObservationInput {
   /** Who saw it: PagerDuty, Rootly, an investigation, an agent's name, or a person. */
   source: string;
   evidence?: string;
+  /** The system the evidence was read in (github, elasticsearch, rootly...); unknown ids are dropped. */
+  evidence_source?: string;
+  /** A short line saying what was seen, under 120 characters. */
+  summary?: string;
 }
+
+/** What the record keeps beside the evidence text: the system it came from and a short line. */
+const sourceDetails = (input: Pick<ObservationInput, 'evidence_source' | 'summary'>) => {
+  const evidenceSource = normalizeEvidenceSource(input.evidence_source);
+  const summary = input.summary?.trim().slice(0, MAX_SUMMARY_LENGTH);
+  return {
+    ...(evidenceSource ? { evidence_source: evidenceSource } : {}),
+    ...(summary ? { summary } : {}),
+  };
+};
 
 export interface ObservationResult {
   /**
@@ -69,7 +85,8 @@ const observeField = (
   current: string | readonly string[] | undefined,
   input: ObservationInput & { value: string }
 ): ObservationResult => {
-  addObservation(owner, ctx, field, input);
+  const details = sourceDetails(input);
+  addObservation(owner, ctx, field, { ...input, ...details });
   const agrees = Array.isArray(current) ? current.includes(input.value) : current === input.value;
   if (agrees) {
     // A suggestion this agrees with is moot.
@@ -84,7 +101,15 @@ const observeField = (
   if (silenced(owner, field, input.source, input.value, ctx.now)) {
     return { status: 'ignored' };
   }
-  const suggestion = upsertSuggestion(owner, ctx, field, input.value, input.source, input.evidence);
+  const suggestion = upsertSuggestion(
+    owner,
+    ctx,
+    field,
+    input.value,
+    input.source,
+    input.evidence,
+    details
+  );
   return { status: 'suggested', suggestion_id: suggestion.id };
 };
 
@@ -150,8 +175,10 @@ export const observeOwner = (
   service: string,
   teamName: string,
   source: string,
-  evidence?: string
+  evidence?: string,
+  extra: Pick<ObservationInput, 'evidence_source' | 'summary'> = {}
 ): ObservationResult & { linked?: boolean } => {
+  const details = sourceDetails(extra);
   let team = matchTeam(state, teamName);
   let created: 'team' | undefined;
   if (!team) {
@@ -166,7 +193,7 @@ export const observeOwner = (
       return { status: 'ignored' };
     }
     mine.owned.last_seen_at = ctx.now.toISOString();
-    addObservation(mine.owned, ctx, 'owner', { value: team.name, source, evidence });
+    addObservation(mine.owned, ctx, 'owner', { value: team.name, source, evidence, ...details });
     return { status: isAccepted(mine.owned.status) ? 'unchanged' : 'suggested' };
   }
   if (accepted) {
@@ -178,6 +205,7 @@ export const observeOwner = (
       value: team.name,
       source,
       evidence,
+      ...extra,
     });
     return { ...result, ...(created ? { created } : {}) };
   }
@@ -195,7 +223,7 @@ export const observeOwner = (
   markCreated(owned, ctx, source);
   team.services.push(owned);
   team.services.sort((a, b) => a.name.localeCompare(b.name));
-  addObservation(owned, ctx, 'owner', { value: team.name, source, evidence });
+  addObservation(owned, ctx, 'owner', { value: team.name, source, evidence, ...details });
   if (standalone) {
     state.services = state.services.filter((s) => s !== standalone);
   }
@@ -214,7 +242,7 @@ const observeService = (state: OwnershipState, ctx: WriteContext, input: Observa
     if (!value) {
       throw new OwnershipValidationError('An owner observation needs the team as its value.');
     }
-    return observeOwner(state, ctx, name, value, input.source, input.evidence);
+    return observeOwner(state, ctx, name, value, input.source, input.evidence, input);
   }
   let found = serviceRecord(state, name);
   let created: 'service' | undefined;
@@ -240,6 +268,7 @@ const observeService = (state: OwnershipState, ctx: WriteContext, input: Observa
         value: name,
         source: input.source,
         evidence: input.evidence,
+        ...sourceDetails(input),
       });
     }
     return {

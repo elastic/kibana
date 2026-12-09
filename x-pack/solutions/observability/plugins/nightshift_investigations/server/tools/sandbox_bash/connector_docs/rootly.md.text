@@ -6,10 +6,12 @@ commenting on incidents or alerts. Rootly is read-only for investigations.
 
 ## Authentication
 
-Check `/workspace/connectors.md` for an HTTP connector whose name says Rootly. Pass its id as
-`connector_id`. For that single command only the environment contains `CONNECTOR_CONFIG_URL` (the
-base URL, `https://api.rootly.com/v1`; it already includes `/v1`, so never add it again) and
-`CONNECTOR_HEADER_AUTHORIZATION` (the full `Authorization` header value, `Bearer <key>`). Run
+Check `/workspace/connectors.md` for a connector of type `.rootly`, or else an HTTP connector whose
+name says Rootly. Pass its id as `connector_id`. For that single command only the environment
+contains `CONNECTOR_HEADER_AUTHORIZATION` (the full `Authorization` header value, `Bearer <key>`).
+The base URL is `https://api.rootly.com/v1`; an HTTP connector also sets it as
+`CONNECTOR_CONFIG_URL`, a `.rootly` connector does not, so write it out. It already includes `/v1`,
+so never add it again. Run
 `env | grep ^CONNECTOR_ | cut -d= -f1` to see every name. Rootly speaks JSON:API, so always send
 both headers below; plain `application/json` can be rejected:
 
@@ -18,7 +20,7 @@ curl --fail-with-body -sS --max-time 60 \
   -H "Authorization: $CONNECTOR_HEADER_AUTHORIZATION" \
   -H "Accept: application/vnd.api+json" \
   -H "Content-Type: application/vnd.api+json" \
-  "$CONNECTOR_CONFIG_URL/teams?page%5Bsize%5D=10"
+  "https://api.rootly.com/v1/teams?page%5Bsize%5D=10"
 ```
 
 Without such a connector, skip Rootly.

@@ -27,6 +27,8 @@ describe('importers record observations through the observe code', () => {
     expect(service.meta?.owner?.observation).toEqual({
       value: 'Checkout',
       source: 'PagerDuty',
+      // An import reads its own system, so that is where the evidence came from.
+      evidence_source: 'pagerduty',
       seen_at: '2026-12-01T10:00:00.000Z',
       evidence: 'PagerDuty team: Checkout https://pd.example/teams/1',
     });
@@ -74,5 +76,69 @@ describe('importers record observations through the observe code', () => {
     expect(team.suggestions).toEqual([
       expect.objectContaining({ field: 'slack_channel', value: '#b', source: 'Rootly' }),
     ]);
+  });
+});
+
+describe('importers record the name a team has in each source', () => {
+  afterEach(() => jest.useRealTimers());
+  const pagerduty = {
+    name: 'CP Hosted Infra',
+    source: 'PagerDuty',
+    evidence: 'PagerDuty team: CP Hosted Infra https://elastic.pagerduty.com/teams/PABC',
+  };
+
+  it('an existing team gets a name observation with time and the evidence link', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-01T10:00:00Z'));
+    const { client } = setupOwnership();
+    await client.upsertTeam(request, undefined, { name: 'CP Hosted Infra' });
+    await client.importTeams(request, [pagerduty]);
+    const team = await client.getTeam(request, 'cp-hosted-infra');
+    expect(team.meta?.name?.observation).toEqual({
+      value: 'CP Hosted Infra',
+      source: 'PagerDuty',
+      evidence_source: 'pagerduty',
+      seen_at: '2026-12-01T10:00:00.000Z',
+      evidence: 'PagerDuty team: CP Hosted Infra https://elastic.pagerduty.com/teams/PABC',
+    });
+    expect(team.created).toMatchObject({ via: 'ui' });
+    expect(team.suggestions).toBeUndefined();
+  });
+
+  it('a team without a created mark does not get one', async () => {
+    const { client } = setupOwnership();
+    await client.upsertTeam(request, undefined, { name: 'CP Hosted Infra' });
+    const before = (await client.getTeam(request, 'cp-hosted-infra')).created;
+    await client.importTeams(request, [pagerduty]);
+    expect((await client.getTeam(request, 'cp-hosted-infra')).created).toEqual(before);
+  });
+
+  it('running twice refreshes seen_at and never suggests the name', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-01T10:00:00Z'));
+    const { client } = setupOwnership();
+    await client.upsertTeam(request, undefined, { name: 'CP Hosted Infra' });
+    const rootly = { ...pagerduty, source: 'Rootly', name: 'CP Hosted Infra' };
+    await client.importTeams(request, [{ ...rootly }]);
+    jest.setSystemTime(new Date('2026-12-05T10:00:00Z'));
+    await client.importTeams(request, [{ ...rootly }]);
+    const team = await client.getTeam(request, 'cp-hosted-infra');
+    expect(team.meta?.name?.observation?.seen_at).toBe('2026-12-05T10:00:00.000Z');
+    expect(team.suggestions).toBeUndefined();
+  });
+
+  it('a new team gets the observation too, and http links are dropped', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-01T10:00:00Z'));
+    const { client } = setupOwnership();
+    await client.importTeams(request, [
+      {
+        ...pagerduty,
+        evidence: 'PagerDuty team: X http://insecure.example/t https://ok.example/t',
+      },
+    ]);
+    const team = await client.getTeam(request, 'cp-hosted-infra');
+    expect(team.meta?.name?.observation).toMatchObject({
+      seen_at: '2026-12-01T10:00:00.000Z',
+      evidence: 'PagerDuty team: X https://ok.example/t',
+    });
+    expect(team.suggestions).toBeUndefined();
   });
 });

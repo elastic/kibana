@@ -25,19 +25,26 @@ connector: there is no `connector_id` and no curl.
 
 - `entity`: `team` or `service`. `name`: exactly as the source names it. Never invent one.
 - `field` and `value`: for a service owner, `field: owner` and the team as the source names it.
-- `evidence`: three things, in one or two sentences.
-  1. The source name (PagerDuty, Rootly, GitHub, Slack, telemetry).
-  2. The exact link or path you saw, such as a PagerDuty service URL or `CODEOWNERS` line.
-  3. What it showed, quoting the source.
+- `evidence_source`: the system you actually read it in, not yourself: `github`, `elasticsearch`,
+  `rootly`, `pagerduty`, `slack`, `jira`... The Evidence tab groups by it. Leave it out only if
+  none fits. Who reported it ("nightshift-agent") is added for you; never set it.
+- `summary`: under 120 characters, what you saw ("services.yaml lists Risk as owner").
+- `url`: the exact link you read it on (a PagerDuty service page, the `CODEOWNERS` file).
+- `evidence`: one or two sentences quoting what the source showed. It is shown folded under the
+  row, so keep the facts here and the headline in `summary`.
 
 A good observation:
 
 ```
 entity: service, name: payments-api, field: owner, value: Payments
-evidence: Rootly service page https://rootly.example/services/payments-api lists "Owner: Payments".
+evidence_source: rootly
+summary: Rootly lists Payments as owner
+url: https://rootly.example/services/payments-api
+evidence: Rootly service page lists "Owner: Payments".
 ```
 
-A weak one has no link ("PagerDuty says so"), paraphrases instead of quoting, or reports a guess.
+A weak one has no link ("PagerDuty says so"), paraphrases instead of quoting, names itself as the
+source, or reports a guess.
 
 ## Then tell the person, once
 

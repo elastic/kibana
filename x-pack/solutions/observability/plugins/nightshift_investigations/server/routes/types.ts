@@ -30,6 +30,7 @@ import type { KnowledgePurgeClient } from '../purge/purge_client';
 import type { KnowledgePurgeTasks } from '../purge/purge_task';
 import type { GetTriggerEmitter, SlackChannelBindingChecker } from '../types';
 import type { InvestigatorServiceAccountService } from '../lib/service_account/investigator_service_account';
+import type { ConnectorSandboxCredentials } from '../lib/native_connector_execute';
 
 export type GetInvestigationsClient = (
   request: KibanaRequest,
@@ -90,6 +91,14 @@ export interface NightshiftInvestigationsRouteHandlerResources extends DefaultRo
     message?: string;
     serviceMessage?: string;
   }>;
+  /**
+   * A sandbox-capable connector's auth headers and allowed hosts, resolved by Actions as the
+   * caller. Only for read-only imports through native connectors; never log the headers.
+   */
+  getConnectorSandboxCredentials: (
+    request: KibanaRequest,
+    connectorId: string
+  ) => Promise<ConnectorSandboxCredentials>;
   listSandboxConnectorTypes: ListSandboxConnectorTypes;
   sandboxAllowlistClient: SandboxAllowlistClient;
   customContextClient: CustomContextClient;
