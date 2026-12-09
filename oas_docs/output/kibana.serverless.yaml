@@ -51268,6 +51268,23 @@ paths:
                   - message
                   - attributes
           description: Bad Request
+        '404':
+          content:
+            application/json:
+              examples:
+                notFoundExample:
+                  description: No cloud connector has the given ID
+                  value:
+                    message: Error getting cloud connectors in Fleet, cloud connector cloud-connector-id-1 not found
+              schema:
+                additionalProperties: false
+                type: object
+                properties:
+                  message:
+                    type: string
+                required:
+                  - message
+          description: The cloud connector was not found.
       summary: Get cloud connector
       tags:
         - Fleet cloud connectors
@@ -55479,6 +55496,14 @@ paths:
           schema:
             default: false
             type: boolean
+        - description: When true, Elasticsearch assets that are missing after the installation are only logged instead of failing the installation. Use it to recover from an unexpected asset verification failure.
+          in: query
+          name: skipAssetVerification
+          required: false
+          schema:
+            default: false
+            type: boolean
+            x-state: Generally available; added in 9.7.0
       requestBody:
         content:
           application/gzip:
@@ -163309,6 +163334,11 @@ components:
           maxItems: 1000
           minItems: 1
           type: array
+        skip_asset_verification:
+          default: false
+          description: When true, Elasticsearch assets that are missing after the installation are only logged instead of failing the installation. Use it to recover from an unexpected asset verification failure.
+          type: boolean
+          x-state: Generally available
       required:
         - packages
       title: bulk_install_packages_from_registry_request
@@ -163959,6 +163989,10 @@ components:
         is_missing_secrets:
           description: Indicates whether the connector is missing secrets.
           type: boolean
+        is_outbound_actions_enabled:
+          description: Indicates whether this connector runs outbound actions. Present for connectors that both send and receive. When false, the connector cannot run or test actions.
+          type: boolean
+          x-state: ''
         is_preconfigured:
           description: 'Indicates whether the connector is preconfigured. If true, the `config` and `is_missing_secrets` properties are omitted from the response. '
           type: boolean
@@ -164009,6 +164043,10 @@ components:
         is_missing_secrets:
           description: Indicates whether the connector is missing secrets.
           type: boolean
+        is_outbound_actions_enabled:
+          description: Indicates whether this connector runs outbound actions. Present for connectors that both send and receive. When false, the connector cannot run or test actions.
+          type: boolean
+          x-state: ''
         is_preconfigured:
           description: 'Indicates whether the connector is preconfigured. If true, the `config` and `is_missing_secrets` properties are omitted from the response. '
           type: boolean
@@ -164146,6 +164184,7 @@ components:
               - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_ai_index_result'
               - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_session_memory_result'
               - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_session_event_result'
+          maxItems: 100
           type: array
         took_ms:
           description: How long the recall took, in milliseconds.
@@ -170364,6 +170403,11 @@ components:
         ignore_constraints:
           default: false
           type: boolean
+        skip_asset_verification:
+          default: false
+          description: When true, Elasticsearch assets that are missing after the installation are only logged instead of failing the installation. Use it to recover from an unexpected asset verification failure.
+          type: boolean
+          x-state: Generally available
       title: install_package_from_registry_request
       type: object
     Kibana_HTTP_APIs_install_package_response:
@@ -180491,6 +180535,10 @@ components:
         is_inbound_events_enabled:
           description: When true, this connector can receive inbound events. Only valid for connectors that both send and receive. Defaults to false. Generate the webhook token after create.
           type: boolean
+        is_outbound_actions_enabled:
+          description: When false, this connector does not run actions, and its credentials and action settings are optional. Only valid for connectors that both send and receive, and at least one of inbound events or outbound actions must be on. Defaults to true.
+          type: boolean
+          x-state: ''
         name:
           description: The display name for the connector.
           maxLength: 1024
@@ -191335,6 +191383,10 @@ components:
         is_inbound_events_enabled:
           description: Turn receiving inbound events on or off. Omit to keep the current setting. Only valid for connectors that both send and receive.
           type: boolean
+        is_outbound_actions_enabled:
+          description: Turn running outbound actions on or off. Omit to keep the current setting. When false, credentials and action settings are optional. Only valid for connectors that both send and receive, and at least one of inbound events or outbound actions must be on.
+          type: boolean
+          x-state: ''
         name:
           description: The display name for the connector.
           maxLength: 1024

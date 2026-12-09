@@ -34,7 +34,10 @@ import {
   WORKFLOWS_INDEX,
   WORKFLOWS_STEP_EXECUTIONS_INDEX,
 } from '../../common';
-import { buildWorkflowExecutionsSpaceFilter } from '../api/lib/build_workflow_executions_search_query';
+import {
+  buildUnmanagedWorkflowExecutionsFilter,
+  buildWorkflowExecutionsSpaceFilter,
+} from '../api/lib/build_workflow_executions_search_query';
 import { NAMED_EXECUTION_AGGREGATION } from '../api/lib/search_workflow_executions';
 
 describe('WorkflowExecutionQueryService', () => {
@@ -94,6 +97,26 @@ describe('WorkflowExecutionQueryService', () => {
       expect(must[1].bool.should).toHaveLength(2);
       expect(must[1].bool.should[0]).toEqual({ term: { spaceId: 'my-space' } });
     });
+
+    it.each([
+      [true, true],
+      [false, false],
+      [undefined, false],
+    ])(
+      'leaves out managed executions only when excludeManagedExecutions is set (%s)',
+      async (excludeManagedExecutions, expectFilter) => {
+        mockEsClient.search.mockResolvedValue(emptyResponse as any);
+
+        await service.getWorkflowExecutions({ excludeManagedExecutions }, 'my-space');
+
+        const call = mockEsClient.search.mock.calls[0][0] as any;
+        const containsFilter = call.query.bool.must.some(
+          (clause: unknown) =>
+            JSON.stringify(clause) === JSON.stringify(buildUnmanagedWorkflowExecutionsFilter())
+        );
+        expect(containsFilter).toBe(expectFilter);
+      }
+    );
 
     it('filters by workflowUid instead of workflowId when the current document uid is set', async () => {
       mockEsClient.search.mockResolvedValue(emptyResponse as any);
