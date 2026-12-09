@@ -6,11 +6,9 @@
  */
 
 import type { ExportProvider } from '../../../../../common/endpoint/types';
+import { EXPORT_SAS_UPLOAD_WINDOW_DAYS } from '../../../../../common/endpoint/service/response_actions/export_providers';
 import type { EndpointAppContextService } from '../../../endpoint_app_context_services';
 import { createAzureBlobServiceSas } from './azure_blob_sas';
-
-/** How long the SAS stays valid after the action expires, so an action picked up late can still finish its upload */
-export const EXPORT_SAS_UPLOAD_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export interface ExportCredentials {
   sas: string;
@@ -49,7 +47,9 @@ export const createExportCredentials = async ({
 
   // Whole seconds: the SAS `se` has no milliseconds
   const expiresOn = new Date(
-    Math.floor((Date.parse(actionExpiration) + EXPORT_SAS_UPLOAD_WINDOW_MS) / 1000) * 1000
+    Math.floor(
+      (Date.parse(actionExpiration) + EXPORT_SAS_UPLOAD_WINDOW_DAYS * 24 * 60 * 60 * 1000) / 1000
+    ) * 1000
   );
   const expiresAt = expiresOn.toISOString();
   const sas = createAzureBlobServiceSas({
