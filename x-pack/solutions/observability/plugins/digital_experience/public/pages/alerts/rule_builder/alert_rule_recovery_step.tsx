@@ -6,12 +6,18 @@
  */
 
 import React, { useEffect, useRef } from 'react';
+import { useController, useFormContext } from 'react-hook-form';
 import { EuiFieldNumber, EuiFormRow } from '@elastic/eui';
-import type { RuleBuilderRecoveryStepProps } from '@kbn/alerting-v2-rule-form';
+import type { FormValues, RuleBuilderRecoveryStepProps } from '@kbn/alerting-v2-rule-form';
+import { recoveryStrategy } from '@kbn/alerting-v2-schemas';
 import { i18n } from '@kbn/i18n';
 import { getAlertTemplateComparison } from '../../../../common/types/alerts';
 import { getThresholdUnitLabel, isPercentageTemplate } from '../alert_template_meta';
-import { parseBuilderRecoveryThreshold, type AlertRuleBuilderState } from './builder_state';
+import {
+  isBuilderRecoveryValid,
+  parseBuilderRecoveryThreshold,
+  type AlertRuleBuilderState,
+} from './builder_state';
 import { useAlertRuleData } from './use_alert_rule_data';
 import { useSyncRuleForm } from './use_sync_rule_form';
 
@@ -50,6 +56,20 @@ export const AlertRuleRecoveryStep = ({
     : i18n.translate('xpack.digitalExperience.alerts.recovery.mustBeAtOrAbove', {
         defaultMessage: 'Enter a value at or above the alert threshold.',
       });
+
+  // The Outcome step validates the form's recovery before moving on, which this rule joins.
+  const { getValues } = useFormContext<FormValues>();
+  const latestState = useRef(state);
+  latestState.current = state;
+  useController<FormValues, 'recovery.segment'>({
+    name: 'recovery.segment',
+    rules: {
+      validate: () =>
+        getValues('recovery.strategy') !== recoveryStrategy.condition ||
+        isBuilderRecoveryValid(latestState.current) ||
+        sideError,
+    },
+  });
 
   return (
     <EuiFormRow

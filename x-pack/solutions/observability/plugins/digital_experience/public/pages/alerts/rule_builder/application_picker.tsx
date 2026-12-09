@@ -11,11 +11,12 @@ import type { EuiComboBoxOptionOption } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { useAbortableAsync } from '@kbn/react-hooks';
 import { APPLICATION_SOURCE, APPLICATION_TYPE } from '../../../../common/application_source';
+import { MAX_SERVICE_NAME_LENGTH } from '../../../../common/filter_lengths';
 import { useApiClient } from '../../../hooks/use_api_client';
 import { toTimeRangeQuery } from '../../../utils/time_range_query';
 
-// Recent enough to list the applications worth alerting on without a heavy query.
-const RECENT_APPLICATIONS_RANGE = { rangeFrom: 'now-24h', rangeTo: 'now' };
+// Long enough to list applications that are quiet now; any other name can be typed.
+const RECENT_APPLICATIONS_RANGE = { rangeFrom: 'now-7d', rangeTo: 'now' };
 
 interface PickedApplication {
   serviceName: string;
@@ -43,8 +44,9 @@ const toOption = (
 });
 
 /**
- * Picks the application a rule watches, among those that reported in the last day. Rules only
- * read EDOT data, so Classic RUM applications aren't offered.
+ * Picks the application a rule watches, among those that reported in the last week, or by a
+ * typed name, taken as a web application. Rules only read EDOT data, so Classic RUM applications
+ * aren't offered.
  */
 export const ApplicationPicker = ({ serviceName, isMobile, onChange }: ApplicationPickerProps) => {
   const apiClient = useApiClient();
@@ -97,6 +99,10 @@ export const ApplicationPicker = ({ serviceName, isMobile, onChange }: Applicati
       label={i18n.translate('xpack.digitalExperience.alerts.ruleBuilder.applicationLabel', {
         defaultMessage: 'Application',
       })}
+      helpText={i18n.translate('xpack.digitalExperience.alerts.ruleBuilder.applicationHelp', {
+        defaultMessage:
+          'EDOT applications that reported in the last 7 days. Type a name to alert on another web application.',
+      })}
       fullWidth
     >
       <EuiComboBox
@@ -114,6 +120,20 @@ export const ApplicationPicker = ({ serviceName, isMobile, onChange }: Applicati
             onChange(selected.value);
           }
         }}
+        onCreateOption={(searchValue) => {
+          const name = searchValue.trim();
+          if (!name || name.length > MAX_SERVICE_NAME_LENGTH) {
+            return false;
+          }
+          onChange({ serviceName: name, isMobile: false });
+        }}
+        customOptionText={i18n.translate(
+          'xpack.digitalExperience.alerts.ruleBuilder.applicationCustomOption',
+          {
+            defaultMessage: 'Alert on the web application {searchValue}',
+            values: { searchValue: '{searchValue}' },
+          }
+        )}
         data-test-subj="digitalExperienceAlertApplicationPicker"
       />
     </EuiFormRow>

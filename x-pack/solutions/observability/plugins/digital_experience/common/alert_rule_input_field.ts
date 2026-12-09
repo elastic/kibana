@@ -13,8 +13,10 @@ import {
 } from './types/alerts';
 
 /**
- * The column carrying a rule's template settings, so the rule builder can reopen the rule. It is
- * a string literal rather than a comment because the rule form re-prints queries without comments.
+ * The column carrying a rule's template settings, so the rule builder can reopen the rule. Rule
+ * metadata is strict and its `builder` holds only a type, and builders reopen a rule from its
+ * query alone. It is a string literal rather than a comment because the rule form re-prints
+ * queries without comments.
  */
 export const ALERT_RULE_INPUT_FIELD = 'digital_experience_rule';
 

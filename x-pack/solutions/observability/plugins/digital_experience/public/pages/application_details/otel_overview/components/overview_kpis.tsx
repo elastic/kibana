@@ -175,7 +175,8 @@ const kpiGridCss = (gap: string) =>
       gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
       '> :last-child:nth-child(odd)': { gridColumn: 'auto' },
     },
-    '@container (min-width: 1050px)': {
+    // Wide enough for a label word beside the alert, Discover and info icons in each of 7 tiles.
+    '@container (min-width: 1340px)': {
       gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
     },
   });
@@ -190,7 +191,6 @@ const kpiAlertPrefill = (
     case 'pageLoads':
       return { ...context, templateId: 'traffic_drop', metric: 'page_loads' };
     case 'jsErrors':
-    case 'errorFreeSessions':
       return { ...context, templateId: 'js_error_rate' };
     default:
       return undefined;

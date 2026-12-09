@@ -72,7 +72,8 @@ export function KpiPanel({
           }}
         >
           <EuiFlexGroup alignItems="flexStart" gutterSize="xs" responsive={false}>
-            <EuiFlexItem>
+            {/* Shrinks below its longest word, so a narrow tile wraps the label, not the icons out. */}
+            <EuiFlexItem css={{ minInlineSize: 0, overflowWrap: 'break-word' }}>
               <EuiText size="s" color="subdued">
                 {label}
               </EuiText>
