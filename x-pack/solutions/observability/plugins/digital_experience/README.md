@@ -1175,6 +1175,33 @@ them.
   now rebuilds every session; never having had one doesn't, as sessions without crashes write none.
 - **Enabling:** the `template` and `index` steps also put this template and create its current week.
 
+#### Reading mobile summaries
+
+Mobile views read the summaries only, through the shared queries in `server/lib/mobile/summary_queries.ts`:
+`FROM digital-experience-sessions-mobile-*` for sessions and
+`FROM digital-experience-sessions-crashes-mobile-*` for crash and freeze groups. They never fall
+back to raw events; the two exceptions are a group's latest crash record and its session's events
+before the crash, each read for one session located through the summaries.
+
+- **Scope:** `mobileSummariesScopeQuery` filters `service.name`, `os.name` (the session's OS),
+  `app.version` (the session's latest non-crash release) and the environment.
+  `mobileCrashGroupsScopeQuery` filters the crash's own `release` and `os.name`, `kind` (`crashes`
+  are `crash`, `freezes` are `anr` and `hang`) and groups with a crash in range (`last_time >= start`
+  and `first_time < end`).
+- **Totals and series:** totals count the sessions that overlap the range (`sessionOverlapFilters`);
+  series bucket a session at its `start_time`, in `[start, end)`.
+- **How they count:** a session is a document, so `sessions` is `COUNT(*)` and `users` counts
+  distinct `app.installation_id`. `exceptions` sums `exception_count`, crashes included. Crashed
+  sessions and users are those with a `native_crash_count`, so React Native JavaScript errors don't
+  count. Start averages are `sum_ms / count` over the sessions' starts.
+- **Freeze reports:** `getMobileFreezeReports` tells whether any session running in the
+  `FREEZE_REPORTS_LOOKBACK_MS` before the range's end had an ANR or a hang.
+- **What's missing:** the summaries cover 30 days, so a previous period starting before that
+  (`previousPeriodInRetention`) has no comparison. A crash without `session.id` has no summary and
+  counts nowhere. A crash sent more than 24 hours late is left out, and what the task hasn't
+  summarized yet is missing until it catches up. The partial-access warning
+  (`isMobilePartialRead`) checks the summaries indices the route reads.
+
 Mobile events arrive late more often than browser ones: both SDKs buffer them on disk while the
 device is offline, and send a crash on the next launch, with that launch's resource. A crash so
 ranks below every other event for the attributes. EDOT iOS gives it the send time as its

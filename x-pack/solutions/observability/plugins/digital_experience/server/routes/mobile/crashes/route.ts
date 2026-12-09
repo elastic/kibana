@@ -6,6 +6,7 @@
  */
 
 import { lazySchema } from '@kbn/zod/v4';
+import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from '../../../../common/otel_data';
 import type {
   MobileCrashGroupDetailResponse,
   MobileCrashGroupsResponse,
@@ -51,7 +52,12 @@ const listRoute = createDigitalExperienceServerRoute({
       getCrashGroups(search),
       getCrashReleases(search),
       getCrashFilterOptions(search),
-      isMobilePartialRead({ context, request, logger }),
+      isMobilePartialRead({
+        context,
+        request,
+        logger,
+        indices: [OTEL_LOGS_INDEX, OTEL_TRACES_INDEX],
+      }),
     ]);
     return { crashGroups, releases, osNames, environments, isPartial };
   },
@@ -86,7 +92,12 @@ const detailRoute = createDigitalExperienceServerRoute({
         environment,
         kind,
       }),
-      isMobilePartialRead({ context, request, logger }),
+      isMobilePartialRead({
+        context,
+        request,
+        logger,
+        indices: [OTEL_LOGS_INDEX, OTEL_TRACES_INDEX],
+      }),
     ]);
     return { ...detail, isPartial };
   },

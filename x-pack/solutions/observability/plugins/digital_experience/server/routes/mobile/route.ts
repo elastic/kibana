@@ -7,6 +7,7 @@
 
 import type { Logger } from '@kbn/core/server';
 import { lazySchema, type z } from '@kbn/zod/v4';
+import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from '../../../common/otel_data';
 import type { MobileKpisResponse } from '../../../common/types/mobile';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
@@ -126,7 +127,12 @@ const kpisRoute = createDigitalExperienceServerRoute({
         end,
         environment,
       }),
-      isMobilePartialRead({ context, request, logger }),
+      isMobilePartialRead({
+        context,
+        request,
+        logger,
+        indices: [OTEL_LOGS_INDEX, OTEL_TRACES_INDEX],
+      }),
     ]);
     return { ...kpis, isPartial };
   },
