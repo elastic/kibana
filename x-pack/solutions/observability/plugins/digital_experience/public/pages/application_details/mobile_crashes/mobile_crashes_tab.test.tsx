@@ -11,6 +11,7 @@ import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { MobileCrashGroup } from '../../../../common/types/mobile';
 import { useQueryParam } from '../../../hooks/use_query_param';
+import { useMobileSummariesReady } from '../mobile_overview/use_mobile_summaries_ready';
 import { MobileToolbar, useMobileFilters } from '../mobile_overview/mobile_toolbar';
 import type { MobileKpisState } from '../mobile_overview/use_mobile_kpis';
 import { MobileCrashFlyout } from './mobile_crash_flyout';
@@ -20,6 +21,17 @@ import { useCrashGroupKind } from './use_crash_group_kind';
 import { useMobileCrashGroups, type MobileCrashGroupsState } from './use_mobile_crash_groups';
 
 jest.mock('../../../hooks/use_query_param');
+jest.mock('../../../hooks/use_range_start', () => ({ useRangeStart: () => 1_700_000_000_000 }));
+jest.mock('../mobile_overview/use_mobile_summaries_ready');
+jest.mock('../mobile_overview/mobile_summaries_callout', () => ({
+  MobileSummariesCallout: ({
+    status,
+    rangeStart,
+  }: {
+    status?: { installed: boolean };
+    rangeStart: number;
+  }) => <div data-test-subj="summariesCallout">{`${String(status?.installed)} ${rangeStart}`}</div>,
+}));
 jest.mock('./use_crash_group_kind');
 jest.mock('./use_mobile_crash_groups');
 jest.mock('../mobile_overview/mobile_toolbar', () => ({
@@ -110,9 +122,18 @@ beforeEach(() => {
   jest.mocked(useCrashGroupKind).mockReturnValue({ kind: 'crashes', setKind });
   jest.mocked(useMobileFilters).mockReturnValue({ isFiltered: false });
   mockCrashGroups({});
+  jest
+    .mocked(useMobileSummariesReady)
+    .mockReturnValue({ status: { installed: false } as never, readyKey: 0 });
 });
 
 describe('MobileCrashesTab', () => {
+  it('explains what the mobile summaries cannot show, for the start of the time range', () => {
+    renderTab();
+
+    expect(screen.getByTestId('summariesCallout')).toHaveTextContent('false 1700000000000');
+  });
+
   it("lists the application's crash groups, and opens one in the URL", () => {
     renderTab();
 

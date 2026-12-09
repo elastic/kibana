@@ -258,12 +258,19 @@ describe('MobileApplicationPage', () => {
     );
 
     await waitFor(() =>
-      expect(screen.getByTestId('digitalExperienceMobileSummariesRebuilding')).toBeInTheDocument()
+      expect(
+        fetch.mock.calls.filter(
+          ([endpoint]) => endpoint === 'POST /internal/digital_experience/sessions/enable'
+        )
+      ).toHaveLength(1)
     );
-    const enableCalls = fetch.mock.calls.filter(
-      ([endpoint]) => endpoint === 'POST /internal/digital_experience/sessions/enable'
-    );
-    expect(enableCalls).toHaveLength(1);
+    // Let the status the enable answered with settle, to see no second one.
+    expect(await screen.findByTestId('mobileOverview')).toBeInTheDocument();
+    expect(
+      fetch.mock.calls.filter(
+        ([endpoint]) => endpoint === 'POST /internal/digital_experience/sessions/enable'
+      )
+    ).toHaveLength(1);
   });
 
   describe('mobile summaries', () => {
@@ -275,31 +282,28 @@ describe('MobileApplicationPage', () => {
     it.each([
       ['overview', 'mobileOverview'],
       ['crashes', 'mobileCrashesTab'],
-    ] as const)(
-      'shows the rebuilding callout, and refreshes and remounts the %s once the summaries are built',
-      (tab, testId) => {
-        const refresh = jest.fn();
-        jest.mocked(useMobileKpis).mockReturnValue({ ...KPIS_STATE, refresh });
-        jest.mocked(useSessionsStatus).mockReturnValue(statusOf({ rebuilding: true }));
-        const { rerender } = render(<MobileApplicationPage serviceName="shop-mobile" selectedTab={tab} />);
-        const mounts = jest.mocked(tab === 'overview' ? MobileOverview : MobileCrashesTab).mock.calls
-          .length;
+    ] as const)('refreshes and remounts the %s once the summaries are built', (tab, testId) => {
+      const refresh = jest.fn();
+      jest.mocked(useMobileKpis).mockReturnValue({ ...KPIS_STATE, refresh });
+      jest.mocked(useSessionsStatus).mockReturnValue(statusOf({ rebuilding: true }));
+      const { rerender } = render(
+        <MobileApplicationPage serviceName="shop-mobile" selectedTab={tab} />
+      );
+      const mounts = jest.mocked(tab === 'overview' ? MobileOverview : MobileCrashesTab).mock.calls
+        .length;
 
-        expect(screen.getByTestId('digitalExperienceMobileSummariesRebuilding')).toBeInTheDocument();
-        expect(refresh).not.toHaveBeenCalled();
-        const first = screen.getByTestId(testId);
+      expect(refresh).not.toHaveBeenCalled();
+      const first = screen.getByTestId(testId);
 
-        jest.mocked(useSessionsStatus).mockReturnValue(statusOf({ rebuilding: false }));
-        rerender(<MobileApplicationPage serviceName="shop-mobile" selectedTab={tab} />);
+      jest.mocked(useSessionsStatus).mockReturnValue(statusOf({ rebuilding: false }));
+      rerender(<MobileApplicationPage serviceName="shop-mobile" selectedTab={tab} />);
 
-        expect(refresh).toHaveBeenCalledTimes(1);
-        expect(screen.queryByTestId('digitalExperienceMobileSummariesRebuilding')).toBeNull();
-        expect(screen.getByTestId(testId)).not.toBe(first);
-        expect(
-          jest.mocked(tab === 'overview' ? MobileOverview : MobileCrashesTab).mock.calls.length
-        ).toBeGreaterThan(mounts);
-      }
-    );
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId(testId)).not.toBe(first);
+      expect(
+        jest.mocked(tab === 'overview' ? MobileOverview : MobileCrashesTab).mock.calls.length
+      ).toBeGreaterThan(mounts);
+    });
 
     it('does not refresh when the summaries were ready from the start', () => {
       const refresh = jest.fn();

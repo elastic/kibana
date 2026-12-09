@@ -45,6 +45,7 @@ import { useFormatters } from '../../hooks/use_formatters';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { usePlatformFilter } from '../../hooks/use_platform_filter';
 import { useSourceFilter } from '../../hooks/use_source_filter';
+import { useRangeStart } from '../../hooks/use_range_start';
 import { useTimeRange } from '../../hooks/use_time_range';
 import {
   APPLICATIONS_LABEL,
@@ -250,6 +251,7 @@ const APPLICATION_TYPE_LABELS: Record<ApplicationType, string> = {
 export function ApplicationsListPage() {
   const { ux } = useKibanaServices();
   const { timeRange, setTimeRange } = useTimeRange();
+  const rangeStart = useRangeStart();
   const formatters = useFormatters();
   const { timeZone } = formatters;
   const { environment, setEnvironment } = useEnvironment();
@@ -593,7 +595,13 @@ export function ApplicationsListPage() {
             enableError={enableSessionsError}
           />
         )}
-        {isMobileTab && <MobileSummariesCallout status={sessionsStatus?.mobile} />}
+        {isMobileTab && (
+          <MobileSummariesCallout
+            status={sessionsStatus?.mobile}
+            rangeStart={rangeStart}
+            compare={false}
+          />
+        )}
         {!isMobileTab && unavailableSources.length > 0 && (
           <>
             <UnavailableSourcesCallOut sources={unavailableSources} />

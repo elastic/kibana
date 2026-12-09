@@ -12,6 +12,7 @@ import { I18nProvider } from '@kbn/i18n-react';
 import type { MobileKpisResponse } from '../../../../common/types/mobile';
 import { EnvironmentFilter } from '../../../components/environment_filter';
 import { SingleSelectFilter } from '../../../components/single_select_filter';
+import { useSessionsStatus } from '../../../application/sessions_status_provider';
 import { useApiClient } from '../../../hooks/use_api_client';
 import { useDigitalExperienceParams } from '../../../hooks/use_digital_experience_params';
 import { useEnvironment } from '../../../hooks/use_environment';
@@ -39,6 +40,7 @@ jest.mock('./stability/use_mobile_freeze_rates');
 jest.mock('./release_health/release_health', () => ({
   ReleaseHealth: jest.fn(() => <div data-test-subj="digitalExperienceMobileReleaseHealth" />),
 }));
+jest.mock('../../../application/sessions_status_provider');
 jest.mock('../../../hooks/use_api_client');
 jest.mock('../../../hooks/use_digital_experience_params');
 jest.mock('../../../hooks/use_environment');
@@ -169,10 +171,24 @@ beforeEach(() => {
     .mockReturnValue({ environment: undefined, setEnvironment: jest.fn() });
   jest.mocked(useFormatters).mockReturnValue(createFormatters(createUiSettingsMock()));
   jest.mocked(useUpdateUrlQuery).mockReturnValue(updateUrlQuery);
+  jest.mocked(useSessionsStatus).mockReturnValue({
+    status: { mobile: { installed: true, rebuilding: true, retentionDays: 30 } },
+    enable: jest.fn(),
+    enabling: false,
+    enableError: undefined,
+  } as unknown as ReturnType<typeof useSessionsStatus>);
   mockParams();
 });
 
 describe('MobileOverview', () => {
+  it('explains what the mobile summaries cannot show', async () => {
+    renderPage();
+
+    expect(
+      await screen.findByTestId('digitalExperienceMobileSummariesRebuilding')
+    ).toBeInTheDocument();
+  });
+
   it('shows the KPIs in order, with two-decimal crash and crash-free percentages', async () => {
     renderPage();
 

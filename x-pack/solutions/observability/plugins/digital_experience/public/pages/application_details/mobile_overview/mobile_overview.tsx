@@ -28,6 +28,7 @@ import { MobileUnreadableDataPrompt } from '../../../components/mobile_unreadabl
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { useFormatters, type Formatters } from '../../../hooks/use_formatters';
 import { useQueryParam } from '../../../hooks/use_query_param';
+import { useRangeStart } from '../../../hooks/use_range_start';
 import {
   COMPARE_LABEL,
   MOBILE_CRASH_FREE_SESSIONS_DESCRIPTION,
@@ -51,6 +52,8 @@ import { useMobileCrashRate } from './stability/use_mobile_crash_rate';
 import { useMobileFreezeRates } from './stability/use_mobile_freeze_rates';
 import { useMobileFreezes } from './stability/use_mobile_freezes';
 import { MobileToolbar, useMobileFilters } from './mobile_toolbar';
+import { MobileSummariesCallout } from './mobile_summaries_callout';
+import { useMobileSummariesReady } from './use_mobile_summaries_ready';
 import type { MobileKpisState } from './use_mobile_kpis';
 
 const APP_START_KPIS = { cold: 'coldStart', warm: 'warmStart' } as const;
@@ -256,6 +259,8 @@ export function MobileOverview({
   const { value: release, setValue: setRelease } = useQueryParam('release');
   const { value: compare, setValue: setCompare } = useQueryParam('compare');
   const isComparing = compare === 'true';
+  const { status: summariesStatus } = useMobileSummariesReady();
+  const rangeStart = useRangeStart();
   const healthSummaryTitleId = useGeneratedHtmlId({ prefix: 'healthSummaryTitle' });
   // Every release of the OS whatever the release filter, so colours don't change when filtering
   const rankedReleases = useMemo(
@@ -280,6 +285,11 @@ export function MobileOverview({
     <>
       <MobileToolbar kpis={kpis} isLoading={isLoading} onRefresh={refresh} />
       <EuiSpacer size="m" />
+      <MobileSummariesCallout
+        status={summariesStatus}
+        rangeStart={rangeStart}
+        compare={isComparing}
+      />
       {!errorPrompt && !hasNoData && currentKpis?.isPartial && (
         <>
           <KbnWarningCallout

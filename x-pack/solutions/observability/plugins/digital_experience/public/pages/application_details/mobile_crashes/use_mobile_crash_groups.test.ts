@@ -118,8 +118,7 @@ describe('useMobileCrashGroup', () => {
 
   it("sends what the group is, a freeze group's detail fetched again from the crash one's", async () => {
     const { result, rerender } = renderHook(
-      ({ kind }: { kind?: CrashGroupKind }) =>
-        useMobileCrashGroup('trailmap-android', 'npe', kind),
+      ({ kind }: { kind?: CrashGroupKind }) => useMobileCrashGroup('trailmap-android', 'npe', kind),
       { initialProps: {} }
     );
     await waitFor(() => expect(result.current.detail).toBe(DETAIL));

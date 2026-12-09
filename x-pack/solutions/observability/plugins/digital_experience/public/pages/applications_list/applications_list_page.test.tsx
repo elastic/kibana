@@ -141,8 +141,7 @@ const refreshSessionsStatus = jest.fn();
 /** The browser status, with healthy mobile summaries unless it says otherwise. */
 const withMobile = (
   status: SessionsStatus | SessionsStatusResponse | undefined
-): SessionsStatusResponse | undefined =>
-  status && { mobile: HEALTHY_SESSIONS, ...status };
+): SessionsStatusResponse | undefined => status && { mobile: HEALTHY_SESSIONS, ...status };
 
 const mockSessionsStatus = (overrides: Partial<SessionsStatusState> = {}) =>
   jest.mocked(useSessionsStatus).mockReturnValue({

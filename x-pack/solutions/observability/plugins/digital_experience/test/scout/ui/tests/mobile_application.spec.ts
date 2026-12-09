@@ -217,6 +217,40 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     });
   });
 
+  test('explains a mobile page whose summaries are not set up', async ({
+    page,
+    pageObjects: { digitalExperience },
+  }) => {
+    // The suite sets the summaries up, so the status says they aren't, as for a user who can't.
+    await page.route('**/internal/digital_experience/sessions/status', async (route) => {
+      const response = await route.fetch();
+      const status = await response.json();
+      await route.fulfill({
+        response,
+        json: {
+          ...status,
+          mobile: {
+            ...status.mobile,
+            installed: false,
+            rebuilding: false,
+            health: 'missing',
+            canEnable: false,
+            autoEnable: false,
+            setUpBlocker: null,
+          },
+        },
+      });
+    });
+
+    await digitalExperience.gotoApplication(MOBILE_APPS.android, {
+      ...TIME_RANGE,
+      source: 'otel',
+      applicationType: 'mobile',
+    });
+
+    await expect(page.getByTestId('digitalExperienceMobileSummariesNotSetUp')).toBeVisible();
+  });
+
   test('filters the page by a release from its table, and takes the filter off', async ({
     page,
     pageObjects: { digitalExperience },
