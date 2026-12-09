@@ -82,8 +82,13 @@ interface VegaLibraryEditorProps {
   /** Called with the library item that Save as new created. */
   onCreate?: (created: VegaLibraryItem) => void;
   defaultDataView?: DataView;
-  /** Whether the user may save library items. Without it, the editor can still be used to explore. */
+  /**
+   * Whether the user may save the item: a Vega library item, or a legacy Vega visualization.
+   * Without it, and without Save as new, the editor can still be used to explore.
+   */
   canSave: boolean;
+  /** Whether the user may create Vega library items, which Save as new does. */
+  canCreate: boolean;
   /** Whether "Save as new" is offered. Dashboard panels can't switch to the new item. */
   allowSaveAsNew?: boolean;
   /** Shows the preview in the panel being edited, instead of in a flyout. */
@@ -112,6 +117,7 @@ export const VegaLibraryEditor = ({
   item,
   defaultDataView,
   canSave,
+  canCreate,
   allowSaveAsNew = true,
   onCreate,
   onPreview,
@@ -135,6 +141,9 @@ export const VegaLibraryEditor = ({
   const [isDiscardConfirmOpen, setIsDiscardConfirmOpen] = useState(false);
 
   const isDirty = !isSameDraft(draft, savedDraft);
+  const canSaveAsNew = allowSaveAsNew && canCreate;
+  // Without permission to save the item, Save is shown disabled beside Save as new.
+  const canSaveAnything = canSave || canSaveAsNew;
   const canPreview = draft.spec !== previewedSpec.spec;
 
   // The data views follow the previewed spec, so they don't resolve on every keystroke.
@@ -238,7 +247,7 @@ export const VegaLibraryEditor = ({
   };
 
   const onClose = () => {
-    if (canSave && isDirty) {
+    if (canSaveAnything && isDirty) {
       setIsDiscardConfirmOpen(true);
       return;
     }
@@ -259,7 +268,7 @@ export const VegaLibraryEditor = ({
               </h2>
             </EuiTitle>
           </EuiFlexItem>
-          {canSave ? null : (
+          {canSaveAnything ? null : (
             <EuiFlexItem grow={false}>
               <EuiToolTip
                 content={i18n.translate('visTypeVega.libraryEditor.readOnlyTooltip', {
@@ -319,15 +328,14 @@ export const VegaLibraryEditor = ({
           isEnabled: canPreview || (!onPreview && !isPreviewOpen),
           'data-test-subj': 'vegaLibraryEditorPreviewButton',
         }}
-        hideSave={!canSave}
+        hideSave={!canSaveAnything}
         onSave={save}
         saveButtonLabel={saveLabel}
-        isSaveDisabled={!isDirty || hasTooManyFilters(draft.filters)}
+        isSaveDisabled={!canSave || !isDirty || hasTooManyFilters(draft.filters)}
         isSaving={isSaving}
         saveButtonDataTestSubj="vegaLibraryEditorSaveButton"
         saveMenuItems={
-          // Save as new isn't offered for a legacy Vega visualization.
-          allowSaveAsNew && !savedItem.isLegacy
+          canSaveAsNew
             ? [
                 {
                   name: i18n.translate('visTypeVega.libraryEditor.saveAsNewButtonLabel', {

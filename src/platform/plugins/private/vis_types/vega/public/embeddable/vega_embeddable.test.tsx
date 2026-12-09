@@ -1027,11 +1027,21 @@ describe('vegaEmbeddableFactory', () => {
 
     it('links the panel to the library item that Save as new created, keeping the panel fields', async () => {
       const timeRange = { from: 'now-7d', to: 'now' };
+      const drilldowns = [
+        {
+          label: 'Go to discover',
+          trigger: 'on_apply_filter',
+          type: 'discover_drilldown',
+          use_filters: true,
+          use_time_range: true,
+        },
+      ];
       const { api } = await buildByLegacyReference({
         title: 'Panel',
         description: 'Panel description',
         hide_title: true,
         time_range: timeRange,
+        drilldowns,
       });
       mockOpenVegaLibraryEditor.mockResolvedValueOnce({
         id: 'new-item',
@@ -1051,6 +1061,7 @@ describe('vegaEmbeddableFactory', () => {
           description: 'Panel description',
           hide_title: true,
           time_range: timeRange,
+          drilldowns,
           ref_id: 'new-item',
         })
       );

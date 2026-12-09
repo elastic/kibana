@@ -87,12 +87,14 @@ const lastPreviewState = () => mockPreview.mock.lastCall?.[0].serializedState;
 
 const renderEditor = ({
   canSave = true,
+  canCreate = canSave,
   allowSaveAsNew,
   onPreview,
   editorItem = item,
   onCreate,
 }: {
   canSave?: boolean;
+  canCreate?: boolean;
   allowSaveAsNew?: boolean;
   onPreview?: (state: VegaEditableState) => void;
   editorItem?: EditorItem;
@@ -116,6 +118,7 @@ const renderEditor = ({
       SearchBar={SearchBar}
       item={editorItem}
       canSave={canSave}
+      canCreate={canCreate}
       allowSaveAsNew={allowSaveAsNew}
       onPreview={onPreview}
       onCreate={onCreate}
@@ -329,14 +332,14 @@ describe('VegaLibraryEditor', () => {
         await screen.findByRole('heading', { name: 'Edit Vega visualization: Traffic chart' })
       ).toBeInTheDocument();
       expect(screen.queryByText(/legacy/i)).not.toBeInTheDocument();
-      expect(screen.getByTestId('vegaLibraryEditorSaveButton')).toBeDisabled();
+      expect(screen.getByTestId('vegaLibraryEditorSaveButtonPrimary')).toBeDisabled();
     });
 
     it('saves the edits to the legacy Vega visualization', async () => {
       const { client, core } = renderEditor({ editorItem: legacyItem });
 
       await userEvent.click(await screen.findByText('changeSpec'));
-      await userEvent.click(screen.getByTestId('vegaLibraryEditorSaveButton'));
+      await userEvent.click(screen.getByTestId('vegaLibraryEditorSaveButtonPrimary'));
 
       await waitFor(() =>
         expect(updateLegacyVegaVisualization).toHaveBeenCalledWith(core.http, 'legacy-vis', {
@@ -350,7 +353,9 @@ describe('VegaLibraryEditor', () => {
       expect(saveVegaToLibrary).not.toHaveBeenCalled();
       expect(core.notifications.toasts.addSuccess).toHaveBeenCalledWith('Saved "Traffic chart"');
       // Saved: nothing left to save.
-      await waitFor(() => expect(screen.getByTestId('vegaLibraryEditorSaveButton')).toBeDisabled());
+      await waitFor(() =>
+        expect(screen.getByTestId('vegaLibraryEditorSaveButtonPrimary')).toBeDisabled()
+      );
     });
 
     it('closes after saving from a panel', async () => {
@@ -372,7 +377,7 @@ describe('VegaLibraryEditor', () => {
       const { core, closeFlyout } = renderEditor({ editorItem: legacyItem, onPreview: jest.fn() });
 
       await userEvent.click(await screen.findByText('changeSpec'));
-      await userEvent.click(screen.getByTestId('vegaLibraryEditorSaveButton'));
+      await userEvent.click(screen.getByTestId('vegaLibraryEditorSaveButtonPrimary'));
 
       await waitFor(() =>
         expect(core.notifications.toasts.addError).toHaveBeenCalledWith(
@@ -383,21 +388,121 @@ describe('VegaLibraryEditor', () => {
       expect(closeFlyout).not.toHaveBeenCalled();
     });
 
-    it('does not offer Save as new', async () => {
-      renderEditor({ editorItem: legacyItem });
+    it('Save as new creates a Vega library item with the legacy details, leaving the legacy Vega visualization unchanged', async () => {
+      const created = {
+        id: 'new-item',
+        data: { ...legacyItem.data, spec: { format: 'hjson' as const, value: '{ mark: bar }' } },
+      };
+      jest.mocked(saveVegaToLibrary).mockResolvedValue(created);
+      const onCreate = jest.fn();
+      const { client, closeFlyout } = renderEditor({
+        editorItem: legacyItem,
+        onPreview: jest.fn(),
+        onCreate,
+      });
 
       await userEvent.click(await screen.findByText('changeSpec'));
+      await userEvent.click(screen.getByTestId('vegaLibraryEditorSaveButtonMenu'));
+      // The menu's popover ignores pointer events while it animates in.
+      fireEvent.click(await screen.findByTestId('vegaLibraryEditorSaveAsNewButton'));
 
-      expect(screen.getByTestId('vegaLibraryEditorSaveButton')).toBeEnabled();
-      expect(screen.queryByTestId('vegaLibraryEditorSaveButtonMenu')).not.toBeInTheDocument();
+      await waitFor(() => expect(onCreate).toHaveBeenCalledWith(created));
+      expect(saveVegaToLibrary).toHaveBeenCalledWith(
+        expect.objectContaining({
+          state: {
+            spec: { format: 'hjson', value: '{ mark: bar }' },
+            query: { language: 'kql', expression: 'bytes > 10' },
+          },
+          initialDetails: {
+            title: 'Traffic chart',
+            description: 'Requests by country',
+            tags: undefined,
+          },
+        })
+      );
+      expect(updateLegacyVegaVisualization).not.toHaveBeenCalled();
+      expect(client.update).not.toHaveBeenCalled();
+      // The panel switches to the new item once the editor closes.
+      expect(closeFlyout).toHaveBeenCalledTimes(1);
     });
 
-    it('is read only, like a library item, without permission to save', async () => {
+    it('changes nothing when Save as new is cancelled', async () => {
+      jest.mocked(saveVegaToLibrary).mockResolvedValue(undefined);
+      const onCreate = jest.fn();
+      const { client, closeFlyout } = renderEditor({
+        editorItem: legacyItem,
+        onPreview: jest.fn(),
+        onCreate,
+      });
+
+      await userEvent.click(await screen.findByText('changeSpec'));
+      await userEvent.click(screen.getByTestId('vegaLibraryEditorSaveButtonMenu'));
+      // The menu's popover ignores pointer events while it animates in.
+      fireEvent.click(await screen.findByTestId('vegaLibraryEditorSaveAsNewButton'));
+
+      await waitFor(() => expect(saveVegaToLibrary).toHaveBeenCalledTimes(1));
+      expect(onCreate).not.toHaveBeenCalled();
+      expect(updateLegacyVegaVisualization).not.toHaveBeenCalled();
+      expect(client.update).not.toHaveBeenCalled();
+      expect(closeFlyout).not.toHaveBeenCalled();
+      // The edits are still there to save.
+      expect(screen.getByTestId('vegaLibraryEditorSaveButtonPrimary')).toBeEnabled();
+    });
+
+    it('is read only, like a library item, without permission to save or create library items', async () => {
       renderEditor({ editorItem: legacyItem, canSave: false });
 
       expect(await screen.findByTestId('vegaLibraryEditorReadOnlyBadge')).toBeInTheDocument();
       expect(screen.queryByTestId('vegaLibraryEditorSaveButton')).not.toBeInTheDocument();
       expect(screen.queryByText(/legacy/i)).not.toBeInTheDocument();
+    });
+
+    describe('with permission to create library items but not to save it', () => {
+      it('disables Save and offers Save as new', async () => {
+        jest.mocked(saveVegaToLibrary).mockResolvedValue({ id: 'new-item', data: legacyItem.data });
+        const onCreate = jest.fn();
+        renderEditor({
+          editorItem: legacyItem,
+          canSave: false,
+          canCreate: true,
+          onPreview: jest.fn(),
+          onCreate,
+        });
+
+        await userEvent.click(await screen.findByText('changeSpec'));
+
+        expect(screen.getByTestId('vegaLibraryEditorSaveButtonPrimary')).toBeDisabled();
+        expect(screen.queryByTestId('vegaLibraryEditorReadOnlyBadge')).not.toBeInTheDocument();
+        await userEvent.click(screen.getByTestId('vegaLibraryEditorSaveButtonMenu'));
+        // The menu's popover ignores pointer events while it animates in.
+        fireEvent.click(await screen.findByTestId('vegaLibraryEditorSaveAsNewButton'));
+
+        await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
+        expect(updateLegacyVegaVisualization).not.toHaveBeenCalled();
+      });
+
+      it('asks before discarding changes, since they can still be saved as new', async () => {
+        const { closeFlyout } = renderEditor({
+          editorItem: legacyItem,
+          canSave: false,
+          canCreate: true,
+        });
+
+        await userEvent.click(await screen.findByText('changeSpec'));
+        await userEvent.click(screen.getByTestId('vegaLibraryEditorCloseButton'));
+
+        expect(await screen.findByTestId('vegaLibraryEditorDiscardModal')).toBeInTheDocument();
+        expect(closeFlyout).not.toHaveBeenCalled();
+      });
+    });
+
+    it('does not offer Save as new without permission to create library items', async () => {
+      renderEditor({ editorItem: legacyItem, canSave: true, canCreate: false });
+
+      await userEvent.click(await screen.findByText('changeSpec'));
+
+      expect(screen.getByTestId('vegaLibraryEditorSaveButton')).toBeEnabled();
+      expect(screen.queryByTestId('vegaLibraryEditorSaveButtonMenu')).not.toBeInTheDocument();
     });
   });
 

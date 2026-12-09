@@ -79,6 +79,14 @@ a legacy Vega visualization. Save writes the edit back through
 - The panel stays legacy-referencing and shows the saved content. Its title, time range and
   drilldowns don't change, and every dashboard that references the visualization shows the edit.
 
+Save as new creates a Vega library item with a new id, prefilled with the legacy title, and switches
+only that panel to a by-reference `vega` panel (`ref_id`) that keeps its title, description, hidden
+title setting, time range and drilldowns. The legacy Vega visualization and the other panels that
+show it don't change. It needs permission to create Vega library items, not to write
+`visualization` objects; without the latter, Save is shown disabled beside it. (Today the Visualize
+feature grants both together.) Save as new and unlink are the only ways a legacy-referencing panel
+converts.
+
 The Visualize library lists legacy Vega visualizations under the Vega type with a "Legacy" badge.
 Opening one opens the same editor, and Save updates it the same way. The legacy entry stays listed
 and can still be deleted.

@@ -42,6 +42,8 @@ export const openVegaLibraryEditor = async ({
   panel?: { parentApi: unknown; uuid: string; onPreview: (state: VegaEditableState) => void };
 } & VegaLibraryEditorTarget): Promise<VegaLibraryItem | undefined> => {
   const client = createVegaLibraryClient(core.http);
+  const isLegacy = target.legacyId !== undefined;
+  const canSaveVisualizations = Boolean(core.application.capabilities.visualize_v2?.save);
   let created: VegaLibraryItem | undefined;
 
   const loadItem = async () => {
@@ -76,9 +78,15 @@ export const openVegaLibraryEditor = async ({
         savedObjectsTagging={deps.savedObjectsTaggingOss?.getTaggingApi()}
         item={item}
         defaultDataView={defaultDataView}
-        canSave={Boolean(core.application.capabilities.visualize_v2?.save)}
-        // A panel couldn't switch to a new copy of the library item it references.
-        allowSaveAsNew={!panel}
+        // The Visualize feature grants writing `visualization` and `vega` objects together.
+        canSave={canSaveVisualizations}
+        canCreate={canSaveVisualizations}
+        allowSaveAsNew={
+          // A legacy-referencing panel switches to the library item that Save as new creates. A
+          // by-reference panel couldn't switch to a new copy of its library item, and the Visualize
+          // library doesn't offer Save as new for a legacy Vega visualization yet.
+          panel ? isLegacy : !isLegacy
+        }
         onPreview={panel?.onPreview}
         onCreate={(createdItem) => {
           created = createdItem;
