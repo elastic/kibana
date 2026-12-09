@@ -7,7 +7,7 @@
 
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { FilterDropdown } from './filter_dropdown';
 
@@ -70,13 +70,15 @@ describe('option actions in a team dropdown', () => {
     expect(screen.getByTestId('fPanel')).toBeInTheDocument();
   });
 
-  it('opens the flyout from View without selecting the option', () => {
+  it('opens the flyout from View without selecting the option', async () => {
     const onChangeMany = renderOpen();
 
     fireEvent.click(screen.getByTestId('fView-payments'));
 
     expect(mockOpen).toHaveBeenCalledWith({ kind: 'team', id: 'payments' });
     expect(onChangeMany).not.toHaveBeenCalled();
+    // The list closes as the flyout opens.
+    await waitFor(() => expect(screen.queryByTestId('fPanel')).not.toBeInTheDocument());
   });
 
   it('still selects when the row itself is clicked', () => {

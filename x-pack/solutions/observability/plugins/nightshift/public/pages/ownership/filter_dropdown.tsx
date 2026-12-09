@@ -253,6 +253,7 @@ export const FilterDropdown = ({
                 name={option.label}
                 suggested={option.group === 'suggested'}
                 testSubject={testSubject}
+                onView={() => setIsOpen(false)}
               />
             </EuiFlexItem>
           ) : null}

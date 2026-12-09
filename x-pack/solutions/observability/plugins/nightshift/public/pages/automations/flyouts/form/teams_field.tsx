@@ -10,7 +10,7 @@ import { EuiComboBox, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { useOwnershipTeams } from '../../../../data/ownership/use_ownership_api';
 import { teamGroups, type TeamOption } from '../../../ownership/team_combo_box';
-import { OptionActions } from '../../../ownership/option_actions';
+import { closeComboList, OptionActions } from '../../../ownership/option_actions';
 import { StateMark } from '../../../ownership/state_badge';
 
 export const teamLabels = {
@@ -71,6 +71,7 @@ export const AutomationTeamsField = ({
                 name={option.label}
                 suggested={!option.value.confirmed}
                 testSubject="automationTeam"
+                onView={closeComboList}
               />
             </EuiFlexItem>
           </EuiFlexGroup>

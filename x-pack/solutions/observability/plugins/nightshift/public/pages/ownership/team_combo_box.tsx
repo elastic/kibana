@@ -15,7 +15,7 @@ import {
 import { isAccepted, type OwnershipTeam } from '@kbn/nightshift-investigations-plugin/common';
 import { i18n } from '@kbn/i18n';
 import React, { useMemo } from 'react';
-import { OptionActions } from './option_actions';
+import { closeComboList, OptionActions } from './option_actions';
 import { StateMark } from './state_badge';
 
 export interface TeamOption {
@@ -115,6 +115,7 @@ export const TeamComboBox = ({
                 name={option.label}
                 suggested={!option.value.confirmed}
                 testSubject={testSubject}
+                onView={closeComboList}
               />
             </EuiFlexItem>
             <EuiFlexItem grow={false}>

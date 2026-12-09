@@ -14,6 +14,11 @@ import {
   type OwnershipRecordKind,
 } from './use_confirm_ownership_record';
 
+/** Closes a combo box list: it closes when its input loses focus. */
+export const closeComboList = () => {
+  (document.activeElement as HTMLElement | null)?.blur?.();
+};
+
 const stop = (event: React.SyntheticEvent) => {
   // The row is a choice; these act on the record and leave the selection alone.
   event.stopPropagation();
@@ -62,12 +67,15 @@ export const OptionActions = ({
   name,
   suggested,
   testSubject,
+  onView,
 }: {
   kind: OwnershipRecordKind;
   id: string;
   name: string;
   suggested: boolean;
   testSubject: string;
+  /** Called as the flyout opens, so the list the option sits in can close. */
+  onView?: () => void;
 }) => {
   const open = useOpenObjectInPlace();
   const { confirm, canManage } = useConfirmOwnershipRecord();
@@ -97,7 +105,10 @@ export const OptionActions = ({
       ) : null}
       <EuiToolTip content={view} disableScreenReaderOutput>
         <RowAction
-          onAct={() => open({ kind, id })}
+          onAct={() => {
+            onView?.();
+            open({ kind, id });
+          }}
           aria-label={view}
           data-test-subj={`${testSubject}View-${id}`}
         >
