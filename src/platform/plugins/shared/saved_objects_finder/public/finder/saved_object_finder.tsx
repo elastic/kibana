@@ -41,6 +41,7 @@ import {
 
 import type { FinderAttributes, SavedObjectCommon } from '../../common';
 import { LISTING_LIMIT_SETTING } from '../../common';
+import { getFindItemsFromContentClient } from './get_find_items_from_content_client';
 
 const PAGE_SIZE_OPTIONS = [5, 10, 15, 25];
 
@@ -67,15 +68,51 @@ interface SavedObjectFinderState {
   isFetchingItems: boolean;
 }
 
+export interface SavedObjectFinderFindItemsParams {
+  /** Saved object types to search. */
+  types: string[];
+  /** Search text. Already formatted as a prefix query, e.g. `foo*`. */
+  search?: string;
+  /** Tags to filter by. */
+  tags?: { included?: string[] };
+  /** Maximum number of items to return. */
+  limit?: number;
+}
+
+export interface SavedObjectFinderFindItemsResult {
+  hits: Array<SavedObjectCommon<FinderAttributes>>;
+}
+
+export type SavedObjectFinderFindItems = (
+  params: SavedObjectFinderFindItemsParams
+) => Promise<SavedObjectFinderFindItemsResult>;
+
 interface SavedObjectFinderServices {
   savedObjectsTagging?: SavedObjectsTaggingApi;
-  contentClient: ContentClient;
   uiSettings: IUiSettingsClient;
 }
 
+/**
+ * Either pass `findItems`, or pass `services.contentClient` (deprecated).
+ */
+type SavedObjectFinderSearch =
+  | {
+      /** Searches for saved objects of the requested types. */
+      findItems: SavedObjectFinderFindItems;
+      services: SavedObjectFinderServices;
+    }
+  | {
+      findItems?: undefined;
+      services: SavedObjectFinderServices & {
+        /**
+         * @deprecated Pass `findItems` instead. The finder uses `contentClient.mSearch` when `findItems` is not provided.
+         */
+        contentClient: ContentClient;
+      };
+    };
+
 interface BaseSavedObjectFinder {
   id: string;
-  services: SavedObjectFinderServices;
   onChoose?: (
     id: SavedObjectCommon['id'],
     type: SavedObjectCommon['type'],
@@ -104,7 +141,11 @@ interface SavedObjectFinderInitialPageSize extends BaseSavedObjectFinder {
   fixedPageSize?: undefined;
 }
 
-export type SavedObjectFinderProps = SavedObjectFinderFixedPage | SavedObjectFinderInitialPageSize;
+export type SavedObjectFinderProps = (
+  | SavedObjectFinderFixedPage
+  | SavedObjectFinderInitialPageSize
+) &
+  SavedObjectFinderSearch;
 
 class SavedObjectFinderUiClass extends React.Component<
   SavedObjectFinderProps & EuiTablePersistInjectedProps<SavedObjectFinderItem>,
@@ -112,9 +153,18 @@ class SavedObjectFinderUiClass extends React.Component<
 > {
   private isComponentMounted: boolean = false;
 
+  private getFindItems(): SavedObjectFinderFindItems {
+    const props = this.props;
+    if (props.findItems) {
+      return props.findItems;
+    }
+    return getFindItemsFromContentClient(props.services.contentClient);
+  }
+
   private debouncedFetch = debounce(async (query: Query) => {
     const metaDataMap = this.getSavedObjectMetaDataMap();
-    const { contentClient, uiSettings } = this.props.services;
+    const findItems = this.getFindItems();
+    const { uiSettings } = this.props.services;
 
     const { queryText, visibleTypes, selectedTags } = parseQuery(
       query,
@@ -132,13 +182,11 @@ class SavedObjectFinderUiClass extends React.Component<
 
     const types = visibleTypes ?? Object.keys(metaDataMap);
 
-    const response = await contentClient.mSearch<SavedObjectCommon<FinderAttributes>>({
-      contentTypes: types.map((type) => ({ contentTypeId: type })),
-      query: {
-        text: queryText ? `${queryText}*` : undefined,
-        ...(includeTags?.length ? { tags: { included: includeTags } } : {}),
-        limit: uiSettings.get(LISTING_LIMIT_SETTING), // TODO: support pagination,
-      },
+    const response = await findItems({
+      types,
+      search: queryText ? `${queryText}*` : undefined,
+      ...(includeTags?.length ? { tags: { included: includeTags } } : {}),
+      limit: uiSettings.get(LISTING_LIMIT_SETTING), // TODO: support pagination,
     });
 
     const savedObjects = response.hits
