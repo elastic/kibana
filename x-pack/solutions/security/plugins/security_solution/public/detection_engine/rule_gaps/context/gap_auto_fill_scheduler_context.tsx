@@ -24,6 +24,8 @@ interface GapAutoFillSchedulerContextValue {
   scheduler: GapAutoFillSchedulerResponse | undefined;
   isSchedulerLoading: boolean;
   isSchedulerFetching: boolean;
+  /** Fetches the scheduler again, e.g. when a dialog that writes it opens */
+  refetchScheduler: () => void;
   /**
    * True when the scheduler could not be fetched for a reason other than it not existing yet.
    * While this is set the scheduler's state is unknown, so it must not be overwritten.
@@ -50,6 +52,7 @@ export const GapAutoFillSchedulerProvider = ({ children }: { children: React.Rea
     isLoading: isSchedulerLoading,
     isFetching: isSchedulerFetching,
     error: schedulerError,
+    refetch: refetchScheduler,
   } = useGetGapAutoFillScheduler({
     enabled: canAccessGapAutoFill,
   });
@@ -84,6 +87,7 @@ export const GapAutoFillSchedulerProvider = ({ children }: { children: React.Rea
       scheduler: isSchedulerMissing ? undefined : scheduler,
       isSchedulerLoading,
       isSchedulerFetching,
+      refetchScheduler,
       hasSchedulerFetchError,
 
       hasErrors,
@@ -97,6 +101,7 @@ export const GapAutoFillSchedulerProvider = ({ children }: { children: React.Rea
     scheduler,
     isSchedulerLoading,
     isSchedulerFetching,
+    refetchScheduler,
     schedulerError,
     errorLogsData,
   ]);

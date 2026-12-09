@@ -44,6 +44,7 @@ describe('RuleSettingsModal', () => {
   const addError = jest.fn();
   const upsertMutateAsync = jest.fn();
   const patchMutateAsync = jest.fn();
+  const refetchScheduler = jest.fn();
   const uiSettingsGet = jest.fn();
   const uiSettingsSet = jest.fn();
 
@@ -76,6 +77,7 @@ describe('RuleSettingsModal', () => {
       scheduler,
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      refetchScheduler,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -144,6 +146,7 @@ describe('RuleSettingsModal', () => {
       },
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      refetchScheduler,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -175,6 +178,7 @@ describe('RuleSettingsModal', () => {
       scheduler: { ...scheduler, enabled: true, excludedReasons: [] },
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      refetchScheduler,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -202,6 +206,7 @@ describe('RuleSettingsModal', () => {
       scheduler: undefined,
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      refetchScheduler,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -222,6 +227,7 @@ describe('RuleSettingsModal', () => {
       scheduler: undefined,
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      refetchScheduler,
       hasSchedulerFetchError: true,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -252,6 +258,7 @@ describe('RuleSettingsModal', () => {
       scheduler: undefined,
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      refetchScheduler,
       hasSchedulerFetchError: true,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -273,6 +280,7 @@ describe('RuleSettingsModal', () => {
       scheduler: undefined,
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      refetchScheduler,
       hasSchedulerFetchError: true,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -301,6 +309,7 @@ describe('RuleSettingsModal', () => {
       scheduler: undefined,
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      refetchScheduler,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -355,6 +364,7 @@ describe('RuleSettingsModal', () => {
       scheduler: undefined,
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      refetchScheduler,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -377,11 +387,29 @@ describe('RuleSettingsModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the switch off and writes no scheduler once the scheduler was deleted through the API', async () => {
+  it('fetches the scheduler again on open and keeps Save disabled until that fetch returns', () => {
+    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+      canAccessGapAutoFill: true,
+      canEditGapAutoFill: true,
+      hasEnterpriseLicense: true,
+      scheduler: { ...scheduler, enabled: true },
+      isSchedulerLoading: false,
+      isSchedulerFetching: true,
+      refetchScheduler,
+      hasSchedulerFetchError: false,
+      hasErrors: false,
+      latestErrorTimestamp: undefined,
+      totalErrors: 0,
+    });
     const { rerender } = render(<RuleSettingsModal isOpen={true} onClose={onClose} />, {
       wrapper: TestProviders,
     });
-    // Rendered with the enabled fixture: the switch is on
+
+    expect(refetchScheduler).toHaveBeenCalledTimes(1);
+    // The page-level query never refetches by itself, so the state shown now may be stale
+    expect(screen.getByTestId('rule-settings-enable-switch')).toBeDisabled();
+    expect(screen.getByTestId('rule-settings-save')).toBeDisabled();
+
     mockUseGapAutoFillSchedulerContext.mockReturnValue({
       canAccessGapAutoFill: true,
       canEditGapAutoFill: true,
@@ -389,15 +417,38 @@ describe('RuleSettingsModal', () => {
       scheduler: { ...scheduler, enabled: true },
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      refetchScheduler,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
       totalErrors: 0,
     });
     rerender(<RuleSettingsModal isOpen={true} onClose={onClose} />);
+    expect(refetchScheduler).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('rule-settings-enable-switch')).toBeEnabled();
+    expect(screen.getByTestId('rule-settings-save')).toBeEnabled();
+  });
+
+  it('shows the switch off and writes no scheduler once the scheduler was deleted through the API', async () => {
+    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+      canAccessGapAutoFill: true,
+      canEditGapAutoFill: true,
+      hasEnterpriseLicense: true,
+      scheduler: { ...scheduler, enabled: true },
+      isSchedulerLoading: false,
+      isSchedulerFetching: false,
+      refetchScheduler,
+      hasSchedulerFetchError: false,
+      hasErrors: false,
+      latestErrorTimestamp: undefined,
+      totalErrors: 0,
+    });
+    const { rerender } = render(<RuleSettingsModal isOpen={true} onClose={onClose} />, {
+      wrapper: TestProviders,
+    });
     expect(screen.getByTestId('rule-settings-enable-switch')).toBeChecked();
 
-    // A refetch finds it deleted: the context drops it and the switch must follow
+    // The refetch on open finds it deleted: the context drops it and the switch must follow
     mockUseGapAutoFillSchedulerContext.mockReturnValue({
       canAccessGapAutoFill: true,
       canEditGapAutoFill: true,
@@ -405,6 +456,7 @@ describe('RuleSettingsModal', () => {
       scheduler: undefined,
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      refetchScheduler,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -430,6 +482,7 @@ describe('RuleSettingsModal', () => {
       scheduler: undefined,
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      refetchScheduler,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -468,6 +521,7 @@ describe('RuleSettingsModal', () => {
       scheduler: { ...scheduler, enabled: true },
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      refetchScheduler,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -541,6 +595,7 @@ describe('RuleSettingsModal', () => {
       scheduler,
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      refetchScheduler,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -571,6 +626,7 @@ describe('RuleSettingsModal', () => {
       scheduler: undefined,
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      refetchScheduler,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -593,6 +649,7 @@ describe('RuleSettingsModal', () => {
       scheduler: undefined,
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      refetchScheduler,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -626,6 +683,7 @@ describe('RuleSettingsModal', () => {
       scheduler: undefined,
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      refetchScheduler,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,

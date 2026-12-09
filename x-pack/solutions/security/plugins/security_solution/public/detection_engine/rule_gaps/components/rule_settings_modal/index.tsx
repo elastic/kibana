@@ -71,6 +71,8 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
     canAccessGapAutoFill,
     scheduler: gapAutoFillScheduler,
     isSchedulerLoading: isLoadingGapAutoFillScheduler,
+    isSchedulerFetching,
+    refetchScheduler,
     hasSchedulerFetchError,
   } = useGapAutoFillSchedulerContext();
 
@@ -86,6 +88,14 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
   const [enabled, setEnabled] = useState<boolean>(false);
   const [includeDisabledGaps, setIncludeDisabledGaps] = useState<boolean>(false);
   const [isLogsFlyoutOpen, setIsLogsFlyoutOpen] = useState<boolean>(false);
+
+  // The scheduler query never refetches on its own (no interval, no refetch on focus), so a
+  // scheduler deleted or changed through the API since the page loaded would be saved over
+  useEffect(() => {
+    if (isOpen && canAccessGapAutoFill) {
+      refetchScheduler();
+    }
+  }, [isOpen, canAccessGapAutoFill, refetchScheduler]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -105,11 +115,26 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
 
   const isSaving = upsertMutation.isLoading || patchMutation.isLoading;
 
+  // While the refetch on open is in flight the switch shows the previous state, so neither it
+  // nor Save may act on it
+  const isSchedulerStateUnknown =
+    isLoadingGapAutoFillScheduler || isSchedulerFetching || hasSchedulerFetchError;
+  const isFormElementDisabled =
+    isSaving || (canAccessGapAutoFill && (isSchedulerStateUnknown || !canEditGapAutoFill));
+  const canSaveAutoFill = canAccessGapAutoFill && canEditGapAutoFill && !isSchedulerStateUnknown;
+  const canSaveGapScope = gapReasonDetectionEnabled && canSaveAdvancedSettings;
+  // Nothing may be saved while the scheduler is being fetched: the switch may still show the
+  // state from before an API change
+  const isSaveDisabled =
+    isSaving ||
+    (canAccessGapAutoFill && isSchedulerFetching) ||
+    (!canSaveAutoFill && !canSaveGapScope);
+
   const onSave = async () => {
     try {
       // Only write the scheduler when its current state is known: after a failed fetch a
       // create would silently replace an existing scheduler with defaults.
-      if (canAccessGapAutoFill && canEditGapAutoFill && !hasSchedulerFetchError) {
+      if (canSaveAutoFill) {
         // With no scheduler and the switch off there is nothing to write
         if (gapAutoFillScheduler || enabled) {
           const excludedReasons = buildExcludedReasons(
@@ -154,17 +179,6 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
     }
   };
 
-  const isFormElementDisabled =
-    isSaving ||
-    (canAccessGapAutoFill &&
-      (isLoadingGapAutoFillScheduler || hasSchedulerFetchError || !canEditGapAutoFill));
-  const canSaveAutoFill =
-    canAccessGapAutoFill &&
-    canEditGapAutoFill &&
-    !isLoadingGapAutoFillScheduler &&
-    !hasSchedulerFetchError;
-  const canSaveGapScope = gapReasonDetectionEnabled && canSaveAdvancedSettings;
-  const isSaveDisabled = isSaving || (!canSaveAutoFill && !canSaveGapScope);
 
   if (!canAccessGapAutoFill && !gapReasonDetectionEnabled) return null;
 

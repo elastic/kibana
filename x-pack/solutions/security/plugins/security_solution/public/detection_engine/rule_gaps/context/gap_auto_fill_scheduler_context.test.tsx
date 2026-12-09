@@ -67,18 +67,22 @@ describe('GapAutoFillSchedulerProvider', () => {
     mockUseFindGapAutoFillSchedulerLogs.mockReturnValue({ data: undefined });
   });
 
-  it('exposes the fetched scheduler', () => {
+  it('exposes the fetched scheduler and its refetch', () => {
+    const refetch = jest.fn();
     mockUseGetGapAutoFillScheduler.mockReturnValue({
       data: scheduler,
       isLoading: false,
       isFetching: false,
       error: null,
+      refetch,
     });
 
     const { result } = renderContext();
 
     expect(result.current.scheduler).toEqual(scheduler);
     expect(result.current.hasSchedulerFetchError).toBe(false);
+    result.current.refetchScheduler();
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 
   it('drops the previously fetched scheduler once a refetch returns 404, e.g. after a DELETE through the API', () => {
