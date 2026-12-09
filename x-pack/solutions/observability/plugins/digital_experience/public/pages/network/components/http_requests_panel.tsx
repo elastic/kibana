@@ -24,7 +24,7 @@ const TITLE = i18n.translate('xpack.digitalExperience.network.httpRequests.title
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.network.httpRequests.subtitle', {
   defaultMessage:
-    'The fetch and XHR calls made the most. A failure is an error status or no response. Open the trace of a slow or failed call to see what the backend did; a call whose trace has no backend spans is not linked.',
+    'The fetch and XHR calls made the most. A failure is an error status or no response. Open the trace of a slow or failed call to see what the backend did; a call whose trace has no backend spans is not linked, and one APM cannot open opens in Discover.',
 });
 
 const METHOD_LABEL = i18n.translate('xpack.digitalExperience.network.httpRequests.method', {

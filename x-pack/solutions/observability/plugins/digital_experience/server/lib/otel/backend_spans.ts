@@ -8,11 +8,12 @@
 import type { ApmDataAccessPluginSetup } from '@kbn/apm-data-access-plugin/server';
 import { PROCESSOR_EVENT, TELEMETRY_SDK_LANGUAGE, TRACE_ID } from '@kbn/apm-types';
 import { ProcessorEvent } from '@kbn/apm-types-shared';
-import type { SavedObjectsClientContract } from '@kbn/core/server';
+import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import { dateRangeQuery, termQuery, termsQuery } from '@kbn/es-query';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { BROWSER_SDK_LANGUAGE, OTEL_TRACES_INDEX } from '../../../common/otel_data';
 import { TRACE_TIME_MARGIN_MS } from '../../../common/trace_time_margin';
+import { describeError } from '../helpers/errors';
 import { otelSearchDefaults } from './queries';
 
 /** Name of the APM span that traces the search for the backend spans of browser traces. */
@@ -42,7 +43,8 @@ export const getBackendTraceIndices = async (
  * The spans of the given traces that a backend service wrote, per trace: every span and transaction
  * of a trace in the range but those of a browser SDK, which are the requests the traces start from,
  * and not the errors and metrics APM keeps next to them. `trace.id` is an alias in the OTel
- * indices, so one field reads APM Server's and OTel's spans alike.
+ * indices, so one field reads APM Server's and OTel's spans alike. Each trace also counts its
+ * transactions, which APM's trace link looks a trace up by: native OTel spans have none.
  */
 export const backendSpansSearch = ({
   indices,
@@ -77,13 +79,32 @@ export const backendSpansSearch = ({
       },
     },
     aggs: {
-      traces: { terms: { field: TRACE_ID, size: traceIds.length } },
+      traces: {
+        terms: { field: TRACE_ID, size: traceIds.length },
+        aggs: {
+          transactions: { filter: { term: { [PROCESSOR_EVENT]: ProcessorEvent.transaction } } },
+        },
+      },
     },
   };
 };
 
+/** What a backend service reported for one trace. */
+export interface BackendTrace {
+  /** The spans of backend services in the trace. */
+  spanCount: number;
+  /**
+   * Whether APM can open the trace: a service reported a transaction for it, which APM's trace link
+   * looks the trace up by. The spans of an OpenTelemetry SDK have none (no `processor.event`), so
+   * APM lists no trace for them.
+   */
+  openableInApm: boolean;
+}
+
+const NO_BACKEND: BackendTrace = { spanCount: 0, openableInApm: false };
+
 /** The backend spans of each of the traces; a trace without any is left out of the map. */
-export const getBackendSpanCounts = async ({
+export const getBackendTraces = async ({
   esClient,
   indices,
   traceIds,
@@ -95,7 +116,7 @@ export const getBackendSpanCounts = async ({
   traceIds: string[];
   start: number;
   end: number;
-}): Promise<Map<string, number>> => {
+}): Promise<Map<string, BackendTrace>> => {
   if (traceIds.length === 0) {
     return new Map();
   }
@@ -104,6 +125,70 @@ export const getBackendSpanCounts = async ({
     backendSpansSearch({ indices, traceIds, start, end })
   );
   return new Map(
-    (aggregations?.traces.buckets ?? []).map(({ key, doc_count: count }) => [String(key), count])
+    (aggregations?.traces.buckets ?? []).map(({ key, doc_count: spanCount, transactions }) => [
+      String(key),
+      { spanCount, openableInApm: transactions.doc_count > 0 },
+    ])
   );
+};
+
+/** A request of a browser, to follow into the trace it started. */
+export interface TracedRequest {
+  traceId: string;
+  /** When the request started, as an ISO 8601 string. */
+  startTime: string;
+  durationMs: number;
+}
+
+/**
+ * The backend spans of the traces of the requests, looked for over the time of the requests
+ * themselves, widened by the margin of a trace, so a long tab range does not reach through the
+ * indices of that whole time. Every trace looked for is in the map, with none when no backend
+ * service wrote a span for it. `undefined` when there is no trace to look for, and when the count
+ * can't be made (no read access to the indices, or a failed search), which is logged: what the
+ * count is for is on top of the requests, so they are not lost.
+ */
+export const getBackendTracesOfRequests = async ({
+  esClient,
+  getBackendIndices,
+  logger,
+  requests,
+  maxTraces = Infinity,
+  description,
+}: {
+  esClient: TracedElasticsearchClient;
+  /** The indices backend spans are in; read only when there is a trace to look for. */
+  getBackendIndices: () => Promise<string>;
+  logger: Logger;
+  requests: TracedRequest[];
+  /** The most traces to look for; the requests of the others are not counted. */
+  maxTraces?: number;
+  /** What the traces are, for the log when they can't be counted. */
+  description: string;
+}): Promise<Map<string, BackendTrace> | undefined> => {
+  const traceIds = [...new Set(requests.map(({ traceId }) => traceId))].slice(0, maxTraces);
+  if (traceIds.length === 0) {
+    return undefined;
+  }
+
+  const looked = new Set(traceIds);
+  const times = requests
+    .filter(({ traceId }) => looked.has(traceId))
+    .map(({ startTime, durationMs }) => ({
+      start: Date.parse(startTime),
+      end: Date.parse(startTime) + durationMs,
+    }));
+  try {
+    const found = await getBackendTraces({
+      esClient,
+      indices: await getBackendIndices(),
+      traceIds,
+      start: Math.min(...times.map(({ start }) => start)),
+      end: Math.max(...times.map(({ end }) => end)),
+    });
+    return new Map(traceIds.map((traceId) => [traceId, found.get(traceId) ?? NO_BACKEND]));
+  } catch (error) {
+    logger.warn(`Could not count the backend spans of ${description}: ${describeError(error)}`);
+    return undefined;
+  }
 };

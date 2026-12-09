@@ -141,12 +141,14 @@ describe('toHttpRequests', () => {
       startTime: '2021-01-18T12:30:00.000Z',
       durationMs: 900,
       backendSpanCount: null,
+      openableInApm: null,
     });
     expect(group.slowestFailedRequest).toEqual({
       traceId: 'b'.repeat(32),
       startTime: '2021-01-18T12:31:00.000Z',
       durationMs: 400,
       backendSpanCount: null,
+      openableInApm: null,
     });
   });
 

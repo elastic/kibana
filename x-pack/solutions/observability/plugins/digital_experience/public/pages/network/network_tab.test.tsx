@@ -44,12 +44,14 @@ const RESPONSE: ApplicationNetworkResponse = {
         startTime: '2021-01-18T12:32:30.000Z',
         durationMs: 50,
         backendSpanCount: 2,
+        openableInApm: true,
       },
       slowestFailedRequest: {
         traceId: 'a'.repeat(32),
         startTime: '2021-01-18T12:32:30.000Z',
         durationMs: 50,
         backendSpanCount: 2,
+        openableInApm: true,
       },
     },
   ],
@@ -98,6 +100,7 @@ const mockKibanaServices = (services: object = {}) => {
       getUrlForApp: (_appId: string, { path }: { path: string }) => `/app/apm${path}`,
     },
     unifiedSearch: { ui: { SearchBar } },
+    share: { url: { locators: { get: () => undefined } } },
     ...services,
   } as unknown as ReturnType<typeof useKibanaServices>);
 };

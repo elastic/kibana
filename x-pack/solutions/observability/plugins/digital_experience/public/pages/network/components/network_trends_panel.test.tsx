@@ -24,6 +24,7 @@ interface EmbeddableProps {
   query: { language: string; query: string };
   lastReloadRequestTime?: number;
   withDefaultActions?: boolean;
+  onBrushEnd?: (event: { range: number[]; preventDefault: () => void }) => void;
 }
 
 const EmbeddableComponent = jest.fn((_props: EmbeddableProps) => (
@@ -39,6 +40,8 @@ const lastProps = (): EmbeddableProps => {
 };
 
 const stateOf = (props: EmbeddableProps): string => JSON.stringify(props.attributes.state);
+
+const setTimeRange = jest.fn();
 
 const renderPanel = (lastReloadRequestTime?: number) =>
   render(
@@ -59,7 +62,7 @@ beforeEach(() => {
   jest.mocked(useTimeRange).mockReturnValue({
     timeRange: { rangeFrom: 'now-24h', rangeTo: 'now' },
     isTimeRangeInUrl: true,
-    setTimeRange: jest.fn(),
+    setTimeRange,
   });
 });
 
@@ -96,6 +99,39 @@ describe('NetworkTrendsPanel', () => {
     expect(stateOf(lastProps())).toContain('server_error');
     expect(screen.getByText('Requests by response status')).toBeInTheDocument();
     expect(screen.getByText(/by the class of their response status/)).toBeInTheDocument();
+  });
+
+  it('shows the description of the trend picked and keeps the others out of sight, in the same space', () => {
+    renderPanel();
+    const latency = screen.getByText(/median, 95th percentile and average duration/);
+    const failureRate = screen.getByText(/The share of the HTTP requests that failed/);
+
+    expect(latency).toBeVisible();
+    expect(failureRate).not.toBeVisible();
+
+    fireEvent.click(screen.getByTestId('digitalExperienceNetworkTrend-failureRate'));
+
+    expect(latency).not.toBeVisible();
+    expect(failureRate).toBeVisible();
+    // They sit in one grid cell, so the tallest sets the height whichever is shown
+    expect(latency.parentElement).toHaveStyle({ display: 'grid' });
+    expect(latency.parentElement).toBe(failureRate.parentElement);
+  });
+
+  it("selects the range dragged over the chart as the tab's range, not Lens's global one", () => {
+    renderPanel();
+    const preventDefault = jest.fn();
+
+    lastProps().onBrushEnd?.({
+      range: [Date.UTC(2021, 0, 18, 12), Date.UTC(2021, 0, 18, 13)],
+      preventDefault,
+    });
+
+    expect(setTimeRange).toHaveBeenCalledWith({
+      rangeFrom: '2021-01-18T12:00:00.000Z',
+      rangeTo: '2021-01-18T13:00:00.000Z',
+    });
+    expect(preventDefault).toHaveBeenCalled();
   });
 
   it("reloads the chart when the tab's Refresh is clicked", () => {

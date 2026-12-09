@@ -7,12 +7,14 @@
 
 import type { ApmDataAccessPluginSetup } from '@kbn/apm-data-access-plugin/server';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { createTracedEsClientMock } from '../create_digital_experience_traced_es_client.test_helpers';
 import {
   DEFAULT_BACKEND_TRACE_INDICES,
   backendSpansSearch,
-  getBackendSpanCounts,
   getBackendTraceIndices,
+  getBackendTraces,
+  getBackendTracesOfRequests,
 } from './backend_spans';
 
 const MARGIN_MS = 5 * 60_000;
@@ -45,6 +47,19 @@ describe('backendSpansSearch', () => {
       { terms: { 'processor.event': ['error', 'metric'] } },
     ]);
     expect(request.aggs.traces.terms).toEqual({ field: 'trace.id', size: 2 });
+  });
+
+  it('counts the transactions of each trace, which APM opens a trace by, as native OTel spans have none', () => {
+    const { aggs } = backendSpansSearch({
+      indices: 'traces-apm*,traces-*.otel-*',
+      traceIds: TRACE_IDS,
+      start: 0,
+      end: 1,
+    });
+
+    expect(aggs.traces.aggs.transactions).toEqual({
+      filter: { term: { 'processor.event': 'transaction' } },
+    });
   });
 
   it('leaves out the errors and metrics of APM, which the legacy apm-* indices keep next to spans', () => {
@@ -97,29 +112,41 @@ describe('backendSpansSearch', () => {
   });
 });
 
-describe('getBackendSpanCounts', () => {
-  it('maps each trace to its backend spans, and leaves out a trace without any', async () => {
+describe('getBackendTraces', () => {
+  it('maps each trace to its backend spans and whether APM can open it, and leaves out a trace without any', async () => {
     const { client, esClient } = createTracedEsClientMock();
     client.search.mockResolvedValue({
-      aggregations: { traces: { buckets: [{ key: TRACE_IDS[0], doc_count: 7 }] } },
+      aggregations: {
+        traces: {
+          buckets: [
+            { key: TRACE_IDS[0], doc_count: 7, transactions: { doc_count: 2 } },
+            { key: TRACE_IDS[1], doc_count: 3, transactions: { doc_count: 0 } },
+          ],
+        },
+      },
     } as never);
 
-    const counts = await getBackendSpanCounts({
+    const traces = await getBackendTraces({
       esClient,
       indices: 'traces-apm*',
-      traceIds: TRACE_IDS,
+      traceIds: [...TRACE_IDS, 'c'.repeat(32)],
       start: 0,
       end: 1,
     });
 
-    expect(counts).toEqual(new Map([[TRACE_IDS[0], 7]]));
+    expect(traces).toEqual(
+      new Map([
+        [TRACE_IDS[0], { spanCount: 7, openableInApm: true }],
+        [TRACE_IDS[1], { spanCount: 3, openableInApm: false }],
+      ])
+    );
     expect(client.search).toHaveBeenCalledTimes(1);
   });
 
   it('does not search without a trace', async () => {
     const { client, esClient } = createTracedEsClientMock();
 
-    const counts = await getBackendSpanCounts({
+    const traces = await getBackendTraces({
       esClient,
       indices: 'traces-apm*',
       traceIds: [],
@@ -127,17 +154,124 @@ describe('getBackendSpanCounts', () => {
       end: 1,
     });
 
-    expect(counts).toEqual(new Map());
+    expect(traces).toEqual(new Map());
     expect(client.search).not.toHaveBeenCalled();
   });
 
-  it('has no counts when the search returns no aggregations', async () => {
+  it('has no traces when the search returns no aggregations', async () => {
     const { client, esClient } = createTracedEsClientMock();
     client.search.mockResolvedValue({} as never);
 
     await expect(
-      getBackendSpanCounts({ esClient, indices: 'x', traceIds: TRACE_IDS, start: 0, end: 1 })
+      getBackendTraces({ esClient, indices: 'x', traceIds: TRACE_IDS, start: 0, end: 1 })
     ).resolves.toEqual(new Map());
+  });
+});
+
+describe('getBackendTracesOfRequests', () => {
+  const request = (traceId: string, startTime: string, durationMs = 100) => ({
+    traceId,
+    startTime,
+    durationMs,
+  });
+
+  const setup = () => {
+    const { client, esClient } = createTracedEsClientMock();
+    const logger = loggingSystemMock.createLogger();
+    const getBackendIndices = jest.fn().mockResolvedValue('traces-apm*,traces-*.otel-*');
+    const run = (
+      requests: ReturnType<typeof request>[],
+      { maxTraces }: { maxTraces?: number } = {}
+    ) =>
+      getBackendTracesOfRequests({
+        esClient,
+        getBackendIndices,
+        logger,
+        requests,
+        maxTraces,
+        description: 'the test traces',
+      });
+    return { client, logger, getBackendIndices, run };
+  };
+
+  it('looks over the time of the requests, widened by the margin of a trace, in one search', async () => {
+    const { client, run } = setup();
+    client.search.mockResolvedValue({
+      aggregations: {
+        traces: { buckets: [{ key: 'a', doc_count: 2, transactions: { doc_count: 1 } }] },
+      },
+    } as never);
+
+    const traces = await run([
+      request('a', '2021-01-18T12:30:00.000Z'),
+      request('a', '2021-01-18T12:31:00.000Z'),
+      request('b', '2021-01-18T12:50:00.000Z', 2_000),
+    ]);
+
+    expect(client.search).toHaveBeenCalledTimes(1);
+    const [search] = client.search.mock.calls[0];
+    expect(search).toMatchObject({ index: 'traces-apm*,traces-*.otel-*' });
+    expect(JSON.stringify(search?.query)).toContain('"trace.id":["a","b"]');
+    const [{ range }] = search?.query?.bool?.filter as Array<{
+      range: { '@timestamp': { gte: number; lte: number } };
+    }>;
+    expect(range['@timestamp'].gte).toBe(Date.parse('2021-01-18T12:30:00.000Z') - MARGIN_MS);
+    expect(range['@timestamp'].lte).toBe(Date.parse('2021-01-18T12:50:02.000Z') + MARGIN_MS);
+    // A trace nothing backend wrote a span for is in the map, with none, to tell it from not counted
+    expect(traces).toEqual(
+      new Map([
+        ['a', { spanCount: 2, openableInApm: true }],
+        ['b', { spanCount: 0, openableInApm: false }],
+      ])
+    );
+  });
+
+  it('looks for the traces up to the most it is allowed, over the time of those only', async () => {
+    const { client, run } = setup();
+    client.search.mockResolvedValue({ aggregations: { traces: { buckets: [] } } } as never);
+
+    const traces = await run(
+      [
+        request('a', '2021-01-18T12:30:00.000Z'),
+        request('b', '2021-01-18T12:40:00.000Z'),
+        request('c', '2021-01-19T12:30:00.000Z'),
+      ],
+      { maxTraces: 2 }
+    );
+
+    expect([...(traces?.keys() ?? [])]).toEqual(['a', 'b']);
+    const [search] = client.search.mock.calls[0];
+    expect(JSON.stringify(search?.query)).toContain('"trace.id":["a","b"]');
+    expect(JSON.stringify(search?.query)).not.toContain(
+      String(Date.parse('2021-01-19T12:30:00.000Z'))
+    );
+  });
+
+  it('does not read the indices or search without a trace', async () => {
+    const { client, getBackendIndices, run } = setup();
+
+    await expect(run([])).resolves.toBeUndefined();
+    expect(getBackendIndices).not.toHaveBeenCalled();
+    expect(client.search).not.toHaveBeenCalled();
+  });
+
+  it('has no traces, and says why in the log, when the search fails', async () => {
+    const { client, logger, run } = setup();
+    client.search.mockRejectedValue(new Error('security_exception'));
+
+    await expect(run([request('a', '2021-01-18T12:30:00.000Z')])).resolves.toBeUndefined();
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('the test traces: security_exception')
+    );
+  });
+
+  it('has no traces, and says why in the log, when the indices cannot be read', async () => {
+    const { client, getBackendIndices, logger, run } = setup();
+    getBackendIndices.mockRejectedValue(new Error('no saved objects'));
+
+    await expect(run([request('a', '2021-01-18T12:30:00.000Z')])).resolves.toBeUndefined();
+    expect(client.search).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('no saved objects'));
   });
 });
 

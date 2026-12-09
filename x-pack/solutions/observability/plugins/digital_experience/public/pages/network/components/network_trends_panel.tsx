@@ -6,6 +6,7 @@
  */
 
 import React, { useMemo } from 'react';
+import { css } from '@emotion/react';
 import {
   EuiButtonGroup,
   EuiFlexGroup,
@@ -21,6 +22,7 @@ import { useEnvironment } from '../../../hooks/use_environment';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { usePersistedChoice } from '../../../hooks/use_persisted_choice';
 import { useTimeRange } from '../../../hooks/use_time_range';
+import { onLensBrushTimeRange } from '../../../utils/brush_time_range';
 import {
   NETWORK_TREND,
   NETWORK_TRENDS,
@@ -62,7 +64,7 @@ const TREND_DESCRIPTIONS: Record<NetworkTrend, string> = {
     'xpack.digitalExperience.network.trends.failureRateDescription',
     {
       defaultMessage:
-        'The share of the HTTP requests that failed per interval: an HTTP 4xx or 5xx status, or no response. Requests with neither a status nor an error are not counted.',
+        'The share of the HTTP requests that failed per interval: an HTTP 4xx or 5xx status, or an error such as no response. Requests with neither a status nor an error are not counted.',
     }
   ),
   [NETWORK_TREND.status]: i18n.translate(
@@ -77,6 +79,12 @@ const TREND_DESCRIPTIONS: Record<NetworkTrend, string> = {
 const TREND_QUERY = { language: 'kuery', query: '' };
 
 const CHART_HEIGHT = 220;
+
+// The descriptions share one grid cell, so it is as tall as the longest and the chart below does not
+// move when another trend is picked.
+const descriptionsStyle = css({ display: 'grid' });
+const descriptionStyle = css({ gridArea: '1 / 1' });
+const hiddenDescriptionStyle = css({ gridArea: '1 / 1', visibility: 'hidden' });
 
 const TREND_OPTIONS = NETWORK_TRENDS.map((trend) => ({
   id: trend,
@@ -106,6 +114,7 @@ export function NetworkTrendsPanel({
   const { environment } = useEnvironment();
   const {
     timeRange: { rangeFrom, rangeTo },
+    setTimeRange,
   } = useTimeRange();
   const [trend, setTrend] = usePersistedChoice<NetworkTrend>(
     TREND_STORAGE_KEY,
@@ -135,6 +144,7 @@ export function NetworkTrendsPanel({
     [trend, serviceName, environment, euiTheme]
   );
   const timeRange = useMemo(() => ({ from: rangeFrom, to: rangeTo }), [rangeFrom, rangeTo]);
+  const onBrushEnd = useMemo(() => onLensBrushTimeRange(setTimeRange), [setTimeRange]);
 
   if (!lens) {
     return null;
@@ -148,9 +158,18 @@ export function NetworkTrendsPanel({
           <EuiTitle size="xs">
             <h2>{networkTrendTitle(trend)}</h2>
           </EuiTitle>
-          <EuiText size="xs" color="subdued">
-            {TREND_DESCRIPTIONS[trend]}
-          </EuiText>
+          <div css={descriptionsStyle}>
+            {NETWORK_TRENDS.map((id) => (
+              <EuiText
+                key={id}
+                size="xs"
+                color="subdued"
+                css={id === trend ? descriptionStyle : hiddenDescriptionStyle}
+              >
+                {TREND_DESCRIPTIONS[id]}
+              </EuiText>
+            ))}
+          </div>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <EuiButtonGroup
@@ -171,6 +190,7 @@ export function NetworkTrendsPanel({
         timeRange={timeRange}
         lastReloadRequestTime={lastReloadRequestTime}
         query={TREND_QUERY}
+        onBrushEnd={onBrushEnd}
         viewMode="view"
         withDefaultActions
         noPadding

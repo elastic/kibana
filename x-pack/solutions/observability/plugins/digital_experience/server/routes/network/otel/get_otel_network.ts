@@ -43,8 +43,6 @@ export const getOtelNetwork = async ({
       esClient,
       getBackendIndices,
       logger,
-      start: searchParams.start,
-      end: searchParams.end,
     }),
     slowestResources: toSlowestResources(resources),
     // Browser logs and client spans can each hold an environment the other lacks.

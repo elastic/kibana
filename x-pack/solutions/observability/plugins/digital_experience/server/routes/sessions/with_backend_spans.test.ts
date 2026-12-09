@@ -43,11 +43,15 @@ const visits = (...requestsOfVisits: SessionRequest[][]): SessionVisitsResponse 
   })),
 });
 
-const counts = (entries: Record<string, number>) =>
+const counts = (entries: Record<string, number>, transactions: Record<string, number> = {}) =>
   ({
     aggregations: {
       traces: {
-        buckets: Object.entries(entries).map(([key, doc_count]) => ({ key, doc_count })),
+        buckets: Object.entries(entries).map(([key, doc_count]) => ({
+          key,
+          doc_count,
+          transactions: { doc_count: transactions[key] ?? 0 },
+        })),
       },
     },
   }) as never;
@@ -72,6 +76,15 @@ describe('withBackendSpans', () => {
 
     expect(result.visits[0].requests.map((r) => r.backendSpanCount)).toEqual([4, 1]);
     expect(result.visits[1].requests.map((r) => r.backendSpanCount)).toEqual([4, undefined]);
+  });
+
+  it('tells whether APM can open the trace, which it can when a backend service reported a transaction', async () => {
+    const { client, run } = setup();
+    client.search.mockResolvedValue(counts({ trace1: 3, trace2: 1 }, { trace1: 1 }));
+
+    const [{ requests }] = (await run(visits([request('trace1'), request('trace2')]))).visits;
+
+    expect(requests.map((r) => r.openableInApm)).toEqual([true, false]);
   });
 
   it('counts none for a trace that no backend service wrote a span for, so it is told from not counted', async () => {

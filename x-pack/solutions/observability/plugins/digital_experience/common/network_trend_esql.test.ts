@@ -67,6 +67,7 @@ describe('requestLatencyTrendQuery', () => {
   });
 });
 
+const ERROR_STATUS = 'status.code == "Error"';
 const NO_RESPONSE =
   '((attributes.http.response.status_code IS NULL OR attributes.http.response.status_code == 0) AND status.code == "Error")';
 
@@ -75,10 +76,10 @@ describe('requestFailureRateTrendQuery', () => {
     const esql = requestFailureRateTrendQuery({ serviceName: 'shop' });
 
     expect(esql).toContain(
-      `failed = COUNT(*) WHERE (attributes.http.response.status_code >= 400 OR ${NO_RESPONSE})`
+      `failed = COUNT(*) WHERE (attributes.http.response.status_code >= 400 OR ${ERROR_STATUS})`
     );
     expect(esql).toContain(
-      `with_outcome = COUNT(*) WHERE (attributes.http.response.status_code IS NOT NULL OR ${NO_RESPONSE})`
+      `with_outcome = COUNT(*) WHERE (attributes.http.response.status_code IS NOT NULL OR ${ERROR_STATUS})`
     );
     expect(esql).toContain(
       'EVAL failure_rate = CASE(with_outcome > 0, TO_DOUBLE(failed) / with_outcome)'
@@ -86,12 +87,14 @@ describe('requestFailureRateTrendQuery', () => {
     expect(esql).toContain('KEEP time, failure_rate');
   });
 
-  it('counts an error span with the status 0 of a failed XMLHttpRequest as failed, as the requests table does', () => {
+  it('counts any error span as failed, whatever its status, as the requests table does', () => {
     const esql = requestFailureRateTrendQuery({ serviceName: 'shop' });
 
+    // An error span with the status 0 of a failed XMLHttpRequest, or with a 2xx status, is failed
     expect(esql).toContain(
-      'failed = COUNT(*) WHERE (attributes.http.response.status_code >= 400 OR ((attributes.http.response.status_code IS NULL OR attributes.http.response.status_code == 0) AND status.code == "Error"))'
+      'failed = COUNT(*) WHERE (attributes.http.response.status_code >= 400 OR status.code == "Error")'
     );
+    expect(esql).not.toContain('status_code IS NULL');
   });
 });
 

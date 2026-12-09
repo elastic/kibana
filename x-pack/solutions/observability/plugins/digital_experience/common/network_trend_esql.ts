@@ -42,15 +42,14 @@ const NANOSECONDS_PER_MILLISECOND = 1_000_000;
 const STATUS_FIELD = attributeField(HTTP_RESPONSE_STATUS_CODE);
 const METHOD_FIELD = attributeField(HTTP_REQUEST_METHOD);
 
+const ERROR_STATUS = `${STATUS_CODE} == ${escapeStringValue(SPAN_STATUS_ERROR)}`;
 // A request without a response (e.g. a network error) has no status code, or the status 0 that an
 // XMLHttpRequest reports, and an error span status.
-const NO_RESPONSE = `((${STATUS_FIELD} IS NULL OR ${STATUS_FIELD} == 0) AND ${STATUS_CODE} == ${escapeStringValue(
-  SPAN_STATUS_ERROR
-)})`;
-/** A request with a known outcome: a response status, or none because the request failed. */
-const HAS_OUTCOME = `(${STATUS_FIELD} IS NOT NULL OR ${NO_RESPONSE})`;
-/** A failed request: an HTTP error status (4xx or 5xx), or no response. */
-const FAILED = `(${STATUS_FIELD} >= 400 OR ${NO_RESPONSE})`;
+const NO_RESPONSE = `((${STATUS_FIELD} IS NULL OR ${STATUS_FIELD} == 0) AND ${ERROR_STATUS})`;
+/** A request with a known outcome: a response status, or an error span status. */
+const HAS_OUTCOME = `(${STATUS_FIELD} IS NOT NULL OR ${ERROR_STATUS})`;
+/** A failed request: an HTTP error status (4xx or 5xx), or an error span status, as in the requests table. */
+const FAILED = `(${STATUS_FIELD} >= 400 OR ${ERROR_STATUS})`;
 
 const statusClass = (from: number, to?: number): string =>
   to === undefined
@@ -88,7 +87,7 @@ export const requestLatencyTrendQuery = (params: ApplicationQueryParams): string
 
 /**
  * The share of the HTTP requests with a known outcome that failed per bucket, from 0 to 1: an HTTP
- * error status (4xx or 5xx), or no response. A bucket without such a request has no point.
+ * error status (4xx or 5xx), or an error span status. A bucket without such a request has no point.
  */
 export const requestFailureRateTrendQuery = (params: ApplicationQueryParams): string => {
   const { time, failureRate } = NETWORK_TREND_COLUMNS;

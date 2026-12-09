@@ -8,8 +8,7 @@
 import type { Logger } from '@kbn/core/server';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import type { SessionRequest, SessionVisitsResponse } from '../../../common/sessions';
-import { getBackendSpanCounts } from '../../lib/otel/backend_spans';
-import { describeError } from '../../lib/helpers/errors';
+import { getBackendTracesOfRequests } from '../../lib/otel/backend_spans';
 
 /**
  * The most traces looked for at once: a visit holds at most 1,000 requests and a call up to 25
@@ -37,40 +36,29 @@ export const withBackendSpans = async (
     logger: Logger;
   }
 ): Promise<SessionVisitsResponse> => {
-  const traced = response.visits
-    .flatMap(({ requests }) => requests)
-    .filter(({ traceId }) => traceId !== null);
-  const traceIds = [...new Set(traced.map(({ traceId }) => traceId as string))].slice(
-    0,
-    SESSION_BACKEND_TRACES_MAX
-  );
-  if (traceIds.length === 0) {
-    return response;
-  }
-
-  const starts = traced.map(({ startTime }) => Date.parse(startTime));
-  const ends = traced.map(({ startTime, durationMs }) => Date.parse(startTime) + durationMs);
-  let counts: Map<string, number>;
-  try {
-    counts = await getBackendSpanCounts({
-      esClient,
-      indices: await getBackendIndices(),
-      traceIds,
-      start: Math.min(...starts),
-      end: Math.max(...ends),
+  const traced = response.visits.flatMap(({ requests }) => {
+    return requests.flatMap(({ traceId, startTime, durationMs }) => {
+      return traceId === null ? [] : [{ traceId, startTime, durationMs }];
     });
-  } catch (error) {
-    logger.warn(
-      `Could not count the backend spans of the session's traces: ${describeError(error)}`
-    );
+  });
+  const traces = await getBackendTracesOfRequests({
+    esClient,
+    getBackendIndices,
+    logger,
+    requests: traced,
+    maxTraces: SESSION_BACKEND_TRACES_MAX,
+    description: "the session's traces",
+  });
+  if (!traces) {
     return response;
   }
 
-  const counted = new Set(traceIds);
-  const withCount = (request: SessionRequest): SessionRequest =>
-    request.traceId !== null && counted.has(request.traceId)
-      ? { ...request, backendSpanCount: counts.get(request.traceId) ?? 0 }
+  const withCount = (request: SessionRequest): SessionRequest => {
+    const trace = request.traceId === null ? undefined : traces.get(request.traceId);
+    return trace
+      ? { ...request, backendSpanCount: trace.spanCount, openableInApm: trace.openableInApm }
       : request;
+  };
   return {
     visits: response.visits.map((visit) => ({
       ...visit,

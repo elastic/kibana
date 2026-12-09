@@ -152,13 +152,15 @@ export const OTEL_SHOP_NETWORK = {
   /**
    * The trace of the slowest request of `POST /api/checkout`, a group of one request, which a
    * backend service (`otel-shop-api`) has a span in. The four `GET /api` requests tie in duration,
-   * so any of their traces may be its slowest, and none has a backend span.
+   * so any of their traces may be its slowest, and none has a backend span. The span is an OTel
+   * SDK's, with no `processor.event`, so APM has no transaction to open the trace by.
    */
   checkoutTrace: {
     traceId: '00000000000000000000000000000a05',
     startTime: '2021-01-18T12:32:30.000Z',
     durationMs: 50,
     backendSpanCount: 1,
+    openableInApm: false,
   },
   getApiTraceIds: [
     '00000000000000000000000000000a01',

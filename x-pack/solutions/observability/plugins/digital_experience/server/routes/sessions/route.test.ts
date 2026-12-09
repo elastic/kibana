@@ -977,12 +977,15 @@ describe('sessions routes', () => {
         plugins: { apmDataAccess: { getApmIndices } },
       });
       coreContext.elasticsearch.client.asCurrentUser.search.mockResolvedValue({
-        aggregations: { traces: { buckets: [{ key: 'trace1', doc_count: 2 }] } },
+        aggregations: {
+          traces: { buckets: [{ key: 'trace1', doc_count: 2, transactions: { doc_count: 1 } }] },
+        },
       } as never);
 
       const { visits } = (await result) as SessionVisitsResponse;
 
       expect(visits[0].requests[0].backendSpanCount).toBe(2);
+      expect(visits[0].requests[0].openableInApm).toBe(true);
       expect(getApmIndices).toHaveBeenCalledWith(coreContext.savedObjects.client);
       expect(coreContext.elasticsearch.client.asCurrentUser.search).toHaveBeenCalledWith(
         expect.objectContaining({ index: 'traces-apm*,apm-*-span*' }),

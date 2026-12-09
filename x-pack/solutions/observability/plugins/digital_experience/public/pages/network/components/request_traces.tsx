@@ -19,8 +19,8 @@ import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import type { SampleRequest } from '../../../../common/types/network';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, NETWORK_EBT_ELEMENTS } from '../../../ebt_constants';
-import { useTraceHref } from '../../../hooks/use_trace_href';
-import { NO_BACKEND_REASONS } from '../../../utils/trace_messages';
+import { useTraceDiscoverHref, useTraceHref } from '../../../hooks/use_trace_href';
+import { NOT_IN_APM_REASON, NO_BACKEND_REASONS } from '../../../utils/trace_messages';
 
 const SLOWEST_LABEL = i18n.translate('xpack.digitalExperience.network.httpRequests.slowestTrace', {
   defaultMessage: 'Slowest',
@@ -55,6 +55,20 @@ const failedDescription = (backendSpanCount: number | null) =>
         values: { count: backendSpanCount },
       });
 
+const slowestDiscoverDescription = (backendSpanCount: number) =>
+  i18n.translate('xpack.digitalExperience.network.httpRequests.slowestTraceDiscoverDescription', {
+    defaultMessage:
+      'View the spans of the slowest request in Discover, with {count, plural, one {# backend span} other {# backend spans}}. {reason}',
+    values: { count: backendSpanCount, reason: NOT_IN_APM_REASON },
+  });
+
+const failedDiscoverDescription = (backendSpanCount: number) =>
+  i18n.translate('xpack.digitalExperience.network.httpRequests.failedTraceDiscoverDescription', {
+    defaultMessage:
+      'View the spans of the slowest failed request in Discover, with {count, plural, one {# backend span} other {# backend spans}}. {reason}',
+    values: { count: backendSpanCount, reason: NOT_IN_APM_REASON },
+  });
+
 const SLOWEST_NO_BACKEND = i18n.translate(
   'xpack.digitalExperience.network.httpRequests.slowestNoBackend',
   { defaultMessage: 'No backend spans in the trace of the slowest request' }
@@ -69,23 +83,28 @@ const TRACE_KINDS = {
   slowest: {
     label: SLOWEST_LABEL,
     description: slowestDescription,
+    discoverDescription: slowestDiscoverDescription,
     noBackend: SLOWEST_NO_BACKEND,
     linkTestSubj: 'digitalExperienceNetworkSlowestTraceLink',
+    discoverTestSubj: 'digitalExperienceNetworkSlowestDiscoverLink',
     noBackendTestSubj: 'digitalExperienceNetworkSlowestNoBackend',
   },
   failed: {
     label: FAILED_LABEL,
     description: failedDescription,
+    discoverDescription: failedDiscoverDescription,
     noBackend: FAILED_NO_BACKEND,
     linkTestSubj: 'digitalExperienceNetworkFailedTraceLink',
+    discoverTestSubj: 'digitalExperienceNetworkFailedDiscoverLink',
     noBackendTestSubj: 'digitalExperienceNetworkFailedNoBackend',
   },
 } as const;
 
 /**
  * One request's trace: a link to it in APM, or, when no service but the browser reported a span for
- * it, the reason there is nothing to open. A request whose spans could not be counted links like
- * one that has some, and nothing shows where the user can't open APM.
+ * it, the reason there is nothing to open. A trace APM has no transaction of is read in Discover
+ * instead. A request whose spans could not be counted links to APM like one that has some, and
+ * nothing shows where the user can't open what it would link to.
  */
 function RequestTrace({
   kind,
@@ -95,12 +114,26 @@ function RequestTrace({
   request: SampleRequest | null;
 }) {
   const toTraceHref = useTraceHref();
+  const toDiscoverHref = useTraceDiscoverHref();
   if (!request) {
     return null;
   }
-  const { label, description, noBackend, linkTestSubj, noBackendTestSubj } = TRACE_KINDS[kind];
+  const {
+    label,
+    description,
+    discoverDescription,
+    noBackend,
+    linkTestSubj,
+    discoverTestSubj,
+    noBackendTestSubj,
+  } = TRACE_KINDS[kind];
+  const { traceId, backendSpanCount, openableInApm } = request;
+  const apmHref = toTraceHref(traceId, request);
 
-  if (request.backendSpanCount === 0) {
+  if (backendSpanCount === 0) {
+    if (!apmHref) {
+      return null;
+    }
     return (
       <EuiFlexItem grow={false}>
         <EuiToolTip title={noBackend} content={NO_BACKEND_REASONS}>
@@ -118,17 +151,42 @@ function RequestTrace({
     );
   }
 
-  const href = toTraceHref(request.traceId, request);
-  if (!href) {
+  if (backendSpanCount !== null && openableInApm === false) {
+    const discoverHref = toDiscoverHref(traceId, request);
+    if (!discoverHref) {
+      return null;
+    }
+    const discoverLabel = discoverDescription(backendSpanCount);
+    return (
+      <EuiFlexItem grow={false}>
+        <EuiButtonEmpty
+          size="xs"
+          iconType="productDiscover"
+          href={discoverHref}
+          aria-label={discoverLabel}
+          title={discoverLabel}
+          data-test-subj={discoverTestSubj}
+          {...getEbtProps({
+            action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_IN_DISCOVER,
+            element: NETWORK_EBT_ELEMENTS.TRACE_DISCOVER_LINK,
+          })}
+        >
+          {label}
+        </EuiButtonEmpty>
+      </EuiFlexItem>
+    );
+  }
+
+  if (!apmHref) {
     return null;
   }
-  const linkDescription = description(request.backendSpanCount);
+  const linkDescription = description(backendSpanCount);
   return (
     <EuiFlexItem grow={false}>
       <EuiButtonEmpty
         size="xs"
         iconType="chartWaterfall"
-        href={href}
+        href={apmHref}
         aria-label={linkDescription}
         title={linkDescription}
         data-test-subj={linkTestSubj}

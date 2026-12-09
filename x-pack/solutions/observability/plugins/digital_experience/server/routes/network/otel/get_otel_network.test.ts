@@ -136,7 +136,11 @@ describe('getOtelNetwork', () => {
         }
         if (request?.index === 'traces-apm*,traces-*.otel-*') {
           return Promise.resolve({
-            aggregations: { traces: { buckets: [{ key: 'trace1', doc_count: 4 }] } },
+            aggregations: {
+              traces: {
+                buckets: [{ key: 'trace1', doc_count: 4, transactions: { doc_count: 1 } }],
+              },
+            },
           } as never);
         }
         return Promise.resolve({} as never);
@@ -149,6 +153,7 @@ describe('getOtelNetwork', () => {
         startTime: '2021-01-18T12:30:00.000Z',
         durationMs: 50,
         backendSpanCount: 4,
+        openableInApm: true,
       });
       expect(httpRequests[0].slowestFailedRequest).toBeNull();
     });

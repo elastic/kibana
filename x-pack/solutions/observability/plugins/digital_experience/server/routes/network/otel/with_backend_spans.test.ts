@@ -15,6 +15,7 @@ const sample = (traceId: string): SampleRequest => ({
   startTime: '2021-01-18T12:30:00.000Z',
   durationMs: 100,
   backendSpanCount: null,
+  openableInApm: null,
 });
 
 const group = (
@@ -32,11 +33,15 @@ const group = (
   slowestFailedRequest,
 });
 
-const counts = (entries: Record<string, number>) =>
+const counts = (entries: Record<string, number>, transactions: Record<string, number> = {}) =>
   ({
     aggregations: {
       traces: {
-        buckets: Object.entries(entries).map(([key, doc_count]) => ({ key, doc_count })),
+        buckets: Object.entries(entries).map(([key, doc_count]) => ({
+          key,
+          doc_count,
+          transactions: { doc_count: transactions[key] ?? 0 },
+        })),
       },
     },
   }) as never;
@@ -46,7 +51,7 @@ const setup = () => {
   const logger = loggingSystemMock.createLogger();
   const getBackendIndices = jest.fn().mockResolvedValue('traces-apm*,traces-*.otel-*');
   const run = (requests: HttpRequestGroup[]) =>
-    withBackendSpans(requests, { esClient, getBackendIndices, logger, start: 10, end: 20 });
+    withBackendSpans(requests, { esClient, getBackendIndices, logger });
   return { client, logger, getBackendIndices, run };
 };
 
@@ -64,6 +69,19 @@ describe('withBackendSpans', () => {
     expect(result[0].slowestFailedRequest?.backendSpanCount).toBe(1);
   });
 
+  it('tells whether APM can open the trace, which it can when a backend service reported a transaction', async () => {
+    const { client, run } = setup();
+    // trace1 has a transaction, as an APM agent writes; trace2 has the spans of an OTel SDK only
+    client.search.mockResolvedValue(counts({ trace1: 3, trace2: 1 }, { trace1: 1 }));
+
+    const [{ slowestRequest, slowestFailedRequest }] = await run([
+      group('/a', sample('trace1'), sample('trace2')),
+    ]);
+
+    expect(slowestRequest?.openableInApm).toBe(true);
+    expect(slowestFailedRequest?.openableInApm).toBe(false);
+  });
+
   it('counts none for a trace that no backend service wrote a span for, so it is told from not counted', async () => {
     const { client, run } = setup();
     client.search.mockResolvedValue(counts({ trace1: 2 }));
@@ -74,9 +92,10 @@ describe('withBackendSpans', () => {
 
     expect(slowestRequest?.backendSpanCount).toBe(2);
     expect(slowestFailedRequest?.backendSpanCount).toBe(0);
+    expect(slowestFailedRequest?.openableInApm).toBe(false);
   });
 
-  it('looks for each trace once, in the indices of the backend and the range of the tab', async () => {
+  it('looks for each trace once, in the indices of the backend', async () => {
     const { client, run } = setup();
     client.search.mockResolvedValue(counts({}));
 
@@ -86,6 +105,23 @@ describe('withBackendSpans', () => {
     const [request] = client.search.mock.calls[0];
     expect(request).toMatchObject({ index: 'traces-apm*,traces-*.otel-*' });
     expect(JSON.stringify(request?.query)).toContain('"trace.id":["trace1"]');
+  });
+
+  it("looks over the time of the sample requests, not the tab's range, which can be 30 days", async () => {
+    const { client, run } = setup();
+    client.search.mockResolvedValue(counts({}));
+    const early = { ...sample('trace1'), startTime: '2021-01-18T12:30:00.000Z', durationMs: 100 };
+    const late = { ...sample('trace2'), startTime: '2021-01-18T12:50:00.000Z', durationMs: 2_000 };
+
+    await run([group('/a', early), group('/b', late)]);
+
+    const [search] = client.search.mock.calls[0];
+    const [{ range }] = search?.query?.bool?.filter as Array<{
+      range: { '@timestamp': { gte: number; lte: number } };
+    }>;
+    // From the first request to the end of the last, widened by the margin of a trace
+    expect(range['@timestamp'].gte).toBe(Date.parse('2021-01-18T12:30:00.000Z') - 5 * 60_000);
+    expect(range['@timestamp'].lte).toBe(Date.parse('2021-01-18T12:50:02.000Z') + 5 * 60_000);
   });
 
   it('does not read the indices or search when no request has a trace', async () => {

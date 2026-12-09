@@ -6,9 +6,30 @@
  */
 
 import { useCallback } from 'react';
+import { DISCOVER_APP_LOCATOR } from '@kbn/deeplinks-analytics';
 import { APM_APP_ID } from '@kbn/deeplinks-observability';
 import { TRACE_TIME_MARGIN_MS } from '../../common/trace_time_margin';
+import { traceSpansQuery } from '../../common/trace_esql';
 import { useKibanaServices } from './use_kibana_services';
+
+interface TraceRequest {
+  startTime: string;
+  durationMs: number;
+}
+
+/**
+ * The range a trace is looked for in: around the request that made it, widened by
+ * `TRACE_TIME_MARGIN_MS`; `undefined` for a start that is not a date.
+ */
+const traceTimeRange = ({ startTime, durationMs }: TraceRequest) => {
+  const startMs = Date.parse(startTime);
+  return Number.isFinite(startMs)
+    ? {
+        from: new Date(startMs - TRACE_TIME_MARGIN_MS).toISOString(),
+        to: new Date(startMs + durationMs + TRACE_TIME_MARGIN_MS).toISOString(),
+      }
+    : undefined;
+};
 
 /**
  * The link to a distributed trace in APM, around the time of the request that made it, or
@@ -21,27 +42,48 @@ import { useKibanaServices } from './use_kibana_services';
  */
 export const useTraceHref = (): ((
   traceId: string | null,
-  request: { startTime: string; durationMs: number }
+  request: TraceRequest
 ) => string | undefined) => {
   const { application } = useKibanaServices();
   const canOpenApm = Boolean(application.capabilities[APM_APP_ID]?.show);
 
   return useCallback(
-    (traceId, { startTime, durationMs }) => {
+    (traceId, request) => {
       if (!traceId || !canOpenApm) {
         return undefined;
       }
-      const startMs = Date.parse(startTime);
-      const range = Number.isFinite(startMs)
-        ? `?${new URLSearchParams({
-            rangeFrom: new Date(startMs - TRACE_TIME_MARGIN_MS).toISOString(),
-            rangeTo: new Date(startMs + durationMs + TRACE_TIME_MARGIN_MS).toISOString(),
-          })}`
+      const timeRange = traceTimeRange(request);
+      const range = timeRange
+        ? `?${new URLSearchParams({ rangeFrom: timeRange.from, rangeTo: timeRange.to })}`
         : '';
       return application.getUrlForApp(APM_APP_ID, {
         path: `/link-to/trace/${encodeURIComponent(traceId)}${range}`,
       });
     },
     [application, canOpenApm]
+  );
+};
+
+/**
+ * The link to the spans of a trace in Discover, around the time of the request that made it, or
+ * `undefined` when the user can't open Discover. It is where to read a trace APM can't open: APM
+ * lists a trace by its transactions, and the spans of an OpenTelemetry SDK have none.
+ */
+export const useTraceDiscoverHref = (): ((
+  traceId: string | null,
+  request: TraceRequest
+) => string | undefined) => {
+  const { share, application } = useKibanaServices();
+  const canOpenDiscover = Boolean(application.capabilities.discover_v2?.show);
+  const locator = share.url.locators.get(DISCOVER_APP_LOCATOR);
+
+  return useCallback(
+    (traceId, request) => {
+      const timeRange = traceTimeRange(request);
+      return traceId && timeRange && locator && canOpenDiscover
+        ? locator.getRedirectUrl({ query: { esql: traceSpansQuery(traceId) }, timeRange })
+        : undefined;
+    },
+    [locator, canOpenDiscover]
   );
 };

@@ -8,8 +8,7 @@
 import type { Logger } from '@kbn/core/server';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import type { HttpRequestGroup, SampleRequest } from '../../../../common/types/network';
-import { getBackendSpanCounts } from '../../../lib/otel/backend_spans';
-import { describeError } from '../../../lib/helpers/errors';
+import { getBackendTracesOfRequests } from '../../../lib/otel/backend_spans';
 
 /**
  * The requests with the backend spans of the trace of each sample request counted, so the Network
@@ -23,46 +22,32 @@ export const withBackendSpans = async (
     esClient,
     getBackendIndices,
     logger,
-    start,
-    end,
   }: {
     esClient: TracedElasticsearchClient;
     /** The indices backend spans are in; read only when there is a trace to look for. */
     getBackendIndices: () => Promise<string>;
     logger: Logger;
-    start: number;
-    end: number;
   }
 ): Promise<HttpRequestGroup[]> => {
-  const traceIds = [
-    ...new Set(
-      requests.flatMap(({ slowestRequest, slowestFailedRequest }) => {
-        return [slowestRequest, slowestFailedRequest].flatMap((request) => {
-          return request ? [request.traceId] : [];
-        });
-      })
-    ),
-  ];
-  if (traceIds.length === 0) {
-    return requests;
-  }
-
-  let counts: Map<string, number>;
-  try {
-    counts = await getBackendSpanCounts({
-      esClient,
-      indices: await getBackendIndices(),
-      traceIds,
-      start,
-      end,
-    });
-  } catch (error) {
-    logger.warn(`Could not count the backend spans of the browser traces: ${describeError(error)}`);
+  const samples = requests.flatMap(({ slowestRequest, slowestFailedRequest }) => {
+    return [slowestRequest, slowestFailedRequest].flatMap((request) => (request ? [request] : []));
+  });
+  const traces = await getBackendTracesOfRequests({
+    esClient,
+    getBackendIndices,
+    logger,
+    requests: samples,
+    description: 'the browser traces',
+  });
+  if (!traces) {
     return requests;
   }
 
   const counted = (request: SampleRequest | null): SampleRequest | null => {
-    return request ? { ...request, backendSpanCount: counts.get(request.traceId) ?? 0 } : null;
+    const trace = request ? traces.get(request.traceId) : undefined;
+    return request && trace
+      ? { ...request, backendSpanCount: trace.spanCount, openableInApm: trace.openableInApm }
+      : request;
   };
   return requests.map((group) => {
     return {

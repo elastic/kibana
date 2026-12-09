@@ -439,6 +439,11 @@ export interface SessionRequest {
    * were not counted: the request has no trace, or the count could not be made.
    */
   backendSpanCount?: number;
+  /**
+   * Whether APM can open the trace: a backend service reported a transaction for it. `false` for the
+   * spans of an OpenTelemetry SDK alone, which APM has no trace for. Unset with the count.
+   */
+  openableInApm?: boolean;
   /** The index of the page visit the request belongs to, in `pageVisits`. */
   visitIndex: number;
 }

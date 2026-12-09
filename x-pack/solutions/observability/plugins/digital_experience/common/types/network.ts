@@ -18,6 +18,11 @@ export interface SampleRequest {
    * sampled out or have expired. `null` when they could not be counted.
    */
   backendSpanCount: number | null;
+  /**
+   * Whether APM can open the trace: a backend service reported a transaction for it. `false` for the
+   * spans of an OpenTelemetry SDK alone, which APM has no trace for. `null` when not counted.
+   */
+  openableInApm: boolean | null;
 }
 
 /** The requests of one method and URL. */

@@ -33,7 +33,13 @@ const REQUEST: SessionRequest = {
 
 const TRACE_HREF = `/app/apm/link-to/trace/${'a'.repeat(32)}`;
 
-const renderDetails = (request: Partial<SessionRequest>, traceHref: string | undefined) =>
+const DISCOVER_HREF = '/app/discover#/?esql=trace';
+
+const renderDetails = (
+  request: Partial<SessionRequest>,
+  traceHref: string | undefined,
+  discoverTraceHref?: string
+) =>
   render(
     <EuiProvider>
       <RequestDetails
@@ -41,6 +47,7 @@ const renderDetails = (request: Partial<SessionRequest>, traceHref: string | und
         offsetMs={0}
         typeLabel="Fetch"
         traceHref={traceHref}
+        discoverTraceHref={discoverTraceHref}
       />
     </EuiProvider>
   );
@@ -90,6 +97,37 @@ describe('RequestDetails trace', () => {
     expect(screen.queryByTestId('digitalExperienceRequestTraceLink')).not.toBeInTheDocument();
     expect(
       screen.queryByTestId('digitalExperienceRequestTraceLinkNoBackend')
+    ).not.toBeInTheDocument();
+  });
+
+  it('links the spans of a trace APM cannot open to Discover, not to APM, and says why', () => {
+    renderDetails({ backendSpanCount: 2, openableInApm: false }, TRACE_HREF, DISCOVER_HREF);
+
+    const link = screen.getByTestId('digitalExperienceRequestTraceLinkDiscover');
+    expect(link).toHaveAttribute('href', DISCOVER_HREF);
+    expect(link).toHaveTextContent('View spans in Discover (2 backend spans)');
+    expect(link).toHaveAttribute('title', expect.stringContaining('APM cannot open this trace'));
+    expect(screen.queryByTestId('digitalExperienceRequestTraceLink')).not.toBeInTheDocument();
+  });
+
+  it('links a trace APM can open to APM, with the Discover link at hand', () => {
+    renderDetails({ backendSpanCount: 2, openableInApm: true }, TRACE_HREF, DISCOVER_HREF);
+
+    expect(screen.getByTestId('digitalExperienceRequestTraceLink')).toHaveAttribute(
+      'href',
+      TRACE_HREF
+    );
+    expect(
+      screen.queryByTestId('digitalExperienceRequestTraceLinkDiscover')
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows nothing for a trace APM cannot open where the user cannot open Discover', () => {
+    renderDetails({ backendSpanCount: 2, openableInApm: false }, TRACE_HREF, undefined);
+
+    expect(screen.queryByTestId('digitalExperienceRequestTraceLink')).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('digitalExperienceRequestTraceLinkDiscover')
     ).not.toBeInTheDocument();
   });
 });

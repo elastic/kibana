@@ -52,7 +52,8 @@ apiTest.describe('Digital Experience network API', { tag: DIGITAL_EXPERIENCE_TAG
       expect(OTEL_SHOP_NETWORK.getApiTraceIds).toContain(getApi.slowestRequest?.traceId);
       expect(getApi.slowestRequest?.backendSpanCount).toBe(0);
       expect(getApi.slowestFailedRequest).toBeNull();
-      // The trace of the checkout has a span of the backend service.
+      // The trace of the checkout has a span of the backend service, an OTel SDK's, which APM has no
+      // transaction of: the trace is read in Discover.
       expect(checkout.slowestRequest).toStrictEqual(OTEL_SHOP_NETWORK.checkoutTrace);
       expect(checkout.slowestFailedRequest).toStrictEqual(OTEL_SHOP_NETWORK.checkoutTrace);
       expect(slowestResources).toStrictEqual(OTEL_SHOP_NETWORK.slowestResources);

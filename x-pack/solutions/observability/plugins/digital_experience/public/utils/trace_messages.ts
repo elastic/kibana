@@ -15,3 +15,12 @@ export const NO_BACKEND_REASONS = i18n.translate('xpack.digitalExperience.trace.
   defaultMessage:
     'No other service reported a span for it. Its backend may not be instrumented or may not get the trace context from the browser (a request to another origin needs the server to allow the trace headers in CORS), or the spans may have been sampled out or have expired.',
 });
+
+/**
+ * Why a trace with backend spans is read in Discover instead of APM, which the Network tab and the
+ * session's requests tell where they link to Discover: APM opens a trace by a transaction.
+ */
+export const NOT_IN_APM_REASON = i18n.translate('xpack.digitalExperience.trace.notInApmReason', {
+  defaultMessage:
+    'APM cannot open this trace, as no service reported a transaction for it, only OpenTelemetry spans.',
+});
