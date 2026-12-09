@@ -7,19 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-const preset = require('../jest-preset');
-
-const presetClone = { ...preset };
-
-delete presetClone.testEnvironment; // simply redefining as `testEnvironment: 'node'` has some weird side-effects (https://github.com/elastic/kibana/pull/138877#issuecomment-1222366247)
+const { createJestPreset } = require('../src/create_jest_preset');
+const { getLazyRequireMode } = require('../src/lazy_require_mode');
 
 /** @type {import("@jest/types").Config.InitialOptions} */
-module.exports = {
-  ...presetClone,
-  snapshotSerializers: [],
-  setupFiles: [],
-  haste: {
-    ...preset.haste,
-    throwOnModuleCollision: true,
-  },
-};
+module.exports = createJestPreset({ lazyRequire: getLazyRequireMode(), environment: 'node' });
