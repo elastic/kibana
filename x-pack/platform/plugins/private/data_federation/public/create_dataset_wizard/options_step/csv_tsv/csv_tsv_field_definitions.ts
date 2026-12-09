@@ -74,6 +74,7 @@ const TSV_FIELD_DEFINITIONS = toFieldDefinitions(tsvFields);
 
 const FIELD_MESSAGE_ID_PREFIX = 'xpack.dataFederation.createDatasetForm.fields';
 
+export const QUOTE_FIELD_ID = 'quote';
 export const ESCAPE_FIELD_ID = 'escape';
 export const COLUMN_PREFIX_FIELD_ID = 'column_prefix';
 export const TRIM_SPACES_FIELD_ID = 'trim_spaces';

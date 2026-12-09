@@ -10,6 +10,7 @@ import type { UseControllerProps } from 'react-hook-form';
 import {
   validateDistinctCsvCharacter,
   validateEscapeCharacter,
+  validateQuoteCharacter,
   type CreateDatasetFormValues,
   type StringSettingsFormKey,
 } from '../../create_dataset_form_state';
@@ -22,8 +23,16 @@ type StringFieldValidationRules = UseControllerProps<
 
 /** Predefined form validation rules for CSV/TSV settings, referenced by a field definition's `validator`. */
 export const CSV_TSV_FIELD_VALIDATION_RULES: {
+  readonly quote: StringFieldValidationRules;
   readonly escape: StringFieldValidationRules;
 } = {
+  quote: {
+    validate: {
+      format: validateQuoteCharacter,
+      distinct: validateDistinctCsvCharacter('quote'),
+    },
+    deps: ['settings.delimiter', 'settings.escape'],
+  },
   escape: {
     validate: {
       format: validateEscapeCharacter,

@@ -29,6 +29,7 @@ import {
   ESCAPE_FIELD_ID,
   getCsvTsvFieldDefinition,
   getFieldPlaceholder,
+  QUOTE_FIELD_ID,
   TRIM_SPACES_FIELD_ID,
 } from './csv_tsv/csv_tsv_field_definitions';
 
@@ -384,7 +385,7 @@ describe('CreateDatasetAdditionalSettings', () => {
     expect(quoteField).toHaveValue('');
     expect(quoteField).toHaveAttribute(
       'placeholder',
-      createDatasetWizardStrings.settingsQuotePlaceholder
+      getFieldPlaceholder(getCsvTsvFieldDefinition('csv', QUOTE_FIELD_ID))
     );
     const quoteRow = quoteField.closest('.euiFormRow');
     expect(quoteRow).not.toBeNull();

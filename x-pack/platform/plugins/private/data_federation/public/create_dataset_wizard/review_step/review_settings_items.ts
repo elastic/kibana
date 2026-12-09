@@ -19,6 +19,7 @@ import {
   ESCAPE_FIELD_ID,
   getCsvTsvFieldDefinitions,
   getFieldLabel,
+  QUOTE_FIELD_ID,
   TRIM_SPACES_FIELD_ID,
 } from '../options_step/csv_tsv/csv_tsv_field_definitions';
 
@@ -27,6 +28,7 @@ type SettingValue = NonNullable<DatasetSettings[SettingKey]>;
 
 /** Settings whose review labels come from the CSV/TSV field definitions. */
 const FIELD_DEFINITION_SETTING_KEYS = [
+  QUOTE_FIELD_ID,
   ESCAPE_FIELD_ID,
   COLUMN_PREFIX_FIELD_ID,
   TRIM_SPACES_FIELD_ID,
@@ -64,7 +66,6 @@ const getSettingLabelsByStep = (format: DatasetFormatFormValue) =>
       { key: 'datetime_format', label: createDatasetWizardStrings.settingsDatetimeFormatLabel },
       { key: 'null_value', label: createDatasetWizardStrings.settingsNullValueLabel },
       { key: 'encoding', label: createDatasetWizardStrings.settingsEncodingLabel },
-      { key: 'quote', label: createDatasetWizardStrings.settingsQuoteLabel },
       ...getCsvTsvFieldDefinitions(format).flatMap((definition) => {
         const key = FIELD_DEFINITION_SETTING_KEYS.find((id) => id === definition.id);
         return key ? [{ key, label: getFieldLabel(definition) }] : [];

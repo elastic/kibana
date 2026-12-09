@@ -15,6 +15,26 @@ import React from 'react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
+export const quoteFieldMessages = {
+  label: i18n.translate('xpack.dataFederation.createDatasetForm.fields.quote.label', {
+    defaultMessage: 'Quote character',
+  }),
+  helpText: (
+    <FormattedMessage
+      id="xpack.dataFederation.createDatasetForm.fields.quote.helpText"
+      defaultMessage="{defaultValue} by default"
+      values={{ defaultValue: '' }}
+    />
+  ),
+  infoText: i18n.translate('xpack.dataFederation.createDatasetForm.fields.quote.infoText', {
+    defaultMessage:
+      "Character that surrounds field values. Enter 'none' to turn off quoting. Overrides Quote mode in Common settings.",
+  }),
+  placeholder: i18n.translate('xpack.dataFederation.createDatasetForm.fields.quote.placeholder', {
+    defaultMessage: 'Enter a quote character',
+  }),
+};
+
 export const escapeFieldMessages = {
   label: i18n.translate('xpack.dataFederation.createDatasetForm.fields.escape.label', {
     defaultMessage: 'Escape character',

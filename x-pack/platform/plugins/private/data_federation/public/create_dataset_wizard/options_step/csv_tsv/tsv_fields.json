@@ -132,7 +132,10 @@
     "label": "Quote character",
     "helpText": "{defaultValue} by default",
     "infoText": "Character that surrounds field values. Enter 'none' to turn off quoting. Overrides Quote mode in Common settings.",
-    "defaultValue": ""
+    "placeholder": "Enter a quote character",
+    "defaultValue": "",
+    "maxLength": 4,
+    "validator": "quote"
   },
   {
     "id": "escape",

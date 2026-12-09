@@ -76,12 +76,6 @@ export const createDatasetWizardStrings = {
     }
   ),
 
-  commonSettingsReference: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.commonSettingsReference',
-    {
-      defaultMessage: 'Common settings',
-    }
-  ),
   advancedSettingsSectionTitle: i18n.translate(
     'xpack.dataFederation.createDatasetWizard.advancedSettingsSectionTitle',
     {
@@ -878,17 +872,6 @@ export const createDatasetWizardStrings = {
     'xpack.dataFederation.createDatasetForm.settingsEncodingWindows1252',
     {
       defaultMessage: 'windows-1252',
-    }
-  ),
-
-  settingsQuoteLabel: i18n.translate('xpack.dataFederation.createDatasetForm.settingsQuoteLabel', {
-    defaultMessage: 'Quote character',
-  }),
-
-  settingsQuotePlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsQuotePlaceholder',
-    {
-      defaultMessage: 'Enter a quote character',
     }
   ),
 
