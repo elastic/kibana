@@ -7,12 +7,16 @@
 
 import { SERVICE_NAME } from '@kbn/apm-types';
 import { withSpan } from '@kbn/apm-utils';
+import type { estypes } from '@elastic/elasticsearch';
 import { termsQuery } from '@kbn/es-query';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { crashFreeShareOf } from '../../../../common/mobile/crash_rate';
 import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../../common/mobile/fields';
-import { getPreviousPeriod } from '../../../../common/mobile/kpis';
-import { mobileTimeFilter, runEsql } from '../../../lib/esql';
+import { runEsql } from '../../../lib/esql';
+import {
+  mobileSummariesScopeQuery,
+  previousPeriodInRetention,
+} from '../../../lib/mobile/summary_queries';
 import { toEnvironments } from '../../../lib/mobile/rows';
 import type { EnvironmentRow } from '../../../lib/mobile/rows';
 import { MOBILE_SEARCH_SPAN_NAME } from '../constants';
@@ -53,56 +57,54 @@ const searchMobileApplications = async ({
   end,
   environment,
 }: GetMobileApplicationsParams): Promise<SourceApplications> => {
+  const scope = { start, end, overlap: true };
   const [applicationRows, environmentRows] = await Promise.all([
     runEsql<MobileApplicationRow>(
       esClient,
       'get_mobile_applications',
-      applicationsQuery({ start, end }),
-      mobileTimeFilter(start, end, environment)
+      applicationsQuery(),
+      mobileSummariesScopeQuery({ ...scope, environment })
     ),
     runEsql<EnvironmentRow>(
       esClient,
       'get_mobile_environments',
-      environmentsQuery({ start, end }),
-      mobileTimeFilter(start, end, undefined)
+      environmentsQuery(),
+      mobileSummariesScopeQuery(scope)
     ),
   ]);
 
   // Only for the listed applications, so each gets its latest release and previous crash-free share
   // whatever the cap; the latest release is that of the last 24 hours of the range.
   const serviceNames = applicationRows.map((row) => row[MOBILE_FIELDS.serviceName]);
-  const previous = getPreviousPeriod(start, end);
+  const previous = previousPeriodInRetention(start, end);
   const serviceTerms = termsQuery(SERVICE_NAME, serviceNames);
-  const latestReleaseRange = { start: Math.max(start, end - DAY_MS), end };
+  const withServices = (query: estypes.QueryDslQueryContainer): estypes.QueryDslQueryContainer => ({
+    bool: { filter: [query, ...serviceTerms] },
+  });
   const [releaseRows, previousRows] =
     serviceNames.length > 0
       ? await Promise.all([
           runEsql<LatestReleaseRow>(
             esClient,
             'get_mobile_latest_releases',
-            latestReleasesQuery(latestReleaseRange),
-            {
-              bool: {
-                filter: [
-                  mobileTimeFilter(latestReleaseRange.start, latestReleaseRange.end, environment),
-                  ...serviceTerms,
-                ],
-              },
-            }
+            latestReleasesQuery(),
+            withServices(
+              mobileSummariesScopeQuery({
+                start: Math.max(start, end - DAY_MS),
+                end,
+                overlap: true,
+                environment,
+              })
+            )
           ),
-          runEsql<PreviousCrashRow>(
-            esClient,
-            'get_mobile_applications_previous_crashes',
-            previousApplicationsCrashQuery(previous),
-            {
-              bool: {
-                filter: [
-                  mobileTimeFilter(previous.start, previous.end, environment),
-                  ...serviceTerms,
-                ],
-              },
-            }
-          ),
+          previous
+            ? runEsql<PreviousCrashRow>(
+                esClient,
+                'get_mobile_applications_previous_crashes',
+                previousApplicationsCrashQuery(),
+                withServices(mobileSummariesScopeQuery({ ...previous, overlap: true, environment }))
+              )
+            : Promise.resolve([]),
         ])
       : [[], []];
   const latestByApplication = new Map(
@@ -131,7 +133,7 @@ const searchMobileApplications = async ({
   };
 };
 
-/** EDOT Android and iOS applications (`telemetry.sdk.name` `android` or `iOS`) with their metrics. */
+/** The mobile applications with their metrics, read from the mobile session summaries. */
 export const getMobileApplications = (
   params: GetMobileApplicationsParams
 ): Promise<SourceApplications> =>

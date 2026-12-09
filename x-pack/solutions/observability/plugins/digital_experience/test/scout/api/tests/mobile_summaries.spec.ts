@@ -11,6 +11,7 @@ import {
   MOBILE_CRASH_GROUPS_INDEX_PATTERN,
   MOBILE_SESSIONS_INDEX_PATTERN,
 } from '../../../../common/sessions';
+import type { ApplicationsResponse } from '../../../../common/types/applications';
 import type {
   MobileCrashRateResponse,
   MobileKpisResponse,
@@ -24,10 +25,17 @@ import {
   SUMMARIES_IOS_CRASH_SESSION,
 } from '../../common/fixtures/mobile_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
-import { testData } from '../fixtures';
+import { findMobileApplication, testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
 
-const { COMMON_HEADERS, mobileCrashRatePath, mobileKpisPath, mobileReleasesPath } = testData;
+const {
+  APPLICATIONS_PATH,
+  COMMON_HEADERS,
+  mobileCrashRatePath,
+  mobileKpisPath,
+  mobileReleasesPath,
+  withQuery,
+} = testData;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SUMMARIZE_TEST_TIMEOUT_MS = 240_000;
@@ -224,6 +232,75 @@ apiTest.describe(
         expect(
           releases.map(({ release, sessions }) => ({ key: release, count: sessions }))
         ).toStrictEqual(SUMMARIES_EXPECTED.releases);
+      }
+    );
+
+    const getApplications = async (
+      apiClient: ApiClientFixture,
+      cookieHeader: Record<string, string>,
+      query: { start: string; end: string }
+    ) => {
+      const response = await apiClient.get(withQuery(APPLICATIONS_PATH, query), {
+        headers: { ...COMMON_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
+      expect(response).toHaveStatusCode(200);
+      return response.body as ApplicationsResponse;
+    };
+
+    apiTest(
+      'lists the mobile application of the last 24 hours from the summaries',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const { applications, mobileAvailability } = await getApplications(
+          apiClient,
+          cookieHeader,
+          rangeQuery(1)
+        );
+
+        expect(mobileAvailability).toBe('complete');
+        expect(findMobileApplication(applications, SUMMARIES_APP)).toMatchObject({
+          source: 'otel',
+          platforms: SUMMARIES_EXPECTED.platforms,
+          environments: SUMMARIES_EXPECTED.environments,
+          latestRelease: '2.0.0',
+          sessions: { count: SUMMARIES_EXPECTED.sessions },
+          users: { count: SUMMARIES_EXPECTED.users },
+          crashFreeSessions: {
+            value: SUMMARIES_EXPECTED.crashFreeSessions,
+            previous: null,
+            delta: null,
+          },
+        });
+      }
+    );
+
+    apiTest(
+      'lists the mobile application of the last 20 days without a previous period',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const { applications } = await getApplications(apiClient, cookieHeader, rangeQuery(20));
+
+        expect(findMobileApplication(applications, SUMMARIES_APP)).toMatchObject({
+          sessions: { count: SUMMARIES_EXPECTED.sessions },
+          crashFreeSessions: { value: SUMMARIES_EXPECTED.crashFreeSessions, previous: null },
+        });
+      }
+    );
+
+    apiTest(
+      'lists no mobile application with status 200 when the summaries are not set up',
+      async ({ apiClient, esClient, kbnClient, samlAuth }) => {
+        await deleteMobileSummariesFixture(esClient, kbnClient);
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const { applications } = await getApplications(apiClient, cookieHeader, rangeQuery(1));
+
+        expect(
+          applications.filter(({ applicationType }) => applicationType === 'mobile')
+        ).toStrictEqual([]);
       }
     );
 

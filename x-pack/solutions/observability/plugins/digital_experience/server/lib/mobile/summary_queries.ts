@@ -6,7 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import { Builder, esql, type ComposerQuery } from '@elastic/esql';
+import { BasicPrettyPrinter, Builder, esql, type ComposerQuery } from '@elastic/esql';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { MOBILE_PLATFORM } from '../../../common/application_source';
 import type { CrashGroupKind } from '../../../common/mobile/crash_groups';
@@ -125,6 +125,17 @@ export const mobileCrashGroupsScopeQuery = ({
 
 const col = (name: keyof typeof RESULT_COLUMNS): string => RESULT_COLUMNS[name];
 
+/** Only native crashes crash a session. */
+const CRASHED = 'native_crash_count > 0';
+
+/** The `STATS` fields every mobile summaries view counts alike. */
+export const MOBILE_SUMMARY_STATS = {
+  sessions: `${col('sessions')} = COUNT(*)`,
+  users: `${col('users')} = COUNT_DISTINCT(app.installation_id)`,
+  exceptions: `${col('exceptions')} = SUM(exception_count)`,
+  crashedSessions: `${col('crashedSessions')} = COUNT(*) WHERE ${CRASHED}`,
+} as const;
+
 /** The mean start duration of `type` over the sessions that had one; null without any. */
 const averageStart = (type: 'cold' | 'warm', column: 'coldStart' | 'warmStart'): string =>
   `${col(column)} = CASE(SUM(app_start.${type}.count) > 0, TO_DOUBLE(SUM(app_start.${type}.sum_ms)) / SUM(app_start.${type}.count), NULL)`;
@@ -135,11 +146,11 @@ const averageStart = (type: 'cold' | 'warm', column: 'coldStart' | 'warmStart'):
  */
 export const mobileSummaryKpiStats = (): string[] => [
   `${col('docs')} = COUNT(*)`,
-  `${col('sessions')} = COUNT(*)`,
-  `${col('users')} = COUNT_DISTINCT(app.installation_id)`,
-  `${col('exceptions')} = SUM(exception_count)`,
-  `${col('crashedSessions')} = COUNT(*) WHERE native_crash_count > 0`,
-  `${col('crashedUsers')} = COUNT_DISTINCT(app.installation_id) WHERE native_crash_count > 0`,
+  MOBILE_SUMMARY_STATS.sessions,
+  MOBILE_SUMMARY_STATS.users,
+  MOBILE_SUMMARY_STATS.exceptions,
+  MOBILE_SUMMARY_STATS.crashedSessions,
+  `${col('crashedUsers')} = COUNT_DISTINCT(app.installation_id) WHERE ${CRASHED}`,
   averageStart('cold', 'coldStart'),
   `${col('coldStarts')} = SUM(app_start.cold.count)`,
   averageStart('warm', 'warmStart'),
@@ -149,22 +160,23 @@ export const mobileSummaryKpiStats = (): string[] => [
 /** Releases listed in the release picker. */
 export const MAX_RELEASE_ROWS = 1000;
 
-const sessionSummaries = (): ComposerQuery => esql.from(MOBILE_SESSIONS_INDEX_PATTERN);
+/** The mobile session summaries, to pipe a query onto. */
+export const mobileSessionSummaries = (): ComposerQuery => esql.from(MOBILE_SESSIONS_INDEX_PATTERN);
 
 /** The KPI row of the session summaries, with their count of sessions. */
 export const mobileKpiQuery = (): ComposerQuery =>
-  sessionSummaries().pipe(`STATS ${mobileSummaryKpiStats().join(', ')}`);
+  mobileSessionSummaries().pipe(`STATS ${mobileSummaryKpiStats().join(', ')}`);
 
 /** The sessions per release, most first (then the higher release), up to `MAX_RELEASE_ROWS`. */
 export const mobileReleasesQuery = (): ComposerQuery =>
-  sessionSummaries()
+  mobileSessionSummaries()
     .pipe(`STATS ${col('sessions')} = COUNT(*) BY ${col('release')} = app.version`)
     .pipe(`SORT ${col('sessions')} DESC, ${col('release')} DESC`)
     .pipe(`LIMIT ${MAX_RELEASE_ROWS}`);
 
 /** The sessions per OS name and platform, most first. */
 export const mobileOsNamesQuery = (): ComposerQuery =>
-  sessionSummaries()
+  mobileSessionSummaries()
     .pipe(
       `STATS ${col('sessions')} = COUNT(*) BY ${col('osName')} = os.name, ${col('platform')} = platform`
     )
@@ -173,21 +185,24 @@ export const mobileOsNamesQuery = (): ComposerQuery =>
 
 /** The sessions per environment, aliased as the column `toEnvironments` reads. */
 export const mobileEnvironmentsQuery = (): ComposerQuery =>
-  sessionSummaries()
+  mobileSessionSummaries()
     .pipe(`STATS ${col('docs')} = COUNT(*) BY \`${MOBILE_FIELDS.environment}\` = environment`)
     .pipe(`SORT ${col('docs')} DESC`)
     .pipe(`LIMIT ${MAX_ENVIRONMENTS + 1}`);
 
+/** The `BY` field of a series: each session's bucket of `interval`, in the request's time zone. */
+const bucketOf = (interval: HistogramInterval): string =>
+  `${col('bucket')} = TBUCKET(${BasicPrettyPrinter.expression(toEsqlDuration(interval))})`;
+
 /** Sessions and crashed sessions per bucket of `interval`, each session at its `start_time`. */
-export const mobileCrashRateSeriesQuery = (interval: HistogramInterval): ComposerQuery => {
-  const bucket = resultColumn('bucket');
-  return sessionSummaries()
+export const mobileCrashRateSeriesQuery = (interval: HistogramInterval): ComposerQuery =>
+  mobileSessionSummaries()
     .pipe('EVAL @timestamp = start_time')
-    .pipe`STATS ${resultColumn('sessions')} = COUNT(*),
-        ${resultColumn('crashedSessions')} = COUNT(*) WHERE native_crash_count > 0
-      BY ${bucket} = TBUCKET(${toEsqlDuration(interval)})`
-    .pipe`SORT ${bucket} ASC`.pipe`LIMIT ${MAX_SERIES_ROWS}`;
-};
+    .pipe(
+      `STATS ${MOBILE_SUMMARY_STATS.sessions}, ${MOBILE_SUMMARY_STATS.crashedSessions} BY ${bucketOf(interval)}`
+    )
+    .pipe(`SORT ${col('bucket')} ASC`)
+    .pipe(`LIMIT ${MAX_SERIES_ROWS}`);
 
 const NON_EMPTY_RELEASE = 'WHERE app.version IS NOT NULL AND app.version != ""';
 
@@ -207,7 +222,7 @@ const releaseStats = (reports: FreezeReports): string =>
 
 /** The KPIs and freeze sessions of each release, most sessions first, up to `limit`. */
 export const mobileReleaseStatsQuery = (limit: number, reports: FreezeReports): ComposerQuery =>
-  sessionSummaries()
+  mobileSessionSummaries()
     .pipe(NON_EMPTY_RELEASE)
     .pipe(`${releaseStats(reports)} BY ${col('release')} = app.version`)
     .pipe(`SORT ${col('sessions')} DESC, ${col('release')} DESC`)
@@ -218,7 +233,7 @@ export const mobileOtherReleaseStatsQuery = (
   releases: readonly string[],
   reports: FreezeReports
 ): ComposerQuery =>
-  sessionSummaries()
+  mobileSessionSummaries()
     .pipe(NON_EMPTY_RELEASE)
     .pipe`WHERE NOT (${releaseIn(releases)})`.pipe(releaseStats(reports));
 
@@ -227,19 +242,21 @@ export const mobileReleaseSeriesQuery = (
   releases: readonly string[],
   interval: HistogramInterval
 ): ComposerQuery =>
-  sessionSummaries()
+  mobileSessionSummaries()
     .pipe(NON_EMPTY_RELEASE)
     .pipe('EVAL @timestamp = start_time')
     .pipe`EVAL ${resultColumn('releaseGroup')} = CASE(${releaseIn(releases)}, app.version, ${OTHER_RELEASE_KEY})`
-    .pipe`STATS ${resultColumn('sessions')} = COUNT(*),
-        ${resultColumn('exceptions')} = SUM(exception_count),
-        ${resultColumn('crashedSessions')} = COUNT(*) WHERE native_crash_count > 0
-      BY ${resultColumn('bucket')} = TBUCKET(${toEsqlDuration(interval)}), ${resultColumn('releaseGroup')}`
-    .pipe`SORT ${resultColumn('bucket')} ASC`.pipe`LIMIT ${MAX_SERIES_ROWS}`;
+    .pipe(
+      `STATS ${MOBILE_SUMMARY_STATS.sessions}, ${MOBILE_SUMMARY_STATS.exceptions}, ${
+        MOBILE_SUMMARY_STATS.crashedSessions
+      } BY ${bucketOf(interval)}, ${col('releaseGroup')}`
+    )
+    .pipe(`SORT ${col('bucket')} ASC`)
+    .pipe(`LIMIT ${MAX_SERIES_ROWS}`);
 
 /** The start of each release's first session, and of the application's first, across its summaries. */
 export const mobileReleaseFirstSeenQuery = (): ComposerQuery =>
-  sessionSummaries()
+  mobileSessionSummaries()
     .pipe(`INLINE STATS ${col('appFirstSeen')} = MIN(start_time)`)
     .pipe(NON_EMPTY_RELEASE)
     .pipe(

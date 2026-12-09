@@ -8,8 +8,18 @@
 import { apiTest } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import type { ApplicationsResponse } from '../../../../common/types/applications';
-import type { MobileAppStartsResponse, MobileFreezesResponse } from '../../../../common/types/mobile';
-import { FREEZE_TOTALS, MOBILE_APPS } from '../../common/fixtures/mobile_data';
+import type {
+  MobileAppStartsResponse,
+  MobileFreezesResponse,
+} from '../../../../common/types/mobile';
+import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
+import {
+  deleteMobileSummariesFixture,
+  FREEZE_TOTALS,
+  indexMobileSummariesFixture,
+  MOBILE_APPS,
+  SUMMARIES_APP,
+} from '../../common/fixtures/mobile_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { findMobileApplication, testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
@@ -21,6 +31,17 @@ const {
   mobileAppStartsPath,
   mobileFreezesPath,
 } = testData;
+
+const SUMMARIZE_TEST_TIMEOUT_MS = 240_000;
+
+/** Reads the browser session summaries but not the mobile ones. */
+const NO_MOBILE_SUMMARIES_ROLE = {
+  ...createRole({ digital_experience: ['read'], apm: ['read'] }),
+  elasticsearch: {
+    cluster: [],
+    indices: [{ names: [SESSIONS_INDEX_PATTERN], privileges: ['read'] }],
+  },
+};
 
 /** Reads the OTel traces but not the logs, which hold most of the mobile events. */
 const NO_OTEL_LOGS_ROLE = {
@@ -53,22 +74,26 @@ apiTest.describe(
     });
 
     apiTest(
-      'reports the mobile applications as partial, counted from the traces only',
-      async ({ apiClient, samlAuth }) => {
-        const { cookieHeader } = await samlAuth.asInteractiveUser(NO_OTEL_LOGS_ROLE);
+      'reports the mobile applications as partial when the mobile session summaries are unreadable',
+      async ({ apiClient, esClient, kbnClient, samlAuth }) => {
+        apiTest.setTimeout(SUMMARIZE_TEST_TIMEOUT_MS);
+        await deleteMobileSummariesFixture(esClient, kbnClient);
+        await indexMobileSummariesFixture(esClient, kbnClient);
+        const { cookieHeader } = await samlAuth.asInteractiveUser(NO_MOBILE_SUMMARIES_ROLE);
 
-        const response = await apiClient.get(APPLICATIONS_IN_TIME_RANGE_PATH, {
-          headers: { ...COMMON_HEADERS, ...cookieHeader },
-          responseType: 'json',
-        });
+        try {
+          const response = await apiClient.get(APPLICATIONS_IN_TIME_RANGE_PATH, {
+            headers: { ...COMMON_HEADERS, ...cookieHeader },
+            responseType: 'json',
+          });
 
-        expect(response).toHaveStatusCode(200);
-        const { applications, mobileAvailability } = response.body as ApplicationsResponse;
-        expect(mobileAvailability).toBe('partial');
-        // Of its 4 sessions, an Android one and the iPad one have a span.
-        expect(findMobileApplication(applications, MOBILE_APPS.reactNative)).toMatchObject({
-          sessions: { count: 2 },
-        });
+          expect(response).toHaveStatusCode(200);
+          const { applications, mobileAvailability } = response.body as ApplicationsResponse;
+          expect(mobileAvailability).toBe('partial');
+          expect(findMobileApplication(applications, SUMMARIES_APP)).toBeUndefined();
+        } finally {
+          await deleteMobileSummariesFixture(esClient, kbnClient);
+        }
       }
     );
 

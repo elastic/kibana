@@ -223,10 +223,12 @@ describe('GET /internal/digital_experience/applications', () => {
       'traces-apm*',
     ]);
     expect(classicCheck.ignoredPatterns).toEqual(['logs-*.otel-*', 'traces-*.otel-*']);
-    await expect(mobileCheck.getIndices()).resolves.toEqual(['logs-*.otel-*', 'traces-*.otel-*']);
+    await expect(mobileCheck.getIndices()).resolves.toEqual([
+      'digital-experience-sessions-mobile-*',
+    ]);
     expect(getApmIndices).toHaveBeenCalledTimes(1);
     expect(response.partiallyAvailableSources).toEqual(['otel', 'classic']);
-    // Mobile applications read the raw OTel indices, but aren't a source.
+    // Mobile applications read the mobile session summaries, but aren't a source.
     expect(response.mobileAvailability).toBe('partial');
   });
 
