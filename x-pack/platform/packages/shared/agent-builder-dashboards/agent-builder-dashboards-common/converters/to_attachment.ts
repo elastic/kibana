@@ -16,7 +16,7 @@ import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import { VISUALIZE_EMBEDDABLE_TYPE } from '@kbn/visualizations-common';
 import { VEGA_EMBEDDABLE_TYPE, VEGA_VIS_NAME } from '@kbn/vega-constants';
 import {
-  getLegacyVegaExceededLimit,
+  getLegacyVegaExceededLimitMessage,
   getLegacyVegaReplacementPanel,
   type LegacyVegaSavedVis,
   type VegaPanelSettings,
@@ -62,23 +62,21 @@ const toVegaAttachmentPanel = ({
   if (savedVis?.type !== VEGA_VIS_NAME) {
     return undefined;
   }
-  let replacementConfig;
   try {
-    if (getLegacyVegaExceededLimit(savedVis)) {
+    if (getLegacyVegaExceededLimitMessage(savedVis)) {
       return undefined;
     }
-    replacementConfig = getLegacyVegaReplacementPanel({ savedVis, panelConfig });
+    return {
+      type: VEGA_EMBEDDABLE_TYPE,
+      // The dashboard keeps the mounted embeddable of a panel id when only its type changes, so the
+      // panel gets a new id. It is derived from the legacy one, so every read gives the same id.
+      id: id ? uuidv5(id, LEGACY_VEGA_PANEL_ID_NAMESPACE) : '',
+      config: getLegacyVegaReplacementPanel({ savedVis, panelConfig }),
+      grid,
+    };
   } catch {
     return undefined;
   }
-  return {
-    type: VEGA_EMBEDDABLE_TYPE,
-    // The dashboard keeps the mounted embeddable of a panel id when only its type changes, so the
-    // panel gets a new id. It is derived from the legacy one, so every read gives the same id.
-    id: id ? uuidv5(id, LEGACY_VEGA_PANEL_ID_NAMESPACE) : '',
-    config: replacementConfig,
-    grid,
-  };
 };
 
 /**

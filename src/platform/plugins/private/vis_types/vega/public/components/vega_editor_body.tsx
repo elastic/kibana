@@ -16,7 +16,7 @@ import { isCombinedFilter, isOfQueryType, type Filter, type Query } from '@kbn/e
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import { omit } from 'lodash';
 import { VEGA_MAX_FILTERS, VEGA_MAX_SPEC_LENGTH } from '@kbn/vega-constants';
-import { specFromEditor } from '@kbn/vega-utils';
+import { getVegaExceededLimits, specFromEditor, type VegaExceededLimit } from '@kbn/vega-utils';
 import type { VegaByValueState } from '../../server';
 import type { VegaPluginStartDependencies } from '../plugin';
 import { getData } from '../services';
@@ -59,9 +59,6 @@ const bindDataViewId = (filter: Filter, dataViewId: string): Filter => ({
 
 type VegaSpecFormat = VegaByValueState['spec']['format'];
 
-/** A limit of what a panel or library item can store, which the editor content exceeds. */
-export type VegaExceededLimit = 'specLength' | 'filterCount';
-
 const exceededLimitCallouts: Record<VegaExceededLimit, { title: string; testSubj: string }> = {
   specLength: {
     title: i18n.translate('visTypeVega.editor.specTooLongMessage', {
@@ -80,10 +77,7 @@ const exceededLimitCallouts: Record<VegaExceededLimit, { title: string; testSubj
   },
 };
 
-/**
- * Returns the limits the editor content exceeds: an HJSON spec longer than a panel or library item
- * can store (a JSON spec isn't limited), or more filters. Saving is blocked while any is exceeded.
- */
+/** Returns the `vega` limits the editor content exceeds, which block saving. */
 export const getExceededLimits = ({
   spec,
   format,
@@ -92,17 +86,12 @@ export const getExceededLimits = ({
   spec: string;
   format: VegaSpecFormat;
   filters?: unknown[];
-}): VegaExceededLimit[] => {
-  const exceeded: VegaExceededLimit[] = [];
-  // Only a long spec is parsed, to tell whether it is saved as HJSON.
-  if (spec.length > VEGA_MAX_SPEC_LENGTH && specFromEditor(spec, format).format === 'hjson') {
-    exceeded.push('specLength');
-  }
-  if ((filters?.length ?? 0) > VEGA_MAX_FILTERS) {
-    exceeded.push('filterCount');
-  }
-  return exceeded;
-};
+}): VegaExceededLimit[] =>
+  getVegaExceededLimits({
+    specText: spec,
+    toSpec: (text) => specFromEditor(text, format),
+    filterCount: filters?.length ?? 0,
+  });
 
 /** The memoized limits the editor content exceeds, see `getExceededLimits`. */
 export const useExceededLimits = (

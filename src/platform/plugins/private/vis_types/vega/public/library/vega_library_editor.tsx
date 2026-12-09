@@ -67,10 +67,7 @@ const savedMessage = (title: string) =>
     values: { title },
   });
 
-/**
- * What the editor edits: a Vega library item, or a legacy Vega visualization, which Save updates
- * in place. The user sees no difference between them.
- */
+/** What the editor edits: a Vega library item, or a legacy Vega visualization that Save updates in place. */
 export type VegaEditorItem = VegaLibraryItem & { isLegacy?: boolean };
 
 interface VegaLibraryEditorProps {

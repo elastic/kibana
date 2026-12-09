@@ -14,6 +14,7 @@ import { isOfQueryType } from '@kbn/es-query';
 import { VEGA_MAX_FILTERS, VEGA_MAX_SPEC_LENGTH } from '@kbn/vega-constants';
 import type { Logger } from '@kbn/logging';
 import type { VegaByValuePanelState } from '@kbn/vega-schemas';
+import { getVegaExceededLimits } from './exceeded_limits';
 import { specFromText } from './spec';
 
 /** The parts of a legacy Vega visualization (a `legacy_vis` panel's `savedVis`) the replacement reads. */
@@ -79,32 +80,23 @@ export const getLegacyVegaContent = ({
   };
 };
 
-/**
- * Returns which `vega` limit a legacy Vega visualization exceeds (an HJSON spec over the length
- * limit, or more filters than the limit), or `undefined` when it is within them. Over-limit content
- * is still replaced, so callers only log it. Throws when the visualization has no spec.
- */
-export const getLegacyVegaExceededLimit = ({
+/** Describes the first `vega` limit a legacy Vega visualization exceeds, or returns `undefined`, and throws when it has no spec. */
+export const getLegacyVegaExceededLimitMessage = ({
   params,
   data,
 }: Pick<LegacyVegaSavedVis, 'params' | 'data'>): string | undefined => {
-  const text = readLegacyVegaSpecText({ params });
-  // Only a long spec is parsed, to tell HJSON, which the limit applies to, from JSON.
-  if (text.length > VEGA_MAX_SPEC_LENGTH && specFromText(text).format === 'hjson') {
-    return `its HJSON spec has ${text.length} characters, over the limit of ${VEGA_MAX_SPEC_LENGTH}`;
-  }
-
-  const storedFilterCount = data?.searchSource?.filter?.length ?? 0;
-  if (storedFilterCount > VEGA_MAX_FILTERS) {
-    return `it has ${storedFilterCount} filters, over the limit of ${VEGA_MAX_FILTERS}`;
+  const specText = readLegacyVegaSpecText({ params });
+  const filterCount = data?.searchSource?.filter?.length ?? 0;
+  const [exceededLimit] = getVegaExceededLimits({ specText, toSpec: specFromText, filterCount });
+  switch (exceededLimit) {
+    case 'specLength':
+      return `its HJSON spec has ${specText.length} characters, over the limit of ${VEGA_MAX_SPEC_LENGTH}`;
+    case 'filterCount':
+      return `it has ${filterCount} filters, over the limit of ${VEGA_MAX_FILTERS}`;
   }
 };
 
-/**
- * Returns the `vega` panel config that replaces a by-value legacy Vega visualization panel, and
- * throws when the visualization has no spec. Content over the `vega` limits is replaced too, so the
- * config can fail `vega` panel validation until it is edited within them.
- */
+/** Returns the `vega` panel config that replaces a by-value legacy Vega panel, and throws when it has no spec. */
 export const getLegacyVegaReplacementPanel = <Drilldowns = unknown>({
   savedVis,
   panelConfig,

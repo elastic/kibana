@@ -12,7 +12,7 @@ import { loggerMock } from '@kbn/logging-mocks';
 import { VEGA_MAX_FILTERS, VEGA_MAX_SPEC_LENGTH } from '@kbn/vega-constants';
 import { vegaByValuePanelSchema } from '@kbn/vega-schemas';
 import {
-  getLegacyVegaExceededLimit,
+  getLegacyVegaExceededLimitMessage,
   getLegacyVegaReplacementPanel,
   type LegacyVegaSavedVis,
 } from './get_legacy_vega_replacement_panel';
@@ -217,32 +217,32 @@ describe('getLegacyVegaReplacementPanel', () => {
   });
 });
 
-describe('getLegacyVegaExceededLimit', () => {
+describe('getLegacyVegaExceededLimitMessage', () => {
   test('names an HJSON spec over the length limit', () => {
     const spec = `// ${'x'.repeat(VEGA_MAX_SPEC_LENGTH)}`;
-    expect(getLegacyVegaExceededLimit(getSavedVis({ spec }))).toBe(
+    expect(getLegacyVegaExceededLimitMessage(getSavedVis({ spec }))).toBe(
       `its HJSON spec has ${spec.length} characters, over the limit of ${VEGA_MAX_SPEC_LENGTH}`
     );
   });
 
   test('does not limit the length of a JSON spec', () => {
     const spec = JSON.stringify({ description: 'x'.repeat(VEGA_MAX_SPEC_LENGTH) });
-    expect(getLegacyVegaExceededLimit(getSavedVis({ spec }))).toBeUndefined();
+    expect(getLegacyVegaExceededLimitMessage(getSavedVis({ spec }))).toBeUndefined();
   });
 
   test('names more filters than the limit', () => {
     const filters = Array.from({ length: VEGA_MAX_FILTERS + 1 }, () => filter);
-    expect(getLegacyVegaExceededLimit(getSavedVis({ searchSource: { filter: filters } }))).toBe(
-      `it has ${VEGA_MAX_FILTERS + 1} filters, over the limit of ${VEGA_MAX_FILTERS}`
-    );
+    expect(
+      getLegacyVegaExceededLimitMessage(getSavedVis({ searchSource: { filter: filters } }))
+    ).toBe(`it has ${VEGA_MAX_FILTERS + 1} filters, over the limit of ${VEGA_MAX_FILTERS}`);
   });
 
   test('returns undefined for content within the limits', () => {
-    expect(getLegacyVegaExceededLimit(getSavedVis())).toBeUndefined();
+    expect(getLegacyVegaExceededLimitMessage(getSavedVis())).toBeUndefined();
   });
 
   test('throws when the visualization has no spec', () => {
-    expect(() => getLegacyVegaExceededLimit({ ...getSavedVis(), params: {} })).toThrow(
+    expect(() => getLegacyVegaExceededLimitMessage({ ...getSavedVis(), params: {} })).toThrow(
       'Legacy Vega visualization is missing spec'
     );
   });

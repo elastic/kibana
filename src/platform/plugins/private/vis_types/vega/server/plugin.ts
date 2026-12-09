@@ -17,7 +17,7 @@ import type {
 } from '@kbn/core/server';
 import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
 import { VEGA_EMBEDDABLE_TYPE, VEGA_VIS_NAME } from '@kbn/vega-constants';
-import { getLegacyVegaExceededLimit, getLegacyVegaReplacementPanel } from '@kbn/vega-utils';
+import { getLegacyVegaExceededLimitMessage, getLegacyVegaReplacementPanel } from '@kbn/vega-utils';
 import { toLegacyReferenceState } from '@kbn/visualizations-plugin/common/utils';
 import type { VegaLegacyReferenceState } from '../common/utils';
 import type {
@@ -69,10 +69,10 @@ export class VisTypeVegaPlugin implements Plugin<VisTypeVegaPluginSetup, VisType
         if (!this.legacyVegaPanelReplacementEnabled) return;
         // The dashboard validates a by-value replacement and drops a panel that fails, so over-limit
         // content stays legacy here, unlike by reference.
-        const exceededLimit = getLegacyVegaExceededLimit(args.savedVis);
-        if (exceededLimit) {
+        const exceededLimitMessage = getLegacyVegaExceededLimitMessage(args.savedVis);
+        if (exceededLimitMessage) {
           logger.warn(
-            `Legacy Vega panel was not replaced with a vega panel, because ${exceededLimit}`
+            `Legacy Vega panel was not replaced with a vega panel, because ${exceededLimitMessage}`
           );
           return;
         }
@@ -90,18 +90,18 @@ export class VisTypeVegaPlugin implements Plugin<VisTypeVegaPluginSetup, VisType
         }
 
         // The panel loads and converts the content itself, so only the spec and limits are read here.
-        let exceededLimit: string | undefined;
+        let exceededLimitMessage: string | undefined;
         try {
-          exceededLimit = getLegacyVegaExceededLimit(savedVis);
+          exceededLimitMessage = getLegacyVegaExceededLimitMessage(savedVis);
         } catch (e) {
           return keepLegacyPanel(e.message);
         }
 
-        const replaced = `By-reference legacy Vega panel [${savedObjectId}] was replaced with a vega panel`;
-        if (exceededLimit) {
-          logger.warn(`${replaced}, though ${exceededLimit}`);
+        const replacedMessage = `By-reference legacy Vega panel [${savedObjectId}] was replaced with a vega panel`;
+        if (exceededLimitMessage) {
+          logger.warn(`${replacedMessage}, though ${exceededLimitMessage}`);
         } else {
-          logger.debug(replaced);
+          logger.debug(replacedMessage);
         }
         // Vega ignores the legacy `uiState`, but the panel keeps it so saving stores it again.
         return toLegacyReferenceState(
