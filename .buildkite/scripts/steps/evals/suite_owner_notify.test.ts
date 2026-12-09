@@ -32,11 +32,24 @@ interface RunOptions {
   // Per step key: the outcome `buildkite-agent step get outcome` prints, or 'lookup-error' to fail.
   stepOutcomes?: Record<string, string>;
   stepKeys?: string[];
+  // Failing models recorded in build meta-data by the eval steps.
+  failingProjects?: string[];
+  // Sets KBN_EVALS_ON_DEMAND, as the on-demand pipeline does.
+  onDemandPipeline?: boolean;
+  slackNotificationChannel?: string;
 }
 
 // Runs the script with stubbed `buildkite-agent` and `node`. The node stub records what the
 // notify pipeline generator was called with; the generator itself has its own unit tests.
-const run = ({ mode, branch = 'main', stepOutcomes = {}, stepKeys = STEP_KEYS }: RunOptions) => {
+const run = ({
+  mode,
+  branch = 'main',
+  stepOutcomes = {},
+  stepKeys = STEP_KEYS,
+  failingProjects = [],
+  onDemandPipeline = false,
+  slackNotificationChannel = DAILY_CHANNEL,
+}: RunOptions) => {
   const root = fs.mkdtempSync(Path.join(os.tmpdir(), 'suite-owner-notify-'));
   const fakeBin = Path.resolve(root, 'bin');
   fs.mkdirSync(fakeBin);
@@ -45,10 +58,18 @@ const run = ({ mode, branch = 'main', stepOutcomes = {}, stepKeys = STEP_KEYS }:
     Path.resolve(fakeBin, 'buildkite-agent'),
     `#!/usr/bin/env bash
 case "\${1:-} \${2:-}" in
-  "meta-data keys") exit 0 ;;
+  "meta-data keys")
+    IFS=, read -r -a projects <<<"\${TEST_FAILING_PROJECTS}"
+    for project in "\${projects[@]}"; do
+      [[ -n "\${project}" ]] && echo "kbn-evals:suite-failures:${SUITE_ID}:\${project}"
+    done
+    exit 0 ;;
   "meta-data get")
     [[ "\${3:-}" == kbn-evals:connectors:* ]] && echo "model-a,model-b"
+    [[ "\${3:-}" == kbn-evals:suite-failures:* ]] && echo "\${3##*:}"
     exit 0 ;;
+  "meta-data set") printf '%s\\n' "\${3:-}" >> "\${TEST_ROOT}/meta-data-set" ;;
+  "annotate "*) touch "\${TEST_ROOT}/annotated" ;;
   "step get")
     printf '%s\\n' "\${5:-}" >> "\${TEST_ROOT}/step-get-calls"
     IFS=, read -r -a pairs <<<"\${TEST_STEP_OUTCOMES}"
@@ -68,6 +89,10 @@ esac
     Path.resolve(fakeBin, 'node'),
     `#!/usr/bin/env bash
 [[ "\${1:-}" == "-e" ]] && exit 0
+if [[ "\${1:-}" == *build_suite_owner_slack_message.js ]]; then
+  [[ -n "\${EVAL_TRIAGE_SLACK_OUT:-}" ]] && printf 'triage for %s' "\${EVAL_FAILING_PROJECTS}" > "\${EVAL_TRIAGE_SLACK_OUT}"
+  exit 0
+fi
 printf '%s' "\${EVAL_NOTIFY_STEP_OUTCOME:-}" > "\${TEST_ROOT}/notify-step-outcome"
 printf '%s' "\${EVAL_SUITE_SLACK_CHANNEL:-}" > "\${TEST_ROOT}/notify-channel"
 cp "\${EVAL_TRIAGE_SUMMARY_PATH}" "\${TEST_ROOT}/notify-message"
@@ -90,8 +115,10 @@ echo 'steps: []'
       EVAL_SUITE_ID: SUITE_ID,
       EVAL_SUITE_NAME: 'Nightshift Investigations',
       EVAL_SUITE_SLACK_CHANNEL: SUITE_CHANNEL,
-      EVAL_SLACK_NOTIFICATION_CHANNEL: DAILY_CHANNEL,
+      EVAL_SLACK_NOTIFICATION_CHANNEL: slackNotificationChannel,
       EVAL_FANOUT_STEP_KEYS: stepKeys.join(','),
+      TEST_FAILING_PROJECTS: failingProjects.join(','),
+      KBN_EVALS_ON_DEMAND: onDemandPipeline ? '1' : '',
       KBN_EVALS_WEEKLY: mode === 'weekly' ? '1' : '',
       KBN_EVALS_DAILY: mode === 'daily' ? '1' : '',
       BUILDKITE_BRANCH: branch,
@@ -109,6 +136,10 @@ echo 'steps: []'
     notifyStepOutcome: readIfExists(Path.resolve(root, 'notify-step-outcome')),
     notifyChannel: readIfExists(Path.resolve(root, 'notify-channel')),
     message: readIfExists(Path.resolve(root, 'notify-message')),
+    metaDataSet: (readIfExists(Path.resolve(root, 'meta-data-set')) ?? '')
+      .split('\n')
+      .filter(Boolean),
+    annotated: fs.existsSync(Path.resolve(root, 'annotated')),
   };
   fs.rmSync(root, { force: true, recursive: true });
   return outcome;
@@ -186,5 +217,47 @@ describe('suite_owner_notify.sh with no recorded failures', () => {
     expect(result.status).toBe(0);
     expect(result.uploaded).toBe(false);
     expect(result.output).toContain('EVAL_FANOUT_STEP_KEYS is unset');
+  });
+});
+
+describe('suite_owner_notify.sh with recorded failures', () => {
+  it('records the triage on an on-demand build with nowhere to post it', () => {
+    const result = run({
+      mode: 'on-demand',
+      onDemandPipeline: true,
+      slackNotificationChannel: '',
+      failingProjects: ['eis-model-a'],
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.output).toContain('recording triage on the build only');
+    expect(result.metaDataSet).toContain('kbn-evals:triage:nightshift-investigations');
+    expect(result.annotated).toBe(true);
+    expect(result.uploaded).toBe(false);
+  });
+
+  it('still skips triage for a non on-demand build with nowhere to post it', () => {
+    const result = run({
+      mode: 'on-demand',
+      slackNotificationChannel: '',
+      failingProjects: ['eis-model-a'],
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.output).toContain('skipping triage for suite nightshift-investigations');
+    expect(result.metaDataSet).not.toContain('kbn-evals:triage:nightshift-investigations');
+    expect(result.annotated).toBe(false);
+  });
+
+  it('records the triage and posts it to Slack when a channel is set', () => {
+    const result = run({
+      mode: 'on-demand',
+      onDemandPipeline: true,
+      failingProjects: ['eis-model-a'],
+    });
+
+    expect(result.metaDataSet).toContain('kbn-evals:triage:nightshift-investigations');
+    expect(result.uploaded).toBe(true);
+    expect(result.notifyChannel).toBe(DAILY_CHANNEL);
   });
 });

@@ -150,9 +150,17 @@ if [[ -z "${failure_keys}" ]]; then
   exit 0
 fi
 
+# On-demand builds always record the triage on the build (meta-data and annotation) so the
+# Evals UI can show why a suite failed, even when there is nowhere to post it.
+record_only="false"
 if [[ -z "${slack_channel}" && -z "${pr_number}" ]]; then
-  echo "No Slack channel and not a PR build; skipping triage for suite ${EVAL_SUITE_ID}"
-  exit 0
+  if [[ "${KBN_EVALS_ON_DEMAND:-}" =~ ^(1|true)$ ]]; then
+    record_only="true"
+    echo "No Slack channel and not a PR build; recording triage on the build only"
+  else
+    echo "No Slack channel and not a PR build; skipping triage for suite ${EVAL_SUITE_ID}"
+    exit 0
+  fi
 fi
 
 echo "Suite failed: ${suite_name} (${EVAL_SUITE_ID})"
@@ -179,7 +187,7 @@ fi
 
 FAILING_PROJECTS_CSV="$(IFS=,; echo "${failing_projects[*]}")"
 
-if [[ -n "${slack_channel}" ]]; then
+if [[ -n "${slack_channel}" || "${record_only}" == "true" ]]; then
   SLACK_FILE="$(mktemp -t kbn-evals-triage-slack.XXXXXX.md)"
 fi
 if [[ -n "${pr_number}" ]]; then

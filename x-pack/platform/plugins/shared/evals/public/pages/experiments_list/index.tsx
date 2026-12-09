@@ -26,11 +26,14 @@ import {
   type CriteriaWithPagination,
   type EuiTableSelectionType,
 } from '@elastic/eui';
-import { useHistory } from 'react-router-dom';
+import { useHistory, useLocation } from 'react-router-dom';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { EvaluationExperimentSummary } from '@kbn/evals-common';
 import { useEvaluationExperiments } from '../../hooks/use_evals_api';
+import { useEvalsPermissions } from '../../hooks/use_evals_permissions';
+import { useOnDemandRunsEnabled } from '../../hooks/use_on_demand_runs_enabled';
 import { NewExperimentFlyout } from '../../components/new_experiment_flyout/new_experiment_flyout';
+import { RunInCiFlyout } from '../../components/run_in_ci_flyout/run_in_ci_flyout';
 import { EvaluatorModelsBadge } from '../../components/evaluator_models_badge';
 import { resolvePrUrl } from '../../utils/pr_url';
 import { CopyableDetail } from './copyable_detail';
@@ -146,12 +149,21 @@ export const ExperimentsListPage: React.FC = () => {
   const [suiteIdFilter, setSuiteIdFilter] = useState('');
   const [selectedExperiments, setSelectedExperiments] = useState<EvaluationExperimentSummary[]>([]);
   const [isNewExperimentOpen, setIsNewExperimentOpen] = useState(false);
+  const [isRunInCiOpen, setIsRunInCiOpen] = useState(false);
+  const { canManage } = useEvalsPermissions();
+  const isOnDemandRunsEnabled = useOnDemandRunsEnabled();
+  const { search: locationSearch } = useLocation();
+  const buildIdFilter = useMemo(
+    () => new URLSearchParams(locationSearch).get('build_id') ?? undefined,
+    [locationSearch]
+  );
 
   const { data, isLoading, error, refetch } = useEvaluationExperiments({
     page: pageIndex + 1,
     perPage: pageSize,
     search: searchText || undefined,
     suiteId: suiteIdFilter || undefined,
+    buildId: buildIdFilter,
   });
 
   const { data: suiteFilterData } = useEvaluationExperiments({
@@ -392,6 +404,18 @@ export const ExperimentsListPage: React.FC = () => {
             </EuiButton>
           </EuiFlexItem>
         )}
+        {canManage && isOnDemandRunsEnabled && (
+          <EuiFlexItem grow={false}>
+            <EuiButton
+              iconType="play"
+              size="m"
+              onClick={() => setIsRunInCiOpen(true)}
+              data-test-subj="evalsRunSuiteInCiButton"
+            >
+              {i18n.RUN_SUITE_IN_CI_BUTTON}
+            </EuiButton>
+          </EuiFlexItem>
+        )}
         <EuiFlexItem grow={false}>
           <EuiButton
             fill
@@ -404,6 +428,24 @@ export const ExperimentsListPage: React.FC = () => {
           </EuiButton>
         </EuiFlexItem>
       </EuiFlexGroup>
+      {buildIdFilter && (
+        <>
+          <EuiSpacer size="s" />
+          <EuiBadge
+            color="hollow"
+            iconType="cross"
+            iconSide="right"
+            iconOnClick={() => {
+              history.push({ search: '' });
+              setPageIndex(0);
+            }}
+            iconOnClickAriaLabel={i18n.CLEAR_BUILD_FILTER_ARIA}
+            data-test-subj="evalsBuildIdFilter"
+          >
+            {i18n.getBuildFilterBadge(buildIdFilter)}
+          </EuiBadge>
+        </>
+      )}
       <EuiSpacer size="m" />
       {error ? (
         <EuiEmptyPrompt
@@ -438,6 +480,7 @@ export const ExperimentsListPage: React.FC = () => {
         />
       )}
       {isNewExperimentOpen && <NewExperimentFlyout onClose={() => setIsNewExperimentOpen(false)} />}
+      {isRunInCiOpen && <RunInCiFlyout onClose={() => setIsRunInCiOpen(false)} />}
     </EuiPageSection>
   );
 };

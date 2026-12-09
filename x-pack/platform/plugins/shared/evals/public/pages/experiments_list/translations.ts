@@ -78,6 +78,26 @@ export const NEW_EXPERIMENT_BUTTON = i18n.translate(
   }
 );
 
+export const RUN_SUITE_IN_CI_BUTTON = i18n.translate(
+  'xpack.evals.experimentsList.runSuiteInCiButton',
+  {
+    defaultMessage: 'Run suite in CI',
+  }
+);
+
+export const getBuildFilterBadge = (buildId: string) =>
+  i18n.translate('xpack.evals.experimentsList.buildFilterBadge', {
+    defaultMessage: 'CI build: {buildId}',
+    values: { buildId },
+  });
+
+export const CLEAR_BUILD_FILTER_ARIA = i18n.translate(
+  'xpack.evals.experimentsList.clearBuildFilterAriaLabel',
+  {
+    defaultMessage: 'Clear CI build filter',
+  }
+);
+
 export const VIEW_EXPERIMENT_WORKFLOWS_BUTTON = i18n.translate(
   'xpack.evals.experimentsList.viewExperimentWorkflowsButton',
   {
