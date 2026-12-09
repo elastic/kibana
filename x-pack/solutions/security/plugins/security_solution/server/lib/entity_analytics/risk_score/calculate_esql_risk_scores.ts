@@ -550,11 +550,22 @@ export function getResolutionPageScoreESQL({
   assertValidEsqlSourceIndex(alertsIndex);
   assertEsqlInterpolatableIds([first, last]);
 
+  const definition = getBuiltInEntityDefinition(entityType);
+  const containsIdFilter = euid.esql.getEuidDocumentsContainsIdFilter(definition);
+  const fieldEvals = euid.esql.getFieldEvaluations(definition);
+  const fieldEvalsClause = fieldEvals ? `| EVAL ${fieldEvals}` : '';
+  const computedIdClause = `| EVAL ${euid.esql.getEuidEvaluation(definition, 'entity_id', {
+    withTypeId: true,
+  })}`;
+
+  // The stamp wins when the alert has one. The ID computed from the alert fields is the fallback.
   const query = /* esql */ `
   SET unmapped_fields="nullify";
   FROM ${alertsIndex} METADATA _index
-    | WHERE kibana.alert.risk_score IS NOT NULL
-    | EVAL entity_id = ${stampedEntityId(entityType)}
+    | WHERE kibana.alert.risk_score IS NOT NULL AND (${containsIdFilter})
+    ${fieldEvalsClause}
+    ${computedIdClause}
+    | EVAL entity_id = ${stampedEntityId(entityType, 'entity_id')}
     | RENAME @timestamp AS time,
              kibana.alert.risk_score AS risk_score,
              kibana.alert.rule.name AS rule_name,
@@ -593,13 +604,14 @@ export function getResolutionPageScoreESQL({
   );
 }
 
-function stampedEntityId(entityType: EntityType): string {
+function stampedEntityId(entityType: EntityType, fallback: string): string {
   const f = ALERT_ENTITY_ID;
   const p = `"${entityType}:"`;
   return (
     `CASE(` +
     `STARTS_WITH(MV_FIRST(MV_SLICE(${f}, 0, 0)), ${p}), MV_FIRST(MV_SLICE(${f}, 0, 0)), ` +
     `STARTS_WITH(MV_FIRST(MV_SLICE(${f}, 1, 1)), ${p}), MV_FIRST(MV_SLICE(${f}, 1, 1)), ` +
-    `STARTS_WITH(MV_FIRST(MV_SLICE(${f}, 2, 2)), ${p}), MV_FIRST(MV_SLICE(${f}, 2, 2)))`
+    `STARTS_WITH(MV_FIRST(MV_SLICE(${f}, 2, 2)), ${p}), MV_FIRST(MV_SLICE(${f}, 2, 2)), ` +
+    `${fallback})`
   );
 }

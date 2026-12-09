@@ -14,7 +14,6 @@ import type { EntityUpdateClient } from '@kbn/entity-store/server';
 import type { EntityType } from '../../../../../../common/entity_analytics/types';
 import type { WatchlistObject } from '../../../../../../common/api/entity_analytics/watchlists/management/common.gen';
 import type { EntityRiskScoreRecord } from '../../../../../../common/api/entity_analytics/common';
-import { ALERT_ENTITY_ID } from '../../../../../../common/field_maps/field_names';
 import {
   RESOLUTION_SCORE_ROW_COLUMNS,
   getResolutionPageScoreESQL,
@@ -26,7 +25,10 @@ import type { ScopedLogger } from '../utils/with_log_context';
 import { parseEsqlResolutionScoreRow } from './parse_esql_row';
 import type { ParsedResolutionScore } from './parse_esql_row';
 import type { RiskScoreModifierEntity } from './pipeline_types';
-import { MAX_RESOLUTION_PAGE_MEMBERS } from './resolution_member_filter';
+import {
+  MAX_RESOLUTION_PAGE_MEMBERS,
+  getResolutionPageMemberFilter,
+} from './resolution_member_filter';
 import { applyResolutionModifiers } from './score_resolution_entities';
 import { readStoreJoin } from './store_join';
 
@@ -214,7 +216,9 @@ async function runScoringQuery(
     alertsIndex: scoring.alertsIndex,
     entityStoreIndex: await scoring.crudClient.latestIndexName(),
   });
-  const filter = { bool: { filter: [...scoring.alertFilters, memberFilter(members)] } };
+  const filter = {
+    bool: { filter: [...scoring.alertFilters, memberFilter(scoring.entityType, members)] },
+  };
   const profile = pageTimings.shouldProfile();
   const startedAt = Date.now();
   const response = await pageTimings.time(
@@ -235,13 +239,14 @@ async function runScoringQuery(
   return rows;
 }
 
-function memberFilter(members: string[]): QueryDslQueryContainer {
-  if (members.length > MAX_RESOLUTION_PAGE_MEMBERS) {
+function memberFilter(entityType: EntityType, members: string[]): QueryDslQueryContainer {
+  const filter = getResolutionPageMemberFilter(entityType, members);
+  if (filter === undefined) {
     throw new Error(
-      `Resolution page has ${members.length} members, more than the ${MAX_RESOLUTION_PAGE_MEMBERS} a terms query accepts`
+      `Resolution page has ${members.length} members, but a terms query accepts 1 to ${MAX_RESOLUTION_PAGE_MEMBERS}`
     );
   }
-  return { terms: { [ALERT_ENTITY_ID]: members } };
+  return filter;
 }
 
 function parsePage(
