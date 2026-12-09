@@ -141,12 +141,10 @@ export function useWorkflowUrlState() {
   const {
     services: { settings },
   } = useKibana();
-  const defaultView: WorkflowEditorView = settings?.client.get<boolean>(
-    WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID,
-    false
-  )
-    ? 'graph'
-    : 'yaml';
+  const isVisualEditorDefault = Boolean(
+    settings?.client.get<boolean>(WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID, false)
+  );
+  const defaultView: WorkflowEditorView = isVisualEditorDefault ? 'graph' : 'yaml';
   // The stored view beats the URL, and a switch to the default view leaves the URL unchanged, so
   // `location.search` alone cannot tell when the view changed: follow the stored value itself.
   const storedEditorView = useSyncExternalStore(subscribeToStoredEditorView, getStoredEditorView);
@@ -394,13 +392,14 @@ export function useWorkflowUrlState() {
     (view: WorkflowEditorView) => {
       setStoredEditorView(view);
       updateUrlState({
-        // Omit the default view to keep the URL clean
-        view: view === defaultView ? undefined : view,
+        // Omit the default view to keep the URL clean, as long as the experimental features are on:
+        // without them the URL has always named the view.
+        view: isVisualEditorDefault && view === defaultView ? undefined : view,
         // Clear the flyout selection when switching views
         stepId: undefined,
       });
     },
-    [updateUrlState, defaultView]
+    [updateUrlState, defaultView, isVisualEditorDefault]
   );
 
   const setGraphDirection = useCallback(

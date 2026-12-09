@@ -38,9 +38,10 @@ export interface WorkflowDetailState {
   /**
    * Baseline YAML for never-saved workflows (create seed / remix scaffold).
    * Dirtiness compares `yamlString` to `workflow.yaml` when persisted, otherwise
-   * to this baseline — so empty create and unedited remix start clean.
+   * to this baseline — so empty create and unedited remix start clean. Absent until
+   * `seedCreateYaml` sets it; without it, a never-saved workflow always counts as changed.
    */
-  baselineYaml: string;
+  baselineYaml?: string;
   /**
    * Whether the YAML editor's internal value is synced with the Redux store.
    * When false, there are pending debounced changes that haven't been dispatched yet.

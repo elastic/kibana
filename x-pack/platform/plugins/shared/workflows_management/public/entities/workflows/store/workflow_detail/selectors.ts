@@ -39,7 +39,7 @@ export const selectWorkflowTags = createSelector(
 /**
  * Document dirtiness for leave-confirm + header badge.
  * Saved workflows: YAML differs from last saved. Never-saved: differs from create
- * baseline, except an empty scaffold (no triggers/steps) that is structurally empty again with
+ * baseline (or, while none was seeded, always), except an empty scaffold (no triggers/steps) that is structurally empty again with
  * everything else unchanged stays clean — visual add-then-delete drops keys and would otherwise
  * false-positive vs the scaffold. Editing the name, description, consts or outputs is still a
  * change, and so is emptying a scaffold that had steps (a remix).
@@ -51,7 +51,7 @@ export const selectHasChanges = createSelector(
     (state: RootState) => state.detail.baselineYaml,
   ],
   (savedYaml, yamlString, baselineYaml) => {
-    if (savedYaml != null) {
+    if (savedYaml != null || baselineYaml === undefined) {
       return yamlString !== savedYaml;
     }
     if (yamlString === baselineYaml) {

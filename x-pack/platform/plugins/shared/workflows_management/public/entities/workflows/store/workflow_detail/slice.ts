@@ -47,7 +47,6 @@ export const initialWorkflowsState: WorkflowsResponse = {
 // Initial state
 const initialState: WorkflowDetailState = {
   yamlString: '',
-  baselineYaml: '',
   isYamlSynced: true,
   isCheckingSave: false,
   computed: undefined,

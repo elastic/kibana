@@ -113,6 +113,54 @@ describe('writeFragmentValue', () => {
       const out = writeFragmentValue('name: a\n', field(['with', 'count']), undefined, 2);
       expect(toJs(out)).toEqual({ name: 'a' });
     });
+
+    it.each([
+      ['an empty map', {}],
+      ['an empty list', []],
+    ])('keeps %s typed into a JSON code field, which clears itself with undefined', (_l, value) => {
+      const out = writeFragmentValue(
+        'name: a\ntype: elasticsearch.index\nwith:\n  index: logs\n',
+        field(['with', 'document'], { kind: 'code', language: 'json' }),
+        value,
+        2
+      );
+      expect(toJs(out)).toMatchObject({ with: { index: 'logs', document: value } });
+    });
+
+    it('still removes a JSON code field that is cleared', () => {
+      const out = writeFragmentValue(
+        'name: a\nwith:\n  index: logs\n  document:\n    a: 1\n',
+        field(['with', 'document'], { kind: 'code', language: 'json' }),
+        undefined,
+        2
+      );
+      expect(toJs(out)).toEqual({ name: 'a', with: { index: 'logs' } });
+    });
+  });
+
+  describe('a parent that is not a mapping', () => {
+    it.each([
+      ['a whole-input reference', 'name: a\nwith: "${{ inputs.request }}"\n'],
+      ['a plain string', 'name: a\nwith: text\n'],
+    ])('leaves the fragment as it was when `with` is %s', (_label, fragment) => {
+      expect(writeFragmentValue(fragment, field(['with', 'url']), 'x', 2)).toBe(fragment);
+    });
+
+    it('does not throw when clearing a key under such a parent', () => {
+      const fragment = 'name: a\nwith: "${{ inputs.request }}"\n';
+      expect(writeFragmentValue(fragment, field(['with', 'url']), undefined, 2)).toBe(fragment);
+    });
+
+    it('starts the mapping when `with` is empty, as it does when `with` is missing', () => {
+      const out = writeFragmentValue(
+        'name: a\nwith:\ntimeout: 5s\n',
+        field(['with', 'url']),
+        'x',
+        2
+      );
+      expect(toJs(out)).toEqual({ name: 'a', with: { url: 'x' }, timeout: '5s' });
+      expect(out.indexOf('with:')).toBeLessThan(out.indexOf('timeout:'));
+    });
   });
 
   describe('text that is not a step mapping', () => {

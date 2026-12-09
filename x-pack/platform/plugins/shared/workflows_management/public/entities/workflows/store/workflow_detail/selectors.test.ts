@@ -31,6 +31,20 @@ steps: []
 `;
 
 describe('selectHasChanges', () => {
+  describe('before a create baseline is seeded', () => {
+    it('is dirty whenever the YAML differs from the saved one, which a never-saved workflow lacks', () => {
+      const store = createMockStore();
+
+      expect(selectHasChanges(store.getState())).toBe(true);
+
+      store.dispatch(setYamlString(''));
+      expect(selectHasChanges(store.getState())).toBe(true);
+
+      store.dispatch(setYamlString(scaffold));
+      expect(selectHasChanges(store.getState())).toBe(true);
+    });
+  });
+
   it('is clean for a fresh create seed (empty scaffold)', () => {
     const store = createMockStore();
     store.dispatch(seedCreateYaml(scaffold));
