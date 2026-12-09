@@ -37,7 +37,6 @@ export const toTableListViewSavedObject = (
     type: savedObject.savedObjectType as string,
     icon: savedObject.icon as IconType,
     stage: savedObject.stage as VisualizationStage,
-    isLegacy: savedObject.isLegacy as boolean | undefined,
     savedObjectType: savedObject.savedObjectType as string,
     typeTitle: savedObject.typeTitle as string,
     title: (savedObject.title as string) ?? '',

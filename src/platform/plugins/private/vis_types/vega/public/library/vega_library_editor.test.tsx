@@ -449,6 +449,41 @@ describe('VegaLibraryEditor', () => {
       expect(screen.getByTestId('vegaLibraryEditorSaveButtonPrimary')).toBeEnabled();
     });
 
+    it('Save as new in the library goes on to edit the new Vega library item, so Save updates it instead', async () => {
+      const created = {
+        id: 'new-item',
+        data: { ...legacyItem.data, title: 'Traffic copy' },
+      };
+      jest.mocked(saveVegaToLibrary).mockResolvedValue(created);
+      const { client, closeFlyout, getSearchBarProps } = renderEditor({ editorItem: legacyItem });
+
+      await userEvent.click(await screen.findByText('changeSpec'));
+      await userEvent.click(screen.getByTestId('vegaLibraryEditorSaveButtonMenu'));
+      // The menu's popover ignores pointer events while it animates in.
+      fireEvent.click(await screen.findByTestId('vegaLibraryEditorSaveAsNewButton'));
+
+      expect(
+        await screen.findByRole('heading', { name: 'Edit Vega visualization: Traffic copy' })
+      ).toBeInTheDocument();
+      expect(closeFlyout).not.toHaveBeenCalled();
+
+      await act(async () => {
+        getSearchBarProps().onQuerySubmit?.({
+          query: { query: 'status:active', language: 'kuery' },
+          dateRange: { from: 'now-15m', to: 'now' },
+        });
+      });
+      await userEvent.click(screen.getByTestId('vegaLibraryEditorSaveButtonPrimary'));
+
+      await waitFor(() =>
+        expect(client.update).toHaveBeenCalledWith(
+          'new-item',
+          expect.objectContaining({ title: 'Traffic copy' })
+        )
+      );
+      expect(updateLegacyVegaVisualization).not.toHaveBeenCalled();
+    });
+
     it('is read only, like a library item, without permission to save or create library items', async () => {
       renderEditor({ editorItem: legacyItem, canSave: false });
 

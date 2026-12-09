@@ -90,6 +90,6 @@ show it don't change. It needs permission to create Vega library items, not to w
 feature grants both together.) Save as new and unlink are the only ways a legacy-referencing panel
 converts.
 
-The Visualize library lists legacy Vega visualizations under the Vega type with a "Legacy" badge.
-Opening one opens the same editor, and Save updates it the same way. The legacy entry stays listed
-and can still be deleted.
+The Visualize library lists legacy Vega visualizations under the Vega type, the same as Vega library
+items. Opening one opens the same editor, and Save updates it the same way. Save as new creates a
+Vega library item and keeps editing it; the legacy entry stays listed and can still be deleted.

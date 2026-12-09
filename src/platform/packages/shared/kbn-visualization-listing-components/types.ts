@@ -26,8 +26,6 @@ export interface VisualizationListItem {
   image?: string;
   /** Release stage of the visualization type */
   stage?: VisualizationStage;
-  /** Shows a "Legacy" badge next to the type */
-  isLegacy?: boolean;
   /** Display name of the visualization type */
   typeTitle?: string;
 }

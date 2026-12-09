@@ -91,6 +91,14 @@ describe('openVegaLibraryEditor', () => {
     expect(props.allowSaveAsNew).toBe(true);
   });
 
+  it('opens a legacy Vega visualization in the library like a library item, with Save as new', async () => {
+    const props = await getEditorProps({ legacyId: 'legacy-vis' }, { withPanel: false });
+
+    expect(props.item).toEqual(expect.objectContaining({ id: 'legacy-vis', isLegacy: true }));
+    expect(props.allowSaveAsNew).toBe(true);
+    expect(props.onPreview).toBeUndefined();
+  });
+
   it.each([true, false])(
     'lets the user save and create library items when the Visualize feature allows saving: %s',
     async (canSave) => {

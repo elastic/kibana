@@ -28,9 +28,4 @@ export const getVisualizationListingTableStyles = ({ euiTheme }: UseEuiTheme) =>
     padding: 0 ${euiTheme.size.s};
     margin-left: ${euiTheme.size.s};
   }
-
-  .visListingTable__legacyBadge {
-    margin-left: ${euiTheme.size.s};
-    vertical-align: middle;
-  }
 `;

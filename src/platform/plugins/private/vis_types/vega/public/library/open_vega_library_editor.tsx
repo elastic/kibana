@@ -82,10 +82,10 @@ export const openVegaLibraryEditor = async ({
         canSave={canSaveVisualizations}
         canCreate={canSaveVisualizations}
         allowSaveAsNew={
-          // A legacy-referencing panel switches to the library item that Save as new creates. A
-          // by-reference panel couldn't switch to a new copy of its library item, and the Visualize
-          // library doesn't offer Save as new for a legacy Vega visualization yet.
-          panel ? isLegacy : !isLegacy
+          // A legacy-referencing panel switches to the library item that Save as new creates, and
+          // the Visualize library goes on to edit it. A by-reference panel couldn't switch to a new
+          // copy of its library item.
+          !panel || isLegacy
         }
         onPreview={panel?.onPreview}
         onCreate={(createdItem) => {

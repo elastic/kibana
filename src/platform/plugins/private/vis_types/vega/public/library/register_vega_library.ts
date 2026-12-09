@@ -18,7 +18,7 @@ interface RegisterVegaLibraryParams {
   core: CoreSetup<VegaPluginStartDependencies>;
   visualizations: VisualizationsSetup;
   embeddable: EmbeddableSetup;
-  /** Whether legacy Vega visualizations are listed as legacy entries of the Vega type. */
+  /** Whether legacy Vega visualizations are listed and edited like Vega library items. */
   isLegacyListingEnabled: () => boolean;
 }
 

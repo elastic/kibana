@@ -16,9 +16,9 @@ import { VegaIcon, vegaTitleInWizard } from './vega_icon';
 
 interface VegaLibraryVisTypeAliasParams {
   openLibraryEditor: (id: string) => Promise<void>;
-  /** Opens a legacy Vega visualization's content in the library editor, where Save creates a library item. */
+  /** Opens a legacy Vega visualization in the Vega editor, where Save updates it in place. */
   openLegacyVisualization: (legacyId: string) => Promise<void>;
-  /** Whether legacy Vega visualizations are listed as legacy entries of the Vega type. */
+  /** Whether legacy Vega visualizations are listed and edited like Vega library items. */
   isLegacyListingEnabled: () => boolean;
 }
 
@@ -71,7 +71,6 @@ export const getVegaLibraryVisTypeAlias = ({
               icon: VegaIcon,
               typeTitle: vegaTitleInWizard,
               stage: 'production',
-              isLegacy: true,
               // Keeps deleting and editing details on the legacy saved object.
               savedObjectType: type,
               editor: { onEdit: openLegacyVisualization },
