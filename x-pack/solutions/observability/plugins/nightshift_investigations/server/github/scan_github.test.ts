@@ -8,6 +8,7 @@
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { setupOwnership } from '../ownership/ownership_test_utils';
+import { setupScanStatusStore } from '../source_scan/scan_test_utils';
 import { createScanJobManager } from '../source_scan/scan_jobs';
 import type { CallGithubTool } from './import_github';
 import { parseRepoSearch, scanGithub } from './scan_github';
@@ -49,10 +50,12 @@ const runScan = async (
 ) => {
   const ownership = setupOwnership();
   const manager = createScanJobManager();
-  manager.start({
+  const { store } = setupScanStatusStore();
+  const { status: started } = await manager.start({
     spaceId: 'default',
     source: 'github',
     connectorId: 'gh',
+    store,
     run: (progress) =>
       scanGithub({
         callTool,
@@ -64,7 +67,7 @@ const runScan = async (
       }),
   });
   await new Promise((resolve) => setTimeout(resolve, 20));
-  return { status: manager.get('default', 'github')!, ownership };
+  return { status: (await manager.getScan('default', store, started.scan_id))!, ownership };
 };
 
 describe('parseRepoSearch', () => {
@@ -166,10 +169,11 @@ describe('scanGithub', () => {
     const ownership = setupOwnership();
     const runOnce = async () => {
       const manager = createScanJobManager();
-      manager.start({
+      await manager.start({
         spaceId: 'd',
         source: 'github',
         connectorId: 'gh',
+        store: setupScanStatusStore().store,
         run: (progress) =>
           scanGithub({
             callTool,

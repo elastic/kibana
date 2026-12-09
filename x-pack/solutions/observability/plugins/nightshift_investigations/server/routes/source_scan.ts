@@ -5,10 +5,17 @@
  * 2.0.
  */
 
-import { badRequest, notFound } from '@hapi/boom';
+import { badRequest, conflict, notFound } from '@hapi/boom';
 import { z } from '@kbn/zod/v4';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
-import { SCAN_SOURCES, type SourceScanStatus } from '../../common/source_scan';
+import {
+  SCAN_FEED_PAGE_SIZE,
+  SCAN_SOURCES,
+  type GetScanResponse,
+  type ListScansResponse,
+  type ScanFeedResponse,
+  type SourceScanStatus,
+} from '../../common/source_scan';
 import { getWikiNotEnabledMessage } from './error_messages';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
 import { resolveImportConnector } from './import_connector';
@@ -16,10 +23,6 @@ import { wikiWritePrivileges } from './write_wiki_page';
 import { createPagerDutyClient } from '../pagerduty/pagerduty_client';
 import { createRootlyClient } from '../rootly/rootly_client';
 import { githubScanRunner, pagerDutyScanRunner, rootlyScanRunner } from '../source_scan/run_scan';
-import { createScanJobManager, type ScanJobManager } from '../source_scan/scan_jobs';
-
-// One manager per server process: a scan's status lives in memory, which is enough for a demo.
-let jobs: ScanJobManager | undefined;
 
 const SOURCE_SERVICES = {
   rootly: {
@@ -70,12 +73,14 @@ export const startSourceScanRoute = createNightshiftInvestigationsServerRoute({
     executeConnector,
     getConnectorSandboxCredentials,
     getSpaceId,
+    scanJobs,
+    getScanStatusStore,
   }): Promise<{ started: boolean; status: SourceScanStatus }> => {
     if (!isWikiEnabled()) throw notFound(getWikiNotEnabledMessage());
     const { source } = params.path;
     const requested = params.body?.connector_id;
     const scanLogger = logger.get('source_scan');
-    jobs ??= createScanJobManager({ logger: scanLogger });
+    const store = getScanStatusStore(request);
     const shared = { ownership: ownershipClient, request, logger: scanLogger };
     const getWikiStore = () => getWikiPageStore(request);
 
@@ -93,10 +98,12 @@ export const startSourceScanRoute = createNightshiftInvestigationsServerRoute({
             : 'No GitHub connector was found. Create one or pass connector_id.'
         );
       }
-      return jobs.start({
+      return scanJobs.start({
         spaceId: getSpaceId(request),
         source,
         connectorId: connector.id,
+        connectorName: connector.name,
+        store,
         run: githubScanRunner({
           ...shared,
           connectorId: connector.id,
@@ -118,10 +125,12 @@ export const startSourceScanRoute = createNightshiftInvestigationsServerRoute({
       executeConnector,
       getConnectorSandboxCredentials,
     });
-    return jobs.start({
+    return scanJobs.start({
       spaceId: getSpaceId(request),
       source,
       connectorId: connector.id,
+      connectorName: connector.name,
+      store,
       run:
         source === 'rootly'
           ? rootlyScanRunner({
@@ -146,7 +155,7 @@ export const getSourceScanRoute = createNightshiftInvestigationsServerRoute({
     access: 'internal',
     summary: 'Status of the latest scan of a source',
     description:
-      'Returns the latest scan of the source in this space: running (with what it has found so far), done or failed. Null when none has run since the server started.',
+      'Returns the latest scan of any connector of the source in this space: running (with what it has found so far), done, failed, stopped or interrupted. Null when none has run.',
   },
   security: { authz: { requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.read] } },
   params: z.object({ path: z.object({ source: sourceParam }) }),
@@ -154,9 +163,150 @@ export const getSourceScanRoute = createNightshiftInvestigationsServerRoute({
     request,
     params,
     getSpaceId,
+    scanJobs,
+    getScanStatusStore,
   }): Promise<{ status: SourceScanStatus | null }> => ({
-    status: jobs?.get(getSpaceId(request), params.path.source) ?? null,
+    status:
+      (await scanJobs.latestForSource(
+        getSpaceId(request),
+        getScanStatusStore(request),
+        params.path.source
+      )) ?? null,
   }),
 });
 
-export const sourceScanRoutes = { ...startSourceScanRoute, ...getSourceScanRoute };
+export const stopSourceScanRoute = createNightshiftInvestigationsServerRoute({
+  endpoint: 'POST /internal/nightshift/sources/{source}/_scan/{scan_id}/_stop',
+  options: {
+    access: 'internal',
+    summary: 'Stop a running scan',
+    description:
+      'Stops a running scan between two pages or batches: what it wrote so far stays, and its state becomes stopped. A scan that already ended is returned as it is.',
+  },
+  security: { authz: { requiredPrivileges: wikiWritePrivileges } },
+  params: z.object({
+    path: z.object({ source: sourceParam, scan_id: z.string().min(1).max(100) }),
+  }),
+  handler: async ({
+    request,
+    params,
+    getSpaceId,
+    scanJobs,
+    getScanStatusStore,
+  }): Promise<GetScanResponse> => {
+    const spaceId = getSpaceId(request);
+    const { source, scan_id: scanId } = params.path;
+    const store = getScanStatusStore(request);
+    const known = await scanJobs.getScan(spaceId, store, scanId);
+    if (!known || known.source !== source) {
+      throw notFound(`No ${source} scan "${scanId}".`);
+    }
+    const stopped = scanJobs.stop(spaceId, scanId);
+    if (stopped) {
+      return { status: stopped };
+    }
+    if (known.state === 'running') {
+      // Saved as running with a live heartbeat, but not run by this Kibana node.
+      throw conflict('This scan runs on another Kibana node. Try again in a moment.');
+    }
+    return { status: known };
+  },
+});
+
+export const listScansRoute = createNightshiftInvestigationsServerRoute({
+  endpoint: 'GET /internal/nightshift/scans',
+  options: {
+    access: 'internal',
+    summary: 'Scans of every connected source',
+    description:
+      'Returns the latest scan of every connector in this space with its earlier scans, and whether any is running or failed recently.',
+  },
+  security: { authz: { requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.read] } },
+  handler: async ({
+    request,
+    getSpaceId,
+    scanJobs,
+    getScanStatusStore,
+  }): Promise<ListScansResponse> => scanJobs.list(getSpaceId(request), getScanStatusStore(request)),
+});
+
+export const scanFeedRoute = createNightshiftInvestigationsServerRoute({
+  endpoint: 'GET /internal/nightshift/scans/_feed',
+  options: {
+    access: 'internal',
+    summary: 'What running scans added since a cursor',
+    description:
+      'Returns the teams, services, incidents and wiki entries the given scans added since the cursor, the same record merged into one node across scans and sources, with a cursor to pass back. Kept in memory while a scan runs and shortly after; empty after a restart.',
+  },
+  security: { authz: { requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.read] } },
+  params: z.object({
+    query: z.object({
+      scan_ids: z.string().min(1).max(1000),
+      since: z.string().max(20).optional(),
+      limit: z.coerce.number().int().min(1).max(SCAN_FEED_PAGE_SIZE).optional(),
+    }),
+  }),
+  handler: async ({
+    request,
+    params,
+    getSpaceId,
+    scanJobs,
+    getScanStatusStore,
+  }): Promise<ScanFeedResponse> => {
+    const scanIds = [
+      ...new Set(
+        params.query.scan_ids
+          .split(',')
+          .map((id) => id.trim())
+          .filter(Boolean)
+      ),
+    ].slice(0, 10);
+    if (scanIds.length === 0) {
+      throw badRequest('Pass at least one scan id in scan_ids.');
+    }
+    return scanJobs.readFeed({
+      spaceId: getSpaceId(request),
+      store: getScanStatusStore(request),
+      scanIds,
+      since: params.query.since,
+      limit: params.query.limit,
+    });
+  },
+});
+
+export const getScanRoute = createNightshiftInvestigationsServerRoute({
+  endpoint: 'GET /internal/nightshift/scans/{scan_id}',
+  options: {
+    access: 'internal',
+    summary: 'One scan',
+    description: 'Returns one scan of this space with what it found, by kind.',
+  },
+  security: { authz: { requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.read] } },
+  params: z.object({ path: z.object({ scan_id: z.string().min(1).max(100) }) }),
+  handler: async ({
+    request,
+    params,
+    getSpaceId,
+    scanJobs,
+    getScanStatusStore,
+  }): Promise<GetScanResponse> => {
+    const status = await scanJobs.getScan(
+      getSpaceId(request),
+      getScanStatusStore(request),
+      params.path.scan_id
+    );
+    if (!status) {
+      throw notFound(`No scan "${params.path.scan_id}".`);
+    }
+    return { status };
+  },
+});
+
+export const sourceScanRoutes = {
+  ...startSourceScanRoute,
+  ...getSourceScanRoute,
+  ...stopSourceScanRoute,
+  ...listScansRoute,
+  ...scanFeedRoute,
+  ...getScanRoute,
+};

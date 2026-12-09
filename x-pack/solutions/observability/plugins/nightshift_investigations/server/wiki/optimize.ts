@@ -736,6 +736,7 @@ export const applyWikiEdits = async ({
         // The connectors this round used; the store adds them to the ones already recorded.
         ...(provenance?.sources?.length ? { sources: provenance.sources } : {}),
         ...(edit.evidence?.length ? { evidence: edit.evidence } : {}),
+        ...(provenance?.learnedIn ? { learnedIn: provenance.learnedIn } : {}),
         // Only a write that creates or rewrites the page makes this conversation its author.
         ...(provenance?.conversationId
           ? {

@@ -138,9 +138,13 @@ import {
   nightshiftAutomationBudgetSavedObjectType,
   nightshiftInvestigationQuotaLedgerSavedObjectType,
   nightshiftInvestigationQuotaSettingsSavedObjectType,
+  nightshiftScanStatusSavedObjectType,
   NIGHTSHIFT_AUTOMATION_BUDGET_SO_TYPE,
   NIGHTSHIFT_AUTOMATION_SO_TYPE,
+  NIGHTSHIFT_SCAN_STATUS_SO_TYPE,
 } from './saved_objects';
+import { createScanJobManager } from './source_scan/scan_jobs';
+import { createScanStatusStore } from './source_scan/scan_status_store';
 import { createOnboardingClient } from './onboarding/onboarding_client';
 import { createLocalElasticsearchConnectorLifecycleListener } from './onboarding/local_elasticsearch_connector';
 import {
@@ -320,6 +324,9 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     core.savedObjects.registerType(nightshiftSandboxAllowlistSavedObjectType);
     core.savedObjects.registerType(nightshiftInvestigationQuotaSettingsSavedObjectType);
     core.savedObjects.registerType(nightshiftInvestigationQuotaLedgerSavedObjectType);
+    core.savedObjects.registerType(nightshiftScanStatusSavedObjectType);
+    // One per process: a scan runs here, and its status is saved per connector as it goes.
+    const scanJobs = createScanJobManager({ logger: this.logger.get('source_scan') });
 
     const sandboxAllowlistClient = createSandboxAllowlistClient({
       getDeps: () => ({ savedObjects: this.savedObjects, spaces: this.spaces }),
@@ -935,6 +942,24 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             this.getTaskManager,
             this.logger.get('purge')
           ),
+          scanJobs,
+          getScanStatusStore: (request: KibanaRequest) => {
+            if (!this.savedObjects) {
+              throw new Error('savedObjects is not available — plugin start() has not been called');
+            }
+            // Access is authorized by the route privileges, so the security extension is skipped
+            // (as for the ownership records).
+            return createScanStatusStore({
+              client: this.savedObjects
+                .getScopedClient(request, {
+                  excludedExtensions: [SECURITY_EXTENSION_ID],
+                  includedHiddenTypes: [NIGHTSHIFT_SCAN_STATUS_SO_TYPE],
+                })
+                .asScopedToNamespace(
+                  this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID
+                ),
+            });
+          },
         },
         core,
         logger: this.logger,

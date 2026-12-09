@@ -39,3 +39,7 @@ export {
   type NightshiftInvestigationQuotaLedgerAttributes,
   type NightshiftInvestigationQuotaSettingsAttributes,
 } from './investigation_quota_saved_objects';
+export {
+  nightshiftScanStatusSavedObjectType,
+  NIGHTSHIFT_SCAN_STATUS_SO_TYPE,
+} from './scan_status_saved_object';

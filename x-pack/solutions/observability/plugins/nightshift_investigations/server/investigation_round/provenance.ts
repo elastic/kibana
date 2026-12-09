@@ -6,6 +6,7 @@
  */
 
 import type { AppliedWriteStore } from '@kbn/nightshift-shared';
+import type { LearnedIn } from '../../common/learned_in';
 
 export interface WriteProvenance {
   conversationId?: string;
@@ -13,6 +14,8 @@ export interface WriteProvenance {
   workflowExecutionId?: string;
   /** Connector ids the round used; the wiki records them on the pages the round writes. */
   sources?: string[];
+  /** The conversation as Learned in (investigation or chat); the wiki records it on each write. */
+  learnedIn?: LearnedIn;
 }
 
 export interface AppliedWriteRecord {

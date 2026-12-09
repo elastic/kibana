@@ -6,6 +6,14 @@
  */
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
+import {
+  LEARNED_IN_DEFAULT_LABELS,
+  addLearnedInChange,
+  toLearnedIn,
+  toLearnedInChanges,
+  type LearnedIn,
+  type LearnedInChange,
+} from '../../common/learned_in';
 import { mergeEvidence, toEvidence } from './evidence';
 import { mergeSources } from './sources';
 import {
@@ -52,8 +60,40 @@ interface WikiKiSource {
     sources?: string[] | string;
     evidence?: unknown;
     confirmed_by?: Array<{ user?: unknown; at?: unknown }>;
+    learned_in?: unknown;
+    learned_in_changes?: unknown;
   };
 }
+
+/**
+ * The page's Learned in as stored. A page an investigation wrote before Learned in existed has
+ * only its conversation id: it reads as that investigation, created by it when the conversation
+ * is the page's first author. Nothing is written by reading.
+ */
+export const storedLearnedIn = (
+  source: WikiKiSource
+): { learnedIn?: LearnedIn; changes: LearnedInChange[] } => {
+  const attrs = source.attributes;
+  const learnedIn = toLearnedIn(attrs?.learned_in);
+  if (learnedIn) {
+    return { learnedIn, changes: toLearnedInChanges(attrs?.learned_in_changes) };
+  }
+  const conversationId = attrs?.conversation_id;
+  if (!conversationId) {
+    return { changes: [] };
+  }
+  const upgraded: LearnedIn = {
+    kind: 'investigation',
+    id: conversationId,
+    label: LEARNED_IN_DEFAULT_LABELS.investigation,
+    at: source['@timestamp'] ?? new Date(0).toISOString(),
+  };
+  const [firstAuthor] = toAuthoredBy(attrs?.authored_by);
+  return {
+    learnedIn: upgraded,
+    changes: [{ ...upgraded, change: firstAuthor === conversationId ? 'created' : 'updated' }],
+  };
+};
 
 /** Keeps the page document small: the most recent authors are the ones a later round asks about. */
 const MAX_AUTHORED_BY = 20;
@@ -100,6 +140,11 @@ interface WikiPageWrite {
   evidence?: WikiEvidence[];
   /** Replaces the stored confirmations; omit it to keep them, so other writes never drop them. */
   confirmedBy?: WikiConfirmation[];
+  /**
+   * The Nightshift work making this write. It becomes the page's `learned_in`, and is added to
+   * its `learned_in_changes` as created (no page before) or updated. Omit it to keep both.
+   */
+  learnedIn?: LearnedIn;
 }
 
 interface WikiWriteProvenance {
@@ -107,6 +152,7 @@ interface WikiWriteProvenance {
   roundId?: string;
   workflowExecutionId?: string;
   sources?: string[];
+  learnedIn?: LearnedIn;
 }
 
 export interface WikiPageStore {
@@ -236,6 +282,7 @@ const toSummary = (id: string, source: WikiKiSource): WikiPageSummary | undefine
   }
 
   const status = isStatus(source.attributes?.status) ? source.attributes.status : 'tentative';
+  const { learnedIn, changes } = storedLearnedIn(source);
   const docVersion =
     source.attributes?.version !== undefined
       ? toCorroborations(source.attributes.version)
@@ -271,6 +318,8 @@ const toSummary = (id: string, source: WikiKiSource): WikiPageSummary | undefine
       ? { confirmed_by: toConfirmedBy(source.attributes?.confirmed_by) }
       : {}),
     ...(docVersion && docVersion > 0 ? { doc_version: docVersion } : {}),
+    ...(learnedIn ? { learned_in: learnedIn } : {}),
+    ...(changes.length > 0 ? { learned_in_changes: changes } : {}),
   };
 };
 
@@ -454,6 +503,7 @@ export const createWikiPageStore = ({
       sources,
       evidence,
       confirmedBy,
+      learnedIn,
     }: WikiPageWrite,
     corroborations: number,
     existingSource?: WikiKiSource
@@ -476,6 +526,11 @@ export const createWikiPageStore = ({
     const resolvedConfirmedBy = (confirmedBy ?? toConfirmedBy(existingAttrs?.confirmed_by)).slice(
       -MAX_WIKI_CONFIRMATIONS
     );
+    const stored = existingSource ? storedLearnedIn(existingSource) : { changes: [] };
+    const resolvedLearnedIn = learnedIn ?? stored.learnedIn;
+    const resolvedChanges = learnedIn
+      ? addLearnedInChange(stored.changes, learnedIn, existingSource ? 'updated' : 'created')
+      : stored.changes;
     return {
       id: toWikiPageId(entityType, slug),
       document: {
@@ -500,6 +555,8 @@ export const createWikiPageStore = ({
           ...(resolvedSources.length > 0 ? { sources: resolvedSources } : {}),
           ...(resolvedEvidence.length > 0 ? { evidence: resolvedEvidence } : {}),
           ...(resolvedConfirmedBy.length > 0 ? { confirmed_by: resolvedConfirmedBy } : {}),
+          ...(resolvedLearnedIn ? { learned_in: resolvedLearnedIn } : {}),
+          ...(resolvedChanges.length > 0 ? { learned_in_changes: resolvedChanges } : {}),
         },
       },
     };
@@ -677,6 +734,7 @@ export const createWikiPageStore = ({
         roundId: provenance?.roundId ?? page.round_id,
         workflowExecutionId: provenance?.workflowExecutionId ?? page.workflow_execution_id,
         ...(provenance?.sources?.length ? { sources: provenance.sources } : {}),
+        ...(provenance?.learnedIn ? { learnedIn: provenance.learnedIn } : {}),
       });
     },
 
@@ -724,6 +782,7 @@ export const createWikiPageStore = ({
         roundId: provenance?.roundId ?? page.round_id,
         workflowExecutionId: provenance?.workflowExecutionId ?? page.workflow_execution_id,
         ...(provenance?.sources?.length ? { sources: provenance.sources } : {}),
+        ...(provenance?.learnedIn ? { learnedIn: provenance.learnedIn } : {}),
       });
     },
 

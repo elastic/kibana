@@ -12,6 +12,7 @@ import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
 import { createErrorResult } from '@kbn/agent-builder-server';
 import { EVIDENCE_SOURCES, MAX_NAME_LENGTH, MAX_SUMMARY_LENGTH } from '../../../common/ownership';
 import type { OwnershipClient } from '../../ownership/ownership_client';
+import { agentFromRunContext, conversationLearnedIn } from '../../lib/conversation_learned_in';
 
 export const OWNERSHIP_REPORT_TOOL_ID = 'platform.nightshift.ownership.report';
 
@@ -109,18 +110,28 @@ export const createOwnershipReportTool = ({
         ],
       };
     }
+    // The conversation calling the tool is where this was learned: an investigation when it runs
+    // on the investigation agent, else a chat.
+    const agent = agentFromRunContext(context.runContext?.stack);
+    const learnedIn = agent?.conversationId
+      ? conversationLearnedIn({ agentId: agent.agentId, conversationId: agent.conversationId })
+      : undefined;
     try {
-      const result = await ownership.observe(context.request, {
-        entity,
-        name,
-        field,
-        value,
-        // The link travels in the evidence text, where the Evidence tab looks for it.
-        evidence: withLink(evidence, url),
-        evidence_source: evidenceSource,
-        summary,
-        source: OWNERSHIP_REPORT_SOURCE,
-      });
+      const result = await ownership.observe(
+        context.request,
+        {
+          entity,
+          name,
+          field,
+          value,
+          // The link travels in the evidence text, where the Evidence tab looks for it.
+          evidence: withLink(evidence, url),
+          evidence_source: evidenceSource,
+          summary,
+          source: OWNERSHIP_REPORT_SOURCE,
+        },
+        learnedIn ? { learnedIn } : undefined
+      );
       return { results: [{ type: ToolResultType.other, data: result }] };
     } catch (error) {
       return {

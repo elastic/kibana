@@ -7,6 +7,7 @@
 
 import { randomUUID } from 'crypto';
 import { KEEP_CURRENT_DAYS } from '../../common/ownership/freshness';
+import { addLearnedInChange, type LearnedIn } from '../../common/learned_in';
 import {
   MAX_ALIASES,
   MAX_HISTORY,
@@ -43,10 +44,12 @@ export interface WriteContext {
   /** The label the caller sent, e.g. `gitops:platform-repo@a1b2c3`. */
   source?: string;
   now: Date;
+  /** The Nightshift work making the write; observations and suggestions carry it. */
+  learned_in?: LearnedIn;
 }
 
 export const newContext = (
-  who: { by: string; via: 'ui' | 'api'; source?: string },
+  who: { by: string; via: 'ui' | 'api'; source?: string; learned_in?: LearnedIn },
   now: Date = new Date()
 ): WriteContext => ({ ...who, now });
 
@@ -791,6 +794,7 @@ export const addObservation = (
     ...(observation.evidence ? { evidence: observation.evidence } : {}),
     ...(observation.evidence_source ? { evidence_source: observation.evidence_source } : {}),
     ...(observation.summary ? { summary: observation.summary } : {}),
+    ...(ctx.learned_in ? { learned_in: ctx.learned_in } : {}),
   };
 };
 
@@ -816,6 +820,9 @@ export const upsertSuggestion = (
     if (extra.summary) {
       existing.summary = extra.summary;
     }
+    if (ctx.learned_in) {
+      existing.learned_in = ctx.learned_in;
+    }
     return existing;
   }
   const suggestion: FieldSuggestion = {
@@ -827,7 +834,70 @@ export const upsertSuggestion = (
     ...(extra.evidence_source ? { evidence_source: extra.evidence_source } : {}),
     ...(extra.summary ? { summary: extra.summary } : {}),
     seen_at: iso(ctx),
+    ...(ctx.learned_in ? { learned_in: ctx.learned_in } : {}),
   };
   owner.suggestions = [...(owner.suggestions ?? []), suggestion];
   return suggestion;
+};
+
+// ---------------------------------------------------------------------------------------------
+// Learned in
+// ---------------------------------------------------------------------------------------------
+
+/** Fields that move on every sighting: a record seen again is not a record changed. */
+const VOLATILE_KEYS = new Set(['last_seen_at', 'seen_at', 'learned_in', 'learned_in_changes']);
+const comparable = (value: unknown) =>
+  JSON.stringify(value, (key, inner) => (VOLATILE_KEYS.has(key) ? undefined : inner));
+
+/** Each team (without its services) and each service (all its entries), as comparable text. */
+export const snapshotRecords = (state: OwnershipState): Map<string, string> => {
+  const records = new Map<string, string>();
+  const addService = (owned: OwnedService, holder?: string) => {
+    const key = `service:${owned.name}`;
+    records.set(key, `${records.get(key) ?? ''}|${holder ?? ''}:${comparable(owned)}`);
+  };
+  for (const team of state.teams) {
+    const { services, ...rest } = team;
+    records.set(`team:${team.slug}`, comparable(rest));
+    services.forEach((owned) => addService(owned, team.slug));
+  }
+  state.services.forEach((owned) => addService(owned));
+  return records;
+};
+
+/**
+ * Marks every team and service the write created or changed with the work that did it: its
+ * `learned_in`, and a created or updated entry in `learned_in_changes`. A record only seen again
+ * (the same values, a newer time) is left as it was.
+ */
+export const stampLearnedIn = (
+  state: OwnershipState,
+  before: Map<string, string>,
+  learnedIn: LearnedIn
+): void => {
+  const after = snapshotRecords(state);
+  const changeOf = (key: string) =>
+    !before.has(key) ? 'created' : before.get(key) !== after.get(key) ? 'updated' : undefined;
+  const mark = (record: Team | OwnedService, change: 'created' | 'updated') => {
+    record.learned_in = learnedIn;
+    record.learned_in_changes = addLearnedInChange(record.learned_in_changes, learnedIn, change);
+  };
+  for (const team of state.teams) {
+    const teamChange = changeOf(`team:${team.slug}`);
+    if (teamChange) {
+      mark(team, teamChange);
+    }
+    for (const owned of team.services) {
+      const change = changeOf(`service:${owned.name}`);
+      if (change) {
+        mark(owned, change);
+      }
+    }
+  }
+  for (const owned of state.services) {
+    const change = changeOf(`service:${owned.name}`);
+    if (change) {
+      mark(owned, change);
+    }
+  }
 };

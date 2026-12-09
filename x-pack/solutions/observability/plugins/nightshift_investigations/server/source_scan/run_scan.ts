@@ -15,6 +15,7 @@ import type { PagerDutyClient } from '../pagerduty/pagerduty_client';
 import { importFromRootly } from '../rootly/import_rootly';
 import type { RootlyClient } from '../rootly/rootly_client';
 import type { ScanRunner } from './scan_jobs';
+import { scanOwnership, scanWikiStore } from './scan_writes';
 
 interface Shared {
   ownership: OwnershipClient;
@@ -36,7 +37,7 @@ export const githubScanRunner =
   (progress) =>
     scanGithub({
       callTool,
-      ownership: shared.ownership,
+      ownership: scanOwnership(shared.ownership, progress),
       request: shared.request,
       options: { ...options, connectorId: shared.connectorId },
       progress,
@@ -58,8 +59,8 @@ export const rootlyScanRunner =
   async (progress) => {
     const summary = await importFromRootly({
       client,
-      ownership: shared.ownership,
-      getWikiStore,
+      ownership: scanOwnership(shared.ownership, progress),
+      getWikiStore: () => scanWikiStore(getWikiStore(), progress),
       request: shared.request,
       options: {
         connectorId: shared.connectorId,
@@ -96,8 +97,8 @@ export const pagerDutyScanRunner =
   async (progress) => {
     const summary = await importFromPagerDuty({
       client,
-      ownership: shared.ownership,
-      getWikiStore,
+      ownership: scanOwnership(shared.ownership, progress),
+      getWikiStore: () => scanWikiStore(getWikiStore(), progress),
       request: shared.request,
       options: {
         connectorId: shared.connectorId,

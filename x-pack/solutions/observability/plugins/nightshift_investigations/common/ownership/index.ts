@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { LearnedIn, LearnedInChange } from '../learned_in';
+
 /**
  * Who owns what, as structured records: the source of truth routing reads and the wiki shows.
  * Nightshift suggests teams and owners (from PagerDuty, GitHub, labels); people confirm them.
@@ -69,6 +71,8 @@ export interface Observation {
   evidence_source?: string;
   /** A short line (under 120 characters) saying what was seen. */
   summary?: string;
+  /** The Nightshift work that saw it (investigation, scan or chat); none for a person or script. */
+  learned_in?: LearnedIn;
 }
 
 /** "Keep current": hides one source's disagreement until `until`, unless it changes its value. */
@@ -97,9 +101,21 @@ export interface FieldSuggestion {
   evidence_source?: string;
   summary?: string;
   seen_at: string;
+  /** The Nightshift work that suggested it, as on an Observation. */
+  learned_in?: LearnedIn;
 }
 
-export interface OwnedService {
+/**
+ * Learned in, on a team or service record: the latest Nightshift work that created or changed it,
+ * and every run that did, each marked created or updated (newest last, capped). A record a person
+ * added has neither: the UI shows "Added in Nightshift".
+ */
+export interface LearnedInFields {
+  learned_in?: LearnedIn;
+  learned_in_changes?: LearnedInChange[];
+}
+
+export interface OwnedService extends LearnedInFields {
   /** Lower-case, one name (see splitServices). */
   name: string;
   /** Ownership by this team: suggested, accepted, or dismissed ("not ours"). */
@@ -139,7 +155,7 @@ export interface TeamDestinations {
   pagerduty_routing_key?: string;
 }
 
-export interface Team extends WikiLinks {
+export interface Team extends WikiLinks, LearnedInFields {
   /** Stable id, also the team tag value (`team:<slug>`). */
   slug: string;
   name: string;

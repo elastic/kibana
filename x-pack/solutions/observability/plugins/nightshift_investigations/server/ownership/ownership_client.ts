@@ -24,6 +24,7 @@ import {
   type Team,
   normalizeEvidenceSource,
 } from '../../common/ownership';
+import type { LearnedIn } from '../../common/learned_in';
 import {
   NIGHTSHIFT_OWNERSHIP_SO_ID,
   NIGHTSHIFT_OWNERSHIP_SO_TYPE,
@@ -56,6 +57,8 @@ import {
   removeService as removeServiceRecord,
   sameService,
   setServiceOwner as setServiceOwnerRecord,
+  snapshotRecords,
+  stampLearnedIn,
   toServiceRecord,
   upsertTeam as upsertTeamRecord,
   type OwnershipState,
@@ -65,6 +68,16 @@ import {
 } from './ownership_state';
 
 export { OwnershipNotFoundError, OwnershipValidationError };
+
+/** What a source or agent write can say about itself. */
+export interface ObservationOptions {
+  /**
+   * The Nightshift work making the write (investigation, scan or chat). Observations and
+   * suggestions carry it, and every team or service the write created or changed is marked with
+   * it (created or updated). Omit it for a person or a script.
+   */
+  learnedIn?: LearnedIn;
+}
 export type { ServiceInput, TeamInput };
 
 export interface OwnershipClientDeps {
@@ -123,7 +136,8 @@ export interface OwnershipClient {
    */
   importTeams(
     request: KibanaRequest,
-    teams: TeamImport[]
+    teams: TeamImport[],
+    options?: ObservationOptions
   ): Promise<{ teams: number; services: number }>;
 
   listServices(
@@ -145,12 +159,20 @@ export interface OwnershipClient {
   ): Promise<ServiceRecord>;
 
   /** What a source or agent saw: a suggestion or an observation, never an accepted change. */
-  observe(request: KibanaRequest, input: ObservationInput): Promise<ObservationResult>;
+  observe(
+    request: KibanaRequest,
+    input: ObservationInput,
+    options?: ObservationOptions
+  ): Promise<ObservationResult>;
   /**
    * Many observations in one write, for a scan that sees hundreds of services. One that cannot be
    * applied (a name that is not valid) is reported as ignored and the others still land.
    */
-  observeMany(request: KibanaRequest, inputs: ObservationInput[]): Promise<ObservationResult[]>;
+  observeMany(
+    request: KibanaRequest,
+    inputs: ObservationInput[],
+    options?: ObservationOptions
+  ): Promise<ObservationResult[]>;
 }
 
 /** How long a read of the records is reused. Every list and page asks for them again and again. */
@@ -261,14 +283,21 @@ export const createOwnershipClient = ({
   const update = async <T>(
     request: KibanaRequest,
     mutate: (state: OwnershipState, ctx: WriteContext) => T,
-    options: { source?: string } = {}
+    options: { source?: string; learnedIn?: LearnedIn } = {}
   ): Promise<T> => {
     for (let attempt = 0; attempt < 2; attempt++) {
       const existing = await read(request);
       const state = normalizeState(structuredClone(existing?.attributes ?? {}));
       const unchanged = JSON.stringify(state);
-      const ctx = newContext(writer(request, options.source));
+      const ctx = newContext({
+        ...writer(request, options.source),
+        ...(options.learnedIn ? { learned_in: options.learnedIn } : {}),
+      });
+      const before = options.learnedIn ? snapshotRecords(state) : undefined;
       const result = mutate(state, ctx);
+      if (before && options.learnedIn) {
+        stampLearnedIn(state, before, options.learnedIn);
+      }
       if (state.teams.length > MAX_TEAMS) {
         throw new OwnershipValidationError(`At most ${MAX_TEAMS} teams.`);
       }
@@ -379,78 +408,82 @@ export const createOwnershipClient = ({
     removeService: async (request, slug, service) =>
       update(request, (state, ctx) => removeServiceRecord(state, ctx, slug, service)),
 
-    importTeams: async (request, incoming) => {
+    importTeams: async (request, incoming, options = {}) => {
       let addedTeams = 0;
       let addedServices = 0;
-      await update(request, (state, ctx) => {
-        addedTeams = 0;
-        addedServices = 0;
-        for (const input of incoming) {
-          const slug = teamSlug(input.name);
-          if (!slug) {
-            continue;
-          }
-          const source = input.source ?? 'import';
-          // An import's source is the system it reads, so it is also where the evidence came from.
-          const evidenceSource = normalizeEvidenceSource(source);
-          const known = matchTeam(state, input.name);
-          let team = known;
-          if (!team) {
-            // A new team is a suggestion from this source, whatever status the caller sent.
-            team = upsertTeamRecord(state, ctx, undefined, {
-              name: input.name,
-              status: 'suggested',
-              source: input.source,
-              aliases: input.aliases,
-              reached_via: input.reached_via,
-            });
-            addedTeams += 1;
-          } else {
-            // A team that is already there keeps its status and services; it only learns the
-            // other names it goes by (e.g. "Rootly: Opex Team").
-            observe(state, ctx, { entity: 'team', name: team.name, source });
-            const merged = [...new Set([...team.aliases, ...(input.aliases ?? [])])];
-            if (merged.length > team.aliases.length) {
-              upsertTeamRecord(state, ctx, team.slug, { aliases: merged });
-              team.history[0].change = `added names from ${input.source ?? 'an import'}`;
+      await update(
+        request,
+        (state, ctx) => {
+          addedTeams = 0;
+          addedServices = 0;
+          for (const input of incoming) {
+            const slug = teamSlug(input.name);
+            if (!slug) {
+              continue;
             }
-          }
-          // The name as this source knows it, with when and where: it is what the team's Evidence
-          // tab shows as "Known as X in <source>" with a link. The same name again only refreshes
-          // the time, and it is never a suggestion, even when it differs from the team's own name.
-          addObservation(team, ctx, 'name', {
-            value: input.name.trim(),
-            source,
-            evidence: httpsOnly(input.evidence),
-            evidence_source: evidenceSource,
-          });
-          // Each contact field the source knows is an observation, through the same code as the
-          // observe route: the same value refreshes it, a different one becomes a suggestion.
-          for (const field of TEAM_FIELDS) {
-            const value = input[field]?.trim();
-            if (value) {
-              observe(state, ctx, {
-                entity: 'team',
-                name: team.name,
-                field,
-                value,
-                source,
-                evidence: input.evidence,
-                evidence_source: evidenceSource,
+            const source = input.source ?? 'import';
+            // An import's source is the system it reads, so it is also where the evidence came from.
+            const evidenceSource = normalizeEvidenceSource(source);
+            const known = matchTeam(state, input.name);
+            let team = known;
+            if (!team) {
+              // A new team is a suggestion from this source, whatever status the caller sent.
+              team = upsertTeamRecord(state, ctx, undefined, {
+                name: input.name,
+                status: 'suggested',
+                source: input.source,
+                aliases: input.aliases,
+                reached_via: input.reached_via,
               });
+              addedTeams += 1;
+            } else {
+              // A team that is already there keeps its status and services; it only learns the
+              // other names it goes by (e.g. "Rootly: Opex Team").
+              observe(state, ctx, { entity: 'team', name: team.name, source });
+              const merged = [...new Set([...team.aliases, ...(input.aliases ?? [])])];
+              if (merged.length > team.aliases.length) {
+                upsertTeamRecord(state, ctx, team.slug, { aliases: merged });
+                team.history[0].change = `added names from ${input.source ?? 'an import'}`;
+              }
             }
-          }
-          for (const name of splitServices(input.services)) {
-            const result = observeOwner(state, ctx, name, input.name, source, input.evidence, {
+            // The name as this source knows it, with when and where: it is what the team's Evidence
+            // tab shows as "Known as X in <source>" with a link. The same name again only refreshes
+            // the time, and it is never a suggestion, even when it differs from the team's own name.
+            addObservation(team, ctx, 'name', {
+              value: input.name.trim(),
+              source,
+              evidence: httpsOnly(input.evidence),
               evidence_source: evidenceSource,
             });
-            if (result.linked) {
-              addedServices += 1;
+            // Each contact field the source knows is an observation, through the same code as the
+            // observe route: the same value refreshes it, a different one becomes a suggestion.
+            for (const field of TEAM_FIELDS) {
+              const value = input[field]?.trim();
+              if (value) {
+                observe(state, ctx, {
+                  entity: 'team',
+                  name: team.name,
+                  field,
+                  value,
+                  source,
+                  evidence: input.evidence,
+                  evidence_source: evidenceSource,
+                });
+              }
+            }
+            for (const name of splitServices(input.services)) {
+              const result = observeOwner(state, ctx, name, input.name, source, input.evidence, {
+                evidence_source: evidenceSource,
+              });
+              if (result.linked) {
+                addedServices += 1;
+              }
             }
           }
-        }
-        return undefined;
-      });
+          return undefined;
+        },
+        options
+      );
       return { teams: addedTeams, services: addedServices };
     },
 
@@ -550,20 +583,24 @@ export const createOwnershipClient = ({
         return toServiceRecord(state, name)!;
       }),
 
-    observe: async (request, input) => update(request, (state, ctx) => observe(state, ctx, input)),
+    observe: async (request, input, options = {}) =>
+      update(request, (state, ctx) => observe(state, ctx, input), options),
 
-    observeMany: async (request, inputs) =>
-      update(request, (state, ctx) =>
-        inputs.map((input): ObservationResult => {
-          try {
-            return observe(state, ctx, input);
-          } catch (error) {
-            if (error instanceof OwnershipValidationError) {
-              return { status: 'ignored' };
+    observeMany: async (request, inputs, options = {}) =>
+      update(
+        request,
+        (state, ctx) =>
+          inputs.map((input): ObservationResult => {
+            try {
+              return observe(state, ctx, input);
+            } catch (error) {
+              if (error instanceof OwnershipValidationError) {
+                return { status: 'ignored' };
+              }
+              throw error;
             }
-            throw error;
-          }
-        })
+          }),
+        options
       ),
   };
 };

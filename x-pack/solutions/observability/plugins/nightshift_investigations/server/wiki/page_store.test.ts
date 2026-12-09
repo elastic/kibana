@@ -7,6 +7,7 @@
 
 import { loggerMock } from '@kbn/logging-mocks';
 import { MAX_LIST_SIZE, canonicalizeSlug, createWikiPageStore, toWikiKiId } from './page_store';
+import { setupWikiStore } from './wiki_store_test_utils';
 
 const source = {
   '@timestamp': '2026-09-09T12:00:00.000Z',
@@ -900,5 +901,83 @@ describe('createWikiPageStore', () => {
     const { pages } = await store.list();
 
     expect(pages[0].id).toBe('wiki_service_checkout');
+  });
+});
+
+describe('createWikiPageStore: Learned in', () => {
+  const investigation = {
+    kind: 'investigation' as const,
+    id: 'conv-1',
+    label: 'Checkout latency',
+    at: '2026-12-09T10:00:00.000Z',
+  };
+  const write = {
+    entityType: 'service' as const,
+    slug: 'checkout',
+    title: 'Checkout',
+    content: 'Talks to Redis.',
+    status: 'tentative' as const,
+  };
+
+  it('reads a page an investigation wrote before Learned in existed as that investigation', async () => {
+    const wiki = setupWikiStore();
+    wiki.seed('wiki_service_checkout', {
+      ...source,
+      attributes: {
+        ...source.attributes,
+        space_id: 'default',
+        conversation_id: 'conv-9',
+        authored_by: ['conv-2', 'conv-9'],
+      },
+    });
+
+    const { pages } = await wiki.store.list();
+
+    expect(pages[0].learned_in).toEqual({
+      kind: 'investigation',
+      id: 'conv-9',
+      label: 'Investigation',
+      at: source['@timestamp'],
+    });
+    // Not its first author, so it changed the page rather than created it.
+    expect(pages[0].learned_in_changes).toEqual([{ ...pages[0].learned_in, change: 'updated' }]);
+    // Nothing is written by reading.
+    expect(wiki.raw('wiki_service_checkout')?.attributes).not.toHaveProperty('learned_in');
+  });
+
+  it('records the run that creates a page as created, and keeps it created when the same run writes again', async () => {
+    const wiki = setupWikiStore();
+
+    await wiki.store.upsert({ ...write, learnedIn: investigation });
+    await wiki.store.upsert({
+      ...write,
+      content: 'Talks to Redis and Kafka.',
+      learnedIn: investigation,
+    });
+    const chat = { ...investigation, kind: 'chat' as const, id: 'conv-2', label: 'Chat' };
+    await wiki.store.upsert({ ...write, learnedIn: chat });
+    // A write without Learned in (a person confirming, a prune) keeps what is there.
+    await wiki.store.confirm('wiki_service_checkout', 'ana');
+
+    const page = (await wiki.store.get('wiki_service_checkout'))!;
+    expect(page.learned_in).toEqual(chat);
+    expect(page.learned_in_changes).toEqual([
+      { ...investigation, change: 'created' },
+      { ...chat, change: 'updated' },
+    ]);
+  });
+
+  it('records Learned in on a corroboration and an archive', async () => {
+    const wiki = setupWikiStore();
+    await wiki.store.create(write);
+
+    await wiki.store.corroborate('wiki_service_checkout', {
+      conversationId: 'conv-1',
+      learnedIn: investigation,
+    });
+
+    expect((await wiki.store.get('wiki_service_checkout'))!.learned_in_changes).toEqual([
+      { ...investigation, change: 'updated' },
+    ]);
   });
 });

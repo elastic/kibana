@@ -34,6 +34,7 @@ import {
 } from '../investigation_round';
 import { createWikiTelemetry } from '../telemetry';
 import { materializeWiki } from './materialize';
+import { conversationLearnedIn } from '../lib/conversation_learned_in';
 import { createLlmProposeWikiEdits, optimizeWiki } from './optimize';
 import { createWikiPageStore, type WikiPageStore } from './page_store';
 import { connectorIdsFromToolCalls } from './sources';
@@ -256,6 +257,15 @@ export const runWikiOptimize = async ({
       // Every tool call of the round, not only the sandbox ones the optimizer reads: Slack and
       // other tools are sources too.
       sources: connectorIdsFromToolCalls(loadedRound.toolCalls),
+      ...(conversationId
+        ? {
+            learnedIn: conversationLearnedIn({
+              agentId,
+              conversationId,
+              title: loadedRound.conversationTitle,
+            }),
+          }
+        : {}),
     },
     logger,
   });

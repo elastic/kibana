@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { LearnedIn, LearnedInChange } from './learned_in';
+
 /** Managed Context Engine AI index that stores Wiki pages as KIs. */
 export const WIKI_AI_INDEX_ID = 'nightshift-wiki';
 
@@ -121,6 +123,16 @@ export interface WikiPageSummary {
    */
   confirmed_by?: WikiConfirmation[];
   doc_version?: number;
+  /**
+   * The Nightshift work that last created or changed the page (investigation, scan or chat). A
+   * page an investigation wrote before this field existed reads as that investigation.
+   */
+  learned_in?: LearnedIn;
+  /**
+   * Every run that created or changed the page, newest last (capped): filter and facet by `id`,
+   * and show New (`created`) or Updated for a given run.
+   */
+  learned_in_changes?: LearnedInChange[];
 }
 
 export interface WikiEvidence {

@@ -16,6 +16,8 @@ import type { AlertsClient } from '@kbn/rule-registry-plugin/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { NightshiftInvestigationsClient } from '../client/investigations_client';
 import type { WikiPageStore } from '../wiki/page_store';
+import type { ScanJobManager } from '../source_scan/scan_jobs';
+import type { ScanStatusStore } from '../source_scan/scan_status_store';
 import type {
   ListSandboxConnectors,
   ListSandboxConnectorTypes,
@@ -117,4 +119,8 @@ export interface NightshiftInvestigationsRouteHandlerResources extends DefaultRo
   getSpaceId: (request: KibanaRequest) => string;
   getKnowledgePurgeClient: GetKnowledgePurgeClient;
   knowledgePurgeTasks: KnowledgePurgeTasks;
+  /** Source scans run by this Kibana process (one per process). */
+  scanJobs: ScanJobManager;
+  /** The saved scan statuses of the caller's space. */
+  getScanStatusStore: (request: KibanaRequest) => ScanStatusStore;
 }

@@ -1021,6 +1021,41 @@ describe('authorship and page content', () => {
     expect(store.corroborate).toHaveBeenCalledWith('wiki_service_payments', provenance);
   });
 
+  it('records the conversation as Learned in on every kind of write', async () => {
+    const store = createStore({
+      get: jest.fn().mockResolvedValue(written('orders-consumer', ['conversation-0'])),
+    });
+    const learnedIn = {
+      kind: 'investigation' as const,
+      id: 'conversation-1',
+      label: 'Checkout is slow',
+      at: '2026-12-09T10:00:00.000Z',
+    };
+    const provenance = { conversationId: 'conversation-1', learnedIn };
+
+    await applyWikiEdits({
+      store,
+      telemetry: createTelemetry(),
+      logger: loggerMock.create(),
+      provenance,
+      edits: [
+        {
+          action: 'upsert',
+          entity_type: 'service',
+          slug: 'orders-consumer',
+          title: 'orders-consumer',
+          content: '## Dependencies\n- orders-db',
+        },
+        { action: 'corroborate', entity_type: 'service', slug: 'payments', title: 'payments' },
+        { action: 'archive', entity_type: 'service', slug: 'old', title: 'old' },
+      ],
+    });
+
+    expect(store.upsert).toHaveBeenCalledWith(expect.objectContaining({ learnedIn }));
+    expect(store.corroborate).toHaveBeenCalledWith('wiki_service_payments', provenance);
+    expect(store.archive).toHaveBeenCalledWith('wiki_service_old', undefined, provenance);
+  });
+
   it('does not record an author when the page is only corroborated or archived', async () => {
     const store = createStore();
 

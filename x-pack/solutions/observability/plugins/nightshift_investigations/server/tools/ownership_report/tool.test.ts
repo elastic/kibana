@@ -6,6 +6,7 @@
  */
 
 import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { NIGHTSHIFT_ASSISTANT_AGENT_ID, NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '../../../common';
 import { setupOwnership } from '../../ownership/ownership_test_utils';
 import { createOwnershipReportTool, OWNERSHIP_REPORT_TOOL_ID, withLink } from './tool';
 
@@ -60,6 +61,42 @@ describe('the ownership report tool', () => {
     await tool.handler({ entity: 'service', name: 'api' }, { request } as never);
 
     expect(observe).toHaveBeenCalledTimes(1);
+  });
+
+  it('records the calling conversation as Learned in: an investigation, or else a chat', async () => {
+    const { client } = setupOwnership();
+    const tool = createOwnershipReportTool({ getOwnership: () => client });
+    const contextOf = (agentId: string, conversationId: string) =>
+      ({
+        request,
+        runContext: {
+          runId: 'r',
+          stack: [
+            { type: 'agent', agentId, conversationId },
+            { type: 'tool', toolId: tool.id },
+          ],
+        },
+      }) as never;
+
+    await tool.handler(
+      { entity: 'service', name: 'cart' },
+      contextOf(NIGHTSHIFT_INVESTIGATION_AGENT_ID, 'conv-inv')
+    );
+    await tool.handler(
+      { entity: 'team', name: 'Payments' },
+      contextOf(NIGHTSHIFT_ASSISTANT_AGENT_ID, 'conv-chat')
+    );
+
+    const cart = await client.getService(request, 'cart');
+    expect(cart.learned_in).toMatchObject({ kind: 'investigation', id: 'conv-inv' });
+    expect(cart.learned_in_changes).toEqual([
+      expect.objectContaining({ kind: 'investigation', id: 'conv-inv', change: 'created' }),
+    ]);
+    expect((await client.getTeam(request, 'payments')).learned_in).toMatchObject({
+      kind: 'chat',
+      id: 'conv-chat',
+      label: 'Chat',
+    });
   });
 
   it('turns an error into an error result, and says so when teams are not available', async () => {

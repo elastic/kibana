@@ -23,14 +23,40 @@ export {
 } from './automation_limits';
 export {
   EMPTY_SCAN_COUNTS,
+  MAX_SCAN_HISTORY,
+  SCAN_FEED_MAX_NODES_PER_SCAN,
+  SCAN_FEED_NODE_KINDS,
+  SCAN_FEED_PAGE_SIZE,
+  SCAN_HEARTBEAT_MS,
   SCAN_SOURCES,
   SCAN_SOURCE_BY_CONNECTOR_TYPE,
+  SCAN_STALE_MS,
+  effectiveScanStatus,
+  isFinishedScanState,
   isScanSource,
+  type ConnectorScans,
+  type GetScanResponse,
+  type ListScansResponse,
   type ScanCounts,
+  type ScanFeedNode,
+  type ScanFeedNodeKind,
+  type ScanFeedResponse,
   type ScanSource,
   type ScanState,
   type SourceScanStatus,
 } from './source_scan';
+export {
+  LEARNED_IN_KINDS,
+  LEARNED_IN_DEFAULT_LABELS,
+  MAX_LEARNED_IN_CHANGES,
+  scanLearnedInLabel,
+  type LearnedIn,
+  type LearnedInChange,
+  type LearnedInChangeKind,
+  type LearnedInKind,
+  type LearnedInRun,
+  type ListLearnedInRunsResponse,
+} from './learned_in';
 export { isSlackChannelId, parseSlackChannelInput } from './slack_channel';
 export { isScheduleOnlyAutomation } from './automation_run';
 export { parsePresetSchedule, presetScheduleSchema } from './automation_schedule';

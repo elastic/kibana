@@ -57,6 +57,8 @@ export interface LoadedInvestigationRound {
   previousAssistantMessage?: string;
   traceId?: string;
   startedAt?: string;
+  /** The conversation's title, when the round was read from it (the Learned in label). */
+  conversationTitle?: string;
   /** Interleaved reasoning and tool-call steps normalized from the round or hook fallback. */
   steps: InvestigationTranscriptStep[];
   /** Raw `ConversationRound.steps` when loaded from Saved Objects, otherwise synthesized tool steps. */
@@ -413,6 +415,7 @@ export const loadInvestigationRound = async ({
             ...(earlierRounds ? { earlierRounds } : {}),
             ...(previousUserMessage ? { previousUserMessage } : {}),
             ...(previousAssistantMessage ? { previousAssistantMessage } : {}),
+            ...(conversation.title ? { conversationTitle: conversation.title } : {}),
             traceId,
             startedAt: round.started_at,
             steps,

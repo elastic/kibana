@@ -16,7 +16,8 @@ export const listWikiPagesRoute = createNightshiftInvestigationsServerRoute({
   options: {
     access: 'internal',
     summary: 'List Wiki pages',
-    description: 'Returns Wiki pages stored in the Context Engine AI index.',
+    description:
+      'Returns Wiki pages stored in the Context Engine AI index, each with its Learned in (`learned_in`, `learned_in_changes`). `learned_in` narrows the list to the pages one run created or changed.',
   },
   security: {
     authz: { requiredPrivileges: ['agentBuilder:read'] },
@@ -27,6 +28,8 @@ export const listWikiPagesRoute = createNightshiftInvestigationsServerRoute({
         .object({
           status: z.enum(WIKI_PAGE_STATUSES).optional(),
           entity_type: z.enum(WIKI_ENTITY_TYPES).optional(),
+          /** Only the pages this run (a learned_in id) created or changed. */
+          learned_in: z.string().min(1).max(200).optional(),
         })
         .optional()
         .default({}),
@@ -36,9 +39,18 @@ export const listWikiPagesRoute = createNightshiftInvestigationsServerRoute({
     if (!isWikiEnabled()) throw notFound(getWikiNotEnabledMessage());
 
     const store = getWikiPageStore(request);
-    return store.list({
+    const result = await store.list({
       status: params.query?.status,
       entityType: params.query?.entity_type,
     });
+    const learnedInId = params.query?.learned_in;
+    return learnedInId
+      ? {
+          ...result,
+          pages: result.pages.filter((page) =>
+            page.learned_in_changes?.some(({ id }) => id === learnedInId)
+          ),
+        }
+      : result;
   },
 });
