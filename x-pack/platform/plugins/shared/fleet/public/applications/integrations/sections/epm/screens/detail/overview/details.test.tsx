@@ -15,14 +15,23 @@ import { Details } from './details';
 
 const mockUseGetCategoriesQuery = jest.fn();
 
-jest.mock('../../../../../hooks', () => ({
-  ...jest.requireActual('../../../../../hooks'),
-  useAuthz: jest.fn().mockReturnValue({ fleet: { readSettings: false } }),
-  useConfig: jest.fn().mockReturnValue({}),
-  useGetSettingsQuery: jest.fn().mockReturnValue({ data: undefined }),
-  useGetPackageDependencies: jest.fn().mockReturnValue({ data: undefined }),
-  useGetCategoriesQuery: (query?: unknown) => mockUseGetCategoriesQuery(query),
-}));
+jest.mock('../../../../../hooks', () => {
+  const overrides: Record<string, unknown> = {
+    useAuthz: jest.fn().mockReturnValue({ fleet: { readSettings: false } }),
+    useConfig: jest.fn().mockReturnValue({}),
+    useGetSettingsQuery: jest.fn().mockReturnValue({ data: undefined }),
+    useGetPackageDependencies: jest.fn().mockReturnValue({ data: undefined }),
+    useGetCategoriesQuery: (query?: unknown) => mockUseGetCategoriesQuery(query),
+  };
+  // Resolve the actual module lazily: spreading it here can capture a partially loaded module
+  return new Proxy(
+    {},
+    {
+      get: (_, key: string) =>
+        key in overrides ? overrides[key] : jest.requireActual('../../../../../hooks')[key],
+    }
+  );
+});
 
 jest.mock('../hooks', () => ({
   useChangelog: jest.fn().mockReturnValue({ changelog: [], isLoading: false, error: undefined }),
