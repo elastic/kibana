@@ -8,6 +8,8 @@
 import { agentBuilderMocks } from '@kbn/agent-builder-plugin/server/mocks';
 import type { ToolAvailabilityConfig } from '@kbn/agent-builder-server';
 import { isAllowedSkillRegistration } from '@kbn/agent-builder-server/allow_lists';
+import { AUTOMATIONS_LIST_TOOL_ID } from '../tools/automations_list/tool';
+import { AUTOMATIONS_PROPOSE_TOOL_ID } from '../tools/automations_propose/tool';
 import { OWNERSHIP_LOOKUP_TOOL_ID } from '../tools/ownership_lookup/tool';
 import {
   ONBOARD_TEAM_SKILL_ID,
@@ -39,5 +41,8 @@ describe('registerNightshiftSkills', () => {
       expect(skill.description.length).toBeLessThanOrEqual(1024);
       expect(skill.getRegistryTools?.()).toContain(OWNERSHIP_LOOKUP_TOOL_ID);
     }
+    expect(skills[0].getRegistryTools?.()).toEqual(
+      expect.arrayContaining([AUTOMATIONS_LIST_TOOL_ID, AUTOMATIONS_PROPOSE_TOOL_ID])
+    );
   });
 });

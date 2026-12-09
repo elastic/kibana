@@ -116,6 +116,9 @@ import { getInvestigatorConnectorIds } from './agents/assistant/inherited_connec
 import { createDecisionTreeTools } from './tools/decision_tree';
 import { createOwnershipReportTool } from './tools/ownership_report/tool';
 import { createOwnershipLookupTool } from './tools/ownership_lookup/tool';
+// DEMO ONLY
+import { createAutomationsListTool } from './tools/automations_list/tool';
+import { createAutomationsProposeTool } from './tools/automations_propose/tool';
 import { createTimeConverterTool } from './tools/time_converter/tool';
 import { createSlackReadTool } from './tools/slack_read/tool';
 import { registerNightshiftSkills } from './skills/register_skills';
@@ -517,6 +520,28 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           getConversations: async (request) =>
             this.agentBuilder?.conversations.getScopedClient({ request }),
           getAgenticInvestigations: () => this.agenticInvestigations,
+        })
+      );
+      // DEMO ONLY: the assistant lists a team's automations and proposes disabled ones.
+      const getAutomationSpaceId = (request: KibanaRequest) =>
+        this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+      plugins.agentBuilder.tools.register(
+        createAutomationsListTool({
+          getOwnership: () => this.ownershipClient,
+          getAutomationsSoClient: this.getAutomationsSoClient,
+          getSpaceId: getAutomationSpaceId,
+        })
+      );
+      plugins.agentBuilder.tools.register(
+        createAutomationsProposeTool({
+          getOwnership: () => this.ownershipClient,
+          getAutomationsSoClient: this.getAutomationsSoClient,
+          getWorkflowsManagement: () => this.workflowsManagement,
+          getSpaceId: getAutomationSpaceId,
+          getInvestigatorServiceAccountService: this.getInvestigatorServiceAccountService,
+          isUniversalAlertingAvailable: () => this.alertingVTwo !== undefined,
+          getSlackChannelBindingChecker: () => this.slackChannelBindingChecker,
+          logger: this.logger.get('automations_propose'),
         })
       );
       const sandboxToolAvailability = createSandboxToolAvailability({

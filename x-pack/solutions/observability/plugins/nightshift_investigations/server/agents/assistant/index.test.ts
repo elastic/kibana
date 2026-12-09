@@ -100,6 +100,22 @@ describe('Nightshift assistant agent type', () => {
     expect(investigator.skill_ids).toEqual([]);
   });
 
+  it('adds the automations tools and a skills pointer, which the investigator does not get', async () => {
+    const assistant = await configurationFor(getAssistantAgentType(options));
+    const investigator = await configurationFor(getInvestigationAgentType(options));
+
+    expect(assistant.tools?.[0]?.tool_ids).toEqual(
+      expect.arrayContaining([
+        'platform.nightshift.automations.list',
+        'platform.nightshift.automations.propose',
+      ])
+    );
+    expect(investigator.tools?.[0]?.tool_ids).not.toContain(
+      'platform.nightshift.automations.propose'
+    );
+    expect(ASSISTANT_INSTRUCTIONS).toContain('nightshift-team-automations');
+  });
+
   it('inherits the investigator saved connectors, deduplicated', async () => {
     const request = httpServerMock.createKibanaRequest();
     const getInheritedConnectorIds = jest.fn(async () => ['github', 'github', 'pagerduty']);

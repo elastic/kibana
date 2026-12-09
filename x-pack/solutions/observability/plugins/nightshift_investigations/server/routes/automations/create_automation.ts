@@ -5,24 +5,18 @@
  * 2.0.
  */
 
-import { i18n } from '@kbn/i18n';
-import { badRequest, serverUnavailable } from '@hapi/boom';
+import { serverUnavailable } from '@hapi/boom';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { getUserDisplayName } from '@kbn/user-profile-components/server';
 import { getWorkflowsManagementUnavailableMessage } from '../error_messages';
 import { createNightshiftInvestigationsServerRoute } from '../create_server_route';
-import { NIGHTSHIFT_AUTOMATION_SO_TYPE } from '../../saved_objects/automation_saved_object';
 import {
   savedAutomationCompletionSchema,
   promptTemplateSchema,
 } from '../../lib/automations/schemas';
-import { generateWorkflowYaml } from '../../lib/automations/generate_workflow_yaml';
-import { validateScheduledAutomation } from '../../lib/automations/validate_scheduled_automation';
-import { validateSlackChannelsBound } from '../../lib/automations/validate_slack_channels_bound';
-import { validateThreadCompletion } from '../../lib/automations/validate_thread_completion';
+import { createAutomationWithWorkflow } from '../../lib/automations/create_automation';
 import type { NightshiftAutomationAttributes } from '../../lib/automations/types';
-import { assertValidWorkflowYaml, invalidWorkflowMessage } from './assert_valid_workflow_yaml';
 import { triggerRowSchema } from './trigger_row_schema';
 
 const triggerSchema = z.object({
@@ -42,12 +36,6 @@ const runtimeSchema = z.object({
   dedupeWindowSeconds: z.number().int().min(0).optional(),
   overlapPolicy: z.enum(['drop', 'cancel_in_progress', 'queue']).optional(),
 });
-
-const getCreateWorkflowFailedMessage = (message: string) =>
-  i18n.translate('xpack.nightshiftInvestigations.automations.createWorkflowFailed', {
-    defaultMessage: 'Failed to create backing workflow: {message}',
-    values: { message },
-  });
 
 export const createAutomationRoute = createNightshiftInvestigationsServerRoute({
   endpoint: 'POST /internal/nightshift/automations',
@@ -118,96 +106,18 @@ export const createAutomationRoute = createNightshiftInvestigationsServerRoute({
       updatedAt: now,
     };
 
-    validateScheduledAutomation(attributes);
-    validateThreadCompletion(attributes);
-    await validateSlackChannelsBound({
-      automation: attributes,
+    const { id, workflowId } = await createAutomationWithWorkflow({
+      attributes,
       request,
-      checker: getSlackChannelBindingChecker(),
+      spaceId,
+      soClient,
+      workflowsManagement,
+      serviceAccountId,
+      universalAlerts: isUniversalAlertingAvailable(),
+      slackChecker: getSlackChannelBindingChecker(),
+      logger,
     });
 
-    const created = await soClient.create<NightshiftAutomationAttributes>(
-      NIGHTSHIFT_AUTOMATION_SO_TYPE,
-      attributes
-    );
-
-    const removeAutomation = () =>
-      soClient
-        .delete(NIGHTSHIFT_AUTOMATION_SO_TYPE, created.id)
-        .catch(() =>
-          logger.warn(`Could not remove automation ${created.id} after a failed create`)
-        );
-
-    let yaml: string;
-    try {
-      yaml = generateWorkflowYaml({
-        automationId: created.id,
-        automation: attributes,
-        serviceAccountId,
-        universalAlerts: isUniversalAlertingAvailable(),
-      });
-    } catch (err) {
-      await removeAutomation();
-      throw badRequest(getCreateWorkflowFailedMessage(err.message));
-    }
-
-    try {
-      await assertValidWorkflowYaml({
-        management: workflowsManagement.management,
-        yaml,
-        spaceId,
-        request,
-      });
-    } catch (err) {
-      await removeAutomation();
-      throw err;
-    }
-
-    let workflow: Awaited<ReturnType<typeof workflowsManagement.management.createWorkflow>>;
-    try {
-      workflow = await workflowsManagement.management.createWorkflow({ yaml }, spaceId, request);
-    } catch (err) {
-      await removeAutomation();
-      throw badRequest(getCreateWorkflowFailedMessage(err.message));
-    }
-    const workflowId = workflow.id;
-
-    if (!workflow.valid) {
-      const [soResult, workflowResult] = await Promise.allSettled([
-        soClient.delete(NIGHTSHIFT_AUTOMATION_SO_TYPE, created.id),
-        workflowsManagement.management.deleteWorkflows([workflowId], spaceId, request),
-      ]);
-      if (soResult.status === 'rejected') {
-        logger.warn(`Could not remove automation ${created.id} after its workflow was invalid`);
-      }
-      if (workflowResult.status === 'rejected' || workflowResult.value.failures.length > 0) {
-        logger.warn(`Could not remove invalid workflow ${workflowId} in space ${spaceId}`);
-      }
-      throw badRequest(invalidWorkflowMessage());
-    }
-
-    try {
-      await soClient.update<NightshiftAutomationAttributes>(
-        NIGHTSHIFT_AUTOMATION_SO_TYPE,
-        created.id,
-        { workflowId }
-      );
-    } catch (err) {
-      // SO link failed — delete the workflow so the two resources stay in sync.
-      try {
-        await workflowsManagement.management.deleteWorkflows([workflowId], spaceId, request);
-      } catch {
-        // Best-effort cleanup; the SO will have no workflowId so the automation is inert.
-      }
-      await soClient.delete(NIGHTSHIFT_AUTOMATION_SO_TYPE, created.id);
-      throw badRequest(
-        i18n.translate('xpack.nightshiftInvestigations.automations.linkWorkflowFailed', {
-          defaultMessage: 'Failed to link workflow to automation: {message}',
-          values: { message: err.message },
-        })
-      );
-    }
-
-    return { id: created.id, ...attributes, workflowId };
+    return { id, ...attributes, workflowId };
   },
 });

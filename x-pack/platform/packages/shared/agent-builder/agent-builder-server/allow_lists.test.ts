@@ -30,6 +30,11 @@ describe('isAllowedBuiltinTool', () => {
     expect(isAllowedBuiltinTool('platform.nightshift.ownership.lookup')).toBe(true);
   });
 
+  it('allows the Nightshift automations tools (DEMO ONLY)', () => {
+    expect(isAllowedBuiltinTool('platform.nightshift.automations.list')).toBe(true);
+    expect(isAllowedBuiltinTool('platform.nightshift.automations.propose')).toBe(true);
+  });
+
   it('allows the proposals tools', () => {
     expect(isAllowedBuiltinTool('proposals.create')).toBe(true);
   });

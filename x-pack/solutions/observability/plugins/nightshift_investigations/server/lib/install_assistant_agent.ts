@@ -44,6 +44,8 @@ export const installAssistantAgent = async ({
       labels: ['observability', 'nightshift', 'sandbox'],
       avatar_symbol: 'NA',
       access_control: { access_mode: AgentAccessControlMode.Public },
+      // Empty on purpose: Agent Builder unions the type's baseConfiguration (tool and skill ids)
+      // into this on every run, so an agent stored by an older build still gets current ids.
       configuration: {
         tools: [],
         skill_ids: [],

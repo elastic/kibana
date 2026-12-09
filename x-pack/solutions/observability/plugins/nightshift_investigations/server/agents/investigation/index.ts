@@ -107,6 +107,8 @@ export interface InvestigationAgentTypeOptions {
   proposalsEnabled?: boolean;
   /** Agent Builder skills the agent loads on demand, by id. */
   skillIds?: string[];
+  /** DEMO ONLY: extra tool ids for one agent type, e.g. the assistant's automations tools. */
+  extraToolIds?: string[];
   /** Resolves the space's custom context block, appended to the instructions on every run. */
   getCustomContextInstructions?: (ctx: AgentConfigContext) => Promise<string>;
   /**
@@ -202,6 +204,7 @@ export const buildNightshiftAgentConfiguration = ({
   proposalsEnabled,
   standalone = false,
   skillIds = [],
+  extraToolIds = [],
   getCustomContextInstructions,
   getInheritedConnectorIds,
   logger,
@@ -241,6 +244,7 @@ export const buildNightshiftAgentConfiguration = ({
             OWNERSHIP_REPORT_TOOL_ID,
             // Where to look for a service or team: its owner, contacts and links. Read-only.
             OWNERSHIP_LOOKUP_TOOL_ID,
+            ...extraToolIds,
           ],
         },
       ],
