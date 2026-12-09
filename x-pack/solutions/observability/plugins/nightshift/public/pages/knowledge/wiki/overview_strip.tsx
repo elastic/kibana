@@ -21,7 +21,7 @@ import {
 import { css } from '@emotion/css';
 import { i18n } from '@kbn/i18n';
 import type { Breakdown } from './facets';
-import { ConfidenceBar } from './filter_list';
+import { ConfidenceBar } from './confidence_bar';
 import { GroupHoverCard } from './node_hover_card';
 import {
   OTHER_KEY,

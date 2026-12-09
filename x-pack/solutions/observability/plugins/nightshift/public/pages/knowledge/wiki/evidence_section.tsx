@@ -6,14 +6,22 @@
  */
 
 import React, { useMemo } from 'react';
-import { EuiButtonIcon } from '@elastic/eui';
+import {
+  EuiBadge,
+  EuiButtonIcon,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiLink,
+  EuiText,
+  EuiToolTip,
+} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { EvidenceTab, type EvidenceItem } from '../../../components/ui/evidence_tab';
 import type { WikiEvidence } from './types';
 import { useSourceResolver } from './sources';
 import type { FilterActions } from './filter_chips';
 import { useInvestigationUrl } from './details_panel';
-import { shortInvestigationLabel } from './use_investigation_infos';
+import { investigationLabel, useInvestigationInfo } from './use_investigation_infos';
 
 export interface EvidenceRow {
   key: string;
@@ -44,74 +52,173 @@ export const buildEvidenceRows = (
   return [...rows.filter((row) => row.url), ...rows.filter((row) => !row.url)];
 };
 
-/** How many items the Evidence tab lists: the status line, each source row, each investigation. */
+/**
+ * How many items the Evidence tab lists: the status line, each source row and one row for each
+ * investigation the entry was learned in.
+ */
 export const entryEvidenceCount = (
   sources: readonly string[],
   evidence: readonly WikiEvidence[],
-  investigations: readonly string[]
+  investigations: readonly string[] = []
 ): number => 1 + buildEvidenceRows(sources, evidence).length + investigations.length;
 
 /**
- * A wiki entry's Evidence tab, in the same shared layout as teams and services: its status, where
- * it was found (one row per source, with what was read and a link where one was recorded, and a
- * button that filters the wiki by that source), and the investigations it came from.
+ * The Method of an evidence row learned in an investigation: its title (it opens the
+ * investigation), a small tag with its state, and a button that filters the wiki to what it found.
+ */
+export const InvestigationMethod = ({ id, filters }: { id: string; filters?: FilterActions }) => {
+  const info = useInvestigationInfo(id);
+  const investigationUrl = useInvestigationUrl();
+  const title = investigationLabel(info, id);
+  const active = filters?.isActive('investigation', id) ?? false;
+  return (
+    <EuiFlexGroup
+      gutterSize="xs"
+      alignItems="center"
+      responsive={false}
+      wrap={false}
+      data-test-subj={`nightshiftKnowledgeMethod-${id}`}
+    >
+      <EuiFlexItem css={{ minInlineSize: 0 }}>
+        <EuiText
+          size="s"
+          css={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+        >
+          <EuiLink
+            href={investigationUrl(id)}
+            title={title}
+            data-test-subj={`nightshiftKnowledgeMethodLink-${id}`}
+          >
+            {title}
+          </EuiLink>
+        </EuiText>
+      </EuiFlexItem>
+      {info?.status ? (
+        <EuiFlexItem grow={false}>
+          <EuiBadge color="hollow">{info.status}</EuiBadge>
+        </EuiFlexItem>
+      ) : null}
+      {filters ? (
+        <EuiFlexItem grow={false}>
+          <EuiToolTip
+            content={i18n.translate('xpack.nightshift.knowledge.method.filter', {
+              defaultMessage: 'Filter the wiki by this investigation',
+            })}
+          >
+            <EuiButtonIcon
+              iconType="filter"
+              size="xs"
+              color={active ? 'primary' : 'text'}
+              aria-pressed={active}
+              aria-label={i18n.translate('xpack.nightshift.knowledge.method.filterLabel', {
+                defaultMessage: 'Filter the wiki by the investigation {title}',
+                values: { title },
+              })}
+              onClick={() => filters.toggle('investigation', id)}
+              data-test-subj={`nightshiftKnowledgeMethodFilter-${id}`}
+            />
+          </EuiToolTip>
+        </EuiFlexItem>
+      ) : null}
+    </EuiFlexGroup>
+  );
+};
+
+/**
+ * A wiki entry's Evidence tab, in the same shared layout as teams and services: its status, then
+ * where it was found, grouped by source (with what was read, a link to open it there, and a button
+ * that filters the wiki by that source).
  */
 export const EntryEvidence = ({
   sources = [],
   evidence = [],
-  investigations = [],
-  investigationTitle,
   confirmation,
+  updatedAt,
   filters,
+  investigations = [],
 }: {
   sources?: string[];
   evidence?: WikiEvidence[];
-  /** Investigation ids it came from, newest first. */
+  /** The investigations it was learned in: one row each, with the investigation as its Method. */
   investigations?: string[];
-  /** The first one's title, when known; the others show a short id. */
   investigationTitle?: string;
   /** The latest person who confirmed it. */
   confirmation?: { user: string; at: string };
+  /** When the page was last updated: the time of evidence that has none of its own. */
+  updatedAt?: string;
   /** Adds a filter by that source to each row. */
   filters?: FilterActions;
 }) => {
   const resolve = useSourceResolver();
-  const investigationUrl = useInvestigationUrl();
   const rows = useMemo(() => buildEvidenceRows(sources, evidence), [sources, evidence]);
+  const pageUpdated = i18n.translate('xpack.nightshift.knowledge.evidence.pageUpdated', {
+    defaultMessage: 'Page updated',
+  });
   const items: EvidenceItem[] = [
-    {
-      key: 'status',
-      kind: 'status',
-      icon: confirmation ? 'checkCircleFill' : 'info',
-      title: confirmation
-        ? i18n.translate('xpack.nightshift.knowledge.evidence.confirmed', {
+    confirmation
+      ? {
+          key: 'status',
+          title: i18n.translate('xpack.nightshift.knowledge.evidence.confirmed', {
             defaultMessage: 'Confirmed by {user}',
             values: { user: confirmation.user },
-          })
-        : i18n.translate('xpack.nightshift.knowledge.evidence.notConfirmed', {
+          }),
+          source: { id: 'person', label: confirmation.user, icon: 'user' },
+          method: i18n.translate('xpack.nightshift.knowledge.evidence.methodEditedBy', {
+            defaultMessage: 'Edited by {user}',
+            values: { user: confirmation.user },
+          }),
+          at: confirmation.at,
+        }
+      : {
+          key: 'status',
+          title: i18n.translate('xpack.nightshift.knowledge.evidence.notConfirmed', {
             defaultMessage: 'Written by Nightshift · not confirmed yet',
           }),
-      at: confirmation?.at,
-    },
+          source: { id: 'nightshift', label: 'Nightshift', icon: 'sparkles' },
+          method: i18n.translate('xpack.nightshift.knowledge.evidence.methodWritten', {
+            defaultMessage: 'Written by Nightshift',
+          }),
+          at: updatedAt,
+          timeNote: updatedAt ? pageUpdated : undefined,
+        },
+    ...investigations.map((id): EvidenceItem => ({
+      key: `investigation-${id}`,
+      source: { id: 'nightshift', label: 'Nightshift', icon: 'sparkles' },
+      method: <InvestigationMethod id={id} filters={filters} />,
+      title: i18n.translate('xpack.nightshift.knowledge.evidence.learnedInInvestigation', {
+        defaultMessage: 'Learned in an investigation',
+      }),
+      at: updatedAt,
+      timeNote: updatedAt ? pageUpdated : undefined,
+      links: [],
+    })),
     ...rows.map((row): EvidenceItem => {
       const source = resolve(row.source);
       return {
         key: row.key,
-        kind: 'sources',
-        icon: source.icon,
-        iconLabel: source.name,
-        title: source.name,
-        titleNote: source.type,
-        detail:
+        source: { id: row.source, label: source.name, icon: source.icon },
+        method: row.source.endsWith('-import')
+          ? i18n.translate('xpack.nightshift.knowledge.evidence.methodImported', {
+              defaultMessage: 'Imported from {source}',
+              values: { source: source.name },
+            })
+          : i18n.translate('xpack.nightshift.knowledge.evidence.methodRead', {
+              defaultMessage: 'Read from {source}',
+              values: { source: source.name },
+            }),
+        title:
           row.label ??
           i18n.translate('xpack.nightshift.knowledge.evidence.contributed', {
             defaultMessage: 'Read to write this entry',
           }),
+        // The evidence has no time of its own, so this is when the page was last updated.
+        at: updatedAt,
+        timeNote: updatedAt ? pageUpdated : undefined,
         links: row.url
           ? [
               {
                 label: i18n.translate('xpack.nightshift.knowledge.evidence.view', {
-                  defaultMessage: 'View in {source}',
+                  defaultMessage: 'Open in {source}',
                   values: { source: source.name },
                 }),
                 href: row.url,
@@ -135,20 +242,6 @@ export const EntryEvidence = ({
         ) : undefined,
       };
     }),
-    ...investigations.map((id, index): EvidenceItem => ({
-      key: `investigation:${id}`,
-      kind: 'investigations',
-      icon: 'search',
-      title: index === 0 && investigationTitle ? investigationTitle : shortInvestigationLabel(id),
-      links: [
-        {
-          label: i18n.translate('xpack.nightshift.knowledge.evidence.openInvestigation', {
-            defaultMessage: 'Open',
-          }),
-          href: investigationUrl(id),
-        },
-      ],
-    })),
   ];
   return <EvidenceTab items={items} testSubject="nightshiftKnowledgeEvidence" />;
 };

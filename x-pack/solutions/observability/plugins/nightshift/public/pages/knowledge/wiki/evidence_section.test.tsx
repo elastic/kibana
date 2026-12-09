@@ -6,8 +6,9 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
+import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { I18nProvider } from '@kbn/i18n-react';
 import { buildEvidenceRows, EntryEvidence, entryEvidenceCount } from './evidence_section';
 
@@ -16,6 +17,12 @@ jest.mock('../../../hooks/use_kibana', () => ({
     services: {
       application: {
         getUrlForApp: (app: string, { path }: { path: string }) => `/app/${app}${path}`,
+      },
+      http: {
+        get: jest.fn(async () => ({
+          title: 'Checkout is failing',
+          metadata: { severity: 'high', status: 'open' },
+        })),
       },
     },
   }),
@@ -33,9 +40,11 @@ jest.mock('../../../data/sandbox_connectors/use_fetch_sandbox_connectors', () =>
 
 const wrap = (ui: React.ReactElement) =>
   render(
-    <EuiProvider>
-      <I18nProvider>{ui}</I18nProvider>
-    </EuiProvider>
+    <QueryClientProvider client={new QueryClient()}>
+      <EuiProvider>
+        <I18nProvider>{ui}</I18nProvider>
+      </EuiProvider>
+    </QueryClientProvider>
   );
 
 describe('buildEvidenceRows', () => {
@@ -67,7 +76,49 @@ describe('EntryEvidence (the Evidence tab)', () => {
       'Written by Nightshift · not confirmed yet'
     );
     expect(entryEvidenceCount([], [], [])).toBe(1);
+    // Each investigation it was learned in is a row.
     expect(entryEvidenceCount(['slack'], [], ['conv-1'])).toBe(3);
+  });
+
+  it('has a Method column: the investigation (linked, with its state), who wrote it, where it was read', async () => {
+    wrap(
+      <EntryEvidence
+        sources={['slack']}
+        investigations={['conv-12345678']}
+        updatedAt="2026-12-07T00:00:00.000Z"
+      />
+    );
+    const headers = screen.getAllByRole('columnheader').map((cell) => cell.textContent);
+    expect(headers).toEqual(['When', 'Source', 'Method', 'What', 'Details']);
+    expect(screen.getByTestId('nightshiftEvidenceRow-status')).toHaveTextContent(
+      'Written by Nightshift'
+    );
+    const row = screen.getByTestId('nightshiftEvidenceRow-investigation-conv-12345678');
+    expect(await within(row).findByText('Checkout is failing')).toBeInTheDocument();
+    expect(within(row).getByText('open')).toBeInTheDocument();
+    expect(within(row).getByTestId('nightshiftKnowledgeMethodLink-conv-12345678')).toHaveAttribute(
+      'href',
+      expect.stringContaining('investigationId=conv-12345678')
+    );
+    expect(screen.getByTestId('nightshiftEvidenceRow-slack-none')).toHaveTextContent('Read from');
+  });
+
+  it('times each row: the page updated time for evidence with none, and says so', () => {
+    wrap(
+      <EntryEvidence
+        sources={['slack']}
+        evidence={[{ source: 'rootly', label: 'Rootly team' }]}
+        updatedAt="2026-12-07T00:00:00.000Z"
+      />
+    );
+    const times = screen.getAllByTestId('nightshiftEvidenceWhen');
+    expect(times).toHaveLength(3);
+    times.forEach((time) => expect(time).toHaveTextContent('Page updated'));
+    cleanup();
+    wrap(<EntryEvidence sources={['slack']} />);
+    expect(screen.getAllByTestId('nightshiftEvidenceWhen')[1]).toHaveTextContent(
+      'Time not recorded'
+    );
   });
 
   it('says who confirmed it', () => {
@@ -75,6 +126,7 @@ describe('EntryEvidence (the Evidence tab)', () => {
     expect(screen.getByTestId('nightshiftEvidenceRow-status')).toHaveTextContent(
       'Confirmed by ana'
     );
+    expect(screen.getByTestId('nightshiftEvidenceRow-status')).toHaveTextContent('Edited by ana');
   });
 
   it('lists each source once, links first, opening the source in a new tab', () => {
@@ -95,22 +147,19 @@ describe('EntryEvidence (the Evidence tab)', () => {
         ]}
       />
     );
-    const section = screen.getByTestId('nightshiftKnowledgeEvidenceSection-sources');
-    expect(section).toHaveTextContent('Where we found it (3)');
-    const rows = within(section)
-      .getAllByTestId(/^nightshiftEvidenceRow-/)
-      .map((row) => row.getAttribute('data-test-subj'));
-    expect(rows[rows.length - 1]).toBe('nightshiftEvidenceRow-slack-none');
+    // One row per source, after the status row.
+    expect(screen.getAllByTestId(/^nightshiftEvidenceRow-/)).toHaveLength(4);
+    expect(screen.getByTestId('nightshiftEvidenceRow-rootly-0')).toHaveTextContent('rootly');
     const rootly = screen.getByTestId('nightshiftEvidenceRow-rootly-0');
     expect(rootly).toHaveTextContent('Rootly team: Checkout');
     const link = within(rootly).getByTestId('nightshiftEvidenceLink');
     expect(link).toHaveAttribute('href', 'https://rootly.com/account/teams');
     expect(link).toHaveAttribute('target', '_blank');
     expect(link.getAttribute('rel')).toContain('noopener');
-    expect(link).toHaveTextContent('View in rootly');
+    expect(link).toHaveTextContent('Open in rootly');
   });
 
-  it('lists rows without a link plainly, with one line at the end that says how many', () => {
+  it('lists rows without a link plainly', () => {
     wrap(
       <EntryEvidence
         sources={['slack']}
@@ -121,13 +170,10 @@ describe('EntryEvidence (the Evidence tab)', () => {
     expect(screen.getByTestId('nightshiftEvidenceRow-slack-none')).toHaveTextContent(
       'Read to write this entry'
     );
-    expect(screen.getByTestId('nightshiftKnowledgeEvidenceNoLinks')).toHaveTextContent(
-      'No links were recorded for 2 of these sources'
-    );
     expect(screen.queryByTestId('nightshiftEvidenceLink')).not.toBeInTheDocument();
   });
 
-  it('puts rows with a link first, one row per source', () => {
+  it('puts rows with a link first in the list of rows, one row per source', () => {
     const rows = buildEvidenceRows(
       ['slack', 'rootly'],
       [
@@ -153,15 +199,15 @@ describe('EntryEvidence (the Evidence tab)', () => {
       'aria-pressed',
       'true'
     );
-    expect(screen.getByTestId('nightshiftKnowledgeEvidenceNoLinks')).toHaveTextContent(
-      'No link was recorded for 1 of these sources'
-    );
   });
 
-  it('lists the investigations it came from', () => {
+  it('does not list the investigations it came from: they are in the entry itself', () => {
     wrap(<EntryEvidence investigations={['conv-12345678']} investigationTitle="Checkout down" />);
     expect(
-      screen.getByTestId('nightshiftEvidenceRow-investigation:conv-12345678')
-    ).toHaveTextContent('Checkout down');
+      screen.queryByTestId('nightshiftEvidenceRow-investigation:conv-12345678')
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftKnowledgeEvidence')).not.toHaveTextContent(
+      'Checkout down'
+    );
   });
 });

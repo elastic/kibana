@@ -123,9 +123,15 @@ describe('WikiTab: where Group by lives', () => {
     const zoomed = transform();
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapFullScreen'));
     expect(screen.getByTestId('nightshiftKnowledgeRelationshipsChip')).toBeInTheDocument();
-    expect(screen.getByTestId('nightshiftKnowledgeMapFullScreenLayer')).toContainElement(
-      screen.getByTestId('nightshiftKnowledgeMapGroupBy')
-    );
+    // Group by stays inside the graph canvas, top-left, in full screen as in normal mode.
+    const layer = screen.getByTestId('nightshiftKnowledgeMapFullScreenLayer');
+    expect(layer).toContainElement(screen.getByTestId('nightshiftKnowledgeMapToolbarContent'));
+    expect(
+      within(screen.getByTestId('nightshiftKnowledgeMapGroupBy')).getByTestId(
+        'nightshiftKnowledgeGroupBy'
+      )
+    ).toBeInTheDocument();
+    expect(layer).toContainElement(screen.getByTestId('nightshiftKnowledgeMapGroupBy'));
     expect(transform()).toBe(zoomed);
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.getByTestId('nightshiftKnowledgeRelationshipsChip')).toBeInTheDocument();

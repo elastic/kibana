@@ -13,6 +13,7 @@ import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { Team } from '@kbn/nightshift-investigations-plugin/common';
 import { buildKnowledgeGraph, memoryNodeId, serviceNodeId } from './knowledge_graph';
 import { EntryLayout, withoutLeadingTitle } from './entry_layout';
+import { FlyoutMenuActionsContext } from '../../ownership/flyout_stack';
 
 jest.mock('../../../hooks/use_kibana', () => ({
   useKibana: () => ({
@@ -83,10 +84,10 @@ describe('EntryLayout', () => {
     const node = graph.byId.get(memoryNodeId('m1'))!;
     wrap(
       <EntryLayout
+        onClose={jest.fn()}
         graph={graph}
         node={node}
         onOpen={onOpen}
-        onAsk={jest.fn()}
         summary="The ingress proxy returned 502s in us-east-2."
         content={'## Alert\n\nRead the proxy logs.'}
         investigations={['conv-12345678']}
@@ -96,25 +97,43 @@ describe('EntryLayout', () => {
     );
 
     // The name is the header's only title; the body's own headings are content.
+    const headings = within(screen.getByTestId('nightshiftKnowledgeEntryHeader')).getAllByRole(
+      'heading'
+    );
+    expect(headings).toHaveLength(1);
+    expect(screen.getByTestId('nightshiftKnowledgeEntryName')).toHaveTextContent('Proxy 502s');
+    // The small type label sits above the name, in the same title.
+    const typeLabel = screen.getByTestId('nightshiftKnowledgeEntryTypeLabel');
     expect(
-      within(screen.getByTestId('nightshiftKnowledgeEntryHeader'))
-        .getAllByRole('heading')
-        .map((heading) => heading.textContent)
-    ).toEqual(['Proxy 502s']);
-    expect(screen.getByTestId('nightshiftKnowledgeEntryType')).toHaveTextContent('Memory');
+      typeLabel.compareDocumentPosition(screen.getByTestId('nightshiftKnowledgeEntryName')) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(screen.getByTestId('nightshiftKnowledgeEntryTypeLabel')).toHaveTextContent('Memory');
     expect(screen.getByTestId('nightshiftKnowledgeConfidence')).toHaveAttribute(
       'data-confidence',
       'low'
     );
-    expect(screen.getByTestId('nightshiftKnowledgeEntryMeta')).toHaveTextContent('Learned in');
+    // Where it was learned is in the Evidence Method column, not the header.
+    expect(screen.getByTestId('nightshiftKnowledgeEntryMeta')).not.toHaveTextContent('Learned in');
+    expect(screen.queryByTestId('nightshiftKnowledgeLearnedIn')).not.toBeInTheDocument();
     expect(screen.getByTestId('nightshiftKnowledgeEntryContent')).toHaveTextContent(
       'Read the proxy logs.'
     );
     expect(screen.getByTestId('nightshiftKnowledgeEntryDetails')).toHaveTextContent('67%');
 
-    // The proxy is only named in the text, so it is a "possibly related" name match, collapsed.
+    // Related is its own tab (entries only in its count); the proxy, named only in the text, is a
+    // "name match" row under Applies to, not in a "Possibly related" section.
     expect(screen.queryByTestId('nightshiftKnowledgeRelated-service:ingress-proxy')).toBeNull();
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgePossiblyToggle'));
+    expect(screen.getByTestId('nightshiftKnowledgeEntryTabCount-related')).toHaveTextContent('0');
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeEntryTab-related'));
+    expect(screen.queryByTestId('nightshiftKnowledgePossiblyToggle')).not.toBeInTheDocument();
+    expect(
+      screen.getByTestId('nightshiftKnowledgeRelatedRow-service:ingress-proxy')
+    ).toHaveTextContent('name match');
+    // Applies-to rows carry the kind's icon and a state mark; a team or service opens on a click.
+    expect(
+      screen.getByTestId('nightshiftKnowledgeRelatedState-service:ingress-proxy')
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeRelated-service:ingress-proxy'));
     expect(onOpen).toHaveBeenCalledWith(
       expect.objectContaining({ id: serviceNodeId('ingress-proxy') })
@@ -122,15 +141,16 @@ describe('EntryLayout', () => {
 
     // Archive and the like live in the overflow menu, not in the content.
     expect(screen.queryByText('Archive')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeEntryMore'));
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeEntryActions'));
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeEntryAction-archive'));
     expect(onArchive).toHaveBeenCalled();
   });
 
-  it('has Overview and Evidence tabs; Evidence holds the status, the sources and the investigations', () => {
+  it('has Overview, Related and Evidence tabs; Evidence holds the status, the sources and the investigations as Method', () => {
     const node = graph.byId.get(memoryNodeId('m1'))!;
     wrap(
       <EntryLayout
+        onClose={jest.fn()}
         graph={graph}
         node={node}
         onOpen={jest.fn()}
@@ -150,26 +170,23 @@ describe('EntryLayout', () => {
     );
     expect(screen.queryByTestId('nightshiftKnowledgeEvidence')).not.toBeInTheDocument();
     const tab = screen.getByTestId('nightshiftKnowledgeEntryTab-evidence');
-    // Status, two sources, one investigation.
-    expect(tab).toHaveTextContent('Evidence (4)');
+    // Status, two sources and the investigation it was learned in (its Method).
+    expect(tab).toHaveTextContent(/^Evidence/);
+    expect(screen.getByTestId('nightshiftKnowledgeEntryTabCount-evidence')).toHaveTextContent('4');
     fireEvent.click(tab);
     const evidence = screen.getByTestId('nightshiftKnowledgeEvidence');
-    expect(
-      Array.from(evidence.querySelectorAll('[data-section]')).map((el) =>
-        el.getAttribute('data-section')
-      )
-    ).toEqual(['status', 'sources', 'investigations']);
-    expect(screen.getByTestId('nightshiftKnowledgeEvidenceNoLinks')).toHaveTextContent(
-      'No link was recorded for 1 of these sources'
-    );
+    expect(within(evidence).getAllByTestId(/^nightshiftEvidenceRow-/)).toHaveLength(4);
+    expect(evidence).not.toHaveTextContent('Investigations');
+    expect(evidence).not.toHaveTextContent('Wiki');
   });
 
-  it('has a footer to confirm or report, and the report goes to Nightshift with the note', () => {
+  it('has an Actions menu to confirm or report, and the report goes to Nightshift with the note', () => {
     const onConfirm = jest.fn();
     const onReport = jest.fn();
     const node = graph.byId.get(memoryNodeId('m1'))!;
     wrap(
       <EntryLayout
+        onClose={jest.fn()}
         graph={graph}
         node={{ ...node, confirmedBy: [{ user: 'ana', at: '2026-12-07T00:00:00.000Z' }] }}
         onOpen={jest.fn()}
@@ -180,17 +197,18 @@ describe('EntryLayout', () => {
         onReport={onReport}
       />
     );
-    expect(screen.getByTestId('nightshiftKnowledgeConfirmedBy')).toHaveTextContent(
-      'Confirmed by ana'
-    );
+    // Who confirmed it is on the Evidence tab; the header has no state for an entry.
+    expect(screen.queryByTestId('nightshiftKnowledgeConfirmedBy')).not.toBeInTheDocument();
     expect(screen.getByTestId('nightshiftKnowledgeConfidence')).toHaveAttribute(
       'data-confidence',
       'high'
     );
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeConfirm'));
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeEntryActions'));
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeEntryAction-confirm'));
     expect(onConfirm).toHaveBeenCalled();
 
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeReport'));
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeEntryActions'));
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeEntryAction-report'));
     expect(screen.getByTestId('nightshiftKnowledgeReportSend')).toBeDisabled();
     fireEvent.change(screen.getByTestId('nightshiftKnowledgeReportNote'), {
       target: { value: 'The cluster moved to us-east-1' },
@@ -199,10 +217,11 @@ describe('EntryLayout', () => {
     expect(onReport).toHaveBeenCalledWith('The cluster moved to us-east-1');
   });
 
-  it('puts the title on its own row and has no previous/next buttons', () => {
+  it('uses the shared object header (type label, title) and has no previous/next buttons', () => {
     const node = graph.byId.get(memoryNodeId('m1'))!;
     wrap(
       <EntryLayout
+        onClose={jest.fn()}
         graph={graph}
         node={node}
         onOpen={jest.fn()}
@@ -211,9 +230,86 @@ describe('EntryLayout', () => {
         actions={[]}
       />
     );
-    expect(screen.getByTestId('nightshiftKnowledgeEntryTitle')).toHaveTextContent('Proxy 502s');
+    expect(screen.getByTestId('nightshiftKnowledgeEntryName')).toHaveTextContent('Proxy 502s');
     expect(screen.queryByTestId('nightshiftKnowledgeReader-previous')).not.toBeInTheDocument();
     expect(screen.queryByTestId('nightshiftKnowledgeReader-next')).not.toBeInTheDocument();
     expect(screen.queryByTestId('nightshiftKnowledgeEntryFooter')).not.toBeInTheDocument();
+  });
+
+  it('puts Show relationships in the menu bar, not the header, and keeps one even meta row', () => {
+    const onShowRelationships = jest.fn();
+    const setMenuActions = jest.fn();
+    const node = graph.byId.get(memoryNodeId('m1'))!;
+    wrap(
+      <FlyoutMenuActionsContext.Provider value={setMenuActions}>
+        <EntryLayout
+          onClose={jest.fn()}
+          graph={graph}
+          node={{ ...node, confirmedBy: [{ user: 'ana', at: '2026-12-07T00:00:00.000Z' }] }}
+          onOpen={jest.fn()}
+          onShowRelationships={onShowRelationships}
+          investigations={[]}
+          sources={['slack']}
+          details={[]}
+          actions={[]}
+        />
+      </FlyoutMenuActionsContext.Provider>
+    );
+    const header = screen.getByTestId('nightshiftKnowledgeEntryHeader');
+    expect(
+      within(header).queryByTestId('nightshiftKnowledgeEntryShowRelationships')
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Show relationships')).not.toBeInTheDocument();
+    const [actions] = setMenuActions.mock.calls[setMenuActions.mock.calls.length - 1];
+    expect(actions).toHaveLength(1);
+    expect(actions[0]).toEqual(
+      expect.objectContaining({
+        'aria-label': 'Show relationships',
+        toolTipContent: 'Show relationships',
+        iconType: 'graphApp',
+        'data-test-subj': 'nightshiftKnowledgeEntryShowRelationships',
+      })
+    );
+    actions[0].onClick();
+    expect(onShowRelationships).toHaveBeenCalled();
+
+    // The heading names the entry only: the type line above it is hidden from assistive tech.
+    expect(within(header).getByRole('heading')).toHaveAccessibleName('Proxy 502s');
+    expect(screen.getByTestId('nightshiftKnowledgeEntryTypeLine')).toHaveAttribute(
+      'aria-hidden',
+      'true'
+    );
+    // One row of badges with no labels: confidence, the sources as icons, then Updated as text.
+    const row = screen.getByTestId('nightshiftKnowledgeEntryMetaRow');
+    expect(Array.from(row.children).map((item) => item.getAttribute('data-test-subj'))).toEqual([
+      'nightshiftKnowledgeEntryMeta',
+      'nightshiftKnowledgeEntryMeta-sources',
+      'nightshiftKnowledgeEntryMeta-updated',
+    ]);
+    expect(screen.getByTestId('nightshiftKnowledgeConfidence')).toHaveTextContent(/confidence$/);
+    expect(screen.getByTestId('nightshiftKnowledgeConfidence')).toHaveClass('euiBadge');
+    expect(screen.getByTestId('nightshiftHeaderSource-slack')).toHaveAccessibleName('Slack');
+    expect(row).not.toHaveTextContent('Sources');
+    expect(screen.getByTestId('nightshiftKnowledgeEntryMeta-updated')).toHaveTextContent(
+      /^Updated /
+    );
+  });
+
+  it('leaves out meta items with no value', () => {
+    const node = graph.byId.get(memoryNodeId('m1'))!;
+    wrap(
+      <EntryLayout
+        onClose={jest.fn()}
+        graph={graph}
+        node={{ ...node, updatedAt: undefined }}
+        onOpen={jest.fn()}
+        investigations={[]}
+        details={[]}
+        actions={[]}
+      />
+    );
+    expect(screen.getByTestId('nightshiftKnowledgeEntryMeta')).toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftKnowledgeEntryMeta-updated')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftKnowledgeEntryMeta-sources')).not.toBeInTheDocument();
   });
 });

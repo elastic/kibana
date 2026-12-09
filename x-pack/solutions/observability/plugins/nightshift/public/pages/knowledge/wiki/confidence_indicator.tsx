@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { HeaderBadge } from '../../ownership/header_badges';
 import React from 'react';
 import { EuiText, EuiToolTip, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/css';
@@ -30,6 +31,13 @@ export const useConfidenceColor = (level: ConfidenceLevel): string => {
       ? euiTheme.colors.warning
       : euiTheme.colors.mediumShade;
 };
+
+/** The colour of each confidence level, for the map's Colour by and the chips that explain it. */
+export const useConfidenceColors = (): Record<ConfidenceLevel, string> => ({
+  high: useConfidenceColor('high'),
+  medium: useConfidenceColor('medium'),
+  low: useConfidenceColor('low'),
+});
 
 /** Three bars, filled up to the level, like a signal meter. */
 export const ConfidenceMeter = ({ level }: { level: ConfidenceLevel }) => {
@@ -61,17 +69,33 @@ export const ConfidenceMeter = ({ level }: { level: ConfidenceLevel }) => {
 };
 
 /** "High ▮▮▮" with the reason on hover. The same everywhere an entry's confidence shows. */
-export const ConfidenceIndicator = ({ node }: { node: KnowledgeNode }) => {
+export const ConfidenceIndicator = ({
+  node,
+  variant = 'inline',
+}: {
+  node: KnowledgeNode;
+  /** `badge`: a flyout header's hollow badge, "▮▯ Low confidence". */
+  variant?: 'inline' | 'badge';
+}) => {
   const confidence = confidenceOf(node);
   const label = getConfidenceLabel(confidence.level);
+  const title = i18n.translate('xpack.nightshift.knowledge.confidence.tooltipTitle', {
+    defaultMessage: '{level} confidence',
+    values: { level: label },
+  });
+  if (variant === 'badge') {
+    return (
+      <HeaderBadge
+        icon={<ConfidenceMeter level={confidence.level} />}
+        label={title}
+        tooltip={confidence.reason}
+        testSubject="nightshiftKnowledgeConfidence"
+        data-confidence={confidence.level}
+      />
+    );
+  }
   return (
-    <EuiToolTip
-      content={confidence.reason}
-      title={i18n.translate('xpack.nightshift.knowledge.confidence.tooltipTitle', {
-        defaultMessage: '{level} confidence',
-        values: { level: label },
-      })}
-    >
+    <EuiToolTip content={confidence.reason} title={title}>
       <span
         tabIndex={0}
         data-test-subj="nightshiftKnowledgeConfidence"

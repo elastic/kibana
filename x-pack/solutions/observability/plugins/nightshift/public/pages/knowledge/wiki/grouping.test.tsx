@@ -113,9 +113,37 @@ describe('groupNodes', () => {
     expect(sources[0].nodes).toHaveLength(2);
   });
 
+  it('groups by tag: several tags put an entry under each, "No tag" is last, counts add up per group', () => {
+    const tagged = (id: string, tags?: string[]) => ({ ...entries[0], id, label: id, tags });
+    const nodes = [
+      tagged('a', ['deploy', 'latency']),
+      tagged('b', ['deploy']),
+      tagged('c', ['latency']),
+      tagged('d', ['deploy']),
+      tagged('e'),
+      tagged('f', []),
+    ];
+    const groups = groupNodes(nodes, 'tag', index);
+    expect(groups.map((group) => `${group.value}:${group.nodes.length}`)).toEqual([
+      'deploy:3',
+      'latency:2',
+      `${OTHER_GROUP}:2`,
+    ]);
+    expect(groups.find((group) => group.value === 'latency')?.breakdown.count).toBe(2);
+    expect(groups.find((group) => group.value === OTHER_GROUP)?.nodes.map((n) => n.id)).toEqual([
+      'e',
+      'f',
+    ]);
+    // Filtered to one tag: only that group, though an entry also has other tags.
+    expect(groupNodes(nodes, 'tag', index, ['latency']).map((group) => group.value)).toEqual([
+      'latency',
+    ]);
+  });
+
   it('shows the overview by the list grouping, and by type when the list is flat', () => {
     expect(stripDimension('team')).toBe('team');
     expect(stripDimension('confidence')).toBe('confidence');
+    expect(stripDimension('tag')).toBe('tag');
     expect(stripDimension('none')).toBe('type');
   });
 

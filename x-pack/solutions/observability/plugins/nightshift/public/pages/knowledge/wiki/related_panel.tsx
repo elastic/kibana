@@ -7,62 +7,32 @@
 
 import React, { useState } from 'react';
 import {
+  EuiAccordion,
   EuiBadge,
   EuiButtonEmpty,
-  EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
   EuiLink,
   EuiText,
   EuiToolTip,
-  useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/css';
 import { i18n } from '@kbn/i18n';
 import { FormattedRelative } from '@kbn/i18n-react';
+import { StateMark } from '../../ownership/state_badge';
 import { ConfidenceMeter } from './confidence_indicator';
 import { confidenceOf } from './confidence';
-import type { FilterActions } from './filter_chips';
 import { FilterByEntryButton, type EntryFilterActions } from './entry_filter';
-import { useInvestigationUrl } from './details_panel';
-import { investigationLabel, useInvestigationInfo } from './use_investigation_infos';
-import type { KnowledgeNode, KnowledgeNodeKind } from './knowledge_graph';
+import type { KnowledgeGraph, KnowledgeNode } from './knowledge_graph';
 import { getKindLabel, getKindSingularLabel } from './kind_labels';
 import { KIND_ICONS, useKindColors } from './kind_style';
-import { SECTION_LIMIT, type RelatedItem, type RelatedSectionsData } from './related_sections';
-
-/** A section's small-caps title with its count. */
-const SectionHeader = ({ title, count }: { title: string; count?: number }) => {
-  const { euiTheme } = useEuiTheme();
-  return (
-    <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
-      <EuiFlexItem grow={false}>
-        <EuiText size="xs" color="subdued">
-          <strong
-            className={css`
-              text-transform: uppercase;
-              letter-spacing: 0.04em;
-            `}
-          >
-            {title}
-          </strong>
-        </EuiText>
-      </EuiFlexItem>
-      {count !== undefined ? (
-        <EuiFlexItem grow={false}>
-          <EuiBadge color="hollow">{count}</EuiBadge>
-        </EuiFlexItem>
-      ) : null}
-      <EuiFlexItem
-        className={css`
-          border-block-end: ${euiTheme.border.thin};
-          align-self: center;
-        `}
-      />
-    </EuiFlexGroup>
-  );
-};
+import {
+  SECTION_LIMIT,
+  relatedTabData,
+  type RelatedItem,
+  type RelatedSectionsData,
+} from './related_sections';
 
 /** One compact row: icon, title, confidence, updated, and why it is related. */
 export const RelatedRow = ({
@@ -96,6 +66,20 @@ export const RelatedRow = ({
         <EuiFlexItem grow={false}>
           <EuiIcon type={KIND_ICONS[node.kind]} color={colors[node.kind]} aria-hidden />
         </EuiFlexItem>
+        {node.kind === 'team' || node.kind === 'service' ? (
+          <EuiFlexItem grow={false}>
+            <StateMark
+              state={
+                node.record === 'accepted'
+                  ? 'confirmed'
+                  : node.record === 'suggested'
+                    ? 'suggested'
+                    : 'known'
+              }
+              testSubject={`nightshiftKnowledgeRelatedState-${node.id}`}
+            />
+          </EuiFlexItem>
+        ) : null}
         <EuiFlexItem
           className={css`
             min-width: 0;
@@ -204,341 +188,68 @@ const ItemList = ({
   );
 };
 
-/** "Runbooks 2 · Alerts 1 · Queries 4 · Postmortems 0": click a type to open its items. */
-const KnowledgeStrip = ({
-  data,
-  onOpen,
-  onFilterType,
-  onAskGap,
-  subject,
-}: {
-  data: NonNullable<RelatedSectionsData['knowledge']>;
-  onOpen: (node: KnowledgeNode) => void;
-  onFilterType?: (kind: KnowledgeNodeKind) => void;
-  onAskGap?: (kind: KnowledgeNodeKind) => void;
-  subject: string;
-}) => {
-  const [open, setOpen] = useState<KnowledgeNodeKind | undefined>();
-  const colors = useKindColors();
-  const kinds = [...data.byKind.keys()];
-  const shown = open ? (data.byKind.get(open) ?? []) : [];
-  return (
-    <div data-test-subj="nightshiftKnowledgeAbout">
-      <EuiFlexGroup gutterSize="s" wrap responsive={false}>
-        {kinds.map((kind) => {
-          const count = data.byKind.get(kind)?.length ?? 0;
-          return (
-            <EuiFlexItem grow={false} key={kind}>
-              <EuiBadge
-                color={open === kind ? 'primary' : 'hollow'}
-                iconType={KIND_ICONS[kind]}
-                onClick={() => setOpen(open === kind ? undefined : kind)}
-                onClickAriaLabel={i18n.translate('xpack.nightshift.knowledge.related.showType', {
-                  defaultMessage: 'Show {type} about {subject}',
-                  values: { type: getKindLabel(kind), subject },
-                })}
-                data-test-subj={`nightshiftKnowledgeAbout-${kind}`}
-                style={{ borderColor: count === 0 ? undefined : colors[kind] }}
-              >
-                {getKindLabel(kind)} {count}
-              </EuiBadge>
-            </EuiFlexItem>
-          );
-        })}
-        {onFilterType && open ? (
-          <EuiFlexItem grow={false}>
-            <EuiLink
-              onClick={() => onFilterType(open)}
-              data-test-subj="nightshiftKnowledgeAboutFilter"
-            >
-              {i18n.translate('xpack.nightshift.knowledge.related.filterType', {
-                defaultMessage: 'Filter the list by {type}',
-                values: { type: getKindLabel(open).toLowerCase() },
-              })}
-            </EuiLink>
-          </EuiFlexItem>
-        ) : null}
-      </EuiFlexGroup>
-      {open && shown.length > 0 ? (
-        <ItemList
-          items={shown}
-          onOpen={onOpen}
-          testSubj="nightshiftKnowledgeAboutItems"
-          limit={5}
-        />
-      ) : null}
-      {open && shown.length === 0 ? (
-        <EuiText size="xs" color="subdued" data-test-subj="nightshiftKnowledgeAboutGap">
-          {i18n.translate('xpack.nightshift.knowledge.related.gap', {
-            defaultMessage: 'No {type} yet',
-            values: { type: getKindSingularLabel(open).toLowerCase() },
-          })}
-          {onAskGap ? (
-            <>
-              {' · '}
-              <EuiLink onClick={() => onAskGap(open)}>
-                {i18n.translate('xpack.nightshift.knowledge.related.askGap', {
-                  defaultMessage: 'Ask Nightshift',
-                })}
-              </EuiLink>
-            </>
-          ) : null}
-        </EuiText>
-      ) : null}
-    </div>
-  );
-};
-
-const SEVERITY_COLORS: Record<string, 'danger' | 'warning' | 'primary'> = {
-  critical: 'danger',
-  high: 'danger',
-  medium: 'warning',
-  low: 'primary',
-};
-
-/**
- * An investigation that found the entry: a severity dot, its title (which opens it), its state and
- * when it ran, and a button that filters the wiki to what it found.
- */
-export const InvestigationRow = ({ id, filters }: { id: string; filters: FilterActions }) => {
-  const { euiTheme } = useEuiTheme();
-  const info = useInvestigationInfo(id);
-  const investigationUrl = useInvestigationUrl();
-  const title = investigationLabel(info, id);
-  const active = filters.isActive('investigation', id);
-  const dot = SEVERITY_COLORS[info?.severity ?? ''];
-  return (
-    <EuiFlexGroup
-      gutterSize="s"
-      alignItems="center"
-      responsive={false}
-      data-test-subj={`nightshiftKnowledgeFoundIn-${id}`}
-      className={css`
-        min-block-size: 28px;
-      `}
-    >
-      <EuiFlexItem grow={false}>
-        <EuiIcon
-          type="dot"
-          color={dot ? euiTheme.colors[dot] : euiTheme.colors.mediumShade}
-          aria-label={info?.severity ?? ''}
-        />
-      </EuiFlexItem>
-      <EuiFlexItem
-        className={css`
-          min-width: 0;
-        `}
-      >
-        <EuiLink
-          href={investigationUrl(id)}
-          title={title}
-          className={css`
-            display: block;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-          `}
-          data-test-subj={`nightshiftKnowledgeFoundInLink-${id}`}
-        >
-          {title}
-        </EuiLink>
-      </EuiFlexItem>
-      {info?.status ? (
-        <EuiFlexItem grow={false}>
-          <EuiBadge color="hollow">{info.status}</EuiBadge>
-        </EuiFlexItem>
-      ) : null}
-      {info?.createdAt ? (
-        <EuiFlexItem grow={false}>
-          <EuiText
-            size="xs"
-            color="subdued"
-            className={css`
-              white-space: nowrap;
-            `}
-          >
-            <FormattedRelative value={info.createdAt} />
-          </EuiText>
-        </EuiFlexItem>
-      ) : null}
-      <EuiFlexItem grow={false}>
-        <EuiToolTip
-          content={i18n.translate('xpack.nightshift.knowledge.foundIn.filter', {
-            defaultMessage: 'Filter the wiki by this investigation',
-          })}
-        >
-          <EuiButtonIcon
-            iconType="filter"
-            size="xs"
-            color={active ? 'primary' : 'text'}
-            aria-pressed={active}
-            aria-label={i18n.translate('xpack.nightshift.knowledge.foundIn.filterLabel', {
-              defaultMessage: 'Filter the wiki by the investigation {title}',
-              values: { title },
-            })}
-            onClick={() => filters.toggle('investigation', id)}
-            data-test-subj={`nightshiftKnowledgeFoundInFilter-${id}`}
-          />
-        </EuiToolTip>
-      </EuiFlexItem>
-    </EuiFlexGroup>
-  );
-};
-
 export interface RelatedPanelProps {
   data: RelatedSectionsData;
   node: KnowledgeNode;
+  /** To find the team that owns a service the entry names. */
+  graph?: KnowledgeGraph;
   onOpen: (node: KnowledgeNode) => void;
-  filters?: FilterActions;
-  onFilterType?: (kind: KnowledgeNodeKind) => void;
-  onAskGap?: (message: string) => void;
   /** Filter by a related entry in one click. */
   entryFilter?: EntryFilterActions;
 }
 
 /**
- * Everything an entry links to, in sections that say how: owned by, applies to, what is known about
- * it, what to use with it, where it was learned, and, collapsed at the bottom, name matches.
+ * The Related tab: everything related grouped by type, Teams and Services first, each group an
+ * accordion headed by its icon, name and count, with one-line rows (a muted reason on each).
  */
-export const RelatedPanel = ({
-  data,
-  node,
-  onOpen,
-  filters,
-  onFilterType,
-  onAskGap,
-  entryFilter,
-}: RelatedPanelProps) => {
-  const [showPossibly, setShowPossibly] = useState(false);
-  const section = (title: string, count: number | undefined, body: React.ReactNode, id: string) => (
-    <section
-      key={id}
-      data-test-subj={`nightshiftKnowledgeRelatedSection-${id}`}
-      className={css`
-        margin-block-end: 16px;
-      `}
-    >
-      <SectionHeader title={title} count={count} />
-      {body}
-    </section>
-  );
+export const RelatedPanel = ({ data, node, graph, onOpen, entryFilter }: RelatedPanelProps) => {
+  const colors = useKindColors();
+  const { byKind } = relatedTabData(data, node, graph);
+  if (byKind.size === 0) {
+    return (
+      <EuiText size="s" color="subdued" data-test-subj="nightshiftKnowledgeRelatedEmpty">
+        {i18n.translate('xpack.nightshift.knowledge.related.empty', {
+          defaultMessage: 'Nothing related yet',
+        })}
+      </EuiText>
+    );
+  }
   return (
     <div data-test-subj="nightshiftKnowledgeRelated">
-      {/* A service's owner is in its own header and owner panel, so it is not repeated here. */}
-      {data.ownedBy.length > 0 && node.kind !== 'service'
-        ? section(
-            i18n.translate('xpack.nightshift.knowledge.related.ownedBy', {
-              defaultMessage: 'Owned by',
-            }),
-            undefined,
-            <ItemList
-              items={data.ownedBy}
-              onOpen={onOpen}
-              entryFilter={entryFilter}
-              testSubj="nightshiftKnowledgeOwnedBy"
-            />,
-            'ownedBy'
-          )
-        : null}
-      {data.appliesTo.length > 0
-        ? section(
-            i18n.translate('xpack.nightshift.knowledge.related.appliesTo', {
-              defaultMessage: 'Applies to',
-            }),
-            data.appliesTo.length,
-            <ItemList
-              items={data.appliesTo}
-              onOpen={onOpen}
-              testSubj="nightshiftKnowledgeAppliesTo"
-            />,
-            'appliesTo'
-          )
-        : null}
-      {data.knowledge
-        ? section(
-            i18n.translate('xpack.nightshift.knowledge.related.knowledge', {
-              defaultMessage: 'Knowledge about this',
-            }),
-            data.knowledge.total,
-            <KnowledgeStrip
-              data={data.knowledge}
-              onOpen={onOpen}
-              onFilterType={onFilterType}
-              subject={node.label}
-              onAskGap={
-                onAskGap
-                  ? (kind) =>
-                      onAskGap(
-                        i18n.translate('xpack.nightshift.knowledge.related.askGapMessage', {
-                          defaultMessage:
-                            'Write a {type} for "{subject}", based on what past investigations found.',
-                          values: {
-                            type: getKindSingularLabel(kind).toLowerCase(),
-                            subject: node.label,
-                          },
-                        })
-                      )
-                  : undefined
-              }
-            />,
-            'knowledge'
-          )
-        : null}
-      {data.useWith.length > 0
-        ? section(
-            i18n.translate('xpack.nightshift.knowledge.related.useWith', {
-              defaultMessage: 'Use with',
-            }),
-            data.useWith.length,
-            <ItemList
-              items={data.useWith}
-              onOpen={onOpen}
-              entryFilter={entryFilter}
-              testSubj="nightshiftKnowledgeUseWith"
-            />,
-            'useWith'
-          )
-        : null}
-      {data.learnedFrom.length > 0 && filters
-        ? section(
-            i18n.translate('xpack.nightshift.knowledge.related.foundIn', {
-              defaultMessage: 'Found in',
-            }),
-            data.learnedFrom.length,
-            <div data-test-subj="nightshiftKnowledgeFoundIn">
-              {data.learnedFrom.map((id) => (
-                <InvestigationRow key={id} id={id} filters={filters} />
-              ))}
-            </div>,
-            'foundIn'
-          )
-        : null}
-      {/* Sources and what was read from them are on the Evidence tab. */}
-      {data.possibly.length > 0 ? (
-        <section data-test-subj="nightshiftKnowledgeRelatedSection-possibly">
-          <EuiButtonEmpty
-            size="xs"
-            flush="left"
-            iconType={showPossibly ? 'chevronSingleDown' : 'chevronSingleRight'}
-            onClick={() => setShowPossibly((value) => !value)}
-            aria-expanded={showPossibly}
-            data-test-subj="nightshiftKnowledgePossiblyToggle"
-          >
-            {i18n.translate('xpack.nightshift.knowledge.related.possibly', {
-              defaultMessage: 'Possibly related ({count})',
-              values: { count: data.possibly.length },
-            })}
-          </EuiButtonEmpty>
-          {showPossibly ? (
-            <ItemList
-              items={data.possibly}
-              onOpen={onOpen}
-              entryFilter={entryFilter}
-              testSubj="nightshiftKnowledgePossibly"
-            />
-          ) : null}
-        </section>
-      ) : null}
+      {[...byKind.entries()].map(([kind, items], index) => (
+        <EuiAccordion
+          key={kind}
+          id={`nightshiftKnowledgeRelatedGroup-${kind}`}
+          initialIsOpen={index < 3 || byKind.size <= 3}
+          paddingSize="xs"
+          data-test-subj={`nightshiftKnowledgeRelatedGroup-${kind}`}
+          className={css`
+            margin-block-end: 8px;
+          `}
+          buttonContent={
+            <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+              <EuiFlexItem grow={false}>
+                <EuiIcon type={KIND_ICONS[kind]} color={colors[kind]} aria-hidden />
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiText size="s">
+                  <strong>{getKindLabel(kind)}</strong>
+                </EuiText>
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiBadge color="hollow">{items.length}</EuiBadge>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          }
+        >
+          <ItemList
+            items={items}
+            onOpen={onOpen}
+            entryFilter={entryFilter}
+            testSubj={`nightshiftKnowledgeRelatedItems-${kind}`}
+          />
+        </EuiAccordion>
+      ))}
     </div>
   );
 };

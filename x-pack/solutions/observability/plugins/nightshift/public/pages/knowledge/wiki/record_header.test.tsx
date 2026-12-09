@@ -6,20 +6,18 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { Team } from '@kbn/nightshift-investigations-plugin/common';
-import { buildKnowledgeGraph, teamNodeId, serviceNodeId } from './knowledge_graph';
-import { RecordHeader, prefillFromEntry } from './record_header';
+import { buildKnowledgeGraph, teamNodeId } from './knowledge_graph';
+import { RecordHeader } from './record_header';
 import type { WikiPageSummary } from './types';
 
-const createTeam = { mutateAsync: jest.fn().mockResolvedValue({}), isLoading: false };
-const createService = { mutateAsync: jest.fn().mockResolvedValue({}), isLoading: false };
 const acceptTeam = { mutate: jest.fn() };
 const acceptService = { mutate: jest.fn() };
 jest.mock('../../../data/ownership/use_ownership_api', () => ({
-  useOwnershipApiActions: () => ({ createTeam, createService, acceptTeam, acceptService }),
+  useOwnershipApiActions: () => ({ acceptTeam, acceptService }),
 }));
 jest.mock('../../../hooks/use_kibana', () => ({
   useKibana: () => ({
@@ -102,33 +100,10 @@ describe('RecordHeader', () => {
     expect(screen.getByTestId('nightshiftKnowledgeRecordReview')).toHaveTextContent('Review →');
   });
 
-  it('no record: "Wiki only" and Add to Teams, with a form filled from the entry', async () => {
+  it('no record: no "Wiki only" badge and no Add to Teams (the record flyout opens instead)', () => {
     renderHeader(teamNodeId('platform-sre'));
-    expect(screen.getByText('Wiki only')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeRecordAdd'));
-    expect(screen.getByTestId('nightshiftKnowledgeAddRecord-name')).toHaveValue('Platform SRE');
-    expect(screen.getByTestId('nightshiftKnowledgeAddRecord-slack')).toHaveValue('#platform-sre');
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeAddRecordSave'));
-    await waitFor(() =>
-      expect(createTeam.mutateAsync).toHaveBeenCalledWith({
-        name: 'Platform SRE',
-        slack_channel: '#platform-sre',
-      })
-    );
-  });
-
-  it('hides the buttons for people who cannot manage', () => {
-    renderHeader(teamNodeId('platform-sre'), false);
+    expect(screen.queryByText('Wiki only')).not.toBeInTheDocument();
     expect(screen.queryByTestId('nightshiftKnowledgeRecordAdd')).not.toBeInTheDocument();
-  });
-
-  it('a service nobody recorded offers Add to Services, prefilled with its name', () => {
-    expect(graph.byId.get(serviceNodeId('cart'))?.record).toBe('accepted');
-    const prefill = prefillFromEntry(graph, {
-      ...graph.byId.get(serviceNodeId('cart'))!,
-      record: 'none',
-    });
-    expect(prefill.telemetryNames).toBe('cart');
-    expect(prefill.name).toBe('cart');
+    expect(screen.queryByText('Add to Teams')).not.toBeInTheDocument();
   });
 });

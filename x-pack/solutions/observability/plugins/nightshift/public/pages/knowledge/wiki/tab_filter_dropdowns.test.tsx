@@ -1,0 +1,226 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { EuiProvider } from '@elastic/eui';
+import { I18nProvider } from '@kbn/i18n-react';
+import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { WikiTab } from './tab';
+
+const pages = [
+  {
+    id: 'wiki_runbook_a',
+    title: 'Shipping quote runbook',
+    entity_type: 'runbook',
+    status: 'tentative',
+    corroborations: 0,
+    sources: ['slack', 'pagerduty'],
+    updated_at: '2026-12-01T00:00:00.000Z',
+  },
+  {
+    id: 'wiki_alert_b',
+    title: 'Shipping latency alert',
+    entity_type: 'alert',
+    status: 'tentative',
+    corroborations: 0,
+    sources: ['slack'],
+    updated_at: '2026-12-01T00:00:00.000Z',
+  },
+];
+jest.mock('./use_wiki', () => ({
+  useWikiPages: () => ({ data: { pages }, isLoading: false, isError: false }),
+}));
+jest.mock('./use_all_knowledge', () => ({ useAllMemoryPages: () => ({ memories: [] }) }));
+jest.mock('../decision_trees/use_decision_trees', () => ({
+  useDecisionTrees: () => ({ data: { trees: [] } }),
+}));
+jest.mock('../../../data/ownership/use_ownership', () => ({
+  useTeams: () => ({
+    data: {
+      teams: [
+        {
+          slug: 'sre',
+          name: 'SRE',
+          status: 'confirmed',
+          aliases: [],
+          history: [],
+          services: [{ name: 'shipping', status: 'confirmed' }],
+        },
+        {
+          slug: 'cloud',
+          name: 'Cloud',
+          status: 'suggested',
+          aliases: [],
+          history: [],
+          services: [],
+        },
+      ],
+    },
+  }),
+}));
+jest.mock('../../../data/investigations/use_fetch_investigation_services', () => ({
+  useFetchInvestigationServices: () => ({ services: [{ service: 'shipping', count: 1 }] }),
+}));
+jest.mock('./use_ask_nightshift', () => ({
+  useAskNightshift: () => jest.fn(),
+  useAskNightshiftMessage: () => jest.fn(),
+}));
+jest.mock('./sources', () => ({
+  useSourceResolver: () => (id: string) => ({ id, name: id, icon: 'plugs' }),
+  SourceLogos: () => null,
+}));
+jest.mock('./use_investigation_infos', () => ({
+  useInvestigationInfos: () => ({ infos: new Map(), labelOf: (id: string) => id }),
+  useInvestigationInfo: () => undefined,
+  investigationLabel: (_info: unknown, id: string) => id,
+}));
+jest.mock('./entry_flyout', () => ({ EntryFlyout: () => null }));
+
+const renderTab = (search: string) =>
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <EuiProvider>
+        <I18nProvider>
+          <MemoryRouter initialEntries={[`/knowledge/wiki${search}`]}>
+            <WikiTab />
+            <LocationProbe />
+          </MemoryRouter>
+        </I18nProvider>
+      </EuiProvider>
+    </QueryClientProvider>
+  );
+
+let search = '';
+const LocationProbe = () => {
+  const location = useLocation();
+  search = location.search;
+  return null;
+};
+
+beforeEach(() => window.localStorage.clear());
+
+describe('WikiTab: the map in full screen', () => {
+  it('has search, Team and Service and the strip in the toolbar; Group by and Colour by stay in the graph', () => {
+    renderTab('?view=map');
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapFullScreen'));
+    const toolbar = screen.getByTestId('nightshiftKnowledgeMapToolbarContent');
+    expect(within(toolbar).getByTestId('nightshiftKnowledgeSearch')).toBeInTheDocument();
+    expect(within(toolbar).getByTestId('nightshiftWikiFilter-team')).toBeInTheDocument();
+    expect(within(toolbar).getByTestId('nightshiftWikiFilter-service')).toBeInTheDocument();
+    expect(within(toolbar).getByTestId('nightshiftWikiFilter-source')).toBeInTheDocument();
+    // Not duplicated: Group by and Colour by are the canvas's own, top-left, as in normal mode.
+    expect(within(toolbar).queryByTestId('nightshiftKnowledgeGroupBy')).not.toBeInTheDocument();
+    const layer = screen.getByTestId('nightshiftKnowledgeMapFullScreenLayer');
+    const canvasControls = within(layer).getByTestId('nightshiftKnowledgeMapGroupBy');
+    expect(within(canvasControls).getByTestId('nightshiftKnowledgeGroupBy')).toBeInTheDocument();
+    expect(
+      within(canvasControls).getByTestId('nightshiftKnowledgeMapColourBy')
+    ).toBeInTheDocument();
+    const strip = within(toolbar).getByTestId('nightshiftKnowledgeStats');
+    expect(within(strip).getByTestId('nightshiftKnowledgeStat-entries')).toBeInTheDocument();
+  });
+
+  it('stays in full screen when group by, colour by, a type chip or a dropdown changes', () => {
+    renderTab('?view=map');
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapFullScreen'));
+    const inFullScreen = () =>
+      expect(screen.getByTestId('nightshiftKnowledgeMapFullScreenLayer')).toBeInTheDocument();
+    inFullScreen();
+    const layer = () => screen.getByTestId('nightshiftKnowledgeMapFullScreenLayer');
+    // Group by.
+    fireEvent.click(within(layer()).getByTestId('nightshiftKnowledgeGroupBy'));
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeGroupByOption-service'));
+    expect(search).toContain('group=service');
+    inFullScreen();
+    // Colour by.
+    fireEvent.click(within(layer()).getByTestId('nightshiftKnowledgeMapColourBy'));
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapColourByOption-confidence'));
+    inFullScreen();
+    // A chip in the strip (confidence chips, since colouring by confidence).
+    fireEvent.click(within(layer()).getAllByTestId(/nightshiftKnowledgeTypeChip-/)[0]);
+    inFullScreen();
+    // A dropdown.
+    fireEvent.click(within(layer()).getByTestId('nightshiftWikiFilter-team'));
+    fireEvent.click(screen.getByTestId('nightshiftWikiFilter-teamOption-sre'));
+    expect(search).toContain('teamFilter=sre');
+    inFullScreen();
+  });
+});
+
+describe('WikiTab: Team and Service dropdowns', () => {
+  it('leave no left filter pane: no panel, rail, collapse control or Filters button', () => {
+    renderTab('?teamFilter=sre');
+    for (const id of [
+      'nightshiftKnowledgeSidebar',
+      'nightshiftKnowledgeRail',
+      'nightshiftKnowledgeSidebarCollapse',
+      'nightshiftKnowledgeFiltersButton',
+      'nightshiftKnowledgeFilterSection-type',
+    ]) {
+      expect(screen.queryByTestId(id)).not.toBeInTheDocument();
+    }
+    expect(screen.getByTestId('nightshiftWikiFilter-team')).toHaveTextContent('Team: SRE');
+  });
+
+  it('put Source last in the one filter group, after Team and Service', () => {
+    renderTab('');
+    const group = screen.getByTestId('nightshiftWikiFilters');
+    const ids = within(group)
+      .getAllByTestId(/^nightshiftWikiFilter-(team|service|source)$/)
+      .map((el) => el.getAttribute('data-test-subj'));
+    expect(ids).toEqual([
+      'nightshiftWikiFilter-team',
+      'nightshiftWikiFilter-service',
+      'nightshiftWikiFilter-source',
+    ]);
+    expect(screen.getByTestId('nightshiftWikiFilter-source')).toHaveTextContent('Source: Any');
+  });
+
+  it('filter by source, with counts, and set the source URL param', () => {
+    renderTab('');
+    fireEvent.click(screen.getByTestId('nightshiftWikiFilter-source'));
+    expect(screen.getByTestId('nightshiftWikiFilter-sourceOption-slack')).toHaveTextContent('2');
+    expect(screen.getByTestId('nightshiftWikiFilter-sourceOption-pagerduty')).toHaveTextContent(
+      '1'
+    );
+    fireEvent.click(screen.getByTestId('nightshiftWikiFilter-sourceOption-pagerduty'));
+    expect(new URLSearchParams(search).get('source')).toBe('pagerduty');
+  });
+
+  it('show a source picked from the URL', () => {
+    renderTab('?source=slack');
+    expect(screen.getByTestId('nightshiftWikiFilter-source')).toHaveTextContent('Source: slack');
+  });
+
+  it('filter by confidence from the strip segments', () => {
+    renderTab('');
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeConfidenceSegment-low'));
+    expect(new URLSearchParams(search).get('confidence')).toBe('low');
+  });
+
+  it('sit by the search as Team: Any and Service: Any', () => {
+    renderTab('');
+    expect(screen.getByTestId('nightshiftWikiFilter-team')).toHaveTextContent('Team: Any');
+    expect(screen.getByTestId('nightshiftWikiFilter-service')).toHaveTextContent('Service: Any');
+  });
+
+  it('split teams into Active and Suggested, and drive the same teamFilter param', () => {
+    renderTab('');
+    fireEvent.click(screen.getByTestId('nightshiftWikiFilter-team'));
+    expect(screen.getByTestId('nightshiftWikiFilter-teamGroup-active')).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftWikiFilter-teamGroup-suggested')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('nightshiftWikiFilter-teamOption-cloud'));
+    expect(new URLSearchParams(search).get('teamFilter')).toBe('cloud');
+  });
+
+  it('show a team picked from the URL, so the panel and the dropdown agree', () => {
+    renderTab('?teamFilter=sre');
+    expect(screen.getByTestId('nightshiftWikiFilter-team')).toHaveTextContent('Team: SRE');
+  });
+});

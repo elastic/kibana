@@ -26,7 +26,12 @@ export const GROUP_LABELS: Record<GroupBy, string> = {
     defaultMessage: 'Confidence',
   }),
   source: i18n.translate('xpack.nightshift.knowledge.group.source', { defaultMessage: 'Source' }),
+  tag: i18n.translate('xpack.nightshift.knowledge.group.tag', { defaultMessage: 'Tag' }),
 };
+
+const TAG_NOTE = i18n.translate('xpack.nightshift.knowledge.group.tagNote', {
+  defaultMessage: 'Only memory entries have tags',
+});
 
 /** The icon of a grouping, matching the icons its group headers carry. */
 const groupIcon = (dimension: Dimension) =>
@@ -36,14 +41,16 @@ const groupIcon = (dimension: Dimension) =>
     <EuiIcon
       type={
         dimension === 'type'
-          ? 'tag'
+          ? 'apps'
           : dimension === 'team'
             ? KIND_ICONS.team
             : dimension === 'service'
               ? KIND_ICONS.service
               : dimension === 'investigation'
                 ? 'search'
-                : 'plugs'
+                : dimension === 'tag'
+                  ? 'tag'
+                  : 'plugs'
       }
       aria-hidden
     />
@@ -77,14 +84,9 @@ export const GroupByControl = ({
         value: option,
         label: GROUP_LABELS[option],
         icon: option === 'none' ? undefined : groupIcon(option),
-        note:
-          option === 'none' || valueCounts?.[option] === undefined
-            ? undefined
-            : i18n.translate('xpack.nightshift.knowledge.group.values', {
-                defaultMessage: '{count, plural, one {# value} other {# values}}',
-                values: { count: valueCounts[option] },
-              }),
+        badge: option === 'none' ? undefined : valueCounts?.[option],
         dimmed: option !== 'none' && valueCounts?.[option] === 1,
+        title: option === 'tag' ? TAG_NOTE : undefined,
       }))}
       value={group}
       onChange={(next) => {

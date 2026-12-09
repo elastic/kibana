@@ -59,13 +59,21 @@ export const MULTI_VALUED_KEYS: readonly FilterKey[] = [
 export const NO_VALUE = '__other__';
 
 /** The dimensions the composition strip can group by. */
-export type Dimension = 'type' | 'team' | 'service' | 'confidence' | 'source' | 'investigation';
+export type Dimension =
+  | 'type'
+  | 'team'
+  | 'service'
+  | 'confidence'
+  | 'source'
+  | 'tag'
+  | 'investigation';
 export const DIMENSIONS: readonly Dimension[] = [
   'type',
   'team',
   'service',
   'confidence',
   'source',
+  'tag',
   'investigation',
 ];
 
@@ -100,10 +108,6 @@ export const hasKnowledge = (graph: KnowledgeGraph, node: KnowledgeNode): boolea
   [...(graph.neighbours.get(node.id) ?? [])].some(
     (id) => !isOwnerOnly(graph.byId.get(id)?.kind ?? 'service')
   );
-
-/** How many services are only ownership records: left out of every count unless asked for. */
-export const countEmptyServices = (graph: KnowledgeGraph): number =>
-  graph.nodes.filter((node) => node.kind === 'service' && !hasKnowledge(graph, node)).length;
 
 /** The wiki status words people search by. */
 export const statusOf = (node: KnowledgeNode): string | undefined =>
@@ -171,6 +175,8 @@ export const valuesOf = (
       return [index.levelOf.get(node.id) ?? 'low'];
     case 'source':
       return node.sources ?? [];
+    case 'tag':
+      return node.tags ?? [];
     case 'investigation':
       return node.foundIn ?? [];
   }
@@ -190,6 +196,7 @@ export const matchesValue = (
     case 'service':
     case 'confidence':
     case 'source':
+    case 'tag':
     case 'investigation':
       return value === NO_VALUE
         ? valuesOf(index, node, key).length === 0
@@ -206,8 +213,6 @@ export const matchesValue = (
       return node.kind === 'service' && (index.ownersOf.get(node.id) ?? []).includes(value);
     case 'status':
       return statusOf(node) === value;
-    case 'tag':
-      return (node.tags ?? []).includes(value);
     case 'title':
       return node.label.toLowerCase().includes(value.toLowerCase());
     case 'text':

@@ -51,6 +51,7 @@ describe('GroupByControl', () => {
       'Service',
       'Confidence',
       'Source',
+      'Tag',
     ]);
     expect(screen.getByTestId('nightshiftKnowledgeGroupByOption-type')).toHaveAttribute(
       'aria-selected',
@@ -76,6 +77,17 @@ describe('GroupByControl', () => {
     expect(new URLSearchParams(location.search).get('group')).toBe('team');
   });
 
+  it('says only memory entries have tags, in the Tag option tooltip', () => {
+    renderControl('team');
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeGroupBy'));
+    const option = screen.getByTestId('nightshiftKnowledgeGroupByOption-tag');
+    expect(
+      option.getAttribute('title') ?? option.querySelector('[title]')?.getAttribute('title')
+    ).toBe('Only memory entries have tags');
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeGroupByOption-tag'));
+    expect(new URLSearchParams(location.search).get('group')).toBe('tag');
+  });
+
   it('shows how many values each option has, dims one-value options and says nothing for None', () => {
     render(
       <EuiProvider>
@@ -83,7 +95,7 @@ describe('GroupByControl', () => {
           <MemoryRouter initialEntries={['/knowledge/wiki']}>
             <GroupByControl
               group="team"
-              valueCounts={{ type: 9, team: 14, service: 1, confidence: 3, source: 5 }}
+              valueCounts={{ type: 9, team: 14, service: 1, confidence: 3, source: 5, tag: 7 }}
             />
           </MemoryRouter>
         </I18nProvider>
@@ -91,8 +103,10 @@ describe('GroupByControl', () => {
     );
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeGroupBy'));
     const text = (id: string) => screen.getByTestId(`nightshiftKnowledgeGroupByOption-${id}`);
-    expect(text('team')).toHaveTextContent('14 values');
-    expect(text('service')).toHaveTextContent('1 value');
+    expect(text('team')).toHaveTextContent('Team14');
+    expect(text('team')).not.toHaveTextContent('values');
+    expect(text('service')).toHaveTextContent('Service1');
+    expect(text('tag')).toHaveTextContent('Tag7');
     expect(text('none')).toHaveTextContent(/^None$/);
     expect(text('service').className).not.toEqual(text('team').className);
   });

@@ -10,7 +10,7 @@ import { EuiIcon, EuiSpacer, type IconType } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { ConfidenceLevel } from './confidence';
 import { ConfidenceMeter } from './confidence_indicator';
-import { ConfidenceBar } from './filter_list';
+import { ConfidenceBar } from './confidence_bar';
 import type { Dimension, FacetIndex } from './facets';
 import { OTHER_GROUP, defaultOpen, groupNodes, type EntryGroup } from './grouping';
 import type { KnowledgeNode, KnowledgeNodeKind } from './knowledge_graph';

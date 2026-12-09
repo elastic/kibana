@@ -8,7 +8,7 @@
 import type { Team } from '@kbn/nightshift-investigations-plugin/common';
 import { buildKnowledgeGraph, pageNodeId, serviceNodeId, teamNodeId } from './knowledge_graph';
 import { buildFacetIndex, createFacets } from './facets';
-import { buildRelatedSections, relatedCount } from './related_sections';
+import { buildRelatedSections, relatedCount, relatedTabData } from './related_sections';
 import { shortInvestigationLabel, investigationLabel } from './use_investigation_infos';
 import type { WikiPageSummary } from './types';
 
@@ -143,5 +143,23 @@ describe('investigation titles', () => {
     expect(investigationLabel({ id: 'x', title: 'Checkout is failing' }, 'x')).toBe(
       'Checkout is failing'
     );
+  });
+});
+
+describe('relatedTabData', () => {
+  it('groups teams, then services, then the other types by count', () => {
+    const node = graph.byId.get(serviceNodeId('shipping'))!;
+    const tab = relatedTabData(buildRelatedSections(graph, node), node);
+    const kinds = [...tab.byKind.keys()];
+    const firstEntry = kinds.findIndex((kind) => kind !== 'team' && kind !== 'service');
+    const records = firstEntry === -1 ? kinds : kinds.slice(0, firstEntry);
+    expect(records).toEqual(['team', 'service'].filter((kind) => records.includes(kind as never)));
+    const sizes = [...tab.byKind.entries()]
+      .filter(([kind]) => kind !== 'team' && kind !== 'service')
+      .map(([, items]) => items.length);
+    expect(sizes).toEqual([...sizes].sort((a, b) => b - a));
+    expect(tab.total).toBe(sizes.reduce((sum, size) => sum + size, 0));
+    const ids = [...tab.byKind.values()].flat().map((item) => item.node.id);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });

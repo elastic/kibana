@@ -8,23 +8,17 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   EuiBadge,
-  EuiButton,
   EuiButtonEmpty,
   EuiButtonGroup,
-  EuiButtonIcon,
   EuiCallOut,
-  EuiFlyout,
-  EuiFlyoutBody,
   EuiEmptyPrompt,
   EuiFlexGroup,
+  EuiFilterGroup,
   EuiFlexItem,
-  EuiLink,
+  EuiIcon,
   EuiLoadingSpinner,
-  EuiNotificationBadge,
   EuiPanel,
   EuiSpacer,
-  EuiText,
-  EuiToolTip,
   useEuiTheme,
   type IconType,
 } from '@elastic/eui';
@@ -42,6 +36,7 @@ import {
   buildKnowledgeGraph,
   filterGraph,
   memoryNodeId,
+  nameKey,
   pageNodeId,
   serviceNodeId,
   teamNodeId,
@@ -50,7 +45,7 @@ import {
   type KnowledgeNodeKind,
 } from './knowledge_graph';
 import { KnowledgeMap } from './knowledge_map';
-import { useAskNightshift, useAskNightshiftMessage } from './use_ask_nightshift';
+import { useAskNightshiftMessage } from './use_ask_nightshift';
 import { KnowledgeList } from './knowledge_list';
 import { GroupedList } from './grouped_list';
 import { GroupByControl } from './group_by_control';
@@ -63,7 +58,6 @@ import {
   type Drill,
   type GroupBy,
 } from './grouping';
-import { ResizeHandle, usePanelWidth } from './resize_handle';
 import { entryFilter } from './entry_filter';
 import { buildMapClusters, mapLayout } from './map_grouping';
 import {
@@ -72,9 +66,18 @@ import {
   relationshipLabel,
   relationshipLevels,
 } from './relationships';
-import { OwnershipStateBadge } from '../../ownership/state_badge';
+import { StateMark } from '../../ownership/state_badge';
+import { FilterDropdown } from '../../ownership/filter_dropdown';
 import { EntryFlyout } from './entry_flyout';
-import { ObjectFlyoutContext, type ObjectRef } from '../../ownership/object_flyout';
+import { ObjectFlyoutContext } from '../../ownership/object_flyout';
+import type { ObjectNavigation } from '../../ownership/object_navigation';
+import {
+  ObjectFlyoutStack,
+  objectEntry,
+  useObjectFlyoutStack,
+  type StackEntry,
+  type StackEntryContext,
+} from '../../ownership/flyout_stack';
 import { ServiceFlyout } from '../../ownership/service_flyout';
 import { TeamFlyout } from '../../ownership/team_flyout';
 import { KIND_ICONS, useKindColors } from './kind_style';
@@ -86,41 +89,45 @@ import {
   GROUP_DIMENSIONS,
   NO_VALUE,
   buildFacetIndex,
-  createFacets,
   createViewFacets,
   MULTI_VALUED_KEYS,
-  countEmptyServices,
   hasKnowledge,
   valuesOf,
   type Dimension,
   type FilterKey,
   type FilterValues,
-  type MatchMode,
   type MatchModes,
 } from './facets';
-import {
-  ConfidenceBar,
-  FilterList,
-  ShowEmptySwitch,
-  type FilterOption,
-  type FilterSection,
-} from './filter_list';
 import { StatsRow, type WikiStats } from './stats_row';
+import { PopoverSelect } from '../popover_select';
+import { useConfidenceColors } from './confidence_indicator';
 import { WIKI_LIST_CEILING } from './types';
 import { NodeHoverCard } from './node_hover_card';
 import { OverviewStrip, type StripTile } from './overview_strip';
 import { SearchPills } from './search_bar';
+import { WikiOnlyServiceFlyout } from './wiki_only_service';
+import { WikiOnlyTeamFlyout } from './wiki_only_team';
 import { buildVocabulary, getKeyLabel } from './suggestions';
+import { SEEN_IN_ELASTICSEARCH } from '@kbn/nightshift-investigations-plugin/common';
 import { useSourceResolver } from './sources';
 import { useInvestigationInfos } from './use_investigation_infos';
 
+interface FilterOption {
+  value: string;
+  label: string;
+  icon?: IconType;
+  iconColor?: string;
+  count: number;
+  hint?: string;
+  group?: 'confirmed' | 'known' | 'suggested';
+  badge?: React.ReactNode;
+}
+
 /**
- * Teams and services with a record open in that record's flyout rather than as a wiki entry. One
- * the wiki only wrote about has no record to show, so it keeps the entry layout.
+ * Services and teams open in the ownership flyout rather than as a wiki entry. One the wiki only
+ * wrote about gets a suggested record on opening.
  */
-const isRecordNode = (node: KnowledgeNode) =>
-  (node.kind === 'team' || node.kind === 'service') &&
-  (node.record === 'accepted' || node.record === 'suggested');
+const isRecordNode = (node: KnowledgeNode) => node.kind === 'service' || node.kind === 'team';
 
 type WikiView = 'map' | 'list';
 
@@ -225,30 +232,26 @@ export function WikiTab() {
   const memoryParam = params.get('memory') ?? undefined;
   const treeParam = params.get('tree') ?? undefined;
   const selectedId = params.get('node') ?? undefined;
-  const showEmpty = params.get('empty') === '1';
+  // Services with nothing written about them are always listed: their records are already loaded.
+  const showEmpty = true;
   const filters = useMemo(() => filtersFromParams(params), [params]);
   const modes = useMemo(() => modesFromParams(params), [params]);
   const viewParam = params.get('view');
   // Old `?view=treemap` links fall back to the list.
   const view: WikiView = viewParam === 'map' ? 'map' : 'list';
-  // Grouped by team unless asked otherwise (a saved choice wins); `?group=none` is the flat table.
-  const group: GroupBy = resolveGroup(params.get('group'));
+  // Grouped by team unless asked otherwise (a saved choice wins); filtered to types alone it is
+  // service. `?group=none` is the flat table.
+  const group: GroupBy = resolveGroup(params.get('group'), filters);
   // The overview strip follows the list's grouping; a flat list shows it by type.
   const groupBy: Dimension = stripDimension(group);
 
   const [focusKey, setFocusKey] = useState(0);
   const [expandSignal, setExpandSignal] = useState<{ open: boolean; at: number }>();
   const [reveal, setReveal] = useState<{ value: string; at: number }>();
-  const isNarrow = useIsNarrower(NARROW_WIDTH);
-  const panel = usePanelWidth();
   // Drill-downs made by clicking a group, a tile or a cluster, so removing the filter can put the
   // grouping back; and the last value filtered to per dimension, which starts open in the list.
   const [drills, setDrills] = useState<Drill[]>([]);
   const [lastFiltered, setLastFiltered] = useState<Partial<Record<Dimension, string>>>({});
-  // `auto` follows the flyout: the filters step aside to a rail while an entry is open, until the
-  // person opens or closes them themselves.
-  const [sidebarPref, setSidebarPref] = useState<'auto' | 'open' | 'closed'>('auto');
-  const [isFilterFlyoutOpen, setIsFilterFlyoutOpen] = useState(false);
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const fillHeight = useFillHeight(root);
@@ -262,7 +265,6 @@ export function WikiTab() {
   const { services: serviceCounts } = useFetchInvestigationServices();
   const { memories } = useAllMemoryPages();
   const { data: treeData } = useDecisionTrees();
-  const ask = useAskNightshift();
   const askMessage = useAskNightshiftMessage();
 
   const teams = useMemo(() => ownership?.teams ?? [], [ownership]);
@@ -295,21 +297,9 @@ export function WikiTab() {
   const isPaused = relationshipIds !== undefined;
   // The filters that apply: none while the relationships view is on.
   const liveFilters = useMemo<FilterValues>(() => (isPaused ? {} : filters), [isPaused, filters]);
-  const liveModes = useMemo<MatchModes>(() => (isPaused ? {} : modes), [isPaused, modes]);
   const facets = useMemo(
     () => createViewFacets(graph, index, filters, { showEmpty }, modes, relationshipIds),
     [graph, index, filters, showEmpty, modes, relationshipIds]
-  );
-  // Every entry in scope with no filter on, for "N of M entries match".
-  const totalEntries = useMemo(
-    () => createFacets(graph, index, {}, { showEmpty, only: relationshipIds }).matching.length,
-    [graph, index, showEmpty, relationshipIds]
-  );
-  // Services that are only ownership records stay out of every count until the switch is on, so
-  // say how many there are instead of leaving the numbers to look wrong.
-  const hiddenServices = useMemo(
-    () => (showEmpty || filters.related ? 0 : countEmptyServices(graph)),
-    [graph, showEmpty, filters.related]
   );
   const results = facets.matching;
   const mapResults = results;
@@ -354,7 +344,7 @@ export function WikiTab() {
 
   /** Changes some URL keys and keeps the rest; every change is a history entry. */
   const navigate = useCallback(
-    (changes: UrlChanges) => {
+    (changes: UrlChanges, { replace = false }: { replace?: boolean } = {}) => {
       const next = new URLSearchParams(search);
       for (const [key, value] of Object.entries(changes)) {
         next.delete(key);
@@ -362,7 +352,11 @@ export function WikiTab() {
           next.append(key, item);
         }
       }
-      history.push({ search: next.toString() });
+      if (replace) {
+        history.replace({ search: next.toString() });
+      } else {
+        history.push({ search: next.toString() });
+      }
     },
     [history, search]
   );
@@ -454,16 +448,8 @@ export function WikiTab() {
       }),
     [navigate, view]
   );
-  // The entries you came through inside the flyout, so "Back to …" steps back through them.
-  const [trail, setTrail] = useState<string[]>([]);
   /** From the list or map: a fresh start. */
-  const open = useCallback(
-    (node: KnowledgeNode) => {
-      setTrail([]);
-      openEntry(node);
-    },
-    [openEntry]
-  );
+  const open = openEntry;
   const openFromMap = useCallback(
     (id: string) => {
       const node = graph.byId.get(id);
@@ -486,6 +472,31 @@ export function WikiTab() {
           : pageParam
             ? pageNodeId(pageParam)
             : undefined;
+
+  // The open entries, as EUI's flyout system stacks them: the one the URL names is the main
+  // flyout, and an entry opened from inside it is a child flyout (EUI's own Back returns).
+  const stack = useObjectFlyoutStack({
+    urlEntries: articleNodeId ? [objectEntry({ kind: 'entry', id: articleNodeId })] : undefined,
+    writeUrl: (top, mode) => {
+      const target = top ? graph.byId.get(top.ref.id) : undefined;
+      navigate(
+        target
+          ? {
+              ...CLEAR_ARTICLE,
+              node: view === 'map' ? target.id : undefined,
+              ...articleChanges(target),
+            }
+          : { ...CLEAR_ARTICLE, node: undefined },
+        { replace: mode === 'replace' }
+      );
+    },
+  });
+
+  // Hooks all run before the loading and error returns below, in the same order every render.
+  const [colorBy, setColorBy] = useState<'type' | 'confidence'>('type');
+  // Held here, above the map's key, so filters and grouping never drop the map out of full screen.
+  const [mapFullScreen, setMapFullScreen] = useState(false);
+  const confidenceColors = useConfidenceColors();
 
   if (isLoading) {
     return (
@@ -531,26 +542,57 @@ export function WikiTab() {
         : undefined))
     : undefined;
 
-  const closeArticle = () => {
-    setTrail([]);
-    navigate({ ...CLEAR_ARTICLE, node: undefined });
-  };
-  /** From a record's flyout: a related team, service or entry opens in its place here. */
-  const openRef = (ref: ObjectRef) => {
-    const id =
-      ref.kind === 'team'
-        ? teamNodeId(ref.id)
-        : ref.kind === 'service'
-          ? serviceNodeId(ref.id)
-          : ref.id;
-    const target = graph.byId.get(id);
-    if (target) {
-      if (articleNode) {
-        setTrail((current) => [...current, articleNode.id]);
+  /** From a record's flyout: a related team, service or entry opens as a child flyout. */
+  const flyoutNavigation: ObjectNavigation = {
+    open: (ref) => {
+      const id =
+        ref.kind === 'team'
+          ? teamNodeId(ref.id)
+          : ref.kind === 'service'
+            ? serviceNodeId(ref.id)
+            : ref.id;
+      if (graph.byId.has(id)) {
+        stack.push(objectEntry({ kind: 'entry', id }));
       }
-      openEntry(target);
-    }
+    },
+    back: stack.back,
   };
+  const nodeOfEntry = (id: string): KnowledgeNode | undefined =>
+    graph.byId.get(id) ?? (articleNode?.id === id ? articleNode : undefined);
+  const renderFlyout = (entry: StackEntry, { onClose }: StackEntryContext) => {
+    const node = entry.type === 'object' ? nodeOfEntry(entry.ref.id) : undefined;
+    if (node && isRecordNode(node)) {
+      // Teams and services open in their record's flyout, the same one as on Teams and Services.
+      return node.kind === 'team' ? (
+        node.record === 'accepted' || node.record === 'suggested' ? (
+          <TeamFlyout id={node.teamSlug ?? node.label} onClose={onClose} />
+        ) : (
+          <WikiOnlyTeamFlyout
+            id={node.teamSlug ?? nameKey(node.label)}
+            name={node.label}
+            onClose={onClose}
+          />
+        )
+      ) : node.record === 'accepted' || node.record === 'suggested' ? (
+        <ServiceFlyout id={node.service ?? node.label} onClose={onClose} />
+      ) : (
+        <WikiOnlyServiceFlyout id={node.service ?? node.label} onClose={onClose} />
+      );
+    }
+    return (
+      <EntryFlyout
+        graph={graph}
+        node={node}
+        onClose={onClose}
+        onOpen={(next) => stack.push(objectEntry({ kind: 'entry', id: next.id }))}
+        onAskMessage={askMessage}
+        filters={filterActions}
+        onShowRelationships={showRelationships}
+        entryFilter={entryFilterActions}
+      />
+    );
+  };
+  const flyoutTitle = (entry: StackEntry) => nodeOfEntry(entry.ref.id)?.label ?? entry.ref.id;
 
   // Counts for the dropdowns and the strip, each within the other filters.
   const kindOptions = [...new Set(graph.nodes.map((node) => node.kind))];
@@ -562,6 +604,7 @@ export function WikiTab() {
     ),
   ];
   const sourceOptions = [...new Set(graph.nodes.flatMap((node) => node.sources ?? []))];
+  const tagOptions = [...new Set(graph.nodes.flatMap((node) => node.tags ?? []))].sort();
   // Newest first, so the investigations people are working on are on top.
   const investigationOptions = [...investigationIds].sort((a, b) =>
     (investigationInfos.get(b)?.createdAt ?? '').localeCompare(
@@ -634,6 +677,8 @@ export function WikiTab() {
         return { icon: resolveSource(value).icon };
       case 'investigation':
         return { icon: 'dot', color: severityColor(investigationInfos.get(value)?.severity) };
+      case 'tag':
+        return { icon: 'tag' };
       case 'text':
       case 'title':
         return { icon: 'search' };
@@ -673,7 +718,7 @@ export function WikiTab() {
   const ownershipGroup = (
     key: Dimension,
     value: string
-  ): { state: 'confirmed' | 'seen_in_data' | 'suggested' } | undefined => {
+  ): { state: 'confirmed' | 'known' | 'suggested' } | undefined => {
     if (key !== 'team' && key !== 'service') {
       return undefined;
     }
@@ -687,7 +732,7 @@ export function WikiTab() {
           ? 'confirmed'
           : node.record === 'suggested'
             ? 'suggested'
-            : 'seen_in_data',
+            : 'known',
     };
   };
   const optionsFor = (key: Dimension, values: string[]): FilterOption[] => {
@@ -707,90 +752,31 @@ export function WikiTab() {
             : undefined,
         ...(grouped
           ? {
-              group:
-                grouped.state === 'suggested' ? ('suggested' as const) : ('confirmed' as const),
-              badge: <OwnershipStateBadge state={grouped.state} />,
+              group: grouped.state,
+              badge: <StateMark state={grouped.state} />,
             }
           : {}),
       };
     });
   };
-  const section = (
-    id: Dimension,
-    title: string,
-    values: string[],
-    extra?: Partial<FilterSection>
-  ) => ({
-    id,
-    title,
-    options: optionsFor(id, values),
-    selected: liveFilters[id] ?? [],
-    onToggle: (value: string) => toggleFilter(id, value),
-    onClear: () => setFilter(id, []),
-    ...(MULTI_VALUED_KEYS.includes(id)
-      ? {
-          match: {
-            mode: liveModes[id] ?? 'any',
-            onChange: (mode: MatchMode) =>
-              navigate({ [`match.${id}`]: mode === 'all' ? 'all' : undefined }),
-          },
-        }
-      : {}),
-    splitSelected: id !== 'confidence' && id !== 'investigation',
-    ...extra,
-  });
-  const sections: FilterSection[] = [
-    section(
-      'type',
-      i18n.translate('xpack.nightshift.knowledge.filters.type', { defaultMessage: 'Type' }),
-      kindOptions
-    ),
-    section(
-      'team',
-      i18n.translate('xpack.nightshift.knowledge.filters.team', { defaultMessage: 'Team' }),
-      teams.map((team) => team.slug)
-    ),
-    section(
-      'service',
-      i18n.translate('xpack.nightshift.knowledge.filters.service', { defaultMessage: 'Service' }),
-      serviceOptions,
-      {
-        footer: (
-          <ShowEmptySwitch
-            checked={showEmpty}
-            onChange={(show) => navigate({ empty: show ? '1' : undefined })}
-          />
-        ),
-      }
-    ),
-    section(
-      'confidence',
-      i18n.translate('xpack.nightshift.knowledge.filters.confidence', {
-        defaultMessage: 'Confidence',
-      }),
-      [...CONFIDENCE_LEVELS],
-      {
-        headerExtra: (
-          <ConfidenceBar
-            breakdown={levelTotals}
-            height={4}
-            testSubj="nightshiftKnowledgeConfidenceBar"
-          />
-        ),
-      }
-    ),
-    ...(sourceOptions.length > 0
-      ? [
-          section(
-            'source',
-            i18n.translate('xpack.nightshift.knowledge.filters.source', {
-              defaultMessage: 'Source',
-            }),
-            sourceOptions
-          ),
-        ]
-      : []),
-  ];
+  // The map is coloured by type or by confidence; the chips in its toolbar are the key to it.
+  const confidenceChips = CONFIDENCE_LEVELS.map((level) => ({
+    value: level,
+    label: getConfidenceLabel(level),
+    count: levelTotals[level],
+    icon: 'dot',
+    color: confidenceColors[level],
+  }));
+  const typeChips = optionsFor('type', kindOptions)
+    .filter(({ count }) => count > 0)
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+    .map(({ value, label, count, icon, iconColor }) => ({
+      value,
+      label,
+      count,
+      icon,
+      color: iconColor,
+    }));
   const stripBreakdown = facets.breakdownFor(groupBy);
   const stripValues: Record<Dimension, string[]> = {
     type: kindOptions,
@@ -798,6 +784,7 @@ export function WikiTab() {
     service: serviceOptions,
     confidence: [...CONFIDENCE_LEVELS],
     source: sourceOptions,
+    tag: tagOptions,
     investigation: investigationOptions,
   };
   // Filtered to some values of the grouped field: only those make tiles, so the strip agrees with
@@ -864,6 +851,9 @@ export function WikiTab() {
       source: i18n.translate('xpack.nightshift.knowledge.overview.dim.source', {
         defaultMessage: 'Source',
       }),
+      tag: i18n.translate('xpack.nightshift.knowledge.overview.dim.tag', {
+        defaultMessage: 'Tag',
+      }),
       investigation: i18n.translate('xpack.nightshift.knowledge.overview.dim.investigation', {
         defaultMessage: 'Investigation',
       }),
@@ -885,45 +875,139 @@ export function WikiTab() {
       toggleFilter(key, value);
     },
   };
-  const activeFilters = sections.reduce((total, item) => total + item.selected.length, 0);
-  const clearAll = () =>
-    navigate({
-      ...filterChanges({
-        ...filters,
-        type: [],
-        team: [],
-        service: [],
-        confidence: [],
-        source: [],
-        investigation: [],
-      }),
-      ...Object.fromEntries(MULTI_VALUED_KEYS.map((key) => [`match.${key}`, undefined])),
-    });
-  const panelSummary = { matching: facets.matching.length, total: totalEntries };
-  const filterList = (
-    <FilterList sections={sections} onClearAll={clearAll} summary={panelSummary} />
+  const groupByControls = (
+    <EuiFlexGroup gutterSize="xs" responsive={false} wrap={false}>
+      <EuiFlexItem grow={false}>
+        <GroupByControl group={group} valueCounts={valueCounts} />
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <PopoverSelect<'type' | 'confidence'>
+          label={i18n.translate('xpack.nightshift.knowledge.map.colourBy', {
+            defaultMessage: 'Colour by',
+          })}
+          options={[
+            {
+              value: 'type',
+              label: i18n.translate('xpack.nightshift.knowledge.map.colourByType', {
+                defaultMessage: 'Type',
+              }),
+            },
+            {
+              value: 'confidence',
+              label: i18n.translate('xpack.nightshift.knowledge.map.colourByConfidence', {
+                defaultMessage: 'Confidence',
+              }),
+            },
+          ]}
+          value={colorBy}
+          onChange={setColorBy}
+          testSubject="nightshiftKnowledgeMapColourBy"
+        />
+      </EuiFlexItem>
+    </EuiFlexGroup>
   );
-
-  const isEntryOpen = articleNodeId !== undefined;
-  const sidebarOpen =
-    sidebarPref === 'open' ? true : sidebarPref === 'closed' ? false : !isEntryOpen;
-  const showSidebar = !isNarrow && sidebarOpen;
-  const showRail = !isNarrow && !sidebarOpen;
-  const filtersButton = (
-    <EuiButton
-      size="s"
-      color="text"
-      iconType="filter"
-      onClick={() => (isNarrow ? setIsFilterFlyoutOpen(true) : setSidebarPref('open'))}
-      data-test-subj="nightshiftKnowledgeFiltersButton"
-    >
-      {i18n.translate('xpack.nightshift.knowledge.filters.button', {
-        defaultMessage: 'Filters ({count})',
-        values: { count: activeFilters },
-      })}
-    </EuiButton>
+  const dropdownOptions = (key: 'team' | 'service', values: string[]) =>
+    optionsFor(key, values).map(({ value, label, count, group: optionGroup }) => ({
+      value,
+      label,
+      count,
+      group: optionGroup,
+    }));
+  // Elasticsearch data first, then the other sources by how many entries they taught us.
+  const sourceDropdownOptions = optionsFor('source', sourceOptions)
+    .map(({ value, label, count, icon }) => ({
+      value,
+      label,
+      count,
+      icon: icon ? <EuiIcon type={icon} size="s" aria-hidden /> : undefined,
+    }))
+    .sort(
+      (a, b) =>
+        Number(b.value === SEEN_IN_ELASTICSEARCH) - Number(a.value === SEEN_IN_ELASTICSEARCH) ||
+        b.count - a.count ||
+        a.label.localeCompare(b.label)
+    );
+  // Team, Service and Source share one filter group, Source last. Type and Confidence are
+  // filtered from the overview strip, so nothing is left in a side panel.
+  const filterDropdowns = (
+    <EuiFlexItem grow={false}>
+      <EuiFilterGroup data-test-subj="nightshiftWikiFilters">
+        <FilterDropdown
+          bare
+          multiple
+          grouped
+          label={i18n.translate('xpack.nightshift.knowledge.filters.team', {
+            defaultMessage: 'Team',
+          })}
+          options={dropdownOptions(
+            'team',
+            teams.map((team) => team.slug)
+          )}
+          values={liveFilters.team ?? []}
+          onChangeMany={(values) => setFilter('team', values)}
+          onClear={() => setFilter('team', [])}
+          testSubject="nightshiftWikiFilter-team"
+        />
+        <FilterDropdown
+          bare
+          multiple
+          grouped
+          label={i18n.translate('xpack.nightshift.knowledge.filters.service', {
+            defaultMessage: 'Service',
+          })}
+          options={dropdownOptions('service', serviceOptions)}
+          values={liveFilters.service ?? []}
+          onChangeMany={(values) => setFilter('service', values)}
+          onClear={() => setFilter('service', [])}
+          testSubject="nightshiftWikiFilter-service"
+        />
+        <FilterDropdown
+          bare
+          multiple
+          label={i18n.translate('xpack.nightshift.knowledge.filters.source', {
+            defaultMessage: 'Source',
+          })}
+          options={sourceDropdownOptions}
+          values={liveFilters.source ?? []}
+          onChangeMany={(values) => setFilter('source', values)}
+          onClear={() => setFilter('source', [])}
+          testSubject="nightshiftWikiFilter-source"
+        />
+      </EuiFilterGroup>
+    </EuiFlexItem>
   );
-
+  const statsRow = (
+    <StatsRow
+      stats={stats}
+      types={colorBy === 'type' ? typeChips : confidenceChips}
+      selectedTypes={colorBy === 'type' ? (liveFilters.type ?? []) : (liveFilters.confidence ?? [])}
+      onToggleType={(value) => toggleFilter(colorBy === 'type' ? 'type' : 'confidence', value)}
+      selectedLevels={levels}
+      onToggleLevel={(level) => toggleFilter('confidence', level)}
+    />
+  );
+  // Full screen shows the same toolbar as the page, built from the same pieces and URL state:
+  // search, Team and Service, Group by and Colour by on one row, then the overview strip.
+  const mapToolbar = (
+    <div data-test-subj="nightshiftKnowledgeMapToolbarContent">
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+        <EuiFlexItem css={{ minInlineSize: 240 }}>
+          <SearchPills
+            filters={filters}
+            vocabulary={vocabulary}
+            countWith={facets.countWith}
+            labelOf={labelOf}
+            iconOf={iconOf}
+            onChange={setFilters}
+            paused={isPaused}
+          />
+        </EuiFlexItem>
+        {filterDropdowns}
+      </EuiFlexGroup>
+      <EuiSpacer size="s" />
+      {statsRow}
+    </div>
+  );
   return (
     <div
       ref={setRoot}
@@ -958,6 +1042,7 @@ export function WikiTab() {
             paused={isPaused}
           />
         </EuiFlexItem>
+        {filterDropdowns}
         <EuiFlexItem grow={false}>
           <EuiButtonGroup
             isIconOnly
@@ -1029,39 +1114,7 @@ export function WikiTab() {
           flex: none;
         `}
       >
-        <StatsRow
-          stats={stats}
-          selectedLevels={levels}
-          onToggleLevel={(level) => toggleFilter('confidence', level)}
-        />
-        {hiddenServices > 0 ? (
-          <EuiText
-            size="xs"
-            color="subdued"
-            data-test-subj="nightshiftKnowledgeHiddenServices"
-            className={css`
-              margin-block-start: 4px;
-            `}
-          >
-            <FormattedMessage
-              id="xpack.nightshift.knowledge.wiki.hiddenServices"
-              defaultMessage="{count, plural, one {# service} other {# services}} with nothing written about {count, plural, one {it is} other {them are}} not counted. {show}"
-              values={{
-                count: hiddenServices,
-                show: (
-                  <EuiLink
-                    data-test-subj="nightshiftKnowledgeHiddenServicesShow"
-                    onClick={() => navigate({ empty: '1' })}
-                  >
-                    {i18n.translate('xpack.nightshift.knowledge.wiki.hiddenServicesShow', {
-                      defaultMessage: 'Include them',
-                    })}
-                  </EuiLink>
-                ),
-              }}
-            />
-          </EuiText>
-        ) : null}
+        {statsRow}
         {data?.truncated ? (
           <>
             <EuiSpacer size="xs" />
@@ -1088,103 +1141,6 @@ export function WikiTab() {
           min-block-size: 0;
         `}
       >
-        {showSidebar ? (
-          <EuiFlexItem
-            grow={false}
-            className={css`
-              inline-size: ${panel.width}px;
-              min-block-size: 0;
-            `}
-          >
-            <EuiPanel
-              hasBorder
-              hasShadow={false}
-              paddingSize="m"
-              data-test-subj="nightshiftKnowledgeSidebar"
-              className={css`
-                block-size: 100%;
-                display: flex;
-                flex-direction: column;
-                overflow: hidden;
-              `}
-            >
-              <FilterList
-                sections={sections}
-                onClearAll={clearAll}
-                summary={panelSummary}
-                headerAction={
-                  <EuiButtonIcon
-                    iconType="chevronDoubleLeft"
-                    size="xs"
-                    color="text"
-                    aria-label={i18n.translate('xpack.nightshift.knowledge.filters.collapse', {
-                      defaultMessage: 'Hide filters',
-                    })}
-                    onClick={() => setSidebarPref('closed')}
-                    data-test-subj="nightshiftKnowledgeSidebarCollapse"
-                  />
-                }
-              />
-            </EuiPanel>
-          </EuiFlexItem>
-        ) : null}
-        {showSidebar ? (
-          <ResizeHandle width={panel.width} onChange={panel.setWidth} onReset={panel.reset} />
-        ) : null}
-        {showRail ? (
-          <EuiFlexItem
-            grow={false}
-            className={css`
-              inline-size: 44px;
-            `}
-          >
-            <EuiPanel
-              hasBorder
-              hasShadow={false}
-              paddingSize="xs"
-              data-test-subj="nightshiftKnowledgeRail"
-              className={css`
-                block-size: 100%;
-                display: flex;
-                flex-direction: column;
-                align-items: center;
-                gap: 8px;
-              `}
-            >
-              <EuiToolTip
-                content={i18n.translate('xpack.nightshift.knowledge.filters.show', {
-                  defaultMessage: 'Show filters',
-                })}
-                position="right"
-              >
-                <EuiButtonIcon
-                  iconType="filter"
-                  size="s"
-                  color="text"
-                  aria-label={i18n.translate('xpack.nightshift.knowledge.filters.show', {
-                    defaultMessage: 'Show filters',
-                  })}
-                  onClick={() => setSidebarPref('open')}
-                  data-test-subj="nightshiftKnowledgeRailExpand"
-                />
-              </EuiToolTip>
-              {activeFilters > 0 ? (
-                <EuiNotificationBadge data-test-subj="nightshiftKnowledgeRailCount">
-                  {activeFilters}
-                </EuiNotificationBadge>
-              ) : null}
-              <EuiButtonIcon
-                iconType="chevronDoubleRight"
-                size="xs"
-                color="text"
-                aria-label={i18n.translate('xpack.nightshift.knowledge.filters.expand', {
-                  defaultMessage: 'Expand filters',
-                })}
-                onClick={() => setSidebarPref('open')}
-              />
-            </EuiPanel>
-          </EuiFlexItem>
-        ) : null}
         <EuiFlexItem
           className={css`
             min-width: 0;
@@ -1211,7 +1167,6 @@ export function WikiTab() {
                 flex: none;
               `}
             >
-              {isNarrow ? <EuiFlexItem grow={false}>{filtersButton}</EuiFlexItem> : null}
               <EuiFlexItem />
               {view === 'list' ? (
                 <>
@@ -1278,7 +1233,7 @@ export function WikiTab() {
                     />
                   )}
                   // In the map, Group by floats on the canvas (the list keeps it in its toolbar).
-                  topLeft={<GroupByControl group={group} valueCounts={valueCounts} />}
+                  topLeft={groupByControls}
                   showClusters={group !== 'none'}
                   clusterInfo={
                     mapClusters && group !== 'none'
@@ -1304,6 +1259,7 @@ export function WikiTab() {
                             service: 'services',
                             confidence: 'confidence levels',
                             source: 'sources',
+                            tag: 'tags',
                             investigation: 'investigations',
                           }[group as Dimension],
                           onClusterClick: (value) => toggleGroupValue(group as Dimension, value),
@@ -1311,8 +1267,10 @@ export function WikiTab() {
                       : undefined
                   }
                   alsoIn={relationshipLevelMap ? undefined : mapClusters?.alsoIn}
-                  activeTypes={liveFilters.type ?? []}
-                  onToggleType={(kind) => toggleFilter('type', kind)}
+                  colorBy={colorBy}
+                  fullScreen={mapFullScreen}
+                  onFullScreenChange={setMapFullScreen}
+                  toolbar={mapToolbar}
                   centerId={relationshipsOf}
                   edgeLabels={
                     relationshipsOf
@@ -1386,84 +1344,14 @@ export function WikiTab() {
           </EuiPanel>
         </EuiFlexItem>
       </EuiFlexGroup>
-      {isNarrow && isFilterFlyoutOpen ? (
-        <EuiFlyout
-          side="left"
-          size="s"
-          ownFocus
-          onClose={() => setIsFilterFlyoutOpen(false)}
-          aria-label={i18n.translate('xpack.nightshift.knowledge.filters.title', {
-            defaultMessage: 'Filters',
-          })}
-          data-test-subj="nightshiftKnowledgeFilterFlyout"
-        >
-          <EuiFlyoutBody>
-            <div
-              className={css`
-                block-size: 100%;
-              `}
-            >
-              {filterList}
-            </div>
-          </EuiFlyoutBody>
-        </EuiFlyout>
-      ) : null}
-      {articleNode && isRecordNode(articleNode) ? (
-        // Teams and services open in their record's flyout, the same one as on Teams and Services.
-        <ObjectFlyoutContext.Provider value={{ open: openRef }}>
-          {articleNode.kind === 'team' ? (
-            <TeamFlyout
-              key={articleNode.id}
-              id={articleNode.teamSlug ?? articleNode.label}
-              level="main"
-              onClose={closeArticle}
-            />
-          ) : (
-            <ServiceFlyout
-              key={articleNode.id}
-              id={articleNode.service ?? articleNode.label}
-              level="main"
-              onClose={closeArticle}
-            />
-          )}
-        </ObjectFlyoutContext.Provider>
-      ) : articleNodeId !== undefined ? (
-        <EntryFlyout
-          graph={graph}
-          node={articleNode}
-          onClose={closeArticle}
-          onOpen={(node) => {
-            // A link inside the flyout swaps its content and remembers where you were.
-            if (articleNode) {
-              setTrail((current) => [...current, articleNode.id]);
-            }
-            openEntry(node);
-          }}
-          backTo={trail.length > 0 ? graph.byId.get(trail[trail.length - 1]) : undefined}
-          onBack={() => {
-            const previous = graph.byId.get(trail[trail.length - 1]);
-            setTrail((current) => current.slice(0, -1));
-            if (previous) {
-              openEntry(previous);
-            }
-          }}
-          onAsk={ask}
-          onAskMessage={askMessage}
-          filters={filterActions}
-          onFilterType={(kind) => toggleFilter('type', kind)}
-          onShowInList={(node) => navigate({ related: node.id, view: undefined })}
-          onShowRelationships={showRelationships}
-          entryFilter={entryFilterActions}
-        />
-      ) : null}
+      <ObjectFlyoutContext.Provider value={flyoutNavigation}>
+        <ObjectFlyoutStack stack={stack} titleOf={flyoutTitle} renderEntry={renderFlyout} />
+      </ObjectFlyoutContext.Provider>
     </div>
   );
 }
 
 const EMPTY = new Set<string>();
-
-/** Below this width the filter list moves into a flyout so the content keeps its width. */
-export const NARROW_WIDTH = 1280;
 
 /**
  * The height left between the top of an element and the bottom of the window, so the wiki fills
@@ -1509,17 +1397,4 @@ export const useElementHeight = (element: HTMLElement | null): number | undefine
     return () => observer.disconnect();
   }, [element]);
   return height;
-};
-
-/** True while the window is narrower than `width`. */
-export const useIsNarrower = (width: number): boolean => {
-  const [narrow, setNarrow] = useState(() =>
-    typeof window === 'undefined' ? false : window.innerWidth < width
-  );
-  useEffect(() => {
-    const update = () => setNarrow(window.innerWidth < width);
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, [width]);
-  return narrow;
 };

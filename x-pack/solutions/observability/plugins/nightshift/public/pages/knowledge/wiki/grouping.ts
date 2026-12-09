@@ -44,6 +44,7 @@ export const readSavedGroup = (): GroupBy | undefined => {
 };
 
 export const saveGroup = (group: GroupBy) => {
+  chosenThisSession = true;
   try {
     window.localStorage.setItem(GROUP_STORAGE_KEY, group);
   } catch {
@@ -51,9 +52,35 @@ export const saveGroup = (group: GroupBy) => {
   }
 };
 
-/** The URL wins, then the saved choice (an old Investigation one falls back), then Team. */
-export const resolveGroup = (param: string | null | undefined): GroupBy =>
-  parseGroup(param) ?? readSavedGroup() ?? DEFAULT_GROUP;
+/** Whether the person has picked a grouping since the page loaded (not remembered across loads). */
+let chosenThisSession = false;
+/** For tests: forget a choice made this session. */
+export const resetSessionGroupChoice = () => {
+  chosenThisSession = false;
+};
+
+/**
+ * Filtered to some types and nothing else (no team, service, source, confidence, tag, search text
+ * or any other filter): the list is "all the runbooks", which reads best split by service.
+ */
+export const hasOnlyTypeFilter = (filters: Partial<Record<string, string[]>>): boolean =>
+  (filters.type ?? []).length > 0 &&
+  Object.entries(filters).every(([key, values]) => key === 'type' || (values ?? []).length === 0);
+
+/**
+ * The grouping in effect. In order: the URL (`?group=`, which every manual pick writes); then, when
+ * Type is the only active filter and nobody has picked a grouping this session, Service instead of
+ * the usual default; then the saved choice (an old Investigation one falls back); then Team. The
+ * Service rule is only a default: it is not saved, and it goes away with the type filter.
+ */
+export const resolveGroup = (
+  param: string | null | undefined,
+  filters: Partial<Record<string, string[]>> = {}
+): GroupBy =>
+  parseGroup(param) ??
+  (hasOnlyTypeFilter(filters) && !chosenThisSession ? 'service' : undefined) ??
+  readSavedGroup() ??
+  DEFAULT_GROUP;
 
 /** Entries with nothing on the dimension (no team, no source) sit under this value. */
 export const OTHER_GROUP = NO_VALUE;

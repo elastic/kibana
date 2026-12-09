@@ -12,8 +12,6 @@ import {
   EuiEmptyPrompt,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
   EuiLink,
   EuiSpacer,
   useGeneratedHtmlId,
@@ -43,19 +41,14 @@ import {
   type EntryAction,
   type EntryDetail,
 } from './entry_layout';
-import {
-  nameKey,
-  type KnowledgeGraph,
-  type KnowledgeNode,
-  type KnowledgeNodeKind,
-} from './knowledge_graph';
+import { nameKey, type KnowledgeGraph, type KnowledgeNode } from './knowledge_graph';
 import { getKindSingularLabel } from './kind_labels';
 import { useInvestigationInfo } from './use_investigation_infos';
 import { FilterChip, type FilterActions } from './filter_chips';
 import { RecordHeader } from './record_header';
 import { TelemetryLine } from './telemetry_line';
 import type { EntryFilterActions } from './entry_filter';
-import { useWindowWidth } from './use_element_width';
+import { ObjectFlyoutLayout } from '../../ownership/object_flyout';
 
 const percent = (value: number | undefined) =>
   value === undefined ? '—' : `${Math.round(value * 100)}%`;
@@ -85,107 +78,58 @@ interface EntryFlyoutProps {
   graph: KnowledgeGraph;
   node: KnowledgeNode | undefined;
   onClose: () => void;
+  /** Opens another entry: a child flyout on top of this one, with EUI's own Back. */
   onOpen: (node: KnowledgeNode) => void;
-  onAsk?: (node: KnowledgeNode) => void;
   onAskMessage?: (message: string) => void;
-  /** Narrows the list to this entry and what it links to. */
-  onShowInList?: (node: KnowledgeNode) => void;
   /** Opens the map around this entry. */
   onShowRelationships?: (node: KnowledgeNode) => void;
   /** One-click "filter by this entry". */
   entryFilter?: EntryFilterActions;
   /** Filters the wiki behind the flyout by a clicked value. */
   filters?: FilterActions;
-  /** The entry this one was opened from, for the Back link. */
-  backTo?: KnowledgeNode;
-  onBack?: () => void;
-  onFilterType?: (kind: KnowledgeNodeKind) => void;
-  /**
-   * Opened beside a team's or service's flyout, as the child in its EUI flyout session. A child
-   * takes a named size and overlays; the wiki's own reader is a pushed, measured flyout.
-   */
-  asChild?: boolean;
 }
 
 /**
  * Every wiki entry opens here, beside the list or map. It reads the entry from its own store
- * (wiki page, memory or decision tree) and puts it in the one layout all entries share.
+ * (wiki page, memory or decision tree) and puts it in the one layout all entries share, on the
+ * flyout template. The flyout around it (main, or a child with EUI's Back) comes from the stack.
  */
-/** What the list and filters beside the flyout need to stay usable. */
-export const FLYOUT_LEFT_CONTENT = 420;
-/** The page chrome (navigation and gutters) that is not content. */
-const PAGE_CHROME = 380;
-
-/**
- * About 40% of the window to start with, never so wide that the list beside it keeps under about
- * 420px. It can be dragged wider than that, up to the point the list is nearly gone, which is when
- * the related sections move into a column beside the content.
- */
-export const flyoutWidths = (windowWidth: number) => {
-  const size = Math.min(
-    Math.round(windowWidth * 0.4),
-    windowWidth - PAGE_CHROME - FLYOUT_LEFT_CONTENT
-  );
-  const maxWidth = Math.max(440, windowWidth - PAGE_CHROME - 220);
-  return { size, maxWidth, minWidth: Math.min(520, size) };
-};
-
-export const EntryFlyout = ({ node, onClose, asChild = false, ...rest }: EntryFlyoutProps) => {
-  const widths = flyoutWidths(useWindowWidth());
-  return (
-    <EuiFlyout
-      {...(asChild
-        ? { type: 'overlay' as const, size: 's' as const }
-        : {
-            type: 'push' as const,
-            size: widths.size,
-            maxWidth: widths.maxWidth,
-            minWidth: widths.minWidth,
-            pushMinBreakpoint: 'l' as const,
-          })}
-      resizable
+export const EntryFlyout = ({ node, onClose, ...rest }: EntryFlyoutProps) =>
+  node ? (
+    <EntryContent key={node.id} node={node} onClose={onClose} {...rest} />
+  ) : (
+    <ObjectFlyoutLayout
       onClose={onClose}
-      ownFocus={false}
-      session="inherit"
-      hasAnimation={false}
-      aria-label={node?.label ?? 'Wiki'}
-      data-test-subj="nightshiftKnowledgeReader"
-      closeButtonProps={{ 'data-test-subj': 'nightshiftKnowledgeReaderClose' }}
+      testSubject="nightshiftKnowledgeEntry"
+      typeLabel={i18n.translate('xpack.nightshift.knowledge.entry.unknownType', {
+        defaultMessage: 'Wiki',
+      })}
+      name={i18n.translate('xpack.nightshift.knowledge.entry.notFoundName', {
+        defaultMessage: 'Entry not found',
+      })}
     >
-      {node ? (
-        <EntryContent key={node.id} node={node} onClose={onClose} {...rest} />
-      ) : (
-        <EuiFlyoutBody>
-          <EuiEmptyPrompt
-            iconType="search"
-            title={
-              <h2>
-                {i18n.translate('xpack.nightshift.knowledge.entry.notFound', {
-                  defaultMessage: 'Entry not found',
-                })}
-              </h2>
-            }
-          />
-        </EuiFlyoutBody>
-      )}
-    </EuiFlyout>
+      <EuiEmptyPrompt
+        iconType="search"
+        title={
+          <h2>
+            {i18n.translate('xpack.nightshift.knowledge.entry.notFound', {
+              defaultMessage: 'Entry not found',
+            })}
+          </h2>
+        }
+      />
+    </ObjectFlyoutLayout>
   );
-};
 
 const EntryContent = ({
   graph,
   node,
   onClose,
   onOpen,
-  onAsk,
   onAskMessage,
-  onShowInList,
   onShowRelationships,
   entryFilter,
   filters,
-  backTo,
-  onBack,
-  onFilterType,
 }: EntryFlyoutProps & { node: KnowledgeNode }) => {
   const { application, http } = useKibana().services;
   const { canManage, canManageAndConfigure } = getNightshiftCapabilities(
@@ -600,14 +544,10 @@ const EntryContent = ({
         graph={graph}
         node={shownNode}
         onOpen={onOpen}
-        onAsk={onAsk}
-        onShowInList={onShowInList}
         onShowRelationships={onShowRelationships}
         entryFilter={entryFilter}
         filters={filters}
-        backTo={backTo}
-        onBack={onBack}
-        onFilterType={onFilterType}
+        onClose={onClose}
         onAskGap={onAskMessage}
         summary={summary}
         content={content}

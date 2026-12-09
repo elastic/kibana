@@ -6,15 +6,15 @@
  */
 
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { Team } from '@kbn/nightshift-investigations-plugin/common';
 import { buildKnowledgeGraph, memoryNodeId } from './knowledge_graph';
-import { EntryLayout, WIDE_FROM } from './entry_layout';
+import { EntryLayout } from './entry_layout';
 import { FilterChip, type FilterActions } from './filter_chips';
-import { InvestigationRow } from './related_panel';
+import { InvestigationMethod } from './evidence_section';
 
 jest.mock('../../../hooks/use_kibana', () => ({
   useKibana: () => ({
@@ -111,20 +111,20 @@ describe('FilterChip', () => {
   });
 });
 
-describe('InvestigationRow', () => {
+describe('InvestigationMethod', () => {
   it('shows the investigation title with a way to open it, and filters from its own button', async () => {
     const { actions, toggle } = filterState();
-    wrap(<InvestigationRow id="conv-12345678" filters={actions} />);
+    wrap(<InvestigationMethod id="conv-12345678" filters={actions} />);
     // Until the title arrives it shows a short id; then the title.
     expect(await screen.findByText('Checkout is failing')).toBeInTheDocument();
-    expect(screen.getByTestId('nightshiftKnowledgeFoundInLink-conv-12345678')).toHaveAttribute(
+    expect(screen.getByTestId('nightshiftKnowledgeMethodLink-conv-12345678')).toHaveAttribute(
       'href',
       expect.stringContaining('investigationId=conv-12345678')
     );
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeFoundInFilter-conv-12345678'));
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMethodFilter-conv-12345678'));
     expect(toggle).toHaveBeenLastCalledWith('investigation', 'conv-12345678');
     expect(actions.isActive('investigation', 'conv-12345678')).toBe(true);
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeFoundInFilter-conv-12345678'));
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMethodFilter-conv-12345678'));
     expect(actions.isActive('investigation', 'conv-12345678')).toBe(false);
   });
 });
@@ -152,6 +152,7 @@ describe('EntryLayout actions', () => {
   const node = graph.byId.get(memoryNodeId('m1'))!;
   const layout = (props: Partial<React.ComponentProps<typeof EntryLayout>> = {}) => (
     <EntryLayout
+      onClose={jest.fn()}
       graph={graph}
       node={node}
       onOpen={jest.fn()}
@@ -163,68 +164,43 @@ describe('EntryLayout actions', () => {
     />
   );
 
-  it('keeps where it was found (investigations) apart from where it came from (systems)', async () => {
+  it('has no Found in section: the investigation is a row on the Evidence tab, with its Method', async () => {
     const { actions, toggle } = filterState();
     wrap(layout({ filters: actions }));
-    const foundIn = await screen.findByTestId('nightshiftKnowledgeRelatedSection-foundIn');
-    // Sources are not a section of their own any more: they are on the Evidence tab.
+    // Sources and investigations are on the Evidence tab, not sections of the Overview.
+    expect(
+      screen.queryByTestId('nightshiftKnowledgeRelatedSection-foundIn')
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByTestId('nightshiftKnowledgeRelatedSection-sources')
     ).not.toBeInTheDocument();
-    expect(foundIn).toHaveTextContent('Found in');
-    expect(await screen.findByText('Checkout is failing')).toBeInTheDocument();
-    expect(foundIn).toHaveTextContent('Checkout is failing');
-    expect(foundIn).not.toHaveTextContent('Slack');
-
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeFoundInFilter-conv-12345678'));
-    expect(toggle).toHaveBeenLastCalledWith('investigation', 'conv-12345678');
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeFilterByInvestigation'));
-    expect(toggle).toHaveBeenLastCalledWith('investigation', 'conv-12345678');
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeEntryTab-evidence'));
-    expect(screen.getByTestId('nightshiftKnowledgeEvidence')).toHaveTextContent('Slack');
+    const evidence = screen.getByTestId('nightshiftKnowledgeEvidence');
+    expect(await screen.findByText('Checkout is failing')).toBeInTheDocument();
+    expect(evidence).toHaveTextContent('Slack');
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMethodFilter-conv-12345678'));
+    expect(toggle).toHaveBeenLastCalledWith('investigation', 'conv-12345678');
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeEvidenceFilter-slack'));
     expect(toggle).toHaveBeenLastCalledWith('source', 'slack');
   });
 
-  it('has a Back link when opened from another entry, and "Show in list" in place of "Show related"', () => {
-    const onBack = jest.fn();
-    const onShowInList = jest.fn();
-    const previous = { ...node, id: 'memory:other', label: 'The service page' };
-    wrap(layout({ backTo: previous, onBack, onShowInList }));
-    expect(screen.getByTestId('nightshiftKnowledgeBackTo')).toHaveTextContent(
-      'Back to The service page'
-    );
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeBackTo'));
-    expect(onBack).toHaveBeenCalled();
-    expect(screen.getByTestId('nightshiftKnowledgeShowRelated')).toHaveTextContent('Show in list');
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeShowRelated'));
-    expect(onShowInList).toHaveBeenCalledWith(node);
+  it('has no back link of its own (EUI draws Back), and no Show in list or Filter by this', () => {
+    wrap(layout());
+    expect(screen.queryByTestId('nightshiftKnowledgeBackTo')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftKnowledgeShowRelated')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftKnowledgeFilterByThis')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftKnowledgeJumpToRelated')).not.toBeInTheDocument();
   });
 
-  it('puts the related sections beside the content when wide, and a jump link when narrow', () => {
-    const original = window.ResizeObserver;
-    let width = 600;
-    class FakeObserver {
-      constructor(private callback: ResizeObserverCallback) {}
-      observe() {
-        this.callback([{ contentRect: { width } } as ResizeObserverEntry], this as never);
-      }
-      disconnect() {}
-      unobserve() {}
-    }
-    window.ResizeObserver = FakeObserver as never;
-    const { filters } = { filters: filterState().actions };
-    const narrow = wrap(layout({ filters }));
-    expect(screen.queryByTestId('nightshiftKnowledgeSideColumn')).not.toBeInTheDocument();
-    expect(screen.getByTestId('nightshiftKnowledgeJumpToRelated')).toHaveTextContent('Related (');
-    narrow.unmount();
-
-    width = WIDE_FROM + 100;
-    wrap(layout({ filters }));
-    expect(screen.getByTestId('nightshiftKnowledgeSideColumn')).toBeInTheDocument();
-    expect(screen.queryByTestId('nightshiftKnowledgeJumpToRelated')).not.toBeInTheDocument();
-    act(() => {
-      window.ResizeObserver = original;
-    });
+  it('has "Help me update" in the footer, which opens the agent with exactly that text', () => {
+    const onAskGap = jest.fn();
+    wrap(layout({ onAskGap, onReport: jest.fn() }));
+    const footer = screen.getByTestId('nightshiftKnowledgeEntryFooter');
+    expect(within(footer).getByTestId('nightshiftKnowledgeHelpUpdate')).toHaveTextContent(
+      'Help me update'
+    );
+    expect(screen.queryByTestId('nightshiftKnowledgeArticleAsk')).not.toBeInTheDocument();
+    fireEvent.click(within(footer).getByTestId('nightshiftKnowledgeHelpUpdate'));
+    expect(onAskGap).toHaveBeenCalledWith('Help me update Proxy 502s');
   });
 });

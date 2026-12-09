@@ -212,3 +212,76 @@ export const relatedNodeIds = (graph: KnowledgeGraph, node: KnowledgeNode): Set<
     ].map((item) => item.node.id)
   );
 };
+
+const isRecordKind = (node: KnowledgeNode) => node.kind === 'team' || node.kind === 'service';
+
+/**
+ * What the Related tab shows: related entries grouped by type, with Teams and Services first (an
+ * entry that only names a service also gets the team that owns it) and the other types by count.
+ * A "name match" or "same service" is a muted reason on its row, not a section of its own.
+ * `total` counts the wiki entries only (not teams and services), as the tab's badge always has.
+ */
+export const relatedTabData = (
+  data: RelatedSectionsData,
+  node: KnowledgeNode,
+  graph?: KnowledgeGraph
+): { byKind: Map<KnowledgeNodeKind, RelatedItem[]>; total: number } => {
+  const all = [
+    // A service's owner is in its own header, so it is not repeated here.
+    ...(node.kind === 'service' ? [] : data.ownedBy),
+    ...data.appliesTo,
+    ...[...(data.knowledge?.byKind.values() ?? [])].flat(),
+    ...data.useWith,
+    ...data.possibly,
+  ];
+  const seen = new Set<string>();
+  const unique = all.filter((item) => {
+    if (seen.has(item.node.id)) {
+      return false;
+    }
+    seen.add(item.node.id);
+    return true;
+  });
+  const records = unique.filter((item) => isRecordKind(item.node));
+  // An entry that only names a service also shows the team that owns it.
+  if (graph && isEntry(node)) {
+    for (const item of [...records]) {
+      if (item.node.kind !== 'service') {
+        continue;
+      }
+      for (const edge of graph.edges) {
+        if (edge.kind !== 'owns' || edge.target !== item.node.id) {
+          continue;
+        }
+        const team = graph.byId.get(edge.source);
+        if (team && team.kind === 'team' && !records.some((entry) => entry.node.id === team.id)) {
+          records.push({
+            node: team,
+            reason: i18n.translate('xpack.nightshift.knowledge.related.reason.ownsService', {
+              defaultMessage: 'owns {service}',
+              values: { service: item.node.label },
+            }),
+            direct: item.direct,
+          });
+        }
+      }
+    }
+  }
+  const entries = unique.filter((item) => !isRecordKind(item.node)).sort(byRank);
+  const byKind = new Map<KnowledgeNodeKind, RelatedItem[]>();
+  for (const item of entries) {
+    byKind.set(item.node.kind, [...(byKind.get(item.node.kind) ?? []), item]);
+  }
+  const sorted = [...byKind.entries()].sort((a, b) => b[1].length - a[1].length);
+  const grouped = new Map<KnowledgeNodeKind, RelatedItem[]>();
+  for (const kind of ['team', 'service'] as const) {
+    const items = records.filter((item) => item.node.kind === kind).sort(byRank);
+    if (items.length > 0) {
+      grouped.set(kind, items);
+    }
+  }
+  for (const [kind, items] of sorted) {
+    grouped.set(kind, items);
+  }
+  return { byKind: grouped, total: entries.length };
+};

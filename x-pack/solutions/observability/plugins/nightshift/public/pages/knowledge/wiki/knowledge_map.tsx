@@ -7,15 +7,7 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import {
-  EuiButtonIcon,
-  EuiIcon,
-  EuiPanel,
-  EuiPortal,
-  EuiText,
-  EuiToolTip,
-  useEuiTheme,
-} from '@elastic/eui';
+import { EuiButtonIcon, EuiIcon, EuiPanel, EuiPortal, EuiToolTip, useEuiTheme } from '@elastic/eui';
 import { css, keyframes } from '@emotion/css';
 import { i18n } from '@kbn/i18n';
 import {
@@ -26,17 +18,14 @@ import {
 } from './knowledge_graph';
 import type { GraphLayout } from './graph_layout';
 import { KIND_ICONS, useKindColors } from './kind_style';
-import { FoundInOverlay, MapKey } from './map_key';
+import { FoundInOverlay } from './map_key';
+import { useConfidenceColors } from './confidence_indicator';
+import { visibleEdgeLabels, visibleLabels, type LabelCandidate } from './label_layout';
 import { MIN_ZOOM, ZOOM_STEP, wheelZoomFactor, zoomToward } from './map_zoom';
 import { NO_VALUE } from './facets';
 import { readableTextColor } from './treemap_layout';
 import { HOVER_DELAY } from './node_hover_card';
-import {
-  CONFIDENCE_LEVELS,
-  confidenceOf,
-  getConfidenceLabel,
-  type ConfidenceLevel,
-} from './confidence';
+import { confidenceOf } from './confidence';
 
 interface Transform {
   x: number;
@@ -54,6 +43,11 @@ const CENTER_SCALE = 1.5;
 const LABEL_ZOOM = 1.6;
 /** A hub with dozens of services would bury the map in labels. */
 const MAX_NEIGHBOUR_LABELS = 16;
+
+const fadeIn = keyframes`
+  from { opacity: 0; }
+  to { opacity: 1; }
+`;
 
 const pulse = keyframes`
   0% { stroke-opacity: 0.9; stroke-width: 2px; }
@@ -124,9 +118,13 @@ export interface KnowledgeMapProps {
   alsoIn?: Map<string, string[]>;
   /** With no grouping there are no clusters, just the links. */
   showClusters?: boolean;
-  /** The key: clicking a type toggles it as a filter. */
-  activeTypes?: string[];
-  onToggleType?: (kind: KnowledgeNodeKind) => void;
+  /** What colours the nodes: their type, or how sure we are (high, medium, low). */
+  colorBy?: 'type' | 'confidence';
+  /** Controlled full screen, so the page can keep it across filter changes. */
+  fullScreen?: boolean;
+  onFullScreenChange?: (fullScreen: boolean) => void;
+  /** Shown at the top of the map in full screen: the search bar and the chips of the list view. */
+  toolbar?: React.ReactNode;
   /** The entry whose relationships are shown: drawn larger and outlined. */
   centerId?: string;
   /** What each link says, drawn on it (relationships view). */
@@ -150,8 +148,10 @@ export function KnowledgeMap({
   clusterInfo,
   alsoIn,
   showClusters = true,
-  activeTypes = [],
-  onToggleType,
+  colorBy = 'type',
+  fullScreen: fullScreenProp,
+  onFullScreenChange,
+  toolbar,
   centerId,
   edgeLabels,
   foundIn,
@@ -159,12 +159,20 @@ export function KnowledgeMap({
 }: KnowledgeMapProps) {
   const { euiTheme } = useEuiTheme();
   const colors = useKindColors();
+  const levelColors = useConfidenceColors();
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   // Full screen: the map's own element is moved into a fixed layer sized to the viewport (below
   // flyouts, below the page's fixed headers), not re-created, so zoom, selection and the hover card
   // survive going in and out. The browser's Fullscreen API is not used.
-  const [fullScreen, setFullScreen] = useState(false);
+  // Full screen can be held by the page, so it survives filter changes that remount the map.
+  const [localFullScreen, setLocalFullScreen] = useState(false);
+  const fullScreen = fullScreenProp ?? localFullScreen;
+  const setFullScreen = (next: boolean | ((current: boolean) => boolean)) => {
+    const value = typeof next === 'function' ? next(fullScreen) : next;
+    setLocalFullScreen(value);
+    onFullScreenChange?.(value);
+  };
   const [slotEl, setSlotEl] = useState<HTMLDivElement | null>(null);
   const [layerEl, setLayerEl] = useState<HTMLDivElement | null>(null);
   const [layerHeight, setLayerHeight] = useState<number>();
@@ -213,6 +221,23 @@ export function KnowledgeMap({
     wasFullScreen.current = fullScreen;
   }, [fullScreen]);
   const height = fullScreen ? (layerHeight ?? window.innerHeight) : heightProp;
+  // The full-screen toolbar is opaque and sits on top of the canvas, so everything drawn in the
+  // canvas's corner (Group by, Colour by, the fit) starts below it.
+  const [toolbarEl, setToolbarEl] = useState<HTMLDivElement | null>(null);
+  const [toolbarHeight, setToolbarHeight] = useState(0);
+  useEffect(() => {
+    if (!toolbarEl || typeof ResizeObserver === 'undefined') {
+      setToolbarHeight(0);
+      return;
+    }
+    setToolbarHeight(Math.round(toolbarEl.getBoundingClientRect().height));
+    const observer = new ResizeObserver(([entry]) =>
+      setToolbarHeight(Math.round(entry.target.getBoundingClientRect().height))
+    );
+    observer.observe(toolbarEl);
+    return () => observer.disconnect();
+  }, [toolbarEl]);
+  const coveredTop = fullScreen && toolbar ? toolbarHeight : 0;
   const [width, setWidth] = useState(900);
   const [transform, setTransform] = useState<Transform | undefined>();
   const [hoverId, setHoverId] = useState<string | undefined>();
@@ -247,10 +272,11 @@ export function KnowledgeMap({
     return () => observer.disconnect();
   }, []);
 
-  const fit = useCallback(
-    () => setTransform(fitTransform(layout, width, height, centerId !== undefined)),
-    [layout, width, height, centerId]
-  );
+  const fit = useCallback(() => {
+    // Fit into what the toolbar leaves visible.
+    const fitted = fitTransform(layout, width, height - coveredTop, centerId !== undefined);
+    setTransform({ ...fitted, y: fitted.y + coveredTop });
+  }, [layout, width, height, coveredTop, centerId]);
   // Corner panels start folded on a narrow map so they never cover the graph.
   const narrow = width < NARROW_MAP;
   useEffect(() => {
@@ -258,6 +284,20 @@ export function KnowledgeMap({
       fit();
     }
   }, [fit]);
+
+  // A different set of entries (a filter changed) frames the whole graph again; after that the
+  // person's own pan and zoom are left alone. Entering full screen refits through `fit` changing
+  // (new size), unless the person has already zoomed by hand.
+  const fitKey = `${layout.positions.size}:${hidden.size}`;
+  const lastFitKey = useRef(fitKey);
+  useEffect(() => {
+    if (lastFitKey.current !== fitKey) {
+      lastFitKey.current = fitKey;
+      interacted.current = false;
+      fit();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fitKey]);
 
   // A search frames its matches, wherever the map was looking.
   useEffect(() => {
@@ -349,6 +389,7 @@ export function KnowledgeMap({
   const t = transform ?? { x: 0, y: 0, k: 1 };
   const labelSize = 11 / t.k;
   const textHalo = css`
+    animation: ${fadeIn} 200ms ease-out;
     paint-order: stroke;
     stroke: ${euiTheme.colors.backgroundBasePlain};
     stroke-width: ${3 / t.k}px;
@@ -357,6 +398,7 @@ export function KnowledgeMap({
   `;
 
   const clusterLabelClass = css`
+    animation: ${fadeIn} 200ms ease-out;
     paint-order: stroke;
     stroke: ${euiTheme.colors.backgroundBasePlain};
     stroke-width: ${3 / t.k}px;
@@ -370,23 +412,98 @@ export function KnowledgeMap({
     }
   `;
   const visibleNodes = graph.nodes.filter((node) => !hidden.has(node.id));
-  const typeCounts = [
-    ...visibleNodes
-      .reduce(
-        (counts, node) => counts.set(node.kind, (counts.get(node.kind) ?? 0) + 1),
-        new Map<KnowledgeNodeKind, number>()
-      )
-      .entries(),
-  ]
-    .map(([kind, count]) => ({ kind, count }))
-    .sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind));
   const teamOf = (clusterId: string) => graph.byId.get(clusterId);
+
+  const clusterLabelOf = (clusterId: string): string | undefined => {
+    const info = clusterInfo?.labels.get(clusterId);
+    const hub = teamOf(clusterId);
+    const unowned = clusterInfo ? clusterId === NO_VALUE : clusterId === UNOWNED_CLUSTER;
+    return clusterInfo
+      ? info && `${info.label} · ${info.count}`
+      : hub
+        ? undefined
+        : unowned
+          ? i18n.translate('xpack.nightshift.knowledge.map.unowned', {
+              defaultMessage: 'No owner',
+            })
+          : i18n.translate('xpack.nightshift.knowledge.map.otherKnowledge', {
+              defaultMessage: 'Other knowledge',
+            });
+  };
 
   // While searching, only the matches (and what you point at) are named, so they stand out.
   const showLabel = (node: KnowledgeNode) =>
     node.id === focusId ||
     ((focusSet?.size ?? 0) <= MAX_NEIGHBOUR_LABELS && (focusSet?.has(node.id) ?? false)) ||
     (matches ? matches.has(node.id) : node.kind === 'team' || t.k >= LABEL_ZOOM);
+
+  // Labels are zoom-aware: none when zoomed far out (except the selected or hovered one), and
+  // never two on top of each other, the bigger group or node first.
+  const labelCandidates: LabelCandidate[] = [
+    ...(showClusters
+      ? layout.clusters.flatMap((cluster) => {
+          const text = clusterLabelOf(cluster.id);
+          return text
+            ? [
+                {
+                  id: `cluster:${cluster.id}`,
+                  text,
+                  x: cluster.x * t.k + t.x,
+                  y: (cluster.y - cluster.r - 6 / t.k) * t.k + t.y,
+                  fontPx: 12,
+                  priority: 1000 + cluster.r,
+                },
+              ]
+            : [];
+        })
+      : []),
+    ...visibleNodes.flatMap((node) => {
+      const position = layout.positions.get(node.id);
+      if (!position || !showLabel(node)) {
+        return [];
+      }
+      return [
+        {
+          id: `node:${node.id}`,
+          text: node.label.length > 32 ? `${node.label.slice(0, 31)}…` : node.label,
+          x: position.x * t.k + t.x,
+          y: (position.y + position.r + labelSize * 1.15) * t.k + t.y,
+          fontPx: 11,
+          priority: (node.kind === 'team' ? 500 : 0) + position.r,
+          force:
+            node.id === selectedId ||
+            node.id === focusId ||
+            node.id === hoverId ||
+            Boolean(matches?.has(node.id)),
+        },
+      ];
+    }),
+  ];
+  const shownLabels = visibleLabels(labelCandidates, t.k);
+  // Edge labels: only those of the hovered or selected node's links, or, zoomed in, those that fit.
+  const shownEdgeLabels = visibleEdgeLabels(
+    edgeLabels
+      ? graph.edges.flatMap((edge) => {
+          const a = layout.positions.get(edge.source);
+          const b = layout.positions.get(edge.target);
+          const text = edgeLabels.get(edge.id);
+          if (!a || !b || !text || hidden.has(edge.source) || hidden.has(edge.target)) {
+            return [];
+          }
+          return [
+            {
+              id: edge.id,
+              x: ((a.x + b.x) / 2) * t.k + t.x,
+              y: ((a.y + b.y) / 2) * t.k + t.y,
+              text,
+              fontPx: 10,
+              lit: focusId !== undefined && (edge.source === focusId || edge.target === focusId),
+            },
+          ];
+        })
+      : [],
+    t.k
+  );
 
   const body = (
     <div
@@ -475,17 +592,7 @@ export function KnowledgeMap({
                   ? cluster.id === NO_VALUE
                   : cluster.id === UNOWNED_CLUSTER;
                 const haloKind = clusterInfo ? (info?.kind ?? 'service') : (hub?.kind ?? 'service');
-                const label = clusterInfo
-                  ? info && `${info.label} · ${info.count}`
-                  : hub
-                    ? undefined
-                    : unowned
-                      ? i18n.translate('xpack.nightshift.knowledge.map.unowned', {
-                          defaultMessage: 'No owner',
-                        })
-                      : i18n.translate('xpack.nightshift.knowledge.map.otherKnowledge', {
-                          defaultMessage: 'Other knowledge',
-                        });
+                const label = clusterLabelOf(cluster.id);
                 return (
                   <g key={cluster.id} opacity={focusSet && !focusSet.has(cluster.id) ? 0.4 : 1}>
                     <circle
@@ -497,7 +604,7 @@ export function KnowledgeMap({
                       strokeDasharray={unowned ? `${6 / t.k} ${6 / t.k}` : undefined}
                       strokeWidth={1 / t.k}
                     />
-                    {label && (
+                    {label && shownLabels.has(`cluster:${cluster.id}`) && (
                       <text
                         x={cluster.x}
                         y={cluster.y - cluster.r - 6 / t.k}
@@ -558,13 +665,13 @@ export function KnowledgeMap({
                     x2={b.x}
                     y2={b.y}
                     stroke={lit ? euiTheme.colors.primary : euiTheme.colors.borderBasePlain}
-                    strokeOpacity={lit ? 0.9 : focusSet ? 0.06 : edgeLabels ? 0.6 : 0.22}
+                    strokeOpacity={lit ? 0.9 : focusSet ? 0.06 : edgeLabels ? 0.35 : 0.22}
                     strokeWidth={(lit ? 1.6 : edgeLabels ? 1.2 : 0.8) / t.k}
                     strokeDasharray={
                       edge.certainty === 'unconfirmed' ? `${3 / t.k} ${3 / t.k}` : undefined
                     }
                   />
-                  {edgeLabels?.has(edge.id) ? (
+                  {edgeLabels?.has(edge.id) && shownEdgeLabels.has(edge.id) ? (
                     <text
                       x={(a.x + b.x) / 2}
                       y={(a.y + b.y) / 2}
@@ -615,12 +722,9 @@ export function KnowledgeMap({
               if (!position) {
                 return null;
               }
-              const color = colors[node.kind];
-              // The map shows the same confidence as the list and the entry: solid is high,
-              // faded is medium, faded and dashed is low.
+              // Type colours by default; or one colour per confidence level, as in the list.
               const level = confidenceOf(node).level;
-              const confirmed = level === 'high';
-              const low = level === 'low';
+              const color = colorBy === 'confidence' ? levelColors[level] : colors[node.kind];
               const isCenter = node.id === centerId;
               // One shape for every type: the icon says which. Far out, nodes shrink to dots.
               const radius = position.r * (isCenter ? CENTER_SCALE : 1);
@@ -628,12 +732,9 @@ export function KnowledgeMap({
               const drawn = showIcon ? radius : Math.max(radius * 0.45, DOT_PX / t.k);
               const shape = {
                 fill: color,
-                fillOpacity: confirmed ? 0.95 : low ? 0.3 : 0.6,
-                stroke: low ? color : euiTheme.colors.backgroundBasePlain,
-                strokeWidth: (low ? 1.2 : 1.5) / t.k,
-                // Dashes on a dot a few pixels wide read as noise, so only big nodes get them.
-                strokeDasharray: !low || radius * t.k < 7 ? undefined : `${3 / t.k} ${2 / t.k}`,
-                strokeOpacity: low ? 0.9 : 1,
+                fillOpacity: 0.92,
+                stroke: euiTheme.colors.backgroundBasePlain,
+                strokeWidth: 1.5 / t.k,
               };
               const iconSize = radius * 1.15;
               const dimmed = isDimmed(node.id);
@@ -725,7 +826,7 @@ export function KnowledgeMap({
                       />
                     </foreignObject>
                   )}
-                  {showLabel(node) && (
+                  {shownLabels.has(`node:${node.id}`) && (
                     <text
                       x={position.x}
                       y={position.y + position.r + labelSize * 1.15}
@@ -802,27 +903,19 @@ export function KnowledgeMap({
           onLeave={hideCard}
         />
       ) : null}
-      {onToggleType ? (
-        <MapKey
-          narrow={narrow}
-          types={typeCounts}
-          activeTypes={activeTypes}
-          onToggleType={onToggleType}
-          groupingLabel={showClusters ? clusterInfo?.groupingLabel : undefined}
-        />
-      ) : null}
       {topLeft || (foundIn && foundIn.length > 0) ? (
         <div
           data-test-subj="nightshiftKnowledgeMapTopLeft"
           className={css`
             position: absolute;
             left: ${euiTheme.size.s};
-            top: ${euiTheme.size.s};
+            top: calc(${euiTheme.size.s} + ${coveredTop}px);
+            z-index: 2;
             display: flex;
             flex-direction: column;
             align-items: flex-start;
             gap: ${euiTheme.size.s};
-            max-block-size: calc(100% - ${euiTheme.size.l});
+            max-block-size: calc(100% - ${euiTheme.size.l} - ${coveredTop}px);
           `}
         >
           {topLeft ? (
@@ -835,7 +928,25 @@ export function KnowledgeMap({
           ) : null}
         </div>
       ) : null}
-      <LegendCard />
+      {fullScreen && toolbar ? (
+        <div
+          ref={setToolbarEl}
+          data-test-subj="nightshiftKnowledgeMapToolbar"
+          className={css`
+            position: absolute;
+            inset-inline: 0;
+            inset-block-start: 0;
+            padding: ${euiTheme.size.s} ${euiTheme.size.m};
+            background: ${euiTheme.colors.backgroundBasePlain};
+            border-block-end: ${euiTheme.border.thin};
+            line-height: normal;
+            overflow: visible;
+            z-index: 1;
+          `}
+        >
+          {toolbar}
+        </div>
+      ) : null}
     </div>
   );
 
@@ -931,47 +1042,5 @@ const HoverCardShell = ({
     >
       {render(node)}
     </div>
-  );
-};
-
-/** How to read the map: the same three confidence levels as the list and the entries. */
-const LegendCard = () => {
-  const { euiTheme } = useEuiTheme();
-  const color = euiTheme.colors.textSubdued;
-  const swatch = (level: ConfidenceLevel) => (
-    <svg width={12} height={12} aria-hidden>
-      <circle
-        cx={6}
-        cy={6}
-        r={5}
-        fill={color}
-        fillOpacity={level === 'high' ? 0.95 : level === 'medium' ? 0.6 : 0.3}
-        stroke={level === 'low' ? color : 'none'}
-        strokeDasharray={level === 'low' ? '2 1.5' : undefined}
-      />
-    </svg>
-  );
-  return (
-    <EuiPanel
-      paddingSize="s"
-      hasShadow
-      className={css`
-        position: absolute;
-        right: ${euiTheme.size.m};
-        bottom: ${euiTheme.size.m};
-      `}
-    >
-      <EuiText size="xs" color="subdued">
-        {i18n.translate('xpack.nightshift.knowledge.map.legendTitle', {
-          defaultMessage: 'Confidence',
-        })}
-        {CONFIDENCE_LEVELS.map((level) => (
-          <React.Fragment key={level}>
-            {'   '}
-            {swatch(level)} {getConfidenceLabel(level)}
-          </React.Fragment>
-        ))}
-      </EuiText>
-    </EuiPanel>
   );
 };

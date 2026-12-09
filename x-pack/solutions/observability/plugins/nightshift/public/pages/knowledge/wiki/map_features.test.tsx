@@ -24,7 +24,7 @@ import { layoutKnowledgeGraph } from './graph_layout';
 import { buildMapClusters, mapLayout } from './map_grouping';
 import { buildRelatedSections } from './related_sections';
 import { KnowledgeMap, RELATIONSHIPS_MIN_ZOOM, fitTransform } from './knowledge_map';
-import { FoundInOverlay, MAP_KEY_STORAGE, MapKey } from './map_key';
+import { FoundInOverlay } from './map_key';
 import { KIND_ICONS } from './kind_style';
 import { NodeHoverCard } from './node_hover_card';
 import {
@@ -220,31 +220,30 @@ describe('KnowledgeMap', () => {
       { label: value === NO_VALUE ? 'No team' : value.toUpperCase(), count, kind: 'team' as const },
     ])
   );
+  const onClusterClick = jest.fn();
+  const mapElement = (props: Partial<React.ComponentProps<typeof KnowledgeMap>> = {}) => (
+    <QueryClientProvider client={new QueryClient()}>
+      <EuiProvider>
+        <I18nProvider>
+          <KnowledgeMap
+            graph={graph}
+            layout={layoutKnowledgeGraph(graph, clusters.grouping)}
+            hidden={new Set()}
+            onSelect={jest.fn()}
+            height={500}
+            showClusters
+            clusterInfo={{ labels, groupingLabel: 'teams', onClusterClick }}
+            alsoIn={clusters.alsoIn}
+            {...props}
+          />
+        </I18nProvider>
+      </EuiProvider>
+    </QueryClientProvider>
+  );
   const renderMap = (props: Partial<React.ComponentProps<typeof KnowledgeMap>> = {}) => {
-    const onClusterClick = jest.fn();
-    const onToggleType = jest.fn();
-    const view = render(
-      <QueryClientProvider client={new QueryClient()}>
-        <EuiProvider>
-          <I18nProvider>
-            <KnowledgeMap
-              graph={graph}
-              layout={layoutKnowledgeGraph(graph, clusters.grouping)}
-              hidden={new Set()}
-              onSelect={jest.fn()}
-              height={500}
-              showClusters
-              clusterInfo={{ labels, groupingLabel: 'teams', onClusterClick }}
-              alsoIn={clusters.alsoIn}
-              activeTypes={[]}
-              onToggleType={onToggleType}
-              {...props}
-            />
-          </I18nProvider>
-        </EuiProvider>
-      </QueryClientProvider>
-    );
-    return { ...view, onClusterClick, onToggleType };
+    onClusterClick.mockClear();
+    const view = render(mapElement(props));
+    return { ...view, onClusterClick };
   };
 
   it('labels clusters with the real value and the entry count, "No team" for none, and clicking one filters', () => {
@@ -261,10 +260,10 @@ describe('KnowledgeMap', () => {
     expect(onClusterClick).toHaveBeenCalledTimes(2);
   });
 
-  it('draws no clusters when not grouped, and says so in the key', () => {
+  it('draws no clusters when not grouped, and has no Key panel', () => {
     renderMap({ showClusters: false, clusterInfo: undefined, alsoIn: undefined });
     expect(screen.queryByTestId(`nightshiftKnowledgeMapCluster-sre`)).not.toBeInTheDocument();
-    expect(screen.getByTestId('nightshiftKnowledgeMapKey')).toHaveTextContent('Not grouped');
+    expect(screen.queryByTestId('nightshiftKnowledgeMapKey')).not.toBeInTheDocument();
   });
 
   it('draws faint links to the other groups of a node', () => {
@@ -289,42 +288,21 @@ describe('KnowledgeMap', () => {
     }
   });
 
-  it('lists the types present with their counts, names the grouping and filters on a click', () => {
-    const { onToggleType } = renderMap({ activeTypes: ['runbook'] });
-    const key = screen.getByTestId('nightshiftKnowledgeMapKey');
-    expect(screen.getByTestId('nightshiftKnowledgeMapKeyType-runbook')).toHaveTextContent(
-      'Runbooks1'
-    );
-    expect(screen.getByTestId('nightshiftKnowledgeMapKeyType-runbook')).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
-    expect(screen.queryByTestId('nightshiftKnowledgeMapKeyType-dashboard')).not.toBeInTheDocument();
-    expect(screen.getByTestId('nightshiftKnowledgeMapKeyGrouping')).toHaveTextContent(
-      'Clusters = teams'
-    );
-    expect(key).toHaveTextContent('dashed outline = low');
-    expect(key).toHaveTextContent('dashed line = not confirmed yet');
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapKeyType-alert'));
-    expect(onToggleType).toHaveBeenCalledWith('alert');
-  });
-
-  it('follows the filters: only the types in the map are listed', () => {
-    const filtered = filterGraph(graph, (node) => node.kind === 'alert');
-    renderMap({ graph: filtered, layout: layoutKnowledgeGraph(filtered, clusters.grouping) });
-    expect(screen.getByTestId('nightshiftKnowledgeMapKeyType-alert')).toBeInTheDocument();
-    expect(screen.queryByTestId('nightshiftKnowledgeMapKeyType-runbook')).not.toBeInTheDocument();
-  });
-
-  it('is open the first time, collapses, and remembers', () => {
-    const { unmount } = renderMap();
-    expect(screen.getByTestId('nightshiftKnowledgeMapKeyType-alert')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapKeyToggle'));
-    expect(screen.queryByTestId('nightshiftKnowledgeMapKeyType-alert')).not.toBeInTheDocument();
-    expect(window.localStorage.getItem(MAP_KEY_STORAGE)).toBe('closed');
-    unmount();
-    renderMap();
-    expect(screen.queryByTestId('nightshiftKnowledgeMapKeyType-alert')).not.toBeInTheDocument();
+  it('colours nodes by type, or by confidence when asked, and has no standalone confidence key', () => {
+    const { container, rerender } = renderMap();
+    const fills = (root: ParentNode) =>
+      new Set(
+        [...root.querySelectorAll('[data-node-id] circle')].map((circle) =>
+          circle.getAttribute('fill')
+        )
+      );
+    const byType = fills(container);
+    expect(byType.size).toBeGreaterThan(1);
+    expect(screen.queryByText('Confidence')).not.toBeInTheDocument();
+    rerender(mapElement({ colorBy: 'confidence' }));
+    const byConfidence = fills(container);
+    expect(byConfidence.size).toBeLessThanOrEqual(3);
+    expect(byConfidence).not.toEqual(byType);
   });
 
   it('draws the entry in the middle larger and outlined, with each link named', () => {
@@ -565,31 +543,50 @@ describe('the relationships layout', () => {
   const sub = filterGraph(graph, (node) => levels.has(node.id));
   const clusters = buildMapClusters(sub.nodes, 'type', index);
 
-  it('puts the entry in the middle and the others on a ring, each group together with one label', () => {
+  it('puts the entry in the middle and packs the others into clusters by group, not one ring', () => {
     const layout = mapLayout(sub, { centerId: runbook, levels, clusters });
     expect(layout.positions.get(runbook)).toMatchObject({ x: 0, y: 0 });
     for (const node of sub.nodes) {
       expect(layout.positions.has(node.id)).toBe(true);
     }
-    const ring = sub.nodes.filter((node) => node.id !== runbook);
-    const radii = ring.map((node) => {
+    const others = sub.nodes.filter((node) => node.id !== runbook);
+    // One cluster per group, with a real radius, as on the normal map.
+    expect(layout.clusters.map((cluster) => cluster.id).sort()).toEqual(
+      [...new Set(others.map((node) => node.kind))].sort()
+    );
+    expect(layout.clusters.every((cluster) => cluster.r > 0)).toBe(true);
+    // Every node sits inside its own group's cluster, and clusters do not overlap.
+    for (const node of others) {
+      const position = layout.positions.get(node.id)!;
+      const cluster = layout.clusters.find((c) => c.id === node.kind)!;
+      expect(Math.hypot(position.x - cluster.x, position.y - cluster.y)).toBeLessThanOrEqual(
+        cluster.r
+      );
+    }
+    for (const a of layout.clusters) {
+      for (const b of layout.clusters) {
+        if (a !== b) {
+          expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(a.r + b.r);
+        }
+      }
+    }
+    // Not one ring: the distances from the entry vary, and no cluster contains the entry.
+    const radii = others.map((node) => {
       const position = layout.positions.get(node.id)!;
       return Math.round(Math.hypot(position.x, position.y));
     });
-    expect(new Set(radii).size).toBe(1);
-    // Labels, not halos: a cluster per group with no radius.
-    expect(layout.clusters.every((cluster) => cluster.r === 0)).toBe(true);
-    expect(layout.clusters.map((cluster) => cluster.id).sort()).toEqual(
-      [...new Set(ring.map((node) => node.kind))].sort()
-    );
+    expect(new Set(radii).size).toBeGreaterThan(1);
+    for (const cluster of layout.clusters) {
+      expect(Math.hypot(cluster.x, cluster.y)).toBeGreaterThan(cluster.r);
+    }
   });
 
-  it('opens fitted and centred on the entry, at a zoom where the icons show', () => {
+  it('opens fitted to the whole layout, at a zoom where the icons show', () => {
     const layout = mapLayout(sub, { centerId: runbook, levels, clusters });
     const fitted = fitTransform(layout, 800, 500, true);
     expect(fitted.k).toBeGreaterThanOrEqual(RELATIONSHIPS_MIN_ZOOM);
-    expect(fitted.x).toBeCloseTo(400);
-    expect(fitted.y).toBeCloseTo(250 - ((70 - 35) / 2) * fitted.k);
+    const centreX = (layout.bounds.minX + layout.bounds.maxX) / 2;
+    expect(fitted.x).toBeCloseTo(400 - centreX * fitted.k);
     // Every node's icon is shown at that zoom: its radius on screen is at least 8px.
     for (const position of layout.positions.values()) {
       expect(position.r * fitted.k).toBeGreaterThanOrEqual(8);
@@ -605,7 +602,7 @@ describe('the relationships layout', () => {
   });
 });
 
-describe('the map panels on a narrow map', () => {
+describe('the Found in panel on a narrow map', () => {
   beforeEach(() => window.localStorage.clear());
   const wrap = (ui: React.ReactElement) =>
     render(
@@ -613,21 +610,6 @@ describe('the map panels on a narrow map', () => {
         <I18nProvider>{ui}</I18nProvider>
       </EuiProvider>
     );
-
-  it('start folded when narrow and open when wide, unless the person chose', () => {
-    const types = [{ kind: 'runbook' as const, count: 1 }];
-    const { unmount } = wrap(
-      <MapKey narrow types={types} activeTypes={[]} onToggleType={jest.fn()} />
-    );
-    expect(screen.queryByTestId('nightshiftKnowledgeMapKeyType-runbook')).not.toBeInTheDocument();
-    unmount();
-    const wide = wrap(<MapKey types={types} activeTypes={[]} onToggleType={jest.fn()} />);
-    expect(screen.getByTestId('nightshiftKnowledgeMapKeyType-runbook')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapKeyToggle'));
-    wide.unmount();
-    wrap(<MapKey types={types} activeTypes={[]} onToggleType={jest.fn()} />);
-    expect(screen.queryByTestId('nightshiftKnowledgeMapKeyType-runbook')).not.toBeInTheDocument();
-  });
 
   it('folds the Found in panel, with its count still in view', () => {
     wrap(<FoundInOverlay titles={['Checkout is failing', 'Cart errors']} narrow />);
@@ -709,20 +691,22 @@ describe('map full screen and Group by in the map', () => {
     expect(Number(getComputedStyle(layer).zIndex)).toBeLessThan(flyoutLevel + 1);
   });
 
-  it('keeps the zoom, the selection and the key across entering and leaving', () => {
+  it('keeps the zoom and the selection across entering and leaving, and shows the toolbar only in full screen', () => {
     renderMap({
       selectedId: pageNodeId('wiki_runbook_a'),
-      onToggleType: jest.fn(),
-      activeTypes: [],
+      toolbar: <div data-test-subj="mapToolbarContent">search and chips</div>,
     });
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapZoomIn'));
     const zoomed = transformOf();
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapFullScreen'));
     expect(transformOf()).toBe(zoomed);
-    expect(screen.getByTestId('nightshiftKnowledgeMapKey')).toBeInTheDocument();
+    // Full screen has the list view's search bar and chips at the top; the page shows them itself.
+    expect(screen.getByTestId('nightshiftKnowledgeMapToolbar')).toHaveTextContent(
+      'search and chips'
+    );
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(transformOf()).toBe(zoomed);
-    expect(screen.getByTestId('nightshiftKnowledgeMapKey')).toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftKnowledgeMapToolbar')).not.toBeInTheDocument();
   });
 
   it('floats Group by at the top-left of the canvas, with Found in under it, and keeps them in full screen', () => {
@@ -739,6 +723,49 @@ describe('map full screen and Group by in the map', () => {
     expect(topLeft.children[1]).toBe(screen.getByTestId('nightshiftKnowledgeMapFoundIn'));
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapFullScreen'));
     expect(screen.getByTestId('nightshiftKnowledgeMapFullScreenLayer')).toContainElement(groupBy);
+  });
+
+  it('in full screen keeps Group by and Colour by in the canvas corner, below the toolbar', () => {
+    const rect = jest
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const height = this.dataset.testSubj === 'nightshiftKnowledgeMapToolbar' ? 48 : 0;
+        return {
+          height,
+          width: 0,
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: height,
+          x: 0,
+          y: 0,
+        } as DOMRect;
+      });
+    try {
+      renderMap({
+        topLeft: (
+          <>
+            <button type="button">Group by: Team</button>
+            <button type="button">Colour by: Type</button>
+          </>
+        ),
+        toolbar: <div>Search and filters</div>,
+      });
+      fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapFullScreen'));
+      const layer = screen.getByTestId('nightshiftKnowledgeMapFullScreenLayer');
+      const topLeft = screen.getByTestId('nightshiftKnowledgeMapTopLeft');
+      expect(layer).toContainElement(screen.getByTestId('nightshiftKnowledgeMapToolbar'));
+      expect(layer).toContainElement(topLeft);
+      expect(topLeft).toHaveTextContent('Group by: Team');
+      expect(topLeft).toHaveTextContent('Colour by: Type');
+      const style = window.getComputedStyle(topLeft);
+      expect(style.position).toBe('absolute');
+      // Clear of the 48px toolbar that would otherwise hide it, and above the graph.
+      expect(style.top).toContain('48px');
+      expect(Number(style.zIndex)).toBeGreaterThan(1);
+    } finally {
+      rect.mockRestore();
+    }
   });
 
   it('has no floating Group by when none is given (the list keeps its own in its toolbar)', () => {

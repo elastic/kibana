@@ -6,7 +6,6 @@
  */
 
 import { COLUMN_WIDTH, columnLayout, columnsForGroup } from './knowledge_list';
-import { flyoutWidths } from './entry_flyout';
 
 describe('columnLayout', () => {
   it('shows every column when there is room', () => {
@@ -61,21 +60,5 @@ describe('columnsForGroup', () => {
   it('gives the freed width to the title and keeps more columns at the same width', () => {
     expect(columnsForGroup(700, 'type')).toEqual(['title', 'confidence', 'sources', 'foundIn']);
     expect(columnLayout(430, ['type', 'confidence']).compact).toBe(false);
-  });
-});
-
-describe('flyoutWidths', () => {
-  it('starts at about 40% of the window, at least 520 where there is room', () => {
-    expect(flyoutWidths(1600)).toMatchObject({ size: 640, minWidth: 520 });
-  });
-
-  it('never starts so wide that the content beside it keeps under about 420px', () => {
-    const { size } = flyoutWidths(1270);
-    expect(1270 - 380 - size).toBeGreaterThanOrEqual(420);
-  });
-
-  it('can be dragged wide enough for the related sections to move beside the content', () => {
-    // The side column needs a body of about 900px; at 1600px the flyout may reach 1000.
-    expect(flyoutWidths(1600).maxWidth).toBeGreaterThan(900);
   });
 });

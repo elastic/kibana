@@ -28,18 +28,15 @@ import type { Team } from '@kbn/nightshift-investigations-plugin/common';
 import React, { useMemo, useState } from 'react';
 import { ServiceLink } from '../../../components/ui/service_link';
 import { TeamLink } from '../../../components/ui/team_link';
-import { SuggestedBadge } from '../../../components/ui/ownership_evidence';
 import { useOwnershipActions, useTeams } from '../../../data/ownership/use_ownership';
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 const StatusBadge = ({
   status,
-  team,
-  service,
 }: {
   status: 'suggested' | 'confirmed';
-  team: string;
+  team?: string;
   service?: string;
 }) =>
   status === 'confirmed' ? (
@@ -47,7 +44,13 @@ const StatusBadge = ({
       {i18n.translate('xpack.nightshift.ownership.confirmed', { defaultMessage: 'Confirmed' })}
     </EuiBadge>
   ) : (
-    <SuggestedBadge team={team} service={service} />
+    <EuiBadge
+      color="hollow"
+      css={{ borderStyle: 'dashed' }}
+      data-test-subj="nightshiftSuggestedBadge"
+    >
+      {i18n.translate('xpack.nightshift.ownership.suggested', { defaultMessage: 'Suggested' })}
+    </EuiBadge>
   );
 
 const History = ({ team }: { team: Team }) =>

@@ -99,6 +99,7 @@ export const mapLayout = (
           assign: clusters.grouping.assign,
           order: clusters.clusters.map(({ value }) => value),
           fallback: clusters.grouping.fallback,
+          hubs: clusters.grouping.hubs,
         }
       )
     : layoutKnowledgeGraph(graph, clusters?.grouping ?? { assign: new Map(), fallback: 'all' });

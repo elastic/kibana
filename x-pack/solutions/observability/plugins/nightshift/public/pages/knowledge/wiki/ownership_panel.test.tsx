@@ -14,9 +14,6 @@ import { ServiceOwnerPanel, TeamOwnershipPanel } from './ownership_panel';
 import { useOwnershipActions, useTeams } from '../../../data/ownership/use_ownership';
 
 jest.mock('../../../data/ownership/use_ownership');
-jest.mock('../../../components/ui/ownership_evidence', () => ({
-  SuggestedBadge: () => <span>Suggested</span>,
-}));
 jest.mock('../../../components/ui/team_link', () => ({
   TeamLink: ({ name, slug }: { name?: string; slug: string }) => <span>{name ?? slug}</span>,
 }));

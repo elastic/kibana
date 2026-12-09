@@ -8,6 +8,7 @@
 import React, { useState } from 'react';
 import {
   EuiButton,
+  EuiNotificationBadge,
   EuiPopover,
   EuiSelectable,
   EuiText,
@@ -28,8 +29,12 @@ export interface PopoverSelectOption<Value extends string> {
   count?: number;
   /** Text at the end of the row instead of a count, e.g. "14 values". */
   note?: string;
+  /** A small muted number badge after the label, in the list and on the button when picked. */
+  badge?: number;
   /** Muted, for an option that would change nothing. Still selectable. */
   dimmed?: boolean;
+  /** The tooltip, when it should say more than the label. */
+  title?: string;
 }
 
 /** Wide enough for the longest label without stretching across the page. */
@@ -71,13 +76,17 @@ export const PopoverSelect = <Value extends string>({
     label: option.label,
     prepend: option.icon,
     append:
-      option.note !== undefined || option.count !== undefined ? (
+      option.badge !== undefined ? (
+        <EuiNotificationBadge color="subdued" size="s">
+          {option.badge}
+        </EuiNotificationBadge>
+      ) : option.note !== undefined || option.count !== undefined ? (
         <EuiText size="xs" color="subdued">
           {option.note ?? option.count}
         </EuiText>
       ) : undefined,
     className: option.dimmed ? DIMMED : undefined,
-    title: option.label,
+    title: option.title ?? option.label,
     checked: option.value === value ? 'on' : undefined,
     'data-test-subj': `${testSubject}Option-${option.value}`,
   }));
@@ -111,6 +120,14 @@ export const PopoverSelect = <Value extends string>({
                 {label}:
               </span>{' '}
               <strong>{text}</strong>
+              {selected?.badge !== undefined ? (
+                <>
+                  {' '}
+                  <EuiNotificationBadge color="subdued" size="s">
+                    {selected.badge}
+                  </EuiNotificationBadge>
+                </>
+              ) : null}
             </>
           ) : (
             text || ' '

@@ -17,25 +17,18 @@ import {
   DEFAULT_GROUP,
   drillTarget,
   groupNodes,
+  hasOnlyTypeFilter,
+  parseGroup,
   readSavedGroup,
+  resetSessionGroupChoice,
   resolveGroup,
   saveGroup,
   undoDrills,
   type Drill,
 } from './grouping';
 import { MAX_TYPE_CHIPS, GroupedList } from './grouped_list';
-import { FilterList, type FilterSection } from './filter_list';
 import { buildSuggestions, buildVocabulary } from './suggestions';
 import { entryFilter, FilterByEntryButton } from './entry_filter';
-import {
-  PANEL_DEFAULT_WIDTH,
-  PANEL_MAX_WIDTH,
-  PANEL_MIN_WIDTH,
-  PANEL_WIDTH_KEY,
-  ResizeHandle,
-  clampPanelWidth,
-  usePanelWidth,
-} from './resize_handle';
 import { filtersFromParams } from './tab';
 import type { WikiPageSummary } from './types';
 
@@ -105,7 +98,10 @@ const results = (filters: Parameters<typeof createFacets>[2]) =>
 const labels = (groups: ReturnType<typeof groupNodes>) =>
   groups.map((group) => `${group.value}:${group.nodes.length}`);
 
-beforeEach(() => window.localStorage.clear());
+beforeEach(() => {
+  window.localStorage.clear();
+  resetSessionGroupChoice();
+});
 
 describe('default grouping', () => {
   it('is Team, a saved choice wins, and Investigation falls back to Team', () => {
@@ -119,6 +115,41 @@ describe('default grouping', () => {
     window.localStorage.setItem('nightshift.wiki.groupBy', 'investigation');
     expect(resolveGroup(null)).toBe('team');
     expect(resolveGroup('investigation')).toBe('team');
+  });
+
+  it('defaults to Service when Type is the only filter, and only then', () => {
+    const type = { type: ['runbook'] };
+    expect(hasOnlyTypeFilter(type)).toBe(true);
+    expect(hasOnlyTypeFilter({ type: ['runbook', 'alert'] })).toBe(true);
+    expect(hasOnlyTypeFilter({})).toBe(false);
+    expect(hasOnlyTypeFilter({ type: [] })).toBe(false);
+    expect(hasOnlyTypeFilter({ ...type, team: ['sre'] })).toBe(false);
+    expect(hasOnlyTypeFilter({ ...type, text: ['latency'] })).toBe(false);
+    expect(hasOnlyTypeFilter({ ...type, tag: ['deploy'] })).toBe(false);
+    expect(hasOnlyTypeFilter({ team: ['sre'] })).toBe(false);
+
+    expect(resolveGroup(null, type)).toBe('service');
+    // It beats a saved choice from an earlier visit, but is not saved itself.
+    window.localStorage.setItem('nightshift.wiki.groupBy', 'source');
+    expect(resolveGroup(null, type)).toBe('service');
+    expect(readSavedGroup()).toBe('source');
+    // Other filters, or none: the usual default.
+    expect(resolveGroup(null, { ...type, team: ['sre'] })).toBe('source');
+    window.localStorage.clear();
+    expect(resolveGroup(null, { ...type, team: ['sre'] })).toBe('team');
+    expect(resolveGroup(null, {})).toBe('team');
+    // The URL wins, flat included.
+    expect(resolveGroup('type', type)).toBe('type');
+    expect(resolveGroup('none', type)).toBe('none');
+    // A choice made this session wins, and clearing the type filter returns to the default.
+    saveGroup('team');
+    expect(resolveGroup(null, type)).toBe('team');
+  });
+
+  it('knows tag as a grouping and reads group=tag', () => {
+    expect(parseGroup('tag')).toBe('tag');
+    expect(resolveGroup('tag')).toBe('tag');
+    expect(resolveGroup('tag', { type: ['runbook'] })).toBe('tag');
   });
 
   it('puts an entry with several teams under each, biggest first and "No team" last, with the true total elsewhere', () => {
@@ -316,81 +347,6 @@ describe('GroupedList headings', () => {
   });
 });
 
-describe('FilterList', () => {
-  const section = (overrides: Partial<FilterSection> = {}): FilterSection => ({
-    id: 'team',
-    title: 'Team',
-    options: [
-      { value: 'resilience', label: 'Resilience', count: 4 },
-      { value: 'inference', label: 'Inference Team', count: 3 },
-      { value: 'cloud', label: 'Cloud', count: 0 },
-    ],
-    selected: ['resilience'],
-    onToggle: jest.fn(),
-    onClear: jest.fn(),
-    splitSelected: true,
-    ...overrides,
-  });
-  const renderList = (sections: FilterSection[]) =>
-    render(
-      <EuiProvider>
-        <I18nProvider>
-          <FilterList sections={sections} onClearAll={jest.fn()} />
-        </I18nProvider>
-      </EuiProvider>
-    );
-
-  it('keeps the selected values first and puts the others under a collapsed "Also in these entries (N)"', () => {
-    renderList([section()]);
-    expect(screen.getByTestId('nightshiftKnowledgeFilterRow-team-resilience')).toBeInTheDocument();
-    expect(
-      screen.queryByTestId('nightshiftKnowledgeFilterRow-team-inference')
-    ).not.toBeInTheDocument();
-    const also = screen.getByTestId('nightshiftKnowledgeFilterAlso-team');
-    // One other team occurs in these entries (Cloud has none).
-    expect(also).toHaveTextContent('Also in these entries (1)');
-    expect(also).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(also);
-    expect(screen.getByTestId('nightshiftKnowledgeFilterRow-team-inference')).toHaveAttribute(
-      'data-count',
-      '3'
-    );
-  });
-
-  it('shows everything with no line when nothing is selected', () => {
-    renderList([section({ selected: [] })]);
-    expect(screen.queryByTestId('nightshiftKnowledgeFilterAlso-team')).not.toBeInTheDocument();
-    expect(screen.getByTestId('nightshiftKnowledgeFilterRow-team-inference')).toBeInTheDocument();
-  });
-
-  it('lists Confirmed before Suggested, each option with its badge', () => {
-    renderList([
-      section({
-        selected: [],
-        options: [
-          { value: 'cloud', label: 'Cloud', count: 9, group: 'suggested', badge: <i>Suggested</i> },
-          {
-            value: 'resilience',
-            label: 'Resilience',
-            count: 4,
-            group: 'confirmed',
-            badge: <i>Confirmed</i>,
-          },
-        ],
-      }),
-    ]);
-    const rows = screen
-      .getAllByTestId(/nightshiftKnowledgeFilterRow-team-|nightshiftKnowledgeFilterGroup-team-/)
-      .map((row) => row.getAttribute('data-test-subj'));
-    expect(rows).toEqual([
-      'nightshiftKnowledgeFilterGroup-team-confirmed',
-      'nightshiftKnowledgeFilterRow-team-resilience',
-      'nightshiftKnowledgeFilterGroup-team-suggested',
-      'nightshiftKnowledgeFilterRow-team-cloud',
-    ]);
-  });
-});
-
 describe('record and related filters', () => {
   it('finds entries with no record with record:none, and reads it from the URL', () => {
     expect(filtersFromParams(new URLSearchParams('record=none'))).toEqual({ record: ['none'] });
@@ -487,65 +443,5 @@ describe('suggestions', () => {
       expect.arrayContaining(['Billing query', 'Billing postmortem'])
     );
     expect(suggest('billing').some((suggestion) => suggestion.key === 'related')).toBe(false);
-  });
-});
-
-describe('resizable filter panel', () => {
-  const Harness = () => {
-    const { width, setWidth, reset } = usePanelWidth();
-    return (
-      <>
-        <ResizeHandle width={width} onChange={setWidth} onReset={reset} />
-        <span data-test-subj="width">{width}</span>
-      </>
-    );
-  };
-  const renderHarness = () =>
-    render(
-      <EuiProvider>
-        <Harness />
-      </EuiProvider>
-    );
-
-  it('stays between the minimum and the maximum', () => {
-    expect(clampPanelWidth(10)).toBe(PANEL_MIN_WIDTH);
-    expect(clampPanelWidth(5000)).toBe(PANEL_MAX_WIDTH);
-    expect(PANEL_MIN_WIDTH).toBe(220);
-    expect(PANEL_MAX_WIDTH).toBe(480);
-  });
-
-  it('resizes with the arrow keys, Home and End, resets on double click and remembers the width', () => {
-    const { unmount } = renderHarness();
-    const handle = screen.getByRole('separator');
-    expect(handle).toHaveAttribute('tabindex', '0');
-    expect(handle).toHaveAttribute('aria-valuenow', String(PANEL_DEFAULT_WIDTH));
-    fireEvent.keyDown(handle, { key: 'ArrowRight' });
-    expect(handle).toHaveAttribute('aria-valuenow', String(PANEL_DEFAULT_WIDTH + 16));
-    fireEvent.keyDown(handle, { key: 'ArrowLeft', shiftKey: true });
-    expect(handle).toHaveAttribute('aria-valuenow', String(PANEL_DEFAULT_WIDTH + 16 - 48));
-    fireEvent.keyDown(handle, { key: 'End' });
-    expect(handle).toHaveAttribute('aria-valuenow', String(PANEL_MAX_WIDTH));
-    fireEvent.keyDown(handle, { key: 'ArrowRight' });
-    expect(handle).toHaveAttribute('aria-valuenow', String(PANEL_MAX_WIDTH));
-    fireEvent.keyDown(handle, { key: 'Home' });
-    expect(window.localStorage.getItem(PANEL_WIDTH_KEY)).toBe(String(PANEL_MIN_WIDTH));
-    unmount();
-
-    renderHarness();
-    expect(screen.getByRole('separator')).toHaveAttribute('aria-valuenow', String(PANEL_MIN_WIDTH));
-    fireEvent.doubleClick(screen.getByRole('separator'));
-    expect(screen.getByRole('separator')).toHaveAttribute(
-      'aria-valuenow',
-      String(PANEL_DEFAULT_WIDTH)
-    );
-  });
-
-  it('resizes by dragging', () => {
-    renderHarness();
-    const handle = screen.getByRole('separator');
-    fireEvent(handle, new MouseEvent('pointerdown', { bubbles: true, clientX: 100 }));
-    fireEvent(window, new MouseEvent('pointermove', { clientX: 150 }));
-    expect(handle).toHaveAttribute('aria-valuenow', String(PANEL_DEFAULT_WIDTH + 50));
-    fireEvent(window, new Event('pointerup'));
   });
 });

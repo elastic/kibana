@@ -6,7 +6,15 @@
  */
 
 import React, { useState } from 'react';
-import { EuiIcon, EuiIconTip, EuiPanel, EuiText, EuiToolTip, useEuiTheme } from '@elastic/eui';
+import {
+  EuiIcon,
+  EuiIconTip,
+  EuiPanel,
+  EuiText,
+  EuiToolTip,
+  useEuiTheme,
+  type IconType,
+} from '@elastic/eui';
 import { css } from '@emotion/css';
 import { i18n } from '@kbn/i18n';
 import {
@@ -18,9 +26,6 @@ import {
 } from './confidence';
 import { useConfidenceColor } from './confidence_indicator';
 import { useElementWidth } from './use_element_width';
-
-/** Below this width the percentages and tile labels give way, so every number stays whole. */
-export const STATS_COMPACT_BELOW = 900;
 
 export interface WikiStats {
   entries: number;
@@ -51,20 +56,6 @@ const tileClass = (
   }
 `;
 
-const LevelDot = ({ level }: { level: ConfidenceLevel }) => (
-  <span
-    aria-hidden
-    className={css`
-      display: inline-block;
-      inline-size: 8px;
-      block-size: 8px;
-      border-radius: 50%;
-      background: ${useConfidenceColor(level)};
-      flex: none;
-    `}
-  />
-);
-
 /**
  * The confidence of the current results: one stacked bar and a legend, both buttons that add or
  * remove that level from the Confidence filter.
@@ -72,12 +63,10 @@ const LevelDot = ({ level }: { level: ConfidenceLevel }) => (
 export const ConfidenceBreakdown = ({
   levels,
   selected,
-  compact,
   onToggle,
 }: {
   levels: Record<ConfidenceLevel, number>;
   selected: ConfidenceLevel[];
-  compact: boolean;
   onToggle: (level: ConfidenceLevel) => void;
 }) => {
   const { euiTheme } = useEuiTheme();
@@ -97,11 +86,11 @@ export const ConfidenceBreakdown = ({
       })}
       data-test-subj="nightshiftKnowledgeStat-confidence"
       className={css`
-        flex: 1 1 0;
-        min-inline-size: 0;
+        flex: none;
         display: flex;
         align-items: center;
         gap: ${euiTheme.size.m};
+        margin-inline-start: auto;
         padding: ${euiTheme.size.s} ${euiTheme.size.m};
         block-size: 56px;
         border-inline-start: ${euiTheme.border.thin};
@@ -143,8 +132,7 @@ export const ConfidenceBreakdown = ({
       </span>
       <span
         className={css`
-          flex: 1 1 0;
-          min-inline-size: 0;
+          flex: none;
           display: flex;
           flex-direction: column;
           justify-content: center;
@@ -153,9 +141,11 @@ export const ConfidenceBreakdown = ({
       >
         <span
           className={css`
+            /* A short bar, not a full-width one. */
             display: flex;
             gap: 2px;
-            block-size: 10px;
+            inline-size: 160px;
+            block-size: 8px;
           `}
         >
           {CONFIDENCE_LEVELS.map((level) => {
@@ -164,7 +154,7 @@ export const ConfidenceBreakdown = ({
             return (
               <EuiToolTip
                 key={level}
-                content={getConfidenceMeaning(level)}
+                content={`${getConfidenceLabel(level)} ${count.toLocaleString()} (${percentages[level]}%)`}
                 anchorProps={{
                   className: css`
                     display: flex;
@@ -197,46 +187,205 @@ export const ConfidenceBreakdown = ({
             );
           })}
         </span>
+      </span>
+    </div>
+  );
+};
+
+export interface TypeChip {
+  value: string;
+  label: string;
+  count: number;
+  icon?: IconType;
+  /** The colour of this type's nodes in the map. */
+  color?: string;
+}
+
+/** Room for one compact icon-and-count chip, for working out how many fit on the row. */
+const CHIP_WIDTH = 118;
+const PLUS_WIDTH = 52;
+
+/** One type: its colour-coded icon and count, the name in the tooltip and the accessible name. */
+const TypeChipButton = ({
+  chip,
+  total,
+  isSelected,
+  onToggle,
+}: {
+  chip: TypeChip;
+  /** The entries in all, so a type reads as its share of them. */
+  total?: number;
+  isSelected: boolean;
+  onToggle: (value: string) => void;
+}) => {
+  const { euiTheme } = useEuiTheme();
+  const share =
+    total && total > 0
+      ? i18n.translate('xpack.nightshift.knowledge.stats.typeShare', {
+          defaultMessage: '{label}: {count} of {total} ({percent}%)',
+          values: {
+            label: chip.label,
+            count: chip.count.toLocaleString(),
+            total: total.toLocaleString(),
+            percent: Math.round((chip.count / total) * 100),
+          },
+        })
+      : chip.label;
+  return (
+    <EuiToolTip content={share} disableScreenReaderOutput>
+      <button
+        type="button"
+        aria-pressed={isSelected}
+        aria-label={`${chip.label}: ${chip.count}`}
+        onClick={() => onToggle(chip.value)}
+        data-test-subj={`nightshiftKnowledgeTypeChip-${chip.value}`}
+        className={css`
+          display: inline-flex;
+          align-items: center;
+          gap: ${euiTheme.size.xs};
+          flex: none;
+          padding: ${euiTheme.size.xs} ${euiTheme.size.s};
+          border-radius: ${euiTheme.border.radius.medium};
+          white-space: nowrap;
+          color: ${euiTheme.colors.text};
+          background: ${isSelected ? euiTheme.colors.backgroundBaseInteractiveSelect : 'transparent'};
+          &:hover {
+            background: ${euiTheme.colors.backgroundBaseInteractiveHover};
+          }
+          &:focus-visible {
+            outline: 2px solid ${euiTheme.colors.primary};
+          }
+        `}
+      >
+        <EuiIcon type={chip.icon ?? 'document'} color={chip.color} size="m" aria-hidden />
         <span
           className={css`
-            display: flex;
-            gap: ${euiTheme.size.m};
-            white-space: nowrap;
-            overflow: hidden;
+            font-size: ${euiTheme.base}px;
+            font-weight: ${euiTheme.font.weight.medium};
+            line-height: 1.2;
+            color: ${euiTheme.colors.textHeading};
           `}
         >
-          {CONFIDENCE_LEVELS.map((level) => (
-            <EuiToolTip key={level} content={getConfidenceMeaning(level)}>
-              <button
-                type="button"
-                aria-pressed={selected.includes(level)}
-                onClick={() => onToggle(level)}
-                data-test-subj={`nightshiftKnowledgeConfidenceLegend-${level}`}
-                className={css`
-                  display: inline-flex;
-                  align-items: center;
-                  gap: 4px;
-                  font-size: ${euiTheme.font.scale.xs * euiTheme.base}px;
-                  color: ${euiTheme.colors.textSubdued};
-                  font-weight: ${
-                    selected.includes(level)
-                      ? euiTheme.font.weight.bold
-                      : euiTheme.font.weight.regular
-                  };
-                  &:focus-visible {
-                    outline: 2px solid ${euiTheme.colors.primary};
-                  }
-                `}
-              >
-                <LevelDot level={level} />
-                {compact ? null : <span>{getConfidenceLabel(level)}</span>}
-                <strong>{levels[level].toLocaleString()}</strong>
-                {compact ? null : <span>({percentages[level]}%)</span>}
-              </button>
-            </EuiToolTip>
-          ))}
+          {chip.count.toLocaleString()}
         </span>
+        <span
+          className={css`
+            font-size: ${euiTheme.font.scale.xs * euiTheme.base}px;
+            color: ${euiTheme.colors.textSubdued};
+          `}
+        >
+          {chip.label}
+        </span>
+      </button>
+    </EuiToolTip>
+  );
+};
+
+/**
+ * Every entry type, colour-coded like the map's nodes, on ONE row between a card's other stats: as
+ * many as fit, then a "+N" chip that opens the rest in place (and "Less" folds them again). A
+ * click filters to that type, like the Type facet; a selected one is highlighted.
+ */
+export const TypeChips = ({
+  types,
+  selected,
+  onToggle,
+  total,
+  lead,
+}: {
+  types: TypeChip[];
+  selected: string[];
+  onToggle: (value: string) => void;
+  /** The entries in all: a type's tooltip says its share of them. */
+  total?: number;
+  /** The small muted lead-in that says these are a breakdown of the total. */
+  lead?: string;
+}) => {
+  const { euiTheme } = useEuiTheme();
+  const [element, setElement] = useState<HTMLDivElement | null>(null);
+  const width = useElementWidth(element);
+  const [expanded, setExpanded] = useState(false);
+  // Until measured, show a few; then as many as fit, leaving room for the "+N" chip.
+  const fit =
+    width === undefined
+      ? 6
+      : Math.max(
+          1,
+          Math.floor((width - (types.length * CHIP_WIDTH > width ? PLUS_WIDTH : 0)) / CHIP_WIDTH)
+        );
+  const overflow = types.length > fit;
+  const shown = expanded || !overflow ? types : types.slice(0, fit);
+  const hidden = types.length - shown.length;
+  return (
+    <div
+      ref={setElement}
+      role="group"
+      aria-label={i18n.translate('xpack.nightshift.knowledge.stats.types', {
+        defaultMessage: 'Entries by type',
+      })}
+      data-test-subj="nightshiftKnowledgeTypeChips"
+      className={css`
+        flex: 1 1 0;
+        min-inline-size: 0;
+        display: flex;
+        flex-wrap: ${expanded ? 'wrap' : 'nowrap'};
+        align-items: center;
+        gap: 2px;
+        padding: 4px 8px;
+        margin-inline-start: ${euiTheme.size.s};
+        border-inline-start: ${euiTheme.border.thin};
+        overflow: hidden;
+      `}
+    >
+      <span
+        data-test-subj="nightshiftKnowledgeTypeChipsLead"
+        className={css`
+          flex: none;
+          padding-inline: ${euiTheme.size.s} ${euiTheme.size.xs};
+          font-size: ${euiTheme.font.scale.xs * euiTheme.base}px;
+          color: ${euiTheme.colors.textSubdued};
+          white-space: nowrap;
+        `}
+      >
+        {lead ??
+          i18n.translate('xpack.nightshift.knowledge.stats.byType', { defaultMessage: 'By type' })}
       </span>
+      {shown.map((chip) => (
+        <TypeChipButton
+          key={chip.value}
+          chip={chip}
+          total={total}
+          isSelected={selected.includes(chip.value)}
+          onToggle={onToggle}
+        />
+      ))}
+      {overflow ? (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((open) => !open)}
+          data-test-subj="nightshiftKnowledgeTypeChipsMore"
+          className={css`
+            flex: none;
+            padding: ${euiTheme.size.xs} ${euiTheme.size.s};
+            border-radius: ${euiTheme.border.radius.medium};
+            font-size: ${euiTheme.font.scale.xs * euiTheme.base}px;
+            color: ${euiTheme.colors.textPrimary};
+            &:hover {
+              background: ${euiTheme.colors.backgroundBaseInteractiveHover};
+            }
+          `}
+        >
+          {expanded
+            ? i18n.translate('xpack.nightshift.knowledge.stats.typesLess', {
+                defaultMessage: 'Less',
+              })
+            : i18n.translate('xpack.nightshift.knowledge.stats.typesMore', {
+                defaultMessage: '+{count}',
+                values: { count: hidden },
+              })}
+        </button>
+      ) : null}
     </div>
   );
 };
@@ -250,15 +399,19 @@ export const StatsRow = ({
   stats,
   selectedLevels = [],
   onToggleLevel,
+  types = [],
+  selectedTypes = [],
+  onToggleType,
 }: {
   stats: WikiStats;
   selectedLevels?: ConfidenceLevel[];
   onToggleLevel?: (level: ConfidenceLevel) => void;
+  /** The entry types with how many entries each has, biggest first. */
+  types?: TypeChip[];
+  selectedTypes?: string[];
+  onToggleType?: (value: string) => void;
 }) => {
   const { euiTheme } = useEuiTheme();
-  const [element, setElement] = useState<HTMLDivElement | null>(null);
-  const width = useElementWidth(element);
-  const compact = width !== undefined && width < STATS_COMPACT_BELOW;
   const label = i18n.translate('xpack.nightshift.knowledge.stats.entries', {
     defaultMessage: 'Entries',
   });
@@ -268,44 +421,52 @@ export const StatsRow = ({
       hasShadow={false}
       paddingSize="none"
       data-test-subj="nightshiftKnowledgeStats"
-      panelRef={setElement}
       className={css`
         display: flex;
-        overflow-x: auto;
+        align-items: center;
       `}
     >
-      <div
-        aria-label={`${stats.entries} ${label}`}
-        data-test-subj="nightshiftKnowledgeStat-entries"
-        className={`${tileClass(euiTheme, false, true)} ${css`
-          flex: none;
-          min-inline-size: 110px;
-        `}`}
-      >
-        <EuiIcon type="document" aria-hidden />
-        <span>
-          <span
-            className={css`
-              display: block;
-              font-size: ${euiTheme.base * 1.25}px;
-              font-weight: ${euiTheme.font.weight.bold};
-              line-height: 1.2;
-              color: ${euiTheme.colors.textHeading};
-            `}
-          >
-            {stats.entries.toLocaleString()}
+      <>
+        <div
+          aria-label={`${stats.entries} ${label}`}
+          data-test-subj="nightshiftKnowledgeStat-entries"
+          className={`${tileClass(euiTheme, false, true)} ${css`
+            flex: none;
+            min-inline-size: 110px;
+          `}`}
+        >
+          <EuiIcon type="document" aria-hidden />
+          <span>
+            <span
+              className={css`
+                display: block;
+                font-size: ${euiTheme.base * 1.25}px;
+                font-weight: ${euiTheme.font.weight.bold};
+                line-height: 1.2;
+                color: ${euiTheme.colors.textHeading};
+              `}
+            >
+              {stats.entries.toLocaleString()}
+            </span>
+            <EuiText size="xs" color="subdued">
+              {label}
+            </EuiText>
           </span>
-          <EuiText size="xs" color="subdued">
-            {label}
-          </EuiText>
-        </span>
-      </div>
-      <ConfidenceBreakdown
-        levels={stats.levels}
-        selected={selectedLevels}
-        compact={compact}
-        onToggle={onToggleLevel ?? (() => undefined)}
-      />
+        </div>
+        {types.length > 0 ? (
+          <TypeChips
+            types={types}
+            total={stats.entries}
+            selected={selectedTypes}
+            onToggle={onToggleType ?? (() => undefined)}
+          />
+        ) : null}
+        <ConfidenceBreakdown
+          levels={stats.levels}
+          selected={selectedLevels}
+          onToggle={onToggleLevel ?? (() => undefined)}
+        />
+      </>
     </EuiPanel>
   );
 };
