@@ -25,6 +25,10 @@ jest.mock('@elastic/eui', () => {
   };
 });
 
+const mockUseWorkflowsExperimentalUiSetting = jest.fn().mockReturnValue(false);
+jest.mock('../../../hooks/use_workflows_experimental_ui_setting', () => ({
+  useWorkflowsExperimentalUiSetting: () => mockUseWorkflowsExperimentalUiSetting(),
+}));
 jest.mock('../../../hooks/use_kibana');
 
 jest.mock('../../validate_workflow_yaml/model/use_workflow_json_schema', () => ({
