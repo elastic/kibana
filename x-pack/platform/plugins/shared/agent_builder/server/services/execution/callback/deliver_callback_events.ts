@@ -7,7 +7,6 @@
 
 import {
   EMPTY,
-  concat,
   from,
   concatMap,
   concatWith,
@@ -35,7 +34,6 @@ import {
   type ChatCallbackToolCall,
   type ChatEvent,
   type ExecutionTerminatedEvent,
-  type RoundCompleteEvent,
   type SurfacePayload,
 } from '@kbn/agent-builder-common';
 import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
@@ -144,15 +142,14 @@ export const deliverFailureCallback = async ({
  * Delivers the execution's events to its configured callback URL, resolving once every
  * delivery has finished. Never rejects; a no-op when the execution has no callback.
  *
- * The terminal events, execution_terminated then round_complete, are deferred until the stream
- * completes, so they are only delivered after the conversation has been persisted. Both carry the
- * same idempotency key, so a consumer acts on whichever it handles first. If the stream errors
- * first (e.g. the persistence write failed), both are skipped and a failure callback is sent
- * instead.
+ * The terminal event, execution_terminated, is deferred until the stream completes, so it is only
+ * delivered after the conversation has been persisted. If the stream errors first (e.g. the
+ * persistence write failed), it is skipped and a failure callback is sent instead. round_complete
+ * is not delivered: execution_terminated is the only terminal event of a completed run.
  *
  * execution_terminated also carries two fields that are never stored: the response message ready
- * to post on the surface (also added to round_complete), rendered with the attachments of the
- * stored conversation, and a summary of the tool calls seen on the stream.
+ * to post on the surface, rendered with the attachments of the stored conversation, and a summary
+ * of the tool calls seen on the stream.
  */
 export const deliverCallbackEvents = ({
   execution,
@@ -187,7 +184,7 @@ export const deliverCallbackEvents = ({
       return EMPTY;
     }
 
-    const isTerminal = isExecutionTerminatedEvent(event) || isRoundCompleteEvent(event);
+    const isTerminal = isExecutionTerminatedEvent(event);
 
     // Deferred so the request only starts once subscribed, after the previous delivery settled.
     return defer(() =>
@@ -213,7 +210,6 @@ export const deliverCallbackEvents = ({
 
   return new Promise<void>((resolve) => {
     let executionTerminatedEvent: ExecutionTerminatedEvent | undefined;
-    let roundCompleteEvent: RoundCompleteEvent | undefined;
 
     const toolCalls = new Map<string, ChatCallbackToolCall>();
 
@@ -227,6 +223,8 @@ export const deliverCallbackEvents = ({
             // These notifications are included in the completed round's steps.
             !isMessageDeliveredEvent(event) &&
             !isInterimAnswerEvent(event) &&
+            // execution_terminated is the terminal event consumers act on.
+            !isRoundCompleteEvent(event) &&
             // The failure callback is the only terminal representation of a failed or aborted run.
             !isExecutionFailedEvent(event) &&
             !isExecutionAbortedEvent(event)
@@ -243,23 +241,17 @@ export const deliverCallbackEvents = ({
           }
         }),
         concatMap((event) => {
-          // Hold the terminal events back until the stream completes (persistence succeeded).
+          // Hold the terminal event back until the stream completes (persistence succeeded).
           if (isExecutionTerminatedEvent(event)) {
             executionTerminatedEvent = event;
 
             return EMPTY;
           }
 
-          if (isRoundCompleteEvent(event)) {
-            roundCompleteEvent = event;
-
-            return EMPTY;
-          }
-
           return deliverEvent(event);
         }),
-        // Deliver the buffered terminal events last, only on successful completion. On a stream
-        // error concatWith propagates it to catchError below, skipping these deliveries.
+        // Deliver the buffered terminal event last, only on successful completion. On a stream
+        // error concatWith propagates it to catchError below, skipping this delivery.
         concatWith(
           defer(() =>
             from(
@@ -276,17 +268,12 @@ export const deliverCallbackEvents = ({
             )
           ).pipe(
             concatMap((surfacePayload) =>
-              concat(
-                deliverEvent(
-                  executionTerminatedEvent && {
-                    ...executionTerminatedEvent,
-                    surface_payload: surfacePayload,
-                    tool_calls: [...toolCalls.values()],
-                  }
-                ),
-                deliverEvent(
-                  roundCompleteEvent && { ...roundCompleteEvent, surface_payload: surfacePayload }
-                )
+              deliverEvent(
+                executionTerminatedEvent && {
+                  ...executionTerminatedEvent,
+                  surface_payload: surfacePayload,
+                  tool_calls: [...toolCalls.values()],
+                }
               )
             )
           )
