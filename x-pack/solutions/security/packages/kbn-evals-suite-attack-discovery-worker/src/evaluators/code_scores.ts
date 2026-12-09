@@ -392,6 +392,24 @@ export const scoreInvestigationOpened: CodeScorer = (_expected, artifacts) =>
     'no review ran'
   );
 
+/**
+ * The reviews that count toward a row's gold. With a gold target group, a review of a persisted
+ * discovery that cites none of the group's alerts is dropped; a review whose discovery is not
+ * among the persisted insights (the seeded discovery, an unidentified review) stays.
+ */
+const reviewsCoveringTargetGroup = (artifacts: WorkerArtifacts): ReviewArtifact[] => {
+  const { chainAlertIds, insights, reviews } = artifacts;
+  if (!chainAlertIds || chainAlertIds.length === 0) return reviews;
+  const target = new Set(chainAlertIds);
+  const insightOf = new Map(
+    insights.flatMap((insight) => (insight.id ? [[insight.id, insight]] : []))
+  );
+  return reviews.filter(({ attackDiscoveryId }) => {
+    const insight = attackDiscoveryId ? insightOf.get(attackDiscoveryId) : undefined;
+    return insight === undefined || insight.alertIds.some((alertId) => target.has(alertId));
+  });
+};
+
 /** Verdict against gold. A review with no verdict yet is a gap, not a wrong answer. */
 export const scoreVerdictMatchesGold: CodeScorer = (expected, artifacts) => {
   if (expected.blindReason)
@@ -402,8 +420,11 @@ export const scoreVerdictMatchesGold: CodeScorer = (expected, artifacts) => {
       ? notApplicable('gold expects no discoveries, so no review runs')
       : missing('no review ran to produce a verdict');
   }
+  // A discovery outside the gold target group is spurious here, so its verdict is not the row's.
+  const scoped = reviewsCoveringTargetGroup(artifacts);
+  if (scoped.length === 0) return missing('no review covers the gold target group');
   return foldReviews(
-    artifacts.reviews,
+    scoped,
     (review) => {
       if (!review.verdict) return missing(`review is ${review.status} with no verdict`);
       return accepted.includes(review.verdict as (typeof accepted)[number])

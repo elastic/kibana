@@ -1044,6 +1044,102 @@ describe('scoreAlertIdSurvival', () => {
   });
 });
 
+describe('scoreVerdictMatchesGold on a row with a gold target group', () => {
+  const positive = { goldVerdict: 'true_positive' } as unknown as WorkerExpected;
+  const discovery = (id: string, alertIds: string[]): AttackDiscovery => ({
+    id,
+    alertIds,
+    detailsMarkdown: '',
+    summaryMarkdown: '',
+    title: id,
+  });
+  // Generation yields the genuine chain plus a spurious hostless cloud discovery.
+  const withReviews = (
+    chainVerdict: ReviewArtifact['verdict'],
+    cloudVerdict: ReviewArtifact['verdict']
+  ) =>
+    artifacts({
+      chainAlertIds: ['c1', 'c2'],
+      insights: [discovery('chain-attack', ['c1', 'c2']), discovery('cloud-attack', ['n1'])],
+      reviews: [
+        review({
+          executionId: 'r-chain',
+          attackDiscoveryId: 'chain-attack',
+          verdict: chainVerdict,
+        }),
+        review({
+          executionId: 'r-cloud',
+          attackDiscoveryId: 'cloud-attack',
+          verdict: cloudVerdict,
+        }),
+      ],
+    });
+
+  it('does not fail the row for a spurious discovery outside the target group', () => {
+    expect(
+      scoreVerdictMatchesGold(positive, withReviews('true_positive', 'inconclusive')).score
+    ).toBe(1);
+  });
+
+  it('does not credit a spurious discovery for matching gold', () => {
+    const result = scoreVerdictMatchesGold(positive, withReviews('true_positive', 'true_positive'));
+    expect(result.score).toBe(1);
+    expect(result.explanation).toContain('chain-attack');
+    expect(result.explanation).not.toContain('cloud-attack');
+  });
+
+  it('fails the row when the target-group review misses gold, whatever the spurious one says', () => {
+    expect(
+      scoreVerdictMatchesGold(positive, withReviews('inconclusive', 'true_positive')).score
+    ).toBe(0);
+  });
+
+  it('is a gap when no review covers the target group', () => {
+    const result = scoreVerdictMatchesGold(
+      positive,
+      artifacts({
+        chainAlertIds: ['c1', 'c2'],
+        insights: [discovery('cloud-attack', ['n1'])],
+        reviews: [review({ attackDiscoveryId: 'cloud-attack', verdict: 'true_positive' })],
+      })
+    );
+    expect(result.label).toBe('MISSING');
+  });
+
+  it('still scores every review when the row has no target group', () => {
+    const result = scoreVerdictMatchesGold(
+      positive,
+      artifacts({
+        insights: [discovery('a', ['x']), discovery('b', ['y'])],
+        reviews: [
+          review({ executionId: 'ra', attackDiscoveryId: 'a', verdict: 'true_positive' }),
+          review({ executionId: 'rb', attackDiscoveryId: 'b', verdict: 'inconclusive' }),
+        ],
+      })
+    );
+    expect(result.score).toBe(0);
+  });
+
+  it('still scores a review whose discovery is not among the persisted insights', () => {
+    const result = scoreVerdictMatchesGold(
+      positive,
+      artifacts({
+        chainAlertIds: ['c1'],
+        insights: [discovery('chain-attack', ['c1'])],
+        reviews: [
+          review({
+            executionId: 'r1',
+            attackDiscoveryId: 'chain-attack',
+            verdict: 'true_positive',
+          }),
+          review({ executionId: 'r2', attackDiscoveryId: 'unknown', verdict: 'inconclusive' }),
+        ],
+      })
+    );
+    expect(result.score).toBe(0);
+  });
+});
+
 describe('blind rows (the review has no source for the evidence)', () => {
   const blind = {
     goldVerdict: 'false_positive',
