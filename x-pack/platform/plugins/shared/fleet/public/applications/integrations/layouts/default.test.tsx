@@ -6,11 +6,20 @@
  */
 
 import React from 'react';
-import { fireEvent } from '@testing-library/react';
+import { fireEvent, waitFor } from '@testing-library/react';
 
 import { createIntegrationsTestRendererMock } from '../../../mock';
 import { AddIntegrationModalContext } from '../../../hooks';
+import { sendGetPackageInfoByKey } from '../../../hooks/use_request/epm';
 import type { AddIntegrationModalStart } from '../add_integration_modal/types';
+
+jest.mock('../../../hooks/use_request/epm', () => ({
+  ...jest.requireActual('../../../hooks/use_request/epm'),
+  sendGetPackageInfoByKey: jest.fn(),
+}));
+const mockSendGetPackageInfoByKey = sendGetPackageInfoByKey as jest.MockedFunction<
+  typeof sendGetPackageInfoByKey
+>;
 
 import { DefaultLayout } from './default';
 
@@ -113,22 +122,63 @@ describe('DefaultLayout Add integration button', () => {
     expect(result.queryByTestId('mockAddIntegrationModal')).not.toBeInTheDocument();
   });
 
-  it('closes the modal and opens the add integration page on selection', () => {
+  it('does not render the button without the privilege to add integrations', () => {
+    const renderer = createIntegrationsTestRendererMock();
+    const { authz } = renderer.startServices;
+    renderer.startServices.authz = {
+      ...authz,
+      integrations: { ...authz.integrations, all: false },
+    };
+    renderer.mountHistory.push('/installed');
+    const result = renderer.render(
+      <AddIntegrationModalContext.Provider value={createModalStart(true)}>
+        <DefaultLayout section="manage">
+          <div>child</div>
+        </DefaultLayout>
+      </AddIntegrationModalContext.Provider>
+    );
+    expect(result.queryByTestId('integrationsHeaderAddIntegrationButton')).not.toBeInTheDocument();
+  });
+
+  it('closes the modal and opens the add integration page on selection', async () => {
+    mockSendGetPackageInfoByKey.mockResolvedValue({
+      data: { item: { name: 'apache', type: 'integration', policy_templates: [{ name: 'logs' }] } },
+    } as any);
     const { renderer, result } = renderWithModal(createModalStart(true));
 
     fireEvent.click(result.getByTestId('integrationsHeaderAddIntegrationButton'));
     fireEvent.click(result.getByText('select'));
 
     expect(result.queryByTestId('mockAddIntegrationModal')).not.toBeInTheDocument();
-    expect(renderer.startServices.application.navigateToApp).toHaveBeenCalledWith(
-      'integrations',
-      expect.objectContaining({
-        path: '/detail/apache-1.0.0/add-integration/logs',
-        state: expect.objectContaining({
-          onCancelUrl: '/mock/installed',
-          onCancelNavigateTo: ['integrations', { path: '/installed' }],
-        }),
-      })
+    await waitFor(() =>
+      expect(renderer.startServices.application.navigateToApp).toHaveBeenCalledWith(
+        'integrations',
+        {
+          path: '/detail/apache-1.0.0/add-integration/logs',
+          // Only Cancel is routed, so Save follows the deployment mode picked on the page.
+          state: {
+            onCancelUrl: '/mock/installed',
+            onCancelNavigateTo: ['integrations', { path: '/installed' }],
+          },
+        }
+      )
+    );
+  });
+
+  it('opens the overview page of a package without an add integration flow', async () => {
+    mockSendGetPackageInfoByKey.mockResolvedValue({
+      data: { item: { name: 'apache', type: 'content' } },
+    } as any);
+    const { renderer, result } = renderWithModal(createModalStart(true));
+
+    fireEvent.click(result.getByTestId('integrationsHeaderAddIntegrationButton'));
+    fireEvent.click(result.getByText('select'));
+
+    await waitFor(() =>
+      expect(renderer.startServices.application.navigateToApp).toHaveBeenCalledWith(
+        'integrations',
+        { path: '/detail/apache-1.0.0/overview?integration=logs' }
+      )
     );
   });
 });

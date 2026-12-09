@@ -14,10 +14,29 @@ import type {
   AddIntegrationModalSelection,
   AddIntegrationModalStart,
 } from '../add_integration_modal/types';
-import { useAddIntegrationModal, useStartServices } from '../hooks';
+import type { CreatePackagePolicyRouteState } from '../types';
+import {
+  sendGetPackageInfoByKey,
+  useAddIntegrationModal,
+  useAuthz,
+  useStartServices,
+} from '../hooks';
+import { canAddToAgentPolicy, shouldAddIntegrationFromCatalog } from '../../../../common/services';
 import { pkgKeyFromPackageInfo } from '../services';
-import { getInstallPkgRouteOptions } from '../sections/epm/screens/detail/utils';
-import { INTEGRATIONS_PLUGIN_ID } from '../constants';
+import { INTEGRATIONS_PLUGIN_ID, pagePathGetters } from '../constants';
+
+/** Whether the package has an add integration flow, rather than only an overview page. */
+const hasAddIntegrationFlow = async (pkgName: string, pkgVersion: string): Promise<boolean> => {
+  const { data } = await sendGetPackageInfoByKey(pkgName, pkgVersion, { ignoreUnverified: true });
+  // Keep the add flow when the package can't be classified, like the catalogue tiles do.
+  if (!data?.item) {
+    return true;
+  }
+  return canAddToAgentPolicy({
+    name: pkgName,
+    addIntegrationFromCatalog: shouldAddIntegrationFromCatalog(data.item),
+  });
+};
 
 const HeaderButtonWithModal: React.FC<{
   addIntegrationModal: AddIntegrationModalStart;
@@ -29,23 +48,31 @@ const HeaderButtonWithModal: React.FC<{
 
   const onClose = useCallback(() => setIsOpen(false), []);
 
-  // Until the install wizard lives in the modal, a selection opens the existing add integration page.
+  // Until the install wizard lives in the modal, a selection opens the existing add integration page,
+  // or the overview page of packages without an add integration flow (content, documentation-only,
+  // assets-only).
   const onSelect = useCallback(
-    ({ pkgName, pkgVersion, integration }: AddIntegrationModalSelection) => {
+    async ({ pkgName, pkgVersion, integration }: AddIntegrationModalSelection) => {
       setIsOpen(false);
-      const [appId, { path, state }] = getInstallPkgRouteOptions({
-        currentPath: history.createHref(history.location),
-        pkgkey: pkgKeyFromPackageInfo({ name: pkgName, version: pkgVersion }),
-        integration: integration ?? null,
-      });
+      const pkgkey = pkgKeyFromPackageInfo({ name: pkgName, version: pkgVersion });
+      const integrationOpts: { integration?: string } = integration ? { integration } : {};
+
+      if (!(await hasAddIntegrationFlow(pkgName, pkgVersion))) {
+        application.navigateToApp(INTEGRATIONS_PLUGIN_ID, {
+          path: pagePathGetters.integration_details_overview({ pkgkey, ...integrationOpts })[1],
+        });
+        return;
+      }
+
       const { pathname, search } = history.location;
-      application.navigateToApp(appId, {
-        path,
-        // Cancel returns to the Integrations page the user opened the modal from.
-        state: {
-          ...state,
-          onCancelNavigateTo: [INTEGRATIONS_PLUGIN_ID, { path: `${pathname}${search}` }],
-        },
+      // Only Cancel is routed: Save follows the deployment mode the user picks on the page.
+      const state: CreatePackagePolicyRouteState = {
+        onCancelNavigateTo: [INTEGRATIONS_PLUGIN_ID, { path: `${pathname}${search}` }],
+        onCancelUrl: history.createHref(history.location),
+      };
+      application.navigateToApp(INTEGRATIONS_PLUGIN_ID, {
+        path: pagePathGetters.add_integration_to_policy({ pkgkey, ...integrationOpts })[1],
+        state,
       });
     },
     [application, history]
@@ -73,11 +100,15 @@ const HeaderButtonWithModal: React.FC<{
   );
 };
 
-/** Opens the Add integration modal from the Integrations page header, behind its feature flag. */
+/**
+ * Opens the Add integration modal from the Integrations page header, behind its feature flag, for
+ * users who can add integrations.
+ */
 export const AddIntegrationHeaderButton: React.FC = () => {
   const addIntegrationModal = useAddIntegrationModal();
+  const canAddIntegrations = useAuthz().integrations.all;
 
-  return addIntegrationModal ? (
+  return addIntegrationModal && canAddIntegrations ? (
     <HeaderButtonWithModal addIntegrationModal={addIntegrationModal} />
   ) : null;
 };
