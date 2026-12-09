@@ -18,7 +18,7 @@ import { apiPrivileges } from '../../common/features';
 import { AiIndexNotFoundError, AiIndexWriteForbiddenError } from '../ai_indices/errors';
 import { BackgroundWriteTracker } from '../session_memory/background_write_tracker';
 import type { SessionEventsService } from '../session_events/types';
-import type { SessionMemoryService } from '../session_memory/types';
+import type { SessionMemory, SessionMemoryService } from '../session_memory/types';
 import type { SessionMemoryClientDeps } from './client';
 import { createSessionMemoryClient } from './client';
 import {
@@ -520,6 +520,14 @@ describe('session memory client', () => {
       expect(sessionMemory.remember).not.toHaveBeenCalled();
     });
 
+    it('passes when the memory happened to the session memory service', async () => {
+      await remember({ occurredAt: '2023-01-08T10:00:00+01:00' });
+
+      expect(remembered()[1]).toEqual(
+        expect.objectContaining({ occurredAt: '2023-01-08T10:00:00+01:00' })
+      );
+    });
+
     it('remembers in the background under a generated id with deduplicated AI indices', async () => {
       const { id } = await remember({ aiIndexIds: ['ops-memory', 'ops-memory'] });
 
@@ -550,6 +558,37 @@ describe('session memory client', () => {
 
       expect(sessionMemory.get).toHaveBeenCalledWith({ space: 'marketing', userId: 'jdoe' }, 'm1');
       expect(remembered()[1]).toMatchObject({ id: 'm1' });
+    });
+
+    const revisedMemory = (occurredAt: string): SessionMemory => ({
+      id: 'm1',
+      sessionId: 's1',
+      userId: 'jdoe',
+      aiIndexIds: [],
+      content: 'existing',
+      attributes: {},
+      occurredAt,
+      revisedAt: '2026-11-08T09:00:00.000Z',
+    });
+
+    it('keeps the date of the memory it revises when the revision sends none', async () => {
+      sessionMemory.get.mockResolvedValueOnce(revisedMemory('2023-01-08T09:00:00.000Z'));
+
+      await remember({ id: 'm1' });
+
+      expect(remembered()[1]).toEqual(
+        expect.objectContaining({ occurredAt: '2023-01-08T09:00:00.000Z' })
+      );
+    });
+
+    it('uses the date a revision sends over the one of the memory it revises', async () => {
+      sessionMemory.get.mockResolvedValueOnce(revisedMemory('2023-01-08T09:00:00.000Z'));
+
+      await remember({ id: 'm1', occurredAt: '2024-02-01T00:00:00.000Z' });
+
+      expect(remembered()[1]).toEqual(
+        expect.objectContaining({ occurredAt: '2024-02-01T00:00:00.000Z' })
+      );
     });
 
     it('does not look up the memory when no id is given', async () => {
@@ -701,7 +740,7 @@ describe('session memory client', () => {
         ]);
       });
 
-      it('logs a ResponseError status without its reason or body', async () => {
+      it('logs a ResponseError status and exception type without its reason or body', async () => {
         sessionMemory.remember.mockRejectedValueOnce(
           new errors.ResponseError(
             elasticsearchClientMock.createApiResponse({
@@ -719,13 +758,33 @@ describe('session memory client', () => {
         const { id } = await rememberAndSettle();
 
         expect(logger.error).toHaveBeenCalledWith(
-          `Failed to remember session memory [id=${id}]: ResponseError (status 400)`
+          `Failed to remember session memory [id=${id}]: ResponseError (status 400, mapper_parsing_exception)`
         );
         expect(auditedEvents()).toEqual([
           expect.objectContaining({
-            error: { code: 'ResponseError', message: 'ResponseError (status 400)' },
+            error: {
+              code: 'ResponseError',
+              message: 'ResponseError (status 400, mapper_parsing_exception)',
+            },
           }),
         ]);
+      });
+
+      it('leaves an exception type that is not a plain identifier out of the log', async () => {
+        sessionMemory.remember.mockRejectedValueOnce(
+          new errors.ResponseError(
+            elasticsearchClientMock.createApiResponse({
+              statusCode: 400,
+              body: { error: { type: "Preview of field's value: 'top-secret memory content'" } },
+            })
+          )
+        );
+
+        const { id } = await rememberAndSettle();
+
+        expect(logger.error).toHaveBeenCalledWith(
+          `Failed to remember session memory [id=${id}]: ResponseError (status 400)`
+        );
       });
 
       it('logs and audits a non-Error rejection without the rejected value', async () => {

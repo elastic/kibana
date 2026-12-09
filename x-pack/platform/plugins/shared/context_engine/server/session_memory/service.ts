@@ -10,6 +10,7 @@ import type { ErrorCause, QueryDslQueryContainer } from '@elastic/elasticsearch/
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { MAX_SESSION_MEMORY_FORGET_IDS } from '@kbn/context-engine-common';
 import { MAX_RECALL_SESSION_IDS, MAX_SESSION_MEMORY_SEARCH_SIZE } from '../../common/constants';
+import { toIsoDate } from '../../common/validation';
 import { SESSION_MEMORY_DATA_STREAM } from './data_streams';
 import type {
   ForgetResult,
@@ -31,6 +32,15 @@ const assertScope = ({ space, userId }: SessionMemoryScope): void => {
   if (userId.trim() === '') {
     throw new Error('Session memory scope requires a non-empty userId');
   }
+};
+
+/** Normalizes an ISO 8601 date and time to UTC, so every stored `occurred_at` has the same form. */
+const toStoredOccurredAt = (value: string): string => {
+  const date = toIsoDate(value);
+  if (date === undefined) {
+    throw new Error('occurred_at must be an ISO 8601 date and time');
+  }
+  return date;
 };
 
 // Every read and delete goes through this filter, so a memory in another space or of another user
@@ -81,6 +91,7 @@ export const toSessionMemory = (revision: StoredMemoryRevision): SessionMemory =
   aiIndexIds: revision.ai_index_id,
   content: revision.content,
   attributes: revision.attributes ?? {},
+  ...(revision.occurred_at !== undefined && { occurredAt: revision.occurred_at }),
   revisedAt: revision['@timestamp'],
 });
 
@@ -156,7 +167,14 @@ export const createSessionMemoryService = (
   remember: async (scope, input) => {
     assertScope(scope);
     const { space, userId } = scope;
-    const { id = randomUUID(), sessionId, content, aiIndexIds = [], attributes = {} } = input;
+    const {
+      id = randomUUID(),
+      sessionId,
+      content,
+      aiIndexIds = [],
+      attributes = {},
+      occurredAt,
+    } = input;
     await esClient.index<StoredMemoryRevision>({
       index: SESSION_MEMORY_DATA_STREAM,
       op_type: 'create',
@@ -170,6 +188,7 @@ export const createSessionMemoryService = (
         ai_index_id: aiIndexIds,
         content,
         attributes,
+        ...(occurredAt !== undefined && { occurred_at: toStoredOccurredAt(occurredAt) }),
       },
     });
     return { id };

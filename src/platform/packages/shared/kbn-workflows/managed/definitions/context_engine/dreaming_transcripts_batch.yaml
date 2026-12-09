@@ -93,7 +93,7 @@ steps:
         Write one item per piece of knowledge: when ROUNDS restate or refine it, write it once, with the refined values and every round that states it in source_memory_ids. When later ROUNDS change a value an item holds, such as a count, an amount, a measurement or a goal, write the latest value and keep the earlier ones with when they held, such as "gets 28 miles per gallon as of May 2023, down from 30 in February 2023". When later ROUNDS show it is no longer true, write what holds now.
         {%- if consts.fact_types.size > 0 %}
 
-        Facts are read on their own, without the conversation, so write each one to stand alone: name what it is about in its title and content, keep every name, number, code and date exactly as stated, and give dates in full rather than as "yesterday" or "next week", working them out from when the round ended.
+        Facts are read on their own, without the conversation, so write each one to stand alone: name what it is about in its title and content, keep every name, number, code and date exactly as stated, and give dates in full rather than as "yesterday" or "next week", working them out from when the round happened (its occurred_at, or its updated_at when it has none).
 
         State the knowledge itself rather than quoting the conversation, and leave out who said it and how it was found. When a round holds several separate pieces of knowledge, write a fact for each.
         {%- endif %}
@@ -134,7 +134,7 @@ steps:
 
         {{ consts.instructions }}
 
-        ROUNDS (one per line; each session's turns are together and in order, with its id in attributes["session.id"]; updated_at is when the turn ended):
+        ROUNDS (one per line; each session's turns are together and in order, with its id in attributes["session.id"]; occurred_at is when the turn happened; updated_at is when it was saved):
         {%- for round in steps.load.output.memories %}
         {{ round | json }}
         {%- endfor %}
