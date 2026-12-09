@@ -299,9 +299,7 @@ apiTest.describe(
               deriveUiamAttestationKey(MOCK_IDP_UIAM_KIBANA_ENCRYPTION_KEY),
               new HTTPAuthorizationHeader(
                 'ApiKey',
-                (
-                  await otherInternalUiamApiKeyResponse.json()
-                ).key
+                (await otherInternalUiamApiKeyResponse.json()).key
               )
             ),
           },

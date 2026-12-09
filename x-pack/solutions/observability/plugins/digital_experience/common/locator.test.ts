@@ -53,6 +53,22 @@ describe('DigitalExperienceLocatorDefinition', () => {
     );
   });
 
+  it('opens the report of the Reports tab, and the gallery without a known one', async () => {
+    expect(
+      await pathOf({ serviceName: 'storefront-web', tab: 'reports', report: 'scorecard' })
+    ).toBe('/storefront-web/reports/scorecard');
+    expect(
+      await pathOf({
+        serviceName: 'storefront-web',
+        tab: 'reports',
+        report: '../admin' as DigitalExperienceLocatorParams['report'],
+      })
+    ).toBe('/storefront-web/reports');
+    expect(
+      await pathOf({ serviceName: 'storefront-web', tab: 'errors', report: 'scorecard' })
+    ).toBe('/storefront-web/errors');
+  });
+
   it('opens the Overview for a tab it does not know', async () => {
     expect(
       await pathOf({
@@ -134,6 +150,7 @@ describe('DigitalExperienceLocatorDefinition', () => {
       withJsErrors: true,
       withFailedRequests: true,
       withFrustration: true,
+      withReplay: true,
       frustrationTarget: '#pay',
       frustrationPage: '/checkout',
       page: 2,
@@ -143,7 +160,7 @@ describe('DigitalExperienceLocatorDefinition', () => {
     });
 
     expect(path).toBe(
-      '/storefront-web/sessions?frustrationPage=%2Fcheckout&frustrationTarget=%23pay&page=2&perPage=50&sortDirection=desc&sortField=duration&source=otel&withFailedRequests=true&withFrustration=true&withJsErrors=true'
+      '/storefront-web/sessions?frustrationPage=%2Fcheckout&frustrationTarget=%23pay&page=2&perPage=50&sortDirection=desc&sortField=duration&source=otel&withFailedRequests=true&withFrustration=true&withJsErrors=true&withReplay=true'
     );
   });
 

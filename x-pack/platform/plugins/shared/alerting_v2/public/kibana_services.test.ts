@@ -6,24 +6,18 @@
  */
 
 import type { AlertingV2KibanaServices } from './kibana_services';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
-import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
-import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
-import { applicationServiceMock, coreMock, uiSettingsServiceMock } from '@kbn/core/public/mocks';
-import { lensPluginMock } from '@kbn/lens-plugin/public/mocks';
 
 const createMockServices = (): AlertingV2KibanaServices => ({
-  http: httpServiceMock.createStartContract(),
-  data: dataPluginMock.createStartContract(),
-  dataViews: dataViewPluginMocks.createStartContract(),
-  notifications: notificationServiceMock.createStartContract(),
-  application: applicationServiceMock.createStartContract(),
-  lens: lensPluginMock.createStartContract(),
+  http: {} as AlertingV2KibanaServices['http'],
+  data: {} as AlertingV2KibanaServices['data'],
+  dataViews: {} as AlertingV2KibanaServices['dataViews'],
+  notifications: {} as AlertingV2KibanaServices['notifications'],
+  application: {} as AlertingV2KibanaServices['application'],
+  lens: {} as AlertingV2KibanaServices['lens'],
   expressions: {} as AlertingV2KibanaServices['expressions'],
   uiActions: {} as AlertingV2KibanaServices['uiActions'],
-  uiSettings: uiSettingsServiceMock.createStartContract(),
-  featureFlags: coreMock.createStart().featureFlags,
+  uiSettings: {} as AlertingV2KibanaServices['uiSettings'],
+  featureFlags: {} as AlertingV2KibanaServices['featureFlags'],
   container: {} as AlertingV2KibanaServices['container'],
 });
 

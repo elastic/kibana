@@ -1,5 +1,5 @@
 {
-  "sha1": "ff66d47d38fab5bb05eef63a478fc18d4c58081c",
+  "sha1": "eca368a31f1e6b7137a18ce4d405e2b4afa79639",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -13,118 +13,6 @@
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/global.setup.ts",
         "line": 5,
         "column": 1
-      }
-    },
-    {
-      "id": "c8588d2004a116a-879855ef4ecd93b",
-      "title": "Entity Store dual-process union equivalence flag off: single-process extraction builds the baseline",
-      "expectedStatus": "skipped",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/dual_process_union_equivalence.spec.ts",
-        "line": 372,
-        "column": 15
-      }
-    },
-    {
-      "id": "c8588d2004a116a-72f3e03302fc3b9",
-      "title": "Entity Store dual-process union equivalence flag on: priority then non-priority matches single-process output",
-      "expectedStatus": "skipped",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/dual_process_union_equivalence.spec.ts",
-        "line": 385,
-        "column": 18
-      }
-    },
-    {
-      "id": "c8588d2004a116a-ce4317c5ca9ad92",
-      "title": "Entity Store dual-process union equivalence flag on: non-priority then priority gives the same entities and levels as single-process",
-      "expectedStatus": "skipped",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/dual_process_union_equivalence.spec.ts",
-        "line": 401,
-        "column": 23
-      }
-    },
-    {
-      "id": "c8588d2004a116a-ec4c198ff60b40c",
-      "title": "Entity Store dual-process union equivalence flag on: public stop and start act on both processes",
-      "expectedStatus": "skipped",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/dual_process_union_equivalence.spec.ts",
-        "line": 424,
-        "column": 25
-      }
-    },
-    {
-      "id": "c8588d2004a116a-177173137fbbdf1",
-      "title": "Entity Store dual-process union equivalence dual-process: run order decides newest and oldest values",
-      "expectedStatus": "skipped",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/dual_process_union_equivalence.spec.ts",
-        "line": 447,
-        "column": 6
-      }
-    },
-    {
-      "id": "c8588d2004a116a-2099f470353f8e7",
-      "title": "Entity Store dual-process union equivalence flag on: a forced sampling rate samples non-priority only",
-      "expectedStatus": "skipped",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/dual_process_union_equivalence.spec.ts",
-        "line": 483,
-        "column": 19
-      }
-    },
-    {
-      "id": "c8588d2004a116a-fa691e94a328f4b",
-      "title": "Entity Store dual-process union equivalence flag on: a lowered maxLogsPerWindow engages sampling dynamically, without an override",
-      "expectedStatus": "skipped",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/dual_process_union_equivalence.spec.ts",
-        "line": 514,
-        "column": 15
       }
     },
     {
@@ -188,7 +76,7 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction_broken_mapping.spec.ts",
         "line": 411,
-        "column": 9
+        "column": 17
       }
     },
     {
@@ -203,8 +91,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction_broken_mapping.spec.ts",
-        "line": 449,
-        "column": 23
+        "line": 450,
+        "column": 19
       }
     },
     {
@@ -220,7 +108,7 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction_broken_mapping.spec.ts",
         "line": 548,
-        "column": 22
+        "column": 9
       }
     },
     {
@@ -235,8 +123,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction_broken_mapping.spec.ts",
-        "line": 588,
-        "column": 67
+        "line": 590,
+        "column": 47
       }
     },
     {
@@ -251,8 +139,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction_broken_mapping.spec.ts",
-        "line": 715,
-        "column": 15
+        "line": 717,
+        "column": 25
       }
     },
     {
@@ -315,7 +203,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction.spec.ts",
-        "line": 84,
+        "line": 85,
         "column": 38
       }
     },
@@ -331,7 +219,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction.spec.ts",
-        "line": 107,
+        "line": 109,
         "column": 12
       }
     },
@@ -347,7 +235,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction.spec.ts",
-        "line": 146,
+        "line": 148,
         "column": 14
       }
     },
@@ -363,8 +251,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction.spec.ts",
-        "line": 173,
-        "column": 15
+        "line": 176,
+        "column": 24
       }
     },
     {
@@ -379,8 +267,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction.spec.ts",
-        "line": 200,
-        "column": 11
+        "line": 206,
+        "column": 18
       }
     },
     {
@@ -395,7 +283,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction.spec.ts",
-        "line": 441,
+        "line": 449,
         "column": 7
       }
     },
@@ -411,7 +299,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction.spec.ts",
-        "line": 592,
+        "line": 600,
         "column": 22
       }
     },
@@ -427,7 +315,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction.spec.ts",
-        "line": 645,
+        "line": 653,
         "column": 26
       }
     },
@@ -443,7 +331,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction.spec.ts",
-        "line": 720,
+        "line": 728,
         "column": 10
       }
     },
@@ -459,7 +347,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction.spec.ts",
-        "line": 748,
+        "line": 756,
         "column": 43
       }
     },
@@ -475,7 +363,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction.spec.ts",
-        "line": 783,
+        "line": 791,
         "column": 23
       }
     },
@@ -491,7 +379,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction.spec.ts",
-        "line": 866,
+        "line": 874,
         "column": 14
       }
     },
@@ -507,7 +395,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction.spec.ts",
-        "line": 938,
+        "line": 946,
         "column": 17
       }
     },
@@ -523,7 +411,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction.spec.ts",
-        "line": 1052,
+        "line": 1060,
         "column": 17
       }
     },
@@ -539,7 +427,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction.spec.ts",
-        "line": 1250,
+        "line": 1252,
         "column": 24
       }
     },
@@ -555,8 +443,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction.spec.ts",
-        "line": 1143,
-        "column": 66
+        "line": 1288,
+        "column": 24
       }
     },
     {
@@ -571,7 +459,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction.spec.ts",
-        "line": 1202,
+        "line": 1212,
         "column": 7
       }
     },
@@ -587,7 +475,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction.spec.ts",
-        "line": 1284,
+        "line": 1295,
         "column": 9
       }
     },
@@ -603,7 +491,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction.spec.ts",
-        "line": 1435,
+        "line": 1448,
         "column": 22
       }
     },

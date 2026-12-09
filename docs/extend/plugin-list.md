@@ -38,7 +38,7 @@ mapped_pages:
 | [discover](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/discover/README.md) | Discover is Kibana's data exploration application: a dynamic chart area above a document table with rich content, for querying and exploring Elasticsearch data. It runs in two query modes, classic (data view with KQL/Lucene) and ES\|QL. It also ships the saved search embeddable that renders Discover sessions on dashboards. |
 | [discoverShared](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/discover_shared/README.md) | A stateful layer to register shared features and provide an access point to discover without a direct dependency. |
 | [embeddable](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/embeddable/README.md) | Embeddables require registration in both server and public. |
-| [esql](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/esql/README.md) | The editor accepts the following properties: |
+| [esql](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/esql/README.md) | Plugin id esql. It wires the ES\|QL editor into Kibana and serves the backend the editor needs. |
 | [esqlDataGrid](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/esql_datagrid/README.md) | Contains a Discover-like table specifically for ES\|QL queries: |
 | [esUiShared](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/es_ui_shared/README.md) | This plugin contains reusable code in the form of self-contained modules (or libraries). Each of these modules exports a set of functionality relevant to the domain of the module. |
 | [eventAnnotation](https://github.com/elastic/kibana/blob/main/src/platform/plugins/private/event_annotation/README.md) | The Event Annotation service contains expressions for event annotations |
@@ -63,7 +63,7 @@ mapped_pages:
 | [kibanaOverview](https://github.com/elastic/kibana/blob/main/src/platform/plugins/private/kibana_overview/README.md) | An overview page highlighting Kibana apps |
 | [kibanaReact](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/kibana_react/README.md) | Tools for building React applications in Kibana. |
 | [kibanaUsageCollection](https://github.com/elastic/kibana/blob/main/src/platform/plugins/private/kibana_usage_collection/README.md) | This plugin registers the Platform Usage Collectors in Kibana. |
-| [kibanaUtils](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/kibana_utils/README.md) | Utilities for building Kibana plugins. |
+| [kibanaUtils](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/kibana_utils/README.md) | Deprecated compatibility plugin. Code in the Kibana repository should use the runtime-specific @kbn/kibana-utils-* packages instead. |
 | [kql](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/kql/README.md) | This plugin contains the kql autocomplete service and the UI KQL searchbar. |
 | [links](https://github.com/elastic/kibana/blob/main/src/platform/plugins/private/links/README.md) | This plugin adds the Links panel which allows authors to create hard links to navigate on click and bring all context from the source dashboard to the destination dashboard. |
 | [management](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/management/README.md) | This plugins contains the "Stack Management" page framework. It offers navigation and an API to link individual management section into it. This plugin does not contain any individual management section itself. |
@@ -101,7 +101,7 @@ mapped_pages:
 | [visTypeVislib](https://github.com/elastic/kibana/blob/main/src/platform/plugins/private/vis_types/vislib) | WARNING: Missing or empty README. |
 | [visTypeXy](https://github.com/elastic/kibana/blob/main/src/platform/plugins/private/vis_types/xy) | WARNING: Missing or empty README. |
 | [visualizationListing](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/visualization_listing/README.md) | This plugin contains the library listing page for visualizations. |
-| [visualizations](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/visualizations) | WARNING: Missing or empty README. |
+| [visualizations](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/visualizations/README.md) | The Visualizations plugin registers the visualization saved object type, the legacy_vis embeddable, and the vis type registries that the individual vis_types plugins add to. |
 
 ## x-pack/plugins [_x_packplugins]
 
@@ -139,7 +139,7 @@ mapped_pages:
 | [cloudLinks](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/private/cloud_integrations/cloud_links/README.md) | Adds all the links to the Elastic Cloud console. |
 | [cloudSecurityPosture](https://github.com/elastic/kibana/blob/main/x-pack/solutions/security/plugins/cloud_security_posture/README.md) | Cloud Posture automates the identification and remediation of risks across cloud infrastructures |
 | [connectorEventsBridge](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/connector_events_bridge/README.md) | Registers on the Actions inbound events hub and forwards connector events to Workflows via workflowsExtensions.getClient(request).emitEvent(...). This plugin disappears once Workflows can attach an identity to a workflow. |
-| [contentConnectors](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/content_connectors/README.mdx) | This plugin contains common assets and endpoints for the use of connectors in Kibana. Primarily used by the enterprise_search and serverless_search plugins. |
+| [contentConnectors](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/content_connectors/README.mdx) | This plugin contains common assets and endpoints for the use of content crawlers in Kibana. Primarily used by the enterprise_search and serverless_search plugins. |
 | [contextEngine](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/context_engine/README.md) | Server-side plugin for the Context Engine. |
 | [contextEngineAgentBuilder](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/context_engine_agent_builder/README.md) | Bridge plugin that wires Context Engine into Agent Builder on both server and browser. |
 | [crossClusterReplication](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/private/cross_cluster_replication/README.md) | You can run a local cluster and simulate a remote cluster within a single Kibana directory. |
@@ -154,6 +154,7 @@ mapped_pages:
 | [discoverEnhanced](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/private/discover_enhanced/README.md) | Contains the enhancements to the OSS discover app. |
 | [discoveries](https://github.com/elastic/kibana/blob/main/x-pack/solutions/security/plugins/discoveries/README.md) | Attack Discovery 2.0 decouples the generation pipeline from the monolithic elastic_assistant endpoint and runs each phase (alert retrieval → generation → validation → persistence) as a Kibana Workflows step. The Alerting Framework owns scheduling, alert persistence, and action execution (with full throttling/frequency support); the Workflows engine owns only the generation pipeline. |
 | [ecsDataQualityDashboard](https://github.com/elastic/kibana/blob/main/x-pack/solutions/security/plugins/ecs_data_quality_dashboard/README.md) | This plugin implements (server) APIs used to render the content of the Data Quality dashboard. |
+| [elasticApps](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/elastic_apps/README.md) | Connects a deployment to the Elastic apps (the Elastic app for Slack today) through the Relay service. Each app lives in its own folder under server/. The Slack app installs and confirms a workspace, binds and unbinds channels, and keeps the elastic-apps-slack connector in step with the stored relay-app-connection saved object. |
 | [elasticAssistant](https://github.com/elastic/kibana/blob/main/x-pack/solutions/security/plugins/elastic_assistant/README.md) | This plugin implements server APIs for the Elastic AI Assistant. Furthermore, it registers the Elastic Assistant in the navigation bar. |
 | [elasticAssistantSharedState](https://github.com/elastic/kibana/blob/main/x-pack/solutions/security/plugins/elastic_assistant_shared_state/README.md) | This plugin acts as a reactive bridge between the elastic assistant plugin and other plugins. It exposes an RxJS-based interface where: |
 | [elasticConsole](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/elastic_console/README.md) | Experimental — this feature is under active development and may change without notice. |
@@ -188,7 +189,6 @@ mapped_pages:
 | [inferenceEndpoint](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/inference_endpoint/README.md) | A Kibana plugin |
 | [inferenceWorkflows](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/inference_workflows/README.md) | Registers AI workflow steps (ai.prompt, ai.summarize, ai.classify) that use the inference plugin to power LLM-based automation in Kibana Workflows. |
 | [infra](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/infra/README.md) | This is the home of the infra plugin, which aims to provide a solution for the infrastructure monitoring use-case within Kibana. |
-| [ingestHub](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/ingest_hub/README.md) | Cross-solution onboarding page for adding data sources and integrations. Gated behind the ingestHub.enabled feature flag. |
 | [ingestPipelines](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/ingest_pipelines/README.md) | The ingest_pipelines plugin provides Kibana support for Elasticsearch's ingest pipelines. |
 | [intercepts](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/private/intercepts/README.md) | Contains business logic and orchestration for displaying the intercept dialog suited to the needs of Kibana, and is made available so that other solution teams might leverage this to register and schedule an intercept of their choosing |
 | [isomer](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/isomer/README.md) | Hosts Kibana's shared Isomer runtime with its primitive packs. The server-only plugin is always enabled and registers no routes, saved objects, or UI. |
@@ -205,6 +205,7 @@ mapped_pages:
 | [maintenanceWindows](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/maintenance_windows/README.md) | A Kibana plugin providing functionalities to manage maintenance windows. |
 | [maps](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/maps/README.md) | Visualize geo data from Elasticsearch or 3rd party geo-services. |
 | [metricsDataAccess](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/metrics_data_access/README.md) | Exposes utilities to access metrics data. |
+| [metricsExemplars](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/private/metrics_exemplars/README.md) | Draws metric exemplars on Lens XY charts and opens an exemplar's details in a flyout when it's clicked. |
 | [mitreAttack](https://github.com/elastic/kibana/blob/main/x-pack/solutions/security/plugins/mitre_attack/README.md) | Managed MITRE data source for Kibana. |
 | [ml](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/ml/readme.md) | This plugin provides access to the machine learning features provided by Elastic. |
 | [monitoring](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/private/monitoring/readme.md) | This plugin provides the Stack Monitoring kibana application. |
@@ -286,6 +287,7 @@ mapped_pages:
 | [usageApi](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/usage_api/README.md) | This plugin is used to report Usage metrics to our Cloud internal Usage API. |
 | [ux](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/ux/readme.md) | https://docs.elastic.dev/kibana-dev-docs/welcome |
 | [watcher](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/private/watcher/README.md) | This plugins adopts some conventions in addition to or in place of conventions in Kibana (at the time of the plugin's creation): |
+| [webCrawler](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/web_crawler/README.mdx) | This plugin will crawl a website into an Elasticsearch index. |
 | [workflowsExecutionEngine](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/workflows_execution_engine/README.md) | Stateless execution engine for workflows. |
 | [workflowsExtensions](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/workflows_extensions/README.md) | Extension point registry for workflow extensions. This plugin provides a centralized location for registering custom workflow extensions, including step types. |
 | [workflowsManagement](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/workflows_management/README.md) | This plugin contains the Workflows management application and APIs. |

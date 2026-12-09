@@ -96,10 +96,8 @@ export class GcsFileSystem extends AbstractFileSystem {
       );
 
       try {
-        await pipeline(
-          Readable.fromWeb(response.body as any),
-          meter,
-          createArchiveExtractor(this.log)
+        await pipeline(Readable.fromWeb(response.body as any), meter, async (source) =>
+          createArchiveExtractor(this.log, source)
         );
       } finally {
         stopBar();

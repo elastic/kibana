@@ -199,6 +199,7 @@ export function createDiscoverServicesMock(): DiscoverServices {
       id: session.id ?? 'new-session',
       managed: false,
     })),
+    delete: jest.fn(),
   };
 
   return {

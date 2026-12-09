@@ -8,7 +8,7 @@
 import type { IToasts } from '@kbn/core-notifications-browser';
 import type { DatasetQualityPluginStart } from '@kbn/dataset-quality-plugin/public';
 import type { DatasetQualityController } from '@kbn/dataset-quality-plugin/public/controller/dataset_quality';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   getDatasetQualityStateFromUrl,

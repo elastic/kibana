@@ -5,13 +5,9 @@
  * 2.0.
  */
 
-import type {
-  GaugeShape,
-  GaugeState as GaugeStateOriginal,
-} from '@kbn/expression-gauge-plugin/common';
+import type { GaugeShape } from '@kbn/expression-gauge-plugin/common';
 import { GaugeShapes } from '@kbn/expression-gauge-plugin/common';
 import { i18n } from '@kbn/i18n';
-import type { LensLayerType as LayerType } from '@kbn/lens-common';
 
 export type { GaugeVisualizationState } from '@kbn/lens-common';
 
@@ -23,11 +19,6 @@ export const GROUP_ID = {
   MAX: 'max',
   GOAL: 'goal',
 } as const;
-
-export type GaugeExpressionState = GaugeStateOriginal & {
-  layerId: string;
-  layerType: LayerType;
-};
 
 export const gaugeTitlesByType: Record<GaugeShape, string> = {
   [GaugeShapes.HORIZONTAL_BULLET]: i18n.translate('xpack.lens.gaugeHorizontal.gaugeLabel', {

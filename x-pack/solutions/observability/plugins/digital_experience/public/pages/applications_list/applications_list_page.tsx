@@ -10,15 +10,11 @@ import {
   EuiButton,
   EuiEmptyPrompt,
   EuiFieldSearch,
-  EuiFilterGroup,
   EuiFlexGroup,
   EuiFlexItem,
   EuiLink,
-  EuiNotificationBadge,
   EuiPageSection,
   EuiSpacer,
-  EuiTab,
-  EuiTabs,
 } from '@elastic/eui';
 import { AppHeader } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
@@ -31,12 +27,11 @@ import type {
   ApplicationType,
   PageLoadsOverTime,
 } from '../../../common/types/applications';
+import { ApplicationTabToolbar } from '../../components/application_tab_toolbar';
 import { ColumnSelector } from '../../components/column_selector';
-import { EnvironmentFilter } from '../../components/environment_filter';
 import { LoadErrorPrompt } from '../../components/load_error_prompt';
 import { MobileOnboardingPrompt } from '../../components/mobile_onboarding_prompt';
 import { MobileUnreadableDataPrompt } from '../../components/mobile_unreadable_data_prompt';
-import { TimeRangePicker } from '../../components/time_range_picker';
 import {
   APPLICATIONS_LIST_EBT_ELEMENTS,
   DIGITAL_EXPERIENCE_EBT_ACTIONS,
@@ -347,10 +342,6 @@ export function ApplicationsListPage() {
   const sessionsReady = sessionsStatus
     ? sessionsStatus.installed && !sessionsStatus.rebuilding
     : undefined;
-  // Unknown on the Mobile tab the URL picks, where sessions may still need setting up
-  const mayNeedSessionsSetup =
-    sessionsReady === false ||
-    (sessionsReady === undefined && applicationType === APPLICATION_TYPE.mobile);
   const wereSessionsReady = useRef(sessionsReady);
   useEffect(() => {
     if (wereSessionsReady.current === false && sessionsReady) {
@@ -367,16 +358,6 @@ export function ApplicationsListPage() {
   // place of the setup docs or the environment's empty state, and of the partial access warning.
   const showsMobileUnreadableDataPrompt =
     mobileAvailability === 'partial' && !hasMobileApplications;
-  // Web and mobile applications have their own tab when both have something to show (web rows, a
-  // web retry or sessions maybe still to set up or build, and mobile rows), for the mobile retry or
-  // unreadable data prompt whatever the web, and
-  // when the URL picks the type without data, e.g. for the mobile setup docs, with a tab back. The
-  // type that alone has data shows no empty tab, e.g. back from a mobile application.
-  const showsTabs =
-    mobileAvailability === 'unavailable' ||
-    showsMobileUnreadableDataPrompt ||
-    ((hasWebApplications || hasWebFailures || mayNeedSessionsSetup) && hasMobileApplications) ||
-    (response !== undefined && applicationType !== undefined && applicationType !== typeWithData);
   // A refresh checks the sessions status again, on the Web tab only: sessions are web only
   const refreshAll = useCallback(() => {
     refresh();
@@ -563,42 +544,38 @@ export function ApplicationsListPage() {
     );
   };
 
+  // Both tabs show before the data is known, so the header keeps its height once it loads; a type
+  // without applications shows its setup docs.
+  const counts: Record<ApplicationType, number> = { web: items.length, mobile: mobileItems.length };
+  const tabs = APPLICATION_TYPES.map((type) => ({
+    id: type,
+    label: APPLICATION_TYPE_LABELS[type],
+    isSelected: type === selectedType,
+    onClick: () => setApplicationType(type),
+    badge: response ? counts[type] : undefined,
+    'data-test-subj': `digitalExperienceApplicationTypeTab-${type}`,
+  }));
+
   return (
     <>
-      <AppHeader title={APPLICATIONS_LABEL} />
+      <AppHeader title={APPLICATIONS_LABEL} tabs={tabs} />
       <EuiPageSection paddingSize="m" restrictWidth={false}>
-        <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <TimeRangePicker onRefresh={refreshAll} />
-          </EuiFlexItem>
-        </EuiFlexGroup>
+        {/* The environment and the source or platform narrow the summary and charts too. */}
+        <ApplicationTabToolbar
+          environments={response?.environments}
+          isLoading={isLoading}
+          onRefresh={refreshAll}
+          filters={
+            isMobileTab ? (
+              <PlatformFilter selected={platformFilter} onChange={setPlatformFilter} />
+            ) : (
+              canFilterBySource && (
+                <SourceFilter selected={sourceFilter} onChange={setSourceFilter} />
+              )
+            )
+          }
+        />
         <EuiSpacer size="m" />
-        {showsTabs && (
-          <>
-            <EuiTabs data-test-subj="digitalExperienceApplicationTypeTabs">
-              {APPLICATION_TYPES.map((type) => (
-                <EuiTab
-                  key={type}
-                  data-test-subj={`digitalExperienceApplicationTypeTab-${type}`}
-                  {...getEbtProps({
-                    action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
-                    element: APPLICATIONS_LIST_EBT_ELEMENTS.APPLICATION_TYPE_TAB,
-                  })}
-                  isSelected={type === selectedType}
-                  onClick={() => setApplicationType(type)}
-                  append={
-                    <EuiNotificationBadge color="subdued">
-                      {type === APPLICATION_TYPE.mobile ? mobileItems.length : items.length}
-                    </EuiNotificationBadge>
-                  }
-                >
-                  {APPLICATION_TYPE_LABELS[type]}
-                </EuiTab>
-              ))}
-            </EuiTabs>
-            <EuiSpacer size="m" />
-          </>
-        )}
         {showsSessionsStatus && (
           <SessionsSourceStatus
             status={sessionsStatus}
@@ -661,22 +638,6 @@ export function ApplicationsListPage() {
           </>
         )}
         <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiFilterGroup>
-              <EnvironmentFilter
-                environments={response?.environments ?? []}
-                selected={environment}
-                onChange={setEnvironment}
-                isLoading={isLoading}
-              />
-              {!isMobileTab && canFilterBySource && (
-                <SourceFilter selected={sourceFilter} onChange={setSourceFilter} />
-              )}
-              {isMobileTab && (
-                <PlatformFilter selected={platformFilter} onChange={setPlatformFilter} />
-              )}
-            </EuiFilterGroup>
-          </EuiFlexItem>
           <EuiFlexItem>
             <EuiFieldSearch
               fullWidth
