@@ -271,20 +271,24 @@ const ThreadCreatedEventComponent = ({
               paddingSize="m"
               css={panelStyles}
             >
-              <EuiText size="s">
-                <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-                  <EuiFlexItem grow={false}>
-                    <EuiIcon type={THREAD_ICON} aria-hidden={true} />
-                  </EuiFlexItem>
-                  <EuiFlexItem grow={true} css={flexMinInlineSizeStyles}>
-                    <ThreadHeaderTitle summary={summary} link={link} />
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-              </EuiText>
-              {showBody && (
-                <>
-                  <EuiHorizontalRule margin="s" />
-                  <EuiFlexGroup direction="column" gutterSize="s">
+              <EuiFlexGroup direction="column" gutterSize="s" responsive={false}>
+                <EuiFlexItem grow={false} css={flexMinInlineSizeStyles}>
+                  <EuiText size="s">
+                    <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+                      <EuiFlexItem grow={false}>
+                        <EuiIcon type={THREAD_ICON} aria-hidden={true} />
+                      </EuiFlexItem>
+                      <EuiFlexItem grow={true} css={flexMinInlineSizeStyles}>
+                        <ThreadHeaderTitle summary={summary} link={link} />
+                      </EuiFlexItem>
+                    </EuiFlexGroup>
+                  </EuiText>
+                </EuiFlexItem>
+                {showBody && (
+                  <>
+                    <EuiFlexItem grow={false}>
+                      <EuiHorizontalRule margin="none" />
+                    </EuiFlexItem>
                     {preview && (
                       <EuiFlexItem grow={false}>
                         <EuiText size="s" color="subdued">
@@ -304,9 +308,9 @@ const ThreadCreatedEventComponent = ({
                         )}
                       </EuiSkeletonText>
                     </EuiFlexItem>
-                  </EuiFlexGroup>
-                </>
-              )}
+                  </>
+                )}
+              </EuiFlexGroup>
             </EuiPanel>
           </EuiFlexItem>
         </EuiFlexGroup>
