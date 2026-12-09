@@ -91,6 +91,23 @@ export const investigationTemplate: ConversationTemplate = {
       required: false,
       description: 'Services the investigation concerns, the alerted service first, in lowercase.',
     },
+    causal_services: {
+      input_type: 'TEXT_ARRAY',
+      required: false,
+      description:
+        'Services causing the problem, which need the fix, in lowercase: found by the investigation or chosen by a person. They offer a hand-off, never route.',
+    },
+    impacted_services: {
+      input_type: 'TEXT_ARRAY',
+      required: false,
+      description:
+        'Services affected by the problem, in lowercase, as chosen by a person. They never route.',
+    },
+    services_set_by_person: {
+      input_type: 'TOGGLE',
+      required: false,
+      description: 'A person chose the causal and impacted services, so these two fields rule.',
+    },
     teams: {
       input_type: 'TEXT_ARRAY',
       required: false,

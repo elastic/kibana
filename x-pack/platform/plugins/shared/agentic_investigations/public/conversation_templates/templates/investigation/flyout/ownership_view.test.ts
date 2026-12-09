@@ -6,7 +6,13 @@
  */
 
 import { serializeTeamRoles, type InvestigationTeamRole } from '../../../../../common';
-import { affectedPatch, handoverPatch, readOwnership, responsiblePatch } from './ownership_view';
+import {
+  affectedPatch,
+  handoverPatch,
+  readOwnership,
+  responsiblePatch,
+  servicesPatch,
+} from './ownership_view';
 
 const role = (overrides: Partial<InvestigationTeamRole>): InvestigationTeamRole => ({
   team_id: 'kibana',
@@ -44,8 +50,8 @@ describe('readOwnership', () => {
       service: 'kibana',
       responsible: [expect.objectContaining({ team_id: 'kibana', name: 'Kibana' })],
       affected: [expect.objectContaining({ team_id: 'es' })],
-      alertedServices: ['kibana'],
-      impactedServices: ['elasticsearch'],
+      causalServices: [],
+      impactedServices: ['kibana', 'elasticsearch'],
     });
   });
 
@@ -155,5 +161,63 @@ describe('optimistic patches', () => {
     const removed = { ...added, ...affectedPatch(added, { remove: ['es'] }, AT) };
     expect(readOwnership(removed).affected).toEqual([]);
     expect((removed as Record<string, unknown>).removed_teams).toEqual(['es']);
+  });
+});
+
+describe('the causal and impacted services', () => {
+  it('reads an old combined list as impacted, the alerted-on service first', () => {
+    const view = readOwnership({ services: ['Kibana', 'elasticsearch', 'fleet'] });
+    expect(view.causalServices).toEqual([]);
+    expect(view.impactedServices).toEqual(['kibana', 'elasticsearch', 'fleet']);
+  });
+
+  it('prefills the causal service from the findings, a likely-cause role or the hand-off', () => {
+    expect(readOwnership({ services: ['kibana', 'db'], causal_services: ['db'] })).toMatchObject({
+      causalServices: ['db'],
+      impactedServices: ['kibana'],
+    });
+    expect(
+      readOwnership({ services: ['kibana', 'db'], handover_team: 'dba', handover_service: 'db' })
+    ).toMatchObject({ causalServices: ['db'], impactedServices: ['kibana'] });
+    expect(
+      readOwnership({
+        team: 'dba',
+        team_roles: [role({ team_id: 'dba', reason: 'likely_cause', service: 'db' })],
+        services: ['kibana', 'db'],
+      })
+    ).toMatchObject({ causalServices: ['db'], impactedServices: ['kibana'] });
+  });
+
+  it('uses what a person chose, and routing keeps its own service and state', () => {
+    const view = readOwnership({
+      team: 'kibana',
+      team_roles: [role({})],
+      services: ['kibana', 'checkout', 'fleet'],
+      services_set_by_person: true,
+      causal_services: ['Checkout'],
+      impacted_services: ['Fleet', 'checkout', 'search'],
+    });
+    expect(view.causalServices).toEqual(['checkout']);
+    expect(view.impactedServices).toEqual(['fleet', 'search']);
+    expect(view.service).toBe('kibana');
+    expect(view.state).toBe('routed');
+  });
+
+  it('lets a person clear both lists', () => {
+    const view = readOwnership({ services: ['fleet'], services_set_by_person: true });
+    expect(view.causalServices).toEqual([]);
+    expect(view.impactedServices).toEqual([]);
+  });
+
+  it('writes the two lists and the combined list, its first entry staying first', () => {
+    expect(
+      servicesPatch({ services: ['kibana', 'db'] }, [' DB '], ['fleet', 'db', 'Kibana', 'FLEET'])
+    ).toEqual({
+      causal_services: ['db'],
+      impacted_services: ['fleet', 'kibana'],
+      services: ['kibana', 'fleet', 'db'],
+      services_set_by_person: true,
+    });
+    expect(servicesPatch({}, [], ['fleet']).services).toEqual(['fleet']);
   });
 });

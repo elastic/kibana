@@ -22,10 +22,12 @@ import {
  * carry (suggested owners, the hand-off team) are their ids until the team list is read.
  */
 export interface OwnershipView extends InvestigationRoutingView {
-  /** Where the alert fired, the routing one first. */
-  alertedServices: string[];
-  /** The other services the investigation concerns: impacted, or named by the findings. */
+  /** Services causing the problem, which need the fix; usually one, often none yet. */
+  causalServices: string[];
+  /** Services affected by the problem; the alerted-on one, the symptom, is first by default. */
   impactedServices: string[];
+  /** The two service roles come from what a person chose, not from the stored combined list. */
+  servicesSetByPerson: boolean;
 }
 
 /** Conversation or investigation metadata; either shape of a stored list is read. */
@@ -71,7 +73,7 @@ export const readOwnership = (metadata: RawMetadata | undefined = {}): Ownership
     ({ reason, service }) => service && (reason === 'alerted_on' || reason === 'fallback')
   );
   const service = routingRole?.service ?? services[0];
-  const alertedServices = [
+  const alertedFirst = [
     ...new Set(
       [
         service,
@@ -81,14 +83,39 @@ export const readOwnership = (metadata: RawMetadata | undefined = {}): Ownership
       ].filter((name): name is string => Boolean(name))
     ),
   ];
+  // The investigation's causal service: a person's choice, else what the findings recorded, else
+  // the service of a likely-cause role or of the hand-off offered. Never read by routing.
+  const servicesSetByPerson = metadata.services_set_by_person === true;
+  const storedCausal = list(metadata.causal_services).map((name) => name.toLowerCase());
+  const causalServices = servicesSetByPerson
+    ? storedCausal
+    : [
+        ...new Set(
+          storedCausal.length > 0
+            ? storedCausal
+            : [
+                ...responsible
+                  .filter(({ reason }) => reason === 'likely_cause')
+                  .map(({ service: cause }) => cause?.toLowerCase()),
+                text(metadata.handover_service)?.toLowerCase(),
+              ].filter((name): name is string => Boolean(name))
+        ),
+      ];
+  // Investigations with only the combined list (alerted-on first, then the rest): all of it is
+  // impacted, the alerted-on service first, as the symptom. A cause leaves the impacted list.
   const impactedServices = [
-    ...new Set([
-      ...services.filter((name) => !alertedServices.includes(name)),
-      ...affected
-        .map(({ service: impacted }) => impacted)
-        .filter((name): name is string => Boolean(name) && !alertedServices.includes(name!)),
-    ]),
-  ];
+    ...new Set(
+      servicesSetByPerson
+        ? list(metadata.impacted_services).map((name) => name.toLowerCase())
+        : [
+            ...alertedFirst,
+            ...services,
+            ...affected
+              .map(({ service: impacted }) => impacted)
+              .filter((name): name is string => Boolean(name)),
+          ]
+    ),
+  ].filter((name) => !causalServices.includes(name));
 
   const nameOf = (slug: string) =>
     base.team_roles.find(({ team_id: id }) => id === slug)?.name ?? slug;
@@ -134,8 +161,9 @@ export const readOwnership = (metadata: RawMetadata | undefined = {}): Ownership
     suggested,
     ...(fallbackRole && { fallback: { team: fallbackRole.team_id, name: fallbackRole.name } }),
     ...(handover && { handover }),
-    alertedServices,
+    causalServices,
     impactedServices,
+    servicesSetByPerson,
   };
 };
 
@@ -240,5 +268,30 @@ export const affectedPatch = (
         ...remove.filter((slug) => !responsible.has(slug)),
       ]),
     ],
+  };
+};
+
+/**
+ * The metadata a services change will leave, applied at once like the route writes it: the two
+ * lists, and the combined list (its first entry stays first while it is listed) that the list's
+ * filter and older readers use.
+ */
+export const servicesPatch = (
+  metadata: RawMetadata,
+  causal: string[],
+  impacted: string[]
+): RawMetadata => {
+  const clean = (names: string[]) => [
+    ...new Set(names.map((name) => name.trim().toLowerCase()).filter(Boolean)),
+  ];
+  const causalNames = clean(causal);
+  const impactedNames = clean(impacted).filter((name) => !causalNames.includes(name));
+  const all = [...impactedNames, ...causalNames];
+  const [first] = list(metadata.services);
+  return {
+    causal_services: causalNames,
+    impacted_services: impactedNames,
+    services: first && all.includes(first) ? [first, ...all.filter((n) => n !== first)] : all,
+    services_set_by_person: true,
   };
 };

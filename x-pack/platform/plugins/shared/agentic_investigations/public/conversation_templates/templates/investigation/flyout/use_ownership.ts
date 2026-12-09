@@ -89,7 +89,10 @@ export const useOwnershipChange = (
     async (
       patch: RawMetadata,
       send: () => Promise<void>,
-      { teamsChanged = false }: { teamsChanged?: boolean } = {}
+      {
+        teamsChanged = false,
+        errorTitle = SAVE_ERROR,
+      }: { teamsChanged?: boolean; errorTitle?: string } = {}
     ) => {
       setPending(conversationId, patch);
       setIsBusy(true);
@@ -106,7 +109,7 @@ export const useOwnershipChange = (
         ]);
       } catch (e) {
         notifications.toasts.addDanger({
-          title: SAVE_ERROR,
+          title: errorTitle,
           text: (e as { body?: { message?: string } })?.body?.message,
         });
       } finally {

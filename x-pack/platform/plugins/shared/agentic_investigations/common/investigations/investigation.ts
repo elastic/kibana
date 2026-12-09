@@ -152,6 +152,12 @@ export interface InvestigationMetadata {
   handover_team?: string;
   /** Services the investigation concerns, the alerted one first, in lowercase. */
   services?: string[];
+  /** Services causing the problem, which need the fix: found by the findings or chosen by a person. */
+  causal_services?: string[];
+  /** Services affected by the problem, once a person chose them. They never route. */
+  impacted_services?: string[];
+  /** A person chose the causal and impacted services: those two fields rule over `services`. */
+  services_set_by_person?: boolean;
   /** Every team a person added the investigation to; `team` is the first of them. */
   teams?: string[];
   /** Teams owning the impacted services, suggested and not yet added. */

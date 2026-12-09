@@ -17,13 +17,15 @@ import { useCanManageInvestigations } from '../../../../investigations/hooks/use
 import {
   registerTeamProvider,
   refreshTeams,
+  refreshServices,
   type TeamProvider,
 } from '../../../../investigations/team_provider';
 import {
   AffectedField,
   HandoverCallout,
   ResponsibleField,
-  ServicesField,
+  CausalServicesField,
+  ImpactedServicesField,
   useOwnershipHeaderBlocks,
 } from './ownership_fields';
 import { resetPendingOwnership } from './use_ownership';
@@ -31,11 +33,12 @@ import { resetPendingOwnership } from './use_ownership';
 jest.mock('../../../../investigations/hooks/use_investigation');
 jest.mock('../../../../investigations/hooks/use_can_manage_investigations');
 const addDanger = jest.fn();
+const navigateToUrl = jest.fn();
 jest.mock('@kbn/kibana-react-plugin/public', () => ({
   useKibana: () => ({
     services: {
       notifications: { toasts: { addDanger } },
-      application: { navigateToUrl: jest.fn() },
+      application: { navigateToUrl },
     },
   }),
 }));
@@ -64,6 +67,12 @@ const provider = (extra: Partial<TeamProvider> = {}): TeamProvider => ({
   setAffected: jest.fn().mockResolvedValue(undefined),
   decideHandover: jest.fn().mockResolvedValue(undefined),
   addService: jest.fn().mockResolvedValue(undefined),
+  listServices: jest.fn(async () => [
+    { name: 'kibana', state: 'confirmed' as const },
+    { name: 'elasticsearch', state: 'known' as const },
+    { name: 'fleet', state: 'suggested' as const },
+  ]),
+  setServices: jest.fn().mockResolvedValue(undefined),
   askAgent: jest.fn(),
   openObject: jest.fn(),
   ...extra,
@@ -93,6 +102,7 @@ const field = (Field: React.FC<any>, conversationMetadata: Record<string, unknow
 beforeEach(() => {
   jest.clearAllMocks();
   refreshTeams();
+  refreshServices();
   resetPendingOwnership();
   (useCanManageInvestigations as jest.Mock).mockReturnValue(true);
   (useInvestigation as jest.Mock).mockReturnValue({ data: undefined });
@@ -122,7 +132,7 @@ describe('header blocks: instant, one layout', () => {
     // Synchronously there, before anything resolves.
     expect(screen.getByTestId('block-responsible')).toHaveTextContent('Responsible');
     expect(screen.getByTestId('investigationResponsibleBadge')).toHaveTextContent('Kibana');
-    expect(screen.getByTestId('block-affected')).toHaveTextContent('AffectedNone');
+    expect(screen.getByTestId('block-affected')).toHaveTextContent('Affected teamsNone');
     expect(screen.getByTestId('investigationService-kibana')).toBeInTheDocument();
     expect(teams.getRouting).not.toHaveBeenCalled();
     expect(teams.listTeams).not.toHaveBeenCalled();
@@ -141,12 +151,10 @@ describe('header blocks: instant, one layout', () => {
     };
     wrap(<Probe />);
     expect(blocks.map(({ title, titleTooltip }) => [title, titleTooltip])).toEqual([
-      ['Responsible', 'The team that takes action to remediate this investigation.'],
-      ['Affected', 'Teams whose services are impacted. They are informed but do not need to act.'],
-      [
-        'Services',
-        'The service the alert fired on, followed by services the investigation found impacted.',
-      ],
+      ['Responsible team', 'The team that takes action to remediate this investigation.'],
+      ['Affected teams', 'Teams whose services are impacted. They are informed but do not need to act.'],
+      ['Causal service', 'The service causing the problem, which needs the fix.'],
+      ['Impacted services', 'Services affected by the problem.'],
     ]);
   });
 
@@ -338,6 +346,72 @@ describe('Responsible', () => {
   });
 });
 
+describe('Confirm and View in the pickers', () => {
+  it('Responsible: Confirm only on suggested teams, confirms without choosing, then shows it Active', async () => {
+    const teams = provider({ confirmTeam: jest.fn().mockResolvedValue(undefined) });
+    registerTeamProvider(teams);
+    wrap(field(ResponsibleField, routed));
+
+    fireEvent.click(screen.getByTestId('investigationResponsibleBadge'));
+    const list = await screen.findByTestId('investigationResponsibleTeams');
+    await within(list).findByText('Platform Billing');
+    expect(
+      within(list).queryByTestId('investigationResponsibleTeams-confirm-billing')
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(within(list).getByTestId('investigationResponsibleTeams-confirm-web'));
+
+    await waitFor(() => expect(teams.confirmTeam).toHaveBeenCalledWith('web', 'Web'));
+    // Not chosen as the responsible team, and no longer offered a Confirm.
+    expect(teams.setResponsible).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId('investigationResponsibleTeams-confirm-web')
+      ).not.toBeInTheDocument()
+    );
+  });
+
+  it('Responsible: no Confirm when the provider cannot confirm, View still opens the flyout', async () => {
+    const teams = provider();
+    registerTeamProvider(teams);
+    wrap(field(ResponsibleField, routed));
+
+    fireEvent.click(screen.getByTestId('investigationResponsibleBadge'));
+    const list = await screen.findByTestId('investigationResponsibleTeams');
+    await within(list).findByText('Platform Billing');
+    expect(
+      within(list).queryByTestId('investigationResponsibleTeams-confirm-web')
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(within(list).getByTestId('investigationResponsibleTeams-view-billing'));
+
+    expect(teams.openObject).toHaveBeenCalledWith({ kind: 'team', id: 'billing' });
+    // The flyout opens in place: the page does not move.
+    expect(navigateToUrl).not.toHaveBeenCalled();
+    expect(teams.setResponsible).not.toHaveBeenCalled();
+  });
+
+  it('Services: Confirm on a suggested service and View on any, neither toggles it', async () => {
+    const teams = provider({ confirmService: jest.fn().mockResolvedValue(undefined) });
+    registerTeamProvider(teams);
+    wrap(field(ImpactedServicesField, { services_set_by_person: true, impacted_services: [] }));
+
+    fireEvent.click(screen.getByTestId('investigationImpactedServicesNone'));
+    const list = await screen.findByTestId('investigationImpactedServicesList');
+    await within(list).findByTestId('investigationImpactedServicesList-state-fleet');
+    expect(
+      within(list).queryByTestId('investigationImpactedServicesList-confirm-kibana')
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(within(list).getByTestId('investigationImpactedServicesList-confirm-fleet'));
+    await waitFor(() => expect(teams.confirmService).toHaveBeenCalledWith('fleet'));
+    fireEvent.click(within(list).getByTestId('investigationImpactedServicesList-view-kibana'));
+    expect(teams.openObject).toHaveBeenCalledWith({ kind: 'service', id: 'kibana' });
+    expect(navigateToUrl).not.toHaveBeenCalled();
+    expect(teams.setServices).not.toHaveBeenCalled();
+  });
+});
+
 describe('Affected', () => {
   const affected = (slugs: string[]) => ({
     ...routed,
@@ -384,29 +458,203 @@ describe('Affected', () => {
   });
 });
 
-describe('Services', () => {
-  it('shows the alerted service as a badge that opens it, impacted behind +N', () => {
+describe('Impacted services', () => {
+  it('starts with the alerted-on service, the symptom, and the extras of an old combined list', () => {
+    registerTeamProvider(provider());
+    wrap(
+      field(ImpactedServicesField, { ...routed, services: ['kibana', 'elasticsearch', 'fleet'] })
+    );
+
+    expect(screen.getByTestId('investigationService-kibana')).toBeInTheDocument();
+    expect(screen.getByTestId('investigationService-elasticsearch')).toBeInTheDocument();
+    expect(screen.getByTestId('investigationImpactedServicesMore')).toHaveTextContent('+1');
+  });
+
+  it('opens a service when its badge is clicked', () => {
     const teams = provider();
     registerTeamProvider(teams);
-    wrap(field(ServicesField, { ...routed, services: ['kibana', 'elasticsearch', 'fleet'] }));
+    wrap(field(ImpactedServicesField, routed));
 
     fireEvent.click(screen.getByTestId('investigationService-kibana'));
     expect(teams.openObject).toHaveBeenCalledWith({ kind: 'service', id: 'kibana' });
-    expect(screen.queryByTestId('investigationService-elasticsearch')).not.toBeInTheDocument();
-    expect(screen.getByTestId('investigationServicesMore')).toHaveTextContent('+2');
-
-    fireEvent.click(screen.getByTestId('investigationServicesMore'));
-    expect(
-      within(screen.getByTestId('investigationServicesMoreList')).getByTestId(
-        'investigationService-fleet'
-      )
-    ).toBeInTheDocument();
   });
 
-  it('says None without services', () => {
+  it('shows what a person chose, two badges then +N', () => {
     registerTeamProvider(provider());
-    wrap(field(ServicesField, {}));
-    expect(screen.getByTestId('investigationServicesNone')).toBeInTheDocument();
+    wrap(
+      field(ImpactedServicesField, {
+        services_set_by_person: true,
+        impacted_services: ['a', 'b', 'c', 'd'],
+      })
+    );
+    expect(screen.getByTestId('investigationService-b')).toBeInTheDocument();
+    expect(screen.queryByTestId('investigationService-c')).not.toBeInTheDocument();
+    expect(screen.getByTestId('investigationImpactedServicesMore')).toHaveTextContent('+2');
+  });
+
+  it('says a muted None that is clickable to add, and plain text when read-only', () => {
+    registerTeamProvider(provider());
+    const { unmount } = wrap(field(ImpactedServicesField, {}));
+    expect(screen.getByTestId('investigationImpactedServicesNone')).toHaveTextContent('None');
+    expect(
+      screen.getByRole('button', { name: 'Change the impacted services' })
+    ).toBeInTheDocument();
+    unmount();
+
+    (useCanManageInvestigations as jest.Mock).mockReturnValue(false);
+    wrap(field(ImpactedServicesField, {}));
+    expect(screen.getByTestId('investigationImpactedServicesNone')).toHaveTextContent('None');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('adds and removes from a searchable list with state icons, at once', async () => {
+    // The first save never answers, so its result stays shown, as before the refetch lands.
+    const teams = provider({ setServices: jest.fn(() => new Promise<void>(() => {})) });
+    registerTeamProvider(teams);
+    wrap(
+      field(ImpactedServicesField, {
+        services_set_by_person: true,
+        impacted_services: ['elasticsearch'],
+      })
+    );
+
+    fireEvent.click(screen.getByTestId('investigationImpactedServicesEdit'));
+    const list = await screen.findByTestId('investigationImpactedServicesList');
+    await within(list).findByTestId('investigationImpactedServicesList-state-fleet');
+    expect(
+      within(list).getByTestId('investigationImpactedServicesList-state-kibana')
+    ).toBeInTheDocument();
+    expect(
+      within(list).getByTestId('investigationImpactedServicesList-search')
+    ).toBeInTheDocument();
+
+    fireEvent.click(within(list).getByText('fleet'));
+    expect(screen.getByTestId('investigationService-fleet')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(teams.setServices).toHaveBeenCalledWith('c1', {
+        causal: [],
+        impacted: ['elasticsearch', 'fleet'],
+      })
+    );
+
+    await act(async () => {});
+    fireEvent.click(
+      within(screen.getByTestId('investigationImpactedServicesList')).getByText('elasticsearch')
+    );
+    await waitFor(() =>
+      expect(teams.setServices).toHaveBeenCalledWith('c1', { causal: [], impacted: ['fleet'] })
+    );
+  });
+
+  it('adds a name that is not known as a suggested service, then saves it', async () => {
+    const teams = provider();
+    registerTeamProvider(teams);
+    wrap(field(ImpactedServicesField, {}));
+
+    fireEvent.click(screen.getByTestId('investigationImpactedServicesNone'));
+    fireEvent.change(await screen.findByTestId('investigationImpactedServicesList-search'), {
+      target: { value: 'Checkout-API' },
+    });
+    fireEvent.click(await screen.findByTestId('investigationImpactedServicesList-add'));
+
+    await waitFor(() =>
+      expect(teams.setServices).toHaveBeenCalledWith('c1', {
+        causal: [],
+        impacted: ['checkout-api'],
+      })
+    );
+    expect(teams.addService).toHaveBeenCalledWith('checkout-api', { suggested: true });
+  });
+
+  it('only stores the name when the provider cannot record services', async () => {
+    const teams = provider({ addService: undefined });
+    registerTeamProvider(teams);
+    wrap(field(ImpactedServicesField, {}));
+
+    fireEvent.click(screen.getByTestId('investigationImpactedServicesNone'));
+    fireEvent.change(await screen.findByTestId('investigationImpactedServicesList-search'), {
+      target: { value: 'checkout' },
+    });
+    fireEvent.click(await screen.findByTestId('investigationImpactedServicesList-add'));
+
+    await waitFor(() =>
+      expect(teams.setServices).toHaveBeenCalledWith('c1', { causal: [], impacted: ['checkout'] })
+    );
+  });
+
+  it('undoes the change with a toast when saving fails', async () => {
+    registerTeamProvider(provider({ setServices: jest.fn().mockRejectedValue(new Error('no')) }));
+    wrap(field(ImpactedServicesField, routed));
+
+    fireEvent.click(screen.getByTestId('investigationImpactedServicesEdit'));
+    fireEvent.click(await screen.findByText('fleet'));
+
+    await waitFor(() =>
+      expect(addDanger).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Could not change the services' })
+      )
+    );
+    expect(screen.queryByTestId('investigationService-fleet')).not.toBeInTheDocument();
+  });
+});
+
+describe('Causal service', () => {
+  it('is None until the findings or a person name it, and clickable to add', async () => {
+    const teams = provider();
+    registerTeamProvider(teams);
+    wrap(field(CausalServicesField, routed));
+
+    expect(screen.getByTestId('investigationCausalServicesNone')).toHaveTextContent('None');
+    fireEvent.click(screen.getByTestId('investigationCausalServicesNone'));
+    fireEvent.click(await screen.findByTestId('investigationCausalServicesList-option-fleet'));
+
+    expect(screen.getByTestId('investigationService-fleet')).toBeInTheDocument();
+    // The service moves out of impacted, and the others stay.
+    await waitFor(() =>
+      expect(teams.setServices).toHaveBeenCalledWith('c1', {
+        causal: ['fleet'],
+        impacted: ['kibana', 'elasticsearch'],
+      })
+    );
+  });
+
+  it('is prefilled from the cause the findings recorded, or the hand-off service', () => {
+    registerTeamProvider(provider());
+    const { unmount } = wrap(
+      field(CausalServicesField, { ...routed, causal_services: ['postgres'] })
+    );
+    expect(screen.getByTestId('investigationService-postgres')).toBeInTheDocument();
+    unmount();
+
+    wrap(
+      field(CausalServicesField, {
+        ...routed,
+        handover_team: 'pay',
+        handover_service: 'payment-service',
+      })
+    );
+    expect(screen.getByTestId('investigationService-payment-service')).toBeInTheDocument();
+  });
+
+  it('moves a service out of impacted when it is chosen as causal', async () => {
+    const teams = provider();
+    registerTeamProvider(teams);
+    wrap(
+      field(CausalServicesField, {
+        services_set_by_person: true,
+        impacted_services: ['kibana', 'fleet'],
+      })
+    );
+
+    fireEvent.click(screen.getByTestId('investigationCausalServicesNone'));
+    fireEvent.click(await screen.findByTestId('investigationCausalServicesList-option-kibana'));
+
+    await waitFor(() =>
+      expect(teams.setServices).toHaveBeenCalledWith('c1', {
+        causal: ['kibana'],
+        impacted: ['fleet'],
+      })
+    );
   });
 });
 

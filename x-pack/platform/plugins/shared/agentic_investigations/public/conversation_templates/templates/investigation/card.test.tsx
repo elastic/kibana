@@ -125,11 +125,16 @@ describe('InvestigationCard', () => {
     );
   });
 
-  it('shows the team as a plain name, and nothing when there is none', () => {
+  it('shows the team as a badge, and no badge row when there is no team or service', () => {
     renderCard({
       investigation: investigation({ metadata: { status: 'open', team: 'platform' } }),
     });
     expect(screen.getByTestId('investigationCardTeam')).toHaveTextContent('platform');
+  });
+
+  it('leaves out the badge row without teams or impacted services', () => {
+    renderCard({ investigation: investigation({ impact: undefined }) });
+    expect(screen.queryByTestId('investigationCardBadges')).not.toBeInTheDocument();
   });
 
   it('shows in-progress status beside the age, and leaves out severity and what is missing', () => {

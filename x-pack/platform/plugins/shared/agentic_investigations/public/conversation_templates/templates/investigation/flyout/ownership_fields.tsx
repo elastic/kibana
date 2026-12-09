@@ -16,6 +16,7 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiHorizontalRule,
+  EuiIcon,
   EuiPopover,
   EuiPopoverTitle,
   EuiSelectable,
@@ -35,30 +36,50 @@ import type { InvestigationTeamRole } from '../../../../../common';
 import { useCanManageInvestigations } from '../../../../investigations/hooks/use_can_manage_investigations';
 import {
   getTeamProvider,
+  refreshServices,
+  useServiceList,
   useTeamList,
+  type ServiceSummary,
   type TeamSummary,
 } from '../../../../investigations/team_provider';
 import {
   affectedPatch,
   handoverPatch,
   responsiblePatch,
+  servicesPatch,
   type OwnershipView,
   type RawMetadata,
 } from './ownership_view';
 import { affectedWhy, WhoIsInvolved } from './responsible_blocks';
+import { OwnershipOptionActions } from './ownership_option_actions';
 import { useOpenOwnershipObject } from './use_open_ownership_object';
 import { useOwnership, useOwnershipChange } from './use_ownership';
 
 export const RESPONSIBLE_TITLE = i18n.translate(
   'xpack.agenticInvestigations.flyout.header.responsible',
-  { defaultMessage: 'Responsible' }
+  { defaultMessage: 'Responsible team' }
 );
 export const AFFECTED_TITLE = i18n.translate('xpack.agenticInvestigations.flyout.header.affected', {
-  defaultMessage: 'Affected',
+  defaultMessage: 'Affected teams',
 });
-export const SERVICES_TITLE = i18n.translate('xpack.agenticInvestigations.flyout.header.services', {
-  defaultMessage: 'Services',
-});
+
+/** A team icon before the value, so it reads as a team and not a person or a service. */
+const WithTeamIcon: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
+    <EuiFlexItem grow={false}>
+      <EuiIcon type="users" size="m" aria-hidden="true" color="subdued" />
+    </EuiFlexItem>
+    <EuiFlexItem grow={false}>{children}</EuiFlexItem>
+  </EuiFlexGroup>
+);
+export const CAUSAL_SERVICE_TITLE = i18n.translate(
+  'xpack.agenticInvestigations.flyout.header.causalService',
+  { defaultMessage: 'Causal service' }
+);
+export const IMPACTED_SERVICES_TITLE = i18n.translate(
+  'xpack.agenticInvestigations.flyout.header.impactedServices',
+  { defaultMessage: 'Impacted services' }
+);
 const RESPONSIBLE_HELP = i18n.translate(
   'xpack.agenticInvestigations.flyout.header.responsibleHelp',
   {
@@ -68,10 +89,14 @@ const RESPONSIBLE_HELP = i18n.translate(
 const AFFECTED_HELP = i18n.translate('xpack.agenticInvestigations.flyout.header.affectedHelp', {
   defaultMessage: 'Teams whose services are impacted. They are informed but do not need to act.',
 });
-const SERVICES_HELP = i18n.translate('xpack.agenticInvestigations.flyout.header.servicesHelp', {
-  defaultMessage:
-    'The service the alert fired on, followed by services the investigation found impacted.',
-});
+const CAUSAL_SERVICE_HELP = i18n.translate(
+  'xpack.agenticInvestigations.flyout.header.causalServiceHelp',
+  { defaultMessage: 'The service causing the problem, which needs the fix.' }
+);
+const IMPACTED_SERVICES_HELP = i18n.translate(
+  'xpack.agenticInvestigations.flyout.header.impactedServicesHelp',
+  { defaultMessage: 'Services affected by the problem.' }
+);
 const NONE = i18n.translate('xpack.agenticInvestigations.ownership.none', {
   defaultMessage: 'None',
 });
@@ -124,8 +149,12 @@ const TeamList = ({
   onToggle: (slug: string, isOn: boolean) => void;
   testSubj: string;
 }) => {
+  // Teams confirmed from this list show as Active at once, before the list is read again.
+  const [confirmed, setConfirmed] = useState<string[]>([]);
+  const statusOf = (team: TeamSummary) =>
+    confirmed.includes(team.slug) ? 'accepted' : (team.status ?? 'accepted');
   const section = (status: 'accepted' | 'suggested', title: string): EuiSelectableOption[] => {
-    const inSection = teams.filter((team) => (team.status ?? 'accepted') === status);
+    const inSection = teams.filter((team) => statusOf(team) === status);
     return inSection.length > 0
       ? [
           { label: title, isGroupLabel: true },
@@ -135,7 +164,24 @@ const TeamList = ({
               key: team.slug,
               label: team.name,
               checked: checked.includes(team.slug) ? 'on' : undefined,
-              ...(mark && { append: <EuiBadge color="hollow">{mark.label}</EuiBadge> }),
+              append: (
+                <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
+                  {mark ? (
+                    <EuiFlexItem grow={false}>
+                      <EuiBadge color="hollow">{mark.label}</EuiBadge>
+                    </EuiFlexItem>
+                  ) : null}
+                  <EuiFlexItem grow={false}>
+                    <OwnershipOptionActions
+                      target={{ kind: 'team', id: team.slug }}
+                      name={team.name}
+                      suggested={status === 'suggested'}
+                      onConfirmed={(id) => setConfirmed((current) => [...current, id])}
+                      testSubj={testSubj}
+                    />
+                  </EuiFlexItem>
+                </EuiFlexGroup>
+              ),
               'data-test-subj': `${testSubj}-option-${team.slug}`,
             };
           }),
@@ -656,105 +702,328 @@ export const AffectedField: React.FC<FieldProps> = ({
   );
 };
 
-const VISIBLE_SERVICES = 2;
+const SERVICE_STATE_LABEL: Record<ServiceSummary['state'], string> = {
+  confirmed: i18n.translate('xpack.agenticInvestigations.services.state.confirmed', {
+    defaultMessage: 'Confirmed',
+  }),
+  known: i18n.translate('xpack.agenticInvestigations.services.state.known', {
+    defaultMessage: 'Known',
+  }),
+  suggested: i18n.translate('xpack.agenticInvestigations.services.state.suggested', {
+    defaultMessage: 'Suggested',
+  }),
+};
+/** The icon of each state, as on the Services page: solid tick, outlined tick, dashed circle. */
+const SERVICE_STATE_ICON: Record<ServiceSummary['state'], { type: string; color: string }> = {
+  confirmed: { type: 'checkCircleFill', color: 'success' },
+  known: { type: 'checkCircle', color: 'primary' },
+  suggested: { type: 'dashedCircle', color: 'subdued' },
+};
+const STATE_ORDER: Array<ServiceSummary['state']> = ['confirmed', 'known', 'suggested'];
 
 /**
- * Services: where the alert fired, as badges that open the service; the impacted ones behind
- * "+N". Each badge says on hover whether it alerted or was impacted.
+ * A service picker: searchable, each service with its state icon, and a footer to add a name that
+ * is not listed. Names a person typed that the list does not know are shown as suggested.
  */
-export const ServicesField: React.FC<FieldProps> = ({ conversationId, conversationMetadata }) => {
-  const open = useOpenOwnershipObject();
-  const { view } = useOwnership(conversationId, conversationMetadata);
-  const [isOpen, setIsOpen] = useState(false);
-  const { alertedServices: alerted, impactedServices: impacted } = view;
-  const moreAlerted = alerted.slice(VISIBLE_SERVICES);
-  const more = moreAlerted.length + impacted.length;
-
-  const serviceBadge = (name: string, tip: string) => (
-    <EuiToolTip key={name} content={tip}>
-      <EuiBadge
-        color="hollow"
-        css={badgeCss}
-        onClick={() => open({ kind: 'service', id: name })}
-        onClickAriaLabel={i18n.translate('xpack.agenticInvestigations.services.openAria', {
-          defaultMessage: 'Open service {service}',
-          values: { service: name },
-        })}
-        data-test-subj={`investigationService-${name}`}
-      >
-        {name}
-      </EuiBadge>
-    </EuiToolTip>
-  );
-  const alertedTip = (name: string) =>
-    i18n.translate('xpack.agenticInvestigations.ownership.alertedTip', {
-      defaultMessage: 'The alert fired on {service}',
-      values: { service: name },
+const ServiceList = ({
+  services,
+  isLoading,
+  checked,
+  multi = false,
+  onToggle,
+  onAdd,
+  testSubj,
+}: {
+  services: ServiceSummary[];
+  isLoading: boolean;
+  checked: string[];
+  multi?: boolean;
+  onToggle: (name: string, isOn: boolean) => void;
+  /** Without it the footer is not offered. */
+  onAdd?: (name: string) => void;
+  testSubj: string;
+}) => {
+  const [query, setQuery] = useState('');
+  // Services confirmed from this list show as confirmed at once, before the list is read again.
+  const [confirmed, setConfirmed] = useState<string[]>([]);
+  const options = services
+    .map((service): ServiceSummary =>
+      confirmed.includes(service.name) ? { ...service, state: 'confirmed' } : service
+    )
+    .sort(
+      (a, b) =>
+        STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state) || a.name.localeCompare(b.name)
+    )
+    .map((service): EuiSelectableOption => {
+      const icon = SERVICE_STATE_ICON[service.state];
+      return {
+        key: service.name,
+        label: service.name,
+        checked: checked.includes(service.name) ? 'on' : undefined,
+        prepend: (
+          <EuiIcon
+            type={icon.type}
+            color={icon.color}
+            size="s"
+            title={SERVICE_STATE_LABEL[service.state]}
+            data-test-subj={`${testSubj}-state-${service.name}`}
+          />
+        ),
+        append: (
+          <OwnershipOptionActions
+            target={{ kind: 'service', id: service.name }}
+            name={service.name}
+            suggested={service.state === 'suggested'}
+            onConfirmed={(id) => setConfirmed((current) => [...current, id])}
+            testSubj={testSubj}
+          />
+        ),
+        'data-test-subj': `${testSubj}-option-${service.name}`,
+      };
     });
-  const impactedTip = (name: string) =>
-    i18n.translate('xpack.agenticInvestigations.ownership.impactedTip', {
-      defaultMessage: 'The findings show {service} was impacted',
-      values: { service: name },
-    });
-
-  if (alerted.length === 0 && impacted.length === 0) {
-    return (
-      <EuiText size="s" color="subdued" data-test-subj="investigationServicesNone">
-        {NONE}
-      </EuiText>
-    );
-  }
+  const typed = query.trim().toLowerCase();
+  const canAddTyped =
+    Boolean(onAdd) && typed.length > 0 && !services.some(({ name }) => name === typed);
   return (
-    <div css={valueCss} data-test-subj="investigationServicesField">
-      {alerted.slice(0, VISIBLE_SERVICES).map((name) => serviceBadge(name, alertedTip(name)))}
-      {more > 0 ? (
+    <EuiSelectable
+      searchable
+      singleSelection={!multi}
+      isLoading={isLoading}
+      options={options}
+      searchProps={{
+        compressed: true,
+        onChange: (value: string) => setQuery(value),
+        'data-test-subj': `${testSubj}-search`,
+      }}
+      onChange={(_next, _event, changed) => {
+        if (changed?.key) {
+          onToggle(changed.key, changed.checked === 'on');
+        }
+      }}
+      listProps={{ bordered: false }}
+      data-test-subj={testSubj}
+    >
+      {(list, search) => (
+        <>
+          <div
+            css={css`
+              padding: 8px;
+            `}
+          >
+            {search}
+          </div>
+          {list}
+          {canAddTyped ? (
+            <>
+              <EuiHorizontalRule margin="none" />
+              <EuiContextMenuItem
+                icon="plusCircle"
+                onClick={() => onAdd!(typed)}
+                data-test-subj={`${testSubj}-add`}
+              >
+                {i18n.translate('xpack.agenticInvestigations.services.addByName', {
+                  defaultMessage: 'Add {service} as a service',
+                  values: { service: typed },
+                })}
+              </EuiContextMenuItem>
+            </>
+          ) : null}
+        </>
+      )}
+    </EuiSelectable>
+  );
+};
+
+const SERVICES_SAVE_ERROR = i18n.translate('xpack.agenticInvestigations.services.saveError', {
+  defaultMessage: 'Could not change the services',
+});
+const VISIBLE_SERVICES = 2;
+
+type ServiceRole = 'causal' | 'impacted';
+
+const ROLE_TEXT: Record<
+  ServiceRole,
+  { change: string; subject: string; tip: (s: string) => string }
+> = {
+  causal: {
+    change: i18n.translate('xpack.agenticInvestigations.services.changeCausal', {
+      defaultMessage: 'Change the causal services',
+    }),
+    subject: 'investigationCausalServices',
+    tip: (service) =>
+      i18n.translate('xpack.agenticInvestigations.services.causalTip', {
+        defaultMessage: '{service} is causing the problem',
+        values: { service },
+      }),
+  },
+  impacted: {
+    change: i18n.translate('xpack.agenticInvestigations.services.changeImpacted', {
+      defaultMessage: 'Change the impacted services',
+    }),
+    subject: 'investigationImpactedServices',
+    tip: (service) =>
+      i18n.translate('xpack.agenticInvestigations.ownership.impactedTip', {
+        defaultMessage: '{service} is affected by the problem',
+        values: { service },
+      }),
+  },
+};
+
+/**
+ * Causal and Impacted services: badges that open the service (two, then "+N" with every name on
+ * hover), ▾ to add or remove from a searchable list, and a muted "None" that opens the same list.
+ * A service is in one role at a time: choosing it here takes it out of the other. Neither role
+ * routes the investigation; a causal service another team owns offers the hand-off, on the server.
+ */
+const ServicesRoleField: React.FC<FieldProps & { role: ServiceRole }> = ({
+  role,
+  conversationId,
+  conversationMetadata,
+  refetchConversation,
+}) => {
+  const open = useOpenOwnershipObject();
+  const canManage = useCanManageInvestigations();
+  const provider = getTeamProvider();
+  const { view, metadata } = useOwnership(conversationId, conversationMetadata);
+  const { run } = useOwnershipChange(conversationId, refetchConversation);
+  const [isOpen, setIsOpen] = useState(false);
+  const { services: known, isLoading } = useServiceList({ enabled: isOpen });
+  const text = ROLE_TEXT[role];
+  const canEdit = canManage && Boolean(provider?.setServices);
+  const { causalServices: causal, impactedServices: impacted } = view;
+  const mine = role === 'causal' ? causal : impacted;
+  const hidden = mine.slice(VISIBLE_SERVICES);
+  // Names the stored lists hold that the list does not know (typed, or removed since) still show.
+  const options: ServiceSummary[] = [
+    ...known,
+    ...mine
+      .filter((name) => !known.some((service) => service.name === name))
+      .map((name): ServiceSummary => ({ name, state: 'suggested' })),
+  ];
+
+  /**
+   * Saves both roles at once, shown at once. A name the list does not know is first recorded as a
+   * suggested service when the provider can, and otherwise only stored on the investigation.
+   */
+  const toggle = (name: string, isOn: boolean, added?: string) => {
+    const others = (role === 'causal' ? impacted : causal).filter((other) => other !== name);
+    const next = isOn
+      ? [...mine.filter((other) => other !== name), name]
+      : mine.filter((o) => o !== name);
+    const nextCausal = role === 'causal' ? next : others;
+    const nextImpacted = role === 'causal' ? others : next;
+    void run(
+      servicesPatch(metadata, nextCausal, nextImpacted),
+      async () => {
+        if (added && provider?.addService) {
+          await provider.addService(added, { suggested: true });
+          refreshServices();
+        }
+        await provider!.setServices!(conversationId, {
+          causal: nextCausal,
+          impacted: nextImpacted,
+        });
+      },
+      { errorTitle: SERVICES_SAVE_ERROR }
+    );
+  };
+
+  const noneBadge = canEdit ? (
+    <EuiBadge
+      color="hollow"
+      css={[
+        badgeCss,
+        css`
+          font-weight: normal;
+          opacity: 0.8;
+        `,
+      ]}
+      iconType="chevronSingleDown"
+      iconSide="right"
+      onClick={() => setIsOpen(!isOpen)}
+      onClickAriaLabel={text.change}
+      data-test-subj={`${text.subject}None`}
+    >
+      {NONE}
+    </EuiBadge>
+  ) : (
+    <EuiText size="s" color="subdued" data-test-subj={`${text.subject}None`}>
+      {NONE}
+    </EuiText>
+  );
+
+  return (
+    <div css={valueCss} data-test-subj={`${text.subject}Field`}>
+      {mine.length === 0 && !canEdit ? noneBadge : null}
+      {mine.slice(0, VISIBLE_SERVICES).map((name) => (
+        <EuiToolTip key={name} content={text.tip(name)}>
+          <EuiBadge
+            color="hollow"
+            css={badgeCss}
+            onClick={() => open({ kind: 'service', id: name })}
+            onClickAriaLabel={i18n.translate('xpack.agenticInvestigations.services.openAria', {
+              defaultMessage: 'Open service {service}',
+              values: { service: name },
+            })}
+            data-test-subj={`investigationService-${name}`}
+          >
+            {name}
+          </EuiBadge>
+        </EuiToolTip>
+      ))}
+      {hidden.length > 0 ? (
+        <EuiToolTip content={mine.join(', ')}>
+          <EuiBadge color="hollow" tabIndex={0} data-test-subj={`${text.subject}More`}>
+            {`+${hidden.length}`}
+          </EuiBadge>
+        </EuiToolTip>
+      ) : null}
+      {canEdit ? (
         <EuiPopover
           isOpen={isOpen}
           closePopover={() => setIsOpen(false)}
+          panelPaddingSize="none"
           anchorPosition="downLeft"
+          aria-label={text.change}
           button={
-            <EuiToolTip
-              content={i18n.translate('xpack.agenticInvestigations.ownership.impactedList', {
-                defaultMessage: 'Impacted: {services}',
-                values: { services: [...moreAlerted, ...impacted].join(', ') },
-              })}
-            >
-              <EuiBadge
-                color="hollow"
-                onClick={() => setIsOpen((current) => !current)}
-                onClickAriaLabel={i18n.translate(
-                  'xpack.agenticInvestigations.ownership.moreServices',
-                  { defaultMessage: 'Show every service' }
-                )}
-                data-test-subj="investigationServicesMore"
-              >
-                {alerted.length === 0
-                  ? i18n.translate('xpack.agenticInvestigations.ownership.impactedCount', {
-                      defaultMessage: '{count} impacted',
-                      values: { count: more },
-                    })
-                  : `+${more}`}
-              </EuiBadge>
-            </EuiToolTip>
+            mine.length === 0 ? (
+              noneBadge
+            ) : (
+              <EuiButtonIcon
+                iconType="chevronSingleDown"
+                size="xs"
+                color="text"
+                aria-label={text.change}
+                onClick={() => setIsOpen(!isOpen)}
+                data-test-subj={`${text.subject}Edit`}
+              />
+            )
           }
         >
-          <div
-            css={[
-              valueCss,
-              css`
-                inline-size: 260px;
-              `,
-            ]}
-            data-test-subj="investigationServicesMoreList"
-          >
-            {moreAlerted.map((name) => serviceBadge(name, alertedTip(name)))}
-            {impacted.map((name) => serviceBadge(name, impactedTip(name)))}
+          <div css={menuCss}>
+            <ServiceList
+              multi
+              services={options}
+              isLoading={isLoading}
+              checked={mine}
+              onToggle={(name, isOn) => toggle(name, isOn)}
+              onAdd={(name) => toggle(name, true, name)}
+              testSubj={`${text.subject}List`}
+            />
           </div>
         </EuiPopover>
       ) : null}
     </div>
   );
 };
+
+export const CausalServicesField: React.FC<FieldProps> = (props) => (
+  <ServicesRoleField {...props} role="causal" />
+);
+
+export const ImpactedServicesField: React.FC<FieldProps> = (props) => (
+  <ServicesRoleField {...props} role="impacted" />
+);
 
 /**
  * The hand-off offer, when the findings place the cause in a service another team owns: one small
@@ -848,14 +1117,14 @@ export const OverviewOwnership: React.FC<{
 const hasOwnership = (metadata: RawMetadata | undefined) =>
   Boolean(
     metadata &&
-    ['team', 'teams', 'team_roles', 'services', 'routing'].some((key) => {
+    ['team', 'teams', 'team_roles', 'services', 'causal_services', 'routing'].some((key) => {
       const value = metadata[key];
       return Array.isArray(value) ? value.length > 0 : Boolean(value);
     })
   );
 
 /**
- * Responsible, Affected and Services as blocks of the header panel, between Severity and Assignees.
+ * Responsible, Affected, Causal service and Impacted services as blocks of the header panel, between Severity and Assignees.
  * Built from the conversation the flyout already has: no request, so they are there on the first
  * render and only their values change after.
  */
@@ -874,19 +1143,33 @@ export const useOwnershipHeaderBlocks = ({
       id: 'responsible',
       title: RESPONSIBLE_TITLE,
       titleTooltip: RESPONSIBLE_HELP,
-      value: <ResponsibleField {...props} />,
+      value: (
+        <WithTeamIcon>
+          <ResponsibleField {...props} />
+        </WithTeamIcon>
+      ),
     },
     {
       id: 'affected',
       title: AFFECTED_TITLE,
       titleTooltip: AFFECTED_HELP,
-      value: <AffectedField {...props} />,
+      value: (
+        <WithTeamIcon>
+          <AffectedField {...props} />
+        </WithTeamIcon>
+      ),
     },
     {
-      id: 'services',
-      title: SERVICES_TITLE,
-      titleTooltip: SERVICES_HELP,
-      value: <ServicesField {...props} />,
+      id: 'causal-service',
+      title: CAUSAL_SERVICE_TITLE,
+      titleTooltip: CAUSAL_SERVICE_HELP,
+      value: <CausalServicesField {...props} />,
+    },
+    {
+      id: 'impacted-services',
+      title: IMPACTED_SERVICES_TITLE,
+      titleTooltip: IMPACTED_SERVICES_HELP,
+      value: <ImpactedServicesField {...props} />,
     },
   ];
 };

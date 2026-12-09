@@ -22,6 +22,13 @@ export interface TeamSummary {
   status?: 'accepted' | 'suggested';
 }
 
+/** A service a person can pick, with how well it is known: confirmed, seen in data, or suggested. */
+export interface ServiceSummary {
+  /** The name as stored, in lowercase. */
+  name: string;
+  state: 'confirmed' | 'known' | 'suggested';
+}
+
 /**
  * A value a source reported for a team or service that differs from the accepted one, waiting for
  * a person: a field (Slack channel, email) or an owner move. Answering is one of two calls.
@@ -30,6 +37,8 @@ export interface OwnershipSuggestion {
   key: string;
   /** What it is about, such as "Checkout" or "payments-api". */
   subject: string;
+  /** Whether the subject is a team or a service, when known. */
+  subjectKind?: 'team' | 'service';
   /** The field, such as "Slack" or "Owner". */
   field: string;
   /** The accepted value; absent when none is set. */
@@ -57,6 +66,13 @@ export interface TeamProvider {
    * Without it, a chip falls back to `getTeamUrl` / `getServiceUrl`.
    */
   openObject?: (ref: OwnershipObjectRef) => void;
+  /**
+   * Confirms a suggested team (by slug) and tells the person, with a link to where to add more.
+   * Pickers offer "Confirm" on suggested teams only when this is set.
+   */
+  confirmTeam?: (slug: string, name?: string) => Promise<void>;
+  /** Like `confirmTeam`, for a suggested service (by name). */
+  confirmService?: (service: string) => Promise<void>;
   /** Pending field and owner-move suggestions for these teams and services (ids as stored). */
   listOwnershipSuggestions?: (scope: {
     teams: string[];
@@ -91,8 +107,19 @@ export interface TeamProvider {
   ) => Promise<void>;
   /** Accepts or declines the hand-off to the team that owns the cause. */
   decideHandover?: (conversationId: string, accept: boolean) => Promise<void>;
-  /** Records a service that is not known yet. */
-  addService?: (service: string) => Promise<void>;
+  /** The services a person can pick for an investigation, with how well each is known. */
+  listServices?: () => Promise<ServiceSummary[]>;
+  /**
+   * A person sets the causal services (which need the fix) and the impacted ones. Neither
+   * re-routes the investigation or changes its teams; a causal service owned by another team
+   * offers the hand-off, for a person to accept.
+   */
+  setServices?: (
+    conversationId: string,
+    services: { causal: string[]; impacted: string[] }
+  ) => Promise<void>;
+  /** Records a service that is not known yet; `suggested` records it as only suggested. */
+  addService?: (service: string, options?: { suggested?: boolean }) => Promise<void>;
   /** Opens the agent with a drafted message, for a person to send. */
   askAgent?: (message: string) => void;
   /** Where a service's wiki entry is. */
@@ -152,6 +179,45 @@ export const useTeamList = ({ enabled = true }: { enabled?: boolean } = {}) => {
     };
   }, [enabled]);
   return { teams, isLoading };
+};
+
+let serviceCache: { at: number; promise: Promise<ServiceSummary[]> } | undefined;
+
+const loadServices = (): Promise<ServiceSummary[]> => {
+  if (!provider?.listServices) {
+    return Promise.resolve([]);
+  }
+  if (!serviceCache || Date.now() - serviceCache.at > CACHE_MS) {
+    serviceCache = { at: Date.now(), promise: provider.listServices().catch(() => []) };
+  }
+  return serviceCache.promise;
+};
+
+/** Makes the next read of the services fetch again, after one is added. */
+export const refreshServices = (): void => {
+  serviceCache = undefined;
+};
+
+/** Services from the provider, like `useTeamList`; empty without one or while not `enabled`. */
+export const useServiceList = ({ enabled = true }: { enabled?: boolean } = {}) => {
+  const [services, setServices] = useState<ServiceSummary[]>([]);
+  const [isLoading, setIsLoading] = useState(provider?.listServices !== undefined);
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    let isActive = true;
+    void loadServices().then((loaded) => {
+      if (isActive) {
+        setServices(loaded);
+        setIsLoading(false);
+      }
+    });
+    return () => {
+      isActive = false;
+    };
+  }, [enabled]);
+  return { services, isLoading };
 };
 
 /** A team's display name, or its id until the list is known. */

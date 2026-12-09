@@ -264,7 +264,7 @@ export class InvestigationsQueryService {
     };
   }
 
-  /** Owning teams of the investigations matching the other filters, ignoring the team filter. */
+  /** Responsible and affected teams of the investigations matching the other filters, ignoring the team filter. */
   async teamCounts(
     request: KibanaRequest,
     filters: InvestigationFilters
@@ -282,7 +282,12 @@ export class InvestigationsQueryService {
     const counts = new Map<string, number>();
     let none = 0;
     for (const conversation of candidates) {
-      const teams = investigationTeams(toMetadata(conversation.metadata));
+      const metadata = toMetadata(conversation.metadata);
+      // Responsible or affected, counted once per investigation, for the page's Team filter.
+      const removed = new Set(metadata.removed_teams ?? []);
+      const teams = [
+        ...new Set([...investigationTeams(metadata), ...(metadata.affected_teams ?? [])]),
+      ].filter((team) => !removed.has(team));
       for (const team of teams) {
         counts.set(team, (counts.get(team) ?? 0) + 1);
       }
@@ -983,6 +988,8 @@ export const toMetadata = (
   const teamSource = optionalText(metadata?.team_source);
   const handoverTeam = optionalText(metadata?.handover_team);
   const services = optionalTextList(metadata?.services);
+  const causalServices = optionalTextList(metadata?.causal_services);
+  const impactedServices = optionalTextList(metadata?.impacted_services);
   const teams = optionalTextList(metadata?.teams);
   const teamSuggestions = optionalTextList(metadata?.team_suggestions);
   const removedTeams = optionalTextList(metadata?.removed_teams);
@@ -1012,6 +1019,9 @@ export const toMetadata = (
     ...(metadata?.team_set_by_person === true && { team_set_by_person: true }),
     ...(handoverTeam !== undefined && { handover_team: handoverTeam }),
     ...(services !== undefined && { services }),
+    ...(causalServices !== undefined && { causal_services: causalServices }),
+    ...(impactedServices !== undefined && { impacted_services: impactedServices }),
+    ...(metadata?.services_set_by_person === true && { services_set_by_person: true }),
     ...(teams !== undefined && { teams }),
     ...(teamSuggestions !== undefined && { team_suggestions: teamSuggestions }),
     ...(removedTeams !== undefined && { removed_teams: removedTeams }),

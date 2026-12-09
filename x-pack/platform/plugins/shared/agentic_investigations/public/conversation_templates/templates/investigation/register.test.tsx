@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
@@ -78,8 +78,14 @@ const Provider = ({ children }: { children: React.ReactNode }) => (
 
 const register = () => {
   const getRouting = jest.fn();
+  const setServices = jest.fn().mockResolvedValue(undefined);
   registerTeamProvider({
     listTeams: jest.fn(async () => []),
+    listServices: jest.fn(async () => [
+      { name: 'kibana', state: 'confirmed' },
+      { name: 'fleet', state: 'known' },
+    ]),
+    setServices,
     setServiceOwner: jest.fn(),
     applyOwnership: jest.fn(),
     getRouting,
@@ -99,7 +105,7 @@ const register = () => {
     renderStatus: () => <span>status</span>,
     getImpactEntityOpener: () => undefined,
   } as unknown as TemplateRegistrationContext);
-  return { getRouting };
+  return { getRouting, setServices };
 };
 
 beforeEach(() => {
@@ -110,7 +116,7 @@ beforeEach(() => {
 });
 
 describe('investigation template, end to end', () => {
-  it('renders the flyout header with Responsible, Affected and Services in the panel, from the conversation', async () => {
+  it('renders the flyout header with Responsible, Affected, Causal service and Impacted services in the panel, from the conversation', async () => {
     const { getRouting } = register();
     const { Provider: FlyoutProvider, useDetailsFlyout } = await definition.detailsFlyout.load();
     const Header = () => {
@@ -157,7 +163,8 @@ describe('investigation template, end to end', () => {
       'block-severity',
       'block-responsible',
       'block-affected',
-      'block-services',
+      'block-causal-service',
+      'block-impacted-services',
       'block-assignees',
     ]);
     expect(screen.getByTestId('investigationResponsibleBadge')).toHaveTextContent('Kibana');
@@ -166,10 +173,63 @@ describe('investigation template, end to end', () => {
       'The team that takes action to remediate this investigation.'
     );
     expect(screen.getByTestId('block-status')).not.toHaveAttribute('title');
+    // The tooltips sit on the labels only, in plain words.
+    expect(screen.getByTestId('block-causal-service')).toHaveAttribute(
+      'title',
+      'The service causing the problem, which needs the fix.'
+    );
+    expect(screen.getByTestId('block-impacted-services')).toHaveAttribute(
+      'title',
+      'Services affected by the problem.'
+    );
+    // An old investigation with only the combined list: the alerted-on service is impacted, and
+    // the service the hand-off names is prefilled as the cause.
+    expect(screen.getByTestId('block-causal-service')).toHaveTextContent(
+      'Causal servicepayment-service'
+    );
+    expect(screen.getByTestId('block-impacted-services')).toHaveTextContent(
+      'Impacted serviceskibana'
+    );
     expect(screen.getByTestId('investigationService-kibana')).toBeInTheDocument();
     expect(getRouting).not.toHaveBeenCalled();
     // The old row under the title is gone.
     expect(screen.queryByTestId('investigationFlyoutHeaderMeta')).not.toBeInTheDocument();
+  });
+
+  it('saves the causal and the impacted services from the header, without touching routing', async () => {
+    const { getRouting, setServices } = register();
+    const { Provider: FlyoutProvider, useDetailsFlyout } = await definition.detailsFlyout.load();
+    const Header = () => {
+      const { header } = useDetailsFlyout({ conversation, isOpenedFromChat: true });
+      return (
+        <>
+          {header.infoBlocks?.map(({ id, children }: any) => (
+            <div key={id}>{children}</div>
+          ))}
+        </>
+      );
+    };
+    render(
+      <EuiProvider>
+        <I18nProvider>
+          <FlyoutProvider>
+            <Header />
+          </FlyoutProvider>
+        </I18nProvider>
+      </EuiProvider>
+    );
+
+    fireEvent.click(screen.getByTestId('investigationCausalServicesEdit'));
+    fireEvent.click(await screen.findByTestId('investigationCausalServicesList-option-fleet'));
+    // Shown at once, before the server answers.
+    expect(screen.getByTestId('investigationService-fleet')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(setServices).toHaveBeenCalledWith('c1', {
+        causal: ['payment-service', 'fleet'],
+        impacted: ['kibana'],
+      })
+    );
+    expect(getRouting).not.toHaveBeenCalled();
   });
 
   it('renders the hand-off and who is involved at the top of the Overview tab', async () => {

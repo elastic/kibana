@@ -19,7 +19,8 @@ import {
 import { ConversationMetaInfo, toPlainSummary } from '@kbn/agentic-investigations-common';
 import type { InvestigationSummary } from '../../../../common';
 import { GradientLabel } from './gradient_label';
-import { TeamChip } from './team_chip';
+import { OwnershipBadges } from './team_chip';
+import { readOwnership } from './flyout/ownership_view';
 import { InvestigatingTypingDots } from './investigating_typing_dots';
 import { getInvestigationDisplayTitle } from './to_view_model';
 import { IN_PROGRESS_LABEL, moreEntitiesLabel, updatedAgoLabel } from './translations';
@@ -115,7 +116,10 @@ export const InvestigationCard: React.FC<InvestigationCardProps> = ({
   } = investigation;
   const title = getInvestigationDisplayTitle(investigation);
   const { summary } = metadata;
-  const hasEntities = (investigation.impact?.entities?.length ?? 0) > 0;
+  // Impacted services in the metadata are drawn as badges with the teams; the impact entities
+  // stand in only for investigations that carry none.
+  const hasServiceBadges = readOwnership({ ...metadata }).impactedServices.length > 0;
+  const hasEntities = !hasServiceBadges && (investigation.impact?.entities?.length ?? 0) > 0;
   const isInteractive = onClick != null;
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -272,11 +276,8 @@ export const InvestigationCard: React.FC<InvestigationCardProps> = ({
             </EuiFlexItem>
           )}
 
-          {investigation.metadata.team ? (
-            <EuiFlexItem grow={false}>
-              <TeamChip metadata={investigation.metadata} />
-            </EuiFlexItem>
-          ) : null}
+          {/* Renders nothing without teams or services, so no empty row is left behind. */}
+          <OwnershipBadges metadata={metadata} />
 
           {hasEntities && (
             <EuiFlexItem

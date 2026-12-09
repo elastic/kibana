@@ -989,12 +989,29 @@ describe('InvestigationsQueryService', () => {
           conversation('b', { metadata: { team: 'opex-team', services: ['autoops'] } }),
           conversation('c', { metadata: { team: 'inference-team', services: ['eis'] } }),
           conversation('d'),
+          conversation('e', {
+            metadata: { team: 'opex-team', affected_teams: ['opex-team', 'billing-team'] },
+          }),
+          conversation('f', { metadata: { affected_teams: ['billing-team'] } }),
+          // As the header stores a hand-picked team: team, teams and team_roles together.
+          conversation('g', {
+            metadata: {
+              team: 'control-plane-serverless',
+              teams: ['control-plane-serverless', 'removed-team'],
+              removed_teams: ['removed-team'],
+              team_status: 'confirmed',
+              team_set_by_person: true,
+            },
+          }),
         ],
       });
 
+      // Affected teams count too; an investigation counts once per team, and is not "none".
       await expect(service.teamCounts(request, { team: ['inference-team'] })).resolves.toEqual({
         teams: [
-          { team: 'opex-team', count: 2 },
+          { team: 'opex-team', count: 3 },
+          { team: 'billing-team', count: 2 },
+          { team: 'control-plane-serverless', count: 1 },
           { team: 'inference-team', count: 1 },
         ],
         none: 1,
