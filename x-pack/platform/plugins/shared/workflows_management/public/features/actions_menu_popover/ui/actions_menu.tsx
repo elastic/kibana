@@ -24,6 +24,7 @@ import { componentStyles } from './actions_menu.styles';
 import { getOptionActionId, renderActionOption } from './actions_menu_option';
 import { ActionsMenuPreviewPanel } from './actions_menu_preview_panel';
 import { useKibana } from '../../../hooks/use_kibana';
+import { useWorkflowsExperimentalFeatures } from '../../../hooks/use_workflows_experimental_features';
 import { triggerSchemas } from '../../../trigger_schemas';
 import {
   filterOptionsForInsertionContext,
@@ -145,15 +146,19 @@ export function ActionsMenu({
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
   const pendingListFocusRef = useRef<PendingListFocus | null>(null);
   const keyboardIndexRef = useRef<number | null>(null);
-  // Like Manual, Page stays listed when the workflow already has one: inserting it again does nothing.
+  const useCatalogDisplayNames = useWorkflowsExperimentalFeatures();
+  // Page stays listed when the workflow already has one: inserting it again does nothing.
   const includePageTrigger = triggerSchemas.getTriggerSchemaOptions().includePageTrigger === true;
   const allOptions = useMemo(
     () =>
       omitDisabledTriggers(
-        getActionOptions(euiTheme, workflowsExtensions, { includePageTrigger }),
+        getActionOptions(euiTheme, workflowsExtensions, {
+          includePageTrigger,
+          useCatalogDisplayNames,
+        }),
         disabledTriggerIds
       ),
-    [euiTheme, workflowsExtensions, includePageTrigger, disabledTriggerIds]
+    [euiTheme, workflowsExtensions, includePageTrigger, useCatalogDisplayNames, disabledTriggerIds]
   );
   const defaultOptions = useMemo(
     () => filterOptionsForInsertionContext(allOptions, insertionContext),

@@ -110,8 +110,9 @@ export function isActionOption(option: ActionOptionData): option is ActionOption
 /**
  * Canvas / panel insertion context. `trigger` opens on trigger leaves only;
  * `step` hides the Triggers group; `error` hides Triggers and Flow control.
+ * `insideLoop` says the step goes into a loop body, where Break and Continue are valid.
  */
 export type ActionsMenuInsertionContext =
   | { readonly mode: 'trigger' }
-  | { readonly mode: 'step' }
+  | { readonly mode: 'step'; readonly insideLoop?: boolean }
   | { readonly mode: 'error' };

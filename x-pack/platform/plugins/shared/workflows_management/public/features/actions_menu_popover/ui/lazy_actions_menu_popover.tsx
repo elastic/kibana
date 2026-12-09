@@ -5,8 +5,11 @@
  * 2.0.
  */
 
+import { EuiLoadingSpinner, EuiModal, EuiModalBody } from '@elastic/eui';
 import React, { useEffect } from 'react';
+import { i18n } from '@kbn/i18n';
 import type { ActionsMenuPopoverProps } from './actions_menu_popover';
+import { useKibana } from '../../../hooks/use_kibana';
 
 /**
  * The actions menu is used by the YAML editor and by the visual editor, which are two separate lazy
@@ -17,9 +20,36 @@ import type { ActionsMenuPopoverProps } from './actions_menu_popover';
  */
 const loadActionsMenuPopover = () => import('./actions_menu_popover');
 
-const LazyActionsMenuPopover = React.lazy(() =>
-  loadActionsMenuPopover().then((module) => ({ default: module.ActionsMenuPopover }))
-);
+/**
+ * Stands in for the menu when its chunk could not be fetched: says so, closes the popover and
+ * drops the failed `React.lazy`, which would otherwise keep failing until the page is reloaded.
+ */
+const ActionsMenuLoadFailure = ({ closePopover }: ActionsMenuPopoverProps) => {
+  const { services } = useKibana();
+  const toasts = services.notifications?.toasts;
+  useEffect(() => {
+    LazyActionsMenuPopover = createLazyActionsMenuPopover();
+    toasts?.addDanger({
+      title: i18n.translate('workflows.actionsMenu.loadErrorTitle', {
+        defaultMessage: 'Could not open the actions menu',
+      }),
+      text: i18n.translate('workflows.actionsMenu.loadErrorText', {
+        defaultMessage: 'Check your connection and try again.',
+      }),
+    });
+    closePopover();
+  }, [closePopover, toasts]);
+  return null;
+};
+
+const createLazyActionsMenuPopover = () =>
+  React.lazy<React.ComponentType<ActionsMenuPopoverProps>>(() =>
+    loadActionsMenuPopover()
+      .then((module) => ({ default: module.ActionsMenuPopover }))
+      .catch(() => ({ default: ActionsMenuLoadFailure }))
+  );
+
+let LazyActionsMenuPopover = createLazyActionsMenuPopover();
 
 /** Starts fetching the menu chunk. Safe to call any number of times. */
 export const preloadActionsMenu = (): Promise<unknown> => loadActionsMenuPopover();
@@ -43,14 +73,29 @@ export const useWarmActionsMenu = (): void => {
 
 /**
  * Same name and props as the real popover. Renders nothing while closed (as the real one does), so
- * the chunk is requested on the first open at the latest.
+ * the chunk is requested on the first open at the latest. Until it arrives, a loading modal that
+ * can be closed stands in for the menu.
  */
 export const ActionsMenuPopover = React.memo(function ActionsMenuPopover(
   props: ActionsMenuPopoverProps
 ) {
   if (!props.isOpen) return null;
   return (
-    <React.Suspense fallback={null}>
+    <React.Suspense
+      fallback={
+        <EuiModal
+          onClose={props.closePopover}
+          aria-label={i18n.translate('workflows.actionsMenu.loadingAriaLabel', {
+            defaultMessage: 'Loading the actions menu',
+          })}
+          data-test-subj="actionsMenuLoading"
+        >
+          <EuiModalBody>
+            <EuiLoadingSpinner size="xl" />
+          </EuiModalBody>
+        </EuiModal>
+      }
+    >
       <LazyActionsMenuPopover {...props} />
     </React.Suspense>
   );
