@@ -58,6 +58,7 @@ export const StandaloneSteps: React.FunctionComponent<InstructionProps> = ({
   cloudSecurityIntegration,
   downloadSource,
   downloadSourceProxy,
+  onAgentPolicyCreated,
 }) => {
   const { yaml, onCreateApiKey, isCreatingApiKey, apiKey, downloadYaml } = useFetchFullPolicy(
     selectedPolicy,
@@ -83,6 +84,7 @@ export const StandaloneSteps: React.FunctionComponent<InstructionProps> = ({
             setSelectedAPIKeyId,
             setSelectedPolicyId,
             refreshAgentPolicies,
+            onAgentPolicyCreated,
           }),
         ]
       : [];
@@ -128,6 +130,7 @@ export const StandaloneSteps: React.FunctionComponent<InstructionProps> = ({
     setSelectedPolicyId,
     selectedPolicyId,
     refreshAgentPolicies,
+    onAgentPolicyCreated,
     selectionType,
     isK8s,
     yaml,

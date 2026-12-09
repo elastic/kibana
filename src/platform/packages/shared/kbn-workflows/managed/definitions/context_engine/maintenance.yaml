@@ -10,6 +10,11 @@ tags:
   - scheduled
 settings:
   timeout: '1h'
+  max-step-size: '10mb'
+  liquid:
+    parseLimit: 150000
+    renderLimit: 2000
+    memoryLimit: 30000000
   concurrency:
     key: __CONCURRENCY_KEY__
     strategy: queue
@@ -138,6 +143,7 @@ steps:
     steps:
       - name: batches
         type: foreach
+        max-iterations: 100
         foreach: '${{ steps.gather.output.batches }}'
         steps:
           - name: maintain
@@ -159,15 +165,17 @@ steps:
                 - contradictions: two facts that cannot both be true now.
                   - label changed: each was true at a different time, such as a plan that moved from Basic to Pro. Give content for the newer one that states the latest value and the earlier ones with when they held, such as "28 mpg as of May 2023, down from 30 in February 2023".
                   - label conflict: they cannot both be true and nothing shows a change over time. The one seen last is kept.
-                - rewrites: a fact with lost_source_ids lost some of the memories it came from. Rewrite its content from its remaining_memories only, dropping what only the lost ones stated. Give a new title too when the current one states something only the lost ones stated.
+                - rewrites: every fact with lost_source_ids, which lost some of the memories it came from. Rewrite its content from its remaining_memories only, dropping what only the lost ones stated; when they still state all of it, give its content unchanged, so the lost memories are let go. Give a new title too when the current one states something only the lost ones stated.
                 - summaries: an entity whose facts changed (reasons has about_facts_changed). Give content that sums up its FACTS ABOUT and its own content, with exact values. An entity with lost_source_ids lost some of the memories it came from: sum up its FACTS ABOUT and remaining_memories only, not its own content.
                 - relationships: remove a relationship that repeats another between the same two items, or is the inverse of another, such as "Alex reports_to Priya" next to "Priya manages Alex". Keep the one that reads most naturally.
 
                 Rules:
                 - Use only ids shown below. Every change involves at least one of the ITEMS.
                 - Name each item in one change at most.
+                - An item with lost_source_ids can only be rewritten or summarized: never merge it or name it in a contradiction.
                 - Only facts contradict each other. Two entities for the same thing are a merge.
                 - An item with person_edited true was edited by a person: never absorb it, and never rewrite or summarize it. You may merge others into it.
+                - access_patterns show how to query an item. Use them to tell items apart, but never put them in a title or content: maintenance keeps them.
 
                 INSTRUCTIONS:
 
@@ -314,6 +322,7 @@ steps:
               batch: '${{ foreach.item }}'
               changes: '${{ steps.maintain.output.content }}'
               plan_only: true
+              planned_ids: "${{ variables.changes | concat: variables.needs_review | map: 'id' }}"
 
           - name: tally
             type: data.set
@@ -408,6 +417,7 @@ steps:
     steps:
       - name: plans
         type: foreach
+        max-iterations: 100
         foreach: '${{ variables.plans }}'
         steps:
           - name: apply_batch
@@ -423,7 +433,7 @@ steps:
               written: '${{ variables.written | plus: steps.apply_batch.output.written }}'
               changes: '${{ variables.changes | concat: steps.apply_batch.output.changes }}'
               needs_review: '${{ variables.needs_review | concat: steps.apply_batch.output.needs_review }}'
-              rejected: '${{ variables.rejected | concat: steps.apply_batch.output.rejected }}'
+              rejected: '${{ variables.rejected | concat: foreach.item.rejected | concat: steps.apply_batch.output.rejected }}'
 
   - name: record
     type: context-engine.recordMaintenanceRun

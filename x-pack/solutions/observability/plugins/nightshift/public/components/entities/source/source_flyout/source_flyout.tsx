@@ -478,7 +478,7 @@ const QUERY_LABEL = i18n.translate('xpack.nightshift.sources.flyout.queryLabel',
 
 const QUERY_HELP_TEXT = i18n.translate('xpack.nightshift.sources.flyout.queryHelpText', {
   defaultMessage:
-    'Start with FROM or TS; only WHERE may follow. A TS command is metrics. Every index must be the same kind of data. Index names decide the kind, for example logs-*, metrics-* or traces-*. Run the query to preview it.',
+    'Start with FROM; only WHERE may follow. Every index must be the same kind of data. Index names decide the kind, for example logs-*, metrics-* or traces-*. Run the query to preview it.',
 });
 
 const VALIDATING_QUERY_LABEL = i18n.translate(
