@@ -126,6 +126,13 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
       );
     });
 
+    it('signs and verifies a large payload', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      const payload = { data: 'a'.repeat(200_000) };
+      const signed = engine.evalValueSync('payload | jwt_sign: "secret"', { payload });
+      expect(engine.evalValueSync('signed | jwt_verify: "secret"', { signed })).toEqual(payload);
+    });
+
     it('signs with a secret that contains a lone surrogate like Node does', () => {
       const engine = createWorkflowLiquidEngine({ strictFilters: true });
       expect(

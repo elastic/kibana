@@ -16,9 +16,8 @@ import 'node-forge/lib/sha256';
 
 const HEADER = '{"alg":"HS256","typ":"JWT"}';
 
-// forge's UTF-8 encoder throws on lone surrogates; TextEncoder replaces them like Node does.
-const utf8Bytes = (text: string): string =>
-  forge.util.binary.raw.encode(new TextEncoder().encode(text));
+// forge's UTF-8 encoder throws on lone surrogates; toWellFormed replaces them like Node does.
+const utf8Bytes = (text: string): string => forge.util.encodeUtf8(text.toWellFormed());
 
 /** Returns the raw HMAC-SHA256 bytes as a binary string. */
 const hmacSha256 = (secret: string, data: string): string => {
