@@ -10,7 +10,14 @@
 import { i18n } from '@kbn/i18n';
 import type { TranslateArguments } from '@kbn/i18n';
 import { memoize } from 'lodash';
-import { getCalculateAutoTimeExpression } from '@kbn/data-plugin/common';
+import moment from 'moment';
+import {
+  TimeBuckets,
+  UI_SETTINGS,
+  getCalculateAutoTimeExpression,
+  getDateHistogramMaxBuckets,
+  toAbsoluteDates,
+} from '@kbn/data-plugin/common';
 import {
   AVG_ID,
   CARDINALITY_ID,
@@ -230,6 +237,28 @@ export const buildMetricDefaultLabel =
       column.reducedTimeRange
     );
 
+/** Description of the interval an auto date histogram picks, like the agg Lens builds for it. */
+const getAutoIntervalDescription = (
+  { fromDate, toDate }: DateRange,
+  uiSettings: UiSettingsReader
+): string | undefined => {
+  const dates = toAbsoluteDates({ from: fromDate, to: toDate });
+  if (!dates || dates.from >= dates.to) {
+    return;
+  }
+  const buckets = new TimeBuckets({
+    'histogram:maxBars': uiSettings.get<number>(UI_SETTINGS.HISTOGRAM_MAX_BARS),
+    'histogram:barTarget': uiSettings.get<number>(UI_SETTINGS.HISTOGRAM_BAR_TARGET),
+    dateFormat: uiSettings.get<string>('dateFormat'),
+    'dateFormat:scaled': uiSettings.get<string[][]>('dateFormat:scaled'),
+    autoMaxBuckets: getDateHistogramMaxBuckets((key) => uiSettings.get(key)),
+    'dateFormat:tz': uiSettings.get<string>(UI_SETTINGS.DATEFORMAT_TZ),
+  });
+  buckets.setBounds({ min: moment(dates.from), max: moment(dates.to) });
+  buckets.setInterval(AUTO_INTERVAL);
+  return buckets.getInterval().description;
+};
+
 export const getDateHistogramDefaultLabel: GetDefaultLabelFn<DateHistogramIndexPatternColumn> = (
   column,
   _columns,
@@ -241,9 +270,12 @@ export const getDateHistogramDefaultLabel: GetDefaultLabelFn<DateHistogramIndexP
   let interval = column.params?.interval || AUTO_INTERVAL;
   if (dateRange && uiSettings) {
     const calcAutoInterval = getCalculateAutoTimeExpression((key) => uiSettings.get(key));
-    interval =
-      calcAutoInterval({ from: dateRange.fromDate, to: dateRange.toDate }, interval, false)
-        ?.description || 'hour';
+    const description =
+      interval === AUTO_INTERVAL
+        ? getAutoIntervalDescription(dateRange, uiSettings)
+        : calcAutoInterval({ from: dateRange.fromDate, to: dateRange.toDate }, interval, false)
+            ?.description;
+    interval = description || 'hour';
     return i18n.translate('xpack.lens.indexPattern.dateHistogram.interval', {
       defaultMessage: `{field} per {interval}`,
       values: {
