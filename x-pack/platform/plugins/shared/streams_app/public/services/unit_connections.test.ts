@@ -2001,16 +2001,13 @@ describe('routeLine', () => {
     ]);
   });
 
-  it('routes one line of a processing node that fans out, copying all data to its other destinations', () => {
+  it('routes one line of a processing node that fans out, routing all data to its other destinations from the catch-all by default', () => {
     const unit = processedUnit(['es-logs', 'es-metrics']);
     const line = { origin: processing('main'), destinationId: 'es-logs' };
     expect(canRouteLine(unit, line)).toBe(true);
 
     const rules = getNewRoutingRules(unit, line);
-    expect(rules).toEqual([
-      { action: 'copy', destinations: ['es-metrics'] },
-      { destinations: ['es-logs'] },
-    ]);
+    expect(rules).toEqual([{ destinations: ['es-logs', 'es-metrics'] }]);
     const next = routeLine(unit, line, rules);
     expect(next.unit.pipelines.find(({ id }) => id === 'main')?.config).toEqual([
       { name: 'sources', value: ['otlp-input'] },
