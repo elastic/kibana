@@ -2701,6 +2701,14 @@ paths:
           required: false
           schema:
             type: boolean
+        - description: Adds a `threads` object to each conversation. `threads.results` holds up to 5 of its most recently created threads, newest first, and `threads.total` is the number of threads the conversation has.
+          in: query
+          name: include_threads
+          required: false
+          schema:
+            default: false
+            type: boolean
+            x-state: Experimental; added in 9.7.0
       responses:
         '200':
           content:
@@ -2748,6 +2756,35 @@ paths:
                         updated_at: '2025-09-19T17:45:39.554Z'
                         user:
                           username: elastic
+                listConversationsWithThreadsExample:
+                  description: "Example response with include_threads: `threads.results` holds up to 5 of each conversation's most recently created threads, newest first, and `threads.total` is how many it has"
+                  value:
+                    pagination:
+                      page: 1
+                      per_page: 1000
+                      total: 1
+                    results:
+                      - agent_id: elastic-ai-agent
+                        created_at: '2025-09-19T17:45:39.554Z'
+                        id: bcc176c5-38f6-40be-be0c-898e34fa1480
+                        permissions:
+                          delete: true
+                          rename: true
+                        threads:
+                          results:
+                            - created_at: '2025-09-20T09:10:11.000Z'
+                              id: 5d0c1a52-7e0f-4f0e-9c1f-3a1d2b4c6e90
+                              read: true
+                              status: completed
+                              title: Why is the disk full?
+                              updated_at: '2025-09-20T09:12:04.120Z'
+                              user:
+                                username: elastic
+                          total: 1
+                        title: Checkout latency investigation
+                        updated_at: '2025-09-20T09:12:04.120Z'
+                        user:
+                          username: elastic
           description: Indicates a successful response
       summary: List conversations
       tags:
@@ -2769,6 +2806,13 @@ paths:
         - lang: Console
           source: |
             GET kbn://api/agent_builder/conversations?page=1&sort_order=desc
+        - label: Include each conversation's threads
+          lang: curl
+          source: |
+            curl \
+              -X GET "${KIBANA_URL}/api/agent_builder/conversations?include_threads=true" \
+              -H "Authorization: ApiKey ${API_KEY}" \
+              -H "elastic-api-version: 2023-10-31"
       x-state: ''
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
