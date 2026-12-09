@@ -2050,6 +2050,55 @@ describe('huntCoordinator', () => {
     );
   });
 
+  it('hands Behavior Hunt only the hosts and users IOC Hunt matched on an indicator as its link to the report', async () => {
+    const { huntForThreat: mockT1 } = jest.requireMock('./tier1/hunt_for_threat');
+    const { huntBehavior: mockT2 } = jest.requireMock('./tier2/hunt_behavior');
+    mockT2.mockClear();
+    mockT1.mockResolvedValueOnce({
+      status: 'environment_hits_found',
+      has_confirmed_hit: true,
+      searched_iocs: 1,
+      searched_ioc_count: 1,
+      searched_techniques: 1,
+      resolved_iocs: [{ type: 'ip', value: '192.0.2.30' }],
+      resolved_techniques: ['T1543.002'],
+      time_range: { from: 'now-7d', to: 'now' },
+      counts: { total_hits: 9, returned_hits: 0, affected_hosts: 2, affected_users: 2 },
+      hits: [],
+      affected_assets: {
+        hosts: [
+          { name: 'web-host', hit_count: 5, indicator_hit_count: 2 },
+          { name: 'build-host', hit_count: 4 },
+        ],
+        users: [
+          { name: 'alice', hit_count: 3, indicator_hit_count: 3 },
+          { name: 'bob', hit_count: 1 },
+        ],
+        services: [],
+      },
+      per_index: [],
+    });
+    const mockModels = allTiers({} as ScopedModel);
+
+    await huntCoordinator({ esClient, reportsEsClient: esClient }, mockModels, logger, {
+      spaceId: 'default',
+      indexPatterns: INDEX_PATTERNS,
+      trigger: 'scheduled',
+      run_id: 'run-indicator-link',
+      text: 'report text',
+    });
+
+    const [, , { article_context: articleContext }] = mockT2.mock.calls[0];
+    expect(articleContext).toEqual(
+      expect.objectContaining({
+        affected_hosts: ['web-host', 'build-host'],
+        affected_users: ['alice', 'bob'],
+        indicator_hosts: ['web-host'],
+        indicator_users: ['alice'],
+      })
+    );
+  });
+
   it('forwards IOC Hunt sample_event_summaries into Behavior Hunt article_context', async () => {
     const { huntForThreat: mockT1 } = jest.requireMock('./tier1/hunt_for_threat');
     const { huntBehavior: mockT2 } = jest.requireMock('./tier2/hunt_behavior');

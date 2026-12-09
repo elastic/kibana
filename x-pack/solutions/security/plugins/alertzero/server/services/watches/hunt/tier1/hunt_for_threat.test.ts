@@ -595,6 +595,60 @@ describe('huntForThreat', () => {
     expect(result.affected_assets.services).toEqual([{ name: 'escalated-role', hit_count: 6 }]);
   });
 
+  it('says which affected hosts and users were on a document that matched an indicator', async () => {
+    const esClient = buildEsClient({
+      hits: { total: { value: 9 }, hits: [] },
+      aggregations: {
+        per_index: { buckets: [] },
+        affected_hosts: {
+          buckets: [
+            { key: 'web-host', doc_count: 5, indicator_matches: { doc_count: 2 } },
+            // Only on alerts that carry one of the report's technique ids.
+            { key: 'build-host', doc_count: 4, indicator_matches: { doc_count: 0 } },
+          ],
+        },
+        affected_users: {
+          buckets: [
+            { key: 'alice', doc_count: 3, indicator_matches: { doc_count: 3 } },
+            { key: 'bob', doc_count: 1, indicator_matches: { doc_count: 0 } },
+          ],
+        },
+      },
+    });
+
+    const result = await huntForThreat(esClient, {
+      scope,
+      iocs: [{ type: 'ip', value: '10.0.0.1' }],
+      techniques: ['T1543.002'],
+    });
+
+    expect(result.affected_assets.hosts).toEqual([
+      { name: 'web-host', hit_count: 5, indicator_hit_count: 2 },
+      { name: 'build-host', hit_count: 4 },
+    ]);
+    expect(result.affected_assets.users).toEqual([
+      { name: 'alice', hit_count: 3, indicator_hit_count: 3 },
+      { name: 'bob', hit_count: 1 },
+    ]);
+  });
+
+  it('counts indicator matches per affected host and user with the indicator clauses alone', async () => {
+    const esClient = buildEsClient(emptySearchResponse);
+
+    await huntForThreat(esClient, {
+      scope,
+      iocs: [{ type: 'domain', value: 'updates.example.test' }],
+      techniques: ['T1543.002'],
+    });
+
+    const [{ aggs }] = (esClient.search as jest.Mock).mock.calls[0];
+    for (const asset of [aggs.affected_hosts, aggs.affected_users]) {
+      const filter = JSON.stringify(asset.aggs.indicator_matches.filter);
+      expect(filter).toContain('updates.example.test');
+      expect(filter).not.toContain('T1543.002');
+    }
+  });
+
   it('counts non-human identities with match queries on the base field, so it works on keyword and dynamic text mappings alike', async () => {
     const esClient = buildEsClient(emptySearchResponse);
 

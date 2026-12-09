@@ -700,12 +700,38 @@ describe('huntBehavior', () => {
       expect(result.behaviors[0].affected_hosts).toEqual(['build-host', 'web-host']);
     });
 
-    it('counts only the rows on a host IOC Hunt matched', async () => {
+    it('does not count rows on a host or user IOC Hunt saw without an indicator match', async () => {
       executeEsqlMock.mockResolvedValue(matchedRows);
       const result = await huntBehavior(
         buildMockModel([t1078Candidate]),
         logger,
-        { ...executeParams, article_context: { affected_hosts: ['WEB-HOST'] } },
+        {
+          ...executeParams,
+          article_context: { affected_hosts: ['WEB-HOST'], affected_users: ['svc-deploy'] },
+        },
+        esClient
+      );
+      expect(result.behaviors[0].execution).toEqual({
+        executed: true,
+        row_count: 2,
+        hit: false,
+        inconclusive_reason: 'unlinked_to_report',
+      });
+      expect(result.has_hit).toBe(false);
+    });
+
+    it('counts only the rows on a host where IOC Hunt matched an indicator', async () => {
+      executeEsqlMock.mockResolvedValue(matchedRows);
+      const result = await huntBehavior(
+        buildMockModel([t1078Candidate]),
+        logger,
+        {
+          ...executeParams,
+          article_context: {
+            affected_hosts: ['WEB-HOST', 'build-host'],
+            indicator_hosts: ['WEB-HOST'],
+          },
+        },
         esClient
       );
       const [behavior] = result.behaviors;
@@ -714,12 +740,12 @@ describe('huntBehavior', () => {
       expect(behavior.hits?.map(({ id }) => id)).toEqual(['doc-2']);
     });
 
-    it('counts only the rows by a user IOC Hunt matched', async () => {
+    it('counts only the rows by a user IOC Hunt matched on an indicator', async () => {
       executeEsqlMock.mockResolvedValue(matchedRows);
       const result = await huntBehavior(
         buildMockModel([t1078Candidate]),
         logger,
-        { ...executeParams, article_context: { affected_users: ['svc-deploy'] } },
+        { ...executeParams, article_context: { indicator_users: ['svc-deploy'] } },
         esClient
       );
       const [behavior] = result.behaviors;
