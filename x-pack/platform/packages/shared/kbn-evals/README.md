@@ -331,11 +331,11 @@ fewer models, list it under `specModelGroups` in
 
 ```jsonc
 {
-  "id": "significant-events",
+  "id": "streams",
   "weeklyEisModelGroups": ["eis/openai-gpt-5.4", "eis/anthropic-claude-4.6-opus", "eis/openai-gpt-5.4-mini"],
   "specModelGroups": [
-    { "files": ["evals/discovery/discovery.spec.ts"], "models": ["eis/openai-gpt-5.4"] },
-    { "files": ["evals/ki_feature_extraction/ki_feature_extraction.spec.ts"], "models": ["eis/openai-gpt-5.4-mini"] }
+    { "files": ["evals/pipeline_suggestion/pipeline_suggestion.spec.ts"], "models": ["eis/openai-gpt-5.4"] },
+    { "files": ["evals/partitioning/partitioning.spec.ts"], "models": ["eis/openai-gpt-5.4-mini"] }
   ]
 }
 ```

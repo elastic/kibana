@@ -36,7 +36,7 @@ A change that also touches code Nightshift doesn't own alone is never Low, even 
 
 - Documentation.
 - Tests that add or change cases without skipping, focusing or deleting any, plus mocks and Storybook stories.
-- Eval suite data that doesn't change how results are scored, such as datasets and snapshot run IDs, in `kbn-evals-suite-nightshift-*`, `kbn-evals-suite-significant-events` and `kbn-evals-suite-observability-ai`.
+- Eval suite data that doesn't change how results are scored, such as datasets and snapshot run IDs, in `kbn-evals-suite-nightshift-*` and `kbn-evals-suite-observability-ai`.
 
 ## Checks for High changes
 

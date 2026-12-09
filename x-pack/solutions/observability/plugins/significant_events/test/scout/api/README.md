@@ -55,4 +55,3 @@ from the second:
   run quotas, rule events authorization, plugin availability
 - `x-pack/solutions/observability/test/api_integration_deployment_agnostic/apis/significant_events/` — FTR
   deployment-agnostic tests, run behind the significant-events feature-flag configs
-- `x-pack/solutions/observability/packages/kbn-evals-suite-significant-events/` — LLM evaluation suites
