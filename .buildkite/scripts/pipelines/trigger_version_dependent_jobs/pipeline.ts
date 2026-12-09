@@ -90,12 +90,17 @@ export function getESForward9DotXPipelineTriggers(): BuildkiteTriggerStep[] {
         commit: 'HEAD',
         env: {
           ES_SNAPSHOT_MANIFEST: `https://storage.googleapis.com/kibana-ci-es-snapshots-daily/${version}/manifest-latest-verified.json`,
+          SCOUT_TEST_RUN_SCOPE: getESForwardTestRunScope(version),
           DRY_RUN: process.env.DRY_RUN,
         },
       },
     } as BuildkiteTriggerStep;
   });
 }
+
+/** One test run scope per ES minor, e.g. `es-forward-compatibility-9.7`. */
+export const getESForwardTestRunScope = (esVersion: string): string =>
+  `es-forward-compatibility-${esVersion.split('.').slice(0, 2).join('.')}`;
 
 /**
  * This pipeline creates Kibana artifact snapshots for all open branches.
