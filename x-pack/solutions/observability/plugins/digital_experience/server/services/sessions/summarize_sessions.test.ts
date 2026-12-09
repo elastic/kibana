@@ -70,6 +70,7 @@ const crashGroupRow = (session: string, fingerprint: string) => [
   2,
   '2026-11-11T11:51:00.000Z',
   '2026-11-11T11:52:00.000Z',
+  `app\ncrash\n${fingerprint}`,
 ];
 const crashGroupIdOf = (session: string, fingerprint: string) =>
   crashGroupDocumentId({
@@ -89,6 +90,7 @@ const CRASH_GROUP_COLUMNS = [
   'count',
   'first_time',
   'last_time',
+  'page_key',
 ];
 
 type EsClientMock = ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
@@ -1014,6 +1016,32 @@ describe('summarizeSessions', () => {
     // The batch of two sessions, then each session alone.
     expect(groupQueries).toHaveLength(3);
     expect(bulksOf(esClient)).toHaveLength(4);
+  });
+
+  it('reads the crash groups of a session alone in pages while they fill the response', async () => {
+    const pageOf = (fingerprints: string[]) =>
+      fingerprints.map((fingerprint) => crashGroupRow('a', fingerprint));
+    const esClient = setUp({
+      ids: () => ['a'],
+      summaryRows: () => [summaryRow('a')],
+      crashGroupRows: (query) => {
+        if (query.includes('page_key > "app\\ncrash\\nb"')) {
+          return pageOf(['c']);
+        }
+        return query.includes('page_key >') ? [] : pageOf(['a', 'b']);
+      },
+    });
+
+    await run(esClient, { platform: MOBILE_SESSIONS_PLATFORM, maxRows: 2 });
+
+    const groupQueries = esClient.esql.query.mock.calls
+      .map(([{ query }]) => query)
+      .filter((query) => query.includes('first_time = MIN'));
+    expect(groupQueries).toHaveLength(2);
+    const [, groups] = bulksOf(esClient);
+    expect(
+      groups.filter((line) => 'fingerprint' in line).map(({ fingerprint }) => fingerprint)
+    ).toEqual(['a', 'b', 'c']);
   });
 
   it('runs and writes every companion of a batch, each to its own weeks', async () => {

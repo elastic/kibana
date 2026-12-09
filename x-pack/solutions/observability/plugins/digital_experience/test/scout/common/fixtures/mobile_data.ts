@@ -6,14 +6,23 @@
  */
 
 import type { EsClient, KbnClient } from '@kbn/scout-oblt';
-import { CRASH_FINGERPRINT_CASES } from '../../../../common/mobile/crash_fingerprint.test_helpers';
+import {
+  CRASH_FINGERPRINT_CASES,
+  type CrashFields,
+} from '../../../../common/mobile/crash_fingerprint.test_helpers';
 import {
   MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+  MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME,
   MOBILE_SESSIONS_INDEX_PATTERN,
+  MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
   MOBILE_SESSIONS_TASK_ID,
+  SESSIONS_INDEX_PATTERN,
+  SESSIONS_INDEX_TEMPLATE_NAME,
+  SESSIONS_RETENTION_TASK_ID,
+  SESSIONS_TASK_ID,
   type SessionsStatusResponse,
 } from '../../../../common/sessions';
-import { deleteSessionsData } from './sessions_data';
+import { deleteSessionsIndices, deleteSessionsTemplate, removeSessionsTask } from './sessions_data';
 
 const LOGS_INDEX = 'logs-generic.otel-default';
 const TRACES_INDEX = 'traces-generic.otel-default';
@@ -584,6 +593,25 @@ export const SUMMARIES_APP = 'dx-mobile-summaries-app';
 export const SUMMARIES_ENVIRONMENT = 'dx-mobile-summaries-env';
 /** The session with the iOS crash report, whose crash record carries its id in uppercase. */
 export const SUMMARIES_IOS_CRASH_SESSION = 'dx-summaries-ios-crash';
+/** The Android session with the NullPointerException, and a request before it. */
+export const SUMMARIES_NPE_SESSION = 'dx-summaries-android-2';
+/** The raw events of `SUMMARIES_NPE_SESSION`: a tap, a cold start, a request and the crash. */
+export const SUMMARIES_NPE_SESSION_EVENTS = 4;
+
+/** An Android app of `indexMobileSummariesFixture` with sessions above the release health floors. */
+export const SUMMARIES_BUSY_APP = 'dx-mobile-summaries-busy-app';
+export const SUMMARIES_BUSY_RELEASE = '3.0.0';
+const SUMMARIES_BUSY_SESSIONS = 120;
+
+/** An Android app of `indexMobileSummariesFixture` with a session per `CRASH_FINGERPRINT_CASES`. */
+export const SUMMARIES_FINGERPRINTS_APP = 'dx-mobile-summaries-fingerprints-app';
+
+/** The session of `SUMMARIES_FINGERPRINTS_APP` with the crash of the case `name`. */
+export const summariesFingerprintSession = (name: string): string =>
+  `dx-summaries-case-${name.toLowerCase()}`;
+
+/** Where the summaries of `indexMobileSummariesFixture` are, kept in the URL as the app keeps it. */
+export const SUMMARIES_TIME_RANGE = { rangeFrom: 'now-24h', rangeTo: 'now' };
 
 /**
  * What the routes answer for `SUMMARIES_APP` over the last 24 hours: five sessions, four users (an
@@ -628,6 +656,8 @@ export const SUMMARIES_EXPECTED = {
 /** The device model of the Android sessions of `SUMMARIES_APP`. */
 export const SUMMARIES_ANDROID_DEVICE_MODEL = 'Pixel 8';
 
+const SUMMARIES_IOS_OS_VERSION = '18.1';
+
 const SECOND_MS = 1000;
 const MINUTE_MS = 60 * SECOND_MS;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -637,21 +667,33 @@ export const SUMMARIES_CRASH_OFFSETS_MS = { ios: 10 * SECOND_MS, android: 20 * S
 const SUMMARIZE_TIMEOUT_MS = 120_000;
 const SUMMARIZE_POLL_MS = 2_000;
 
-const summariesResource = (platform: 'ios' | 'android', release: string, installation: string) => ({
+const summariesResource = (
+  platform: 'ios' | 'android',
+  release: string,
+  installation: string,
+  service: string = SUMMARIES_APP
+) => ({
   attributes: {
-    'service.name': SUMMARIES_APP,
+    'service.name': service,
     'service.version': release,
     'app.installation.id': installation,
     'telemetry.sdk.name': platform === 'ios' ? 'iOS' : 'android',
     'telemetry.sdk.language': platform === 'ios' ? 'swift' : 'java',
     'deployment.environment.name': SUMMARIES_ENVIRONMENT,
     'os.name': platform === 'ios' ? 'iOS' : 'Android',
-    'os.version': platform === 'ios' ? '18.1' : '15',
+    'os.version': platform === 'ios' ? SUMMARIES_IOS_OS_VERSION : '15',
     ...(platform === 'android'
       ? { 'device.model.identifier': SUMMARIES_ANDROID_DEVICE_MODEL }
       : {}),
   },
 });
+
+const SUMMARIES_IOS_RELEASE = '1.0.0';
+
+/** The iOS crash report, with the release and OS version of the session that crashed. */
+const SUMMARIES_IOS_REPORT = CRASH_FINGERPRINT_CASES.iosLaunchA.stacktrace
+  .replace(/^Version:.*$/m, `Version:         ${SUMMARIES_IOS_RELEASE} (100)`)
+  .replace(/^OS Version:.*$/m, `OS Version:      iPhone OS ${SUMMARIES_IOS_OS_VERSION} (22B83)`);
 
 const ANDROID_CRASH_A = {
   'exception.type': 'java.lang.IllegalStateException',
@@ -666,11 +708,19 @@ const ANDROID_CRASH_B = {
     'java.lang.NullPointerException: missing cart\n\tat com.example.Cart.open(Cart.java:7)',
 };
 
+/** When the request before the crash of `SUMMARIES_NPE_SESSION` happened, after its start. */
+const SUMMARIES_NPE_REQUEST_OFFSET_MS = 15 * SECOND_MS;
+/** When the busy app's sessions and the fingerprint cases start, before the iOS report is sent. */
+const SUMMARIES_BUSY_OFFSET_MS = MINUTE_MS;
+const SUMMARIES_FINGERPRINTS_OFFSET_MS = 3 * MINUTE_MS;
+
 /**
- * The raw events of `SUMMARIES_APP`, `startMs` on: an iOS session of 3 events with a native crash
- * whose report is sent later in uppercase, an iOS session with a hang and a cold and a warm start,
- * an Android session with a crash, an ANR and a cold start, another session of the same Android
- * user with a crash of a second group and a cold start, and a crash-free Android session.
+ * The raw log records, `startMs` on. Of `SUMMARIES_APP`: an iOS session of 3 events with a native
+ * crash whose report is sent later in uppercase, an iOS session with a hang and a cold and a warm
+ * start, an Android session with a crash, an ANR and a cold start, another session of the same
+ * Android user with a crash of a second group and a cold start, and a crash-free Android session.
+ * Of `SUMMARIES_BUSY_APP`: sessions in one minute with an exception in every tenth, and two cold
+ * and two warm starts. Of `SUMMARIES_FINGERPRINTS_APP`: a crash or freeze per fingerprint case.
  */
 const summariesEvents = (startMs: number) => {
   const at = (offsetMs: number) => new Date(startMs + offsetMs).toISOString();
@@ -688,14 +738,14 @@ const summariesEvents = (startMs: number) => {
     resource,
     attributes: { 'session.id': sessionId, ...attributes },
   });
-  const iosCrash = summariesResource('ios', '1.0.0', 'dx-summaries-install-ios-1');
-  const iosHang = summariesResource('ios', '1.0.0', 'dx-summaries-install-ios-2');
+  const iosCrash = summariesResource('ios', SUMMARIES_IOS_RELEASE, 'dx-summaries-install-ios-1');
+  const iosHang = summariesResource('ios', SUMMARIES_IOS_RELEASE, 'dx-summaries-install-ios-2');
   const android1 = summariesResource('android', '2.0.0', 'dx-summaries-install-android-1');
   const android3 = summariesResource('android', '2.0.0', 'dx-summaries-install-android-3');
   const sessions = {
     iosHang: 'dx-summaries-ios-hang',
     android1: 'dx-summaries-android-1',
-    android2: 'dx-summaries-android-2',
+    android2: SUMMARIES_NPE_SESSION,
     android3: 'dx-summaries-android-3',
   };
 
@@ -709,7 +759,7 @@ const summariesEvents = (startMs: number) => {
       'app.crash',
       {
         'exception.type': CRASH_FINGERPRINT_CASES.iosLaunchA.type,
-        'exception.stacktrace': CRASH_FINGERPRINT_CASES.iosLaunchA.stacktrace,
+        'exception.stacktrace': SUMMARIES_IOS_REPORT,
       },
       10 * MINUTE_MS
     ),
@@ -738,6 +788,9 @@ const summariesEvents = (startMs: number) => {
     log(android1, sessions.android1, 30 * SECOND_MS, 'elastic.error', {
       'elastic.error.kind': 'anr',
       'elastic.error.user_perceived': true,
+      'elastic.error.duration': 7500,
+      'elastic.error.fatal': true,
+      'exception.type': 'ApplicationNotResponding',
     }),
     log(android1, sessions.android2, 0, 'app.widget.click'),
     log(android1, sessions.android2, SECOND_MS, 'elastic.app.start', {
@@ -747,40 +800,140 @@ const summariesEvents = (startMs: number) => {
     log(android1, sessions.android2, 20 * SECOND_MS, 'app.crash', ANDROID_CRASH_B),
     log(android3, sessions.android3, 0, 'app.widget.click'),
     log(android3, sessions.android3, 10 * SECOND_MS, 'app.widget.click'),
+    ...Array.from({ length: SUMMARIES_BUSY_SESSIONS }, (_, index) => {
+      const resource = summariesResource(
+        'android',
+        SUMMARIES_BUSY_RELEASE,
+        `dx-summaries-install-busy-${index}`,
+        SUMMARIES_BUSY_APP
+      );
+      const sessionId = `dx-summaries-busy-${index}`;
+      const offsetMs = SUMMARIES_BUSY_OFFSET_MS + index * 200;
+      const start = [
+        { 'start.type': 'cold', 'elastic.app.start.duration': 1000 },
+        { 'start.type': 'cold', 'elastic.app.start.duration': 3000 },
+        { 'start.type': 'warm', 'elastic.app.start.duration': 300 },
+        { 'start.type': 'warm', 'elastic.app.start.duration': 500 },
+      ][index];
+      return [
+        log(resource, sessionId, offsetMs, 'app.widget.click'),
+        ...(start ? [log(resource, sessionId, offsetMs + 50, 'elastic.app.start', start)] : []),
+        ...(index % 10 === 0
+          ? [
+              log(resource, sessionId, offsetMs + 100, 'exception', {
+                'exception.type': 'java.lang.IllegalStateException',
+              }),
+            ]
+          : []),
+      ];
+    }).flat(),
+    ...Object.entries(CRASH_FINGERPRINT_CASES).map(
+      ([name, crash]: [string, CrashFields], index) => {
+        const { type, message, stacktrace, source, errorKind, storedFingerprint } = crash;
+        return log(
+          summariesResource(
+            'android',
+            '1.0.0',
+            `dx-summaries-install-case-${index}`,
+            SUMMARIES_FINGERPRINTS_APP
+          ),
+          summariesFingerprintSession(name),
+          SUMMARIES_FINGERPRINTS_OFFSET_MS + index * SECOND_MS,
+          errorKind ? 'elastic.error' : 'app.crash',
+          {
+            ...(type ? { 'exception.type': type } : {}),
+            ...(message ? { 'exception.message': message } : {}),
+            ...(stacktrace ? { 'exception.stacktrace': stacktrace } : {}),
+            ...(source ? { 'elastic.exception.source': source } : {}),
+            ...(errorKind ? { 'elastic.error.kind': errorKind } : {}),
+            ...(storedFingerprint ? { 'elastic.error.grouping_key': storedFingerprint } : {}),
+          }
+        );
+      }
+    ),
   ];
 };
 
-const deleteSummariesEvents = (esClient: EsClient) =>
-  esClient.deleteByQuery({
-    index: LOGS_INDEX,
-    query: { term: { 'resource.attributes.service.name': SUMMARIES_APP } },
+/** The request span of `SUMMARIES_NPE_SESSION`, before its crash. */
+const summariesSpans = (startMs: number) => [
+  {
+    '@timestamp': new Date(startMs + SUMMARIES_NPE_REQUEST_OFFSET_MS).toISOString(),
+    name: 'GET',
+    kind: 'Client',
+    trace_id: 'd'.repeat(32),
+    span_id: 'd'.repeat(16),
+    duration: 80_000_000,
+    resource: summariesResource('android', '2.0.0', 'dx-summaries-install-android-1'),
+    attributes: {
+      'session.id': SUMMARIES_NPE_SESSION,
+      'http.request.method': 'GET',
+      'url.full': 'https://api.example.com/cart',
+      'http.response.status_code': 200,
+    },
+  },
+];
+
+const SUMMARIES_SERVICES = [SUMMARIES_APP, SUMMARIES_BUSY_APP, SUMMARIES_FINGERPRINTS_APP];
+
+/** Removes the raw events `indexMobileSummariesFixture` writes. */
+export const deleteMobileSummariesEvents = async (esClient: EsClient): Promise<void> => {
+  await esClient.deleteByQuery({
+    index: [LOGS_INDEX, TRACES_INDEX],
+    query: { terms: { 'resource.attributes.service.name': SUMMARIES_SERVICES } },
     refresh: true,
     ignore_unavailable: true,
   });
+};
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const internalRequest = { headers: { 'x-elastic-internal-origin': 'kibana' } };
+
+/** Which platforms' sessions setup `indexMobileSummariesFixture` creates, for its cleanup. */
+export interface MobileSummariesSetup {
+  createdBrowser: boolean;
+  createdMobile: boolean;
+}
+
+/** Reads which platforms are not set up yet, before `indexMobileSummariesFixture` sets them up. */
+export const getMobileSummariesSetup = async (
+  kbnClient: KbnClient
+): Promise<MobileSummariesSetup> => {
+  const { data } = await kbnClient.request<SessionsStatusResponse>({
+    ...internalRequest,
+    method: 'GET',
+    path: '/internal/digital_experience/sessions/status',
+  });
+  return { createdBrowser: !data.installed, createdMobile: !data.mobile.installed };
+};
+
 /**
- * Writes the raw events of `SUMMARIES_APP` a few hours back, sets the sessions up and runs the
- * mobile summaries task until they are all summarized, resolving to when the first session starts.
+ * Writes the raw events a few hours back, sets the sessions up and runs the mobile summaries task
+ * until they are all summarized, resolving to when the first session starts. Its task must not
+ * have run past them yet, so the mobile sessions must not be set up before it.
  */
 export const indexMobileSummariesFixture = async (
   esClient: EsClient,
   kbnClient: KbnClient
 ): Promise<number> => {
   const startMs = Date.now() - 3 * HOUR_MS;
-  await deleteSummariesEvents(esClient);
+  await deleteMobileSummariesEvents(esClient);
   const { errors, items } = await esClient.bulk({
     refresh: 'wait_for',
-    operations: summariesEvents(startMs).flatMap((document) => [
-      { create: { _index: LOGS_INDEX } },
-      document,
-    ]),
+    operations: [
+      ...summariesEvents(startMs).flatMap((document) => [
+        { create: { _index: LOGS_INDEX } },
+        document,
+      ]),
+      ...summariesSpans(startMs).flatMap((document) => [
+        { create: { _index: TRACES_INDEX } },
+        document,
+      ]),
+    ],
   });
   if (errors) {
     throw new Error(`Could not ingest the mobile summaries events: ${JSON.stringify(items)}`);
   }
-  const internalRequest = { headers: { 'x-elastic-internal-origin': 'kibana' } };
   await kbnClient.request({
     ...internalRequest,
     method: 'POST',
@@ -813,11 +966,37 @@ export const indexMobileSummariesFixture = async (
   throw new Error('The mobile summaries were not built in time');
 };
 
-/** Removes the events of `SUMMARIES_APP` and the sessions setup with its summaries. */
+/**
+ * Removes the raw events and summaries of `indexMobileSummariesFixture`, and the parts of the
+ * sessions setup it created; without `setup`, as when reading it failed, only the data.
+ */
 export const deleteMobileSummariesFixture = async (
   esClient: EsClient,
-  kbnClient: KbnClient
+  kbnClient: KbnClient,
+  setup?: MobileSummariesSetup
 ): Promise<void> => {
-  await deleteSessionsData(esClient, kbnClient);
-  await deleteSummariesEvents(esClient);
+  const { createdBrowser = false, createdMobile = false } = setup ?? {};
+  await removeSessionsTask(kbnClient, [
+    ...(createdBrowser ? [SESSIONS_TASK_ID] : []),
+    ...(createdMobile ? [MOBILE_SESSIONS_TASK_ID] : []),
+    ...(createdBrowser && createdMobile ? [SESSIONS_RETENTION_TASK_ID] : []),
+  ]);
+  await esClient.deleteByQuery({
+    index: [MOBILE_SESSIONS_INDEX_PATTERN, MOBILE_CRASH_GROUPS_INDEX_PATTERN],
+    query: { terms: { 'service.name': SUMMARIES_SERVICES } },
+    refresh: true,
+    ignore_unavailable: true,
+    allow_no_indices: true,
+  });
+  await deleteMobileSummariesEvents(esClient);
+  await deleteSessionsIndices(esClient, [
+    ...(createdBrowser ? [SESSIONS_INDEX_PATTERN] : []),
+    ...(createdMobile ? [MOBILE_SESSIONS_INDEX_PATTERN, MOBILE_CRASH_GROUPS_INDEX_PATTERN] : []),
+  ]);
+  await deleteSessionsTemplate(esClient, [
+    ...(createdBrowser ? [SESSIONS_INDEX_TEMPLATE_NAME] : []),
+    ...(createdMobile
+      ? [MOBILE_SESSIONS_INDEX_TEMPLATE_NAME, MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME]
+      : []),
+  ]);
 };

@@ -22,7 +22,11 @@ import {
   VIEW_CONTROLLER_SCOPE,
   resourceAttributeField,
 } from '../../../common/otel_data';
-import { APP_START_EVENT, MAX_APP_START_MS, START_TYPE_LIST } from '../../../common/mobile/app_starts';
+import {
+  APP_START_EVENT,
+  MAX_APP_START_MS,
+  START_TYPE_LIST,
+} from '../../../common/mobile/app_starts';
 import { CRASH_TIME, SENT_LATE } from '../../../common/mobile/crash_time';
 import {
   JAVASCRIPT_EXCEPTION_SOURCE,
@@ -31,10 +35,7 @@ import {
   reportRelease,
 } from '../../../common/mobile/crash_fingerprint';
 import { FREEZE_KINDS, MOBILE_FIELDS, nonEmpty } from '../../../common/mobile/fields';
-import {
-  BOUNDED_HANG_BINS,
-  HANG_DURATION_BINS,
-  } from '../../../common/mobile/freezes';
+import { BOUNDED_HANG_BINS, HANG_DURATION_BINS } from '../../../common/mobile/freezes';
 import { MOBILE_MAX_CRASH_DELAY_HOURS, SESSIONS_MAX_SESSION_HOURS } from '../../../common/sessions';
 import { SESSION_ATTRIBUTE_FIELDS } from '../../../common/session_attribute_fields';
 import {

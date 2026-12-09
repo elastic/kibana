@@ -1102,9 +1102,12 @@ language, as EDOT Android's is `java`, like any Java backend. Both SDKs are movi
 `os.name` of `Android`, `iOS` or `iPadOS`, but EDOT Browser's (`webjs`). A summary has start/end time and duration, events,
 crashes (`app.crash`, or `crash` from older EDOT iOS), screen views (EDOT iOS `UIViewController`
 spans), taps (`app.widget.click`), HTTP requests (once per span id, as both SDKs may send a span
-twice) and failed requests, the platform (`android` or `ios`, from the OS name), and the
+twice) and failed requests, the platform (`android` or `ios`, from the OS name, or from
+`telemetry.sdk.name` for an older EDOT Android that sends no OS), and the
 environment, user, app version, build and installation id, device model identifier, OS,
-connection type and geo attributes of its latest events (`MOBILE_SESSION_ATTRIBUTE_FIELDS`). The
+connection type and geo attributes of its latest events (`MOBILE_SESSION_ATTRIBUTE_FIELDS`). An
+EDOT iOS crash report's app and OS version come from its `Version:` and `OS Version:` lines
+(`reportRelease()`, `reportOsVersion()`), not from the launch that sent it. The
 installation id is a random id per install that both SDKs send, so it counts installs, a proxy for
 users that needs no opt-in user id.
 
@@ -1125,6 +1128,8 @@ has a `name`, an `indexBase` and template, a summary query over the same window 
 sessions', and a `placementOf` that gives each document its `_id` and the start and end whose weeks
 name its index and a stranded copy's. For each batch the task runs every companion's query beside
 the sessions', splits the batch when any of them fills its response, and writes each to its weeks.
+A companion's query sorts its rows on a `page_key` column, so a batch of one session whose rows
+still fill the response is read page by page, each after the last page's key.
 Enabling puts each template and creates its current week; retention and a new version drop its
 weeks with the sessions'. A new companion starts empty on a deployment that is already summarizing:
 for its 30 days of history, bump the platform's version, which rebuilds the sessions and every
@@ -1137,12 +1142,14 @@ The same task also writes `digital-experience-sessions-crashes-mobile-<MOBILE_SE
 document per crash or freeze group of each session. It is the mobile platform's one companion
 (`MOBILE_CRASH_GROUPS_COMPANION`, named `crash_groups`); the browser platform has none. For each batch it runs a second query (`mobileCrashGroupSummaryQuery`) over
 the same window, ids and `TO_LOWER` key, on the on-time crash and freeze records, fingerprinted with
-`withCrashFingerprint` and grouped `BY service, session, fingerprint`. Either query filling the row
-limit splits the batch. The indices match `digital-experience-sessions-*` (so the documented
+`withCrashFingerprint` and grouped `BY service, session, fingerprint, kind`, so a crash and a
+freeze that share a stored grouping key stay two groups. Either query filling the row limit splits
+the batch, and a single session's groups are read in pages. The indices match `digital-experience-sessions-*` (so the documented
 privileges cover them) but not `digital-experience-sessions-mobile-*`, so session readers never read
 them.
 
-- **`_id`:** `sessionDocumentId(service, session) + '|' + fingerprint`, so a rebuild overwrites a group.
+- **`_id`:** `crashGroupDocumentId()`, a SHA-256 of service, session, kind and fingerprint, so a
+  rebuild overwrites a group and a long stored grouping key stays within the 512-byte `_id` limit.
 - **Weeks:** a group goes in the week of its `first_time`, and one whose crashes straddle a Monday
   clears its copy under the week of its `last_time`, as a session does with its start and end.
   Retention drops these weeks with the mobile sessions', by the same dates and margin, and a new
@@ -1156,9 +1163,8 @@ them.
 - **Fingerprint rules:** the fingerprint is stored in the documents, so a change to the rules in
   `common/mobile/crash_fingerprint.ts` leaves the old groups under the old fingerprints until
   `MOBILE_SESSIONS_VERSION` is bumped, which rebuilds both.
-- **Rebuilding:** the task's state (version 2) records each companion's oldest week in
-  `companionsFrom`, by name, as `summariesFrom` does the sessions'. Having had weeks and having none
-  now rebuilds every session; never having had one doesn't, as sessions without crashes write none.
+- **Rebuilding:** only the sessions' weeks going missing rebuilds every session. A companion's are
+  not checked, as retention empties the crash groups of an app that stopped crashing.
 - **Enabling:** the `template` and `index` steps also put this template and create its current week.
 
 #### Reading mobile summaries

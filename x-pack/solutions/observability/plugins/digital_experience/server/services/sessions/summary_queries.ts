@@ -388,6 +388,20 @@ export type SummaryQueryOf = (
   maxRows?: number
 ) => SummaryQuery;
 
+/** The column a companion's rows are sorted on, which a next page starts after. */
+export const PAGE_KEY_COLUMN = 'page_key';
+
+/**
+ * A companion's summary query: several rows per session, sorted on `PAGE_KEY_COLUMN`, and only
+ * those after `after` when given.
+ */
+export type CompanionQueryOf = (
+  window: RebuildWindow,
+  sessionIds: readonly string[],
+  maxRows?: number,
+  after?: string
+) => SummaryQuery;
+
 /**
  * One row per session of `sessionIds`, rebuilt from its events since `?rebuild_from`: its counts,
  * times, latest attributes, web vitals and load time, and its journey. One branch aggregates per

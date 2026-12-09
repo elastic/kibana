@@ -42,9 +42,8 @@ describe('mobileCrashGroupSummaryQuery', () => {
       'EVAL fingerprint = COALESCE(`attributes.elastic.error.grouping_key`, SHA256('
     );
     expect(query).toContain(
-      'BY service = `resource.attributes.service.name`, session = TO_LOWER(`attributes.session.id`), fingerprint, kind'
+      'BY service = `resource.attributes.service.name`, session = TO_LOWER(`attributes.session.id`), fingerprint, kind, page_key'
     );
-    expect(query).toMatch(/fingerprint, kind\s*\|\s*LIMIT 500$/);
     expect(query).not.toContain('kind = LAST(');
   });
 
@@ -53,7 +52,9 @@ describe('mobileCrashGroupSummaryQuery', () => {
     expect(query).toContain('first_time = MIN(crash_time), last_time = MAX(crash_time)');
     expect(query).toContain('release = LAST(crash_release, crash_time)');
     expect(query).toContain('os_version = LAST(crash_os_version, crash_time)');
-    expect(query).toContain('sdk_name = LAST(`resource.attributes.telemetry.sdk.name`, crash_time)');
+    expect(query).toContain(
+      'sdk_name = LAST(`resource.attributes.telemetry.sdk.name`, crash_time)'
+    );
     expect(query).toContain('device_model = LAST(COALESCE(');
     expect(query).toContain('ios_reports = COUNT(*) WHERE');
     expect(query).toContain('javascript_crashes = COUNT(*) WHERE');
@@ -63,6 +64,17 @@ describe('mobileCrashGroupSummaryQuery', () => {
     expect(query).toContain('`resource.attributes.service.version`');
     expect(query).toContain('`resource.attributes.deployment.environment.name`');
     expect(query).not.toContain('`service.version`');
+  });
+
+  it('sorts the groups on a key of their service, kind and fingerprint, and pages after one', () => {
+    expect(query).toContain(
+      'EVAL page_key = CONCAT(`resource.attributes.service.name`, "\\n", kind, "\\n", fingerprint)'
+    );
+    expect(query).toMatch(/\| SORT page_key\s*\| LIMIT 500$/);
+    expect(query).not.toContain('WHERE page_key >');
+    expect(mobileCrashGroupSummaryQuery(REBUILD, ['a'], 500, 'rides\ncrash\nf1').query).toContain(
+      'WHERE page_key > "rides\\ncrash\\nf1"'
+    );
   });
 
   it('nullifies unmapped fields and limits the rows', () => {

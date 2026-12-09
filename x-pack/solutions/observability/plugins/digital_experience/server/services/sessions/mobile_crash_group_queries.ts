@@ -31,7 +31,9 @@ import {
   SOURCE_SESSION_ID_FIELD,
 } from '../../../common/otel_source_fields';
 import { MOBILE_SESSION_ATTRIBUTE_FIELDS, mobileSessionEvents } from './mobile_summary_queries';
-import { ESQL_MAX_ROWS, texts, type SummaryQueryOf } from './summary_queries';
+import { ESQL_MAX_ROWS, PAGE_KEY_COLUMN, texts, type CompanionQueryOf } from './summary_queries';
+
+const PAGE_KEY_SEPARATOR = '\n';
 
 /** Each id with its lowercase and uppercase, as the session query does: `IN` is case-sensitive. */
 const sessionIdVariants = (sessionIds: readonly string[]): string[] => [
@@ -41,12 +43,15 @@ const sessionIdVariants = (sessionIds: readonly string[]): string[] => [
 /**
  * One row per crash or freeze group of each session of `sessionIds`, from the on-time crash and
  * freeze records since `?rebuild_from`, as the session query reads them. A crash counts at the time
- * it happened, a freeze at its `@timestamp`; the release and OS are the ones that crashed.
+ * it happened, a freeze at its `@timestamp`; the release and OS are the ones that crashed. The rows
+ * are sorted on a key per group, so a session with more groups than a response holds is read in
+ * pages, each from `after` the last.
  */
-export const mobileCrashGroupSummaryQuery: SummaryQueryOf = (
+export const mobileCrashGroupSummaryQuery: CompanionQueryOf = (
   { rebuildFrom, changedTo },
   sessionIds,
-  maxRows = ESQL_MAX_ROWS
+  maxRows = ESQL_MAX_ROWS,
+  after
 ) => {
   const crashTime = resultColumn('crashTime');
   const crashRelease = resultColumn('crashRelease');
@@ -73,8 +78,13 @@ export const mobileCrashGroupSummaryQuery: SummaryQueryOf = (
   const environment = esql.exp`COALESCE(${MOBILE_SESSION_ATTRIBUTE_FIELDS.environment.map((field) =>
     nonEmpty(esql.col(field))
   )})`;
+  const pageKey = esql.col(PAGE_KEY_COLUMN);
+  const keyed = withCrashFingerprint(records).pipe`EVAL ${pageKey} = CONCAT(${esql.col(
+    SOURCE_SERVICE_NAME_FIELD
+  )}, ${PAGE_KEY_SEPARATOR}, ${kind}, ${PAGE_KEY_SEPARATOR}, ${resultColumn('fingerprint')})`;
+  const page = after === undefined ? keyed : keyed.pipe`WHERE ${pageKey} > ${after}`;
   // By kind too, so a crash and a freeze that share a stored grouping key stay two groups.
-  const groups = withCrashFingerprint(records).pipe`STATS
+  const groups = page.pipe`STATS
       type = LAST(${mobileColumn('exceptionType')}, ${crashTime}),
       message = LAST(${mobileColumn('exceptionMessage')}, ${crashTime}),
       top_frame = LAST(${topFrame()}, ${crashTime}),
@@ -93,7 +103,8 @@ export const mobileCrashGroupSummaryQuery: SummaryQueryOf = (
     BY service = ${esql.col(SOURCE_SERVICE_NAME_FIELD)},
       session = TO_LOWER(${esql.col(SOURCE_SESSION_ID_FIELD)}),
       ${resultColumn('fingerprint')},
-      ${kind}`.pipe`LIMIT ${maxRows}`;
+      ${kind},
+      ${pageKey}`.pipe`SORT ${pageKey}`.pipe`LIMIT ${maxRows}`;
   return {
     query: groups.addSetCommand('unmapped_fields', 'nullify').print('pipe-multiline'),
     params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],

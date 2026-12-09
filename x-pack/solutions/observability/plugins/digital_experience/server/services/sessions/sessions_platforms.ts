@@ -17,10 +17,7 @@ import {
   SESSIONS_TASK_TYPE,
   SESSIONS_VERSION,
 } from '../../../common/sessions';
-import {
-  crashGroupDocumentId,
-  toMobileCrashGroupDocuments,
-} from './mobile_crash_group_documents';
+import { crashGroupDocumentId, toMobileCrashGroupDocuments } from './mobile_crash_group_documents';
 import { mobileCrashGroupSummaryQuery } from './mobile_crash_group_queries';
 import { mobileCrashGroupsIndexTemplate } from './mobile_crash_groups_index';
 import { mobileSessionsIndexTemplate } from './mobile_sessions_index';
@@ -35,6 +32,7 @@ import { toSessionDocuments, type EsqlRow } from './summary_documents';
 import {
   browserSessionEvents,
   sessionSummaryQuery,
+  type CompanionQueryOf,
   type SessionEvents,
   type SummaryQueryOf,
 } from './summary_queries';
@@ -73,9 +71,9 @@ export interface PlacedDocument {
  * Each runs a summary query of its own per batch, beside the sessions'.
  */
 export interface SessionsCompanion extends SessionsIndex {
-  /** Names the companion in the task's state and in logs, e.g. `crash_groups`. */
+  /** Names the companion in logs, e.g. `crash_groups`. */
   name: string;
-  summaryQuery: SummaryQueryOf;
+  summaryQuery: CompanionQueryOf;
   toPlacedDocuments: (rows: EsqlRow[]) => PlacedDocument[];
 }
 
@@ -94,7 +92,7 @@ export const sessionsCompanion = <T extends object>({
 });
 
 /**
- * Each mobile session's crash and freeze groups, keyed by session and fingerprint and stored in the
+ * Each mobile session's crash and freeze groups, keyed by session, kind and fingerprint and stored in the
  * week of the group's first crash.
  */
 export const MOBILE_CRASH_GROUPS_COMPANION = sessionsCompanion({

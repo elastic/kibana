@@ -68,7 +68,9 @@ describe('toMobileCrashGroupDocuments', () => {
   });
 
   it('reads the platform of a group without an OS by its SDK name', () => {
-    const [document] = toMobileCrashGroupDocuments([{ ...ROW, os_name: null, sdk_name: 'android' }]);
+    const [document] = toMobileCrashGroupDocuments([
+      { ...ROW, os_name: null, sdk_name: 'android' },
+    ]);
 
     expect(document.platform).toBe('android');
   });
@@ -108,6 +110,8 @@ describe('crashGroupDocumentId', () => {
   });
 
   it('tells apart a crash and a freeze that share a grouping key', () => {
-    expect(crashGroupDocumentId(GROUP)).not.toEqual(crashGroupDocumentId({ ...GROUP, kind: 'anr' }));
+    expect(crashGroupDocumentId(GROUP)).not.toEqual(
+      crashGroupDocumentId({ ...GROUP, kind: 'anr' })
+    );
   });
 });

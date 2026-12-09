@@ -22,14 +22,19 @@ import type {
   MobileKpisResponse,
   MobileReleasesResponse,
 } from '../../../../common/types/mobile';
+import { EXPECTED_CRASH_FINGERPRINTS } from '../../../../common/mobile/crash_fingerprint.test_helpers';
 import {
   deleteMobileSummariesFixture,
+  getMobileSummariesSetup,
   indexMobileSummariesFixture,
+  type MobileSummariesSetup,
+  summariesFingerprintSession,
   SUMMARIES_ANDROID_DEVICE_MODEL,
   SUMMARIES_APP,
   SUMMARIES_CRASH_OFFSETS_MS,
   SUMMARIES_ENVIRONMENT,
   SUMMARIES_EXPECTED,
+  SUMMARIES_FINGERPRINTS_APP,
   SUMMARIES_IOS_CRASH_SESSION,
 } from '../../common/fixtures/mobile_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
@@ -62,18 +67,19 @@ apiTest.describe(
   { tag: DIGITAL_EXPERIENCE_TAGS },
   () => {
     let summariesStartMs = 0;
+    let summariesSetup: MobileSummariesSetup | undefined;
 
     // The tests that remove the summaries stay last.
     apiTest.beforeAll(async ({ apiServices, esClient, kbnClient }) => {
       apiTest.setTimeout(SUMMARIZE_TEST_TIMEOUT_MS);
       await apiServices.core.settings(FLAG_ON_OVERRIDE);
-      await deleteMobileSummariesFixture(esClient, kbnClient);
+      summariesSetup = await getMobileSummariesSetup(kbnClient);
       summariesStartMs = await indexMobileSummariesFixture(esClient, kbnClient);
     });
 
     apiTest.afterAll(async ({ apiServices, esClient, kbnClient }) => {
       await apiServices.core.settings(FLAG_RESET_OVERRIDE);
-      await deleteMobileSummariesFixture(esClient, kbnClient);
+      await deleteMobileSummariesFixture(esClient, kbnClient, summariesSetup);
     });
 
     const getKpis = async (
@@ -439,17 +445,40 @@ apiTest.describe(
     );
 
     apiTest(
-      'lists the pickers of the crashes from the crash group summaries, whatever their own filters',
+      'stores the fingerprint of each golden crash case that ES|QL computes in its crash group summary',
+      async ({ esClient }) => {
+        const expected = Object.entries(EXPECTED_CRASH_FINGERPRINTS);
+        const { hits } = await esClient.search<{ session: { id: string }; fingerprint: string }>({
+          index: MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+          size: expected.length * 2,
+          query: { term: { 'service.name': SUMMARIES_FINGERPRINTS_APP } },
+          _source: ['session.id', 'fingerprint'],
+        });
+
+        const fingerprints = Object.fromEntries(
+          hits.hits.map(({ _source }) => [_source?.session.id, _source?.fingerprint])
+        );
+        expect(fingerprints).toStrictEqual(
+          Object.fromEntries(
+            expected.map(([name, fingerprint]) => [summariesFingerprintSession(name), fingerprint])
+          )
+        );
+      }
+    );
+
+    apiTest(
+      'lists the pickers of the crashes from the crash group summaries, each without its own filter',
       async ({ apiClient, samlAuth }) => {
         const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
         const { releases, osNames, environments } = await getCrashGroups(apiClient, cookieHeader, {
           ...rangeQuery(1),
           osName: 'iOS',
-          release: '1.0.0',
+          release: '2.0.0',
         });
 
-        expect(releases[0]).toStrictEqual({ key: '2.0.0', count: 2 });
+        // The releases of the iOS crashes, whatever the release filter
+        expect(releases).toStrictEqual([{ key: '1.0.0', count: 1 }]);
         expect(osNames).toStrictEqual([
           { key: 'Android', count: 2 },
           { key: 'iOS', count: 1 },
@@ -633,7 +662,7 @@ apiTest.describe(
     apiTest(
       'lists no mobile application with status 200 when the summaries are not set up',
       async ({ apiClient, esClient, kbnClient, samlAuth }) => {
-        await deleteMobileSummariesFixture(esClient, kbnClient);
+        await deleteMobileSummariesFixture(esClient, kbnClient, summariesSetup);
         const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
         const { applications } = await getApplications(apiClient, cookieHeader, rangeQuery(1));
@@ -647,7 +676,7 @@ apiTest.describe(
     apiTest(
       'answers no crash rate points with status 200 when the summaries are not set up',
       async ({ apiClient, esClient, kbnClient, samlAuth }) => {
-        await deleteMobileSummariesFixture(esClient, kbnClient);
+        await deleteMobileSummariesFixture(esClient, kbnClient, summariesSetup);
         const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
         const { points } = await getCrashRate(apiClient, cookieHeader, rangeQuery(1));
@@ -659,7 +688,7 @@ apiTest.describe(
     apiTest(
       'answers no releases with status 200 when the summaries are not set up',
       async ({ apiClient, esClient, kbnClient, samlAuth }) => {
-        await deleteMobileSummariesFixture(esClient, kbnClient);
+        await deleteMobileSummariesFixture(esClient, kbnClient, summariesSetup);
         const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
         const { releases, series, markers } = await getReleases(
@@ -677,7 +706,7 @@ apiTest.describe(
     apiTest(
       'answers no app start points with status 200 when the summaries are not set up',
       async ({ apiClient, esClient, kbnClient, samlAuth }) => {
-        await deleteMobileSummariesFixture(esClient, kbnClient);
+        await deleteMobileSummariesFixture(esClient, kbnClient, summariesSetup);
         const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
         const { points } = await getAppStarts(apiClient, cookieHeader, rangeQuery(1));
@@ -689,7 +718,7 @@ apiTest.describe(
     apiTest(
       'answers no freezes with status 200 when the summaries are not set up',
       async ({ apiClient, esClient, kbnClient, samlAuth }) => {
-        await deleteMobileSummariesFixture(esClient, kbnClient);
+        await deleteMobileSummariesFixture(esClient, kbnClient, summariesSetup);
         const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
         const { points, totals } = await getFreezes(apiClient, cookieHeader, rangeQuery(1));
@@ -702,7 +731,7 @@ apiTest.describe(
     apiTest(
       'answers no freeze rates with status 200 when the summaries are not set up',
       async ({ apiClient, esClient, kbnClient, samlAuth }) => {
-        await deleteMobileSummariesFixture(esClient, kbnClient);
+        await deleteMobileSummariesFixture(esClient, kbnClient, summariesSetup);
         const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
         const { anr, hang, devices, hangDurations, hangThresholds } = await getFreezeRates(
@@ -722,7 +751,7 @@ apiTest.describe(
     apiTest(
       'answers no crash groups with status 200 when the summaries are not set up',
       async ({ apiClient, esClient, kbnClient, samlAuth }) => {
-        await deleteMobileSummariesFixture(esClient, kbnClient);
+        await deleteMobileSummariesFixture(esClient, kbnClient, summariesSetup);
         const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
         const crashes = await getCrashGroups(apiClient, cookieHeader, rangeQuery(1));
@@ -743,7 +772,7 @@ apiTest.describe(
     apiTest(
       'answers an empty crash group detail with status 200 when the summaries are not set up',
       async ({ apiClient, esClient, kbnClient, samlAuth }) => {
-        await deleteMobileSummariesFixture(esClient, kbnClient);
+        await deleteMobileSummariesFixture(esClient, kbnClient, summariesSetup);
         const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
         const detail = await getCrashGroupDetail(
@@ -764,7 +793,7 @@ apiTest.describe(
     apiTest(
       'answers empty KPIs with status 200 when the summaries are not set up',
       async ({ apiClient, esClient, kbnClient, samlAuth }) => {
-        await deleteMobileSummariesFixture(esClient, kbnClient);
+        await deleteMobileSummariesFixture(esClient, kbnClient, summariesSetup);
         const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
         const kpis = await getKpis(apiClient, cookieHeader, rangeQuery(1));

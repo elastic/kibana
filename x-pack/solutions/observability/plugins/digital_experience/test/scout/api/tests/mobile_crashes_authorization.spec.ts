@@ -18,7 +18,9 @@ import type {
 import { CRASH_APPS } from '../../common/fixtures/mobile_crash_data';
 import {
   deleteMobileSummariesFixture,
+  getMobileSummariesSetup,
   indexMobileSummariesFixture,
+  type MobileSummariesSetup,
   SUMMARIES_APP,
 } from '../../common/fixtures/mobile_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
@@ -68,16 +70,18 @@ apiTest.describe(
   'Digital Experience mobile crashes API authorization',
   { tag: DIGITAL_EXPERIENCE_TAGS },
   () => {
+    let summariesSetup: MobileSummariesSetup | undefined;
+
     apiTest.beforeAll(async ({ apiServices, esClient, kbnClient }) => {
       apiTest.setTimeout(SUMMARIZE_TEST_TIMEOUT_MS);
       await apiServices.core.settings(FLAG_ON_OVERRIDE);
-      await deleteMobileSummariesFixture(esClient, kbnClient);
+      summariesSetup = await getMobileSummariesSetup(kbnClient);
       await indexMobileSummariesFixture(esClient, kbnClient);
     });
 
     apiTest.afterAll(async ({ apiServices, esClient, kbnClient }) => {
       await apiServices.core.settings(FLAG_RESET_OVERRIDE);
-      await deleteMobileSummariesFixture(esClient, kbnClient);
+      await deleteMobileSummariesFixture(esClient, kbnClient, summariesSetup);
     });
 
     // The detail returns stack traces and session events: both routes need both privileges.
@@ -173,27 +177,39 @@ apiTest.describe(
       }
     );
 
+    const getDetail = async (
+      apiClient: ApiClientFixture,
+      cookieHeader: Record<string, string>,
+      fingerprint: string
+    ): Promise<MobileCrashGroupDetailResponse> => {
+      const response = await apiClient.get(lastDay({ fingerprint }), {
+        headers: { ...COMMON_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
+      expect(response).toHaveStatusCode(200);
+      return response.body as MobileCrashGroupDetailResponse;
+    };
+
+    const spansOf = ({ beforeCrash }: MobileCrashGroupDetailResponse) =>
+      beforeCrash.filter(({ kind }) => kind === 'request' || kind === 'screen');
+
     apiTest(
       "answers a group's detail to a user who can't read the traces, without the session's spans",
       async ({ apiClient, samlAuth }) => {
+        const viewer = await samlAuth.asInteractiveUser('viewer');
+        const fingerprint = npeFingerprint(await getGroups(apiClient, viewer.cookieHeader));
         const { cookieHeader } = await samlAuth.asInteractiveUser(NO_OTEL_TRACES_ROLE);
-        const headers = { ...COMMON_HEADERS, ...cookieHeader };
-        const fingerprint = npeFingerprint(await getGroups(apiClient, cookieHeader));
 
-        const response = await apiClient.get(lastDay({ fingerprint }), {
-          headers,
-          responseType: 'json',
-        });
+        const full = await getDetail(apiClient, viewer.cookieHeader, fingerprint);
+        const withoutTraces = await getDetail(apiClient, cookieHeader, fingerprint);
 
-        // The crash is a log record; the session's spans are missing, and the response says so.
-        expect(response).toHaveStatusCode(200);
-        const { latestCrash, beforeCrash, isPartial } =
-          response.body as MobileCrashGroupDetailResponse;
-        expect(isPartial).toBe(true);
-        expect(latestCrash).toMatchObject({ type: 'java.lang.NullPointerException' });
-        expect(
-          beforeCrash.filter(({ kind }) => kind === 'request' || kind === 'screen')
-        ).toStrictEqual([]);
+        // The session's request span, which only a user who reads the traces gets.
+        expect(full.isPartial).toBe(false);
+        expect(spansOf(full).map(({ kind }) => kind)).toStrictEqual(['request']);
+        // The crash is a log record; the span is missing, and the response says so.
+        expect(withoutTraces.isPartial).toBe(true);
+        expect(withoutTraces.latestCrash).toMatchObject({ type: 'java.lang.NullPointerException' });
+        expect(spansOf(withoutTraces)).toStrictEqual([]);
       }
     );
 
