@@ -24,6 +24,7 @@ import {
 } from '@kbn/presentation-publishing';
 import type { DiscoverSessionInternalData } from '../../../server/api/internal_schema';
 import { fromStoredEmbeddableTab } from '../../../common/embeddable';
+import { EDITABLE_SAVED_SEARCH_KEYS } from '../../../common/embeddable/constants';
 import { fromStoredTableSettings, toStoredTab } from '../../../common/embeddable/transform_utils';
 import { getInlineDataView } from '../../../common/session/inline_data_view';
 import {
@@ -97,7 +98,7 @@ export const fromSessionApiTab = (
 };
 
 /** Converts a panel tab to the attributes the panel searches and renders with. */
-export const toSearchEmbeddableAttributes = (
+const toSearchEmbeddableAttributes = (
   tab: DiscoverSessionApiEmbeddableTab,
   inlineDataViewId?: string
 ): SearchEmbeddableSerializedAttributes => {
@@ -114,19 +115,7 @@ export const toSearchEmbeddableAttributes = (
 /** Reads the panel's table settings in the public panel format. */
 const toPanelTableSettings = (
   attributes: Partial<SearchEmbeddableSerializedAttributes>
-): TableSettings =>
-  fromStoredTableSettings({
-    columns: attributes.columns,
-    grid: attributes.grid,
-    sort: attributes.sort,
-    rowHeight: attributes.rowHeight,
-    headerRowHeight: attributes.headerRowHeight,
-    rowsPerPage: attributes.rowsPerPage,
-    sampleSize: attributes.sampleSize,
-    density: attributes.density,
-    documentsDisplayMode: attributes.documentsDisplayMode,
-    jsonModeSettings: attributes.jsonModeSettings,
-  });
+): TableSettings => fromStoredTableSettings(pick(attributes, EDITABLE_SAVED_SEARCH_KEYS));
 
 /** Converts the tab a panel shows to the attributes the panel searches and renders with. */
 export const toPanelTabAttributes = ({
@@ -138,20 +127,36 @@ export const toPanelTabAttributes = ({
 
 /** Applies the table settings changed on the panel, in the format the grid uses, to a panel tab. */
 export const withTableSettings = (
-  tab: DiscoverSessionApiEmbeddableTab,
+  panelTab: SearchEmbeddablePanelTab,
   tableSettings: StoredTableSettings
-): DiscoverSessionApiEmbeddableTab =>
-  // The panel's table settings are complete, so a setting changed to undefined is cleared
-  applyTableSettings(
-    tab,
-    toPanelTableSettings({ ...toSearchEmbeddableAttributes(tab), ...tableSettings })
-  );
+): SearchEmbeddablePanelTab => {
+  const { tab } = panelTab;
+
+  if (!tab) {
+    return panelTab;
+  }
+
+  return {
+    ...panelTab,
+    // The panel's table settings are complete, so a setting changed to undefined is cleared
+    tab: applyTableSettings(
+      tab,
+      toPanelTableSettings({ ...toSearchEmbeddableAttributes(tab), ...tableSettings })
+    ),
+  };
+};
 
 /** Replaces the query, filters and Data View of a panel tab with those the panel searches with. */
 export const withSearchSource = (
-  tab: DiscoverSessionApiEmbeddableTab,
+  panelTab: SearchEmbeddablePanelTab,
   searchSource: SerializedSearchSourceFields
 ): SearchEmbeddablePanelTab => {
+  const { tab } = panelTab;
+
+  if (!tab) {
+    return panelTab;
+  }
+
   // A Data View that could not be loaded is missing from the SearchSource, so the tab keeps its own
   const { index = toStoredSearchSource(tab).index } = searchSource;
   const panelSearchSource = { ...searchSource, index };

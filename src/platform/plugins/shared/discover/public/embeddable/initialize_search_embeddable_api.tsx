@@ -57,7 +57,6 @@ import type {
 import type { StoredTableSettings } from '../../common/session/search_and_table_mapping';
 import {
   toPanelTabAttributes,
-  toSearchEmbeddableAttributes,
   withSearchSource,
   withTableSettings,
 } from './utils/panel_tab';
@@ -289,17 +288,15 @@ export const initializeSearchEmbeddableApi = async ({
   };
 
   const updateTableSettings = (tableSettings: StoredTableSettings) => {
-    const { tab } = panelTab;
-
     // Without a tab, the panel shows a prompt instead of a table
-    if (!tab) {
+    if (!panelTab.tab) {
       return;
     }
 
-    const nextTab = withTableSettings(tab, tableSettings);
+    const nextPanelTab = withTableSettings(panelTab, tableSettings);
 
-    setPanelTab({ ...panelTab, tab: nextTab });
-    publishTableSettings(toSearchEmbeddableAttributes(nextTab));
+    setPanelTab(nextPanelTab);
+    publishTableSettings(toPanelTabAttributes(nextPanelTab));
   };
 
   /** APIs for updating search source properties */
@@ -309,12 +306,11 @@ export const initializeSearchEmbeddableApi = async ({
   ) => {
     // Reinitializing the panel replaces its SearchSource
     const currentSearchSource = searchSource$.getValue();
-    const { tab } = panelTab;
 
     currentSearchSource.setField(key, value);
 
-    if (tab) {
-      setPanelTab(withSearchSource(tab, currentSearchSource.getSerializedFields()));
+    if (panelTab.tab) {
+      setPanelTab(withSearchSource(panelTab, currentSearchSource.getSerializedFields()));
     }
 
     return currentSearchSource;
