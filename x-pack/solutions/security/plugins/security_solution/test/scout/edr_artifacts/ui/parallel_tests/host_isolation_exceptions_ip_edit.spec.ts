@@ -5,48 +5,34 @@
  * 2.0.
  */
 
-import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 import { expect } from '@kbn/scout-security/ui';
 import { spaceTest } from '../fixtures';
-import { ARTIFACT_LIST_PAGE_TAGS, describeArtifactListPage } from '../fixtures/artifact_list_suite';
-import { describeArtifactTabPolicyDetails } from '../fixtures/artifact_tabs_suite';
+import { ARTIFACT_LIST_PAGE_TAGS } from '../fixtures/artifact_list_suite';
 import { getArtifactTabCase } from '../fixtures/artifact_tabs_test_data';
 
-const hostIsolationExceptions = getArtifactTabCase('hostIsolationExceptions');
-
-// This is the only spec file that writes the agnostic
-// `endpoint_host_isolation_exceptions` list, so it owns the shared-list
-// suites: they wipe the list and assert on the empty states.
-describeArtifactTabPolicyDetails(hostIsolationExceptions);
-describeArtifactListPage(hostIsolationExceptions, { minimalWriteRole: true });
-
-const { pagePrefix, listId, listType, osTypes, entries, urlPath } = hostIsolationExceptions;
+const { pagePrefix, listId, osTypes, entries, urlPath } =
+  getArtifactTabCase('hostIsolationExceptions');
 const SEEDED_IP = '1.2.3.4';
 const EDITED_IP = '2.2.2.2/24';
 
+// `global.setup.ts` creates the agnostic `endpoint_host_isolation_exceptions`
+// list once, and no spec wipes it, so the test only creates and deletes its own
+// item. The item is per policy: a global item would show up in the policy-tab
+// suite, which may run on another worker at the same time.
 spaceTest.describe(
   'Host isolation exceptions — edit the IP',
   { tag: ARTIFACT_LIST_PAGE_TAGS },
   () => {
-    spaceTest.beforeEach(async ({ apiServices }) => {
-      // The shared-list suites above delete the list after each of their tests.
-      await apiServices.endpointArtifacts.ensureList({
-        listId,
-        type: listType,
-        name: ENDPOINT_ARTIFACT_LISTS.hostIsolationExceptions.name,
-        description: ENDPOINT_ARTIFACT_LISTS.hostIsolationExceptions.description,
-      });
-    });
-
     spaceTest(
       'WRITE user can replace the IP with a CIDR range',
-      async ({ browserAuth, pageObjects, endpointArtifactItems }) => {
+      async ({ browserAuth, pageObjects, endpointArtifactItems, endpointPolicy }) => {
         const { artifactListPage, policyArtifactsPage } = pageObjects;
         const name = await endpointArtifactItems.create({
           listId,
           name: 'Host isolation exception IP edit',
           entries: entries.map((entry) => ({ ...entry, value: SEEDED_IP })),
           osTypes,
+          policyId: endpointPolicy.id,
         });
 
         await browserAuth.loginAsEndpointPolicyManager();
