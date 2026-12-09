@@ -16,11 +16,6 @@ const list = (...names: string[]) => ({
   fullPath: '/Common/blocklist',
   addresses: names.map((name) => ({ name })),
 });
-const DESCRIBED = {
-  name: '192.0.2.1',
-  description: 'scanner, SOC case 42',
-  'app-service': '/Common/edge.app/edge',
-};
 
 describe('firewall actions', () => {
   describe('input', () => {
@@ -116,16 +111,17 @@ describe('firewall actions', () => {
     ).rejects.toThrow('status code 409: The requested IP address list already exists');
   });
 
-  it('blockIp sends the current entries plus the new IP', async () => {
+  const option = (operation: string, ip: string) => ({
+    ...HEADERS,
+    params: { options: `addresses ${operation} { ${ip} }` },
+  });
+
+  it('blockIp adds only the new IP with the tmsh add option', async () => {
     signIn();
-    mockClient.get.mockResolvedValueOnce({ data: list('192.0.2.1') });
     mockClient.patch.mockResolvedValueOnce({ data: list('192.0.2.1', '198.51.100.7') });
     const result = await run('blockIp', { name: 'blocklist', ip: '198.51.100.7' });
-    expect(mockClient.patch).toHaveBeenCalledWith(
-      BLOCKLIST,
-      { addresses: [{ name: '192.0.2.1' }, { name: '198.51.100.7' }] },
-      HEADERS
-    );
+    expect(mockClient.patch).toHaveBeenCalledWith(BLOCKLIST, {}, option('add', '198.51.100.7'));
+    expect(mockClient.get).not.toHaveBeenCalled();
     expect(result).toEqual({
       name: 'blocklist',
       ip: '198.51.100.7',
@@ -135,46 +131,34 @@ describe('firewall actions', () => {
     });
   });
 
-  it('blockIp keeps the description and app-service of the existing entries', async () => {
+  it('blockIp reports alreadyPresent when BIG-IP answers 409 for an existing entry', async () => {
     signIn();
-    mockClient.get.mockResolvedValueOnce({ data: { ...list(), addresses: [DESCRIBED] } });
-    mockClient.patch.mockResolvedValueOnce({ data: list('192.0.2.1', '198.51.100.7') });
-    await run('blockIp', { name: 'blocklist', ip: '198.51.100.7' });
-    expect(mockClient.patch).toHaveBeenCalledWith(
-      BLOCKLIST,
-      { addresses: [DESCRIBED, { name: '198.51.100.7' }] },
-      HEADERS
-    );
-  });
-
-  it('blockIp sends nothing when the IP is already on the list', async () => {
-    signIn();
+    mockClient.patch.mockRejectedValueOnce(httpError(409, { message: 'already exists' }));
     mockClient.get.mockResolvedValueOnce({ data: list('192.0.2.1') });
     const result = await run('blockIp', { name: 'blocklist', ip: '192.0.2.1' });
-    expect(mockClient.patch).not.toHaveBeenCalled();
+    expect(mockClient.get).toHaveBeenCalledWith(BLOCKLIST, { ...HEADERS, params: undefined });
     expect(result).toMatchObject({ ip: '192.0.2.1', alreadyPresent: true, addressCount: 1 });
     expect(result).not.toHaveProperty('addresses');
   });
 
   it('blockIp fails when the list does not exist', async () => {
     signIn();
-    mockClient.get.mockRejectedValueOnce(httpError(404));
-    await expect(run('blockIp', { name: 'nope', ip: '192.0.2.1' })).rejects.toThrow(
-      'blockIp failed: Request failed with status code 404'
+    mockClient.patch.mockRejectedValueOnce(
+      httpError(400, {
+        message: 'The requested IP address list entry (/Common/nope) was not found.',
+      })
     );
-    expect(mockClient.patch).not.toHaveBeenCalled();
+    await expect(run('blockIp', { name: 'nope', ip: '192.0.2.1' })).rejects.toThrow(
+      'blockIp failed: Request failed with status code 400: The requested IP address list entry'
+    );
+    expect(mockClient.get).not.toHaveBeenCalled();
   });
 
-  it('unblockIp sends the remaining entries', async () => {
+  it('unblockIp deletes only the IP with the tmsh delete option', async () => {
     signIn();
-    mockClient.get.mockResolvedValueOnce({ data: list('192.0.2.1', '198.51.100.7') });
     mockClient.patch.mockResolvedValueOnce({ data: list('192.0.2.1') });
     const result = await run('unblockIp', { name: 'blocklist', ip: '198.51.100.7' });
-    expect(mockClient.patch).toHaveBeenCalledWith(
-      BLOCKLIST,
-      { addresses: [{ name: '192.0.2.1' }] },
-      HEADERS
-    );
+    expect(mockClient.patch).toHaveBeenCalledWith(BLOCKLIST, {}, option('delete', '198.51.100.7'));
     expect(result).toEqual({
       name: 'blocklist',
       ip: '198.51.100.7',
@@ -183,21 +167,11 @@ describe('firewall actions', () => {
     });
   });
 
-  it('unblockIp keeps the description and app-service of the remaining entries', async () => {
+  it('unblockIp reports removed false when BIG-IP answers 404 for a missing entry', async () => {
     signIn();
-    mockClient.get.mockResolvedValueOnce({
-      data: { ...list(), addresses: [DESCRIBED, { name: '198.51.100.7', description: 'case 7' }] },
-    });
-    mockClient.patch.mockResolvedValueOnce({ data: list('192.0.2.1') });
-    await run('unblockIp', { name: 'blocklist', ip: '198.51.100.7' });
-    expect(mockClient.patch).toHaveBeenCalledWith(BLOCKLIST, { addresses: [DESCRIBED] }, HEADERS);
-  });
-
-  it('unblockIp sends nothing when the IP is not on the list', async () => {
-    signIn();
+    mockClient.patch.mockRejectedValueOnce(httpError(404, { message: 'was not found' }));
     mockClient.get.mockResolvedValueOnce({ data: list('192.0.2.1') });
     const result = await run('unblockIp', { name: 'blocklist', ip: '198.51.100.7' });
-    expect(mockClient.patch).not.toHaveBeenCalled();
     expect(result).toEqual({
       name: 'blocklist',
       ip: '198.51.100.7',
@@ -208,14 +182,13 @@ describe('firewall actions', () => {
 
   it('unblockIp surfaces the BIG-IP refusal to empty a list', async () => {
     signIn();
-    mockClient.get.mockResolvedValueOnce({ data: list('192.0.2.1') });
     mockClient.patch.mockRejectedValueOnce(
       httpError(400, { message: 'must have at least one entry; last entry is being deleted.' })
     );
     await expect(run('unblockIp', { name: 'blocklist', ip: '192.0.2.1' })).rejects.toThrow(
       'unblockIp failed: Request failed with status code 400: must have at least one entry'
     );
-    expect(mockClient.patch).toHaveBeenCalledWith(BLOCKLIST, { addresses: [] }, HEADERS);
+    expect(mockClient.get).not.toHaveBeenCalled();
   });
 
   it('listFirewallRules reads the rules of the policy', async () => {

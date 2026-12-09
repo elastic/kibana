@@ -144,12 +144,11 @@ describe('F5 BIG-IP connector', () => {
 
   it('sends a write that fails once, without a retry', async () => {
     signIn();
-    mockClient.get.mockResolvedValueOnce({ data: { addresses: [{ name: '192.0.2.1' }] } });
     mockClient.patch.mockRejectedValueOnce(httpError(503));
     await expect(run('blockIp', { name: 'blocklist', ip: '198.51.100.7' })).rejects.toThrow(
       'blockIp failed: Request failed with status code 503'
     );
-    expect(mockClient.get).toHaveBeenCalledTimes(1);
+    expect(mockClient.get).not.toHaveBeenCalled();
     expect(mockClient.patch).toHaveBeenCalledTimes(1);
     expect(mockClient.delete).toHaveBeenCalledTimes(1);
   });

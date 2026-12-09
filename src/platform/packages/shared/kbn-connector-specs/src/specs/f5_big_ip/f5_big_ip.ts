@@ -53,13 +53,13 @@ export const F5BigIp: ConnectorSpec = {
             username: {
               helpText: i18n.translate('connectorSpecs.f5BigIp.auth.username.helpText', {
                 defaultMessage:
-                  'A BIG-IP user account (System, Users). Its role decides which actions work: Resource Administrator or Administrator for the address list, firewall and pool actions, and Application Security Administrator for the WAF actions. A new account must change its initial password before the connector can sign in.',
+                  'A BIG-IP user account (System, Users). Its role decides which actions work: Guest for the read actions, Firewall Manager for the address list changes, Operator for the pool member changes, Web Application Security Administrator for the WAF exceptions, and Resource Administrator for all of them. A new account must change its initial password before the connector can sign in.',
               }),
             },
             verificationMode: {
               helpText: i18n.translate('connectorSpecs.f5BigIp.auth.verificationMode.helpText', {
                 defaultMessage:
-                  'How to verify the TLS certificate of the management interface. BIG-IP uses a self-signed certificate by default: paste its CA certificate above, or use none to turn off verification.',
+                  'How to verify the TLS certificate of the management interface. BIG-IP uses a self-signed certificate by default: upload its CA certificate above, or use none to turn off verification.',
               }),
             },
           },

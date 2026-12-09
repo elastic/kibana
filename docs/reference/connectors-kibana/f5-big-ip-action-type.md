@@ -9,12 +9,16 @@ applies_to:
 
 # F5 BIG-IP connector [f5-big-ip-action-type]
 
-The F5 BIG-IP connector calls the iControl REST API (`/mgmt/tm`) of a self-managed (on-premises) BIG-IP device. It reads and changes Advanced Firewall Manager (AFM) firewall address lists to block and unblock IP addresses, reads the rules of AFM firewall policies, reads Local Traffic Manager (LTM) pools and pool members and forces a member offline or back online, and reads and adds IP address exceptions of Application Security Manager (ASM) web application firewall (WAF) security policies. It signs in with the username and password of a BIG-IP user account.
+The F5 BIG-IP connector lets you work with a self-managed (on-premises) BIG-IP device through its iControl REST API. You can read and change Advanced Firewall Manager (AFM) address lists to block and unblock IP addresses, read the rules of AFM firewall policies, read Local Traffic Manager (LTM) pools and pool members, force a member offline or back online, and read and add IP address exceptions to Application Security Manager (ASM) web application firewall (WAF) security policies.
+
+The connector signs in with the username and password of a BIG-IP user account.
 
 You can use this connector in **Agent Builder** and **Workflows**. Agents can use the actions that read data, `blockIp`, and `disablePoolMember`. The actions marked **Not available to agents** below aren't offered to agents: run them in a workflow or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ::::{note}
-This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, if the BIG-IP account has the role for it. A workflow can also run them, including a workflow that an agent starts. To keep these actions from running, enable only the read actions on the connector, and give the connector a BIG-IP account with only the roles its actions need. [Required permissions](#f5-big-ip-permissions) gives the read actions of each module the same role as the actions that change data, so the role alone doesn't keep those actions from running.
+This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, if the BIG-IP account has the role for it. A workflow can also run them, including a workflow that an agent starts.
+
+To keep these actions from running, enable only the read actions on the connector. For a connector that only agents should use, also give it a BIG-IP account with the Guest role, which can run only the read actions. [Required permissions](#f5-big-ip-permissions) lists the role of each action.
 ::::
 
 ## Prerequisites [f5-big-ip-prerequisites]
@@ -41,10 +45,12 @@ Use a dedicated BIG-IP user for the connector, with only the role its actions ne
 
 | Action | Role |
 | --- | --- |
-| Connection test and `getDeviceInfo` | Read access to the device configuration |
-| `listAddressLists`, `getAddressList`, `listFirewallRules`, `listPools`, `listPoolMembers`, `getPoolMemberStatus` | Resource Administrator or Administrator |
-| `createAddressList`, `blockIp`, `unblockIp`, `disablePoolMember`, `enablePoolMember` | Resource Administrator or Administrator. `blockIp` and `unblockIp` also read the list first. |
-| `listAsmPolicies`, `listAsmIpExceptions`, `addAsmIpException` | Application Security Administrator or Administrator |
+| Connection test, `getDeviceInfo`, `listAddressLists`, `getAddressList`, `listFirewallRules`, `listPools`, `listPoolMembers`, `getPoolMemberStatus`, `listAsmPolicies`, `listAsmIpExceptions` | Guest |
+| `createAddressList`, `blockIp`, `unblockIp` | Firewall Manager, Resource Administrator, or Administrator |
+| `disablePoolMember`, `enablePoolMember` | Operator, Resource Administrator, or Administrator |
+| `addAsmIpException` | Web Application Security Administrator, Resource Administrator, or Administrator |
+
+Every role in the table can also run the read actions. Resource Administrator covers every action of the connector.
 
 ### Connector configuration [f5-big-ip-connector-configuration]
 
@@ -63,11 +69,13 @@ CA certificate (PEM)
 :   Optional. The PEM CA certificate that signed the certificate of the management interface. BIG-IP uses a self-signed certificate by default.
 
 Verification mode
-:   Optional. How the connector verifies the certificate of the management interface: `full` verifies the certificate and the hostname, `certificate` verifies the certificate only, and `none` turns off verification. When you leave it empty, the {{kib}} setting `xpack.actions.ssl.verificationMode` applies, which is `full` by default. For a self-signed certificate, paste its CA certificate or set the mode to `none`.
+:   Optional. How the connector verifies the certificate of the management interface: `full` verifies the certificate and the hostname, `certificate` verifies the certificate only, and `none` turns off verification. When you leave it empty, the {{kib}} setting `xpack.actions.ssl.verificationMode` applies, which is `full` by default. For a self-signed certificate, upload its CA certificate in **CA certificate (PEM)** or set the mode to `none`.
 
 ### Connector networking configuration [f5-big-ip-connector-networking-configuration]
 
-Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations. If you use the `xpack.actions.allowedHosts` setting, add the host of the management URL to it.
+{applies_to}`stack: preview 9.7` Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations. If you use the `xpack.actions.allowedHosts` setting, add the host of the management URL to it.
+
+{applies_to}`serverless: preview` The management interface must be reachable from the internet. If its certificate isn't publicly trusted, upload its CA certificate in **CA certificate (PEM)**.
 
 ### Test connectors [f5-big-ip-connector-test]
 
@@ -75,22 +83,22 @@ You can test connectors when you create or edit the connector in {{kib}}. The te
 
 ## Connector actions [f5-big-ip-connector-actions]
 
-The F5 BIG-IP connector exposes the following actions. `partition` is the administrative partition of an object and defaults to `Common`. Names are case-sensitive.
+The F5 BIG-IP connector exposes the following actions. `partition` is the administrative partition of an object and defaults to `Common`. Names are case-sensitive. For `getPoolMemberStatus`, `disablePoolMember`, and `enablePoolMember`, set `memberPartition` when the member's node is in another partition than the pool, for example a pool in `Tenant_A` with a node in `Common`. The member's `fullPath` in `listPoolMembers` shows that partition. `memberPartition` defaults to `partition`.
 
 `listAddressLists`
 :   Lists the AFM firewall address lists with their addresses. `select` limits the returned properties, for example `name,fullPath,addresses`. Returns `items`, `totalItems`, and `nextLink`.
 
 `getAddressList`
-:   Gets one address list by `name` and `partition`, with its `addresses`. Use it to check whether an IP address is on a block list. Every address of the list is returned, about 30 bytes each, so the result of a list with thousands of addresses can be cut off when an agent reads it.
+:   Gets one address list by `name` and `partition`, with its `addresses`. Use it to check whether an IP address is on a block list. The result includes every address of the list, so a list with thousands of addresses can be cut off when an agent reads it.
 
 `createAddressList`
 :   **Not available to agents.** Creates an address list with a `name`, an optional `description`, and `addresses`: 1 to 1,000 IPv4 or IPv6 addresses or CIDRs, which the connector checks before it sends the request. BIG-IP refuses a name that already exists in the partition (409).
 
 `blockIp`
-:   Adds an IPv4 or IPv6 address or CIDR (`ip`) to an existing address list. BIG-IP replaces the whole address array on a change, so the connector reads the list and sends the current entries plus the new one. Returns `name`, `ip`, `alreadyPresent`, `addressCount` (the number of addresses on the list after the change), and a `hint` about the deny rule. When the address is already on the list (exact match with the stored entry), nothing is sent and `alreadyPresent` is `true`. Use `getAddressList` to read the addresses.
+:   Adds an IPv4 or IPv6 address or CIDR (`ip`) to an existing address list. Returns `name`, `ip`, `alreadyPresent`, `addressCount` (the number of addresses on the list after the change), and a `hint` about the deny rule. When the address is already on the list, the list doesn't change and `alreadyPresent` is `true`. Use `getAddressList` to read the addresses.
 
 `unblockIp`
-:   **Not available to agents.** Removes an IPv4 or IPv6 address or CIDR (`ip`) from an address list. The value must match the stored entry exactly. The connector reads the list and sends the remaining entries. Returns `name`, `ip`, `removed`, and `addressCount` (the number of addresses left on the list). When the address isn't on the list, nothing is sent and `removed` is `false`. BIG-IP refuses to remove the last entry of a list, and its message is returned.
+:   **Not available to agents.** Removes an IPv4 or IPv6 address or CIDR (`ip`) from an address list. Returns `name`, `ip`, `removed`, and `addressCount` (the number of addresses left on the list). When the address isn't on the list, the list doesn't change and `removed` is `false`. BIG-IP refuses to remove the last entry of a list, and its message is returned.
 
 `listFirewallRules`
 :   Lists the rules of the AFM firewall policy `policy` with their `action`, `status`, and the `source` and `destination` address lists. Use it to confirm that a block list is referenced by a deny rule.
@@ -99,7 +107,7 @@ The F5 BIG-IP connector exposes the following actions. `partition` is the admini
 :   Gets the hostname, software version and build, platform, edition, and failover state of the device. On a high-availability pair it returns one item per device of the trust group.
 
 `listPools`
-:   Lists the LTM pools with their load-balancing mode and monitor. Set `expandSubcollections` to `true` to include the members of each pool. Each pool is then about 2 KB, so on a device with many pools set `top` (for example 25) to read one page at a time.
+:   Lists the LTM pools with their load-balancing mode and monitor. Set `expandSubcollections` to `true` to include the members of each pool. The result is large on a device with many pools, so set `top` (for example 25) to read one page at a time.
 
 `listPoolMembers`
 :   Lists the members of the pool `pool` with `address`, `session`, and `state`. Any `session` other than `user-disabled` means the member is enabled (`user-enabled` or `monitor-enabled`). `state` is `up`, `down`, `unchecked` (no monitor), or `user-down` (forced offline).
@@ -123,7 +131,9 @@ The F5 BIG-IP connector exposes the following actions. `partition` is the admini
     * `always`: requests from the address are blocked only when the policy's **IP is blacklisted** violation is set to **Block**. Otherwise they are only flagged.
     * `policy-default` (default): the policy's normal handling.
 
-    The change takes effect after the policy is applied. Set `applyPolicy` to `true` to start the apply task. The task runs on the device (about 30 seconds on a test device), and the action returns its `id` and `status` without waiting. Returns the exception `id`, `ipAddress`, `ipMask`, `blockRequests`, `description`, `applyTask`, and `applyError`. BIG-IP refuses an address that already has an exception in the policy (400). When the exception is added but the apply task can't be started, the action still succeeds: `applyTask` is `null` and `applyError` holds BIG-IP's error. Apply the policy on BIG-IP then, because adding the same address again is refused.
+    The change takes effect after the policy is applied. Set `applyPolicy` to `true` to start the apply task. The task runs on the device, and the action returns its `id` and `status` without waiting. Returns the exception `id`, `ipAddress`, `ipMask`, `blockRequests`, `description`, `applyTask`, and `applyError`. BIG-IP refuses an address that already has an exception in the policy (400).
+
+    If the exception is added but the apply task can't be started, the action still succeeds: `applyTask` is `null` and `applyError` holds BIG-IP's error. Apply the policy on BIG-IP then, because adding the same address again is refused.
 
 `listAsmIpExceptions`
 :   Lists the IP address exceptions of the WAF policy `policyId` with `ipAddress`, `ipMask`, and `blockRequests`.
@@ -134,11 +144,12 @@ The F5 BIG-IP connector exposes the following actions. `partition` is the admini
 * **Errors.** A failed request fails the action with the HTTP status and, when BIG-IP returns one, its message, for example `01020036:3: The requested Pool (/Common/app-pool) was not found.` BIG-IP's HTTP status is in `error_meta.statusCode` in the response of [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute).
 * **Object names.** The actions reach an object by its partition and name. Objects in a sub-folder below a partition, for example the folder of an AS3 application, aren't addressable.
 * **Address ranges.** `ip` takes an address or a CIDR, not a range. `listAddressLists` and `getAddressList` can return a range entry such as `10.0.0.1-10.0.0.9`. Remove a range entry on BIG-IP.
-* **Concurrent changes.** `blockIp` and `unblockIp` read the list and write it back in the same run. A change made to the list by someone else between the two calls can be overwritten.
+* **Address matching.** BIG-IP compares IPv6 addresses in any letter case and zero padding, so `2001:DB8::30` matches a stored `2001:db8::30`. An address and the same address with `/32` or `/128` are different entries.
+* **Concurrent changes.** `blockIp` and `unblockIp` add or remove only the given entry, so runs that change the same list at the same time don't overwrite each other.
 
 ### Examples [f5-big-ip-examples]
 
-Each example shows the action parameters (`subActionParams` in [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute)). The examples of the actions that change data also show the `data` that a BIG-IP 17.1 test device returned.
+Each example shows the action parameters (`subActionParams` in [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute)). The examples of the actions that change data also show the `data` of the response.
 
 Read the first page of pools with their members (`listPools`):
 

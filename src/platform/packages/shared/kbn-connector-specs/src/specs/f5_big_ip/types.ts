@@ -145,7 +145,16 @@ export const ListPoolMembersInputSchema = lazySchema(() =>
 export type ListPoolMembersInput = z.infer<typeof ListPoolMembersInputSchema>;
 
 export const PoolMemberInputSchema = lazySchema(() =>
-  z.strictObject({ pool: poolName(), member: memberName(), partition: partitionField() })
+  z.strictObject({
+    pool: poolName(),
+    member: memberName(),
+    partition: partitionField(),
+    memberPartition: segment(64)
+      .optional()
+      .describe(
+        "Partition of the member's node when it differs from the pool's partition, for example Common for a shared node; see the member fullPath in listPoolMembers. Defaults to partition."
+      ),
+  })
 );
 export type PoolMemberInput = z.infer<typeof PoolMemberInputSchema>;
 

@@ -15,7 +15,7 @@ import { ListPoolMembersInputSchema, ListPoolsInputSchema, PoolMemberInputSchema
 
 const memberPath = (input: PoolMemberInput) =>
   `${POOL_PATH}/${objectPath(input.partition, input.pool)}/members/${objectPath(
-    input.partition,
+    input.memberPartition ?? input.partition,
     input.member
   )}`;
 

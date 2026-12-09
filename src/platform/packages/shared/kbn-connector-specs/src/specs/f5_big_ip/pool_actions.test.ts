@@ -26,6 +26,7 @@ describe('pool actions', () => {
       ['listPoolMembers', { pool: 'web-pool' }],
       ['getPoolMemberStatus', { pool: 'web-pool', member: '10.0.0.5:80' }],
       ['disablePoolMember', { pool: 'web-pool', member: 'web-01:80', partition: 'Tenant_A' }],
+      ['enablePoolMember', { pool: 'web-pool', member: 'web-01:80', memberPartition: 'Common' }],
     ])('%s accepts %j', (name, input) => {
       expect(parses(name, input)).toBe(true);
     });
@@ -38,6 +39,7 @@ describe('pool actions', () => {
       ['getPoolMemberStatus', { pool: 'web-pool', member: '.' }],
       ['disablePoolMember', { pool: 'web-pool', member: 'x'.repeat(301) }],
       ['enablePoolMember', { pool: 'web-pool', member: 'web-01:80', mode: 'force' }],
+      ['enablePoolMember', { pool: 'web-pool', member: 'web-01:80', memberPartition: '~Common' }],
     ])('%s rejects %j', (name, input) => {
       expect(parses(name, input)).toBe(false);
     });
@@ -73,6 +75,21 @@ describe('pool actions', () => {
     const result = await run('getPoolMemberStatus', { pool: 'web-pool', member: 'web-01:80' });
     expect(mockClient.get).toHaveBeenCalledWith(MEMBER, { ...HEADERS, params: undefined });
     expect(result).toEqual(member('user-enabled', 'unchecked'));
+  });
+
+  it('getPoolMemberStatus reaches a member whose node is in another partition', async () => {
+    signIn();
+    mockClient.get.mockResolvedValueOnce({ data: member('user-enabled', 'up') });
+    await run('getPoolMemberStatus', {
+      pool: 'web-pool',
+      member: 'web-01:80',
+      partition: 'Tenant_A',
+      memberPartition: 'Common',
+    });
+    expect(mockClient.get).toHaveBeenCalledWith(
+      `${POOLS}/~Tenant_A~web-pool/members/~Common~web-01:80`,
+      { ...HEADERS, params: undefined }
+    );
   });
 
   it('disablePoolMember forces the member offline', async () => {

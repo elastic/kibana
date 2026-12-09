@@ -18,7 +18,7 @@ type JsonObject = Record<string, unknown>;
 export interface BigIpSession {
   get: (path: string, params?: Params) => Promise<JsonObject>;
   post: (path: string, body: unknown) => Promise<JsonObject>;
-  patch: (path: string, body: unknown) => Promise<JsonObject>;
+  patch: (path: string, body: unknown, params?: Params) => Promise<JsonObject>;
 }
 
 /** The scheme, host and port of the configured management URL; the connector adds the API path. */
@@ -33,6 +33,10 @@ export const objectPath = (partition: string, name: string): string =>
 
 const objectOf = (data: unknown): JsonObject =>
   data && typeof data === 'object' && !Array.isArray(data) ? (data as JsonObject) : {};
+
+/** The HTTP status of a failed BIG-IP call, if it got a response. */
+export const statusOf = (error: unknown): number | undefined =>
+  (error as AxiosError | undefined)?.response?.status;
 
 /** Adds BIG-IP's own JSON message to the error of a failed call; the status stays on error.response. */
 export const withBigIpMessage = (action: string, error: unknown): unknown => {
@@ -73,8 +77,8 @@ export const withBigIp = async <T>(
         objectOf((await ctx.client.get(`${origin}${path}`, { headers, params })).data),
       post: async (path, body) =>
         objectOf((await ctx.client.post(`${origin}${path}`, body, { headers })).data),
-      patch: async (path, body) =>
-        objectOf((await ctx.client.patch(`${origin}${path}`, body, { headers })).data),
+      patch: async (path, body, params) =>
+        objectOf((await ctx.client.patch(`${origin}${path}`, body, { headers, params })).data),
     });
   } catch (error) {
     throw withBigIpMessage(action, error);
@@ -100,10 +104,6 @@ export const pageParams = (input: { top?: number; skip?: number }): Params => ({
   $top: input.top,
   $skip: input.skip,
 });
-
-/** The entries of an address list as BIG-IP returned them, so a write keeps each entry's description and app-service. */
-export const addressEntries = (data: JsonObject): JsonObject[] =>
-  (Array.isArray(data.addresses) ? data.addresses : []).map(objectOf);
 
 /** The address names of an address list ({ addresses: [{ name }] }). */
 export const addressNames = (data: JsonObject): string[] =>

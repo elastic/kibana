@@ -8,7 +8,8 @@
  */
 
 import type { ConnectorSpec } from '../../connector_spec';
-import { addressEntries, addressNames, objectPath, pageOf, pageParams, withBigIp } from './client';
+import type { BigIpSession } from './client';
+import { addressNames, objectPath, pageOf, pageParams, statusOf, withBigIp } from './client';
 import { ADDRESS_LIST_PATH, FIREWALL_POLICY_PATH } from './constants';
 import type {
   AddressListIpInput,
@@ -29,6 +30,35 @@ const BLOCK_HINT =
   'Traffic is blocked only when a deny rule of an enforced firewall policy references this list; check it with listFirewallRules.';
 
 const toEntries = (names: string[]) => names.map((name) => ({ name }));
+
+const addressListPath = (input: AddressListIpInput) =>
+  `${ADDRESS_LIST_PATH}/${objectPath(input.partition, input.name)}`;
+
+/**
+ * Adds or deletes one entry of an address list with the tmsh add or delete option of a PATCH, so
+ * BIG-IP changes only that entry and runs that change the same list at the same time don't
+ * overwrite each other. Returns the list after the change, or undefined when BIG-IP answers
+ * `unchanged` (409: the entry is already there; 404: the entry isn't there).
+ */
+const changeEntry = async (
+  bigIp: BigIpSession,
+  input: AddressListIpInput,
+  operation: 'add' | 'delete',
+  unchanged: number
+) => {
+  try {
+    return await bigIp.patch(
+      addressListPath(input),
+      {},
+      {
+        options: `addresses ${operation} { ${input.ip} }`,
+      }
+    );
+  } catch (error) {
+    if (statusOf(error) !== unchanged) throw error;
+    return undefined;
+  }
+};
 
 export const firewallActions: ConnectorSpec['actions'] = {
   listAddressLists: {
@@ -80,27 +110,13 @@ export const firewallActions: ConnectorSpec['actions'] = {
     input: AddressListIpInputSchema,
     handler: async (ctx, input: AddressListIpInput) =>
       withBigIp(ctx, 'blockIp', async (bigIp) => {
-        const path = `${ADDRESS_LIST_PATH}/${objectPath(input.partition, input.name)}`;
-        // PATCH replaces the whole addresses array, so the current entries are read first.
-        const list = await bigIp.get(path);
-        const addresses = addressNames(list);
-        if (addresses.includes(input.ip)) {
-          return {
-            name: input.name,
-            ip: input.ip,
-            alreadyPresent: true,
-            addressCount: addresses.length,
-            hint: BLOCK_HINT,
-          };
-        }
-        const updated = await bigIp.patch(path, {
-          addresses: [...addressEntries(list), { name: input.ip }],
-        });
+        const updated = await changeEntry(bigIp, input, 'add', 409);
+        const list = updated ?? (await bigIp.get(addressListPath(input)));
         return {
           name: input.name,
           ip: input.ip,
-          alreadyPresent: false,
-          addressCount: addressNames(updated).length,
+          alreadyPresent: updated === undefined,
+          addressCount: addressNames(list).length,
           hint: BLOCK_HINT,
         };
       }),
@@ -110,24 +126,17 @@ export const firewallActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Remove an IP address or CIDR from an AFM address list (exact match with the stored entry). When the IP is not on the list nothing is sent and removed is false. Returns the ip, removed and addressCount, the number of addresses left on the list. BIG-IP refuses to remove the last entry of a list and its message is returned.',
+      'Remove an IP address or CIDR from an AFM address list. BIG-IP matches IPv6 addresses in any letter case or zero padding, but an address and the same address with /32 are different entries. When the IP is not on the list removed is false. Returns the ip, removed and addressCount, the number of addresses left on the list. BIG-IP refuses to remove the last entry of a list and its message is returned.',
     input: AddressListIpInputSchema,
     handler: async (ctx, input: AddressListIpInput) =>
       withBigIp(ctx, 'unblockIp', async (bigIp) => {
-        const path = `${ADDRESS_LIST_PATH}/${objectPath(input.partition, input.name)}`;
-        const list = await bigIp.get(path);
-        const addresses = addressNames(list);
-        if (!addresses.includes(input.ip)) {
-          return { name: input.name, ip: input.ip, removed: false, addressCount: addresses.length };
-        }
-        const updated = await bigIp.patch(path, {
-          addresses: addressEntries(list).filter((entry) => entry.name !== input.ip),
-        });
+        const updated = await changeEntry(bigIp, input, 'delete', 404);
+        const list = updated ?? (await bigIp.get(addressListPath(input)));
         return {
           name: input.name,
           ip: input.ip,
-          removed: true,
-          addressCount: addressNames(updated).length,
+          removed: updated !== undefined,
+          addressCount: addressNames(list).length,
         };
       }),
   },
