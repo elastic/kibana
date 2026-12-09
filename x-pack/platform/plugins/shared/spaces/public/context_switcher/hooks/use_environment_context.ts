@@ -64,13 +64,12 @@ export const useEnvironmentContext = ({
     if (cloud.deploymentUrl) {
       submenuItems.push({
         id: 'manage',
-        label: isProject
-          ? i18n.translate('xpack.spaces.contextSwitcher.manageProject', {
-              defaultMessage: 'Manage this project',
-            })
-          : i18n.translate('xpack.spaces.contextSwitcher.manageDeployment', {
-              defaultMessage: 'Manage this deployment',
-            }),
+        label: i18n.translate('xpack.spaces.contextSwitcher.manageCloudEnvironmentLabel', {
+          defaultMessage: 'Manage {name}',
+          values: {
+            name
+          }
+        }),
         href: cloud.deploymentUrl,
         iconType: 'gear',
       });

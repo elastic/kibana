@@ -65443,8 +65443,6 @@
     "xpack.spaces.contextSwitcher.footerLinks.getStartedLabel": "Começar",
     "xpack.spaces.contextSwitcher.footerLinks.inviteUsersLabel": "Convidar usuários",
     "xpack.spaces.contextSwitcher.manage": "Gerenciar",
-    "xpack.spaces.contextSwitcher.manageDeployment": "Gerencie esta implantação",
-    "xpack.spaces.contextSwitcher.manageProject": "Gerenciar este projeto",
     "xpack.spaces.contextSwitcher.viewAllDeployments": "Ver todas as implantações",
     "xpack.spaces.contextSwitcher.viewAllProjects": "Ver todos os projetos",
     "xpack.spaces.defaultSpaceDescription": "Este é o seu espaço padrão!",

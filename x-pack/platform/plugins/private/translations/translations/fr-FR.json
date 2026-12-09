@@ -65029,8 +65029,6 @@
     "xpack.spaces.contextSwitcher.footerLinks.getStartedLabel": "Démarrer",
     "xpack.spaces.contextSwitcher.footerLinks.inviteUsersLabel": "Inviter des utilisateurs",
     "xpack.spaces.contextSwitcher.manage": "Gérer",
-    "xpack.spaces.contextSwitcher.manageDeployment": "Gérer ce déploiement",
-    "xpack.spaces.contextSwitcher.manageProject": "Gérer ce projet",
     "xpack.spaces.contextSwitcher.viewAllDeployments": "Afficher tous les déploiements",
     "xpack.spaces.contextSwitcher.viewAllProjects": "Afficher tous les projets",
     "xpack.spaces.defaultSpaceDescription": "Il s'agit de votre espace par défaut !",

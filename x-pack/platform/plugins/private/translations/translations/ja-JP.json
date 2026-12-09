@@ -65435,8 +65435,6 @@
     "xpack.spaces.contextSwitcher.footerLinks.getStartedLabel": "使い始める",
     "xpack.spaces.contextSwitcher.footerLinks.inviteUsersLabel": "ユーザーを招待",
     "xpack.spaces.contextSwitcher.manage": "管理",
-    "xpack.spaces.contextSwitcher.manageDeployment": "この導入を管理",
-    "xpack.spaces.contextSwitcher.manageProject": "このプロジェクトを管理",
     "xpack.spaces.contextSwitcher.viewAllDeployments": "すべての導入を表示",
     "xpack.spaces.contextSwitcher.viewAllProjects": "すべてのプロジェクトを表示",
     "xpack.spaces.defaultSpaceDescription": "これはデフォルトのスペースです！",
