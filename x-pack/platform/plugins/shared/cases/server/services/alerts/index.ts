@@ -535,7 +535,10 @@ export class AlertService {
         return hits.hits.flatMap(({ _id: id, _source: source }) => {
           const spaceIds = source?.[SPACE_IDS];
           const isOutsideSpace =
-            Array.isArray(spaceIds) && !spaceIds.includes(spaceId) && !spaceIds.includes('*');
+            Array.isArray(spaceIds) &&
+            spaceIds.length > 0 &&
+            !spaceIds.includes(spaceId) &&
+            !spaceIds.includes('*');
 
           return id != null && isOutsideSpace ? [id] : [];
         });

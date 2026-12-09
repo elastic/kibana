@@ -819,6 +819,16 @@ describe('updateAlertsStatus', () => {
       ).resolves.not.toThrow();
     });
 
+    it('accepts alerts with empty space ids', async () => {
+      esClient.search.mockResolvedValueOnce(
+        spaceHits([{ _id: 'alert-1', _source: { 'kibana.space_ids': [] } }])
+      );
+
+      await expect(
+        alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+      ).resolves.not.toThrow();
+    });
+
     it('accepts alerts that are not found', async () => {
       esClient.search.mockResolvedValueOnce(spaceHits([]));
 
@@ -858,7 +868,7 @@ describe('updateAlertsStatus', () => {
     });
 
     it('searches each attached index once', async () => {
-      esClient.search.mockResolvedValue(spaceHits([]));
+      esClient.search.mockResolvedValueOnce(spaceHits([])).mockResolvedValueOnce(spaceHits([]));
 
       await alertService.ensureAlertsAuthorized({
         alerts: [
@@ -880,8 +890,6 @@ describe('updateAlertsStatus', () => {
       expect(esClient.search).toHaveBeenCalledWith(
         expect.objectContaining({ index: 'index-b', query: { ids: { values: ['alert-3'] } } })
       );
-
-      esClient.search.mockReset();
     });
 
     it('does not check spaces when authorization fails', async () => {
