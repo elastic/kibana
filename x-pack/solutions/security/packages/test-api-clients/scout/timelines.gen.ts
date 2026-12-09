@@ -22,6 +22,10 @@ import {
 import queryString from 'query-string';
 
 import type {
+  BulkCreateAlertNotesRequestBodyInput,
+  BulkCreateAlertNotesResponse,
+} from '@kbn/security-solution-plugin/common/api/timeline/bulk_create_alert_notes/bulk_create_alert_notes_route.gen';
+import type {
   CleanDraftTimelinesRequestBodyInput,
   CleanDraftTimelinesResponse,
 } from '@kbn/security-solution-plugin/common/api/timeline/clean_draft_timelines/clean_draft_timelines_route.gen';
@@ -119,6 +123,31 @@ export interface ScoutApiRequestOptions<
 }
 
 const securitySolutionScoutApiServiceFactory = (apiClient: ApiClientFixture) => ({
+  /**
+      * Creates one independent note on each listed alert. A failure on one alert does not fail the request.
+
+Requires the **Timeline and Notes** write privilege (`notes_write`).
+
+      */
+  async bulkCreateAlertNotes<TResponseType extends ScoutResponseType = 'json'>(
+    props: BulkCreateAlertNotesProps,
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, BulkCreateAlertNotesResponse>>> {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/internal/notes/alerts/_bulk_create`;
+
+    return apiClient.post<ScoutResponseBody<TResponseType, BulkCreateAlertNotesResponse>>(path, {
+      headers: {
+        'kbn-xsrf': 'true',
+        [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+        ...options.headers,
+      },
+      body: props.body,
+      responseType: options.responseType ?? 'json',
+    });
+  },
   /**
       * Create a clean draft Timeline or Timeline template for the current user.
 > info
@@ -552,6 +581,9 @@ export function SecuritySolutionScoutApiServiceProvider(apiClient: ApiClientFixt
   return securitySolutionScoutApiServiceFactory(apiClient);
 }
 
+export interface BulkCreateAlertNotesProps {
+  body: BulkCreateAlertNotesRequestBodyInput;
+}
 export interface CleanDraftTimelinesProps {
   body: CleanDraftTimelinesRequestBodyInput;
 }
