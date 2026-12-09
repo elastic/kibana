@@ -44,6 +44,7 @@ import {
   type EpisodeClick,
 } from './lib/alert_episode_annotations/annotation_click_action';
 import { openEpisodeDetailsFlyout } from './lib/alert_episode_annotations/episode_details_flyout';
+import { createAlertEpisodesGroupExtension } from './lib/alert_episode_annotations/annotation_group_extension';
 import { fetchRulesByIds } from '@kbn/alerting-v2-episodes-ui/apis/fetch_rules_by_ids';
 import { createAlertEpisodesOverlayProvider } from './lib/alert_episode_annotations/alert_episodes_overlay_provider';
 import { registerTriggerDefinitions } from './lib/workflow_extensions/register_trigger_definitions';
@@ -295,6 +296,12 @@ export const registerOnSetup =
     // The library group and the overlay open the same popover on click
     const onEpisodesClick = createEpisodesClickHandler(share, getStartServices);
     registerAlertEpisodesOverlay(lens, getStartServices, onEpisodesClick);
+    // Rule tag controls on chart layers of the alert episodes library group
+    lens.registerAnnotationGroupExtension(
+      createAlertEpisodesGroupExtension({
+        getHttp: async () => (await getStartServices())[0].http,
+      })
+    );
     registerAlertEpisodesAnnotationClick(uiActions, onEpisodesClick);
     registerTriggerDefinitions(workflowsExtensions);
     registerCreateAlertEventStep(workflowsExtensions);

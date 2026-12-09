@@ -514,6 +514,7 @@ export function buildAPIAnnotationsLayer(
     return {
       type: 'annotation_group',
       group_id: layer.annotationGroupId,
+      ...(layer.annotationGroupParams ? { params: layer.annotationGroupParams } : {}),
     };
   }
 
@@ -529,6 +530,10 @@ export function buildAPIAnnotationsLayer(
     return {
       type: 'annotation_group',
       group_id: annotationGroupId,
+      // Only clean by-reference layers carry choices; a linked layer keeps its own annotations
+      ...(isPersistedByReferenceAnnotationsLayer(layer) && layer.annotationGroupParams
+        ? { params: layer.annotationGroupParams }
+        : {}),
     };
   }
 

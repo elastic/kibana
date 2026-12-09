@@ -1048,6 +1048,21 @@ const annotationByRefLayerSchema = lazySchema(() =>
       group_id: z
         .string()
         .meta({ description: 'ID of the linked annotation group from the library' }),
+      params: z
+        .record(
+          z.string().max(100),
+          z.union([
+            z.string().max(1000),
+            z.number(),
+            z.boolean(),
+            z.array(z.string().max(1000)).max(100),
+          ])
+        )
+        .optional()
+        .meta({
+          description:
+            "The layer's choices in the controls the group's owner adds, such as the rules of an alerts group to show. The layer's annotations are resolved from the group and these.",
+        }),
     })
     .strict()
     .meta({

@@ -250,6 +250,7 @@ export type {
   XYReferenceLineLayerConfig,
   XYByValueAnnotationLayerConfig,
   XYByReferenceAnnotationLayerConfig,
+  AnnotationGroupParams,
   XYAnnotationLayerConfig,
   XYLayerConfig,
   ValidXYDataLayerConfig,
@@ -335,6 +336,10 @@ export type {
   LensXYEsqlOverlayLayer,
   LensXYFormBasedOverlayLayer,
 } from './xy_overlay_providers/types';
+export type {
+  LensAnnotationGroupExtension,
+  LensAnnotationGroupControlsProps,
+} from './annotation_group_extensions/types';
 
 /**
  * Constants are used by both the expression language and the lens code

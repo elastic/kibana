@@ -405,6 +405,8 @@ export async function saveUpdatedLinkedAnnotationsToLibrary(
       '__lastSaved' in layer &&
       // A managed group is never written from a chart, even if its layer drifted
       !(layer as XYByReferenceAnnotationLayerConfig).__lastSaved.managed &&
+      // Nor is a group a layer narrows with its owner's controls: its annotations are resolved
+      (layer as XYByReferenceAnnotationLayerConfig).annotationGroupParams === undefined &&
       !fastIsEqual(
         {
           annotations: layer.annotations,
