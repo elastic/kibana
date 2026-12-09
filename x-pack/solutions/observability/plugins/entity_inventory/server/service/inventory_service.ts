@@ -52,7 +52,6 @@ import {
   generateListQueries,
   getDynamicBlock,
   hasComputableMetrics,
-  InventoryDefinitionError,
   planSources,
   resolveIdentityPlan,
 } from '../inventory/generator';
@@ -60,7 +59,11 @@ import type { GeneratedQuery, IdentityPlan, OutputColumn, QueryPlan } from '../i
 import { listSkippedMetricsOnPlan } from '../inventory/generator/metrics/utils';
 import type { ListAttributeValuesRequest, ListRequest } from '../inventory/types';
 import type { DetailsRequest } from '../inventory/types';
-import { alertCountLimitReason, partialAlertCountsReason } from '../inventory/reasons';
+import {
+  alertCountLimitReason,
+  partialAlertCountsReason,
+  ruleLimitReason,
+} from '../inventory/reasons';
 import {
   ALERT_COUNT_COLUMN,
   IN_MAINTENANCE_COUNT_COLUMN,
@@ -70,10 +73,13 @@ import {
   MAX_ALERT_COUNT_ROWS,
   MAX_V2_ALERT_COUNT_ROWS,
   MAX_V2_RULE_IDS,
+  selectRulesForIdentity,
   V2_ALERT_COUNT_COLUMN,
   V2_ALERT_INDEX,
   V2_ALERT_LOOKBACK_MS,
 } from '../inventory/alerts';
+import type { V2AlertRule } from '../inventory/alerts';
+import { AlertCountSourceError } from './alert_count_source_error';
 import { listAttributeValues } from './list_attribute_values';
 import { toTypeColumns } from './type_columns';
 
@@ -89,15 +95,27 @@ interface AlertCountSource {
   buildQuery: () => Promise<GeneratedQuery | null>;
 }
 
-/** The rules that exist in the request's space, as far as one lookup returned them. */
-export interface RuleIdsPage {
-  ids: string[];
-  /** How many rules exist; more than `ids.length` when the lookup was cut short. */
+/** The alerting v2 alert rules of the request's space, as far as one lookup returned them. */
+export interface AlertingV2RulesPage {
+  rules: V2AlertRule[];
+  /** How many alert rules exist; more than `rules.length` when the lookup was cut short. */
   total: number;
 }
 
-/** Looks up the ids of the alerting v2 rules in the request's space, as the requesting user. */
-export type ListRuleIds = () => Promise<RuleIdsPage>;
+/** Looks up the alerting v2 alert rules of the request's space, as the requesting user. */
+export type ListAlertingV2Rules = () => Promise<AlertingV2RulesPage>;
+
+/** The HTTP status of a Boom error, which keeps it in `output.statusCode`; null for any other error. */
+const boomStatus = (error: unknown): number | null =>
+  typeof error === 'object' &&
+  error !== null &&
+  'output' in error &&
+  typeof error.output === 'object' &&
+  error.output !== null &&
+  'statusCode' in error.output &&
+  typeof error.output.statusCode === 'number'
+    ? error.output.statusCode
+    : null;
 
 /** Everything the list queries are generated from. */
 interface ListPlan {
@@ -282,7 +300,7 @@ export class InventoryService {
     private readonly logger: Logger,
     private readonly spaceId: string,
     /** Absent when alerting v2 is not available; the response then has no `alertCountsV2`. */
-    private readonly listAlertingV2RuleIds?: ListRuleIds
+    private readonly listAlertingV2Rules?: ListAlertingV2Rules
   ) {}
 
   /**
@@ -340,7 +358,7 @@ export class InventoryService {
 
     // Settled, not raced: one failing source must not hide the rows of the others. The alert count
     // query runs beside the list queries, and its failure is reported in `alertCounts.errors`.
-    const { listAlertingV2RuleIds } = this;
+    const { listAlertingV2Rules } = this;
     const [outcomes, alerts, alertsV2] = await Promise.all([
       Promise.allSettled(queries.map((query) => executeEsql(this.esClient, query, { signal }))),
       includeAlertCounts
@@ -355,14 +373,14 @@ export class InventoryService {
             signal
           )
         : undefined,
-      includeAlertCounts && listAlertingV2RuleIds
+      includeAlertCounts && listAlertingV2Rules
         ? this.countAlerts(
             definition,
             {
               indexPattern: V2_ALERT_INDEX,
               countColumn: V2_ALERT_COUNT_COLUMN,
               maxRows: MAX_V2_ALERT_COUNT_ROWS,
-              buildQuery: () => this.buildAlertingV2Query(definition, listAlertingV2RuleIds),
+              buildQuery: () => this.buildAlertingV2Query(definition, listAlertingV2Rules),
             },
             signal
           )
@@ -505,27 +523,39 @@ export class InventoryService {
   };
 
   /**
-   * Builds the v2 count query over the alerts of the rules that exist now. Returns null when the
-   * space has no rule, and throws `InventoryDefinitionError` when it has more rules than the query
-   * can be given, because a partial list would undercount without saying so.
+   * Builds the v2 count query over the alerts of the rules that exist now and group by an identity
+   * field. Returns null when there is no such rule. A rule lookup that fails, or a space with more
+   * rules than the query can be given, is thrown as an `AlertCountSourceError`, because a partial
+   * list would undercount without saying so.
    */
   private buildAlertingV2Query = async (
     definition: RegisteredEntityDefinition,
-    listRuleIds: ListRuleIds
+    listRules: ListAlertingV2Rules
   ): Promise<GeneratedQuery | null> => {
-    const { ids, total } = await listRuleIds();
-    if (total > MAX_V2_RULE_IDS) {
-      throw new InventoryDefinitionError(
-        `the space has ${total} alerting v2 rules, more than the ${MAX_V2_RULE_IDS} an alert count can be limited to`
-      );
+    let page: AlertingV2RulesPage;
+    try {
+      page = await listRules();
+    } catch (error) {
+      const detail = toErrorDetail(error);
+      throw new AlertCountSourceError('failed', {
+        ...detail,
+        status: detail.status ?? boomStatus(error),
+      });
     }
-    if (ids.length === 0) {
+    if (page.total > MAX_V2_RULE_IDS) {
+      throw new AlertCountSourceError('limitReached', {
+        status: null,
+        reason: ruleLimitReason(page.total, MAX_V2_RULE_IDS),
+      });
+    }
+    const rules = selectRulesForIdentity(definition, page.rules);
+    if (rules.length === 0) {
       return null;
     }
     return buildAlertingV2AlertCountQuery(definition, {
       spaceId: this.spaceId,
       from: new Date(Date.now() - V2_ALERT_LOOKBACK_MS),
-      ruleIds: ids,
+      rules,
     });
   };
 
@@ -550,6 +580,18 @@ export class InventoryService {
     try {
       query = await buildQuery();
     } catch (error) {
+      if (error instanceof AlertCountSourceError) {
+        // Expected for a user without access to the rules, so not logged above debug.
+        this.logger.debug(
+          `Entity inventory could not count the alerts of ${indexPattern}: ${error.message}`
+        );
+        return {
+          byEntityId: {},
+          inMaintenanceByEntityId: {},
+          query: null,
+          errors: [{ indexPattern, kind: error.kind, ...error.detail }],
+        };
+      }
       if (error.name !== 'InventoryDefinitionError') {
         this.logger.error(
           `Entity inventory could not build the alert count query: ${error.message}`

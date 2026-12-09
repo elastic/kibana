@@ -17,9 +17,10 @@ export const V2_ALERT_INDEX = '.rule-events';
 
 /**
  * How far back the count looks for events. An alert counts when its newest event, read from this
- * window, says it is active, so an active alert whose rule stopped running more than this long ago
- * is not counted. A rule that runs reports an event on every evaluation, so a running alert is
- * always inside the window.
+ * window, says it is active. An alert whose newest event is older is not counted, even when its rule
+ * still runs: a rule that holds an alert active (`no_data` strategy `keep_last`, or an activate
+ * lock) writes only one marker event when the alert goes quiet, and writes nothing after that, so a
+ * held alert leaves the window one day after its last event.
  */
 export const V2_ALERT_LOOKBACK_MS = 24 * 60 * 60 * 1000;
 
@@ -54,15 +55,42 @@ const assertSafeField = (field: string): void => {
   }
 };
 
+/** An alerting v2 rule that exists in a space, with the fields it groups its alerts by. */
+export interface V2AlertRule {
+  id: string;
+  /** The `grouping.fields` of the rule; empty for a rule that does not group. */
+  groupingFields: readonly string[];
+}
+
+/**
+ * Keeps the rules whose alerts can be attributed to an entity of the definition: the rules that
+ * group by at least one identity field.
+ *
+ * The `data` of an event is the whole result row of the rule's query, not only the values it grouped
+ * by. For a rule that does not group, every row shares one alert, and for a rule that groups by
+ * other fields, the identity fields in a row can belong to any row of the alert. Only a field the
+ * rule grouped by identifies the alert, so no other rule is counted.
+ */
+export const selectRulesForIdentity = (
+  definition: EntityDefinitionWithoutId,
+  rules: readonly V2AlertRule[]
+): V2AlertRule[] => {
+  const { fields } = toV2AlertIdentity(definition);
+  return rules.filter(({ groupingFields }) =>
+    groupingFields.some((field) => fields.includes(field))
+  );
+};
+
 export interface V2AlertCountScope {
   spaceId: string;
   /** Only events at or after this time are read; see {@link V2_ALERT_LOOKBACK_MS}. */
   from: Date;
   /**
-   * The ids of the rules that exist in the space. Events keep their `rule.id` after the rule is
+   * The rules that exist in the space and group by an identity field, as
+   * {@link selectRulesForIdentity} returns them. Events keep their `rule.id` after the rule is
    * deleted, so only the alerts of these rules are counted. Must not be empty.
    */
-  ruleIds: readonly string[];
+  rules: readonly V2AlertRule[];
 }
 
 /**
@@ -71,8 +99,13 @@ export interface V2AlertCountScope {
  * every identity field with `FIELD_EXTRACT`, reduces the events to one row per alert, and then
  * runs the definition's own presence filter and id evaluation, so the ids match the list's.
  *
- * Only events of the rules in `ruleIds` are read, so the alerts of a deleted rule are not counted
- * (a deliberate choice, see the comment at the filter).
+ * Only events of the given rules are read, so the alerts of a deleted rule are not counted (a
+ * deliberate choice, see the comment at the filter). Each identity field is read only from the
+ * events of the rules that group by it; see {@link selectRulesForIdentity}.
+ *
+ * Counts alerts whose status is `active`. An alert that is `pending` or `recovering` is not counted,
+ * as the classic count counts only active alerts.
+ *
  * Per alert, the status comes from its newest event of any kind. Each group value comes from its
  * newest event that has one, because later `no_data` events carry no payload.
  *
@@ -83,20 +116,36 @@ export interface V2AlertCountScope {
  */
 export const buildAlertingV2AlertCountQuery = (
   definition: EntityDefinitionWithoutId,
-  { spaceId, from, ruleIds }: V2AlertCountScope
+  { spaceId, from, rules }: V2AlertCountScope
 ): GeneratedQuery => {
-  if (ruleIds.length === 0 || ruleIds.length > MAX_V2_RULE_IDS) {
+  if (rules.length === 0 || rules.length > MAX_V2_RULE_IDS) {
     throw new InventoryDefinitionError(
-      `a count over alerting v2 events needs between 1 and ${MAX_V2_RULE_IDS} rule ids, got ${ruleIds.length}`
+      `a count over alerting v2 events needs between 1 and ${MAX_V2_RULE_IDS} rules, got ${rules.length}`
     );
   }
   const { definition: renamed, fields } = toV2AlertIdentity(definition);
   fields.forEach(assertSafeField);
-  const ruleParams = ruleIds.map((id, index) => ({ name: `rule_id_${index}`, id }));
+  const ruleParams = rules.map(({ id, groupingFields }, index) => ({
+    name: `rule_id_${index}`,
+    id,
+    groupingFields,
+  }));
   const { presenceFilter, idEvaluation } = resolveIdentityPlan(renamed);
+
+  // A field is read only from the events of the rules that group by it. A field no rule groups by is
+  // an empty column, which the identity logic treats as absent.
+  const extractFrom = (field: string): string => {
+    const grouping = ruleParams
+      .filter(({ groupingFields }) => groupingFields.includes(field))
+      .map(({ name }) => `?${name}`);
+    return grouping.length > 0
+      ? `CASE(${RULE_ID} IN (${grouping.join(', ')}), FIELD_EXTRACT(${DATA}, "${field}"))`
+      : 'TO_STRING(null)';
+  };
 
   const extracted = fields.map((field, index) => ({
     field,
+    value: extractFrom(field),
     raw: `extracted_${index}`,
     column: quoteIdentifier(`${V2_ALERT_GROUPING_PREFIX}${field}`),
   }));
@@ -108,16 +157,15 @@ export const buildAlertingV2AlertCountQuery = (
     // so its alerts keep a last status of "active" in `.rule-events` and would be counted until they
     // age out of the lookback. Keeping only the rules that still exist hides them at once.
     `| WHERE ${RULE_ID} IN (${ruleParams.map(({ name }) => `?${name}`).join(', ')})`,
-    `| EVAL ${extracted
-      .map(({ field, raw }) => `${raw} = FIELD_EXTRACT(${DATA}, "${field}")`)
-      .join(', ')}`,
+    `| EVAL ${extracted.map(({ value, raw }) => `${raw} = ${value}`).join(', ')}`,
     `| STATS last_status = LAST(${ALERT_STATUS}, ${TIMESTAMP}), ${extracted
       .map(({ raw, column }) => `${column} = LAST(${raw}, ${TIMESTAMP}) WHERE ${raw} IS NOT NULL`)
       .join(', ')} BY ${ALERT_ID}`,
     '| WHERE last_status == "active"',
     `| WHERE ${presenceFilter}`,
     `| EVAL ${idEvaluation}`,
-    `| STATS ${V2_ALERT_COUNT_COLUMN} = COUNT_DISTINCT(${ALERT_ID}) BY ${ENTITY_ID}`,
+    // Every row is one alert here, so counting rows is exact.
+    `| STATS ${V2_ALERT_COUNT_COLUMN} = COUNT(*) BY ${ENTITY_ID}`,
     `| SORT ${V2_ALERT_COUNT_COLUMN} DESC, ${ENTITY_ID} ASC`,
     `| LIMIT ${MAX_V2_ALERT_COUNT_ROWS}`,
   ].join('\n');

@@ -23,6 +23,17 @@ export interface PlannedV2Alert {
   group: Record<string, string>;
   /** Whether a later event recovers the alert. */
   recovered: boolean;
+  /**
+   * Whether a later event keeps the alert active with no group values, which is what the events of a
+   * rule run after the first one look like.
+   */
+  continuedWithoutData?: boolean;
+}
+
+/** A rule to create, with the fields it groups by; none for a rule that does not group. */
+export interface PlannedV2Rule {
+  id: string;
+  groupingFields: string[];
 }
 
 /** The v2 alerts one run will write, planned before any write so cleanup always has their ids. */
@@ -31,6 +42,7 @@ export interface PlannedV2Alerts {
   keptRuleId: string;
   /** A rule the test deletes after its alerts were written, so those alerts are not counted. */
   removedRuleId: string;
+  rules: PlannedV2Rule[];
   ruleIds: string[];
   alerts: PlannedV2Alert[];
 }
@@ -40,16 +52,29 @@ const CART_API_GROUP = {
   'kubernetes.deployment.name': 'cart-api',
 };
 
+const IDENTITY_FIELDS = Object.keys(CART_API_GROUP);
+
 /**
  * Plans the alerts of the archive's `checkout/cart-api` deployment. In the test space the kept rule
- * has two active alerts, a recovered one and one that groups by the deployment name only, so its
- * identity is incomplete. The removed rule has one active alert. The default space gets one active
+ * has two active alerts (one has a later event without group values), a recovered one and one that
+ * groups by the deployment name only, so its identity is incomplete. The removed rule has one active
+ * alert. Two more rules carry the entity's values in the rows of their events without grouping by
+ * them: one does not group at all and one groups by an unrelated field. Their alerts are not counted,
+ * because only a field a rule grouped by identifies the alert. The default space gets one active
  * alert of the kept rule's id as a control: a query that ignored the request's space would count it.
  */
 export const planV2Alerts = (testSpaceId: string): PlannedV2Alerts => {
   const runId = `entity-inventory-scout-v2-${randomUUID()}`;
   const keptRuleId = `${runId}-kept-rule`;
   const removedRuleId = `${runId}-removed-rule`;
+  const ungroupedRuleId = `${runId}-ungrouped-rule`;
+  const foreignGroupRuleId = `${runId}-foreign-group-rule`;
+  const rules: PlannedV2Rule[] = [
+    { id: keptRuleId, groupingFields: IDENTITY_FIELDS },
+    { id: removedRuleId, groupingFields: IDENTITY_FIELDS },
+    { id: ungroupedRuleId, groupingFields: [] },
+    { id: foreignGroupRuleId, groupingFields: ['service.name'] },
+  ];
   const alert = (
     name: string,
     overrides: Partial<Omit<PlannedV2Alert, 'alertId'>> = {}
@@ -64,13 +89,16 @@ export const planV2Alerts = (testSpaceId: string): PlannedV2Alerts => {
   return {
     keptRuleId,
     removedRuleId,
-    ruleIds: [keptRuleId, removedRuleId],
+    rules,
+    ruleIds: rules.map(({ id }) => id),
     alerts: [
       alert('active-1'),
-      alert('active-2'),
+      alert('active-2', { continuedWithoutData: true }),
       alert('recovered', { recovered: true }),
       alert('name-only', { group: { 'kubernetes.deployment.name': 'cart-api' } }),
       alert('removed-rule', { ruleId: removedRuleId }),
+      alert('ungrouped-rule', { ruleId: ungroupedRuleId }),
+      alert('foreign-group-rule', { ruleId: foreignGroupRuleId }),
       alert('default-space', { spaceId: DEFAULT_SPACE_ID }),
     ],
   };
@@ -112,6 +140,12 @@ export const seedV2Alerts = async (
           buildEvent(alert, 'inactive', new Date(now - 5 * MINUTE_MS)),
         ]
       : []),
+    ...(alert.continuedWithoutData
+      ? [
+          { create: { _index: RULE_EVENTS_INDEX } },
+          { ...buildEvent(alert, 'active', new Date(now - 5 * MINUTE_MS)), data: {} },
+        ]
+      : []),
   ]);
   const { errors, items } = await esClient.bulk({ operations, refresh: 'wait_for' });
   if (errors) {
@@ -137,10 +171,10 @@ export const cleanV2Alerts = async (
 };
 
 /**
- * The body of a disabled rule, so it is stored but never runs and writes no events of its own. It
- * groups by the entity's identity fields, as a rule that raises counted alerts must.
+ * The body of a disabled rule, so it is stored but never runs and writes no events of its own. The
+ * rule groups by the given fields, or not at all when there are none.
  */
-export const buildDisabledRule = (id: string) => ({
+export const buildDisabledRule = ({ id, groupingFields }: PlannedV2Rule) => ({
   id,
   enabled: false,
   kind: 'alert' as const,
@@ -153,6 +187,6 @@ export const buildDisabledRule = (id: string) => ({
   },
   recovery: { strategy: 'no_breach' as const },
   no_data: { strategy: 'keep_last' as const },
-  grouping: { fields: ['kubernetes.namespace', 'kubernetes.deployment.name'] },
+  ...(groupingFields.length > 0 ? { grouping: { fields: groupingFields } } : {}),
   state_transition: { pending: { count: 0 }, recovering: { count: 0 } },
 });

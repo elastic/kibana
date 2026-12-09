@@ -15,9 +15,8 @@ import type {
 } from '@kbn/core/server';
 import type { EntityStoreSetupContract, EntityStoreStartContract } from '@kbn/entity-store/server';
 import { registerRoutes } from '@kbn/server-route-repository';
-import { MAX_V2_RULE_IDS } from './inventory/alerts';
-import type { ListRuleIds } from './service/inventory_service';
 import { InventoryService } from './service/inventory_service';
+import { createListAlertingV2Rules } from './service/list_alerting_v2_rules';
 import { entityInventoryRouteRepository } from './routes';
 import { ENTITY_DEFINITIONS } from './definitions';
 import type { EntityInventoryConfig } from './config';
@@ -78,23 +77,15 @@ export class EntityInventoryPlugin implements Plugin<
     async (request: KibanaRequest): Promise<InventoryService> => {
       const [coreStart, { entityStore, spaces, alertingVTwo }] = await core.getStartServices();
       const spaceId = spaces.spacesService.getSpaceId(request);
-      // The lookup also returns the total, so a space with more rules than one page holds is reported.
-      const listAlertingV2RuleIds: ListRuleIds | undefined = alertingVTwo
-        ? async () => {
-            const rulesClient = await alertingVTwo.getRulesClientWithRequestInSpace(
-              request,
-              spaceId
-            );
-            const { items, total } = await rulesClient.findRules({ perPage: MAX_V2_RULE_IDS });
-            return { ids: items.map(({ id }) => id), total };
-          }
+      const listAlertingV2Rules = alertingVTwo
+        ? createListAlertingV2Rules(alertingVTwo, request, spaceId)
         : undefined;
       return new InventoryService(
         entityStore.getEntityDefinitionsClient(request),
         coreStart.elasticsearch.client.asScoped(request).asCurrentUser,
         this.logger,
         spaceId,
-        listAlertingV2RuleIds
+        listAlertingV2Rules
       );
     };
 

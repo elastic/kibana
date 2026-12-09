@@ -20,9 +20,10 @@ import {
   MAX_V2_RULE_IDS,
   V2_ALERT_INDEX,
 } from '../inventory/alerts';
+import { toV2AlertIdentity } from '../inventory/alerts/alert_identity';
 import { buildColumns, getDynamicBlock } from '../inventory/generator';
 import { alertCountLimitReason } from '../inventory/reasons';
-import type { ListRuleIds } from './inventory_service';
+import type { ListAlertingV2Rules } from './inventory_service';
 import { InventoryService } from './inventory_service';
 
 jest.mock('../inventory/generator', () => {
@@ -32,7 +33,10 @@ jest.mock('../inventory/generator', () => {
 
 type RegisteredDefinitions = Awaited<ReturnType<EntityDefinitionsClient['list']>>;
 
-const createService = (definitions: RegisteredDefinitions, listAlertingV2RuleIds?: ListRuleIds) => {
+const createService = (
+  definitions: RegisteredDefinitions,
+  listAlertingV2Rules?: ListAlertingV2Rules
+) => {
   const list = jest.fn().mockResolvedValue(definitions);
   const get = jest.fn(async (type: string) =>
     definitions.find((definition) => definition.type === type)
@@ -44,7 +48,7 @@ const createService = (definitions: RegisteredDefinitions, listAlertingV2RuleIds
     esClient,
     logger,
     'default',
-    listAlertingV2RuleIds
+    listAlertingV2Rules
   );
   return { service, list, esClient, logger };
 };
@@ -1999,8 +2003,14 @@ describe('InventoryService.list with includeAlertCounts', () => {
 describe('InventoryService.list with includeAlertCounts for alerting v2', () => {
   const CART = 'k8s.deployment:scout-cluster/checkout/cart-api';
   const ORPHAN = 'k8s.deployment:scout-cluster/payments/not-listed';
-  const rules = (ids: string[], total = ids.length): ListRuleIds =>
-    jest.fn().mockResolvedValue({ ids, total });
+  // Rules that group by every identity field of the definition, unless a test says otherwise.
+  const IDENTITY_FIELDS = toV2AlertIdentity(k8sDeploymentOtelAndAgentFixture).fields;
+  const rules = (
+    ids: string[],
+    total = ids.length,
+    groupingFields: string[] = IDENTITY_FIELDS
+  ): ListAlertingV2Rules =>
+    jest.fn().mockResolvedValue({ rules: ids.map((id) => ({ id, groupingFields })), total });
   const isClassicQuery = (query: string) => query.includes('kibana.alert.status');
   const isV2Query = (query: string) => query.includes(`FROM ${V2_ALERT_INDEX}`);
 
@@ -2171,15 +2181,16 @@ describe('InventoryService.list with includeAlertCounts for alerting v2', () => 
     expect(esClient.esql.query.mock.calls.some(([{ query }]) => isV2Query(query))).toBe(false);
     expect(alertCountsV2?.byEntityId).toEqual({});
     expect(alertCountsV2?.errors).toEqual([
-      expect.objectContaining({ indexPattern: V2_ALERT_INDEX, kind: 'unusable' }),
+      expect.objectContaining({ indexPattern: V2_ALERT_INDEX, kind: 'limitReached' }),
     ]);
   });
 
-  it('reports a failed rule lookup in alertCountsV2.errors and still lists the rows', async () => {
-    const lookup: ListRuleIds = jest
-      .fn()
-      .mockRejectedValue(new Error('Unauthorized to find rules'));
-    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture], lookup);
+  it('reports a failed rule lookup as failed with its status, and still lists the rows', async () => {
+    const forbidden = Object.assign(new Error('Unauthorized to find rules'), {
+      output: { statusCode: 403 },
+    });
+    const lookup: ListAlertingV2Rules = jest.fn().mockRejectedValue(forbidden);
+    const { service, esClient, logger } = createService([k8sDeploymentOtelAndAgentFixture], lookup);
     answer(esClient, v2Response([[1, CART]]));
 
     const { rows, alertCountsV2 } = await service.list({
@@ -2192,7 +2203,59 @@ describe('InventoryService.list with includeAlertCounts for alerting v2', () => 
     expect(rows.length).toBeGreaterThan(0);
     expect(alertCountsV2?.byEntityId).toEqual({});
     expect(alertCountsV2?.errors).toEqual([
-      expect.objectContaining({ kind: 'unusable', reason: 'Unauthorized to find rules' }),
+      {
+        indexPattern: V2_ALERT_INDEX,
+        kind: 'failed',
+        status: 403,
+        reason: 'Unauthorized to find rules',
+      },
     ]);
+    // A user without rule access is expected, so nothing is logged as an error on each request.
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it('counts nothing and sends no v2 query when no rule groups by an identity field', async () => {
+    const { service, esClient } = createService(
+      [k8sDeploymentOtelAndAgentFixture],
+      rules(['ungrouped-rule'], 1, [])
+    );
+    answer(esClient, v2Response([[1, CART]]));
+
+    const { alertCountsV2 } = await service.list({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      limit: 10,
+      includeAlertCounts: true,
+    });
+
+    expect(esClient.esql.query.mock.calls.some(([{ query }]) => isV2Query(query))).toBe(false);
+    expect(alertCountsV2?.errors).toEqual([]);
+  });
+
+  it('sends only the rules that group by an identity field', async () => {
+    const lookup: ListAlertingV2Rules = jest.fn().mockResolvedValue({
+      rules: [
+        { id: 'grouped', groupingFields: IDENTITY_FIELDS },
+        { id: 'ungrouped', groupingFields: [] },
+        { id: 'other-fields', groupingFields: ['service.name'] },
+      ],
+      total: 3,
+    });
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture], lookup);
+    answer(esClient, v2Response([[1, CART]]));
+
+    await service.list({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      limit: 10,
+      includeAlertCounts: true,
+    });
+
+    const [v2Query] = esClient.esql.query.mock.calls
+      .map(([body]) => body)
+      .filter(({ query }) => isV2Query(query));
+    expect(v2Query.params).toContainEqual({ rule_id_0: 'grouped' });
+    expect(JSON.stringify(v2Query.params)).not.toContain('ungrouped');
+    expect(JSON.stringify(v2Query.params)).not.toContain('other-fields');
   });
 });

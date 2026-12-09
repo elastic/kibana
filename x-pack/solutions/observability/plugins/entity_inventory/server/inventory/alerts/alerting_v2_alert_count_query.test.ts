@@ -17,11 +17,20 @@ import {
   buildAlertingV2AlertCountQuery,
   MAX_V2_ALERT_COUNT_ROWS,
   MAX_V2_RULE_IDS,
+  selectRulesForIdentity,
   V2_ALERT_INDEX,
 } from './alerting_v2_alert_count_query';
 
 const from = new Date('2026-12-01T00:00:00.000Z');
-const scope = { spaceId: 'default', from, ruleIds: ['rule-a', 'rule-b'] };
+const HOST_FIELDS = ['host.id', 'host.name'];
+const scope = {
+  spaceId: 'default',
+  from,
+  rules: [
+    { id: 'rule-a', groupingFields: HOST_FIELDS },
+    { id: 'rule-b', groupingFields: ['host.name'] },
+  ],
+};
 
 describe('toV2AlertIdentity', () => {
   it('lists the distinct identity fields of a ranked identity', () => {
@@ -98,7 +107,7 @@ describe('buildAlertingV2AlertCountQuery', () => {
   it('reads only the events of the given rules and sends each rule id as its own parameter', () => {
     const { esql, params } = buildAlertingV2AlertCountQuery(hostLikeFixture, {
       ...scope,
-      ruleIds: ['rule"a'],
+      rules: [{ id: 'rule"a', groupingFields: HOST_FIELDS }],
     });
 
     expect(esql).toContain('| WHERE `rule.id` IN (?rule_id_0)');
@@ -107,13 +116,16 @@ describe('buildAlertingV2AlertCountQuery', () => {
   });
 
   it.each([
-    ['no rule ids', []],
+    ['no rules', []],
     [
-      'more rule ids than a query can be given',
-      Array.from({ length: MAX_V2_RULE_IDS + 1 }, (_, i) => `r${i}`),
+      'more rules than a query can be given',
+      Array.from({ length: MAX_V2_RULE_IDS + 1 }, (_, i) => ({
+        id: `r${i}`,
+        groupingFields: HOST_FIELDS,
+      })),
     ],
-  ])('refuses %s', (_name, ruleIds) => {
-    expect(() => buildAlertingV2AlertCountQuery(hostLikeFixture, { ...scope, ruleIds })).toThrow(
+  ])('refuses %s', (_name, rules) => {
+    expect(() => buildAlertingV2AlertCountQuery(hostLikeFixture, { ...scope, rules })).toThrow(
       InventoryDefinitionError
     );
   });
@@ -128,11 +140,26 @@ describe('buildAlertingV2AlertCountQuery', () => {
     expect(params).toContainEqual({ spaceId: 'my"space' });
   });
 
-  it('extracts every identity field from the event data', () => {
+  it('extracts each identity field from the event data, only for the rules that group by it', () => {
     const { esql } = buildAlertingV2AlertCountQuery(hostLikeFixture, scope);
 
-    expect(esql).toContain('FIELD_EXTRACT(`data`, "host.id")');
-    expect(esql).toContain('FIELD_EXTRACT(`data`, "host.name")');
+    // rule-a groups by both fields and rule-b by the name only.
+    expect(esql).toContain(
+      'extracted_0 = CASE(`rule.id` IN (?rule_id_0), FIELD_EXTRACT(`data`, "host.id"))'
+    );
+    expect(esql).toContain(
+      'extracted_1 = CASE(`rule.id` IN (?rule_id_0, ?rule_id_1), FIELD_EXTRACT(`data`, "host.name"))'
+    );
+  });
+
+  it('reads a field no rule groups by as an empty column', () => {
+    const { esql } = buildAlertingV2AlertCountQuery(hostLikeFixture, {
+      ...scope,
+      rules: [{ id: 'rule-a', groupingFields: ['host.name'] }],
+    });
+
+    expect(esql).toContain('extracted_0 = TO_STRING(null)');
+    expect(esql).not.toContain('FIELD_EXTRACT(`data`, "host.id")');
   });
 
   it('takes the status from the newest event and each group value from the newest event that has one', () => {
@@ -144,15 +171,15 @@ describe('buildAlertingV2AlertCountQuery', () => {
     expect(esql).toContain('| WHERE last_status == "active"');
   });
 
-  it('counts distinct alerts per entity id with the definition id logic over the extracted columns', () => {
+  it('counts the alerts per entity id with the definition id logic over the extracted columns', () => {
     const { esql } = buildAlertingV2AlertCountQuery(
       { ...k8sNodeFixture, identityField: { singleField: 'k8s.node.name' } },
-      scope
+      { ...scope, rules: [{ id: 'rule-a', groupingFields: ['k8s.node.name'] }] }
     );
 
     expect(esql).toContain('CONCAT("k8s.node:"');
     expect(esql).toContain('rule_event.group.k8s.node.name');
-    expect(esql).toContain('COUNT_DISTINCT(`alert.id`) BY `entity.id`');
+    expect(esql).toContain('alerts = COUNT(*) BY `entity.id`');
     expect(esql).toContain(`| LIMIT ${MAX_V2_ALERT_COUNT_ROWS}`);
   });
 
@@ -163,5 +190,33 @@ describe('buildAlertingV2AlertCountQuery', () => {
         scope
       )
     ).toThrow(InventoryDefinitionError);
+  });
+});
+
+describe('selectRulesForIdentity', () => {
+  it('keeps the rules that group by at least one identity field', () => {
+    const rules = [
+      { id: 'both', groupingFields: ['host.id', 'host.name'] },
+      { id: 'name-only', groupingFields: ['host.name'] },
+      { id: 'name-and-other', groupingFields: ['host.name', 'service.name'] },
+    ];
+
+    expect(selectRulesForIdentity(hostLikeFixture, rules).map(({ id }) => id)).toEqual([
+      'both',
+      'name-only',
+      'name-and-other',
+    ]);
+  });
+
+  it('drops a rule that does not group, because its events carry whole rows of one alert', () => {
+    expect(
+      selectRulesForIdentity(hostLikeFixture, [{ id: 'ungrouped', groupingFields: [] }])
+    ).toEqual([]);
+  });
+
+  it('drops a rule that groups only by fields outside the identity', () => {
+    expect(
+      selectRulesForIdentity(hostLikeFixture, [{ id: 'service', groupingFields: ['service.name'] }])
+    ).toEqual([]);
   });
 });

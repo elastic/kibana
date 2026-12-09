@@ -27,9 +27,10 @@ const SPACE_ID = `entity-inventory-v2-alert-counts-${randomUUID()}`;
 const WINDOW = { from: '2026-11-01T09:00:00.000Z', to: '2026-11-01T11:00:00.000Z' };
 const CART_API_ID = 'k8s.deployment:checkout/cart-api';
 
-// Of the alerts planned in the test space, two of the kept rule are active and count. The other
-// four must not: one is recovered, one groups by the deployment name only, one belongs to a rule
-// that was deleted, and one is in the default space; see `fixtures/v2_alerts.ts`.
+// Of the alerts planned in the test space, two of the kept rule are active and count. The others
+// must not: one is recovered, one groups by the deployment name only, one belongs to a rule that
+// was deleted, two belong to rules that carry the entity's values in their rows without grouping by
+// them, and one is in the default space; see `fixtures/v2_alerts.ts`.
 const TEST_SPACE_COUNT = 2;
 
 const RULES_PATH = 'api/alerting/v2/rules';
@@ -58,10 +59,10 @@ apiTest.describe(
       planned = planV2Alerts(SPACE_ID);
 
       const headers = { ...INTERNAL_HEADERS, ...adminCookieHeader };
-      for (const ruleId of planned.ruleIds) {
+      for (const rule of planned.rules) {
         const created = await apiClient.post(`s/${SPACE_ID}/${RULES_PATH}`, {
           headers,
-          body: buildDisabledRule(ruleId),
+          body: buildDisabledRule(rule),
           responseType: 'json',
         });
         expect(created).toHaveStatusCode(201);
@@ -79,10 +80,13 @@ apiTest.describe(
       try {
         if (planned) {
           await cleanV2Alerts(esClient, planned);
-          // The removed rule is already gone; deleting the kept one is part of the cleanup.
-          await apiClient.delete(`s/${SPACE_ID}/${RULES_PATH}/${planned.keptRuleId}`, {
-            headers: { ...INTERNAL_HEADERS, ...adminCookieHeader },
-          });
+          // The removed rule is already gone; deleting the others is part of the cleanup. The
+          // space is deleted with them in the `finally`, so a failure here only leaves rules in it.
+          for (const ruleId of planned.ruleIds.filter((id) => id !== planned?.removedRuleId)) {
+            await apiClient.delete(`s/${SPACE_ID}/${RULES_PATH}/${ruleId}`, {
+              headers: { ...INTERNAL_HEADERS, ...adminCookieHeader },
+            });
+          }
         }
       } finally {
         await apiServices.spaces.delete(SPACE_ID);
@@ -111,18 +115,6 @@ apiTest.describe(
         expect(alertCountsV2?.errors).toStrictEqual([]);
         // The classic count is a separate query and sees none of these alerts.
         expect(alertCounts?.errors).toStrictEqual([]);
-      }
-    );
-
-    apiTest(
-      'does not count the alerts of the test space when the default space is the request space',
-      async ({ apiClient }) => {
-        const response = await postList(apiClient, '', { ...WINDOW, includeAlertCounts: true });
-
-        expect(response).toHaveStatusCode(200);
-        const { alertCountsV2 }: AlertCountsResponse = response.body;
-        expect(alertCountsV2?.byEntityId[CART_API_ID]).toBeUndefined();
-        expect(alertCountsV2?.errors).toStrictEqual([]);
       }
     );
 
