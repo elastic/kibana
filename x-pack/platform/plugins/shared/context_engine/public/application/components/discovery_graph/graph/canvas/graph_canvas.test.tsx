@@ -9,7 +9,8 @@ import { EuiProvider } from '@elastic/eui';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nProvider } from '@kbn/i18n-react';
-import React from 'react';
+import React, { forwardRef } from 'react';
+import { INITIAL_VIEWPORT, ZOOM_CSS_VARIABLE } from '../../constants';
 import type { RenderedNode } from '../../types';
 import { DiscoveryGraphCanvas, type DiscoveryGraphCanvasProps } from './graph_canvas';
 import type { DiscoveryFlowNode } from './to_flow_node';
@@ -25,6 +26,13 @@ interface MockReactFlowProps {
   children?: React.ReactNode;
 }
 
+const mockGetState = jest.fn<{ transform: readonly [number, number, number] }, []>();
+const mockSubscribe = jest.fn<
+  () => void,
+  [(state: { transform: readonly [number, number, number] }) => void]
+>();
+const mockUnsubscribe = jest.fn();
+
 jest.mock('./use_is_at_home', () => ({
   useIsAtHome: () => mockUseIsAtHome(),
 }));
@@ -33,25 +41,30 @@ jest.mock('@xyflow/react', () => {
   const actual = jest.requireActual('@xyflow/react');
   return {
     ...actual,
-    ReactFlow: ({ nodes, onPaneClick, onNodeClick, children }: MockReactFlowProps) => (
-      <div data-test-subj="mockDiscoveryReactFlow">
-        <div
-          data-test-subj="mockDiscoveryReactFlowPane"
-          onClick={onPaneClick}
-          role="presentation"
-        />
-        {nodes.map((node) => (
-          <button
-            key={node.id}
-            type="button"
-            data-test-subj={`mockDiscoveryNode-${node.id}`}
-            onClick={(event) => onNodeClick?.(event, node)}
+    useStoreApi: () => ({
+      getState: mockGetState,
+      subscribe: mockSubscribe,
+    }),
+    ReactFlow: forwardRef<HTMLDivElement, MockReactFlowProps>(
+      ({ nodes, onPaneClick, onNodeClick, children }, ref) => (
+        <div ref={ref} data-test-subj="mockDiscoveryReactFlow">
+          <div
+            data-test-subj="mockDiscoveryReactFlowPane"
+            onClick={onPaneClick}
+            role="presentation"
           />
-        ))}
-        {children}
-      </div>
+          {nodes.map((node) => (
+            <button
+              key={node.id}
+              type="button"
+              data-test-subj={`mockDiscoveryNode-${node.id}`}
+              onClick={(event) => onNodeClick?.(event, node)}
+            />
+          ))}
+          {children}
+        </div>
+      )
     ),
-    Background: () => <div data-test-subj="mockDiscoveryReactFlowBackground" />,
     Panel: ({ children }: { children?: React.ReactNode }) => (
       <div data-test-subj="mockDiscoveryReactFlowPanel">{children}</div>
     ),
@@ -67,6 +80,7 @@ const createDiscoveryNode = (
 ): RenderedNode['node'] => ({
   id: 'fact',
   level: 'group',
+  groupId: 'fact',
   key: 'fact',
   label: 'Facts',
   count: 10,
@@ -80,6 +94,8 @@ const createRenderedNode = (overrides: Partial<RenderedNode> = {}): RenderedNode
   node: createDiscoveryNode(overrides.node),
   isContainer: false,
   isSelected: false,
+  isDimmed: false,
+  isLabelVisible: true,
   ...overrides,
 });
 
@@ -105,6 +121,13 @@ describe('DiscoveryGraphCanvas', () => {
     mockZoomIn.mockReset();
     mockZoomOut.mockReset();
     mockUseIsAtHome.mockReturnValue(false);
+    mockGetState.mockReset();
+    mockSubscribe.mockReset();
+    mockUnsubscribe.mockReset();
+    mockSubscribe.mockReturnValue(mockUnsubscribe);
+    mockGetState.mockReturnValue({
+      transform: [0, 0, INITIAL_VIEWPORT.zoom],
+    });
   });
 
   it('calls onFocusUp when the pane is clicked on empty space', () => {
@@ -175,5 +198,21 @@ describe('DiscoveryGraphCanvas', () => {
     await user.click(screen.getByTestId('contextDiscoveryGraphHome'));
 
     expect(onFocusChange).toHaveBeenCalledWith(undefined);
+  });
+
+  it('sets the zoom CSS variable on the React Flow wrapper from the store', () => {
+    let listener: ((state: { transform: readonly [number, number, number] }) => void) | undefined;
+    mockSubscribe.mockImplementation((onStoreChange) => {
+      listener = onStoreChange;
+      return mockUnsubscribe;
+    });
+
+    renderCanvas();
+
+    const flow = screen.getByTestId('mockDiscoveryReactFlow');
+    expect(flow.style.getPropertyValue(ZOOM_CSS_VARIABLE)).toBe(String(INITIAL_VIEWPORT.zoom));
+
+    listener?.({ transform: [0, 0, 0.35] });
+    expect(flow.style.getPropertyValue(ZOOM_CSS_VARIABLE)).toBe('0.35');
   });
 });

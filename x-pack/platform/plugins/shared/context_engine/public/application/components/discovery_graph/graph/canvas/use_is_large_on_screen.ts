@@ -5,14 +5,9 @@
  * 2.0.
  */
 
-import { useEuiTheme } from '@elastic/eui';
 import { useStore } from '@xyflow/react';
 
-/** Whether a label of `fontSize` world units is at least EUI's smallest font size on screen. */
-export const useShowLabel = (fontSize: number): boolean => {
-  const { euiTheme } = useEuiTheme();
-  const minFontSizePx = euiTheme.base * euiTheme.font.scale.xxxs;
-
+/** Whether a radius of `r` world units is at least `minRadiusPx` on screen. */
+export const useIsLargeOnScreen = (r: number, minRadiusPx: number): boolean =>
   // The selector returns a boolean, so the node only re-renders when it crosses the threshold.
-  return useStore(({ transform }) => fontSize * transform[2] >= minFontSizePx);
-};
+  useStore(({ transform }) => r * transform[2] >= minRadiusPx);

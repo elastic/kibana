@@ -9,16 +9,18 @@ import { hierarchy, pack } from 'd3-hierarchy';
 import type { KiTypeCount } from '../../../../../../common/http_api/ai_indices';
 import type { KiListItem } from '../../../../../../common/http_api/knowledge_indicators';
 import {
-  KI_MAX_RADIUS_RATIO,
+  KI_AREA_RATIO,
+  KI_DOT_RADIUS_RATIO,
   KI_PACK_WEIGHT_MIN,
   KI_PACK_WEIGHT_SPREAD,
   MAX_TYPES_PER_GROUP,
   PACK_PADDING,
   WORLD_SIZE,
 } from '../../constants';
-import { getBoundingBoxOrigin, getNodeId, hashToUnit } from '../../helpers';
+import { formatKiTypeLabel } from '../../../../utils/ki_display';
+import { getNodeId, hashToUnit } from '../../helpers';
 import type { DiscoveryLayout, DiscoveryNode } from '../../types';
-import { getGroupForType, GROUPS } from '../levels';
+import { getGroupForType, GROUPS, type GroupId } from '../levels';
 
 type NodeInfo = Omit<DiscoveryNode, 'cx' | 'cy' | 'r'>;
 
@@ -43,14 +45,16 @@ const packNodes = (root: PackDatum, size: number, padding: number): DiscoveryNod
 
 const typeToPackDatum = (
   { type, count }: KiTypeCount,
+  groupId: GroupId,
   groupPrefix: string,
   parentId: string
 ): PackDatum => ({
   info: {
     id: getNodeId('type', type),
     level: 'type',
+    groupId,
     key: type,
-    label: type.slice(groupPrefix.length),
+    label: formatKiTypeLabel(type.slice(groupPrefix.length)),
     count,
     parentId,
   },
@@ -58,29 +62,31 @@ const typeToPackDatum = (
   value: Math.sqrt(count),
 });
 
-const kiToPackDatum = (ki: KiListItem, parentId: string): PackDatum => {
+const kiToPackDatum = (ki: KiListItem, groupId: GroupId, parentId: string): PackDatum => {
   const key = `${ki.index}:${ki.id}`;
   return {
     info: {
       id: getNodeId('ki', key),
       level: 'ki',
+      groupId,
       key,
       label: ki.title ?? ki.id,
       parentId,
     },
+    // Random but stable weight: equal weights pack into a rigid grid, varied ones look organic.
     value: KI_PACK_WEIGHT_MIN + KI_PACK_WEIGHT_SPREAD * hashToUnit(key),
   };
 };
 
-/** Moves a node to a stable random spot inside its cell, with the given radius. */
-const scatterInCell = (cell: DiscoveryNode, r: number): DiscoveryNode => {
+/** Moves a KI dot to a stable random spot inside its cell. The cell radius stays as label room. */
+const scatterInCell = (cell: DiscoveryNode, dotR: number): DiscoveryNode => {
   const angle = 2 * Math.PI * hashToUnit(`${cell.key}:angle`);
-  const distance = (cell.r - r) * hashToUnit(`${cell.key}:distance`);
+  const distance = Math.max(0, cell.r - dotR) * hashToUnit(`${cell.key}:distance`);
   return {
     ...cell,
     cx: cell.cx + distance * Math.cos(angle),
     cy: cell.cy + distance * Math.sin(angle),
-    r,
+    dotR,
   };
 };
 
@@ -96,12 +102,18 @@ export const packTypeLayout = (types: KiTypeCount[]): DiscoveryLayout => {
     const info: NodeInfo = {
       id: getNodeId('group', id),
       level: 'group',
+      groupId: id,
       key: id,
       label: getLabel(),
       // Counts all types, so the group count doesn't change with the cap.
       count: groupTypes.reduce((sum, { count }) => sum + count, 0),
     };
-    return [{ info, children: shownTypes.map((item) => typeToPackDatum(item, prefix, info.id)) }];
+    return [
+      {
+        info,
+        children: shownTypes.map((item) => typeToPackDatum(item, id, prefix, info.id)),
+      },
+    ];
   });
 
   const nodes = packNodes({ children: groups }, WORLD_SIZE, PACK_PADDING);
@@ -110,15 +122,21 @@ export const packTypeLayout = (types: KiTypeCount[]): DiscoveryLayout => {
 };
 
 export const packKiLayout = (typeNode: DiscoveryNode, kis: KiListItem[]): DiscoveryNode[] => {
-  const { id, r } = typeNode;
-  const { x, y } = getBoundingBoxOrigin(typeNode);
+  const { id, cx, cy, r, groupId } = typeNode;
+  // The type diamond only reaches r at its corners.
+  // so KIs are packed in a circle of radius r * KI_AREA_RATIO (0.6r) to stay inside it, with margin.
+  const packSize = 2 * r * KI_AREA_RATIO;
+  const packOrigin = packSize / 2;
 
-  // The pack fills a square of the type's size; shift it onto the type circle.
-  const cells = packNodes({ children: kis.map((ki) => kiToPackDatum(ki, id)) }, 2 * r, 0).map(
-    (node) => ({ ...node, cx: x + node.cx, cy: y + node.cy })
-  );
+  const cells = packNodes(
+    { children: kis.map((ki) => kiToPackDatum(ki, groupId, id)) },
+    packSize,
+    0
+  ).map((node) => ({
+    ...node,
+    cx: cx + node.cx - packOrigin,
+    cy: cy + node.cy - packOrigin,
+  }));
 
-  // Every KI gets the same size, capped so a lone KI isn't huge.
-  const kiR = Math.min(r * KI_MAX_RADIUS_RATIO, ...cells.map((cell) => cell.r));
-  return cells.map((cell) => scatterInCell(cell, kiR));
+  return cells.map((cell) => scatterInCell(cell, r * KI_DOT_RADIUS_RATIO));
 };
