@@ -71,6 +71,8 @@ export {
   type ConversationWithPermissions,
   type ConversationWithoutRoundsWithPermissions,
   type ConversationListResult,
+  type Thread,
+  type ThreadListResult,
   type ConversationRoundStepMixin,
   type ToolCallStep,
   type ConversationRoundStep,
