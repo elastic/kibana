@@ -10,6 +10,7 @@ import React from 'react';
 import { Provider } from 'react-redux-v7';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { WorkflowYaml } from '@kbn/workflows';
+import { emptyWorkflowContextRegistry } from './empty_workflow_context_registry.mock';
 import { StepConfigPanel } from './step_config_panel';
 import { createMockStore } from '../../../entities/workflows/store/__mocks__/store.mock';
 
@@ -57,6 +58,7 @@ const renderPanel = (
     <Provider store={createMockStore()}>
       <I18nProvider>
         <StepConfigPanel
+          registry={emptyWorkflowContextRegistry}
           mode="edit"
           stepType="console"
           stepName="me"

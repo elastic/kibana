@@ -34,6 +34,7 @@ import {
   stepSupportsErrorHandlingSettings,
   workflowsEditorChromeOverrides,
 } from '@kbn/workflows-ui';
+import type { WorkflowContextRegistry } from '@kbn/workflows-yaml';
 import { detectIndent, isReferenceValue } from '@kbn/workflows-yaml';
 import type { DataReferenceRunControls } from './data_reference_catalog_tree';
 import { FieldEditorSubFlyout } from './field_editor_sub_flyout';
@@ -107,6 +108,8 @@ export interface StepConfigPanelProps {
   readonly workflowDefinition?: WorkflowYaml;
   /** Scope the named step runs in (its loop, variables), for the picker's "Step context" group. */
   readonly resolveStepScope?: (stepName: string) => StepScopeSchemas;
+  /** Resolves the event fields of registered triggers, for the reference tree. */
+  readonly registry: WorkflowContextRegistry;
   /**
    * Closes the flyout, keeping the node and any edits already applied to the
    * YAML — ✕, Escape and the field sub-flyout's close-stack all route here.
@@ -216,6 +219,7 @@ export function StepConfigPanel({
   connectors,
   workflowDefinition,
   resolveStepScope,
+  registry,
   onClose,
   onRevert,
   isFallbackStep = false,
@@ -328,12 +332,13 @@ export function StepConfigPanel({
   const referenceCatalog = useMemo(
     () =>
       buildDataReferenceCatalog({
+        registry,
         definition: workflowDefinition,
         currentStepName,
         connectors,
         stepScope: currentStepName ? resolveStepScope?.(currentStepName) : undefined,
       }),
-    [workflowDefinition, currentStepName, connectors, resolveStepScope]
+    [registry, workflowDefinition, currentStepName, connectors, resolveStepScope]
   );
 
   const handleFieldChange = useCallback(

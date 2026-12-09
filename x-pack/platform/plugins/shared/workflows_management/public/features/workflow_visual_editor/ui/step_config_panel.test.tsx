@@ -13,6 +13,7 @@ import { I18nProvider } from '@kbn/i18n-react';
 import type { ConnectorContractUnion, WorkflowYaml } from '@kbn/workflows';
 import { SET_ALERTS_STATUS_CONTRACT } from '@kbn/workflows/spec/kibana/overrides/kibana.set_alerts_status';
 import { z } from '@kbn/zod/v4';
+import { emptyWorkflowContextRegistry } from './empty_workflow_context_registry.mock';
 import { StepConfigPanel } from './step_config_panel';
 import { createMockStore } from '../../../entities/workflows/store/__mocks__/store.mock';
 import { insertIntoActiveDataReferenceTarget } from '../../../shared/lib/active_data_reference_insert_target';
@@ -94,6 +95,7 @@ const renderPanel = (overrides: Partial<React.ComponentProps<typeof StepConfigPa
     <Provider store={createMockStore()}>
       <I18nProvider>
         <StepConfigPanel
+          registry={emptyWorkflowContextRegistry}
           mode="edit"
           stepType="slack"
           initialFragment={FRAGMENT}
@@ -636,6 +638,7 @@ with:
     render(
       <I18nProvider>
         <StepConfigPanel
+          registry={emptyWorkflowContextRegistry}
           mode="insert"
           stepType="kibana.request"
           actionLabel="Kibana Request"
@@ -1061,6 +1064,7 @@ with:
       <Provider store={createMockStore()}>
         <I18nProvider>
           <StepConfigPanel
+            registry={emptyWorkflowContextRegistry}
             mode="edit"
             stepType="slack"
             initialFragment={'name: n\ntype: slack\nconnector-id: a\nwith:\n  message: hi\n'}
@@ -1305,6 +1309,7 @@ with:
     render(
       <I18nProvider>
         <StepConfigPanel
+          registry={emptyWorkflowContextRegistry}
           mode="edit"
           stepType="kibana.request"
           initialFragment={`name: req
@@ -1489,6 +1494,7 @@ with:
     render(
       <I18nProvider>
         <StepConfigPanel
+          registry={emptyWorkflowContextRegistry}
           mode="edit"
           stepType="elasticsearch.esql.query"
           initialFragment={`name: run_esql
@@ -1556,6 +1562,7 @@ with:
       render(
         <I18nProvider>
           <StepConfigPanel
+            registry={emptyWorkflowContextRegistry}
             mode="edit"
             stepType="data.parseJson"
             initialFragment={`name: parse\ntype: data.parseJson\nsource: ${JSON.stringify(
@@ -1620,6 +1627,7 @@ with:
       render(
         <I18nProvider>
           <StepConfigPanel
+            registry={emptyWorkflowContextRegistry}
             mode="edit"
             stepType="data.parseJson"
             initialFragment={'name: parse\ntype: data.parseJson\nsource:\n  a: 1\n'}
