@@ -8,7 +8,6 @@
 import queryString from 'query-string';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
-import { useKibana } from '@kbn/kibana-react-plugin/public';
 import {
   type ExecutionStatus,
   ExecutionStatusValues,
@@ -16,10 +15,8 @@ import {
   ExecutionTypeValues,
   type LayoutDirection,
 } from '@kbn/workflows';
-import {
-  WORKFLOW_RUN_NAME_FILTER_MAX_LENGTH,
-  WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID,
-} from '@kbn/workflows/common/constants';
+import { WORKFLOW_RUN_NAME_FILTER_MAX_LENGTH } from '@kbn/workflows/common/constants';
+import { useWorkflowsExperimentalFeatures } from './use_workflows_experimental_features';
 import {
   getStoredEditorView,
   getStoredGraphDirection,
@@ -138,12 +135,7 @@ export function useWorkflowUrlState() {
   const location = useLocation();
   // The visual editor is the default view while the experimental features are on; otherwise the
   // YAML editor is, and the graph is a read-only view the user can switch to.
-  const {
-    services: { settings },
-  } = useKibana();
-  const isVisualEditorDefault = Boolean(
-    settings?.client.get<boolean>(WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID, false)
-  );
+  const isVisualEditorDefault = useWorkflowsExperimentalFeatures();
   const defaultView: WorkflowEditorView = isVisualEditorDefault ? 'graph' : 'yaml';
   // The stored view beats the URL, and a switch to the default view leaves the URL unchanged, so
   // `location.search` alone cannot tell when the view changed: follow the stored value itself.

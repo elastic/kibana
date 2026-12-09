@@ -135,6 +135,9 @@ const MONACO_VERTICAL_SCROLLBAR_SIZE = 14;
 // document into it on every graph edit costs time and memory, so it catches up after this much quiet.
 const HIDDEN_EDITOR_SYNC_DEBOUNCE_MS = 300;
 
+/** Hidden from the actions menu once the workflow has a manual trigger (one is enough). */
+const MANUAL_TRIGGER_IDS = ['manual'] as const;
+
 const editorOptions: monaco.editor.IStandaloneEditorConstructionOptions = {
   ...WORKFLOW_MONACO_LAYOUT_OPTIONS,
   quickSuggestions: {
@@ -441,6 +444,8 @@ export const WorkflowYAMLEditor = ({
     canApplyProposals: !isReadOnlyYaml && !isExecutionYaml,
     onProposalDeferred: readOnlyReason === 'executions_tab' ? onAgentProposalHeld : undefined,
     workflowTabYaml,
+    // While the graph shows, this editor trails the store: a proposal must start from the store.
+    getLatestYaml: () => workflowTabYaml,
     initialAgentMessage,
     initialAgentAttachments,
     autoOpenAgentChat,
@@ -985,8 +990,8 @@ export const WorkflowYAMLEditor = ({
         onCommandSelected={handleCommandSelected}
         onJumpToStep={handleJumpToStep}
         disabledTriggerIds={
-          workflowDefinition?.triggers?.some((t) => t.type === 'manual')
-            ? (['manual'] as const)
+          isVisualEditorEnabled && workflowDefinition?.triggers?.some((t) => t.type === 'manual')
+            ? MANUAL_TRIGGER_IDS
             : undefined
         }
       />

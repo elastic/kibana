@@ -10,6 +10,15 @@ import { isActionGroup } from '../types';
 
 const TRIGGERS_GROUP_ID = 'triggers';
 const FLOW_CONTROL_GROUP_ID = 'flowControl';
+/** Steps the server rejects outside a foreach or while body. */
+const LOOP_ONLY_ACTION_IDS: ReadonlySet<string> = new Set(['loop.break', 'loop.continue']);
+
+const omitLoopOnlyActions = (options: ActionOptionData[]): ActionOptionData[] =>
+  options.map((opt) =>
+    opt.id === FLOW_CONTROL_GROUP_ID && isActionGroup(opt)
+      ? { ...opt, options: opt.options.filter((leaf) => !LOOP_ONLY_ACTION_IDS.has(leaf.id)) }
+      : opt
+  );
 
 /** Remove trigger leaves whose ids are in `disabledTriggerIds` (e.g. Manual once one exists). */
 export const omitDisabledTriggers = (
@@ -29,14 +38,19 @@ export const omitDisabledTriggers = (
  * One function for every insertion mode — never fork lists. Disabled trigger ids are applied
  * separately by `omitDisabledTriggers`.
  *
+ * Break and Continue are offered only for a `step` inside a loop body (`insideLoop`): the YAML
+ * editor menu has no context, so it never lists them, as its autocomplete does outside a loop.
+ *
  * - `trigger`: only the Triggers group's leaves
  * - `step`: hide Triggers
  * - `error`: hide Triggers and Flow control (same as canvas error-port eligibility)
  */
 export const filterOptionsForInsertionContext = (
-  options: ActionOptionData[],
+  allOptions: ActionOptionData[],
   context: ActionsMenuInsertionContext | undefined
 ): ActionOptionData[] => {
+  const insideLoop = context?.mode === 'step' && context.insideLoop === true;
+  const options = insideLoop ? allOptions : omitLoopOnlyActions(allOptions);
   if (!context) return options;
 
   if (context.mode === 'trigger') {
