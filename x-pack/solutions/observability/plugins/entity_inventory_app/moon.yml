@@ -44,6 +44,7 @@ dependsOn:
   - '@kbn/shared-ux-router'
   - '@kbn/rison'
   - '@kbn/kibana-utils-plugin'
+  - '@kbn/charts-plugin'
 tags:
   - plugin
   - prod
