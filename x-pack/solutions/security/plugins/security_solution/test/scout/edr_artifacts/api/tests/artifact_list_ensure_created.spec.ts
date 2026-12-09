@@ -7,20 +7,16 @@
 
 import type { KibanaRole } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
-import {
-  ENDPOINT_ARTIFACT_LISTS,
-  INTERNAL_EXCEPTIONS_LIST_ENSURE_CREATED_URL,
-} from '@kbn/securitysolution-list-constants';
+import { INTERNAL_EXCEPTIONS_LIST_ENSURE_CREATED_URL } from '@kbn/securitysolution-list-constants';
 import { ARTIFACT_TAB_CASES } from '../../ui/fixtures/artifact_tabs_test_data';
-import { getArtifactRole } from '../../ui/fixtures/roles';
-import { apiTest, tags } from '../fixtures';
-
-/** Same headers and version the artifact pages' `ExceptionsListApiClient` sends. */
-const INTERNAL_HEADERS = {
-  'kbn-xsrf': 'scout',
-  'x-elastic-internal-origin': 'kibana',
-  'elastic-api-version': '1',
-};
+import { getArtifactReadOnlyRole } from '../../ui/fixtures/roles';
+import {
+  apiTest,
+  ensureArtifactListsExist,
+  ensureCreatedBody,
+  INTERNAL_HEADERS,
+  tags,
+} from '../fixtures';
 
 /** Kibana access without any Security feature, so without the lists API privilege. */
 const NO_SECURITY_ROLE: KibanaRole = {
@@ -28,42 +24,36 @@ const NO_SECURITY_ROLE: KibanaRole = {
   kibana: [{ base: [], feature: { discover: ['read'] }, spaces: ['*'] }],
 };
 
-const listDefinitions = Object.values(ENDPOINT_ARTIFACT_LISTS);
-
-const ensureCreatedBody = (listId: string, type: string) => {
-  const definition = listDefinitions.find(({ id }) => id === listId);
-  return {
-    list_id: listId,
-    type,
-    name: definition?.name ?? listId,
-    description: definition?.description ?? listId,
-    namespace_type: 'agnostic',
-  };
-};
-
 /**
  * Every artifact page calls this route on load to make sure its list exists,
- * so a user with only the artifact READ privilege must be able to call it:
- * otherwise a READ user opening a page whose list was never created gets an
- * error instead of the empty state. The UI suites cannot cover that case
- * without deleting a list other spec files use.
+ * so a read-only user must be able to call it: the route must only require
+ * `lists-read`, or every READ user gets an error on the artifact pages. The
+ * UI READ tests log in with roles that also have write privileges, so they
+ * would not catch a route that started requiring `lists-all`.
  *
  * The route answers 200 with the existing list when it is already there
  * (`ignoreExisting`), after the privilege check, so this is safe to run
- * against lists other tests use. It only accepts the endpoint artifact list
- * ids, so a throwaway list id is not an option.
+ * against lists other tests use. The lists are ensured first as the admin:
+ * when a list is missing, the route tries to create it, and a read-only user
+ * gets 403 because that writes the list saved object.
  */
 apiTest.describe(
   'Endpoint artifact list ensure-created route',
-  // There is no serverless role that can read artifacts without write privilege.
+  // Stateful only: these are custom roles, and serverless tests use predefined
+  // project roles. The only read-only one, `viewer`, is covered for endpoint
+  // exceptions in `artifact_list_ensure_created_viewer.spec.ts`.
   { tag: tags.stateful.classic },
   () => {
+    apiTest.beforeAll(async ({ kbnClient, esClient, log }) => {
+      await ensureArtifactListsExist({ kbnClient, esClient, log }, ARTIFACT_TAB_CASES);
+    });
+
     for (const { title, listId, listType, privilegePrefix } of ARTIFACT_TAB_CASES) {
       apiTest(
-        `${title}: a user with the artifact READ privilege can ensure the list exists`,
+        `${title}: a user with only the artifact READ privilege can ensure the list exists`,
         async ({ apiClient, requestAuth }) => {
           const { apiKeyHeader } = await requestAuth.getApiKeyForCustomRole(
-            getArtifactRole(privilegePrefix, 'read')
+            getArtifactReadOnlyRole(privilegePrefix)
           );
 
           const response = await apiClient.post(INTERNAL_EXCEPTIONS_LIST_ENSURE_CREATED_URL, {

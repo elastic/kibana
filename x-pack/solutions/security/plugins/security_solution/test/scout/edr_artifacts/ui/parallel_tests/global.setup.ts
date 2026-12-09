@@ -5,10 +5,12 @@
  * 2.0.
  */
 
-import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 import { getEndpointArtifactsApiService, globalSetupHook } from '@kbn/scout-security';
 import { setupFleetForEndpoint } from '../../../../../common/endpoint/data_loaders/setup_fleet_for_endpoint';
-import { ARTIFACT_TAB_CASES } from '../fixtures/artifact_tabs_test_data';
+import {
+  ARTIFACT_TAB_CASES,
+  getEndpointArtifactListDefinition,
+} from '../fixtures/artifact_tabs_test_data';
 import { seedEndpointFieldCapsDocs } from '../fixtures/seed_endpoint_field_caps';
 
 globalSetupHook(
@@ -20,16 +22,10 @@ globalSetupHook(
     // both pass the route's existence check and leave duplicate list
     // containers.
     const endpointArtifacts = getEndpointArtifactsApiService({ kbnClient, esClient, log });
-    const listDefinitions = Object.values(ENDPOINT_ARTIFACT_LISTS);
     for (const { listId, listType } of ARTIFACT_TAB_CASES) {
-      const definition = listDefinitions.find(({ id }) => id === listId);
+      const { name, description } = getEndpointArtifactListDefinition(listId);
       log.debug(`[setup] ensuring the ${listId} exception list exists`);
-      await endpointArtifacts.ensureList({
-        listId,
-        name: definition?.name,
-        description: definition?.description,
-        type: listType,
-      });
+      await endpointArtifacts.ensureList({ listId, name, description, type: listType });
     }
     log.debug(
       '[setup] initializing Fleet and installing the endpoint package in the default space'
