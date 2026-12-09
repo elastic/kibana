@@ -20,6 +20,7 @@ import {
   type ResponseConsoleRbacControls,
 } from '../response_actions/constants';
 import type { Capabilities } from '@kbn/core-capabilities-common';
+import { SECURITY_FEATURE_ID } from '../../../constants';
 
 describe('Endpoint Authz service', () => {
   let licenseService: ReturnType<typeof createLicenseServiceMock>;
@@ -372,7 +373,7 @@ describe('Endpoint Authz service', () => {
         'should return $result when readFleet is $readFleet, readIntegrations is $readIntegrations and readPolicyManagement is $readPolicyManagement',
         ({ readFleet, readIntegrations, readPolicyManagement, result }) => {
           const capabilities: Partial<Capabilities> = {
-            siem: { readPolicyManagement },
+            [SECURITY_FEATURE_ID]: { readPolicyManagement },
             fleetv2: { read: readFleet },
             fleet: { read: readIntegrations },
           };
@@ -405,7 +406,7 @@ describe('Endpoint Authz service', () => {
         'should return $result when readAgentPolicies is $readAgentPolicies, readFleet is $readFleet, readIntegrations is $readIntegrations and readPolicyManagement is $readPolicyManagement',
         ({ readAgentPolicies, readFleet, readIntegrations, readPolicyManagement, result }) => {
           const capabilities: Partial<Capabilities> = {
-            siem: { readPolicyManagement },
+            [SECURITY_FEATURE_ID]: { readPolicyManagement },
             fleetv2: { read: readFleet, agent_policies_read: readAgentPolicies },
             fleet: { read: readIntegrations },
           };

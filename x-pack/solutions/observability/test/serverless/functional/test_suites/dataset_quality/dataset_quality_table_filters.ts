@@ -22,17 +22,21 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
   const to = '2024-01-01T12:00:00.000Z';
   const apacheAccessDatasetName = 'apache.access';
   const apacheAccessDatasetHumanName = 'Apache access logs';
-  const apacheIntegrationName = 'Apache HTTP Server';
   const pkg = {
     name: 'apache',
     version: '1.14.0',
   };
   const allDatasetNames = [apacheAccessDatasetHumanName, ...datasetNames];
 
+  // Read from Fleet in `before`, because the integrations filter lists the title of the
+  // newest apache package in the registry rather than the installed one.
+  let apacheIntegrationName: string;
+
   describe('Dataset quality table filters', function () {
     before(async () => {
       // Install Integration and ingest logs for it
       await PageObjects.observabilityLogsExplorer.installPackage(pkg);
+      apacheIntegrationName = await PageObjects.observabilityLogsExplorer.getPackageTitle(pkg.name);
       // Ingest basic logs
       await synthtrace.index([
         // Ingest basic logs

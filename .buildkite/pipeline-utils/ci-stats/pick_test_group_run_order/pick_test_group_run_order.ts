@@ -20,11 +20,8 @@ import { AGENT_DISK_GIB, DURATION_PERCENTILE, STEP_KEYS } from './const.ts';
 import { loadRunOrderConfig } from './env_config.ts';
 import { getEnabledFtrConfigs } from './ftr_manifests.ts';
 import { discoverJestIntegrationConfigs, discoverJestUnitConfigs } from './jest_configs.ts';
-import {
-  queryMoonJestUnitSelection,
-  queryMoonTestSelection,
-} from '../../affected-packages/moon_test_tasks.ts';
-import type { MoonTestSelection } from '../../affected-packages/moon_test_tasks.ts';
+import { queryMoonTestSelections } from '../../affected-packages/moon_test_tasks.ts';
+import type { MoonTestSelection, MoonTestTag } from '../../affected-packages/moon_test_tasks.ts';
 import { getRunGroup, getRunGroups, labelJestSubgroups } from './run_groups.ts';
 import { shouldSkipFtrTests } from './selective_ftr.ts';
 import { isScoutPathOnlyDiff } from './selective_scout.ts';
@@ -33,7 +30,12 @@ import {
   filterJestUnitConfigsByAffected,
   resolveSelectiveTestingContext,
 } from './selective_testing.ts';
-import { buildFunctionalStepGroup, buildJestStep, registerCancelKeys } from './steps.ts';
+import {
+  buildFunctionalAggregateWaitStep,
+  buildFunctionalStepGroups,
+  buildJestStep,
+  registerCancelKeys,
+} from './steps.ts';
 import type { FtrRunOrder, FunctionalGroup } from './types.ts';
 
 /**
@@ -111,30 +113,20 @@ export async function pickTestGroupRunOrder() {
 
     const selectiveCtx = await resolveSelectiveTestingContext(selectiveTestingMergeBase);
     if (selectiveCtx !== null) {
+      const queryMoon = createMoonJestQuery(selectiveChangedFiles, [
+        ...(unitIncluded ? (['jest-unit-tests'] as const) : []),
+        ...(integrationIncluded ? (['jest-integration-tests'] as const) : []),
+      ]);
       if (unitIncluded) {
-        try {
-          const moonSelection = queryMoonJestUnitSelection(selectiveChangedFiles);
-          jestUnitConfigs = filterJestUnitConfigsByAffected(
-            jestUnitConfigs,
-            selectiveCtx,
-            moonSelection
-          );
-        } catch (error) {
-          console.error('Moon Jest unit comparison failed; using package selection', error);
-          jestUnitConfigs = filterJestUnitConfigsByAffected(jestUnitConfigs, selectiveCtx);
-        }
+        jestUnitConfigs = filterJestUnitConfigsByAffected(jestUnitConfigs, selectiveCtx, () =>
+          queryMoon('jest-unit-tests')
+        );
       }
       if (integrationIncluded) {
-        let moonSelection: MoonTestSelection | undefined;
-        try {
-          moonSelection = queryMoonTestSelection(selectiveChangedFiles, 'jest-integration-tests');
-        } catch (error) {
-          console.error('Moon Jest integration comparison failed; using package selection', error);
-        }
         jestIntegrationConfigs = filterJestIntegrationConfigsByAffected(
           jestIntegrationConfigs,
           selectiveCtx,
-          moonSelection
+          () => queryMoon('jest-integration-tests')
         );
       }
     }
@@ -214,8 +206,10 @@ export async function pickTestGroupRunOrder() {
         dependsOn: config.jestConfigsDeps,
         retryCount: config.jestConfigsRetryCount,
       }),
-    functionalGroups.length > 0 &&
-      buildFunctionalStepGroup({
+  ].filter((s): s is BuildkiteStep => Boolean(s));
+
+  const functionalStepGroups = functionalGroups.length
+    ? buildFunctionalStepGroups({
         command: requireVariable(config.ftrConfigsScript, 'FTR_CONFIGS_SCRIPT'),
         functionalGroups,
         defaultQueue,
@@ -223,8 +217,8 @@ export async function pickTestGroupRunOrder() {
         envFromLabels: config.envFromLabels,
         dependsOn: config.ftrConfigsDeps,
         retryCount: config.ftrConfigsRetryCount,
-      }),
-  ].filter((s): s is BuildkiteStep => Boolean(s));
+      })
+    : [];
 
   registerCancelKeys(bk, {
     unitCount: unit.count,
@@ -232,7 +226,37 @@ export async function pickTestGroupRunOrder() {
     functionalGroups,
   });
 
-  bk.uploadSteps(steps);
+  if (steps.length) bk.uploadSteps(steps);
+  for (const group of functionalStepGroups) bk.uploadSteps([group]);
+  const aggregateWaitStep = buildFunctionalAggregateWaitStep(functionalStepGroups);
+  if (aggregateWaitStep) bk.uploadSteps([aggregateWaitStep]);
+}
+
+/** Queries every requested Moon Jest tag once, on first use, and logs how long it took. */
+function createMoonJestQuery(
+  changedFiles: string[],
+  tags: readonly MoonTestTag[]
+): (tag: MoonTestTag) => MoonTestSelection {
+  let selections: Map<MoonTestTag, MoonTestSelection> | undefined;
+  // Remember a failed query so later tags rethrow instead of waiting on Moon again.
+  let failure: Error | undefined;
+  return (tag) => {
+    if (failure) throw failure;
+    if (!selections) {
+      const start = Date.now();
+      try {
+        selections = queryMoonTestSelections(changedFiles, tags);
+      } catch (error) {
+        failure = error instanceof Error ? error : new Error(String(error));
+        throw failure;
+      } finally {
+        console.log(`Moon Jest shadow query took ${((Date.now() - start) / 1000).toFixed(1)}s`);
+      }
+    }
+    const selection = selections.get(tag);
+    if (!selection) throw new Error(`Moon returned no selection for ${tag}`);
+    return selection;
+  };
 }
 
 /**

@@ -29525,6 +29525,8 @@ paths:
     get:
       description: |
         Get the health status of the Kibana task manager.
+
+        Per-task-type details are returned only to users with the `manage_taskManager` Kibana privilege (included in the `all` base privilege when granted in all spaces) or the `monitor` cluster privilege. For other users, fields keyed by task type, such as `workload.task_types`, `workload.schedule`, `runtime.drift_by_type`, and the per-type `runtime.execution` stats, are returned empty, so an empty value does not mean there are no tasks of that type.
       operationId: task-manager-health
       responses:
         '200':
@@ -60093,19 +60095,3 @@ components:
     basicAuth:
       scheme: basic
       type: http
-x-topics:
-  - title: Kibana spaces
-    content: |
-      Spaces enable you to organize your dashboards and other saved objects into meaningful categories.
-      You can use the default space or create your own spaces.
-
-      To run APIs in non-default spaces, you must add `s/{space_id}/` to the path.
-      For example:
-
-      ```
-      curl -X GET "http://localhost:5601/s/marketing/api/data_views"
-      ```
-
-      If you use the Kibana console to send API requests, it automatically adds the appropriate space identifier.
-
-      To learn more, check out [Spaces](https://www.elastic.co/guide/en/kibana/8.19/xpack-spaces.html).

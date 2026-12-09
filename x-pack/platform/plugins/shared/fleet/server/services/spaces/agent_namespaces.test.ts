@@ -9,6 +9,7 @@ import type { Agent } from '../../types';
 
 import {
   agentsKueryNamespaceFilter,
+  agentsNamespaceQuery,
   buildFilterWithNamespace,
   isAgentInNamespace,
 } from './agent_namespaces';
@@ -118,6 +119,51 @@ describe('agentsKueryNamespaceFilter', () => {
     it('returns a kuery for custom spaces', async () => {
       expect(await agentsKueryNamespaceFilter('space1')).toEqual('namespaces:(space1)');
     });
+  });
+});
+
+describe('agentsNamespaceQuery', () => {
+  describe('with isSpaceAwarenessEnabled returning false', () => {
+    beforeEach(() => {
+      jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(false);
+    });
+
+    it('returns no query', async () => {
+      expect(await agentsNamespaceQuery('space1')).toBeUndefined();
+    });
+  });
+
+  describe('with isSpaceAwarenessEnabled returning true', () => {
+    beforeEach(() => {
+      jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(true);
+    });
+
+    it('returns no query without a namespace', async () => {
+      expect(await agentsNamespaceQuery()).toBeUndefined();
+    });
+
+    it('matches the agents of the default space, and of none', async () => {
+      expect(await agentsNamespaceQuery('default')).toEqual({
+        bool: {
+          should: [
+            { term: { namespaces: 'default' } },
+            { bool: { must_not: { exists: { field: 'namespaces' } } } },
+          ],
+          minimum_should_match: 1,
+        },
+      });
+    });
+
+    it('matches the agents of a space, and nothing else', async () => {
+      expect(await agentsNamespaceQuery('space1')).toEqual({ term: { namespaces: 'space1' } });
+    });
+
+    it.each(['null', 'a:b', 'my space', 'not', 'a*'])(
+      'takes the space id %j as the name of a space',
+      async (spaceId) => {
+        expect(await agentsNamespaceQuery(spaceId)).toEqual({ term: { namespaces: spaceId } });
+      }
+    );
   });
 });
 

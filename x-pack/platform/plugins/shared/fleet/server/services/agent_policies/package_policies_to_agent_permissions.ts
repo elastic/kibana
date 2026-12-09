@@ -32,10 +32,52 @@ import type { PackagePolicy } from '../../types';
 import { pkgToPkgKey } from '../epm/registry';
 
 import { getRoleDescriptorNames } from './role_descriptor_name';
+import { getDataStreamAllowedIndexPrivileges } from './data_stream_index_privileges';
 
 export const DEFAULT_CLUSTER_PERMISSIONS = ['monitor'];
 
 export const PACKAGE_POLICY_ALLOWED_CLUSTER_PRIVILEGES = new Set(['monitor']);
+
+// Values the data_stream.type var documents. A type outside this list is only
+// accepted when it is the manifest type of the data stream (e.g. `profiles`).
+const DATA_STREAM_TYPE_VAR_ALLOWED_VALUES = ['logs', 'metrics', 'traces', 'synthetics'];
+
+const VALID_DATA_STREAM_TYPES = [...DATA_STREAM_TYPE_VAR_ALLOWED_VALUES, 'profiles'];
+
+// Index privileges from the package manifest, filtered through the data stream
+// allow list.
+function filterDataStreamIndexPrivileges(indices?: string[]): string[] | undefined {
+  if (!indices?.length) {
+    return undefined;
+  }
+  const allowed = getDataStreamAllowedIndexPrivileges();
+  const valid = indices.filter((privilege) => allowed.has(privilege));
+  return valid.length ? valid : undefined;
+}
+
+const INDEX_PATTERN_CHARACTERS = /[*?]/;
+
+// A dataset used verbatim in an index name must not be a pattern: no `*` or `?`, and
+// no leading `.` or `/`. Compiled stream datasets come from parsed YAML, so non-string
+// scalars (e.g. numbers) are checked in their string form.
+function isConcreteDataset(value: unknown): boolean {
+  if (value === undefined || value === null) {
+    return false;
+  }
+  const dataset = String(value);
+  return (
+    dataset.length > 0 &&
+    !INDEX_PATTERN_CHARACTERS.test(dataset) &&
+    !dataset.startsWith('.') &&
+    !dataset.startsWith('/')
+  );
+}
+
+// A namespace used verbatim in an index name must not contain `*` or `?`. It is the last
+// part of the index name, so a leading `.` (valid in a namespace) is literal.
+function isConcreteNamespace(value: string | undefined): boolean {
+  return !!value && !INDEX_PATTERN_CHARACTERS.test(value);
+}
 
 export const UNIVERSAL_PROFILING_PERMISSIONS = [
   'auto_configure',
@@ -150,14 +192,82 @@ export function storedPackagePoliciesToAgentPermissions(
                   return;
                 }
 
+                const rawDataset =
+                  stream.compiled_stream?.data_stream?.dataset ?? stream.data_stream.dataset;
+
+                // Look up the registry data stream by dataset. Its type, dynamic flags and
+                // index privileges are the source of truth below, so the generated output
+                // permissions follow the package manifest rather than the stored stream values.
+                const registryDs = dataStreams.find(
+                  (rds) => rds.dataset === stream.data_stream.dataset
+                );
+
+                // Resolve the stream type from the manifest, and only then the stored type.
+                // The manifest type may be any supported data stream type; a stored type is
+                // limited to the values the data_stream.type var documents, unless it
+                // matches the manifest type. Anything else is skipped with a warning.
+                const manifestType = registryDs?.type;
+                const resolvedType = manifestType || stream.data_stream.type;
+                const allowedTypes: readonly string[] =
+                  manifestType && resolvedType === manifestType
+                    ? VALID_DATA_STREAM_TYPES
+                    : DATA_STREAM_TYPE_VAR_ALLOWED_VALUES;
+                if (!resolvedType || !allowedTypes.includes(resolvedType)) {
+                  appContextService
+                    .getLogger()
+                    ?.warn(
+                      `Skipping data stream with unsupported type "${resolvedType}" in package "${pkg.name}" while building agent output permissions`
+                    );
+                  return;
+                }
+
+                // The agent config writes to the stored type. Flag a type there that differs
+                // from the one the output permissions are built for.
+                const agentConfigType = stream.data_stream.type;
+                if (agentConfigType && agentConfigType !== resolvedType) {
+                  appContextService
+                    .getLogger()
+                    ?.warn(
+                      `Stream "${stream.id}" in package policy "${packagePolicy.id}" has data_stream.type "${agentConfigType}", but its agent output permissions are built for "${resolvedType}" from package "${pkg.name}"`
+                    );
+                }
+
+                const manifestEs = registryDs?.elasticsearch;
+                // Dynamic dataset/namespace flags come from the manifest data stream. Policies
+                // compiled by Fleet copy these flags from the same manifest data stream, so the
+                // result is unchanged for them.
+                const dynamicDataset = manifestEs?.dynamic_dataset;
+                const dynamicNamespace = manifestEs?.dynamic_namespace;
+
+                // The dataset is used verbatim in the index name unless the manifest
+                // marks it dynamic, so it must not be a pattern.
+                if (!dynamicDataset && !isConcreteDataset(rawDataset)) {
+                  appContextService
+                    .getLogger()
+                    ?.warn(
+                      `Skipping data stream with unsupported dataset "${rawDataset}" in package "${pkg.name}" while building agent output permissions`
+                    );
+                  return;
+                }
+
                 const ds: DataStreamMeta = {
-                  type: stream.data_stream.type,
-                  dataset:
-                    stream.compiled_stream?.data_stream?.dataset ?? stream.data_stream.dataset,
+                  type: resolvedType,
+                  dataset: rawDataset,
                 };
 
-                if (stream.data_stream.elasticsearch) {
-                  ds.elasticsearch = stream.data_stream.elasticsearch;
+                // Index privileges come from the manifest, filtered through the
+                // data-stream allow list.
+                const indexPrivileges = filterDataStreamIndexPrivileges(
+                  manifestEs?.privileges?.indices
+                );
+                if (dynamicDataset || dynamicNamespace || indexPrivileges?.length) {
+                  ds.elasticsearch = {
+                    ...(dynamicDataset ? { dynamic_dataset: dynamicDataset } : {}),
+                    ...(dynamicNamespace ? { dynamic_namespace: dynamicNamespace } : {}),
+                    ...(indexPrivileges?.length
+                      ? { privileges: { indices: indexPrivileges } }
+                      : {}),
+                  };
                 }
 
                 dataStreams_.push(ds);
@@ -185,8 +295,23 @@ export function storedPackagePoliciesToAgentPermissions(
     }
     // namespace is either the package policy's or the agent policy one
     const namespace = packagePolicy?.namespace || agentPolicyNamespace;
+
+    // The namespace is used verbatim in the index name unless the data stream is
+    // dynamic_namespace, so it must not be a pattern.
+    const namespaceIsConcrete = isConcreteNamespace(namespace);
+    const dataStreamsWithValidNamespace = dataStreamsForPermissions.filter(
+      (ds) => namespaceIsConcrete || ds.elasticsearch?.dynamic_namespace
+    );
+    if (dataStreamsWithValidNamespace.length < dataStreamsForPermissions.length) {
+      appContextService
+        .getLogger()
+        ?.warn(
+          `Skipping data streams with unsupported namespace "${namespace}" in package policy "${packagePolicy.id}" while building agent output permissions`
+        );
+    }
+
     return maybeAddAgentlessPermissions(packagePolicy, {
-      indices: dataStreamsForPermissions.map((ds) => getDataStreamPrivileges(ds, namespace)),
+      indices: dataStreamsWithValidNamespace.map((ds) => getDataStreamPrivileges(ds, namespace)),
       ...clusterRoleDescriptor,
     });
   });
