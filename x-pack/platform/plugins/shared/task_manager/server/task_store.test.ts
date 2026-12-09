@@ -4849,7 +4849,8 @@ describe('TaskStore', () => {
               id: 'task1',
               error: {
                 error: 'Conflict',
-                message: 'Unable to decrypt the task API keys for the requested snapshot',
+                message:
+                  'The task changed after it was read, so its API keys no longer belong to it',
                 statusCode: 409,
               },
             }),
@@ -4857,6 +4858,8 @@ describe('TaskStore', () => {
         });
 
         test('withholds the keys and reports a failure when the task cannot be read again', async () => {
+          const errors: Error[] = [];
+          decryptingStore.errors$.subscribe((error) => errors.push(error));
           esoClient.getDecryptedAsInternalUser = jest.fn().mockRejectedValue(new Error('es down'));
 
           expect(await decryptingStore.bulkGet(['task1'])).toEqual([
@@ -4865,11 +4868,69 @@ describe('TaskStore', () => {
               id: 'task1',
               error: {
                 error: 'Internal Server Error',
-                message: 'Unable to decrypt the task API keys for the requested snapshot',
+                message: "Unable to read the task's API keys: es down",
                 statusCode: 500,
               },
             }),
           ]);
+          expect(errors).toHaveLength(1);
+        });
+
+        test('reports a task deleted after it was read as not found, without pushing it to errors$', async () => {
+          const errors: Error[] = [];
+          decryptingStore.errors$.subscribe((error) => errors.push(error));
+          esoClient.getDecryptedAsInternalUser = jest
+            .fn()
+            .mockRejectedValue(
+              SavedObjectsErrorHelpers.createGenericNotFoundError('task', 'task1')
+            );
+
+          expect(await decryptingStore.bulkGet(['task1'])).toEqual([
+            asErr({
+              type: 'task',
+              id: 'task1',
+              error: { error: 'Not Found', message: 'Task task1 not found', statusCode: 404 },
+            }),
+          ]);
+          expect(errors).toEqual([]);
+        });
+
+        describe('for a task from before key ids were recorded', () => {
+          const withoutKeyIds = () => {
+            const task = taskWithApiKey('task1', 'encryptedKey1');
+            return { ...task, attributes: { ...task.attributes, userScope: undefined } };
+          };
+          const searchFinds = (version: string) => {
+            esoClient.createPointInTimeFinderDecryptedAsInternalUser = jest.fn().mockResolvedValue({
+              close: jest.fn(),
+              find: function* finder() {
+                yield {
+                  saved_objects: [{ id: 'task1', version, attributes: { apiKey: 'otherKey1' } }],
+                };
+              },
+            });
+          };
+
+          beforeEach(() => {
+            savedObjectsClient.bulkGet.mockResolvedValue({ saved_objects: [withoutKeyIds()] });
+          });
+
+          test('uses the keys of the search when they are of the same version of the task', async () => {
+            searchFinds('123');
+
+            expect(apiKeysOf(await decryptingStore.bulkGet(['task1']))).toEqual(['otherKey1']);
+            expect(esoClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
+          });
+
+          test('reads the task again when the keys of the search are of another version', async () => {
+            searchFinds('122');
+            esoClient.getDecryptedAsInternalUser = jest
+              .fn()
+              .mockResolvedValue({ ...currentKeyOf('currentKey1'), version: '123' });
+
+            expect(apiKeysOf(await decryptingStore.bulkGet(['task1']))).toEqual(['currentKey1']);
+            expect(esoClient.getDecryptedAsInternalUser).toHaveBeenCalledWith('task', 'task1');
+          });
         });
 
         test('returns the task as stored when nothing could be decrypted for it', async () => {

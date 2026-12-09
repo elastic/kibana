@@ -48,7 +48,7 @@ import { nodeBuilder } from '@kbn/es-query';
 import type { ExecutionContextStart } from '@kbn/core/server';
 
 import type { Result } from './lib/result_type';
-import { asOk, asErr } from './lib/result_type';
+import { asOk, asErr, isErr } from './lib/result_type';
 import type { ExecutionContextRunner } from './lib/execution_context';
 import { getExecutionContextRunner } from './lib/execution_context';
 
@@ -158,38 +158,51 @@ type DecryptedTaskApiKeys = Pick<
 > & { version?: string };
 
 /** Whether anything could be decrypted for the task. When nothing was, the task is read as stored. */
-const hasDecryptedCredential = (decrypted: DecryptedTaskApiKeys | undefined): boolean =>
-  Boolean(decrypted?.apiKey || decrypted?.uiamApiKey);
+const hasDecryptedCredential = (
+  keys: DecryptedTaskApiKeys | undefined
+): keys is DecryptedTaskApiKeys => Boolean(keys?.apiKey || keys?.uiamApiKey);
+
+const hasKeyIds = (task: ConcreteTaskInstance): boolean =>
+  Boolean(task.userScope?.apiKeyId || task.userScope?.uiamApiKeyId);
+
+const hasSameKeyTypes = (task: ConcreteTaskInstance, keys: DecryptedTaskApiKeys): boolean =>
+  Boolean(task.apiKey) === Boolean(keys.apiKey) &&
+  Boolean(task.uiamApiKey) === Boolean(keys.uiamApiKey);
+
+const hasSameKeyIds = (task: ConcreteTaskInstance, keys: DecryptedTaskApiKeys): boolean =>
+  task.userScope?.apiKeyId === keys.userScope?.apiKeyId &&
+  task.userScope?.uiamApiKeyId === keys.userScope?.uiamApiKeyId;
+
+// A task from before key ids were recorded is compared by version, when both are known.
+const hasSameVersion = (task: ConcreteTaskInstance, keys: DecryptedTaskApiKeys): boolean =>
+  task.version === undefined || keys.version === undefined || task.version === keys.version;
 
 /**
  * Whether decrypted keys belong to the task snapshot they would be merged into. The decrypting
  * search runs apart from the task read, so it can return the keys of an earlier version of a task
  * that has since been replaced.
  */
-const hasMatchingDecryptedKeys = (
+const keysBelongToTask = (task: ConcreteTaskInstance, keys: DecryptedTaskApiKeys): boolean =>
+  hasSameKeyTypes(task, keys) &&
+  (hasKeyIds(task) ? hasSameKeyIds(task, keys) : hasSameVersion(task, keys));
+
+const withDecryptedKeys = (
   task: ConcreteTaskInstance,
-  decrypted: DecryptedTaskApiKeys | undefined
-): boolean => {
-  if (
-    !decrypted ||
-    Boolean(task.apiKey) !== Boolean(decrypted.apiKey) ||
-    Boolean(task.uiamApiKey) !== Boolean(decrypted.uiamApiKey)
-  ) {
-    return false;
-  }
-  const expected = task.userScope;
-  if (expected?.apiKeyId || expected?.uiamApiKeyId) {
-    return (
-      expected.apiKeyId === decrypted.userScope?.apiKeyId &&
-      expected.uiamApiKeyId === decrypted.userScope?.uiamApiKeyId
-    );
-  }
-  // A task from before key ids were recorded: compare versions when both are known.
-  return (
-    task.version === undefined ||
-    decrypted.version === undefined ||
-    task.version === decrypted.version
-  );
+  keys: DecryptedTaskApiKeys | undefined
+): ConcreteTaskInstance =>
+  keys
+    ? {
+        ...task,
+        ...(keys.apiKey ? { apiKey: keys.apiKey } : {}),
+        ...(keys.uiamApiKey ? { uiamApiKey: keys.uiamApiKey } : {}),
+      }
+    : task;
+
+// A 409 lets callers that retry on conflicts read the task again.
+const TASK_CHANGED_ERROR: SavedObjectError = {
+  error: 'Conflict',
+  message: 'The task changed after it was read, so its API keys no longer belong to it',
+  statusCode: 409,
 };
 
 export type BulkGetResult = Array<
@@ -607,39 +620,7 @@ export class TaskStore {
     return result;
   }
 
-  /** Reads the current decrypted keys of a task, bypassing the search the other reads rely on. */
-  private async getLatestDecryptedApiKeys(id: string): Promise<DecryptedTaskApiKeys | undefined> {
-    try {
-      const latest =
-        await this.esoClient?.getDecryptedAsInternalUser<SerializedConcreteTaskInstance>(
-          TASK_SO_NAME,
-          id
-        );
-      return (
-        latest && {
-          apiKey: latest.attributes.apiKey,
-          uiamApiKey: latest.attributes.uiamApiKey,
-          userScope: latest.attributes.userScope,
-          version: latest.version,
-        }
-      );
-    } catch (error) {
-      this.errors$.next(error);
-      return undefined;
-    }
-  }
-
-  /**
-   * Merges decrypted keys into tasks. A caller that turns the keys into a request (the claim and
-   * the schedule update) passes `onMismatch`: keys that still do not belong to the task after a
-   * read of the task itself are withheld instead of merged, and reported. Other reads keep the keys
-   * the search found. A task nothing could be decrypted for (for example, the encryption key was
-   * lost) is not a mismatch, and is returned as stored, as it always was.
-   */
-  private async bulkGetAndMergeTasksWithDecryptedApiKey(
-    tasks: ConcreteTaskInstance[],
-    onMismatch?: (taskId: string, changedSinceRead: boolean) => void
-  ) {
+  private async bulkGetAndMergeTasksWithDecryptedApiKey(tasks: ConcreteTaskInstance[]) {
     const ids: string[] = [];
 
     tasks.forEach((task) => {
@@ -654,33 +635,82 @@ export class TaskStore {
 
     const decryptedKeysMap = await this.bulkGetDecryptedTaskApiKeys(ids);
 
-    const tasksWithDecryptedApiKeys = await Promise.all(
+    const tasksWithDecryptedApiKeys = tasks.map((task) => {
+      const decrypted = decryptedKeysMap.get(task.id);
+      if (!decrypted) {
+        return task;
+      }
+      return {
+        ...task,
+        ...(decrypted.apiKey ? { apiKey: decrypted.apiKey } : {}),
+        ...(decrypted.uiamApiKey ? { uiamApiKey: decrypted.uiamApiKey } : {}),
+      };
+    });
+
+    return tasksWithDecryptedApiKeys;
+  }
+
+  /** Reads the keys of a task by id, which unlike the search cannot be behind the task. */
+  private async getCurrentDecryptedKeys(
+    id: string
+  ): Promise<Result<DecryptedTaskApiKeys, SavedObjectError>> {
+    try {
+      // The search that came before found keys, so the encrypted saved objects client is set.
+      const current =
+        await this.esoClient!.getDecryptedAsInternalUser<SerializedConcreteTaskInstance>(
+          TASK_SO_NAME,
+          id
+        );
+      const { apiKey, uiamApiKey, userScope } = current.attributes;
+      return asOk({ apiKey, uiamApiKey, userScope, version: current.version });
+    } catch (error) {
+      if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
+        return asErr({ error: 'Not Found', message: `Task ${id} not found`, statusCode: 404 });
+      }
+      this.errors$.next(error);
+      return asErr({
+        error: 'Internal Server Error',
+        message: `Unable to read the task's API keys: ${error.message}`,
+        statusCode: 500,
+      });
+    }
+  }
+
+  /**
+   * The keys to merge into a task: the ones the search found when they belong to the task, else
+   * the current ones. `undefined` keeps the task as stored.
+   */
+  private async getKeysForTask(
+    task: ConcreteTaskInstance,
+    keysFromSearch: DecryptedTaskApiKeys | undefined
+  ): Promise<Result<DecryptedTaskApiKeys | undefined, SavedObjectError>> {
+    if (!hasDecryptedCredential(keysFromSearch)) return asOk(undefined);
+    if (keysBelongToTask(task, keysFromSearch)) return asOk(keysFromSearch);
+
+    // the search is behind the task, a read by id is not
+    const currentKeys = await this.getCurrentDecryptedKeys(task.id);
+    if (isErr(currentKeys)) return currentKeys;
+    if (keysBelongToTask(task, currentKeys.value)) return currentKeys;
+
+    return asErr(TASK_CHANGED_ERROR);
+  }
+
+  /**
+   * Merges decrypted keys into tasks, for callers that turn the keys into a request (the claim and
+   * the schedule update). Keys that do not belong to a task are withheld and reported for that task.
+   */
+  private async bulkGetTasksWithCheckedApiKeys(
+    tasks: ConcreteTaskInstance[]
+  ): Promise<Array<Result<ConcreteTaskInstance, SavedObjectError>>> {
+    const keyedTaskIds = tasks.filter((task) => task.apiKey || task.uiamApiKey).map(({ id }) => id);
+    const keysFromSearch = await this.bulkGetDecryptedTaskApiKeys(keyedTaskIds);
+
+    return Promise.all(
       tasks.map(async (task) => {
-        let decrypted = decryptedKeysMap.get(task.id);
-        if (
-          onMismatch &&
-          hasDecryptedCredential(decrypted) &&
-          !hasMatchingDecryptedKeys(task, decrypted)
-        ) {
-          decrypted = await this.getLatestDecryptedApiKeys(task.id);
-          if (!hasMatchingDecryptedKeys(task, decrypted)) {
-            // Keys that exist but differ mean the task changed after it was read.
-            onMismatch(task.id, decrypted !== undefined);
-            return undefined;
-          }
-        }
-        if (!decrypted) {
-          return task;
-        }
-        return {
-          ...task,
-          ...(decrypted.apiKey ? { apiKey: decrypted.apiKey } : {}),
-          ...(decrypted.uiamApiKey ? { uiamApiKey: decrypted.uiamApiKey } : {}),
-        };
+        const keys = await this.getKeysForTask(task, keysFromSearch.get(task.id));
+        return isErr(keys) ? keys : asOk(withDecryptedKeys(task, keys.value));
       })
     );
-
-    return tasksWithDecryptedApiKeys.filter((task) => task !== undefined);
   }
 
   /**
@@ -1645,16 +1675,15 @@ export class TaskStore {
 
     let tasksWithDecryptedApiKeys = tasks;
     try {
-      tasksWithDecryptedApiKeys = await this.bulkGetAndMergeTasksWithDecryptedApiKey(
-        tasks,
-        (id, changedSinceRead) =>
-          // A 409 lets callers that retry on conflicts read the task again.
-          taskErrors.set(id, {
-            error: changedSinceRead ? 'Conflict' : 'Internal Server Error',
-            message: 'Unable to decrypt the task API keys for the requested snapshot',
-            statusCode: changedSinceRead ? 409 : 500,
-          })
-      );
+      const checkedTasks = await this.bulkGetTasksWithCheckedApiKeys(tasks);
+      tasksWithDecryptedApiKeys = [];
+      checkedTasks.forEach((checked, index) => {
+        if (isErr(checked)) {
+          taskErrors.set(tasks[index].id, checked.error);
+        } else {
+          tasksWithDecryptedApiKeys.push(checked.value);
+        }
+      });
     } catch (e) {
       this.errors$.next(e);
       const decryptionError: SavedObjectError = {
