@@ -10,7 +10,9 @@ import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 import { WorkflowsManagementApiActions } from '@kbn/workflows';
 import {
   hasWorkflowReadPrivilege,
+  hasWorkflowReadManagedPrivilege,
   hasWorkflowExecutionReadPrivilege,
+  hasWorkflowExecutionReadManagedPrivilege,
   hasWorkflowExecutePrivilege,
 } from './check_privileges';
 
@@ -101,6 +103,54 @@ describe('workflow privilege checks', () => {
       await expect(hasWorkflowExecutionReadPrivilege({ security, request, spaceId })).resolves.toBe(
         false
       );
+    });
+  });
+
+  describe('hasWorkflowReadManagedPrivilege', () => {
+    it('requires managed read', async () => {
+      const { security, atSpace } = createSecurityMock(true);
+
+      await expect(hasWorkflowReadManagedPrivilege({ security, request, spaceId })).resolves.toBe(
+        true
+      );
+
+      expect(atSpace).toHaveBeenCalledWith(spaceId, {
+        kibana: [`api:${WorkflowsManagementApiActions.readManaged}`],
+      });
+    });
+
+    it('returns false when not authorized', async () => {
+      const { security } = createSecurityMock(false);
+      await expect(hasWorkflowReadManagedPrivilege({ security, request, spaceId })).resolves.toBe(
+        false
+      );
+    });
+
+    it('allows access when the security plugin is disabled', async () => {
+      await expect(
+        hasWorkflowReadManagedPrivilege({ security: undefined, request, spaceId })
+      ).resolves.toBe(true);
+    });
+  });
+
+  describe('hasWorkflowExecutionReadManagedPrivilege', () => {
+    it('requires managed execution read', async () => {
+      const { security, atSpace } = createSecurityMock(true);
+
+      await expect(
+        hasWorkflowExecutionReadManagedPrivilege({ security, request, spaceId })
+      ).resolves.toBe(true);
+
+      expect(atSpace).toHaveBeenCalledWith(spaceId, {
+        kibana: [`api:${WorkflowsManagementApiActions.readManagedExecution}`],
+      });
+    });
+
+    it('returns false when not authorized', async () => {
+      const { security } = createSecurityMock(false);
+      await expect(
+        hasWorkflowExecutionReadManagedPrivilege({ security, request, spaceId })
+      ).resolves.toBe(false);
     });
   });
 
