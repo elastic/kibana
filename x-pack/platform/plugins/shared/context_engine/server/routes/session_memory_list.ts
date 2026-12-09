@@ -60,7 +60,12 @@ const listMemoriesResponseSchema = () =>
     {
       memories: schema.arrayOf(
         schema.object({
-          id: schema.string({ meta: { description: 'The memory id.' } }),
+          id: schema.string({
+            meta: {
+              description:
+                'The memory id. Use it to revise the memory with `_remember` or remove it with `_forget`.',
+            },
+          }),
           session_id: schema.string({
             meta: { description: 'The session the memory belongs to.' },
           }),
@@ -68,10 +73,12 @@ const listMemoriesResponseSchema = () =>
             maxSize: MAX_MEMORY_AI_INDEX_IDS,
             meta: {
               description:
-                'The AI indices that dreaming promotes the memory into. Empty for a memory that is for none.',
+                'The AI indices that dreaming promotes the memory into. Empty when the memory is not tagged with any AI index.',
             },
           }),
-          date: schema.string({ meta: { description: 'When the memory was last revised.' } }),
+          date: schema.string({
+            meta: { description: 'When the memory was last revised, as an ISO 8601 timestamp.' },
+          }),
           content: schema.string({ meta: { description: 'The remembered text.' } }),
           attributes: schema.maybe(
             schema.recordOf(schema.string(), schema.string(), {
@@ -85,7 +92,7 @@ const listMemoriesResponseSchema = () =>
         {
           maxSize: MAX_SESSION_MEMORY_LIST_SIZE,
           meta: {
-            description: `The user's live memories in full, most recently revised first. A list shorter than ${MAX_SESSION_MEMORY_LIST_SIZE} is complete; a list of ${MAX_SESSION_MEMORY_LIST_SIZE} may have left older ones out.`,
+            description: `The user's live memories in full, most recently revised first. A list shorter than ${MAX_SESSION_MEMORY_LIST_SIZE} is complete. A list of ${MAX_SESSION_MEMORY_LIST_SIZE} may have left older memories out.`,
           },
         }
       ),
