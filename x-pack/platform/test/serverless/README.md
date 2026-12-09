@@ -359,7 +359,7 @@ from the same checkout. The cache is only used when running against Cloud, and a
 Cloud is replaced with a new login. Temporary Cloud failures leave the cached token in place.
 
 Set `TEST_CLOUD_SESSION_CACHE_TTL_MINS` to change the cache lifetime in minutes, e.g.
-`TEST_CLOUD_SESSION_CACHE_TTL_MINS=60`. The default is 3 hours and `0` disables the cache and
+`TEST_CLOUD_SESSION_CACHE_TTL_MINS=60`. The default is 30 minutes and `0` disables the cache and
 logs in for every session. Cloud login retries 429, 5xx and network failures with jittered backoff,
 for one minute by default and two minutes in Scout, and honors `Retry-After` when present.
 

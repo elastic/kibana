@@ -20,7 +20,7 @@ import {
 } from './cloud_session_cache';
 
 const MINUTE_MS = 60_000;
-const DEFAULT_TTL_MS = 3 * 60 * MINUTE_MS;
+const DEFAULT_TTL_MS = 30 * MINUTE_MS;
 
 describe('cloud_session_cache', () => {
   const log = new ToolingLog();
@@ -47,7 +47,7 @@ describe('cloud_session_cache', () => {
   });
 
   describe('getCloudSessionCacheTtlMs', () => {
-    test('defaults to 3 hours', () => {
+    test('defaults to 30 minutes', () => {
       expect(getCloudSessionCacheTtlMs(log)).toBe(DEFAULT_TTL_MS);
     });
 
@@ -88,12 +88,12 @@ describe('cloud_session_cache', () => {
       expect(await createCloudSessionCache({ log, dir })?.get(key)).toBe('mocked_token');
     });
 
-    test('keeps a default cached token beyond 30 minutes but not beyond 3 hours', async () => {
+    test('keeps a default cached token for 30 minutes but not beyond', async () => {
       const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(0);
       try {
         const cache = createCloudSessionCache({ log, dir });
         await cache?.set(key, 'mocked_token');
-        nowSpy.mockReturnValue(31 * MINUTE_MS);
+        nowSpy.mockReturnValue(29 * MINUTE_MS);
 
         expect(await createCloudSessionCache({ log, dir })?.get(key)).toBe('mocked_token');
 
