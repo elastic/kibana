@@ -658,7 +658,8 @@ describe('killJob', () => {
 
     expect(result).toEqual({ confirmed: true });
     expect(script).toContain(`${getWorkdir('job-1')}/pid.txt`);
-    expect(script.indexOf('kill -0 "$PID"')).toBeLessThan(script.indexOf('rm -rf'));
+    expect(script.indexOf('code.txt')).toBeLessThan(script.indexOf('kill -9 -'));
+    expect(script.indexOf('kill -0 "$PID"')).toBeLessThan(script.lastIndexOf('rm -rf'));
     expect(mockedExecScript).toHaveBeenCalledWith(ctx, script, identity);
   });
 

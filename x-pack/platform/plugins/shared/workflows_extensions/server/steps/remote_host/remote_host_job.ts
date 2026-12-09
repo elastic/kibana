@@ -390,6 +390,12 @@ ${buildStatusDecision(workdir, stdoutOffset, stderrOffset, maxBytes)}
 };
 
 const buildKillScript = (workdir: string): string => `#!/bin/bash
+# code.txt is written only after the command exits. The pid may already belong to someone else.
+if [ -f "${workdir}/code.txt" ]; then
+  rm -rf "${workdir}"
+  printf '{"confirmed":true}\\n'
+  exit 0
+fi
 PID=""
 if [ -f "${workdir}/pid.txt" ]; then
   PID=$(cat "${workdir}/pid.txt")
