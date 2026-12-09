@@ -362,6 +362,8 @@ export {
   ConversationDisplayStatus,
   ConversationOriginType,
   ConversationParentRelation,
+  isThread,
+  canStartThreadAt,
   type ConversationParentLink,
   type ChatEventBase,
   type ChatEvent,
@@ -507,6 +509,10 @@ export {
   type AgentMessageEvent,
   type AgentMessageEventData,
   type MessageEvent,
+  type ThreadStartedEventData,
+  type ThreadStartedEvent,
+  type ThreadCreatedEventData,
+  type ThreadCreatedEvent,
   type PromptResponseEventData,
   type PromptResponseEvent,
   type ExecutionStartedEventData,
@@ -544,6 +550,9 @@ export {
   isUserMessageEvent,
   isSteerMessageEvent,
   isMessageEvent,
+  isThreadStartedEvent,
+  isThreadCreatedEvent,
+  isThreadEvent,
   ConversationActivityEventType,
   type ConversationCreatedActivityEventData,
   type ConversationCreatedActivityEvent,
@@ -612,6 +621,11 @@ export {
   type ReferencedContentRefineIssue,
   collectReferencedContentRefineIssues,
 } from './skills';
+export {
+  type ConversationStarter,
+  MAX_CONVERSATION_STARTERS,
+  CONVERSATION_STARTER_LABEL_MAX_LENGTH,
+} from './conversation_starters';
 export * from './telemetry';
 export {
   getLatestVersion,

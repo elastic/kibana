@@ -14,14 +14,14 @@ import {
   getInspectorErrorJson,
 } from './datatable_mapper';
 import type { ESQLSearchResponse } from '@kbn/es-types';
-import { AbortError } from '@kbn/kibana-utils-plugin/common';
+import { AbortError } from '@kbn/kibana-utils-common';
 
 const makeResponse = (
   columns: Array<{ name: string; type: string; _meta?: Record<string, unknown> }>,
   values: unknown[][] = [],
   opts: Partial<ESQLSearchResponse> = {}
 ): ESQLSearchResponse =>
-  ({ columns, values, all_columns: undefined, ...opts } as unknown as ESQLSearchResponse);
+  ({ columns, values, all_columns: undefined, ...opts }) as unknown as ESQLSearchResponse;
 
 describe('mapEsqlResponseToDatatable', () => {
   it('returns a serializable datatable', () => {

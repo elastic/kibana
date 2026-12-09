@@ -7,16 +7,22 @@
 
 import { compact } from 'lodash';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
+import { toAppStart, type StartType } from '../../../common/mobile/app_starts';
+import {
+  crashFreeShareOf,
+  crashRateOf,
+  mobilePanelRangeQuery,
+} from '../../../common/mobile/crash_rate';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
-import { mobilePanelQuery, type MobilePanelFilters } from '../../../common/mobile/filters';
+import type { MobilePanelFilters } from '../../../common/mobile/filters';
 import {
   getPreviousPeriod,
   toComparedValue,
   withKpiStats,
   type KpiRow,
 } from '../../../common/mobile/kpis';
-import type { MobileKpisResponse } from '../../../common/types/mobile';
-import { runEsql, timeFilter } from '../../lib/esql';
+import type { ComparedAppStart, MobileKpisResponse } from '../../../common/types/mobile';
+import { mobileTimeFilter, runEsql } from '../../lib/esql';
 import { withEnvironmentCounts, withOsCounts, withReleaseCounts } from '../../lib/mobile/queries';
 import { toEnvironments, toOsNames, toPlatforms, toReleases } from '../../lib/mobile/rows';
 import type { EnvironmentRow, OsRow, ReleaseRow } from '../../lib/mobile/rows';
@@ -41,6 +47,34 @@ const errorRateOf = (row: KpiRow | undefined): number | null => {
   return sessions ? (kpiOf(row, RESULT_COLUMNS.exceptions) ?? 0) / sessions : null;
 };
 
+const rowCrashRateOf = (row: KpiRow | undefined): number | null =>
+  crashRateOf(
+    kpiOf(row, RESULT_COLUMNS.sessions) ?? 0,
+    kpiOf(row, RESULT_COLUMNS.crashedSessions) ?? 0
+  );
+
+const rowCrashFreeSessionsOf = (row: KpiRow | undefined): number | null =>
+  crashFreeShareOf(
+    kpiOf(row, RESULT_COLUMNS.sessions) ?? 0,
+    kpiOf(row, RESULT_COLUMNS.crashedSessions) ?? 0
+  );
+
+const rowCrashFreeUsersOf = (row: KpiRow | undefined): number | null =>
+  crashFreeShareOf(
+    kpiOf(row, RESULT_COLUMNS.users) ?? 0,
+    kpiOf(row, RESULT_COLUMNS.crashedUsers) ?? 0
+  );
+
+const comparedAppStart = (
+  current: KpiRow | undefined,
+  before: KpiRow | undefined,
+  type: StartType
+): ComparedAppStart => {
+  const now = toAppStart(current, type);
+  const then = toAppStart(before, type);
+  return { ...toComparedValue(now.avg, then.avg), count: now.count, previousCount: then.count };
+};
+
 /**
  * The KPI row of an application: the period's values against the period of equal length before.
  * The route adds whether the user reads every index.
@@ -54,35 +88,42 @@ export const getMobileKpis = async ({
 }: GetMobileKpisParams): Promise<Omit<MobileKpisResponse, 'isPartial'>> => {
   const previous = getPreviousPeriod(start, end);
   const { release, osName, ...application } = filters;
-  const statsQuery = withKpiStats(mobilePanelQuery(filters));
 
   // The pickers list what the application reported, whatever their own filter: the releases on the
   // selected OS, the OS names on any release.
   const [[current], [before], releaseRows, osRows, environmentRows] = await Promise.all([
-    runEsql<KpiRow>(esClient, 'get_mobile_kpis', statsQuery, timeFilter(start, end, environment)),
+    runEsql<KpiRow>(
+      esClient,
+      'get_mobile_kpis',
+      withKpiStats(mobilePanelRangeQuery(filters, start, end)),
+      mobileTimeFilter(start, end, environment)
+    ),
     runEsql<KpiRow>(
       esClient,
       'get_mobile_kpis_previous',
-      statsQuery,
-      timeFilter(previous.start, previous.end, environment)
+      withKpiStats(mobilePanelRangeQuery(filters, previous.start, previous.end)),
+      mobileTimeFilter(previous.start, previous.end, environment)
     ),
     runEsql<ReleaseRow>(
       esClient,
       'get_mobile_releases',
-      withReleaseCounts(mobilePanelQuery({ ...application, osName }), MAX_RELEASE_ROWS),
-      timeFilter(start, end, environment)
+      withReleaseCounts(
+        mobilePanelRangeQuery({ ...application, osName }, start, end),
+        MAX_RELEASE_ROWS
+      ),
+      mobileTimeFilter(start, end, environment)
     ),
     runEsql<OsRow>(
       esClient,
       'get_mobile_os_names',
-      withOsCounts(mobilePanelQuery(application)),
-      timeFilter(start, end, environment)
+      withOsCounts(mobilePanelRangeQuery(application, start, end)),
+      mobileTimeFilter(start, end, environment)
     ),
     runEsql<EnvironmentRow>(
       esClient,
       'get_mobile_application_environments',
-      withEnvironmentCounts(mobilePanelQuery(application)),
-      timeFilter(start, end, undefined)
+      withEnvironmentCounts(mobilePanelRangeQuery(application, start, end)),
+      mobileTimeFilter(start, end, undefined)
     ),
   ]);
 
@@ -96,7 +137,15 @@ export const getMobileKpis = async ({
       kpiOf(current, RESULT_COLUMNS.users),
       kpiOf(before, RESULT_COLUMNS.users)
     ),
+    crashRate: toComparedValue(rowCrashRateOf(current), rowCrashRateOf(before)),
+    crashFreeSessions: toComparedValue(
+      rowCrashFreeSessionsOf(current),
+      rowCrashFreeSessionsOf(before)
+    ),
+    crashFreeUsers: toComparedValue(rowCrashFreeUsersOf(current), rowCrashFreeUsersOf(before)),
     errorRate: toComparedValue(errorRateOf(current), errorRateOf(before)),
+    coldStart: comparedAppStart(current, before, 'cold'),
+    warmStart: comparedAppStart(current, before, 'warm'),
     releases: toReleases(releaseRows),
     osNames: toOsNames(osRows),
     platforms: toPlatforms(

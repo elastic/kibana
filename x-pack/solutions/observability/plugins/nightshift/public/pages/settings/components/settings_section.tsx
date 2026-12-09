@@ -30,12 +30,14 @@ const bodyPanelStyles = css`
 export const SettingsSection = ({
   title,
   titleAdornment,
+  description,
   headerAction,
   children,
   'data-test-subj': dataTestSubject,
 }: {
   title: ReactNode;
   titleAdornment?: ReactNode;
+  description?: ReactNode;
   headerAction?: ReactNode;
   children: ReactNode;
   'data-test-subj'?: string;
@@ -55,6 +57,13 @@ export const SettingsSection = ({
           </EuiText>
         </EuiFlexItem>
         {titleAdornment && <EuiFlexItem grow={false}>{titleAdornment}</EuiFlexItem>}
+        {description && (
+          <EuiFlexItem grow={false}>
+            <EuiText size="xs" color="subdued">
+              {description}
+            </EuiText>
+          </EuiFlexItem>
+        )}
         {headerAction && (
           <EuiFlexItem grow={true}>
             <EuiFlexGroup justifyContent="flexEnd" responsive={false}>

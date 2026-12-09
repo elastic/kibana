@@ -34,7 +34,10 @@ import {
   WORKFLOWS_INDEX,
   WORKFLOWS_STEP_EXECUTIONS_INDEX,
 } from '../../common';
-import { buildWorkflowExecutionsSpaceFilter } from '../api/lib/build_workflow_executions_search_query';
+import {
+  buildUnmanagedWorkflowExecutionsFilter,
+  buildWorkflowExecutionsSpaceFilter,
+} from '../api/lib/build_workflow_executions_search_query';
 import { NAMED_EXECUTION_AGGREGATION } from '../api/lib/search_workflow_executions';
 
 describe('WorkflowExecutionQueryService', () => {
@@ -95,6 +98,26 @@ describe('WorkflowExecutionQueryService', () => {
       expect(must[1].bool.should[0]).toEqual({ term: { spaceId: 'my-space' } });
     });
 
+    it.each([
+      [true, true],
+      [false, false],
+      [undefined, false],
+    ])(
+      'leaves out managed executions only when excludeManagedExecutions is set (%s)',
+      async (excludeManagedExecutions, expectFilter) => {
+        mockEsClient.search.mockResolvedValue(emptyResponse as any);
+
+        await service.getWorkflowExecutions({ excludeManagedExecutions }, 'my-space');
+
+        const call = mockEsClient.search.mock.calls[0][0] as any;
+        const containsFilter = call.query.bool.must.some(
+          (clause: unknown) =>
+            JSON.stringify(clause) === JSON.stringify(buildUnmanagedWorkflowExecutionsFilter())
+        );
+        expect(containsFilter).toBe(expectFilter);
+      }
+    );
+
     it('filters by workflowUid instead of workflowId when the current document uid is set', async () => {
       mockEsClient.search.mockResolvedValue(emptyResponse as any);
 
@@ -109,17 +132,28 @@ describe('WorkflowExecutionQueryService', () => {
       expect(JSON.stringify(must)).not.toContain('workflowId');
     });
 
-    it('leaves the global executions view unfiltered by workflowUid', async () => {
+    it('can return the latest workflow-level execution per workflow ID', async () => {
       mockEsClient.search.mockResolvedValue(emptyResponse as any);
 
       await service.searchExecutionsView(
-        { query: { term: { workflowId: 'wf-1' } }, includeManagedExecutions: true },
+        {
+          query: { terms: { workflowId: ['wf-1', 'wf-2'] } },
+          includeManagedExecutions: true,
+          collapse: 'workflowId',
+          sortField: 'startedAt',
+          sortOrder: 'desc',
+          size: 2,
+        },
         'my-space'
       );
 
       const call = mockEsClient.search.mock.calls[0][0] as any;
       expect(JSON.stringify(call.query)).not.toContain('workflowUid');
-      expect(call.query.bool.must).toContainEqual({ term: { workflowId: 'wf-1' } });
+      expect(call.query.bool.must).toContainEqual({ terms: { workflowId: ['wf-1', 'wf-2'] } });
+      expect(call.query.bool.must_not).toContainEqual({ exists: { field: 'stepId' } });
+      expect(call.collapse).toEqual({ field: 'workflowId' });
+      expect(call.sort).toEqual([{ startedAt: { order: 'desc' } }, { id: 'desc' }]);
+      expect(call.size).toBe(2);
     });
 
     it('hides the previous document runs from the editor and keeps them in the global list', async () => {
@@ -651,6 +685,96 @@ describe('WorkflowExecutionQueryService', () => {
       await expect(
         service.getWorkflowExecutionStatusCounts({ workflowIds: ['wf-1'] }, 's')
       ).resolves.toEqual({});
+    });
+  });
+
+  describe('getDescendantExecutionStatusCounts', () => {
+    it('aggregates the runs below each given execution by status, in one search', async () => {
+      mockEsClient.search.mockResolvedValue({
+        hits: { hits: [] },
+        aggregations: {
+          byAncestor: {
+            buckets: [
+              {
+                key: 'root',
+                byStatus: { buckets: [{ key: 'waiting_for_input', doc_count: 2 }] },
+              },
+            ],
+          },
+        },
+      } as any);
+      const accessControlFilter = { bool: { must_not: [{ terms: { workflowId: ['hidden'] } }] } };
+
+      const counts = await service.getDescendantExecutionStatusCounts(
+        {
+          executionIds: ['root', 'other', 'root'],
+          statuses: [ExecutionStatus.WAITING_FOR_INPUT],
+          accessControlFilter,
+        },
+        'my-space'
+      );
+
+      expect(counts).toEqual({ root: { waiting_for_input: 2 } });
+      expect(mockEsClient.search).toHaveBeenCalledTimes(1);
+      const call = mockEsClient.search.mock.calls[0][0] as any;
+      expect(call.size).toBe(0);
+      expect(call.query.bool.must).toEqual([
+        { terms: { 'executionChain.executionId': ['root', 'other'] } },
+        buildWorkflowExecutionsSpaceFilter('my-space'),
+        accessControlFilter,
+        { terms: { status: [ExecutionStatus.WAITING_FOR_INPUT] } },
+      ]);
+      expect(call.query.bool.must_not).toEqual([{ exists: { field: 'stepId' } }]);
+      expect(call.aggs.byAncestor.terms).toEqual({
+        field: 'executionChain.executionId',
+        include: ['root', 'other'],
+        size: 2,
+      });
+    });
+
+    it('counts every status when none is given', async () => {
+      mockEsClient.search.mockResolvedValue({ hits: { hits: [] } } as any);
+
+      await expect(
+        service.getDescendantExecutionStatusCounts({ executionIds: ['root'] }, 's')
+      ).resolves.toEqual({});
+
+      const call = mockEsClient.search.mock.calls[0][0] as any;
+      expect(call.query.bool.must).toEqual([
+        { terms: { 'executionChain.executionId': ['root'] } },
+        buildWorkflowExecutionsSpaceFilter('s'),
+      ]);
+    });
+
+    it('returns no counts without querying when no execution ids are given', async () => {
+      await expect(
+        service.getDescendantExecutionStatusCounts({ executionIds: [] }, 's')
+      ).resolves.toEqual({});
+      expect(mockEsClient.search).not.toHaveBeenCalled();
+    });
+
+    it('returns no counts when the executions index does not exist', async () => {
+      mockEsClient.search.mockRejectedValue(
+        new errors.ResponseError({
+          statusCode: 404,
+          body: { error: { type: 'index_not_found_exception' } },
+          headers: {},
+          meta: {} as any,
+          warnings: [],
+        })
+      );
+
+      await expect(
+        service.getDescendantExecutionStatusCounts({ executionIds: ['root'] }, 's')
+      ).resolves.toEqual({});
+    });
+
+    it('rethrows any other search failure', async () => {
+      mockEsClient.search.mockRejectedValue(new Error('boom'));
+
+      await expect(
+        service.getDescendantExecutionStatusCounts({ executionIds: ['root'] }, 's')
+      ).rejects.toThrow('boom');
     });
   });
 
@@ -1499,7 +1623,7 @@ describe('WorkflowExecutionQueryService', () => {
           channel: { buckets: channelBuckets },
           respondedBy: { buckets: respondedByBuckets },
         },
-      } as any);
+      }) as any;
 
     it('issues a size:0 aggregation with the listing baseline scope and NO user filters', async () => {
       mockEsClient.search.mockResolvedValueOnce(aggResponse([], []));
@@ -1611,7 +1735,7 @@ describe('WorkflowExecutionQueryService', () => {
         spaceId,
         workflowId: 'workflow-1',
         status: ExecutionStatus.CANCELLED,
-      } as EsWorkflowExecution);
+      }) as EsWorkflowExecution;
 
     it('should read each execution once in a single projected multi-get', async () => {
       mockWorkflowDataClient.getByIds.mockResolvedValue(
@@ -1854,6 +1978,21 @@ describe('WorkflowExecutionQueryService', () => {
             }),
           ],
         })
+      );
+    });
+
+    it('forces a refresh when the caller asks to refresh immediately', async () => {
+      mockStepDataClient.bulk.mockResolvedValueOnce({
+        errors: false,
+        items: [{ id: 'step-exec-1', index: '.workflows-step-executions', result: 'updated' }],
+      });
+
+      await service.markStepAsResponded('step-exec-1', 'run-1', audit, 'default', {
+        refreshImmediately: true,
+      });
+
+      expect(mockStepDataClient.bulk).toHaveBeenCalledWith(
+        expect.objectContaining({ refresh: true })
       );
     });
 

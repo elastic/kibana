@@ -62,7 +62,7 @@ jest.mock('../../services/sessions/enable_sessions', () => ({
 
 type Endpoint = keyof typeof sessionsRouteRepository;
 
-const settings = { frequency: '1m' };
+const settings = { frequency: '1m', concurrency: 2, retention: { enabled: false, periodDays: 30 } };
 
 const browserStatus: SessionsStatus = {
   installed: true,
@@ -77,6 +77,7 @@ const browserStatus: SessionsStatus = {
   lastRunAt: '2026-10-27T11:59:30.000Z',
   lastSuccessAt: '2026-10-27T11:59:30.000Z',
   lastError: null,
+  retentionError: null,
   enabledBy: 'ana',
   retentionDays: SESSIONS_LOOKBACK_DAYS,
   canEnable: false,
@@ -141,7 +142,7 @@ const runHandler = (
     context: { core: Promise.resolve(coreContext) },
     request,
     logger,
-    sessionsSettings: settings,
+    getSessionsSettings: async () => settings,
     getSessionsServices: async () => services,
     sessionsSetUpBackoff,
     isServerless: true,
@@ -738,6 +739,9 @@ describe('sessions routes', () => {
           browser: 'Chrome',
           withJsErrors: true,
           withFailedRequests: false,
+          withFrustration: true,
+          frustrationTarget: '#buy',
+          frustrationPage: '/cart',
           minDurationMs: 10_000,
           sortField: 'start_time',
           sortDirection: 'desc',
@@ -761,6 +765,9 @@ describe('sessions routes', () => {
       filters: {
         withJsErrors: true,
         withFailedRequests: false,
+        withFrustration: true,
+        frustrationTarget: '#buy',
+        frustrationPage: '/cart',
         minDurationMs: 10_000,
         maxDurationMs: undefined,
       },
@@ -837,6 +844,29 @@ describe('sessions routes', () => {
       ).toBe(false);
     });
 
+    it('parses the frustration filters and bounds the target and page', () => {
+      expect(
+        querySchemaOf().parse({
+          ...range,
+          withFrustration: 'true',
+          frustrationTarget: '#buy',
+          frustrationPage: '/cart',
+        })
+      ).toMatchObject({
+        withFrustration: true,
+        frustrationTarget: '#buy',
+        frustrationPage: '/cart',
+      });
+      expect(querySchemaOf().safeParse({ ...range, withFrustration: 'maybe' }).success).toBe(false);
+      for (const name of ['frustrationTarget', 'frustrationPage']) {
+        const accepts = (length: number) =>
+          querySchemaOf().safeParse({ ...range, [name]: 'x'.repeat(length) }).success;
+        expect(accepts(1024)).toBe(true);
+        expect(accepts(1025)).toBe(false);
+        expect(accepts(0)).toBe(false);
+      }
+    });
+
     it('accepts an environment up to 1024 characters', () => {
       const withEnvironment = (length: number) =>
         querySchemaOf().safeParse({ ...range, environment: 'x'.repeat(length) }).success;
@@ -853,6 +883,9 @@ describe('sessions routes', () => {
       expect(
         querySchemaOf().parse({ ...range, sortField: 'http_failed_request_count' }).sortField
       ).toBe('http_failed_request_count');
+      expect(querySchemaOf().parse({ ...range, sortField: 'frustration_count' }).sortField).toBe(
+        'frustration_count'
+      );
       expect(querySchemaOf().safeParse({ ...range, sortField: 'error_count' }).success).toBe(false);
       expect(querySchemaOf().safeParse({ ...range, sortField: 'user.key' }).success).toBe(false);
       expect(querySchemaOf().safeParse({ ...range, perPage: '101' }).success).toBe(false);

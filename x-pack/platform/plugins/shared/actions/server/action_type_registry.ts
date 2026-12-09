@@ -25,6 +25,11 @@ import type {
   ActionTypeSecrets,
   InMemoryConnector,
 } from './types';
+import {
+  DEFAULT_CONNECTOR_SPEC_VERSION,
+  findSpecVersion,
+} from './lib/resolve_connector_spec_version';
+import { serializeSpecSummary } from './specs_client/lib/serialize_spec_summary';
 import { isSandboxCapableConnectorType } from './application/connector/lib/is_sandbox_capable_connector';
 
 export interface ActionTypeRegistryOpts {
@@ -159,7 +164,7 @@ export class ActionTypeRegistry {
     Config extends ActionTypeConfig = ActionTypeConfig,
     Secrets extends ActionTypeSecrets = ActionTypeSecrets,
     Params extends ActionTypeParams = ActionTypeParams,
-    ExecutorResultData = void
+    ExecutorResultData = void,
   >(actionType: ActionType<Config, Secrets, Params, ExecutorResultData>) {
     const registeredActionType = this.actionTypes.get(actionType.id);
     const hasVersionedSpecs =
@@ -253,6 +258,15 @@ export class ActionTypeRegistry {
       actionTypeMaxAttempts: actionType.maxAttempts,
     });
 
+    // Runs before any state change, so a throw here leaves the type unregistered.
+    // No need to notify usage on basic action types
+    if (actionType.minimumLicenseRequired !== 'basic') {
+      this.licensing.featureUsage.register(
+        getActionTypeFeatureUsageName(actionType as unknown as ActionType),
+        actionType.minimumLicenseRequired
+      );
+    }
+
     this.actionTypes.set(actionType.id, {
       ...actionType,
       ...(specs && { specs: new Map([...(registeredActionType?.specs ?? []), ...specs]) }),
@@ -270,13 +284,6 @@ export class ActionTypeRegistry {
         },
       });
     }
-    // No need to notify usage on basic action types
-    if (actionType.minimumLicenseRequired !== 'basic') {
-      this.licensing.featureUsage.register(
-        getActionTypeFeatureUsageName(actionType as unknown as ActionType),
-        actionType.minimumLicenseRequired
-      );
-    }
   }
 
   /**
@@ -286,7 +293,7 @@ export class ActionTypeRegistry {
     Config extends ActionTypeConfig = ActionTypeConfig,
     Secrets extends ActionTypeSecrets = ActionTypeSecrets,
     Params extends ActionTypeParams = ActionTypeParams,
-    ExecutorResultData = void
+    ExecutorResultData = void,
   >(id: string): ActionType<Config, Secrets, Params, ExecutorResultData> {
     if (!this.has(id)) {
       throw Boom.badRequest(
@@ -337,7 +344,11 @@ export class ActionTypeRegistry {
         description: actionType.description,
         isExperimental: actionType.isExperimental,
         isTestable: Boolean(actionType.isTestable),
-      }));
+      }))
+      .map((type) => {
+        const spec = this.getDefaultSpec(type.id);
+        return spec ? { ...type, specSummary: serializeSpecSummary({ spec, type }) } : type;
+      });
   }
 
   /**
@@ -365,5 +376,17 @@ export class ActionTypeRegistry {
     }
 
     return actionType?.spec;
+  }
+
+  /**
+   * The spec served when no version is requested: the default version's spec when the catalog is
+   * enabled and the type has versioned specs, otherwise the legacy spec. Matches `getConnectorSpec`.
+   */
+  private getDefaultSpec(id: string): ConnectorSpec | undefined {
+    const actionType = this.actionTypes.get(id);
+    const version = this.actionsConfigUtils.isCatalogEnabled()
+      ? findSpecVersion(actionType?.specs, DEFAULT_CONNECTOR_SPEC_VERSION)
+      : undefined;
+    return version ? actionType?.specs?.get(version) : actionType?.spec;
   }
 }

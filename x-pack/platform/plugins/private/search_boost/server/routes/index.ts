@@ -5,19 +5,18 @@
  * 2.0.
  */
 
-import type { IRouter } from '@kbn/core/server';
-import { AuthzDisabled } from '@kbn/core-security-server';
+import type { IRouter, Logger } from '@kbn/core/server';
 import { handleEsError } from '@kbn/es-ui-shared-plugin/server';
 import { PROFILES_API_PATH, RULES_API_PATH } from '../../common/constants';
 import type { GetBoostProfilesResponse, GetBoostRulesResponse } from '../../common/types';
-import { getBoostProfiles, getBoostRules } from '../lib/boost_client';
+import { getBoostProfiles } from '../lib/boost_client';
 import { getRuleListItems } from '../lib/coverage';
-// Temporary until Elasticsearch can explain every index and data stream (see `local_explain.ts`).
-import { explainTargets, getBoostTargets } from '../lib/local_explain';
+import { loadCoverage } from '../lib/load_coverage';
+import { getStorageSizes, getTargetDetails } from '../lib/target_details';
+import { registerDeleteRoutes } from './delete_routes';
+import { SECURITY } from './shared';
 
-const SECURITY = { authz: AuthzDisabled.delegateToESClient };
-
-export const registerRoutes = (router: IRouter) => {
+export const registerRoutes = (router: IRouter, logger: Logger) => {
   router.get(
     { path: PROFILES_API_PATH, security: SECURITY, validate: false },
     async (context, _request, response) => {
@@ -38,14 +37,13 @@ export const registerRoutes = (router: IRouter) => {
     async (context, _request, response) => {
       const { client } = (await context.core).elasticsearch;
       try {
-        const [rules, profiles, targets] = await Promise.all([
-          getBoostRules(client.asCurrentUser),
-          getBoostProfiles(client.asCurrentUser),
-          getBoostTargets(client),
+        const [{ rules, profiles, explanations, dataStreams }, storageSizes] = await Promise.all([
+          loadCoverage(client),
+          getStorageSizes(client, logger),
         ]);
-        const explanations = explainTargets(rules, profiles, targets);
+        const details = getTargetDetails(storageSizes, dataStreams);
         const body: GetBoostRulesResponse = {
-          rules: getRuleListItems(rules, profiles, explanations),
+          rules: getRuleListItems(rules, profiles, explanations, details),
         };
         return response.ok({ body });
       } catch (error) {
@@ -53,4 +51,6 @@ export const registerRoutes = (router: IRouter) => {
       }
     }
   );
+
+  registerDeleteRoutes(router);
 };

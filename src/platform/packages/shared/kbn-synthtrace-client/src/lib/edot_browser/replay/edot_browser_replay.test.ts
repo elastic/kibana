@@ -19,7 +19,8 @@ import {
   type HealthProfileName,
 } from '..';
 import { DEFAULT_MAX_CHUNK_BYTES } from './edot_browser_replay';
-import { splitIntoChunks } from './replay_events';
+import { buildSegmentEvents, RRWEB_EVENT_TYPE, splitIntoChunks } from './replay_events';
+import { REPLAY_PAGE_SNAPSHOTS, type ReplayPageName } from './replay_page_snapshots';
 
 const REPLAY_INDEX = 'logs-rum.replay.otel-default';
 const END = new Date('2026-10-16T12:00:00.000Z').getTime();
@@ -97,6 +98,8 @@ const attribute = (doc: OtelLogDocument, name: string) => doc.attributes?.[name]
 
 interface RrwebNode {
   id: number;
+  tagName?: string;
+  attributes?: Record<string, string>;
   childNodes?: RrwebNode[];
 }
 
@@ -545,6 +548,159 @@ describe('edotBrowser.replaySession', () => {
       expect(averageKilobytes('typical', 30)).toBeLessThan(900);
       expect(averageKilobytes('heavy', 12)).toBeGreaterThan(2_500);
       expect(averageKilobytes('heavy', 12)).toBeLessThan(8_000);
+    });
+  });
+
+  describe('filler padding', () => {
+    const findNode = (
+      node: RrwebNode | undefined,
+      predicate: (candidate: RrwebNode) => boolean
+    ): RrwebNode | undefined => {
+      if (!node) {
+        return undefined;
+      }
+      if (predicate(node)) {
+        return node;
+      }
+      for (const child of node.childNodes ?? []) {
+        const match = findNode(child, predicate);
+        if (match) {
+          return match;
+        }
+      }
+      return undefined;
+    };
+
+    const collectAllIds = (node: RrwebNode, ids: number[] = []): number[] => {
+      ids.push(node.id);
+      node.childNodes?.forEach((child) => collectAllIds(child, ids));
+      return ids;
+    };
+
+    it('wraps filler cards in a padded container with unique node ids on every synthetic page', () => {
+      const pages = (Object.keys(REPLAY_PAGE_SNAPSHOTS) as ReplayPageName[]).filter(
+        (page) => !('skipFillerPadding' in REPLAY_PAGE_SNAPSHOTS[page])
+      );
+
+      pages.forEach((page) => {
+        const events = buildSegmentEvents({
+          page,
+          url: `https://shop.example.com/${page}`,
+          viewport: { width: 390, height: 844 },
+          start: END - 10_000,
+          end: END,
+          size: 'typical',
+          random: createSeededRandom(`filler-padding:${page}`),
+        });
+        const snapshotEvent = events.find(({ type }) => type === RRWEB_EVENT_TYPE.FullSnapshot);
+        expect(snapshotEvent).toBeDefined();
+        const parsed = JSON.parse(snapshotEvent!.json) as RrwebEvent;
+        const root = parsed.data.node!;
+        const body = findNode(root, (node) => node.tagName === 'body');
+        expect(body).toBeDefined();
+
+        // Filler cards should not be direct children of <body>
+        const directCardChildren = (body!.childNodes ?? []).filter(
+          (child) => child.tagName === 'div' && child.attributes?.class === 'card'
+        );
+        expect(directCardChildren).toHaveLength(0);
+
+        const fillerSection = (body!.childNodes ?? []).find((child) => child.tagName === 'section');
+        expect(fillerSection).toBeDefined();
+        expect(fillerSection!.attributes?.style).toContain('padding:');
+        expect(fillerSection!.attributes?.style).toContain('box-sizing: border-box');
+        expect(fillerSection!.childNodes?.length).toBeGreaterThan(0);
+        fillerSection!.childNodes!.forEach((card) => {
+          expect(card.tagName).toBe('div');
+          expect(card.attributes?.class).toBe('card');
+        });
+
+        const allIds = collectAllIds(root);
+        const uniqueIds = new Set(allIds);
+        expect(uniqueIds.size).toBe(allIds.length);
+
+        events
+          .filter(({ type }) => type === RRWEB_EVENT_TYPE.IncrementalSnapshot)
+          .forEach(({ json }) => {
+            const { data } = JSON.parse(json) as RrwebEvent;
+            if (data.source === 0) {
+              (data.adds ?? []).forEach(({ node }) => {
+                expect(uniqueIds.has(node.id)).toBe(false);
+              });
+            }
+          });
+      });
+    });
+
+    it('omits the filler container when the snapshot already satisfies the target size', () => {
+      const events = buildSegmentEvents({
+        page: 'dataTable',
+        url: 'https://shop.example.com/orders',
+        viewport: { width: 390, height: 844 },
+        start: END - 5_000,
+        end: END,
+        size: 'light',
+        random: () => 0,
+      });
+      const snapshotEvent = events.find(({ type }) => type === RRWEB_EVENT_TYPE.FullSnapshot);
+      const parsed = JSON.parse(snapshotEvent!.json) as RrwebEvent;
+      const body = findNode(parsed.data.node, (node) => node.tagName === 'body');
+      const fillerSection = (body?.childNodes ?? []).find((child) => child.tagName === 'section');
+
+      expect(fillerSection).toBeUndefined();
+    });
+  });
+
+  describe('elastic demo snapshots', () => {
+    it('routes elastic.example pages to their recorded synthetic snapshots without filler padding', () => {
+      const elasticSite: EdotBrowserSite = {
+        origin: 'https://www.elastic.example',
+        resources: [],
+        pages: [
+          { path: '/' },
+          { path: '/observability' },
+          { path: '/pricing' },
+          { path: '/security' },
+          { path: '/elasticsearch' },
+          { path: '/cloud' },
+        ],
+      };
+      const elasticApp = edotBrowser.app({
+        serviceName: 'elastic-co-web',
+        environment: 'production',
+      });
+      const client = elasticApp.client(edotBrowser.browserProfiles.chromeMacos, {
+        sessionId: SESSION_ID,
+        tabId: TAB_ID,
+      });
+      const { documents } = edotBrowser.sessionWithDocuments({
+        client,
+        site: elasticSite,
+        health: edotBrowser.healthProfiles.healthy,
+        random: createSeededRandom('elastic-co-replay-test'),
+        pageViews: 8,
+        hardNavigationRate: 1,
+        end: END,
+      });
+      const docs = edotBrowser
+        .replaySession({
+          visits: [{ client, documents }],
+          trigger: 'sampled',
+          size: 'typical',
+          random: createSeededRandom('elastic-co-replay-content'),
+        })
+        .map((event) => event.serialize()[0] as OtelLogDocument);
+
+      const segments = reassemble(docs);
+      expect(segments).toHaveLength(documents.length);
+      segments.forEach(({ events }) => {
+        const meta = events[0].event!;
+        const snapshot = events[1].event!;
+        expect(meta.data.href).toMatch(/^https:\/\/www\.elastic\.example\//);
+        const snapshotJson = JSON.stringify(snapshot.data.node);
+        expect(snapshotJson).toContain('Elastic');
+        expect(snapshotJson).not.toContain('Lorem ipsum');
+      });
     });
   });
 });

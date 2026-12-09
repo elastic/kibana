@@ -123,6 +123,7 @@ describe('EntityInventoryShell', () => {
       const fixtureClient = createFixtureEntityInventoryApiClient();
       const getEntities = jest.fn(fixtureClient.getEntities);
       renderShellAt(path, {
+        ...fixtureClient,
         getTypes: () => Promise.reject(new Error('Types failed')),
         getEntities,
       });
@@ -142,6 +143,7 @@ describe('EntityInventoryShell', () => {
     const { types } = await fixtureClient.getTypes({});
     const getEntities = jest.fn(() => Promise.reject(new Error('Request failed')));
     renderShellAt('/kubernetes', {
+      ...fixtureClient,
       getTypes: async () => ({ types: types.filter(({ type }) => type === 'host') }),
       getEntities,
     });
@@ -188,6 +190,18 @@ describe('EntityInventoryShell', () => {
       'host'
     );
     expect(getTypes).toHaveBeenCalledTimes(1);
+  });
+
+  it('requests the lists that stay mounted again when the page changes', async () => {
+    const fixtureClient = createFixtureEntityInventoryApiClient();
+    const getEntities = jest.fn(fixtureClient.getEntities);
+    const hostRequests = () => getEntities.mock.calls.filter(([type]) => type === 'host');
+    const { history } = renderShellAt('/hosts', { ...fixtureClient, getEntities });
+    await waitFor(() => expect(hostRequests()).toHaveLength(1));
+
+    act(() => history.push('/all-resources'));
+
+    await waitFor(() => expect(hostRequests()).toHaveLength(2));
   });
 
   it('keeps the column choices of a type while another page is open', async () => {

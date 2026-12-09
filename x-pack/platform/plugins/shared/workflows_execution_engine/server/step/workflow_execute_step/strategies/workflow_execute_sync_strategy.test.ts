@@ -27,7 +27,7 @@ const createMockWorkflow = (overrides: Partial<EsWorkflow> = {}): EsWorkflow =>
     definition: {},
     yaml: 'steps: []',
     ...overrides,
-  } as EsWorkflow);
+  }) as EsWorkflow;
 
 describe('WorkflowExecuteSyncStrategy', () => {
   let strategy: WorkflowExecuteSyncStrategy;
@@ -60,6 +60,7 @@ describe('WorkflowExecuteSyncStrategy', () => {
         context: {},
       },
       node: { stepId: 'sync-step-1' },
+      stepExecutionId: 'sync-step-exec-1',
       abortController: new AbortController(),
       getCurrentStepState: jest.fn().mockReturnValue(undefined),
       setCurrentStepState: jest.fn(),
@@ -121,6 +122,7 @@ describe('WorkflowExecuteSyncStrategy', () => {
           parentWorkflowId: 'parent-workflow-id',
           parentWorkflowExecutionId: 'parent-exec-1',
           parentStepId: 'sync-step-1',
+          parentStepExecutionId: 'sync-step-exec-1',
           parentDepth: 0,
         }),
         mockRequest
@@ -224,6 +226,29 @@ describe('WorkflowExecuteSyncStrategy', () => {
         expect.any(Object),
         mockRequest
       );
+    });
+
+    it("passes the parent's fast-resume deadline on to the child unchanged", async () => {
+      const fastResumeUntil = Date.now() + 60_000;
+      (mockStepRuntime.workflowExecution as any).context = { fastResumeUntil };
+
+      await strategy.execute(createMockWorkflow(), {}, 'default', mockRequest, 0, false, 's1');
+
+      expect(mockEngine.executeWorkflow.mock.calls[0][1]).toHaveProperty(
+        'fastResumeUntil',
+        fastResumeUntil
+      );
+    });
+
+    it.each([
+      ['has no deadline', {}],
+      ['has an expired deadline', { fastResumeUntil: Date.now() - 1 }],
+    ])('does not mark the child for a fast resume when the parent %s', async (_, context) => {
+      (mockStepRuntime.workflowExecution as any).context = context;
+
+      await strategy.execute(createMockWorkflow(), {}, 'default', mockRequest, 0, false, 's1');
+
+      expect(mockEngine.executeWorkflow.mock.calls[0][1]).not.toHaveProperty('fastResumeUntil');
     });
 
     it('fails the step instead of waiting when the child is already terminal after start', async () => {

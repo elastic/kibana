@@ -14,8 +14,11 @@ import { httpServerMock } from '@kbn/core/server/mocks';
 import type { AddVersionOpts, VersionedRouteValidation } from '@kbn/core-http-server';
 import { loggerMock } from '@kbn/logging-mocks';
 import { registerAiIndexRoutes } from './ai_indices';
+import { registerRecallRoutes } from './recall';
 import { registerSessionEventsRoutes } from './session_events';
 import { registerSessionMemoryRoutes } from './session_memory';
+import type { SessionMemoryClient } from '../session_memory_client/client';
+import { ContextEngineDisabledError } from '../session_memory_client/errors';
 
 interface ExampleMediaType {
   content: { 'application/json': { examples: Record<string, { value: unknown }> } };
@@ -75,24 +78,37 @@ registerAiIndexRoutes({
   getActions: jest.fn(),
   getAgentBuilder: jest.fn(),
   getWorkflowsManagementApi: jest.fn(),
+  getDreamingScheduleService: jest.fn(),
   getSpaces: jest.fn(),
+});
+
+// The memory write routes learn that Context Engine is off from the session memory client.
+const rejectAsDisabled = async () => {
+  throw new ContextEngineDisabledError();
+};
+const disabledSessionMemoryClient = async (): Promise<SessionMemoryClient> => ({
+  saveEvents: rejectAsDisabled,
+  remember: rejectAsDisabled,
+  forget: rejectAsDisabled,
+  hasMemories: rejectAsDisabled,
 });
 
 registerSessionEventsRoutes({
   router: routerCapturingRoutes,
-  getSpaces: jest.fn(),
-  getSessionEventsService: jest.fn(),
-  getAiIndexService: jest.fn(),
-  isMemoryEnabled: async () => false,
+  getSessionMemoryClient: disabledSessionMemoryClient,
 });
 
 registerSessionMemoryRoutes({
   router: routerCapturingRoutes,
-  getSpaces: jest.fn(),
-  getSessionMemoryService: jest.fn(),
-  getAiIndexService: jest.fn(),
-  isMemoryEnabled: async () => false,
+  getSessionMemoryClient: disabledSessionMemoryClient,
+});
+
+registerRecallRoutes({
+  router: routerCapturingRoutes,
   logger: loggerMock.create(),
+  getRecallClient: async () => {
+    throw new ContextEngineDisabledError();
+  },
 });
 
 const routesWithExamples = registered.flatMap(({ route, opts, handler }) => {
@@ -113,13 +129,15 @@ const examplesOf = ({ content }: ExampleMediaType) =>
 
 const codeSampleBody = ({ lang, source }: CodeSample) =>
   JSON.parse(
-    lang === 'curl' ? /-d '([\s\S]*)'/.exec(source)?.[1] ?? '' : source.slice(source.indexOf('\n'))
+    lang === 'curl'
+      ? (/-d '([\s\S]*)'/.exec(source)?.[1] ?? '')
+      : source.slice(source.indexOf('\n'))
   );
 
 const codeSampleRequest = ({ lang, source }: CodeSample) => {
   const match =
     lang === 'curl'
-      ? /-X (\w+) "https:\/\/\$\{KIBANA_URL\}(\/[^"?]*)/.exec(source)
+      ? /-X (\w+) "\$\{KIBANA_URL\}(\/[^"?]*)/.exec(source)
       : /^(\w+) kbn:(\/[^\s?]*)/.exec(source);
   return match ? `${match[1]} ${match[2]}` : undefined;
 };
@@ -131,7 +149,7 @@ const routePattern = (route: string) =>
 
 describe('route examples', () => {
   it('covers every route that links an example file', () => {
-    expect(routesWithExamples).toHaveLength(10);
+    expect(routesWithExamples).toHaveLength(11);
   });
 
   describe.each(routesWithExamples)('$route', ({ route, validation, examples, handler }) => {

@@ -97,7 +97,7 @@ export interface CloudSecurityDataTableProps {
    * Specify if distribution bar is shown on data table, used to calculate height of data table in virtualized mode
    */
   hasDistributionBar?: boolean;
-  /* Specify Flyout type so the expandable API hook knows what parameter it uses to call the flout */
+  /* Specify Flyout type so the flyout hook knows which finding flyout to open */
   flyoutType?: 'misconfiguration' | 'vulnerability';
 }
 
@@ -138,11 +138,14 @@ export const CloudSecurityDataTable = ({
   const [persistedSettings, setPersistedSettings] = useLocalStorage<UnifiedDataTableSettings>(
     `${columnsLocalStorageKey}:settings`,
     {
-      columns: defaultColumns.reduce((columnSettings, column) => {
-        const columnDefaultSettings = column.width ? { width: column.width } : {};
-        const newColumn = { [column.id]: columnDefaultSettings };
-        return { ...columnSettings, ...newColumn };
-      }, {} as UnifiedDataTableSettings['columns']),
+      columns: defaultColumns.reduce(
+        (columnSettings, column) => {
+          const columnDefaultSettings = column.width ? { width: column.width } : {};
+          const newColumn = { [column.id]: columnDefaultSettings };
+          return { ...columnSettings, ...newColumn };
+        },
+        {} as UnifiedDataTableSettings['columns']
+      ),
     }
   );
 
