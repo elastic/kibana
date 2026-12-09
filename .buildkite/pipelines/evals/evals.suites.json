@@ -113,6 +113,23 @@
       ]
     },
     {
+      "id": "memory-longmemeval-dreaming-events",
+      "name": "Memory LongMemEval-S Dreaming Events",
+      "slackChannel": "#context-engine-alerts-poc",
+      "configPath": "x-pack/platform/packages/shared/context-engine/kbn-evals-suite-context-engine-memory/longmemeval_dreaming_events.playwright.config.ts",
+      "serverConfigSet": "evals_agent_builder",
+      "defaultJudge": "eis-zai-glm-5-2",
+      "description": "Spike: one LongMemEval-S history saved as session events and dreamed with a real model, to check that occurred_at reaches the model (search-team#17382).",
+      "tags": [
+        "platform",
+        "context-engine",
+        "memory"
+      ],
+      "ciLabels": [
+        "evals:memory-longmemeval-dreaming-events"
+      ]
+    },
+    {
       "id": "ml",
       "name": "ML Agent Builder Skills",
       "slackChannel": "#agent-builder-alerts",

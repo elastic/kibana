@@ -45,3 +45,12 @@ export const JUDGE_TRANSPORT_VERSION = 'forced-tool-call-v1';
 
 /** Agent Builder's default per-tool-call result budget (`DEFAULT_MAX_TOOL_RESULT_TOKENS`). */
 export const AGENT_BUILDER_TOOL_RESULT_TOKEN_BUDGET = 20_000;
+
+/** The dreaming events spike: one history saved as session events, then dreamed. */
+export const DREAMING_EVENTS_QUESTION_ID = 'gpt4_59149c77';
+export const DREAMING_EVENTS_DATASET_NAME = 'context-engine-memory: longmemeval-dreaming-events-v1';
+export const DREAMING_EVENTS_SUITE_VERSION = 'longmemeval-dreaming-events-suite-v1';
+export const DREAMING_EVENTS_DATED_SHARE_EVALUATOR = 'dreaming-history-dated-share';
+export const DREAMING_EVENTS_CURRENT_YEAR_SHARE_EVALUATOR = 'dreaming-current-year-share';
+export const DREAMING_EVENTS_COUNT_EVALUATOR = 'dreaming-knowledge-count';
+export const DREAMING_EVENTS_TOTAL_COST_EVALUATOR = 'total-cost-usd';
