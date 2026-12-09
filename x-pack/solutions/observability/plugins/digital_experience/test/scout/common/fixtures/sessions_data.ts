@@ -276,7 +276,11 @@ const areSessionsInstalled = async (kbnClient: KbnClient): Promise<boolean> => {
  */
 export const removeSessionsTask = async (
   kbnClient: KbnClient,
-  taskIds: readonly string[] = [SESSIONS_TASK_ID, MOBILE_SESSIONS_TASK_ID, SESSIONS_RETENTION_TASK_ID]
+  taskIds: readonly string[] = [
+    SESSIONS_TASK_ID,
+    MOBILE_SESSIONS_TASK_ID,
+    SESSIONS_RETENTION_TASK_ID,
+  ]
 ) => {
   for (const taskId of taskIds) {
     await kbnClient.request({
