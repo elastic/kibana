@@ -19,7 +19,7 @@ export const createThreadCreatedEvent = (
   id: 'thread-created-1',
   type: TimelineEventType.threadCreated,
   created_at: '2025-01-01T11:50:00.000Z',
-  actor: { type: EventActorType.user, id: 'user-1', full_name: 'Cameron Diaz' },
+  actor: { type: EventActorType.user, id: 'user-1', full_name: 'Jane Doe' },
   data: {
     conversation_id: 'thread-1',
     cut_event_id: 'event-1',

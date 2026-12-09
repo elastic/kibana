@@ -13,18 +13,10 @@ import { appPaths } from '../utils/app_paths';
 import { useNavigation } from './use_navigation';
 
 export interface ConversationLink {
-  /** The conversation in the Agent Builder app. Kibana handles it as in-app navigation. */
   href: string;
-  /** Set only when embedded: opens the conversation in place instead of leaving for the app. */
   onClick?: (event: React.MouseEvent) => void;
 }
 
-/**
- * A link to another conversation that works both in the app and embedded.
- *
- * @param target - The conversation to link to and the agent it belongs to.
- * @returns The link, or undefined until both ids are known.
- */
 export const useConversationLink = ({
   agentId,
   conversationId,

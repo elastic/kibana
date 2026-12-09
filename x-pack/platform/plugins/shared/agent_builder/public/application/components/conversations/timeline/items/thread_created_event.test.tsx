@@ -38,7 +38,7 @@ describe('ThreadCreatedEvent', () => {
     jest.mocked(useAgentId).mockReturnValue('agent-1');
     jest.mocked(useIsSharedConversation).mockReturnValue(false);
     jest.mocked(useUserMessageAuthor).mockReturnValue({
-      name: 'Cameron Diaz',
+      name: 'Jane Doe',
       isCurrentUser: false,
     });
     jest
@@ -62,7 +62,7 @@ describe('ThreadCreatedEvent', () => {
       'href',
       '/app/agent_builder/agents/agent-1/conversations/thread-1'
     );
-    expect(screen.getByText('Cameron Diaz')).toBeInTheDocument();
+    expect(screen.getByText('Jane Doe')).toBeInTheDocument();
     expect(screen.getByTestId('agentBuilderThreadCreatedPreview')).toHaveTextContent(
       'Compare with the previous 24 hours'
     );
