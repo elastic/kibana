@@ -58,8 +58,9 @@ const lastValueCriterion: CustomMetricExpressionParams = {
 
 // The parts of the rule's search response these tests check
 interface GroupAggregations {
-  currentPeriod: { buckets: { all?: { aggregatedValue?: { value: number | null } } } };
-  currentPeriodDocs?: { doc_count: number };
+  currentPeriod: {
+    buckets: { all?: { doc_count: number; aggregatedValue?: { value: number | null } } };
+  };
   lastPeriod?: { doc_count: number };
   missingGroup?: { value: number };
   shouldTrigger?: { value: number };
@@ -190,7 +191,7 @@ describe('Custom threshold last_value queries against Elasticsearch', () => {
         groupBy: GROUP_BY,
         lastPeriodEnd: LAST_PERIOD_END,
       });
-      delete request.aggs.groupings.aggs.currentPeriod.aggs._aggregatedValue_A_has_value;
+      delete request.aggs.groupings.aggs.currentPeriod.aggs._aggregatedValue_A.aggs.has_value;
 
       const error = await esClient.search(request).then(
         () => undefined,
@@ -211,7 +212,6 @@ describe('Custom threshold last_value queries against Elasticsearch', () => {
       ]);
       expect(getGroup(aggregations, 'host-a')).toMatchObject({
         currentPeriod: { buckets: { all: { aggregatedValue: { value: 0.56 } } } },
-        currentPeriodDocs: { doc_count: 4 },
         shouldTrigger: { value: 1 },
       });
     });
@@ -260,18 +260,15 @@ describe('Custom threshold last_value queries against Elasticsearch', () => {
       ])
     );
 
-    it('the search removes the current window bucket of that group and flags it missing from the separate count', async () => {
+    it('the search keeps the empty current window bucket of that group and flags it missing', async () => {
       const aggregations = await search(
         buildSearchRequest(index, { groupBy: GROUP_BY, lastPeriodEnd: LAST_PERIOD_END })
       );
       const hostC = getGroup(aggregations, 'host-c');
 
-      expect(hostC?.currentPeriod.buckets).toEqual({});
-      expect(hostC).toMatchObject({
-        lastPeriod: { doc_count: 1 },
-        currentPeriodDocs: { doc_count: 0 },
-        missingGroup: { value: 1 },
-      });
+      expect(hostC?.currentPeriod.buckets.all).toMatchObject({ doc_count: 0 });
+      expect(hostC?.currentPeriod.buckets.all?.aggregatedValue).toBeUndefined();
+      expect(hostC).toMatchObject({ lastPeriod: { doc_count: 1 }, missingGroup: { value: 1 } });
       expect(getGroup(aggregations, 'host-a')).toMatchObject({
         currentPeriod: { buckets: { all: { aggregatedValue: { value: 0.56 } } } },
         missingGroup: { value: 0 },
@@ -296,10 +293,13 @@ describe('Custom threshold last_value queries against Elasticsearch', () => {
 
     beforeAll(() => indexDocuments(index, withoutValue('host-e', IN_CURRENT_WINDOW)));
 
-    it('the search succeeds without a current window bucket', async () => {
+    it('the search succeeds with a current window bucket that has no value', async () => {
       const aggregations = await search(buildSearchRequest(index));
 
-      expect(aggregations?.all?.buckets.all?.currentPeriod.buckets).toEqual({});
+      const current = aggregations?.all?.buckets.all?.currentPeriod.buckets.all;
+
+      expect(current).toMatchObject({ doc_count: 4 });
+      expect(current?.aggregatedValue).toBeUndefined();
     });
 
     it('reports no data for the whole rule', async () => {

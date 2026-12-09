@@ -41,8 +41,7 @@ interface AggregatedValue {
 interface Aggs {
   currentPeriod: {
     buckets: {
-      // Missing when a last value selector removed it because no document carried the field
-      all?: {
+      all: {
         doc_count: number;
         aggregatedValue?: AggregatedValue;
       };
@@ -90,22 +89,6 @@ interface ResponseAggregations extends Partial<Aggs> {
   };
 }
 
-interface ElasticsearchErrorCause {
-  type?: unknown;
-  reason?: unknown;
-  root_cause?: unknown;
-  caused_by?: unknown;
-}
-
-interface ElasticsearchError {
-  message?: unknown;
-  meta?: {
-    body?: {
-      error?: unknown;
-    };
-  };
-}
-
 const createNoDataResponse = (): GetDataResponse => ({
   [UNGROUPED_FACTORY_KEY]: {
     value: null,
@@ -114,49 +97,6 @@ const createNoDataResponse = (): GetDataResponse => ({
     bucketKey: { groupBy0: UNGROUPED_FACTORY_KEY },
   },
 });
-
-// ES BucketHelpers throws this when top_metrics returns null (no docs); the same prefix appears in
-// two other BucketHelpers errors, but only the null-value branch fires for last_value aggs, so the
-// .includes() match below is safe.
-const LAST_VALUE_NO_DATA_ERROR_REASON =
-  'buckets_path must reference either a number value or a single value numeric metric aggregation';
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null;
-
-const hasLastValueNoDataReason = (errorCause: unknown): boolean => {
-  if (!isRecord(errorCause)) {
-    return false;
-  }
-
-  const {
-    reason,
-    root_cause: rootCause,
-    caused_by: causedBy,
-  } = errorCause as ElasticsearchErrorCause;
-  if (typeof reason === 'string' && reason.includes(LAST_VALUE_NO_DATA_ERROR_REASON)) {
-    return true;
-  }
-
-  if (Array.isArray(rootCause) && rootCause.some(hasLastValueNoDataReason)) {
-    return true;
-  }
-
-  return hasLastValueNoDataReason(causedBy);
-};
-
-const isLastValueNoDataError = (error: unknown): boolean => {
-  if (!isRecord(error)) {
-    return false;
-  }
-
-  const { message, meta } = error as ElasticsearchError;
-  if (typeof message === 'string' && message.includes(LAST_VALUE_NO_DATA_ERROR_REASON)) {
-    return true;
-  }
-
-  return hasLastValueNoDataReason(meta?.body?.error);
-};
 
 const createContainerList = (containerContext: ContainerContext) => {
   return containerContext.buckets
@@ -209,7 +149,7 @@ export const getData = async (
           containerContext,
         } = bucket;
 
-        const aggregatedValue = currentPeriod.buckets.all?.aggregatedValue;
+        const { aggregatedValue } = currentPeriod.buckets.all;
 
         const containerList = containerContext ? createContainerList(containerContext) : undefined;
 
@@ -269,7 +209,7 @@ export const getData = async (
     if (aggs.all?.buckets.all) {
       const { currentPeriod, shouldWarn, shouldTrigger } = aggs.all.buckets.all;
 
-      const aggregatedValue = currentPeriod.buckets.all?.aggregatedValue;
+      const { aggregatedValue } = currentPeriod.buckets.all;
       const value = aggregatedValue ? aggregatedValue.value : null;
       return {
         [UNGROUPED_FACTORY_KEY]: {
@@ -307,17 +247,7 @@ export const getData = async (
       fieldsExisted
     ),
   };
-  let body: SearchResponse<undefined, ResponseAggregations>;
-  try {
-    body = await esClient.search<undefined, ResponseAggregations>(request);
-  } catch (error) {
-    // A grouped search must never collapse into the ungrouped no-data response, so it rethrows and the run keeps its alerts
-    if (!groupBy && isLastValueNoDataError(error)) {
-      logger.debug(`Swallowed ES bucket_script error for last_value no-data condition: ${error}`);
-      return createNoDataResponse();
-    }
-    throw error;
-  }
+  const body = await esClient.search<undefined, ResponseAggregations>(request);
 
   const { aggregations, _shards } = body;
   if (aggregations) {

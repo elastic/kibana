@@ -231,27 +231,11 @@ describe('createCustomMetricsAggregations', () => {
         '@timestamp'
       ) as Record<string, any>;
 
-      expect(aggregations._aggregatedValue_A.filter.bool.must).toEqual([
+      expect(aggregations._aggregatedValue_A.filters.filters.matched.bool.must).toEqual([
         { exists: { field: 'metric' } },
         filterQuery,
       ]);
       expect(getBucketsPath(aggregations)).toEqual({ A: 'aggregatedValue_A' });
-    });
-
-    it('declares the last_value selector before the scripts that read the value', () => {
-      const aggregations = createCustomMetricsAggregations(
-        'aggregatedValue',
-        [{ name: 'A', aggType: Aggregators.LAST_VALUE, field: 'metric' }],
-        timeFrame,
-        '@timestamp'
-      ) as Record<string, any>;
-
-      expect(Object.keys(aggregations)).toEqual([
-        '_aggregatedValue_A',
-        '_aggregatedValue_A_has_value',
-        'aggregatedValue_A',
-        'aggregatedValue',
-      ]);
     });
 
     it('throws when the filter is not valid KQL', () => {

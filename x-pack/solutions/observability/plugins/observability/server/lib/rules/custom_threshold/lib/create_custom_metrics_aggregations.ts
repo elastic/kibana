@@ -13,7 +13,6 @@ import { Aggregators } from '../../../../../common/custom_threshold_rule/types';
 import {
   createLastValueAggBucket,
   createLastValueAggBucketScript,
-  createLastValueAggBucketSelector,
 } from './create_last_value_aggregation';
 import { createRateAggsBuckets, createRateAggsBucketScript } from './create_rate_aggregation';
 
@@ -110,8 +109,6 @@ export const createCustomMetricsAggregations = (
         ? {
             ...acc,
             ...createLastValueAggBucket(key, timeFieldName, metric.field, filterQuery),
-            // Elasticsearch runs independent pipeline aggregations in declaration order, so the selector must come before the script
-            ...createLastValueAggBucketSelector(key),
             ...createLastValueAggBucketScript(key, metric.field),
           }
         : {
