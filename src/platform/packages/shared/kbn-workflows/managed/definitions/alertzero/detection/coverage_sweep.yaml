@@ -77,6 +77,9 @@ consts:
   # The template language has no empty-list literal. `| default: []` returns nothing.
   # This constant is the empty-list fallback.
   no_rows: []
+  # Coverage actions whose proposals can go stale when their rule changes.
+  enable_action: system-alertzero-action-enable-rule
+  install_action: system-alertzero-action-install-prebuilt-rule
 steps:
   # Pre-checks: the sweep checks its dependencies before anything else, so a missing one
   # starts no review, opens no investigation and calls no model.
@@ -144,6 +147,135 @@ steps:
         AlertZero or one of its dependencies (Agentic Investigations, proposals) is
         unavailable in this space, or this Worker cannot read AlertZero. Rule Coverage
         can't open investigations or proposals. No reviews were started. {{ steps.check_alertzero.error.message }}
+
+  # Expire pending coverage proposals whose rule changed after they were created, so
+  # nobody is asked to approve a change that can't be applied as proposed. The actions
+  # run the same checks at approval, because an analyst can approve between sweeps.
+  # A failure here expires nothing and never stops the sweep.
+  - name: list_pending_coverage_proposals
+    type: kibana.request
+    with:
+      method: GET
+      path: "/s/{{ workflow.spaceId }}/internal/proposals"
+      headers:
+        elastic-api-version: "1"
+      query:
+        status: pending
+        origin: alertzero
+        category: configure
+        size: 100
+    on-failure:
+      continue: true
+
+  - name: expire_stale_enable_proposals
+    type: foreach
+    foreach: "${{ steps.list_pending_coverage_proposals.output.proposals | default: consts.no_rows | where: 'actionWorkflowId', consts.enable_action }}"
+    steps:
+      - name: fetch_proposal_rule
+        type: kibana.request
+        with:
+          method: GET
+          path: "/s/{{ workflow.spaceId }}/api/detection_engine/rules?id={{ foreach.item.actionInput.id | url_encode }}"
+          headers:
+            elastic-api-version: "2023-10-31"
+        on-failure:
+          continue: true
+
+      - name: expire_deleted_rule_proposal
+        type: proposals.updateProposal
+        if: "${{ steps.fetch_proposal_rule.error != nil and steps.fetch_proposal_rule.error.message contains 'HTTP 404' }}"
+        with:
+          proposalId: "{{ foreach.item.id }}"
+          status: expired
+          rationale: >-
+            The rule was deleted after this proposal was created, so it can't be enabled.
+        on-failure:
+          continue: true
+
+      # A rule enabled by hand stays proposed even if it was also edited: approving it
+      # changes nothing and the action says so in the investigation.
+      - name: expire_changed_rule_proposal
+        type: proposals.updateProposal
+        if: >-
+          ${{ steps.fetch_proposal_rule.error == nil
+            and steps.fetch_proposal_rule.output.enabled != true
+            and foreach.item.actionInput.expected_revision != nil
+            and steps.fetch_proposal_rule.output.revision != foreach.item.actionInput.expected_revision }}
+        with:
+          proposalId: "{{ foreach.item.id }}"
+          status: expired
+          rationale: >-
+            The rule "{{ steps.fetch_proposal_rule.output.name }}" was changed by
+            "{{ steps.fetch_proposal_rule.output.updated_by }}" after this proposal was
+            created, so it can't be enabled.
+        on-failure:
+          continue: true
+
+  - name: expire_stale_install_proposals
+    type: foreach
+    foreach: "${{ steps.list_pending_coverage_proposals.output.proposals | default: consts.no_rows | where: 'actionWorkflowId', consts.install_action }}"
+    steps:
+      # The lookup is by exact signature id; only a 404 means not installed.
+      - name: find_installed_rule
+        type: kibana.request
+        with:
+          method: GET
+          path: "/s/{{ workflow.spaceId }}/api/detection_engine/rules?rule_id={{ foreach.item.actionInput.rule_id | url_encode }}"
+          headers:
+            elastic-api-version: "2023-10-31"
+        on-failure:
+          continue: true
+
+      - name: expire_installed_rule_proposal
+        type: proposals.updateProposal
+        if: "${{ steps.find_installed_rule.error == nil and steps.find_installed_rule.output.id != nil }}"
+        with:
+          proposalId: "{{ foreach.item.id }}"
+          status: expired
+          rationale: >-
+            The rule "{{ steps.find_installed_rule.output.name }}" was installed after this
+            proposal was created.
+        on-failure:
+          continue: true
+
+      # The installation review lists only the latest version of each rule not yet
+      # installed.
+      - name: review_prebuilt_rule
+        type: kibana.request
+        if: "${{ steps.find_installed_rule.error != nil and steps.find_installed_rule.error.message contains 'HTTP 404' }}"
+        with:
+          method: POST
+          path: "/s/{{ workflow.spaceId }}/internal/detection_engine/prebuilt_rules/installation/_review"
+          headers:
+            kbn-xsrf: "true"
+            elastic-api-version: "1"
+            Content-Type: application/json
+          body:
+            page: 1
+            per_page: 1
+            filter:
+              term: 'security-rule.rule_id: "{{ foreach.item.actionInput.rule_id }}"'
+            fields: [rule_id, version, name]
+        on-failure:
+          continue: true
+
+      # A rule missing from the review is left alone: it may only be hidden from this
+      # Worker, as machine learning rules are without machine learning privileges.
+      - name: expire_version_changed_proposal
+        type: proposals.updateProposal
+        if: >-
+          ${{ steps.review_prebuilt_rule.error == nil
+            and steps.review_prebuilt_rule.output.rules[0].rule_id == foreach.item.actionInput.rule_id
+            and steps.review_prebuilt_rule.output.rules[0].version != foreach.item.actionInput.version }}
+        with:
+          proposalId: "{{ foreach.item.id }}"
+          status: expired
+          rationale: >-
+            The rule "{{ steps.review_prebuilt_rule.output.rules[0].name }}" is now at version
+            {{ steps.review_prebuilt_rule.output.rules[0].version }}, but this proposal was for
+            version {{ foreach.item.actionInput.version }}.
+        on-failure:
+          continue: true
 
   # Step 1 of 8: list the reviews that are active in this space. A review is active from
   # its start until it ends. Each review has the concurrency key

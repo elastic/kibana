@@ -2653,8 +2653,176 @@ describe('detection rule workflows', () => {
           'report_worker_blocked',
           'fail_context_engine_unavailable',
           'fail_alertzero_unavailable',
-          'list_active_reviews',
+          'list_pending_coverage_proposals',
         ]);
+      });
+
+      describe('expiring stale coverage proposals', () => {
+        const enable = {
+          id: 'proposal-1',
+          actionWorkflowId: 'system-alertzero-action-enable-rule',
+          actionInput: { id: 'rule-1', expected_revision: 0 },
+        };
+        const install = {
+          id: 'proposal-2',
+          actionWorkflowId: 'system-alertzero-action-install-prebuilt-rule',
+          actionInput: { rule_id: 'prebuilt-1', version: 3 },
+        };
+        const edit = { id: 'proposal-3', actionWorkflowId: 'system-alertzero-action-edit-rule' };
+        const confirm = { id: 'proposal-4' };
+        const expireSteps = sweepSteps.filter(({ type }) => type === 'proposals.updateProposal');
+        const fired = (context: Record<string, unknown>) =>
+          expireSteps
+            .filter(({ if: condition }) => resolveExpression(condition, context) === true)
+            .map(({ name }) => name);
+        const notFound = { error: { message: 'HTTP 404: Not Found' } };
+        const serverError = { error: { message: 'HTTP 500: Internal Server Error' } };
+
+        it('expires before it looks for gaps, so a stale proposal is gone the same sweep', () => {
+          const names = sweepSteps.map(({ name }) => name);
+
+          expect(names.indexOf('expire_stale_install_proposals')).toBeLessThan(
+            names.indexOf('list_active_reviews')
+          );
+        });
+
+        it('checks each loop only for its own action, and nothing else in the queue', () => {
+          const context = {
+            consts,
+            steps: {
+              list_pending_coverage_proposals: {
+                output: { proposals: [enable, install, edit, confirm] },
+              },
+            },
+          };
+          const loop = (name: string) =>
+            resolveExpression((step(name) as NestedStep & { foreach?: string }).foreach, context);
+
+          expect(loop('expire_stale_enable_proposals')).toEqual([enable]);
+          expect(loop('expire_stale_install_proposals')).toEqual([install]);
+        });
+
+        it('expires nothing when the proposals cannot be listed', () => {
+          const context = { consts, steps: { list_pending_coverage_proposals: serverError } };
+
+          for (const name of ['expire_stale_enable_proposals', 'expire_stale_install_proposals']) {
+            expect(
+              resolveExpression((step(name) as NestedStep & { foreach?: string }).foreach, context)
+            ).toEqual([]);
+          }
+        });
+
+        it('never stops the sweep', () => {
+          const names = [
+            'list_pending_coverage_proposals',
+            'fetch_proposal_rule',
+            'find_installed_rule',
+            'review_prebuilt_rule',
+            ...expireSteps.map(({ name }) => name),
+          ];
+
+          expect(expireSteps).toHaveLength(4);
+          for (const name of names) {
+            expect(step(name)['on-failure']).toEqual({ continue: true });
+          }
+        });
+
+        it.each([
+          ['a deleted rule', notFound, ['expire_deleted_rule_proposal']],
+          ['a failed rule read', serverError, []],
+          [
+            'an edited rule',
+            { output: { revision: 1, enabled: false } },
+            ['expire_changed_rule_proposal'],
+          ],
+          ['an unchanged rule', { output: { revision: 0, enabled: false } }, []],
+          // Enabling bumps the revision. The action succeeds with a note on approval.
+          ['a rule enabled by hand', { output: { revision: 1, enabled: true } }, []],
+        ])('handles an enable proposal for %s', (_, rule, expected) => {
+          expect(fired({ foreach: { item: enable }, steps: { fetch_proposal_rule: rule } })).toEqual(
+            expected
+          );
+        });
+
+        it('leaves an enable proposal without a revision alone', () => {
+          const context = {
+            foreach: { item: { ...enable, actionInput: { id: 'rule-1' } } },
+            steps: { fetch_proposal_rule: { output: { revision: 3, enabled: false } } },
+          };
+
+          expect(fired(context)).toEqual([]);
+        });
+
+        const reviewed = (rule?: Record<string, unknown>) => ({
+          output: { rules: rule ? [rule] : [] },
+        });
+
+        it.each([
+          [
+            'a rule installed since',
+            { output: { id: 'rule-9', name: 'Rule' } },
+            undefined,
+            ['expire_installed_rule_proposal'],
+          ],
+          ['a failed rule lookup', serverError, undefined, []],
+          ['a rule still at its version', notFound, reviewed({ rule_id: 'prebuilt-1', version: 3 }), []],
+          [
+            'a newer package version',
+            notFound,
+            reviewed({ rule_id: 'prebuilt-1', version: 4 }),
+            ['expire_version_changed_proposal'],
+          ],
+          // Machine learning rules are hidden without machine learning privileges.
+          ['a rule missing from the review', notFound, reviewed(), []],
+          ['another rule matched by the filter', notFound, reviewed({ rule_id: 'x', version: 4 }), []],
+          ['a failed review', notFound, serverError, []],
+        ])('handles an install proposal for %s', (_, installed, packaged, expected) => {
+          const context = {
+            foreach: { item: install },
+            steps: { find_installed_rule: installed, review_prebuilt_rule: packaged },
+          };
+
+          expect(fired(context)).toEqual(expected);
+        });
+
+        it.each([
+          ['a rule that is not installed', notFound, true],
+          ['an installed rule', { output: { id: 'rule-9' } }, false],
+          ['a failed rule lookup', serverError, false],
+        ])('reads the package only for %s', (_, installed, expected) => {
+          const condition = step('review_prebuilt_rule').if;
+
+          expect(
+            resolveExpression(condition, { steps: { find_installed_rule: installed } }) === true
+          ).toBe(expected);
+        });
+
+        it('explains why in plain text', async () => {
+          const context = {
+            foreach: { item: install },
+            steps: {
+              fetch_proposal_rule: { output: { name: 'Rule A', updated_by: 'jane' } },
+              find_installed_rule: { output: { name: 'Rule B' } },
+              review_prebuilt_rule: reviewed({ name: 'Rule B', version: 4 }),
+            },
+          };
+          const engine = createWorkflowLiquidEngine();
+          const rationales = await Promise.all(
+            expireSteps.map(({ with: input }) =>
+              engine.parseAndRender(String(input?.rationale), context)
+            )
+          );
+
+          expect(expireSteps.map(({ with: input }) => input?.status)).toEqual(
+            expireSteps.map(() => 'expired')
+          );
+          expect(rationales.map((text) => text.replace(/\s+/g, ' '))).toEqual([
+            "The rule was deleted after this proposal was created, so it can't be enabled.",
+            'The rule "Rule A" was changed by "jane" after this proposal was created, so it can\'t be enabled.',
+            'The rule "Rule B" was installed after this proposal was created.',
+            'The rule "Rule B" is now at version 4, but this proposal was for version 3.',
+          ]);
+        });
       });
 
       // Reviews record decisions through Context Engine. With it off, a decided gap stays
