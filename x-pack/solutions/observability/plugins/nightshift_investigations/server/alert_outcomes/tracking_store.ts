@@ -42,6 +42,7 @@ const trackingStorageSettings = {
       check_count: types.long({}),
       consecutive_failures: types.long({}),
       recovered_seen_at: types.date({}),
+      reported_recovered_at: types.date({}),
       recovering_since: types.date({}),
       recovery_execution_id: types.keyword({}),
     },

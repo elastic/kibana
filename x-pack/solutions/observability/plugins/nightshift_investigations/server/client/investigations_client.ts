@@ -93,6 +93,7 @@ import {
   DEFAULT_INVESTIGATION_TRIGGER_TYPE,
   freeFormContextSchema,
 } from '../../common';
+import type { RecoveryWindow } from '../alert_outcomes/poll';
 import type { AlertRef, TrackingRecord } from '../alert_outcomes/types';
 import {
   buildAlertRecoveredFollowUpMessage,
@@ -1826,7 +1827,7 @@ export class NightshiftInvestigationsClient {
    */
   async followUpExternalAlertRecovery(
     record: Pick<TrackingRecord, 'investigation_id' | 'subject_type'> & { ref: AlertRef },
-    checkWindow: { firingAt: string; recoveredBy: string; reportedRecoveredAt?: string }
+    checkWindow: RecoveryWindow
   ): Promise<{ investigation_id: string; execution_id: string } | undefined> {
     if (!(await this.checkInfrastructureAvailability())) {
       throw new InvestigationUnavailableError('Investigations are not available');

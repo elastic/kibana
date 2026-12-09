@@ -160,6 +160,8 @@ export interface TrackingRecord {
   check_count?: number;
   consecutive_failures: number;
   recovered_seen_at?: string;
+  /** The recovery time the source reported, kept with the claim so a retried round still has it. */
+  reported_recovered_at?: string;
   recovering_since?: string;
   recovery_execution_id?: string;
 }
