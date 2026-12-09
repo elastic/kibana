@@ -11,6 +11,7 @@ import { compileUrlMatcher } from '../contract/match_operation';
 import { isRecord } from '../schema/schema_walk';
 import type { ContractOperation, OperationServer, ServerVariable } from '../contract/operation';
 import type { OpenApiDocument } from '../schema/types';
+import { TEMPLATE_VARIABLE, URL_ORIGIN } from '../contract/url_templates';
 
 /** RFC 7523's grant type, which service accounts (e.g. Google's) use to trade a signed JWT. */
 export const JWT_BEARER = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
@@ -79,8 +80,7 @@ export const toGrantMap = (grants: Iterable<TokenGrant>): Map<string, TokenGrant
 };
 
 export const ABSOLUTE_URL = /^[a-z][a-z\d+.-]*:/i;
-const ORIGIN = /^([a-z][a-z\d+.-]*:\/\/[^/?#]*)(.*)$/i;
-const TEMPLATE_VARIABLE = /\{[^}]+\}/g;
+const TEMPLATE_VARIABLES = new RegExp(TEMPLATE_VARIABLE, 'g');
 // OpenAPI's default when a spec declares no servers.
 const DEFAULT_SERVER: OperationServer = { url: '/', variables: {} };
 
@@ -109,12 +109,12 @@ const resolveTokenUrl = (
   url: string,
   { url: base, variables }: OperationServer
 ): OperationServer[] => {
-  new URL(url.replace(TEMPLATE_VARIABLE, '0'), 'https://relative.invalid');
+  new URL(url.replace(TEMPLATE_VARIABLES, '0'), 'https://relative.invalid');
   if (ABSOLUTE_URL.test(url)) {
     return [{ url: withoutQuery(url), variables }];
   }
   // Relative servers such as `/v1` have no origin, and their token URLs match on the path only.
-  const [, origin = '', basePath = base] = ORIGIN.exec(base) ?? [];
+  const [, origin = '', basePath = base] = URL_ORIGIN.exec(base) ?? [];
   if (url.startsWith('//')) {
     // A server such as `/v1` has no scheme to take, and the URL only matches by host with one. A
     // scheme that is a variable, `{protocol}://…`, is each value it allows.
@@ -284,7 +284,7 @@ const compileListedUrl = (url: string, describe: string): ((url: URL) => boolean
     throw new Error(`The ${describe} ${JSON.stringify(url)} must be an absolute URL`);
   }
   try {
-    new URL(url.replace(TEMPLATE_VARIABLE, '0'));
+    new URL(url.replace(TEMPLATE_VARIABLES, '0'));
   } catch {
     throw new Error(`The ${describe} ${JSON.stringify(url)} is not a valid URL`);
   }

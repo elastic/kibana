@@ -11,15 +11,7 @@ import type { ContractResponse } from '../types';
 import type { ContractOperation } from '../operation';
 import { findResponse } from '../validate_response';
 import { isBareXmlValue, isXmlMediaType, toXml } from './xml_codec';
-
-const mediaTypeOf = (contentType: string | undefined): string =>
-  (contentType ?? '').split(';')[0].trim().toLowerCase();
-
-const getHeader = (
-  headers: Readonly<Record<string, string>> | undefined,
-  name: string
-): string | undefined =>
-  Object.entries(headers ?? {}).find(([key]) => key.toLowerCase() === name)?.[1];
+import { getHeader, getMediaType } from '../http_fields';
 
 /**
  * Writes an XML response's body as XML when it is a value, as samples and fixtures give it,
@@ -29,13 +21,13 @@ export const serializeXmlBody = (
   operation: ContractOperation,
   response: ContractResponse
 ): ContractResponse => {
-  const mediaType = mediaTypeOf(getHeader(response.headers, 'content-type'));
+  const mediaType = getMediaType(getHeader(response.headers, 'content-type'));
   const { body } = response;
   if (!isXmlMediaType(mediaType) || body === undefined || body === null) {
     return response;
   }
   const content = findResponse(operation.responses, response.statusCode)?.contents.find(
-    (candidate) => mediaTypeOf(candidate.mediaType) === mediaType
+    (candidate) => getMediaType(candidate.mediaType) === mediaType
   );
   const schema = content?.schema?.schema;
   const { document } = operation.spec;

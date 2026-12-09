@@ -8,7 +8,7 @@
  */
 
 import type { ContractRequest, ContractResponse } from '../contract/types';
-import { isJsonMediaType } from '../contract/validate_content';
+import { getHeader, isJsonMediaType, toParameterRecord } from '../contract/http_fields';
 import { JSON_HEADERS } from '../contract/json_headers';
 
 /** `METHOD origin/path`, without the query string: how calls name the request that made them. */
@@ -21,15 +21,6 @@ export const noMatchingOperation = (statusCode: number, detail: string): Contrac
   headers: JSON_HEADERS,
   body: { title: 'No matching operation', detail },
 });
-
-const toQuery = (params: URLSearchParams): Record<string, string | string[]> => {
-  const query: Record<string, string | string[]> = {};
-  for (const key of new Set(params.keys())) {
-    const values = params.getAll(key);
-    query[key] = values.length === 1 ? values[0] : values;
-  }
-  return query;
-};
 
 export const toContractRequest = async (request: Request): Promise<ContractRequest> => {
   const url = new URL(request.url);
@@ -53,7 +44,7 @@ export const toContractRequest = async (request: Request): Promise<ContractReque
   return {
     method: request.method.toLowerCase(),
     url,
-    query: toQuery(url.searchParams),
+    query: toParameterRecord(url.searchParams),
     headers,
     body,
     ...(bodyError === undefined ? {} : { bodyError }),
@@ -68,10 +59,8 @@ export const withoutNullBody = (response: ContractResponse): ContractResponse =>
   NULL_BODY_STATUSES.has(response.statusCode) ? { ...response, body: undefined } : response;
 
 // JSON bodies are serialized whatever their value, so a JSON string or `null` stays JSON.
-const isJsonContent = (headers: ContractResponse['headers'] = {}): boolean =>
-  Object.entries(headers).some(
-    ([name, value]) => name.toLowerCase() === 'content-type' && isJsonMediaType(value)
-  );
+const isJsonContent = (headers: ContractResponse['headers']): boolean =>
+  isJsonMediaType(getHeader(headers, 'content-type'));
 
 export const toResponse = ({ statusCode, headers, body }: ContractResponse): Response => {
   const payload =

@@ -25,6 +25,7 @@ import type { PaginationDescriptor } from './pagination_descriptor';
 import type { RequestMatcher } from './request_match';
 import { countConditions, matchesRequest } from './request_match';
 import type { RecordedExchange, StoredResponse } from './response_engine';
+import { getHeader } from '../contract/http_fields';
 
 export interface RecordedCollection {
   readonly items: readonly unknown[];
@@ -47,8 +48,7 @@ const readRecordedNext = (
   pagination: PaginationDescriptor,
   { headers = {}, body }: StoredResponse
 ): unknown => {
-  const header = (name: string) =>
-    Object.entries(headers).find(([key]) => key.toLowerCase() === name.toLowerCase())?.[1];
+  const header = (name: string) => getHeader(headers, name);
   let url: unknown;
   if (pagination.style === 'cursor') {
     const { in: nextIn = 'body', itemsPath, nextPath } = pagination.response;

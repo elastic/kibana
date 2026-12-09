@@ -14,6 +14,7 @@ import { validateValue } from '../schema/schema_violations';
 import type { ContractOperation, OperationParameter } from './operation';
 import type { Violation } from '../schema/types';
 import { validateContent } from './validate_content';
+import { isJsonMediaType } from './http_fields';
 
 export interface RequestInput extends ParameterInput {
   /** Parsed JSON, or the raw text for other media types. */
@@ -35,7 +36,7 @@ const checkContentParameter = (
     return [];
   }
   let parsed = value;
-  if (typeof value === 'string' && /[/+]json$/.test(content.mediaType.split(';')[0].trim())) {
+  if (typeof value === 'string' && isJsonMediaType(content.mediaType)) {
     try {
       parsed = JSON.parse(value);
     } catch (error) {

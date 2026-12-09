@@ -13,19 +13,9 @@ import type { Direction } from '../schema/schema_violations';
 import { validateValue } from '../schema/schema_violations';
 import type { ContractOperation, MediaTypeContent } from './operation';
 import type { Violation } from '../schema/types';
-
-const FORM_MEDIA_TYPE = 'application/x-www-form-urlencoded';
+import { FORM_MEDIA_TYPE, getMediaType, isJsonMediaType, toParameterRecord } from './http_fields';
 
 const SUBJECTS = { request: 'Request', response: 'Response' } as const;
-
-const getMediaType = (contentType = ''): string => contentType.split(';')[0].trim().toLowerCase();
-
-/**
- * Whether a content type is one JSON document: `application/json`, a `+json` type, or
- * `application/x-amz-json-1.0` and `-1.1`, which AWS's JSON RPC protocols send.
- */
-export const isJsonMediaType = (contentType?: string): boolean =>
-  /[/+]json$|^application\/x-amz-json-1\.[01]$/.test(getMediaType(contentType));
 
 // Specs key content by media type, by range such as `text/*`, or by `*/*`.
 const findContent = (contents: readonly MediaTypeContent[], mediaType: string) => {
@@ -38,15 +28,6 @@ const findContent = (contents: readonly MediaTypeContent[], mediaType: string) =
 // Multipart, binary and XML bodies arrive as text that their schemas don't describe.
 const canValidate = (mediaType: string): boolean =>
   isJsonMediaType(mediaType) || mediaType === FORM_MEDIA_TYPE || mediaType.startsWith('text/');
-
-const toFormFields = (body: string): Record<string, string | string[]> => {
-  const fields: Record<string, string | string[]> = {};
-  for (const [key, value] of new URLSearchParams(body)) {
-    const previous = fields[key];
-    fields[key] = previous === undefined ? value : [previous, value].flat();
-  }
-  return fields;
-};
 
 export interface ContentInput {
   readonly contentType?: string;
@@ -104,7 +85,11 @@ export const validateContent = (
   const value = xml
     ? xml.value
     : mediaType === FORM_MEDIA_TYPE && typeof body === 'string'
-      ? coerceValue(wrapFormArrays(toFormFields(body), schema, document), schema, document)
+      ? coerceValue(
+          wrapFormArrays(toParameterRecord(new URLSearchParams(body)), schema, document),
+          schema,
+          document
+        )
       : body;
   return validateValue(operation, content.schema, value, {
     path: ['body'],

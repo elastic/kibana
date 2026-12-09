@@ -8,10 +8,11 @@
  */
 
 import type { OperationServer } from './operation';
+import { TEMPLATE_VARIABLE } from './url_templates';
 
 // The authority of an absolute server URL, whose scheme may be a variable, as in `{scheme}://`.
 const SERVER_HOST = /^(?:[a-z][a-z\d+.-]*|\{[^}]+\}):\/\/([^/?#]*)/i;
-const VARIABLE = /\{([^}]+)\}/g;
+const VARIABLES = new RegExp(TEMPLATE_VARIABLE, 'g');
 
 /**
  * Whether a server names a host: its host has a literal part or a variable limited by an `enum`.
@@ -22,7 +23,7 @@ export const serverNamesHost = ({ url, variables }: OperationServer): boolean =>
   if (host === undefined) {
     return false;
   }
-  const fixed = host.replace(VARIABLE, (variable, name: string) =>
+  const fixed = host.replace(VARIABLES, (variable, name: string) =>
     variables[name]?.enum?.length ? variable : ''
   );
   return /[^.:-]/.test(fixed);

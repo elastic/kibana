@@ -19,6 +19,7 @@ import type { ContractCall, Emulator } from './emulator_types';
 import { createCaptureWindow } from './capture_call';
 import type { OperationDescription } from './describe_operation';
 import { describeRequest, noMatchingOperation, toResponse } from './http_messages';
+import { isJsonMediaType } from '../contract/http_fields';
 
 /** Several connectors' emulators behind one `fetch`, e.g. for one Kibana running all of them. */
 export interface CombinedEmulator extends Emulator {
@@ -127,7 +128,7 @@ const tagTokenFields = (value: unknown, tag: string): void => {
 };
 
 const tagTokens = async (response: Response, tag: string): Promise<Response> => {
-  if (!/json/.test(response.headers.get('content-type') ?? '')) {
+  if (!isJsonMediaType(response.headers.get('content-type') ?? undefined)) {
     return response;
   }
   const body: unknown = await response.json();

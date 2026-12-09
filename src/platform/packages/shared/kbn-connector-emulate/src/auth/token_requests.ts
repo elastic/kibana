@@ -16,7 +16,7 @@ import {
 } from '../contract/access_tokens';
 import type { ContractRequest } from '../contract/types';
 import { isRecord } from '../schema/schema_walk';
-import { isJsonMediaType } from '../contract/validate_content';
+import { FORM_MEDIA_TYPE, getMediaType, isJsonMediaType } from '../contract/http_fields';
 import { decodeCode, rejectCode } from './authorization_requests';
 import { issued, oauthError } from './oauth_responses';
 import type { TokenExchange } from './oauth_responses';
@@ -35,8 +35,6 @@ const GRANT_PARAMETERS: Readonly<Record<string, readonly string[]>> = {
   [JWT_BEARER]: ['assertion'],
 };
 
-const FORM_MEDIA_TYPE = /^application\/x-www-form-urlencoded/i;
-
 type TokenRequestFormat = NonNullable<TokenGrant['bodyFormat']>;
 
 // A token request's parameters, from a form or a JSON object; undefined for other bodies.
@@ -47,7 +45,7 @@ const readTokenParameters = ({
   | { readonly format: TokenRequestFormat; readonly parameters: URLSearchParams }
   | undefined => {
   const contentType = headers['content-type'] ?? '';
-  if (FORM_MEDIA_TYPE.test(contentType)) {
+  if (getMediaType(contentType) === FORM_MEDIA_TYPE) {
     return {
       format: 'form',
       parameters: new URLSearchParams(typeof body === 'string' ? body : ''),
@@ -105,7 +103,7 @@ const jwtClaims = (jwt: string): Record<string, unknown> | undefined => {
 };
 
 const MEDIA_TYPES: Readonly<Record<TokenRequestFormat, string>> = {
-  form: 'application/x-www-form-urlencoded',
+  form: FORM_MEDIA_TYPE,
   json: 'application/json',
 };
 

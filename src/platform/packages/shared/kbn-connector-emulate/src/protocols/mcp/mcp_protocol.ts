@@ -36,6 +36,7 @@ import { validateValue } from '../../schema/schema_violations';
 import { createExchangeTransport } from './exchange_transport';
 import { isRecord } from '../../schema/schema_walk';
 import { JSON_HEADERS } from '../../contract/json_headers';
+import { getMediaType } from '../../contract/http_fields';
 
 /** A tool as an MCP server's `tools/list` describes it. */
 export interface McpTool {
@@ -141,7 +142,7 @@ export const readMessages = ({
     const message = 'The Accept header must name both application/json and text/event-stream';
     return transportError(406, -32000, ['headers', 'accept'], message);
   }
-  if (!/application\/json/.test(headers['content-type'] ?? '')) {
+  if (getMediaType(headers['content-type']) !== 'application/json') {
     const message = 'The Content-Type must be application/json';
     return transportError(415, -32000, ['headers', 'content-type'], message);
   }

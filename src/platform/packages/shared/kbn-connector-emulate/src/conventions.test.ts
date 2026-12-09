@@ -61,6 +61,20 @@ const CONVENTIONS: readonly Convention[] = [
     exempt: (file) => file === path.join(SRC, 'contract/extensions.ts') || isTestCode(file),
   },
   {
+    rule: 'use getMediaType from contract/http_fields',
+    pattern: /\.split\(['"];['"]\)\[0\]/,
+    exempt: (file) => file === path.join(SRC, 'contract/http_fields.ts') || isTestCode(file),
+  },
+  {
+    rule: 'use getHeader from contract/http_fields',
+    pattern: /Object\.(entries|keys)\(headers[^)]*\)\s*\.(find|some)\(/,
+    exempt: (file) => file === path.join(SRC, 'contract/http_fields.ts') || isTestCode(file),
+  },
+  {
+    rule: "use lodash's escapeRegExp",
+    pattern: /const escapeRegExp\b/,
+  },
+  {
     rule: 'use noMatchingOperation from fetch/http_messages',
     pattern: /['"]No matching operation['"]/,
     exempt: (file) => file === path.join(SRC, 'fetch/http_messages.ts') || isTestCode(file),

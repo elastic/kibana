@@ -7,9 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { escapeRegExp } from 'lodash';
 import { getAtPointer, refToPointer } from '../schema/json_pointer';
 import { isRecord } from '../schema/schema_walk';
 import type { ContractOperation, OperationParameter, OperationServer } from './operation';
+import { TEMPLATE_VARIABLE, URL_ORIGIN } from './url_templates';
 
 export interface OperationMatch {
   readonly operation: ContractOperation;
@@ -46,14 +48,10 @@ interface Route {
   readonly literalLength: number;
 }
 
-const TEMPLATE_PARAMETER = /\{([^}]+)\}/;
-
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
 // Splitting on a capturing pattern alternates literal text (even indexes) and parameter names.
 const compileTemplate = (template: string, toPattern: (name: string) => string): string =>
   template
-    .split(TEMPLATE_PARAMETER)
+    .split(TEMPLATE_VARIABLE)
     .map((part, index) => (index % 2 === 0 ? escapeRegExp(part) : toPattern(part)))
     .join('');
 
@@ -84,14 +82,12 @@ const compileServer = ({ url, variables }: OperationServer): ServerPrefix => {
 const toMatchTarget = ({ relative }: ServerPrefix, url: URL): string =>
   relative ? url.pathname : `${url.origin}${url.pathname}`;
 
-const ORIGIN = /^([a-z][a-z\d+.-]*:\/\/[^/]*)(.*)$/i;
-
 /**
  * Returns whether a request URL, without query string, is the whole of a server-style URL
  * template. Only the origin is matched case-insensitively, since paths are case-sensitive.
  */
 export const compileUrlMatcher = ({ url, variables }: OperationServer): ((url: URL) => boolean) => {
-  const [, origin, path = url] = ORIGIN.exec(url) ?? [];
+  const [, origin, path = url] = URL_ORIGIN.exec(url) ?? [];
   const originRegExp =
     origin === undefined
       ? undefined
@@ -127,7 +123,7 @@ const compileRoute = (operation: ContractOperation): Route => {
     parameterNames,
     template,
     multiSegmentCount: parameterNames.filter((name) => multiSegment.has(name)).length,
-    literalLength: template.replace(new RegExp(TEMPLATE_PARAMETER, 'g'), '').length,
+    literalLength: template.replace(new RegExp(TEMPLATE_VARIABLE, 'g'), '').length,
   };
 };
 
@@ -283,7 +279,7 @@ const decodePathSegment = (segment: string): string => {
 
 // The operation's path, with its parameters unnamed, as two specs of one API may name them apart.
 const samePath = ({ operation: { path } }: Route): string =>
-  path.replace(new RegExp(TEMPLATE_PARAMETER, 'g'), '{}');
+  path.replace(new RegExp(TEMPLATE_VARIABLE, 'g'), '{}');
 
 // Orders specificity keys by their first differing element, so the key can grow without the
 // comparison having to spell out every element.

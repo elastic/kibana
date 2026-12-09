@@ -7,11 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { escapeRegExp } from 'lodash';
 import type { ContractRequest, ContractResponse } from '../../contract/types';
 import type { Violation, JsonSchema, OpenApiDocument } from '../../schema/types';
 import { isRecord } from '../../schema/schema_walk';
 import { resolveSchema } from '../../schema/json_pointer';
 import { AWS_JSON_EXTENSION } from '../../contract/extensions';
+import { getMediaType } from '../../contract/http_fields';
 
 /** Why the emulator rejected a request it routed, which awsJson answers with its own errors. */
 export type AwsJsonRejection = 'unauthenticated' | 'invalid';
@@ -42,8 +44,6 @@ export interface AwsJsonService {
   /** The response with AWS's content type. */
   readonly toResponse: (response: ContractResponse) => ContractResponse;
 }
-
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** What serving an awsJson document needs beyond its operations. */
 export interface AwsJsonServiceInfo {
@@ -171,7 +171,7 @@ export const createAwsJsonService = (document: OpenApiDocument): AwsJsonService 
       }
       // Parameters such as `charset` are ignored. CloudWatch's connector sends `application/json`
       // with `Content-Encoding: amz-1.0`, the legacy form of the protocol, which AWS accepts.
-      const mediaType = (headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+      const mediaType = getMediaType(headers['content-type']);
       if (mediaType !== contentType && mediaType !== 'application/json') {
         return rejected(
           400,
@@ -213,7 +213,7 @@ export const createAwsJsonService = (document: OpenApiDocument): AwsJsonService 
         : error(400, 'ValidationException', violations),
     toResponse: (response) => {
       const current = response.headers?.['content-type'];
-      return current === undefined || /^application\/json\b/.test(current)
+      return current === undefined || getMediaType(current) === 'application/json'
         ? { ...response, headers: { ...response.headers, 'content-type': contentType } }
         : response;
     },

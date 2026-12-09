@@ -19,6 +19,7 @@ import { validateResponse } from '../contract/validate_response';
 import type { RequestMatcher } from './request_match';
 import { countConditions, matchesRequest } from './request_match';
 import { JSON_HEADERS } from '../contract/json_headers';
+import { getHeader } from '../contract/http_fields';
 
 /**
  * Identifies an operation by method and path template, e.g. `GET /repos/{owner}/{repo}`. With
@@ -167,7 +168,7 @@ export const createOperationIndex = (
 };
 
 const toContractResponse = ({ status, headers = {}, body }: StoredResponse): ContractResponse => {
-  const hasContentType = Object.keys(headers).some((name) => name.toLowerCase() === 'content-type');
+  const hasContentType = getHeader(headers, 'content-type') !== undefined;
   // Stored bodies that aren't text are JSON, which is how the mock serializes them.
   return {
     statusCode: status,

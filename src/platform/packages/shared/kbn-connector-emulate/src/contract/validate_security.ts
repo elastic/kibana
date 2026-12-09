@@ -10,6 +10,7 @@
 import { grantedScopes } from './access_tokens';
 import type { ContractOperation, Credential, SecurityRequirement } from './operation';
 import type { Violation } from '../schema/types';
+import { parseCookies } from './read_parameters';
 
 export interface SecurityInput {
   readonly query: Readonly<Record<string, string | string[]>>;
@@ -25,9 +26,6 @@ export interface SecurityOptions {
   readonly checkScopes?: boolean;
 }
 
-const hasCookie = (header: string | undefined, name: string): boolean =>
-  (header ?? '').split(';').some((cookie) => cookie.trim().startsWith(`${name}=`));
-
 const isPresent = (credential: Credential, { query, headers }: SecurityInput): boolean => {
   switch (credential.in) {
     case 'header':
@@ -35,7 +33,7 @@ const isPresent = (credential: Credential, { query, headers }: SecurityInput): b
     case 'query':
       return query[credential.name] !== undefined && query[credential.name] !== '';
     case 'cookie':
-      return hasCookie(headers.cookie, credential.name);
+      return parseCookies(headers.cookie)[credential.name] !== undefined;
     case 'authorization': {
       const [scheme, ...value] = (headers.authorization ?? '').trim().split(/\s+/);
       return scheme.toLowerCase() === credential.scheme && value.length > 0;

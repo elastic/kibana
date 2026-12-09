@@ -158,7 +158,8 @@ const readPath = (
   return splitValue(values[0] ?? '', ',', types, false);
 };
 
-const parseCookies = (header = ''): Record<string, string> =>
+/** The cookies of a `Cookie` header, by name. */
+export const parseCookies = (header = ''): Record<string, string> =>
   toKeyValueObject(
     header
       .split(';')
