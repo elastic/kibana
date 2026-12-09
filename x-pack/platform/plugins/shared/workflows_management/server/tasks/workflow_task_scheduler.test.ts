@@ -482,6 +482,45 @@ describe('WorkflowTaskScheduler', () => {
       });
     });
 
+    describe('a schedule whose next run cannot be calculated', () => {
+      // The yaml schema accepts it and it converts, but no occurrence can be found for it.
+      const withEndlessInterval = () =>
+        makeWorkflow({
+          definition: {
+            triggers: [
+              {
+                type: 'scheduled',
+                with: { rrule: { freq: 'DAILY', interval: 200000000, tzid: 'UTC' } },
+              },
+            ],
+            steps: [],
+            name: 'Endless interval',
+            enabled: true,
+            version: '1',
+          },
+        });
+
+      it('removes the task of an earlier save and reports the error', async () => {
+        const mockTm = makeMockTaskManager();
+        mockTm.get.mockResolvedValueOnce(
+          makeTaskInstance(taskId, {
+            status: TaskStatus.Idle,
+            schedule: { interval: '30s' },
+            // An established task: the recurrence starts in the past and has no occurrence after now.
+            scheduledAt: new Date('2020-01-01T00:00:00.000Z'),
+          })
+        );
+        const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+
+        await expect(
+          scheduler.scheduleWorkflowTasks(withEndlessInterval(), 'default', mockRequest)
+        ).rejects.toThrow('iteration limit');
+
+        expect(mockTm.removeIfExists).toHaveBeenCalledWith(taskId);
+        expect(mockTm.schedule).not.toHaveBeenCalled();
+      });
+    });
+
     it('propagates non-409 errors from schedule', async () => {
       const mockTm = makeMockTaskManager();
       mockTm.schedule.mockRejectedValueOnce(withStatus('Server error', 500));

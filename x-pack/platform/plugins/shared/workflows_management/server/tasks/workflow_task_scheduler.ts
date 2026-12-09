@@ -105,6 +105,10 @@ export class WorkflowTaskScheduler {
 
     const existingTask = await this.getTaskIfExists(taskId);
 
+    // Removed before anything else can fail on this save's schedule: the next run is calculated
+    // below, and a schedule that cannot be calculated must not leave the earlier task behind.
+    await this.taskManager.removeIfExists(taskId);
+
     const taskInstance = {
       id: taskId,
       taskType: 'workflow:scheduled',
@@ -141,7 +145,6 @@ export class WorkflowTaskScheduler {
         : {}),
     };
 
-    await this.taskManager.removeIfExists(taskId);
     try {
       // Use Task Manager's first-class API key support by passing the request.
       // Task Manager will automatically create and manage the API key for user context.
