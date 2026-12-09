@@ -59,19 +59,11 @@ const labels = {
       defaultMessage: '{count, plural, one {# participant} other {# participants}}',
       values: { count },
     }),
-};
-
-const ThreadLastUpdate = ({ updatedAt }: { updatedAt: string }) => {
-  const updated = moment(updatedAt).locale(i18n.getLocale());
-  const displayTime = updated.isSame(moment(), 'day')
-    ? updated.format('LT')
-    : updated.format('lll');
-
-  return (
-    <EuiToolTip content={updated.format('LLL')}>
-      <span tabIndex={0}>{displayTime}</span>
-    </EuiToolTip>
-  );
+  messages: (count: number) =>
+    i18n.translate('xpack.agentBuilder.timeline.threadCreated.messageCount', {
+      defaultMessage: '{count, plural, one {# message} other {# messages}}',
+      values: { count },
+    }),
 };
 
 const singleLineTruncateStyles = css`
@@ -139,41 +131,61 @@ const ThreadTitleLink = ({ text, link, ariaLabel }: ThreadTitleLinkProps) => {
   );
 };
 
-interface ThreadHeaderTitleProps {
+interface ThreadHeaderProps {
   summary?: Thread;
   link?: ConversationLink;
 }
 
-const ThreadHeaderTitle = ({ summary, link }: ThreadHeaderTitleProps) => {
+const ThreadHeader = ({ summary, link }: ThreadHeaderProps) => {
   const trimmedTitle = summary?.title.trim();
   const isEmpty = !trimmedTitle && summary?.message_count === 0;
   const secondaryLabel = trimmedTitle || (isEmpty ? labels.empty : undefined);
 
-  if (!secondaryLabel) {
-    return (
-      <div css={headerTitleRowStyles}>
-        <ThreadTitleLink text={labels.newThread} link={link} />
-      </div>
-    );
-  }
+  return (
+    <EuiText size="s">
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+        <EuiFlexItem grow={false}>
+          <EuiIcon type={THREAD_ICON} aria-hidden={true} />
+        </EuiFlexItem>
+        <EuiFlexItem grow={true} css={flexMinInlineSizeStyles}>
+          {secondaryLabel ? (
+            <div css={headerTitleWithSecondaryStyles}>
+              <FormattedMessage
+                id="xpack.agentBuilder.timeline.threadCreated.headerTitle"
+                defaultMessage="{prefix} · {title}"
+                values={{
+                  prefix: <span css={headerPrefixStyles}>{labels.newThread}</span>,
+                  title: (
+                    <ThreadTitleLink
+                      text={secondaryLabel}
+                      link={link}
+                      ariaLabel={isEmpty ? labels.openEmptyThreadAriaLabel : undefined}
+                    />
+                  ),
+                }}
+              />
+            </div>
+          ) : (
+            <div css={headerTitleRowStyles}>
+              <ThreadTitleLink text={labels.newThread} link={link} />
+            </div>
+          )}
+        </EuiFlexItem>
+      </EuiFlexGroup>
+    </EuiText>
+  );
+};
+
+const ThreadLastUpdate = ({ updatedAt }: { updatedAt: string }) => {
+  const updated = moment(updatedAt).locale(i18n.getLocale());
+  const displayTime = updated.isSame(moment(), 'day')
+    ? updated.format('LT')
+    : updated.format('lll');
 
   return (
-    <div css={headerTitleWithSecondaryStyles}>
-      <FormattedMessage
-        id="xpack.agentBuilder.timeline.threadCreated.headerTitle"
-        defaultMessage="{prefix} · {title}"
-        values={{
-          prefix: <span css={headerPrefixStyles}>{labels.newThread}</span>,
-          title: (
-            <ThreadTitleLink
-              text={secondaryLabel}
-              link={link}
-              ariaLabel={isEmpty ? labels.openEmptyThreadAriaLabel : undefined}
-            />
-          ),
-        }}
-      />
-    </div>
+    <EuiToolTip content={updated.format('LLL')}>
+      <span tabIndex={0}>{displayTime}</span>
+    </EuiToolTip>
   );
 };
 
@@ -211,11 +223,7 @@ const ThreadFooter = ({ summary, showParticipants }: ThreadFooterProps) => {
             values={{
               messages: (
                 <strong data-test-subj="agentBuilderThreadCreatedMessageCount">
-                  <FormattedMessage
-                    id="xpack.agentBuilder.timeline.threadCreated.messageCount"
-                    defaultMessage="{count, plural, one {# message} other {# messages}}"
-                    values={{ count: messageCount }}
-                  />
+                  {labels.messages(messageCount)}
                 </strong>
               ),
               time: <ThreadLastUpdate updatedAt={summary.updated_at} />,
@@ -280,16 +288,7 @@ const ThreadCreatedEventComponent = ({
             >
               <EuiFlexGroup direction="column" gutterSize="s" responsive={false}>
                 <EuiFlexItem grow={false} css={flexMinInlineSizeStyles}>
-                  <EuiText size="s">
-                    <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-                      <EuiFlexItem grow={false}>
-                        <EuiIcon type={THREAD_ICON} aria-hidden={true} />
-                      </EuiFlexItem>
-                      <EuiFlexItem grow={true} css={flexMinInlineSizeStyles}>
-                        <ThreadHeaderTitle summary={summary} link={link} />
-                      </EuiFlexItem>
-                    </EuiFlexGroup>
-                  </EuiText>
+                  <ThreadHeader summary={summary} link={link} />
                 </EuiFlexItem>
                 {showBody && (
                   <>
