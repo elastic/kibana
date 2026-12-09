@@ -987,38 +987,6 @@ describe('summarizeSessions', () => {
     expect(progress.observedBucketCounts).toEqual({ [String(bucketStart)]: 42 });
   });
 
-  it('reports the counts of the summaries it wrote when bucketTracking is set', async () => {
-    const esClient = setUp();
-
-    const progress = await run(esClient, {
-      bucketTracking: { bucketMs: 5 * MINUTE, horizonMs: 2 * HOUR },
-    });
-
-    const documents = bulksOf(esClient)
-      .flat()
-      .filter((line) => 'session' in line) as Array<{
-      service: { name: string };
-      session: { id: string };
-      event_count: number;
-      has_replay: boolean;
-    }>;
-    expect(documents.length).toBeGreaterThan(0);
-    expect(progress.writtenSummaries).toEqual(
-      documents.map((document) => ({
-        service: document.service.name,
-        session: document.session.id,
-        eventCount: document.event_count,
-        hasReplay: document.has_replay,
-      }))
-    );
-  });
-
-  it('reports no written summaries without bucketTracking', async () => {
-    const progress = await run(setUp());
-
-    expect(progress.writtenSummaries).toBeUndefined();
-  });
-
   it('skips bucket count queries for windows outside the tracking horizon or with zero changed sessions', async () => {
     const esClient = setUp({ changed: () => 0 });
 

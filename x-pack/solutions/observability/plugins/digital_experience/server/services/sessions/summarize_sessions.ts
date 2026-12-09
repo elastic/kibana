@@ -107,13 +107,6 @@ export interface SummarizeSessionsParams {
   syncDelaySeconds?: number;
 }
 
-export interface WrittenSessionSummary {
-  service: string;
-  session: string;
-  eventCount: number;
-  hasReplay: boolean;
-}
-
 export interface SummarizeSessionsResult {
   checkpoint: string;
   windowMs: number;
@@ -122,8 +115,6 @@ export interface SummarizeSessionsResult {
   sessions: number;
   /** Per-bucket raw event counts observed in completed windows when `bucketTracking` is set. */
   observedBucketCounts?: Record<string, number>;
-  /** Summaries written during this run (for same-tick reconcile diffing before ES refreshes). */
-  writtenSummaries?: WrittenSessionSummary[];
 }
 
 const iso = (time: number): string => new Date(time).toISOString();
@@ -179,21 +170,6 @@ export const queryBucketEventCounts = async (
 };
 
 /**
- * What reconciling needs of the summaries a run wrote: their counts, not the documents, which a
- * batch would otherwise hold whole until its bulk is answered.
- */
-const toWrittenSummaries = (documents: SummaryDocument[]): WrittenSessionSummary[] =>
-  documents.flatMap((document) => {
-    const { event_count: eventCount, has_replay: hasReplay } = document as {
-      event_count?: unknown;
-      has_replay?: unknown;
-    };
-    return typeof eventCount === 'number' && typeof hasReplay === 'boolean'
-      ? [{ service: document.service.name, session: document.session.id, eventCount, hasReplay }]
-      : [];
-  });
-
-/**
  * The bulk lines writing the summaries: an action keyed by the session, then the summary. Each
  * one names the index of the week the session started, so a rewrite always lands on the same
  * document, and a session whose events straddle a week also clears the copy under the later one.
@@ -218,15 +194,13 @@ const toBulkLines = (indexBase: string, documents: SummaryDocument[]): string =>
 /**
  * The bulk body of a summary query's rows, built `ROWS_PER_TICK` rows at a time between event loop
  * turns, so a batch never holds all its summaries nor its whole body. Counts the summaries in
- * `written` as it yields them, and hands each chunk's to `onChunk`; a chunk without any yields
- * nothing.
+ * `written` as it yields them; a chunk without any yields nothing.
  */
 async function* toBulkBody(
   indexBase: string,
   { columns, values }: estypes.EsqlEsqlResult,
   toDocuments: SessionsPlatform['toDocuments'],
-  written: { summaries: number },
-  onChunk?: (documents: SummaryDocument[]) => void
+  written: { summaries: number }
 ): AsyncGenerator<string> {
   for (let start = 0; start < values.length; start += ROWS_PER_TICK) {
     await yieldToEventLoop();
@@ -235,7 +209,6 @@ async function* toBulkBody(
     );
     if (documents.length > 0) {
       written.summaries += documents.length;
-      onChunk?.(documents);
       yield toBulkLines(indexBase, documents);
     }
   }
@@ -304,26 +277,10 @@ const writeSessions = async (
   { indexBase, toDocuments }: SessionsPlatform,
   rows: estypes.EsqlEsqlResult,
   signal: AbortSignal,
-  logger: Logger,
-  onWritten?: (summaries: WrittenSessionSummary[]) => void
+  logger: Logger
 ): Promise<number> => {
   const written = { summaries: 0 };
-  // Only a run that tracks buckets keeps what it wrote, and only the counts, to report them once
-  // the bulk succeeded.
-  const writtenSummaries: WrittenSessionSummary[] = [];
-  const body = toBulkBody(
-    indexBase,
-    rows,
-    toDocuments,
-    written,
-    onWritten
-      ? (documents) => {
-          for (const summary of toWrittenSummaries(documents)) {
-            writtenSummaries.push(summary);
-          }
-        }
-      : undefined
-  );
+  const body = toBulkBody(indexBase, rows, toDocuments, written);
   // Elasticsearch refuses a bulk without any action, so rows that make no summary write nothing.
   const first = await body.next();
   if (first.done) {
@@ -344,7 +301,6 @@ const writeSessions = async (
     { signal }
   );
   if (!response.errors) {
-    onWritten?.(writtenSummaries);
     return written.summaries;
   }
   const failures = response.items.flatMap((item) => (item.index?.error ? [item.index] : []));
@@ -380,7 +336,6 @@ const writeSessions = async (
       }: ${reason ?? ''}`
     );
   }
-  onWritten?.(writtenSummaries);
   return written.summaries;
 };
 
@@ -421,17 +376,14 @@ const summarizeBatch = async (
   batch: string[],
   signal: AbortSignal,
   logger: Logger,
-  maxRows: number,
-  onWritten?: (summaries: WrittenSessionSummary[]) => void
+  maxRows: number
 ): Promise<BatchResult> => {
   const response = await queryEsql(esClient, platform.summaryQuery(window, batch, maxRows), signal);
   if (response.values.length >= maxRows && batch.length > 1) {
     const half = Math.ceil(batch.length / 2);
     return { halves: [batch.slice(0, half), batch.slice(half)] };
   }
-  return {
-    written: await writeSessions(esClient, platform, response, signal, logger, onWritten),
-  };
+  return { written: await writeSessions(esClient, platform, response, signal, logger) };
 };
 
 /**
@@ -452,8 +404,7 @@ export const summarizeSessionIds = async (
   concurrency: number,
   logger: Logger,
   maxRows: number,
-  stopAt: number,
-  onWritten?: (summaries: WrittenSessionSummary[]) => void
+  stopAt: number
 ): Promise<{ written: number; finished: boolean }> => {
   const batchSize = sessionsPerQuery(maxRows);
   const roundSize = Math.max(1, concurrency);
@@ -493,7 +444,7 @@ export const summarizeSessionIds = async (
     }
     const results = await Promise.allSettled(
       round.map((batch) =>
-        summarizeBatch(platform, esClient, window, batch, signal, logger, maxRows, onWritten)
+        summarizeBatch(platform, esClient, window, batch, signal, logger, maxRows)
       )
     );
     for (const result of results) {
@@ -558,27 +509,6 @@ export const summarizeSessions = async ({
       )
     : Infinity;
   const observedBucketCounts: Record<string, number> | undefined = bucketTracking ? {} : undefined;
-  const writtenSummaries: Map<string, WrittenSessionSummary> | undefined = bucketTracking
-    ? new Map()
-    : undefined;
-  const recordWritten = writtenSummaries
-    ? (summaries: WrittenSessionSummary[]) => {
-        for (const summary of summaries) {
-          const key = `${summary.service}\0${summary.session}`;
-          const prev = writtenSummaries.get(key);
-          writtenSummaries.set(
-            key,
-            prev
-              ? {
-                  ...summary,
-                  eventCount: Math.max(prev.eventCount, summary.eventCount),
-                  hasReplay: prev.hasReplay || summary.hasReplay,
-                }
-              : summary
-          );
-        }
-      }
-    : undefined;
 
   while (from < until && Date.now() < deadline) {
     const to = Math.min(until, from + size);
@@ -613,8 +543,7 @@ export const summarizeSessions = async ({
           concurrency,
           logger,
           maxRows,
-          stopAt,
-          recordWritten
+          stopAt
         );
         sessions += written;
         if (!finished) {
@@ -626,7 +555,7 @@ export const summarizeSessions = async ({
               windowMs: Math.max(MIN_WINDOW_MS, to - from),
               caughtUp: false,
               sessions,
-              ...(observedBucketCounts ? { observedBucketCounts } : {}),
+              observedBucketCounts,
             };
           }
           if (to - from <= MIN_WINDOW_MS) {
@@ -639,7 +568,7 @@ export const summarizeSessions = async ({
             windowMs: Math.max(MIN_WINDOW_MS, Math.floor((to - from) / 2)),
             caughtUp: false,
             sessions,
-            ...(observedBucketCounts ? { observedBucketCounts } : {}),
+            observedBucketCounts,
           };
         }
       }
@@ -660,7 +589,6 @@ export const summarizeSessions = async ({
     windowMs: size,
     caughtUp: from >= until,
     sessions,
-    ...(observedBucketCounts ? { observedBucketCounts } : {}),
-    ...(writtenSummaries ? { writtenSummaries: [...writtenSummaries.values()] } : {}),
+    observedBucketCounts,
   };
 };

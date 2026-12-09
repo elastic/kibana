@@ -122,8 +122,8 @@ describe('reconcile_buckets helpers', () => {
     });
 
     expect(result.dirty).toEqual([
-      { startMs: b1, endMs: b1 + BUCKET_MS, actualCount: 3 },
-      { startMs: b3, endMs: b3 + BUCKET_MS, actualCount: 95 },
+      { startMs: b1, actualCount: 3 },
+      { startMs: b3, actualCount: 95 },
     ]);
     expect(result.decayed).toEqual({ [String(b2)]: 40 });
   });
@@ -186,147 +186,90 @@ describe('reconcile_buckets helpers', () => {
   });
 });
 
+type Rows = unknown[][];
+type RowsOf = Rows | ((query: string) => Rows);
+
+/** What the fake ES|QL answers each of the reconcile's queries with; empty when left out. */
+interface EsqlAnswers {
+  /** `[events, bucket start]` of the bucket count query. */
+  buckets?: Array<[number, number]>;
+  changed?: number;
+  ids?: string[] | (() => string[]);
+  /** `[service.name, session.id, event_count, has_replay]` of the summaries. */
+  existing?: RowsOf;
+  /** `[event_count, replay_start_count, service, session]` of the raw events. */
+  raw?: RowsOf;
+  /** `[service, session, start_time, end_time, event_count, page_view_count]` of the summary query. */
+  summaries?: Rows;
+}
+
+const rowsOf = (rows: RowsOf | undefined, query: string): Rows =>
+  typeof rows === 'function' ? rows(query) : (rows ?? []);
+
+/** A fake ES|QL that answers each kind of query, recording the kinds asked and the summary queries. */
+const fakeEs = (answers: EsqlAnswers) => {
+  const asked: string[] = [];
+  const summaryQueries: string[] = [];
+  const client = createEsClient((query) => {
+    if (query.includes('BUCKET(@timestamp')) {
+      asked.push('buckets');
+      return esqlResponse(
+        ['events', 'bucket'],
+        (answers.buckets ?? []).map(([events, startMs]) => [
+          events,
+          new Date(startMs).toISOString(),
+        ])
+      );
+    }
+    if (query.includes('COUNT_DISTINCT')) {
+      asked.push('changed');
+      return esqlResponse(['sessions'], [[answers.changed ?? 0]]);
+    }
+    if (query.includes('VALUES(session_id)')) {
+      asked.push('ids');
+      const { ids = [] } = answers;
+      return esqlResponse(
+        ['session_ids', 'bucket'],
+        [[typeof ids === 'function' ? ids() : ids, '000']]
+      );
+    }
+    if (query.includes(`FROM ${BROWSER_SESSIONS_PLATFORM.indexBase}-*`)) {
+      asked.push('existing');
+      return esqlResponse(
+        ['service.name', 'session.id', 'event_count', 'has_replay'],
+        rowsOf(answers.existing, query)
+      );
+    }
+    if (!query.includes('FORK') && query.includes('replay_start_count = COUNT(*)')) {
+      asked.push('raw');
+      return esqlResponse(
+        ['event_count', 'replay_start_count', 'service', 'session'],
+        rowsOf(answers.raw, query)
+      );
+    }
+    asked.push('summary');
+    summaryQueries.push(query);
+    return esqlResponse(
+      ['service', 'session', 'start_time', 'end_time', 'event_count', 'page_view_count'],
+      answers.summaries ?? []
+    );
+  });
+  return { ...client, asked, summaryQueries };
+};
+
 describe('reconcileDirtyBuckets', () => {
   const signal = new AbortController().signal;
   const logger = loggingSystemMock.createLogger();
+  const b1 = Date.parse('2026-12-02T09:10:00.000Z');
+  const b2 = Date.parse('2026-12-02T09:15:00.000Z');
+  const probedBefore = new Date(NOW - 10 * MINUTE).toISOString();
 
-  it('seeds bucket counts on first run without rebuilding any sessions', async () => {
-    const b1 = Date.parse('2026-12-02T09:00:00.000Z');
-    const { esClient, esqlQuery, bulk } = createEsClient(() =>
-      esqlResponse(['events', 'bucket'], [[120, new Date(b1).toISOString()]])
-    );
-
-    const res = await reconcileDirtyBuckets({
-      platform: BROWSER_SESSIONS_PLATFORM,
-      config: CONFIG,
-      state: {},
-      esClient,
-      checkpointMs: CHECKPOINT,
-      now: NOW,
-      budgetMs: 45_000,
-      timeLimitMs: 240_000,
-      concurrency: 2,
-      logger,
-      signal,
-    });
-
-    expect(res.dirtyBuckets).toBe(0);
-    expect(res.rebuiltSessions).toBe(0);
-    expect(res.finished).toBe(true);
-    expect(res.state.bucketCounts).toEqual({ [String(b1)]: 120 });
-    expect(res.state.bucketTrackedFrom).toBe(
-      new Date(floorToBucket(CHECKPOINT - 2 * HOUR, BUCKET_MS)).toISOString()
-    );
-    expect(esqlQuery).toHaveBeenCalledTimes(1);
-    expect(bulk).not.toHaveBeenCalled();
-  });
-
-  it('skips probing when called within probeIntervalMs', async () => {
-    const trackedFrom = new Date(CHECKPOINT - HOUR).toISOString();
-    const { esClient, esqlQuery } = createEsClient(() => esqlResponse(['events', 'bucket'], []));
-
-    const res = await reconcileDirtyBuckets({
-      platform: BROWSER_SESSIONS_PLATFORM,
-      config: CONFIG,
-      state: {
-        bucketCounts: { [String(Date.parse('2026-12-02T09:00:00.000Z'))]: 50 },
-        bucketTrackedFrom: trackedFrom,
-        lastReconcileProbeAt: new Date(NOW - 2 * MINUTE).toISOString(),
-      },
-      esClient,
-      checkpointMs: CHECKPOINT,
-      now: NOW,
-      budgetMs: 45_000,
-      timeLimitMs: 240_000,
-      concurrency: 2,
-      logger,
-      signal,
-    });
-
-    expect(esqlQuery).not.toHaveBeenCalled();
-    expect(res.dirtyBuckets).toBe(0);
-    expect(res.probedEvents).toBe(0);
-    expect(res.finished).toBe(true);
-  });
-
-  it('rebuilds only missing/stale sessions inside a dirty bucket and skips unchanged ones', async () => {
-    const dirtyBucketMs = Date.parse('2026-12-02T09:10:00.000Z');
-    const cleanBucketMs = Date.parse('2026-12-02T09:15:00.000Z');
-    const summaryQueries: string[] = [];
-
-    const { esClient, bulk } = createEsClient((query) => {
-      if (query.includes('BUCKET(@timestamp')) {
-        return esqlResponse(
-          ['events', 'bucket'],
-          [
-            [150, new Date(dirtyBucketMs).toISOString()], // grew from 100 -> dirty
-            [80, new Date(cleanBucketMs).toISOString()], // unchanged -> skipped
-          ]
-        );
-      }
-      if (query.includes('COUNT_DISTINCT')) {
-        return esqlResponse(['sessions'], [[3]]);
-      }
-      if (query.includes('VALUES(session_id)')) {
-        return esqlResponse(
-          ['session_ids', 'bucket'],
-          [[['s-unchanged', 's-late', 's-new'], '000']]
-        );
-      }
-      if (query.includes(`FROM ${BROWSER_SESSIONS_PLATFORM.indexBase}-*`)) {
-        return esqlResponse(
-          ['service.name', 'session.id', 'event_count', 'has_replay'],
-          [
-            ['storefront-web', 's-unchanged', 20, false],
-            ['storefront-web', 's-late', 10, false],
-          ]
-        );
-      }
-      if (!query.includes('FORK') && query.includes('replay_start_count = COUNT(*)')) {
-        return esqlResponse(
-          ['event_count', 'replay_start_count', 'service', 'session'],
-          [
-            [20, 0, 'storefront-web', 's-unchanged'], // unchanged
-            [15, 0, 'storefront-web', 's-late'], // grew
-            [35, 0, 'storefront-web', 's-new'], // missing
-          ]
-        );
-      }
-      // Full FORK summary query
-      summaryQueries.push(query);
-      return esqlResponse(
-        ['service', 'session', 'start_time', 'end_time', 'event_count', 'page_view_count'],
-        [
-          [
-            'storefront-web',
-            's-late',
-            '2026-12-02T09:10:00.000Z',
-            '2026-12-02T09:30:00.000Z',
-            15,
-            4,
-          ],
-          [
-            'storefront-web',
-            's-new',
-            '2026-12-02T09:10:05.000Z',
-            '2026-12-02T09:35:00.000Z',
-            35,
-            25,
-          ],
-        ]
-      );
-    });
-
-    const state: BucketReconcileState = {
-      bucketCounts: {
-        [String(dirtyBucketMs)]: 100,
-        [String(cleanBucketMs)]: 80,
-      },
-      bucketTrackedFrom: new Date(dirtyBucketMs).toISOString(),
-      lastReconcileProbeAt: new Date(NOW - 10 * MINUTE).toISOString(),
-    };
-
-    const res = await reconcileDirtyBuckets({
+  const reconcile = (
+    esClient: ElasticsearchClient,
+    state: BucketReconcileState,
+    overrides: Partial<Parameters<typeof reconcileDirtyBuckets>[0]> = {}
+  ) =>
+    reconcileDirtyBuckets({
       platform: BROWSER_SESSIONS_PLATFORM,
       config: CONFIG,
       state,
@@ -338,17 +281,84 @@ describe('reconcileDirtyBuckets', () => {
       concurrency: 2,
       logger,
       signal,
+      ...overrides,
     });
 
-    expect(res.dirtyBuckets).toBe(1);
-    // The probe counted 150 + 80 events, of which the 50 the first bucket grew by came late.
-    expect(res).toEqual(expect.objectContaining({ probedEvents: 230, lateEvents: 50 }));
-    expect(res.rebuiltSessions).toBe(2);
-    expect(res.finished).toBe(true);
-    expect(res.state.bucketCounts?.[String(dirtyBucketMs)]).toBe(150);
-    expect(res.state.lastReconcileProbeAt).toBe(new Date(NOW).toISOString());
+  it('seeds bucket counts on first run without rebuilding any sessions', async () => {
+    const seededBucket = Date.parse('2026-12-02T09:00:00.000Z');
+    const { esClient, esqlQuery, bulk } = fakeEs({ buckets: [[120, seededBucket]] });
 
-    // The heavy FORK query must exclude the unchanged session and rebuild up to CHECKPOINT.
+    const res = await reconcile(esClient, {});
+
+    expect(res).toEqual(
+      expect.objectContaining({ dirtyBuckets: 0, rebuiltSessions: 0, finished: true })
+    );
+    expect(res.state.bucketCounts).toEqual({ [String(seededBucket)]: 120 });
+    expect(res.state.bucketTrackedFrom).toBe(
+      new Date(floorToBucket(CHECKPOINT - 2 * HOUR, BUCKET_MS)).toISOString()
+    );
+    expect(esqlQuery).toHaveBeenCalledTimes(1);
+    expect(bulk).not.toHaveBeenCalled();
+  });
+
+  it('skips probing when called within probeIntervalMs', async () => {
+    const { esClient, esqlQuery } = fakeEs({});
+
+    const res = await reconcile(esClient, {
+      bucketCounts: { [String(Date.parse('2026-12-02T09:00:00.000Z'))]: 50 },
+      bucketTrackedFrom: new Date(CHECKPOINT - HOUR).toISOString(),
+      lastReconcileProbeAt: new Date(NOW - 2 * MINUTE).toISOString(),
+    });
+
+    expect(esqlQuery).not.toHaveBeenCalled();
+    expect(res).toEqual(
+      expect.objectContaining({ dirtyBuckets: 0, probedEvents: 0, finished: true })
+    );
+  });
+
+  it('rebuilds only missing/stale sessions inside a dirty bucket and skips unchanged ones', async () => {
+    const { esClient, bulk, summaryQueries } = fakeEs({
+      // The first bucket grew from 100, the second is unchanged.
+      buckets: [
+        [150, b1],
+        [80, b2],
+      ],
+      changed: 3,
+      ids: ['s-unchanged', 's-late', 's-new'],
+      existing: [
+        ['storefront-web', 's-unchanged', 20, false],
+        ['storefront-web', 's-late', 10, false],
+      ],
+      raw: [
+        [20, 0, 'storefront-web', 's-unchanged'], // unchanged
+        [15, 0, 'storefront-web', 's-late'], // grew
+        [35, 0, 'storefront-web', 's-new'], // missing
+      ],
+      summaries: [
+        ['storefront-web', 's-late', '2026-12-02T09:10:00.000Z', '2026-12-02T09:30:00.000Z', 15, 4],
+        ['storefront-web', 's-new', '2026-12-02T09:10:05.000Z', '2026-12-02T09:35:00.000Z', 35, 25],
+      ],
+    });
+
+    const res = await reconcile(esClient, {
+      bucketCounts: { [String(b1)]: 100, [String(b2)]: 80 },
+      bucketTrackedFrom: new Date(b1).toISOString(),
+      lastReconcileProbeAt: probedBefore,
+    });
+
+    // The probe counted 150 + 80 events, of which the 50 the first bucket grew by came late.
+    expect(res).toEqual(
+      expect.objectContaining({
+        dirtyBuckets: 1,
+        probedEvents: 230,
+        lateEvents: 50,
+        rebuiltSessions: 2,
+        finished: true,
+      })
+    );
+    expect(res.state.bucketCounts?.[String(b1)]).toBe(150);
+    expect(res.state.lastReconcileProbeAt).toBe(new Date(NOW).toISOString());
+    // The summary query rebuilds the late and the missing session, not the unchanged one.
     expect(summaryQueries).toHaveLength(1);
     expect(summaryQueries[0]).toContain('s-late');
     expect(summaryQueries[0]).toContain('s-new');
@@ -357,94 +367,45 @@ describe('reconcileDirtyBuckets', () => {
   });
 
   it('writes nothing and advances baseline when a dirty bucket has 0 stale sessions (count-vs-fetch race)', async () => {
-    const dirtyBucketMs = Date.parse('2026-12-02T09:10:00.000Z');
-    const { esClient, bulk } = createEsClient((query) => {
-      if (query.includes('BUCKET(@timestamp')) {
-        return esqlResponse(['events', 'bucket'], [[101, new Date(dirtyBucketMs).toISOString()]]);
-      }
-      if (query.includes('COUNT_DISTINCT')) {
-        return esqlResponse(['sessions'], [[1]]);
-      }
-      if (query.includes('VALUES(session_id)')) {
-        return esqlResponse(['session_ids', 'bucket'], [[['s1'], '000']]);
-      }
-      if (query.includes(`FROM ${BROWSER_SESSIONS_PLATFORM.indexBase}-*`)) {
-        return esqlResponse(
-          ['service.name', 'session.id', 'event_count', 'has_replay'],
-          [['storefront-web', 's1', 21, false]]
-        );
-      }
-      return esqlResponse(
-        ['event_count', 'replay_start_count', 'service', 'session'],
-        [[21, 0, 'storefront-web', 's1']]
-      );
+    const { esClient, bulk } = fakeEs({
+      buckets: [[101, b1]],
+      changed: 1,
+      ids: ['s1'],
+      existing: [['storefront-web', 's1', 21, false]],
+      raw: [[21, 0, 'storefront-web', 's1']],
     });
 
-    const res = await reconcileDirtyBuckets({
-      platform: BROWSER_SESSIONS_PLATFORM,
-      config: CONFIG,
-      state: {
-        bucketCounts: { [String(dirtyBucketMs)]: 100 },
-        bucketTrackedFrom: new Date(dirtyBucketMs).toISOString(),
-        lastReconcileProbeAt: null,
-      },
-      esClient,
-      checkpointMs: CHECKPOINT,
-      now: NOW,
-      budgetMs: 45_000,
-      timeLimitMs: 240_000,
-      concurrency: 2,
-      logger,
-      signal,
+    const res = await reconcile(esClient, {
+      bucketCounts: { [String(b1)]: 100 },
+      bucketTrackedFrom: new Date(b1).toISOString(),
+      lastReconcileProbeAt: null,
     });
 
-    expect(res.dirtyBuckets).toBe(1);
-    expect(res.rebuiltSessions).toBe(0);
-    expect(res.finished).toBe(true);
-    expect(res.state.bucketCounts?.[String(dirtyBucketMs)]).toBe(101);
+    expect(res).toEqual(
+      expect.objectContaining({ dirtyBuckets: 1, rebuiltSessions: 0, finished: true })
+    );
+    expect(res.state.bucketCounts?.[String(b1)]).toBe(101);
     expect(bulk).not.toHaveBeenCalled();
   });
 
   it('splits diff batches in half when ES|QL hits maxRows to avoid silent truncation', async () => {
-    const rawCalls: string[] = [];
-    const { esClient } = createEsClient((query) => {
-      if (query.includes(`FROM ${BROWSER_SESSIONS_PLATFORM.indexBase}-*`)) {
-        // First combined batch of 2 IDs hits maxRows=2; halved batches of 1 return 1 row each.
-        if (query.includes('"s1"') && query.includes('"s2"')) {
-          return esqlResponse(
-            ['service.name', 'session.id', 'event_count', 'has_replay'],
-            [
-              ['app-a', 's1', 10, false],
-              ['app-b', 's2', 10, false],
-            ]
-          );
-        }
-        return esqlResponse(
-          ['service.name', 'session.id', 'event_count', 'has_replay'],
-          query.includes('"s1"') ? [['app-a', 's1', 10, false]] : [['app-b', 's2', 10, false]]
-        );
-      }
-      rawCalls.push(query);
-      if (query.includes('"s1"') && query.includes('"s2"')) {
-        // Simulate 10 rows (hitting maxRows=10) when s1+s2 span multiple services.
-        return esqlResponse(
-          ['event_count', 'replay_start_count', 'service', 'session'],
-          Array.from({ length: 10 }, (_, idx) => [10, 0, `svc-${idx}`, idx < 5 ? 's1' : 's2'])
-        );
-      }
-      return esqlResponse(
-        ['event_count', 'replay_start_count', 'service', 'session'],
-        query.includes('"s1"') ? [[10, 0, 'app-a', 's1']] : [[15, 0, 'app-b', 's2']]
-      );
+    const both = (query: string) => query.includes('"s1"') && query.includes('"s2"');
+    const { esClient, asked } = fakeEs({
+      // A batch of both ids fills the 10 rows, as they span several services; alone, each fits.
+      existing: (query) =>
+        query.includes('"s1"') ? [['app-a', 's1', 10, false]] : [['app-b', 's2', 10, false]],
+      raw: (query) =>
+        both(query)
+          ? Array.from({ length: 10 }, (_, idx) => [10, 0, `svc-${idx}`, idx < 5 ? 's1' : 's2'])
+          : query.includes('"s1"')
+            ? [[10, 0, 'app-a', 's1']]
+            : [[15, 0, 'app-b', 's2']],
     });
 
     const diff = await filterStaleSessionIds({
       platform: BROWSER_SESSIONS_PLATFORM,
       esClient,
-      window: {
-        rebuildFrom: '2026-12-01T10:00:00.000Z',
-        changedTo: '2026-12-02T09:59:00.000Z',
-      },
+      window: { rebuildFrom: '2026-12-01T10:00:00.000Z', changedTo: '2026-12-02T09:59:00.000Z' },
       ids: ['s1', 's2'],
       signal,
       concurrency: 1,
@@ -453,201 +414,84 @@ describe('reconcileDirtyBuckets', () => {
     });
 
     expect(diff).toEqual({ staleIds: ['s2'], finished: true });
-    // Initial batch of 2 (sessionsPerQuery(10) = 2) hit maxRows=10, then split into 2 batches of 1 -> 3 total raw queries.
-    expect(rawCalls).toHaveLength(3);
+    // The batch of 2 (sessionsPerQuery(10)) filled maxRows, then went again as 2 batches of 1.
+    expect(asked.filter((kind) => kind === 'raw')).toHaveLength(3);
   });
 
   it('leaves unfinished buckets dirty and probe timestamp unset when budget runs out', async () => {
-    const b1 = Date.parse('2026-12-02T09:10:00.000Z');
-    const b2 = Date.parse('2026-12-02T09:15:00.000Z');
-    const { esClient } = createEsClient((query) => {
-      if (query.includes('BUCKET(@timestamp')) {
-        return esqlResponse(
-          ['events', 'bucket'],
-          [
-            [50, new Date(b1).toISOString()],
-            [60, new Date(b2).toISOString()],
-          ]
-        );
-      }
-      return esqlResponse(['sessions'], [[0]]);
-    });
-
-    const prevProbe = new Date(NOW - 10 * MINUTE).toISOString();
-    const res = await reconcileDirtyBuckets({
-      platform: BROWSER_SESSIONS_PLATFORM,
-      config: CONFIG,
-      state: {
-        bucketCounts: { [String(b1)]: 10, [String(b2)]: 10 },
-        bucketTrackedFrom: new Date(b1).toISOString(),
-        lastReconcileProbeAt: prevProbe,
-      },
-      esClient,
-      checkpointMs: CHECKPOINT,
-      now: NOW,
-      budgetMs: 0, // immediate cutoff
-      timeLimitMs: 240_000,
-      concurrency: 2,
-      logger,
-      signal,
-    });
-
-    expect(res.finished).toBe(false);
-    expect(res.dirtyBuckets).toBe(2);
-    // Neither bucket updated and lastReconcileProbeAt stayed old so the next run resumes immediately.
-    expect(res.state.bucketCounts).toEqual({ [String(b1)]: 10, [String(b2)]: 10 });
-    expect(res.state.lastReconcileProbeAt).toBe(prevProbe);
-  });
-
-  it('merges same-tick recentlyWritten summaries into diff so pre-refresh writes are not duplicated while newer late events still trigger', async () => {
-    const { esClient } = createEsClient((query) => {
-      if (query.includes(`FROM ${BROWSER_SESSIONS_PLATFORM.indexBase}-*`)) {
-        // Stale pre-refresh counts in ES (both still look like 10)
-        return esqlResponse(
-          ['service.name', 'session.id', 'event_count', 'has_replay'],
-          [
-            ['storefront-web', 's-healed', 10, false],
-            ['storefront-web', 's-even-later', 10, false],
-          ]
-        );
-      }
-      return esqlResponse(
-        ['event_count', 'replay_start_count', 'service', 'session'],
-        [
-          [12, 0, 'storefront-web', 's-healed'], // matches recentlyWritten (12) -> skip!
-          [13, 0, 'storefront-web', 's-even-later'], // grew past recentlyWritten (12 -> 13) -> rebuild!
-        ]
-      );
-    });
-
-    const diff = await filterStaleSessionIds({
-      platform: BROWSER_SESSIONS_PLATFORM,
-      esClient,
-      window: {
-        rebuildFrom: '2026-12-01T10:00:00.000Z',
-        changedTo: '2026-12-02T09:59:00.000Z',
-      },
-      ids: ['s-healed', 's-even-later'],
-      signal,
-      concurrency: 1,
-      maxRows: 1000,
-      stopAt: Date.now() + 60_000,
-      recentlyWritten: [
-        { service: 'storefront-web', session: 's-healed', eventCount: 12, hasReplay: false },
-        { service: 'storefront-web', session: 's-even-later', eventCount: 12, hasReplay: false },
+    const { esClient } = fakeEs({
+      buckets: [
+        [50, b1],
+        [60, b2],
       ],
     });
 
-    expect(diff).toEqual({ staleIds: ['s-even-later'], finished: true });
+    const res = await reconcile(
+      esClient,
+      {
+        bucketCounts: { [String(b1)]: 10, [String(b2)]: 10 },
+        bucketTrackedFrom: new Date(b1).toISOString(),
+        lastReconcileProbeAt: probedBefore,
+      },
+      { budgetMs: 0 }
+    );
+
+    expect(res).toEqual(expect.objectContaining({ finished: false, dirtyBuckets: 2 }));
+    // Neither bucket updated and lastReconcileProbeAt stayed old so the next run resumes immediately.
+    expect(res.state.bucketCounts).toEqual({ [String(b1)]: 10, [String(b2)]: 10 });
+    expect(res.state.lastReconcileProbeAt).toBe(probedBefore);
   });
 
   it('deduplicates multi-bucket sessions across dirty buckets so each session is rebuilt once per run', async () => {
-    const b1 = Date.parse('2026-12-02T09:10:00.000Z');
-    const b2 = Date.parse('2026-12-02T09:15:00.000Z');
-    const summaryQueries: string[] = [];
-    const { esClient, bulk } = createEsClient((query) => {
-      if (query.includes('BUCKET(@timestamp')) {
-        return esqlResponse(
-          ['events', 'bucket'],
-          [
-            [20, new Date(b1).toISOString()],
-            [20, new Date(b2).toISOString()],
-          ]
-        );
-      }
-      if (query.includes('COUNT_DISTINCT')) {
-        return esqlResponse(['sessions'], [[1]]);
-      }
-      if (query.includes('VALUES(session_id)')) {
-        return esqlResponse(['session_ids', 'bucket'], [[['s-long'], '000']]);
-      }
-      if (query.includes(`FROM ${BROWSER_SESSIONS_PLATFORM.indexBase}-*`)) {
-        return esqlResponse(['service.name', 'session.id', 'event_count', 'has_replay'], []);
-      }
-      if (!query.includes('FORK') && query.includes('replay_start_count = COUNT(*)')) {
-        return esqlResponse(
-          ['event_count', 'replay_start_count', 'service', 'session'],
-          [[40, 0, 'storefront-web', 's-long']]
-        );
-      }
-      summaryQueries.push(query);
-      return esqlResponse(
-        ['service', 'session', 'start_time', 'end_time', 'event_count', 'page_view_count'],
+    const { esClient, bulk, summaryQueries } = fakeEs({
+      buckets: [
+        [20, b1],
+        [20, b2],
+      ],
+      changed: 1,
+      ids: ['s-long'],
+      raw: [[40, 0, 'storefront-web', 's-long']],
+      summaries: [
         [
-          [
-            'storefront-web',
-            's-long',
-            '2026-12-02T09:10:00.000Z',
-            '2026-12-02T09:19:00.000Z',
-            40,
-            10,
-          ],
-        ]
-      );
+          'storefront-web',
+          's-long',
+          '2026-12-02T09:10:00.000Z',
+          '2026-12-02T09:19:00.000Z',
+          40,
+          10,
+        ],
+      ],
     });
 
-    const res = await reconcileDirtyBuckets({
-      platform: BROWSER_SESSIONS_PLATFORM,
-      config: CONFIG,
-      state: {
-        bucketCounts: {},
-        bucketTrackedFrom: new Date(b1).toISOString(),
-        lastReconcileProbeAt: new Date(NOW - 10 * MINUTE).toISOString(),
-      },
-      esClient,
-      checkpointMs: CHECKPOINT,
-      now: NOW,
-      budgetMs: 45_000,
-      timeLimitMs: 240_000,
-      concurrency: 2,
-      logger,
-      signal,
+    const res = await reconcile(esClient, {
+      bucketCounts: {},
+      bucketTrackedFrom: new Date(b1).toISOString(),
+      lastReconcileProbeAt: probedBefore,
     });
 
-    expect(res.dirtyBuckets).toBe(2);
-    expect(res.rebuiltSessions).toBe(1);
+    expect(res).toEqual(expect.objectContaining({ dirtyBuckets: 2, rebuiltSessions: 1 }));
     expect(summaryQueries).toHaveLength(1);
     expect(bulk).toHaveBeenCalledTimes(1);
     expect(res.state.bucketCounts).toEqual({ [String(b1)]: 20, [String(b2)]: 20 });
   });
 
   it('measures the late share over the buckets from measureFromMs only', async () => {
-    const before = Date.parse('2026-12-02T09:10:00.000Z');
-    const after = Date.parse('2026-12-02T09:15:00.000Z');
-    const { esClient } = createEsClient((query) => {
-      if (query.includes('BUCKET(@timestamp')) {
-        return esqlResponse(
-          ['events', 'bucket'],
-          [
-            [150, new Date(before).toISOString()],
-            [90, new Date(after).toISOString()],
-          ]
-        );
-      }
-      if (query.includes('COUNT_DISTINCT')) {
-        return esqlResponse(['sessions'], [[0]]);
-      }
-      return esqlResponse(['service', 'session'], []);
+    const { esClient } = fakeEs({
+      buckets: [
+        [150, b1],
+        [90, b2],
+      ],
     });
 
-    const res = await reconcileDirtyBuckets({
-      platform: BROWSER_SESSIONS_PLATFORM,
-      config: CONFIG,
-      state: {
-        bucketCounts: { [String(before)]: 100, [String(after)]: 80 },
-        bucketTrackedFrom: new Date(before).toISOString(),
-        lastReconcileProbeAt: new Date(NOW - 10 * MINUTE).toISOString(),
-      },
+    const res = await reconcile(
       esClient,
-      checkpointMs: CHECKPOINT,
-      now: NOW,
-      budgetMs: 45_000,
-      timeLimitMs: 240_000,
-      concurrency: 2,
-      logger,
-      measureFromMs: after,
-      signal,
-    });
+      {
+        bucketCounts: { [String(b1)]: 100, [String(b2)]: 80 },
+        bucketTrackedFrom: new Date(b1).toISOString(),
+        lastReconcileProbeAt: probedBefore,
+      },
+      { measureFromMs: b2 }
+    );
 
     // Both buckets are dirty, but only the one counted since the wait changed is measured.
     expect(res).toEqual(
@@ -656,55 +500,29 @@ describe('reconcileDirtyBuckets', () => {
   });
 
   it('diffs a busy bucket one id range at a time instead of holding all of its ids', async () => {
-    const bucketMs = Date.parse('2026-12-02T09:10:00.000Z');
-    const calls: string[] = [];
     let idRanges = 0;
-
-    const { esClient } = createEsClient((query) => {
-      if (query.includes('BUCKET(@timestamp')) {
-        return esqlResponse(['events', 'bucket'], [[150, new Date(bucketMs).toISOString()]]);
-      }
-      if (query.includes('COUNT_DISTINCT')) {
-        // More sessions than one id query returns, so the bucket's ids come in two ranges.
-        return esqlResponse(['sessions'], [[IDS_PER_QUERY + 1]]);
-      }
-      if (query.includes('VALUES(session_id)')) {
-        idRanges += 1;
-        calls.push(`ids ${idRanges}`);
-        return esqlResponse(['session_ids', 'bucket'], [[[`s-${idRanges}`], '000']]);
-      }
-      if (query.includes(`FROM ${BROWSER_SESSIONS_PLATFORM.indexBase}-*`)) {
-        calls.push('existing');
-        return esqlResponse(['service.name', 'session.id', 'event_count', 'has_replay'], []);
-      }
-      if (!query.includes('FORK') && query.includes('replay_start_count = COUNT(*)')) {
-        return esqlResponse(['event_count', 'replay_start_count', 'service', 'session'], []);
-      }
-      return esqlResponse(['service', 'session'], []);
+    const { esClient, asked } = fakeEs({
+      buckets: [[150, b1]],
+      // More sessions than one id query returns, so the bucket's ids come in two ranges.
+      changed: IDS_PER_QUERY + 1,
+      ids: () => [`s-${++idRanges}`],
     });
 
-    const res = await reconcileDirtyBuckets({
-      platform: BROWSER_SESSIONS_PLATFORM,
-      config: CONFIG,
-      state: {
-        bucketCounts: { [String(bucketMs)]: 100 },
-        bucketTrackedFrom: new Date(bucketMs).toISOString(),
-        lastReconcileProbeAt: new Date(NOW - 10 * MINUTE).toISOString(),
-      },
-      esClient,
-      checkpointMs: CHECKPOINT,
-      now: NOW,
-      budgetMs: 45_000,
-      timeLimitMs: 240_000,
-      concurrency: 2,
-      logger,
-      signal,
+    const res = await reconcile(esClient, {
+      bucketCounts: { [String(b1)]: 100 },
+      bucketTrackedFrom: new Date(b1).toISOString(),
+      lastReconcileProbeAt: probedBefore,
     });
 
     expect(res.finished).toBe(true);
     // Each range is diffed before the next one is queried.
-    expect(calls).toEqual(['ids 1', 'existing', 'ids 2', 'existing']);
-    expect(res.state.bucketCounts).toEqual({ [String(bucketMs)]: 150 });
+    expect(asked.filter((kind) => kind === 'ids' || kind === 'existing')).toEqual([
+      'ids',
+      'existing',
+      'ids',
+      'existing',
+    ]);
+    expect(res.state.bucketCounts).toEqual({ [String(b1)]: 150 });
   });
 });
 

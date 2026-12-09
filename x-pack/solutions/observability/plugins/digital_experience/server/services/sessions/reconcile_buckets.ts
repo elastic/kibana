@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
@@ -27,7 +28,7 @@ import {
   sessionsPerQuery,
   summarizeSessionIds,
 } from './summarize_sessions';
-import { toEsqlRows } from './summary_documents';
+import { toEsqlRows, type EsqlRow } from './summary_documents';
 import {
   ESQL_MAX_ROWS,
   texts,
@@ -49,7 +50,6 @@ export interface BucketReconcileState {
 
 export interface DirtyBucket {
   startMs: number;
-  endMs: number;
   actualCount: number;
 }
 
@@ -136,7 +136,7 @@ export const findDirtyBuckets = ({
     const actualCount = actual[key] ?? 0;
     const baseCount = baseline[key] ?? 0;
     if (actualCount > baseCount) {
-      dirty.push({ startMs, endMs: startMs + bucketMs, actualCount });
+      dirty.push({ startMs, actualCount });
     } else if (actualCount < baseCount) {
       decayed[key] = actualCount;
     }
@@ -254,54 +254,18 @@ export const seedBucketCounts = async ({
 
 type DiffBatchResult = { staleIds: string[] } | { halves: [string[], string[]] };
 
-const indexBySession = (
-  entries: readonly ExistingSessionCount[] | undefined
-): ReadonlyMap<string, ExistingSessionCount[]> | undefined => {
-  if (!entries || entries.length === 0) {
-    return undefined;
-  }
-  const bySession = new Map<string, ExistingSessionCount[]>();
-  for (const entry of entries) {
-    const list = bySession.get(entry.session);
-    if (list) {
-      list.push(entry);
-    } else {
-      bySession.set(entry.session, [entry]);
-    }
-  }
-  return bySession;
-};
-
-const mergeRecentlyWritten = (
-  existingCounts: ExistingSessionCount[],
-  batch: readonly string[],
-  recentlyWrittenBySession: ReadonlyMap<string, ExistingSessionCount[]> | undefined
-): ExistingSessionCount[] => {
-  if (!recentlyWrittenBySession) {
-    return existingCounts;
-  }
-  const merged = new Map<string, ExistingSessionCount>();
-  for (const entry of existingCounts) {
-    merged.set(`${entry.service}\0${entry.session}`, entry);
-  }
-  for (const id of batch) {
-    const recentEntries = recentlyWrittenBySession.get(id);
-    if (!recentEntries) {
-      continue;
-    }
-    for (const recent of recentEntries) {
-      const key = `${recent.service}\0${recent.session}`;
-      const prev = merged.get(key);
-      merged.set(key, {
-        service: recent.service,
-        session: recent.session,
-        eventCount: prev ? Math.max(prev.eventCount, recent.eventCount) : recent.eventCount,
-        hasReplay: prev ? prev.hasReplay || recent.hasReplay : recent.hasReplay,
-      });
-    }
-  }
-  return [...merged.values()];
-};
+/** The rows of a response that name a service and a session, with what `rest` reads of them. */
+const sessionRowsOf = <T>(
+  response: estypes.EsqlEsqlResult,
+  serviceColumn: string,
+  sessionColumn: string,
+  rest: (row: EsqlRow) => T
+): Array<{ service: string; session: string } & T> =>
+  toEsqlRows(response).flatMap((row) => {
+    const service = stringOrNull(row[serviceColumn]);
+    const session = stringOrNull(row[sessionColumn]);
+    return service && session ? [{ service, session, ...rest(row) }] : [];
+  });
 
 const diffBatch = async (
   platform: SessionsPlatform,
@@ -309,8 +273,7 @@ const diffBatch = async (
   window: RebuildWindow,
   batch: string[],
   signal: AbortSignal,
-  maxRows: number,
-  recentlyWrittenBySession?: ReadonlyMap<string, ExistingSessionCount[]>
+  maxRows: number
 ): Promise<DiffBatchResult> => {
   const [rawResp, existingResp] = await Promise.all([
     queryEsql(esClient, rawSessionCountsQuery(window, batch, platform.events, maxRows), signal),
@@ -327,35 +290,14 @@ const diffBatch = async (
     const half = Math.ceil(batch.length / 2);
     return { halves: [batch.slice(0, half), batch.slice(half)] };
   }
-  const rawCounts: RawSessionCount[] = toEsqlRows(rawResp).flatMap((row) => {
-    const service = stringOrNull(row.service);
-    const session = stringOrNull(row.session);
-    return service && session
-      ? [
-          {
-            service,
-            session,
-            eventCount: numberOr(row.event_count, 0),
-            replayStartCount: numberOr(row.replay_start_count, 0),
-          },
-        ]
-      : [];
-  });
-  const esExistingCounts: ExistingSessionCount[] = toEsqlRows(existingResp).flatMap((row) => {
-    const service = stringOrNull(row['service.name']);
-    const session = stringOrNull(row['session.id']);
-    return service && session
-      ? [
-          {
-            service,
-            session,
-            eventCount: numberOr(row.event_count, 0),
-            hasReplay: row.has_replay === true,
-          },
-        ]
-      : [];
-  });
-  const existingCounts = mergeRecentlyWritten(esExistingCounts, batch, recentlyWrittenBySession);
+  const rawCounts = sessionRowsOf(rawResp, 'service', 'session', (row) => ({
+    eventCount: numberOr(row.event_count, 0),
+    replayStartCount: numberOr(row.replay_start_count, 0),
+  }));
+  const existingCounts = sessionRowsOf(existingResp, 'service.name', 'session.id', (row) => ({
+    eventCount: numberOr(row.event_count, 0),
+    hasReplay: row.has_replay === true,
+  }));
   return { staleIds: diffStaleSessionIds({ rawCounts, existingCounts }) };
 };
 
@@ -369,7 +311,6 @@ export const filterStaleSessionIds = async ({
   concurrency,
   maxRows,
   stopAt,
-  recentlyWritten,
 }: {
   platform: SessionsPlatform;
   esClient: ElasticsearchClient;
@@ -379,9 +320,7 @@ export const filterStaleSessionIds = async ({
   concurrency: number;
   maxRows: number;
   stopAt: number;
-  recentlyWritten?: readonly ExistingSessionCount[];
 }): Promise<{ staleIds: string[]; finished: boolean }> => {
-  const recentlyWrittenBySession = indexBySession(recentlyWritten);
   const batches = chunk(ids, sessionsPerQuery(maxRows));
   const stale = new Set<string>();
   while (batches.length > 0) {
@@ -390,9 +329,7 @@ export const filterStaleSessionIds = async ({
     }
     const round = batches.splice(0, Math.max(1, concurrency));
     const results = await Promise.allSettled(
-      round.map((batch) =>
-        diffBatch(platform, esClient, window, batch, signal, maxRows, recentlyWrittenBySession)
-      )
+      round.map((batch) => diffBatch(platform, esClient, window, batch, signal, maxRows))
     );
     for (const result of results) {
       if (result.status === 'rejected') {
@@ -438,7 +375,6 @@ export const reconcileDirtyBuckets = async ({
   concurrency,
   logger,
   maxRows = ESQL_MAX_ROWS,
-  recentlyWritten,
   measureFromMs,
   signal,
 }: {
@@ -453,8 +389,6 @@ export const reconcileDirtyBuckets = async ({
   concurrency: number;
   logger: Logger;
   maxRows?: number;
-  /** Summaries written earlier in the same task run (avoid re-diffing stale pre-refresh reads). */
-  recentlyWritten?: readonly ExistingSessionCount[];
   /** The buckets from here on are the ones `probedEvents` and `lateEvents` measure. */
   measureFromMs?: number;
   signal: AbortSignal;
@@ -560,7 +494,7 @@ export const reconcileDirtyBuckets = async ({
     }
     const bucketWindow: ChangedWindow = {
       changedFrom: iso(bucket.startMs),
-      changedTo: iso(bucket.endMs),
+      changedTo: iso(bucket.startMs + config.bucketMs),
     };
     const changed = await countChangedSessions(esClient, bucketWindow, platform.events, signal);
     if (changed === 0) {
@@ -596,7 +530,6 @@ export const reconcileDirtyBuckets = async ({
         concurrency,
         maxRows,
         stopAt,
-        recentlyWritten,
       });
       if (!diff.finished) {
         bucketFinished = false;

@@ -473,7 +473,6 @@ export const runSessionsTask = async ({
             concurrency,
             logger,
             maxRows,
-            recentlyWritten: result.writtenSummaries,
             ...(syncDelay?.syncDelaySince
               ? { measureFromMs: Date.parse(syncDelay.syncDelaySince) }
               : {}),
