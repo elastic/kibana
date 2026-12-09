@@ -84,6 +84,7 @@ export const registerAiAgentSessionListRoute = ({
               repository: coreStart.savedObjects.createInternalRepository(),
               namespace,
               kibanaVersion,
+              logger,
             }))
               ? 'stored'
               : 'direct');

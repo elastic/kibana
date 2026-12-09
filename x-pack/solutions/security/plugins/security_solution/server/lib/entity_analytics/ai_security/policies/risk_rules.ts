@@ -5,7 +5,9 @@
  * 2.0.
  */
 
-import type { ISavedObjectsRepository } from '@kbn/core/server';
+import type { ISavedObjectsRepository, Logger } from '@kbn/core/server';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
+import { stripVersionQualifier } from '@kbn/std';
 import {
   AI_POLICIES,
   getPolicyRuleId,
@@ -33,23 +35,33 @@ export interface RuleCreationReader {
 /**
  * Whether the space's advanced setting counts policy findings in risk scores. The risk engine runs from
  * a task with no request, so it reads the space's `config` saved object, as the session job does.
- * A missing object, or a read that fails, is off.
+ * Core names that object with the version minus its qualifier, so `9.7.0-SNAPSHOT` reads `config:9.7.0`.
+ * A missing object is off. Any other failure is off too, with a warning.
  */
 export const isPolicyRiskOn = async ({
   repository,
   namespace,
   kibanaVersion,
+  logger,
 }: {
   repository: Pick<ISavedObjectsRepository, 'get'>;
   namespace: string;
   kibanaVersion: string;
+  logger: Pick<Logger, 'warn'>;
 }): Promise<boolean> => {
   try {
-    const config = await repository.get<Record<string, unknown>>('config', kibanaVersion, {
-      namespace: namespace === 'default' ? undefined : namespace,
-    });
+    const config = await repository.get<Record<string, unknown>>(
+      'config',
+      stripVersionQualifier(kibanaVersion),
+      {
+        namespace: namespace === 'default' ? undefined : namespace,
+      }
+    );
     return config.attributes[AI_POLICY_RISK_SETTING] === true;
   } catch (error) {
+    if (!SavedObjectsErrorHelpers.isNotFoundError(error)) {
+      logger.warn(`Could not read the policy risk setting, so it is off: ${error}`);
+    }
     return false;
   }
 };

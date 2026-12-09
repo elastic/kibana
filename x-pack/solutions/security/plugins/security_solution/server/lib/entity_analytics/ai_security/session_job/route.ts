@@ -61,6 +61,7 @@ export const registerAiAgentSessionRunRoute = ({
             repository: coreStart.savedObjects.createInternalRepository(),
             namespace,
             kibanaVersion,
+            logger,
           });
           const dryRun = request.body?.dryRun === true;
           // A dry run stores nothing, so it works with the setting off. A run that writes needs the setting on.

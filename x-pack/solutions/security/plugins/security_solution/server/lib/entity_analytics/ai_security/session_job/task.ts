@@ -63,6 +63,7 @@ export const registerAiAgentSessionTask = ({
               repository: coreStart.savedObjects.createInternalRepository(),
               namespace,
               kibanaVersion,
+              logger,
             });
             if (!enabled) return { state };
             try {

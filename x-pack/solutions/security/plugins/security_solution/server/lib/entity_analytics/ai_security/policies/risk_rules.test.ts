@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { AI_POLICIES } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import { getPolicyRiskRules, isPolicyRiskOn } from './risk_rules';
 
@@ -16,12 +17,43 @@ describe('policy rules for the risk engine', () => {
     }),
   });
 
+  const logger = { warn: jest.fn() };
+
   it('is off unless the space turned the setting on, and off when the read fails', async () => {
     const on = (repository: ReturnType<typeof read>) =>
-      isPolicyRiskOn({ repository, namespace: 'demo', kibanaVersion: '9.6.0' });
+      isPolicyRiskOn({ repository, namespace: 'demo', kibanaVersion: '9.6.0', logger });
     expect(await on(read({ 'securitySolution:scoreAiPolicyFindings': true }))).toBe(true);
     expect(await on(read({}))).toBe(false);
-    expect(await on(read(new Error('missing')))).toBe(false);
+    expect(await on(read(new Error('boom')))).toBe(false);
+  });
+
+  it('reads the config object core names, which has no version qualifier', async () => {
+    const repository = read({ 'securitySolution:scoreAiPolicyFindings': true });
+    const on = await isPolicyRiskOn({
+      repository,
+      namespace: 'default',
+      kibanaVersion: '9.7.0-SNAPSHOT',
+      logger,
+    });
+    expect(on).toBe(true);
+    expect(repository.get).toHaveBeenCalledWith('config', '9.7.0', { namespace: undefined });
+  });
+
+  it('is off without a warning when the config object is not there, and warns on any other failure', async () => {
+    logger.warn.mockClear();
+    const off = (error: Error) =>
+      isPolicyRiskOn({
+        repository: read(error),
+        namespace: 'demo',
+        kibanaVersion: '9.7.0',
+        logger,
+      });
+    expect(await off(SavedObjectsErrorHelpers.createGenericNotFoundError('config', '9.7.0'))).toBe(
+      false
+    );
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(await off(new Error('boom'))).toBe(false);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
   });
 
   it('lists every policy rule that exists, each with its creation time', async () => {

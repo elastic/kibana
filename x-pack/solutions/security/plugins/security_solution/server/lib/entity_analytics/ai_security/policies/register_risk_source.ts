@@ -33,6 +33,7 @@ export const registerAiPolicyRiskSource = ({
         repository: coreStart.savedObjects.createInternalRepository(),
         namespace: spaceId,
         kibanaVersion,
+        logger,
       });
       if (!on) return [];
       if (!plugins.alertingVTwo) {
