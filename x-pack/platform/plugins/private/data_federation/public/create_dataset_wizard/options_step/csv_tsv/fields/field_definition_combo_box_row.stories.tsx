@@ -13,38 +13,43 @@ import { useArgs } from '@storybook/preview-api';
 
 import { fieldStoryDecorator } from '../../../__stories__/field_story_decorator';
 import type { ComboBoxChange } from '../../../components/combo_box_selection_validity';
-import type { DatasetBooleanFormValue } from '../../../create_dataset_form_state';
-import { TrimSpaces } from './trim_spaces';
+import { isDatasetBooleanString } from '../../../create_dataset_form_state';
+import { getCsvTsvFieldDefinition, TRIM_SPACES_FIELD_ID } from '../csv_tsv_field_definitions';
+import { FieldDefinitionComboBoxRow } from './field_definition_combo_box_row';
 
-type TrimSpacesProps = ComponentProps<typeof TrimSpaces>;
+type FieldDefinitionComboBoxRowProps = ComponentProps<typeof FieldDefinitionComboBoxRow>;
 
-const meta: Meta<typeof TrimSpaces> = {
-  component: TrimSpaces,
-  title: 'data_federation/Fields/TrimSpaces',
+const meta: Meta<typeof FieldDefinitionComboBoxRow> = {
+  component: FieldDefinitionComboBoxRow,
+  title: 'data_federation/Fields/FieldDefinitionComboBoxRow',
   decorators: [fieldStoryDecorator],
   args: {
+    definition: getCsvTsvFieldDefinition(TRIM_SPACES_FIELD_ID),
+    format: 'csv',
+    isValue: isDatasetBooleanString,
     value: '',
     onChange: action('onChange'),
     onBlur: action('onBlur'),
+    'data-test-subj': 'createDatasetSettingsTrimSpaces',
   },
   argTypes: {
     value: { control: 'select', options: ['', 'true', 'false'] },
   },
   render: function Render(args) {
-    const [, updateArgs] = useArgs<TrimSpacesProps>();
-    const onChange = (change: ComboBoxChange<DatasetBooleanFormValue>) => {
+    const [, updateArgs] = useArgs<FieldDefinitionComboBoxRowProps>();
+    const onChange = (change: ComboBoxChange<string>) => {
       args.onChange(change);
       updateArgs({ value: change.value });
     };
-    return <TrimSpaces {...args} onChange={onChange} />;
+    return <FieldDefinitionComboBoxRow {...args} onChange={onChange} />;
   },
 };
 
 export default meta;
-type Story = StoryObj<typeof TrimSpaces>;
+type Story = StoryObj<typeof FieldDefinitionComboBoxRow>;
 
-export const Empty: Story = {};
+export const TrimSpacesEmpty: Story = {};
 
-export const Enabled: Story = {
+export const TrimSpacesEnabled: Story = {
   args: { value: 'true' },
 };

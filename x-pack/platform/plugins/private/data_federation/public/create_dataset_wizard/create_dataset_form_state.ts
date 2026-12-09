@@ -50,7 +50,9 @@ export const DEFAULT_SCHEMA_RESOLUTION: Exclude<DatasetSchemaResolutionFormValue
 export const DEFAULT_PARTITION_DETECTION: Exclude<DatasetPartitionDetectionFormValue, ''> = 'auto';
 export const DEFAULT_ERROR_MODE: Exclude<DatasetErrorModeFormValue, ''> = 'fail_fast';
 export const DEFAULT_HEADER_ROW: Exclude<DatasetBooleanFormValue, ''> = 'true';
-export const DEFAULT_TRIM_SPACES: Exclude<DatasetBooleanFormValue, ''> = 'false';
+
+export const isDatasetBooleanString = (value: string): value is DatasetBooleanString =>
+  value === 'true' || value === 'false';
 
 interface CsvTsvFormatDefaults {
   delimiter: string;

@@ -1,0 +1,44 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+/*
+ * Static copies of the `csv_tsv_fields.json` messages so i18n extraction can find them; the
+ * runtime ids are built dynamically in `csv_tsv_field_definitions.ts`. Never import this file.
+ * Ids and default messages must match the JSON definitions.
+ */
+
+import React from 'react';
+import { i18n } from '@kbn/i18n';
+import { FormattedMessage } from '@kbn/i18n-react';
+
+export const trimSpacesFieldMessages = {
+  label: i18n.translate('xpack.dataFederation.createDatasetForm.fields.trim_spaces.label', {
+    defaultMessage: 'Trim whitespace',
+  }),
+  helpText: (
+    <FormattedMessage
+      id="xpack.dataFederation.createDatasetForm.fields.trim_spaces.helpText"
+      defaultMessage="{defaultValue} by default"
+      values={{ defaultValue: '' }}
+    />
+  ),
+  infoText: i18n.translate('xpack.dataFederation.createDatasetForm.fields.trim_spaces.infoText', {
+    defaultMessage: 'Remove surrounding ASCII whitespace from string field values.',
+  }),
+  placeholder: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.fields.trim_spaces.placeholder',
+    { defaultMessage: 'Select trim spaces' }
+  ),
+  falseOptionLabel: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.fields.trim_spaces.options.false.label',
+    { defaultMessage: 'False' }
+  ),
+  trueOptionLabel: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.fields.trim_spaces.options.true.label',
+    { defaultMessage: 'True' }
+  ),
+};

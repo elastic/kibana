@@ -94,12 +94,6 @@ export const createDatasetWizardStrings = {
   falseLabel: i18n.translate('xpack.dataFederation.createDatasetWizard.falseLabel', {
     defaultMessage: 'False',
   }),
-  enabledLabel: i18n.translate('xpack.dataFederation.createDatasetWizard.enabledLabel', {
-    defaultMessage: 'Enabled',
-  }),
-  disabledLabel: i18n.translate('xpack.dataFederation.createDatasetWizard.disabledLabel', {
-    defaultMessage: 'Disabled',
-  }),
   reviewStepLabel: i18n.translate('xpack.dataFederation.createDatasetWizard.reviewStepLabel', {
     defaultMessage: 'Review',
   }),
@@ -951,27 +945,6 @@ export const createDatasetWizardStrings = {
     'xpack.dataFederation.createDatasetForm.settingsColumnPrefixPlaceholder',
     {
       defaultMessage: 'Enter a column prefix',
-    }
-  ),
-
-  settingsTrimSpacesLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsTrimSpacesLabel',
-    {
-      defaultMessage: 'Trim whitespace',
-    }
-  ),
-
-  settingsTrimSpacesDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsTrimSpacesDescription',
-    {
-      defaultMessage: 'Remove surrounding ASCII whitespace from string field values.',
-    }
-  ),
-
-  settingsTrimSpacesPlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsTrimSpacesPlaceholder',
-    {
-      defaultMessage: 'Select trim spaces',
     }
   ),
 

@@ -24,6 +24,11 @@ import type {
 import { emptyCreateDatasetSettingsFormValues } from '../create_dataset_form_state';
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { docLinksMock } from '../../doc_links_mock';
+import {
+  getCsvTsvFieldDefinition,
+  getFieldPlaceholder,
+  TRIM_SPACES_FIELD_ID,
+} from './csv_tsv/csv_tsv_field_definitions';
 
 const renderSettings = () => {
   const Wrapper = () => {
@@ -370,7 +375,7 @@ describe('CreateDatasetAdditionalSettings', () => {
     // `Trim spaces` defaults to false, represented by an empty selection (placeholder shown).
     expect(
       within(trimSpacesField).getByPlaceholderText(
-        createDatasetWizardStrings.settingsTrimSpacesPlaceholder
+        getFieldPlaceholder(getCsvTsvFieldDefinition(TRIM_SPACES_FIELD_ID))
       )
     ).toBeInTheDocument();
     const quoteField = getByTestId('createDatasetSettingsQuote') as HTMLInputElement;

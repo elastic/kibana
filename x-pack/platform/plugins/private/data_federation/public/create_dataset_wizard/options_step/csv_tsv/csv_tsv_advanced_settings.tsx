@@ -15,7 +15,7 @@ import { CSV_CHARACTER_NONE } from '../../../../common';
 import { createDatasetWizardStrings } from '../../create_dataset_wizard_i18n';
 import {
   DEFAULT_COLUMN_PREFIX,
-  DEFAULT_TRIM_SPACES,
+  isDatasetBooleanString,
   validateDistinctCsvCharacter,
   validateEscapeCharacter,
   validateQuoteCharacter,
@@ -24,7 +24,10 @@ import {
 } from '../../create_dataset_form_state';
 import { FormRowLabelWithInfo } from '../../components/form_row_label_with_info';
 import { useComboBoxSelectionValidity } from '../../components/combo_box_selection_validity';
-import { TrimSpaces } from './fields/trim_spaces';
+import { getCsvTsvFieldDefinition, TRIM_SPACES_FIELD_ID } from './csv_tsv_field_definitions';
+import { FieldDefinitionComboBoxRow } from './fields/field_definition_combo_box_row';
+
+const trimSpacesDefinition = getCsvTsvFieldDefinition(TRIM_SPACES_FIELD_ID);
 
 export function CsvTsvAdvancedSettings({ control }: { control: Control<CreateDatasetFormValues> }) {
   const format: DatasetFormatFormValue = useWatch({ control, name: 'settings.format' });
@@ -182,31 +185,16 @@ export function CsvTsvAdvancedSettings({ control }: { control: Control<CreateDat
           inputRef={columnPrefixField.ref}
         />
       </EuiFormRow>
-      <EuiFormRow
-        label={
-          <FormRowLabelWithInfo
-            label={createDatasetWizardStrings.settingsTrimSpacesLabel}
-            infoText={createDatasetWizardStrings.settingsTrimSpacesDescription}
-          />
-        }
-        helpText={
-          <FormattedMessage
-            id="xpack.dataFederation.createDatasetForm.settingsTrimSpacesHelp"
-            defaultMessage="{falseValue} by default"
-            values={{ falseValue: <EuiCode>{DEFAULT_TRIM_SPACES}</EuiCode> }}
-          />
-        }
-        fullWidth
-        isInvalid={Boolean(trimSpacesState.error)}
+      <FieldDefinitionComboBoxRow
+        definition={trimSpacesDefinition}
+        format={format}
+        isValue={isDatasetBooleanString}
+        value={trimSpacesField.value}
+        onChange={onTrimSpacesChange}
+        onBlur={trimSpacesField.onBlur}
         error={trimSpacesState.error?.message}
-      >
-        <TrimSpaces
-          value={trimSpacesField.value}
-          onChange={onTrimSpacesChange}
-          onBlur={trimSpacesField.onBlur}
-          isInvalid={Boolean(trimSpacesState.error)}
-        />
-      </EuiFormRow>
+        data-test-subj="createDatasetSettingsTrimSpaces"
+      />
     </div>
   );
 }

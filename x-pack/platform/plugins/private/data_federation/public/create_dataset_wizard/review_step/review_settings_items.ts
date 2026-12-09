@@ -12,9 +12,14 @@ import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { getFormatDisplayLabel } from '../define_step/fields/format_select';
 import { getErrorModeDisplayLabel } from '../options_step/all_types/fields/error_mode_select';
 import { getDelimiterDisplayLabel } from '../options_step/csv_tsv/fields/delimiter_select';
-import { getHeaderRowDisplayLabel } from '../options_step/csv_tsv/fields/header_row';
 import { getQuoteModeDisplayLabel } from '../options_step/csv_tsv/fields/quote_mode';
-import { getTrimSpacesDisplayLabel } from '../options_step/csv_tsv/fields/trim_spaces';
+import {
+  getCsvTsvFieldDefinition,
+  getFieldLabel,
+  TRIM_SPACES_FIELD_ID,
+} from '../options_step/csv_tsv/csv_tsv_field_definitions';
+
+const trimSpacesDefinition = getCsvTsvFieldDefinition(TRIM_SPACES_FIELD_ID);
 
 type SettingKey = keyof DatasetSettings;
 type SettingValue = NonNullable<DatasetSettings[SettingKey]>;
@@ -53,7 +58,7 @@ const settingLabelsByStep = {
     { key: 'quote', label: createDatasetWizardStrings.settingsQuoteLabel },
     { key: 'escape', label: createDatasetWizardStrings.settingsEscapeLabel },
     { key: 'column_prefix', label: createDatasetWizardStrings.settingsColumnPrefixLabel },
-    { key: 'trim_spaces', label: createDatasetWizardStrings.settingsTrimSpacesLabel },
+    { key: 'trim_spaces', label: getFieldLabel(trimSpacesDefinition) },
     { key: 'file_exclusions', label: createDatasetWizardStrings.settingsFileExclusionsLabel },
     {
       key: 'partition_detection',
@@ -79,15 +84,8 @@ const valueLabelGetters: Partial<Record<SettingKey, (value: string) => string>> 
   schema_resolution: getSchemaResolutionDisplayLabel,
 };
 
-/** Boolean settings read the same as the option picked in the form. */
-const booleanLabelGetters: Partial<Record<SettingKey, (value: boolean) => string>> = {
-  header_row: getHeaderRowDisplayLabel,
-  trim_spaces: getTrimSpacesDisplayLabel,
-};
-
-const formatBoolean = (key: SettingKey, value: boolean): string =>
-  booleanLabelGetters[key]?.(value) ??
-  (value ? createDatasetWizardStrings.enabledLabel : createDatasetWizardStrings.disabledLabel);
+const formatBoolean = (value: boolean): string =>
+  value ? createDatasetWizardStrings.trueLabel : createDatasetWizardStrings.falseLabel;
 
 const CONTROL_CHARACTER_SEQUENCES: Readonly<Record<string, string>> = {
   '\t': '\\t',
@@ -110,7 +108,7 @@ const formatString = (key: SettingKey, value: string): string => {
 };
 
 const formatValue = (key: SettingKey, value: SettingValue): string => {
-  if (typeof value === 'boolean') return formatBoolean(key, value);
+  if (typeof value === 'boolean') return formatBoolean(value);
   if (Array.isArray(value)) return value.map(formatText).join(', ');
   if (typeof value === 'string') return formatString(key, value);
   return String(value);

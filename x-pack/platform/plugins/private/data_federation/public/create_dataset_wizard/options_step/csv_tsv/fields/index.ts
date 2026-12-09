@@ -7,7 +7,7 @@
 
 export * from './delimiter_select';
 export * from './encoding_select';
+export * from './field_definition_combo_box_row';
 export * from './header_row';
 export * from './quote_mode';
 export * from './skip_rows_field';
-export * from './trim_spaces';

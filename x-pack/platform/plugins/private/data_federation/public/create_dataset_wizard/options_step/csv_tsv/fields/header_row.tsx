@@ -33,9 +33,6 @@ const OPTIONS: Array<EuiComboBoxNoCustomOptionOption<Exclude<DatasetBooleanFormV
   },
 ];
 
-export const getHeaderRowDisplayLabel = (value: boolean): string =>
-  OPTIONS.find((option) => option.value === String(value))?.label ?? String(value);
-
 export function HeaderRow({
   value,
   onChange,
