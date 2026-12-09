@@ -126,8 +126,11 @@ export interface LogsExtractionClientDependencies {
   dataViewsService: DataViewsService;
   engineDescriptorClient: EngineDescriptorClient;
   globalStateClient: EntityStoreGlobalStateClient;
+  dataViewSourcesReader: DataViewSourcesReader;
   extractionMode?: ExtractionMode;
 }
+
+type DataViewSourcesReader = Pick<EntityStoreGlobalStateClient, 'findDataViewIndexPatterns'>;
 
 export class LogsExtractionClient {
   /**
@@ -159,6 +162,7 @@ export class LogsExtractionClient {
   dataViewsService: DataViewsService;
   engineDescriptorClient: EngineDescriptorClient;
   globalStateClient: EntityStoreGlobalStateClient;
+  dataViewSourcesReader: DataViewSourcesReader;
   extractionMode: ExtractionMode;
   constructor({
     logger,
@@ -167,6 +171,7 @@ export class LogsExtractionClient {
     dataViewsService,
     engineDescriptorClient,
     globalStateClient,
+    dataViewSourcesReader,
     extractionMode,
   }: LogsExtractionClientDependencies) {
     this.logger = logger;
@@ -175,6 +180,7 @@ export class LogsExtractionClient {
     this.dataViewsService = dataViewsService;
     this.engineDescriptorClient = engineDescriptorClient;
     this.globalStateClient = globalStateClient;
+    this.dataViewSourcesReader = dataViewSourcesReader;
     this.extractionMode = extractionMode ?? EXTRACTION_MODE.single;
   }
 
@@ -442,6 +448,7 @@ export class LogsExtractionClient {
       dataViewsService: this.dataViewsService,
       engineDescriptorClient: this.engineDescriptorClient,
       globalStateClient: this.globalStateClient,
+      dataViewSourcesReader: this.dataViewSourcesReader,
       extractionMode,
     });
   }
@@ -1508,7 +1515,7 @@ export class LogsExtractionClient {
    * is the only place that is not a user request. A list that could not be read is not saved.
    */
   private async resolveDataViewIndexPatternsForExtraction(): Promise<string[]> {
-    const saved = await this.globalStateClient.findDataViewIndexPatterns();
+    const saved = await this.dataViewSourcesReader.findDataViewIndexPatterns();
     if (saved !== undefined) {
       return saved;
     }
@@ -1521,7 +1528,7 @@ export class LogsExtractionClient {
     const didSave = await this.globalStateClient.saveDataViewIndexPatternsIfMissing(current);
     if (!didSave) {
       // A concurrent run saved its list first: use that one so every run reads the same sources.
-      return (await this.globalStateClient.findDataViewIndexPatterns()) ?? current;
+      return (await this.dataViewSourcesReader.findDataViewIndexPatterns()) ?? current;
     }
 
     this.logger.info(
@@ -1544,7 +1551,7 @@ export class LogsExtractionClient {
   ): Promise<string[]> {
     const dataViewPatterns =
       dataViewIndexPatterns ??
-      (await this.globalStateClient.findDataViewIndexPatterns()) ??
+      (await this.dataViewSourcesReader.findDataViewIndexPatterns()) ??
       (await this.readDataViewIndexPatterns()) ??
       FALLBACK_DATA_VIEW_INDEX_PATTERNS;
 

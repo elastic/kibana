@@ -40,6 +40,14 @@ responses:
             description: "The Entity Store configuration was successfully updated."
             value:
               ok: true
+          refreshDataViewSourcesSuccessExample:
+            summary: "Data view sources refreshed"
+            description: "A refresh also returns the index patterns it saved as the extraction sources."
+            value:
+              ok: true
+              dataViewIndexPatterns:
+                - "logs-*"
+                - "filebeat-*"
   400:
     description: "Bad request."
     content:

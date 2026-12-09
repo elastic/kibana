@@ -109,6 +109,7 @@ export async function handleUpdate(
   return res.ok({
     body: {
       ok: true,
+      ...(dataViewIndexPatterns !== undefined ? { dataViewIndexPatterns } : {}),
     },
   });
 }

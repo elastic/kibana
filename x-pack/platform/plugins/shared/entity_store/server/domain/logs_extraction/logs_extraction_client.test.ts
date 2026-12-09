@@ -237,6 +237,7 @@ function createTestContext(globalStateOverrides?: GlobalStateLogExtractionOverri
     dataViewsService: mockDataViewsService,
     engineDescriptorClient: mockEngineDescriptorClient as unknown as EngineDescriptorClient,
     globalStateClient: mockGlobalStateClient as unknown as EntityStoreGlobalStateClient,
+    dataViewSourcesReader: mockGlobalStateClient,
   });
 
   return {
@@ -362,6 +363,7 @@ describe('LogsExtractionClient', () => {
         dataViewsService: mockDataViewsService,
         engineDescriptorClient: mockEngineDescriptorClient as unknown as EngineDescriptorClient,
         globalStateClient: mockGlobalStateClient as unknown as EntityStoreGlobalStateClient,
+        dataViewSourcesReader: mockGlobalStateClient,
       });
 
       mockEngineDescriptorClient.findOrThrow.mockResolvedValue(
@@ -582,6 +584,7 @@ describe('LogsExtractionClient', () => {
         dataViewsService: mockDataViewsService,
         engineDescriptorClient: mockEngineDescriptorClient as unknown as EngineDescriptorClient,
         globalStateClient: mockGlobalStateClient as unknown as EntityStoreGlobalStateClient,
+        dataViewSourcesReader: mockGlobalStateClient,
       });
 
       mockEngineDescriptorClient.findOrThrow.mockResolvedValue(
@@ -1768,6 +1771,32 @@ describe('LogsExtractionClient', () => {
       });
     });
 
+    describe('when the caller cannot read the global state saved object', () => {
+      it('still answers the privilege check from the saved list through the system reader', async () => {
+        mockGlobalStateClient.findDataViewIndexPatterns.mockRejectedValue(
+          new Error('Unauthorized to get entity-store-global-state')
+        );
+        const dataViewSourcesReader = {
+          findDataViewIndexPatterns: jest.fn().mockResolvedValue(['logs-*']),
+        };
+        mockDataViewsService.get.mockResolvedValue(dataViewReturning('logs-*,restricted-*'));
+        const clientWithReader = new LogsExtractionClient({
+          logger: mockLogger,
+          namespace: 'default',
+          esClient: mockEsClient,
+          dataViewsService: mockDataViewsService,
+          engineDescriptorClient: mockEngineDescriptorClient as unknown as EngineDescriptorClient,
+          globalStateClient: mockGlobalStateClient as unknown as EntityStoreGlobalStateClient,
+          dataViewSourcesReader,
+        });
+
+        const indexPatterns = await clientWithReader.getLocalIndexPatterns();
+
+        expect(indexPatterns).toContain('logs-*');
+        expect(indexPatterns).not.toContain('restricted-*');
+      });
+    });
+
     describe('updateConfig', () => {
       it('replaces the saved list when one is given', async () => {
         await client.updateConfig(undefined, undefined, ['metrics-*']);
@@ -2340,6 +2369,7 @@ function createContextWithMode(mode: ExtractionMode) {
     dataViewsService: mockDataViewsService,
     engineDescriptorClient: mockEngineDescriptorClient as unknown as EngineDescriptorClient,
     globalStateClient: mockGlobalStateClient as unknown as EntityStoreGlobalStateClient,
+    dataViewSourcesReader: mockGlobalStateClient,
     extractionMode: mode,
   });
 
@@ -2882,17 +2912,19 @@ describe('LogsExtractionClient sampling wiring', () => {
       update: jest.fn().mockResolvedValue({}),
     };
 
+    const samplingGlobalStateClient = createMockGlobalStateClient({
+      lookbackPeriod,
+      maxTimeWindowSize: '15m',
+      maxLogsPerWindow: 100_000,
+    });
     const client = new LogsExtractionClient({
       logger: loggerMock.create(),
       namespace: 'default',
       esClient: mockEsClient,
       dataViewsService: mockDataViewsService,
       engineDescriptorClient: mockEngineDescriptorClient as unknown as EngineDescriptorClient,
-      globalStateClient: createMockGlobalStateClient({
-        lookbackPeriod,
-        maxTimeWindowSize: '15m',
-        maxLogsPerWindow: 100_000,
-      }) as unknown as EntityStoreGlobalStateClient,
+      globalStateClient: samplingGlobalStateClient as unknown as EntityStoreGlobalStateClient,
+      dataViewSourcesReader: samplingGlobalStateClient,
       extractionMode: mode,
     });
 

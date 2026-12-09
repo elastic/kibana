@@ -106,6 +106,21 @@ describe('handleUpdate', () => {
       expect(updateConfig).toHaveBeenCalledWith(undefined, undefined, ['logs-*', 'restricted-*']);
     });
 
+    it('answers with the list it saved, so the caller can review it', async () => {
+      const { ctx } = createCtx();
+
+      const result = await handleUpdate(
+        ctx,
+        createReq({ refreshDataViewSources: true }),
+        createRes()
+      );
+
+      expect(result).toMatchObject({
+        status: 200,
+        payload: { ok: true, dataViewIndexPatterns: ['logs-*', 'restricted-*'] },
+      });
+    });
+
     it('returns 403 and saves nothing when the caller cannot read an index on the list', async () => {
       const { ctx, updateConfig } = createCtx({
         getPrivileges: jest.fn().mockResolvedValue(unauthorized),
@@ -201,7 +216,7 @@ describe('handleUpdate', () => {
         createRes()
       );
 
-      expect(result).toMatchObject({ status: 200 });
+      expect(result).toEqual({ status: 200, payload: { ok: true } });
       expect(readDataViewIndexPatterns).not.toHaveBeenCalled();
       expect(updateConfig).toHaveBeenCalledWith({ delay: '5m' }, undefined, undefined);
     });

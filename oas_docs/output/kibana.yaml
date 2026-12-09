@@ -84296,6 +84296,14 @@ paths:
           content:
             application/json:
               examples:
+                refreshDataViewSourcesSuccessExample:
+                  description: A refresh also returns the index patterns it saved as the extraction sources.
+                  summary: Data view sources refreshed
+                  value:
+                    dataViewIndexPatterns:
+                      - logs-*
+                      - filebeat-*
+                    ok: true
                 updateSuccessExample:
                   description: The Entity Store configuration was successfully updated.
                   summary: Entity Store updated
