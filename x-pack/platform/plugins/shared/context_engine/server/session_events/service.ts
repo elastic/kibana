@@ -206,7 +206,10 @@ const collectSearchResults = (
   return results;
 };
 
-/** `esClient` must send the product origin that system data streams require, as core's clients do. */
+/**
+ * Writes need the internal user's client. Reads through a user's client return only what
+ * Elasticsearch lets that user read.
+ */
 export const createSessionEventsService = (
   esClient: ElasticsearchClient
 ): SessionEventsService => ({

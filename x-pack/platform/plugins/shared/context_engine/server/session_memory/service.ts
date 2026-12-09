@@ -169,8 +169,9 @@ const validateSearchInput = ({ query, sessionIds, size }: SearchSessionMemoriesI
 };
 
 /**
- * Creates the service that reads and writes the session memory data stream.
- * `esClient` must send the product origin that system data streams require, as core's clients do.
+ * Creates the service that reads and writes the session memory data stream. Writes need the
+ * internal user's client. Reads through a user's client return only what Elasticsearch lets that
+ * user read.
  */
 export const createSessionMemoryService = (
   esClient: ElasticsearchClient

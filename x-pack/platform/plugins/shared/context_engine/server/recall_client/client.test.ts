@@ -21,6 +21,10 @@ import { apiPrivileges } from '../../common/features';
 import type { AiIndexDataReadServiceApi } from '../ai_indices/data_read_service';
 import { AiIndexThrottledError } from '../ai_indices/errors';
 import type { RecallService } from '../recall/service';
+import { createSessionEventsService } from '../session_events/service';
+import type { SessionEventsService } from '../session_events/types';
+import { createSessionMemoryService } from '../session_memory/service';
+import type { SessionMemoryService } from '../session_memory/types';
 import {
   ContextEngineDisabledError,
   MANAGE_MEMORY_REQUIRED_MESSAGE,
@@ -32,6 +36,9 @@ import {
 import type { GetAiIndexDataReadServiceParams } from '../types';
 import type { RecallClientDeps, RecallInput } from './client';
 import { createRecallClient } from './client';
+
+jest.mock('../session_events/service');
+jest.mock('../session_memory/service');
 
 const actionOf = (privilege: string) => `api:${privilege}`;
 
@@ -45,6 +52,9 @@ const serviceAccount: AuthenticatedPrincipal = {
   variant: 'stack',
 };
 const SERVICE_ACCOUNT_USER_ID = 'service_account:kibana/ops-agent';
+
+const sessionMemoryService = {} as SessionMemoryService;
+const sessionEventsService = {} as SessionEventsService;
 
 const recalled: RecallJsonResponse = {
   results: [{ id: 'ki-1', source: 'ai_index:ops', content: 'Checkout depends on payments' }],
@@ -142,6 +152,8 @@ describe('recall client', () => {
       search: jest.fn(),
     };
     getAiIndexDataReadService = jest.fn((_params: GetAiIndexDataReadServiceParams) => readService);
+    jest.mocked(createSessionMemoryService).mockReturnValue(sessionMemoryService);
+    jest.mocked(createSessionEventsService).mockReturnValue(sessionEventsService);
     recallService = { recall: jest.fn() };
     recallService.recall.mockResolvedValue(recalled);
     spaces = undefined;
@@ -317,13 +329,20 @@ describe('recall client', () => {
   });
 
   describe('recall', () => {
-    it('searches AI indices as the caller and returns the service response', async () => {
+    it('searches AI indices and session stores as the caller and returns the service response', async () => {
       const response = await recall();
 
       expect(asScoped).toHaveBeenCalledWith(request);
       expect(getAiIndexDataReadService).toHaveBeenCalledWith({ esClient, request });
+      expect(createSessionMemoryService).toHaveBeenCalledWith(esClient);
+      expect(createSessionEventsService).toHaveBeenCalledWith(esClient);
       expect(recallService.recall).toHaveBeenCalledWith(
-        { aiIndexDataReadService: readService, spaceId: 'default' },
+        {
+          aiIndexDataReadService: readService,
+          sessionMemoryService,
+          sessionEventsService,
+          spaceId: 'default',
+        },
         { query: 'Why is checkout slow?', user_id: 'jdoe', include: ['ai_index:*'] }
       );
       expect(response).toBe(recalled);
@@ -337,7 +356,12 @@ describe('recall client', () => {
 
       expect(spaces.spacesService.getSpaceId).toHaveBeenCalledWith(request);
       expect(recallService.recall).toHaveBeenCalledWith(
-        { aiIndexDataReadService: readService, spaceId: 'marketing' },
+        {
+          aiIndexDataReadService: readService,
+          sessionMemoryService,
+          sessionEventsService,
+          spaceId: 'marketing',
+        },
         { query: 'Why is checkout slow?', user_id: 'jdoe', include: ['session_memory'] }
       );
     });

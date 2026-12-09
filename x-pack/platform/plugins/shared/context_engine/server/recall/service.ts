@@ -34,12 +34,12 @@ import { packResultsToTokenBudget } from './token_budget';
 
 export interface RecallContext {
   readonly aiIndexDataReadService: Pick<AiIndexDataReadServiceApi, 'search'>;
+  readonly sessionMemoryService: Pick<SessionMemoryService, 'search'>;
+  readonly sessionEventsService: Pick<SessionEventsService, 'search'>;
   readonly spaceId: string;
 }
 
 export interface CreateRecallServiceParams {
-  readonly sessionMemoryService: Pick<SessionMemoryService, 'search'>;
-  readonly sessionEventsService: Pick<SessionEventsService, 'search'>;
   readonly reranker: RecallReranker;
   readonly getNow?: () => number;
 }
@@ -134,8 +134,6 @@ const toSessionEventRecallResult = ({
 });
 
 export const createRecallService = ({
-  sessionMemoryService,
-  sessionEventsService,
   reranker,
   getNow = Date.now,
 }: CreateRecallServiceParams): RecallService => ({
@@ -180,13 +178,13 @@ export const createRecallService = ({
         size: limits.aiIndices,
       }),
       limits.sessionMemory > 0
-        ? sessionMemoryService.search(sessionSearchScope, {
+        ? context.sessionMemoryService.search(sessionSearchScope, {
             ...sessionSearchInput,
             size: limits.sessionMemory,
           })
         : [],
       limits.sessionEvents > 0
-        ? sessionEventsService.search(sessionSearchScope, {
+        ? context.sessionEventsService.search(sessionSearchScope, {
             ...sessionSearchInput,
             size: limits.sessionEvents,
           })

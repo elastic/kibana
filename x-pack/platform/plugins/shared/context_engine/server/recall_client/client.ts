@@ -19,6 +19,8 @@ import type { AiIndexDataReadServiceApi } from '../ai_indices/data_read_service'
 import { memoryRecallAuditEvent } from '../audit/audit_events';
 import { extractRecallSessionStores, hasRecallSessionStores } from '../recall/include';
 import type { RecallService } from '../recall/service';
+import { createSessionEventsService } from '../session_events/service';
+import { createSessionMemoryService } from '../session_memory/service';
 import {
   ContextEngineDisabledError,
   MANAGE_MEMORY_REQUIRED_MESSAGE,
@@ -47,8 +49,8 @@ export interface RecallInput {
 /**
  * Recalls context on behalf of one request. It checks that Context Engine is on, that memory is on
  * when a session store is included, and that the caller may read and may recall for the target
- * user. AI indices are searched as the caller, and reading `session_events` or `session_memory` is
- * audit logged.
+ * user. AI indices and the session stores are searched as the caller, and reading `session_events`
+ * or `session_memory` is audit logged.
  */
 export interface RecallClient {
   /** Returns the recalled results, most relevant first. */
@@ -138,13 +140,16 @@ export const createRecallClient = (
       await assertEnabled({ memory: memoryStores.length > 0 });
 
       const runRecall = (userId: string): Promise<RecallJsonResponse> => {
-        const aiIndexDataReadService = getAiIndexDataReadService({
-          esClient: core.elasticsearch.client.asScoped(request).asCurrentUser,
-          request,
-        });
+        const esClient = core.elasticsearch.client.asScoped(request).asCurrentUser;
+        const aiIndexDataReadService = getAiIndexDataReadService({ esClient, request });
         const spaceId = resolveSpaceId(spaces, request);
         return recallService.recall(
-          { aiIndexDataReadService, spaceId },
+          {
+            aiIndexDataReadService,
+            sessionMemoryService: createSessionMemoryService(esClient),
+            sessionEventsService: createSessionEventsService(esClient),
+            spaceId,
+          },
           {
             query,
             user_id: userId,

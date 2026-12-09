@@ -620,11 +620,7 @@ export class ContextEnginePlugin implements Plugin<
       core: coreStart,
       authz: startDeps.security.authz,
       spaces: startDeps.spaces,
-      recallService: createRecallService({
-        sessionMemoryService: sessionMemory,
-        sessionEventsService: sessionEvents,
-        reranker: createRecallReranker(this.esClient),
-      }),
+      recallService: createRecallService({ reranker: createRecallReranker(this.esClient) }),
       getAiIndexDataReadService: createAiIndexDataReadService,
     };
 
