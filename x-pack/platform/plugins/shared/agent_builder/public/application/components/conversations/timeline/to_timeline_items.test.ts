@@ -40,6 +40,47 @@ describe('groupTimelineEvents', () => {
     expect(groupTimelineEvents([], new Map())).toEqual([]);
   });
 
+  describe('thread_started', () => {
+    const threadStarted: ConversationEvent = {
+      id: 'thread-started-1',
+      type: TimelineEventType.threadStarted,
+      created_at: '2026-11-26T10:00:00.000Z',
+      actor: { type: EventActorType.user, id: 'user-1' },
+      data: {},
+    };
+    const userMsg = createUserMessageEvent({ id: 'user-1' });
+    const events = [threadStarted, userMsg];
+
+    it('emits the marker first when threads are shown', () => {
+      const items = buildItems(events, { showThreadStarted: true });
+
+      expect(items.map((item) => item.kind)).toEqual(['threadStarted', 'userMessage']);
+      expect(items[0]).toEqual({
+        kind: 'threadStarted',
+        key: 'thread-started-1',
+        event: threadStarted,
+      });
+    });
+
+    it('emits nothing for it when threads are not shown', () => {
+      expect(buildItems(events).map((item) => item.kind)).toEqual(['userMessage']);
+    });
+
+    it('emits nothing for thread_created on the parent', () => {
+      const threadCreated: ConversationEvent = {
+        id: 'thread-created-1',
+        type: TimelineEventType.threadCreated,
+        created_at: '2026-11-26T10:00:00.000Z',
+        actor: { type: EventActorType.user, id: 'user-1' },
+        data: { conversation_id: 'thread-1' },
+      };
+
+      expect(
+        buildItems([userMsg, threadCreated], { showThreadStarted: true }).map((item) => item.kind)
+      ).toEqual(['userMessage']);
+    });
+  });
+
   it('keeps an agent message as its own item', () => {
     const report = createAgentMessageEvent({ id: 'report-1' });
 
@@ -649,6 +690,91 @@ describe('groupTimelineEvents while a run streams', () => {
   });
 });
 
+describe('groupTimelineEvents placing steers', () => {
+  const trigger = createUserMessageEvent({ id: 'ask', created_at: '2026-01-01T00:00:00.000Z' });
+  const started = createExecutionStartedEvent({
+    id: 'started',
+    execution_id: 'exec-1',
+    trigger_event_id: 'ask',
+    created_at: '2026-01-01T00:00:01.000Z',
+  });
+  const steer = (id: string) =>
+    createUserMessageEvent({
+      id,
+      created_at: '2026-01-01T00:00:02.000Z',
+      data: { message: `steer ${id}`, steer: { execution_id: 'exec-1' } },
+    });
+  const readStep = (eventId: string) =>
+    createExecutionStepEvent({
+      id: `step-${eventId}`,
+      execution_id: 'exec-1',
+      trigger_event_id: 'ask',
+      created_at: '2026-01-01T00:00:03.000Z',
+      data: {
+        sequence: 0,
+        step: {
+          type: ConversationRoundStepType.deliveredMessage,
+          event_id: eventId,
+          author: { type: EventActorType.user, id: 'user-1' },
+          is_run_owner: true,
+          message: `steer ${eventId}`,
+          delivered_at: '2026-01-01T00:00:03.000Z',
+          cycle: 1,
+        },
+      },
+    });
+  const aborted = createExecutionAbortedEvent({
+    id: 'aborted',
+    execution_id: 'exec-1',
+    trigger_event_id: 'ask',
+    created_at: '2026-01-01T00:00:04.000Z',
+  });
+  const standaloneSteers = (events: TimelineDisplayEvent[]) =>
+    groupTimelineEvents(events, makeEventsById(events)).flatMap((item) =>
+      item.kind === 'userMessage' && item.event.id !== 'ask' ? [item] : []
+    );
+
+  it('shows an unread steer as waiting while its run is live', () => {
+    const [item] = standaloneSteers([trigger, started, steer('s1')]);
+
+    expect(item.steerState).toBe('waiting');
+  });
+
+  it('folds a steer the run read into its turn even after the run was stopped', () => {
+    expect(standaloneSteers([trigger, started, steer('s1'), readStep('s1'), aborted])).toEqual([]);
+  });
+
+  it('keeps a steer the stopped run never read standalone, with no status', () => {
+    const [item] = standaloneSteers([trigger, started, steer('s1'), aborted]);
+
+    expect(item.steerState).toBeUndefined();
+  });
+
+  it('gives a steer an earlier run never read no status while a later run is live', () => {
+    const nextTrigger = createUserMessageEvent({
+      id: 'ask-2',
+      created_at: '2026-01-01T00:00:05.000Z',
+    });
+    const nextStarted = createExecutionStartedEvent({
+      id: 'started-2',
+      execution_id: 'exec-2',
+      trigger_event_id: 'ask-2',
+      created_at: '2026-01-01T00:00:06.000Z',
+    });
+    const items = standaloneSteers([
+      trigger,
+      started,
+      steer('s1'),
+      aborted,
+      nextTrigger,
+      nextStarted,
+    ]);
+    const item = items.find(({ event }) => event.id === 's1');
+
+    expect(item?.steerState).toBeUndefined();
+  });
+});
+
 describe('buildItems', () => {
   it('resolves origin from the trigger event for execution items', () => {
     const origin = { type: ConversationOriginType.Slack };
@@ -857,7 +983,7 @@ describe('groupTimelineEvents with events outside the built-in set', () => {
   it('still marks the pending user message when a custom event follows it', () => {
     const custom = createCustomEvent({ id: 'note-1' });
 
-    const items = buildItems([user, custom], 'user-1');
+    const items = buildItems([user, custom], { pendingUserMessageId: 'user-1' });
 
     expect(items[0]).toEqual({ kind: 'userMessage', key: 'user-1', event: user, isPending: true });
     expect(items[1].kind).toBe('customEvent');

@@ -243,7 +243,7 @@ export function createPluginSetupContext<TPlugin, TPluginDependencies>({
       getDeprecatedRoutes: deps.http.getDeprecatedRoutes,
       registerRouteHandlerContext: <
         Context extends RequestHandlerContext,
-        ContextName extends keyof Omit<Context, 'resolve'>
+        ContextName extends keyof Omit<Context, 'resolve'>,
       >(
         contextName: ContextName,
         provider: IContextProvider<Context, ContextName>
@@ -281,10 +281,10 @@ export function createPluginSetupContext<TPlugin, TPluginDependencies>({
       setEncryptionExtension: deps.savedObjects.setEncryptionExtension,
       setSecurityExtension: deps.savedObjects.setSecurityExtension,
       setSpacesExtension: deps.savedObjects.setSpacesExtension,
+      setOlsExtension: deps.savedObjects.setOlsExtension,
       setAccessControlTransforms: deps.savedObjects.setAccessControlTransforms,
       registerType: deps.savedObjects.registerType,
       getDefaultIndex: deps.savedObjects.getDefaultIndex,
-      isAccessControlEnabled: deps.savedObjects.isAccessControlEnabled,
     },
     status: {
       core$: deps.status.core$,
@@ -438,6 +438,7 @@ export function createPluginStartContext<TPlugin, TPluginDependencies>({
     pricing: deps.pricing,
     security: {
       authc: deps.security.authc,
+      authz: deps.security.authz,
       audit: deps.security.audit,
       serviceAccounts: deps.security.serviceAccounts.asScopedToPlugin(plugin.name),
     },

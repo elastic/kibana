@@ -17,7 +17,6 @@
     "@kbn/expressions-plugin",
     "@kbn/cell-actions",
     "@kbn/unified-data-table",
-    "@kbn/kibana-utils-plugin",
     "@kbn/kibana-react-plugin",
     "@kbn/core",
     "@kbn/ui-actions-plugin",
@@ -29,6 +28,7 @@
     "@kbn/i18n",
     "@kbn/core-chrome-browser",
     "@kbn/data-source",
+    "@kbn/kibana-utils-browser",
   ],
   "exclude": [
     "target/**/*",

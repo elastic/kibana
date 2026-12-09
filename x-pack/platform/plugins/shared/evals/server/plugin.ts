@@ -43,10 +43,12 @@ import { createTaskProviderRegistry } from './task_providers/registry';
 import type { TaskProviderRegistry } from './task_providers/types';
 import { registerEvalsWorkflowSteps } from './workflows';
 
-export class EvalsPlugin
-  implements
-    Plugin<EvalsPluginSetup, EvalsPluginStart, EvalsSetupDependencies, EvalsStartDependencies>
-{
+export class EvalsPlugin implements Plugin<
+  EvalsPluginSetup,
+  EvalsPluginStart,
+  EvalsSetupDependencies,
+  EvalsStartDependencies
+> {
   private readonly logger: Logger;
   private readonly config: EvalsConfig;
   private readonly isServerless: boolean;
@@ -309,7 +311,11 @@ export class EvalsPlugin
       coreStart.elasticsearch.client.asInternalUser,
       this.isServerless
     );
-    this.evaluationScoreService = new EvaluationScoreService(this.logger, coreStart.dataStreams);
+    this.evaluationScoreService = new EvaluationScoreService(
+      this.logger,
+      coreStart.dataStreams,
+      coreStart.elasticsearch.client.asInternalUser
+    );
     this.evaluatorDefinitionService = new EvaluatorDefinitionService(
       this.logger,
       coreStart.elasticsearch.client.asInternalUser,

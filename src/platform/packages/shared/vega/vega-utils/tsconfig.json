@@ -1,0 +1,18 @@
+{
+  "extends": "@kbn/tsconfig-base/tsconfig.json",
+  "compilerOptions": {
+    "outDir": "target/types",
+    "types": ["jest", "node"]
+  },
+  "include": ["**/*.ts"],
+  "exclude": ["target/**/*"],
+  "kbn_references": [
+    "@kbn/vega-schemas",
+    "@kbn/as-code-filters-transforms",
+    "@kbn/as-code-shared-transforms",
+    "@kbn/es-query",
+    "@kbn/vega-constants",
+    "@kbn/logging",
+    "@kbn/logging-mocks"
+  ]
+}

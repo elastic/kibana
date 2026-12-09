@@ -9,7 +9,7 @@
 
 import { of } from 'rxjs';
 import type { MockedKeys } from '@kbn/utility-types-jest';
-import { uiSettingsServiceMock } from '@kbn/core/public/mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
 import type { DataViewsContract } from '@kbn/data-views-plugin/common';
 
 import type { SearchSourceDependencies } from './search_source';
@@ -33,6 +33,7 @@ export const searchSourceInstanceMock: MockedKeys<ISearchSource> = {
   fetch: jest.fn().mockResolvedValue({}),
   onRequestStart: jest.fn(),
   getSearchRequestBody: jest.fn(),
+  build: jest.fn(),
   destroy: jest.fn(),
   history: [],
   getSerializedFields: jest.fn(),

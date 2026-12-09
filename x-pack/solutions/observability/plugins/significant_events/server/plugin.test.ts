@@ -35,8 +35,9 @@ const createSetupDeps = ({
 } = {}) =>
   ({
     nightshiftSources: { onSourceChange },
+    elasticApps: { registerProvider: jest.fn() },
     ...(workflowsExtensions ? { workflowsExtensions } : {}),
-  } as unknown as SignificantEventsPluginSetupDependencies);
+  }) as unknown as SignificantEventsPluginSetupDependencies;
 
 describe('SignificantEventsPlugin setup', () => {
   beforeEach(() => {

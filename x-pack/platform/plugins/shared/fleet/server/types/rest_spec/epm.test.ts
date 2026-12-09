@@ -8,6 +8,8 @@
 import {
   BulkInstallPackagesFromRegistryRequestSchema,
   GetInfoRequestSchema,
+  InstallationInfoSchema,
+  PackageInfoSchema,
   UpdatePackageRequestSchema,
 } from './epm';
 
@@ -62,5 +64,37 @@ describe('reporting mode string fields', () => {
         packages: ['a'.repeat(1000), { name: 'b'.repeat(1000), version: '1.0.0' }],
       })
     ).not.toThrow();
+  });
+});
+
+describe('Kibana asset references installed in an additional space', () => {
+  const assetReferences = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ id: `asset-${i}`, type: 'dashboard' }));
+  // cloud_security_posture 3.1.2 installs 322 Kibana assets in every space it is added to.
+  const installationInfo = (assetsInAdditionalSpace: number) => ({
+    type: 'epm-packages',
+    name: 'cloud_security_posture',
+    version: '3.1.2',
+    install_status: 'installed',
+    install_source: 'registry',
+    verification_status: 'unknown',
+    installed_kibana: assetReferences(322),
+    installed_es: [],
+    additional_spaces_installed_kibana: {
+      'test-space-1': assetReferences(assetsInAdditionalSpace),
+    },
+  });
+  const packageInfoInstallationInfo = PackageInfoSchema.getPropSchemas().installationInfo;
+
+  it.each([
+    ['installation info', (value: unknown) => InstallationInfoSchema.validate(value)],
+    [
+      'package info installation info',
+      (value: unknown) => packageInfoInstallationInfo.validate(value),
+    ],
+  ])('%s accepts as many as the default space allows', (_name, validate) => {
+    expect(() => validate(installationInfo(322))).not.toThrow();
+    expect(() => validate(installationInfo(10000))).not.toThrow();
+    expect(() => validate(installationInfo(10001))).toThrow(/cannot be greater than \[10000\]/);
   });
 });

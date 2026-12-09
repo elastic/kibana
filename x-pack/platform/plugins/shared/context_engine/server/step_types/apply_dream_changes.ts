@@ -20,6 +20,7 @@ import { applyOperations, type PlannedWrite } from '../dreaming/apply';
 import { kindOf, type DreamedKi } from '../dreaming/dreamed_ki';
 import { isVisibleInSpace } from '../dreaming/permissions';
 import { referencedIds, resolveChangeSet, vocabularyOf } from '../dreaming/resolve_change_set';
+import { findEntitiesCiting, redirectSupersededEntities } from '../dreaming/superseded_by';
 import type { DreamingKiStepDependencies } from './helpers';
 import {
   assertDreamingAvailable,
@@ -49,7 +50,12 @@ export const getApplyDreamChangesStepDefinition = ({
       await assertDreamingAvailable(isDreamingAvailable, spaceId);
       await assertKiWritePrivilege(checkWritePrivilege, request, spaceId);
 
-      const { ai_index_id: aiIndexId, memories, dry_run: dryRun = false } = context.input;
+      const {
+        ai_index_id: aiIndexId,
+        memories,
+        run_id: runId,
+        dry_run: dryRun = false,
+      } = context.input;
       const parsed = dreamChangeSetSchema.safeParse(context.input.changes);
       if (!parsed.success) {
         throw new ExecutionError({
@@ -104,7 +110,7 @@ export const getApplyDreamChangesStepDefinition = ({
 
       const memoryPermissions = new Map(memories.map(({ id, permissions }) => [id, permissions]));
       const resolved = resolveChangeSet(changeSet, {
-        executionId: stepContext.execution.id,
+        executionId: runId ?? stepContext.execution.id,
         vocabulary: vocabularyOf(aiIndex.dreaming),
         memories: new Map(
           memories
@@ -114,8 +120,29 @@ export const getApplyDreamChangesStepDefinition = ({
         existing,
         memoryPermissions,
       });
+      const redirected = await redirectSupersededEntities(resolved.operations, {
+        findKi: async (kiId) =>
+          (
+            await findKiRevision({
+              esClient,
+              aiIndexId,
+              dest: aiIndex.dest,
+              kiId,
+              includeSource: true,
+              abortSignal: context.abortSignal,
+            })
+          )?.source as DreamedKi | undefined,
+        findCiting: (kiId) =>
+          findEntitiesCiting({
+            esClient,
+            dest: aiIndex.dest,
+            kiId,
+            abortSignal: context.abortSignal,
+          }),
+        spaceId,
+      });
       const { operations, dropped } = await keepVerifiedPatterns(
-        resolved.operations,
+        redirected,
         createVerifyEsql({ esClient, logger, abortSignal: context.abortSignal })
       );
       const planned = dryRun ? new Map<string, PlannedWrite>() : undefined;

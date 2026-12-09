@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { memo, useCallback, useState } from 'react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { type EuiButtonColor, useGeneratedHtmlId } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { isTodoProposal, type DismissReason } from '@kbn/proposals-common';
@@ -15,6 +15,7 @@ import { ApprovalActorTime } from './approval_actor_time';
 import { AlwaysAllowCheckbox } from './always_allow_checkbox';
 import { DeclineReasonForm } from './decline_reason_form';
 import { ApprovalContentBody } from './approval_content_body';
+import { ApprovalActionDetails } from './approval_action_details';
 import { ApprovalStatusCallouts } from './approval_status_callouts';
 import { ApprovalContentFooter } from './approval_content_footer';
 import {
@@ -142,6 +143,10 @@ export const ApprovalContent = memo<ApprovalContentProps>(
     const tone = getProposalTone(proposal);
     const isTodo = isTodoProposal(proposal);
 
+    const readOnlyDisabledReason = readOnly
+      ? APPROVAL_MODAL_TRANSLATIONS.readOnlyDisabledReason
+      : undefined;
+
     const primaryAction: ApprovalAction | undefined = onApprove
       ? {
           label: isTodo
@@ -151,6 +156,7 @@ export const ApprovalContent = memo<ApprovalContentProps>(
           onClick: onApprove,
           color: 'primary',
           isDisabled: isReplaced || isExpired || readOnly,
+          disabledReason: readOnlyDisabledReason,
           'data-test-subj': dataTestSubj ? `${dataTestSubj}-confirm` : undefined,
         }
       : undefined;
@@ -190,6 +196,7 @@ export const ApprovalContent = memo<ApprovalContentProps>(
             iconType: 'cross',
             onClick: declineConfirmAction,
             isDisabled: isDeclineDisabled || primaryAction?.isDisabled,
+            disabledReason: readOnlyDisabledReason,
             'data-test-subj': dataTestSubj ? `${dataTestSubj}-confirm-decline` : undefined,
           }
         : primaryAction;
@@ -214,6 +221,7 @@ export const ApprovalContent = memo<ApprovalContentProps>(
                     iconType: 'cross' as const,
                     onClick: startDeclining,
                     isDisabled: isReplaced || primaryAction?.isDisabled,
+                    disabledReason: readOnlyDisabledReason,
                     'data-test-subj': dataTestSubj ? `${dataTestSubj}-dismiss` : undefined,
                   },
                 ]
@@ -234,8 +242,8 @@ export const ApprovalContent = memo<ApprovalContentProps>(
     const approvalPhase: ApprovalPhase = isReplaced
       ? 'pending'
       : decision
-      ? decision.status
-      : isSubmitting ?? 'pending';
+        ? decision.status
+        : (isSubmitting ?? 'pending');
 
     // A replaced card stays 'pending' for the footer and banner (see `approvalPhase`), but a failed
     // attempt still has to say how it ended; replaced revisions keep no badge, since their
@@ -261,6 +269,24 @@ export const ApprovalContent = memo<ApprovalContentProps>(
       ));
     const isSettledOrTransient = approvalPhase !== 'pending';
 
+    // The footer is unmounted once a decision is in flight or made, taking the focused button
+    // with it, and focus then falls to `<body>`, outside a modal's focus trap, where Escape no
+    // longer reaches it. Hand focus to the outcome banner instead. Only when focus was actually
+    // lost, so a host without a modal (the chat card) never has focus pulled from where the user is.
+    const bannerRef = useRef<HTMLDivElement>(null);
+    const wasSettledOrTransient = useRef(isSettledOrTransient);
+    useEffect(() => {
+      const justLeftPending = isSettledOrTransient && !wasSettledOrTransient.current;
+      wasSettledOrTransient.current = isSettledOrTransient;
+      if (!justLeftPending) {
+        return;
+      }
+      const { activeElement } = document;
+      if (!activeElement || activeElement === document.body) {
+        bannerRef.current?.focus({ preventScroll: true });
+      }
+    }, [isSettledOrTransient]);
+
     // Only a marked-applied to-do can reopen: nothing automated ran, so undoing is safe.
     const canReopen =
       Boolean(onReopen) && isTodo && !isReplaced && approvalPhase === 'marked_applied';
@@ -271,6 +297,7 @@ export const ApprovalContent = memo<ApprovalContentProps>(
             color: 'primary',
             iconType: 'undo',
             isDisabled: readOnly,
+            disabledReason: readOnlyDisabledReason,
             isLoading: isReopening,
             onClick: async () => {
               setActionError(undefined);
@@ -330,8 +357,18 @@ export const ApprovalContent = memo<ApprovalContentProps>(
         <ApprovalContentBody
           mode={contentMode}
           comment={proposal.comment}
+          actionDetails={
+            proposal.actionWorkflowId ? (
+              <ApprovalActionDetails
+                proposal={proposal}
+                basePath={basePath}
+                data-test-subj={dataTestSubj}
+              />
+            ) : undefined
+          }
           banner={banner}
           bannerSuffix={bannerSuffix}
+          bannerRef={bannerRef}
           actionError={actionError}
           basePath={basePath}
           data-test-subj={dataTestSubj}
