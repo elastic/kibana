@@ -101,14 +101,9 @@ const useConversationTitle = ({ title }: TitleSlotRenderProps) => title;
 
 const useNoEscalationGate = () => true;
 
-interface ShownInvestigation {
-  investigation: Investigation;
-  refetchConversation?: () => Promise<void>;
-}
-
 interface EscalationModalControls {
   open: (mode: EscalationModalMode) => void;
-  showInvestigation: (shown: ShownInvestigation) => void;
+  showInvestigation: (investigation: Investigation) => void;
 }
 
 const EscalationModalContext = createContext<EscalationModalControls | undefined>(undefined);
@@ -127,23 +122,16 @@ const EscalationModalHost = ({
   children: React.ReactNode;
 }) => {
   const [mode, setMode] = useState<EscalationModalMode>();
-  const [shown, setShown] = useState<ShownInvestigation>();
+  const [investigation, setInvestigation] = useState<Investigation>();
   const controls = useMemo<EscalationModalControls>(
-    () => ({ open: setMode, showInvestigation: setShown }),
+    () => ({ open: setMode, showInvestigation: setInvestigation }),
     []
   );
   const closeModal = useCallback(() => setMode(undefined), []);
   return (
     <EscalationModalContext.Provider value={controls}>
       {children}
-      {mode &&
-        shown &&
-        renderEscalationModal({
-          mode,
-          investigation: shown.investigation,
-          onClose: closeModal,
-          refetchConversation: shown.refetchConversation,
-        })}
+      {mode && investigation && renderEscalationModal({ mode, investigation, onClose: closeModal })}
     </EscalationModalContext.Provider>
   );
 };
@@ -184,8 +172,8 @@ export const useInvestigationDetailsFlyout = (
 
   const investigation = useMemo(() => conversationToInvestigation(conversation), [conversation]);
   useEffect(() => {
-    escalationModal?.showInvestigation({ investigation, refetchConversation });
-  }, [escalationModal, investigation, refetchConversation]);
+    escalationModal?.showInvestigation(investigation);
+  }, [escalationModal, investigation]);
   const conversationId = conversation.id;
   const statusNode = renderStatus?.({
     conversationId,
