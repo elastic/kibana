@@ -7,6 +7,7 @@
 
 import type { CoreWebVital } from '../../../../common/core_web_vitals';
 import type { PercentilesAggregation, TermsAggregation } from '../../../lib/helpers/aggregations';
+import type { SummedVitalBucket } from '../../../lib/helpers/web_vitals';
 
 // The aggregations `sessions_search_requests.ts` asks for, by the same names.
 
@@ -14,16 +15,8 @@ interface SumAggregation {
   value: number;
 }
 
-/** One vital in `sessionsSearch`: the sums of its sample counts, and the p75 of the sessions' p75. */
-export interface SessionsVitalBucket {
-  samples: SumAggregation;
-  good: SumAggregation;
-  needsImprovement: SumAggregation;
-  p75: PercentilesAggregation;
-}
-
 /** One application in `sessionsSearch`. */
-export type SessionsBucket = Record<CoreWebVital, SessionsVitalBucket> & {
+export type SessionsBucket = Record<CoreWebVital, SummedVitalBucket> & {
   key: string;
   /** The sessions of the application that started in the time range. */
   startedSessions: { doc_count: number };
@@ -49,4 +42,12 @@ export interface SessionsAggregations {
       };
     };
   };
+}
+
+/** One application in `sessionsVitalsSearch`: the p75 of each vital. */
+export type SessionsVitalsBucket = Record<CoreWebVital, PercentilesAggregation> & { key: string };
+
+/** `sessionsVitalsSearch`: the applications in the selected environment. */
+export interface SessionsVitalsAggregations {
+  applications: { buckets: SessionsVitalsBucket[] };
 }

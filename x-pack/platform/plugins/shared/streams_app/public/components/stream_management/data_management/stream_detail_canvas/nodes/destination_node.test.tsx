@@ -8,6 +8,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { ReactFlowProvider, type NodeProps } from '@xyflow/react';
+import { EMPTY_DESTINATION_FAILED } from '../../../../../services/unit_stats_client/map_stats_response';
 import { REMOTE_ELASTICSEARCH_TYPE } from '../../../../streams_layout/destinations/types';
 import type { DestinationNodeData, DestinationNode as DestinationNodeType } from '../types';
 import { DestinationNode } from './destination_node';
@@ -51,7 +52,7 @@ describe('DestinationNode', () => {
       stats: {
         eventsRate: 3700,
         eventsTotal: null,
-        failedRate: null,
+        failed: EMPTY_DESTINATION_FAILED,
         latencyAverage: 0.175,
         series: { bucketMs: 300000, points: [] },
       },
@@ -82,7 +83,7 @@ describe('DestinationNode', () => {
       stats: {
         eventsRate: 3700,
         eventsTotal: null,
-        failedRate: null,
+        failed: EMPTY_DESTINATION_FAILED,
         latencyAverage: 0.175,
         series: { bucketMs: 300000, points: [] },
       },
@@ -111,7 +112,7 @@ describe('DestinationNode', () => {
       stats: {
         eventsRate: 3700,
         eventsTotal: null,
-        failedRate: null,
+        failed: EMPTY_DESTINATION_FAILED,
         latencyAverage: 0.175,
         series: { bucketMs: 300000, points: [] },
       },
@@ -139,6 +140,73 @@ describe('DestinationNode', () => {
     expect(screen.getByText('logs-stuff')).toBeTruthy();
     expect(screen.getByText('Auto')).toBeTruthy();
     expect(isShown('streamsCanvasDestinationSignalBadge')).toBe(true);
+  });
+
+  it('lists the signals as text, in a fixed order, under the name', () => {
+    renderNode({ ...ELASTICSEARCH_NODE_DATA, signals: ['docs', 'traces', 'logs', 'metrics'] });
+
+    const badges = screen.getAllByTestId('streamsCanvasDestinationSignalBadge');
+    expect(badges.map((badge) => badge.textContent)).toEqual([
+      'Logs',
+      'Metrics',
+      'Traces',
+      'Documents',
+    ]);
+    const signalsRow = screen.getByTestId('streamsCanvasNodeSignals');
+    expect(badges.every((badge) => signalsRow.contains(badge))).toBe(true);
+    expect(signalsRow.contains(screen.getByTestId('streamsCanvasNodeTitle'))).toBe(false);
+  });
+
+  it('shows the icon of the destination type', () => {
+    renderNode({ ...ELASTICSEARCH_NODE_DATA, iconType: 'database' });
+
+    expect(isShown('streamsCanvasNodeIcon')).toBe(true);
+  });
+
+  it('shows no icon for a node without one', () => {
+    renderNode(ELASTICSEARCH_NODE_DATA);
+
+    expect(isShown('streamsCanvasNodeIcon')).toBe(false);
+  });
+
+  describe('the index count', () => {
+    it.each<[number, string]>([
+      [1, '1 index'],
+      [3, '3 indices'],
+    ])('shows %i as "%s"', (indexCount, expected) => {
+      renderNode({ ...ELASTICSEARCH_NODE_DATA, indexCount });
+
+      expect(screen.getByTestId('streamsCanvasDestinationIndexCount').textContent).toBe(expected);
+    });
+
+    it('sits under the name, and not in the stats footer', () => {
+      renderNode(ELASTICSEARCH_NODE_DATA);
+
+      const indexCount = screen.getByTestId('streamsCanvasDestinationIndexCount');
+      expect(screen.getByTestId('streamsCanvasDestinationStats').contains(indexCount)).toBe(false);
+      const title = screen.getByTestId('streamsCanvasNodeTitle');
+      const elementsInOrder = [
+        ...screen.getByTestId('streamsCanvasDestinationNode').querySelectorAll('[data-test-subj]'),
+      ];
+      expect(elementsInOrder.indexOf(indexCount)).toBe(elementsInOrder.indexOf(title) + 1);
+    });
+
+    it('still shows for a destination that no source feeds in the saved unit', () => {
+      renderNode({ ...ELASTICSEARCH_NODE_DATA, hasSavedSource: false });
+
+      expect(screen.getByTestId('streamsCanvasDestinationIndexCount').textContent).toBe(
+        '3 indices'
+      );
+    });
+
+    it.each<[string, number | undefined]>([
+      ['missing', undefined],
+      ['0', 0],
+    ])('is not shown when it is %s', (_description, indexCount) => {
+      renderNode({ ...ELASTICSEARCH_NODE_DATA, indexCount });
+
+      expect(isShown('streamsCanvasDestinationIndexCount')).toBe(false);
+    });
   });
 
   it('no longer shows the index count as a badge next to the title', () => {

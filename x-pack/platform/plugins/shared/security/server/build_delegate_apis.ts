@@ -9,6 +9,7 @@ import type { KibanaRequest } from '@kbn/core-http-server';
 import { getAuthenticatedPrincipal } from '@kbn/core-security-common';
 import type {
   CoreSecurityDelegateContract,
+  GrantOrCloneUiamAPIKeyParams,
   GrantUiamAPIKeyParams,
   HTTPAuthorizationHeader,
   InvalidateUiamAPIKeyParams,
@@ -19,6 +20,7 @@ import type { AuditServiceSetup } from '@kbn/security-plugin-types-server';
 
 import type { InternalAuthenticationServiceStart } from './authentication';
 import { createFakeRequestEnrichment } from './authentication/fake_request_enrichment';
+import type { OlsService } from './authorization/ols/ols_service';
 import type { ServiceAccountsServiceStart } from './service_accounts';
 import type { Session } from './session_management';
 import { getPrintableSessionId } from './session_management';
@@ -30,20 +32,24 @@ import {
   UIAM_ORGANIZATION_INVITATION_RESOURCE_TYPE,
 } from './uiam';
 import type { UserProfileServiceStartInternal } from './user_profile';
+import type { SecurityLicense } from '../common';
 
 export const buildSecurityApi = ({
   getAuthc,
   getSession,
   getServiceAccounts,
+  getOlsService,
   getUiam,
   organizationId,
   audit,
   config,
+  license,
   logger,
 }: {
   getAuthc: () => InternalAuthenticationServiceStart;
   getSession: () => Pick<Session, 'getSID'>;
   getServiceAccounts: () => ServiceAccountsServiceStart | null;
+  getOlsService: () => Pick<OlsService, 'asScoped'>;
   getUiam: () => Pick<UiamServicePublic, 'checkAuthorization'>;
   /**
    * The Cloud organization this Kibana belongs to, which scopes UIAM's organization resources.
@@ -51,7 +57,12 @@ export const buildSecurityApi = ({
    */
   organizationId?: string;
   audit: AuditServiceSetup;
-  config: { uiam?: { enabled: boolean }; serviceAccounts?: { enabled: boolean } };
+  config: {
+    uiam?: { enabled: boolean };
+    serviceAccounts?: { enabled: boolean };
+    authz?: { ols?: { enabled: boolean } };
+  };
+  license: SecurityLicense;
   logger: Logger;
 }): CoreSecurityDelegateContract => {
   const enrichment = createFakeRequestEnrichment(logger.get('fake-request-enrichment'));
@@ -127,6 +138,10 @@ export const buildSecurityApi = ({
           ? {
               grant: (request: KibanaRequest, grantUiamApiKeyParams: GrantUiamAPIKeyParams) =>
                 getAuthc().apiKeys.uiam!.grant(request, grantUiamApiKeyParams),
+              grantOrClone: (
+                request: KibanaRequest,
+                grantOrCloneUiamApiKeyParams: GrantOrCloneUiamAPIKeyParams
+              ) => getAuthc().apiKeys.uiam!.grantOrClone(request, grantOrCloneUiamApiKeyParams),
               invalidate: (
                 request: KibanaRequest,
                 invalidateUiamApiKeyParams: InvalidateUiamAPIKeyParams
@@ -143,6 +158,31 @@ export const buildSecurityApi = ({
       },
     },
     authz: {
+      ols: config.authz?.ols?.enabled
+        ? {
+            asScoped: (request) => {
+              // Without a license, Security can't tell whether security is enabled in Elasticsearch,
+              // so it can't enforce OLS for the request. Core then fails closed.
+              if (!license.isLicenseAvailable()) {
+                return undefined;
+              }
+
+              const scoped = getOlsService().asScoped(request);
+              // Core gets only its contract methods, so that the methods internal to Security stay
+              // out of reach of other plugins.
+              return {
+                enabled: scoped.isEnabled(),
+                getPrincipal: () => scoped.getPrincipal(),
+                getPermissions: (params) => scoped.getPermissions(params),
+                authorizeObjectAccess: (params) => scoped.authorizeObjectAccess(params),
+                ensureObjectAccess: (params) => scoped.ensureObjectAccess(params),
+                filterVisible: (params) => scoped.filterVisible(params),
+                getReadFilter: (params) => scoped.getReadFilter(params),
+                validateInitialAcl: (params) => scoped.validateInitialAcl(params),
+              };
+            },
+          }
+        : null,
       uiam: config.uiam?.enabled
         ? {
             canViewBillingDetails: (request) =>
@@ -181,6 +221,8 @@ export const buildSecurityApi = ({
         requireServiceAccounts().workloads.bindWorkload(pluginId, request, params),
       unbindWorkload: async (pluginId, request, params) =>
         requireServiceAccounts().workloads.unbindWorkload(pluginId, request, params),
+      bulkUpdateWorkloadBindings: async (pluginId, request, changes) =>
+        requireServiceAccounts().workloads.bulkUpdateWorkloadBindings(pluginId, request, changes),
       getWorkloadBinding: async (pluginId, params) =>
         requireServiceAccounts().workloads.getBinding(pluginId, params),
       getWorkloadServiceAccountSummary: async (pluginId, params) =>

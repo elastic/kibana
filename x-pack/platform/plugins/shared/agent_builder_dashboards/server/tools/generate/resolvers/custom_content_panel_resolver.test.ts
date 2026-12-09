@@ -35,7 +35,7 @@ const customContentPanel = (config: Record<string, unknown>): AttachmentPanel =>
 const addRequest = (
   overrides: Partial<CustomContentPanelAddRequest> = {}
 ): CustomContentPanelAddRequest => ({
-  renderer: 'custom_content',
+  type: 'custom_content',
   nlQuery: 'Show KPI',
   ...overrides,
 });
@@ -44,7 +44,7 @@ const editRequest = (
   existingPanel: AttachmentPanel,
   overrides: Partial<CustomContentPanelEditRequest> = {}
 ): CustomContentPanelEditRequest => ({
-  renderer: 'custom_content',
+  type: 'custom_content',
   existingPanel,
   ...overrides,
 });
@@ -144,6 +144,14 @@ describe('createCustomContentPanelResolver', () => {
     await resolve(addRequest({ resolveEsqlVariables }));
 
     expect(mockedBuild).toHaveBeenCalledWith(expect.objectContaining({ resolveEsqlVariables }));
+  });
+
+  it("hands the dashboard's time range to the builder, which samples the queries over it", async () => {
+    const timeRange = { from: '2024-03-10T11:00:00.000Z', to: '2024-03-10T12:00:00.000Z' };
+
+    await resolve(addRequest({ dataQueries: [{ esql: 'FROM logs' }], timeRange }));
+
+    expect(mockedBuild).toHaveBeenCalledWith(expect.objectContaining({ timeRange }));
   });
 
   describe('edits', () => {

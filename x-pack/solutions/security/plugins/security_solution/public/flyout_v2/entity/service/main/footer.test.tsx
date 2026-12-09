@@ -9,7 +9,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { TestProviders } from '../../../../common/mock';
 import { Footer } from './footer';
-import type { EntityStoreRecord } from '../../../../flyout/entity_details/shared/hooks/use_entity_from_store';
+import type { EntityStoreRecord } from '../../../shared/hooks/use_entity_from_store';
 import { ADD_TO_CASE_TEST_ID } from '../../../../../common/cases/attachments/entity/test_ids';
 
 jest.mock('@kbn/entity-store/public', () => ({
@@ -32,7 +32,7 @@ jest.mock('../../../../common/lib/kibana', () => ({
 }));
 
 // Render additionalItems inline so tests can assert on them without opening the popover.
-jest.mock('../../../../flyout/entity_details/shared/components/take_action', () => ({
+jest.mock('../../shared/components/take_action', () => ({
   TakeAction: ({
     additionalItems,
     isDisabled,

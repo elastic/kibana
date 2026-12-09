@@ -23,7 +23,8 @@ import type {
   NotificationRouting,
   NotificationDestination,
 } from './notification_routing';
-import { notificationPhaseSchema } from './notification_routing';
+import { notificationPhaseSchema } from '../../../common';
+import { repliesUnderCallerMessage } from './notification_routing';
 
 export interface DeliverInvestigationNotificationsResult {
   sent: number;
@@ -151,9 +152,16 @@ const prepareDestinationDelivery = async (
     diagnostic = 'No confirmed notification thread is available';
   }
 
-  // The terminal phase edits the started message, so the thread keeps a single message.
+  // The terminal phase edits the started message, so the thread keeps a single message. A
+  // destination that started its own thread keeps editing that root in later executions too.
+  const ownRootTs =
+    destination.thread && !repliesUnderCallerMessage(destination)
+      ? destination.thread.thread_ts
+      : undefined;
   const messageTs =
-    phase === 'started' ? undefined : getStartedMessageTs(routing, executionId, destination);
+    phase === 'started'
+      ? undefined
+      : (getStartedMessageTs(routing, executionId, destination) ?? ownRootTs);
   let delivery: NotificationDelivery | undefined;
   try {
     delivery = prepareNotificationDelivery({
@@ -189,8 +197,15 @@ const executeDestinationDelivery = async (
   { delivery, diagnostic }: PreparedDestinationDelivery,
   execute?: ExecuteConnector
 ): Promise<NotificationOutcome> => {
-  if (signal.aborted || !(await routingClient.isActive())) {
-    return { status: 'unconfirmed', error: 'Notification delivery stopped after claiming' };
+  const stopped: NotificationOutcome = {
+    status: 'failed',
+    error: 'Notification delivery stopped before posting',
+  };
+  if (signal.aborted) {
+    return stopped;
+  }
+  if (!(await routingClient.isActive()) || signal.aborted) {
+    return stopped;
   }
   if (diagnostic || !execute || !delivery) {
     return { status: 'failed', error: diagnostic || 'Notification delivery is unavailable' };
@@ -272,6 +287,9 @@ const deliverToDestination = async (
   if (!destination) {
     throw new Error('Notification destination disappeared');
   }
+  if (phase === 'started' && destination.thread && !repliesUnderCallerMessage(destination)) {
+    return;
+  }
   const delivery = await prepareDestinationDelivery(params, routing, destination, setupError);
   if (signal.aborted) {
     return;
@@ -317,8 +335,9 @@ const deliverToDestination = async (
  * Uncertain root deliveries block automatic root recreation, including in later executions.
  *
  * Cancellation and inactive attachments stop further delivery. Setup, preparation, and connector
- * error responses are recorded per destination so other destinations can proceed. Posting
- * exceptions, missing confirmation, or cancellation after claiming remain unconfirmed.
+ * error responses are recorded per destination so other destinations can proceed, and so is
+ * cancellation before posting. Posting exceptions, missing confirmation, or cancellation during
+ * posting remain unconfirmed.
  * Persistence errors propagate and stop further posts, leaving any durable claim in place
  * without retrying the connector.
  */

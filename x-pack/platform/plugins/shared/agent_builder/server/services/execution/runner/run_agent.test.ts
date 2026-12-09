@@ -8,6 +8,7 @@
 import { EMPTY } from 'rxjs';
 import { getAgentFromRunContext, type ScopedRunnerRunAgentParams } from '@kbn/agent-builder-server';
 import type { AgentExecutionService } from '@kbn/agent-builder-server/execution';
+import type { ContextEnginePluginStart } from '@kbn/context-engine-plugin/server';
 import {
   ConversationOriginType,
   ConversationRoundStatus,
@@ -30,10 +31,15 @@ import {
   createRound,
 } from '../../../test_utils';
 import { createAgentHandler } from '../run_agent/create_handler';
+import { createContextEngineService } from './utils/context_engine_service';
 
 jest.mock('../run_agent/create_handler');
+jest.mock('./utils/context_engine_service');
 
 const createAgentHandlerMock = createAgentHandler as jest.MockedFn<typeof createAgentHandler>;
+const createContextEngineServiceMock = createContextEngineService as jest.MockedFn<
+  typeof createContextEngineService
+>;
 
 describe('runAgent', () => {
   let runnerDeps: CreateScopedRunnerDepsMock;
@@ -311,6 +317,7 @@ describe('runAgent', () => {
     const executionService: jest.Mocked<AgentExecutionService> = {
       executeAgent,
       maybeExecuteAgent: jest.fn(),
+      assertCanRunAgent: jest.fn(),
       getExecution: jest.fn(),
       abortExecution: jest.fn(),
       followExecution: jest.fn(),
@@ -452,6 +459,24 @@ describe('runAgent', () => {
         enabled: false,
         auto_approved_apis: [callerGrant, { target: 'elasticsearch', api: 'indices.delete' }],
       });
+    });
+  });
+
+  it('creates the Context Engine service from the plugin contract and the run request', async () => {
+    const contextEngine = { getRecallClient: jest.fn() } as unknown as ContextEnginePluginStart;
+
+    await runAgent({
+      agentExecutionParams: {
+        agentId: 'test-agent',
+        agentParams: { nextInput: { message: 'hi' } },
+      },
+      parentManager: new RunnerManager({ ...runnerDeps, contextEngine }),
+    });
+
+    expect(createContextEngineServiceMock).toHaveBeenCalledWith({
+      contextEngine,
+      request: runnerDeps.request,
+      logger: runnerDeps.logger,
     });
   });
 
