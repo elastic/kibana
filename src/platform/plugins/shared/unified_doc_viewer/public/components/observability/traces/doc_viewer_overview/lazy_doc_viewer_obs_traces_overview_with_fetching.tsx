@@ -7,12 +7,17 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ESQLCommand } from '@elastic/esql/types';
-import type { ESQLCommandSummary } from '../types';
-import { columnsAfter } from './columns_after';
+import React from 'react';
+import { EuiDelayRender, EuiSkeletonText } from '@elastic/eui';
+import { dynamic } from '@kbn/shared-ux-utility';
 
-export const summary = (command: ESQLCommand): ESQLCommandSummary => {
-  const newColumns = columnsAfter(command, []).map(({ name }) => name);
-
-  return { newColumns: new Set(newColumns) };
-};
+export const UnifiedDocViewerObservabilityTracesOverviewWithFetching = dynamic(
+  () => import('./overview_with_fetching').then((m) => ({ default: m.OverviewWithFetching })),
+  {
+    fallback: (
+      <EuiDelayRender delay={300}>
+        <EuiSkeletonText />
+      </EuiDelayRender>
+    ),
+  }
+);
