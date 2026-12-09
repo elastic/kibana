@@ -61,25 +61,21 @@ describe('conflictSettingsOf', () => {
       conflict_policy: 'both',
       min_confidence: 'low',
       on_tie: 'auto',
-      person_edited_wins_conflict: false,
     });
     expect(conflictSettingsOf('review_all')).toEqual({
       conflict_policy: 'none',
       min_confidence: 'high',
       on_tie: 'needs_review',
-      person_edited_wins_conflict: false,
     });
     expect(conflictSettingsOf('conservative')).toEqual({
       conflict_policy: 'changed_only',
       min_confidence: 'high',
       on_tie: 'needs_review',
-      person_edited_wins_conflict: false,
     });
     expect(conflictSettingsOf('balanced')).toEqual({
       conflict_policy: 'both',
       min_confidence: 'high',
       on_tie: 'needs_review',
-      person_edited_wins_conflict: false,
     });
   });
 
@@ -88,19 +84,16 @@ describe('conflictSettingsOf', () => {
       conflict_policy: 'changed_only',
       min_confidence: 'high',
       on_tie: 'auto',
-      person_edited_wins_conflict: false,
     });
     expect(
       conflictSettingsOf('conservative', {
         conflict_resolution: 'balanced',
         min_confidence: 'medium',
-        person_edited_wins_conflict: true,
       })
     ).toEqual({
       conflict_policy: 'both',
       min_confidence: 'medium',
       on_tie: 'needs_review',
-      person_edited_wins_conflict: true,
     });
   });
 });

@@ -103,9 +103,6 @@ triggers:
             - needs_review
             - auto
           description: Override how exact ties on recency and sightings are handled in this run.
-        person_edited_wins_conflict:
-          type: boolean
-          description: Let a person-edited fact win a conflict in this run, instead of holding the pair for review.
 steps:
   - name: status
     type: context-engine.getDreamingStatus
@@ -371,7 +368,6 @@ steps:
               conflict_policy: '${{ inputs.conflict_policy }}'
               min_confidence: '${{ inputs.min_confidence }}'
               on_tie: '${{ inputs.on_tie }}'
-              person_edited_wins_conflict: '${{ inputs.person_edited_wins_conflict }}'
 
           - name: tally
             type: data.set
@@ -485,7 +481,6 @@ steps:
               conflict_policy: '${{ inputs.conflict_policy }}'
               min_confidence: '${{ inputs.min_confidence }}'
               on_tie: '${{ inputs.on_tie }}'
-              person_edited_wins_conflict: '${{ inputs.person_edited_wins_conflict }}'
 
           - name: tally_applied
             type: data.set

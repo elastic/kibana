@@ -8,6 +8,7 @@
 import { isEqual } from 'lodash';
 import {
   conflictSettingsOf,
+  EDITED_AT_ATTRIBUTE,
   LAST_SEEN_AT_ATTRIBUTE,
   OCCURRENCES_ATTRIBUTE,
   RELATIONSHIP_KEY_ATTRIBUTE,
@@ -138,6 +139,8 @@ const timeOf = (value: unknown): number => {
 
 const lastSeenOf = (ki: DreamedKi): number =>
   timeOf(ki.attributes?.[LAST_SEEN_AT_ATTRIBUTE] ?? ki.updated_at);
+
+const editedAtOf = (ki: DreamedKi): number => timeOf(ki.attributes?.[EDITED_AT_ATTRIBUTE]);
 
 const tieBreak = (a: DreamedKi, b: DreamedKi): number =>
   timeOf(b.updated_at) - timeOf(a.updated_at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -490,17 +493,12 @@ export const resolveMaintenanceChanges = (
       rejected.push({ item, reason: 'a changed fact needs the content the newer one keeps' });
       continue;
     }
-    const singlePersonEdited =
-      label === 'conflict' &&
-      conflictSettings.person_edited_wins_conflict &&
-      isPersonEdited(pair[0]) !== isPersonEdited(pair[1]);
-    const [winner, loser] = singlePersonEdited
-      ? isPersonEdited(pair[0])
-        ? [pair[0], pair[1]]
-        : [pair[1], pair[0]]
-      : [...pair].sort(byRecency);
+    const [edited, other] = isPersonEdited(pair[0]) ? pair : [pair[1], pair[0]];
+    const editedWins =
+      isPersonEdited(edited) && !isPersonEdited(other) && editedAtOf(edited) > lastSeenOf(other);
+    const [winner, loser] = editedWins ? [edited, other] : [...pair].sort(byRecency);
     const isExactTie =
-      !singlePersonEdited &&
+      !editedWins &&
       lastSeenOf(winner) === lastSeenOf(loser) &&
       occurrencesOf(winner) === occurrencesOf(loser);
     const proposed: MaintenanceProposedResolution = {
@@ -531,7 +529,7 @@ export const resolveMaintenanceChanges = (
       });
       continue;
     }
-    if (label === 'changed' && isPersonEdited(winner)) {
+    if (label === 'changed' && !editedWins && isPersonEdited(winner)) {
       leaveForReview({
         kind: 'changed',
         ids,
@@ -581,7 +579,7 @@ export const resolveMaintenanceChanges = (
       });
       continue;
     }
-    if (label === 'changed') {
+    if (label === 'changed' && !editedWins) {
       merge(item, winner, [loser], { content }, reason);
       continue;
     }
@@ -594,7 +592,14 @@ export const resolveMaintenanceChanges = (
       moves: [],
       tombstones: [loser.id],
       changes: [
-        { id: loser.id, change: 'superseded', reason: `Conflicts with ${winner.id}: ${reason}` },
+        {
+          id: loser.id,
+          change: 'superseded',
+          reason:
+            label === 'changed'
+              ? `Replaced by ${winner.id}, which a person edited later: ${reason}`
+              : `Conflicts with ${winner.id}: ${reason}`,
+        },
       ],
     });
   }

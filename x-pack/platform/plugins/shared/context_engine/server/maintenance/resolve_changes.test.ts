@@ -701,39 +701,156 @@ describe('resolveMaintenanceChanges', () => {
       expect(autoReverse.groups[0].writes[0].id).toBe('f-tie-a');
     });
 
-    it('lets a person-edited older fact win a conflict when a run asks for it, without rewriting its text, unless both are person-edited', () => {
-      const editedOlder = { ...older, attributes: { ...older.attributes, ...personEdited } };
+    it.each([
+      ['conflict', undefined, 'Conflicts with f-old: Differs'],
+      [
+        'changed',
+        'Plan was Basic, now Pro.',
+        'Replaced by f-old, which a person edited later: Differs',
+      ],
+    ] as const)(
+      'lets a person-edited fact win a %s pair when its edit is later than the last sighting of the other, without rewriting its text',
+      (label, content, changeReason) => {
+        const editedOlder = {
+          ...older,
+          attributes: {
+            ...older.attributes,
+            ...personEdited,
+            'memory.edited_at': '2026-06-01T00:00:00.000Z',
+          },
+        };
 
-      const singleEdited = resolve(
-        [editedOlder, newer],
-        {
+        const resolved = resolve([editedOlder, newer], {
           contradictions: [
-            { ids: ['f-old', 'f-new'], label: 'conflict', confidence: 'low', reason: 'Differs' },
+            { ids: ['f-old', 'f-new'], label, confidence: 'low', content, reason: 'Differs' },
           ],
+        });
+
+        expect(resolved.needsReview).toEqual([]);
+        expect(resolved.groups[0].tombstones).toEqual(['f-new']);
+        expect(resolved.groups[0].changes).toEqual([
+          { id: 'f-new', change: 'superseded', reason: changeReason },
+        ]);
+        expect(build(resolved, [editedOlder, newer])).toEqual(
+          expect.objectContaining({
+            id: 'f-old',
+            content: 'Plan is Basic.',
+            references: [...derivedFrom('m-f-old'), { uri: 'ki://f-new', relation: 'supersedes' }],
+          })
+        );
+      }
+    );
+
+    it('lets a person-edited newer fact replace the older one of a value that changed, without taking in its history, when its edit is later', () => {
+      const editedNewer = {
+        ...newer,
+        attributes: {
+          ...newer.attributes,
+          ...personEdited,
+          'memory.edited_at': '2026-06-01T00:00:00.000Z',
         },
-        { conflictOverrides: { person_edited_wins_conflict: true } }
-      );
-      expect(singleEdited.groups[0].tombstones).toEqual(['f-new']);
-      expect(build(singleEdited, [editedOlder, newer])).toEqual(
+      };
+
+      const resolved = resolve([older, editedNewer], {
+        contradictions: [
+          {
+            ids: ['f-old', 'f-new'],
+            label: 'changed',
+            confidence: 'high',
+            content: 'Plan was Basic, now Pro.',
+            reason: 'Upgraded',
+          },
+        ],
+      });
+
+      expect(resolved.needsReview).toEqual([]);
+      expect(resolved.groups[0].tombstones).toEqual(['f-old']);
+      expect(build(resolved, [older, editedNewer])).toEqual(
         expect.objectContaining({
-          id: 'f-old',
-          content: 'Plan is Basic.',
-          references: [...derivedFrom('m-f-old'), { uri: 'ki://f-new', relation: 'supersedes' }],
+          id: 'f-new',
+          content: 'Plan is Pro.',
+          references: [...derivedFrom('m-f-new'), { uri: 'ki://f-old', relation: 'supersedes' }],
         })
       );
+    });
 
-      const editedNewer = { ...newer, attributes: { ...newer.attributes, ...personEdited } };
-      const bothEdited = resolve(
-        [editedOlder, editedNewer],
+    it.each([
+      ['the other fact was seen after the edit', '2026-04-01T00:00:00.000Z', {}],
+      ['both facts are person-edited', '2026-06-01T00:00:00.000Z', personEdited],
+    ])(
+      'leaves a conflict with a person-edited older fact for review when %s',
+      (_, editedAt, newerEdit) => {
+        const editedOlder = {
+          ...older,
+          attributes: { ...older.attributes, ...personEdited, 'memory.edited_at': editedAt },
+        };
+        const other = { ...newer, attributes: { ...newer.attributes, ...newerEdit } };
+
+        const resolved = resolve([editedOlder, other], {
+          contradictions: [
+            { ids: ['f-old', 'f-new'], label: 'conflict', confidence: 'high', reason: 'Differs' },
+          ],
+        });
+
+        expect(resolved.groups).toEqual([]);
+        expect(resolved.reviewItems[0]).toMatchObject({
+          trigger: 'person_edited',
+          proposed: { winner_id: 'f-new', loser_ids: ['f-old'] },
+        });
+      }
+    );
+
+    it('still holds a conflict a person-edited fact would win when the slider reviews conflicts', () => {
+      const editedOlder = {
+        ...older,
+        attributes: {
+          ...older.attributes,
+          ...personEdited,
+          'memory.edited_at': '2026-06-01T00:00:00.000Z',
+        },
+      };
+
+      const resolved = resolve(
+        [editedOlder, newer],
         {
           contradictions: [
             { ids: ['f-old', 'f-new'], label: 'conflict', confidence: 'high', reason: 'Differs' },
           ],
         },
-        { conflictOverrides: { person_edited_wins_conflict: true } }
+        { conflictOverrides: { conflict_resolution: 'conservative' } }
       );
-      expect(bothEdited.groups).toEqual([]);
-      expect(bothEdited.reviewItems[0]).toMatchObject({ trigger: 'person_edited' });
+
+      expect(resolved.groups).toEqual([]);
+      expect(resolved.reviewItems[0]).toMatchObject({
+        trigger: 'policy',
+        proposed: { winner_id: 'f-old', loser_ids: ['f-new'] },
+      });
+    });
+
+    it('leaves a value that changed for review when the newer fact was seen after a person edited the older one', () => {
+      const editedOlder = {
+        ...older,
+        attributes: {
+          ...older.attributes,
+          ...personEdited,
+          'memory.edited_at': '2026-04-01T00:00:00.000Z',
+        },
+      };
+
+      const resolved = resolve([editedOlder, newer], {
+        contradictions: [
+          {
+            ids: ['f-old', 'f-new'],
+            label: 'changed',
+            confidence: 'high',
+            content: 'Plan was Basic, now Pro.',
+            reason: 'Upgraded',
+          },
+        ],
+      });
+
+      expect(resolved.groups).toEqual([]);
+      expect(resolved.reviewItems[0]).toMatchObject({ kind: 'changed', trigger: 'person_edited' });
     });
   });
 

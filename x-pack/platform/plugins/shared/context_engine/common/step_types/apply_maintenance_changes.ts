@@ -154,10 +154,6 @@ export const applyMaintenanceChangesInputSchema = lazySchema(() =>
       .describe(
         'Override whether tied contradictions route to needs_review or break ties deterministically'
       ),
-    person_edited_wins_conflict: z
-      .boolean()
-      .optional()
-      .describe('Let a person-edited fact win a conflict instead of holding the pair for review'),
   })
 );
 

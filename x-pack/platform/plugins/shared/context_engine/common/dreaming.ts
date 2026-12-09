@@ -138,8 +138,6 @@ export interface MaintenanceConflictOverrides {
   min_confidence?: MaintenanceConfidence;
   /** How exact ties are handled. */
   on_tie?: MaintenanceTiePolicy;
-  /** Lets a person-edited fact win a `conflict` instead of holding the pair for review. */
-  person_edited_wins_conflict?: boolean;
 }
 
 /** How an AI index's memory is kept tidy: duplicates merged, contradictions and stale items fixed. */
@@ -182,14 +180,10 @@ export interface ResolvedMaintenanceConflictSettings {
   conflict_policy: MaintenanceConflictPolicy;
   min_confidence: MaintenanceConfidence;
   on_tie: MaintenanceTiePolicy;
-  person_edited_wins_conflict: boolean;
 }
 
 const CONFLICT_PRESETS: Readonly<
-  Record<
-    MaintenanceConflictResolution,
-    Omit<ResolvedMaintenanceConflictSettings, 'person_edited_wins_conflict'>
-  >
+  Record<MaintenanceConflictResolution, ResolvedMaintenanceConflictSettings>
 > = {
   review_all: {
     conflict_policy: 'none',
@@ -226,7 +220,6 @@ export const conflictSettingsOf = (
     conflict_policy: overrides.conflict_policy ?? preset.conflict_policy,
     min_confidence: overrides.min_confidence ?? preset.min_confidence,
     on_tie: overrides.on_tie ?? preset.on_tie,
-    person_edited_wins_conflict: overrides.person_edited_wins_conflict ?? false,
   };
 };
 

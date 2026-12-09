@@ -193,7 +193,6 @@ describe('dreamingConfigSchema', () => {
       ['conflict_policy', 'both'],
       ['min_confidence', 'medium'],
       ['on_tie', 'auto'],
-      ['person_edited_wins_conflict', true],
     ])('rejects %s set to %s', (field, value) => {
       expect(() =>
         dreamingConfigSchema.validate({
