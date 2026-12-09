@@ -9,12 +9,7 @@
 
 import { monaco, shellLanguage } from '../../../monaco_imports';
 
-interface ShellWords {
-  keywords: string[];
-  builtins: string[];
-}
-
-const { keywords, builtins } = shellLanguage as unknown as ShellWords;
+const { keywords, builtins } = shellLanguage;
 
 /** Suggests shell keywords and builtins from Monaco's shell grammar. */
 export const getShellSuggestionProvider = (): monaco.languages.CompletionItemProvider => ({
