@@ -117,15 +117,26 @@ describe('SchemaPropertyList', () => {
       expect(onChange).not.toHaveBeenCalled();
     });
 
-    it('keeps the default text disabled until the default is enabled, and enabling keeps it empty', async () => {
+    it('offers no default text until the default is enabled, and enabling starts it empty', async () => {
       const onChange = jest.fn();
       renderList({ properties: [host], onChange });
 
-      expect(screen.getByTestId('schemaProperty-default-host')).toBeDisabled();
+      expect(screen.queryByTestId('schemaProperty-default-host')).not.toBeInTheDocument();
       await userEvent.click(screen.getByTestId('schemaProperty-hasDefault-host'));
 
       expect(onChange).toHaveBeenCalledWith([
         expect.objectContaining({ hasDefault: true, defaultValue: '' }),
+      ]);
+    });
+
+    it('hides the default text when the default is disabled, but keeps the text in the field', async () => {
+      const onChange = jest.fn();
+      renderList({ properties: [{ ...host, hasDefault: true, defaultValue: 'a' }], onChange });
+
+      await userEvent.click(screen.getByTestId('schemaProperty-hasDefault-host'));
+
+      expect(onChange).toHaveBeenCalledWith([
+        expect.objectContaining({ hasDefault: false, defaultValue: 'a' }),
       ]);
     });
 
