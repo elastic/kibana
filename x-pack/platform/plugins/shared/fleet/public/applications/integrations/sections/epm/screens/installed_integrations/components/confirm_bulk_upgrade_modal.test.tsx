@@ -20,7 +20,7 @@ const createItem = (name: string, policiesCount?: number) =>
     version: '2.0.0',
     installationInfo: { version: '1.0.0' },
     packagePoliciesInfo: policiesCount === undefined ? undefined : { count: policiesCount },
-  } as unknown as InstalledPackageUIPackageListItem);
+  }) as unknown as InstalledPackageUIPackageListItem;
 
 describe('ConfirmBulkUpgradeModal', () => {
   const onClose = jest.fn();
