@@ -164,12 +164,7 @@ const idRange = (after?: string, upTo?: string): QueryDslQueryContainer =>
     ? { exists: { field: 'id' } }
     : { range: { id: { gt: after, lte: upTo } } };
 
-/**
- * A data stream holds every revision of an item, and the lifecycle pipeline that picks the latest
- * one reads every document it is given. So a page is read in two steps: find the `id` the page ends
- * at, then run the pipeline over the documents up to that `id` and no others. Both steps narrow the
- * documents with a filter on the request, which Elasticsearch applies before the query runs.
- */
+/** Finds the `id` a page ends at, then runs the lifecycle pipeline over that range only. */
 const readStreamPage = async (
   params: ExportAiIndexParams,
   fields: ExportField[],

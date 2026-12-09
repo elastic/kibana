@@ -32,11 +32,7 @@ export interface QueryAiIndicesParams extends QueryAiIndicesRequest {
 
 export interface ExecuteAiIndexQueryParams extends QueryAiIndicesParams {
   allowPartialResults?: boolean;
-  /**
-   * Narrows the documents the query reads, on top of the space and user filters. Elasticsearch
-   * applies it before the query runs, so the lifecycle pipeline only sees what it lets through. It
-   * has to keep or drop every revision of a Knowledge Indicator together.
-   */
+  /** Added to the space and user filters, so it applies before the lifecycle pipeline. */
   filter?: QueryDslQueryContainer;
 }
 

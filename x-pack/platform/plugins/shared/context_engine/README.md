@@ -243,8 +243,8 @@ again and not missed.
 
 A knowledge indicator is exported by its `id` field. A document without one is
 left out, and an AI Index where no document has one exports as an empty file.
-This is the one place the export differs from `_query`, which returns such a
-document from a data stream under its `_id`.
+Here the export differs from `_query`, which returns such a document from a data
+stream under its `_id`.
 
 404 when the AI Index is not registered, 403 when the caller cannot read its
 backing index. Each export writes one `ai_index_export` audit event when its
