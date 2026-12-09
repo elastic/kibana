@@ -89,6 +89,15 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconAbuseipdb" */ './specs/abuseipdb/icon')),
   ],
   [
+    '.active_directory',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconActiveDirectory" */ './specs/active_directory/icon'
+        )
+    ),
+  ],
+  [
     '.greynoise',
     lazy(() => import(/* webpackChunkName: "connectorIconGreynoise" */ './specs/greynoise/icon')),
   ],
@@ -586,6 +595,7 @@ export const ConnectorIconsMap: Map<
         )
     ),
   ],
+  ['.cato', lazy(() => import(/* webpackChunkName: "connectorIconcato" */ './specs/cato/icon'))],
   [
     '.cisco_secure_access',
     lazy(

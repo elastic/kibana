@@ -80,6 +80,7 @@ toc:
       - file: connectors-kibana/data-context-sources-connectors.md
         children:
           - file: connectors-kibana/abuseipdb-action-type.md
+          - file: connectors-kibana/active-directory-action-type.md
           - file: connectors-kibana/alienvault-otx-action-type.md
           - file: connectors-kibana/amazon-s3-action-type.md
           - file: connectors-kibana/ansible-controller-action-type.md
@@ -102,6 +103,7 @@ toc:
           - file: connectors-kibana/box-action-type.md
           - file: connectors-kibana/brave-search-action-type.md
           - file: connectors-kibana/buildkite-action-type.md
+          - file: connectors-kibana/cato-action-type.md
           - file: connectors-kibana/censys-action-type.md
           - file: connectors-kibana/cisco-duo-action-type.md
           - file: connectors-kibana/cisco-ise-action-type.md
