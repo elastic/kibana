@@ -88,7 +88,7 @@ actions:
           }'
         ```
 
-        The query groups log entries into time buckets named `t`, and the chart reads its x-axis from the `t` column. The `?_tstart` and `?_tend` parameters take the start and end of the dashboard time range, so the buckets follow the time range that you select on the dashboard. For more about these parameters, refer to [Custom time parameters](https://www.elastic.co/docs/explore-analyze/query-filter/languages/esql-kibana#_custom_time_parameters).
+        The query groups log entries into time buckets named `t`, and the chart reads its x-axis from the `t` column. The `?_tstart` and `?_tend` parameters take the start and end of the dashboard time range, and `BUCKET` splits that range into up to 75 buckets. When you change the time range, the chart rescales to it. For more about these parameters, refer to [Custom time parameters](https://www.elastic.co/docs/explore-analyze/query-filter/languages/esql-kibana#_custom_time_parameters).
 
         All examples on this page use [Kibana sample datasets](https://www.elastic.co/docs/manage-data/ingest/sample-data) (`kibana_sample_data_logs`, `kibana_sample_data_ecommerce`, `kibana_sample_data_flights`). To use your own data, replace the `FROM` pattern and field references.
 
