@@ -16,6 +16,7 @@ import { WorkflowGraphSetupError } from './workflow_graph_setup_error';
 import type { WorkflowsExecutionEngineConfig } from '../config';
 import { ConnectorExecutor } from '../connector_executor';
 import { WorkflowExecutionTelemetryClient } from '../lib/telemetry/workflow_execution_telemetry_client';
+import { workflowsExecutionEngineMock } from '../mocks';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import { WorkflowSecretsError } from '../secrets/workflow_secrets';
@@ -352,6 +353,7 @@ describe('setupDependencies', () => {
         })),
       })),
     });
+    let workflowsExecutionEngine: ReturnType<typeof workflowsExecutionEngineMock.createStart>;
     const setup = (secretsStart: ReturnType<typeof secretsStartOf> | undefined) =>
       setupDependencies(
         workflowRunId,
@@ -361,10 +363,12 @@ describe('setupDependencies', () => {
         { ...mockDependencies, secretsStart },
         mockWorkflowExecutionRepository,
         mockStepExecutionRepository,
-        mockFakeRequest
+        mockFakeRequest,
+        workflowsExecutionEngine
       );
 
     beforeEach(() => {
+      workflowsExecutionEngine = workflowsExecutionEngineMock.createStart();
       mockDependencies.coreStart.elasticsearch.client.asScoped = jest.fn().mockReturnValue({
         asCurrentUser: {},
       });
@@ -421,6 +425,20 @@ describe('setupDependencies', () => {
         );
       });
 
+      it('emits the failure event of the run', async () => {
+        await failMissingSecret({});
+
+        expect(workflowsExecutionEngine.triggerEvents.emitEvent).toHaveBeenCalledTimes(1);
+        expect(workflowsExecutionEngine.triggerEvents.emitEvent).toHaveBeenCalledWith({
+          triggerId: 'workflows.failed',
+          request: mockFakeRequest,
+          payload: expect.objectContaining({
+            execution: expect.objectContaining({ id: workflowRunId }),
+            error: { message: expect.stringContaining('"token"') },
+          }),
+        });
+      });
+
       it('cancels the run when a cancel was requested', async () => {
         await failMissingSecret({ cancelRequested: true, cancellationReason: 'Cancelled by user' });
 
@@ -434,6 +452,7 @@ describe('setupDependencies', () => {
           seqNo: 1,
           primaryTerm: 1,
         });
+        expect(workflowsExecutionEngine.triggerEvents.emitEvent).not.toHaveBeenCalled();
       });
 
       it('leaves a finished run as it is', async () => {
@@ -444,6 +463,7 @@ describe('setupDependencies', () => {
         ).not.toHaveBeenCalled();
         expect(mockStepExecutionRepository.markNonTerminalStepsFailed).not.toHaveBeenCalled();
         expect(mockWorkflowExecutionRepository.updateWorkflowExecution).not.toHaveBeenCalled();
+        expect(workflowsExecutionEngine.triggerEvents.emitEvent).not.toHaveBeenCalled();
       });
     });
 

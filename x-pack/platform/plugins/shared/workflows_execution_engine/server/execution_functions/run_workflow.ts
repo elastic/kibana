@@ -21,7 +21,7 @@ import { isWorkflowGraphSetupError } from './workflow_graph_setup_error';
 import { handleQueuedWorkflowRunAtTaskStart } from '../concurrency/handle_queued_workflow_run_at_task_start';
 import type { WorkflowsExecutionEngineConfig } from '../config';
 import { emitWorkflowExecutionFailedEventIfFailed } from '../lib/emit_workflow_execution_failed_event';
-import { emitWorkflowIdentityFailureEvent } from '../lib/emit_workflow_identity_failure_event';
+import { emitWorkflowStartFailureEvent } from '../lib/emit_workflow_start_failure_event';
 import { hasWorkflowAccess } from '../lib/has_workflow_access';
 import { toWorkflowIdentityTaskError } from '../lib/workflow_identity_task_error';
 import type { WorkflowsMeteringService } from '../metering';
@@ -355,7 +355,7 @@ export const runWorkflow = async (
       });
       if (!failedExecution) throw toWorkflowIdentityTaskError(error);
       if (failedExecution.status === ExecutionStatus.FAILED) {
-        await emitWorkflowIdentityFailureEvent({
+        await emitWorkflowStartFailureEvent({
           execution: failedExecution,
           request: params.fakeRequest,
           emitEvent: params.workflowsExecutionEngine.triggerEvents.emitEvent,

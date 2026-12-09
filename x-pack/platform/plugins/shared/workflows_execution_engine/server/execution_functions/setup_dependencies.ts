@@ -16,6 +16,7 @@ import type { WorkflowsExecutionEngineConfig } from '../config';
 
 import { ConnectorExecutor } from '../connector_executor';
 import { defaultWorkflowSettings } from '../default_workflow_settings';
+import { emitWorkflowStartFailureEvent } from '../lib/emit_workflow_start_failure_event';
 import {
   extractEventChainDepthFromExecution,
   extractEventChainVisitedWorkflowIdsFromExecution,
@@ -161,7 +162,7 @@ export async function setupDependencies(
     }
     // A resumed run can fail here after its first steps, so a requested cancel or a run that has
     // already finished must win, and the steps left open are closed.
-    await finalizeWorkflowStartFailure({
+    const finishedExecution = await finalizeWorkflowStartFailure({
       workflowRunId,
       spaceId,
       error: { type: error.name, message: error.message },
@@ -169,6 +170,15 @@ export async function setupDependencies(
       stepExecutionRepository,
     });
     logger.error(`Workflow execution ${workflowRunId} could not get its secrets: ${error.message}`);
+    if (finishedExecution?.status === ExecutionStatus.FAILED && workflowsExecutionEngine) {
+      await emitWorkflowStartFailureEvent({
+        execution: finishedExecution,
+        request: fakeRequest,
+        emitEvent: workflowsExecutionEngine.triggerEvents.emitEvent,
+        logger,
+        maxEventChainDepth: config.eventDriven.maxChainDepth,
+      });
+    }
     // The caller runs the clean-up of a finished run.
     throw error;
   });

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import { createServer, type Server } from 'node:http';
 import type { EsClient, KbnClient } from '@kbn/scout';
 import { apiTest, getPlaywrightTagsFor } from '@kbn/scout';
@@ -29,6 +30,8 @@ const MASK = `[secrets.${SECRET_NAME}]`;
 
 /** Every index a run writes to: its executions, steps and logs, and what Kibana records. */
 const INDICES = ['.workflows-*', '.ds-.workflows-*', '.kibana*', '.ds-.kibana*'];
+const PAGE_SIZE = 10_000;
+const PIT_KEEP_ALIVE = '1m';
 
 /** The value as it is, and in two encodings a service often sends back. */
 const formsOf = (value: string) => [
@@ -127,20 +130,42 @@ const storedText = async (esClient: EsClient): Promise<string> => {
     ignore_unavailable: true,
     allow_no_indices: true,
   });
-  const response = await esClient.search({
+  // A search returns one page of documents: the pages are read from a point in time, so that
+  // none is skipped while documents are written.
+  const { id } = await esClient.openPointInTime({
     index: INDICES,
+    keep_alive: PIT_KEEP_ALIVE,
     expand_wildcards: 'all',
     ignore_unavailable: true,
-    allow_no_indices: true,
-    size: 10_000,
-    track_total_hits: true,
-    query: { match_all: {} },
   });
-  const { hits, total } = response.hits;
-  // A search returns at most `size` documents: reading only some of them would hide a leak.
-  const storedCount = typeof total === 'number' ? total : total?.value;
-  expect(storedCount, 'every stored document was read').toBe(hits.length);
-  return JSON.stringify(hits.map(({ _index, _id, _source }) => [_index, _id, _source]));
+  try {
+    const pages: string[] = [];
+    let readCount = 0;
+    let storedCount: number | undefined;
+    let searchAfter: estypes.SortResults | undefined;
+    do {
+      const { hits } = await esClient.search({
+        pit: { id, keep_alive: PIT_KEEP_ALIVE },
+        size: PAGE_SIZE,
+        track_total_hits: true,
+        sort: ['_shard_doc'],
+        query: { match_all: {} },
+        ...(searchAfter ? { search_after: searchAfter } : {}),
+      });
+      const { total } = hits;
+      storedCount = typeof total === 'number' ? total : total?.value;
+      readCount += hits.hits.length;
+      pages.push(
+        JSON.stringify(hits.hits.map(({ _index, _id, _source }) => [_index, _id, _source]))
+      );
+      searchAfter = hits.hits.length === PAGE_SIZE ? hits.hits.at(-1)?.sort : undefined;
+    } while (searchAfter);
+    // Reading only some of the documents would hide a leak.
+    expect(storedCount, 'every stored document was read').toBe(readCount);
+    return pages.join('\n');
+  } finally {
+    await esClient.closePointInTime({ id });
+  }
 };
 
 apiTest.describe(
@@ -223,13 +248,10 @@ apiTest.describe(
       await Promise.allSettled(
         createdSecrets.map(({ spaceId, name }) => secretsOf(kbnClient, spaceId).remove(name))
       );
-      // Only the workflows of this suite: the default space holds other content.
-      const spaceIds = [...new Set(createdWorkflows.map(({ spaceId }) => spaceId))];
+      // Only the workflows of this suite, with their executions: the default space holds other content.
       await Promise.allSettled(
-        spaceIds.map((spaceId) =>
-          new WorkflowsApiService(spaceId, kbnClient).bulkDelete(
-            createdWorkflows.filter((workflow) => workflow.spaceId === spaceId).map(({ id }) => id)
-          )
+        createdWorkflows.map(({ spaceId, id }) =>
+          new WorkflowsApiService(spaceId, kbnClient).hardDelete(id)
         )
       );
       await Promise.allSettled(createdSpaces.map((id) => apiServices.spaces.delete(id)));
