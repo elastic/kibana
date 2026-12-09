@@ -8,6 +8,7 @@
 import { decodeCsvCharacterSequence, type DatasetSettings } from '../../../common';
 import { getSchemaResolutionDisplayLabel } from '../components/fields/schema_resolution_select';
 import { getPartitionDetectionDisplayLabel } from '../components/fields/partition_detection_select';
+import type { DatasetFormatFormValue } from '../create_dataset_form_state';
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { getFormatDisplayLabel } from '../define_step/fields/format_select';
 import { getErrorModeDisplayLabel } from '../options_step/all_types/fields/error_mode_select';
@@ -15,16 +16,19 @@ import { getDelimiterDisplayLabel } from '../options_step/csv_tsv/fields/delimit
 import { getQuoteModeDisplayLabel } from '../options_step/csv_tsv/fields/quote_mode';
 import {
   COLUMN_PREFIX_FIELD_ID,
-  getCsvTsvFieldDefinition,
+  getCsvTsvFieldDefinitions,
   getFieldLabel,
   TRIM_SPACES_FIELD_ID,
 } from '../options_step/csv_tsv/csv_tsv_field_definitions';
 
-const columnPrefixDefinition = getCsvTsvFieldDefinition(COLUMN_PREFIX_FIELD_ID);
-const trimSpacesDefinition = getCsvTsvFieldDefinition(TRIM_SPACES_FIELD_ID);
-
 type SettingKey = keyof DatasetSettings;
 type SettingValue = NonNullable<DatasetSettings[SettingKey]>;
+
+/** Settings whose review labels come from the CSV/TSV field definitions. */
+const FIELD_DEFINITION_SETTING_KEYS = [
+  COLUMN_PREFIX_FIELD_ID,
+  TRIM_SPACES_FIELD_ID,
+] as const satisfies readonly SettingKey[];
 
 /**
  * Whether the value was set by the user (`custom`) or is an option the wizard preselects and
@@ -47,34 +51,37 @@ export type ReviewStep = 'dataset' | 'additional' | 'mapping';
  * order the form asks for them. Settings without a label are kept in the request but
  * intentionally left out of the review.
  */
-const settingLabelsByStep = {
-  dataset: [{ key: 'format', label: createDatasetWizardStrings.settingsFormatLabel }],
-  additional: [
-    { key: 'delimiter', label: createDatasetWizardStrings.settingsDelimiterLabel },
-    { key: 'mode', label: createDatasetWizardStrings.settingsModeLabel },
-    { key: 'header_row', label: createDatasetWizardStrings.settingsHeaderRowLabel },
-    { key: 'skip_rows', label: createDatasetWizardStrings.settingsSkipRowsLabel },
-    { key: 'datetime_format', label: createDatasetWizardStrings.settingsDatetimeFormatLabel },
-    { key: 'null_value', label: createDatasetWizardStrings.settingsNullValueLabel },
-    { key: 'encoding', label: createDatasetWizardStrings.settingsEncodingLabel },
-    { key: 'quote', label: createDatasetWizardStrings.settingsQuoteLabel },
-    { key: 'escape', label: createDatasetWizardStrings.settingsEscapeLabel },
-    { key: 'column_prefix', label: getFieldLabel(columnPrefixDefinition) },
-    { key: 'trim_spaces', label: getFieldLabel(trimSpacesDefinition) },
-    { key: 'file_exclusions', label: createDatasetWizardStrings.settingsFileExclusionsLabel },
-    {
-      key: 'partition_detection',
-      label: createDatasetWizardStrings.settingsPartitionDetectionLabel,
-    },
-    { key: 'partition_path', label: createDatasetWizardStrings.settingsPartitionPathLabel },
-    { key: 'error_mode', label: createDatasetWizardStrings.settingsErrorModeLabel },
-    { key: 'max_errors', label: createDatasetWizardStrings.settingsMaxErrorsLabel },
-    { key: 'max_error_ratio', label: createDatasetWizardStrings.settingsMaxErrorRatioLabel },
-  ],
-  mapping: [
-    { key: 'schema_resolution', label: createDatasetWizardStrings.settingsSchemaResolutionLabel },
-  ],
-} satisfies Record<ReviewStep, ReadonlyArray<{ key: SettingKey; label: string }>>;
+const getSettingLabelsByStep = (format: DatasetFormatFormValue) =>
+  ({
+    dataset: [{ key: 'format', label: createDatasetWizardStrings.settingsFormatLabel }],
+    additional: [
+      { key: 'delimiter', label: createDatasetWizardStrings.settingsDelimiterLabel },
+      { key: 'mode', label: createDatasetWizardStrings.settingsModeLabel },
+      { key: 'header_row', label: createDatasetWizardStrings.settingsHeaderRowLabel },
+      { key: 'skip_rows', label: createDatasetWizardStrings.settingsSkipRowsLabel },
+      { key: 'datetime_format', label: createDatasetWizardStrings.settingsDatetimeFormatLabel },
+      { key: 'null_value', label: createDatasetWizardStrings.settingsNullValueLabel },
+      { key: 'encoding', label: createDatasetWizardStrings.settingsEncodingLabel },
+      { key: 'quote', label: createDatasetWizardStrings.settingsQuoteLabel },
+      { key: 'escape', label: createDatasetWizardStrings.settingsEscapeLabel },
+      ...getCsvTsvFieldDefinitions(format).flatMap((definition) => {
+        const key = FIELD_DEFINITION_SETTING_KEYS.find((id) => id === definition.id);
+        return key ? [{ key, label: getFieldLabel(definition) }] : [];
+      }),
+      { key: 'file_exclusions', label: createDatasetWizardStrings.settingsFileExclusionsLabel },
+      {
+        key: 'partition_detection',
+        label: createDatasetWizardStrings.settingsPartitionDetectionLabel,
+      },
+      { key: 'partition_path', label: createDatasetWizardStrings.settingsPartitionPathLabel },
+      { key: 'error_mode', label: createDatasetWizardStrings.settingsErrorModeLabel },
+      { key: 'max_errors', label: createDatasetWizardStrings.settingsMaxErrorsLabel },
+      { key: 'max_error_ratio', label: createDatasetWizardStrings.settingsMaxErrorRatioLabel },
+    ],
+    mapping: [
+      { key: 'schema_resolution', label: createDatasetWizardStrings.settingsSchemaResolutionLabel },
+    ],
+  }) satisfies Record<ReviewStep, ReadonlyArray<{ key: SettingKey; label: string }>>;
 
 /** Values read the same as the option picked in the form. */
 const valueLabelGetters: Partial<Record<SettingKey, (value: string) => string>> = {
@@ -124,6 +131,7 @@ export const getSettingsReviewItems = (
   settings: DatasetSettings | undefined
 ): Record<ReviewStep, ReviewItem[]> => {
   const applied = settings ?? {};
+  const settingLabelsByStep = getSettingLabelsByStep(applied.format ?? '');
   const toItems = (labels: ReadonlyArray<{ key: SettingKey; label: string }>) =>
     labels.flatMap<ReviewItem>(({ key, label }) => {
       const value = applied[key];

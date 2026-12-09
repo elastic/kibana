@@ -16,7 +16,7 @@ import { FieldDefinitionBooleanRow } from './field_definition_boolean_row';
 
 type StoryArgs = Pick<CreateDatasetSettingsFormValues, 'trim_spaces'>;
 
-const trimSpacesDefinition = getCsvTsvFieldDefinition(TRIM_SPACES_FIELD_ID);
+const trimSpacesDefinition = getCsvTsvFieldDefinition('csv', TRIM_SPACES_FIELD_ID);
 
 const meta: Meta<StoryArgs> = {
   title: 'data_federation/Fields/FieldDefinitionBooleanRow',

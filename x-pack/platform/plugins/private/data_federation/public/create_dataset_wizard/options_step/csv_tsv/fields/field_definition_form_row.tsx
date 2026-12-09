@@ -18,7 +18,7 @@ import {
   type FieldDefinition,
 } from '../csv_tsv_field_definitions';
 
-/** Form row with the label, info tip, and default value help text of a `csv_tsv_fields.json` definition. */
+/** Form row with the label, info tip, and default value help text of a CSV/TSV field definition. */
 export function FieldDefinitionFormRow({
   definition,
   defaultValue,

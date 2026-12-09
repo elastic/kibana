@@ -1,0 +1,163 @@
+[
+  {
+    "id": "delimiter",
+    "valueType": "string",
+    "label": "Delimiter",
+    "helpText": "{defaultValue} by default",
+    "infoText": "The character that separates fields. If your delimiter is not available, create a custom one.",
+    "defaultValue": ",",
+    "options": [
+      {
+        "value": ",",
+        "label": "Comma (,)"
+      },
+      {
+        "value": "\t",
+        "label": "Tab (\\t)"
+      },
+      {
+        "value": ";",
+        "label": "Semicolon (;)"
+      },
+      {
+        "value": "|",
+        "label": "Pipe (|)"
+      }
+    ]
+  },
+  {
+    "id": "mode",
+    "valueType": "string",
+    "label": "Quote mode",
+    "helpText": "{defaultValue} by default",
+    "infoText": "How quoting and escaping are handled while reading fields.",
+    "defaultValue": "quoted",
+    "options": [
+      {
+        "value": "quoted",
+        "label": "Quoted",
+        "description": "Fields may be wrapped in quote characters."
+      },
+      {
+        "value": "escaped",
+        "label": "Escaped",
+        "description": "Special characters are escaped within fields."
+      },
+      {
+        "value": "plain",
+        "label": "Plain",
+        "description": "Fields are read without quoting rules."
+      }
+    ]
+  },
+  {
+    "id": "header_row",
+    "valueType": "boolean",
+    "label": "Header row",
+    "helpText": "{defaultValue} by default",
+    "infoText": "Whether the first row holds column names rather than data.",
+    "defaultValue": "true"
+  },
+  {
+    "id": "skip_rows",
+    "valueType": "number",
+    "label": "Skip rows",
+    "helpText": "{defaultValue} by default",
+    "infoText": "Number of leading rows to skip before reading data. Blank and comment lines do not count.",
+    "defaultValue": "0"
+  },
+  {
+    "id": "datetime_format",
+    "valueType": "string",
+    "label": "Date and time format",
+    "helpText": "{defaultValue} by default (ISO-8601)",
+    "infoText": "Pattern used to parse date and time values. If your datetime format is not available, create a custom one.",
+    "defaultValue": "strict_date_optional_time",
+    "options": [
+      {
+        "value": "strict_date_optional_time",
+        "label": "strict_date_optional_time"
+      },
+      {
+        "value": "yyyy-MM-dd",
+        "label": "yyyy-MM-dd"
+      },
+      {
+        "value": "yyyy-MM-dd HH:mm:ss",
+        "label": "yyyy-MM-dd HH:mm:ss"
+      }
+    ]
+  },
+  {
+    "id": "null_value",
+    "valueType": "string",
+    "label": "Null value",
+    "helpText": "{defaultValue} by default",
+    "infoText": "The string treated as null, for example NULL or NA. If your null value is not available, create a custom one.",
+    "defaultValue": ""
+  },
+  {
+    "id": "encoding",
+    "valueType": "string",
+    "label": "Encoding",
+    "helpText": "{defaultValue} by default",
+    "infoText": "Character encoding of the file. If your encoding is not available, create a custom one.",
+    "defaultValue": "UTF-8",
+    "options": [
+      {
+        "value": "UTF-8",
+        "label": "UTF-8"
+      },
+      {
+        "value": "UTF-16",
+        "label": "UTF-16"
+      },
+      {
+        "value": "ISO-8859-1",
+        "label": "ISO-8859-1"
+      },
+      {
+        "value": "US-ASCII",
+        "label": "US-ASCII"
+      },
+      {
+        "value": "windows-1252",
+        "label": "windows-1252"
+      }
+    ]
+  },
+  {
+    "id": "quote",
+    "valueType": "string",
+    "label": "Quote character",
+    "helpText": "{defaultValue} by default",
+    "infoText": "Character that surrounds field values. Enter 'none' to turn off quoting. Overrides Quote mode in Common settings.",
+    "defaultValue": "\""
+  },
+  {
+    "id": "escape",
+    "valueType": "string",
+    "label": "Escape character",
+    "helpText": "{defaultValue} by default",
+    "infoText": "Character used to escape special characters. Enter 'none' to turn off escaping. Overrides Quote mode in Common settings.",
+    "defaultValue": "\\"
+  },
+  {
+    "id": "column_prefix",
+    "valueType": "string",
+    "label": "Column prefix",
+    "helpText": "{defaultValue} by default",
+    "infoText": "Prefix for generated column names when no header row is present.",
+    "placeholder": "Enter a column prefix",
+    "defaultValue": "col"
+  },
+  {
+    "id": "trim_spaces",
+    "valueType": "boolean",
+    "label": "Trim whitespace",
+    "helpText": "{defaultValue} by default",
+    "infoText": "Remove surrounding ASCII whitespace from string field values.",
+    "placeholder": "Select trim spaces",
+    "defaultValue": "false"
+  }
+]

@@ -17,19 +17,16 @@ import {
 } from '../csv_tsv_field_definitions';
 import { FieldDefinitionFormRow } from './field_definition_form_row';
 
-const getStringDefaultValue = ({ id, valueType, defaultValue }: FieldDefinition): string => {
+const assertStringField = ({ id, valueType }: FieldDefinition): void => {
   if (valueType !== 'string') {
     throw new Error(`CSV/TSV field definition ${id} is not a string field`);
   }
-  if (typeof defaultValue !== 'string') {
-    throw new Error(`CSV/TSV field definition ${id} needs a single default value`);
-  }
-  return defaultValue;
 };
 
-/** Text input row for a string `csv_tsv_fields.json` definition, bound to the form field its id names. */
+/** Text input row for a string CSV/TSV field definition, bound to the form field its id names. */
 export function FieldDefinitionStringRow({ definition }: { definition: FieldDefinition }) {
-  const defaultValue = getStringDefaultValue(definition);
+  assertStringField(definition);
+  const { defaultValue } = definition;
   const { field, fieldState } = useController({ name: getFieldFormName(definition) });
   const { value, onChange, name, ref } = field;
   const error = fieldState.error?.message;

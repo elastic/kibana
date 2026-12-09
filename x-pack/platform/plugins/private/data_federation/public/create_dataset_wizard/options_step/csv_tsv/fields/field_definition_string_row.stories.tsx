@@ -16,7 +16,7 @@ import { FieldDefinitionStringRow } from './field_definition_string_row';
 
 type StoryArgs = Pick<CreateDatasetSettingsFormValues, 'column_prefix'>;
 
-const columnPrefixDefinition = getCsvTsvFieldDefinition(COLUMN_PREFIX_FIELD_ID);
+const columnPrefixDefinition = getCsvTsvFieldDefinition('csv', COLUMN_PREFIX_FIELD_ID);
 
 const meta: Meta<StoryArgs> = {
   title: 'data_federation/Fields/FieldDefinitionStringRow',

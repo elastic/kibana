@@ -11,7 +11,7 @@ import type { FieldDefinition } from '../csv_tsv_field_definitions';
 import { FieldDefinitionBooleanRow } from './field_definition_boolean_row';
 import { FieldDefinitionStringRow } from './field_definition_string_row';
 
-/** Renders a form row for each `csv_tsv_fields.json` definition, chosen by its value type. */
+/** Renders a form row for each CSV/TSV field definition, chosen by its value type. */
 export function FieldDefinitions({ definitions }: { definitions: ReadonlyArray<FieldDefinition> }) {
   return (
     <>

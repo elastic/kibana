@@ -5,10 +5,7 @@
     "label": "Delimiter",
     "helpText": "{defaultValue} by default",
     "infoText": "The character that separates fields. If your delimiter is not available, create a custom one.",
-    "defaultValue": {
-      "csv": ",",
-      "tsv": "\t"
-    },
+    "defaultValue": "\t",
     "options": [
       {
         "value": ",",
@@ -34,10 +31,7 @@
     "label": "Quote mode",
     "helpText": "{defaultValue} by default",
     "infoText": "How quoting and escaping are handled while reading fields.",
-    "defaultValue": {
-      "csv": "quoted",
-      "tsv": "plain"
-    },
+    "defaultValue": "plain",
     "options": [
       {
         "value": "quoted",
@@ -138,10 +132,7 @@
     "label": "Quote character",
     "helpText": "{defaultValue} by default",
     "infoText": "Character that surrounds field values. Enter 'none' to turn off quoting. Overrides Quote mode in Common settings.",
-    "defaultValue": {
-      "csv": "\"",
-      "tsv": ""
-    }
+    "defaultValue": ""
   },
   {
     "id": "escape",
@@ -149,10 +140,7 @@
     "label": "Escape character",
     "helpText": "{defaultValue} by default",
     "infoText": "Character used to escape special characters. Enter 'none' to turn off escaping. Overrides Quote mode in Common settings.",
-    "defaultValue": {
-      "csv": "\\",
-      "tsv": ""
-    }
+    "defaultValue": ""
   },
   {
     "id": "column_prefix",

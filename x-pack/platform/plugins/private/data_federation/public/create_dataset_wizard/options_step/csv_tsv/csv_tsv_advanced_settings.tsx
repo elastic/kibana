@@ -28,13 +28,13 @@ import {
 } from './csv_tsv_field_definitions';
 import { FieldDefinitions } from './fields/field_definitions';
 
-const advancedFieldDefinitions = [
-  getCsvTsvFieldDefinition(COLUMN_PREFIX_FIELD_ID),
-  getCsvTsvFieldDefinition(TRIM_SPACES_FIELD_ID),
-];
+const ADVANCED_FIELD_IDS = [COLUMN_PREFIX_FIELD_ID, TRIM_SPACES_FIELD_ID] as const;
 
 export function CsvTsvAdvancedSettings({ control }: { control: Control<CreateDatasetFormValues> }) {
   const format: DatasetFormatFormValue = useWatch({ control, name: 'settings.format' });
+  const advancedFieldDefinitions = ADVANCED_FIELD_IDS.map((id) =>
+    getCsvTsvFieldDefinition(format, id)
+  );
   const { field: quoteField, fieldState: quoteState } = useController({
     name: 'settings.quote',
     control,

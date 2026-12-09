@@ -376,7 +376,7 @@ describe('CreateDatasetAdditionalSettings', () => {
     // `Trim spaces` defaults to false, represented by an empty selection (placeholder shown).
     expect(
       within(trimSpacesField).getByPlaceholderText(
-        getFieldPlaceholder(getCsvTsvFieldDefinition(TRIM_SPACES_FIELD_ID))
+        getFieldPlaceholder(getCsvTsvFieldDefinition('csv', TRIM_SPACES_FIELD_ID))
       )
     ).toBeInTheDocument();
     const quoteField = getByTestId('createDatasetSettingsQuote') as HTMLInputElement;
@@ -393,7 +393,7 @@ describe('CreateDatasetAdditionalSettings', () => {
     expect(columnPrefixField).toHaveValue('');
     expect(columnPrefixField).toHaveAttribute(
       'placeholder',
-      getFieldPlaceholder(getCsvTsvFieldDefinition(COLUMN_PREFIX_FIELD_ID))
+      getFieldPlaceholder(getCsvTsvFieldDefinition('csv', COLUMN_PREFIX_FIELD_ID))
     );
     const columnPrefixRow = columnPrefixField.closest('.euiFormRow');
     expect(columnPrefixRow).not.toBeNull();

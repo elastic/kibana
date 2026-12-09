@@ -12,8 +12,10 @@ import {
   isSettingsFormKey,
   type ComboBoxValidityFlag,
   type CreateDatasetSettingsFormValues,
+  type DatasetFormatFormValue,
 } from '../../create_dataset_form_state';
-import csvTsvFields from './csv_tsv_fields.json';
+import csvFields from './csv_fields.json';
+import tsvFields from './tsv_fields.json';
 
 export interface FieldOptionDefinition {
   readonly value: string;
@@ -36,29 +38,43 @@ export interface FieldDefinition {
   readonly helpText: string;
   readonly infoText: string;
   readonly placeholder?: string;
-  readonly defaultValue: string | Readonly<Record<'csv' | 'tsv', string>>;
+  readonly defaultValue: string;
   readonly options?: readonly FieldOptionDefinition[];
 }
 
-const FIELD_DEFINITIONS: readonly FieldDefinition[] = csvTsvFields.map(
-  ({ valueType, ...definition }) => {
+type FieldDefinitionJson = ReadonlyArray<
+  Omit<FieldDefinition, 'valueType'> & { valueType: string }
+>;
+
+const toFieldDefinitions = (fields: FieldDefinitionJson): readonly FieldDefinition[] =>
+  fields.map(({ valueType, ...definition }) => {
     if (!isFieldValueType(valueType)) {
       throw new Error(
         `CSV/TSV field definition ${definition.id} has unknown value type ${valueType}`
       );
     }
     return { ...definition, valueType };
-  }
-);
+  });
+
+const CSV_FIELD_DEFINITIONS = toFieldDefinitions(csvFields);
+const TSV_FIELD_DEFINITIONS = toFieldDefinitions(tsvFields);
 
 const FIELD_MESSAGE_ID_PREFIX = 'xpack.dataFederation.createDatasetForm.fields';
 
 export const COLUMN_PREFIX_FIELD_ID = 'column_prefix';
 export const TRIM_SPACES_FIELD_ID = 'trim_spaces';
 
-/** Returns the definition with the given id from `csv_tsv_fields.json`. */
-export const getCsvTsvFieldDefinition = (id: string): FieldDefinition => {
-  const definition = FIELD_DEFINITIONS.find((field) => field.id === id);
+/** Field definitions for a CSV-family format, from `tsv_fields.json` for TSV and `csv_fields.json` otherwise. */
+export const getCsvTsvFieldDefinitions = (
+  format: DatasetFormatFormValue
+): readonly FieldDefinition[] => (format === 'tsv' ? TSV_FIELD_DEFINITIONS : CSV_FIELD_DEFINITIONS);
+
+/** Returns the definition with the given id for a CSV-family format. */
+export const getCsvTsvFieldDefinition = (
+  format: DatasetFormatFormValue,
+  id: string
+): FieldDefinition => {
+  const definition = getCsvTsvFieldDefinitions(format).find((field) => field.id === id);
   if (!definition) {
     throw new Error(`Unknown CSV/TSV field definition: ${id}`);
   }

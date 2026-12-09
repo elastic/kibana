@@ -6,7 +6,7 @@
  */
 
 /*
- * Static copies of the `csv_tsv_fields.json` messages so i18n extraction can find them; the
+ * Static copies of the `csv_fields.json` and `tsv_fields.json` messages so i18n extraction can find them; the
  * runtime ids are built dynamically in `csv_tsv_field_definitions.ts`. Never import this file.
  * Ids and default messages must match the JSON definitions.
  */

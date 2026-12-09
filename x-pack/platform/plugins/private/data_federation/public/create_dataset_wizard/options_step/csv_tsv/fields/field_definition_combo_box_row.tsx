@@ -24,7 +24,7 @@ import {
 import { FieldDefinitionFormRow } from './field_definition_form_row';
 
 /**
- * Form row with a combo box restricted to the options of a `csv_tsv_fields.json` definition,
+ * Form row with a combo box restricted to the options of a CSV/TSV field definition,
  * bound to the form field the definition id names.
  */
 export function FieldDefinitionComboBoxRow<T extends string>({
