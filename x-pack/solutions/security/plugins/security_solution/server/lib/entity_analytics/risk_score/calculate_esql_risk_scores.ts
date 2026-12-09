@@ -102,6 +102,10 @@ export interface EuidCompositeAggregation {
   after_key?: Record<string, string>;
 }
 
+const STAMPED_ALERT_CONDITIONS: Partial<Record<EntityType, string>> = {
+  user: '(TO_STRING(event.outcome) IS NULL OR TO_STRING(event.outcome) != "failure")',
+};
+
 /**
  * Returns an ES|QL query that:
  * 1. Filters documents where the entity has an identifiable EUID
@@ -118,23 +122,20 @@ export const getBaseScoreESQL = (
   bounds: { lower?: string; upper?: string },
   sampleSize: number,
   pageSize: number,
-  index: string
+  index: string,
+  stamped = false
 ): string => {
   // `index` derives from the user-writable dataViewId; reject anything that could break
   // out of the FROM clause before interpolating it.
   assertValidEsqlSourceIndex(index);
 
   const definition = getBuiltInEntityDefinition(entityType);
-  const containsIdFilter = euid.esql.getEuidDocumentsContainsIdFilter(definition);
   const fieldEvals = euid.esql.getFieldEvaluations(definition);
   const fieldEvalsClause = fieldEvals ? `| EVAL ${fieldEvals}` : '';
   // Same `entity.source` derivation the entity store uses, so alert and entity sources line up.
   const alertSourceEvalClause = fieldEvals?.includes('entity.source')
     ? '| EVAL alert_sources = COALESCE(entity.source, "unknown")'
     : '| EVAL alert_sources = "unknown"';
-  const euidEvalClause = `| EVAL ${euid.esql.getEuidEvaluation(definition, 'entity_id', {
-    withTypeId: true,
-  })}`;
 
   if (!bounds.lower && !bounds.upper) {
     throw new Error('Either lower or upper bound must be provided for EUID pagination');
@@ -156,30 +157,39 @@ export const getBaseScoreESQL = (
     : undefined;
   const rangeClause = [lower, upper].filter(Boolean).join(' AND ');
 
-  // Prefer the pre-stamped field over the EVAL-derived value. The array holds at most one EUID
-  // per entity type (host/user/service), so at most 3 elements. Scan all positions with
-  // MV_SLICE so multi-entity alerts are handled regardless of write order, mirroring the
-  // Painless loop in buildEuidRuntimeMappingWithStoredFieldFastPath.
-  const f = ALERT_ENTITY_ID;
-  const p = `"${entityType}:"`;
-  const storedEuidCoalesceClause =
-    `| EVAL entity_id = CASE(` +
-    `STARTS_WITH(MV_FIRST(MV_SLICE(${f}, 0, 0)), ${p}), MV_FIRST(MV_SLICE(${f}, 0, 0)), ` +
-    `STARTS_WITH(MV_FIRST(MV_SLICE(${f}, 1, 1)), ${p}), MV_FIRST(MV_SLICE(${f}, 1, 1)), ` +
-    `STARTS_WITH(MV_FIRST(MV_SLICE(${f}, 2, 2)), ${p}), MV_FIRST(MV_SLICE(${f}, 2, 2)), ` +
-    `entity_id)`;
+  // The array holds at most one EUID per entity type (host/user/service), so at most 3 elements.
+  // Scan all positions with MV_SLICE so multi-entity alerts are handled regardless of write order,
+  // mirroring the Painless loop in buildEuidRuntimeMappingWithStoredFieldFastPath.
+  const storedEntityIdCases = [0, 1, 2].flatMap((position) => {
+    const stamp = `MV_FIRST(MV_SLICE(${ALERT_ENTITY_ID}, ${position}, ${position}))`;
+    return [`STARTS_WITH(${stamp}, "${entityType}:")`, stamp];
+  });
 
-  // Filter on entity_id (computed from cheap field evals) BEFORE the
-  // CONCAT/base64 builders run, so non-matching alerts skip the per-row
-  // string-allocation work.
+  const alertFilter = [
+    'kibana.alert.risk_score IS NOT NULL',
+    stamped
+      ? STAMPED_ALERT_CONDITIONS[entityType]
+      : `(${euid.esql.getEuidDocumentsContainsIdFilter(definition)})`,
+  ]
+    .filter(Boolean)
+    .join(' AND ');
+
+  const entityIdClauses = stamped
+    ? [`| EVAL entity_id = CASE(${storedEntityIdCases.join(', ')})`]
+    : [
+        `| EVAL ${euid.esql.getEuidEvaluation(definition, 'entity_id', { withTypeId: true })}`,
+        `| EVAL entity_id = CASE(${[...storedEntityIdCases, 'entity_id'].join(', ')})`,
+      ];
+
+  // Filter on entity_id BEFORE the CONCAT/base64 builders run, so non-matching alerts skip the
+  // per-row string-allocation work.
   const query = /* esql */ `
   SET unmapped_fields="nullify";
   FROM ${index} METADATA _index
-    | WHERE kibana.alert.risk_score IS NOT NULL AND (${containsIdFilter})
+    | WHERE ${alertFilter}
     ${fieldEvalsClause}
     ${alertSourceEvalClause}
-    ${euidEvalClause}
-    ${storedEuidCoalesceClause}
+    ${entityIdClauses.join('\n    ')}
     | WHERE ${rangeClause}
     | INLINE STATS alerts_per_source = COUNT(*) BY entity_id, alert_sources
     | EVAL source_alert_count = CONCAT(TO_STRING(alerts_per_source), ":", alert_sources)
@@ -214,10 +224,11 @@ export const getBaseScoreWithStoreJoinESQL = (
   sampleSize: number,
   pageSize: number,
   index: string,
-  entityStoreIndex: string
+  entityStoreIndex: string,
+  stamped = false
 ): string =>
   appendStoreJoin(
-    getBaseScoreESQL(entityType, bounds, sampleSize, pageSize, index),
+    getBaseScoreESQL(entityType, bounds, sampleSize, pageSize, index, stamped),
     entityStoreIndex,
     'entity_id',
     BASE_SCORE_ROW_COLUMNS

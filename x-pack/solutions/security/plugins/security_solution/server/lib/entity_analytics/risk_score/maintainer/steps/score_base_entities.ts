@@ -438,7 +438,8 @@ const scorePageFromAlerts = async ({
     sampleSize,
     pageSize,
     alertsIndex,
-    entityStoreIndex
+    entityStoreIndex,
+    stamped
   );
   const startedAt = Date.now();
   const esqlResponse = await pageTimings.time(
