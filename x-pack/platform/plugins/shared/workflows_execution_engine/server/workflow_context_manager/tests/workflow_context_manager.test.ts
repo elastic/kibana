@@ -1870,7 +1870,7 @@ describe('WorkflowContextManager', () => {
         ['__proto__', ['steps', 'fetchData', 'output', 'parsed', '__proto__', 'toString']],
         ['constructor', ['steps', 'fetchData', 'output', 'parsed', 'constructor', 'name']],
         ['prototype', ['steps', 'fetchData', 'output', 'parsed', 'prototype', 'valueOf']],
-      ])('renders paths through reserved key %s from the full context', (key, referencedPath) => {
+      ])('renders paths through reserved key %s from the full context', async (key, referencedPath) => {
         const originalToString = Object.prototype.toString;
         const fetchDataExecution = {
           id: 'exec-fetchData',
@@ -1895,6 +1895,8 @@ describe('WorkflowContextManager', () => {
         testContainer.templatingEngineMock.extractGlobalVariableSegments = jest
           .fn()
           .mockReturnValue([referencedPath]);
+        // The snapshot is taken in prepareContext. Rebuild it after this execution is installed.
+        await testContainer.underTest.prepareContext(`{{ ${referencedPath.join('.')} }}`);
 
         try {
           testContainer.underTest.renderValueAccordingToContext(
@@ -1930,7 +1932,7 @@ describe('WorkflowContextManager', () => {
 
       it.each([[['steps', 'toString']], [['steps', 'toString', 'output', 'value']]])(
         'keeps a step named like an inherited member on its own entry (%j)',
-        (referencedPath) => {
+        async (referencedPath) => {
           const toStringExecution = {
             id: 'exec-toString',
             state: { status: 'completed' },
@@ -1950,6 +1952,8 @@ describe('WorkflowContextManager', () => {
           testContainer.templatingEngineMock.extractGlobalVariableSegments = jest
             .fn()
             .mockReturnValue([referencedPath]);
+          // The snapshot is taken in prepareContext. Rebuild it after this execution is installed.
+          await testContainer.underTest.prepareContext(`{{ ${referencedPath.join('.')} }}`);
 
           testContainer.underTest.renderValueAccordingToContext(
             `{{ ${referencedPath.join('.')} }}`
@@ -2588,16 +2592,12 @@ describe('WorkflowContextManager', () => {
       };
       const stepIoService = {
         readBatch: jest.fn(
-          async (args: {
-            type: 'input' | 'output' | 'error';
-            refs: ReadonlyArray<{ executionId: string; contextId: string }>;
-          }) => {
+          async (refs: ReadonlyArray<{ executionId: string; type: 'input' | 'output' }>) => {
             const values = new Map<string, unknown>();
             if (
-              args.type === 'output' &&
-              args.refs.some((r) => r.executionId === toStringExecution.id)
+              refs.some((ref) => ref.type === 'output' && ref.executionId === toStringExecution.id)
             ) {
-              values.set(toStringExecution.id, { value: 'x' });
+              values.set(executionIoId('output', toStringExecution.id), { value: 'x' });
             }
             return values;
           }

@@ -187,8 +187,8 @@ export class WorkflowContextManager {
   private snapshot: StepContext | undefined;
 
   /**
-   * Values from the `readBatch` that built `snapshot`. Set only while
-   * `buildContext` runs. Holds referenced outputs and the loop inputs the node reads.
+   * Values from the `readBatch` that built `snapshot`. Kept until `releaseContext`
+   * so a referenced step that is not a predecessor can still be read by id.
    */
   private outputBatch: ReadonlyMap<string, StepIoBatchValue> | undefined;
 
@@ -232,16 +232,13 @@ export class WorkflowContextManager {
     this.outputBatch = await this.stepIoService.readBatch(neededRefs);
     // The batch changes what variables resolve to.
     this.variablesCache = undefined;
-    try {
-      this.snapshot = this.buildContext();
-    } finally {
-      this.outputBatch = undefined;
-    }
+    this.snapshot = this.buildContext();
   }
 
   /** Drops the snapshot. Fitting outputs remain in the shared LRU. */
   public releaseContext(): void {
     this.snapshot = undefined;
+    this.outputBatch = undefined;
   }
 
   // Any change here should be reflected in the 'getContextSchemaForPath' function for frontend validation to work
@@ -550,16 +547,21 @@ export class WorkflowContextManager {
     for (const [stepId, requestedPaths] of pathsByStepId) {
       // The snapshot already holds outputs the LRU refused. Reading IO again
       // would miss them.
-      const stepData = this.snapshot ? undefined : this.getStepData(stepId);
       // Own keys only: a step id like `toString` must not resolve to an inherited member.
-      const mergedStepData = this.snapshot
+      const snapshottedStep = this.snapshot
         ? Object.hasOwn(this.snapshot.steps, stepId)
           ? this.snapshot.steps[stepId]
           : undefined
-        : stepData && {
-            ...stepData.runStepResult,
-            ...(stepData.stepState ?? {}),
-          };
+        : undefined;
+      // A step named by the template but absent from the predecessor snapshot was still
+      // loaded into the batch. Read it from there instead of inheriting Object.prototype.
+      const stepData = snapshottedStep ? undefined : this.getStepData(stepId);
+      const mergedStepData =
+        snapshottedStep ??
+        (stepData && {
+          ...stepData.runStepResult,
+          ...(stepData.stepState ?? {}),
+        });
       if (mergedStepData) {
         if (!Object.hasOwn(stepContext.steps, stepId)) {
           stepContext.steps[stepId] = {};
