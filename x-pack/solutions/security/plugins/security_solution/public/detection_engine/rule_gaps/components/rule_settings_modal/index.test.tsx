@@ -434,19 +434,22 @@ describe('RuleSettingsModal', () => {
   });
 
   it('fetches the scheduler again on open and keeps Save disabled until that fetch returns', () => {
-    mockSchedulerContext({
-      canAccessGapAutoFill: true,
-      canEditGapAutoFill: true,
-      hasEnterpriseLicense: true,
-      scheduler: { ...scheduler, enabled: true },
-      isSchedulerLoading: false,
-      isSchedulerFetching: true,
-      refetchScheduler,
-      hasSchedulerFetchError: false,
-      hasErrors: false,
-      latestErrorTimestamp: undefined,
-      totalErrors: 0,
-    }, { settledAfterOpen: false });
+    mockSchedulerContext(
+      {
+        canAccessGapAutoFill: true,
+        canEditGapAutoFill: true,
+        hasEnterpriseLicense: true,
+        scheduler: { ...scheduler, enabled: true },
+        isSchedulerLoading: false,
+        isSchedulerFetching: true,
+        refetchScheduler,
+        hasSchedulerFetchError: false,
+        hasErrors: false,
+        latestErrorTimestamp: undefined,
+        totalErrors: 0,
+      },
+      { settledAfterOpen: false }
+    );
     const { rerender } = render(<RuleSettingsModal isOpen={true} onClose={onClose} />, {
       wrapper: TestProviders,
     });
@@ -476,19 +479,22 @@ describe('RuleSettingsModal', () => {
   });
 
   it('keeps the switch and Save disabled while the state shown settled before the open, even when nothing is fetching', () => {
-    mockSchedulerContext({
-      canAccessGapAutoFill: true,
-      canEditGapAutoFill: true,
-      hasEnterpriseLicense: true,
-      scheduler: { ...scheduler, enabled: true },
-      isSchedulerLoading: false,
-      isSchedulerFetching: false,
-      refetchScheduler,
-      hasSchedulerFetchError: false,
-      hasErrors: false,
-      latestErrorTimestamp: undefined,
-      totalErrors: 0,
-    }, { settledAfterOpen: false });
+    mockSchedulerContext(
+      {
+        canAccessGapAutoFill: true,
+        canEditGapAutoFill: true,
+        hasEnterpriseLicense: true,
+        scheduler: { ...scheduler, enabled: true },
+        isSchedulerLoading: false,
+        isSchedulerFetching: false,
+        refetchScheduler,
+        hasSchedulerFetchError: false,
+        hasErrors: false,
+        latestErrorTimestamp: undefined,
+        totalErrors: 0,
+      },
+      { settledAfterOpen: false }
+    );
     render(<RuleSettingsModal isOpen={true} onClose={onClose} />, { wrapper: TestProviders });
 
     expect(screen.getByTestId('rule-settings-enable-switch')).toBeDisabled();

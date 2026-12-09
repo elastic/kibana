@@ -197,7 +197,6 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
     }
   };
 
-
   if (!canAccessGapAutoFill && !gapReasonDetectionEnabled) return null;
 
   return (
