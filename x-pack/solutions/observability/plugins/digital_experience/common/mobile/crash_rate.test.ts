@@ -12,31 +12,12 @@ import {
   crashedSessionsStat,
   crashedUsersStat,
   mobilePanelRangeQuery,
-  withCrashRateSeries,
 } from './crash_rate';
 
 const START = Date.parse('2021-01-18T12:00:00.000Z');
 const END = Date.parse('2021-01-18T13:00:00.000Z');
 
 describe('crash rate queries', () => {
-  it('counts case-normalized sessions across logs and traces without requiring session.start', () => {
-    const query = withCrashRateSeries(
-      mobilePanelRangeQuery({ serviceName: 'shop-mobile' }, START, END),
-      {
-        value: 300,
-        unit: 's',
-      }
-    ).toRequest().query;
-
-    expect(query).toContain('FROM traces-*.otel-*, logs-*.otel-*');
-    expect(query).toContain(
-      'sessions = COUNT_DISTINCT(TO_LOWER(CASE(`attributes.session.id` != "", `attributes.session.id`, NULL)))'
-    );
-    expect(query).not.toContain('session.start');
-    expect(query).toContain('BY bucket = TBUCKET(300 seconds)');
-    expect(query).toContain('SORT bucket ASC | LIMIT 10000');
-  });
-
   it('counts only EDOT Android and iOS crash events sent on time, by non-empty lowercased session and installation IDs', () => {
     const query = mobileDocuments().pipe`STATS ${[
       crashedSessionsStat(),

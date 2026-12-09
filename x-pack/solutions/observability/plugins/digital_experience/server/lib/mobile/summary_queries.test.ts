@@ -11,8 +11,14 @@ import { RESULT_COLUMNS } from '../../../common/mobile/fields';
 import { FREEZE_REPORTS_LOOKBACK_MS } from '../../../common/mobile/freezes';
 import { MOBILE_SESSIONS_INDEX_PATTERN } from '../../../common/sessions';
 import {
+  MAX_RELEASE_ROWS,
   getMobileFreezeReports,
   mobileCrashGroupsScopeQuery,
+  mobileCrashRateSeriesQuery,
+  mobileEnvironmentsQuery,
+  mobileKpiQuery,
+  mobileOsNamesQuery,
+  mobileReleasesQuery,
   mobileSummariesScopeQuery,
   mobileSummaryFreezeStats,
   mobileSummaryKpiStats,
@@ -167,6 +173,36 @@ describe('mobileCrashGroupsScopeQuery', () => {
         { range: { first_time: { lt: end, format: 'epoch_millis' } } },
       ])
     );
+  });
+});
+
+describe('mobile summaries queries', () => {
+  it.each([
+    ['KPIs', mobileKpiQuery()],
+    ['releases', mobileReleasesQuery()],
+    ['OS names', mobileOsNamesQuery()],
+    ['environments', mobileEnvironmentsQuery()],
+    ['crash rate series', mobileCrashRateSeriesQuery({ value: 300, unit: 's' })],
+  ])('reads the %s from the session summaries', (_name, query) => {
+    expect(query.toRequest().query).toMatch(new RegExp(`^FROM ${MOBILE_SESSIONS_INDEX_PATTERN}\\b`));
+  });
+
+  it('counts the sessions per release, most first, up to MAX_RELEASE_ROWS', () => {
+    const { query } = mobileReleasesQuery().toRequest();
+
+    expect(query).toContain('STATS sessions = COUNT(*) BY release = app.version');
+    expect(query).toContain('SORT sessions DESC, release DESC');
+    expect(query).toContain(`LIMIT ${MAX_RELEASE_ROWS}`);
+  });
+
+  it('buckets the sessions and crashed sessions by their start time', () => {
+    const { query } = mobileCrashRateSeriesQuery({ value: 300, unit: 's' }).toRequest();
+
+    expect(query).toContain('EVAL @timestamp = start_time');
+    expect(query).toContain(
+      'crashed_sessions = COUNT(*) WHERE native_crash_count > 0 BY bucket = TBUCKET(300 seconds)'
+    );
+    expect(query).toContain('SORT bucket ASC');
   });
 });
 

@@ -6,11 +6,16 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import { Builder, esql } from '@elastic/esql';
+import { Builder, esql, type ComposerQuery } from '@elastic/esql';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { MOBILE_PLATFORM } from '../../../common/application_source';
 import type { CrashGroupKind } from '../../../common/mobile/crash_groups';
-import { FREEZE_KINDS, RESULT_COLUMNS, resultColumn } from '../../../common/mobile/fields';
+import {
+  FREEZE_KINDS,
+  MOBILE_FIELDS,
+  RESULT_COLUMNS,
+  resultColumn,
+} from '../../../common/mobile/fields';
 import type { FreezeKind } from '../../../common/mobile/fields';
 import {
   FREEZE_REPORTS_LOOKBACK_MS,
@@ -18,12 +23,16 @@ import {
   type FreezeReportsRow,
 } from '../../../common/mobile/freezes';
 import { getPreviousPeriod } from '../../../common/mobile/kpis';
+import { MAX_SERIES_ROWS, toEsqlDuration } from '../../../common/mobile/series';
 import {
   MOBILE_SESSIONS_INDEX_PATTERN,
   SESSIONS_LOOKBACK_DAYS,
   isWithinSessionsRetention,
 } from '../../../common/sessions';
+import { OS_NAME_ROWS } from '../../../common/top_rows';
+import type { HistogramInterval } from '../../../common/types/applications';
 import { sessionOverlapFilters } from '../../routes/sessions/list_sessions';
+import { MAX_ENVIRONMENTS } from '../constants';
 import { runEsql } from '../esql';
 import { environmentFilter } from '../helpers/environment';
 
@@ -135,6 +144,49 @@ export const mobileSummaryKpiStats = (): string[] => [
   averageStart('warm', 'warmStart'),
   `${col('warmStarts')} = SUM(app_start.warm.count)`,
 ];
+
+/** Releases listed in the release picker. */
+export const MAX_RELEASE_ROWS = 1000;
+
+const sessionSummaries = (): ComposerQuery => esql.from(MOBILE_SESSIONS_INDEX_PATTERN);
+
+/** The KPI row of the session summaries, with their count of sessions. */
+export const mobileKpiQuery = (): ComposerQuery =>
+  sessionSummaries().pipe(`STATS ${mobileSummaryKpiStats().join(', ')}`);
+
+/** The sessions per release, most first (then the higher release), up to `MAX_RELEASE_ROWS`. */
+export const mobileReleasesQuery = (): ComposerQuery =>
+  sessionSummaries()
+    .pipe(`STATS ${col('sessions')} = COUNT(*) BY ${col('release')} = app.version`)
+    .pipe(`SORT ${col('sessions')} DESC, ${col('release')} DESC`)
+    .pipe(`LIMIT ${MAX_RELEASE_ROWS}`);
+
+/** The sessions per OS name and platform, most first. */
+export const mobileOsNamesQuery = (): ComposerQuery =>
+  sessionSummaries()
+    .pipe(
+      `STATS ${col('sessions')} = COUNT(*) BY ${col('osName')} = os.name, ${col('platform')} = platform`
+    )
+    .pipe(`SORT ${col('sessions')} DESC`)
+    .pipe(`LIMIT ${OS_NAME_ROWS}`);
+
+/** The sessions per environment, aliased as the column `toEnvironments` reads. */
+export const mobileEnvironmentsQuery = (): ComposerQuery =>
+  sessionSummaries()
+    .pipe(`STATS ${col('docs')} = COUNT(*) BY \`${MOBILE_FIELDS.environment}\` = environment`)
+    .pipe(`SORT ${col('docs')} DESC`)
+    .pipe(`LIMIT ${MAX_ENVIRONMENTS + 1}`);
+
+/** Sessions and crashed sessions per bucket of `interval`, each session at its `start_time`. */
+export const mobileCrashRateSeriesQuery = (interval: HistogramInterval): ComposerQuery => {
+  const bucket = resultColumn('bucket');
+  return sessionSummaries()
+    .pipe('EVAL @timestamp = start_time')
+    .pipe`STATS ${resultColumn('sessions')} = COUNT(*),
+        ${resultColumn('crashedSessions')} = COUNT(*) WHERE native_crash_count > 0
+      BY ${bucket} = TBUCKET(${toEsqlDuration(interval)})`
+    .pipe`SORT ${bucket} ASC`.pipe`LIMIT ${MAX_SERIES_ROWS}`;
+};
 
 /** Per kind of freeze: the platform whose SDK reports it, and the columns of their sessions. */
 const FREEZE_STATS = {

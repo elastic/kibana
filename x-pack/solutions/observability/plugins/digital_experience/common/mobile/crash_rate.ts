@@ -8,7 +8,6 @@
 import { Builder, esql, type ComposerQuery } from '@elastic/esql';
 import type { ESQLAstExpression, ESQLSingleAstItem } from '@elastic/esql/types';
 import { CRASH_EVENTS } from '../otel_data';
-import type { HistogramInterval } from '../types/applications';
 import { isJavascriptCrash, reportRelease, sightedRelease } from './crash_fingerprint';
 import { CRASH_TIME, SENT_LATE } from './crash_time';
 import type { RESULT_COLUMNS } from './fields';
@@ -21,7 +20,7 @@ import {
   sessionsStat,
 } from './fields';
 import { mobilePanelQuery, type MobilePanelFilters } from './filters';
-import { MAX_SERIES_ROWS, shareOf, toEsqlDuration } from './series';
+import { shareOf } from './series';
 
 export interface CrashEventsRange {
   start: number;
@@ -114,16 +113,6 @@ export const crashedUsersStat = (): ESQLSingleAstItem =>
 
 /** Distinct sessions and crashed sessions, for a crash rate. */
 export const crashRateStats = (): ESQLSingleAstItem[] => [sessionsStat(), crashedSessionsStat()];
-
-/** Sessions and crashed sessions per time bucket, in the request's `time_zone`. */
-export const withCrashRateSeries = (
-  query: ComposerQuery,
-  interval: HistogramInterval
-): ComposerQuery => {
-  const bucket = resultColumn('bucket');
-  return query.pipe`STATS ${crashRateStats()} BY ${bucket} = TBUCKET(${toEsqlDuration(interval)})`
-    .pipe`SORT ${bucket} ASC`.pipe`LIMIT ${MAX_SERIES_ROWS}`;
-};
 
 export interface CrashRateSeriesRow {
   [RESULT_COLUMNS.bucket]: string;

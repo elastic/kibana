@@ -11,7 +11,7 @@ import {
   MOBILE_CRASH_GROUPS_INDEX_PATTERN,
   MOBILE_SESSIONS_INDEX_PATTERN,
 } from '../../../../common/sessions';
-import type { MobileKpisResponse } from '../../../../common/types/mobile';
+import type { MobileCrashRateResponse, MobileKpisResponse } from '../../../../common/types/mobile';
 import {
   deleteMobileSummariesFixture,
   indexMobileSummariesFixture,
@@ -23,7 +23,7 @@ import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
 
-const { COMMON_HEADERS, mobileKpisPath } = testData;
+const { COMMON_HEADERS, mobileCrashRatePath, mobileKpisPath } = testData;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SUMMARIZE_TEST_TIMEOUT_MS = 240_000;
@@ -37,7 +37,7 @@ apiTest.describe(
   'Digital Experience mobile views read from the mobile session summaries',
   { tag: DIGITAL_EXPERIENCE_TAGS },
   () => {
-    // The last test removes the summaries, so it stays last.
+    // The tests that remove the summaries stay last.
     apiTest.beforeAll(async ({ apiServices, esClient, kbnClient }) => {
       apiTest.setTimeout(SUMMARIZE_TEST_TIMEOUT_MS);
       await apiServices.core.settings(FLAG_ON_OVERRIDE);
@@ -61,6 +61,19 @@ apiTest.describe(
       });
       expect(response).toHaveStatusCode(200);
       return response.body as MobileKpisResponse;
+    };
+
+    const getCrashRate = async (
+      apiClient: ApiClientFixture,
+      cookieHeader: Record<string, string>,
+      query: Record<string, string>
+    ) => {
+      const response = await apiClient.get(mobileCrashRatePath(SUMMARIES_APP, query), {
+        headers: { ...COMMON_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
+      expect(response).toHaveStatusCode(200);
+      return response.body as MobileCrashRateResponse;
     };
 
     apiTest(
@@ -141,6 +154,34 @@ apiTest.describe(
         expect(kpis.crashRate.previous).toBeNull();
         expect(kpis.crashRate.delta).toBeNull();
         expect(kpis.coldStart).toMatchObject({ previous: null, delta: null });
+      }
+    );
+
+    apiTest(
+      'answers the crash rate points of the last 24 hours from the summaries',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const { points } = await getCrashRate(apiClient, cookieHeader, rangeQuery(1));
+
+        expect(points.reduce((total, { sessions }) => total + sessions, 0)).toBe(
+          SUMMARIES_EXPECTED.sessions
+        );
+        expect(points.reduce((total, { crashedSessions }) => total + crashedSessions, 0)).toBe(
+          SUMMARIES_EXPECTED.crashedSessions
+        );
+      }
+    );
+
+    apiTest(
+      'answers no crash rate points with status 200 when the summaries are not set up',
+      async ({ apiClient, esClient, kbnClient, samlAuth }) => {
+        await deleteMobileSummariesFixture(esClient, kbnClient);
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const { points } = await getCrashRate(apiClient, cookieHeader, rangeQuery(1));
+
+        expect(points).toStrictEqual([]);
       }
     );
 
