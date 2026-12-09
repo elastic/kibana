@@ -12,6 +12,7 @@ import { i18n } from '@kbn/i18n';
 import { uniq } from 'lodash';
 import type {
   IScopedClusterClient,
+  ISavedObjectsRepository,
   SavedObjectsClientContract,
   KibanaRequest,
   Logger,
@@ -30,6 +31,10 @@ import type { RotateInboundIngressResult } from '../application/connector/method
 import type { ConnectorType } from '../application/connector/types';
 import { get } from '../application/connector/methods/get';
 import { getAll, getAllSystemConnectors } from '../application/connector/methods/get_all';
+import {
+  resolveConnectorName,
+  type ResolvedConnector,
+} from '../application/connector/methods/resolve_connector_name';
 import { getAuthStatus } from '../application/connector/methods/get_auth_status';
 import { getConnectorSpecAsJsonSchema } from '../application/connector/methods/get_connector_spec';
 import type { GetAuthStatusResult } from '../application/connector/methods/get_auth_status/types';
@@ -38,6 +43,8 @@ import { rotateInboundIngress } from '../application/connector/methods/rotate_in
 import { listTypes } from '../application/connector/methods/list_types';
 import { create } from '../application/connector/methods/create';
 import { execute } from '../application/connector/methods/execute';
+import { getRestrictedConnectorIds } from '../application/connector/methods/get_restricted_connector_ids';
+import { ensureConnectorsUsable } from '../application/connector/methods/ensure_connectors_usable';
 import type {
   GetGlobalExecutionKPIParams,
   GetGlobalExecutionLogParams,
@@ -66,6 +73,12 @@ import type {
 } from '../create_execute_function';
 import type { ActionsAuthorization } from '../authorization/actions_authorization';
 import { connectorAuditEvent, ConnectorAuditAction } from '../lib/audit_events';
+import {
+  ensureConnectorOperation,
+  ensureConnectorsOperation,
+  operationForAuthMode,
+} from '../lib/connector_access';
+import { excludeHiddenConnectors } from '../lib/hidden_connectors';
 import type { ActionsConfigurationUtilities } from '../actions_config';
 import type {
   OAuthClientCredentialsParams,
@@ -133,6 +146,10 @@ export interface ConstructorOptions {
   getCurrentUserProfileId?: (request: KibanaRequest) => Promise<string | undefined>;
   evictClientPool?: (connectorId: string) => Promise<void>;
   securityService?: SecurityServiceStart;
+  /**
+   * Reads connectors whatever the caller can see, for system decisions about them.
+   */
+  internalSavedObjectsRepository?: ISavedObjectsRepository;
 }
 
 export interface ActionsClientContext {
@@ -164,6 +181,7 @@ export interface ActionsClientContext {
   getCurrentUserProfileId?: (request: KibanaRequest) => Promise<string | undefined>;
   evictClientPool?: (connectorId: string) => Promise<void>;
   securityService?: SecurityServiceStart;
+  internalSavedObjectsRepository?: ISavedObjectsRepository;
 }
 
 const noop = async (_request: KibanaRequest): Promise<string | undefined> => undefined;
@@ -198,6 +216,7 @@ export class ActionsClient {
     getCurrentUserProfileId,
     evictClientPool,
     securityService,
+    internalSavedObjectsRepository,
   }: ConstructorOptions) {
     this.context = {
       logger,
@@ -226,6 +245,7 @@ export class ActionsClient {
       getCurrentUserProfileId: getCurrentUserProfileId ?? noop,
       evictClientPool,
       securityService,
+      internalSavedObjectsRepository,
     };
   }
 
@@ -280,6 +300,18 @@ export class ActionsClient {
     ConnectorWithExtraFindData[]
   > {
     return getAll({ context: this.context, includeSystemActions, sandboxCapableOnly });
+  }
+
+  /**
+   * Returns the connector with the given name, or `undefined` when there is none or the caller
+   * cannot view it. When connectors of `actionTypeId` share the name, only they count. An
+   * ambiguous name fails the same way for every caller.
+   */
+  public async resolveConnectorName(
+    name: string,
+    actionTypeId?: string
+  ): Promise<ResolvedConnector | undefined> {
+    return resolveConnectorName({ context: this.context, name, actionTypeId });
   }
 
   /**
@@ -506,6 +538,26 @@ export class ActionsClient {
   }
 
   /**
+   * Throws unless the caller can start or end an OAuth flow on a stored connector. A per-user flow
+   * needs `use`; a shared flow changes credentials everyone uses, so it needs `edit`.
+   */
+  public async ensureOAuthAccess(id: string) {
+    if (this.context.inMemoryConnectors.some((connector) => connector.id === id)) {
+      return;
+    }
+
+    const { attributes, acl } = await this.context.unsecuredSavedObjectsClient.get<RawAction>(
+      'action',
+      id
+    );
+    await ensureConnectorOperation(this.context, {
+      id,
+      acl,
+      operation: operationForAuthMode(attributes.authMode),
+    });
+  }
+
+  /**
    * Delete action
    */
   public async delete({ id }: { id: string }) {
@@ -537,14 +589,6 @@ export class ActionsClient {
       throw error;
     }
 
-    this.context.auditLogger?.log(
-      connectorAuditEvent({
-        action: ConnectorAuditAction.DELETE,
-        outcome: 'unknown',
-        savedObject: { type: 'action', id },
-      })
-    );
-
     let rawAction;
     try {
       rawAction = await this.context.unsecuredSavedObjectsClient.get<RawAction>('action', id);
@@ -565,6 +609,19 @@ export class ActionsClient {
     const {
       attributes: { actionTypeId, config, authMode },
     } = rawAction;
+
+    // Checked before the audit event of the delete itself and before any side effect, such as token
+    // revocation. The final delete is bound to the authorized document, so a concurrent access change
+    // fails it with a conflict.
+    await ensureConnectorOperation(this.context, { id, acl: rawAction.acl, operation: 'delete' });
+
+    this.context.auditLogger?.log(
+      connectorAuditEvent({
+        action: ConnectorAuditAction.DELETE,
+        outcome: 'unknown',
+        savedObject: { type: 'action', id },
+      })
+    );
 
     let actionType: ActionType | undefined;
     try {
@@ -682,7 +739,11 @@ export class ActionsClient {
         this.context.authorization.ensureAuthorized({ operation: 'execute', actionTypeId })
       )
     );
-    return this.context.bulkExecutionEnqueuer(this.context.unsecuredSavedObjectsClient, options);
+    return this.context.bulkExecutionEnqueuer(
+      this.context.unsecuredSavedObjectsClient,
+      options,
+      (connectors) => ensureConnectorsOperation(this.context, { connectors, operation: 'execute' })
+    );
   }
 
   public async listTypes({
@@ -706,6 +767,21 @@ export class ActionsClient {
 
   public isSystemAction(connectorId: string): boolean {
     return isSystemAction(this.context, connectorId);
+  }
+
+  /**
+   * Returns the stored connectors whose general access does not let everyone use them, including
+   * connectors the caller cannot view.
+   */
+  public async getRestrictedConnectorIds(ids: string[]): Promise<string[]> {
+    return getRestrictedConnectorIds({ context: this.context, ids });
+  }
+
+  /**
+   * Throws unless the request's credential can run every given stored connector.
+   */
+  public async ensureConnectorsUsable(ids: string[]): Promise<void> {
+    return ensureConnectorsUsable({ context: this.context, ids });
   }
 
   public async getGlobalExecutionLogWithAuth({
@@ -745,11 +821,15 @@ export class ActionsClient {
     const parsedDateEnd = parseDate(dateEnd, 'dateEnd', dateNow);
 
     const eventLogClient = await this.context.getEventLogClient();
+    const authFilter = await excludeHiddenConnectors(
+      { ...this.context, esClient: this.context.scopedClusterClient.asInternalUser },
+      { filter: authorizationTuple.filter, namespaces }
+    );
 
     try {
       const aggResult = await eventLogClient.aggregateEventsWithAuthFilter(
         'action',
-        authorizationTuple.filter,
+        authFilter,
         {
           start: parsedDateStart.toISOString(),
           end: parsedDateEnd.toISOString(),
@@ -807,11 +887,15 @@ export class ActionsClient {
     const parsedDateEnd = parseDate(dateEnd, 'dateEnd', dateNow);
 
     const eventLogClient = await this.context.getEventLogClient();
+    const authFilter = await excludeHiddenConnectors(
+      { ...this.context, esClient: this.context.scopedClusterClient.asInternalUser },
+      { filter: authorizationTuple.filter, namespaces }
+    );
 
     try {
       const aggResult = await eventLogClient.aggregateEventsWithAuthFilter(
         'action',
-        authorizationTuple.filter,
+        authFilter,
         {
           start: parsedDateStart.toISOString(),
           end: parsedDateEnd.toISOString(),
