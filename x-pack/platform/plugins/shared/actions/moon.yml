@@ -84,6 +84,7 @@ tags:
   - shared
   - jest-unit-tests
   - jest-integration-tests
+  - scout-tests
 fileGroups:
   src:
     - server/**/*
