@@ -1719,7 +1719,9 @@ describe('The custom threshold alert type', () => {
             'kibana.alert.evaluation.values': [null],
           })
         );
-        expect(reportedAlert?.context?.value).toEqual([null, '[NO DATA]']);
+        expect(reportedAlert?.context).toEqual(
+          expect.objectContaining({ value: [null, '[NO DATA]'] })
+        );
       });
     });
 
