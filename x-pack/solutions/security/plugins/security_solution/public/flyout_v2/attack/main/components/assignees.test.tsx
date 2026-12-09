@@ -6,13 +6,9 @@
  */
 
 import React from 'react';
-<<<<<<< HEAD
-import { render, screen } from '@testing-library/react';
-=======
 import { fireEvent, render, screen } from '@testing-library/react';
-import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
+import { waitForEuiPopoverOpen } from '@elastic/eui/lib/test/rtl';
 import { EuiPopover } from '@elastic/eui';
->>>>>>> 13b11d44fe7e ([Security Solution] Fix selecting users in the attack flyout assignees popover (#309321))
 
 import { Assignees } from './assignees';
 import { TestProviders } from '../../../../common/mock';
@@ -138,26 +134,6 @@ describe('<Assignees /> (v2)', () => {
     mockUseUpsellingMessage.mockReturnValue(undefined);
   });
 
-<<<<<<< HEAD
-=======
-  it('decorates assignee items with users icons', async () => {
-    renderAssignees();
-
-    fireEvent.click(screen.getByTestId(HEADER_ASSIGNEES_ADD_BUTTON_TEST_ID));
-    await waitForEuiPopoverOpen();
-
-    expect(
-      screen
-        .getByTestId('attack-assignees-context-menu-item')
-        .querySelector('[data-euiicon-type="users"]')
-    ).toBeInTheDocument();
-    expect(
-      screen
-        .getByTestId('remove-attack-assignees-menu-item')
-        .querySelector('[data-euiicon-type="users"]')
-    ).toBeInTheDocument();
-  });
-
   it('re-fits the popover in the viewport when the context menu resizes', async () => {
     const popovers: EuiPopover[] = [];
     const componentDidMount = EuiPopover.prototype.componentDidMount;
@@ -182,7 +158,6 @@ describe('<Assignees /> (v2)', () => {
     componentDidMountSpy.mockRestore();
   });
 
->>>>>>> 13b11d44fe7e ([Security Solution] Fix selecting users in the attack flyout assignees popover (#309321))
   it('passes attacksWithAssignees and onSuccess to useAttackAssigneesContextMenuItems', () => {
     renderAssignees();
 

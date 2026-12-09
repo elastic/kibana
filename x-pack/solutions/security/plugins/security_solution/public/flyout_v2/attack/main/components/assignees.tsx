@@ -199,25 +199,17 @@ export const Assignees = memo(({ hit, onAttackUpdated }: AssigneesProps) => {
                   }
                 )}
               </EuiPopoverTitle>
-<<<<<<< HEAD
-              <EuiContextMenu
-                panels={[{ id: 0, items }, ...panels]}
-                initialPanelId={0}
-                data-test-subj="attack-flyout-v2-header-assignees-context-menu"
-              />
-=======
               <EuiResizeObserver onResize={repositionPopover}>
                 {(resizeRef) => (
                   <div ref={resizeRef}>
                     <EuiContextMenu
-                      panels={[{ id: 0, items: decoratedItems }, ...panels]}
+                      panels={[{ id: 0, items }, ...panels]}
                       initialPanelId={0}
                       data-test-subj="attack-flyout-v2-header-assignees-context-menu"
                     />
                   </div>
                 )}
               </EuiResizeObserver>
->>>>>>> 13b11d44fe7e ([Security Solution] Fix selecting users in the attack flyout assignees popover (#309321))
             </EuiPopover>
           </EuiFlexItem>
         </EuiFlexGroup>
