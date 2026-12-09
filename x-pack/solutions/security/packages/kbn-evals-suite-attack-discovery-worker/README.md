@@ -226,13 +226,14 @@ duration of the run and restored afterwards.
 
 ## Model coverage
 
-The suite's `requiredModelGroups` in `.buildkite/pipelines/evals/evals.suites.json` pins the
+The suite's `defaultModelGroups` in `.buildkite/pipelines/evals/evals.suites.json` are the
 Frontier tier models the worker itself resolves (`alertzero_template_models` →
-`alertzero_frontier` for generation and the FP/TP review). Those models are unioned into **every**
-run — PR-label (`models:*`) and on-demand (`EVAL_MODEL_GROUPS`) alike — so the worker's scores
-always cover the current tier model set even when a requester asks for one specific model. A test
-in `.buildkite/pipelines/evals/evals_suites_config.test.ts` fails when the Frontier tier in
-`inference_features.ts` drifts from the pin; update both in the same PR when the tier changes.
+`alertzero_frontier` for generation and the FP/TP review). A run that names no models uses them:
+a PR run with no `models:*` label, or an on-demand run with an empty `EVAL_MODEL_GROUPS`. A run
+that names models runs exactly those. `src/model_coverage.test.ts` fails when
+`ALERTZERO_FRONTIER_RECOMMENDED_ENDPOINTS` in `kbn-alertzero-common/inference_recommended_endpoints.ts`
+drifts from the defaults, or when the worker workflows stop resolving their models from Frontier;
+update the defaults in the same PR when the tier changes.
 
 ```bash
 # whole pipeline on one model
