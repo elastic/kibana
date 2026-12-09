@@ -1,0 +1,80 @@
+{
+  "exposure": "managed_only",
+  "id": "context-engine.getDreamingCursor",
+  "input": {
+    "definitions": {
+      "__schema0": {
+        "maximum": 8760,
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "properties": {
+      "ai_index_id": {
+        "description": "The id of the AI index the knowledge indicator belongs to",
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+      },
+      "max_hours": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema0"
+          }
+        ],
+        "description": "Longest window: a cursor older than this many hours is moved forward to that age, so a run after a long pause does not read everything since"
+      },
+      "source": {
+        "description": "Whether the cursor is for memory or transcript dreaming",
+        "enum": [
+          "memories",
+          "transcripts"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "ai_index_id",
+      "source"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "additionalProperties": false,
+    "definitions": {
+      "__schema0": {
+        "type": "string"
+      },
+      "__schema1": {
+        "type": "string"
+      }
+    },
+    "properties": {
+      "after": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema1"
+          }
+        ],
+        "description": "Tie-breaker within `from`: the id of the last item read, when found"
+      },
+      "found": {
+        "description": "Whether a run has saved a cursor for this AI index and source",
+        "type": "boolean"
+      },
+      "from": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema0"
+          }
+        ],
+        "description": "ISO 8601 time to read from, when found"
+      }
+    },
+    "required": [
+      "found"
+    ],
+    "type": "object"
+  },
+  "stability": "tech_preview"
+}

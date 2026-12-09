@@ -1,84 +1,105 @@
 {
-  "exposure": "open",
+  "exposure": "managed_only",
   "id": "context-engine.readSessionTranscripts",
   "input": {
     "definitions": {
       "__schema0": {
-        "maxLength": 2048,
-        "type": "string"
-      },
-      "__schema1": {
-        "maximum": 10000,
-        "minimum": 1,
-        "type": "integer"
-      },
-      "__schema2": {
-        "maximum": 10000000,
-        "minimum": 1,
-        "type": "integer"
-      },
-      "__schema3": {
-        "maximum": 1000000,
-        "minimum": 1,
-        "type": "integer"
-      },
-      "__schema4": {
-        "maximum": 60,
-        "minimum": 0,
-        "type": "integer"
-      }
-    },
-    "properties": {
-      "after": {
-        "allOf": [
-          {
-            "$ref": "#/definitions/__schema0"
-          }
-        ],
-        "description": "The resume_after of the read that stopped at since: the event to continue after. Empty or omitted: read from since."
-      },
-      "ai_index_id": {
         "description": "The id of the AI index the knowledge indicator belongs to",
         "maxLength": 256,
         "minLength": 1,
         "type": "string"
       },
-      "batch_tokens": {
+      "__schema1": {
+        "description": "Read the events saved since this ISO 8601 time",
+        "maxLength": 64,
+        "type": "string"
+      },
+      "__schema10": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema11"
+          }
+        ],
+        "description": "Leave events saved this recently for the next run: their turn may still be running. Defaults to 5."
+      },
+      "__schema11": {
+        "maximum": 60,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "__schema2": {
         "allOf": [
           {
             "$ref": "#/definitions/__schema3"
           }
         ],
-        "description": "The most estimated tokens of one batch: what one model call reads. Defaults to 50000."
+        "description": "The resume_after of the read that stopped at since: the event to continue after. Empty or omitted: read from since."
       },
-      "max_tokens": {
+      "__schema3": {
+        "maxLength": 2048,
+        "type": "string"
+      },
+      "__schema4": {
         "allOf": [
           {
-            "$ref": "#/definitions/__schema2"
+            "$ref": "#/definitions/__schema5"
+          }
+        ],
+        "description": "How many events to look at, oldest first. Defaults to 500."
+      },
+      "__schema5": {
+        "maximum": 10000,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "__schema6": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema7"
           }
         ],
         "description": "Stop the read before its transcripts exceed this many estimated tokens. Defaults to 600000."
       },
-      "settle_minutes": {
+      "__schema7": {
+        "maximum": 10000000,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "__schema8": {
         "allOf": [
           {
-            "$ref": "#/definitions/__schema4"
+            "$ref": "#/definitions/__schema9"
           }
         ],
-        "description": "Leave events saved this recently for the next run: their turn may still be running. Defaults to 5."
+        "description": "The most estimated tokens of one batch: what one model call reads. Defaults to 50000."
+      },
+      "__schema9": {
+        "maximum": 1000000,
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "properties": {
+      "after": {
+        "$ref": "#/definitions/__schema2"
+      },
+      "ai_index_id": {
+        "$ref": "#/definitions/__schema0"
+      },
+      "batch_tokens": {
+        "$ref": "#/definitions/__schema8"
+      },
+      "max_tokens": {
+        "$ref": "#/definitions/__schema6"
+      },
+      "settle_minutes": {
+        "$ref": "#/definitions/__schema10"
       },
       "since": {
-        "description": "Read the events saved since this ISO 8601 time",
-        "maxLength": 64,
-        "type": "string"
+        "$ref": "#/definitions/__schema1"
       },
       "size": {
-        "allOf": [
-          {
-            "$ref": "#/definitions/__schema1"
-          }
-        ],
-        "description": "How many events to look at, oldest first. Defaults to 500."
+        "$ref": "#/definitions/__schema4"
       }
     },
     "required": [
@@ -91,88 +112,51 @@
     "additionalProperties": false,
     "definitions": {
       "__schema0": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "parts": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/__schema1"
+                }
+              ],
+              "description": "Set when the turn is too long for one batch: the parts of it this batch holds, from inclusive, to exclusive"
+            },
+            "session_id": {
+              "type": "string"
+            },
+            "turn_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "session_id",
+            "turn_id"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "__schema1": {
         "additionalProperties": false,
         "properties": {
-          "attributes": {
-            "additionalProperties": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "boolean"
-                }
-              ]
-            },
-            "type": "object"
+          "from": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
           },
-          "content": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "permissions": {
-            "additionalProperties": false,
-            "properties": {
-              "kibana": {
-                "additionalProperties": false,
-                "properties": {
-                  "privileges": {
-                    "items": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "space": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "space"
-                      ],
-                      "type": "object"
-                    },
-                    "type": "array"
-                  }
-                },
-                "required": [
-                  "privileges"
-                ],
-                "type": "object"
-              }
-            },
-            "required": [
-              "kibana"
-            ],
-            "type": "object"
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          },
-          "updated_at": {
-            "type": "string"
+          "to": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
           }
         },
         "required": [
-          "content",
-          "id",
-          "permissions",
-          "title",
-          "type",
-          "updated_at"
+          "from",
+          "to"
         ],
         "type": "object"
-      },
-      "__schema1": {
-        "items": {
-          "$ref": "#/definitions/__schema0"
-        },
-        "type": "array"
       },
       "__schema2": {
         "type": "string"
@@ -180,14 +164,7 @@
     },
     "properties": {
       "batches": {
-        "description": "The memories in batches for the model, a call each: each session together and in order, whole sessions up to batch_tokens",
-        "items": {
-          "$ref": "#/definitions/__schema1"
-        },
-        "type": "array"
-      },
-      "memories": {
-        "description": "One transcript per turn, oldest first, shaped as the memories applyDreamChanges takes",
+        "description": "The turns in batches for the model, a call each: turns that share permissions, each session together and in order, whole sessions up to batch_tokens. Pass each to loadSessionTranscripts for its transcripts",
         "items": {
           "$ref": "#/definitions/__schema0"
         },
@@ -208,13 +185,17 @@
       "skipped": {
         "description": "Turns left out because nobody said anything in them",
         "type": "number"
+      },
+      "turns": {
+        "description": "How many turns the batches hold",
+        "type": "number"
       }
     },
     "required": [
       "batches",
-      "memories",
       "resume_from",
-      "skipped"
+      "skipped",
+      "turns"
     ],
     "type": "object"
   },

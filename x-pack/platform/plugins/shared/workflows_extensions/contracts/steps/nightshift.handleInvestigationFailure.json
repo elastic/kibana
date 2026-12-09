@@ -1,5 +1,5 @@
 {
-  "exposure": "open",
+  "exposure": "internal",
   "id": "nightshift.handleInvestigationFailure",
   "input": {
     "properties": {

@@ -1,0 +1,131 @@
+{
+  "exposure": "managed_only",
+  "id": "context-engine.loadSessionMemories",
+  "input": {
+    "definitions": {
+      "__schema0": {
+        "maxLength": 512,
+        "type": "string"
+      }
+    },
+    "properties": {
+      "ai_index_id": {
+        "description": "The id of the AI index the knowledge indicator belongs to",
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+      },
+      "ids": {
+        "description": "The memory ids of one batch, as readSessionMemoryBatches returned them",
+        "items": {
+          "$ref": "#/definitions/__schema0"
+        },
+        "maxItems": 200,
+        "minItems": 1,
+        "type": "array"
+      }
+    },
+    "required": [
+      "ai_index_id",
+      "ids"
+    ],
+    "type": "object"
+  },
+  "output": {
+    "additionalProperties": false,
+    "definitions": {
+      "__schema0": {
+        "additionalProperties": false,
+        "properties": {
+          "attributes": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "type": "object"
+          },
+          "content": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "permissions": {
+            "additionalProperties": false,
+            "properties": {
+              "kibana": {
+                "additionalProperties": false,
+                "properties": {
+                  "privileges": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "space": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "space"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "privileges"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "kibana"
+            ],
+            "type": "object"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content",
+          "id",
+          "permissions",
+          "title",
+          "type",
+          "updated_at"
+        ],
+        "type": "object"
+      }
+    },
+    "properties": {
+      "memories": {
+        "description": "The latest revision of each memory of the batch, in the order given, shaped as the memories applyDreamChanges takes",
+        "items": {
+          "$ref": "#/definitions/__schema0"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "memories"
+    ],
+    "type": "object"
+  },
+  "stability": "tech_preview"
+}

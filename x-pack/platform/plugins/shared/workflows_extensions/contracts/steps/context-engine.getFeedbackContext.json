@@ -1,5 +1,5 @@
 {
-  "exposure": "open",
+  "exposure": "managed_only",
   "id": "context-engine.getFeedbackContext",
   "input": {
     "properties": {

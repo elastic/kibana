@@ -22,6 +22,37 @@
         "minLength": 1,
         "type": "string"
       },
+      "__schema11": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema12"
+          }
+        ],
+        "description": "Action-policy routing tags. Omit to leave routing unset."
+      },
+      "__schema12": {
+        "additionalProperties": false,
+        "properties": {
+          "tags": {
+            "description": "Routing tags stored on this alert event.",
+            "items": {
+              "$ref": "#/definitions/__schema13"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "tags"
+        ],
+        "type": "object"
+      },
+      "__schema13": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
       "__schema2": {
         "maxLength": 256,
         "minLength": 1,
@@ -89,6 +120,9 @@
       },
       "fingerprint_fields": {
         "$ref": "#/definitions/__schema1"
+      },
+      "routing": {
+        "$ref": "#/definitions/__schema11"
       },
       "rule_id": {
         "$ref": "#/definitions/__schema3"

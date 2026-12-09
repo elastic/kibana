@@ -43,6 +43,13 @@
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
         "type": "string"
+      },
+      "__schema8": {
+        "enum": [
+          "workflow",
+          "none"
+        ],
+        "type": "string"
       }
     },
     "properties": {
@@ -93,6 +100,14 @@
           }
         ],
         "description": "How long the analyst has to decide, as a duration like `24h`. Resolved to an absolute deadline at creation."
+      },
+      "gate": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema8"
+          }
+        ],
+        "description": "Who decides the proposal. Omit, or pass `workflow`, to record this execution on it so that approving it resumes this execution. Pass `none` for a proposal decided directly through the API, with nothing parked on it: approving one that carries an action runs the action as the approver. A `none` proposal has no deadline, so it cannot be combined with `expiresIn`."
       },
       "impact": {
         "allOf": [
