@@ -58,6 +58,7 @@ test.describe(
 
       await expect(modal).toBeHidden();
       await expect(page).toHaveURL(/\/app\/integrations\/detail\/nginx-1\.0\.0\/overview/);
+      await expect(page.testSubj.locator('epm.OverviewPage')).toBeVisible();
     });
   }
 );

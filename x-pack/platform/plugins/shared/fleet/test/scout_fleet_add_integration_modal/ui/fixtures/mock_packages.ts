@@ -45,8 +45,21 @@ export const mockPackageList = (page: ScoutPage) =>
       })
   );
 
-// Package info, which the Integrations page header reads to classify the selected package. Served
-// from the same fixed list, so the classification doesn't depend on the package registry.
+// The package info adds the fields the integration details page reads to the list item.
+const toPackageInfo = (pkg: (typeof PACKAGES)[number]) => ({
+  ...pkg,
+  latestVersion: pkg.version,
+  status: 'not_installed',
+  format_version: '3.0.0',
+  owner: { github: 'elastic/integrations', type: 'elastic' },
+  conditions: { kibana: { version: '*' } },
+  data_streams: [],
+  assets: { kibana: {}, elasticsearch: {} },
+});
+
+// Package info, which the Integrations page header reads to classify the selected package, and the
+// integration details page reads to render. Served from the same fixed list, so neither depends on
+// the package registry.
 export const mockPackageInfo = (page: ScoutPage) =>
   page.route(
     (url) => /\/api\/fleet\/epm\/packages\/[^/]+\/[^/]+$/.test(url.pathname),
@@ -57,7 +70,7 @@ export const mockPackageInfo = (page: ScoutPage) =>
         ? route.fulfill({
             status: 200,
             contentType: 'application/json',
-            body: JSON.stringify({ item }),
+            body: JSON.stringify({ item: toPackageInfo(item) }),
           })
         : route.fallback();
     }
