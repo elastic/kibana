@@ -26588,6 +26588,10 @@ paths:
                   maxLength: 256
                   minLength: 1
                   type: string
+                occurred_at:
+                  description: 'When the memory happened, as an ISO 8601 date and time with an offset or `Z`, such as `2026-11-16T09:58:00.000Z`. A date and time without one is read in the time zone of the Kibana server. Omitted: the memory counts as having happened when it was saved, and a revision keeps the date of the memory it revises. Set it when you import a memory from the past, so relative dates in it, such as "yesterday", are worked out from it. Once a memory has a date, a revision can replace it but not clear it.'
+                  maxLength: 64
+                  type: string
                 session_id:
                   description: The session the memory comes from.
                   maxLength: 256
