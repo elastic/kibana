@@ -365,6 +365,33 @@ describe('getFetchEventAnnotations', () => {
       expect((handleRequest as jest.Mock).mock.calls[0][0]!.aggs).toMatchSnapshot();
       expect((handleRequest as jest.Mock).mock.calls[1][0]!.aggs).toMatchSnapshot();
     });
+    test.each([
+      [
+        'lets the date histogram pick an auto interval with the chart bucket cap',
+        { interval: 'auto', autoMaxBuckets: 100 },
+        { interval: 'auto', auto_max_buckets: 100, timeRange: input.timeRange },
+      ],
+      ['keeps a manual interval', { interval: '3d', autoMaxBuckets: 100 }, { interval: '3d' }],
+    ])('%s', async (_, intervalArgs, expectedParams) => {
+      await runGetFetchEventAnnotations({
+        ...intervalArgs,
+        groups: [
+          {
+            type: 'event_annotation_group',
+            annotations: [queryAnnotationSamples.noExtraFields],
+            dataView: dataView1,
+          },
+        ],
+      } as unknown as FetchEventAnnotationsArgs);
+
+      const aggs = (handleRequest as jest.Mock).mock.calls[0][0]!.aggs;
+      const dateHistogram = aggs.find((agg: { type: string }) => agg.type === 'date_histogram');
+      expect(dateHistogram.params).toEqual({
+        useNormalizedEsInterval: true,
+        field: 'order_date',
+        ...expectedParams,
+      });
+    });
     test('runs single handleRequest for query annotations with the same data view and timeField and creates aggregation for each extraField', async () => {
       const sampleArgs = {
         interval: '3d',
