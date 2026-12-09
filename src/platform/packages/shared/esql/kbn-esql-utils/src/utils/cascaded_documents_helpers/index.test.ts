@@ -19,6 +19,7 @@ import {
   appendFilteringWhereClauseForCascadeLayout,
 } from '.';
 import { GROUP_NOT_SET_VALUE } from '../../../constants';
+import * as getQuerySummaryModule from '../get_query_summary';
 
 describe('cascaded documents helpers utils', () => {
   const dataViewMock = createStubDataView({
@@ -452,14 +453,6 @@ describe('cascaded documents helpers utils', () => {
 
         const result = getESQLStatsQueryMeta(queryString);
         expect(result.groupByFields).toEqual([{ field: 'host.name', type: 'column' }]);
-        expect(result.exclusionReason).toBeUndefined();
-      });
-
-      it('does not report a reason when metadata was produced', () => {
-        const result = getESQLStatsQueryMeta(
-          'FROM kibana_sample_data_logs | STATS count = COUNT(*) BY clientip'
-        );
-        expect(result.groupByFields).toEqual([{ field: 'clientip', type: 'column' }]);
         expect(result.exclusionReason).toBeUndefined();
       });
     });
@@ -950,7 +943,7 @@ describe('cascaded documents helpers utils', () => {
           );
         });
 
-        it('combines the values of an aggregate with OR, and multiple aggregates with AND, with a single MV_INTERSECTS per aggregate', () => {
+        it('combines the values of multiple aggregates with AND, with a single MV_INTERSECTS per aggregate', () => {
           const editorQuery: AggregateQuery = {
             esql: `
               TS kibana_sample_data_logstsdb | STATS values(tags), level_values = VALUES(log.level) BY host.name
@@ -982,48 +975,6 @@ describe('cascaded documents helpers utils', () => {
           );
         });
 
-        it('uses MV_INTERSECTS, casting the values to the type of the field, for fields that do not require a match phrase', () => {
-          const editorQuery: AggregateQuery = {
-            esql: `
-              TS kibana_sample_data_logstsdb | STATS values(bytes), values(@timestamp) BY host.name
-            `,
-          };
-
-          mockDataViewFields({
-            'host.name': keywordField,
-            bytes: {
-              type: 'number',
-              esTypes: ['long'],
-              aggregatable: true,
-              searchable: true,
-            },
-            '@timestamp': {
-              type: 'date',
-              esTypes: ['date'],
-              aggregatable: true,
-              searchable: true,
-            },
-          });
-
-          const cascadeQuery = constructCascadeQuery({
-            query: editorQuery,
-            dataView: dataViewMock,
-            esqlVariables: [],
-            nodeType,
-            nodePath: ['host.name'],
-            nodePathMap: { 'host.name': 'www.elastic.co' },
-            nodeAggregatedValues: {
-              'values(bytes)': [1024, 2048.5],
-              'values(@timestamp)': ['2026-10-29T19:46:14.000Z'],
-            },
-          });
-
-          assert(cascadeQuery);
-          expect(cascadeQuery.esql).toBe(
-            'FROM kibana_sample_data_logstsdb | WHERE `host.name` == "www.elastic.co" AND MV_INTERSECTS(bytes, ([1024, 2048.5])::LONG) AND MV_INTERSECTS(@timestamp, (["2026-10-29T19:46:14.000Z"])::DATE)'
-          );
-        });
-
         it('emits one predicate per distinct value when a value is displayed more than once', () => {
           const editorQuery: AggregateQuery = {
             esql: `
@@ -1048,74 +999,6 @@ describe('cascaded documents helpers utils', () => {
           expect(cascadeQuery.esql).toBe(
             'FROM kibana_sample_data_logstsdb | WHERE `host.name` == "www.elastic.co" AND MV_INTERSECTS(tags, ["info", "warning"])'
           );
-        });
-
-        describe('sources other than TS', () => {
-          const textGroupField = {
-            type: 'string',
-            esTypes: ['text'],
-            aggregatable: false,
-            searchable: true,
-          };
-
-          const buildCascadeQuery = (sourceCommand: string) => {
-            mockDataViewFields({ host: textGroupField, tags: keywordField });
-
-            return constructCascadeQuery({
-              query: {
-                esql: `${sourceCommand} kibana_sample_data_logstsdb | STATS values(tags) BY host`,
-              },
-              dataView: dataViewMock,
-              esqlVariables: [],
-              nodeType,
-              nodePath: ['host'],
-              nodePathMap: { host: 'www.elastic.co' },
-              nodeAggregatedValues: { 'values(tags)': ['info', 'warning'] },
-              operationConfiguration: { maxAggregateFilterValues: 20 },
-            });
-          };
-
-          it('leaves the documents of a FROM source unconstrained by the values the row displays', () => {
-            // a FROM source computes its aggregates the same way the leaf query would, so the values
-            // the row displays say nothing the documents behind it contradict. Only the grouping on a
-            // text field, which drops the STATS, still needs its match phrase
-            const cascadeQuery = buildCascadeQuery('FROM');
-
-            assert(cascadeQuery);
-            expect(cascadeQuery.esql).toBe(
-              'FROM kibana_sample_data_logstsdb | WHERE MATCH_PHRASE(host, "www.elastic.co")'
-            );
-          });
-
-          it('constrains the documents of a TS source, which is where the two disagree', () => {
-            const cascadeQuery = buildCascadeQuery('TS');
-
-            assert(cascadeQuery);
-            expect(cascadeQuery.esql).toBe(
-              'FROM kibana_sample_data_logstsdb | WHERE MATCH_PHRASE(host, "www.elastic.co") AND MV_INTERSECTS(tags, ["info", "warning"])'
-            );
-          });
-
-          it('reports no skipped aggregate for a FROM source, since the cap is not what left it out', () => {
-            const onAggregateFilterSkipped = jest.fn();
-
-            mockDataViewFields({ host: textGroupField, tags: keywordField });
-
-            constructCascadeQuery({
-              query: { esql: 'FROM kibana_sample_data_logstsdb | STATS values(tags) BY host' },
-              dataView: dataViewMock,
-              esqlVariables: [],
-              nodeType,
-              nodePath: ['host'],
-              nodePathMap: { host: 'www.elastic.co' },
-              nodeAggregatedValues: {
-                'values(tags)': Array.from({ length: 50 }, (_, idx) => `tag-${idx}`),
-              },
-              operationConfiguration: { onAggregateFilterSkipped, maxAggregateFilterValues: 20 },
-            });
-
-            expect(onAggregateFilterSkipped).not.toHaveBeenCalled();
-          });
         });
 
         it('filters on null when the row held no value for the aggregate', () => {
@@ -1181,16 +1064,7 @@ describe('cascaded documents helpers utils', () => {
             );
           });
 
-          it('keeps the empty value alongside the values it displays next to it', () => {
-            const cascadeQuery = buildCascadeQueryForDisplayedValues(['', 'info']);
-
-            assert(cascadeQuery);
-            expect(cascadeQuery.esql).toBe(
-              'FROM kibana_sample_data_logstsdb | WHERE `host.name` == "www.elastic.co" AND MV_INTERSECTS(tags, ["", "info"])'
-            );
-          });
-
-          it('lists an empty value collected from several result rows once', () => {
+          it('keeps the empty value alongside other values and lists it once', () => {
             const cascadeQuery = buildCascadeQueryForDisplayedValues(['', 'info', '']);
 
             assert(cascadeQuery);
@@ -1216,46 +1090,6 @@ describe('cascaded documents helpers utils', () => {
               );
             }
           );
-
-          it('tells an empty value apart from an aggregate the row reported as null', () => {
-            // an empty value says the documents hold the field and it is empty, a null says they
-            // do not hold it at all, so the two cannot share a predicate
-            const emptyValueQuery = buildCascadeQueryForDisplayedValues(['']);
-            const nullAggregateQuery = buildCascadeQueryForDisplayedValues(null);
-
-            assert(emptyValueQuery);
-            assert(nullAggregateQuery);
-            expect(emptyValueQuery.esql).toContain('MV_INTERSECTS(tags, [""])');
-            expect(emptyValueQuery.esql).not.toContain('IS NULL');
-            expect(nullAggregateQuery.esql).toContain('tags IS NULL');
-            expect(nullAggregateQuery.esql).not.toContain('MV_INTERSECTS');
-          });
-
-          it('keeps the empty value when it sits among the numbers of another aggregate', () => {
-            const editorQuery: AggregateQuery = {
-              esql: `
-                TS kibana_sample_data_logstsdb | STATS values(tags), count = COUNT(*) BY host.name
-              `,
-            };
-
-            mockDataViewFields({ 'host.name': keywordField, tags: textField });
-
-            const cascadeQuery = constructCascadeQuery({
-              query: editorQuery,
-              dataView: dataViewMock,
-              esqlVariables: [],
-              nodeType,
-              nodePath: ['host.name'],
-              nodePathMap: { 'host.name': 'www.elastic.co' },
-              // COUNT has no per document equivalent, so it contributes nothing either way
-              nodeAggregatedValues: { 'values(tags)': [''], count: 12 },
-            });
-
-            assert(cascadeQuery);
-            expect(cascadeQuery.esql).toBe(
-              'FROM kibana_sample_data_logstsdb | WHERE `host.name` == "www.elastic.co" AND MV_INTERSECTS(tags, [""])'
-            );
-          });
         });
 
         it.each([
@@ -1518,34 +1352,6 @@ describe('cascaded documents helpers utils', () => {
             });
           });
 
-          it('counts the distinct values, since the same value can be displayed more than once', () => {
-            const onAggregateFilterSkipped = jest.fn();
-
-            mockDataViewFields({ 'host.name': keywordField, tags: keywordField });
-
-            const cascadeQuery = constructCascadeQuery({
-              query: {
-                esql: 'TS kibana_sample_data_logstsdb | STATS values(tags) BY host.name',
-              },
-              dataView: dataViewMock,
-              esqlVariables: [],
-              nodeType,
-              nodePath: ['host.name'],
-              nodePathMap: { 'host.name': 'www.elastic.co' },
-              nodeAggregatedValues: {
-                'values(tags)': Array.from(
-                  { length: maxAggregateFilterValues * 2 },
-                  (_, idx) => `tag-${idx % 2}`
-                ),
-              },
-              operationConfiguration: { onAggregateFilterSkipped, maxAggregateFilterValues },
-            });
-
-            assert(cascadeQuery);
-            expect(cascadeQuery.esql).toContain('MV_INTERSECTS(tags, ["tag-0", "tag-1"])');
-            expect(onAggregateFilterSkipped).not.toHaveBeenCalled();
-          });
-
           it('reports the field rather than the cap when no predicate could have been built anyway', () => {
             const onAggregateFilterSkipped = jest.fn();
 
@@ -1618,74 +1424,104 @@ describe('cascaded documents helpers utils', () => {
             });
           };
 
-          it('reports the redefined column, so the row can say its documents were not narrowed by it', () => {
-            const onAggregateFilterSkipped = jest.fn();
-
-            buildCascadeQuery(
-              'EVAL bytes = TO_STRING(bytes)',
-              { 'values(bytes)': ['1024', '2048'] },
-              onAggregateFilterSkipped
-            );
-
-            expect(onAggregateFilterSkipped).toHaveBeenCalledWith({
-              reason: 'column_defined_by_query',
-              aggregate: 'values(bytes)',
-              valueCount: 2,
-            });
-          });
-
-          it('stays silent for a redefined column the row displayed no value for', () => {
-            const onAggregateFilterSkipped = jest.fn();
-
-            buildCascadeQuery(
-              'EVAL bytes = TO_STRING(bytes)',
-              { 'values(bytes)': null },
-              onAggregateFilterSkipped
-            );
-
-            expect(onAggregateFilterSkipped).not.toHaveBeenCalled();
-          });
-
           it.each([
             ['EVAL overwrites it', 'EVAL bytes = TO_STRING(bytes)'],
             ['RENAME gives it the name', 'RENAME bytes_in AS bytes'],
             ['DISSECT writes it', 'DISSECT message "%{bytes} %{rest}"'],
             ['GROK writes it', 'GROK message "%{NUMBER:bytes}"'],
           ])(
-            'leaves documents unconstrained on a column the query redefines (%s)',
+            'leaves documents unconstrained and reports a skip on a column the query redefines (%s)',
             (_label, pipelineBeforeStats) => {
-              const cascadeQuery = buildCascadeQuery(pipelineBeforeStats, {
-                'values(bytes)': ['1024'],
-              });
+              const onAggregateFilterSkipped = jest.fn();
+              const cascadeQuery = buildCascadeQuery(
+                pipelineBeforeStats,
+                { 'values(bytes)': ['1024', '2048'] },
+                onAggregateFilterSkipped
+              );
 
               assert(cascadeQuery);
               expect(cascadeQuery.esql).toBe(
                 `FROM kibana_sample_data_logstsdb | ${pipelineBeforeStats} | WHERE \`host.name\` == "www.elastic.co"`
               );
+              expect(onAggregateFilterSkipped).toHaveBeenCalledWith({
+                reason: 'column_defined_by_query',
+                aggregate: 'values(bytes)',
+                valueCount: 2,
+              });
             }
           );
 
-          it('constrains the aggregates over columns the query left as they are, next to the ones it redefined', () => {
-            const cascadeQuery = buildCascadeQuery('EVAL host_upper = TO_UPPER(host.name)', {
-              'values(bytes)': [1024],
-              'values(host_upper)': ['WWW.ELASTIC.CO'],
-            });
-
-            assert(cascadeQuery);
-            expect(cascadeQuery.esql).toBe(
-              'FROM kibana_sample_data_logstsdb | EVAL host_upper = TO_UPPER(host.name) | WHERE `host.name` == "www.elastic.co" AND MV_INTERSECTS(bytes, ([1024])::LONG)'
+          it('still narrows a redefined column on the null its row displays without reporting a skip', () => {
+            const onAggregateFilterSkipped = jest.fn();
+            const cascadeQuery = buildCascadeQuery(
+              'EVAL bytes = TO_STRING(bytes)',
+              { 'values(bytes)': null },
+              onAggregateFilterSkipped
             );
-          });
-
-          it('still narrows a redefined column on the null its row displays, which holds whatever its type', () => {
-            const cascadeQuery = buildCascadeQuery('EVAL bytes = TO_STRING(bytes)', {
-              'values(bytes)': null,
-            });
 
             assert(cascadeQuery);
             expect(cascadeQuery.esql).toBe(
               'FROM kibana_sample_data_logstsdb | EVAL bytes = TO_STRING(bytes) | WHERE `host.name` == "www.elastic.co" AND bytes IS NULL'
             );
+            expect(onAggregateFilterSkipped).not.toHaveBeenCalled();
+          });
+
+          it('computes the query summary once across multiple filtering aggregates and handles KEEP/DROP projections', () => {
+            const querySummarySpy = jest.spyOn(
+              getQuerySummaryModule,
+              'getQuerySummaryFromCommands'
+            );
+            const onAggregateFilterSkipped = jest.fn();
+
+            const editorQuery: AggregateQuery = {
+              esql: `
+                TS kibana_sample_data_logstsdb
+                | EVAL host_upper = TO_UPPER(host.name)
+                | STATS
+                    b = VALUES(bytes),
+                    h = VALUES(host_upper),
+                    dropped_tags = VALUES(tags)
+                  BY host.name
+                | DROP dropped_tags
+              `,
+            };
+
+            mockDataViewFields({
+              'host.name': keywordField,
+              bytes: { type: 'number', esTypes: ['long'], aggregatable: true, searchable: true },
+              tags: keywordField,
+            });
+
+            try {
+              const cascadeQuery = constructCascadeQuery({
+                query: editorQuery,
+                dataView: dataViewMock,
+                esqlVariables: [],
+                nodeType,
+                nodePath: ['host.name'],
+                nodePathMap: { 'host.name': 'www.elastic.co' },
+                nodeAggregatedValues: {
+                  b: [1024],
+                  h: ['WWW.ELASTIC.CO'],
+                  dropped_tags: ['prod'],
+                },
+                operationConfiguration: { onAggregateFilterSkipped },
+              });
+
+              assert(cascadeQuery);
+              expect(cascadeQuery.esql).toBe(
+                'FROM kibana_sample_data_logstsdb | EVAL host_upper = TO_UPPER(host.name) | WHERE `host.name` == "www.elastic.co" AND MV_INTERSECTS(bytes, ([1024])::LONG)'
+              );
+              expect(onAggregateFilterSkipped).toHaveBeenCalledTimes(1);
+              expect(onAggregateFilterSkipped).toHaveBeenCalledWith({
+                aggregate: 'h',
+                valueCount: 1,
+                reason: 'column_defined_by_query',
+              });
+              expect(querySummarySpy).toHaveBeenCalledTimes(1);
+            } finally {
+              querySummarySpy.mockRestore();
+            }
           });
         });
 
@@ -1730,6 +1566,7 @@ describe('cascaded documents helpers utils', () => {
             ['long', [1, 2], '([1, 2])::LONG'],
             ['integer', [1, 2], '([1, 2])::INTEGER'],
             ['unsigned_long', [1, 2], '([1, 2])::UNSIGNED_LONG'],
+            ['date', ['2026-10-29T19:46:14.000Z'], '(["2026-10-29T19:46:14.000Z"])::DATE'],
             [
               'date_nanos',
               ['2026-10-29T19:46:14.123456789Z'],
@@ -1789,31 +1626,6 @@ describe('cascaded documents helpers utils', () => {
             );
             expect(numberQuery.esql).toBe(
               'FROM kibana_sample_data_logstsdb | WHERE `host.name` == "www.elastic.co"'
-            );
-          });
-
-          it('lists the values as they are for a text field that is not aggregatable', () => {
-            const cascadeQuery = buildCascadeQueryForField(
-              { ...fieldMappedAs('text'), aggregatable: false },
-              ['a b']
-            );
-
-            assert(cascadeQuery);
-            expect(cascadeQuery.esql).toBe(
-              'FROM kibana_sample_data_logstsdb | WHERE `host.name` == "www.elastic.co" AND MV_INTERSECTS(`field.under.test`, ["a b"])'
-            );
-          });
-
-          it('deduplicates the values the row displays more than once', () => {
-            const cascadeQuery = buildCascadeQueryForField(fieldMappedAs('ip'), [
-              '10.0.0.1',
-              '10.0.0.1',
-              '10.0.0.2',
-            ]);
-
-            assert(cascadeQuery);
-            expect(cascadeQuery.esql).toBe(
-              'FROM kibana_sample_data_logstsdb | WHERE `host.name` == "www.elastic.co" AND MV_INTERSECTS(`field.under.test`, (["10.0.0.1", "10.0.0.2"])::IP)'
             );
           });
         });

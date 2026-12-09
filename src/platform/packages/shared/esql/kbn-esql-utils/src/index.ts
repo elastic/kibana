@@ -111,17 +111,16 @@ export {
   type ESQLStatsQueryMeta,
   type ESQLStatsQueryMetaExclusionReason,
   type NodeAggregatedValues,
-  ESQL_STATS_QUERY_META_EXCLUSION_REASON,
   getESQLStatsQueryMeta,
   constructCascadeQuery,
   appendFilteringWhereClauseForCascadeLayout,
+  isAggregateFilteringFunction,
+  type SkippedAggregateFilter,
+  type SkippedAggregateFilterReason,
 } from './utils/cascaded_documents_helpers';
 export {
   getStatsGroupFieldType,
   getFieldParamDefinition,
-  isAggregateFilteringFunction,
-  type SkippedAggregateFilter,
-  type SkippedAggregateFilterReason,
 } from './utils/cascaded_documents_helpers/utils';
 export { getProjectRoutingFromEsqlQuery } from './utils/set_instructions_helpers';
 export { isComputedColumn, getQuerySummary, resolveSourceField } from './utils/get_query_summary';

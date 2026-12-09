@@ -69,7 +69,6 @@ export {
   getLookupIndicesFromQuery,
   convertTimeseriesCommandToFrom,
   getESQLStatsQueryMeta,
-  ESQL_STATS_QUERY_META_EXCLUSION_REASON,
   constructCascadeQuery,
   appendFilteringWhereClauseForCascadeLayout,
   getStatsGroupFieldType,

@@ -8,25 +8,17 @@
  */
 
 import { getDataViewFieldSubtypeMulti } from '@kbn/es-query';
-import { type DataView, type DataViewField } from '@kbn/data-views-plugin/public';
-import {
-  Builder,
-  isColumn,
-  isFunctionExpression,
-  mutate,
-  Walker,
-  type EsqlQuery,
-} from '@elastic/esql';
+import { type DataView } from '@kbn/data-views-plugin/public';
+import { Builder, isFunctionExpression, mutate, Walker, type EsqlQuery } from '@elastic/esql';
 import type {
   ESQLAstExpression,
   ESQLFunction,
   ESQLCommand,
-  ESQLColumn,
   ESQLLiteral,
 } from '@elastic/esql/types';
-import { type FieldSummary, inlineCastsMapping, matchesWildcardPattern } from '@kbn/esql-language';
+import { type FieldSummary, matchesWildcardPattern } from '@kbn/esql-language';
 import type { ESQLControlVariable } from '@kbn/esql-types';
-import { getFieldDefinitionFromArg, getFieldTerminals, type Terminal } from '../esql_fields_utils';
+import { getFieldDefinitionFromArg, type Terminal } from '../esql_fields_utils';
 import {
   createQuerySummaryContext,
   getQuerySummaryFromCommands,
@@ -42,45 +34,6 @@ export type SupportedStatsFunction = (typeof SUPPORTED_STATS_COMMAND_OPTION_FUNC
 
 export const isSupportedStatsFunction = (fnName: string): fnName is SupportedStatsFunction =>
   SUPPORTED_STATS_COMMAND_OPTION_FUNCTIONS.includes(fnName as SupportedStatsFunction);
-
-/**
- * ES field types ES|QL reads as another type, so the cast has to target the latter.
- */
-const ES_TYPE_TO_ESQL_TYPE: Record<string, string> = {
-  float: 'double',
-  half_float: 'double',
-  scaled_float: 'double',
-  short: 'integer',
-  byte: 'integer',
-  constant_keyword: 'keyword',
-  wildcard: 'keyword',
-  match_only_text: 'text',
-};
-
-/**
- * ES|QL types whose values are plain strings, the values displayed for them are already of the right type.
- */
-const ESQL_STRING_TYPES = ['keyword', 'text'];
-
-/**
- * ES|QL types MV_INTERSECTS accepts, other than the string types, that a field can be mapped as.
- * Each is a key of the inline cast mapping, which is what turns the displayed values into the type of the field.
- */
-const ESQL_CASTABLE_TYPES = [
-  'boolean',
-  'date',
-  'date_nanos',
-  'double',
-  'integer',
-  'long',
-  'unsigned_long',
-  'ip',
-  'version',
-  'geo_point',
-  'geo_shape',
-  'cartesian_point',
-  'cartesian_shape',
-];
 
 export type SupportedFieldTypes = Exclude<
   keyof typeof Builder.expression.literal,
@@ -184,17 +137,62 @@ export function getStatsCommandRuntimeFields(esqlQuery: EsqlQuery) {
 }
 
 /**
- * Reports whether the column node targets the provided column name, honouring the wildcard patterns
- * KEEP and DROP accept. A quoted column is compared literally, because backticks make an asterisk
- * part of the name rather than a pattern.
+ * Walks KEEP and DROP commands after `fromCommandIndex` once and returns a predicate
+ * reporting whether a column name is stripped before the end of the query.
+ * Quoted columns are matched literally, because backticks make an asterisk part of the name
+ * rather than a wildcard pattern.
  */
-const columnNodeTargets = (node: ESQLColumn, columnName: string): boolean => {
-  const nodeName = node.parts.join('.');
+export function createStrippedColumnChecker(
+  esqlQuery: EsqlQuery,
+  fromCommandIndex: number
+): (columnName: string) => boolean {
+  const projections: Array<{
+    kind: 'keep' | 'drop';
+    exactNames: Set<string>;
+    wildcardPatterns: string[];
+  }> = [];
 
-  // a pattern without an asterisk only matches the name it spells out,
-  // so the plain column case needs no separate comparison
-  return node.quoted ? nodeName === columnName : matchesWildcardPattern(nodeName, columnName);
-};
+  for (const cmd of esqlQuery.ast.commands.slice(fromCommandIndex + 1)) {
+    if (cmd.name !== 'keep' && cmd.name !== 'drop') {
+      continue;
+    }
+
+    const exactNames = new Set<string>();
+    const wildcardPatterns: string[] = [];
+
+    Walker.walk(cmd, {
+      visitColumn: (node) => {
+        const nodeName = node.parts.join('.');
+        if (!node.quoted && nodeName.includes('*')) {
+          wildcardPatterns.push(nodeName);
+        } else {
+          exactNames.add(nodeName);
+        }
+      },
+    });
+
+    projections.push({ kind: cmd.name, exactNames, wildcardPatterns });
+  }
+
+  if (projections.length === 0) {
+    return () => false;
+  }
+
+  return (columnName: string): boolean => {
+    const targetColumnName = removeBackticks(columnName);
+
+    // a column the query stripped stays stripped, a later KEEP cannot bring it back,
+    // so the first command that removes it settles the question
+    return projections.some(({ kind, exactNames, wildcardPatterns }) => {
+      const targeted =
+        exactNames.has(targetColumnName) ||
+        wildcardPatterns.some((pattern) => matchesWildcardPattern(pattern, targetColumnName));
+
+      // DROP names the columns it removes, while KEEP names the only columns it lets through
+      return kind === 'drop' ? targeted : !targeted;
+    });
+  };
+}
 
 /**
  * Reports whether a column the command at `fromCommandIndex` produced fails to reach the end of the
@@ -205,56 +203,33 @@ export function isColumnStrippedFromOutput(
   fromCommandIndex: number,
   columnName: string
 ): boolean {
-  const targetColumnName = removeBackticks(columnName);
-
-  // a column the query stripped stays stripped, a later KEEP cannot bring it back,
-  // so the first command that removes it settles the question
-  return esqlQuery.ast.commands.slice(fromCommandIndex + 1).some((cmd) => {
-    if (cmd.name !== 'keep' && cmd.name !== 'drop') {
-      return false;
-    }
-
-    let targeted = false;
-
-    Walker.walk(cmd, {
-      visitColumn: (node) => {
-        targeted ||= columnNodeTargets(node, targetColumnName);
-      },
-    });
-
-    // DROP names the columns it removes, while KEEP names the only columns it lets through
-    return cmd.name === 'drop' ? targeted : !targeted;
-  });
+  return createStrippedColumnChecker(esqlQuery, fromCommandIndex)(columnName);
 }
 
 /**
- * Reports whether a command ahead of the one at `beforeCommandIndex` creates or overwrites the column,
- * which makes the type the data view reports for a field of that name the type of a column
- * the query no longer has, e.g. `EVAL bytes = TO_STRING(bytes)` leaves a keyword where the data view says long.
+ * Returns the set of normalized (backtick-stripped) column names created or overwritten by
+ * commands ahead of `beforeCommandIndex`, which makes the type the data view reports for a field
+ * of that name the type of a column the query no longer has, e.g. `EVAL bytes = TO_STRING(bytes)`
+ * leaves a keyword where the data view says long.
  */
-export function isColumnDefinedByQuery(
+export function getColumnsDefinedByQuery(
   esqlQuery: EsqlQuery,
-  beforeCommandIndex: number,
-  columnName: string
-): boolean {
-  const targetColumnName = removeBackticks(columnName);
-
+  beforeCommandIndex: number
+): ReadonlySet<string> {
   const { newColumns, renamedColumnsPairs, metadataColumns } = getQuerySummaryFromCommands(
     esqlQuery.ast.commands.slice(0, beforeCommandIndex),
     esqlQuery.src,
     createQuerySummaryContext(esqlQuery.ast, esqlQuery.src)
   );
 
-  const isTarget = (name: string) => removeBackticks(name) === targetColumnName;
+  const definedColumns = new Set<string>();
 
-  return (
-    Array.from(newColumns).some(isTarget) ||
-    (metadataColumns ? Array.from(metadataColumns) : []).some(isTarget) ||
-    // a rename leaves the column under its new name
-    (renamedColumnsPairs ? Array.from(renamedColumnsPairs) : []).some(([renamedTo]) =>
-      isTarget(renamedTo)
-    )
-  );
+  newColumns.forEach((name) => definedColumns.add(removeBackticks(name)));
+  metadataColumns?.forEach((name) => definedColumns.add(removeBackticks(name)));
+  // a rename leaves the column under its new name
+  renamedColumnsPairs?.forEach(([renamedTo]) => definedColumns.add(removeBackticks(renamedTo)));
+
+  return definedColumns;
 }
 
 /**
@@ -340,311 +315,6 @@ export type NodeAggregatedValues = Record<
   string,
   number | Array<string | number> | null | undefined
 >;
-
-/**
- * Subset of aggregate functions of interest that act as filters, when applied on a grouped dataset.
- */
-const AGGREGATE_FILTERING_FUNCTIONS = [
-  'values', // see https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/aggregation-functions/values
-];
-
-/**
- * Returns true when the aggregate function collects the values held by the group rather than
- * reducing them to a single figure, which means its result can be expressed as a document level
- * predicate, and equally that its displayed values must never be combined arithmetically.
- */
-export const isAggregateFilteringFunction = (functionName: string | undefined): boolean =>
-  Boolean(functionName) && AGGREGATE_FILTERING_FUNCTIONS.includes(functionName!.toLowerCase());
-
-interface AggregateValueFilterCast {
-  /**
-   * the type the values need to be cast to for the field to accept them,
-   * undefined when the field takes the values as they are
-   */
-  castType?: string;
-}
-
-/**
- * Returns how the values displayed for the provided field are to be expressed in the predicate that
- * filters documents on them, or undefined when no document level predicate can be expressed for the field.
- *
- * MV_INTERSECTS is the predicate for every kind of field, because it holds up for fields storing several
- * values per document, which comparison operators (including IN) do not.
- */
-const getAggregateValueFilterCast = (
-  fieldName: string,
-  dataViewFields: DataView['fields']
-): AggregateValueFilterCast | undefined => {
-  const dataViewField: DataViewField | undefined = dataViewFields.getByName(fieldName);
-
-  // when we can't resolve the field or it isn't searchable we don't attempt to filter on it
-  if (!dataViewField || dataViewField.searchable === false) {
-    return undefined;
-  }
-
-  // a field the data view reports no ES type for can still be told apart as a string,
-  // which needs no cast, any other kind of field has no type to cast the values to
-  if (!dataViewField.esTypes?.length) {
-    return dataViewField.type === 'string' ? {} : undefined;
-  }
-
-  // a field mapped differently across the indices queried has no single type to cast the values to
-  if (dataViewField.esTypes.length !== 1) {
-    return undefined;
-  }
-
-  const [esType] = dataViewField.esTypes;
-  const esqlType = ES_TYPE_TO_ESQL_TYPE[esType] ?? esType;
-
-  if (ESQL_STRING_TYPES.includes(esqlType)) {
-    return {};
-  }
-
-  if (ESQL_CASTABLE_TYPES.includes(esqlType) && Object.hasOwn(inlineCastsMapping, esqlType)) {
-    return { castType: esqlType };
-  }
-
-  return undefined;
-};
-
-const buildAggregateValueLiteral = (value: string | number) => {
-  if (typeof value === 'number') {
-    return Number.isInteger(value)
-      ? Builder.expression.literal.integer(value)
-      : Builder.expression.literal.decimal(value);
-  }
-
-  return Builder.expression.literal.string(value);
-};
-
-/**
- * Why the values an aggregate displayed did not become a predicate on the documents behind the row.
- */
-export type SkippedAggregateFilterReason =
-  /** the row displays more values than the caller allows a single predicate to carry */
-  | 'over_cap'
-  /** a command ahead of the STATS writes this column, so the type the data view reports is not its type */
-  | 'column_defined_by_query'
-  /** the field is not searchable, has no type we can cast the values to, or is mapped differently across the indices queried */
-  | 'unsupported_field'
-  /** the aggregate collects the result of an expression, which has no per document equivalent */
-  | 'aggregate_over_expression';
-
-interface BaseSkippedAggregateFilter {
-  /**
-   * the aggregate as the row displays it, e.g. its alias
-   */
-  aggregate: string;
-  /**
-   * how many distinct values the aggregate displayed
-   */
-  valueCount: number;
-}
-
-/**
- * Describes a predicate we could have built for the values an aggregate displays but left out,
- * which means the documents behind the row are not narrowed to those values.
- */
-export type SkippedAggregateFilter =
-  | (BaseSkippedAggregateFilter & {
-      reason: 'over_cap';
-      /**
-       * the maximum number of values the caller allowed a single predicate to carry
-       */
-      maxValues: number;
-    })
-  | (BaseSkippedAggregateFilter & {
-      reason: Exclude<SkippedAggregateFilterReason, 'over_cap'>;
-    });
-
-/**
- * The values a row displays for one aggregate, as a list without repetition: the values of several
- * result rows are collected into a single cascade node, so the same value can be present more than once.
- */
-const distinctDisplayedValues = (displayedValues: NodeAggregatedValues[string]) =>
-  Array.from(
-    new Set(
-      (Array.isArray(displayedValues) ? displayedValues : [displayedValues]).filter(
-        (value): value is string | number => value !== undefined && value !== null
-      )
-    )
-  );
-
-export interface ValuesAggregateFilterArgs {
-  /**
-   * the query the cascade experience is driven from, consulted to tell whether an aggregate still
-   * reaches the end of the query
-   */
-  editorQuery: EsqlQuery;
-  /**
-   * index of the stats command that declares the aggregates within the query's commands
-   */
-  operatingStatsCommandIndex: number;
-  /**
-   * summary of the stats command that declares the aggregates displayed for the cascade row
-   */
-  statsSummary: StatsCommandSummary;
-  /**
-   * values displayed for the aggregates of the cascade row that's being operated on
-   */
-  nodeAggregatedValues: NodeAggregatedValues | undefined;
-  dataViewFields: DataView['fields'];
-  esqlVariables: ESQLControlVariable[] | undefined;
-  /**
-   * invoked for every aggregate whose predicate was left out, so the caller can tell the user or track it
-   */
-  onAggregateFilterSkipped?: (skipped: SkippedAggregateFilter) => void;
-  /**
-   * The maximum number of aggregate filter values that will be used to constrain the documents fetched for the node
-   * if the number of values is greater than this number, the documents of the node stay unconstrained by the aggregate
-   */
-  maxAggregateFilterValues?: number;
-}
-
-/**
- * Builds the document level predicates that constrain the documents fetched for a cascade row
- * considering applied aggregates functions (e.g. VALUES.) that can act as filters.
- */
-export const buildValuesAggregateFilterExpressions = ({
-  editorQuery,
-  operatingStatsCommandIndex,
-  statsSummary,
-  nodeAggregatedValues,
-  dataViewFields,
-  esqlVariables,
-  onAggregateFilterSkipped,
-  maxAggregateFilterValues,
-}: ValuesAggregateFilterArgs): ESQLAstExpression[] => {
-  if (!nodeAggregatedValues || !Object.keys(nodeAggregatedValues).length) {
-    return [];
-  }
-
-  return Object.values(statsSummary.aggregates).reduce<ESQLAstExpression[]>(
-    (filters, aggregate) => {
-      const aggregateDefinition = getFieldDefinitionFromArg(aggregate.arg);
-
-      if (
-        !isFunctionExpression(aggregateDefinition) ||
-        !isAggregateFilteringFunction(aggregateDefinition.name)
-      ) {
-        // aggregates like COUNT or AVG have no per document equivalent we could filter on
-        return filters;
-      }
-
-      if (isColumnStrippedFromOutput(editorQuery, operatingStatsCommandIndex, aggregate.field)) {
-        // the query projects this aggregate away, so the row never displayed it. Its absence says
-        // nothing about the documents behind the row, which is the opposite of what an aggregate
-        // the query kept says when it holds no value, so these documents stay unconstrained.
-        return filters;
-      }
-
-      const displayedValues = nodeAggregatedValues[removeBackticks(aggregate.field)];
-      const aggregateValues = distinctDisplayedValues(displayedValues);
-
-      /**
-       * Reports that the documents behind the row are not narrowed to the values this aggregate
-       * displayed. A row displaying no value for it is narrowing nothing to begin with, so it is silent.
-       */
-      const reportSkipped = (
-        details:
-          | { reason: 'over_cap'; maxValues: number }
-          | { reason: Exclude<SkippedAggregateFilterReason, 'over_cap'> }
-      ) => {
-        if (aggregateValues.length) {
-          onAggregateFilterSkipped?.({
-            ...details,
-            aggregate: removeBackticks(aggregate.field),
-            valueCount: aggregateValues.length,
-          });
-        }
-      };
-
-      const [valuesArgument] = aggregateDefinition.args;
-
-      if (!isColumn(valuesArgument)) {
-        // we only support field values passed as arguments to the aggregate function,
-        // filtering on the result of an expression would require evaluating the expression per document
-        reportSkipped({ reason: 'aggregate_over_expression' });
-        return filters;
-      }
-
-      let aggregatedColumnName = valuesArgument.name;
-
-      const aggregatedColumnNameParamValue = getFieldParamDefinition(
-        aggregatedColumnName,
-        getFieldTerminals(aggregate.arg),
-        esqlVariables
-      );
-
-      if (typeof aggregatedColumnNameParamValue === 'string') {
-        aggregatedColumnName = aggregatedColumnNameParamValue;
-      }
-
-      aggregatedColumnName = removeBackticks(aggregatedColumnName);
-
-      if (!aggregateValues.length) {
-        // A row that displays no value at all for an aggregate is only telling us something when
-        // it held null, which is how the aggregate functions we filter on report a group whose
-        // documents all lack the field. That group is still expressible as a predicate. An
-        // aggregate missing from the row tells us nothing, so its documents stay unconstrained.
-        if (displayedValues === null) {
-          filters.push(
-            Builder.expression.func.postfix('IS NULL', [
-              Builder.identifier({ name: aggregatedColumnName }),
-            ])
-          );
-        }
-
-        return filters;
-      }
-
-      if (isColumnDefinedByQuery(editorQuery, operatingStatsCommandIndex, aggregatedColumnName)) {
-        // the dataview object we have only defines the fields of the index,
-        // given that we are unable to resolve this field type, hence we opt to not filter on the field.
-        reportSkipped({ reason: 'column_defined_by_query' });
-        return filters;
-      }
-
-      const valueFilterCast = getAggregateValueFilterCast(aggregatedColumnName, dataViewFields);
-
-      if (!valueFilterCast) {
-        reportSkipped({ reason: 'unsupported_field' });
-        return filters;
-      }
-
-      if (
-        maxAggregateFilterValues !== undefined &&
-        aggregateValues.length > maxAggregateFilterValues
-      ) {
-        reportSkipped({ reason: 'over_cap', maxValues: maxAggregateFilterValues });
-        return filters;
-      }
-
-      // the row displays every value the aggregate holds, a document only needs to share one of them,
-      // which is what MV_INTERSECTS tells, and the cast applies to the list as a whole
-      const displayedValuesList = Builder.expression.list.literal({
-        values: aggregateValues.map(buildAggregateValueLiteral),
-      });
-
-      filters.push(
-        Builder.expression.func.call('mv_intersects', [
-          Builder.expression.column({
-            args: [Builder.identifier({ name: aggregatedColumnName })],
-          }),
-          valueFilterCast.castType
-            ? Builder.expression.inlineCast({
-                value: displayedValuesList,
-                castType: valueFilterCast.castType,
-              })
-            : displayedValuesList,
-        ])
-      );
-
-      return filters;
-    },
-    []
-  );
-};
 
 export const combineFilterExpressionsWithAnd = (expressions: ESQLAstExpression[]) =>
   expressions.reduce((left, right) => Builder.expression.func.binary('and', [left, right]));

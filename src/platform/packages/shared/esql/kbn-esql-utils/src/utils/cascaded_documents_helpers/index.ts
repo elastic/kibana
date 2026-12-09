@@ -42,13 +42,18 @@ import {
   hasTimeseriesInfoCommand,
 } from '../query_parsing_helpers';
 import {
+  buildAggregateFilterExpressions,
+  type ValuesAggregateFilterArgs,
+  type SkippedAggregateFilter,
+  type SkippedAggregateFilterReason,
+  isAggregateFilteringFunction,
+} from './build_aggregate_filter_expressions';
+import {
   isSupportedStatsFunction,
   type SupportedFieldTypes,
   type FieldValue,
   type NodeAggregatedValues,
   type StatsCommandSummary,
-  type ValuesAggregateFilterArgs,
-  buildValuesAggregateFilterExpressions,
   combineFilterExpressionsWithAnd,
   getESQLQueryDataSourceCommand,
   getStatsCommandToOperateOn,
@@ -67,6 +72,7 @@ import {
   constructMatchPhraseExpression,
 } from './utils';
 import { GROUP_NOT_SET_VALUE } from '../../../constants';
+import { ESQL_STATS_QUERY_META_EXCLUSION_REASON } from './constants';
 
 const hasUnsupportedGroupingFunction = (definition: ESQLProperNode): boolean => {
   const funcExpr = isFunctionExpression(definition)
@@ -91,45 +97,15 @@ export interface AppliedStatsFunction {
   aggregation: string;
 }
 
-/**
- * Reasons why a query might not yield cascade metadata. used by {@link getESQLStatsQueryMeta} for reporting.
- */
-export const ESQL_STATS_QUERY_META_EXCLUSION_REASON = {
-  /** The query could not be parsed, or computing its metadata threw unexpectedly. */
-  PARSE_FAILURE: 'parse_failure',
-  /** TS_INFO/METRICS_INFO rows are synthetic metric metadata, there are no documents behind them. */
-  TIMESERIES_INFO_SOURCE: 'timeseries_info_source',
-  /**
-   * A TS source query declaring more than one STATS command,
-   * see {@link isUnsupportedTimeseriesCascadeQuery} for why this cannot be resolved.
-   */
-  TIMESERIES_MULTIPLE_STATS: 'timeseries_multiple_stats',
-  /** The source command wraps a subquery, whose documents we cannot resolve back to. */
-  SUBQUERY_SOURCE: 'subquery_source',
-  /**
-   * The query declares a FORK command, whose branches interleave into one result without the rows
-   * saying which branch produced them, so a row cannot be resolved back to its documents.
-   */
-  FORK_COMMAND: 'fork_command',
-  /** The query declares no STATS command to drive the cascade from. */
-  NO_STATS_COMMAND: 'no_stats_command',
-  /** The STATS command driving the cascade declares no grouping options. */
-  NO_GROUPING_OPTIONS: 'no_grouping_options',
-  /**
-   * A grouping option is missing its definition, so the query is malformed,
-   * ideally this would should already be caught by input validation in the editor
-   */
-  MALFORMED_GROUPING: 'malformed_grouping',
-  /** A grouping option applies a function the cascade experience does not support. */
-  UNSUPPORTED_GROUPING_FUNCTION: 'unsupported_grouping_function',
-  /** A KEEP or DROP command strips the grouping option from the resulting records. */
-  GROUP_FIELD_STRIPPED: 'group_field_stripped',
-} as const;
-
-export type { NodeAggregatedValues };
-
 export type ESQLStatsQueryMetaExclusionReason =
   (typeof ESQL_STATS_QUERY_META_EXCLUSION_REASON)[keyof typeof ESQL_STATS_QUERY_META_EXCLUSION_REASON];
+
+export {
+  type NodeAggregatedValues,
+  type SkippedAggregateFilter,
+  type SkippedAggregateFilterReason,
+  isAggregateFilteringFunction,
+};
 
 export interface ESQLStatsQueryMeta {
   groupByFields: Array<{ field: string; type: string }>;
@@ -635,7 +611,7 @@ function handleStatsByColumnLeafOperation({
         // when the inline stats treatment is not applied we remove the stats command pre-existing on the command,
         // hence we need to compensate by ensuring aggregates derived from functions that act as filters are accounted for
         ...(omittedStatsCommand && isQueryTimeseriesSource
-          ? buildValuesAggregateFilterExpressions({
+          ? buildAggregateFilterExpressions({
               editorQuery,
               operatingStatsCommandIndex,
               statsSummary: operatingStatsCommandSummary,
