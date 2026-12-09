@@ -12,7 +12,7 @@ import moment from 'moment';
 import { TIME_SYSTEM_PARAMS } from '@kbn/esql-language';
 import {
   UI_SETTINGS,
-  getAutoDateMaxBuckets,
+  getDateHistogramMaxBuckets,
   getCalculateAutoTimeExpression,
   toAbsoluteDates,
 } from '@kbn/data-plugin/common';
@@ -38,7 +38,7 @@ const pickAutoIntervalMs = (
     return;
   }
   return pickDateRounding(
-    getAutoDateMaxBuckets((key) => uiSettings.get(key)),
+    getDateHistogramMaxBuckets((key) => uiSettings.get(key)),
     {
       from: dates.from.valueOf(),
       to: dates.to.valueOf(),
@@ -90,7 +90,7 @@ export const dateHistogramToESQL: ToEsqlFn<DateHistogramIndexPatternColumn> = (
   if (interval === AUTO_INTERVAL) {
     if (hasDateRange(dateRange)) {
       const [ESQL_TIME_RANGE_START, ESQL_TIME_RANGE_END] = TIME_SYSTEM_PARAMS;
-      const maxBuckets = getAutoDateMaxBuckets((key) => uiSettings.get(key));
+      const maxBuckets = getDateHistogramMaxBuckets((key) => uiSettings.get(key));
       return {
         template: `BUCKET(${esqlColumnNode}, ${maxBuckets}, ${ESQL_TIME_RANGE_START}, ${ESQL_TIME_RANGE_END})`,
       };

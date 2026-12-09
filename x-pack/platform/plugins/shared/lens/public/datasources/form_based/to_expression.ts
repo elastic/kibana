@@ -14,7 +14,7 @@ import type {
   IndexPatternLoadExpressionFunctionDefinition,
 } from '@kbn/data-plugin/public';
 import { UI_SETTINGS } from '@kbn/data-plugin/public';
-import { getAutoDateMaxBuckets, queryToAst } from '@kbn/data-plugin/common';
+import { getDateHistogramMaxBuckets, queryToAst } from '@kbn/data-plugin/common';
 import type {
   ExpressionAstExpression,
   ExpressionAstExpressionBuilder,
@@ -157,7 +157,7 @@ function getExpressionForLayer(
   if (referenceEntries.length || esAggEntries.length) {
     let aggs: ExpressionAstExpressionBuilder[] = [];
     const expressions: ExpressionAstFunction[] = [];
-    const histogramBarsTarget = getAutoDateMaxBuckets((key) => uiSettings.get(key));
+    const histogramBarsTarget = getDateHistogramMaxBuckets((key) => uiSettings.get(key));
     const dateHistogramTimeZone = uiSettings.get<string>(UI_SETTINGS.DATEFORMAT_TZ);
     const timeShiftRounding = {
       targetBars: histogramBarsTarget,

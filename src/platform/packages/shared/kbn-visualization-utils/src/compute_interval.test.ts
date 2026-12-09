@@ -11,7 +11,7 @@ import moment from 'moment';
 import type { IUiSettingsClient } from '@kbn/core/public';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { calculateBounds } from '@kbn/data-plugin/public';
-import { getAutoDateMaxBuckets, TimeBuckets } from '@kbn/data-plugin/common';
+import { getDateHistogramMaxBuckets, TimeBuckets } from '@kbn/data-plugin/common';
 import { computeInterval } from './compute_interval';
 
 describe('computeInterval', () => {
@@ -74,7 +74,7 @@ describe('computeInterval', () => {
         'histogram:barTarget': 50,
         dateFormat: 'YYYY-MM-DD',
         'dateFormat:scaled': [],
-        autoMaxBuckets: getAutoDateMaxBuckets((key) => uiSettings(settings).get(key)),
+        autoMaxBuckets: getDateHistogramMaxBuckets((key) => uiSettings(settings).get(key)),
         'dateFormat:tz': timeZone,
       });
       timeBuckets.setBounds({ min: moment(from), max: moment(to) });
