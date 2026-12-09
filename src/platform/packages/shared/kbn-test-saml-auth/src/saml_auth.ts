@@ -19,6 +19,7 @@ import type { Cookie } from 'tough-cookie';
 import { parse as parseCookie } from 'tough-cookie';
 import Url from 'url';
 import { randomInt } from 'crypto';
+import { blockCloudHost, getCloudHostCooldownMs } from './cloud_host_cooldown';
 import { isValidUrl } from './helper';
 import type {
   CloudSamlSessionParams,
@@ -88,17 +89,40 @@ const isRetryable = (error: unknown): boolean =>
  * started together do not retry together. Anything else, such as a rejected password or session,
  * is thrown right away.
  */
+const getHost = (url: string): string => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+};
+
 const retryCloudRequest = async <T>({
+  host,
   deadline,
   log,
   request,
 }: {
+  host: string;
   deadline: number;
   log: ToolingLog;
   request: (signal: AbortSignal) => Promise<T>;
 }): Promise<T> => {
   let attempts = 0;
   while (true) {
+    // Cloud may have asked to wait after an earlier request of this process, do not send another
+    // one before that, and do not wait for longer than the time left.
+    const cooldownMs = getCloudHostCooldownMs(host);
+    if (cooldownMs > 0) {
+      if (cooldownMs + MIN_ATTEMPT_MS > deadline - Date.now()) {
+        throw new Error(
+          `Cloud asked to wait ${cooldownMs} ms (Retry-After) before the next request to ${host}, more than the time left for this request`
+        );
+      }
+      log.warning(`Cloud asked to wait, waiting ${cooldownMs} ms before the next request`);
+      await delay(cooldownMs);
+    }
+
     attempts++;
     const controller = new AbortController();
     const timeoutId = setTimeout(
@@ -117,6 +141,7 @@ const retryCloudRequest = async <T>({
       );
       const jitteredDelayMs = Math.round(backoffCapMs / 2 + (Math.random() * backoffCapMs) / 2);
       const retryAfterMs = isCloudHttpError(error) ? error.retryAfterMs : undefined;
+      if (retryAfterMs !== undefined) blockCloudHost(host, retryAfterMs);
       // Retry-After is honored in full, our own backoff is shortened to leave time for the attempt.
       const waitMs =
         retryAfterMs === undefined
@@ -206,6 +231,7 @@ export const createCloudSession = async (params: CreateSamlSessionParams): Promi
   const cloudLoginUrl = getCloudUrl(hostname, '/api/v1/saas/auth/_login');
 
   return retryCloudRequest({
+    host: getHost(cloudLoginUrl),
     deadline: params.deadline ?? Date.now() + retryBudgetMs,
     log,
     request: async (signal) => {
@@ -301,6 +327,7 @@ export const createSAMLResponse = async (params: SAMLResponseValueParams) => {
   const { location, ecSession, email, kbnHost, log } = params;
 
   const value = await retryCloudRequest({
+    host: getHost(location),
     deadline: params.deadline ?? Date.now() + DEFAULT_CLOUD_LOGIN_RETRY_BUDGET_MS,
     log,
     request: async (signal) => {

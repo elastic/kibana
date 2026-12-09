@@ -13,6 +13,7 @@ import zlib from 'zlib';
 import { setTimeout as delay } from 'timers/promises';
 
 import type { CloudSessionCache, CloudSessionKey } from './cloud_session_cache';
+import { resetCloudHostCooldowns } from './cloud_host_cooldown';
 import {
   createCloudSAMLSession,
   createCloudSession,
@@ -51,6 +52,9 @@ const responseWithSetCookie = (data: unknown, setCookies: string[], status: numb
 
 describe('saml_auth', () => {
   const log = new ToolingLog();
+
+  // the cool-down asked for by Cloud is kept per process, a test must not see the one of another
+  beforeEach(() => resetCloudHostCooldowns());
 
   describe('createCloudSession', () => {
     let nowMs: number;
@@ -192,6 +196,80 @@ describe('saml_auth', () => {
       ).resolves.toBe('recovered');
       expect((delay as jest.Mock).mock.calls[0][0]).toBeGreaterThanOrEqual(45_000);
       expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    describe('when Cloud asks to wait', () => {
+      const login = (hostname: string, retryBudgetMs: number) =>
+        createCloudSession({
+          hostname,
+          email: 'viewer@elastic.co',
+          password: 'changeme',
+          log,
+          retryBudgetMs,
+        });
+
+      test('fails at once when the wait is longer than the budget, and the next login sends no request', async () => {
+        fetchMock.mockImplementation(
+          async () => new Response(null, { status: 429, headers: { 'retry-after': '300' } })
+        );
+
+        await expect(login('cloud', 60_000)).rejects.toThrow('Retry-After: 300');
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+
+        await expect(login('cloud', 60_000)).rejects.toThrow('Cloud asked to wait');
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+      });
+
+      test('waits for the remembered wait when the budget of the next login allows it', async () => {
+        fetchMock.mockResolvedValueOnce(
+          new Response(null, { status: 429, headers: { 'retry-after': '100' } })
+        );
+        await expect(login('cloud', 60_000)).rejects.toThrow('returned 429');
+
+        fetchMock.mockResolvedValueOnce(jsonResponse({ token: 'recovered' }));
+        await expect(login('cloud', 200_000)).resolves.toBe('recovered');
+        expect((delay as jest.Mock).mock.calls.at(-1)?.[0]).toBeGreaterThanOrEqual(100_000);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+      });
+
+      test('does not wait for more than five minutes, however long Cloud asks', async () => {
+        fetchMock.mockResolvedValueOnce(
+          new Response(null, { status: 429, headers: { 'retry-after': '3600' } })
+        );
+        await expect(login('cloud', 60_000)).rejects.toThrow('returned 429');
+
+        fetchMock.mockResolvedValueOnce(jsonResponse({ token: 'recovered' }));
+        await expect(login('cloud', 400_000)).resolves.toBe('recovered');
+        const waitMs = (delay as jest.Mock).mock.calls.at(-1)?.[0];
+        expect(waitMs).toBeGreaterThanOrEqual(300_000);
+        expect(waitMs).toBeLessThan(310_000);
+      });
+
+      test('does not affect another host, or a request after the wait is over', async () => {
+        fetchMock.mockResolvedValueOnce(
+          new Response(null, { status: 429, headers: { 'retry-after': '300' } })
+        );
+        await expect(login('cloud', 60_000)).rejects.toThrow('returned 429');
+
+        fetchMock.mockResolvedValueOnce(jsonResponse({ token: 'other_host' }));
+        await expect(login('other-cloud', 60_000)).resolves.toBe('other_host');
+
+        nowMs += 301_000;
+        fetchMock.mockResolvedValueOnce(jsonResponse({ token: 'after_wait' }));
+        await expect(login('cloud', 60_000)).resolves.toBe('after_wait');
+      });
+
+      test('is not set by a response without Retry-After', async () => {
+        fetchMock
+          .mockResolvedValueOnce(new Response(null, { status: 503 }))
+          .mockResolvedValueOnce(jsonResponse({ token: 'recovered' }));
+        await expect(login('cloud', 60_000)).resolves.toBe('recovered');
+
+        fetchMock.mockResolvedValueOnce(jsonResponse({ token: 'next' }));
+        await expect(login('cloud', 60_000)).resolves.toBe('next');
+        // only the backoff between the two attempts of the first login waited
+        expect((delay as jest.Mock).mock.calls).toHaveLength(1);
+      });
     });
 
     test('logs the status code, Retry-After and the time left for every retry', async () => {
