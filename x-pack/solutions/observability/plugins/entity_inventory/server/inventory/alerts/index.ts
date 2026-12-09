@@ -10,4 +10,5 @@ export {
   CLASSIC_ALERT_INDICES,
   MAX_ALERT_COUNT_ROWS,
   ALERT_COUNT_COLUMN,
+  IN_MAINTENANCE_COUNT_COLUMN,
 } from './classic_alert_count_query';

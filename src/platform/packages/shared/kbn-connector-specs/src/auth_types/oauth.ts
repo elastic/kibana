@@ -37,6 +37,14 @@ const authSchema = lazySchema(() =>
         .max(128)
         .optional()
         .meta({ label: i18n.OAUTH_TOKEN_TYPE_LABEL, hidden: true }),
+      // Sent as the `audience` token request parameter when set. A spec that needs it sets it
+      // through `defaults`; without it the token request is unchanged.
+      audience: z
+        .string()
+        .min(1)
+        .max(2048)
+        .optional()
+        .meta({ label: i18n.OAUTH_AUDIENCE_LABEL, hidden: true }),
     })
     .meta({ label: i18n.OAUTH_LABEL })
 );
@@ -51,6 +59,7 @@ const buildGetTokenOpts = (secret: AuthSchemaType): OAuthGetTokenOpts => ({
   clientSecret: secret.clientSecret,
   tokenEndpointAuthMethod: secret.tokenEndpointAuthMethod ?? 'client_secret_post',
   tokenType: secret.tokenType,
+  ...(secret.audience ? { additionalFields: { audience: secret.audience } } : {}),
 });
 
 const resolveAccessToken = async (ctx: AuthContext, secret: AuthSchemaType): Promise<string> => {
