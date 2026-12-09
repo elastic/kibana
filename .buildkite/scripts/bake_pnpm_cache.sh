@@ -37,7 +37,10 @@ if [[ "$(uname -m)" == "aarch64" ]]; then
 else
   selenium_manager=node_modules/selenium-webdriver/bin/linux-x86_64/selenium-manager
 fi
-"$selenium_manager" --browser chrome --avoid-browser-download --output json > /dev/null ||
+# env.sh exports the mirror for FTR, but the promotion to SE_DRIVER_MIRROR_URL happens in
+# webdriver.ts, which does not run here, so pass it through to keep this fetch on the cache.
+SE_DRIVER_MIRROR_URL="${TEST_CHROMEDRIVER_MIRROR_URL:-}" \
+  "$selenium_manager" --browser chrome --avoid-browser-download --output json > /dev/null ||
   echo "Selenium Manager warmup failed; CI jobs will download the driver on demand"
 du -sh "$HOME/.cache/selenium" 2>/dev/null || true
 
