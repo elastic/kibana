@@ -6,7 +6,7 @@
  */
 
 import { useReducer } from 'react';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import { useKibana } from '../../../common/lib/kibana';
 
 const CLOSED = 'closed' as const;
