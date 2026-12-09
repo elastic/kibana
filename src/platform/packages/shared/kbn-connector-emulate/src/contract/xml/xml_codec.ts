@@ -9,7 +9,7 @@
 
 import { merge } from 'lodash';
 import { Parser } from 'xml2js';
-import { getAtPointer, refToPointer } from '../../schema/json_pointer';
+import { resolveSchema } from '../../schema/json_pointer';
 import { isRecord } from '../../schema/schema_walk';
 import type { JsonSchema, OpenApiDocument } from '../../schema/types';
 import { XML_MAP_EXTENSION } from '../extensions';
@@ -76,19 +76,8 @@ const parseXml = (text: string): XmlElement | Error => {
 
 /** A codec for the XML documents an OpenAPI document's schemas describe. */
 const createCodec = (document: OpenApiDocument) => {
-  // Follows `$ref`s, and `allOf` wrappers that only add `xml` to a `$ref`.
-  const resolve = (schema: unknown, depth = 0): JsonSchema => {
-    if (!isRecord(schema) || depth > 32) {
-      return {};
-    }
-    if (typeof schema.$ref === 'string') {
-      return resolve(getAtPointer(document, refToPointer(schema.$ref)), depth + 1);
-    }
-    if (Array.isArray(schema.allOf) && schema.allOf.length === 1) {
-      return resolve(schema.allOf[0], depth + 1);
-    }
-    return schema;
-  };
+  const resolve = (schema: unknown): JsonSchema =>
+    resolveSchema(document, schema, { unwrapAllOf: true });
   // The `xml` written on the schema itself, which names the element where it's used.
   const ownXml = (schema: unknown): XmlObject =>
     isRecord(schema) && isRecord(schema.xml) ? (schema.xml as XmlObject) : {};

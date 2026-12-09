@@ -8,7 +8,7 @@
  */
 
 import { isRecord } from './schema_walk';
-import type { OpenApiDocument } from './types';
+import type { JsonSchema, OpenApiDocument } from './types';
 
 const MAX_REF_HOPS = 32;
 
@@ -37,6 +37,29 @@ export const refToPointer = (ref: string): string => {
     throw new Error(`External $ref ${ref} is not supported; bundle the spec into one document`);
   }
   return decodeURIComponent(ref.slice(1));
+};
+
+/**
+ * Follows a schema's `$ref`s to the schema they end at; with `unwrapAllOf`, also `allOf`s of a
+ * single schema, which specs use to add keywords such as `xml` to a `$ref`. A ref that doesn't
+ * resolve to a schema, or a cycle, gives `{}`, which allows any value.
+ */
+export const resolveSchema = (
+  document: OpenApiDocument,
+  schema: unknown,
+  { unwrapAllOf = false }: { readonly unwrapAllOf?: boolean } = {}
+): JsonSchema => {
+  let current = schema;
+  for (let hop = 0; isRecord(current) && hop < MAX_REF_HOPS; hop++) {
+    if (typeof current.$ref === 'string') {
+      current = getAtPointer(document, refToPointer(current.$ref));
+    } else if (unwrapAllOf && Array.isArray(current.allOf) && current.allOf.length === 1) {
+      current = current.allOf[0];
+    } else {
+      return current;
+    }
+  }
+  return {};
 };
 
 /**

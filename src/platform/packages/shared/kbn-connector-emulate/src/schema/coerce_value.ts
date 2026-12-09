@@ -7,24 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { getAtPointer, refToPointer } from './json_pointer';
+import { resolveSchema } from './json_pointer';
 import type { SchemaNode } from './schema_walk';
 import { isRecord } from './schema_walk';
 import type { OpenApiDocument } from './types';
 
 const MAX_DEPTH = 16;
-
-const resolveSchema = (schema: unknown, document: OpenApiDocument): SchemaNode => {
-  let node = schema;
-  for (
-    let depth = 0;
-    depth < MAX_DEPTH && isRecord(node) && typeof node.$ref === 'string';
-    depth++
-  ) {
-    node = getAtPointer(document, refToPointer(node.$ref));
-  }
-  return isRecord(node) ? node : {};
-};
 
 // A schema together with its allOf/anyOf/oneOf parts, which jointly decide how text is read.
 const collectParts = (
@@ -33,7 +21,7 @@ const collectParts = (
   parts: SchemaNode[] = [],
   depth = 0
 ): SchemaNode[] => {
-  const node = resolveSchema(schema, document);
+  const node = resolveSchema(document, schema);
   parts.push(node);
   for (const keyword of ['allOf', 'anyOf', 'oneOf'] as const) {
     const variants = node[keyword];
@@ -110,7 +98,7 @@ export const declaresProperty = (
   );
 
 const allowsUndeclared = (schema: unknown, document: OpenApiDocument, depth = 0): boolean => {
-  const node = resolveSchema(schema, document);
+  const node = resolveSchema(document, schema);
   const parts = (keyword: string): unknown[] => {
     const variants = node[keyword];
     return Array.isArray(variants) ? variants : [];

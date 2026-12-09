@@ -10,6 +10,7 @@
 import type { ContractRequest, ContractResponse } from '../../contract/types';
 import type { Violation, JsonSchema, OpenApiDocument } from '../../schema/types';
 import { isRecord } from '../../schema/schema_walk';
+import { resolveSchema } from '../../schema/json_pointer';
 import { AWS_JSON_EXTENSION } from '../../contract/extensions';
 
 /** Why the emulator rejected a request it routed, which awsJson answers with its own errors. */
@@ -101,22 +102,13 @@ export const createAwsJsonService = (document: OpenApiDocument): AwsJsonService 
     Object.keys(isRecord(paths) ? paths : {}).map((operationPath) => operationPath.slice(1))
   );
 
-  const resolveSchema = (schema: unknown, depth = 0): JsonSchema => {
-    if (!isRecord(schema) || depth > 32) {
-      return {};
-    }
-    if (typeof schema.$ref === 'string') {
-      return resolveSchema(components[schema.$ref.split('/').pop() ?? ''], depth + 1);
-    }
-    return Array.isArray(schema.allOf) && schema.allOf.length === 1
-      ? resolveSchema(schema.allOf[0], depth + 1)
-      : schema;
-  };
+  const resolve = (schema: unknown): JsonSchema =>
+    resolveSchema(document, schema, { unwrapAllOf: true });
 
   // Servers treat null structure and union members as absent. Nulls in lists, sparse maps and
   // documents are values, and stay.
   const withoutNulls = (value: unknown, schema: unknown): unknown => {
-    const target = resolveSchema(schema);
+    const target = resolve(schema);
     if (Array.isArray(value)) {
       return value.map((item) => withoutNulls(item, target.items));
     }
@@ -124,7 +116,7 @@ export const createAwsJsonService = (document: OpenApiDocument): AwsJsonService 
       return value;
     }
     const variants = Array.isArray(target.oneOf)
-      ? target.oneOf.map((variant) => resolveSchema(variant))
+      ? target.oneOf.map((variant) => resolve(variant))
       : [];
     const isStructure = isRecord(target.properties) || variants.length > 0;
     const properties: Record<string, unknown> = isRecord(target.properties)

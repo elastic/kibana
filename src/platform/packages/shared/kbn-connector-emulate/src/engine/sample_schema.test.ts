@@ -184,6 +184,23 @@ describe('sampleSchema', () => {
     ).toEqual({ a: 'string', b: true });
   });
 
+  it('merges allOf parts that are refs to refs', () => {
+    expect(
+      sample(
+        {
+          allOf: [
+            { $ref: '#/components/schemas/Alias' },
+            { type: 'object', properties: { b: { type: 'boolean' } } },
+          ],
+        },
+        {
+          Alias: { $ref: '#/components/schemas/Named' },
+          Named: { type: 'object', properties: { a: { type: 'string' } } },
+        }
+      )
+    ).toEqual({ a: 'string', b: true });
+  });
+
   it('combines the constraints of a property declared by several allOf parts', () => {
     const schemas = {
       Trait: { type: 'object', properties: { type: { type: 'string' }, id: { type: 'string' } } },
