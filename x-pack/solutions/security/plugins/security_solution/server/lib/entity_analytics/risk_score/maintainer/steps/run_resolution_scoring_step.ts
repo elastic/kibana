@@ -12,7 +12,13 @@ import type { EntityType } from '../../../../../../common/entity_analytics/types
 import type { WatchlistObject } from '../../../../../../common/api/entity_analytics/watchlists/management/common.gen';
 import type { EntityRiskScoreRecord } from '../../../../../../common/api/entity_analytics/common';
 import type { RiskScoreDataClient } from '../../risk_score_data_client';
-import { aliasesOf, allAliases, resolutionScores, zeroResolutionScores } from './resolution_scores';
+import {
+  ALL_ALIASES,
+  aliasesOf,
+  resolutionScores,
+  zeroResolutionScores,
+} from './resolution_scores';
+import type { ResolutionScoring } from './resolution_scores';
 import { persistScoresToEntityStore, persistScoresToRiskIndex } from './persist_scores';
 import type { EntityStoreRefresh } from '../../persist_risk_scores_to_entity_store';
 import type { ResolutionStepResult } from './pipeline_types';
@@ -107,7 +113,7 @@ export const runResolutionScoringStep = async ({
     }
   };
 
-  const scoring = {
+  const scoring: ResolutionScoring = {
     esClient,
     crudClient,
     pageTimings,
@@ -120,7 +126,7 @@ export const runResolutionScoringStep = async ({
     calculationRunId,
     watchlistConfigs,
   };
-  const aliasFilter = targetEntityIds ? aliasesOf(targetEntityIds) : allAliases();
+  const aliasFilter = targetEntityIds ? aliasesOf(targetEntityIds) : ALL_ALIASES;
 
   for await (const pageScores of resolutionScores(scoring, aliasFilter)) {
     if (abortSignal?.aborted) {

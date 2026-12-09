@@ -11,32 +11,36 @@ export interface ChunkRule<T, S> {
   add: (state: S, next: T) => S;
 }
 
-export async function* chunks<T, S>(
-  source: AsyncIterable<T>,
-  { start, fits, add }: ChunkRule<T, S>
-): AsyncGenerator<T[]> {
-  let chunk: { items: T[]; state: S } | undefined;
-  for await (const item of source) {
-    if (chunk !== undefined && fits(chunk.state, item)) {
-      chunk.items.push(item);
-      chunk.state = add(chunk.state, item);
-    } else {
-      if (chunk !== undefined) {
-        yield chunk.items;
+export function chunks<T, S>({
+  start,
+  fits,
+  add,
+}: ChunkRule<T, S>): (source: AsyncIterable<T>) => AsyncGenerator<T[]> {
+  return async function* (source) {
+    let chunk: { items: T[]; state: S } | undefined;
+    for await (const item of source) {
+      if (chunk !== undefined && fits(chunk.state, item)) {
+        chunk.items.push(item);
+        chunk.state = add(chunk.state, item);
+      } else {
+        if (chunk !== undefined) {
+          yield chunk.items;
+        }
+        chunk = { items: [item], state: start(item) };
       }
-      chunk = { items: [item], state: start(item) };
     }
-  }
-  if (chunk !== undefined) {
-    yield chunk.items;
-  }
+    if (chunk !== undefined) {
+      yield chunk.items;
+    }
+  };
 }
 
-export async function* map<T, U>(
-  source: AsyncIterable<T>,
+export function map<T, U>(
   transform: (item: T) => U | Promise<U>
-): AsyncGenerator<U> {
-  for await (const item of source) {
-    yield await transform(item);
-  }
+): (source: AsyncIterable<T>) => AsyncGenerator<U> {
+  return async function* (source) {
+    for await (const item of source) {
+      yield await transform(item);
+    }
+  };
 }
