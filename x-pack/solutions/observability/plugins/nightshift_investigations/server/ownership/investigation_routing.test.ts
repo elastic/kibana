@@ -13,9 +13,11 @@ import {
   decideHandover,
   getRoutingView,
   setAffectedTeams,
+  setInvestigationServices,
   setResponsibleTeam,
   type RoutingDeps,
 } from './investigation_routing';
+import { offerHandover } from './recorder_ownership';
 import { setupOwnership } from './ownership_test_utils';
 
 const request = httpServerMock.createKibanaRequest();
@@ -369,5 +371,106 @@ describe('affected teams a person adds or removes', () => {
     await setAffectedTeams(deps, 'c1', { add: ['db', 'web'], remove: ['other'] });
 
     expect(conversations.patchMetadata).not.toHaveBeenCalled();
+  });
+});
+
+describe('causal and impacted services a person chooses', () => {
+  const owned = (name: string) => [{ name, status: 'accepted' as const }] as never;
+
+  it('writes the two lists and the combined list, and leaves the teams and routing alone', async () => {
+    const { deps, metadata } = setup([{ slug: 'web' }], {
+      team: 'web',
+      teams: ['web'],
+      services: ['frontend', 'postgres'],
+      routing: 'routed',
+    });
+
+    await setInvestigationServices(deps, 'c1', {
+      causal: [' Checkout '],
+      impacted: ['Frontend', 'checkout', 'cart, search'],
+    });
+
+    expect(metadata()).toMatchObject({
+      causal_services: ['checkout'],
+      impacted_services: ['frontend', 'cart', 'search'],
+      // The alerted-on service stays first while it is listed.
+      services: ['frontend', 'cart', 'search', 'checkout'],
+      services_set_by_person: true,
+      team: 'web',
+      teams: ['web'],
+      routing: 'routed',
+    });
+  });
+
+  it('offers the owner of the causal service as a hand-off, never makes it responsible', async () => {
+    const { deps, metadata } = setup(
+      [{ slug: 'web' }, { slug: 'db', services: owned('postgres') }],
+      { team: 'web', teams: ['web'], routing: 'routed' }
+    );
+
+    await setInvestigationServices(deps, 'c1', { causal: ['postgres'], impacted: ['frontend'] });
+
+    expect(metadata()).toMatchObject({
+      handover_team: 'db',
+      handover_service: 'postgres',
+      team: 'web',
+      teams: ['web'],
+    });
+  });
+
+  it('offers nothing for an owner that is already responsible or was declined, and drops a stale offer', async () => {
+    const { deps, metadata } = setup(
+      [
+        { slug: 'web', services: owned('frontend') },
+        { slug: 'db', services: owned('postgres') },
+      ],
+      {
+        team: 'web',
+        teams: ['web'],
+        removed_teams: ['db'],
+        handover_team: 'db',
+        handover_service: 'postgres',
+      }
+    );
+
+    await setInvestigationServices(deps, 'c1', { causal: ['frontend', 'postgres'], impacted: [] });
+
+    expect(metadata()).toMatchObject({ handover_team: '', handover_service: '' });
+  });
+
+  it('can clear the causal service', async () => {
+    const { deps, metadata } = setup([], { services: ['frontend', 'postgres'] });
+
+    await setInvestigationServices(deps, 'c1', { causal: [], impacted: ['postgres'] });
+
+    expect(metadata()).toMatchObject({
+      causal_services: [],
+      impacted_services: ['postgres'],
+      services: ['postgres'],
+    });
+  });
+});
+
+describe('the cause the findings name', () => {
+  it('becomes the causal service, unless a person chose the services', async () => {
+    const first = setup([], {});
+    await offerHandover({
+      ownership: first.client as never,
+      request,
+      conversations: first.conversations,
+      conversationId: 'c1',
+      causeService: 'Postgres',
+    });
+    expect(first.metadata()).toMatchObject({ causal_services: ['postgres'] });
+
+    const chosen = setup([], { services_set_by_person: true, causal_services: ['cart'] });
+    await offerHandover({
+      ownership: chosen.client as never,
+      request,
+      conversations: chosen.conversations,
+      conversationId: 'c1',
+      causeService: 'postgres',
+    });
+    expect(chosen.metadata()).toMatchObject({ causal_services: ['cart'] });
   });
 });

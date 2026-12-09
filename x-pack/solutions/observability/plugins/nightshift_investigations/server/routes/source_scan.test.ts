@@ -263,14 +263,27 @@ describe('data scan routes (source elasticsearch)', () => {
     return { ...base, es };
   };
 
+  it('treats connector_id "data" (the local scan\'s own id, sent back by the client) as the local scan', async () => {
+    const { call, deps, es } = setupData();
+    const started = await call(start, {
+      path: { source: 'elasticsearch' },
+      body: { connector_id: 'data' },
+    });
+    expect(started).toMatchObject({
+      started: true,
+      status: { connector_id: 'data', connector_name: 'Elasticsearch data' },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle(10);
+    expect(deps.listSandboxConnectors).not.toHaveBeenCalled();
+    expect(es.search).toHaveBeenCalledTimes(3);
+  });
+
   it('starts once per space with no connector, lists it as Elasticsearch data, and feeds the map', async () => {
     const { call, deps, es, objects, ownership } = setupData();
     const weave = jest.spyOn(ownership.client, 'weave');
 
-    const started = await call(start, {
-      path: { source: 'elasticsearch' },
-      body: { connector_id: 'ignored' },
-    });
+    const started = await call(start, { path: { source: 'elasticsearch' } });
     expect(started).toMatchObject({
       started: true,
       status: {
@@ -413,5 +426,199 @@ describe('check source route', () => {
   it("rejects a connector that is not the caller's or not of the source", async () => {
     await expect(call('github', github, jest.fn(), 'other')).rejects.toThrow(/not found/);
     await expect(call('pagerduty', rootly, jest.fn(), 'nope')).rejects.toThrow(/not found/);
+  });
+});
+
+describe('Elasticsearch connector scans (source elasticsearch with connector_id)', () => {
+  const services = {
+    aggregations: {
+      services: {
+        buckets: [{ key: 'checkout', environments: { buckets: [{ key: 'production' }] } }],
+      },
+    },
+  };
+  const empty = { aggregations: { services: { buckets: [] } } };
+  const connectors = [
+    { id: 'es-eu', name: 'EU cluster', connector_type_id: '.elasticsearch' },
+    { id: 'es-us', name: 'US cluster', connector_type_id: '.elasticsearch' },
+    { id: 'gh', name: 'GitHub', connector_type_id: '.github' },
+  ];
+
+  /** Local client and connector both answer; `answerConnector` decides what the connector says. */
+  const setupConnectors = (
+    answerConnector: (id: string, params: { subActionParams: { index: string } }) => unknown = (
+      _id,
+      { subActionParams }
+    ) => ({ status: 'ok', data: subActionParams.index === 'traces-*' ? empty : services })
+  ) => {
+    const base = setup();
+    const local = { search: jest.fn(async () => services) };
+    const executeConnector = jest.fn(async (_request: unknown, id: string, params: never) =>
+      answerConnector(id, params)
+    );
+    Object.assign(base.deps, {
+      context: { core: Promise.resolve({ elasticsearch: { client: { asCurrentUser: local } } }) },
+      listSandboxConnectors: async () => connectors,
+      executeConnector,
+    });
+    return { ...base, local, executeConnector };
+  };
+  const finish = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle(10);
+  };
+
+  it('runs the three searches through the connector and never the local client', async () => {
+    const { call, local, executeConnector, objects, ownership, deps } = setupConnectors();
+    const weave = jest.spyOn(ownership.client, 'weave');
+
+    const started = await call(start, {
+      path: { source: 'elasticsearch' },
+      body: { connector_id: 'es-eu' },
+    });
+    expect(started).toMatchObject({
+      started: true,
+      status: { source: 'elasticsearch', connector_id: 'es-eu', connector_name: 'EU cluster' },
+    });
+    await finish();
+
+    expect(local.search).not.toHaveBeenCalled();
+    expect(executeConnector).toHaveBeenCalledTimes(3);
+    for (const [, id, params] of executeConnector.mock.calls as Array<
+      [unknown, string, { subAction: string; subActionParams: Record<string, unknown> }]
+    >) {
+      expect(id).toBe('es-eu');
+      expect(params.subAction).toBe('search');
+      expect(params.subActionParams).toMatchObject({
+        size: 0,
+        timeout: '20s',
+        query: { range: { '@timestamp': { gte: 'now-1m' } } },
+      });
+    }
+    expect(
+      (executeConnector.mock.calls as unknown as Array<[unknown, string, never]>)
+        .map(
+          ([, , params]) => (params as { subActionParams: { index: string } }).subActionParams.index
+        )
+        .sort()
+    ).toEqual(['traces-*', 'traces-*,logs-*,metrics-*', 'traces-*,logs-*,metrics-*']);
+    expect(weave).toHaveBeenCalledTimes(1);
+    expect(objects.get('elasticsearch:es-eu')!.scans[0]).toMatchObject({
+      state: 'done',
+      connector_name: 'EU cluster',
+      counts: { services: 1, environments: 1 },
+    });
+    expect((await ownership.client.listServices(deps.request)).map(({ name }) => name)).toEqual([
+      'checkout',
+    ]);
+  });
+
+  it('keeps the local scan and each connector scan apart', async () => {
+    const { call, objects, executeConnector, local } = setupConnectors();
+    const localStart = await call(start, { path: { source: 'elasticsearch' } });
+    const eu = await call(start, {
+      path: { source: 'elasticsearch' },
+      body: { connector_id: 'es-eu' },
+    });
+    const us = await call(start, {
+      path: { source: 'elasticsearch' },
+      body: { connector_id: 'es-us' },
+    });
+    const ids = [localStart, eu, us].map(({ started, status }) => [started, status.connector_id]);
+    expect(ids).toEqual([
+      [true, 'data'],
+      [true, 'es-eu'],
+      [true, 'es-us'],
+    ]);
+    // Starting one again while it runs returns it, per key.
+    expect(
+      await call(start, { path: { source: 'elasticsearch' }, body: { connector_id: 'es-us' } })
+    ).toMatchObject({ started: false, status: { scan_id: us.status.scan_id } });
+    await finish();
+
+    expect([...objects.keys()].sort()).toEqual([
+      'elasticsearch:data',
+      'elasticsearch:es-eu',
+      'elasticsearch:es-us',
+    ]);
+    expect(local.search).toHaveBeenCalledTimes(3);
+    expect(executeConnector).toHaveBeenCalledTimes(6);
+    const listed = await call(list);
+    expect(
+      listed.connectors.map(({ connector_id: id, connector_name: name }) => [id, name])
+    ).toEqual(
+      expect.arrayContaining([
+        ['data', 'Elasticsearch data'],
+        ['es-eu', 'EU cluster'],
+        ['es-us', 'US cluster'],
+      ])
+    );
+  });
+
+  it('fails the scan with a friendly message and no secret when the connector cannot read', async () => {
+    const { call, objects } = setupConnectors(() => ({
+      status: 'error',
+      message: 'Elasticsearch error (security_exception): 403 forbidden for ApiKey abc123secret',
+    }));
+    await call(start, { path: { source: 'elasticsearch' }, body: { connector_id: 'es-eu' } });
+    await finish();
+    const scan = objects.get('elasticsearch:es-eu')!.scans[0];
+    expect(scan.state).toBe('failed');
+    expect(scan.error).toBe('The API key cannot read this source. Check its permissions.');
+    expect(JSON.stringify(scan)).not.toContain('abc123secret');
+  });
+
+  it('is partial, with a note, when only a later search fails', async () => {
+    const { call, objects } = setupConnectors((_id, { subActionParams }) =>
+      subActionParams.index === 'traces-*'
+        ? { status: 'error', message: 'Elasticsearch request failed: https://u:pw@es.example:9243' }
+        : { status: 'ok', data: services }
+    );
+    await call(start, { path: { source: 'elasticsearch' }, body: { connector_id: 'es-eu' } });
+    await finish();
+    const scan = objects.get('elasticsearch:es-eu')!.scans[0];
+    expect(scan).toMatchObject({ state: 'done', truncated: true, counts: { services: 1 } });
+    expect(scan.notes?.join(' ')).toMatch(/Could not read dependencies/);
+    expect(JSON.stringify(scan)).not.toContain('u:pw');
+  });
+
+  it('refuses a connector that is missing or not an Elasticsearch connector', async () => {
+    const { call, executeConnector } = setupConnectors();
+    for (const id of ['nope', 'gh']) {
+      await expect(
+        call(start, { path: { source: 'elasticsearch' }, body: { connector_id: id } })
+      ).rejects.toMatchObject({ output: { statusCode: 400 } });
+      await expect(
+        call(check, { path: { source: 'elasticsearch' }, body: { connector_id: id } })
+      ).rejects.toMatchObject({ output: { statusCode: 400 } });
+    }
+    expect(executeConnector).not.toHaveBeenCalled();
+  });
+
+  it('checks the connector with a size 0 search and answers ok or auth_failed', async () => {
+    const ok = setupConnectors(() => ({ status: 'ok', data: { took: 1, hits: { hits: [] } } }));
+    expect(
+      await ok.call(check, { path: { source: 'elasticsearch' }, body: { connector_id: 'es-eu' } })
+    ).toEqual({ result: 'ok' });
+    expect(ok.executeConnector).toHaveBeenCalledWith(
+      expect.anything(),
+      'es-eu',
+      expect.objectContaining({
+        subAction: 'search',
+        subActionParams: expect.objectContaining({ size: 0 }),
+      })
+    );
+
+    const denied = setupConnectors(() => ({
+      status: 'error',
+      message: 'Elasticsearch authentication failed. Check your API key or username/password.',
+    }));
+    expect(
+      await denied.call(check, {
+        path: { source: 'elasticsearch' },
+        body: { connector_id: 'es-eu' },
+      })
+    ).toMatchObject({ result: 'auth_failed', hint: expect.stringMatching(/Elasticsearch/) });
+    expect(JSON.stringify(denied.executeConnector.mock.results)).not.toMatch(/ApiKey/);
   });
 });

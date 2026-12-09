@@ -118,6 +118,7 @@ import { createOwnershipReportTool } from './tools/ownership_report/tool';
 import { createOwnershipLookupTool } from './tools/ownership_lookup/tool';
 import { createTimeConverterTool } from './tools/time_converter/tool';
 import { createSlackReadTool } from './tools/slack_read/tool';
+import { registerNightshiftSkills } from './skills/register_skills';
 import { createSandboxBashTool } from './tools/sandbox_bash/tool';
 import { createSandboxViewFileTool } from './tools/sandbox_bash/view_file_tool';
 import { createSandboxStrReplaceTool } from './tools/sandbox_bash/str_replace_tool';
@@ -523,6 +524,11 @@ export class NightshiftInvestigationsPlugin implements Plugin<
       });
       plugins.agentBuilder.tools.register({
         ...createSlackReadTool({ getActions: () => this.actionsStart }),
+        availability: sandboxToolAvailability,
+      });
+      // DEMO ONLY: skills the assistant loads to set up a team's automations or onboarding.
+      registerNightshiftSkills({
+        agentBuilder: plugins.agentBuilder,
         availability: sandboxToolAvailability,
       });
       if (this.decisionTreesEnabled) {

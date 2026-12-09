@@ -8,6 +8,7 @@
 import {
   isAllowedBuiltinAttachment,
   isAllowedBuiltinTool,
+  isAllowedBuiltinSkill,
   isAllowedCycleHook,
   isAllowedSkillRegistration,
 } from './allow_lists';
@@ -35,6 +36,14 @@ describe('isAllowedBuiltinTool', () => {
 
   it('rejects unlisted tool ids', () => {
     expect(isAllowedBuiltinTool('agentic_investigations.not_a_tool')).toBe(false);
+  });
+});
+
+describe('isAllowedBuiltinSkill', () => {
+  it('allows the Nightshift skills', () => {
+    expect(isAllowedBuiltinSkill('nightshift-team-automations')).toBe(true);
+    expect(isAllowedBuiltinSkill('nightshift-onboard-team')).toBe(true);
+    expect(isAllowedBuiltinSkill('nightshift-team-detections')).toBe(true);
   });
 });
 

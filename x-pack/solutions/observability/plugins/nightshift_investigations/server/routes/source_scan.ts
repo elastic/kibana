@@ -24,6 +24,7 @@ import { getWikiNotEnabledMessage } from './error_messages';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
 import { resolveImportConnector } from './import_connector';
 import { wikiWritePrivileges } from './write_wiki_page';
+import { connectorDataScanSearch, elasticsearchCheckParams } from '../data_scan/connector_search';
 import { createPagerDutyClient } from '../pagerduty/pagerduty_client';
 import { createRootlyClient } from '../rootly/rootly_client';
 import {
@@ -53,6 +54,12 @@ const SOURCE_SERVICES = {
   },
 };
 
+const ES_CONNECTOR_TYPE_ID = '.elasticsearch';
+const esConnectorNotFound = (id: string) =>
+  badRequest(
+    `Connector "${id}" was not found, or it is not an Elasticsearch connector you can use.`
+  );
+
 const sourceParam = z.enum(SCAN_SOURCES);
 
 export const startSourceScanRoute = createNightshiftInvestigationsServerRoute({
@@ -61,7 +68,7 @@ export const startSourceScanRoute = createNightshiftInvestigationsServerRoute({
     access: 'internal',
     summary: 'Start the first scan of a connected source',
     description:
-      'Starts the first pass over GitHub, Rootly or PagerDuty in the background and returns at once with a scan id. One scan runs per source at a time: while one is running its status is returned instead. Read its progress with GET on the same path. The source elasticsearch is the data scan: it reads services, where they run and what they call from the telemetry in this cluster, as the caller, over the last 7 days; it has no connector (connector_id is ignored) and runs once per space at a time.',
+      'Starts the first pass over GitHub, Rootly or PagerDuty in the background and returns at once with a scan id. One scan runs per source at a time: while one is running its status is returned instead. Read its progress with GET on the same path. The source elasticsearch is the data scan: it reads services, where they run and what they call from the telemetry in this cluster, as the caller, over the last minute; without connector_id it reads this cluster as the caller (once per space at a time); with the id of an External Elasticsearch connector (.elasticsearch) it runs the same searches on that remote cluster through the connector, once per connector.',
   },
   security: { authz: { requiredPrivileges: wikiWritePrivileges } },
   params: z.object({
@@ -105,6 +112,26 @@ export const startSourceScanRoute = createNightshiftInvestigationsServerRoute({
       getObservedNames: async () => (await getSeenServices(request)).map(({ name }) => name),
     };
     const getWikiStore = () => getWikiPageStore(request);
+
+    // `data` is the local scan's own id (the client passes it back), never a connector.
+    if (source === DATA_SCAN_SOURCE && requested && requested !== DATA_SCAN_CONNECTOR_ID) {
+      // A remote cluster, read through the caller's connector: Actions keeps the credentials.
+      const connector = (await listSandboxConnectors(request)).find(({ id }) => id === requested);
+      if (!connector || connector.connector_type_id !== ES_CONNECTOR_TYPE_ID) {
+        throw esConnectorNotFound(requested);
+      }
+      return scanJobs.start({
+        spaceId: getSpaceId(request),
+        source,
+        connectorId: connector.id,
+        connectorName: connector.name,
+        store,
+        run: dataScanRunner({
+          ...shared,
+          search: connectorDataScanSearch((call) => executeConnector(request, connector.id, call)),
+        }),
+      });
+    }
 
     if (source === DATA_SCAN_SOURCE) {
       // No connector and no credentials: the caller's own access to the data is the limit.
@@ -190,7 +217,7 @@ export const checkSourceRoute = createNightshiftInvestigationsServerRoute({
     access: 'internal',
     summary: 'Check that a connector of a source can sign in',
     description:
-      'Makes one small read-only request (PagerDuty GET /abilities, Rootly GET /teams?page[size]=1, GitHub a one-result repository search) with the connector credentials and answers ok, auth_failed (401 or 403, with a hint) or unreachable (timeout or server error: go on and scan). Never returns the credentials.',
+      'Makes one small read-only request (Elasticsearch a size 0 search, PagerDuty GET /abilities, Rootly GET /teams?page[size]=1, GitHub a one-result repository search) with the connector credentials and answers ok, auth_failed (401 or 403, with a hint) or unreachable (timeout or server error: go on and scan). Never returns the credentials.',
   },
   security: { authz: { requiredPrivileges: wikiWritePrivileges } },
   params: z.object({
@@ -209,8 +236,19 @@ export const checkSourceRoute = createNightshiftInvestigationsServerRoute({
     const { source } = params.path;
     const connectorId = params.body.connector_id;
     if (source === DATA_SCAN_SOURCE) {
-      // Nothing to sign in to: the data scan runs as the caller.
-      return { result: 'ok' };
+      if (connectorId === DATA_SCAN_CONNECTOR_ID) {
+        // The local data scan has no connector: nothing to sign in to, it runs as the caller.
+        return { result: 'ok' };
+      }
+      const connector = (await listSandboxConnectors(request)).find(({ id }) => id === connectorId);
+      if (!connector || connector.connector_type_id !== ES_CONNECTOR_TYPE_ID) {
+        throw esConnectorNotFound(connectorId);
+      }
+      return checkCredentials({
+        source,
+        native: true,
+        execute: () => executeConnector(request, connector.id, elasticsearchCheckParams),
+      });
     }
 
     if (source === 'github') {

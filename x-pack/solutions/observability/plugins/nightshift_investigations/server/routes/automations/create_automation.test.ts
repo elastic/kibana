@@ -102,6 +102,16 @@ it('stores tags and the requested enabled state', async () => {
   expect(result).toMatchObject({ tags: ['oncall'], isEnabled: true });
 });
 
+it('stores the teams of the automation', async () => {
+  const result = await call({ teams: ['payments', 'search'] });
+
+  expect(soClient.create).toHaveBeenCalledWith(
+    'nightshift-automation',
+    expect.objectContaining({ teams: ['payments', 'search'] })
+  );
+  expect(result).toMatchObject({ teams: ['payments', 'search'] });
+});
+
 it('turns the UI channel action into an investigation lifecycle destination', async () => {
   const completion = { action: 'post_to_slack', targetMode: 'channel', destination: 'C012ABCDEF' };
   const result = await call({ completions: [completion] });

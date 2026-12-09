@@ -70,6 +70,8 @@ export interface NightshiftAutomationAttributes {
   name: string;
   description?: string;
   tags?: string[];
+  /** Team slugs this automation belongs to. */
+  teams?: string[];
   author?: string;
   automationType: AutomationType;
   isEnabled: boolean;

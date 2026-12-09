@@ -43,6 +43,28 @@ const WRITE_BATCH = 100;
 
 export type DataScanEsClient = Pick<ElasticsearchClient, 'search'>;
 
+/**
+ * Runs one of the fixed searches (queries.ts) and returns the Elasticsearch response. The local
+ * scan reads with the caller's client; a connector scan reads the remote cluster through the
+ * connector (see connector_search.ts). Both share the builders and the parsing.
+ */
+export type DataScanSearch = (
+  body: object,
+  options: { requestTimeout: number; signal: AbortSignal }
+) => Promise<unknown>;
+
+/** The local cluster, as the person who started the scan. */
+export const localDataScanSearch =
+  (esClient: DataScanEsClient): DataScanSearch =>
+  (body, { requestTimeout, signal }) => {
+    // The bodies are fixed (queries.ts); the client's typed overloads add nothing here.
+    const run = esClient.search as unknown as (
+      params: object,
+      options: { requestTimeout: number; maxRetries: number; signal: AbortSignal }
+    ) => Promise<unknown>;
+    return run.call(esClient, body, { requestTimeout, maxRetries: 0, signal });
+  };
+
 const ago = (iso: string | undefined, now: Date): string | undefined => {
   if (!iso) {
     return undefined;
@@ -105,6 +127,7 @@ interface Searched<T> {
 
 export const scanData = async ({
   esClient,
+  search: runSearch = localDataScanSearch(esClient as DataScanEsClient),
   ownership,
   request,
   progress,
@@ -113,7 +136,9 @@ export const scanData = async ({
   totalTimeoutMs = DATA_SCAN_TOTAL_TIMEOUT_MS,
   queryTimeoutMs = DATA_SCAN_QUERY_TIMEOUT_MS,
 }: {
-  esClient: DataScanEsClient;
+  /** The local cluster's client; pass `search` instead to read through a connector. */
+  esClient?: DataScanEsClient;
+  search?: DataScanSearch;
   /** Already wrapped by scanOwnership: writes carry the scan and feed the map. */
   ownership: OwnershipClient;
   request: KibanaRequest;
@@ -135,14 +160,8 @@ export const scanData = async ({
     parse: (answer: never) => T
   ): Promise<Searched<T>> => {
     try {
-      // The bodies are fixed (queries.ts); the client's typed overloads add nothing here.
-      const run = esClient.search as unknown as (
-        params: object,
-        options: { requestTimeout: number; maxRetries: number; signal: AbortSignal }
-      ) => Promise<unknown>;
-      const answer = await run.call(esClient, body, {
+      const answer = await runSearch(body, {
         requestTimeout: queryTimeoutMs,
-        maxRetries: 0,
         signal: budget.signal,
       });
       return { value: parse(answer as never) };

@@ -116,6 +116,12 @@ export const offerHandover = async ({
   }
   const { metadata = {} } = await conversations.get(conversationId);
   const [service] = splitServices(causeService);
+  // The cause the findings name is the causal service, unless a person already chose the services.
+  if (service && metadata.services_set_by_person !== true) {
+    if (asList(metadata.causal_services).join('\n') !== service) {
+      await conversations.patchMetadata(conversationId, { causal_services: [service] });
+    }
+  }
   const teams = await ownership.listTeams(request);
   const owner = service
     ? teams.find(

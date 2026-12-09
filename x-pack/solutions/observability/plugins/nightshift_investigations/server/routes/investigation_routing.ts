@@ -13,6 +13,7 @@ import {
   decideHandover,
   getRoutingView,
   setAffectedTeams,
+  setInvestigationServices,
   setResponsibleTeam,
   type RoutingDeps,
 } from '../ownership/investigation_routing';
@@ -139,9 +140,41 @@ export const setAffectedTeamsRoute = createNightshiftInvestigationsServerRoute({
   },
 });
 
+const serviceName = z.string().min(1).max(MAX_NAME_LENGTH);
+
+export const setInvestigationServicesRoute = createNightshiftInvestigationsServerRoute({
+  endpoint: 'POST /internal/nightshift/investigations/{id}/_services',
+  options: {
+    access: 'internal',
+    summary: 'Set the causal and the impacted services of an investigation',
+    description:
+      'Neither list routes: nothing here changes who the investigation goes to. A causal service owned by another team offers a hand-off for a person to accept.',
+  },
+  security: manageSecurity,
+  params: z.object({
+    path: idParam,
+    body: z.object({
+      causal: z.array(serviceName).max(50),
+      impacted: z.array(serviceName).max(50),
+    }),
+  }),
+  handler: async ({ request, params, getRoutingDeps }) => {
+    try {
+      await setInvestigationServices(await withDeps(getRoutingDeps, request), params.path.id, {
+        causal: params.body.causal,
+        impacted: params.body.impacted,
+      });
+      return { acknowledged: true };
+    } catch (error) {
+      return rethrow(error);
+    }
+  },
+});
+
 export const investigationRoutingRoutes = {
   ...getInvestigationRoutingRoute,
   ...setResponsibleTeamRoute,
   ...decideHandoverRoute,
   ...setAffectedTeamsRoute,
+  ...setInvestigationServicesRoute,
 };

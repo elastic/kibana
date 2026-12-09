@@ -64,6 +64,7 @@ export const updateAutomationRoute = createNightshiftInvestigationsServerRoute({
         name: z.string().min(1).max(500).optional(),
         description: z.string().max(5000).nullable().optional(),
         tags: z.array(z.string().max(32)).max(50).optional(),
+        teams: z.array(z.string().max(256)).max(50).optional(),
         isEnabled: z.boolean().optional(),
         trigger: z.object({ rows: z.array(triggerRowSchema).min(1).max(100) }).optional(),
         execution: z
@@ -121,6 +122,7 @@ export const updateAutomationRoute = createNightshiftInvestigationsServerRoute({
         name: body.name,
         description: body.description,
         tags: body.tags,
+        teams: body.teams,
         isEnabled: body.isEnabled,
         trigger: body.trigger,
         completions: body.completions,

@@ -6,7 +6,7 @@
  */
 
 import type { KibanaRequest, Logger } from '@kbn/core/server';
-import { scanData, type DataScanEsClient } from '../data_scan/scan_data';
+import { scanData, type DataScanEsClient, type DataScanSearch } from '../data_scan/scan_data';
 import type { OwnershipClient } from '../ownership/ownership_client';
 import type { WikiPageStore } from '../wiki/page_store';
 import type { CallGithubTool } from '../github/import_github';
@@ -87,12 +87,19 @@ export const withWeave =
  */
 export const dataScanRunner = ({
   esClient,
+  search,
   ...shared
-}: Omit<Shared, 'connectorId'> & { esClient: DataScanEsClient }): ScanRunner =>
+}: Omit<Shared, 'connectorId'> & {
+  /** The local cluster, as the caller. */
+  esClient?: DataScanEsClient;
+  /** Or any other way to run the searches: an Elasticsearch connector's remote cluster. */
+  search?: DataScanSearch;
+}): ScanRunner =>
   withWeave(
     (progress) =>
       scanData({
         esClient,
+        search,
         ownership: scanOwnership(shared.ownership, progress),
         request: shared.request,
         progress,

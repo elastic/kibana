@@ -11,6 +11,9 @@ import { SLACK_READ_TOOL_ID } from '../../tools/slack_read/tool';
 import { SANDBOX_BASH_TOOL_ID } from '../../tools/sandbox_bash/tool';
 import { SANDBOX_VIEW_FILE_TOOL_ID } from '../../tools/sandbox_bash/view_file_tool';
 import { NIGHTSHIFT_ASSISTANT_AGENT_ID } from '../../../common';
+import { ONBOARD_TEAM_SKILL_ID } from '../../skills/onboard_team_skill';
+import { TEAM_AUTOMATIONS_SKILL_ID } from '../../skills/team_automations_skill';
+import { TEAM_DETECTIONS_SKILL_ID } from '../../skills/team_detections_skill';
 import type { NightshiftAgentTypeOptions } from '../investigation';
 import { buildNightshiftAgentConfiguration } from '../investigation';
 
@@ -135,6 +138,8 @@ export const getAssistantAgentType = (
   baseConfiguration: buildNightshiftAgentConfiguration({
     ...options,
     instructions: ASSISTANT_INSTRUCTIONS,
+    // DEMO ONLY: short asks like "Help the X team set up automations" rely on these skills.
+    skillIds: [TEAM_AUTOMATIONS_SKILL_ID, ONBOARD_TEAM_SKILL_ID, TEAM_DETECTIONS_SKILL_ID],
   }),
 });
 

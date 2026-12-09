@@ -82,3 +82,43 @@ describe('POST /internal/nightshift/investigations/{id}/_affected', () => {
     expect(params.safeParse({ path: { id: 'c1' }, body: { add: ['pay'] } }).success).toBe(true);
   });
 });
+
+describe('POST /internal/nightshift/investigations/{id}/_services', () => {
+  const endpoint = 'POST /internal/nightshift/investigations/{id}/_services';
+
+  it('sets the causal and impacted services on the investigation', async () => {
+    const { getRoutingDeps, metadata } = setup({ team: 'web', teams: ['web'] });
+
+    await expect(
+      route(endpoint).handler({
+        request: { spaceId: 'default' },
+        params: { path: { id: 'c1' }, body: { causal: ['postgres'], impacted: ['checkout'] } },
+        getRoutingDeps,
+      })
+    ).resolves.toEqual({ acknowledged: true });
+    expect(metadata()).toMatchObject({
+      causal_services: ['postgres'],
+      impacted_services: ['checkout'],
+      services: ['checkout', 'postgres'],
+      team: 'web',
+    });
+  });
+
+  it('answers 404 when investigations are not available', async () => {
+    await expect(
+      route(endpoint).handler({
+        request: { spaceId: 'default' },
+        params: { path: { id: 'c1' }, body: { causal: [], impacted: [] } },
+        getRoutingDeps: async () => undefined,
+      })
+    ).rejects.toMatchObject({ output: { statusCode: 404 } });
+  });
+
+  it('needs both lists, which may be empty', () => {
+    const { params } = route(endpoint);
+    expect(params.safeParse({ path: { id: 'c1' }, body: { impacted: [] } }).success).toBe(false);
+    expect(
+      params.safeParse({ path: { id: 'c1' }, body: { causal: [], impacted: [] } }).success
+    ).toBe(true);
+  });
+});

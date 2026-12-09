@@ -42,8 +42,10 @@ export type ScanSource = (typeof SCAN_SOURCES)[number];
 
 /**
  * The data scan (source `elasticsearch`): learns services, where they run and what they call from
- * the cluster's own telemetry, as the person who starts it. It has no connector: there is one per
- * space, saved under this connector id, and `connector_id` in a start request is ignored.
+ * the cluster's own telemetry, as the person who starts it. Without `connector_id` it reads this
+ * cluster: one per space, saved under this connector id. With the id of an External Elasticsearch
+ * connector (`.elasticsearch`) it runs the same searches on that remote cluster through the
+ * connector, saved per connector under its own id.
  */
 export const DATA_SCAN_SOURCE = 'elasticsearch' as const satisfies ScanSource;
 export const DATA_SCAN_CONNECTOR_ID = 'data';
@@ -57,6 +59,9 @@ export const SCAN_SOURCE_BY_CONNECTOR_TYPE: Readonly<Record<string, ScanSource>>
   '.github': 'github',
   '.rootly': 'rootly',
   '.pagerduty_mcp': 'pagerduty',
+  // An External Elasticsearch connector: the same searches as the local data scan, run on its
+  // remote cluster through the connector.
+  '.elasticsearch': 'elasticsearch',
 };
 
 /**

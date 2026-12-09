@@ -330,6 +330,10 @@ export const AGENT_BUILDER_BUILTIN_SKILLS = [
   'skill-management',
   'connector-authoring',
   'connector-discovery',
+  // DEMO ONLY: Nightshift agent skills (nightshift_investigations).
+  'nightshift-team-automations',
+  'nightshift-onboard-team',
+  'nightshift-team-detections',
 ] as const;
 
 export type AgentBuilderBuiltinSkill = (typeof AGENT_BUILDER_BUILTIN_SKILLS)[number];

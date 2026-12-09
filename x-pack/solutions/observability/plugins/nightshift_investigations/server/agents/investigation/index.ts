@@ -105,6 +105,8 @@ export interface InvestigationAgentTypeOptions {
   investigationToolsEnabled?: boolean;
   /** The proposals plugin is enabled, so `proposals.create` is registered. */
   proposalsEnabled?: boolean;
+  /** Agent Builder skills the agent loads on demand, by id. */
+  skillIds?: string[];
   /** Resolves the space's custom context block, appended to the instructions on every run. */
   getCustomContextInstructions?: (ctx: AgentConfigContext) => Promise<string>;
   /**
@@ -199,6 +201,7 @@ export const buildNightshiftAgentConfiguration = ({
   investigationToolsEnabled,
   proposalsEnabled,
   standalone = false,
+  skillIds = [],
   getCustomContextInstructions,
   getInheritedConnectorIds,
   logger,
@@ -216,7 +219,7 @@ export const buildNightshiftAgentConfiguration = ({
   }: ReturnType<typeof hooksFor>) =>
     ({
       instructions: agentInstructions,
-      skill_ids: [],
+      skill_ids: skillIds,
       tools: [
         {
           tool_ids: [

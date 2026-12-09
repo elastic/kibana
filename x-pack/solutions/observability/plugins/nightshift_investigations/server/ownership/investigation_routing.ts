@@ -341,3 +341,61 @@ export const decideHandover = async (
   );
   await writeTeamChange(conversations, conversationId, team, roles.team);
 };
+
+/** The most services an investigation keeps, causal and impacted together. */
+const MAX_INVESTIGATION_SERVICES = 50;
+
+/**
+ * A person chooses the causal services (the cause, which needs the fix) and the impacted ones
+ * (affected by it), as the header shows them. Neither routes: routing reads the alert's own
+ * service, so nothing here changes the investigation's teams. A causal service whose accepted
+ * owner is not responsible is offered as the hand-off, for a person to accept; an offer about a
+ * service no longer causal is dropped. The combined `services` list stays written, for the list's
+ * service filter and for readers that predate the two fields; its first entry (the alerted-on
+ * service) stays first while it is still listed.
+ */
+export const setInvestigationServices = async (
+  deps: RoutingDeps,
+  conversationId: string,
+  { causal, impacted }: { causal: string[]; impacted: string[] }
+): Promise<void> => {
+  const { conversations, ownership, request } = deps;
+  const { metadata = {} } = await conversations.get(conversationId);
+  const causalServices = splitServices(causal).slice(0, MAX_INVESTIGATION_SERVICES);
+  const impactedServices = splitServices(impacted)
+    .filter((name) => !causalServices.includes(name))
+    .slice(0, MAX_INVESTIGATION_SERVICES - causalServices.length);
+  const all = [...impactedServices, ...causalServices];
+  const [first] = splitServices(asList(metadata.services));
+  const services = first && all.includes(first) ? [first, ...all.filter((n) => n !== first)] : all;
+
+  const patch: Record<string, MetadataFieldValue> = {
+    causal_services: causalServices,
+    impacted_services: impactedServices,
+    services,
+    services_set_by_person: true,
+  };
+  const roles = readMetadata(metadata);
+  // The offer is worked out again from the causal services, so one that no longer fits goes.
+  if (text(metadata.handover_team)) {
+    patch.handover_team = '';
+    patch.handover_service = '';
+  }
+  if (causalServices.length > 0) {
+    const teams = await ownership.listTeams(request);
+    const responsible = new Set(responsibleRoles(roles).map(({ team_id: id }) => id));
+    for (const name of causalServices) {
+      const owner = teams.find(
+        (team) =>
+          team.status !== 'dismissed' &&
+          team.services.some((owned) => owned.name === name && isAccepted(owned.status))
+      );
+      if (owner && !responsible.has(owner.slug) && !roles.removed_teams.includes(owner.slug)) {
+        patch.handover_team = owner.slug;
+        patch.handover_service = name;
+        break;
+      }
+    }
+  }
+  await conversations.patchMetadata(conversationId, patch);
+};

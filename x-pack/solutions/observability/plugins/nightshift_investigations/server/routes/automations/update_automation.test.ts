@@ -81,6 +81,36 @@ it('replaces tags and keeps the other attributes', async () => {
   expect(result).toMatchObject({ id: 'automation-1', tags: ['triage'] });
 });
 
+it('sets the teams, and clears them with an empty list', async () => {
+  await call({ teams: ['payments'] });
+  expect(soClient.update).toHaveBeenLastCalledWith(
+    'nightshift-automation',
+    'automation-1',
+    expect.objectContaining({ teams: ['payments'], tags: ['oncall'] }),
+    { mergeAttributes: false }
+  );
+
+  await call({ teams: [] });
+  expect(soClient.update).toHaveBeenLastCalledWith(
+    'nightshift-automation',
+    'automation-1',
+    expect.objectContaining({ teams: [] }),
+    { mergeAttributes: false }
+  );
+});
+
+it('keeps the teams when the update does not mention them', async () => {
+  soClient.get.mockResolvedValue({ attributes: { ...existing, teams: ['payments'] } });
+  await call({ name: 'Renamed' });
+
+  expect(soClient.update).toHaveBeenCalledWith(
+    'nightshift-automation',
+    'automation-1',
+    expect.objectContaining({ teams: ['payments'], name: 'Renamed' }),
+    { mergeAttributes: false }
+  );
+});
+
 it('keeps the backing workflow link when saving', async () => {
   await call({ name: 'Triage renamed' });
 

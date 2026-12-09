@@ -197,6 +197,37 @@ describe('createScanJobManager', () => {
     await settle();
   });
 
+  it('stops a scan whose live map was read and then left unread', async () => {
+    const { store } = setupScanStatusStore();
+    const manager = createScanJobManager({ newId, heartbeatMs: 10, orphanAfterMs: 30 });
+    const gate = deferred();
+    const { status } = await startIn(manager, store, () => gate.promise);
+    await manager.readFeed({ spaceId: 'default', store, scanIds: [status.scan_id] });
+
+    await wait(80);
+
+    expect((await manager.getScan('default', store, status.scan_id))?.state).toBe('stopped');
+    gate.resolve();
+    await settle();
+  });
+
+  it('leaves a running scan nobody ever read alone, and one that is still being read', async () => {
+    const { store } = setupScanStatusStore();
+    const manager = createScanJobManager({ newId, heartbeatMs: 10, orphanAfterMs: 30 });
+    const gate = deferred();
+    const unread = await startIn(manager, store, () => gate.promise);
+    const read = await startIn(manager, store, () => gate.promise, { connectorId: 'gh2' });
+    for (let i = 0; i < 6; i += 1) {
+      await manager.readFeed({ spaceId: 'default', store, scanIds: [read.status.scan_id] });
+      await wait(15);
+    }
+
+    expect((await manager.getScan('default', store, unread.status.scan_id))?.state).toBe('running');
+    expect((await manager.getScan('default', store, read.status.scan_id))?.state).toBe('running');
+    gate.resolve();
+    await settle();
+  });
+
   it('saves progress through a throttled writer, not once per update', async () => {
     const { store, writes } = setupScanStatusStore();
     const manager = createScanJobManager({ newId, writeIntervalMs: 30 });

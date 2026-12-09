@@ -31,7 +31,14 @@ export const DEFAULT_SCAN_RETENTION_MS = 60 * 60 * 1000;
 /** Progress is saved at most this often; the heartbeat and the end are saved at once. */
 export const DEFAULT_STATUS_WRITE_INTERVAL_MS = 5 * 1000;
 
+/**
+ * A running scan whose live map was being read and then nobody read it for this long is orphaned
+ * (the page was closed): it stops itself, so it does not burn tokens for no one.
+ */
+export const DEFAULT_ORPHAN_AFTER_MS = 5 * 60 * 1000;
+
 const STOPPED_ERROR = 'Stopped before it finished.';
+const ORPHANED_ERROR = 'Stopped: nobody was watching it. Run it again to continue.';
 
 /** What a runner reports while it works; the status shows it to whoever polls. */
 export interface ScanProgress {
@@ -127,6 +134,8 @@ interface LiveScan {
   status: SourceScanStatus;
   controller: AbortController;
   finishedAt?: number;
+  /** When the live map last read this scan's feed; unset if it never did. */
+  lastReadAt?: number;
   /** Ends the scan (once) and saves the final status. */
   end: (state: 'done' | 'failed' | 'stopped', error?: string) => void;
 }
@@ -150,6 +159,7 @@ export const createScanJobManager = ({
   timeoutMs = DEFAULT_SCAN_TIMEOUT_MS,
   retentionMs = DEFAULT_SCAN_RETENTION_MS,
   heartbeatMs = SCAN_HEARTBEAT_MS,
+  orphanAfterMs = DEFAULT_ORPHAN_AFTER_MS,
   writeIntervalMs = DEFAULT_STATUS_WRITE_INTERVAL_MS,
   feed = createScanFeed({ now: () => now().getTime() }),
 }: {
@@ -159,6 +169,7 @@ export const createScanJobManager = ({
   timeoutMs?: number;
   retentionMs?: number;
   heartbeatMs?: number;
+  orphanAfterMs?: number;
   writeIntervalMs?: number;
   feed?: ScanFeed;
 } = {}): ScanJobManager => {
@@ -251,6 +262,16 @@ export const createScanJobManager = ({
       pendingTimer ??= setTimeout(flush, writeIntervalMs);
     };
     const heartbeat = setInterval(() => {
+      // A scan someone was watching and nobody watches any more stops itself.
+      if (
+        scan.lastReadAt !== undefined &&
+        !finished &&
+        now().getTime() - scan.lastReadAt > orphanAfterMs
+      ) {
+        controller.abort();
+        scan.end('stopped', ORPHANED_ERROR);
+        return;
+      }
       status.heartbeat_at = now().toISOString();
       void flush();
     }, heartbeatMs);
@@ -427,6 +448,9 @@ export const createScanJobManager = ({
     readFeed: async ({ spaceId, store, scanIds, since, limit }) => {
       // A feed lives only in the process that ran the scan, and only for scans of this space.
       const mine = scanIds.filter((scanId) => live.get(scanId)?.spaceId === spaceId);
+      for (const scanId of mine) {
+        live.get(scanId)!.lastReadAt = now().getTime();
+      }
       const page = feed.read({ scanIds: mine, since, limit });
       const scans = (
         await Promise.all(scanIds.map((scanId) => getScan(spaceId, store, scanId)))

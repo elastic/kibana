@@ -58,6 +58,35 @@ describe('nightshift automation saved object', () => {
     });
   });
 
+  describe('model version 4', () => {
+    const baseV4 = { ...baseV3, completions: [] };
+
+    it('accepts team slugs and leaves them optional', () => {
+      expect(getSchemas('4')?.create?.validate(baseV4)).toEqual(baseV4);
+      expect(getSchemas('4')?.create?.validate({ ...baseV4, teams: ['payments'] })).toEqual({
+        ...baseV4,
+        teams: ['payments'],
+      });
+    });
+
+    it('rejects teams that are not a bounded list of strings', () => {
+      expect(() => getSchemas('4')?.create?.validate({ ...baseV4, teams: [1] })).toThrow();
+      expect(() =>
+        getSchemas('4')?.create?.validate({
+          ...baseV4,
+          teams: Array.from({ length: 51 }, (_, i) => `t${i}`),
+        })
+      ).toThrow();
+    });
+
+    it('keeps documents saved before teams valid, with no backfill', () => {
+      expect(getModelVersion(4)?.changes).toEqual([]);
+      expect(getSchemas('3')?.create?.validate({ ...baseV3, completions: [] })).not.toHaveProperty(
+        'teams'
+      );
+    });
+  });
+
   describe('model version 3', () => {
     const backfill = (completionValue: object) => {
       const change = getModelVersion(3)?.changes.find(({ type }) => type === 'data_backfill');

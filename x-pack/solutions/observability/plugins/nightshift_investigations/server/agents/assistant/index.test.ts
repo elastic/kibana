@@ -88,6 +88,18 @@ describe('Nightshift assistant agent type', () => {
     expect(investigator.tools?.[0]?.tool_ids).not.toContain('proposals.create');
   });
 
+  it('loads the Nightshift team skills, which the investigator does not', async () => {
+    const assistant = await configurationFor(getAssistantAgentType(options));
+    const investigator = await configurationFor(getInvestigationAgentType(options));
+
+    expect(assistant.skill_ids).toEqual([
+      'nightshift-team-automations',
+      'nightshift-onboard-team',
+      'nightshift-team-detections',
+    ]);
+    expect(investigator.skill_ids).toEqual([]);
+  });
+
   it('inherits the investigator saved connectors, deduplicated', async () => {
     const request = httpServerMock.createKibanaRequest();
     const getInheritedConnectorIds = jest.fn(async () => ['github', 'github', 'pagerduty']);
