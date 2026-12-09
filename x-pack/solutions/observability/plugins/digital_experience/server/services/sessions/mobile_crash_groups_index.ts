@@ -26,10 +26,11 @@ export interface MobileCrashGroupDocument {
   ios_report: boolean;
   /** Some crash of the group is a React Native JavaScript error. */
   javascript: boolean;
-  /** The latest crash's. */
+  /**
+   * The latest crash's exception type. Not its message or frames: application text that the
+   * documented summaries grant would expose without the raw logs' field-level security.
+   */
   type: string | null;
-  message: string | null;
-  top_frame: string | null;
   /** The session's crashes of the group; the times are when they happened. */
   count: number;
   first_time: string;
@@ -56,8 +57,6 @@ export const mobileCrashGroupsIndexMappings = {
     ios_report: { type: 'boolean' },
     javascript: { type: 'boolean' },
     type: keyword,
-    message: keyword,
-    top_frame: keyword,
     count,
     first_time: { type: 'date' },
     last_time: { type: 'date' },

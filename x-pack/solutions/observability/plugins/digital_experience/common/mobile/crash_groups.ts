@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import { esql, type ComposerQuery } from '@elastic/esql';
+import { Builder, esql, type ComposerQuery } from '@elastic/esql';
 import type { ESQLAstExpression, ESQLColumn } from '@elastic/esql/types';
 import { OTEL_LOGS_INDEX } from '../otel_data';
 import { SESSIONS_LOOKBACK_DAYS } from '../sessions';
-import { crashFingerprint, reportOsVersion, reportRelease } from './crash_fingerprint';
+import { crashFingerprint, reportOsVersion, reportRelease, topFrame } from './crash_fingerprint';
 import { CRASH_DELAY_MS, CRASH_TIME, inDiscoverRange } from './crash_time';
 import { isCrashEvent } from './crash_rate';
 import { mobileDocuments } from './documents';
@@ -105,6 +105,53 @@ export const sessionCrashEvents = (
     kind,
   });
 
+/** Whether `column` is one of `values`. */
+const isOneOf = (column: ESQLColumn, values: readonly string[]): ESQLAstExpression =>
+  Builder.expression.func.binary('in', [
+    column,
+    Builder.expression.list.tuple({
+      values: values.map((value) => Builder.expression.literal.string(value)),
+    }),
+  ]);
+
+/** The row of `crashGroupLabelsQuery`. */
+export interface CrashGroupLabelsRow {
+  [RESULT_COLUMNS.fingerprint]: string;
+  [RESULT_COLUMNS.message]?: string | null;
+  /** Empty without frames. */
+  [RESULT_COLUMNS.topFrame]?: string | null;
+}
+
+/**
+ * The message and top frame of each of `fingerprints`, its latest crash's in `sessionIds`. The
+ * summaries keep no application text, so it is read here, with the user's access to the raw logs.
+ * Only the listed groups' latest sessions are read and fingerprinted (a term filter on their ids),
+ * a few records per group rather than every crash of the range.
+ */
+export const crashGroupLabelsQuery = ({
+  serviceName,
+  sessionIds,
+  fingerprints,
+  kind,
+}: {
+  serviceName: string;
+  sessionIds: readonly string[];
+  fingerprints: readonly string[];
+  kind?: CrashGroupKind;
+}): ComposerQuery => {
+  // The summaries lowercase the id; EDOT iOS sends it in uppercase.
+  const ids = [...new Set(sessionIds.flatMap((id) => [id, id.toLowerCase(), id.toUpperCase()]))];
+  const logs = crashLogs().pipe`WHERE ${mobileColumn('serviceName')} == ${{
+    service_name: serviceName,
+  }}`.pipe`WHERE ${isOneOf(mobileColumn('sessionId'), ids)}`;
+  const crashTime = resultColumn('crashTime');
+  return withCrashFingerprint(crashesInRange(logs, undefined, (query) => query, { kind }))
+    .pipe`WHERE ${isOneOf(resultColumn('fingerprint'), fingerprints)}`.pipe`STATS
+      ${resultColumn('message')} = LAST(${mobileColumn('exceptionMessage')}, ${crashTime}),
+      ${resultColumn('topFrame')} = LAST(${topFrame()}, ${crashTime})
+    BY ${resultColumn('fingerprint')}`.pipe`LIMIT ${fingerprints.length}`;
+};
+
 /** Adds each crash's group as `fingerprint`. */
 export const withCrashFingerprint = (query: ComposerQuery): ComposerQuery =>
   query.pipe`EVAL ${resultColumn('fingerprint')} = ${crashFingerprint()}`;
@@ -118,9 +165,8 @@ export interface CrashGroupRow {
   [RESULT_COLUMNS.firstSeen]: string;
   [RESULT_COLUMNS.lastSeen]: string;
   [RESULT_COLUMNS.exceptionType]?: string | null;
-  [RESULT_COLUMNS.message]?: string | null;
-  /** Empty without frames. */
-  [RESULT_COLUMNS.topFrame]?: string | null;
+  /** The latest crash's session, which `crashGroupLabelsQuery` reads its message and frame from. */
+  [RESULT_COLUMNS.sessionId]?: string | null;
   [RESULT_COLUMNS.firstRelease]?: string | null;
   [RESULT_COLUMNS.lastRelease]?: string | null;
   /** Sessions with an EDOT iOS report of the group, whose fingerprint changes with every build. */

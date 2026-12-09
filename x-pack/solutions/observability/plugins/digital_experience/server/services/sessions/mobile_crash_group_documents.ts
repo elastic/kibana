@@ -53,8 +53,6 @@ export const toMobileCrashGroupDocuments = (rows: EsqlRow[]): MobileCrashGroupDo
         ios_report: numberOr(row.ios_reports, 0) > 0,
         javascript: numberOr(row.javascript_crashes, 0) > 0,
         type: stringOrNull(row.type),
-        message: stringOrNull(row.message),
-        top_frame: stringOrNull(row.top_frame),
         count: numberOr(row.count, 0),
         first_time: firstTime,
         last_time: lastTime,

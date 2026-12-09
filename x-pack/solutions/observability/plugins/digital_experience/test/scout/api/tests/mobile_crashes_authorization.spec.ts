@@ -53,6 +53,12 @@ const OTEL_TRACES_ONLY_ROLE = readOnly(['traces-*.otel-*']);
 /** Both Kibana privileges and the session summaries, but not the crash group summaries. */
 const SESSION_SUMMARIES_ONLY_ROLE = readOnly([MOBILE_SESSIONS_INDEX_PATTERN]);
 
+/** Both Kibana privileges and both summaries, but not the OTel logs, where crash messages are. */
+const SUMMARIES_ONLY_ROLE = readOnly([
+  MOBILE_SESSIONS_INDEX_PATTERN,
+  MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+]);
+
 /** Both Kibana privileges and the crash group summaries, but not the session summaries. */
 const CRASH_GROUP_SUMMARIES_ONLY_ROLE = readOnly([MOBILE_CRASH_GROUPS_INDEX_PATTERN]);
 
@@ -174,6 +180,32 @@ apiTest.describe(
 
         expect(isPartial).toBe(false);
         expect(crashGroups).toHaveLength(3);
+        expect(crashGroups.some(({ message }) => message !== null)).toBe(true);
+      }
+    );
+
+    apiTest(
+      "lists the crash groups without their messages or frames to a user who can't read the logs",
+      async ({ apiClient, esClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser(SUMMARIES_ONLY_ROLE);
+
+        const { crashGroups, isPartial } = await getGroups(apiClient, cookieHeader);
+
+        // The summaries grant gives no application text: it stays in the logs, under their access.
+        expect(isPartial).toBe(true);
+        expect(crashGroups).toHaveLength(3);
+        expect(
+          crashGroups.every(({ message, topFrame }) => message === null && topFrame === null)
+        ).toBe(true);
+        const { hits } = await esClient.search<Record<string, unknown>>({
+          index: MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+          size: 100,
+        });
+        expect(hits.hits.length).toBeGreaterThan(0);
+        hits.hits.forEach(({ _source }) => {
+          expect(_source).not.toHaveProperty('message');
+          expect(_source).not.toHaveProperty('top_frame');
+        });
       }
     );
 

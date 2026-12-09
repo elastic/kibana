@@ -8,8 +8,11 @@
 import { castArray } from 'lodash';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import {
+  CRASH_DELAY_MS,
   CRASH_NEW_LOOKBACK_DAYS,
+  crashGroupLabelsQuery,
   type CrashGroupHistoryRow,
+  type CrashGroupLabelsRow,
   type CrashGroupKind,
   type CrashGroupRow,
   type CrashOsRow,
@@ -19,7 +22,7 @@ import { RESULT_COLUMNS } from '../../../../common/mobile/fields';
 import type { MobilePanelFilters } from '../../../../common/mobile/filters';
 import type { FacetBucket } from '../../../../common/sessions';
 import type { MobileCrashGroup, MobileCrashGroupsResponse } from '../../../../common/types/mobile';
-import { runEsql } from '../../../lib/esql';
+import { runEsql, timeFilter } from '../../../lib/esql';
 import { toEnvironments, toOsName, toRelease, type EnvironmentRow } from '../../../lib/mobile/rows';
 import {
   mobileCrashGroupHistoryQuery,
@@ -49,17 +52,23 @@ export interface GetCrashGroupsParams {
   kind?: CrashGroupKind;
 }
 
+export interface GetCrashGroupsListParams extends GetCrashGroupsParams {
+  /** Since when the summaries hold every session, null when unknown: "New in" needs the lookback's. */
+  summariesFrom: number | null;
+}
+
 const toCrashGroup = (
   row: CrashGroupRow,
+  labels: CrashGroupLabelsRow | undefined,
   history: CrashGroupHistoryRow | undefined,
   newInRelease: string | null,
   kind: CrashGroupKind
 ): MobileCrashGroup => ({
   fingerprint: row[RESULT_COLUMNS.fingerprint],
   type: row[RESULT_COLUMNS.exceptionType] ?? null,
-  message: row[RESULT_COLUMNS.message] ?? null,
+  message: labels?.[RESULT_COLUMNS.message] ?? null,
   // A crash's message says what happened; a freeze's only how long it lasted.
-  topFrame: kind === 'freezes' ? row[RESULT_COLUMNS.topFrame] || null : null,
+  topFrame: kind === 'freezes' ? labels?.[RESULT_COLUMNS.topFrame] || null : null,
   users: row[RESULT_COLUMNS.users],
   events: row[RESULT_COLUMNS.events],
   sessions: row[RESULT_COLUMNS.sessions],
@@ -90,7 +99,8 @@ export const getCrashGroups = async ({
   end,
   environment,
   kind = 'crashes',
-}: GetCrashGroupsParams): Promise<MobileCrashGroup[]> => {
+  summariesFrom,
+}: GetCrashGroupsListParams): Promise<MobileCrashGroup[]> => {
   const { serviceName, osName, release } = filters;
   const rows = await runEsql<CrashGroupRow>(
     esClient,
@@ -104,14 +114,13 @@ export const getCrashGroups = async ({
 
   // The whole range too, so a group the range shows on an older release is never new.
   const lookbackStart = Math.min(start, end - CRASH_NEW_LOOKBACK_DAYS * DAY_MS);
+  const fingerprints = rows.map((row) => row[RESULT_COLUMNS.fingerprint]);
+  const lastTimes = rows.map((row) => Date.parse(row[RESULT_COLUMNS.lastSeen]));
   // A group the newest release brought can't be told apart on that release alone.
   const historyRows = await runEsql<CrashGroupHistoryRow>(
     esClient,
     'get_mobile_crash_group_history',
-    mobileCrashGroupHistoryQuery(
-      rows.map((row) => row[RESULT_COLUMNS.fingerprint]),
-      { start: lookbackStart, end }
-    ),
+    mobileCrashGroupHistoryQuery(fingerprints, { start: lookbackStart, end }),
     mobileCrashGroupsScopeQuery({
       serviceName,
       osName,
@@ -124,13 +133,16 @@ export const getCrashGroups = async ({
   const historyByFingerprint = new Map(
     historyRows.map((row) => [row[RESULT_COLUMNS.fingerprint], row])
   );
+  // Without the whole lookback, an older release's crashes of a group could be gone, not absent.
+  const hasHistory = summariesFrom !== null && summariesFrom <= lookbackStart;
   // The one release a group crashed on in the lookback, when it can be new: an EDOT iOS report's
   // fingerprint has offsets that change with every build, so each build's crashes would look new
   // (#75), and a crash without a release could have been on an older one.
   const onlyReleaseOf = (row: CrashGroupRow): string | null => {
     const history = historyByFingerprint.get(row[RESULT_COLUMNS.fingerprint]);
     const releases = castArray(history?.[RESULT_COLUMNS.releases] ?? []);
-    return !row[RESULT_COLUMNS.iosReports] &&
+    return hasHistory &&
+      !row[RESULT_COLUMNS.iosReports] &&
       !history?.[RESULT_COLUMNS.iosReports] &&
       !history?.[RESULT_COLUMNS.unversioned] &&
       releases.length === 1
@@ -139,8 +151,8 @@ export const getCrashGroups = async ({
   };
 
   // The newest release reads the lookback's sessions, so only when a group can be new.
-  const [latest] = rows.some((row) => onlyReleaseOf(row) !== null)
-    ? await runEsql<LatestReleaseRow>(
+  const latestRows = rows.some((row) => onlyReleaseOf(row) !== null)
+    ? runEsql<LatestReleaseRow>(
         esClient,
         'get_mobile_latest_release',
         mobileLatestReleasesQuery(1),
@@ -153,12 +165,27 @@ export const getCrashGroups = async ({
           overlap: false,
         })
       )
-    : [];
+    : Promise.resolve([]);
+  // Each group's latest crash, sent at most `CRASH_DELAY_MS` after it happened.
+  const labelRows = runEsql<CrashGroupLabelsRow>(
+    esClient,
+    'get_mobile_crash_group_labels',
+    crashGroupLabelsQuery({
+      serviceName,
+      sessionIds: rows.flatMap((row) => row[RESULT_COLUMNS.sessionId] ?? []),
+      fingerprints,
+      kind,
+    }),
+    timeFilter(Math.min(...lastTimes), Math.max(...lastTimes) + CRASH_DELAY_MS + 1, undefined)
+  );
+  const [[latest], labels] = await Promise.all([latestRows, labelRows]);
+  const labelsByFingerprint = new Map(labels.map((row) => [row[RESULT_COLUMNS.fingerprint], row]));
   const latestRelease = latest?.[RESULT_COLUMNS.latestRelease] ?? null;
   return rows.map((row) => {
     const isNew = latestRelease !== null && onlyReleaseOf(row) === latestRelease;
     return toCrashGroup(
       row,
+      labelsByFingerprint.get(row[RESULT_COLUMNS.fingerprint]),
       historyByFingerprint.get(row[RESULT_COLUMNS.fingerprint]),
       isNew ? latestRelease : null,
       kind

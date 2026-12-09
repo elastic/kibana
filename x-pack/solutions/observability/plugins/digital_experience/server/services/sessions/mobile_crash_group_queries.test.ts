@@ -52,6 +52,9 @@ describe('mobileCrashGroupSummaryQuery', () => {
     expect(query).toContain('first_time = MIN(crash_time), last_time = MAX(crash_time)');
     // Every crash's time, so a range counts only the crashes in it
     expect(query).toContain('times = VALUES(crash_time)');
+    // Application text stays in the raw logs, under their own access
+    expect(query).not.toContain('message =');
+    expect(query).not.toContain('top_frame =');
     expect(query).toContain('release = LAST(crash_release, crash_time)');
     expect(query).toContain('os_version = LAST(crash_os_version, crash_time)');
     expect(query).toContain(

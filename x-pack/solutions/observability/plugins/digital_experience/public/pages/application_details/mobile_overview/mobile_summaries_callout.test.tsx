@@ -175,6 +175,14 @@ describe('MobileSummariesCallout', () => {
     expect(callout).toHaveTextContent('Mobile sessions cover the last 8 days');
   });
 
+  it('leaves why there is no comparison to the lag warning while the summaries lag', () => {
+    renderCallout({ ...HEALTHY, health: 'lagging', lagSeconds: 900 }, { hasNoComparison: true });
+
+    expect(
+      screen.queryByTestId('digitalExperienceMobileSummariesNoComparison')
+    ).not.toBeInTheDocument();
+  });
+
   it('says nothing about a comparison before the summaries are set up', () => {
     renderCallout(NOT_SET_UP, { hasNoComparison: true });
 

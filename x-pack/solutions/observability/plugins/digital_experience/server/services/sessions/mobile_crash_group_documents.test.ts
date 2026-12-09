@@ -30,7 +30,7 @@ const ROW = {
 };
 
 describe('toMobileCrashGroupDocuments', () => {
-  it('maps a row to a crash group summary of the lowercased session', () => {
+  it('maps a row to a crash group summary of the lowercased session, without its message or frames', () => {
     expect(toMobileCrashGroupDocuments([ROW])).toEqual([
       {
         session: { id: 'abc-1' },
@@ -40,8 +40,6 @@ describe('toMobileCrashGroupDocuments', () => {
         ios_report: true,
         javascript: false,
         type: 'java.lang.IllegalStateException',
-        message: 'boom',
-        top_frame: 'com.example.Feed.load(Feed.java)',
         count: 2,
         first_time: '2026-11-10T10:00:00.000Z',
         last_time: '2026-11-10T10:05:00.000Z',

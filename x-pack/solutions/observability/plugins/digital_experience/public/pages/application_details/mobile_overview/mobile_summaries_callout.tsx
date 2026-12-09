@@ -120,7 +120,8 @@ export function MobileSummariesCallout({
           formatters={formatters}
         />
       )}
-      {installed && hasNoComparison && (
+      {/* A lagging task drops the comparison too, which the status callout above explains. */}
+      {installed && hasNoComparison && status.health !== 'lagging' && (
         <>
           <KbnInfoCallout
             data-test-subj="digitalExperienceMobileSummariesNoComparison"

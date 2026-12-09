@@ -249,8 +249,6 @@ export interface CrashRange {
 const CARRIED_FIELDS = [
   '`app.installation_id`',
   'type',
-  'message',
-  'top_frame',
   'release',
   'ios_report',
   '`os.version`',
@@ -262,23 +260,36 @@ const CARRIED_FIELDS = [
 /**
  * Each crash group summary of `source` with its crashes in `range` only: its `count`, `first_time`
  * and `last_time` are theirs, so a range that ends between two crashes of a session counts one.
+ * Only the summaries the range cuts through are expanded; the others keep their stored count, which
+ * also counts crashes of the same millisecond that `times` holds once.
  */
 const withCrashesIn = (source: ComposerQuery, { start, end }: CrashRange): ComposerQuery =>
-  source.pipe('MV_EXPAND times').pipe`WHERE times >= TO_DATETIME(${{
+  source.pipe`EVAL whole = first_time >= TO_DATETIME(${{
     crashes_from: new Date(start).toISOString(),
-  }}) AND times < TO_DATETIME(${{ crashes_to: new Date(end).toISOString() }})`.pipe(
-    `STATS ${[
-      'count = COUNT(*)',
-      'first_time = MIN(times)',
-      'last_time = MAX(times)',
-      ...CARRIED_FIELDS.map((field) => `${field} = LAST(${field}, times)`),
-    ].join(', ')} BY \`session.id\`, \`service.name\`, fingerprint, kind`
-  );
+  }}) AND last_time < TO_DATETIME(${{ crashes_to: new Date(end).toISOString() }})`
+    .pipe('EVAL times = CASE(whole, MV_MIN(times), times)')
+    .pipe('MV_EXPAND times')
+    .pipe('WHERE times >= TO_DATETIME(?crashes_from) AND times < TO_DATETIME(?crashes_to)')
+    .pipe(
+      `STATS ${[
+        'expanded = COUNT(*)',
+        'stored_count = MAX(count)',
+        'is_whole = MAX(whole)',
+        'first_time = MIN(times)',
+        'range_last = MAX(times)',
+        'stored_last = MAX(last_time)',
+        ...CARRIED_FIELDS.map((field) => `${field} = LAST(${field}, times)`),
+      ].join(', ')} BY \`session.id\`, \`service.name\`, fingerprint, kind`
+    )
+    .pipe(
+      'EVAL count = CASE(is_whole, TO_LONG(stored_count), expanded), last_time = CASE(is_whole, stored_last, range_last)'
+    )
+    .pipe('DROP expanded, stored_count, is_whole, range_last, stored_last');
 
 /**
  * One row per crash group, the most affected users first: a device stuck in a crash loop inflates
- * the events, not the users. Each summary is a session's crashes of the group; the type, message and
- * top frame are the latest crash's.
+ * the events, not the users. Each summary is a session's crashes of the group; the type and the
+ * session are the latest crash's, which `crashGroupLabelsQuery` reads the message and frame of.
  */
 export const mobileCrashGroupsQuery = (range: CrashRange): ComposerQuery =>
   withCrashesIn(mobileCrashGroupSummaries(), range)
@@ -290,8 +301,7 @@ export const mobileCrashGroupsQuery = (range: CrashRange): ComposerQuery =>
         `${col('firstSeen')} = MIN(first_time)`,
         `${col('lastSeen')} = MAX(last_time)`,
         `${col('exceptionType')} = LAST(type, last_time)`,
-        `${col('message')} = LAST(message, last_time)`,
-        `${col('topFrame')} = LAST(top_frame, last_time)`,
+        `${col('sessionId')} = LAST(\`session.id\`, last_time)`,
         `${col('firstRelease')} = FIRST(release, first_time)`,
         `${col('lastRelease')} = LAST(release, last_time)`,
         `${col('iosReports')} = COUNT(*) WHERE ios_report`,

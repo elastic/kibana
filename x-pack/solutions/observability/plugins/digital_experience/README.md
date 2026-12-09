@@ -1160,7 +1160,7 @@ them.
   version's cleanup drops the older version's.
 - **Fields:** `session.id` (lowercased), `service.name`, `fingerprint`, `kind` (`crash`, `anr` or
   `hang`), `ios_report` and `javascript` (some crash of the group is an EDOT iOS report or a React
-  Native JavaScript error), the latest crash's `type`, `message` and `top_frame`, `count`,
+  Native JavaScript error), the latest crash's `type`, `count`,
   `first_time` and `last_time` (when the crashes happened, as `CRASH_TIME` dates them), `times`
   (each crash's, one per millisecond, so a range counts only its own), `release`
   (`crash_release`), `os.name`, `os.version` (`crash_os_version`), `device.model` (`deviceModelOf()`),
@@ -1193,10 +1193,17 @@ before the crash, each read for one session located through the summaries.
   has yet.
 - **Crash groups:** the Crashes tab's list groups the crash group summaries by `fingerprint`
   (`users` count distinct `app.installation_id`, `sessions` the summaries, `events` sum `count`,
-  the latest `type`, `message` and `top_frame`). "New in" and the first crash come from the same
+  the latest `type` and session). A summary's release, OS and device are its latest crash's, so
+  a range with only an earlier crash of the session still shows them: they rarely change within one. The summaries keep no message or frames: application text that
+  the documented `digital-experience-sessions-*` grant would expose without the logs' field-level
+  security. `crashGroupLabelsQuery` reads them from the logs instead, as the user, for the listed
+  groups' latest sessions only (a term filter on their ids), so a user who can't read the logs
+  gets the groups without them, as partial. "New in" and the first crash come from the same
   summaries over `CRASH_NEW_LOOKBACK_DAYS` (or the range, if longer), on every release: a group is
   new when the newest release, by `withLatestReleases` over the session summaries, is its only one
-  in the lookback, never one of EDOT iOS reports nor one with an unversioned crash. The release,
+  in the lookback, never one of EDOT iOS reports nor one with an unversioned crash, and never when
+  the mobile summaries don't reach back over the whole lookback (`SummariesReach.from`) or the read is
+  partial: a missing older release could be one retention or an unreadable index left out. The release,
   OS and environment pickers read the crash group summaries too; the list is partial when either
   summaries index is unreadable.
 - **Totals and series:** totals count the sessions that overlap the range (`sessionOverlapFilters`);
@@ -1209,7 +1216,9 @@ before the crash, each read for one session located through the summaries.
   `FREEZE_REPORTS_LOOKBACK_MS` before the range's end had an ANR or a hang.
 - **What's missing:** a previous period starting before the summaries hold every session
   (`SummariesReach.from` of the mobile task: at most 30 days back, less while fewer weeks exist)
-  has no comparison (`previousPeriodInSummaries`), rather than a zero baseline. The page's note
+  has no comparison (`previousPeriodInSummaries`), rather than a zero baseline; nor does one whose
+  summaries lag behind its end by more than their threshold (`getMobileComparisonFrom`), which
+  would read as a drop. The page's note
   shows when the KPIs come back without one. A crash without `session.id` has no summary and
   counts nowhere. A crash sent more than 24 hours late is left out, and what the task hasn't
   summarized yet is missing until it catches up. The partial-access warning

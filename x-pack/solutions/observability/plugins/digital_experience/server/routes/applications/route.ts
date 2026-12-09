@@ -18,7 +18,7 @@ import { createApmEventClient } from './classic/create_apm_event_client';
 import { getClassicApplications } from './classic/get_classic_applications';
 import { getSessionsApplications } from './otel/get_sessions_applications';
 import { getMobileApplications } from './mobile/get_mobile_applications';
-import { getMobileSummariesFrom } from '../../services/sessions/summaries_reach';
+import { getMobileComparisonFrom } from '../../services/sessions/summaries_reach';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import { createDigitalExperienceTracedEsClient } from '../../lib/create_digital_experience_traced_es_client';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
@@ -133,7 +133,7 @@ export const applicationsRouteRepository = createDigitalExperienceServerRoute({
           end,
           environment,
           summariesFrom: await getSessionsServices().then(({ taskManager }) =>
-            getMobileSummariesFrom(taskManager, logger)
+            getMobileComparisonFrom(taskManager, logger, end)
           ),
         }),
       hasPartialOtelAccess: () =>

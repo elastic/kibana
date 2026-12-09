@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { CRASH_DELAY_MS } from '../../../../common/mobile/crash_groups';
 import { MOBILE_FIELDS } from '../../../../common/mobile/fields';
 import {
   MOBILE_CRASH_GROUPS_READ_PATTERN,
@@ -19,6 +20,8 @@ import { getCrashFilterOptions, getCrashGroups, getCrashReleases } from './get_c
 const DAY = 24 * 60 * 60 * 1000;
 const START = Date.parse('2026-12-08T12:00:00.000Z');
 const END = Date.parse('2026-12-08T13:00:00.000Z');
+/** Summaries older than any lookback the tests ask for. */
+const SUMMARIES_FROM = END - 120 * DAY;
 
 const groupRow = (fingerprint: string, overrides: Record<string, unknown> = {}) => ({
   fingerprint,
@@ -28,7 +31,7 @@ const groupRow = (fingerprint: string, overrides: Record<string, unknown> = {}) 
   first_seen: '2026-12-08T12:05:00.000Z',
   last_seen: '2026-12-08T12:55:00.000Z',
   exception_type: 'java.lang.NullPointerException',
-  message: 'TrackRecorder is null',
+  session_id: 'session-1',
   first_release: '4.2.0',
   last_release: '4.2.0',
   ...overrides,
@@ -42,6 +45,13 @@ const historyRow = (fingerprint: string, overrides: Record<string, unknown> = {}
   ...overrides,
 });
 
+/** A client whose queries no test answers, as the labels' last one, have no rows. */
+const createClient = () => {
+  const mock = createTracedEsClientMock();
+  mock.client.esql.query.mockResolvedValue(esqlResponse([]));
+  return mock;
+};
+
 const filtersOf = (request: { filter?: unknown }): unknown[] =>
   (request.filter as { bool: { filter: unknown[] } }).bool.filter;
 
@@ -50,10 +60,11 @@ const fromOf = ({ query }: { query: string }): string | undefined =>
 
 describe('getCrashGroups', () => {
   it('has no groups, and runs no other query, without crash group summaries', async () => {
-    const { client, esClient } = createTracedEsClientMock();
+    const { client, esClient } = createClient();
     client.esql.query.mockResolvedValue(esqlResponse([]));
 
     const groups = await getCrashGroups({
+      summariesFrom: SUMMARIES_FROM,
       esClient,
       filters: { serviceName: 'trailmap-android' },
       start: START,
@@ -64,14 +75,15 @@ describe('getCrashGroups', () => {
     expect(client.esql.query).toHaveBeenCalledTimes(1);
   });
 
-  it('reads only the crash group and session summaries', async () => {
-    const { client, esClient } = createTracedEsClientMock();
+  it('reads the summaries, and the logs only for the messages of the groups listed', async () => {
+    const { client, esClient } = createClient();
     client.esql.query
       .mockResolvedValueOnce(esqlResponse([groupRow('npe')]))
       .mockResolvedValueOnce(esqlResponse([historyRow('npe')]))
       .mockResolvedValueOnce(esqlResponse([{ latest_release: '4.2.0' }]));
 
     await getCrashGroups({
+      summariesFrom: SUMMARIES_FROM,
       esClient,
       filters: { serviceName: 'trailmap-android' },
       start: START,
@@ -82,14 +94,58 @@ describe('getCrashGroups', () => {
       MOBILE_CRASH_GROUPS_READ_PATTERN,
       MOBILE_CRASH_GROUPS_READ_PATTERN,
       MOBILE_SESSIONS_READ_PATTERN,
+      expect.stringContaining('logs'),
     ]);
   });
 
+  it("reads each group's message and frame from its latest crash, in the session the summaries name", async () => {
+    const { client, esClient } = createClient();
+    client.esql.query
+      .mockResolvedValueOnce(
+        esqlResponse([
+          groupRow('npe', { session_id: 'abc-1', last_seen: '2026-12-08T12:30:00.000Z' }),
+          groupRow('oom', { session_id: 'def-2', last_seen: '2026-12-08T12:55:00.000Z' }),
+        ])
+      )
+      .mockResolvedValueOnce(esqlResponse([historyRow('npe'), historyRow('oom')]))
+      .mockResolvedValueOnce(esqlResponse([{ latest_release: '4.2.0' }]))
+      .mockResolvedValueOnce(
+        esqlResponse([{ fingerprint: 'npe', message: 'TrackRecorder is null' }])
+      );
+
+    const groups = await getCrashGroups({
+      summariesFrom: SUMMARIES_FROM,
+      esClient,
+      filters: { serviceName: 'trailmap-android' },
+      start: START,
+      end: END,
+    });
+
+    expect(groups.map(({ fingerprint, message }) => [fingerprint, message])).toEqual([
+      ['npe', 'TrackRecorder is null'],
+      ['oom', null],
+    ]);
+    const [, , , [labelsRequest]] = client.esql.query.mock.calls;
+    // Only the listed groups' latest sessions, in either case EDOT iOS may send the id in
+    expect(labelsRequest.query).toContain('IN ("abc-1", "ABC-1", "def-2", "DEF-2")');
+    expect(labelsRequest.query).toContain('WHERE fingerprint IN ("npe", "oom")');
+    expect(labelsRequest.query).toContain('message = LAST(');
+    // From the first latest crash to the last one's send delay
+    const [range] = filtersOf(labelsRequest) as Array<{
+      range: { '@timestamp': { gte: number; lt: number } };
+    }>;
+    expect(range.range['@timestamp']).toMatchObject({
+      gte: Date.parse('2026-12-08T12:30:00.000Z'),
+      lt: Date.parse('2026-12-08T12:55:00.000Z') + CRASH_DELAY_MS + 1,
+    });
+  });
+
   it('groups the summaries by fingerprint, counting users, sessions and events', async () => {
-    const { client, esClient } = createTracedEsClientMock();
+    const { client, esClient } = createClient();
     client.esql.query.mockResolvedValue(esqlResponse([]));
 
     await getCrashGroups({
+      summariesFrom: SUMMARIES_FROM,
       esClient,
       filters: { serviceName: 'trailmap-android' },
       start: START,
@@ -102,7 +158,13 @@ describe('getCrashGroups', () => {
     expect(query).toContain(
       'WHERE times >= TO_DATETIME(?crashes_from) AND times < TO_DATETIME(?crashes_to)'
     );
-    expect(query).toContain('count = COUNT(*), first_time = MIN(times), last_time = MAX(times)');
+    // A summary wholly in the range keeps its count; only those the range cuts through are expanded
+    expect(query).toContain(
+      'EVAL whole = first_time >= TO_DATETIME(?crashes_from) AND last_time < TO_DATETIME(?crashes_to)'
+    );
+    expect(query).toContain('EVAL times = CASE(whole, MV_MIN(times), times)');
+    expect(query).toContain('count = CASE(is_whole, TO_LONG(stored_count), expanded)');
+    expect(query).toContain('last_time = CASE(is_whole, stored_last, range_last)');
     expect(params).toEqual(
       expect.arrayContaining([
         { crashes_from: new Date(START).toISOString() },
@@ -113,8 +175,9 @@ describe('getCrashGroups', () => {
     expect(query).toContain('sessions = COUNT(*)');
     expect(query).toContain('events = SUM(count)');
     expect(query).toContain('exception_type = LAST(type, last_time)');
-    expect(query).toContain('message = LAST(message, last_time)');
-    expect(query).toContain('top_frame = LAST(top_frame, last_time)');
+    // The summaries keep no message or frames: the labels query reads them from the logs
+    expect(query).toContain('session_id = LAST(session.id, last_time)');
+    expect(query).not.toContain('message');
     expect(query).toContain('first_seen = MIN(first_time), last_seen = MAX(last_time)');
     expect(query).toContain('first_release = FIRST(release, first_time)');
     expect(query).toContain('last_release = LAST(release, last_time)');
@@ -123,7 +186,7 @@ describe('getCrashGroups', () => {
   });
 
   it('marks new the groups only the newest release crashed on, in their order', async () => {
-    const { client, esClient } = createTracedEsClientMock();
+    const { client, esClient } = createClient();
     client.esql.query
       .mockResolvedValueOnce(
         esqlResponse([
@@ -148,9 +211,13 @@ describe('getCrashGroups', () => {
       )
       .mockResolvedValueOnce(
         esqlResponse([{ 'service.name': 'trailmap-android', latest_release: '4.2.0' }])
+      )
+      .mockResolvedValueOnce(
+        esqlResponse([{ fingerprint: 'npe', message: 'TrackRecorder is null' }])
       );
 
     const groups = await getCrashGroups({
+      summariesFrom: SUMMARIES_FROM,
       esClient,
       filters: { serviceName: 'trailmap-android', release: '4.2.0' },
       start: START,
@@ -183,13 +250,14 @@ describe('getCrashGroups', () => {
   });
 
   it("filters the groups by the crash's own release and OS, and the history by neither release", async () => {
-    const { client, esClient } = createTracedEsClientMock();
+    const { client, esClient } = createClient();
     client.esql.query
       .mockResolvedValueOnce(esqlResponse([groupRow('npe')]))
       .mockResolvedValueOnce(esqlResponse([historyRow('npe')]))
       .mockResolvedValueOnce(esqlResponse([{ latest_release: '4.2.0' }]));
 
     await getCrashGroups({
+      summariesFrom: SUMMARIES_FROM,
       esClient,
       filters: { serviceName: 'trailmap-android', osName: 'Android', release: '4.2.0' },
       start: START,
@@ -226,8 +294,34 @@ describe('getCrashGroups', () => {
     expect(filtersOf(latestRequest)).not.toContainEqual({ term: { 'app.version': '4.2.0' } });
   });
 
+  it.each([
+    ['start after the lookback does', END - 10 * DAY],
+    ['start is unknown', null],
+  ])(
+    'marks nothing new, nor reads the newest release, when the summaries %s',
+    async (_, summariesFrom) => {
+      const { client, esClient } = createClient();
+      client.esql.query
+        .mockResolvedValueOnce(esqlResponse([groupRow('npe')]))
+        .mockResolvedValueOnce(esqlResponse([historyRow('npe')]));
+
+      const [group] = await getCrashGroups({
+        summariesFrom,
+        esClient,
+        filters: { serviceName: 'trailmap-android' },
+        start: START,
+        end: END,
+      });
+
+      // The group's crashes on an older release could be in weeks the summaries no longer hold
+      expect(group.newInRelease).toBeNull();
+      // The groups, their history and their labels
+      expect(client.esql.query).toHaveBeenCalledTimes(3);
+    }
+  );
+
   it('marks nothing new without a newest release', async () => {
-    const { client, esClient } = createTracedEsClientMock();
+    const { client, esClient } = createClient();
     client.esql.query
       .mockResolvedValueOnce(esqlResponse([groupRow('npe', { first_release: null })]))
       .mockResolvedValueOnce(
@@ -236,6 +330,7 @@ describe('getCrashGroups', () => {
       .mockResolvedValueOnce(esqlResponse([]));
 
     const [group] = await getCrashGroups({
+      summariesFrom: SUMMARIES_FROM,
       esClient,
       filters: { serviceName: 'trailmap-android' },
       start: START,
@@ -247,7 +342,7 @@ describe('getCrashGroups', () => {
   });
 
   it('looks for older releases over the whole range when it is longer than the lookback', async () => {
-    const { client, esClient } = createTracedEsClientMock();
+    const { client, esClient } = createClient();
     client.esql.query
       .mockResolvedValueOnce(esqlResponse([groupRow('npe')]))
       .mockResolvedValueOnce(esqlResponse([historyRow('npe')]))
@@ -255,6 +350,7 @@ describe('getCrashGroups', () => {
     const start = END - 90 * DAY;
 
     await getCrashGroups({
+      summariesFrom: SUMMARIES_FROM,
       esClient,
       filters: { serviceName: 'trailmap-android' },
       start,
@@ -268,7 +364,7 @@ describe('getCrashGroups', () => {
   });
 
   it('never marks new a group of EDOT iOS reports, whose fingerprint changes with every build', async () => {
-    const { client, esClient } = createTracedEsClientMock();
+    const { client, esClient } = createClient();
     client.esql.query
       .mockResolvedValueOnce(
         esqlResponse([
@@ -285,6 +381,7 @@ describe('getCrashGroups', () => {
       .mockResolvedValueOnce(esqlResponse([{ latest_release: '4.2.0' }]));
 
     const groups = await getCrashGroups({
+      summariesFrom: SUMMARIES_FROM,
       esClient,
       filters: { serviceName: 'transit-companion' },
       start: START,
@@ -309,13 +406,14 @@ describe('getCrashGroups', () => {
   });
 
   it("keeps the range's first crash of a group the lookback misses", async () => {
-    const { client, esClient } = createTracedEsClientMock();
+    const { client, esClient } = createClient();
     client.esql.query
       .mockResolvedValueOnce(esqlResponse([groupRow('npe')]))
       .mockResolvedValueOnce(esqlResponse([]))
       .mockResolvedValueOnce(esqlResponse([{ latest_release: '4.2.0' }]));
 
     const [group] = await getCrashGroups({
+      summariesFrom: SUMMARIES_FROM,
       esClient,
       filters: { serviceName: 'trailmap-android' },
       start: START,
@@ -327,12 +425,13 @@ describe('getCrashGroups', () => {
   });
 
   it('never marks new a group with crashes without a release, which could be older', async () => {
-    const { client, esClient } = createTracedEsClientMock();
+    const { client, esClient } = createClient();
     client.esql.query
       .mockResolvedValueOnce(esqlResponse([groupRow('npe')]))
       .mockResolvedValueOnce(esqlResponse([historyRow('npe', { unversioned: 2 })]));
 
     const [group] = await getCrashGroups({
+      summariesFrom: SUMMARIES_FROM,
       esClient,
       filters: { serviceName: 'trailmap-android' },
       start: START,
@@ -345,12 +444,13 @@ describe('getCrashGroups', () => {
   });
 
   it('never marks new a group whose EDOT iOS reports are only in the lookback', async () => {
-    const { client, esClient } = createTracedEsClientMock();
+    const { client, esClient } = createClient();
     client.esql.query
       .mockResolvedValueOnce(esqlResponse([groupRow('sigkill', { exception_type: 'SIGKILL' })]))
       .mockResolvedValueOnce(esqlResponse([historyRow('sigkill', { ios_reports: 1 })]));
 
     const [group] = await getCrashGroups({
+      summariesFrom: SUMMARIES_FROM,
       esClient,
       filters: { serviceName: 'transit-companion' },
       start: START,
@@ -362,7 +462,7 @@ describe('getCrashGroups', () => {
   });
 
   it('looks for the newest release only once a group crashed on one release alone', async () => {
-    const { client, esClient } = createTracedEsClientMock();
+    const { client, esClient } = createClient();
     client.esql.query
       .mockResolvedValueOnce(esqlResponse([groupRow('npe'), groupRow('oom')]))
       .mockResolvedValueOnce(
@@ -374,6 +474,7 @@ describe('getCrashGroups', () => {
       .mockResolvedValueOnce(esqlResponse([{ latest_release: '4.2.0' }]));
 
     const groups = await getCrashGroups({
+      summariesFrom: SUMMARIES_FROM,
       esClient,
       filters: { serviceName: 'trailmap-android' },
       start: START,
@@ -386,24 +487,29 @@ describe('getCrashGroups', () => {
   });
 
   it('groups the freezes by their kinds, with the top frame of each, none for a freeze without frames', async () => {
-    const { client, esClient } = createTracedEsClientMock();
+    const { client, esClient } = createClient();
     client.esql.query
       .mockResolvedValueOnce(
         esqlResponse([
-          groupRow('hang', {
-            exception_type: 'AppHang',
-            top_frame: 'RideIos PricingCache.recompute()',
-          }),
-          groupRow('bare', { exception_type: 'AppHang', top_frame: '' }),
+          groupRow('hang', { exception_type: 'AppHang' }),
+          groupRow('bare', { exception_type: 'AppHang' }),
         ])
       )
-      .mockResolvedValueOnce(esqlResponse([]));
-    client.esql.query.mockResolvedValueOnce(
-      esqlResponse([groupRow('crash', { top_frame: 'com.example.Feed.load(Feed.java)' })])
-    );
-    client.esql.query.mockResolvedValueOnce(esqlResponse([]));
+      .mockResolvedValueOnce(esqlResponse([]))
+      .mockResolvedValueOnce(
+        esqlResponse([
+          { fingerprint: 'hang', top_frame: 'RideIos PricingCache.recompute()' },
+          { fingerprint: 'bare', top_frame: '' },
+        ])
+      )
+      .mockResolvedValueOnce(esqlResponse([groupRow('crash')]))
+      .mockResolvedValueOnce(esqlResponse([]))
+      .mockResolvedValueOnce(
+        esqlResponse([{ fingerprint: 'crash', top_frame: 'com.example.Feed.load(Feed.java)' }])
+      );
 
     const freezeGroups = await getCrashGroups({
+      summariesFrom: SUMMARIES_FROM,
       esClient,
       filters: { serviceName: 'ride-ios' },
       start: START,
@@ -411,6 +517,7 @@ describe('getCrashGroups', () => {
       kind: 'freezes',
     });
     const [crashGroup] = await getCrashGroups({
+      summariesFrom: SUMMARIES_FROM,
       esClient,
       filters: { serviceName: 'ride-ios' },
       start: START,
@@ -423,7 +530,7 @@ describe('getCrashGroups', () => {
     ]);
     // A crash group is subtitled with its message
     expect(crashGroup.topFrame).toBeNull();
-    const [[freezesRequest], , [crashesRequest]] = client.esql.query.mock.calls;
+    const [[freezesRequest], , , [crashesRequest]] = client.esql.query.mock.calls;
     expect(filtersOf(freezesRequest)).toContainEqual({ terms: { kind: ['anr', 'hang'] } });
     expect(filtersOf(crashesRequest)).toContainEqual({ terms: { kind: ['crash'] } });
   });
@@ -431,7 +538,7 @@ describe('getCrashGroups', () => {
 
 describe('getCrashReleases', () => {
   it('counts the crashes per release that crashed, whatever the release filter', async () => {
-    const { client, esClient } = createTracedEsClientMock();
+    const { client, esClient } = createClient();
     client.esql.query.mockResolvedValue(
       esqlResponse([
         { release: '8.5.0', events: 2 },
@@ -462,7 +569,7 @@ describe('getCrashReleases', () => {
 
 describe('getCrashFilterOptions', () => {
   it('lists the OS names and environments that crashed, whatever their own filters', async () => {
-    const { client, esClient } = createTracedEsClientMock();
+    const { client, esClient } = createClient();
     client.esql.query.mockImplementation(async ({ query }) =>
       esqlResponse(
         query.includes('BY os_name')

@@ -14,7 +14,6 @@ import {
   isJavascriptCrash,
   reportOsVersion,
   reportRelease,
-  topFrame,
 } from '../../../common/mobile/crash_fingerprint';
 import { CRASH_TIME } from '../../../common/mobile/crash_time';
 import {
@@ -85,8 +84,6 @@ export const mobileCrashGroupSummaryQuery: CompanionQueryOf = (
   // By kind too, so a crash and a freeze that share a stored grouping key stay two groups.
   const groups = page.pipe`STATS
       type = LAST(${mobileColumn('exceptionType')}, ${crashTime}),
-      message = LAST(${mobileColumn('exceptionMessage')}, ${crashTime}),
-      top_frame = LAST(${topFrame()}, ${crashTime}),
       count = COUNT(*),
       first_time = MIN(${crashTime}),
       last_time = MAX(${crashTime}),

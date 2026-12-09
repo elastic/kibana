@@ -65,6 +65,7 @@ const runHandler = (query: Record<string, string> = { start: START, end: END }) 
     isServerless: false,
     isUxEnabled: true,
     logger: loggingSystemMock.createLogger(),
+    getSessionsServices: async () => ({ taskManager: undefined }),
   });
 };
 
@@ -124,6 +125,8 @@ describe('mobile crash groups route', () => {
         start: Date.parse(START),
         end: Date.parse(END),
         environment: 'production',
+        // No task manager, so how far back the summaries go is unknown
+        summariesFrom: null,
       })
     );
   });
@@ -155,11 +158,18 @@ describe('mobile crash groups route', () => {
 
     const response = await runHandler();
 
-    // The groups are in the crash group summaries, the newest release in the session summaries.
+    // The groups are in the crash group summaries, the newest release in the session summaries and
+    // their messages in the logs.
     expect(response.isPartial).toBe(true);
+    // An unreadable index could hide a group's older releases, so none is new.
+    expect(response.crashGroups).toEqual([{ ...GROUP, newInRelease: null }]);
     await expect(
       jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
-    ).resolves.toStrictEqual([MOBILE_SESSIONS_READ_PATTERN, MOBILE_CRASH_GROUPS_READ_PATTERN]);
+    ).resolves.toStrictEqual([
+      MOBILE_SESSIONS_READ_PATTERN,
+      MOBILE_CRASH_GROUPS_READ_PATTERN,
+      OTEL_LOGS_INDEX,
+    ]);
   });
 });
 

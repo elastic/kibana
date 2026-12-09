@@ -23,6 +23,7 @@ import {
 import { createDigitalExperienceServerRoute } from '../../create_digital_experience_server_route';
 import { mobileCrashGroupParams, mobileCrashGroupsParams } from '../mobile_params';
 import { isMobilePartialRead } from '../partial_read';
+import { getMobileSummariesFrom } from '../../../services/sessions/summaries_reach';
 import { getCrashGroup } from './get_crash_group';
 import { getCrashFilterOptions, getCrashGroups, getCrashReleases } from './get_crash_groups';
 
@@ -36,14 +37,18 @@ const listRoute = createDigitalExperienceServerRoute({
   options: APPLICATION_TAB_ROUTE_OPTIONS,
   security: APPLICATION_TAB_ROUTE_SECURITY,
   params: lazySchema(mobileCrashGroupsParams),
-  handler: async ({ params, context, request, logger }): Promise<MobileCrashGroupsResponse> => {
+  handler: async ({
+    params,
+    context,
+    request,
+    logger,
+    getSessionsServices,
+  }): Promise<MobileCrashGroupsResponse> => {
     const { osName, release, kind } = params.query;
-    const { esClient, serviceName, start, end, environment } = await toApplicationSearch({
-      params,
-      context,
-      request,
-      logger,
-    });
+    const [{ esClient, serviceName, start, end, environment }, summariesFrom] = await Promise.all([
+      toApplicationSearch({ params, context, request, logger }),
+      getSessionsServices().then(({ taskManager }) => getMobileSummariesFrom(taskManager, logger)),
+    ]);
     const search = {
       esClient,
       filters: { serviceName, osName, release },
@@ -53,17 +58,27 @@ const listRoute = createDigitalExperienceServerRoute({
       kind,
     };
     const [crashGroups, releases, { osNames, environments }, isPartial] = await Promise.all([
-      getCrashGroups(search),
+      getCrashGroups({ ...search, summariesFrom }),
       getCrashReleases(search),
       getCrashFilterOptions(search),
       isMobilePartialRead({
         context,
         request,
         logger,
-        indices: [MOBILE_SESSIONS_READ_PATTERN, MOBILE_CRASH_GROUPS_READ_PATTERN],
+        // The groups' messages and frames are read from the logs.
+        indices: [MOBILE_SESSIONS_READ_PATTERN, MOBILE_CRASH_GROUPS_READ_PATTERN, OTEL_LOGS_INDEX],
       }),
     ]);
-    return { crashGroups, releases, osNames, environments, isPartial };
+    // An unreadable index could hide an older release's crashes of a group, so none is new.
+    return {
+      crashGroups: isPartial
+        ? crashGroups.map((group) => ({ ...group, newInRelease: null }))
+        : crashGroups,
+      releases,
+      osNames,
+      environments,
+      isPartial,
+    };
   },
 });
 

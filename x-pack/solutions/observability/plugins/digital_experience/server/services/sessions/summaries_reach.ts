@@ -78,3 +78,17 @@ export const getMobileSummariesFrom = async (
   logger: Logger
 ): Promise<number | null> =>
   (await getSummariesReach(taskManager, logger, MOBILE_SESSIONS_PLATFORM))?.from ?? null;
+
+/**
+ * Where the mobile summaries hold every session from, for comparing the period up to `end` with the
+ * one before it; null without them, or while they lag behind `end` by more than their threshold:
+ * the current period would then miss sessions the previous one has, and read as a drop.
+ */
+export const getMobileComparisonFrom = async (
+  taskManager: TaskManagerStartContract | undefined,
+  logger: Logger,
+  end: number
+): Promise<number | null> => {
+  const reach = await getSummariesReach(taskManager, logger, MOBILE_SESSIONS_PLATFORM);
+  return reach && end - reach.until <= reach.lagThresholdMs ? reach.from : null;
+};
