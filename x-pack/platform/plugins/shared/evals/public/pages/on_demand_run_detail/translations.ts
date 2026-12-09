@@ -227,6 +227,12 @@ export const runDetailStrings = {
     defaultMessage: 'View results',
   }),
 
+  getOtherStepsSummary: (total: number, failed: number) =>
+    i18n.translate('xpack.evals.onDemandRun.otherStepsSummary', {
+      defaultMessage:
+        '{total} {total, plural, one {step} other {steps}}{failed, plural, =0 {} other {, # failed}}',
+      values: { total, failed },
+    }),
   otherStepsTitle: i18n.translate('xpack.evals.onDemandRun.otherStepsTitle', {
     defaultMessage: 'Other steps',
   }),
