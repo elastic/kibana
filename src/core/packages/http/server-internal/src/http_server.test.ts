@@ -25,7 +25,12 @@ import type {
   RouteValidationFunction,
   RequestHandlerContextBase,
 } from '@kbn/core-http-server';
-import { Router, type RouterOptions } from '@kbn/core-http-router-server-internal';
+import {
+  CoreKibanaRequest,
+  ensureRawRequest,
+  Router,
+  type RouterOptions,
+} from '@kbn/core-http-router-server-internal';
 import { createServer } from '@kbn/server-http-tools';
 import type { HttpConfig } from './http_config';
 import { HttpServer } from './http_server';
@@ -120,6 +125,36 @@ beforeEach(() => {
 afterEach(async () => {
   await server.stop();
   jest.clearAllMocks();
+});
+
+describe('HTTP response log redaction', () => {
+  test.each([true, false])('httpResponseLogRedact=%s', async (redact) => {
+    const router = new Router('', logger, enhanceWithContext, routerOptions);
+    router.get(
+      {
+        path: '/redirect',
+        validate: false,
+        security: { authz: { enabled: false, reason: 'test' } },
+        options: { access: 'internal', httpResponseLogRedact: redact },
+      },
+      (_context, _req, res) =>
+        res.redirected({ headers: { location: '/next?code=redirect-secret' } })
+    );
+    const { registerRouter, server: innerServer } = await server.setup({ config$ });
+    registerRouter(router);
+    await server.start();
+    jest.mocked(logger.debug).mockClear();
+
+    await supertest(innerServer.listener).get('/redirect?code=query-secret').expect(302);
+
+    const calls = JSON.stringify(jest.mocked(logger.debug).mock.calls);
+    if (redact) {
+      expect(calls).toContain('GET /redirect 302');
+      expect(calls).not.toMatch(/query-secret|redirect-secret/);
+    } else {
+      expect(calls).toMatch(/query-secret/);
+    }
+  });
 });
 
 test('log listening address after started', async () => {
@@ -2135,6 +2170,55 @@ describe('setup contract', () => {
   });
 
   describe('#registerAuth', () => {
+    test('returns the effective auth headers storage only to the authentication registrant', async () => {
+      const {
+        registerAuth,
+        registerRouter,
+        authRequestHeaders,
+        server: innerServer,
+      } = await server.setup({ config$ });
+      const sharedProviderHeaders = { authorization: 'Bearer old' };
+      const snapshots: object[] = [];
+      const authHeadersStorage = registerAuth((_request, _response, toolkit) =>
+        toolkit.authenticated({ requestHeaders: sharedProviderHeaders })
+      );
+      const router = new Router('', logger, enhanceWithContext, routerOptions);
+      router.get(
+        {
+          path: '/credentials',
+          validate: false,
+          security: { authz: { enabled: false, reason: 'Test authentication header publication' } },
+        },
+        (_context, request, response) => {
+          expect(authHeadersStorage.get(request)).toEqual({ authorization: 'Bearer old' });
+          snapshots.push(authHeadersStorage.get(request) ?? {});
+          expect(authHeadersStorage.get(request)).not.toBe(sharedProviderHeaders);
+          const originalHeaders = request.headers;
+          authHeadersStorage.set(request, {
+            authorization: 'Bearer renewed',
+            'x-client-authentication': 'renewed-secret',
+          });
+          expect(authRequestHeaders.get(request)).toEqual({
+            authorization: 'Bearer renewed',
+            'x-client-authentication': 'renewed-secret',
+          });
+          const wrapper = CoreKibanaRequest.from(ensureRawRequest(request));
+          expect(authHeadersStorage.get(wrapper)).toEqual(authHeadersStorage.get(request));
+          expect(request.headers).toBe(originalHeaders);
+          expect(request.headers.authorization).toBe('Bearer old');
+          return response.ok();
+        }
+      );
+      registerRouter(router);
+      expect(() => registerAuth((_request, response) => response.unauthorized())).toThrow(
+        'Auth interceptor was already registered'
+      );
+      await server.start();
+      await supertest(innerServer.listener).get('/credentials').expect(200);
+      await supertest(innerServer.listener).get('/credentials').expect(200);
+      expect(snapshots[0]).not.toBe(snapshots[1]);
+    });
+
     test('does not throw if called after stop', async () => {
       const { registerAuth } = await server.setup({ config$ });
       await server.stop();

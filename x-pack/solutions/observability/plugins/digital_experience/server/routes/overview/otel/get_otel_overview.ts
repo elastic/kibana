@@ -12,32 +12,55 @@ import type { ApplicationOverviewResponse } from '../../../../common/types/overv
 import { sortEnvironments } from '../../../lib/helpers/environment';
 import { pickerEnvironments } from '../../../lib/otel/environments';
 import { toFilterOptions } from '../../../lib/otel/overview_filters';
+import { summariesCoverPeriod } from '../../../services/sessions/summaries_cover';
+import type { SummariesReach } from '../../../services/sessions/summaries_reach';
 import { OVERVIEW_SEARCH_SPAN_NAME } from '../constants';
 import type { OverviewSearchParams } from './search_requests';
-import { logsSearch, spansSearch } from './search_requests';
-import type { OverviewLogsAggregations, OverviewSpansAggregations } from './search_responses';
+import { logsSearch } from './search_requests';
+import type { OverviewLogsAggregations } from './search_responses';
+import { getSessionsWebVitals } from './sessions_web_vitals';
+import { canReadSummaries } from './summary_filters';
 import { toOverview } from './to_overview';
 
-interface GetOtelOverviewParams extends OverviewSearchParams {
+interface GetOtelOverviewParams extends Omit<OverviewSearchParams, 'withWebVitals'> {
   esClient: ElasticsearchClient;
   /** Cancels the searches, e.g. when the HTTP request is aborted. */
   signal?: AbortSignal;
+  /** How far the session summaries reach (`getSummariesReach`); `null` reads the events. */
+  summaries: SummariesReach | null;
 }
 
-const searchOtelOverview = async ({
+/**
+ * The web vitals from the session summaries, which are cheap to read, or `undefined` where they
+ * can't answer, don't cover the range (`summariesCoverPeriod`), or the request has a filter or a
+ * KQL query that reads single events.
+ */
+const getSummariesWebVitals = ({
   esClient,
   signal,
-  ...searchParams
-}: GetOtelOverviewParams): Promise<ApplicationOverviewResponse> => {
-  // In parallel, unlike the Applications list: both searches filter on the same application, so
-  // neither needs the other's result.
-  const [logsResponse, spansResponse] = await Promise.all([
-    esClient.search(logsSearch(searchParams), { signal }),
-    esClient.search(spansSearch(searchParams), { signal }),
-  ]);
+  summaries,
+  serviceName,
+  start,
+  end,
+  environment,
+  filters = {},
+  kuery,
+}: GetOtelOverviewParams) =>
+  canReadSummaries(filters, kuery) && summariesCoverPeriod(start, end, summaries)
+    ? getSessionsWebVitals(esClient, { serviceName, start, end, environment, filters }, signal)
+    : undefined;
 
+const searchOtelOverview = async (
+  params: GetOtelOverviewParams
+): Promise<ApplicationOverviewResponse> => {
+  const { esClient, signal, summaries, ...searchParams } = params;
+  // First, so that the logs leave out the vitals the summaries give.
+  const webVitals = await getSummariesWebVitals(params);
+  const logsResponse = await esClient.search(
+    logsSearch({ ...searchParams, withWebVitals: !webVitals }),
+    { signal }
+  );
   const logs = logsResponse.aggregations as unknown as OverviewLogsAggregations | undefined;
-  const spans = spansResponse.aggregations as unknown as OverviewSpansAggregations | undefined;
 
   return {
     overview: toOverview(
@@ -49,7 +72,7 @@ const searchOtelOverview = async ({
         end: searchParams.end,
       },
       logs,
-      spans
+      webVitals
     ),
     environments: sortEnvironments(pickerEnvironments(logs)),
     filters: toFilterOptions(logs),

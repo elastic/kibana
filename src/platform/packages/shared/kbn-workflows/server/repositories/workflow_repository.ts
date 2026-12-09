@@ -11,7 +11,7 @@ import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { EsWorkflow, WorkflowDetailDto } from '../..';
 import { storedWorkflowAccessControlSchema } from '../../common/access_control';
-import { pickWorkflowDocumentVersion } from '../../common/utils';
+import { parseTemplateOriginFields, pickWorkflowDocumentVersion } from '../../common/utils';
 import { GLOBAL_WORKFLOW_SPACE_ID, WORKFLOW_INDEX_NAME } from '../constants';
 import { buildWorkflowFilters } from '../lib/workflow_filters';
 import type { ManagedFilter } from '../lib/workflow_filters';
@@ -107,6 +107,10 @@ export class WorkflowRepository {
           : undefined;
       const managedVersion =
         typeof source.managedVersion === 'number' ? source.managedVersion : undefined;
+      const managedTemplateValues =
+        source.managedTemplateValues && typeof source.managedTemplateValues === 'object'
+          ? (source.managedTemplateValues as Record<string, unknown>)
+          : undefined;
       const workflowUid = typeof source.workflowUid === 'string' ? source.workflowUid : undefined;
       return {
         id: workflowId,
@@ -129,6 +133,8 @@ export class WorkflowRepository {
         ...(billable !== undefined ? { billable } : {}),
         ...(originManagedWorkflowId !== undefined ? { originManagedWorkflowId } : {}),
         ...(managedVersion !== undefined ? { managedVersion } : {}),
+        ...(managedTemplateValues !== undefined ? { managedTemplateValues } : {}),
+        ...parseTemplateOriginFields(source),
         ...(workflowUid !== undefined ? { workflowUid } : {}),
         ...pickWorkflowDocumentVersion(source),
       };
@@ -192,11 +198,11 @@ export class WorkflowRepository {
       const source = response._source;
       return Boolean(
         source &&
-          (source.spaceId === spaceId || source.spaceId === GLOBAL_WORKFLOW_SPACE_ID) &&
-          source.enabled === true &&
-          source.managed === true &&
-          source.valid === true &&
-          !source.deleted_at
+        (source.spaceId === spaceId || source.spaceId === GLOBAL_WORKFLOW_SPACE_ID) &&
+        source.enabled === true &&
+        source.managed === true &&
+        source.valid === true &&
+        !source.deleted_at
       );
     } catch (error) {
       if (error.statusCode === 404) return false;
@@ -482,6 +488,9 @@ export class WorkflowRepository {
       'managedBy',
       'originManagedWorkflowId',
       'managedVersion',
+      'templateSlug',
+      'templateVersion',
+      'templateOrigin',
       'workflowUid',
       'version',
     ];
@@ -559,6 +568,7 @@ export class WorkflowRepository {
         ...(typeof source.managedVersion === 'number'
           ? { managedVersion: source.managedVersion }
           : {}),
+        ...parseTemplateOriginFields(source),
         ...(typeof source.workflowUid === 'string' ? { workflowUid: source.workflowUid } : {}),
         ...pickWorkflowDocumentVersion(source),
       }));

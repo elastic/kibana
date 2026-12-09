@@ -10,7 +10,7 @@ import { combineLatest, tap, debounceTime, switchMap, skipWhile, of, EMPTY } fro
 import { Subject, catchError } from 'rxjs';
 import type { InfluencersFilterQuery } from '@kbn/ml-anomaly-utils';
 import type { CoreStart } from '@kbn/core/public';
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
 import { RequestCancellationManager } from '@kbn/ml-cancellable-search';
 import { fetch$ } from '@kbn/presentation-publishing';
 import { extractErrorMessage } from '@kbn/ml-error-utils';

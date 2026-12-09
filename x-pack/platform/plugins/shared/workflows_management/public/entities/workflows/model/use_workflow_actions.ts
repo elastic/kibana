@@ -12,20 +12,27 @@ import { useMutation, useQueryClient } from '@kbn/react-query';
 import type {
   RunStepCommand,
   RunWorkflowResponseDto,
+  TemplateOriginFieldsSource,
   UpdatedWorkflowResponseDto,
   WorkflowDetailDto,
   WorkflowListDto,
   WorkflowYaml,
 } from '@kbn/workflows';
-import type { BulkCreateWorkflowsResponse } from '@kbn/workflows-ui';
+import type { BulkCreateWorkflowsResponse, BulkDeleteWorkflowsResponse } from '@kbn/workflows-ui';
 import { useRunWorkflow, useWorkflowsApi } from '@kbn/workflows-ui';
 import { rewriteWorkflowReferences } from '../../../common/lib/export/rewrite_workflow_references';
 import type { WorkflowPreview } from '../../../common/lib/export/workflow_preview';
+import {
+  getPayloadTooLarge,
+  ImportPayloadTooLargeError,
+} from '../../../features/import_workflows/lib/import_payload_limit';
+import type { ImportPayloadTooLarge } from '../../../features/import_workflows/lib/import_payload_limit';
 import { parseImportFile } from '../../../features/import_workflows/lib/parse_import_file';
 import type {
   WorkflowStepTriggerTab,
   WorkflowTriggerTab,
 } from '../../../features/run_workflow/ui/types';
+import { useKibana } from '../../../hooks/use_kibana';
 import { useTelemetry } from '../../../hooks/use_telemetry';
 
 type HttpError = IHttpFetchError<ResponseErrorBody>;
@@ -35,6 +42,8 @@ export interface UpdateWorkflowParams {
   workflow: Partial<WorkflowDetailDto>;
   /** Workflow definition from list/detail cache; used for enable/disable telemetry metadata. */
   workflowDefinition?: Partial<WorkflowYaml> | null;
+  /** Template the workflow was created from (list/detail cache); used for telemetry. */
+  templateOrigin?: TemplateOriginFieldsSource;
   isBulkAction?: boolean;
   bulkActionCount?: number;
   /**
@@ -59,6 +68,12 @@ export interface PreflightImportResult {
    * conflicts were not verified and the import may fail.
    */
   conflictCheckFailed?: boolean;
+  /**
+   * Set when the conflict check was rejected for exceeding the request size limit. The import
+   * request carries the same workflows, so it is likely to be rejected too, but its size can
+   * differ once IDs are rewritten, so the import is not blocked.
+   */
+  payloadTooLarge?: ImportPayloadTooLarge;
 }
 
 export interface ImportWorkflowsResult {
@@ -86,6 +101,7 @@ export function useWorkflowActions() {
   const queryClient = useQueryClient();
   const api = useWorkflowsApi();
   const telemetry = useTelemetry();
+  const { workflowsManagement } = useKibana().services;
 
   const updateWorkflow = useMutation<
     UpdatedWorkflowResponseDto,
@@ -171,6 +187,7 @@ export function useWorkflowActions() {
         }),
         origin: 'workflow_list',
         error: errorObj,
+        templateOrigin: variables.templateOrigin,
       });
     },
     onSuccess: (_, variables) => {
@@ -188,6 +205,7 @@ export function useWorkflowActions() {
         }),
         origin: 'workflow_list',
         error: undefined,
+        templateOrigin: variables.templateOrigin,
       });
 
       queryClient.invalidateQueries({
@@ -197,7 +215,12 @@ export function useWorkflowActions() {
     },
   });
 
-  const deleteWorkflows = useMutation<void, HttpError, { ids: string[] }, OptimisticContext>({
+  const deleteWorkflows = useMutation<
+    BulkDeleteWorkflowsResponse,
+    HttpError,
+    { ids: string[] },
+    OptimisticContext
+  >({
     mutationKey: ['DELETE', 'workflows'],
     mutationFn: ({ ids }: { ids: string[] }) => api.bulkDeleteWorkflows(ids),
     // Optimistic update: immediately remove workflows from UI before server responds
@@ -249,15 +272,19 @@ export function useWorkflowActions() {
         });
       });
     },
-    onSuccess: (_, variables) => {
-      // Report telemetry for successful deletion
+    onSuccess: ({ failures }, variables) => {
+      const failureErrors = new Map(failures.map(({ id, error }) => [id, error]));
       variables.ids.forEach((workflowId) => {
+        const failureError = failureErrors.get(workflowId);
         telemetry.reportWorkflowDeleted({
           workflowIds: [workflowId],
           isBulkDelete: variables.ids.length > 1,
           origin: 'workflow_list',
-          error: undefined,
+          error: failureError === undefined ? undefined : new Error(failureError),
         });
+        if (failureError === undefined) {
+          workflowsManagement.recentlyViewed.remove(workflowId);
+        }
       });
 
       // Refetch to ensure data is in sync with server
@@ -369,6 +396,8 @@ export function useWorkflowActions() {
     },
   });
 
+  const { importMaxPayloadBytes, isServerless } = workflowsManagement;
+
   const preflightImportWorkflows = useMutation<PreflightImportResult, HttpError, { file: File }>({
     mutationKey: ['POST', 'workflows', '_import', 'preflight'],
     mutationFn: async ({ file }) => {
@@ -382,14 +411,15 @@ export function useWorkflowActions() {
       // to prevent the preview from rendering.
       let conflicts: string[] = [];
       let conflictCheckFailed = false;
+      let payloadTooLarge: ImportPayloadTooLarge | undefined;
       if (clientResult.rawWorkflows.length > 0) {
+        const workflows = clientResult.rawWorkflows.map(({ id, yaml }) => ({ id, yaml }));
         try {
-          const conflictResponse = await api.checkWorkflowIdConflicts({
-            workflows: clientResult.rawWorkflows.map(({ id, yaml }) => ({ id, yaml })),
-          });
+          const conflictResponse = await api.checkWorkflowIdConflicts({ workflows });
           conflicts = conflictResponse.existingIds;
-        } catch {
-          conflictCheckFailed = true;
+        } catch (error) {
+          payloadTooLarge = getPayloadTooLarge(error, workflows, importMaxPayloadBytes);
+          conflictCheckFailed = payloadTooLarge === undefined;
         }
       }
 
@@ -398,6 +428,7 @@ export function useWorkflowActions() {
         totalWorkflows: clientResult.totalWorkflows,
         conflicts,
         conflictCheckFailed,
+        payloadTooLarge,
         parseErrors: clientResult.parseErrors,
         workflows: clientResult.workflows,
         rawWorkflows: clientResult.rawWorkflows,
@@ -407,11 +438,11 @@ export function useWorkflowActions() {
 
   const importWorkflows = useMutation<
     BulkCreateWorkflowsResponse,
-    HttpError,
+    HttpError | ImportPayloadTooLargeError,
     ImportWorkflowsParams
   >({
     mutationKey: ['POST', 'workflows', '_bulk_create'],
-    mutationFn: ({ workflows, overwrite, generateNewIds, conflictIds }) => {
+    mutationFn: async ({ workflows, overwrite, generateNewIds, conflictIds }) => {
       // Build base mapping from the original (export) persisted ID to the
       // desired import ID (slug-of-name or UUID fallback). This is always
       // needed because cross-workflow `workflow-id` references in the YAML
@@ -451,7 +482,18 @@ export function useWorkflowActions() {
         }));
       }
 
-      return api.bulkCreateWorkflows({ workflows: processedWorkflows, overwrite });
+      try {
+        return await api.bulkCreateWorkflows({ workflows: processedWorkflows, overwrite });
+      } catch (error) {
+        const payloadTooLarge = getPayloadTooLarge(
+          error,
+          processedWorkflows,
+          importMaxPayloadBytes
+        );
+        throw payloadTooLarge
+          ? new ImportPayloadTooLargeError(payloadTooLarge, { isServerless })
+          : error;
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['workflows'] });

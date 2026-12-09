@@ -9,6 +9,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { WorkflowDetailDto, WorkflowListDto, WorkflowYaml } from '@kbn/workflows';
+import type { BulkDeleteWorkflowsResponse } from '@kbn/workflows-ui';
 import { createMockWorkflowApi } from '@kbn/workflows-ui/src/api/workflows_api.mock';
 import { useWorkflowActions } from './use_workflow_actions';
 import {
@@ -17,6 +18,7 @@ import {
 } from '../../../common/lib/telemetry/events/workflows';
 import type { TelemetryServiceClient } from '../../../common/lib/telemetry/types';
 import { WorkflowsBaseTelemetry } from '../../../common/service/telemetry';
+import { ImportPayloadTooLargeError } from '../../../features/import_workflows/lib/import_payload_limit';
 import { parseImportFile } from '../../../features/import_workflows/lib/parse_import_file';
 import type { ClientPreflightResult } from '../../../features/import_workflows/lib/parse_import_file';
 import { useTelemetry } from '../../../hooks/use_telemetry';
@@ -29,6 +31,20 @@ const mockParseImportFile = parseImportFile as jest.MockedFunction<typeof parseI
 
 jest.mock('../../../features/import_workflows/lib/parse_import_file');
 jest.mock('../../../hooks/use_telemetry');
+const mockRemoveRecentlyViewed = jest.fn();
+const mockImportMaxPayloadBytes = jest.fn<number | undefined, []>();
+const mockIsServerless = jest.fn<boolean, []>();
+jest.mock('../../../hooks/use_kibana', () => ({
+  useKibana: () => ({
+    services: {
+      workflowsManagement: {
+        recentlyViewed: { remove: mockRemoveRecentlyViewed },
+        importMaxPayloadBytes: mockImportMaxPayloadBytes(),
+        isServerless: mockIsServerless(),
+      },
+    },
+  }),
+}));
 jest.mock('@kbn/workflows-ui', () => ({
   useRunWorkflow: ({ onSuccess, onError }: { onSuccess: Function; onError: Function }) => ({
     mutate: jest.fn((...args: unknown[]) => {
@@ -65,6 +81,14 @@ jest.mock('@kbn/workflows-ui', () => {
 
 const mockUseTelemetry = useTelemetry as jest.MockedFunction<typeof useTelemetry>;
 
+const ONE_MB = 1024 * 1024;
+
+const createHttpError = (status: number) =>
+  Object.assign(new Error(`HTTP ${status}`), {
+    response: { status },
+    body: { statusCode: status },
+  });
+
 const createFile = (name: string, content: string): File =>
   new File([content], name, { type: 'text/plain' });
 
@@ -93,6 +117,8 @@ describe('useWorkflowActions – import mutations', () => {
     };
 
     mockUseTelemetry.mockReturnValue(mockTelemetry as unknown as ReturnType<typeof useTelemetry>);
+    mockImportMaxPayloadBytes.mockReturnValue(undefined);
+    mockIsServerless.mockReturnValue(false);
 
     queryClient = createQueryClient();
   });
@@ -230,6 +256,85 @@ describe('useWorkflowActions – import mutations', () => {
         expect(result.current.preflightImportWorkflows.isError).toBe(false);
         expect(result.current.preflightImportWorkflows.error).toBeNull();
         expect(result.current.preflightImportWorkflows.data).toBeUndefined();
+      });
+    });
+
+    describe('when the conflict check is rejected for exceeding the request size limit', () => {
+      const largeParseResult: ClientPreflightResult = {
+        ...clientParseResult,
+        rawWorkflows: [{ id: 'w-1', originalId: 'w-1', yaml: 'x'.repeat(ONE_MB) }],
+      };
+
+      it('should flag payloadTooLarge on a 413 without claiming a limit when none is configured', async () => {
+        mockParseImportFile.mockResolvedValueOnce(largeParseResult);
+        mockWorkflowApi.checkWorkflowIdConflicts.mockRejectedValueOnce(createHttpError(413));
+
+        const { result } = renderHook(() => useWorkflowActions(), { wrapper });
+
+        act(() => {
+          result.current.preflightImportWorkflows.mutate({ file: createFile('a.zip', 'zip') });
+        });
+
+        await waitFor(() => expect(result.current.preflightImportWorkflows.isSuccess).toBe(true));
+
+        const { payloadTooLarge, conflictCheckFailed } =
+          result.current.preflightImportWorkflows.data ?? {};
+        expect(payloadTooLarge).toEqual({ requestBytes: expect.any(Number) });
+        expect(payloadTooLarge?.limitBytes).toBeUndefined();
+        expect(conflictCheckFailed).toBe(false);
+      });
+
+      it('should flag payloadTooLarge with the limit on a 502 over the configured limit', async () => {
+        mockImportMaxPayloadBytes.mockReturnValue(ONE_MB);
+        mockParseImportFile.mockResolvedValueOnce(largeParseResult);
+        mockWorkflowApi.checkWorkflowIdConflicts.mockRejectedValueOnce(createHttpError(502));
+
+        const { result } = renderHook(() => useWorkflowActions(), { wrapper });
+
+        act(() => {
+          result.current.preflightImportWorkflows.mutate({ file: createFile('a.zip', 'zip') });
+        });
+
+        await waitFor(() => expect(result.current.preflightImportWorkflows.isSuccess).toBe(true));
+
+        expect(result.current.preflightImportWorkflows.data?.payloadTooLarge).toEqual({
+          requestBytes: expect.any(Number),
+          limitBytes: ONE_MB,
+        });
+        expect(result.current.preflightImportWorkflows.data?.conflictCheckFailed).toBe(false);
+      });
+
+      it('should treat a 502 as an ordinary failure when no limit is configured', async () => {
+        mockParseImportFile.mockResolvedValueOnce(largeParseResult);
+        mockWorkflowApi.checkWorkflowIdConflicts.mockRejectedValueOnce(createHttpError(502));
+
+        const { result } = renderHook(() => useWorkflowActions(), { wrapper });
+
+        act(() => {
+          result.current.preflightImportWorkflows.mutate({ file: createFile('a.zip', 'zip') });
+        });
+
+        await waitFor(() => expect(result.current.preflightImportWorkflows.isSuccess).toBe(true));
+
+        expect(result.current.preflightImportWorkflows.data?.payloadTooLarge).toBeUndefined();
+        expect(result.current.preflightImportWorkflows.data?.conflictCheckFailed).toBe(true);
+      });
+
+      it('should treat a 502 under the configured limit as an ordinary failure', async () => {
+        mockImportMaxPayloadBytes.mockReturnValue(ONE_MB * 4);
+        mockParseImportFile.mockResolvedValueOnce(largeParseResult);
+        mockWorkflowApi.checkWorkflowIdConflicts.mockRejectedValueOnce(createHttpError(502));
+
+        const { result } = renderHook(() => useWorkflowActions(), { wrapper });
+
+        act(() => {
+          result.current.preflightImportWorkflows.mutate({ file: createFile('a.zip', 'zip') });
+        });
+
+        await waitFor(() => expect(result.current.preflightImportWorkflows.isSuccess).toBe(true));
+
+        expect(result.current.preflightImportWorkflows.data?.payloadTooLarge).toBeUndefined();
+        expect(result.current.preflightImportWorkflows.data?.conflictCheckFailed).toBe(true);
       });
     });
 
@@ -453,6 +558,67 @@ describe('useWorkflowActions – import mutations', () => {
       );
 
       invalidateSpy.mockRestore();
+    });
+
+    it('should reject with ImportPayloadTooLargeError on a 502 over the configured limit', async () => {
+      mockImportMaxPayloadBytes.mockReturnValue(ONE_MB);
+      const largeWorkflows = [{ id: 'w-1', originalId: 'w-1', yaml: 'x'.repeat(ONE_MB) }];
+      mockWorkflowApi.bulkCreateWorkflows.mockRejectedValueOnce(createHttpError(502));
+
+      const { result } = renderHook(() => useWorkflowActions(), { wrapper });
+
+      act(() => {
+        result.current.importWorkflows.mutate({ workflows: largeWorkflows, conflictIds: [] });
+      });
+
+      await waitFor(() => expect(result.current.importWorkflows.isError).toBe(true));
+
+      expect(result.current.importWorkflows.error).toBeInstanceOf(ImportPayloadTooLargeError);
+    });
+
+    it('should reject with ImportPayloadTooLargeError on a 413 when no limit is configured', async () => {
+      mockWorkflowApi.bulkCreateWorkflows.mockRejectedValueOnce(createHttpError(413));
+
+      const { result } = renderHook(() => useWorkflowActions(), { wrapper });
+
+      act(() => {
+        result.current.importWorkflows.mutate({ workflows, conflictIds: [] });
+      });
+
+      await waitFor(() => expect(result.current.importWorkflows.isError).toBe(true));
+
+      expect(result.current.importWorkflows.error).toBeInstanceOf(ImportPayloadTooLargeError);
+    });
+
+    it('should not suggest the setting in the error message on serverless', async () => {
+      mockIsServerless.mockReturnValue(true);
+      mockWorkflowApi.bulkCreateWorkflows.mockRejectedValueOnce(createHttpError(413));
+
+      const { result } = renderHook(() => useWorkflowActions(), { wrapper });
+
+      act(() => {
+        result.current.importWorkflows.mutate({ workflows, conflictIds: [] });
+      });
+
+      await waitFor(() => expect(result.current.importWorkflows.isError).toBe(true));
+
+      expect(result.current.importWorkflows.error?.message).not.toContain('kibana.yml');
+    });
+
+    it('should keep the original error for a 502 on a request within the limit', async () => {
+      mockImportMaxPayloadBytes.mockReturnValue(ONE_MB * 4);
+      const httpError = createHttpError(502);
+      mockWorkflowApi.bulkCreateWorkflows.mockRejectedValueOnce(httpError);
+
+      const { result } = renderHook(() => useWorkflowActions(), { wrapper });
+
+      act(() => {
+        result.current.importWorkflows.mutate({ workflows, conflictIds: [] });
+      });
+
+      await waitFor(() => expect(result.current.importWorkflows.isError).toBe(true));
+
+      expect(result.current.importWorkflows.error).toBe(httpError);
     });
 
     it('should NOT invalidate queries on error', async () => {
@@ -1220,7 +1386,11 @@ describe('useWorkflowActions – import mutations', () => {
   // ---------------------------------------------------------------------------
   describe('deleteWorkflows', () => {
     it('should call api.bulkDeleteWorkflows with the IDs', async () => {
-      mockWorkflowApi.bulkDeleteWorkflows.mockResolvedValueOnce(undefined);
+      mockWorkflowApi.bulkDeleteWorkflows.mockResolvedValueOnce({
+        total: 2,
+        deleted: 2,
+        failures: [],
+      });
 
       const { result } = renderHook(() => useWorkflowActions(), { wrapper });
 
@@ -1231,6 +1401,24 @@ describe('useWorkflowActions – import mutations', () => {
       await waitFor(() => expect(result.current.deleteWorkflows.isSuccess).toBe(true));
 
       expect(mockWorkflowApi.bulkDeleteWorkflows).toHaveBeenCalledWith(['wf-1', 'wf-2']);
+    });
+
+    it('should remove only the deleted workflows from the recently viewed history', async () => {
+      mockWorkflowApi.bulkDeleteWorkflows.mockResolvedValueOnce({
+        total: 2,
+        deleted: 1,
+        failures: [{ id: 'wf-2', error: 'Workflow has a running execution' }],
+      });
+
+      const { result } = renderHook(() => useWorkflowActions(), { wrapper });
+
+      act(() => {
+        result.current.deleteWorkflows.mutate({ ids: ['wf-1', 'wf-2'] });
+      });
+
+      await waitFor(() => expect(result.current.deleteWorkflows.isSuccess).toBe(true));
+
+      expect(mockRemoveRecentlyViewed.mock.calls).toEqual([['wf-1']]);
     });
 
     it('should optimistically remove workflows from list', async () => {
@@ -1247,9 +1435,9 @@ describe('useWorkflowActions – import mutations', () => {
 
       queryClient.setQueryData(['workflows', 'list'], listData);
 
-      let resolveApi: () => void;
+      let resolveApi: (response: BulkDeleteWorkflowsResponse) => void;
       mockWorkflowApi.bulkDeleteWorkflows.mockReturnValue(
-        new Promise<void>((resolve) => {
+        new Promise<BulkDeleteWorkflowsResponse>((resolve) => {
           resolveApi = resolve;
         })
       );
@@ -1268,7 +1456,7 @@ describe('useWorkflowActions – import mutations', () => {
       });
 
       act(() => {
-        resolveApi!();
+        resolveApi!({ total: 2, deleted: 2, failures: [] });
       });
 
       await waitFor(() => expect(result.current.deleteWorkflows.isSuccess).toBe(true));
@@ -1297,10 +1485,15 @@ describe('useWorkflowActions – import mutations', () => {
       const rolledBack = queryClient.getQueryData<WorkflowListDto>(['workflows', 'list']);
       expect(rolledBack?.results).toHaveLength(1);
       expect(rolledBack?.total).toBe(1);
+      expect(mockRemoveRecentlyViewed).not.toHaveBeenCalled();
     });
 
     it('should report telemetry on success for each deleted workflow', async () => {
-      mockWorkflowApi.bulkDeleteWorkflows.mockResolvedValueOnce(undefined);
+      mockWorkflowApi.bulkDeleteWorkflows.mockResolvedValueOnce({
+        total: 2,
+        deleted: 2,
+        failures: [],
+      });
 
       const { result } = renderHook(() => useWorkflowActions(), { wrapper });
 
@@ -1337,6 +1530,33 @@ describe('useWorkflowActions – import mutations', () => {
           error: expect.any(Error),
         })
       );
+    });
+
+    it('should report the server error for each workflow that was not deleted', async () => {
+      mockWorkflowApi.bulkDeleteWorkflows.mockResolvedValueOnce({
+        total: 2,
+        deleted: 1,
+        failures: [{ id: 'wf-2', error: 'Workflow has a running execution' }],
+      });
+
+      const { result } = renderHook(() => useWorkflowActions(), { wrapper });
+
+      act(() => {
+        result.current.deleteWorkflows.mutate({ ids: ['wf-1', 'wf-2'] });
+      });
+
+      await waitFor(() => expect(result.current.deleteWorkflows.isSuccess).toBe(true));
+
+      expect(mockTelemetry.reportWorkflowDeleted.mock.calls).toEqual([
+        [expect.objectContaining({ workflowIds: ['wf-1'], isBulkDelete: true, error: undefined })],
+        [
+          expect.objectContaining({
+            workflowIds: ['wf-2'],
+            isBulkDelete: true,
+            error: new Error('Workflow has a running execution'),
+          }),
+        ],
+      ]);
     });
   });
 

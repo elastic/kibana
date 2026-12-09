@@ -5,14 +5,14 @@
  * 2.0.
  */
 
-import type { AtomicGraphNode } from '@kbn/workflows/graph';
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
 import type { StepExecutionRuntime } from '../../../workflow_context_manager/step_execution_runtime';
 import type { IWorkflowEventLogger } from '../../../workflow_event_logger';
 import { resolveMaxStepSizeBytes } from '../../errors';
+import type { CustomStepGraphNode } from '../types';
 
 const getMaxStepSizeBytes = (
-  node: AtomicGraphNode,
+  node: CustomStepGraphNode,
   stepExecutionRuntime: StepExecutionRuntime
 ): number => {
   const stepMaxStepSize = (node.configuration as { 'max-step-size'?: string } | undefined)?.[
@@ -39,7 +39,7 @@ export function createBaseHandlerContext(
   input: unknown,
   rawInput: unknown,
   config: Record<string, unknown>,
-  node: AtomicGraphNode,
+  node: CustomStepGraphNode,
   stepExecutionRuntime: StepExecutionRuntime,
   workflowLogger: IWorkflowEventLogger
 ): StepHandlerContext {

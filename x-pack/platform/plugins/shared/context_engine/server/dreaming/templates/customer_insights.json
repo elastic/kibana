@@ -1,0 +1,108 @@
+{
+  "summary": "Customer support for a product or service. Content includes customer conversations with the support agent and the agent's queries over customer, account and order data. Support agents use it to spot recurring customer problems, follow up on open ones and answer questions with figures it already confirmed.",
+  "rationale": "Support conversations carry two kinds of knowledge: what went wrong for a customer, and what the data says about customers as a whole. Tying problems to customers, plans, products and regions lets the agent see when a problem repeats and who it hits. Keeping business figures as metrics, segment insights and trends, each with its numbers and period, lets it answer “how is this plan doing?” without querying again.",
+  "dreaming": {
+    "instructions": "Record two kinds of knowledge.\n\nCustomer problems: what a customer reported, what it affected, and whether and how it was resolved, from what the customer says and what the data or the support agent confirms. Link each problem to the customer, their plan, and the product or region it concerns. When another customer reports the same kind of problem, add to that problem instead of recording a new one, so recurring problems stand out. Record a customer's preferences and any sign that they may leave.\n\nBusiness insights: the figures the agent's queries returned about customers as a whole, such as plans, churn, lifetime value, tickets and orders over time, signups, regions and customer segments. Record each with its numbers, the period, and the customers it covers. When a later result measures the same thing, update that fact instead of adding another.\n\nSkip:\n- A customer's address or postal code, phone number, email address, payment details, salary, gender, marital status and education. Record these only as counts or averages across customers.\n- Figures the agent stated without a query result behind them.\n- Small talk, and the agent's own plans and reasoning.",
+    "facts": [
+      {
+        "type": "customer_problem",
+        "description": "A problem one customer reported, with what happened, when and whether it is open or resolved, such as \"a refund requested in March never arrived\"."
+      },
+      {
+        "type": "recurring_problem",
+        "description": "A problem several customers reported, with how often and who it affects, such as \"password reset emails don't arrive, reported by five customers this week\"."
+      },
+      {
+        "type": "resolution",
+        "description": "What fixed a problem, or the next step agreed with the customer, such as \"the refund is reissued once the payment provider confirms\"."
+      },
+      {
+        "type": "churn_risk",
+        "description": "A sign a customer may leave, and why, such as \"considering switching providers if the issue isn't fixed\"."
+      },
+      {
+        "type": "customer_preference",
+        "description": "How a customer wants to be served, such as a preferred language, contact by email only or calls in the morning."
+      },
+      {
+        "type": "business_metric",
+        "description": "A measured figure with its value, period and scope, such as \"churn rate was 4.2% in Q3\" or \"average response time is 6 hours\"."
+      },
+      {
+        "type": "segment_insight",
+        "description": "How one group of customers differs from others, by plan, region or customer type, such as \"enterprise customers open twice as many tickets\"."
+      },
+      {
+        "type": "trend",
+        "description": "A change or pattern over time, such as \"support tickets grew 20% from Q1 to Q2\" or \"Monday is the busiest day\"."
+      }
+    ],
+    "entities": {
+      "nodes": [
+        {
+          "type": "customer",
+          "description": "A customer, identified by their customer ID. Keep only what support needs to serve them: their plan, where they live by city and region, how they signed up and whether they are still active.",
+          "attributes": [
+            "customer_id",
+            "plan",
+            "city",
+            "region",
+            "signup_channel",
+            "status"
+          ]
+        },
+        {
+          "type": "plan",
+          "description": "A subscription tier or pricing plan, such as Basic, Pro or Enterprise.",
+          "attributes": [
+            "customer_count",
+            "churn_rate",
+            "average_clv"
+          ]
+        },
+        {
+          "type": "problem",
+          "description": "A kind of problem customers run into, such as a missing refund, a double charge or a login error.",
+          "attributes": [
+            "category",
+            "status"
+          ]
+        },
+        {
+          "type": "product",
+          "description": "A product, feature or service customers use or ask about, such as the mobile app, billing or checkout.",
+          "attributes": [
+            "category",
+            "status"
+          ]
+        },
+        {
+          "type": "region",
+          "description": "A city or region where customers live.",
+          "attributes": [
+            "country",
+            "customer_count"
+          ]
+        }
+      ]
+    },
+    "relationships": [
+      {
+        "type": "has_plan",
+        "description": "A customer is on a plan."
+      },
+      {
+        "type": "experienced",
+        "description": "A customer ran into a problem."
+      },
+      {
+        "type": "lives_in",
+        "description": "A customer lives in a region."
+      },
+      {
+        "type": "affects",
+        "description": "A problem affects a plan, product or region."
+      }
+    ]
+  }
+}

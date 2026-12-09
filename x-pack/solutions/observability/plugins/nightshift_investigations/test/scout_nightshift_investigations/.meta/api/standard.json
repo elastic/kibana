@@ -1,5 +1,5 @@
 {
-  "sha1": "69937170240957d078498eb9a6c372e219a90841",
+  "sha1": "d62ddece4cf51a07a7ff2c559558c887fd225f3a",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -21,6 +21,38 @@
       }
     },
     {
+      "id": "5602c2c568d9f5e-8f826c511218721",
+      "title": "Automation backing workflow repair rejects an automation whose instructions make the workflow invalid",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/automation_workflow_recovery.spec.ts",
+        "line": 99,
+        "column": 40
+      }
+    },
+    {
+      "id": "5602c2c568d9f5e-2b638b06a65fdea",
+      "title": "Automation backing workflow repair keeps an enabled automation and its workflow when an edit makes it invalid",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/automation_workflow_recovery.spec.ts",
+        "line": 120,
+        "column": 20
+      }
+    },
+    {
       "id": "5602c2c568d9f5e-f2ddca345953e00",
       "title": "Automation backing workflow repair recreates a deleted workflow paused, then allows enabling and editing",
       "expectedStatus": "passed",
@@ -32,8 +64,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/automation_workflow_recovery.spec.ts",
-        "line": 75,
-        "column": 42
+        "line": 164,
+        "column": 25
       }
     },
     {
@@ -348,7 +380,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/investigation_write_path.spec.ts",
-        "line": 102,
+        "line": 103,
         "column": 7
       }
     },
@@ -362,7 +394,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/investigation_write_path.spec.ts",
-        "line": 132,
+        "line": 133,
         "column": 15
       }
     },
@@ -376,7 +408,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/investigation_write_path.spec.ts",
-        "line": 183,
+        "line": 184,
         "column": 20
       }
     },
@@ -390,7 +422,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/investigation_write_path.spec.ts",
-        "line": 236,
+        "line": 237,
         "column": 11
       }
     },
@@ -404,7 +436,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/investigation_write_path.spec.ts",
-        "line": 259,
+        "line": 260,
         "column": 19
       }
     },
@@ -558,7 +590,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/scheduled_automations.spec.ts",
-        "line": 377,
+        "line": 379,
         "column": 66
       }
     },

@@ -2,7 +2,7 @@
 #
 # Orchestrates the full KI onboarding pipeline for a source:
 #   0. Metrics entities identification (deterministic — skips LLM steps when handled)
-#   1. Features recency check (auto-skips identification if features are recent)
+#   1. Features recency check (opt-in — skips identification if features are recent)
 #   2. Features identification (optional, skippable)
 #   3. Queries generation (conditional — skipped when no new features were found)
 
@@ -95,8 +95,8 @@ triggers:
         description: "Max previously identified features sent in LLM prompt during features identification."
       - name: featuresRecencyThresholdHours
         type: number
-        default: 12
-        description: "Skip features identification if features were identified within this many hours."
+        default: 0
+        description: "Skip features identification if features were identified within this many hours. 0 always identifies."
       - name: queriesMaxExistingForContext
         type: number
         description: "Max existing queries for LLM context in query generation."
@@ -105,6 +105,29 @@ triggers:
         required: false
         description: "Root workflow trigger type propagated by a managed driver."
 steps:
+  # Ahead of the budget, so a source that cannot be sampled takes no unit.
+  - name: check_source
+    type: kibana.request
+    if: '${{ inputs.skipFeatures == false and inputs.sourceType != "metrics" }}'
+    with:
+      method: GET
+      path: '/s/{{ workflow.spaceId }}/internal/streams/{{ inputs.sourceId }}/onboarding/_can_onboard'
+      headers:
+        x-elastic-internal-origin: 'kibana'
+        x-nightshift-source-revision: "{{ inputs.sourceRevision }}"
+    timeout: '20s'
+    on-failure:
+      continue: true
+
+  - name: exit_if_cannot_onboard
+    type: if
+    condition: '${{ steps.check_source.output.canOnboard == false }}'
+    steps:
+      - name: fail_cannot_onboard
+        type: workflow.fail
+        with:
+          message: '{{ steps.check_source.output.reason }}'
+
   # Metrics sources are gated later, only when they fall back to the LLM path.
   - name: check_budget
     type: kibana.request
@@ -258,7 +281,7 @@ steps:
         or variables.metricsEntitiesHandled == false }}
     steps:
       # -----------------------------------------------------------------------
-      # Step 1: Recency check — auto-skip features if recently identified.
+      # Step 1: Recency check — skip features if recently identified.
       #         When skipQueries=true we always want to identify features,
       #         so the recency optimization is skipped in that case.
       # -----------------------------------------------------------------------

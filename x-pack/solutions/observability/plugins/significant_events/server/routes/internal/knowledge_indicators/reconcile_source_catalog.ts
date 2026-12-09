@@ -13,6 +13,8 @@ import type {
   SourceChangeListener,
   SourcesClient,
 } from '@kbn/nightshift-sources-plugin/server';
+import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
+import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import type { WorkflowExecutionListItemDto } from '@kbn/workflows';
 import type { SignificantEventsMaintenanceState } from '../../../../common/maintenance/state_machine';
 import type { SignificantEventsMaintenanceService } from '../../../lib/maintenance/maintenance_service';
@@ -36,6 +38,7 @@ interface OnboardingClient {
   getLatestExecution?: (
     args: ISourceRunIdentity & { request: KibanaRequest }
   ) => Promise<WorkflowExecutionListItemDto | undefined>;
+  isFullOnboardingRun?: (args: { id: string; request: KibanaRequest }) => Promise<boolean>;
 }
 
 type CatalogKiClient = Pick<
@@ -195,6 +198,9 @@ export async function reconcileSourceRevision({
   request: KibanaRequest;
 }): Promise<(() => Promise<void>) | undefined> {
   let latestExecutionPromise: Promise<WorkflowExecutionListItemDto | undefined> | undefined;
+  // A reset cancels the runs of the previous query, and a run cancelled this way stays listed as
+  // going until it winds down, so it must not pass for a run onboarding the new query.
+  let cancelledRunsOfPreviousRevision = false;
   const loadLatestExecution = ({
     id: sourceId,
     slug: sourceSlug,
@@ -217,6 +223,7 @@ export async function reconcileSourceRevision({
         // Every writer establishes the checkpoint before persisting knowledge, so an absent
         // checkpoint means there is no previous revision to clean up.
         if (state.revision !== undefined) {
+          cancelledRunsOfPreviousRevision = true;
           await resetSourceKnowledge({ source: current, kiClient, onboardingClient, request });
         }
         await checkpoint({
@@ -239,6 +246,30 @@ export async function reconcileSourceRevision({
   }
 
   return async () => {
+    // Before waiting: a run of this revision that is still going would otherwise fail this step
+    // until it ends, then leave a second run to be scheduled for the same query.
+    const latestRun = cancelledRunsOfPreviousRevision
+      ? undefined
+      : await loadLatestExecution(sourceToSchedule);
+    // A bulk action can start a run of one step only, which does not onboard the source.
+    if (
+      latestRun &&
+      isRunOfRevision(latestRun, sourceToSchedule.esql_updated_at) &&
+      (await onboardingClient?.isFullOnboardingRun?.({ id: latestRun.id, request }))
+    ) {
+      // Recorded as the reservation only once it completed, so later runs (a denied one, say)
+      // cannot make the source look unscheduled again. A run that is going may still fail or be
+      // cancelled, and a reservation would then keep the query from ever being onboarded: it is
+      // looked at again on the next reconcile instead.
+      if (latestRun.status === ExecutionStatus.COMPLETED) {
+        await recordRunOfRevision({
+          source: sourceToSchedule,
+          sourceKnowledgeState,
+          startedAt: Date.parse(latestRun.startedAt),
+        });
+      }
+      return;
+    }
     const runningSources = await loadRunningSources(onboardingClient, request);
     if (runningSources.has(sourceToSchedule.id)) {
       throw new StatusError('Waiting for the previous onboarding execution to finish', 409);
@@ -281,6 +312,27 @@ export async function reconcileSourceRevision({
   };
 }
 
+const recordRunOfRevision = async ({
+  source,
+  sourceKnowledgeState,
+  startedAt,
+}: {
+  source: NightshiftSource;
+  sourceKnowledgeState: SourceKnowledgeStateClient;
+  startedAt: number;
+}): Promise<void> => {
+  await sourceKnowledgeState.runExclusive({
+    sourceId: source.id,
+    run: async (state, checkpoint) => {
+      const hasReservation =
+        state.onboardingReservedAt !== undefined && state.onboardingReservedAt !== null;
+      if (state.revision === source.esql_updated_at && !hasReservation) {
+        await checkpoint({ onboardingReservedAt: startedAt });
+      }
+    },
+  });
+};
+
 const clearOnboardingReservation = async ({
   source,
   sourceKnowledgeState,
@@ -299,6 +351,20 @@ const clearOnboardingReservation = async ({
     },
   });
 };
+
+/**
+ * Whether a run is onboarding the current query, or did: it started at or after the revision of the
+ * source query and is going or completed. A cancelled or failed run onboarded nothing, so it does
+ * not count. Continuous onboarding starts runs without a reservation, so the knowledge state alone
+ * cannot tell. A revision that is not a date never matches.
+ */
+const isRunOfRevision = (
+  execution: Pick<WorkflowExecutionListItemDto, 'startedAt' | 'status'> | undefined,
+  revision: string
+): boolean =>
+  execution !== undefined &&
+  (execution.status === ExecutionStatus.COMPLETED || !isTerminalStatus(execution.status)) &&
+  Date.parse(execution.startedAt) >= Date.parse(revision);
 
 const isOnboardingScheduled = async (
   state: {
@@ -565,7 +631,9 @@ export async function reconcileSourceCatalog({
       try {
         await onboardingClient.cancelBySource({ ...runningSource, request });
       } catch (error) {
-        failures.push(error);
+        if (!isRetryableConflict(error)) {
+          failures.push(error);
+        }
       }
     }
   }
@@ -606,9 +674,16 @@ export async function reconcileSourceCatalog({
   return { sources, reconcileIds: survivingReconcileIds };
 }
 
-/** A 409 means a held lease or a cancelled run still winding down, which the next sweep retries. */
+/**
+ * A 409, or a Task Manager task that is already running, means a held lease or a cancelled run
+ * still winding down, which the next sweep retries. An aggregate is retryable only when every
+ * error in it is.
+ */
 export const isRetryableConflict = (error: unknown): boolean =>
-  error instanceof StatusError && error.statusCode === 409;
+  error instanceof AggregateError
+    ? error.errors.every(isRetryableConflict)
+    : (error instanceof StatusError && error.statusCode === 409) ||
+      error instanceof TaskAlreadyRunningError;
 
 /** The sources with a run going, by source id. A run carries the slug its source had at the time. */
 async function loadRunningSources(

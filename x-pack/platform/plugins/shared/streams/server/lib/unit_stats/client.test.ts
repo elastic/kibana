@@ -14,6 +14,11 @@ import {
   type StreamsUnit,
 } from '@kbn/streams-schema';
 import { UnitStatsClient } from './client';
+import {
+  NEW_UNIT_COME_UP_PERIOD_MS,
+  UNIT_HEARTBEAT_DOWN_THRESHOLD_MS,
+  UNIT_HEARTBEAT_LOOKBACK_MS,
+} from './constants';
 
 const unit: StreamsUnit.Configuration = {
   sources: [{ id: 'otlp-input', type: 'otlp', supported_telemetry: ['logs'] }],
@@ -1205,5 +1210,228 @@ describe('UnitStatsClient.getStats', () => {
         )
       ).rejects.toMatchObject({ code: 'error', statusCode: 500 });
     });
+  });
+});
+
+describe('UnitStatsClient.getDestinationCollections', () => {
+  const window = { start: '2026-10-19T11:45:00.000Z', end: '2026-10-19T12:00:00.000Z' };
+  const collectionsResponse: EsqlResponse = {
+    columns: [
+      { name: 'id', type: 'keyword' },
+      { name: 'collection', type: 'keyword' },
+      { name: 'documents', type: 'double' },
+    ],
+    values: [
+      ['es-prod', 'logs-nginx.otel-default', 120],
+      ['es-prod', 'logs-app.otel-default', 30],
+      ['es-dev', 'logs-dev.otel-default', 4],
+      ['es-unknown', 'logs-other.otel-default', 9],
+    ],
+  };
+
+  const collectionsEsql = (respond: () => EsqlResponse = () => collectionsResponse) =>
+    jest.fn(async ({ query }: { query: string }) => (isProbe(query) ? responses.probe : respond()));
+
+  const getCollections = (
+    esql: jest.Mock,
+    destinationIds: string[] = ['es-prod', 'es-dev', 'es-idle'],
+    logger = loggingSystemMock.createLogger()
+  ) =>
+    new UnitStatsClient({
+      esClient: {
+        esql: { query: esql },
+        security: { hasPrivileges },
+      } as unknown as ElasticsearchClient,
+      logger,
+    }).getDestinationCollections({ unitId: 'default', destinationIds, window });
+
+  beforeEach(() => {
+    hasPrivileges.mockReset().mockResolvedValue({ has_all_requested: true });
+  });
+
+  it('lists the collections of each named destination with their documents, and none for one that wrote nothing', async () => {
+    await expect(getCollections(collectionsEsql())).resolves.toEqual({
+      'es-prod': [
+        { name: 'logs-nginx.otel-default', documents: 120 },
+        { name: 'logs-app.otel-default', documents: 30 },
+      ],
+      'es-dev': [{ name: 'logs-dev.otel-default', documents: 4 }],
+      'es-idle': [],
+    });
+  });
+
+  it('queries the window of the request', async () => {
+    const esql = collectionsEsql();
+    await getCollections(esql);
+
+    const [query] = statsQueries(esql);
+    expect(query).toContain(`@timestamp >= "${window.start}" AND @timestamp < "${window.end}"`);
+    expect(query).toContain('attributes.db.collection.name');
+  });
+
+  it('runs no query for no destinations', async () => {
+    const esql = collectionsEsql();
+
+    await expect(getCollections(esql, [])).resolves.toEqual({});
+    expect(esql).not.toHaveBeenCalled();
+  });
+
+  it('gives every destination an empty list while the stats stream does not exist', async () => {
+    const esql = jest.fn(async () => {
+      throw unknownIndexError();
+    });
+
+    await expect(getCollections(esql, ['es-prod'])).resolves.toEqual({ 'es-prod': [] });
+    expect(esql).toHaveBeenCalledTimes(1);
+  });
+
+  it('splits the destinations into requests of at most the component limit', async () => {
+    const esql = collectionsEsql(() => ({ ...collectionsResponse, values: [] }));
+    const ids = Array.from({ length: MAX_STREAMS_UNIT_STATS_COMPONENTS + 1 }, (_, i) => `es-${i}`);
+
+    await getCollections(esql, ids);
+
+    expect(statsQueries(esql)).toHaveLength(2);
+  });
+
+  it('throws a forbidden error when the user cannot read the stats stream', async () => {
+    await expect(
+      getCollections(collectionsEsql(failWith(responseError(403))))
+    ).rejects.toMatchObject({ code: 'forbidden', statusCode: 403 });
+  });
+});
+
+describe('UnitStatsClient.getUnitLiveness', () => {
+  /** The row of the heartbeat query for a heartbeat this long before now, or none when null. */
+  const heartbeatAgo = (ms: number | null): EsqlResponse => ({
+    columns: [{ name: 'last_seen', type: 'date' }],
+    values: [[ms === null ? null : new Date(now.getTime() - ms).toISOString()]],
+  });
+
+  const heartbeatEsql = (respond: () => EsqlResponse = () => heartbeatAgo(30_000)) =>
+    jest.fn(async ({ query }: { query: string }) => (isProbe(query) ? responses.probe : respond()));
+
+  const oldFirstPublishedAt = new Date(
+    now.getTime() - UNIT_HEARTBEAT_LOOKBACK_MS * 2
+  ).toISOString();
+
+  const getLiveness = (
+    esql: jest.Mock,
+    logger = loggingSystemMock.createLogger(),
+    { firstPublishedAt = oldFirstPublishedAt } = {}
+  ) =>
+    new UnitStatsClient({
+      esClient: {
+        esql: { query: esql },
+        security: { hasPrivileges },
+      } as unknown as ElasticsearchClient,
+      logger,
+    }).getUnitLiveness({ unitId: 'default', firstPublishedAt, now });
+
+  beforeEach(() => {
+    hasPrivileges.mockReset().mockResolvedValue({ has_all_requested: true });
+  });
+
+  it('is up, with the time it was last seen, for a recent heartbeat', async () => {
+    await expect(getLiveness(heartbeatEsql())).resolves.toEqual({
+      state: 'up',
+      last_seen: new Date(now.getTime() - 30_000).toISOString(),
+    });
+  });
+
+  it('is down for a heartbeat older than the down threshold', async () => {
+    const esql = heartbeatEsql(() => heartbeatAgo(UNIT_HEARTBEAT_DOWN_THRESHOLD_MS + 1));
+
+    await expect(getLiveness(esql)).resolves.toMatchObject({ state: 'down' });
+  });
+
+  it('is no heartbeat when the unit has none in the lookback', async () => {
+    await expect(getLiveness(heartbeatEsql(() => heartbeatAgo(null)))).resolves.toEqual({
+      state: 'no_heartbeat',
+      last_seen: null,
+    });
+  });
+
+  it('asks for the heartbeat of the unit up to the time it is read', async () => {
+    const esql = heartbeatEsql();
+    await getLiveness(esql);
+
+    const [query] = statsQueries(esql);
+    expect(statsQueries(esql)).toHaveLength(1);
+    expect(query).toContain('resource.attributes.unit.id == "default"');
+    expect(query).toContain('metrics.streams.unit.uptime IS NOT NULL');
+    expect(query).toContain(`@timestamp < "${now.toISOString()}"`);
+  });
+
+  it('is no heartbeat, keeping the heartbeat time, for a stale unit first published within the come-up period', async () => {
+    const stale = UNIT_HEARTBEAT_DOWN_THRESHOLD_MS + 1;
+    const firstPublishedAt = new Date(now.getTime() - 1_000).toISOString();
+
+    await expect(
+      getLiveness(
+        heartbeatEsql(() => heartbeatAgo(stale)),
+        undefined,
+        { firstPublishedAt }
+      )
+    ).resolves.toEqual({
+      state: 'no_heartbeat',
+      last_seen: new Date(now.getTime() - stale).toISOString(),
+    });
+  });
+
+  it('is down, with no last seen, for a unit with no heartbeat that was first published after the come-up period', async () => {
+    const firstPublishedAt = new Date(
+      now.getTime() - (NEW_UNIT_COME_UP_PERIOD_MS + 1_000)
+    ).toISOString();
+
+    await expect(
+      getLiveness(
+        heartbeatEsql(() => heartbeatAgo(null)),
+        undefined,
+        { firstPublishedAt }
+      )
+    ).resolves.toEqual({ state: 'down', last_seen: null });
+  });
+
+  it('is no heartbeat, with no heartbeat query, while the stats stream does not exist', async () => {
+    const esql = jest.fn(async () => {
+      throw unknownIndexError();
+    });
+
+    await expect(getLiveness(esql)).resolves.toEqual({ state: 'no_heartbeat', last_seen: null });
+    expect(esql).toHaveBeenCalledTimes(1);
+  });
+
+  it('is down, with no heartbeat query, while the stats stream does not exist for a unit that never came up', async () => {
+    const esql = jest.fn(async () => {
+      throw unknownIndexError();
+    });
+    const firstPublishedAt = new Date(
+      now.getTime() - (NEW_UNIT_COME_UP_PERIOD_MS + 1_000)
+    ).toISOString();
+
+    await expect(getLiveness(esql, undefined, { firstPublishedAt })).resolves.toEqual({
+      state: 'down',
+      last_seen: null,
+    });
+    expect(esql).toHaveBeenCalledTimes(1);
+  });
+
+  it('throws forbidden when the stream does not exist and the user cannot read it', async () => {
+    hasPrivileges.mockResolvedValue({ has_all_requested: false });
+    const esql = jest.fn(async () => {
+      throw unknownIndexError();
+    });
+
+    await expect(getLiveness(esql)).rejects.toMatchObject({ code: 'forbidden', statusCode: 403 });
+  });
+
+  it('throws the mapped error, and logs it once at warn, when the heartbeat query fails', async () => {
+    const logger = loggingSystemMock.createLogger();
+
+    await expect(
+      getLiveness(heartbeatEsql(failWith(responseError(500))), logger)
+    ).rejects.toMatchObject({ code: 'error', statusCode: 500 });
+    expect(logger.warn).toHaveBeenCalledTimes(1);
   });
 });

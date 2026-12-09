@@ -5,13 +5,16 @@
  * 2.0.
  */
 
-import type { AttachmentPanel } from '@kbn/agent-builder-dashboards-common';
+import type {
+  AttachmentPanel,
+  DashboardAttachmentData,
+} from '@kbn/agent-builder-dashboards-common';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 
 /**
  * Type-agnostic primitives for inline panel content resolution: the resolution
  * result and the request fields shared by every panel type.
- * Each renderer contributes its own request shape (see `panels/<type>`),
+ * Each request kind contributes its own request shape (see `panels/<type>`),
  * and the panels barrel aggregates them into the `ResolvePanelContent` contract,
  * which the host implements and injects.
  */
@@ -45,8 +48,8 @@ export interface PanelAuthoringNote {
 }
 
 /**
- * Fields common to every panel resolution request, independent of renderer.
- * Per-renderer modules extend this with a `renderer` discriminator and their
+ * Fields common to every panel resolution request, independent of its kind.
+ * Each kind's module extends this with its `type` discriminator and its
  * own payload (e.g. `panels/vis` adds the natural-language / ES|QL fields).
  */
 /**
@@ -60,8 +63,10 @@ export type ResolveEsqlVariables = (
 ) => Promise<ESQLControlVariable[]>;
 
 export interface PanelResolutionRequestBase {
-  /** Present when editing an existing panel; upsert has checked it matches the renderer. */
+  /** Present when editing an existing panel; upsert has checked it is of the request's kind. */
   existingPanel?: AttachmentPanel;
   /** Gives the values of the dashboard's ES|QL controls that a query refers to (`?name`). */
   resolveEsqlVariables?: ResolveEsqlVariables;
+  /** The dashboard's time range once the call is applied, when it has one. */
+  timeRange?: DashboardAttachmentData['time_range'];
 }

@@ -14,6 +14,7 @@ import type {
   WorkflowYaml,
 } from '@kbn/workflows';
 import type { WorkflowGraph } from '@kbn/workflows/graph';
+import type { WorkflowsCreateRouteTemplate } from '@kbn/workflows-ui';
 import type { WorkflowLookup } from './utils/build_workflow_lookup';
 import type { LoadingStates } from './utils/loading_states';
 import type { WorkflowZodSchemaType } from '../../../../../common/schema';
@@ -67,6 +68,8 @@ export interface WorkflowDetailState {
   focusedTriggerId?: string;
   /** The step id that is highlighted in the workflow yaml editor */
   highlightedStepId?: string;
+  /** Step IDs with active debugger breakpoints */
+  breakpoints: string[];
   /** The modal to test the workflow is open */
   isTestModalOpen: boolean;
   /** When set, Test Step modal is open for this step id (undefined = closed) */
@@ -91,6 +94,8 @@ export interface WorkflowDetailState {
   hasYamlSchemaValidationErrors: boolean;
   /** Whether the user has accepted at least one AI proposal in the current editing session */
   aiAssisted: boolean;
+  /** Template a new workflow was remixed from ("Remix with AI"); saving records it as the template origin */
+  remixTemplate?: WorkflowsCreateRouteTemplate;
   /** Connector flyout state */
   connectorFlyout: {
     isOpen: boolean;

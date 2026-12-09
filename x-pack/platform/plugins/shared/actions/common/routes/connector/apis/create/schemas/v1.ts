@@ -13,6 +13,7 @@ import {
   CONNECTOR_CONFIG_KEY_MAX_LENGTH,
   CONNECTOR_ID_MAX_LENGTH,
   CONNECTOR_NAME_MAX_LENGTH,
+  CONNECTOR_SPEC_VERSION_MAX_LENGTH,
 } from '../../../../..';
 
 export const createConnectorRequestParamsSchema = schema.maybe(
@@ -66,15 +67,44 @@ const isInboundEventsEnabledCreateField = {
   ),
 };
 
+const isOutboundActionsEnabledCreateField = {
+  is_outbound_actions_enabled: schema.maybe(
+    schema.boolean({
+      meta: {
+        availability: { since: '9.7.0' },
+        description:
+          'When false, this connector does not run actions, and its credentials and action settings are optional. Only valid for connectors that both send and receive, and at least one of inbound events or outbound actions must be on. Defaults to true.',
+      },
+    })
+  ),
+};
+
+const specVersionCreateField = {
+  spec_version: schema.maybe(
+    schema.string({
+      maxLength: CONNECTOR_SPEC_VERSION_MAX_LENGTH,
+      meta: {
+        description:
+          'The connector schema version, as a major (for example, "1") or exact major.minor (for example, "1.3"). When omitted, versioned connector types use the latest accepted minor of major 1.',
+      },
+    })
+  ),
+};
+
 /** Create-connector body schema; omit `is_inbound_events_enabled` unless inbound events are enabled. */
-export const getCreateConnectorRequestBodySchema = (includeInboundEventsField: boolean) =>
+export const getCreateConnectorRequestBodySchema = (
+  includeInboundEventsField: boolean,
+  includeSpecVersionField: boolean
+) =>
   schema.object(
     {
       ...createConnectorRequestBodyFields,
       ...(includeInboundEventsField ? isInboundEventsEnabledCreateField : {}),
+      ...(includeInboundEventsField ? isOutboundActionsEnabledCreateField : {}),
+      ...(includeSpecVersionField ? specVersionCreateField : {}),
     },
     { meta: { id: 'new_connector' } }
   );
 
 /** Flag-on schema so TypeOf includes the optional field. */
-export const createConnectorRequestBodySchema = getCreateConnectorRequestBodySchema(true);
+export const createConnectorRequestBodySchema = getCreateConnectorRequestBodySchema(true, true);

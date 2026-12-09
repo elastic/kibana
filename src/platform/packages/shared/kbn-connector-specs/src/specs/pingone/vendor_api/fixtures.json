@@ -1,0 +1,47 @@
+{
+  "getUser": {
+    "input": [
+      {
+        "userId": "4f1c3a2e-8d7b-4c6a-9e5f-0a1b2c3d4e5f"
+      },
+      {
+        "username": "contract-mock-user"
+      },
+      {
+        "email": "contract-mock@example.com"
+      }
+    ]
+  },
+  "searchAuditActivities": {
+    "input": {
+      "startTime": "2026-11-01T00:00:00.000Z",
+      "endTime": "2026-11-02T00:00:00.000Z"
+    },
+    "queries": [
+      {
+        "source": "management",
+        "method": "POST",
+        "path": "/environments/{environmentID}/activities"
+      }
+    ]
+  },
+  "revokeUserSessions": {
+    "responses": [
+      {
+        "source": "management",
+        "method": "GET",
+        "path": "/environments/{environmentID}/users/{userID}/sessions",
+        "status": 200,
+        "body": {
+          "_embedded": {
+            "sessions": [
+              {
+                "id": "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}
