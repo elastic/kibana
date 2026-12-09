@@ -189,12 +189,39 @@ const runChecks = async (log: ToolingLog, sections: DoctorSection[]) => {
 
 type FixWithHint = Fix & { hint?: string };
 
-const getFixes = (results: CheckResult[]): FixWithHint[] => [
-  // several checks can suggest the same command, e.g. stopping running Scout servers
-  ...new Map(
-    results.flatMap(({ fix, hint }) => (fix ? [[fix.command, { ...fix, hint }] as const] : []))
-  ).values(),
-];
+const DOCKER_KILL = /^docker kill (.+)$/;
+
+/**
+ * A container can be named by more than one check, as the one holding a port and as a leftover,
+ * and killing it twice fails the second time. They are stopped together instead.
+ */
+const mergeDockerKills = (fixes: FixWithHint[]): FixWithHint[] => {
+  const containers = new Set<string>();
+  const rest = fixes.filter((fix) => {
+    // a fix with its own runner is not the plain command it looks like, so it stays as it is
+    const named = fix.run ? null : DOCKER_KILL.exec(fix.command);
+    named?.[1].split(/\s+/).forEach((container) => containers.add(container));
+    return !named;
+  });
+  return containers.size
+    ? [
+        ...rest,
+        {
+          command: `docker kill ${[...containers].join(' ')}`,
+          destructive: true,
+          hint: `stops ${[...containers].join(', ')}`,
+        },
+      ]
+    : rest;
+};
+
+const getFixes = (results: CheckResult[]): FixWithHint[] =>
+  mergeDockerKills([
+    // several checks can suggest the same command, e.g. stopping running Scout servers
+    ...new Map(
+      results.flatMap(({ fix, hint }) => (fix ? [[fix.command, { ...fix, hint }] as const] : []))
+    ).values(),
+  ]);
 
 const selectFixes = async (fixes: FixWithHint[]): Promise<FixWithHint[]> => {
   // without a terminal nobody can approve fixes that delete files or stop processes
@@ -217,8 +244,8 @@ const selectFixes = async (fixes: FixWithHint[]): Promise<FixWithHint[]> => {
   return selected;
 };
 
-const applyFixes = async (log: ToolingLog, results: CheckResult[]) => {
-  const selected = await selectFixes(getFixes(results));
+const applyFixes = async (log: ToolingLog, fixes: FixWithHint[]): Promise<FixWithHint[]> => {
+  const selected = await selectFixes(fixes);
   if (!selected.length) {
     log.write(chalk.dim('\n No fixes selected'));
   }
@@ -231,7 +258,15 @@ const applyFixes = async (log: ToolingLog, results: CheckResult[]) => {
       log.write(chalk.red(` ✖ ${error.message}`));
     }
   }
+  return selected;
 };
+
+/**
+ * A fix can uncover the next one: stopping the servers is what reveals the containers they were
+ * hiding. Rounds stop as soon as nothing new is offered or nothing is picked, and a fix is only
+ * offered once, so one that did not hold stays reported instead of being asked for again.
+ */
+const MAX_FIX_ROUNDS = 3;
 
 const getCell = (results: ReportedResult[], target: DoctorTarget, arch: DoctorArch) => {
   const relevant = results.filter(
@@ -308,11 +343,21 @@ export const runDoctor = async (
 
   let sections = getChecks();
   let results = await runChecks(log, sections);
-  if (fix && results.some((result) => result.fix)) {
-    await applyFixes(log, results);
-    log.write(`\n ${chalk.bold('Checking again')}`);
-    sections = getChecks();
-    results = await runChecks(log, sections);
+  if (fix) {
+    const offered = new Set<string>();
+    for (let round = 0; round < MAX_FIX_ROUNDS; round++) {
+      const pending = getFixes(results).filter(({ command }) => !offered.has(command));
+      if (!pending.length) {
+        break;
+      }
+      pending.forEach(({ command }) => offered.add(command));
+      if (!(await applyFixes(log, pending)).length) {
+        break;
+      }
+      log.write(`\n ${chalk.bold('Checking again')}`);
+      sections = getChecks();
+      results = await runChecks(log, sections);
+    }
   }
 
   const targets = sections.flatMap(({ target }) => (target ? [target] : []));

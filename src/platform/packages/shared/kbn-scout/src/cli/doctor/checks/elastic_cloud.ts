@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { timeoutSignal } from '@kbn/std';
 import Fs from 'fs';
 import Os from 'os';
 import Path from 'path';
@@ -293,22 +294,27 @@ const scoutKibanaCheck = (arch: DoctorArch, configCheck: DoctorCheck): DoctorChe
     const { host } = new URL(hosts.kibana);
     const remedy = { hint: 'the project or deployment may be deleted' };
     try {
-      const response = await fetch(new URL('/api/status', hosts.kibana), {
-        headers: {
-          Authorization: `Basic ${Buffer.from(`${auth.username}:${auth.password}`).toString(
-            'base64'
-          )}`,
-        },
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (response.status === 401) {
-        return fail(`Kibana at ${host} rejects the auth credentials`);
+      const deadline = timeoutSignal(10_000);
+      try {
+        const response = await fetch(new URL('/api/status', hosts.kibana), {
+          headers: {
+            Authorization: `Basic ${Buffer.from(`${auth.username}:${auth.password}`).toString(
+              'base64'
+            )}`,
+          },
+          signal: deadline,
+        });
+        if (response.status === 401) {
+          return fail(`Kibana at ${host} rejects the auth credentials`);
+        }
+        if (!response.ok) {
+          return fail(`Kibana at ${host} responds with ${response.status}`, remedy);
+        }
+        const { version } = await response.json();
+        return pass(`Kibana ${version?.number} at ${host} is up`);
+      } finally {
+        deadline.dispose();
       }
-      if (!response.ok) {
-        return fail(`Kibana at ${host} responds with ${response.status}`, remedy);
-      }
-      const { version } = await response.json();
-      return pass(`Kibana ${version?.number} at ${host} is up`);
     } catch (error) {
       return fail(
         `Kibana at ${host} is not reachable: ${error.cause?.code ?? error.message}`,

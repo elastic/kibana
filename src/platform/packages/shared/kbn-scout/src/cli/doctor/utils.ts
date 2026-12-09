@@ -20,6 +20,17 @@ export const formatAge = (date: Date): string => {
   return `${days} day${days === 1 ? '' : 's'} ago`;
 };
 
+// a reproducible build stamps the epoch, which says nothing about when the image got here
+const EARLIEST_REAL_DATE = Date.UTC(2000, 0, 1);
+
+/** The age of a timestamp, or undefined when the timestamp is not a real one */
+export const formatAgeOf = (value?: string): string | undefined => {
+  const time = value === undefined ? NaN : new Date(value).getTime();
+  return Number.isFinite(time) && time >= EARLIEST_REAL_DATE
+    ? formatAge(new Date(time))
+    : undefined;
+};
+
 export const getSize = async (path: string): Promise<number> => {
   const stats = await Fs.promises.lstat(path);
   if (!stats.isDirectory()) return stats.size;
@@ -49,13 +60,20 @@ export const removePaths = async (paths: string[]) => {
   await Promise.all(paths.map((path) => Fs.promises.rm(path, { recursive: true, force: true })));
 };
 
-export const getScoutServerPids = async () => {
+const getFlag = (args: string[], name: string) => {
+  const index = args.findIndex((arg) => arg === `--${name}` || arg.startsWith(`--${name}=`));
+  return index === -1 ? undefined : (args[index].split('=')[1] ?? args[index + 1]);
+};
+
+/** Running `start-server` processes, optionally only the ones started for one architecture */
+export const getScoutServerPids = async (arch?: string) => {
   const output = await tryExec('ps', ['-ax', '-o', 'pid=,command=']);
   return (output ?? '').split('\n').flatMap((line) => {
     const [pid, command, ...args] = line.trim().split(/\s+/);
-    return /(^|\/)node$/.test(command) && args.join(' ').includes('scripts/scout start-server')
-      ? [pid]
-      : [];
+    if (!/(^|\/)node$/.test(command) || !args.join(' ').includes('scripts/scout start-server')) {
+      return [];
+    }
+    return !arch || getFlag(args, 'arch') === arch ? [pid] : [];
   });
 };
 

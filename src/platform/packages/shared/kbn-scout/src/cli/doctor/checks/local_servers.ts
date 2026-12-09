@@ -8,6 +8,7 @@
  */
 
 import Net from 'net';
+import { hasIpv6Loopback } from '@kbn/es';
 import type { DoctorCheck, Fix } from '../types';
 import { fail, pass } from '../types';
 import { defaultConfig } from '../../../servers/configs/config_sets/default/stateful/base.config';
@@ -21,9 +22,11 @@ const canListen = (port: number, host: string) =>
       .listen(port, host);
   });
 
-// ES and Kibana may bind the IPv4 or the IPv6 loopback
-const isPortFree = async (port: number) =>
-  (await Promise.all(['127.0.0.1', '::1'].map((host) => canListen(port, host)))).every(Boolean);
+// ES and Kibana may bind either loopback, but a host with IPv6 off has no ::1 to bind at all
+const isPortFree = async (port: number) => {
+  const hosts = hasIpv6Loopback() ? ['127.0.0.1', '::1'] : ['127.0.0.1'];
+  return (await Promise.all(hosts.map((host) => canListen(port, host)))).every(Boolean);
+};
 
 const getPortOwner = async (port: number) => {
   // lsof -F prints one field per line: p<pid>, c<command>
@@ -43,8 +46,34 @@ const stopScoutServersFix = async (pids: string[]): Promise<Fix> => {
   return { command: `kill -- ${targets.join(' ')}`, destructive: true };
 };
 
-// serverless containers publish their ports through Docker, which must not be killed
+// serverless containers publish their ports through Docker, so the container is what to stop
 const isDocker = (command?: string) => /^(com\.docker|docker)/.test(command ?? '');
+
+/** The containers publishing a port, which hold it through Docker rather than in their own name */
+const getPublishingContainers = async (port: number): Promise<string[]> => {
+  const output = await tryExec('docker', [
+    'ps',
+    '--filter',
+    `publish=${port}`,
+    '--format',
+    '{{.Names}}',
+  ]);
+  return (output ?? '')
+    .split('\n')
+    .map((name) => name.trim())
+    .filter(Boolean);
+};
+
+/** Docker holds the port on behalf of a container, so name the container and offer to stop it */
+const dockerRemedy = async (port: number) => {
+  const containers = await getPublishingContainers(port);
+  return containers.length
+    ? {
+        hint: `stops ${containers.join(', ')}`,
+        fix: { command: `docker kill ${containers.join(' ')}`, destructive: true },
+      }
+    : { hint: 'stop the Docker container that publishes it' };
+};
 
 /**
  * Of the Scout servers running anywhere on the machine, the ones that started what holds the
@@ -86,7 +115,7 @@ const portCheck = (name: string, port: number): DoctorCheck => ({
     return fail(
       `${name} port ${port} is used by ${owner.command} (PID ${owner.pid})`,
       isDocker(owner.command)
-        ? { hint: 'stop the Docker container that publishes it' }
+        ? await dockerRemedy(port)
         : { fix: { command: `kill ${owner.pid}`, destructive: true } }
     );
   },

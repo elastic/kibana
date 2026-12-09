@@ -17,7 +17,7 @@ import {
 } from '@kbn/es';
 import type { DoctorCheck, Fix } from '../types';
 import { fail, pass, warn } from '../types';
-import { formatAge, getScoutServerPids, tryExec } from '../utils';
+import { formatAgeOf, getScoutServerPids, tryExec } from '../utils';
 
 const RECOMMENDED_CPUS = 12;
 const RECOMMENDED_MEMORY_GB = 15;
@@ -89,9 +89,11 @@ export const dockerChecks: DoctorCheck[] = [
         });
       }
 
-      const { Created, Size, Id } = JSON.parse(output);
+      const { Created, Size, Id, Metadata } = JSON.parse(output);
+      // the image is a reproducible build, so Created is the epoch; LastTagTime is when it arrived
+      const age = formatAgeOf(Metadata?.LastTagTime) ?? formatAgeOf(Created);
       return pass(
-        `${ES_SERVERLESS_DEFAULT_IMAGE} built ${formatAge(new Date(Created))} · ${formatBytes(
+        `${ES_SERVERLESS_DEFAULT_IMAGE}${age ? ` pulled ${age}` : ''} · ${formatBytes(
           Size
         )} · ${Id.slice(7, 19)}`
       );
@@ -109,7 +111,8 @@ export const dockerChecks: DoctorCheck[] = [
         .split('\n')
         .filter((name) => names.includes(name));
 
-      const scoutServerPids = running.length ? await getScoutServerPids() : [];
+      // only a serverless stack owns these containers; a stateful one leaves them behind
+      const scoutServerPids = running.length ? await getScoutServerPids('serverless') : [];
       if (scoutServerPids.length) {
         return pass(
           `Serverless containers belong to running Scout servers (PID ${scoutServerPids.join(
