@@ -5,13 +5,17 @@
  * 2.0.
  */
 
-import type { Proposal } from '@kbn/proposals-common';
+import type { AuditEvent } from '@kbn/core-security-server';
+import type { Proposal, ProposalStatus } from '@kbn/proposals-common';
 import {
   ProposalActionAuditAction,
+  ProposalActionEndedBy,
   proposalActionAuditEvent,
   proposalActionEndAuditEvent,
   proposalActionStartAuditEvent,
 } from './audit_events';
+
+const ACTION_WORKFLOW_ID = 'isolate-host';
 
 const proposal = (overrides: Partial<Proposal>): Proposal =>
   ({
@@ -28,18 +32,38 @@ const proposal = (overrides: Partial<Proposal>): Proposal =>
     ...overrides,
   }) as Proposal;
 
+/** The action proposal an approved write leaves behind. */
+const executing = (overrides: Partial<Proposal> = {}) =>
+  proposal({
+    status: 'executing',
+    decision: 'approved',
+    decidedBy: { username: 'analyst', fullName: 'Ana List', email: null },
+    decisionMode: 'manual',
+    actionWorkflowId: ACTION_WORKFLOW_ID,
+    actionInput: { hostId: 'prod-web-1', secret: 'hunter2' },
+    ...overrides,
+  });
+
+/** The event of the write that moved an action proposal to `status`. */
+const transition = (status: Partial<Proposal>, previousStatus: ProposalStatus = 'pending') =>
+  proposalActionAuditEvent({
+    previousStatus,
+    proposal: executing(status),
+    endedBy: ProposalActionEndedBy.STEP,
+  });
+
 describe('proposal action audit events', () => {
   describe('proposalActionStartAuditEvent', () => {
     it('is an unknown-outcome start event carrying the proposal and its action', () => {
       expect(
         proposalActionStartAuditEvent({
           proposalId: 'proposal-1',
-          actionWorkflowId: 'isolate-host',
+          actionWorkflowId: ACTION_WORKFLOW_ID,
           decidedBy: 'analyst',
           decisionMode: 'manual',
         })
       ).toEqual({
-        message: 'User is executing action [workflow=isolate-host] of proposal [id=proposal-1]',
+        message: `User is executing action [workflow=${ACTION_WORKFLOW_ID}] of proposal [id=proposal-1]`,
         event: {
           action: 'proposal_action_start',
           category: ['process'],
@@ -48,7 +72,7 @@ describe('proposal action audit events', () => {
         },
         kibana: { saved_object: { type: 'proposal', id: 'proposal-1' } },
         labels: {
-          action_workflow_id: 'isolate-host',
+          action_workflow_id: ACTION_WORKFLOW_ID,
           decided_by: 'analyst',
           decision_mode: 'manual',
         },
@@ -58,11 +82,11 @@ describe('proposal action audit events', () => {
     it('omits the decider labels rather than writing empty ones', () => {
       const event = proposalActionStartAuditEvent({
         proposalId: 'proposal-1',
-        actionWorkflowId: 'isolate-host',
+        actionWorkflowId: ACTION_WORKFLOW_ID,
         decidedBy: null,
       });
 
-      expect(event.labels).toEqual({ action_workflow_id: 'isolate-host' });
+      expect(event.labels).toEqual({ action_workflow_id: ACTION_WORKFLOW_ID });
     });
   });
 
@@ -70,114 +94,196 @@ describe('proposal action audit events', () => {
     it('is a success event naming the execution that ran', () => {
       const event = proposalActionEndAuditEvent({
         proposalId: 'proposal-1',
-        actionWorkflowId: 'isolate-host',
+        actionWorkflowId: ACTION_WORKFLOW_ID,
         status: 'succeeded',
         actionExecutionId: 'action-exec-1',
+        endedBy: ProposalActionEndedBy.STEP,
+        decidedBy: 'analyst',
+        decisionMode: 'manual',
       });
 
       expect(event).toMatchObject({
-        message: 'Action [workflow=isolate-host] of proposal [id=proposal-1] succeeded',
+        message: `Action [workflow=${ACTION_WORKFLOW_ID}] of proposal [id=proposal-1] succeeded`,
         event: {
           action: 'proposal_action_end',
           category: ['process'],
           type: ['end'],
           outcome: 'success',
         },
-        labels: { action_workflow_id: 'isolate-host', action_execution_id: 'action-exec-1' },
+        kibana: { saved_object: { type: 'proposal', id: 'proposal-1' } },
+        labels: {
+          action_workflow_id: ACTION_WORKFLOW_ID,
+          action_execution_id: 'action-exec-1',
+          ended_by: 'workflow',
+          decided_by: 'analyst',
+          decision_mode: 'manual',
+        },
       });
       expect(event.error).toBeUndefined();
     });
 
-    it('is a failure event carrying the error message', () => {
+    it('is a failure event carrying a fixed error code and no message', () => {
       expect(
         proposalActionEndAuditEvent({
           proposalId: 'proposal-1',
-          actionWorkflowId: 'isolate-host',
+          actionWorkflowId: ACTION_WORKFLOW_ID,
           status: 'failed',
-          executionError: 'action exploded',
+          endedBy: ProposalActionEndedBy.ORPHAN_SETTLE,
         })
-      ).toMatchObject({
-        message: 'Action [workflow=isolate-host] of proposal [id=proposal-1] failed',
-        event: { action: 'proposal_action_end', outcome: 'failure' },
-        error: { code: 'proposal_action_failed', message: 'action exploded' },
+      ).toEqual({
+        message: `Action [workflow=${ACTION_WORKFLOW_ID}] of proposal [id=proposal-1] failed`,
+        event: {
+          action: 'proposal_action_end',
+          category: ['process'],
+          type: ['end'],
+          outcome: 'failure',
+        },
+        kibana: { saved_object: { type: 'proposal', id: 'proposal-1' } },
+        labels: {
+          action_workflow_id: ACTION_WORKFLOW_ID,
+          ended_by: 'orphan_settle',
+        },
+        error: { code: 'proposal_action_failed' },
       });
-    });
-
-    it('carries no error field when a failure left no message', () => {
-      const event = proposalActionEndAuditEvent({
-        proposalId: 'proposal-1',
-        actionWorkflowId: 'isolate-host',
-        status: 'failed',
-      });
-
-      expect(event.event?.outcome).toBe('failure');
-      expect(event).not.toHaveProperty('error');
     });
   });
 
   describe('proposalActionAuditEvent', () => {
     it('returns a start event once an action proposal begins executing', () => {
-      const event = proposalActionAuditEvent(
-        proposal({
-          actionWorkflowId: 'isolate-host',
-          decidedBy: { username: 'analyst', fullName: null, email: null },
-          decisionMode: 'manual',
-        })
-      );
+      const event = transition({ status: 'executing' });
 
-      expect(event?.event?.action).toBe(ProposalActionAuditAction.START);
+      expect(event?.event).toEqual({
+        action: ProposalActionAuditAction.START,
+        category: ['process'],
+        type: ['start'],
+        outcome: 'unknown',
+      });
       expect(event?.labels).toEqual({
-        action_workflow_id: 'isolate-host',
+        action_workflow_id: ACTION_WORKFLOW_ID,
         decided_by: 'analyst',
         decision_mode: 'manual',
       });
     });
 
-    it('returns an end event when the action succeeds or fails', () => {
-      const succeeded = proposalActionAuditEvent(
-        proposal({ status: 'succeeded', actionWorkflowId: 'isolate-host' })
-      );
-      const failed = proposalActionAuditEvent(
-        proposal({ status: 'failed', actionWorkflowId: 'isolate-host', executionError: 'boom' })
-      );
-
-      expect(succeeded?.event).toMatchObject({
-        action: 'proposal_action_end',
-        outcome: 'success',
+    it.each<[string, Proposal]>([
+      ['succeeds', executing({ status: 'succeeded', actionExecutionId: 'action-exec-1' })],
+      ['fails', executing({ status: 'failed', actionExecutionId: 'action-exec-1' })],
+    ])('returns an end event naming who approved the action when it %s', (_, ended) => {
+      const event = proposalActionAuditEvent({
+        previousStatus: 'executing',
+        proposal: ended,
+        endedBy: ProposalActionEndedBy.STEP,
       });
-      expect(failed?.event).toMatchObject({ action: 'proposal_action_end', outcome: 'failure' });
-      expect(failed?.error).toEqual({ code: 'proposal_action_failed', message: 'boom' });
+
+      expect(event?.event).toMatchObject({
+        action: ProposalActionAuditAction.END,
+        type: ['end'],
+        outcome: ended.status === 'succeeded' ? 'success' : 'failure',
+      });
+      expect(event?.labels).toEqual({
+        action_workflow_id: ACTION_WORKFLOW_ID,
+        action_execution_id: 'action-exec-1',
+        ended_by: 'workflow',
+        // The end line has to stand on its own: an entry that says something
+        // failed is no use without saying who approved it.
+        decided_by: ended.decidedBy?.username,
+        decision_mode: ended.decisionMode,
+      });
+    });
+
+    it('leaves the decider labels off the end event when the record has none', () => {
+      const event = proposalActionAuditEvent({
+        previousStatus: 'executing',
+        proposal: executing({ status: 'failed', decidedBy: undefined, decisionMode: undefined }),
+        endedBy: ProposalActionEndedBy.STEP,
+      });
+
+      expect(event?.labels).toEqual({
+        action_workflow_id: ACTION_WORKFLOW_ID,
+        ended_by: 'workflow',
+      });
     });
 
     it.each<[string, Partial<Proposal>]>([
       ['no_action', { status: 'no_action' }],
       ['dismissed', { status: 'no_action', decision: 'dismissed' }],
-      ['pending', { status: 'pending' }],
       ['expired', { status: 'expired' }],
       ['superseded', { status: 'superseded' }],
     ])('returns nothing for a proposal that ended as %s, even with an action', (_, overrides) => {
-      expect(
-        proposalActionAuditEvent(proposal({ ...overrides, actionWorkflowId: 'isolate-host' }))
-      ).toBeUndefined();
+      expect(transition(overrides)).toBeUndefined();
+    });
+
+    it.each<[string, ProposalStatus, Partial<Proposal>]>([
+      ['is executed again', 'executing', { status: 'executing' }],
+      ['is written failed a second time', 'failed', { status: 'failed' }],
+      ['is written succeeded a second time', 'succeeded', { status: 'succeeded' }],
+    ])('returns nothing when an action that %s does not change status', (_, previous, overrides) => {
+      expect(transition(overrides, previous)).toBeUndefined();
     });
 
     it.each<Proposal['status']>(['executing', 'succeeded', 'failed'])(
       'returns nothing for a proposal with no action, even when %s',
       (status) => {
-        expect(proposalActionAuditEvent(proposal({ status }))).toBeUndefined();
+        expect(transition({ status, actionWorkflowId: undefined })).toBeUndefined();
       }
     );
 
-    it('never carries the action input', () => {
-      const event = proposalActionAuditEvent(
-        proposal({
-          actionWorkflowId: 'isolate-host',
-          actionInput: { hostId: 'prod-web-1', secret: 'hunter2' },
-        })
-      );
+    it('returns nothing for a write that only annotates a record', () => {
+      expect(
+        transition({ executionError: 'boom', rationale: 'wrong host' }, 'executing')
+      ).toBeUndefined();
+    });
 
+    it('reports an end even when the same write annotates the record', () => {
+      const event = transition({
+        status: 'failed',
+        executionError: 'boom',
+        decidedAt: '2026-12-08T11:00:00.000Z',
+      });
+
+      expect(event?.event).toMatchObject({ action: 'proposal_action_end', outcome: 'failure' });
+    });
+
+    it.each([
+      ['a start', { status: 'executing' }],
+      ['a successful end', { status: 'succeeded' }],
+      ['a failed end', { status: 'failed', executionError: 'host prod-web-1 not found' }],
+    ] as Array<[string, Partial<Proposal>]>)('never carries the action input on %s', (_, overrides) => {
+      const event = transition(overrides);
+
+      expect(event).toBeDefined();
       expect(JSON.stringify(event)).not.toContain('prod-web-1');
       expect(JSON.stringify(event)).not.toContain('hunter2');
+    });
+
+    it('never carries the stored failure text, which can quote the action input', () => {
+      const event = transition({
+        status: 'failed',
+        actionExecutionId: 'action-exec-1',
+        executionError: 'Cannot isolate prod-web-1: secret hunter2 rejected',
+      });
+
+      expect(event).toBeDefined();
+      expect(JSON.stringify(event)).not.toContain('prod-web-1');
+      expect(JSON.stringify(event)).not.toContain('hunter2');
+      expect(JSON.stringify(event)).not.toContain('Cannot isolate');
+      expect(event?.error).toEqual({ code: 'proposal_action_failed' });
+    });
+  });
+
+  describe('every event', () => {
+    const events: Array<[string, AuditEvent | undefined]> = [
+      ['start', transition({ status: 'executing' })],
+      ['success end', transition({ status: 'succeeded' })],
+      ['failure end', transition({ status: 'failed' })],
+    ];
+
+    it.each(events)('%s names the proposal as the saved object it is about', (_, event) => {
+      expect(event?.kibana?.saved_object).toEqual({ type: 'proposal', id: 'proposal-1' });
+    });
+
+    it.each(events)('%s classifies as a process event', (_, event) => {
+      expect(event?.event?.category).toEqual(['process']);
     });
   });
 });

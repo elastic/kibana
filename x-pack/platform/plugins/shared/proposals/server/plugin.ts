@@ -136,11 +136,6 @@ export class ProposalsPlugin implements Plugin<
       // the authorization service is resolved per call rather than captured
       // here — `security.authz` does not exist yet.
       privileges: this.getProposalPrivilegesChecker(coreSetup),
-      getAuditLogger: async (request) => {
-        const [coreStart] = await coreSetup.getStartServices();
-        // Undefined when Security is off, in which case nothing is audited.
-        return coreStart.security?.audit.asScoped(request);
-      },
     });
 
     registerRoutes({
@@ -185,6 +180,7 @@ export class ProposalsPlugin implements Plugin<
       // A gateless proposal is created and decided by the service itself, so
       // the attribution the gate workflow used to resolve is resolved here.
       resolveUser: (request) => this.requireUserResolver()(request),
+      audit: coreStart.security.audit,
     });
 
     void initializeManagedWorkflows({

@@ -26,6 +26,7 @@ import {
 import { RESOLVE_PROPOSAL_WORKFLOW_ID } from '@kbn/workflows/managed';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { ActionMetadata, WorkflowDetailDto, WorkflowExecutionDto } from '@kbn/workflows';
+import type { CoreAuditService } from '@kbn/core-security-server';
 import type { AttachmentPublicClient } from '@kbn/agent-builder-server';
 import {
   DEFAULT_PROPOSAL_TITLE,
@@ -66,6 +67,7 @@ import {
 import type { ChartsWindow } from './esql';
 import type { ProposalDocument, ProposalsStorageClient } from '../storage/proposals_storage';
 import { CONFIDENCE_RANK_FIELD, IMPACT_RANK_FIELD, toSortRanks } from '../storage/sort_ranks';
+import { proposalActionAuditEvent, ProposalActionEndedBy } from '../audit/audit_events';
 import {
   ProposalAlreadyExistsError,
   ProposalConflictError,
@@ -102,6 +104,16 @@ interface StoredProposal {
 
 /** The version a write is guarded by, or the one it produced. */
 type WriteVersion = Pick<StoredProposal, 'seqNo' | 'primaryTerm'>;
+
+/**
+ * How the audit event of an action that a write started or ended is attributed:
+ * which kind of write it was, and whose request it ran under. A settle with no
+ * user acting is recorded against nobody.
+ */
+interface ProposalActionAuditAttribution {
+  endedBy: ProposalActionEndedBy;
+  request?: KibanaRequest;
+}
 
 /**
  * Every field the gate workflow can advance. All optional: a call may move the
@@ -160,6 +172,11 @@ export interface ProposalsServiceDeps {
    * resolve has to be resolved here too — never taken from a body.
    */
   resolveUser: ResolveProposalUser;
+  /**
+   * Audits an approved action starting and ending. Absent in tests that do not
+   * look at the audit trail, in which case nothing is audited.
+   */
+  audit?: CoreAuditService;
 }
 
 /**
@@ -829,7 +846,8 @@ export class ProposalsService {
         dismissReason,
         rationale,
       },
-      { refresh: fastResume }
+      // Always `no_action`, so this write never starts or ends an action.
+      { refresh: fastResume, auditAs: { endedBy: ProposalActionEndedBy.STEP, request } }
     );
   }
 
@@ -1145,7 +1163,10 @@ export class ProposalsService {
       (params.decision !== undefined ? params.decisionMode : stored.proposal.decisionMode) ===
       'manual';
     try {
-      return await this.applyUpdate(stored, update, { refresh });
+      return await this.applyUpdate(stored, update, {
+        refresh,
+        auditAs: { endedBy: ProposalActionEndedBy.STEP, request: caller.request },
+      });
     } catch (error) {
       if (
         !(error instanceof ProposalWriteConflictError) ||
@@ -1165,7 +1186,10 @@ export class ProposalsService {
       ) {
         throw error;
       }
-      return this.applyUpdate(current, update, { refresh });
+      return this.applyUpdate(current, update, {
+        refresh,
+        auditAs: { endedBy: ProposalActionEndedBy.STEP, request: caller.request },
+      });
     }
   }
 
@@ -1205,12 +1229,25 @@ export class ProposalsService {
     }
   }
 
-  /** `update` against a record already loaded, written under that load's sequence number. */
+  /**
+   * `update` against a record already loaded, written under that load's sequence number.
+   *
+   * `auditAs` attributes the audit event of an action that starts or ends here:
+   * which kind of write it was, and whose request it ran under. A write with
+   * none is recorded against no user.
+   */
   private async applyUpdate(
-    { proposal, seqNo, primaryTerm }: StoredProposal,
+    stored: StoredProposal,
     params: UpdateProposalParams & { actionExecutionId?: string; resolveExecutionId?: string },
-    { refresh = false }: { refresh?: boolean } = {}
+    {
+      refresh = false,
+      auditAs,
+    }: {
+      refresh?: boolean;
+      auditAs?: ProposalActionAuditAttribution;
+    } = {}
   ): Promise<Proposal> {
+    const { proposal: previous, seqNo, primaryTerm } = stored;
     const { id } = params;
 
     // The status vocabulary admits `superseded`, but it is only correct alongside
@@ -1228,21 +1265,21 @@ export class ProposalsService {
     // the real error with a conflict about recording it.
     if (
       params.status !== undefined &&
-      params.status !== proposal.status &&
-      isTerminal(proposal.status)
+      params.status !== previous.status &&
+      isTerminal(previous.status)
     ) {
       throw new ProposalConflictError(
-        `Proposal [${id}] already settled as ${proposal.status} and cannot be moved to ${params.status}`
+        `Proposal [${id}] already settled as ${previous.status} and cannot be moved to ${params.status}`
       );
     }
-    if (params.decision !== undefined && proposal.decision !== undefined) {
+    if (params.decision !== undefined && previous.decision !== undefined) {
       throw new ProposalConflictError(
-        `Proposal [${id}] was already decided as ${proposal.decision}`
+        `Proposal [${id}] was already decided as ${previous.decision}`
       );
     }
 
-    const decision = params.decision ?? proposal.decision;
-    const status = params.status ?? proposal.status;
+    const decision = params.decision ?? previous.decision;
+    const status = params.status ?? previous.status;
     assertValidPair(id, decision, status);
 
     /**
@@ -1257,17 +1294,17 @@ export class ProposalsService {
      * future — would otherwise read as open until that deadline arrived.
      */
     const settledAt =
-      proposal.decidedAt ??
+      previous.decidedAt ??
       (params.decision !== undefined || isTerminal(status) ? new Date().toISOString() : undefined);
 
     const updated: StoredProposalRecord = {
-      ...proposal,
+      ...previous,
       status,
       decision,
       ...(settledAt !== undefined ? { decidedAt: settledAt } : {}),
       ...(params.decision !== undefined
         ? {
-            decidedBy: params.decidedBy ?? proposal.decidedBy,
+            decidedBy: params.decidedBy ?? previous.decidedBy,
             decisionMode: params.decisionMode,
           }
         : {}),
@@ -1298,7 +1335,45 @@ export class ProposalsService {
       reportProposalDecided(this.deps.analytics, this.deps.logger, updated);
     }
 
+    this.auditActionTransition(previous, updated, auditAs);
+
     return stripRanks(updated);
+  }
+
+  /**
+   * Audits an action that this write started or ended. Never throws: the write
+   * has already landed, so a fault in auditing must not fail the update that
+   * made it.
+   */
+  private auditActionTransition(
+    previous: Proposal,
+    updated: StoredProposalRecord,
+    auditAs: ProposalActionAuditAttribution = { endedBy: ProposalActionEndedBy.STEP }
+  ): void {
+    const { audit } = this.deps;
+    if (!audit) {
+      return;
+    }
+    try {
+      const event = proposalActionAuditEvent({
+        previousStatus: previous.status,
+        proposal: stripRanks(updated),
+        endedBy: auditAs.endedBy,
+      });
+      if (event) {
+        // With a request the write is a user's: a workflow runs as whoever
+        // triggered it. Without one it is a settle a read triggered, and the
+        // reader did not end this action, so it is recorded against nobody.
+        const auditLogger = auditAs.request ? audit.asScoped(auditAs.request) : audit.withoutRequest;
+        auditLogger.log(event);
+      }
+    } catch (error) {
+      this.deps.logger.warn(
+        `Could not audit the action of proposal [${updated.id}]: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
   }
 
   /**
@@ -2565,14 +2640,20 @@ export class ProposalsService {
           return await this.liftRelease(stored);
         }
       }
-      return await this.applyUpdate(stored, {
-        id,
-        // `executing` is only ever approved, and `pending` only ever undecided.
-        status: proposal.status === 'executing' ? 'failed' : 'expired',
-        executionError: isGatelessProposal(proposal)
-          ? resolveEndedError(status)
-          : gateEndedError(status),
-      });
+      return await this.applyUpdate(
+        stored,
+        {
+          id,
+          // `executing` is only ever approved, and `pending` only ever undecided.
+          status: proposal.status === 'executing' ? 'failed' : 'expired',
+          executionError: isGatelessProposal(proposal)
+            ? resolveEndedError(status)
+            : gateEndedError(status),
+        },
+        // Nobody ended this action: a read found its gate gone. Recorded against
+        // no user, never against whoever's read triggered the settle.
+        { auditAs: { endedBy: ProposalActionEndedBy.ORPHAN_SETTLE } }
+      );
     } catch (error) {
       if (error instanceof ProposalConflictError) {
         this.deps.logger.debug(`Proposal [${id}] moved before it could be settled: ${error}`);

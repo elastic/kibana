@@ -6,14 +6,32 @@
  */
 
 import type { AuditEvent } from '@kbn/core-security-server';
-import type { Proposal } from '@kbn/proposals-common';
+import type { Proposal, ProposalStatus } from '@kbn/proposals-common';
 
 export enum ProposalActionAuditAction {
   START = 'proposal_action_start',
   END = 'proposal_action_end',
 }
 
+/** Which write ended the action: a workflow step, or the read that found its gate gone. */
+export enum ProposalActionEndedBy {
+  STEP = 'workflow',
+  ORPHAN_SETTLE = 'orphan_settle',
+}
+
 const PROPOSAL_SAVED_OBJECT_TYPE = 'proposal';
+
+/** Who approved the action and how. Read from the stored record on start and on end, so the two agree. */
+const deciderLabels = ({
+  decidedBy,
+  decisionMode,
+}: {
+  decidedBy?: string | null;
+  decisionMode?: string;
+}) => ({
+  ...(decidedBy ? { decided_by: decidedBy } : {}),
+  ...(decisionMode ? { decision_mode: decisionMode } : {}),
+});
 
 export interface ProposalActionStartAuditEventParams {
   proposalId: string;
@@ -45,8 +63,7 @@ export const proposalActionStartAuditEvent = ({
   },
   labels: {
     action_workflow_id: actionWorkflowId,
-    ...(decidedBy ? { decided_by: decidedBy } : {}),
-    ...(decisionMode ? { decision_mode: decisionMode } : {}),
+    ...deciderLabels({ decidedBy, decisionMode }),
   },
 });
 
@@ -54,17 +71,28 @@ export interface ProposalActionEndAuditEventParams {
   proposalId: string;
   actionWorkflowId: string;
   status: 'succeeded' | 'failed';
+  /** The execution that ran the action, when the writer could resolve it. */
   actionExecutionId?: string;
-  executionError?: string;
+  endedBy: ProposalActionEndedBy;
+  decidedBy?: string | null;
+  decisionMode?: string;
 }
 
-/** Audits an approved proposal's action ending, as `success` or `failure`. */
+/**
+ * Audits an approved proposal's action ending, as `success` or `failure`.
+ *
+ * A failure carries a fixed error code and no message: the stored
+ * `executionError` is whatever the action or its workflow reported, so it can
+ * quote the action input back.
+ */
 export const proposalActionEndAuditEvent = ({
   proposalId,
   actionWorkflowId,
   status,
   actionExecutionId,
-  executionError,
+  endedBy,
+  decidedBy,
+  decisionMode,
 }: ProposalActionEndAuditEventParams): AuditEvent => {
   const failed = status === 'failed';
   return {
@@ -83,26 +111,34 @@ export const proposalActionEndAuditEvent = ({
     labels: {
       action_workflow_id: actionWorkflowId,
       ...(actionExecutionId ? { action_execution_id: actionExecutionId } : {}),
+      ended_by: endedBy,
+      ...deciderLabels({ decidedBy, decisionMode }),
     },
-    ...(failed && executionError !== undefined
-      ? { error: { code: 'proposal_action_failed', message: executionError } }
-      : {}),
+    ...(failed ? { error: { code: 'proposal_action_failed' } } : {}),
   };
 };
 
 /**
- * The audit event for a proposal an update just moved, or undefined when
- * nothing to audit happened: only a proposal with an action, and only the
- * moment it starts or the moment it ends. Reads the stored record, never the
- * step input, so a status the service refused or re-mapped cannot be audited.
+ * The audit event for the move a completed write made, or undefined when there
+ * is none to audit. Takes the status before and after the write, because only a
+ * change counts: a settled action may be written `failed` a second time, and
+ * that is not a second end.
  */
-export const proposalActionAuditEvent = (proposal: Proposal): AuditEvent | undefined => {
-  const { actionWorkflowId, status } = proposal;
-  if (!actionWorkflowId) {
+export const proposalActionAuditEvent = ({
+  previousStatus,
+  proposal,
+  endedBy,
+}: {
+  previousStatus: ProposalStatus;
+  proposal: Proposal;
+  endedBy: ProposalActionEndedBy;
+}): AuditEvent | undefined => {
+  const { actionWorkflowId } = proposal;
+  if (!actionWorkflowId || previousStatus === proposal.status) {
     return undefined;
   }
 
-  if (status === 'executing') {
+  if (proposal.status === 'executing') {
     return proposalActionStartAuditEvent({
       proposalId: proposal.id,
       actionWorkflowId,
@@ -111,13 +147,15 @@ export const proposalActionAuditEvent = (proposal: Proposal): AuditEvent | undef
     });
   }
 
-  if (status === 'succeeded' || status === 'failed') {
+  if (proposal.status === 'succeeded' || proposal.status === 'failed') {
     return proposalActionEndAuditEvent({
       proposalId: proposal.id,
       actionWorkflowId,
-      status,
+      status: proposal.status,
       actionExecutionId: proposal.actionExecutionId,
-      executionError: proposal.executionError,
+      endedBy,
+      decidedBy: proposal.decidedBy?.username,
+      decisionMode: proposal.decisionMode,
     });
   }
 

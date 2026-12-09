@@ -6,6 +6,7 @@
  */
 
 import { loggerMock } from '@kbn/logging-mocks';
+import type { CoreAuditService } from '@kbn/core-security-server';
 import { analyticsServiceMock, elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { ExecutionStatus } from '@kbn/workflows';
@@ -152,10 +153,29 @@ const createWorkflowsApi = () => ({
 /** A deadline that has already passed, independent of the clock the suite runs at. */
 const PAST_DEADLINE = '2000-01-01T00:00:00.000Z';
 
+/**
+ * The audit trail, as the plugin wires it: one logger per request and one for
+ * writes no user made, so an event can be told apart by whose trail it lands in.
+ */
+const createAudit = () => {
+  const scoped = { log: jest.fn() };
+  const withoutRequest = { log: jest.fn() };
+  const asScoped = jest.fn().mockReturnValue(scoped);
+  return {
+    asScoped,
+    withoutRequest,
+    scoped,
+    /** Every event logged, whichever trail it went to. */
+    events: () => [...scoped.log.mock.calls, ...withoutRequest.log.mock.calls].map(([e]) => e),
+  };
+};
+
 /** Pass `null` for `workflowsApi` to simulate the API being unavailable. */
 const createService = (
   storage: ReturnType<typeof createStorage>,
-  workflowsApi: ReturnType<typeof createWorkflowsApi> | null = createWorkflowsApi()
+  workflowsApi: ReturnType<typeof createWorkflowsApi> | null = createWorkflowsApi(),
+  /** Omitted, as in most tests, the service audits nothing. */
+  audit?: ReturnType<typeof createAudit>
 ) => {
   const logger = loggerMock.create();
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
@@ -182,6 +202,7 @@ const createService = (
       getWorkflowsApi: () => (workflowsApi ?? undefined) as never,
       getAttachmentsClient,
       resolveUser,
+      ...(audit ? { audit: audit as unknown as CoreAuditService } : {}),
     }),
     workflowsApi: workflowsApi ?? createWorkflowsApi(),
     attachmentsClient,
@@ -1969,6 +1990,329 @@ describe('ProposalsService', () => {
         );
 
         expect(proposal.decision).toBe('approved');
+      });
+    });
+
+    describe('action audit', () => {
+      const ACTION_WORKFLOW_ID = 'system-alertzero-action-create-rule';
+      /** An action approved by a person, before its action has run. */
+      const approved = (overrides: Partial<ProposalDocument> = {}) =>
+        baseDocument({
+          decision: 'approved',
+          status: 'executing',
+          decidedBy: analyst('analyst'),
+          decisionMode: 'manual',
+          decidedAt: '2026-09-01T01:00:00.000Z',
+          ...overrides,
+        });
+      /** The event as the audit trail receives it, without core's envelope. */
+      const logged = (audit: ReturnType<typeof createAudit>) =>
+        audit.events().map(({ message, event, kibana, labels, error }) => ({
+          message,
+          event,
+          kibana,
+          labels,
+          error,
+        }));
+
+      it('audits the start of an action, as the user who triggered the write', async () => {
+        const storage = createStorage(baseDocument());
+        const audit = createAudit();
+        const { service } = createService(storage, undefined, audit);
+
+        await service.update(
+          {
+            id: 'proposal-1',
+            decision: 'approved',
+            status: 'executing',
+            decidedBy: analyst('analyst'),
+            decisionMode: 'manual',
+          },
+          SPACE_ID,
+          CALLER
+        );
+
+        expect(audit.asScoped).toHaveBeenCalledTimes(1);
+        expect(audit.asScoped).toHaveBeenCalledWith(request);
+        expect(audit.withoutRequest.log).not.toHaveBeenCalled();
+        expect(logged(audit)).toEqual([
+          {
+            message: `User is executing action [workflow=${ACTION_WORKFLOW_ID}] of proposal [id=proposal-1]`,
+            event: {
+              action: 'proposal_action_start',
+              category: ['process'],
+              type: ['start'],
+              outcome: 'unknown',
+            },
+            kibana: { saved_object: { type: 'proposal', id: 'proposal-1' } },
+            labels: {
+              action_workflow_id: ACTION_WORKFLOW_ID,
+              decided_by: 'analyst',
+              decision_mode: 'manual',
+            },
+            error: undefined,
+          },
+        ]);
+      });
+
+      it('audits the end of a succeeded action, naming the run that executed it', async () => {
+        const storage = createStorage(approved());
+        const audit = createAudit();
+        const { service, workflowsApi } = createService(storage, undefined, audit);
+        workflowsApi.getChildWorkflowExecutions.mockResolvedValue([
+          { workflowId: ACTION_WORKFLOW_ID, executionId: 'action-exec' },
+        ]);
+
+        await service.update(
+          { id: 'proposal-1', status: 'succeeded' },
+          SPACE_ID,
+          CALLER,
+          { linkActionExecution: true }
+        );
+
+        expect(audit.asScoped).toHaveBeenCalledWith(request);
+        expect(audit.withoutRequest.log).not.toHaveBeenCalled();
+        expect(logged(audit)).toEqual([
+          {
+            message: `Action [workflow=${ACTION_WORKFLOW_ID}] of proposal [id=proposal-1] succeeded`,
+            event: {
+              action: 'proposal_action_end',
+              category: ['process'],
+              type: ['end'],
+              outcome: 'success',
+            },
+            kibana: { saved_object: { type: 'proposal', id: 'proposal-1' } },
+            labels: {
+              action_workflow_id: ACTION_WORKFLOW_ID,
+              action_execution_id: 'action-exec',
+              ended_by: 'workflow',
+              decided_by: 'analyst',
+              decision_mode: 'manual',
+            },
+            error: undefined,
+          },
+        ]);
+      });
+
+      it('audits the end of a failed action with a fixed code, never the failure text', async () => {
+        const storage = createStorage(approved());
+        const audit = createAudit();
+        const { service } = createService(storage, undefined, audit);
+
+        await service.update(
+          { id: 'proposal-1', status: 'failed', executionError: 'rule "Suspicious PowerShell" not found' },
+          SPACE_ID,
+          CALLER
+        );
+
+        expect(audit.asScoped).toHaveBeenCalledWith(request);
+        expect(logged(audit)).toEqual([
+          {
+            message: `Action [workflow=${ACTION_WORKFLOW_ID}] of proposal [id=proposal-1] failed`,
+            event: {
+              action: 'proposal_action_end',
+              category: ['process'],
+              type: ['end'],
+              outcome: 'failure',
+            },
+            kibana: { saved_object: { type: 'proposal', id: 'proposal-1' } },
+            labels: {
+              action_workflow_id: ACTION_WORKFLOW_ID,
+              ended_by: 'workflow',
+              decided_by: 'analyst',
+              decision_mode: 'manual',
+            },
+            error: { code: 'proposal_action_failed' },
+          },
+        ]);
+        // The input is the action's payload, and the stored failure quotes it.
+        expect(JSON.stringify(logged(audit))).not.toContain('Suspicious PowerShell');
+      });
+
+      it('audits the settle of an incomplete action the same as any other end', async () => {
+        const storage = createStorage(approved());
+        const audit = createAudit();
+        const { service } = createService(storage, undefined, audit);
+
+        // What `proposals.settleIncompleteProposal` writes through `update`: without the
+        // privilege, so only the proposal's own gate run may write it.
+        await service.update(
+          { id: 'proposal-1', status: 'failed' },
+          SPACE_ID,
+          { ...CALLER, executionId: EXECUTION_ID },
+          { unprivileged: true }
+        );
+
+        expect(storage.index).toHaveBeenCalledTimes(1);
+        expect(audit.asScoped).toHaveBeenCalledWith(request);
+        expect(logged(audit)).toMatchObject([
+          {
+            event: { action: 'proposal_action_end', outcome: 'failure' },
+            labels: { ended_by: 'workflow', decided_by: 'analyst', decision_mode: 'manual' },
+          },
+        ]);
+      });
+
+      it('audits nothing for an update that records no action to start or end', async () => {
+        const storage = createStorage(baseDocument());
+        const audit = createAudit();
+        const { service } = createService(storage, undefined, audit);
+
+        await service.update(
+          { id: 'proposal-1', decision: 'dismissed', status: 'no_action' },
+          SPACE_ID,
+          CALLER
+        );
+
+        expect(audit.asScoped).not.toHaveBeenCalled();
+        expect(audit.events()).toEqual([]);
+      });
+
+      it('audits nothing for a proposal that carries no action', async () => {
+        const storage = createStorage(baseDocument({ actionWorkflowId: undefined, actionInput: undefined }));
+        const audit = createAudit();
+        const { service } = createService(storage, undefined, audit);
+
+        await service.update(
+          { id: 'proposal-1', decision: 'approved', status: 'executing' },
+          SPACE_ID,
+          CALLER
+        );
+
+        expect(audit.events()).toEqual([]);
+      });
+
+      it('audits an end once only, so a failure handler that writes twice leaves one entry', async () => {
+        // What the first write leaves behind, which the second write then reads.
+        const failedOnce = approved({ status: 'failed', executionError: 'first' });
+        const storage = createStorage(approved());
+        storage.search
+          // Each write loads the record as the previous write left it.
+          .mockResolvedValueOnce({ hits: { hits: [searchHit(approved())], total: { value: 1 } } })
+          .mockResolvedValueOnce({ hits: { hits: [searchHit(failedOnce)], total: { value: 1 } } });
+        const audit = createAudit();
+        const { service } = createService(storage, undefined, audit);
+
+        await service.update({ id: 'proposal-1', status: 'failed', executionError: 'first' }, SPACE_ID, CALLER);
+        await service.update({ id: 'proposal-1', status: 'failed', executionError: 'second' }, SPACE_ID, CALLER);
+
+        expect(storage.index).toHaveBeenCalledTimes(2);
+        expect(audit.events()).toHaveLength(1);
+        expect(logged(audit)[0]).toMatchObject({ event: { action: 'proposal_action_end' } });
+      });
+
+      it('audits nothing for a caller that does not own the proposal', async () => {
+        const storage = createStorage(approved());
+        const audit = createAudit();
+        const { service } = createService(storage, undefined, audit);
+
+        // Unprivileged, so held to the gate that owns it: `gate-exec` is not `exec-1`.
+        await expect(
+          service.update({ id: 'proposal-1', status: 'failed' }, SPACE_ID, CALLER, {
+            unprivileged: true,
+          })
+        ).rejects.toBeInstanceOf(ProposalConflictError);
+
+        expect(storage.index).not.toHaveBeenCalled();
+        expect(audit.events()).toEqual([]);
+      });
+
+      it('audits nothing when a decided proposal is decided again', async () => {
+        const storage = createStorage(approved());
+        const audit = createAudit();
+        const { service } = createService(storage, undefined, audit);
+
+        await expect(
+          service.update(
+            { id: 'proposal-1', decision: 'approved', status: 'executing' },
+            SPACE_ID,
+            CALLER
+          )
+        ).rejects.toBeInstanceOf(ProposalConflictError);
+
+        expect(storage.index).not.toHaveBeenCalled();
+        expect(audit.events()).toEqual([]);
+      });
+
+      it('audits nothing when a settled action is moved to another status', async () => {
+        const storage = createStorage(approved({ status: 'succeeded' }));
+        const audit = createAudit();
+        const { service } = createService(storage, undefined, audit);
+
+        await expect(
+          service.update({ id: 'proposal-1', status: 'failed' }, SPACE_ID, CALLER)
+        ).rejects.toBeInstanceOf(ProposalConflictError);
+
+        expect(storage.index).not.toHaveBeenCalled();
+        expect(audit.events()).toEqual([]);
+      });
+
+      it('audits nothing when the write does not land', async () => {
+        const storage = createStorage(approved());
+        storage.index.mockRejectedValueOnce(new Error('write failed'));
+        const audit = createAudit();
+        const { service } = createService(storage, undefined, audit);
+
+        await expect(
+          service.update({ id: 'proposal-1', status: 'succeeded' }, SPACE_ID, CALLER)
+        ).rejects.toThrow('write failed');
+
+        expect(audit.events()).toEqual([]);
+      });
+
+      it('audits nothing for a write that annotates an action without moving its status', async () => {
+        const storage = createStorage(approved());
+        const audit = createAudit();
+        const { service } = createService(storage, undefined, audit);
+
+        await service.update({ id: 'proposal-1', executionError: 'still running' }, SPACE_ID, CALLER);
+
+        expect(storage.index).toHaveBeenCalledTimes(1);
+        expect(audit.events()).toEqual([]);
+      });
+
+      it('does not fail an update that landed when the audit logger throws', async () => {
+        const storage = createStorage(approved());
+        const audit = createAudit();
+        const { service, logger } = createService(storage, undefined, audit);
+        audit.scoped.log.mockImplementationOnce(() => {
+          throw new Error('sink closed');
+        });
+
+        const proposal = await service.update({ id: 'proposal-1', status: 'succeeded' }, SPACE_ID, CALLER);
+
+        expect(proposal.status).toBe('succeeded');
+        expect(logger.warn).toHaveBeenCalledTimes(1);
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.stringContaining('sink closed')
+        );
+      });
+
+      it('does not fail an update that landed when the audit service itself throws', async () => {
+        const storage = createStorage(approved());
+        const audit = createAudit();
+        const { service, logger } = createService(storage, undefined, audit);
+        audit.asScoped.mockImplementationOnce(() => {
+          throw new Error('audit service down');
+        });
+
+        const proposal = await service.update({ id: 'proposal-1', status: 'succeeded' }, SPACE_ID, CALLER);
+
+        expect(proposal.status).toBe('succeeded');
+        expect(logger.warn).toHaveBeenCalledTimes(1);
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.stringContaining('audit service down')
+        );
+      });
+
+      it('audits nothing, and warns nothing, when there is no audit service', async () => {
+        const storage = createStorage(approved());
+        const { service, logger } = createService(storage);
+
+        const proposal = await service.update({ id: 'proposal-1', status: 'succeeded' }, SPACE_ID, CALLER);
+
+        expect(proposal.status).toBe('succeeded');
+        expect(logger.warn).not.toHaveBeenCalled();
       });
     });
 
@@ -4385,6 +4729,54 @@ describe('ProposalsService', () => {
       );
     });
 
+    it('should audit the end of an action a read settled, against no user', async () => {
+      const storage = createStorage(
+        baseDocument({
+          status: 'executing',
+          decision: 'approved',
+          decidedBy: analyst('analyst'),
+          decisionMode: 'manual',
+          expiresAt: PAST_DEADLINE,
+        })
+      );
+      const audit = createAudit();
+      const { service, workflowsApi } = createService(storage, undefined, audit);
+      workflowsApi.getWorkflowExecutionStatuses.mockResolvedValue(
+        gateStatus(ExecutionStatus.TIMED_OUT)
+      );
+
+      await service.get('proposal-1', SPACE_ID, request);
+
+      // Whoever's read found the dead gate did not end the action, so the
+      // event lands in no user's trail.
+      expect(audit.asScoped).not.toHaveBeenCalled();
+      expect(audit.withoutRequest.log).toHaveBeenCalledTimes(1);
+      expect(audit.events()[0]).toMatchObject({
+        event: { action: 'proposal_action_end', outcome: 'failure' },
+        labels: {
+          action_workflow_id: 'system-alertzero-action-create-rule',
+          ended_by: 'orphan_settle',
+          // Who approved it is still on the record, so the end says so too.
+          decided_by: 'analyst',
+          decision_mode: 'manual',
+        },
+        error: { code: 'proposal_action_failed' },
+      });
+    });
+
+    it('should audit nothing when a read settles a proposal that runs no action', async () => {
+      const storage = createStorage(baseDocument({ expiresAt: '2099-01-01T00:00:00.000Z' }));
+      const audit = createAudit();
+      const { service, workflowsApi } = createService(storage, undefined, audit);
+      workflowsApi.getWorkflowExecutionStatuses.mockResolvedValue(
+        gateStatus(ExecutionStatus.CANCELLED)
+      );
+
+      await service.get('proposal-1', SPACE_ID, request);
+
+      expect(audit.events()).toEqual([]);
+    });
+
     it('should read the gates of a whole page in one bulk read', async () => {
       const storage = createStorage();
       storage.search.mockResolvedValue({
@@ -5653,6 +6045,23 @@ describe('ProposalsService — gateless proposals', () => {
       expect(writeArgs.refresh).toBeUndefined();
     });
 
+    it('audits nothing for a to-do decided directly, since it starts and ends no action', async () => {
+      const storage = createStorage(gateless());
+      const audit = createAudit();
+      const { service } = createService(storage, undefined, audit);
+
+      const decided = await service.releaseGate(
+        'proposal-1',
+        releaseParams({ approved: false, dismissReason: 'handled_elsewhere' })
+      );
+
+      expect(decided.status).toBe('no_action');
+      // The direct write lands through the same audited path as a workflow's.
+      expect(storage.index).toHaveBeenCalledTimes(1);
+      expect(audit.asScoped).not.toHaveBeenCalled();
+      expect(audit.withoutRequest.log).not.toHaveBeenCalled();
+    });
+
     it('records a dismissal with its reason and rationale', async () => {
       const storage = createStorage(gateless());
       const { service } = createService(storage);
@@ -5970,6 +6379,83 @@ describe('ProposalsService — gateless proposals', () => {
           ProposalConflictError
         );
         expect(storage.index).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    describe('auditing an action', () => {
+      const approvedAction = (overrides: Partial<ProposalDocument> = {}) =>
+        gateless({
+          decision: 'approved',
+          decidedBy: analyst('analyst'),
+          decisionMode: 'manual',
+          decidedAt: '2026-09-01T01:00:00.000Z',
+          status: 'executing',
+          actionWorkflowId: 'system-alertzero-action-create-rule',
+          actionInput: { name: 'Suspicious PowerShell' },
+          category: 'tune',
+          gate: 'none',
+          workflowExecutionId: undefined,
+          gateReleasedAt: RELEASED_AT,
+          resolveExecutionId: 'exec-2',
+          ...overrides,
+        });
+
+      it('audits the start of an action once, when the write lands only on the retry', async () => {
+        const released = gateless({
+          actionWorkflowId: 'system-alertzero-action-create-rule',
+          category: 'tune',
+          gateReleasedAt: RELEASED_AT,
+        });
+        const storage = createStorage(released);
+        storage.search
+          // The first load, then the reload after the conflict: only the run record landed.
+          .mockResolvedValueOnce({ hits: { hits: [searchHit(released)], total: { value: 1 } } })
+          .mockResolvedValueOnce({
+            hits: {
+              hits: [{ ...searchHit({ ...released, resolveExecutionId: 'exec-2' }), _seq_no: 8 }],
+              total: { value: 1 },
+            },
+          });
+        storage.index.mockRejectedValueOnce(
+          Object.assign(new Error('version conflict'), { statusCode: 409 })
+        );
+        const audit = createAudit();
+        const { service } = createService(storage, undefined, audit);
+
+        const updated = await service.update(
+          { id: 'proposal-1', decision: 'approved', status: 'executing' },
+          SPACE_ID,
+          RESOLVE_CALLER
+        );
+
+        expect(updated.status).toBe('executing');
+        expect(storage.index).toHaveBeenCalledTimes(2);
+        // The refused first attempt audited nothing: only the write that landed counts.
+        expect(audit.events()).toHaveLength(1);
+        expect(audit.events()[0]).toMatchObject({ event: { action: 'proposal_action_start' } });
+        expect(audit.asScoped).toHaveBeenCalledWith(request);
+      });
+
+      it('audits the end of an action written by the resolve run, as the approver', async () => {
+        const storage = createStorage(approvedAction());
+        const audit = createAudit();
+        const { service } = createService(storage, undefined, audit);
+
+        await service.update({ id: 'proposal-1', status: 'succeeded' }, SPACE_ID, RESOLVE_CALLER, {
+          linkActionExecution: true,
+        });
+
+        expect(audit.events()).toMatchObject([
+          {
+            event: { action: 'proposal_action_end', outcome: 'success' },
+            labels: {
+              action_workflow_id: 'system-alertzero-action-create-rule',
+              ended_by: 'workflow',
+              decided_by: 'analyst',
+            },
+          },
+        ]);
+        expect(audit.asScoped).toHaveBeenCalledWith(request);
       });
     });
   });
