@@ -5062,7 +5062,6 @@
     "esqlLanguage.esql.autocomplete.noPoliciesLabel": "没有可用策略",
     "esqlLanguage.esql.autocomplete.noPoliciesLabelsFound": "单击以创建",
     "esqlLanguage.esql.autocomplete.pipeDoc": "管道符 (|)",
-    "esqlLanguage.esql.autocomplete.promql.addFunctionArguments": "添加函数参数",
     "esqlLanguage.esql.autocomplete.promql.addLabelSelector": "添加选择器",
     "esqlLanguage.esql.autocomplete.promql.addRangeSelector": "添加时间范围",
     "esqlLanguage.esql.autocomplete.promql.byDoc": "按标签分组",
