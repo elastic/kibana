@@ -525,6 +525,11 @@ const buildResolutionScoreESQL = ({
   return query;
 };
 
+/**
+ * Same scoring as `buildResolutionScoreESQL`, adapted to join the entity store instead of the Phase 0
+ * lookup index. Copied rather than changed because the Phase 0 code stays until it is deleted in
+ * https://github.com/elastic/security-team/issues/20807.
+ */
 export function getResolutionPageScoreESQL({
   entityType,
   first,

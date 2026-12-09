@@ -14,10 +14,12 @@ import type { EntityRiskScoreRecord } from '../../../../../../common/api/entity_
 import { EntityRiskLevelsEnum } from '../../../../../../common/api/entity_analytics/common';
 import { RiskEngineDataWriter } from '../../risk_engine_data_writer';
 import { runResolutionScoringStep } from './run_resolution_scoring_step';
-import { resolutionScores, zeroResolutionScores } from './resolution_scores';
+import { calculateResolutionGroupScores } from './resolution_scores';
+import { zeroResolutionScores } from './zero_resolution_scores';
 import { persistScoresToEntityStore, persistScoresToRiskIndex } from './persist_scores';
 
 jest.mock('./resolution_scores');
+jest.mock('./zero_resolution_scores');
 jest.mock('./persist_scores');
 
 const createRiskScore = (
@@ -85,7 +87,7 @@ describe('runResolutionScoringStep', () => {
   it('does not report no_alias_groups when aborted before first page is processed', async () => {
     const abortController = new AbortController();
     abortController.abort();
-    (resolutionScores as jest.Mock).mockReturnValue(toAsyncGenerator([[]]));
+    (calculateResolutionGroupScores as jest.Mock).mockReturnValue(toAsyncGenerator([[]]));
 
     const result = await runResolutionScoringStep({
       pageTimings: createPageStepTimings(),
@@ -115,7 +117,7 @@ describe('runResolutionScoringStep', () => {
   });
 
   it('reports no_alias_groups when no pages are returned', async () => {
-    (resolutionScores as jest.Mock).mockReturnValue(toAsyncGenerator([]));
+    (calculateResolutionGroupScores as jest.Mock).mockReturnValue(toAsyncGenerator([]));
 
     const result = await runResolutionScoringStep({
       pageTimings: createPageStepTimings(),
@@ -163,7 +165,9 @@ describe('runResolutionScoringStep', () => {
       });
 
     beforeEach(() => {
-      jest.mocked(resolutionScores).mockReturnValue(scorePages([[createRiskScore()]]));
+      jest
+        .mocked(calculateResolutionGroupScores)
+        .mockReturnValue(scorePages([[createRiskScore()]]));
     });
 
     it('leaves the entity store refresh to its default unless asked otherwise', async () => {
@@ -222,7 +226,7 @@ describe('runResolutionScoringStep', () => {
     });
 
     it('writes a zero for a target whose group had nothing to score', async () => {
-      jest.mocked(resolutionScores).mockReturnValue(scorePages([[]]));
+      jest.mocked(calculateResolutionGroupScores).mockReturnValue(scorePages([[]]));
       jest.mocked(persistScoresToRiskIndex).mockResolvedValue(1);
 
       const result = await run();
@@ -240,7 +244,7 @@ describe('runResolutionScoringStep', () => {
 
     it('asks for zeros only for the targets that got no score', async () => {
       jest
-        .mocked(resolutionScores)
+        .mocked(calculateResolutionGroupScores)
         .mockReturnValue(scorePages([[createRiskScore({ id_value: TARGET_ID })]]));
 
       await run({ targetEntityIds: [TARGET_ID, OTHER_TARGET_ID] });
@@ -251,7 +255,7 @@ describe('runResolutionScoringStep', () => {
     it('writes no zero when the target scored but the write failed', async () => {
       // Zeroing here would drop the score of a group that does have alerts.
       jest
-        .mocked(resolutionScores)
+        .mocked(calculateResolutionGroupScores)
         .mockReturnValue(scorePages([[createRiskScore({ id_value: TARGET_ID })]]));
       jest.mocked(persistScoresToRiskIndex).mockResolvedValue(0);
 
@@ -261,7 +265,7 @@ describe('runResolutionScoringStep', () => {
     });
 
     it('writes no zero in a full run, which leaves stale scores to resetToZero', async () => {
-      jest.mocked(resolutionScores).mockReturnValue(scorePages([[]]));
+      jest.mocked(calculateResolutionGroupScores).mockReturnValue(scorePages([[]]));
 
       await run({ targetEntityIds: undefined });
 
@@ -271,7 +275,7 @@ describe('runResolutionScoringStep', () => {
     it('rejects with the failure of a page and keeps the pages written before it', async () => {
       const failure = new Error('verification_exception: Unknown index');
       jest
-        .mocked(resolutionScores)
+        .mocked(calculateResolutionGroupScores)
         .mockReturnValue(scoreThenFail([createRiskScore({ id_value: TARGET_ID })], failure));
       jest.mocked(persistScoresToRiskIndex).mockResolvedValue(1);
 
@@ -282,7 +286,7 @@ describe('runResolutionScoringStep', () => {
     });
 
     it('writes no zero when the store holds no group for the target', async () => {
-      jest.mocked(resolutionScores).mockReturnValue(scorePages([]));
+      jest.mocked(calculateResolutionGroupScores).mockReturnValue(scorePages([]));
 
       await run();
 
@@ -292,7 +296,7 @@ describe('runResolutionScoringStep', () => {
     it('writes no zero when the run is aborted', async () => {
       const abortController = new AbortController();
       abortController.abort();
-      jest.mocked(resolutionScores).mockReturnValue(scorePages([[]]));
+      jest.mocked(calculateResolutionGroupScores).mockReturnValue(scorePages([[]]));
 
       await run({ abortSignal: abortController.signal });
 
@@ -300,7 +304,7 @@ describe('runResolutionScoringStep', () => {
     });
 
     it('keeps the previous score when building the zero fails', async () => {
-      jest.mocked(resolutionScores).mockReturnValue(scorePages([[]]));
+      jest.mocked(calculateResolutionGroupScores).mockReturnValue(scorePages([[]]));
       jest.mocked(zeroResolutionScores).mockRejectedValue(new Error('entity store unavailable'));
 
       const result = await run();
