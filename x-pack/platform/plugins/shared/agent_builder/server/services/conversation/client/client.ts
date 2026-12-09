@@ -166,6 +166,7 @@ import { currentUserActor } from './rounds_to_events';
 import {
   buildThreadsOfParentConversationsFilter,
   copyForThread,
+  excludeThreadsFilter,
   assertIsNotThread,
   threadCreatedEvent,
   threadLimitError,
@@ -744,14 +745,7 @@ class ConversationClientImpl implements ConversationClient {
         bool: {
           filter: [
             ...this.buildBaseFilters(agentIds, { includeSubAgentConversations: true }),
-            // A thread's access follows its parent, which the read filter cannot see.
-            {
-              bool: {
-                must_not: [
-                  { term: { 'parent_conversation.relation': ConversationParentRelation.thread } },
-                ],
-              },
-            },
+            excludeThreadsFilter,
             idsFilter,
           ],
         },

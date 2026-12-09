@@ -86,6 +86,13 @@ export const buildThreadsOfParentConversationsFilter = (
   { term: { 'parent_conversation.relation': ConversationParentRelation.thread } },
 ];
 
+/** Leaves threads out of a read whose filter cannot see their parent, which decides their access. */
+export const excludeThreadsFilter: QueryDslQueryContainer = {
+  bool: {
+    must_not: [{ term: { 'parent_conversation.relation': ConversationParentRelation.thread } }],
+  },
+};
+
 /** A parent lists at most `THREADS_PER_PARENT_MAX` threads, so it cannot have more. */
 export const threadLimitError = (conversationId: string) =>
   createBadRequestError(
