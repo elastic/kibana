@@ -441,9 +441,12 @@ describe('startJob', () => {
       staged?.match(/printf '%s' '([A-Za-z0-9+/=]+)'/)?.[1] ?? '',
       'base64'
     ).toString('utf8');
-    expect(decoded).toBe(
-      `export APP_DIR\nAPP_DIR=$(printf '%s' '${encoded}' | base64 -d; echo x)\nAPP_DIR=\${APP_DIR%x}`
-    );
+    expect(decoded).toContain(`printf '%s' '${encoded}' | base64 -d`);
+    expect(decoded).toContain(`printf '%s' '${encoded}' | base64 -D`);
+    expect(decoded).toContain(`printf '%s' '${encoded}' | openssl base64 -d -A`);
+    expect(decoded).toContain('Failed to decode environment variable APP_DIR');
+    expect(decoded).toContain('exit 1');
+    expect(decoded).toContain('APP_DIR=${APP_DIR%x}');
   });
 
   it('never embeds raw env values in env.sh', async () => {

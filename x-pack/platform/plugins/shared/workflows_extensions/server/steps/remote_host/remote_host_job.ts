@@ -443,9 +443,18 @@ const createVariableAssignment = (variable: string, value: string): string => {
   }
 
   // Base64 keeps the value as data. The trailing "x" preserves trailing newlines through $(...).
-  const encoded = Buffer.from(value, 'utf-8').toString('base64');
+  // A failed decode must not fall through: `cmd; echo x` would succeed and leave the value empty.
+  const encoded = `'${Buffer.from(value, 'utf-8').toString('base64')}'`;
+  const attempt = (command: string): string =>
+    `$(printf '%s' ${encoded} | ${command} 2>/dev/null && echo x)`;
   return `export ${variable}
-${variable}=$(printf '%s' '${encoded}' | base64 -d; echo x)
+if ${variable}=${attempt('base64 -d')}; then :
+elif ${variable}=${attempt('base64 -D')}; then :
+elif ${variable}=${attempt('openssl base64 -d -A')}; then :
+else
+  echo "Failed to decode environment variable ${variable}" >&2
+  exit 1
+fi
 ${variable}=\${${variable}%x}`;
 };
 
