@@ -5,10 +5,4 @@
  * 2.0.
  */
 
-import type { FtrProviderContext } from '../../../ftr_provider_context';
-
-export default function ({ loadTestFile }: FtrProviderContext) {
-  describe('security cookie login', function () {
-    loadTestFile(require.resolve('./force_logout'));
-  });
-}
+export { apiTest } from '@kbn/scout';

@@ -2507,10 +2507,6 @@ x-pack/platform/plugins/shared/inference @elastic/search-ml-ux
 x-pack/platform/test/functional_gen_ai/inference @elastic/search-ml-ux
 x-pack/platform/plugins/shared/inference_endpoint @elastic/search-ml-ux
 
-# AppEx Platform Services Security
-/x-pack/platform/test/api_integration/apis/es  @elastic/kibana-security
-/x-pack/platform/test/api_integration/apis/features  @elastic/kibana-security
-
 # Kibana Platform Security
 packages/kbn-eslint-plugin-eslint/rules/no_unsafe_hash.js @elastic/kibana-security
 /src/platform/packages/shared/kbn-jest/src/setup/disallow_code_generation.js @elastic/kibana-security

@@ -1,0 +1,8 @@
+{
+  "extends": "@kbn/tsconfig-base/tsconfig.json",
+  "compilerOptions": {
+    "outDir": "../../../target/types/scout_api"
+  },
+  "include": ["**/*"],
+  "kbn_references": ["@kbn/scout"]
+}
