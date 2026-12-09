@@ -3068,6 +3068,98 @@ describe('Agent policy', () => {
       }
     });
 
+    it('should copy keep_monitoring_alive and required_versions', async () => {
+      mockedAppContextService.getExperimentalFeatures.mockReturnValue({
+        enableAutomaticAgentUpgrades: true,
+      } as any);
+      const isEnterpriseSpy = jest.spyOn(licenseService, 'isEnterprise').mockReturnValue(true);
+      const basePolicy = {
+        id: 'source-policy',
+        name: 'source',
+        namespace: 'default',
+        is_managed: false,
+        keep_monitoring_alive: true,
+        required_versions: [{ version: '9.3.0', percentage: 100 }],
+      } as unknown as AgentPolicy;
+      const getSpy = jest
+        .spyOn(agentPolicyService, 'get')
+        .mockResolvedValueOnce(basePolicy)
+        .mockResolvedValueOnce({ ...basePolicy, id: 'copied-policy' });
+      const createSpy = jest
+        .spyOn(agentPolicyService, 'create')
+        .mockResolvedValue({ ...basePolicy, id: 'copied-policy' });
+      const deploySpy = jest.spyOn(agentPolicyService, 'deployPolicy').mockResolvedValue();
+
+      try {
+        await agentPolicyService.copy(soClient, esClient, 'source-policy', { name: 'copy' });
+
+        expect(createSpy).toHaveBeenCalledWith(
+          soClient,
+          esClient,
+          expect.objectContaining({
+            name: 'copy',
+            keep_monitoring_alive: true,
+            required_versions: [{ version: '9.3.0', percentage: 100 }],
+          }),
+          undefined
+        );
+      } finally {
+        getSpy.mockRestore();
+        createSpy.mockRestore();
+        deploySpy.mockRestore();
+        isEnterpriseSpy.mockRestore();
+      }
+    });
+
+    it.each([
+      ['the feature flag is off', false, true],
+      ['the license is below Enterprise', true, false],
+    ])(
+      'should drop required_versions instead of failing when %s',
+      async (_desc, flagEnabled, isEnterprise) => {
+        mockedAppContextService.getExperimentalFeatures.mockReturnValue({
+          enableAutomaticAgentUpgrades: flagEnabled,
+        } as any);
+        const isEnterpriseSpy = jest
+          .spyOn(licenseService, 'isEnterprise')
+          .mockReturnValue(isEnterprise);
+        const basePolicy = {
+          id: 'source-policy',
+          name: 'source',
+          namespace: 'default',
+          is_managed: false,
+          keep_monitoring_alive: true,
+          required_versions: [{ version: '9.3.0', percentage: 100 }],
+        } as unknown as AgentPolicy;
+        const getSpy = jest
+          .spyOn(agentPolicyService, 'get')
+          .mockResolvedValueOnce(basePolicy)
+          .mockResolvedValueOnce({ ...basePolicy, id: 'copied-policy' });
+        const createSpy = jest
+          .spyOn(agentPolicyService, 'create')
+          .mockResolvedValue({ ...basePolicy, id: 'copied-policy' });
+        const deploySpy = jest.spyOn(agentPolicyService, 'deployPolicy').mockResolvedValue();
+
+        try {
+          await agentPolicyService.copy(soClient, esClient, 'source-policy', { name: 'copy' });
+
+          const createdAttributes = createSpy.mock.calls[0][2];
+          expect(createdAttributes).toEqual(
+            expect.objectContaining({ name: 'copy', keep_monitoring_alive: true })
+          );
+          expect(createdAttributes).not.toHaveProperty('required_versions');
+          expect(mockedLogger.warn).toHaveBeenCalledWith(
+            'Not copying required_versions of agent policy [source-policy]: automatic agent upgrades are not available'
+          );
+        } finally {
+          getSpy.mockRestore();
+          createSpy.mockRestore();
+          deploySpy.mockRestore();
+          isEnterpriseSpy.mockRestore();
+        }
+      }
+    );
+
     it('should throw error for agent policy which has managed package policy', async () => {
       mockedPackagePolicyService.findAllForAgentPolicy.mockReturnValue([
         {
