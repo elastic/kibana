@@ -137,6 +137,7 @@ async function getListValueSuggestions(
     ignoredColumns,
     addSpaceAfterField: true,
     openSuggestions: true,
+    values: true,
   });
 
   builder

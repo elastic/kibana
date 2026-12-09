@@ -18,6 +18,12 @@ type PublishingSubject<T extends unknown = unknown> = Omit<
 >;
 
 /**
+ * Value Elasticsearch reads as "Any" when it is the value of a query parameter: the supported
+ * conditions that compare with the parameter match everything, and an unnamed `STATS ... BY ??param` key is dropped.
+ */
+export const ESQL_ANY_VALUE = '__ANY__';
+
+/**
  * Prefix a variable name carries in an ES|QL query. Determined by the variable's
  * {@link ESQLVariableType} — derive it with `getVariableNamePrefix` from `@kbn/esql-controls-utils`
  * rather than hardcoding a prefix.
@@ -82,6 +88,8 @@ export interface ESQLControlVariable extends SerializableRecord {
     controlledBy?: string;
     // `group` allows grouping of variables
     group?: string;
+    // `allowsAny` is set when the control can have no selection, which sends the "Any" value
+    allowsAny?: boolean;
   };
 }
 

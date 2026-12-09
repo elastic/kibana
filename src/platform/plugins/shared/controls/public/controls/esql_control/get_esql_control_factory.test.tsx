@@ -207,6 +207,118 @@ describe('ESQLControlApi', () => {
     });
   });
 
+  describe('allow_any', () => {
+    const buildControl = (overrides: Partial<OptionsListESQLControlState>) =>
+      factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState: {
+          ...DEFAULT_ESQL_OPTIONS_LIST_STATE,
+          selected_options: ['option1'],
+          available_options: ['option1', 'option2'],
+          variable_name: 'variable1',
+          variable_type: 'values',
+          control_type: 'STATIC_VALUES',
+          ...overrides,
+        } as OptionsListESQLControlState,
+        finalizeApi,
+        uuid,
+        parentApi: dashboardApi,
+      });
+
+    test('should deselect the selected option of a single-select control', async () => {
+      const { Component, api } = await buildControl({ allow_any: true });
+
+      const { findByTestId, findByTitle } = render(<Component />);
+      fireEvent.click(await findByTestId('optionsListSelections'));
+      fireEvent.click(await findByTitle('option1'));
+
+      await waitFor(() => {
+        expect(api.esqlVariable$.value.value).toBe('__ANY__');
+      });
+    });
+
+    test('should keep the selected option of a single-select control when "Any" is not allowed', async () => {
+      const { Component, api } = await buildControl({});
+
+      const { findByTestId, findByTitle } = render(<Component />);
+      fireEvent.click(await findByTestId('optionsListSelections'));
+      fireEvent.click(await findByTitle('option1'));
+
+      expect(api.esqlVariable$.value.value).toBe('option1');
+    });
+
+    test('should deselect the last option of a multi-select control', async () => {
+      const { Component, api } = await buildControl({ allow_any: true, single_select: false });
+
+      const { findByTestId, findByTitle } = render(<Component />);
+      fireEvent.click(await findByTestId('optionsListSelections'));
+      fireEvent.click(await findByTitle('option1'));
+
+      await waitFor(() => {
+        expect(api.esqlVariable$.value.value).toBe('__ANY__');
+      });
+    });
+
+    test('should keep the last option of a multi-select control when "Any" is not allowed', async () => {
+      const { Component, api } = await buildControl({ single_select: false });
+
+      const { findByTestId, findByTitle } = render(<Component />);
+      fireEvent.click(await findByTestId('optionsListSelections'));
+      fireEvent.click(await findByTitle('option1'));
+
+      expect(api.esqlVariable$.value.value).toEqual(['option1']);
+    });
+
+    test('should deselect every option of a multi-select control at once', async () => {
+      const { Component, api } = await buildControl({
+        allow_any: true,
+        single_select: false,
+        selected_options: ['option1', 'option2'],
+      });
+
+      const { findByTestId } = render(<Component />);
+      fireEvent.click(await findByTestId('optionsListSelections'));
+      const selectAll = await findByTestId('optionsList-control-selectAll');
+      await waitFor(() => expect(selectAll).toBeChecked());
+      expect(selectAll).not.toBeDisabled();
+      fireEvent.click(selectAll);
+
+      await waitFor(() => {
+        expect(api.esqlVariable$.value.value).toBe('__ANY__');
+      });
+    });
+
+    test('should not offer to deselect every option when "Any" is not allowed', async () => {
+      const { Component } = await buildControl({
+        single_select: false,
+        selected_options: ['option1', 'option2'],
+      });
+
+      const { findByTestId } = render(<Component />);
+      fireEvent.click(await findByTestId('optionsListSelections'));
+      const selectAll = await findByTestId('optionsList-control-selectAll');
+
+      await waitFor(() => expect(selectAll).toBeChecked());
+      expect(selectAll).toBeDisabled();
+    });
+
+    test('should show "Any" for no selection only when it is allowed', async () => {
+      const { Component: AnyComponent } = await buildControl({
+        allow_any: true,
+        selected_options: [],
+      });
+      const anyControl = render(<AnyComponent />);
+      expect(await anyControl.findByTestId(`optionsList-control-${uuid}`)).toHaveTextContent('Any');
+      anyControl.unmount();
+
+      const { Component } = await buildControl({ selected_options: [] });
+      const control = render(<Component />);
+      expect(await control.findByTestId(`optionsList-control-${uuid}`)).toHaveTextContent(
+        'Select a value'
+      );
+    });
+  });
+
   describe('unsaved changes', () => {
     test('should have unsaved changes when there are changes', async () => {
       const lastSavedState = optionsListESQLControlSchema.parse({

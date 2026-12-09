@@ -34,7 +34,12 @@ import {
   isQueryESQLControl,
   isStaticESQLControl,
 } from '@kbn/esql-types';
-import { castESQLValue, getESQLQueryVariables, hasStartEndParams } from '@kbn/esql-utils';
+import {
+  castESQLValue,
+  getESQLControlSelection,
+  getESQLQueryVariables,
+  hasStartEndParams,
+} from '@kbn/esql-utils';
 import {
   apiHasSections,
   fetch$,
@@ -62,6 +67,7 @@ type ComparatorsReturnType<ControlType = ESQLOptionsListRuntimeState['control_ty
       | 'selected_options'
       | 'variable_name'
       | 'single_select'
+      | 'allow_any'
       | 'variable_type'
       | 'control_type'
       | 'title'
@@ -81,6 +87,7 @@ export const getSelectionComparators = <Type = ESQLOptionsListRuntimeState['cont
     variable_type: 'referenceEquality',
     title: 'referenceEquality',
     single_select: 'referenceEquality',
+    allow_any: (a, b) => Boolean(a) === Boolean(b),
     control_type: 'skip', // static
     available_options: 'deepEquality',
     ...(controlType === EsqlControlType.VALUES_FROM_QUERY
@@ -104,8 +111,13 @@ export function initializeESQLControlManager(
     isStaticControl ? (initialState.available_options ?? []) : []
   );
   const selectedOptions$ = new BehaviorSubject<string[]>(initialState.selected_options);
-  const hasSelections$ = new BehaviorSubject<boolean>(false); // hardcoded to false to prevent clear action from appearing.
   const singleSelect$ = new BehaviorSubject<boolean>(initialState.single_select);
+  const allowAny$ = new BehaviorSubject<boolean>(Boolean(initialState.allow_any));
+  // Only a control that allows "Any" can be cleared
+  const hasSelections$ = new BehaviorSubject<boolean>(false);
+  const hasSelectionsSubscription = combineLatest([allowAny$, selectedOptions$]).subscribe(
+    ([allowAny, selectedOptions]) => hasSelections$.next(allowAny && selectedOptions.length > 0)
+  );
   const variableName$ = new BehaviorSubject<string>(initialState.variable_name);
   const variableType$ = new BehaviorSubject<ESQLVariableType>(
     initialState.variable_type as ESQLVariableType
@@ -257,25 +269,15 @@ export function initializeESQLControlManager(
 
   // derive ESQL control variable from state.
   const getEsqlVariable = (sectionId?: string) => {
-    const isSingleSelect = singleSelect$.value;
-    const selectedValues = selectedOptions$.value;
     const columnType = isEsqlQueryControl ? valuesColumnType : undefined;
-
-    // For single select, return the first value; for multi-select, return the array
-    let value: ESQLControlVariable['value'];
-
-    if (isSingleSelect) {
-      // Single select: return the first value or empty string if none selected
-      const firstValue = selectedValues[0];
-      if (firstValue !== undefined) {
-        value = castESQLValue(firstValue, columnType);
-      } else {
-        value = '';
-      }
-    } else {
-      // Multi select: return array with numbers converted from strings when possible
-      value = selectedValues.map((val) => castESQLValue(val, columnType));
-    }
+    const { value, meta } = getESQLControlSelection(
+      {
+        selectedOptions: selectedOptions$.value,
+        singleSelect: singleSelect$.value,
+        allowAny: allowAny$.value,
+      },
+      (option) => castESQLValue(option, columnType)
+    );
 
     return {
       key: variableName$.value,
@@ -284,6 +286,7 @@ export function initializeESQLControlManager(
       meta: {
         controlledBy: uuid,
         ...(sectionId && { group: sectionId }),
+        ...meta,
       },
     };
   };
@@ -297,6 +300,7 @@ export function initializeESQLControlManager(
     selectedOptions$,
     availableOptions$,
     singleSelect$,
+    allowAny$,
   ])
     .pipe(skip(1)) // esqlVariable$ is initialized above
     .subscribe(([sectionId]) => {
@@ -316,6 +320,7 @@ export function initializeESQLControlManager(
     cleanup: () => {
       fetchAbortController.abort();
       variableSubscriptions.unsubscribe();
+      hasSelectionsSubscription.unsubscribe();
       fetchSubscription?.unsubscribe();
       availableOptionsSearchSubscription.unsubscribe();
       publishQuerySubscription.unsubscribe();
@@ -324,6 +329,11 @@ export function initializeESQLControlManager(
       hasSelections$: hasSelections$ as PublishingSubject<boolean | undefined>,
       esqlVariable$: esqlVariable$ as PublishingSubject<ESQLControlVariable>,
       singleSelect$: singleSelect$ as PublishingSubject<boolean>,
+      allowAny$: allowAny$ as PublishingSubject<boolean>,
+      clearSelections: () => {
+        temporaryStateManager.api.setInvalidSelections(new Set());
+        setSelectedOptions([]);
+      },
       query$,
       cancelRequests: () => {
         fetchAbortController.abort();
@@ -347,6 +357,10 @@ export function initializeESQLControlManager(
         skip(1),
         map(() => undefined)
       ),
+      allowAny$.pipe(
+        skip(1),
+        map(() => undefined)
+      ),
       variableType$.pipe(
         skip(1),
         map(() => undefined)
@@ -360,6 +374,7 @@ export function initializeESQLControlManager(
       setSelectedOptions(lastSaved?.selected_options ?? []);
       variableName$.next(lastSaved?.variable_name ?? '');
       singleSelect$.next(lastSaved?.single_select ?? true);
+      allowAny$.next(Boolean(lastSaved?.allow_any));
       variableType$.next((lastSaved?.variable_type as ESQLVariableType) ?? ESQLVariableType.VALUES);
       valuesColumnType = undefined;
       temporaryStateManager.api.setInvalidSelections(new Set());
@@ -374,6 +389,7 @@ export function initializeESQLControlManager(
         selected_options: selectedOptions$.getValue(),
         variable_name: variableName$.getValue(),
         single_select: singleSelect$.getValue(),
+        ...(allowAny$.getValue() && { allow_any: true }),
         variable_type: variableType$.getValue(),
         /** The control_type is static from creation */
         ...(isStaticControl

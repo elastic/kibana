@@ -9,6 +9,7 @@
 
 import React, { useCallback } from 'react';
 import { i18n } from '@kbn/i18n';
+import { getAnyOperatorsText } from '@kbn/esql-language';
 import { css } from '@emotion/react';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import { EsqlControlType } from '@kbn/esql-types';
@@ -20,12 +21,14 @@ import {
   EuiSuperSelect,
   EuiRadioGroup,
   EuiSpacer,
+  EuiSwitch,
   EuiFlyoutFooter,
   EuiFlexGroup,
   EuiFlexItem,
   EuiButtonEmpty,
   EuiButton,
   EuiLink,
+  EuiIconTip,
   EuiFlyoutHeader,
   EuiTitle,
   EuiBetaBadge,
@@ -33,7 +36,6 @@ import {
   EuiText,
   EuiTextColor,
   EuiCode,
-  EuiCallOut,
   useEuiTheme,
   useEuiMemoizedStyles,
 } from '@elastic/eui';
@@ -259,7 +261,6 @@ export function ControlSelectionType({
   singleSelect: boolean;
   onSelectionTypeChange: (isSingleSelect: boolean) => void;
 }) {
-  const theme = useEuiTheme();
   const {
     services: { docLinks },
   } = useKibana<ServiceDeps>();
@@ -272,6 +273,26 @@ export function ControlSelectionType({
         label={i18n.translate('esql.flyout.selectionType.label', {
           defaultMessage: 'Selections',
         })}
+        helpText={
+          singleSelect ? undefined : (
+            <FormattedMessage
+              id="esql.flyout.selectionType.callout"
+              defaultMessage="You must use {mvContainsLink} or {mvIntersectsLink} in your ES|QL query for multi-select controls to work."
+              values={{
+                mvContainsLink: (
+                  <EuiLink href={multiValuesGuideLink} target="_blank">
+                    MV_CONTAINS
+                  </EuiLink>
+                ),
+                mvIntersectsLink: (
+                  <EuiLink href={mvIntersectsLink} target="_blank">
+                    MV_INTERSECTS
+                  </EuiLink>
+                ),
+              }}
+            />
+          )
+        }
         fullWidth
       >
         <EuiRadioGroup
@@ -286,41 +307,87 @@ export function ControlSelectionType({
           data-test-subj="esqlControlSelectionType"
         />
       </EuiFormRow>
-      {!singleSelect ? (
-        <>
-          <EuiSpacer size="m" />
-          <EuiCallOut
-            announceOnMount
-            size="s"
-            color="primary"
-            iconType="info"
-            css={css`
-              .euiText {
-                color: ${theme.euiTheme.colors.textPrimary} !important;
+    </>
+  );
+}
+
+export function AllowAny({
+  allowAny,
+  isDisabled,
+  singleSelect,
+  onAllowAnyChange,
+}: {
+  allowAny: boolean;
+  isDisabled: boolean;
+  singleSelect: boolean;
+  onAllowAnyChange: (allowAny: boolean) => void;
+}) {
+  const {
+    services: { docLinks },
+  } = useKibana<ServiceDeps>();
+  const operators = getAnyOperatorsText(!singleSelect);
+  return (
+    <>
+      <EuiSpacer size="m" />
+      <EuiFormRow
+        fullWidth
+        helpText={
+          <span data-test-subj="esqlControlAllowAnyInfo">
+            {singleSelect
+              ? i18n.translate('esql.flyout.allowAny.singleHelpText', {
+                  defaultMessage:
+                    'Making selection optional requires using this variable with {operators} in a WHERE command.',
+                  values: { operators },
+                })
+              : i18n.translate('esql.flyout.allowAny.multiHelpText', {
+                  defaultMessage:
+                    'Making selections optional requires using this variable with {operators} in a WHERE command.',
+                  values: { operators },
+                })}{' '}
+            <EuiLink
+              href={docLinks?.links.query.queryESQLAnyControls}
+              target="_blank"
+              data-test-subj="esqlControlAllowAnyDocsLink"
+            >
+              {i18n.translate('esql.flyout.allowAny.learnMore', {
+                defaultMessage: 'Learn more',
+              })}
+            </EuiLink>
+          </span>
+        }
+      >
+        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+          <EuiFlexItem grow={false}>
+            <EuiSwitch
+              compressed
+              label={
+                singleSelect
+                  ? i18n.translate('esql.flyout.allowAny.singleLabel', {
+                      defaultMessage: 'Make selection optional',
+                    })
+                  : i18n.translate('esql.flyout.allowAny.multiLabel', {
+                      defaultMessage: 'Make selections optional',
+                    })
               }
-            `}
-          >
-            <EuiText size="s">
-              <FormattedMessage
-                id="esql.flyout.selectionType.callout"
-                defaultMessage="You must use {mvContainsLink} or {mvIntersectsLink} in your ES|QL query for multi-select controls to work."
-                values={{
-                  mvContainsLink: (
-                    <EuiLink href={multiValuesGuideLink} target="_blank">
-                      MV_CONTAINS
-                    </EuiLink>
-                  ),
-                  mvIntersectsLink: (
-                    <EuiLink href={mvIntersectsLink} target="_blank">
-                      MV_INTERSECTS
-                    </EuiLink>
-                  ),
-                }}
-              />
-            </EuiText>
-          </EuiCallOut>
-        </>
-      ) : null}
+              checked={allowAny}
+              disabled={isDisabled}
+              onChange={(e) => onAllowAnyChange(e.target.checked)}
+              data-test-subj="esqlControlAllowAny"
+            />
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiIconTip
+              type="info"
+              color="subdued"
+              content={i18n.translate('esql.flyout.allowAny.tooltip', {
+                defaultMessage:
+                  'When this is on, viewers can clear the control, and panels show all values instead of filtering by this variable.',
+              })}
+              iconProps={{ 'data-test-subj': 'esqlControlAllowAnyTooltip' }}
+            />
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      </EuiFormRow>
     </>
   );
 }

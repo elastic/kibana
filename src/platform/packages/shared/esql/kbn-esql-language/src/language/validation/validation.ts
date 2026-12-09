@@ -25,6 +25,7 @@ import { getUnmappedFieldsStrategy } from '../../commands/definitions/utils/sett
 import { isTimeseriesSourceCommand } from '../../commands/definitions/utils/timeseries_check';
 import { areNewUnmappedFieldsAllowed } from '../../query_columns_service/helpers';
 import type { ESQLMessage } from '../../commands';
+import { validateAnyParams } from './any_param';
 
 const UNRESOLVED_TYPES = new Set(['unknown', 'unsupported', 'param']);
 
@@ -246,6 +247,8 @@ async function validateAst(
       );
     }
   }
+
+  messages.push(...validateAnyParams(parsingResult.ast, callbacks?.getVariables?.()));
 
   return {
     errors: [...parserErrors, ...messages.filter(({ type }) => type === 'error')],

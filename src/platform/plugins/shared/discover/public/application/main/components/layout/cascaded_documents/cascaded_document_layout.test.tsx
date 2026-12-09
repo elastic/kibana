@@ -63,6 +63,7 @@ jest.mock('@kbn/shared-ux-document-data-cascade', () => {
 
 jest.mock('@kbn/esql-utils', () => ({
   getESQLStatsQueryMeta: jest.fn(),
+  getESQLControlVariablesFromState: jest.fn().mockReturnValue([]),
 }));
 
 jest.mock('@kbn/esql-utils/src/utils/cascaded_documents_helpers/utils', () => ({

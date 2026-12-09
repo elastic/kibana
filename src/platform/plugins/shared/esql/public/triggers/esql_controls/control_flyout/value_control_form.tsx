@@ -42,7 +42,8 @@ import useMountedState from 'react-use/lib/useMountedState';
 import { reportEsqlError } from '@kbn/esql-editor';
 import { ESQLLangEditor } from '../../../create_editor';
 import type { ServiceDeps } from '../../../kibana_services';
-import { ControlLabel, ControlSelectionType } from './shared_form_components';
+import { AllowAny, ControlLabel, ControlSelectionType } from './shared_form_components';
+import { getSelectedOptions, useAllowAny } from './helpers';
 
 interface ValueControlFormProps {
   search: Pick<ISearchMethods, 'esql'>;
@@ -56,6 +57,8 @@ interface ValueControlFormProps {
   valuesRetrieval?: string;
   timeRange?: TimeRange;
   esqlVariables: ESQLControlVariable[];
+  /** `undefined` when the control is not created from a position in a query. */
+  isAnySupportedInQuery?: boolean;
 }
 
 const SUGGESTED_INTERVAL_VALUES = ['5 minutes', '1 hour', '1 day', '1 week', '1 month'];
@@ -78,6 +81,7 @@ export function ValueControlForm({
   valuesRetrieval,
   timeRange,
   esqlVariables,
+  isAnySupportedInQuery,
 }: ValueControlFormProps) {
   const isMounted = useMountedState();
   const theme = useEuiTheme();
@@ -134,6 +138,13 @@ export function ValueControlForm({
   const [singleSelect, setSingleSelect] = useState<boolean>(
     initialState?.single_select ?? !shouldDefaultToMultiSelect
   );
+
+  const supportsAny = variableType !== ESQLVariableType.TIME_LITERAL;
+  const { allowAny, isAllowAnyDisabled, setAllowAny } = useAllowAny({
+    isSupported: supportsAny,
+    isSupportedInQuery: isAnySupportedInQuery,
+    initialState,
+  });
 
   const onValuesChange = useCallback((selectedOptions: EuiComboBoxOptionOption[]) => {
     setSelectedValues(selectedOptions);
@@ -273,8 +284,9 @@ export function ValueControlForm({
     const variableNameWithoutQuestionmark = variableName.replace(/^\?+/, '');
     const state = {
       available_options: availableOptions,
-      selected_options: [availableOptions[0]],
+      selected_options: getSelectedOptions(availableOptions, allowAny, singleSelect, initialState),
       single_select: singleSelect,
+      ...(allowAny && { allow_any: true }),
       title: label || variableNameWithoutQuestionmark,
       variable_name: variableNameWithoutQuestionmark,
       variable_type: singleSelect ? variableType : ESQLVariableType.MULTI_VALUES,
@@ -286,6 +298,7 @@ export function ValueControlForm({
     }
   }, [
     singleSelect,
+    allowAny,
     controlFlyoutType,
     initialState,
     label,
@@ -414,6 +427,14 @@ export function ValueControlForm({
         singleSelect={singleSelect}
         onSelectionTypeChange={onSelectionTypeChange}
       />
+      {supportsAny && (
+        <AllowAny
+          allowAny={allowAny}
+          isDisabled={isAllowAnyDisabled}
+          singleSelect={singleSelect}
+          onAllowAnyChange={setAllowAny}
+        />
+      )}
     </>
   );
 }

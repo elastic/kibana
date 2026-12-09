@@ -15,7 +15,11 @@ import {
 } from '@kbn/controls-schemas';
 import type { EmbeddableSetup } from '@kbn/embeddable-plugin/server';
 import { convertCamelCasedKeysToSnakeCase } from '@kbn/presentation-publishing';
-import { EsqlControlType } from '@kbn/esql-types';
+import { EsqlControlType, ESQLVariableType } from '@kbn/esql-types';
+
+// "Any" removes a filter on a value; for a field, function or interval there is nothing it can stand for
+const isValuesVariable = (variableType?: string): boolean =>
+  variableType === ESQLVariableType.VALUES || variableType === ESQLVariableType.MULTI_VALUES;
 
 export const registerESQLControlTransforms = (embeddable: EmbeddableSetup) => {
   embeddable.registerEmbeddableServerDefinition(ESQL_CONTROL, {
@@ -55,6 +59,7 @@ export const registerESQLControlTransforms = (embeddable: EmbeddableSetup) => {
           variable_name: variable_name ?? '',
           variable_type: variable_type as OptionsListESQLControlState['variable_type'],
           ...(title && { title }),
+          ...(state.allow_any && isValuesVariable(variable_type) && { allow_any: true }),
         };
         return control_type === EsqlControlType.STATIC_VALUES
           ? {

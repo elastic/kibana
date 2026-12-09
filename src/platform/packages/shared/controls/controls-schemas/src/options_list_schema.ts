@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { z } from '@kbn/zod';
+import { z, lazySchema } from '@kbn/zod';
 import {
   DEFAULT_DSL_OPTIONS_LIST_STATE,
   DEFAULT_ESQL_OPTIONS_LIST_STATE,
@@ -139,35 +139,41 @@ export const pinnedOptionsListDSLControlSchema = getOptionsListDSLControlSchema(
   'kbn-controls-schemas-pinned'
 );
 
-const baseEsqlControlSchema = z
-  .object({
-    ...controlTitleSchema.shape,
-    ...optionsListControlBaseParameters.shape,
-    selected_options: z.array(z.string()).max(SELECTIONS_MAX).meta({
-      description: 'The list of currently selected option values.',
-    }),
-    single_select: z.boolean().default(DEFAULT_ESQL_OPTIONS_LIST_STATE.single_select).meta({
-      description:
-        'When `true`, only one option can be selected at a time. Selecting a new option deselects any previously selected option. Defaults to `true`.',
-    }),
-    variable_name: z.string().meta({
-      description:
-        'The name of the ES|QL variable that this control populates. The variable is referenced in ES|QL queries using the `?variable_name` syntax.',
-    }),
-    variable_type: z
-      .union([
-        z.literal('fields'),
-        z.literal('values'),
-        z.literal('functions'),
-        z.literal('time_literal'),
-        z.literal('multi_values'),
-      ])
-      .meta({
-        description:
-          'The ES|QL variable type that determines how the selected value is substituted into the query. Accepts `fields`, `values`, `functions`, `time_literal`, or `multi_values`.',
+const baseEsqlControlSchema = lazySchema(() =>
+  z
+    .object({
+      ...controlTitleSchema.shape,
+      ...optionsListControlBaseParameters.shape,
+      selected_options: z.array(z.string()).max(SELECTIONS_MAX).meta({
+        description: 'The list of currently selected option values.',
       }),
-  })
-  .strip();
+      single_select: z.boolean().default(DEFAULT_ESQL_OPTIONS_LIST_STATE.single_select).meta({
+        description:
+          'When `true`, only one option can be selected at a time. Selecting a new option deselects any previously selected option. Defaults to `true`.',
+      }),
+      allow_any: z.boolean().optional().meta({
+        description:
+          'When `true`, the control can have no selection, which stands for "Any": conditions that compare with the variable match everything. Only applies to the `values` and `multi_values` variable types. Defaults to `false`.',
+      }),
+      variable_name: z.string().meta({
+        description:
+          'The name of the ES|QL variable that this control populates. The variable is referenced in ES|QL queries using the `?variable_name` syntax.',
+      }),
+      variable_type: z
+        .union([
+          z.literal('fields'),
+          z.literal('values'),
+          z.literal('functions'),
+          z.literal('time_literal'),
+          z.literal('multi_values'),
+        ])
+        .meta({
+          description:
+            'The ES|QL variable type that determines how the selected value is substituted into the query. Accepts `fields`, `values`, `functions`, `time_literal`, or `multi_values`.',
+        }),
+    })
+    .strip()
+);
 
 export const optionsListESQLControlSchema = z.discriminatedUnion('control_type', [
   baseEsqlControlSchema

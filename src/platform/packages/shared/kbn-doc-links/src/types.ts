@@ -434,6 +434,7 @@ export interface DocLinks {
     readonly queryESQL: string;
     readonly queryESQLExamples: string;
     readonly queryESQLApproximateResults: string;
+    readonly queryESQLAnyControls: string;
     readonly queryESQLMultiValueControls: string;
     readonly queryESQLMvIntersects: string;
     readonly queryESQLViews: string;
