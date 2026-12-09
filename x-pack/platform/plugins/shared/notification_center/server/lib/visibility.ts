@@ -76,7 +76,6 @@ export const resolveNotificationVisibility = (
   return {
     spaceId: request.spaceId,
     ...(profileUid && { profileUid }),
-    includeSystem:
-      hasAllPrivilege || SUPERUSER_ROLES.some((role) => user?.roles?.includes(role)),
+    includeSystem: hasAllPrivilege || SUPERUSER_ROLES.some((role) => user?.roles?.includes(role)),
   };
 };
