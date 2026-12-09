@@ -1,5 +1,5 @@
 {
-  "sha1": "c6069c666ddb16ee848db0e22e0d02316f6cde28",
+  "sha1": "77023238aef113a53d139804fba18f75201d646f",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -28,8 +28,22 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/ui/tests/endpoint_list_policy.spec.ts",
-        "line": 34,
-        "column": 14
+        "line": 62,
+        "column": 27
+      }
+    },
+    {
+      "id": "e787ab6bc9f85f5-4380de0c534834f",
+      "title": "Endpoint list policy an endpoint reassigned to another agent policy from the endpoint list applies it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/ui/tests/endpoint_list_policy.spec.ts",
+        "line": 136,
+        "column": 15
       }
     }
   ]

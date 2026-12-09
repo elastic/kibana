@@ -21,6 +21,7 @@ export class EndpointListPage {
   readonly respondMenuItem: Locator;
   readonly rowActionsMenu: Locator;
   readonly releaseMenuItem: Locator;
+  readonly reassignPolicyMenuItem: Locator;
   /** Respond inside the open row action menu, so a `console` subject elsewhere on the page does not match. */
   readonly respondInRowActionsMenu: Locator;
 
@@ -30,6 +31,7 @@ export class EndpointListPage {
     this.respondMenuItem = this.page.testSubj.locator('console');
     this.rowActionsMenu = this.page.testSubj.locator('tableRowActionsMenuPanel');
     this.releaseMenuItem = this.rowActionsMenu.getByTestId('unIsolateLink');
+    this.reassignPolicyMenuItem = this.rowActionsMenu.getByTestId('agentPolicyReassignLink');
     this.respondInRowActionsMenu = this.rowActionsMenu.getByTestId('console');
   }
 
