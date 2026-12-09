@@ -47,7 +47,7 @@ responses:
                 created_at: "2025-08-01T10:00:00.000Z"
                 updated_at: "2025-09-20T08:30:00.000Z"
           listConversationsWithThreadsExample:
-            description: "Example response with include_threads: each conversation carries its newest threads, newest first, and how many it has"
+            description: "Example response with include_threads: `threads.results` holds up to 5 of each conversation's most recently created threads, newest first, and `threads.total` is how many it has"
             value:
               pagination:
                 total: 1

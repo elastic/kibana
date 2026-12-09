@@ -24,7 +24,10 @@ import {
   isConversationAlreadyExistsError,
 } from '@kbn/agent-builder-common';
 import { createConversationPublicClient } from '../services/conversation/conversation_public_client';
-import { threadWithoutParentHistory } from '../services/conversation/client/threads';
+import {
+  THREADS_PER_LIST_ROW_MAX,
+  threadWithoutParentHistory,
+} from '../services/conversation/client/threads';
 import type { RouteDependencies } from './types';
 import { getHandlerWrapper } from './wrap_handler';
 import type {
@@ -192,8 +195,8 @@ export function registerConversationRoutes({
                 include_threads: schema.boolean({
                   defaultValue: false,
                   meta: {
-                    description:
-                      'Adds `threads` to each conversation: its most recently created threads, newest first, and its total thread count.',
+                    availability: { stability: 'experimental', since: '9.7.0' },
+                    description: `Adds a \`threads\` object to each conversation. \`threads.results\` holds up to ${THREADS_PER_LIST_ROW_MAX} of its most recently created threads, newest first, and \`threads.total\` is the number of threads the conversation has.`,
                   },
                 }),
               },
