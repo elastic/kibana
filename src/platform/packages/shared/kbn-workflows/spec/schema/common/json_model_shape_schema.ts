@@ -32,8 +32,9 @@ export type JsonSchemaType = (typeof JSON_SCHEMA_TYPE_VALUES)[number];
  * Single source of truth for autocomplete suggestions.
  * Reference: https://json-schema.org/draft-07/schema#section-7.3
  *
- * Validated formats are the ones fromJSONSchema enforces. `password` is only a
- * display hint for workflow pages and wait-for-input forms. Omitted formats
+ * Validated formats are the ones fromJSONSchema enforces. `password` only masks
+ * the input on workflow pages and wait-for-input forms; the submitted value is
+ * still stored and shown in plain text in the execution. Omitted formats
  * (ipv4, ipv6, hostname, regex, etc.) are not enforced, so we don't suggest them.
  */
 export const JSON_SCHEMA_FORMAT_VALUES = [

@@ -144,14 +144,15 @@ function buildFieldHtml(
         </label>`;
   }
 
-  const inputType = field.format === 'password' ? 'password' : 'text';
+  const isPassword = field.format === 'password';
+  const inputAttrs = isPassword ? ' autocomplete="new-password"' : valueAttr;
   return `
       <label class="field" for="${escapeHtml(name)}">
         <span class="field-label">${label}${requiredMarker}</span>
         ${description}
-        <input type="${inputType}" id="${escapeHtml(name)}" name="${escapeHtml(
+        <input type="${isPassword ? 'password' : 'text'}" id="${escapeHtml(name)}" name="${escapeHtml(
           name
-        )}"${requiredAttr}${valueAttr} />
+        )}"${requiredAttr}${inputAttrs} />
       </label>`;
 }
 

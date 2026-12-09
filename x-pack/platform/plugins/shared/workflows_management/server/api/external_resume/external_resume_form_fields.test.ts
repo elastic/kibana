@@ -122,6 +122,20 @@ describe('external_resume_form_fields', () => {
       expect(html).not.toContain('type="text"');
     });
 
+    it('never writes the submitted or default password back into the page', () => {
+      const html = buildExternalResumeFormFieldsHtml(
+        {
+          type: 'object',
+          properties: { secret: { type: 'string', format: 'password', default: 'fallback' } },
+        } as JsonModelSchemaType,
+        { secret: 'hunter2' }
+      );
+
+      expect(html).toContain('autocomplete="new-password"');
+      expect(html).not.toContain('hunter2');
+      expect(html).not.toContain('fallback');
+    });
+
     it('masks a password field that also declares enum values', () => {
       const html = buildExternalResumeFormFieldsHtml({
         type: 'object',
