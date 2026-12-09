@@ -189,8 +189,8 @@ export const RESULT_COLUMNS = {
   anrSessions: 'anr_sessions',
   androidSessions: 'android_sessions',
   iosSessions: 'ios_sessions',
-  durationBin: 'duration_bin',
   threshold: 'threshold',
+  thresholds: 'thresholds',
   fatal: 'fatal',
   hangs: 'hangs',
 } as const;

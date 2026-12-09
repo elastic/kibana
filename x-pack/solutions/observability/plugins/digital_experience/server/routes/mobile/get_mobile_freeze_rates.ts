@@ -5,10 +5,8 @@
  * 2.0.
  */
 
-import { mean, sortBy, sumBy, uniq } from 'lodash';
-import { mobileDocuments } from '../../../common/mobile/documents';
-import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../common/mobile/fields';
-import { mobilePanelQuery } from '../../../common/mobile/filters';
+import { mean, sortBy, uniq } from 'lodash';
+import { RESULT_COLUMNS } from '../../../common/mobile/fields';
 import {
   ANR_RATE_INTERVAL,
   HANG_DURATION_BINS,
@@ -17,26 +15,29 @@ import {
   MIN_RANGE_SESSIONS,
   MIN_RANGE_USERS,
   completeDaysOf,
+  hangBinColumn,
   isCompleteDay,
-  withAnrRates,
-  withDeviceAnrRates,
-  withHangDurations,
-  withHangRates,
   type AnrRateRow,
   type CompleteDays,
   type DeviceAnrRateRow,
-  type HangDurationRow,
+  type HangDurationsRow,
   type HangRateRow,
 } from '../../../common/mobile/freezes';
 import { shareOf } from '../../../common/mobile/series';
-import { OTEL_LOGS_INDEX } from '../../../common/otel_data';
 import type {
   MobileAnrRatePoint,
   MobileDeviceAnrRate,
   MobileFreezeRatesResponse,
 } from '../../../common/types/mobile';
-import { runEsql, timeFilter } from '../../lib/esql';
-import { getFreezeReports } from './get_freeze_reports';
+import { runEsql } from '../../lib/esql';
+import {
+  getMobileFreezeReports,
+  mobileAnrRatesQuery,
+  mobileDeviceAnrRatesQuery,
+  mobileHangDurationsQuery,
+  mobileHangRatesQuery,
+  mobileSummariesScopeQuery,
+} from '../../lib/mobile/summary_queries';
 import type { MobileSeriesSearch } from './mobile_params';
 
 const toAnrRatePoint = (row: AnrRateRow): MobileAnrRatePoint => {
@@ -55,9 +56,9 @@ const flooredShareOf = (total: number, share: number, floor: number): number | n
   total >= floor ? shareOf(total, share) : null;
 
 /**
- * The Android ANR rate, daily or over the range, from the rows of `withAnrRates`. The days under
- * `MIN_DAY_USERS` are left out, and only the `completeDays` count in the average; a range under
- * `MIN_RANGE_USERS` has none.
+ * The Android ANR rate, daily or over the range, from the rows of `mobileAnrRatesQuery`. The days
+ * under `MIN_DAY_USERS` are left out, and only the `completeDays` count in the average; a range
+ * under `MIN_RANGE_USERS` has none.
  */
 const toAnrRates = (
   rows: readonly AnrRateRow[],
@@ -112,25 +113,19 @@ const toDeviceAnrRate =
     };
   };
 
-/** The hangs per duration bin, summed across thresholds, and the thresholds reported, lowest first. */
+/** The hangs per duration bin, and the thresholds reported, lowest first, from the row of `mobileHangDurationsQuery`. */
 const toHangDurations = (
-  rows: readonly HangDurationRow[]
+  row: HangDurationsRow | undefined
 ): Pick<MobileFreezeRatesResponse, 'hangDurations' | 'hangThresholds'> => ({
-  hangDurations: HANG_DURATION_BINS.map((bin) => ({
-    bin,
-    hangs: sumBy(
-      rows.filter((row) => row[RESULT_COLUMNS.durationBin] === bin),
-      RESULT_COLUMNS.hangs
-    ),
-  })),
-  hangThresholds: sortBy(uniq(rows.flatMap((row) => row[RESULT_COLUMNS.threshold] ?? []))),
+  hangDurations: HANG_DURATION_BINS.map((bin) => ({ bin, hangs: row?.[hangBinColumn(bin)] ?? 0 })),
+  hangThresholds: sortBy(uniq([row?.[RESULT_COLUMNS.thresholds] ?? []].flat())),
 });
 
 /**
- * The freeze rates of an application: the Android user-perceived ANR rate, daily or over the range,
- * and that of its device models with the most users; the iOS shares of users and sessions with a
- * hang, and how long the hangs lasted. A platform's rates are left out while the application
- * reports none of its freezes, as its SDK may not detect them.
+ * The freeze rates of an application from the mobile session summaries: the Android user-perceived
+ * ANR rate, daily or over the range, and that of its device models with the most users; the iOS
+ * shares of users and sessions with a hang, and how long the hangs lasted. A platform's rates are
+ * left out while the application reports none of its freezes, as its SDK may not detect them.
  */
 export const getMobileFreezeRates = async ({
   esClient,
@@ -142,13 +137,13 @@ export const getMobileFreezeRates = async ({
 }: MobileSeriesSearch): Promise<MobileFreezeRatesResponse> => {
   const isDaily = end - start >= MIN_DAILY_ANR_RANGE_MS;
   const completeDays = completeDaysOf(start, end, timeZone);
-  const filter = timeFilter(start, end, environment);
+  const scope = (overlap: boolean) =>
+    mobileSummariesScopeQuery({ ...filters, environment, start, end, overlap });
   // First, so a platform reporting none of its freezes skips its rate queries: the lookup is
   // cheap, the daily rates per device model aren't
-  const reports = await getFreezeReports({
+  const reports = await getMobileFreezeReports({
     esClient,
     serviceName: filters.serviceName,
-    start,
     end,
     environment,
   });
@@ -158,35 +153,27 @@ export const getMobileFreezeRates = async ({
     runEsql<AnrRateRow>(
       esClient,
       'get_mobile_anr_rates',
-      withAnrRates(mobilePanelQuery(filters), isDailyAnr),
-      filter,
+      mobileAnrRatesQuery(isDailyAnr),
+      scope(!isDailyAnr),
       timeZone
     ),
     // Even without hang reports, for the iOS users and sessions
-    runEsql<HangRateRow>(
-      esClient,
-      'get_mobile_hang_rates',
-      withHangRates(mobilePanelQuery(filters)),
-      filter
-    ),
+    runEsql<HangRateRow>(esClient, 'get_mobile_hang_rates', mobileHangRatesQuery(), scope(true)),
     reports.anr
       ? runEsql<DeviceAnrRateRow>(
           esClient,
           'get_mobile_device_anr_rates',
-          withDeviceAnrRates(mobilePanelQuery(filters), isDaily ? completeDays : undefined),
-          filter,
+          mobileDeviceAnrRatesQuery(isDaily ? completeDays : undefined),
+          scope(!isDaily),
           timeZone
         )
       : [],
     reports.hang
-      ? runEsql<HangDurationRow>(
+      ? runEsql<HangDurationsRow>(
           esClient,
           'get_mobile_hang_durations',
-          withHangDurations(
-            mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] }))
-          ),
-          // Hangs are logs with a kind, as the freezes route reads them
-          { bool: { filter: [filter, { exists: { field: MOBILE_FIELDS.errorKind } }] } }
+          mobileHangDurationsQuery(),
+          scope(true)
         )
       : [],
   ]);
@@ -206,6 +193,6 @@ export const getMobileFreezeRates = async ({
       ...(reports.hang ? {} : { userRate: null, sessionRate: null }),
     },
     devices: deviceRows.map(toDeviceAnrRate(isDaily)),
-    ...toHangDurations(durationRows),
+    ...toHangDurations(durationRows[0]),
   };
 };

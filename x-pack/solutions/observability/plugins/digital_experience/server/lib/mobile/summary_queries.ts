@@ -18,7 +18,13 @@ import {
 } from '../../../common/mobile/fields';
 import type { FreezeKind } from '../../../common/mobile/fields';
 import {
+  ANR_RATE_INTERVAL,
   FREEZE_REPORTS_LOOKBACK_MS,
+  HANG_DURATION_BINS,
+  MIN_DAY_USERS,
+  TOP_DEVICE_MODELS,
+  hangBinColumn,
+  type CompleteDays,
   type FreezeReports,
   type FreezeReportsRow,
 } from '../../../common/mobile/freezes';
@@ -213,9 +219,7 @@ export const mobileCrashRateSeriesQuery = (interval: HistogramInterval): Compose
 export const mobileAppStartSeriesQuery = (interval: HistogramInterval): ComposerQuery =>
   mobileSessionSummaries()
     .pipe('EVAL @timestamp = start_time')
-    .pipe(
-      `STATS ${appStartStats().join(', ')} BY ${bucketOf(interval)}`
-    )
+    .pipe(`STATS ${appStartStats().join(', ')} BY ${bucketOf(interval)}`)
     .pipe(`SORT ${col('bucket')} ASC`)
     .pipe(`LIMIT ${MAX_SERIES_ROWS}`);
 
@@ -228,6 +232,106 @@ export const mobileFreezeSeriesQuery = (interval: HistogramInterval): ComposerQu
     )
     .pipe(`SORT ${col('bucket')} ASC`)
     .pipe(`LIMIT ${MAX_SERIES_ROWS}`);
+
+const ANDROID_SESSIONS = `WHERE platform == "${MOBILE_PLATFORM.android}"`;
+
+/** The users, and those with a user-perceived ANR. */
+const anrUserStats = (): string =>
+  [
+    MOBILE_SUMMARY_STATS.users,
+    `${col('anrUsers')} = COUNT_DISTINCT(app.installation_id) WHERE perceived_anr_count > 0`,
+  ].join(', ');
+
+/** The Android users, and those with a user-perceived ANR, per day when `daily`, or over the range. */
+export const mobileAnrRatesQuery = (daily: boolean): ComposerQuery => {
+  const android = mobileSessionSummaries().pipe(ANDROID_SESSIONS);
+  if (!daily) {
+    return android.pipe(`STATS ${anrUserStats()}`);
+  }
+  return android
+    .pipe('EVAL @timestamp = start_time')
+    .pipe(`STATS ${anrUserStats()} BY ${bucketOf(ANR_RATE_INTERVAL)}`)
+    .pipe(`SORT ${col('bucket')} ASC`)
+    .pipe(`LIMIT ${MAX_SERIES_ROWS}`);
+};
+
+/** The iOS users and sessions, and those with a hang. */
+export const mobileHangRatesQuery = (): ComposerQuery =>
+  mobileSessionSummaries()
+    .pipe(`WHERE platform == "${MOBILE_PLATFORM.ios}"`)
+    .pipe(
+      `STATS ${[
+        MOBILE_SUMMARY_STATS.users,
+        MOBILE_SUMMARY_STATS.sessions,
+        `${col('hangUsers')} = COUNT_DISTINCT(app.installation_id) WHERE hang_count > 0`,
+        `${col('hangSessions')} = COUNT(*) WHERE hang_count > 0`,
+      ].join(', ')}`
+    );
+
+/** The daily users and ANR users of each device model of `days`, averaged over its days. */
+const dailyDeviceAnrRates = (
+  android: ComposerQuery,
+  { start, end }: CompleteDays
+): ComposerQuery => {
+  const [users, anrUsers, rate] = [col('users'), col('anrUsers'), col('rate')];
+  const [ratedUsers, ratedAnrUsers, model] = [
+    col('ratedUsers'),
+    col('ratedAnrUsers'),
+    col('deviceModel'),
+  ];
+  const isRated = `WHERE ${rate} IS NOT NULL`;
+  return android
+    .pipe('EVAL @timestamp = start_time')
+    .pipe(`STATS ${anrUserStats()} BY ${bucketOf(ANR_RATE_INTERVAL)}, ${model} = device.model`)
+    .pipe(
+      `WHERE ${col('bucket')} >= TO_DATETIME("${new Date(start).toISOString()}") AND ${col(
+        'bucket'
+      )} < TO_DATETIME("${new Date(end).toISOString()}")`
+    )
+    .pipe(
+      `EVAL ${rate} = CASE(${users} >= ${MIN_DAY_USERS}, LEAST(TO_DOUBLE(${anrUsers}) / ${users}, 1.0), NULL)`
+    )
+    .pipe(
+      `STATS ${[
+        `${ratedUsers} = AVG(${users}) ${isRated}`,
+        `${ratedAnrUsers} = AVG(${anrUsers}) ${isRated}`,
+        `${users} = AVG(${users})`,
+        `${anrUsers} = AVG(${anrUsers})`,
+        `${rate} = AVG(${rate})`,
+      ].join(', ')} BY ${model}`
+    )
+    .pipe(
+      `EVAL ${users} = COALESCE(${ratedUsers}, ${users}), ${anrUsers} = COALESCE(${ratedAnrUsers}, ${anrUsers})`
+    )
+    .pipe(`DROP ${ratedUsers}, ${ratedAnrUsers}`);
+};
+
+/**
+ * The Android device models with the most users, and their users with a user-perceived ANR: over
+ * the range, or per day of `daily` and averaged, as Google Play's per-model rate is a share of
+ * daily users.
+ */
+export const mobileDeviceAnrRatesQuery = (daily?: CompleteDays): ComposerQuery => {
+  const model = col('deviceModel');
+  const android = mobileSessionSummaries()
+    .pipe(ANDROID_SESSIONS)
+    .pipe('WHERE device.model IS NOT NULL');
+  const byModel = daily
+    ? dailyDeviceAnrRates(android, daily)
+    : android.pipe(`STATS ${anrUserStats()} BY ${model} = device.model`);
+  return byModel.pipe(`SORT ${col('users')} DESC, ${model} ASC`).pipe(`LIMIT ${TOP_DEVICE_MODELS}`);
+};
+
+/** The hangs per duration bin, summed over the sessions, and the thresholds they were reported with. */
+export const mobileHangDurationsQuery = (): ComposerQuery =>
+  mobileSessionSummaries().pipe(
+    `STATS ${[
+      ...HANG_DURATION_BINS.map(
+        (bin) => `${hangBinColumn(bin)} = SUM(\`hang_duration_bins.${bin}\`)`
+      ),
+      `${col('thresholds')} = VALUES(hang_thresholds_ms)`,
+    ].join(', ')}`
+  );
 
 const NON_EMPTY_RELEASE = 'WHERE app.version IS NOT NULL AND app.version != ""';
 
@@ -258,18 +362,16 @@ export const mobileOtherReleaseStatsQuery = (
   releases: readonly string[],
   reports: FreezeReports
 ): ComposerQuery =>
-  mobileSessionSummaries()
-    .pipe(NON_EMPTY_RELEASE)
-    .pipe`WHERE NOT (${releaseIn(releases)})`.pipe(releaseStats(reports));
+  mobileSessionSummaries().pipe(NON_EMPTY_RELEASE).pipe`WHERE NOT (${releaseIn(releases)})`.pipe(
+    releaseStats(reports)
+  );
 
 /** Sessions, exceptions and crashed sessions per bucket and release group, at each session's start. */
 export const mobileReleaseSeriesQuery = (
   releases: readonly string[],
   interval: HistogramInterval
 ): ComposerQuery =>
-  mobileSessionSummaries()
-    .pipe(NON_EMPTY_RELEASE)
-    .pipe('EVAL @timestamp = start_time')
+  mobileSessionSummaries().pipe(NON_EMPTY_RELEASE).pipe('EVAL @timestamp = start_time')
     .pipe`EVAL ${resultColumn('releaseGroup')} = CASE(${releaseIn(releases)}, app.version, ${OTHER_RELEASE_KEY})`
     .pipe(
       `STATS ${MOBILE_SUMMARY_STATS.sessions}, ${MOBILE_SUMMARY_STATS.exceptions}, ${

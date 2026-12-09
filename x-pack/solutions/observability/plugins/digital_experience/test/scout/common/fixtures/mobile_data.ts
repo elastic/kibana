@@ -101,7 +101,6 @@ const EDOT_MOBILE = { distroName: 'elastic', version: '1.0.0' };
 /** The sessions, crashes and release of `MOBILE_APPS.busyAndroid`. */
 export const BUSY_SESSIONS = 120;
 export const BUSY_CRASHED_SESSIONS = 3;
-export const BUSY_CRASH_RATE = BUSY_CRASHED_SESSIONS / BUSY_SESSIONS;
 export const BUSY_RELEASE = '4.0.0';
 
 /**
@@ -610,7 +609,24 @@ export const SUMMARIES_EXPECTED = {
   ],
   platforms: ['android', 'ios'],
   environments: [SUMMARIES_ENVIRONMENT],
+  /** Two Android users, one with an ANR; two iOS users and sessions, one hang of 3 s at 250 ms. */
+  freezeRates: {
+    androidUsers: 2,
+    anrUsers: 1,
+    iosUsers: 2,
+    iosSessions: 2,
+    hangDurations: [
+      { bin: 'under_1s', hangs: 0 },
+      { bin: '1s_to_2s', hangs: 0 },
+      { bin: '2s_to_5s', hangs: 1 },
+      { bin: '5s_and_over', hangs: 0 },
+    ],
+    hangThresholds: [250],
+  },
 };
+
+/** The device model of the Android sessions of `SUMMARIES_APP`. */
+export const SUMMARIES_ANDROID_DEVICE_MODEL = 'Pixel 8';
 
 const SECOND_MS = 1000;
 const MINUTE_MS = 60 * SECOND_MS;
@@ -628,6 +644,9 @@ const summariesResource = (platform: 'ios' | 'android', release: string, install
     'deployment.environment.name': SUMMARIES_ENVIRONMENT,
     'os.name': platform === 'ios' ? 'iOS' : 'Android',
     'os.version': platform === 'ios' ? '18.1' : '15',
+    ...(platform === 'android'
+      ? { 'device.model.identifier': SUMMARIES_ANDROID_DEVICE_MODEL }
+      : {}),
   },
 });
 
@@ -703,6 +722,7 @@ const summariesEvents = (startMs: number) => {
     log(iosHang, sessions.iosHang, 30 * SECOND_MS, 'elastic.error', {
       'elastic.error.kind': 'hang',
       'elastic.error.duration': 3000,
+      'elastic.error.threshold': 250,
       'exception.type': 'Hang',
       'exception.stacktrace': 'Hang\n0 App 0x1 Feed.load + 12',
     }),

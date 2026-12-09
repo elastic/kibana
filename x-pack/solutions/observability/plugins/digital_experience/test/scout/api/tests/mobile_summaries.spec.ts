@@ -15,6 +15,7 @@ import type { ApplicationsResponse } from '../../../../common/types/applications
 import type {
   MobileAppStartsResponse,
   MobileCrashRateResponse,
+  MobileFreezeRatesResponse,
   MobileFreezesResponse,
   MobileKpisResponse,
   MobileReleasesResponse,
@@ -22,6 +23,7 @@ import type {
 import {
   deleteMobileSummariesFixture,
   indexMobileSummariesFixture,
+  SUMMARIES_ANDROID_DEVICE_MODEL,
   SUMMARIES_APP,
   SUMMARIES_EXPECTED,
   SUMMARIES_IOS_CRASH_SESSION,
@@ -35,6 +37,7 @@ const {
   COMMON_HEADERS,
   mobileAppStartsPath,
   mobileCrashRatePath,
+  mobileFreezeRatesPath,
   mobileFreezesPath,
   mobileKpisPath,
   mobileReleasesPath,
@@ -240,11 +243,10 @@ apiTest.describe(
         expect(sum('cold')).toBe(SUMMARIES_EXPECTED.coldStart.count);
         expect(sum('warm')).toBe(SUMMARIES_EXPECTED.warmStart.count);
         // The three cold starts (1 s, 2 s and 3 s) average 2 s over the day
-        const coldMs = points.reduce(
-          (total, { cold }) => total + (cold.avg ?? 0) * cold.count,
-          0
+        const coldMs = points.reduce((total, { cold }) => total + (cold.avg ?? 0) * cold.count, 0);
+        expect(coldMs / SUMMARIES_EXPECTED.coldStart.count).toBe(
+          SUMMARIES_EXPECTED.coldStart.value
         );
-        expect(coldMs / SUMMARIES_EXPECTED.coldStart.count).toBe(SUMMARIES_EXPECTED.coldStart.value);
       }
     );
 
@@ -296,6 +298,75 @@ apiTest.describe(
         expect(
           releases.map(({ release, sessions }) => ({ key: release, count: sessions }))
         ).toStrictEqual(SUMMARIES_EXPECTED.releases);
+      }
+    );
+
+    const getFreezeRates = async (
+      apiClient: ApiClientFixture,
+      cookieHeader: Record<string, string>,
+      query: Record<string, string>
+    ) => {
+      const response = await apiClient.get(mobileFreezeRatesPath(SUMMARIES_APP, query), {
+        headers: { ...COMMON_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
+      expect(response).toHaveStatusCode(200);
+      return response.body as MobileFreezeRatesResponse;
+    };
+
+    apiTest(
+      'answers the freeze rates of the last 24 hours from the summaries',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+        const { freezeRates } = SUMMARIES_EXPECTED;
+
+        const { anr, hang, devices, hangDurations, hangThresholds } = await getFreezeRates(
+          apiClient,
+          cookieHeader,
+          rangeQuery(1)
+        );
+
+        // The rates themselves wait for the users they need
+        expect(anr).toMatchObject({ hasUsers: true, isReported: true, isDaily: false, rate: null });
+        expect(devices).toStrictEqual([
+          {
+            model: SUMMARIES_ANDROID_DEVICE_MODEL,
+            users: freezeRates.androidUsers,
+            anrUsers: freezeRates.anrUsers,
+            rate: null,
+          },
+        ]);
+        expect(hang).toStrictEqual({
+          isReported: true,
+          users: freezeRates.iosUsers,
+          sessions: freezeRates.iosSessions,
+          userRate: null,
+          sessionRate: null,
+        });
+        expect(hangDurations).toStrictEqual(freezeRates.hangDurations);
+        expect(hangThresholds).toStrictEqual(freezeRates.hangThresholds);
+      }
+    );
+
+    apiTest(
+      'answers the freeze rates of each platform by the OS of the session',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const android = await getFreezeRates(apiClient, cookieHeader, {
+          ...rangeQuery(1),
+          osName: 'Android',
+        });
+        const ios = await getFreezeRates(apiClient, cookieHeader, {
+          ...rangeQuery(1),
+          osName: 'iOS',
+        });
+
+        expect(android.devices).toHaveLength(1);
+        expect(android.hang).toMatchObject({ users: 0, sessions: 0 });
+        expect(ios.anr.hasUsers).toBe(false);
+        expect(ios.devices).toStrictEqual([]);
+        expect(ios.hang).toMatchObject({ users: 2, sessions: 2 });
       }
     );
 
@@ -420,6 +491,26 @@ apiTest.describe(
 
         expect(points).toStrictEqual([]);
         expect(totals).toStrictEqual({ anr: 0, hang: 0 });
+      }
+    );
+
+    apiTest(
+      'answers no freeze rates with status 200 when the summaries are not set up',
+      async ({ apiClient, esClient, kbnClient, samlAuth }) => {
+        await deleteMobileSummariesFixture(esClient, kbnClient);
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const { anr, hang, devices, hangDurations, hangThresholds } = await getFreezeRates(
+          apiClient,
+          cookieHeader,
+          rangeQuery(1)
+        );
+
+        expect(anr).toMatchObject({ hasUsers: false, isReported: false, points: [], rate: null });
+        expect(hang).toMatchObject({ isReported: false, users: 0, sessions: 0 });
+        expect(devices).toStrictEqual([]);
+        expect(hangDurations.every(({ hangs }) => hangs === 0)).toBe(true);
+        expect(hangThresholds).toStrictEqual([]);
       }
     );
 
