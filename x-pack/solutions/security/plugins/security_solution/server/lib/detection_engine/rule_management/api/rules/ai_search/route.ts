@@ -5,8 +5,7 @@
  * 2.0.
  */
 
-import type { IKibanaResponse, KibanaResponseFactory } from '@kbn/core/server';
-import { transformError } from '@kbn/securitysolution-es-utils';
+import type { IKibanaResponse } from '@kbn/core/server';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import {
   RULES_API_READ,
@@ -26,23 +25,13 @@ import {
   RunRuleAiSearchRequestBody,
 } from '../../../../../../../common/api/detection_engine/rule_management';
 import type { SecuritySolutionPluginRouter } from '../../../../../../types';
-import { buildSiemResponse } from '../../../../routes/utils';
 import {
-  RuleAiSearchError,
   buildRuleAiSearchErrorResponse,
   type RuleAiSearchService,
 } from '../../../logic/search/ai_search';
 
 /** Turning AI search on or off, and starting a sync, are rule settings. */
 const MANAGE_PRIVILEGES = [RULES_API_READ, RULES_MANAGEMENT_SETTINGS_API_PRIVILEGE];
-
-const toErrorResponse = (response: KibanaResponseFactory, err: unknown): IKibanaResponse => {
-  if (err instanceof RuleAiSearchError) {
-    return buildRuleAiSearchErrorResponse(response, err);
-  }
-  const error = transformError(err as Error);
-  return buildSiemResponse(response).error({ statusCode: error.statusCode, body: error.message });
-};
 
 export const ruleAiSearchRoutes = (
   router: SecuritySolutionPluginRouter,
@@ -70,7 +59,7 @@ export const ruleAiSearchRoutes = (
           });
           return response.ok({ body });
         } catch (err) {
-          return toErrorResponse(response, err);
+          return buildRuleAiSearchErrorResponse(response, err);
         }
       }
     );
@@ -92,7 +81,7 @@ export const ruleAiSearchRoutes = (
           });
           return response.ok({ body });
         } catch (err) {
-          return toErrorResponse(response, err);
+          return buildRuleAiSearchErrorResponse(response, err);
         }
       }
     );
@@ -111,7 +100,7 @@ export const ruleAiSearchRoutes = (
           await ruleAiSearch.disable({ request, spaceId: ctx.securitySolution.getSpaceId() });
           return response.ok({ body: {} });
         } catch (err) {
-          return toErrorResponse(response, err);
+          return buildRuleAiSearchErrorResponse(response, err);
         }
       }
     );
@@ -137,7 +126,7 @@ export const ruleAiSearchRoutes = (
           });
           return response.ok({ body });
         } catch (err) {
-          return toErrorResponse(response, err);
+          return buildRuleAiSearchErrorResponse(response, err);
         }
       }
     );

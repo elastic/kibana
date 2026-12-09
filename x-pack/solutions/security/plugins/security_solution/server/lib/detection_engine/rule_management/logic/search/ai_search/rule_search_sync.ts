@@ -17,7 +17,7 @@ import {
   deleteRuleSearchDocumentsNotIn,
   deleteRuleSearchSpace,
   ensureRuleSearchIndex,
-  readRuleSearchMarkerVersion,
+  readRuleSearchMarker,
   ruleSearchDocumentId,
   writeRuleSearchMarker,
 } from './rule_search_index';
@@ -138,7 +138,7 @@ class RuleSearchSync {
       }
       // A Rebuild that is requested while this run works changes the marker. Then this run must not
       // mark the sync complete.
-      markerVersion = await readRuleSearchMarkerVersion(esClient, spaceId);
+      ({ version: markerVersion } = await readRuleSearchMarker(esClient, spaceId));
 
       let searchAfter: SortResults | undefined;
       do {
@@ -292,13 +292,7 @@ class RuleSearchSync {
     await this.writeWithRetries(entries);
   }
 
-  /**
-   * Writes the entries with `_bulk`. Elasticsearch embeds each new text with a call to the
-   * Elastic Inference Service. When it answers 429, the entries that failed are written again
-   * after a backoff, at most 3 times, then the run fails. A wait that ends after the run times out
-   * stops the run instead. The next run continues: the text hash skips the rules that are already
-   * embedded.
-   */
+  /** Retries only the 429 items. The text hash lets the next run continue after a failure. */
   private async writeWithRetries(entries: BulkEntry[]): Promise<void> {
     let pending = entries;
     for (let attempt = 0; pending.length > 0; attempt++) {
@@ -386,14 +380,5 @@ class RuleSearchSync {
   }
 }
 
-/**
- * One full sync of a space, page by page:
- * 1. The rules client gives the next page of 200 rules (id and `updatedAt`).
- * 2. One `mget` reads their documents. A rule with a new update time is loaded and its text is
- *    built. A new text is written with `_bulk` and embedded. The same text updates the time only.
- * 3. After the last page, one `delete_by_query` deletes the documents of rules not in the list.
- * 4. The marker of the space gets `first_sync_complete: true` and the time of this sync.
- * A run that times out or is cancelled stops before the next batch, and skips steps 3 and 4.
- */
 export const syncRuleSearch = (params: SyncRuleSearchParams): Promise<SyncRuleSearchResult> =>
   new RuleSearchSync(params).run();

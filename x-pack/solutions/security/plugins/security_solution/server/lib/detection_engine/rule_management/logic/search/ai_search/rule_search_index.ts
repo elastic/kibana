@@ -19,6 +19,8 @@ export const RULE_SEARCH_INDEX = '.kibana_security_rule_search';
  * each space, because the model of `text.semantic` cannot change in an existing index.
  */
 export const RULE_SEARCH_EMBEDDING_MODEL = '.jina-embeddings-v5-text-small';
+/** A new rerank model needs a new minimum best score in `rule_search_query.ts`. */
+export const RULE_SEARCH_RERANK_MODEL = '.jina-reranker-v3.5';
 
 /** One document for each rule in each space, `_id` = `rule:<space id>:<rule id>`. */
 export interface RuleSearchRuleDocument {
@@ -40,7 +42,6 @@ export interface RuleSearchMarkerDocument {
   last_sync_at?: string;
 }
 
-/** Space ids cannot contain `:`, so a rule document id never equals a marker id. */
 export const ruleSearchDocumentId = (spaceId: string, ruleId: string): string =>
   `rule:${spaceId}:${ruleId}`;
 
@@ -83,43 +84,29 @@ export const ensureRuleSearchIndex = async (esClient: ElasticsearchClient): Prom
   }
 };
 
-export const readRuleSearchMarker = async (
-  esClient: ElasticsearchClient,
-  spaceId: string
-): Promise<RuleSearchMarkerDocument | undefined> => {
-  try {
-    const result = await esClient.get<RuleSearchMarkerDocument>({
-      index: RULE_SEARCH_INDEX,
-      id: ruleSearchMarkerId(spaceId),
-    });
-    return result._source;
-  } catch (error) {
-    if (error?.meta?.statusCode === 404) {
-      return undefined;
-    }
-    throw error;
-  }
-};
-
 /** The version of a marker document. `null` means that the space has no marker. */
 export type RuleSearchMarkerVersion = { seqNo: number; primaryTerm: number } | null;
 
-export const readRuleSearchMarkerVersion = async (
+export const readRuleSearchMarker = async (
   esClient: ElasticsearchClient,
   spaceId: string
-): Promise<RuleSearchMarkerVersion> => {
+): Promise<{ marker?: RuleSearchMarkerDocument; version: RuleSearchMarkerVersion }> => {
   try {
-    const result = await esClient.get({
+    const {
+      _source: marker,
+      _seq_no: seqNo,
+      _primary_term: primaryTerm,
+    } = await esClient.get<RuleSearchMarkerDocument>({
       index: RULE_SEARCH_INDEX,
       id: ruleSearchMarkerId(spaceId),
-      _source: false,
     });
-    return result._seq_no !== undefined && result._primary_term !== undefined
-      ? { seqNo: result._seq_no, primaryTerm: result._primary_term }
-      : null;
+    return {
+      marker,
+      version: seqNo !== undefined && primaryTerm !== undefined ? { seqNo, primaryTerm } : null,
+    };
   } catch (error) {
     if (error?.meta?.statusCode === 404) {
-      return null;
+      return { version: null };
     }
     throw error;
   }

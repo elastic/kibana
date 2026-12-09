@@ -6,6 +6,5 @@
  */
 
 export { RuleAiSearchService } from './rule_ai_search_service';
-export type { RuleAiSearchStartDeps } from './rule_ai_search_service';
 export { RuleAiSearchError, buildRuleAiSearchErrorResponse } from './errors';
 export { RULE_SEARCH_MAX_RESULTS } from './rule_search_query';

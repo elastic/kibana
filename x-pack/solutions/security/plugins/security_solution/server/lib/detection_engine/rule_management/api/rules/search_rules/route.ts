@@ -7,7 +7,6 @@
 
 import type { IKibanaResponse, KibanaRequest, Logger } from '@kbn/core/server';
 import type { RulesClient } from '@kbn/alerting-plugin/server';
-import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { RULES_API_READ } from '@kbn/security-solution-features/constants';
 import type { GapReasonType } from '@kbn/alerting-plugin/common/constants/gap_reason';
@@ -21,7 +20,6 @@ import { SearchRulesRequestBody } from '../../../../../../../common/api/detectio
 import { validateSearchRulesRequestBody } from './request_schema_validation';
 import type { SecuritySolutionPluginRouter } from '../../../../../../types';
 import {
-  RuleAiSearchError,
   buildRuleAiSearchErrorResponse,
   type RuleAiSearchService,
 } from '../../../logic/search/ai_search';
@@ -202,14 +200,7 @@ export const searchRulesRoute = (
 
           return response.ok({ body: responseBody });
         } catch (err) {
-          if (err instanceof RuleAiSearchError) {
-            return buildRuleAiSearchErrorResponse(response, err);
-          }
-          const error = transformError(err);
-          return siemResponse.error({
-            body: error.message,
-            statusCode: error.statusCode,
-          });
+          return buildRuleAiSearchErrorResponse(response, err);
         }
       }
     );

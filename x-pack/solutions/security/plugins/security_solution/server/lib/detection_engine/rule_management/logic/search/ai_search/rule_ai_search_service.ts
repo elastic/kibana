@@ -6,7 +6,7 @@
  */
 
 import Boom from '@hapi/boom';
-import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
+import type { CoreStart, IUiSettingsClient, KibanaRequest, Logger } from '@kbn/core/server';
 import type { AlertingServerStart, RulesClient } from '@kbn/alerting-plugin/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
@@ -16,26 +16,30 @@ import {
 } from '@kbn/workflows/managed';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
+import {
+  GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR,
+  GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR_DEFAULT_ONLY,
+} from '@kbn/management-settings-ids';
+import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
 import { APP_ID } from '../../../../../../../common/constants';
 import type {
   EnableRuleAiSearchResponse,
   GetRuleAiSearchStatusResponse,
+  RuleAiSearchGate,
   RunRuleAiSearchResponse,
 } from '../../../../../../../common/api/detection_engine/rule_management';
 import type { ProductFeaturesService } from '../../../../../product_features_service';
 import type { RuleAlertType } from '../../../../rule_schema';
 import { findRules } from '../find_rules';
 import { RuleAiSearchError } from './errors';
-import { checkRuleAiSearchGate } from './rule_ai_search_gate';
-import type { RuleAiSearchGateResult } from './rule_ai_search_gate';
 import {
   RULE_SEARCH_EMBEDDING_MODEL,
+  RULE_SEARCH_RERANK_MODEL,
   countRuleSearchDocuments,
   ensureRuleSearchIndex,
   readRuleSearchMarker,
   writeRuleSearchMarker,
 } from './rule_search_index';
-import { RULE_SEARCH_RERANK_MODEL } from './rule_search_query';
 import { syncRuleSearch } from './rule_search_sync';
 import type { SyncRuleSearchResult } from './rule_search_sync';
 import { searchRulesWithAi } from './search_rules_with_ai';
@@ -46,6 +50,17 @@ const SERVICE_ACCOUNT_NAME = 'security_rule_search';
 /** No built-in role gives only "read detection rules". `viewer` is read-only and exists everywhere. */
 const SERVICE_ACCOUNT_ROLE = 'viewer';
 const MODELS_CACHE_TTL_MS = 60_000;
+/** The values that "Use AI features: off" writes, depending on which settings page wrote them. */
+const AI_OFF_CONNECTORS = new Set(['NO_DEFAULT_MODEL', 'NO_DEFAULT_CONNECTOR']);
+
+/** "Use AI features" of the space (Stack Management, GenAI settings). */
+const areAiFeaturesOn = async (uiSettings: IUiSettingsClient): Promise<boolean> => {
+  const [connector, defaultOnly] = await Promise.all([
+    uiSettings.get<string>(GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR),
+    uiSettings.get<boolean>(GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR_DEFAULT_ONLY),
+  ]);
+  return !(defaultOnly === true && AI_OFF_CONNECTORS.has(connector));
+};
 
 interface RuleAiSearchSetupDeps {
   logger: Logger;
@@ -96,22 +111,40 @@ export class RuleAiSearchService {
     return { spaceId, workflowIdSuffix: spaceId };
   }
 
-  public async checkGate(request: KibanaRequest): Promise<RuleAiSearchGateResult> {
+  /** Whether AI search can run in the space of the request, or the first reason why not. */
+  private async checkGate(request: KibanaRequest): Promise<RuleAiSearchGate> {
     const { core, licensing } = this.deps;
-    return checkRuleAiSearchGate({
-      isFeatureFlagEnabled: this.setupDeps.isFeatureFlagEnabled,
-      getLicense: () => licensing.getLicense(),
-      isProductFeatureEnabled: (key) => this.setupDeps.productFeaturesService.isEnabled(key),
-      uiSettings: core.uiSettings.asScopedToClient(core.savedObjects.getScopedClient(request)),
-      areServiceAccountsEnabled: () => core.security.serviceAccounts.isEnabled(),
-      areModelsAvailable: () => this.areModelsAvailable(),
-    });
+    if (!this.setupDeps.isFeatureFlagEnabled) {
+      return { open: false, reason: 'feature_flag_off' };
+    }
+    // Enterprise on stateful. On Serverless the license is always Enterprise, and the product
+    // feature is on only in the Security Complete tier.
+    const license = await licensing.getLicense();
+    if (
+      !license?.hasAtLeast('enterprise') ||
+      !this.setupDeps.productFeaturesService.isEnabled(
+        ProductFeatureSecurityKey.installedRulesAiSearch
+      )
+    ) {
+      return { open: false, reason: 'license' };
+    }
+    const uiSettings = core.uiSettings.asScopedToClient(core.savedObjects.getScopedClient(request));
+    if (!(await areAiFeaturesOn(uiSettings))) {
+      return { open: false, reason: 'ai_features_off' };
+    }
+    if (!core.security.serviceAccounts.isEnabled()) {
+      return { open: false, reason: 'service_accounts_off' };
+    }
+    if (!(await this.areModelsAvailable())) {
+      return { open: false, reason: 'models_missing' };
+    }
+    return { open: true };
   }
 
   private async assertGateOpen(request: KibanaRequest): Promise<void> {
-    const gate = await this.checkGate(request);
-    if (!gate.open) {
-      throw new RuleAiSearchError(gate.reason);
+    const { reason } = await this.checkGate(request);
+    if (reason) {
+      throw new RuleAiSearchError(reason);
     }
   }
 
@@ -200,7 +233,7 @@ export class RuleAiSearchService {
     if (!gate.open && (gate.reason === 'feature_flag_off' || gate.reason === 'license')) {
       return { gate, enabled: false, workflow_id: workflowId, first_sync_complete: false };
     }
-    const [enabled, marker] = await Promise.all([
+    const [enabled, { marker }] = await Promise.all([
       this.isEnabledInSpace(spaceId),
       readRuleSearchMarker(this.esClient, spaceId),
     ]);
@@ -268,15 +301,7 @@ export class RuleAiSearchService {
     }
   }
 
-  /**
-   * Turns AI search on in the space:
-   * 1. Checks that the admin has `manage_security`, before any write.
-   * 2. Finds or creates the service account.
-   * 3. Installs the workflow of the space, bound to the account, and checks the binding.
-   * 4. Sets the marker of the space to "first sync not done", and turns the workflow on.
-   * 5. Starts the first sync.
-   * When AI search is already on, it changes nothing.
-   */
+  /** Checks `manage_security` before any write. Changes nothing when AI search is already on. */
   public async enable({
     request,
     spaceId,
@@ -310,7 +335,7 @@ export class RuleAiSearchService {
     }
 
     await ensureRuleSearchIndex(this.esClient);
-    const marker = await readRuleSearchMarker(this.esClient, spaceId);
+    const { marker } = await readRuleSearchMarker(this.esClient, spaceId);
     await writeRuleSearchMarker(this.esClient, {
       type: 'marker',
       space_id: spaceId,
@@ -362,7 +387,9 @@ export class RuleAiSearchService {
     if (!(await this.isEnabledInSpace(spaceId))) {
       throw new RuleAiSearchError('not_enabled');
     }
-    const marker = rebuild ? await readRuleSearchMarker(this.esClient, spaceId) : undefined;
+    const marker = rebuild
+      ? (await readRuleSearchMarker(this.esClient, spaceId)).marker
+      : undefined;
     if (marker) {
       await writeRuleSearchMarker(this.esClient, { ...marker, first_sync_complete: false });
     }
@@ -420,7 +447,7 @@ export class RuleAiSearchService {
 
   /**
    * One AI search in the space of the request. Throws a `RuleAiSearchError` when AI search cannot
-   * run or is off in the space. Returns the relevant rules, best first, 50 at most.
+   * run or is off in the space. Returns the relevant rules, best first, 20 at most.
    */
   public async search({ request, ...params }: RuleAiSearchParams): Promise<RuleAlertType[]> {
     await this.assertGateOpen(request);

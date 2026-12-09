@@ -11,10 +11,11 @@ import {
   httpServerMock,
   loggingSystemMock,
 } from '@kbn/core/server/mocks';
-import { alertsMock } from '@kbn/alerting-plugin/server/mocks';
+import { alertsMock, rulesClientMock } from '@kbn/alerting-plugin/server/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import { licenseMock } from '@kbn/licensing-plugin/common/licensing.mock';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
+import type { KibanaRequest } from '@kbn/core/server';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 import type { ProductFeaturesService } from '../../../../../product_features_service';
 import { RuleAiSearchService } from './rule_ai_search_service';
@@ -76,13 +77,15 @@ describe('RuleAiSearchService', () => {
   };
 
   describe('model check', () => {
+    const getStatus = (service: RuleAiSearchService, request: KibanaRequest) =>
+      service.getStatus({ request, spaceId: SPACE_ID, rulesClient: rulesClientMock.create() });
+
     it('closes the gate when a model endpoint does not exist', async () => {
       const { service, esClient, request } = setup();
       esClient.inference.get.mockRejectedValue({ meta: { statusCode: 404 } });
 
-      await expect(service.checkGate(request)).resolves.toEqual({
-        open: false,
-        reason: 'models_missing',
+      await expect(getStatus(service, request)).resolves.toMatchObject({
+        gate: { open: false, reason: 'models_missing' },
       });
     });
 
@@ -90,7 +93,7 @@ describe('RuleAiSearchService', () => {
       const { service, esClient, request } = setup();
       esClient.inference.get.mockRejectedValue({ meta: { statusCode: 500 }, message: 'boom' });
 
-      await expect(service.checkGate(request)).rejects.toMatchObject({ reason: 'index_failed' });
+      await expect(getStatus(service, request)).rejects.toMatchObject({ reason: 'index_failed' });
     });
   });
 

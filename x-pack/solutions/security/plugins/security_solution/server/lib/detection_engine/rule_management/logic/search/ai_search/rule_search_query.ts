@@ -8,10 +8,8 @@
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import { RULE_AI_SEARCH_TIMEOUT_MS } from '../../../../../../../common/detection_engine/rule_management/ai_search';
-import { RULE_SEARCH_INDEX } from './rule_search_index';
+import { RULE_SEARCH_INDEX, RULE_SEARCH_RERANK_MODEL } from './rule_search_index';
 import type { RuleSearchRuleDocument } from './rule_search_index';
-
-export const RULE_SEARCH_RERANK_MODEL = '.jina-reranker-v3.5';
 
 /**
  * When the best reranker score is below this, the query matches no rule. A new reranker needs a new

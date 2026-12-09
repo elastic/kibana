@@ -352,21 +352,16 @@ export const createFindRulesInlineTool = (
 ):
   | BuiltinSkillBoundedTool<typeof findRulesSchema>
   | BuiltinSkillBoundedTool<typeof findRulesWithQuerySchema> => {
-  const handler = createHandler(deps);
-  if (deps.ruleAiSearch) {
-    return {
-      id: FIND_RULES_INLINE_TOOL_ID,
-      type: ToolType.builtin,
-      description: `${TOOL_DESCRIPTION} To find rules by what they detect, use \`query\`: it searches by meaning and by words, in any language.`,
-      schema: findRulesWithQuerySchema,
-      handler,
-    };
-  }
-  return {
+  const base = {
     id: FIND_RULES_INLINE_TOOL_ID,
-    type: ToolType.builtin,
-    description: TOOL_DESCRIPTION,
-    schema: findRulesSchema,
-    handler,
+    type: ToolType.builtin as const,
+    handler: createHandler(deps),
   };
+  return deps.ruleAiSearch
+    ? {
+        ...base,
+        description: `${TOOL_DESCRIPTION} To find rules by what they detect, use \`query\`: it searches by meaning and by words, in any language.`,
+        schema: findRulesWithQuerySchema,
+      }
+    : { ...base, description: TOOL_DESCRIPTION, schema: findRulesSchema };
 };

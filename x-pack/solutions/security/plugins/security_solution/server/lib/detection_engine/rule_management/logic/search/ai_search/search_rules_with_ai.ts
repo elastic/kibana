@@ -29,16 +29,7 @@ export interface SearchRulesWithAiParams {
   logger: Logger;
 }
 
-/**
- * One AI search in a space where AI search is on:
- * 1. The marker of the space must say that the first sync is complete.
- * 2. With a filter, the rules client returns the ids of the matching rules (10,000 at most).
- * 3. One request on the index: full-text and vector search, merged by rank. Best 50.
- * 4. The rules client loads these rules as the user. A rule that the user cannot read drops out.
- * 5. The reranker scores the loaded rules. When the best score is below 0.10, no rule matches.
- *    Else the best 20 stay.
- * Returns the rules, best first. Throws a `RuleAiSearchError` when the search cannot run.
- */
+/** Returns the rules, best first. Throws a `RuleAiSearchError` when the search cannot run. */
 export const searchRulesWithAi = async ({
   esClient,
   rulesClient,
@@ -49,13 +40,10 @@ export const searchRulesWithAi = async ({
   fields,
   logger,
 }: SearchRulesWithAiParams): Promise<RuleAlertType[]> => {
-  let marker;
-  try {
-    marker = await readRuleSearchMarker(esClient, spaceId);
-  } catch (error) {
+  const { marker } = await readRuleSearchMarker(esClient, spaceId).catch((error) => {
     logger.warn(`AI search could not read the marker of space [${spaceId}]: ${error.message}`);
     throw new RuleAiSearchError('index_failed');
-  }
+  });
   if (marker?.first_sync_complete !== true) {
     throw new RuleAiSearchError('first_sync_running');
   }
