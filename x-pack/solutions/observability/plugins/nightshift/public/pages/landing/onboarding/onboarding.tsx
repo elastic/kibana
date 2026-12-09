@@ -456,14 +456,16 @@ export function NightshiftOnboarding({
       )}
       <div
         css={css`
-          display: grid;
-          grid-template-columns: ${isMobile ? 'minmax(0, 1fr)' : 'minmax(0, 1fr) 280px'};
+          display: flex;
+          /* Stack the steps card under the content when a push flyout squeezes this area. */
+          flex-wrap: wrap;
           gap: ${euiTheme.size.base};
-          align-items: start;
+          align-items: flex-start;
         `}
       >
         <div
           css={css`
+            flex: 1 1 ${isMobile ? '100%' : '360px'};
             min-width: 0;
           `}
         >
@@ -493,13 +495,21 @@ export function NightshiftOnboarding({
                   execution={execution}
                   excludeTitle={investigation.title}
                   investigationsHref={investigationsHref}
+                  isInvestigationRunning={investigation.in_progress}
                   onInvestigationStarted={() => setStepOverride(undefined)}
                 />
               }
             />
           )}
         </div>
-        <OnboardingStepsCard steps={steps} action={stepAction} />
+        <div
+          css={css`
+            flex: ${isMobile ? '1 1 100%' : '0 0 280px'};
+            min-width: 0;
+          `}
+        >
+          <OnboardingStepsCard steps={steps} action={stepAction} />
+        </div>
       </div>
     </EuiFlexGroup>
   );

@@ -388,7 +388,18 @@ export const FilterDropdown = ({
               {label}: <span css={{ opacity: 0.6 }}>{anyLabel}</span>
             </>
           ) : chosen.length === 1 ? (
-            `${label}: ${picked[0]}`
+            // A long team name is cut short so it can't widen the filter bar.
+            <span
+              title={`${label}: ${picked[0]}`}
+              css={{
+                display: 'inline-block',
+                maxWidth: 160,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                verticalAlign: 'bottom',
+              }}
+            >{`${label}: ${picked[0]}`}</span>
           ) : (
             label
           )}

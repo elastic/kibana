@@ -26,7 +26,6 @@ import {
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
-import { useIsMobile } from '../../../hooks/use_is_mobile';
 import type { TimeRange } from '../hooks/use_automation_usage';
 import {
   statusLabels,
@@ -88,7 +87,6 @@ export const AutomationsToolbar = ({
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const { width } = useResizeObserver(toolbar);
   const isCompact = width > 0 && width < COLLAPSE_CREATE_BELOW_PX;
-  const isMobile = useIsMobile();
   const statusIcons: Record<string, React.ReactNode> = {
     [statusLabels.enabled]: <EuiIcon type="play" color="success" aria-hidden={true} />,
     [statusLabels.paused]: <EuiIcon type="pause" color="subdued" aria-hidden={true} />,
@@ -117,8 +115,8 @@ export const AutomationsToolbar = ({
   return (
     <>
       <div ref={setToolbar}>
-        <EuiFlexGroup gutterSize="s" responsive={false} wrap={isMobile}>
-          <EuiFlexItem grow={true} css={css({ minWidth: isMobile ? SEARCH_MIN_WIDTH_PX : 0 })}>
+        <EuiFlexGroup gutterSize="s" responsive={false} wrap>
+          <EuiFlexItem grow={true} css={css({ minWidth: SEARCH_MIN_WIDTH_PX })}>
             <EuiFieldSearch
               compressed
               placeholder={listLabels.search}
@@ -129,8 +127,8 @@ export const AutomationsToolbar = ({
               data-test-subj="automationsSearch"
             />
           </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiFilterGroup compressed>
+          <EuiFlexItem grow={false} css={css({ maxWidth: '100%' })}>
+            <EuiFilterGroup compressed css={css({ flexWrap: 'wrap' })}>
               <AutomationFilter
                 label={listLabels.status}
                 ariaLabel={listLabels.filterByStatus}
@@ -189,7 +187,7 @@ export const AutomationsToolbar = ({
             <AutomationsTimeRangePicker onRangeChange={onRangeChange} onRefresh={onRefresh} />
           </EuiFlexItem>
           {createDisabledReason && (
-            <EuiFlexItem grow={false}>
+            <EuiFlexItem grow={false} css={css({ flexShrink: 0 })}>
               <EuiToolTip content={createDisabledReason}>
                 {isCompact ? (
                   <EuiButtonIcon
@@ -214,7 +212,7 @@ export const AutomationsToolbar = ({
             </EuiFlexItem>
           )}
           {onCreate && !createDisabledReason && (
-            <EuiFlexItem grow={false}>
+            <EuiFlexItem grow={false} css={css({ flexShrink: 0 })}>
               {isCompact ? (
                 <EuiToolTip content={listLabels.create} disableScreenReaderOutput>
                   <EuiButtonIcon

@@ -278,6 +278,7 @@ function TrialInvestigationCard({
         box-sizing: border-box;
         display: flex;
         flex-direction: column;
+        min-width: 0;
         gap: ${euiTheme.size.base};
         padding: 0;
         padding-bottom: ${euiTheme.size.base};
@@ -346,6 +347,7 @@ function TrialInvestigationCard({
         alignItems="center"
         gutterSize="none"
         responsive={false}
+        wrap
         css={css`
           /* One step under size.m (16 → 12). */
           gap: calc(${euiTheme.size.m} - ${euiTheme.size.xs});
@@ -375,7 +377,14 @@ function TrialInvestigationCard({
             />
           )}
         </EuiFlexItem>
-        <EuiFlexItem>
+        <EuiFlexItem
+          grow={true}
+          // Wide enough to read; below this the View button wraps under the text.
+          css={css`
+            flex: 1 1 220px;
+            min-width: 220px;
+          `}
+        >
           <EuiText size="s" data-test-subj="nightshiftOnboardingTrialInvestigationStatus">
             {isActive ? (
               <>

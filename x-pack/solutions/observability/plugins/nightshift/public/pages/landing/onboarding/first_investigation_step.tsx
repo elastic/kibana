@@ -322,11 +322,14 @@ export function AutomationStepCandidates({
   execution,
   excludeTitle,
   investigationsHref,
+  isInvestigationRunning = false,
   onInvestigationStarted,
 }: {
   execution: OnboardingSuggestionsExecution;
   excludeTitle?: string;
   investigationsHref?: string;
+  /** While true the suggestions fold away so the running investigation has the room. */
+  isInvestigationRunning?: boolean;
   onInvestigationStarted: (investigationId: string) => void;
 }): React.ReactElement {
   const [startingPrompt, setStartingPrompt] = useState<string | undefined>();
@@ -339,6 +342,26 @@ export function AutomationStepCandidates({
     () => retained.filter((suggestion) => suggestion.title !== excludeTitle),
     [retained, excludeTitle]
   );
+  const [showWhileRunning, setShowWhileRunning] = useState(false);
+  // A new run folds the list again, even if the last one was opened.
+  useEffect(() => {
+    if (isInvestigationRunning) setShowWhileRunning(false);
+  }, [isInvestigationRunning, excludeTitle]);
+  if (isInvestigationRunning && !showWhileRunning) {
+    return (
+      <EuiButtonEmpty
+        size="xs"
+        iconType="arrowDown"
+        flush="left"
+        onClick={() => setShowWhileRunning(true)}
+        data-test-subj="nightshiftOnboardingShowSuggestions"
+      >
+        {i18n.translate('xpack.nightshift.onboarding.candidates.show', {
+          defaultMessage: 'Show suggestions',
+        })}
+      </EuiButtonEmpty>
+    );
+  }
   return (
     <InvestigationCandidates
       suggestions={suggestions}
@@ -523,8 +546,9 @@ function SuggestionRow({
       data-test-subj="nightshiftOnboardingSuggestion"
       css={css`
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        gap: ${euiTheme.size.l};
+        gap: ${euiTheme.size.m} ${euiTheme.size.l};
         padding: ${euiTheme.size.base} ${euiTheme.size.base} ${euiTheme.size.base}
           ${euiTheme.size.l};
       `}
@@ -532,7 +556,7 @@ function SuggestionRow({
       <IconMark icon={mark.icon} isLogo={mark.isLogo} />
       <div
         css={css`
-          flex: 1;
+          flex: 1 1 200px;
           min-width: 0;
           display: flex;
           flex-direction: column;
