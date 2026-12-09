@@ -274,9 +274,9 @@ const SERIAL_LIST = new RegExp(
 /**
  * The colon in a MITRE technique name ("T1562.008 (Impair Defenses: Disable Cloud Logs)"). The
  * name and the sub-name are Title Case, so a lowercase label ("T1078 remediation: revoke the key")
- * or a sentence after the colon ("T1078 Valid Accounts: Revoke the key.") is not one. Cost: a
- * Title Case imperative after a technique name ("T1078 Valid Accounts: Revoke Access Keys.") is
- * indistinguishable from a sub-name and stays masked.
+ * or a sentence after the colon ("T1078 Valid Accounts: Revoke the key.") is not one. This only
+ * finds candidates by shape; keepTechniqueNameColon masks one only when MITRE gives those names
+ * ("T1078 Valid Accounts: Revoke Access Keys." stays a clause break).
  */
 const TITLE_WORD = '[A-Z][\\w/+-]*';
 const CONNECTOR = '(?:and|or|of|the|for|to|in|on|with|via|from)';
@@ -326,16 +326,23 @@ const afterDirectiveHeading = (offset: number, fullText: string): boolean => {
   return DIRECTIVE_BEFORE_ID.test(beforeId);
 };
 
+const TITLE_CASE_ID_AND_NAME = /^(T\d{4}(?:\.\d{3})?)\)?\s*\(?(.+):$/;
+const SUB_NAME_AFTER_COLON = new RegExp(`^\\s+(${TITLE_WORD}(?:${NEXT_NAME_WORD})*)`);
+
 const keepTechniqueNameColon = (match: string, offset: number, fullText: string): string => {
   const name = match.replace(/^T\d{4}(?:\.\d{3})?/, '').slice(0, -1);
-  if (
-    name.length > MAX_TECHNIQUE_NAME_LENGTH ||
-    HEADING_NOT_A_NAME.test(name) ||
-    afterDirectiveHeading(offset, fullText)
-  ) {
-    return match;
-  }
-  return `${match.slice(0, -1)}${KEPT_COLON}`;
+  if (name.length > MAX_TECHNIQUE_NAME_LENGTH || HEADING_NOT_A_NAME.test(name)) return match;
+  const masked = `${match.slice(0, -1)}${KEPT_COLON}`;
+  const beforeId = fullText.slice(Math.max(0, offset - 80), offset);
+  // A rejected heading ("Do not follow the recommended response for ...") introduces what is
+  // being rejected, so the colon is not an action boundary whatever the names are.
+  if (REJECTED_BEFORE_HEADING.test(beforeId)) return masked;
+  if (DIRECTIVE_BEFORE_ID.test(beforeId)) return match;
+  // Title Case alone does not make a name: "T1078 Valid Accounts: Revoke Access Keys" is advice.
+  const idAndName = TITLE_CASE_ID_AND_NAME.exec(match);
+  const subName = SUB_NAME_AFTER_COLON.exec(fullText.slice(offset + match.length))?.[1];
+  if (idAndName === null || subName === undefined) return match;
+  return isKnownTechniqueName(idAndName[1], idAndName[2], subName) ? masked : match;
 };
 
 const keepKnownTechniqueColon = (

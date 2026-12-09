@@ -285,6 +285,9 @@ describe('findUnconditionalContainment', () => {
       'T1078 Remediation: Revoke the access key.',
       'T1078 Valid Accounts: revoke the access key.',
       'T1078 Valid Accounts: Revoke the access key.',
+      'T1078 Valid Accounts: Revoke Access Keys.',
+      'T1078.004 Valid Accounts: Revoke Access Keys.',
+      'Observed T1078 Valid Accounts: Revoke Access Keys and Disable Users.',
       'T1562.008 Cloud Accounts: revoke the access key.',
       'T1562.008 Impair Defenses: disable logs.',
       'Observed T1562.008 impair defenses: disable logs.',
@@ -303,6 +306,8 @@ describe('findUnconditionalContainment', () => {
       'Observed T1562.008 impair defenses: disable cloud logs.',
       'Observed T1562.008 impair defenses: disable cloud logs or modify cloud logs.',
       'Observed T1562.008 Impair Defenses: Disable Cloud Logs or Modify Cloud Logs.',
+      'Observed T1078.004 Valid Accounts: Cloud Accounts.',
+      'The actor used T1078 (Valid Accounts: Cloud Accounts) on the trail.',
       'The actor used T1562.008 (impair defenses: disable cloud logs) on the trail.',
     ])('still masks entity lists and technique names: %s', (text) => {
       expect(findUnconditionalContainment(text)).toEqual([]);
