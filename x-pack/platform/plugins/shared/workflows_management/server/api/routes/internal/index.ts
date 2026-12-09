@@ -8,6 +8,7 @@
 import { registerDisableAllWorkflowsRoute } from './disable';
 import { registerGetConfigRoute } from './get_config';
 import { registerGetDependentsImpactRoute } from './get_dependents_impact';
+import { registerGetExecutionTreeRoutes } from './get_execution_tree';
 import { registerGetLinkedRulesRoute } from './get_linked_rules';
 import { registerGetReadableWorkflowIdsRoute } from './get_readable_workflow_ids';
 import { registerGetRemovalImpactRoute } from './get_removal_impact';
@@ -26,4 +27,5 @@ export function registerInternalRoutes(deps: RouteDependencies) {
   registerGetRemovalImpactRoute(deps);
   registerRestoreWorkflowVersionRoute(deps);
   registerTriggerEventsLogRoutes(deps);
+  registerGetExecutionTreeRoutes(deps);
 }

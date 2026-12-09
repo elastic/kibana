@@ -353,10 +353,19 @@ describe('buildWorkflowExecutionDocument', () => {
     it('should copy the context execution chain to the indexed root field when the run is a child', () => {
       const workflowExecution = buildWorkflowExecutionDocument({
         ...baseParams,
-        context: { executionChain: [{ ...hop, extra: 'dropped' }] },
+        context: { triggeredBy: 'workflow-step', executionChain: [{ ...hop, extra: 'dropped' }] },
       });
 
       expect(workflowExecution.executionChain).toEqual([hop]);
+    });
+
+    it('should omit the root execution chain when a top-level run carries one in its context', () => {
+      const workflowExecution = buildWorkflowExecutionDocument({
+        ...baseParams,
+        context: { triggeredBy: 'manual', executionChain: [hop] },
+      });
+
+      expect(workflowExecution).not.toHaveProperty('executionChain');
     });
 
     it('should omit the root execution chain when the context has none', () => {

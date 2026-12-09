@@ -26,7 +26,10 @@ import {
 } from '../../../lib/workflow_history_pagination_error';
 import { ManagedWorkflowUpdateForbiddenError } from '../../managed_workflow_errors';
 import type { RouteDependencies } from '../types';
-import { WORKFLOW_READ_WITH_MANAGED_SECURITY } from '../utils/route_security';
+import {
+  WORKFLOW_EXECUTION_READ_WITH_MANAGED_SECURITY,
+  WORKFLOW_READ_WITH_MANAGED_SECURITY,
+} from '../utils/route_security';
 
 describe('Internal Routes', () => {
   type MockRouteHandler = (
@@ -54,7 +57,10 @@ describe('Internal Routes', () => {
     getHistoryForWorkflow: jest.Mock;
     getReadableWorkflowIds: jest.Mock;
     getWorkflowDependentsImpact: jest.Mock;
+    getWorkflowExecution: jest.Mock;
+    getWorkflowExecutionTree: jest.Mock;
     getWorkflowRemovalImpact: jest.Mock;
+    hasWorkflowExecutionRelatives: jest.Mock;
     restoreWorkflowVersion: jest.Mock;
   };
   let mockAudit: {
@@ -72,6 +78,7 @@ describe('Internal Routes', () => {
   const mockRulesFind = jest.fn();
   const mockSavedObjectsFind = jest.fn();
   const mockGetSavedObjectsClient = jest.fn().mockReturnValue({ find: mockSavedObjectsFind });
+  const mockGetGlobalSetting = jest.fn();
 
   const mockContext = {
     alerting: Promise.resolve({
@@ -97,7 +104,7 @@ describe('Internal Routes', () => {
     }),
     core: Promise.resolve({
       elasticsearch: { client: { asInternalUser: {} } },
-      uiSettings: { client: {} },
+      uiSettings: { client: {}, globalClient: { get: mockGetGlobalSetting } },
       savedObjects: { getClient: mockGetSavedObjectsClient },
     }),
   };
@@ -113,12 +120,16 @@ describe('Internal Routes', () => {
       page: 1,
       size: 10,
     });
+    mockGetGlobalSetting.mockResolvedValue(true);
     mockApi = {
       disableAllWorkflows: jest.fn(),
       getHistoryForWorkflow: jest.fn(),
       getReadableWorkflowIds: jest.fn(),
       getWorkflowDependentsImpact: jest.fn(),
+      getWorkflowExecution: jest.fn(),
+      getWorkflowExecutionTree: jest.fn(),
       getWorkflowRemovalImpact: jest.fn(),
+      hasWorkflowExecutionRelatives: jest.fn(),
       restoreWorkflowVersion: jest.fn(),
     };
     mockAudit = {
@@ -887,5 +898,114 @@ describe('Internal Routes', () => {
     expect(() => workflowHistoryQuerySchema.validate({ page: 1.5 })).toThrow(
       'page must be an integer'
     );
+  });
+
+  describe('execution tree routes', () => {
+    const TREE_ROUTE = 'GET:/internal/workflows/executions/{executionId}/tree';
+    const CHECK_ROUTE = 'GET:/internal/workflows/executions/{executionId}/tree/_check';
+
+    const createExecutionRequest = (authzResult: Record<string, boolean> = {}) =>
+      Object.assign(httpServerMock.createKibanaRequest({ params: { executionId: 'exec-1' } }), {
+        authzResult: { [WorkflowsManagementApiActions.readExecution]: true, ...authzResult },
+      });
+
+    beforeEach(() => {
+      mockApi.getWorkflowExecution.mockResolvedValue({ id: 'exec-1', managed: false });
+    });
+
+    it.each([TREE_ROUTE, CHECK_ROUTE])(
+      'should register %s with the execution read security',
+      (route) => {
+        expect(routeHandlers[route]).toBeDefined();
+        expect(routeSecurity[route]).toEqual(WORKFLOW_EXECUTION_READ_WITH_MANAGED_SECURITY);
+      }
+    );
+
+    it.each([TREE_ROUTE, CHECK_ROUTE])(
+      'should return not found from %s when the execution tree setting is off',
+      async (route) => {
+        mockGetGlobalSetting.mockResolvedValue(false);
+        const response = httpServerMock.createResponseFactory();
+
+        await routeHandlers[route].handler(mockContext, createExecutionRequest(), response);
+
+        expect(response.notFound).toHaveBeenCalled();
+        expect(mockApi.getWorkflowExecution).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each([TREE_ROUTE, CHECK_ROUTE])(
+      'should return not found from %s when the caller cannot read the execution',
+      async (route) => {
+        mockApi.getWorkflowExecution.mockResolvedValue(null);
+        const response = httpServerMock.createResponseFactory();
+
+        await routeHandlers[route].handler(mockContext, createExecutionRequest(), response);
+
+        expect(response.notFound).toHaveBeenCalled();
+        expect(mockApi.getWorkflowExecutionTree).not.toHaveBeenCalled();
+        expect(mockApi.hasWorkflowExecutionRelatives).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each([TREE_ROUTE, CHECK_ROUTE])(
+      'should return forbidden from %s when the execution is managed and the caller cannot read managed executions',
+      async (route) => {
+        mockApi.getWorkflowExecution.mockResolvedValue({ id: 'exec-1', managed: true });
+        const response = httpServerMock.createResponseFactory();
+
+        await routeHandlers[route].handler(mockContext, createExecutionRequest(), response);
+
+        expect(response.forbidden).toHaveBeenCalled();
+      }
+    );
+
+    it('should return the tree without managed runs when the caller cannot read managed executions', async () => {
+      const tree = { rootExecutionId: 'exec-1', nodes: [], truncated: false };
+      mockApi.getWorkflowExecutionTree.mockResolvedValue(tree);
+      const response = httpServerMock.createResponseFactory();
+      const request = createExecutionRequest();
+
+      await routeHandlers[TREE_ROUTE].handler(mockContext, request, response);
+
+      expect(mockApi.getWorkflowExecutionTree).toHaveBeenCalledWith('exec-1', 'default', {
+        includeManaged: false,
+        request,
+      });
+      expect(response.ok).toHaveBeenCalledWith({ body: tree });
+    });
+
+    it('should include managed runs in the tree when the caller can read managed executions', async () => {
+      mockApi.getWorkflowExecutionTree.mockResolvedValue({});
+      const request = createExecutionRequest({
+        [WorkflowsManagementApiActions.readManagedExecution]: true,
+      });
+
+      await routeHandlers[TREE_ROUTE].handler(
+        mockContext,
+        request,
+        httpServerMock.createResponseFactory()
+      );
+
+      expect(mockApi.getWorkflowExecutionTree).toHaveBeenCalledWith('exec-1', 'default', {
+        includeManaged: true,
+        request,
+      });
+    });
+
+    it('should return whether the execution has relatives', async () => {
+      mockApi.hasWorkflowExecutionRelatives.mockResolvedValue(true);
+      const response = httpServerMock.createResponseFactory();
+      const request = createExecutionRequest();
+
+      await routeHandlers[CHECK_ROUTE].handler(mockContext, request, response);
+
+      expect(mockApi.hasWorkflowExecutionRelatives).toHaveBeenCalledWith(
+        'exec-1',
+        'default',
+        request
+      );
+      expect(response.ok).toHaveBeenCalledWith({ body: { hasRelatives: true } });
+    });
   });
 });

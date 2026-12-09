@@ -8,9 +8,11 @@
 import type { estypes } from '@elastic/elasticsearch';
 import { ExecutionStatus, ExecutionType } from '@kbn/workflows';
 import type {
+  EsWorkflowExecution,
   EsWorkflowStepExecution,
   WorkflowExecutionDto,
   WorkflowExecutionListDto,
+  WorkflowExecutionTreeDto,
 } from '@kbn/workflows';
 import type { ChildWorkflowExecutionItem } from '@kbn/workflows/types/v1';
 import type { LogSearchResult } from '@kbn/workflows-execution-engine/server';
@@ -43,6 +45,10 @@ import {
   type GetExecutionStepExecutionsResult,
 } from '../api/lib/get_execution_step_executions';
 import { getWorkflowExecution } from '../api/lib/get_workflow_execution';
+import {
+  getWorkflowExecutionTree,
+  hasWorkflowExecutionRelatives,
+} from '../api/lib/get_workflow_execution_tree';
 import {
   searchStepExecutions,
   type StepExecutionListResult,
@@ -192,6 +198,27 @@ export class WorkflowExecutionQueryService {
       workflowExecutionsDataClient: this.deps.workflowExecutionsDataClient,
       stepExecutionsDataClient: this.deps.stepExecutionsDataClient,
       parentExecutionId,
+      spaceId,
+    });
+  }
+
+  async getWorkflowExecutionTree(
+    executionId: string,
+    spaceId: string,
+    options: { getVisibleRunIds: (runs: EsWorkflowExecution[]) => Promise<Set<string>> }
+  ): Promise<WorkflowExecutionTreeDto> {
+    return getWorkflowExecutionTree({
+      workflowExecutionsDataClient: this.deps.workflowExecutionsDataClient,
+      executionId,
+      spaceId,
+      getVisibleRunIds: options.getVisibleRunIds,
+    });
+  }
+
+  async hasWorkflowExecutionRelatives(executionId: string, spaceId: string): Promise<boolean> {
+    return hasWorkflowExecutionRelatives({
+      workflowExecutionsDataClient: this.deps.workflowExecutionsDataClient,
+      executionId,
       spaceId,
     });
   }

@@ -1011,6 +1011,52 @@ export interface ChildWorkflowExecutionItem {
   stepExecutions: WorkflowStepExecutionDto[];
 }
 
+/** A run of an execution tree that the user can see. */
+export interface WorkflowExecutionTreeVisibleNode {
+  hidden?: false;
+  executionId: string;
+  workflowId: string;
+  workflowName: string;
+  status: ExecutionStatus;
+  /** Absent on the top-level run. */
+  parentExecutionId?: string;
+  /** Step of the parent run that started this run. */
+  parentStepId?: string;
+  /** How the parent started this run. Absent on the top-level run. */
+  invocation?: ExecutionChainHop['invocation'];
+  startedAt?: string;
+  finishedAt?: string;
+  duration?: number | null;
+}
+
+/** A run of an execution tree that the user isn't allowed to see: only its place in the tree. */
+export interface WorkflowExecutionTreeHiddenNode {
+  hidden: true;
+  executionId: string;
+  /** Absent on the top-level run. */
+  parentExecutionId?: string;
+}
+
+export type WorkflowExecutionTreeNode =
+  | WorkflowExecutionTreeVisibleNode
+  | WorkflowExecutionTreeHiddenNode;
+
+/** The runs connected through `workflow.execute` and `workflow.executeAsync` steps, without their steps. */
+export interface WorkflowExecutionTreeDto {
+  rootExecutionId: string;
+  nodes: WorkflowExecutionTreeNode[];
+  /** True when the tree has more runs than the endpoint returns. */
+  truncated: boolean;
+}
+
+export interface WorkflowExecutionTreeCheckDto {
+  /**
+   * Whether the execution has a parent or child executions that the tree can show. False for
+   * executions created before the indexed `executionChain`, because their tree can't be shown completely.
+   */
+  hasRelatives: boolean;
+}
+
 /**
  * Per-item result of a bulk workflow schedule call. The array is order- and
  * length-preserving with respect to the input items: `results[i]` corresponds

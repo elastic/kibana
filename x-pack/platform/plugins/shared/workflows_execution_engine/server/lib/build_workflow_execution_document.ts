@@ -10,6 +10,7 @@ import { v4 as generateUuid } from 'uuid';
 import type { EsWorkflowExecution, WorkflowExecutionEngineModel } from '@kbn/workflows';
 import {
   ExecutionStatus,
+  isTopLevelWorkflowExecution,
   pickManagedWorkflowFields,
   pickTemplateOriginFields,
   pickWorkflowDocumentVersion,
@@ -132,7 +133,7 @@ export const buildWorkflowExecutionDocument = (
     ...(rootEventChainDepth !== undefined ? { eventChainDepth: rootEventChainDepth } : {}),
     ...(rootVisited.length > 0 ? { eventChainVisitedWorkflowIds: rootVisited } : {}),
     ...(dispatchEventId ? { dispatchEventId } : {}),
-    ...(hasExecutionChain(context)
+    ...(!isTopLevelWorkflowExecution({ triggeredBy }) && hasExecutionChain(context)
       ? { executionChain: context.executionChain.map(toExecutionChainHop) }
       : {}),
   };

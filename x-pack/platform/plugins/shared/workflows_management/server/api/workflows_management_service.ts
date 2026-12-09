@@ -18,6 +18,7 @@ import type { PublicMethodsOf } from '@kbn/utility-types';
 import type {
   CreateWorkflowCommand,
   EsWorkflow,
+  EsWorkflowExecution,
   EsWorkflowStepExecution,
   ExecutionStatus,
   ExecutionType,
@@ -31,6 +32,7 @@ import type {
   WorkflowExecutionListDto,
   WorkflowExecutionSortField,
   WorkflowExecutionSortOrder,
+  WorkflowExecutionTreeDto,
   WorkflowListDto,
   WorkflowStatsDto,
 } from '@kbn/workflows';
@@ -717,6 +719,23 @@ export class WorkflowsService {
   ): Promise<ChildWorkflowExecutionItem[]> {
     await this.ensureInitialized();
     return this.executionQueryService.getChildWorkflowExecutions(parentExecutionId, spaceId);
+  }
+
+  public async getWorkflowExecutionTree(
+    executionId: string,
+    spaceId: string,
+    options: { getVisibleRunIds: (runs: EsWorkflowExecution[]) => Promise<Set<string>> }
+  ): Promise<WorkflowExecutionTreeDto> {
+    await this.ensureInitialized();
+    return this.executionQueryService.getWorkflowExecutionTree(executionId, spaceId, options);
+  }
+
+  public async hasWorkflowExecutionRelatives(
+    executionId: string,
+    spaceId: string
+  ): Promise<boolean> {
+    await this.ensureInitialized();
+    return this.executionQueryService.hasWorkflowExecutionRelatives(executionId, spaceId);
   }
 
   public async getExecutionStepExecutions(

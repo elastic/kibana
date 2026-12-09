@@ -23,6 +23,12 @@ export interface UseNavigateToExecutionParams {
   executionId?: string;
 }
 
+/** App path of the workflow executions view, optionally opened on one execution. */
+export const getExecutionPath = (workflowId: string, executionId?: string): string =>
+  executionId
+    ? `/${workflowId}?tab=executions&executionId=${executionId}`
+    : `/${workflowId}?tab=executions`;
+
 /**
  * Returns navigate function and href for the workflow executions view.
  * Use href on a link so users can see the destination and open in a new tab;
@@ -35,13 +41,7 @@ export function useNavigateToExecution(params: UseNavigateToExecutionParams): {
   const { workflowId, executionId } = params;
   const { application } = useKibana().services;
 
-  const path = useMemo(() => {
-    const base = `/${workflowId}`;
-    if (executionId) {
-      return `${base}?tab=executions&executionId=${executionId}`;
-    }
-    return `${base}?tab=executions`;
-  }, [workflowId, executionId]);
+  const path = useMemo(() => getExecutionPath(workflowId, executionId), [workflowId, executionId]);
 
   const href = useMemo(() => application.getUrlForApp(PLUGIN_ID, { path }), [application, path]);
 

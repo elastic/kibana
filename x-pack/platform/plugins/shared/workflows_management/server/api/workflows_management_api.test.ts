@@ -17,6 +17,7 @@ import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { QUERY_RULE_TYPE_ID } from '@kbn/securitysolution-rules';
 import {
+  type EsWorkflowExecution,
   ExecutionStatus,
   type WorkflowDetailDto,
   type WorkflowExecutionEngineModel,
@@ -125,6 +126,8 @@ describe('WorkflowsManagementApi', () => {
       getWorkflows: jest.fn(),
       getWorkflowsSourceByIds: jest.fn(),
       getChildWorkflowExecutions: jest.fn(),
+      getWorkflowExecutionTree: jest.fn(),
+      hasWorkflowExecutionRelatives: jest.fn(),
       getWorkflowExecutionStatuses: jest.fn(),
       getWorkflowZodSchema: jest.fn(),
       createWorkflow: jest.fn(),
@@ -608,6 +611,73 @@ describe('WorkflowsManagementApi', () => {
       expect(core.userProfile.getCurrentProfileId).toHaveBeenCalledWith({ request: mockRequest });
     }
   );
+
+  describe('getWorkflowExecutionTree', () => {
+    const run = (id: string, workflowId: string, managed = false) =>
+      ({ id, workflowId, managed }) as EsWorkflowExecution;
+
+    const getVisibleRunIds = async (
+      runs: EsWorkflowExecution[],
+      includeManaged: boolean
+    ): Promise<Set<string>> => {
+      mockWorkflowsService.getWorkflowExecutionTree.mockResolvedValue({
+        rootExecutionId: 'root',
+        nodes: [],
+        truncated: false,
+      });
+      await api.getWorkflowExecutionTree('root', 'default', {
+        includeManaged,
+        request: mockRequest,
+      });
+      const [, , options] = mockWorkflowsService.getWorkflowExecutionTree.mock.calls[0];
+      return options.getVisibleRunIds(runs);
+    };
+
+    beforeEach(async () => {
+      const workflow = await mockWorkflowsService.getWorkflow('workflow-123', 'default');
+      if (!workflow) throw new Error('Missing workflow fixture');
+      mockWorkflowsService.getWorkflowsByIds.mockResolvedValue([
+        workflow,
+        {
+          ...workflow,
+          id: 'private-hidden',
+          access_control: { access_mode: 'private', entries: [] },
+        },
+      ]);
+      const access = await mockWorkflowsService.getAccessControl();
+      jest.mocked(access.permissions).mockImplementation(async ({ access_control }) => ({
+        read: access_control?.access_mode !== 'private',
+        execute: false,
+        edit: false,
+        manage: false,
+      }));
+    });
+
+    it('should hide runs of workflows the caller cannot read', async () => {
+      const visible = await getVisibleRunIds(
+        [
+          run('root', 'workflow-123'),
+          run('hidden', 'private-hidden'),
+          run('deleted', 'hard-deleted'),
+        ],
+        true
+      );
+
+      expect([...visible]).toEqual(['root', 'deleted']);
+    });
+
+    it('should hide managed runs when the caller cannot read managed executions', async () => {
+      const runs = [run('root', 'workflow-123'), run('managed', 'workflow-123', true)];
+
+      expect([...(await getVisibleRunIds(runs, false))]).toEqual(['root']);
+    });
+
+    it('should show managed runs when the caller can read managed executions', async () => {
+      const runs = [run('root', 'workflow-123'), run('managed', 'workflow-123', true)];
+
+      expect([...(await getVisibleRunIds(runs, true))]).toEqual(['root', 'managed']);
+    });
+  });
 
   const createMockZodSchema = () => {
     return z.object({

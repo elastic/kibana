@@ -7,6 +7,7 @@
 
 import { createCoreSetupMock } from '@kbn/core-lifecycle-server-mocks/src/core_setup.mock';
 import {
+  WORKFLOWS_EXECUTION_TREE_ENABLED_SETTING_ID,
   WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID,
   WORKFLOWS_GLOBAL_EXECUTIONS_VIEW_ENABLED_SETTING_ID,
   WORKFLOWS_LIBRARY_ENABLED_SETTING_ID,
@@ -78,6 +79,13 @@ describe('Workflows Management UI Settings', () => {
           name: 'Workflow Executions view',
           description: expect.stringContaining('execution flyout'),
           value: true,
+          readonly: true,
+          readonlyMode: 'ui',
+          requiresPageReload: true,
+        }),
+        [WORKFLOWS_EXECUTION_TREE_ENABLED_SETTING_ID]: expect.objectContaining({
+          name: 'Workflow execution tree',
+          value: false,
           readonly: true,
           readonlyMode: 'ui',
           requiresPageReload: true,
