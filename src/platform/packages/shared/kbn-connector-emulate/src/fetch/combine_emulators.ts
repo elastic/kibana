@@ -8,12 +8,9 @@
  */
 
 import type { Violation } from '../schema/types';
-import type {
-  PreparedFixtures,
-  RejectedResponse,
-  ResponseFixture,
-} from '../engine/response_engine';
-import { isNamedOperationRef, toOperationKey } from '../engine/response_engine';
+import type { PreparedFixtures } from '../engine/runtime_fixtures';
+import type { RejectedResponse, ResponseFixture } from '../engine/stored_responses';
+import { isNamedOperationRef, rejectedResponse, toOperationKey } from '../engine/stored_responses';
 import { isRecord } from '../schema/schema_walk';
 import type { ContractCall, Emulator } from './emulator_types';
 import { createCaptureWindow } from './capture_call';
@@ -209,7 +206,7 @@ export const combineEmulators = (
     const reject = (code: string, message: string) => {
       const violation: Violation = { path: ['connector'], code, message };
       return {
-        rejected: { source: 'fixture' as const, operation: label, violations: [violation] },
+        rejected: rejectedResponse('fixture', label, [violation]),
       };
     };
     if (named !== undefined) {

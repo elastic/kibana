@@ -31,7 +31,7 @@ import type { ContractProtocol, ContractProtocolOptions, ProtocolExchange } from
 import type { ContractRequest, NamedOperation } from '../../contract/types';
 import type { Violation } from '../../schema/types';
 import { selectNamedResponses } from '../../engine/named_responses';
-import type { StoredResponse } from '../../engine/response_engine';
+import type { StoredResponse } from '../../engine/stored_responses';
 import { checkGraphQLValue, resolveStoredType } from './check_graphql_value';
 import { sampleGraphQLValue } from './sample_graphql_value';
 import { isRecord } from '../../schema/schema_walk';

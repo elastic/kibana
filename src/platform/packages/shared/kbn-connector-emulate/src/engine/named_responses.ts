@@ -14,8 +14,13 @@ import type {
   RejectedResponse,
   ResponseFixture,
   StoredResponse,
-} from './response_engine';
-import { isNamedOperationRef, isSuccessStatus, NOT_IN_SPEC } from './response_engine';
+} from './stored_responses';
+import {
+  isNamedOperationRef,
+  isSuccessStatus,
+  NOT_IN_SPEC,
+  rejectedResponse,
+} from './stored_responses';
 
 /** A fixture or recorded response for an operation of a protocol, such as `query boards`. */
 export interface NamedResponse {
@@ -88,12 +93,7 @@ export const selectNamedResponses = (
     // Fixtures are deliberate overrides; their violations show up in `calls` when served.
     const violations = origin === 'recording' ? check(operation.name, response) : [];
     if (violations.length > 0) {
-      rejected.push({
-        source: origin,
-        operation: operation.name,
-        ...(source === undefined ? {} : { spec: source }),
-        violations,
-      });
+      rejected.push(rejectedResponse(origin, operation.name, violations, source));
     } else if (!served.has(operation.name)) {
       served.set(operation.name, entry);
     }
@@ -113,9 +113,6 @@ export const rejectUnknownNamedResponses = (
           ({ source, operations }) => appliesTo(operation, source) && operations.has(operation.name)
         )
     )
-    .map(({ origin, operation }) => ({
-      source: origin,
-      operation: operation.name,
-      ...(operation.source === undefined ? {} : { spec: operation.source }),
-      violations: [NOT_IN_SPEC],
-    }));
+    .map(({ origin, operation }) =>
+      rejectedResponse(origin, operation.name, [NOT_IN_SPEC], operation.source)
+    );

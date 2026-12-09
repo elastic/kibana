@@ -24,7 +24,7 @@ import {
 import type { PaginationDescriptor } from './pagination_descriptor';
 import type { RequestMatcher } from './request_match';
 import { countConditions, matchesRequest } from './request_match';
-import type { RecordedExchange, StoredResponse } from './response_engine';
+import type { RecordedExchange, StoredResponse } from './stored_responses';
 import { getHeader } from '../contract/http_fields';
 
 export interface RecordedCollection {

@@ -11,12 +11,12 @@ import type { NamedOperationRef, Responder } from '../contract/types';
 import type { Violation, OpenApiDocument } from '../schema/types';
 import type {
   OperationRef,
-  PreparedFixtures,
   Recording,
   RejectedResponse,
   ResponseFixture,
   ResponseOrigin,
-} from '../engine/response_engine';
+} from '../engine/stored_responses';
+import type { PreparedFixtures } from '../engine/runtime_fixtures';
 import type { PaginationOptions } from '../engine/pagination_descriptor';
 import type { GraphQLSpec } from '../protocols/graphql/graphql_protocol';
 import type { McpSpec } from '../protocols/mcp/mcp_protocol';

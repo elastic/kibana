@@ -62,6 +62,11 @@ const CONVENTIONS: readonly Convention[] = [
     exempt: (file) => file === path.join(SRC, 'contract/extensions.ts') || isTestCode(file),
   },
   {
+    rule: 'build a RejectedResponse with rejectedResponse from engine/stored_responses',
+    pattern: /source: '(fixture|recording)'|\? \{\} : \{ spec(: [\w.]+)? \}/,
+    exempt: (file) => file === path.join(SRC, 'engine/stored_responses.ts') || isTestCode(file),
+  },
+  {
     rule: 'call it the emulator, not a mock',
     pattern: /(?<![.\-\w])mocks?\b|\/_mock\b|contract-mock/i,
   },

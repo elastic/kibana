@@ -7,124 +7,40 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type {
-  ContractRequest,
-  ContractResponse,
-  NamedOperationRef,
-  Responder,
-} from '../contract/types';
+import type { ContractRequest, ContractResponse, Responder } from '../contract/types';
 import type { Violation } from '../schema/types';
 import type { ContractOperation } from '../contract/operation';
 import { validateResponse } from '../contract/validate_response';
 import type { RequestMatcher } from './request_match';
-import { countConditions, matchesRequest } from './request_match';
-import { JSON_HEADERS } from '../contract/json_headers';
-import { getHeader } from '../contract/http_fields';
-
-/**
- * Identifies an operation by method and path template, e.g. `GET /repos/{owner}/{repo}`. With
- * named specs, `source` restricts it to one of them; without, it names the operation in every spec.
- */
-export interface OperationRef {
-  readonly method: string;
-  readonly path: string;
-  readonly source?: string;
-}
-
-export interface StoredResponse {
-  readonly status: number;
-  readonly headers?: Readonly<Record<string, string>>;
-  readonly body?: unknown;
-}
-
-interface ResponseFixtureBase {
-  readonly operation: OperationRef | NamedOperationRef;
-  /**
-   * For emulators combined by `combineEmulators`, the connector whose emulator the fixture is
-   * for; other emulators ignore it.
-   */
-  readonly connector?: string;
-  /**
-   * For OpenAPI operations, the requests the fixture answers, e.g. `{ path: { id: '42' } }`;
-   * without it, every request the operation's other fixtures don't match.
-   */
-  readonly when?: RequestMatcher;
-}
-
-/**
- * A hand-written response for an operation. Operations of protocols such as GraphQL and MCP are
- * named, e.g. `{ name: 'query boards' }`. An OpenAPI operation's fixture can give `responses`
- * instead, served in turn to the requests it answers, the last one repeating, for handlers that
- * poll until a job finishes. `reset()` starts each sequence again.
- */
-export type ResponseFixture = ResponseFixtureBase &
-  (
-    | { readonly response: StoredResponse; readonly responses?: undefined }
-    | { readonly responses: readonly StoredResponse[]; readonly response?: undefined }
-  );
-
-/** A fixture's responses: its sequence, or its one response. */
-const fixtureResponses = (fixture: ResponseFixture): readonly StoredResponse[] =>
-  fixture.responses ?? [fixture.response];
-
-/** A request/response pair captured from the real vendor API. */
-export interface RecordedExchange {
-  readonly operation: OperationRef | NamedOperationRef;
-  readonly request?: {
-    /** The decoded path parameters, which recordings of one operation differ by. */
-    readonly pathParameters?: Readonly<Record<string, string>>;
-    readonly query?: Readonly<Record<string, string | string[]>>;
-    readonly headers?: Readonly<Record<string, string>>;
-    readonly body?: unknown;
-  };
-  readonly response: StoredResponse;
-}
-
-export interface Recording {
-  readonly recordedAt?: string;
-  readonly exchanges: readonly RecordedExchange[];
-}
-
-/** A fixture or recording the emulator doesn't serve, because the spec contradicts it. */
-export interface RejectedResponse {
-  readonly source: 'fixture' | 'recording';
-  /** `METHOD /path`, or the operation's name, as the fixture or recording names it. */
-  readonly operation: string;
-  /** With named specs, the spec that contradicts it. */
-  readonly spec?: string;
-  readonly violations: readonly Violation[];
-  /** Set by `combineEmulators`: the connector whose fixture or recording it is. */
-  readonly connector?: string;
-}
+import type { Candidate } from './candidates';
+import { bestMatch, selectCandidate, toCandidate } from './candidates';
+import type { RuntimeFixtures } from './runtime_fixtures';
+import { createRuntimeFixtures } from './runtime_fixtures';
+import type {
+  OperationRef,
+  RecordedExchange,
+  Recording,
+  RejectedResponse,
+  ResponseFixture,
+  ResponseOrigin,
+} from './stored_responses';
+import {
+  createOperationIndex,
+  fixtureResponses,
+  fixtureViolations,
+  isNamedOperationRef,
+  isSuccessStatus,
+  NOT_IN_SPEC,
+  rejectedResponse,
+  toContractResponse,
+  toOperationKey,
+} from './stored_responses';
 
 interface ResponseEngineOptions {
   readonly fixtures?: readonly ResponseFixture[];
   readonly recordings?: readonly Recording[];
   /** Answers operations without a fixture or a conforming recording. */
   readonly fallback: Responder;
-}
-
-/** Where an answer came from, when not from the fallback. */
-export type ResponseOrigin = RejectedResponse['source'] | 'runtime-fixture';
-
-/** Checked runtime fixtures: what was rejected, or how to set them when none was. */
-export type PreparedFixtures =
-  | { readonly rejected: readonly RejectedResponse[]; readonly apply?: undefined }
-  | { readonly rejected?: undefined; readonly apply: () => void };
-
-/** Fixtures set while the emulator runs, which take precedence over the ones it was created with. */
-interface RuntimeFixtures {
-  /** Checks the fixtures against the spec without setting them, so a caller can commit later. */
-  readonly prepare: (fixtures: readonly ResponseFixture[]) => PreparedFixtures;
-  /**
-   * Sets the fixtures for the operations they name, replacing the runtime fixtures those
-   * operations had. Returns the fixtures it rejects, and then sets none of them.
-   */
-  readonly set: (fixtures: readonly ResponseFixture[]) => readonly RejectedResponse[];
-  /** The runtime fixtures in effect, in the order they were set. */
-  readonly list: () => readonly ResponseFixture[];
-  /** Drops the runtime fixtures of the given operations, or all of them. */
-  readonly clear: (operations?: readonly ContractOperation[]) => void;
 }
 
 export interface ResponseEngine {
@@ -142,82 +58,11 @@ export interface ResponseEngine {
   readonly restartSequences: () => void;
 }
 
-export const isNamedOperationRef = (
-  ref: OperationRef | NamedOperationRef
-): ref is NamedOperationRef => 'name' in ref;
-
-export const isSuccessStatus = (status: number): boolean => status >= 200 && status < 300;
-
-/** Formats an operation reference as `METHOD /path`, the key fixtures and recordings match on. */
-export const toOperationKey = ({ method, path }: OperationRef): string =>
-  `${method.toUpperCase()} ${path}`;
-
-/** Returns a lookup of the operations an `OperationRef` names. */
-export const createOperationIndex = (
-  operations: readonly ContractOperation[]
-): ((ref: OperationRef) => readonly ContractOperation[]) => {
-  const byKey = new Map<string, ContractOperation[]>();
-  for (const operation of operations) {
-    const key = toOperationKey(operation);
-    byKey.set(key, [...(byKey.get(key) ?? []), operation]);
-  }
-  return (ref) =>
-    (byKey.get(toOperationKey(ref)) ?? []).filter(
-      ({ spec }) => ref.source === undefined || spec.source === ref.source
-    );
-};
-
-const toContractResponse = ({ status, headers = {}, body }: StoredResponse): ContractResponse => {
-  const hasContentType = getHeader(headers, 'content-type') !== undefined;
-  // Stored bodies that aren't text are JSON, which is how the emulator serializes them.
-  return {
-    statusCode: status,
-    headers:
-      hasContentType || body === undefined || typeof body === 'string'
-        ? headers
-        : { ...headers, ...JSON_HEADERS },
-    body,
-  };
-};
-
-export const NOT_IN_SPEC: Violation = {
-  path: [],
-  code: 'operation',
-  message: 'The spec has no such operation',
-};
-
-interface Candidate {
-  readonly origin: ResponseOrigin;
-  readonly when?: RequestMatcher;
-  readonly conditions: number;
-  /** One response, or a sequence served in turn. */
-  readonly responses: readonly ContractResponse[];
-}
-
-const EMPTY_SEQUENCE: Violation = {
-  path: ['responses'],
-  code: 'responses',
-  message: 'A response sequence needs at least one response',
-};
-
 const NAMED_SEQUENCE: Violation = {
   path: ['responses'],
   code: 'responses',
   message: 'Response sequences answer OpenAPI operations; name one by method and path',
 };
-
-// Places a sequence's violations under the response they belong to.
-const atResponse = (
-  violations: readonly Violation[],
-  index: number,
-  isSequence: boolean
-): Violation[] =>
-  isSequence
-    ? violations.map((violation) => ({
-        ...violation,
-        path: ['responses', String(index), ...violation.path],
-      }))
-    : [...violations];
 
 // A recording applies to the request it recorded, except for its headers, which carry
 // credentials and client details rather than what the vendor answered.
@@ -230,39 +75,6 @@ const toRecordedMatcher = ({ request }: RecordedExchange): RequestMatcher | unde
   };
   return Object.keys(matcher).length > 0 ? matcher : undefined;
 };
-
-const unknownPathParameters = (operation: ContractOperation, when?: RequestMatcher): Violation[] =>
-  Object.keys(when?.path ?? {})
-    .filter((name) => !operation.parameters.some((p) => p.in === 'path' && p.name === name))
-    .map((name) => ({
-      path: ['when', 'path', name],
-      code: 'when',
-      message: `The operation has no path parameter ${name}`,
-    }));
-
-// The most specific entry whose matcher the request meets, in order among equals.
-const bestMatch = (entries: readonly Candidate[], request: ContractRequest) =>
-  entries
-    .filter(({ when }) => when !== undefined && matchesRequest(when, request))
-    .reduce<Candidate | undefined>(
-      (best, entry) => (best === undefined || entry.conditions > best.conditions ? entry : best),
-      undefined
-    );
-
-const toCandidate = (
-  origin: ResponseOrigin,
-  when: RequestMatcher | undefined,
-  responses: readonly ContractResponse[]
-): Candidate => ({
-  origin,
-  ...(when === undefined ? {} : { when }),
-  conditions: when === undefined ? 0 : countConditions(when),
-  responses,
-});
-
-// Vendors often leave error statuses such as 429 out of their specs, and still answer with them.
-const isUndeclaredError = ({ code }: Violation, { status }: StoredResponse) =>
-  code === 'status' && status >= 400;
 
 /**
  * Answers each request with, in order of preference: the runtime fixtures (see
@@ -280,18 +92,11 @@ export const createResponseEngine = (
   const recorded = new Map<ContractOperation, RecordedExchange[]>();
   const rejected: RejectedResponse[] = [];
 
-  const reject = (
-    source: RejectedResponse['source'],
-    operation: string,
-    spec: string | undefined,
-    violations: readonly Violation[]
-  ) => rejected.push({ source, operation, ...(spec === undefined ? {} : { spec }), violations });
-
   // The operations an entry names, or none after rejecting it when the spec has none of them.
   const resolve = (source: RejectedResponse['source'], ref: OperationRef) => {
     const matched = findOperations(ref);
     if (matched.length === 0) {
-      reject(source, toOperationKey(ref), ref.source, [NOT_IN_SPEC]);
+      rejected.push(rejectedResponse(source, toOperationKey(ref), [NOT_IN_SPEC], ref.source));
     }
     return matched;
   };
@@ -305,18 +110,17 @@ export const createResponseEngine = (
     // Protocols such as GraphQL serve their named operations themselves, one response each.
     if (isNamedOperationRef(ref)) {
       if (sequence !== undefined) {
-        reject('fixture', ref.name, ref.source, [NAMED_SEQUENCE]);
+        rejected.push(rejectedResponse('fixture', ref.name, [NAMED_SEQUENCE], ref.source));
       }
       return;
     }
     const responses = fixtureResponses(fixture).map(toContractResponse);
     for (const operation of resolve('fixture', ref)) {
-      const violations = [
-        ...(responses.length === 0 ? [EMPTY_SEQUENCE] : []),
-        ...unknownPathParameters(operation, when),
-      ];
+      const violations = fixtureViolations(operation, fixture);
       if (violations.length > 0) {
-        reject('fixture', toOperationKey(ref), operation.spec.source, violations);
+        rejected.push(
+          rejectedResponse('fixture', toOperationKey(ref), violations, operation.spec.source)
+        );
       } else {
         addCandidate(operation, toCandidate('fixture', when, responses));
       }
@@ -332,7 +136,9 @@ export const createResponseEngine = (
     for (const operation of resolve('recording', ref)) {
       const violations = validateResponse(operation, contractResponse);
       if (violations.length > 0) {
-        reject('recording', toOperationKey(ref), operation.spec.source, violations);
+        rejected.push(
+          rejectedResponse('recording', toOperationKey(ref), violations, operation.spec.source)
+        );
       } else {
         recorded.set(operation, [...(recorded.get(operation) ?? []), exchange]);
         addCandidate(
@@ -350,142 +156,17 @@ export const createResponseEngine = (
     .filter(({ response: { status } }) => isSuccessStatus(status))
     .forEach(addRecording);
 
-  // Each operation's runtime fixtures, with their candidates.
-  const runtime = new Map<
-    ContractOperation,
-    { readonly fixtures: readonly ResponseFixture[]; readonly candidates: readonly Candidate[] }
-  >();
-
-  // Answering with any other status would throw when the response is built.
-  const isResponseStatus = (status: number) => status >= 200 && status <= 599;
-
-  // Runtime fixtures must conform to the spec, but may answer with an undeclared error status.
-  // A response's violations, apart from an error status the spec leaves out.
-  const checkRuntimeResponse = (
-    operation: ContractOperation,
-    response: StoredResponse
-  ): Violation[] =>
-    isResponseStatus(response.status)
-      ? validateResponse(operation, toContractResponse(response)).filter(
-          (violation) => !isUndeclaredError(violation, response)
-        )
-      : [
-          {
-            path: ['response', 'status'],
-            code: 'status',
-            message: `A response can't have the status ${response.status}; it must be from 200 to 599`,
-          },
-        ];
-
-  const checkRuntimeFixture = (fixture: ResponseFixture) => {
-    const { operation: ref, when } = fixture;
-    if (isNamedOperationRef(ref)) {
-      const violation: Violation = {
-        path: ['operation'],
-        code: 'operation',
-        message: 'Runtime fixtures answer OpenAPI operations; name one by method and path',
-      };
-      return {
-        matched: [],
-        rejected: [{ source: 'fixture' as const, operation: ref.name, violations: [violation] }],
-      };
-    }
-    const key = toOperationKey(ref);
-    const matched = findOperations(ref);
-    if (matched.length === 0) {
-      const notFound: RejectedResponse = {
-        source: 'fixture',
-        operation: key,
-        ...(ref.source === undefined ? {} : { spec: ref.source }),
-        violations: [NOT_IN_SPEC],
-      };
-      return { matched, rejected: [notFound] };
-    }
-    const responses = fixtureResponses(fixture);
-    const isSequence = fixture.responses !== undefined;
-    const rejectedHere = matched.flatMap((operation): RejectedResponse[] => {
-      const violations = [
-        ...(responses.length === 0 ? [EMPTY_SEQUENCE] : []),
-        ...unknownPathParameters(operation, when),
-        ...responses.flatMap((response, index) =>
-          atResponse(checkRuntimeResponse(operation, response), index, isSequence)
-        ),
-      ];
-      const { source } = operation.spec;
-      return violations.length === 0
-        ? []
-        : [
-            {
-              source: 'fixture',
-              operation: key,
-              ...(source === undefined ? {} : { spec: source }),
-              violations,
-            },
-          ];
-    });
-    return { matched, rejected: rejectedHere };
-  };
-
-  const prepare = (entries: readonly ResponseFixture[]): PreparedFixtures => {
-    const checked = entries.map((fixture) => ({ fixture, ...checkRuntimeFixture(fixture) }));
-    const rejectedFixtures = checked.flatMap(({ rejected: found }) => found);
-    if (rejectedFixtures.length > 0) {
-      return { rejected: rejectedFixtures };
-    }
-    const byOperation = new Map<ContractOperation, ResponseFixture[]>();
-    for (const { fixture, matched } of checked) {
-      for (const operation of matched) {
-        byOperation.set(operation, [...(byOperation.get(operation) ?? []), fixture]);
-      }
-    }
-    return {
-      apply: () => {
-        for (const [operation, operationFixtures] of byOperation) {
-          runtime.set(operation, {
-            fixtures: operationFixtures,
-            candidates: operationFixtures.map((fixture) =>
-              toCandidate(
-                'runtime-fixture',
-                fixture.when,
-                fixtureResponses(fixture).map(toContractResponse)
-              )
-            ),
-          });
-        }
-      },
-    };
-  };
-
-  const runtimeFixtures: RuntimeFixtures = {
-    prepare,
-    set: (entries) => {
-      const { rejected: found, apply } = prepare(entries);
-      if (apply === undefined) {
-        return found;
-      }
-      apply();
-      return [];
-    },
-    list: () => [...new Set([...runtime.values()].flatMap((entry) => entry.fixtures))],
-    clear: (cleared) => {
-      if (cleared === undefined) {
-        runtime.clear();
-      } else {
-        cleared.forEach((operation) => runtime.delete(operation));
-      }
-    },
-  };
+  const runtimeFixtures = createRuntimeFixtures(findOperations);
 
   const select = (operation: ContractOperation, request: ContractRequest) => {
-    const set = runtime.get(operation)?.candidates ?? [];
     const entries = candidates.get(operation) ?? [];
-    const overrides = entries.filter(({ origin }) => origin === 'fixture');
     const replays = entries.filter(({ origin }) => origin === 'recording');
     return (
-      bestMatch(set, request) ??
-      set.find(({ when }) => when === undefined) ??
-      bestMatch(overrides, request) ??
-      overrides.find(({ when }) => when === undefined) ??
+      selectCandidate(runtimeFixtures.candidates(operation), request) ??
+      selectCandidate(
+        entries.filter(({ origin }) => origin === 'fixture'),
+        request
+      ) ??
       bestMatch(replays, request) ??
       replays[0]
     );
@@ -512,7 +193,7 @@ export const createResponseEngine = (
       return candidate ? take(candidate) : fallback(operation, request, context);
     },
     servedFrom: (operation, request) => select(operation, request)?.origin,
-    runtime: runtimeFixtures,
+    runtime: runtimeFixtures.runtime,
     rejected,
     recordedExchanges: (operation) => recorded.get(operation) ?? [],
     restartSequences: () => {

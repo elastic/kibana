@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ResponseFixture } from '../engine/response_engine';
+import type { ResponseFixture } from '../engine/stored_responses';
 import { isRecord } from '../schema/schema_walk';
 
 /** The most fixtures set at once, through the control endpoints or the MCP server. */

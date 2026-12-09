@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { RejectedResponse, ResponseFixture } from '../engine/response_engine';
+import type { RejectedResponse, ResponseFixture } from '../engine/stored_responses';
 import type { ContractCall } from '../fetch/emulator_types';
 import type { OperationDescription } from '../fetch/describe_operation';
 import type { EmulatorOperation } from '../fetch/list_operations';

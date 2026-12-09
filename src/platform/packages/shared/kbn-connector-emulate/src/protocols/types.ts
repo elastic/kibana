@@ -16,7 +16,7 @@ import type {
 import type { OperationMatch, OperationMismatch } from '../contract/match_operation';
 import type { ContractOperation } from '../contract/operation';
 import type { NamedResponse } from '../engine/named_responses';
-import type { RejectedResponse } from '../engine/response_engine';
+import type { RejectedResponse } from '../engine/stored_responses';
 import type { Violation } from '../schema/types';
 
 type RouteResult = OperationMatch | OperationMismatch;

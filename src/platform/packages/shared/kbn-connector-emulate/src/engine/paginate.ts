@@ -34,7 +34,7 @@ import type {
 import type { RecordedCollection } from './recorded_pages';
 import { readRecordedCollections, selectCollection } from './recorded_pages';
 import type { ResponseEngine } from './response_engine';
-import { createOperationIndex } from './response_engine';
+import { createOperationIndex } from './stored_responses';
 import { JSON_HEADERS } from '../contract/json_headers';
 
 const DEFAULT_COLLECTION_SIZE = 3;

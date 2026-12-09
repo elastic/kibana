@@ -9,7 +9,7 @@
 
 import type { ContractProtocol } from '../protocols/types';
 import type { OpenApiDocument } from '../schema/types';
-import type { OperationRef } from '../engine/response_engine';
+import type { OperationRef } from '../engine/stored_responses';
 import type { NamedResponse } from '../engine/named_responses';
 import { createGraphQLProtocol, isGraphQLSpec } from '../protocols/graphql/graphql_protocol';
 import { createMcpProtocol, isMcpSpec } from '../protocols/mcp/mcp_protocol';

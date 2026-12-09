@@ -13,7 +13,7 @@ import {
   getJson,
   ids,
 } from './__fixtures__/paginated_channels';
-import type { RecordedExchange } from './response_engine';
+import type { RecordedExchange } from './stored_responses';
 
 describe('withPagination', () => {
   describe('with the cursor in the last item', () => {

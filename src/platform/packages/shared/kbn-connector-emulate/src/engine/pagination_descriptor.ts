@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { OperationRef } from './response_engine';
+import type { OperationRef } from './stored_responses';
 
 /** How a cursor-paginated response says there are no more pages. */
 export type PaginationEnd = 'empty_string' | 'null' | 'missing';

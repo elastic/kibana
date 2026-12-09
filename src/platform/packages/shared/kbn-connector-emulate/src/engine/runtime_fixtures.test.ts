@@ -8,7 +8,7 @@
  */
 
 import { createEmulatorFetch } from '../fetch/create_emulator_fetch';
-import type { ResponseFixture } from './response_engine';
+import type { ResponseFixture } from './stored_responses';
 
 const user = {
   type: 'object',

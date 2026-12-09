@@ -29,7 +29,7 @@ import type { ContractProtocol, ContractProtocolOptions, ProtocolExchange } from
 import type { ContractRequest, ContractResponse, NamedOperation } from '../../contract/types';
 import type { Violation, ContractSpec, JsonSchema } from '../../schema/types';
 import { selectNamedResponses } from '../../engine/named_responses';
-import type { StoredResponse } from '../../engine/response_engine';
+import type { StoredResponse } from '../../engine/stored_responses';
 import { sampleJsonSchema } from '../../engine/sample_schema';
 import { toEndpoint } from '../endpoint';
 import { validateValue } from '../../schema/schema_violations';

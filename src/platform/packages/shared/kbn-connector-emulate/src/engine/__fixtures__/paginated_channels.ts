@@ -9,7 +9,7 @@
 
 import { createEmulatorFetch } from '../../fetch/create_emulator_fetch';
 import type { PaginatedOperation } from '../pagination_descriptor';
-import type { RecordedExchange, Recording } from '../response_engine';
+import type { RecordedExchange, Recording } from '../stored_responses';
 
 // A spec of channel listings that page in every style, shared by the pagination tests.
 const channel = {

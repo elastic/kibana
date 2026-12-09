@@ -17,7 +17,7 @@ import {
   McpError,
 } from '@modelcontextprotocol/sdk/types.js';
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/cfworker-provider.js';
-import type { ResponseFixture } from '../engine/response_engine';
+import type { ResponseFixture } from '../engine/stored_responses';
 import { createExchangeTransport } from '../protocols/mcp/exchange_transport';
 import { readMessages, transportErrorResponse } from '../protocols/mcp/mcp_protocol';
 import { isRecord } from '../schema/schema_walk';

@@ -76,7 +76,7 @@ export type {
   Recording,
   RejectedResponse,
   ResponseFixture,
-} from './src/engine/response_engine';
+} from './src/engine/stored_responses';
 export type {
   ContractRequest,
   ContractResponse,
