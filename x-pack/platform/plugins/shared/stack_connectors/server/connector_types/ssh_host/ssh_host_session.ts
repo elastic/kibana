@@ -840,6 +840,19 @@ const sftpRename = (
   signal?: AbortSignal
 ): Promise<void> => sftpCall(signal, (callback) => sftp.rename(source, destination, callback));
 
+/** OpenSSH refuses a plain rename over an existing file. POSIX rename replaces it. */
+const replaceUploadedFile = (
+  sftp: SFTPWrapper,
+  source: string,
+  destination: string,
+  signal?: AbortSignal
+): Promise<void> => {
+  if (sftp.ext_openssh_rename) {
+    return sftpCall(signal, (callback) => sftp.ext_openssh_rename!(source, destination, callback));
+  }
+  return sftpRename(sftp, source, destination, signal);
+};
+
 /** Writes beside the destination, then renames, so a failed transfer does not truncate the live file. */
 const sftpWrite = async (
   sftp: SFTPWrapper,
@@ -888,7 +901,7 @@ const sftpWrite = async (
       });
       stream.end(bytes);
     });
-    await sftpRename(sftp, tempPath, remotePath, signal);
+    await replaceUploadedFile(sftp, tempPath, remotePath, signal);
   } catch (error) {
     await sftpUnlink(sftp, tempPath, signal).catch(() => undefined);
     throw error;

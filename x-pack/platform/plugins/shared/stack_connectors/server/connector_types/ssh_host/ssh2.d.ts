@@ -51,6 +51,11 @@ declare module 'ssh2' {
       destination: string,
       callback: (err: Error | null | undefined) => void
     ): void;
+    ext_openssh_rename?(
+      source: string,
+      destination: string,
+      callback: (err: Error | null | undefined) => void
+    ): void;
     unlink(path: string, callback: (err: Error | null | undefined) => void): void;
     end(): void;
   }

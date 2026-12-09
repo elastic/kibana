@@ -109,6 +109,17 @@ jest.mock('ssh2', () => {
         });
         return stream;
       },
+      ext_openssh_rename(source: string, destination: string, callback: (err: Error | null) => void) {
+        sftp.calls.push(`posix-rename ${source} ${destination}`);
+        const body = sftp.files.get(source);
+        if (!body) {
+          callback(new Error('No such file'));
+          return;
+        }
+        sftp.files.set(destination, body);
+        sftp.files.delete(source);
+        callback(null);
+      },
       rename(source: string, destination: string, callback: (err: Error | null) => void) {
         sftp.calls.push(`rename ${source} ${destination}`);
         const body = sftp.files.get(source);
@@ -922,7 +933,7 @@ describe('SshHostConnector', () => {
         'mkdir /opt/app',
         expect.stringMatching(/^write \/opt\/app\/config\.json\.wf-upload-[0-9a-f]{16}$/),
         expect.stringMatching(
-          /^rename \/opt\/app\/config\.json\.wf-upload-[0-9a-f]{16} \/opt\/app\/config\.json$/
+          /^posix-rename \/opt\/app\/config\.json\.wf-upload-[0-9a-f]{16} \/opt\/app\/config\.json$/
         ),
         'end',
       ]);
