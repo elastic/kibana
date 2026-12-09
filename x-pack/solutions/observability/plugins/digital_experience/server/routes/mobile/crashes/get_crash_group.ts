@@ -46,8 +46,6 @@ export interface GetCrashGroupParams {
   esClient: TracedElasticsearchClient;
   filters: MobilePanelFilters;
   fingerprint: string;
-  /** Not read: the summaries hold the group's type. Kept for the route's contract. */
-  crashType?: string | null;
   start: number;
   end: number;
   environment?: string;
