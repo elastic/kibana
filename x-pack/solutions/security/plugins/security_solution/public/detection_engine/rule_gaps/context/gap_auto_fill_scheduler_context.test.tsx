@@ -67,7 +67,7 @@ describe('GapAutoFillSchedulerProvider', () => {
     mockUseFindGapAutoFillSchedulerLogs.mockReturnValue({ data: undefined });
   });
 
-  it('exposes the fetched scheduler and its refetch', () => {
+  it('exposes the fetched scheduler, its refetch and when the query settled', () => {
     const refetch = jest.fn();
     mockUseGetGapAutoFillScheduler.mockReturnValue({
       data: scheduler,
@@ -75,29 +75,35 @@ describe('GapAutoFillSchedulerProvider', () => {
       isFetching: false,
       error: null,
       refetch,
+      dataUpdatedAt: 1000,
+      errorUpdatedAt: 500,
     });
 
     const { result } = renderContext();
 
     expect(result.current.scheduler).toEqual(scheduler);
     expect(result.current.hasSchedulerFetchError).toBe(false);
+    expect(result.current.schedulerSettledAt).toBe(1000);
     result.current.refetchScheduler();
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 
-  it('drops the previously fetched scheduler once a refetch returns 404, e.g. after a DELETE through the API', () => {
-    // react-query keeps the last data alongside the new error
+  it('exposes no scheduler once a refetch found none, e.g. after a DELETE through the API', () => {
+    // The query resolves a 404 to null, so react-query replaces the previous data with it
     mockUseGetGapAutoFillScheduler.mockReturnValue({
-      data: scheduler,
+      data: null,
       isLoading: false,
       isFetching: false,
-      error: fetchError(404),
+      error: null,
+      dataUpdatedAt: 2000,
+      errorUpdatedAt: 0,
     });
 
     const { result } = renderContext();
 
     expect(result.current.scheduler).toBeUndefined();
     expect(result.current.hasSchedulerFetchError).toBe(false);
+    expect(result.current.schedulerSettledAt).toBe(2000);
   });
 
   it('keeps the previously fetched scheduler but flags the error when a refetch fails for another reason', () => {
@@ -106,11 +112,14 @@ describe('GapAutoFillSchedulerProvider', () => {
       isLoading: false,
       isFetching: false,
       error: fetchError(500),
+      dataUpdatedAt: 1000,
+      errorUpdatedAt: 3000,
     });
 
     const { result } = renderContext();
 
     expect(result.current.scheduler).toEqual(scheduler);
     expect(result.current.hasSchedulerFetchError).toBe(true);
+    expect(result.current.schedulerSettledAt).toBe(3000);
   });
 });

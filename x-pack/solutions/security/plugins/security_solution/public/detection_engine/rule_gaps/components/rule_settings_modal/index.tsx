@@ -4,7 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect } from 'react';
 import {
   EuiButton,
   EuiButtonEmpty,
@@ -73,6 +73,7 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
     isSchedulerLoading: isLoadingGapAutoFillScheduler,
     isSchedulerFetching,
     refetchScheduler,
+    schedulerSettledAt,
     hasSchedulerFetchError,
   } = useGapAutoFillSchedulerContext();
 
@@ -90,14 +91,21 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
   const [isLogsFlyoutOpen, setIsLogsFlyoutOpen] = useState<boolean>(false);
 
   // The scheduler query never refetches on its own (no interval, no refetch on focus), so a
-  // scheduler deleted or changed through the API since the page loaded would be saved over
+  // scheduler deleted or changed through the API since the page loaded would be saved over.
+  // Until the query has settled after the open, the state shown is from before it.
+  const [openedAt, setOpenedAt] = useState(() => (isOpen ? Date.now() : 0));
   useEffect(() => {
-    if (isOpen && canAccessGapAutoFill) {
-      refetchScheduler();
+    if (isOpen) {
+      setOpenedAt(Date.now());
+      if (canAccessGapAutoFill) {
+        refetchScheduler();
+      }
     }
   }, [isOpen, canAccessGapAutoFill, refetchScheduler]);
+  const isSchedulerStale = canAccessGapAutoFill && schedulerSettledAt < openedAt;
 
-  useEffect(() => {
+  // A layout effect so that no render after a refetch shows (or saves) the previous state
+  useLayoutEffect(() => {
     if (!isOpen) {
       return;
     }
@@ -115,10 +123,13 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
 
   const isSaving = upsertMutation.isLoading || patchMutation.isLoading;
 
-  // While the refetch on open is in flight the switch shows the previous state, so neither it
-  // nor Save may act on it
+  // While the refetch on open has not settled the switch shows the previous state, so neither
+  // it nor Save may act on it
   const isSchedulerStateUnknown =
-    isLoadingGapAutoFillScheduler || isSchedulerFetching || hasSchedulerFetchError;
+    isLoadingGapAutoFillScheduler ||
+    isSchedulerFetching ||
+    isSchedulerStale ||
+    hasSchedulerFetchError;
   const isFormElementDisabled =
     isSaving || (canAccessGapAutoFill && (isSchedulerStateUnknown || !canEditGapAutoFill));
   const canSaveAutoFill = canAccessGapAutoFill && canEditGapAutoFill && !isSchedulerStateUnknown;
@@ -127,7 +138,7 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
   // state from before an API change
   const isSaveDisabled =
     isSaving ||
-    (canAccessGapAutoFill && isSchedulerFetching) ||
+    (canAccessGapAutoFill && (isSchedulerFetching || isSchedulerStale)) ||
     (!canSaveAutoFill && !canSaveGapScope);
 
   const onSave = async () => {

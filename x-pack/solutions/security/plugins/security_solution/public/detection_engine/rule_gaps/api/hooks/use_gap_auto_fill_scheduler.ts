@@ -5,6 +5,7 @@
  * 2.0.
  */
 import { useQuery, useMutation, useQueryClient } from '@kbn/react-query';
+import { isHttpFetchError } from '@kbn/core-http-browser';
 import { useSpaceId } from '../../../../common/hooks/use_space_id';
 import { DEFAULT_SPACE_ID } from '../../../../../common/constants';
 import type {
@@ -48,18 +49,30 @@ const transformGapAutoFillScheduler = (
   };
 };
 
+const isNotFoundError = (error: unknown): boolean =>
+  isHttpFetchError(error) && error.response?.status === 404;
+
 /**
  * Fetches the gap auto fill scheduler of the current space from the Security Solution
- * public API. The query errors with a 404 while no scheduler exists yet.
+ * public API. Resolves to `null` while no scheduler exists (the route answers 404), so that
+ * state is data rather than an error: it is not logged, and react-query does not keep the
+ * previously fetched scheduler next to it.
  */
 export const useGetGapAutoFillScheduler = (options?: { enabled?: boolean }) => {
   const enabled = options?.enabled ?? true;
 
-  return useQuery<GapAutoFillSchedulerResponse, Error>(
+  return useQuery<GapAutoFillSchedulerResponse | null, Error>(
     GET_GAP_AUTO_FILL_SCHEDULER_QUERY_KEY,
     async ({ signal }) => {
-      const response = await getGapAutoFillScheduler({ signal });
-      return transformGapAutoFillScheduler(response);
+      try {
+        const response = await getGapAutoFillScheduler({ signal });
+        return transformGapAutoFillScheduler(response);
+      } catch (error) {
+        if (isNotFoundError(error)) {
+          return null;
+        }
+        throw error;
+      }
     },
     { enabled, refetchOnWindowFocus: false, retry: false }
   );

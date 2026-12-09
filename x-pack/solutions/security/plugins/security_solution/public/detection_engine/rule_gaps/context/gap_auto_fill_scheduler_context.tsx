@@ -6,7 +6,6 @@
  */
 
 import React, { createContext, useContext, useMemo } from 'react';
-import { isHttpFetchError } from '@kbn/core-http-browser';
 import { GAP_AUTO_FILL_STATUS } from '@kbn/alerting-plugin/common';
 import { invariant } from '../../../../common/utils/invariant';
 import {
@@ -27,7 +26,13 @@ interface GapAutoFillSchedulerContextValue {
   /** Fetches the scheduler again, e.g. when a dialog that writes it opens */
   refetchScheduler: () => void;
   /**
-   * True when the scheduler could not be fetched for a reason other than it not existing yet.
+   * When the scheduler query last settled (fetched the scheduler, found none, or failed), as
+   * `Date.now()`; 0 before the first result. Lets a dialog tell whether the state it shows is
+   * from before or after it opened.
+   */
+  schedulerSettledAt: number;
+  /**
+   * True when the scheduler could not be fetched (not existing yet is not an error).
    * While this is set the scheduler's state is unknown, so it must not be overwritten.
    */
   hasSchedulerFetchError: boolean;
@@ -38,9 +43,6 @@ interface GapAutoFillSchedulerContextValue {
 }
 
 const GapAutoFillSchedulerContext = createContext<GapAutoFillSchedulerContextValue | null>(null);
-
-const isNotFoundError = (error: unknown): boolean =>
-  isHttpFetchError(error) && error.response?.status === 404;
 
 export const GapAutoFillSchedulerProvider = ({ children }: { children: React.ReactNode }) => {
   const { canAccessGapAutoFill, canEditGapAutoFill, hasEnterpriseLicense } =
@@ -53,6 +55,8 @@ export const GapAutoFillSchedulerProvider = ({ children }: { children: React.Rea
     isFetching: isSchedulerFetching,
     error: schedulerError,
     refetch: refetchScheduler,
+    dataUpdatedAt,
+    errorUpdatedAt,
   } = useGetGapAutoFillScheduler({
     enabled: canAccessGapAutoFill,
   });
@@ -74,20 +78,18 @@ export const GapAutoFillSchedulerProvider = ({ children }: { children: React.Rea
     const latestErrorTimestamp = errorLogsData?.data?.[0]?.timestamp;
     const totalErrors = errorLogsData?.total ?? 0;
     const hasErrors = totalErrors > 0;
-    const isSchedulerMissing = isNotFoundError(schedulerError);
-    const hasSchedulerFetchError = schedulerError != null && !isSchedulerMissing;
+    const hasSchedulerFetchError = schedulerError != null;
 
     return {
       canAccessGapAutoFill,
       canEditGapAutoFill,
       hasEnterpriseLicense,
 
-      // react-query keeps the previous data when a refetch fails, and a 404 is a failed fetch,
-      // so after a DELETE through the API the stale scheduler would otherwise still show
-      scheduler: isSchedulerMissing ? undefined : scheduler,
+      scheduler: scheduler ?? undefined,
       isSchedulerLoading,
       isSchedulerFetching,
       refetchScheduler,
+      schedulerSettledAt: Math.max(dataUpdatedAt, errorUpdatedAt),
       hasSchedulerFetchError,
 
       hasErrors,
@@ -102,6 +104,8 @@ export const GapAutoFillSchedulerProvider = ({ children }: { children: React.Rea
     isSchedulerLoading,
     isSchedulerFetching,
     refetchScheduler,
+    dataUpdatedAt,
+    errorUpdatedAt,
     schedulerError,
     errorLogsData,
   ]);
