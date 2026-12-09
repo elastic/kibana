@@ -6,6 +6,7 @@
  */
 
 import React, { memo, useCallback, useMemo, useState } from 'react';
+import useDebounce from 'react-use/lib/useDebounce';
 import type { EuiComboBoxOptionOption } from '@elastic/eui';
 import {
   EuiButton,
@@ -374,14 +375,25 @@ const ConditionEntryRow = memo<ConditionEntryRowProps>(
     const availableFieldOptions = useMemo(() => getFieldOptionsForOs(selectedOs), [selectedOs]);
 
     const suggestionsEnabled = !disabled && indexExists;
+    const field = entry.field || '';
+
+    // The search text is tracked together with the field it was typed for, so switching
+    // the field immediately falls back to an empty query instead of reusing the old one.
+    const [search, setSearch] = useState({ field, value: '' });
+    const [debouncedSearch, setDebouncedSearch] = useState(search);
+    useDebounce(() => setDebouncedSearch(search), 500, [search]);
+    const query = debouncedSearch.field === field ? debouncedSearch.value : '';
 
     const { data: suggestions = [], isLoading: isLoadingSuggestions } =
       useGetTrustedDeviceSuggestions({
-        field: entry.field || '',
+        field,
+        query,
         enabled: suggestionsEnabled,
       });
 
     const showSuggestionsLoading = suggestionsEnabled && isLoadingSuggestions;
+
+    const handleSearchChange = useCallback((value: string) => setSearch({ field, value }), [field]);
 
     const handleFieldChange = useCallback(
       (value: string) => onFieldChange(index, value),
@@ -440,6 +452,7 @@ const ConditionEntryRow = memo<ConditionEntryRowProps>(
               }
               onChange={handleValueChange}
               onBlur={handleValueBlur}
+              onSearchChange={handleSearchChange}
               onCreateOption={(searchValue) => {
                 handleValueChange([{ label: searchValue }]);
               }}
