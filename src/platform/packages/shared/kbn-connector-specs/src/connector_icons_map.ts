@@ -595,4 +595,5 @@ export const ConnectorIconsMap: Map<
         )
     ),
   ],
+  ['.cato', lazy(() => import(/* webpackChunkName: "connectorIconcato" */ './specs/cato/icon'))],
 ]);
