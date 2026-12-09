@@ -5,9 +5,15 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 export class InvestigationNotFoundError extends Error {
   constructor(investigationId: string) {
-    super(`Investigation "${investigationId}" not found`);
+    super(
+      i18n.translate('xpack.nightshiftInvestigations.errors.investigationNotFound', {
+        defaultMessage: 'Investigation "{investigationId}" not found',
+        values: { investigationId },
+      })
+    );
     this.name = 'InvestigationNotFoundError';
   }
 }

@@ -135,6 +135,7 @@ const mockAddSuccess = jest.fn();
 const mockSignificantEventsFetch = jest.fn();
 const mockInvestigationsFetch = jest.fn();
 let mockCanManage = false;
+let mockCanCloseEvent = true;
 
 jest.mock('../../../data/maintenance/use_significant_events_maintenance', () => ({
   useBlocksNewActivity: () => ({
@@ -177,6 +178,7 @@ jest.mock('../../../hooks/use_kibana', () => ({
             show: true,
             manage: mockCanManage,
           },
+          alerting_v2_alerts: { all: mockCanCloseEvent },
         },
         getUrlForApp: (_app: string, { path }: { path: string }) => `/app/apm${path}`,
       },
@@ -227,6 +229,7 @@ describe('EventFlyout', () => {
     mockOpenConversationDetails.mockClear();
     mockReportEvent.mockClear();
     mockCanManage = false;
+    mockCanCloseEvent = true;
     mockSignificantEventsFetch.mockResolvedValue({ updated: 1, ignored: 0, status: 'inactive' });
     mockInvestigationsFetch.mockResolvedValue({ investigation_id: 'investigation-new' });
     mockUseInvestigation.mockReturnValue({
@@ -275,8 +278,8 @@ describe('EventFlyout', () => {
     mockSubjectInvestigation.mockReturnValue({ id: 'conv-1', in_progress: false });
     renderFlyout();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Actions' }));
-    await userEvent.click(screen.getByTestId('nightshiftEventFlyoutStartNewChatItem'));
+    fireEvent.click(screen.getByTestId('nightshiftEventFlyoutActionsButton'));
+    fireEvent.click(screen.getByTestId('nightshiftEventFlyoutStartNewChatItem'));
     expect(mockOpenChat).toHaveBeenCalledWith(
       expect.objectContaining({
         newConversation: true,
@@ -356,19 +359,21 @@ describe('EventFlyout', () => {
     mockUseInvestigation.mockReturnValue({ status: 'running' });
     renderFlyout();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Actions' }));
+    fireEvent.click(screen.getByTestId('nightshiftEventFlyoutActionsButton'));
     expect(
       screen.queryByTestId('nightshiftEventFlyoutOpenInvestigationChatItem')
     ).not.toBeInTheDocument();
     expect(screen.getByTestId('nightshiftEventFlyoutStartNewChatItem')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('nightshiftEventFlyoutStartNewChatItem'));
+    expect(mockOpenChat).toHaveBeenCalledWith(expect.objectContaining({ newConversation: true }));
   });
 
   it('runs an investigation from the footer for users with manage access', async () => {
     mockCanManage = true;
     renderFlyout();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Actions' }));
-    await userEvent.click(screen.getByTestId('nightshiftEventFlyoutRunInvestigationButton'));
+    fireEvent.click(screen.getByTestId('nightshiftEventFlyoutActionsButton'));
+    fireEvent.click(screen.getByTestId('nightshiftEventFlyoutRunInvestigationButton'));
 
     await waitFor(() =>
       expect(mockInvestigationsFetch).toHaveBeenCalledWith(
@@ -489,9 +494,10 @@ describe('EventFlyout', () => {
     const onClose = jest.fn();
     renderFlyout({ onClose });
 
-    expect(screen.queryByRole('menuitem', { name: 'Mark inactive' })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Actions' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Mark inactive' }));
+    expect(screen.queryByTestId('nightshiftEventFlyoutMarkInactiveItem')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('nightshiftEventFlyoutActionsButton'));
+    fireEvent.click(screen.getByTestId('nightshiftEventFlyoutMarkInactiveItem'));
+    fireEvent.click(screen.getByRole('radio', { name: /^Dismissed/ }));
     fireEvent.change(screen.getByTestId('nightshiftMarkSignificantEventInactiveReason'), {
       target: { value: 'Known maintenance' },
     });
@@ -503,7 +509,11 @@ describe('EventFlyout', () => {
         {
           params: {
             path: { id: mockEvent.event_id },
-            body: { status: 'inactive', assessment_note: 'Known maintenance' },
+            body: {
+              status: 'inactive',
+              close_reason: 'dismissed',
+              assessment_note: 'Known maintenance',
+            },
           },
           signal: null,
         }
@@ -512,24 +522,31 @@ describe('EventFlyout', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
-  it('only offers Mark inactive for live events with manage access', async () => {
+  it('only offers Mark inactive for live events with manage and Alerts access', async () => {
     mockCanManage = true;
     mockSubjectInvestigation.mockReturnValue({ id: 'conv-1', in_progress: false });
     const event: SignificantEventResponse = { ...mockEvent, status: 'recovering' };
     const { rerender } = renderFlyout({ event });
-    await userEvent.click(screen.getByRole('button', { name: 'Actions' }));
-    expect(await screen.findByRole('menuitem', { name: 'Mark inactive' })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('nightshiftEventFlyoutActionsButton'));
+    expect(screen.getByTestId('nightshiftEventFlyoutMarkInactiveItem')).toBeInTheDocument();
 
     await act(async () => {
       rerender(<EventFlyout event={{ ...event, status: 'inactive' }} onClose={jest.fn()} />);
     });
-    expect(screen.queryByRole('menuitem', { name: 'Mark inactive' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftEventFlyoutMarkInactiveItem')).not.toBeInTheDocument();
 
-    mockCanManage = false;
+    mockCanCloseEvent = false;
     await act(async () => {
       rerender(<EventFlyout event={event} onClose={jest.fn()} />);
     });
     expect(screen.queryByRole('menuitem', { name: 'Mark inactive' })).not.toBeInTheDocument();
+
+    mockCanCloseEvent = true;
+    mockCanManage = false;
+    await act(async () => {
+      rerender(<EventFlyout event={event} onClose={jest.fn()} />);
+    });
+    expect(screen.queryByTestId('nightshiftEventFlyoutMarkInactiveItem')).not.toBeInTheDocument();
     expect(screen.getByTestId('nightshiftEventFlyoutStartNewChatItem')).toBeInTheDocument();
   });
 

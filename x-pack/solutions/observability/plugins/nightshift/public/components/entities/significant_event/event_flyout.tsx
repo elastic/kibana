@@ -164,6 +164,8 @@ export function EventFlyout({
   const { euiTheme } = useEuiTheme();
   const { agentBuilder, application, focusedSignificantEventService, http } = useKibana().services;
   const { canManage } = getNightshiftCapabilities(application.capabilities.nightshift);
+  // Closing an event is an Alerting v2 alert action, which needs Alerts `all` on top of Nightshift.
+  const canCloseEvent = application.capabilities.alerting_v2_alerts?.all === true;
   const { blocksActivity, activityBlockTooltip } = useBlocksNewActivity();
   const [selectedDetectionId, setSelectedDetectionId] = useState<string>();
   const [selectedTabId, setSelectedTabId] = useState(OVERVIEW_TAB_ID);
@@ -370,13 +372,14 @@ export function EventFlyout({
         }),
       });
     }
-    if (canManage && isNeedsActionStatus(event.status)) {
+    if (canManage && canCloseEvent && isNeedsActionStatus(event.status)) {
       items.push(
         { isSeparator: true },
         {
           name: MARK_INACTIVE_LABEL,
           icon: 'eyeSlash',
           onClick: () => setIsMarkInactiveModalOpen(true),
+          'data-test-subj': 'nightshiftEventFlyoutMarkInactiveItem',
           ...getEbtProps({
             action: NIGHTSHIFT_EBT_ACTIONS.CLOSE_SIGNIFICANT_EVENT,
             element: NIGHTSHIFT_EBT_ELEMENTS.EVENT_FLYOUT,
@@ -393,6 +396,7 @@ export function EventFlyout({
     canInvestigate,
     isAvailabilityLoading,
     canManage,
+    canCloseEvent,
     conversationId,
     event.episode_id,
     event.event_id,
@@ -442,7 +446,7 @@ export function EventFlyout({
             color="hollow"
             toolTipContent={i18n.translate('xpack.nightshift.flyout.confidenceTooltip', {
               defaultMessage:
-                'How confident Nightshift is that this is correct, based on evidence strength and consistency.',
+                'How confident nightshift is that this is correct, based on evidence strength and consistency.',
             })}
           >
             {i18n.translate('xpack.nightshift.flyout.confidenceLabel', {

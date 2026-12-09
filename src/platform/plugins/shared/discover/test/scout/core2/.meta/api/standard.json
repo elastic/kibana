@@ -1,5 +1,5 @@
 {
-  "sha1": "b07e4595e44567f10bfe70ce367e7d736c9b85da",
+  "sha1": "afb1d06a073db223cf2a026b9cd453ff124b2019",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -474,6 +474,46 @@
         "file": "src/platform/plugins/shared/discover/test/scout/core2/api/tests/internal_discover_session_permissions.spec.ts",
         "line": 132,
         "column": 69
+      }
+    },
+    {
+      "id": "cad7639c5abd8e9-42c31da7e89d6ef",
+      "title": "Internal Discover session write permissions forbids deleting a session as a read-only user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core2/api/tests/internal_discover_session_permissions.spec.ts",
+        "line": 155,
+        "column": 22
+      }
+    },
+    {
+      "id": "cad7639c5abd8e9-f52c168fbe48281",
+      "title": "Internal Discover session write permissions deletes a session as an editor",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core2/api/tests/internal_discover_session_permissions.spec.ts",
+        "line": 176,
+        "column": 72
       }
     },
     {

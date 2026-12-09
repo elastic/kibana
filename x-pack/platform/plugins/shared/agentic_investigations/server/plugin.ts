@@ -65,15 +65,12 @@ import type {
   AgenticInvestigationsStartDependencies,
 } from './types';
 
-export class AgenticInvestigationsPlugin
-  implements
-    Plugin<
-      AgenticInvestigationsPluginSetup,
-      AgenticInvestigationsPluginStart,
-      AgenticInvestigationsSetupDependencies,
-      AgenticInvestigationsStartDependencies
-    >
-{
+export class AgenticInvestigationsPlugin implements Plugin<
+  AgenticInvestigationsPluginSetup,
+  AgenticInvestigationsPluginStart,
+  AgenticInvestigationsSetupDependencies,
+  AgenticInvestigationsStartDependencies
+> {
   private readonly logger: Logger;
   private readonly escalationsEnabled: boolean;
   private impactService?: ImpactService;
@@ -273,7 +270,6 @@ export class AgenticInvestigationsPlugin
       getProposals: () => plugins.proposals,
       inProgress: new InProgressResolver({
         getWorkflowsManagement: () => this.workflowsManagement,
-        getProposals: () => plugins.proposals,
         logger: this.logger,
       }),
       logger: this.logger,
@@ -314,6 +310,8 @@ export class AgenticInvestigationsPlugin
             security: coreStart.security,
             esClient: coreStart.elasticsearch.client.asScoped(request).asCurrentUser,
           }),
+        getAssignmentsService: () => this.requireAssignmentsService(),
+        investigationsPrivileges: startPrivileges,
       });
     }
 

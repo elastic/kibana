@@ -14,6 +14,7 @@ const NONE = {
   runInvestigations: false,
   runConnectorProbes: false,
   runWikiOptimize: false,
+  runReinforcement: false,
   storedDatasetIds: [],
 };
 
@@ -59,6 +60,12 @@ describe('resolveEvalSelection', () => {
       ...NONE,
       runWikiOptimize: true,
     });
+  });
+
+  it('leaves the writeup eval to its own suite', () => {
+    expect(() => resolveEvalSelection({ NIGHTSHIFT_DATASETS: 'writeup' })).toThrow(
+      'Unknown dataset(s) in NIGHTSHIFT_DATASETS: writeup'
+    );
   });
 
   it('combines evals in one list', () => {
@@ -184,17 +191,75 @@ describe('stored dataset selection', () => {
   );
 });
 
-describe('ORCA selection', () => {
-  const orcaEnv = { ...WITH_SANDBOX, NIGHTSHIFT_CONNECTOR_SET: 'orcabench' };
-  it.each([{ EVAL_SHARD_ID: 'orcabench' }, { NIGHTSHIFT_DATASETS: 'orcabench' }])(
-    'isolates the ORCA job from existing coverage: %j',
-    (selection) => {
-      expect(resolveEvalSelection({ ...orcaEnv, ...selection })).toEqual({
-        ...NONE,
-        runOrca: true,
-      });
+describe('reinforcement selection', () => {
+  it('runs only the reinforcement micro-eval and requires sandbox credentials', () => {
+    expect(resolveEvalSelection({ ...WITH_SANDBOX, NIGHTSHIFT_DATASETS: 'reinforcement' })).toEqual(
+      { ...NONE, runReinforcement: true }
+    );
+    expect(() => resolveEvalSelection({ NIGHTSHIFT_DATASETS: 'reinforcement' })).toThrow(
+      'NIGHTSHIFT_DATASETS=reinforcement selects reinforcement, which runs the Nightshift agents in the sandbox, but SANDBOX_API_KEY is required'
+    );
+  });
+
+  it.each(['trace-only, reinforcement', 'reinforcement,wiki-optimize', 'all,reinforcement'])(
+    'rejects reinforcement combined with another dataset (%s)',
+    (value) => {
+      expect(() => resolveEvalSelection({ ...WITH_SANDBOX, NIGHTSHIFT_DATASETS: value })).toThrow(
+        'Run reinforcement on its own Scout server'
+      );
     }
   );
+
+  it.each([undefined, 'trace-only'])(
+    'runs only the reinforcement micro-eval on the reinforcement shard (NIGHTSHIFT_DATASETS=%s)',
+    (datasets) => {
+      expect(
+        resolveEvalSelection({
+          ...WITH_SANDBOX,
+          EVAL_SHARD_ID: 'reinforcement',
+          ...(datasets ? { NIGHTSHIFT_DATASETS: datasets } : {}),
+        })
+      ).toEqual({ ...NONE, runReinforcement: true });
+    }
+  );
+
+  it('requires sandbox credentials on the reinforcement shard', () => {
+    expect(() => resolveEvalSelection({ EVAL_SHARD_ID: 'reinforcement' })).toThrow(
+      'SANDBOX_API_KEY is required'
+    );
+  });
+
+  it.each([{ NIGHTSHIFT_DATASETS: 'reinforcement' }, { EVAL_SHARD_ID: 'reinforcement' }])(
+    'rejects knowledge switches alongside reinforcement (%o)',
+    (selection) => {
+      expect(() =>
+        resolveEvalSelection({ ...selection, ...WITH_SANDBOX, NIGHTSHIFT_KNOWLEDGE: 'wiki' })
+      ).toThrow('Run reinforcement without NIGHTSHIFT_KNOWLEDGE');
+    }
+  );
+
+  it.each([undefined, 'all'])('never selects reinforcement for %s', (datasets) => {
+    expect(
+      resolveEvalSelection({
+        ...WITH_SANDBOX,
+        ...(datasets ? { NIGHTSHIFT_DATASETS: datasets } : {}),
+      }).runReinforcement
+    ).toBe(false);
+  });
+});
+
+describe('ORCA selection', () => {
+  const orcaEnv = { ...WITH_SANDBOX, NIGHTSHIFT_CONNECTOR_SET: 'orcabench' };
+  it.each([
+    { EVAL_SHARD_ID: 'orcabench' },
+    { EVAL_SHARD_ID: 'orcabench-2-of-5' },
+    { NIGHTSHIFT_DATASETS: 'orcabench' },
+  ])('isolates the ORCA job from existing coverage: %j', (selection) => {
+    expect(resolveEvalSelection({ ...orcaEnv, ...selection })).toEqual({
+      ...NONE,
+      runOrca: true,
+    });
+  });
   it.each([{}, { NIGHTSHIFT_CONNECTOR_SET: 'default' }])(
     'rejects an ORCA run on a reused server with another connector set: %j',
     (connectorSet) => {

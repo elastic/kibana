@@ -379,27 +379,6 @@ if "telemetry.newPipelineTelemetry" not in text:
         changed = True
         print("patched feature_gates telemetry.newPipelineTelemetry")
 
-# Newer controllers have no unit telemetry block: streams-transpiler compiles the telemetry into the unit.
-if "user_facing:" not in text and "      internal:\n" not in text:
-    print("skipping user_facing telemetry (the controller no longer configures unit telemetry)")
-elif "user_facing:" not in text:
-    old_header = "    telemetry:\n      log_level: debug\n      internal:\n"
-    new_header = "    telemetry:\n      log_level: debug\n      metrics_level: detailed\n      internal:\n"
-    if old_header in text:
-        text = text.replace(old_header, new_header, 1)
-    old_servers = "        servers: []\n"
-    new_servers = """        servers: []
-      user_facing:
-        enabled: true
-        interval: 10000
-        loopback_endpoint: localhost:4318
-"""
-    if old_servers not in text:
-        sys.exit("could not find telemetry.internal.servers in dev/values.yaml")
-    text = text.replace(old_servers, new_servers, 1)
-    changed = True
-    print("patched user_facing telemetry")
-
 if "user: motel-index-collector" not in text:
     marker = (
         "            name: motel.events.metrics.{targetID}\n"
@@ -624,7 +603,7 @@ print_managed_otlp_setting() {
   echo "xpack.cloud.managed_otlp.url: \"$MANAGED_OTLP_URL\""
   echo "xpack.streams.encryptionKey.path: \"$ENCRYPTION_KEY_DIR\""
   echo
-  echo "OTLP sources in Map then mint endpoints under $MANAGED_OTLP_URL/inputs/otlp/<source-id>/v1/{logs,metrics,traces}."
+  echo "OTLP sources in Map then mint endpoints under $MANAGED_OTLP_URL/sources/otlp/<source-id>/v1/{logs,metrics,traces}."
 }
 
 mint_api_key() {
@@ -904,7 +883,7 @@ index_failure_docs() {
 send_logs() {
   log "sending 100 docs through motel as source $SOURCE_ID (90 ok OTLP, 10 failure-store)"
   local url payload i
-  url="$(normalize_otlp_logs_url "$MANAGED_OTLP_URL/inputs/otlp/$SOURCE_ID")"
+  url="$(normalize_otlp_logs_url "$MANAGED_OTLP_URL/sources/otlp/$SOURCE_ID")"
   motel_reachable || die "motel is not reachable on localhost:$MOTEL_PORT. Run: $0 setup"
   payload="$(python3 <<'PY'
 import json, time
@@ -949,7 +928,7 @@ PY
 }
 
 motel_logs_url() {
-  normalize_otlp_logs_url "$MANAGED_OTLP_URL/inputs/otlp/$SOURCE_ID"
+  normalize_otlp_logs_url "$MANAGED_OTLP_URL/sources/otlp/$SOURCE_ID"
 }
 
 # One OTLP/HTTP logs request through motel: $2 records for env $1, to url $3 with API key $4.

@@ -14,7 +14,11 @@ import {
   type PlannedControl,
 } from '../controls';
 import type { PanelContentSource, ResolvePanelContent } from '../panels';
-import type { PanelContent, PanelContentAttempt, ResolveEsqlVariables } from '../resolve_panel';
+import type {
+  PanelContent,
+  PanelContentAttempt,
+  PanelResolutionRequestBase,
+} from '../resolve_panel';
 import type {
   ResolveAttachmentPanel,
   ResolveControlFieldCapabilities,
@@ -32,7 +36,10 @@ interface PanelResolvers {
   resolveEsqlControlColumnType?: ResolveEsqlControlColumnType;
 }
 
-export type ResolvedPanel = PanelChange<PanelContent> & { authoringNote?: string };
+export type ResolvedPanel = PanelChange<PanelContent> & {
+  authoringNote?: string;
+  heightHint?: number;
+};
 
 /** The planned panels and controls that can be applied, and a failure for each one that cannot. */
 export interface ResolvedChanges {
@@ -45,7 +52,7 @@ export interface ResolvedChanges {
 const resolveContent = (
   content: PanelContentSource,
   { resolvePanelContent, resolveAttachmentPanel }: PanelResolvers,
-  resolveEsqlVariables: ResolveEsqlVariables
+  context: Pick<PanelResolutionRequestBase, 'resolveEsqlVariables' | 'timeRange'>
 ): PanelContentAttempt | Promise<PanelContentAttempt> => {
   switch (content.source) {
     case 'config':
@@ -53,7 +60,7 @@ const resolveContent = (
     case 'attachment':
       return resolveAttachmentPanel(content.attachmentId);
     case 'request':
-      return resolvePanelContent({ ...content.request, resolveEsqlVariables });
+      return resolvePanelContent({ ...content.request, ...context });
   }
 };
 
@@ -106,11 +113,10 @@ export const resolvePlan = async ({
     Promise.all(
       panels.map(({ id, content }) => {
         if (!content) return undefined;
-        return resolveContent(
-          content,
-          resolvers,
-          getEsqlVariablesResolver(sectionIdByPanelId.get(id))
-        );
+        return resolveContent(content, resolvers, {
+          resolveEsqlVariables: getEsqlVariablesResolver(sectionIdByPanelId.get(id)),
+          timeRange,
+        });
       })
     ),
     resolveControls({
@@ -140,8 +146,8 @@ export const resolvePlan = async ({
   const resolvedPanels = panels.flatMap((panel, panelIndex): ResolvedPanel[] => {
     const attempt = attempts[panelIndex];
     if (attempt?.type === 'success') {
-      const { panelContent, authoringNote } = attempt;
-      return [{ ...panel, content: panelContent, authoringNote }];
+      const { panelContent, authoringNote, heightHint } = attempt;
+      return [{ ...panel, content: panelContent, authoringNote, heightHint }];
     }
     return panel.existingPanel ? [{ ...panel, content: undefined }] : [];
   });

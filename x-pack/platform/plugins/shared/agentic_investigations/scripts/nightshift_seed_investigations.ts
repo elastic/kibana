@@ -1086,7 +1086,7 @@ const executionStatus = async (client: SeedClient, executionId: string): Promise
     undefined,
     [404]
   );
-  return status === 404 ? 'not_found' : body.status ?? 'unknown';
+  return status === 404 ? 'not_found' : (body.status ?? 'unknown');
 };
 
 /**
@@ -1104,9 +1104,12 @@ const cleanSeeds = async (client: SeedClient, log: ToolingLog): Promise<void> =>
       if (TERMINAL_EXECUTION_STATUSES.includes(await executionStatus(client, executionId))) {
         continue;
       }
-      await client.publicApi('POST', `/api/workflows/executions/${executionId}/cancel`, undefined, [
-        404,
-      ]);
+      await client.publicApi(
+        'POST',
+        `/api/workflows/executions/${executionId}/cancel`,
+        undefined,
+        [404]
+      );
       await waitFor(`gate workflow ${executionId} to stop`, async () => {
         const status = await executionStatus(client, executionId);
         return TERMINAL_EXECUTION_STATUSES.includes(status) || status === 'not_found'
@@ -1196,6 +1199,21 @@ const createProposals = async (
     });
     await waitFor(`proposal "${title}"`, async () =>
       (await listProposals(client, conversationId)).length > before ? true : undefined
+    );
+  }
+
+  // The gate workflow writes the proposal, and its inputs carry no waiver, so the flag the real
+  // Nightshift producer sets (`findings_recorder`) is stamped on afterwards — without it a
+  // seeded investigation would ask for a decline reason the product no longer asks for.
+  if (proposals.length > 0) {
+    await client.es(
+      'POST',
+      `/${PROPOSALS_INDEX_NAME}/_update_by_query?refresh=true`,
+      {
+        query: { term: { conversationId } },
+        script: { source: 'ctx._source.skipDiscardReason = true', lang: 'painless' },
+      },
+      [409]
     );
   }
   // The gate's create step indexes the proposal, then attaches its card.

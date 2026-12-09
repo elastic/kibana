@@ -41,12 +41,21 @@ export interface SourceNodeData extends Record<string, unknown> {
 export interface DestinationNodeData extends Record<string, unknown> {
   title: string;
   subtitle?: string;
+  /** A short status on its own line, such as `No source`. */
+  notice?: string;
   streamName?: string;
   bucket?: string;
   endpoint?: string;
   destinationId?: string;
   /** Decides whether the node shows stats. A node without it shows none. */
   destinationType?: DestinationViewModel['type'];
+  /**
+   * Whether a source feeds the destination in the saved unit. Stats describe what is deployed, so
+   * a destination without one shows no stats and is not requested. The staged state decides the
+   * notice, not this.
+   */
+  hasSavedSource: boolean;
+  iconType?: IconType;
   signals?: DestinationSignal[];
   indexCount?: number;
   targetedIndexNames?: string[];

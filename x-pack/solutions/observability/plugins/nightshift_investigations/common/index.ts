@@ -21,6 +21,7 @@ export {
   EXTERNAL_ALERT_SOURCE,
   MAX_AUTOMATION_INSTRUCTIONS_LENGTH,
 } from './automation_limits';
+export { isSlackChannelId, parseSlackChannelInput } from './slack_channel';
 export { isScheduleOnlyAutomation } from './automation_run';
 export { parsePresetSchedule, presetScheduleSchema } from './automation_schedule';
 export type { PresetSchedule } from './automation_schedule';
@@ -56,6 +57,7 @@ export {
   MAX_ALERTS_PER_INVESTIGATION,
   MAX_INVESTIGATION_NOTIFICATIONS,
   MAX_V2_ALERT_DATA_LENGTH,
+  notificationPhaseSchema,
   v2AlertSnapshotSchema,
 } from './schemas';
 
@@ -82,11 +84,6 @@ export interface StartInvestigationRequest {
   instructions?: string;
   /** Optional upper bound for this investigation workflow run, in seconds. */
   timeout_seconds?: number;
-  /**
-   * Nightshift source ids the investigation should scope its queries to. The
-   * investigation workflow resolves them to slug and ES|QL view.
-   */
-  source_ids?: string[];
   /** Optional chat model connector or inference endpoint id for this run. */
   connector_id?: string;
   context?: InvestigationContext | AlertInvestigationContext;
@@ -145,6 +142,9 @@ export interface StartInvestigationResponse {
 }
 
 export const NIGHTSHIFT_INVESTIGATION_AGENT_ID = 'nightshift.investigation';
+
+export const NIGHTSHIFT_DECISION_TREE_REINFORCEMENT_AGENT_ID =
+  'significant-events.decision-tree-reinforcement';
 
 /** Answers one telemetry question from the sandbox without running an investigation. */
 export const NIGHTSHIFT_ASSISTANT_AGENT_ID = 'nightshift.assistant';
@@ -239,6 +239,7 @@ export {
 export {
   DECISION_TREE_AI_INDEX_ID,
   DECISION_TREE_AI_INDEX_DEST,
+  DECISION_TREE_TAG,
   DECISION_TREE_DOC_TYPES,
   type DecisionTreeDocType,
   type DecisionTreeStatus,
@@ -304,4 +305,19 @@ export {
   type KnowledgePurgePreview,
   type KnowledgePurgeResult,
   type KnowledgePurgeScope,
+  type KnowledgePurgeStatus,
+  KNOWLEDGE_PURGE_TASK_TIMEOUT_MINUTES,
 } from './purge';
+
+export {
+  DEFAULT_INVESTIGATION_QUOTA_LIMITS,
+  DEFAULT_INVESTIGATION_QUOTA_SETTINGS,
+  INVESTIGATION_QUOTA_GROUPS,
+  isInvestigationQuotaReached,
+  type InvestigationQuotaCounts,
+  type InvestigationQuotaGroup,
+  type InvestigationQuotaLimits,
+  type InvestigationQuotaSettings,
+  type InvestigationQuotasResponse,
+  type InvestigationQuotasUpdate,
+} from './investigation_quotas';
