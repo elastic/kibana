@@ -12,6 +12,7 @@ import { EuiAccordion, EuiIcon, EuiSkeletonText, EuiSpacer, EuiText } from '@ela
 import { extractErrorMessage } from '@kbn/ml-error-utils';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import { useMlApi } from '../../../application/contexts/kibana';
+import { getAnomalyKey, useAnomalyFlyoutCache } from './anomaly_flyout_cache';
 
 const ACCORDION_ID = 'mlDiscoverADAnomalyAiSummary';
 
@@ -32,7 +33,13 @@ interface Summary {
 /** A section which asks AI for a very brief description of the anomaly when it is first expanded. */
 export const AiSummary: FC<Props> = ({ jobId, timestamp, endTimestamp }) => {
   const mlApi = useMlApi();
-  const [summary, setSummary] = useState<Summary>();
+  const cache = useAnomalyFlyoutCache();
+  const cacheKey = getAnomalyKey({ jobId, timestamp, endTimestamp });
+  // A summary written before, while the flyout has been open, is shown again without asking for it
+  const [summary, setSummary] = useState<Summary | undefined>(() => {
+    const text = cache?.summaries.get(cacheKey);
+    return text === undefined ? undefined : { isLoading: false, text };
+  });
   const abortController = useRef<AbortController>();
 
   useEffect(() => () => abortController.current?.abort(), []);
@@ -48,14 +55,17 @@ export const AiSummary: FC<Props> = ({ jobId, timestamp, endTimestamp }) => {
       setSummary({ isLoading: true });
       mlApi.jobs
         .summarizeAnomaly({ jobId, start: timestamp, end: endTimestamp }, controller.signal)
-        .then(({ summary: text }) => setSummary({ isLoading: false, text }))
+        .then(({ summary: text }) => {
+          cache?.summaries.set(cacheKey, text);
+          setSummary({ isLoading: false, text });
+        })
         .catch((error) => {
           if (!controller.signal.aborted) {
             setSummary({ isLoading: false, error: extractErrorMessage(error) });
           }
         });
     },
-    [mlApi, summary, jobId, timestamp, endTimestamp]
+    [mlApi, summary, jobId, timestamp, endTimestamp, cache, cacheKey]
   );
 
   return (

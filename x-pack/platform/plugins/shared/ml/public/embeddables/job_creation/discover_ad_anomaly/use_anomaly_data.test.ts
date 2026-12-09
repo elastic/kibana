@@ -6,12 +6,16 @@
  */
 
 import { of } from 'rxjs';
+import type { PropsWithChildren } from 'react';
+import React from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
 import { useAnomalyData } from './use_anomaly_data';
+import type { AnomalyFlyoutCache } from './anomaly_flyout_cache';
+import { AnomalyFlyoutCacheProvider, createAnomalyFlyoutCache } from './anomaly_flyout_cache';
 
 const mockMlApi = {};
 const mockJobService = { loadJobsWrapper: jest.fn() };
-const mockTimefilter = { getBounds: jest.fn() };
+const mockTimefilter = { getBounds: jest.fn(), getTime: jest.fn() };
 const mockServices = {
   uiSettings: { get: () => 'UTC' },
   data: { query: { timefilter: { timefilter: mockTimefilter } } },
@@ -53,6 +57,7 @@ describe('useAnomalyData', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockTimefilter.getBounds.mockReturnValue(bounds);
+    mockTimefilter.getTime.mockReturnValue({ from: 'now-7d', to: 'now' });
     mockGetCombinedJobs.mockResolvedValue([{}]);
     mockGetAnomalyData.mockReturnValue(of({ seriesToPlot: [] }));
     mockLoadAnomaliesTableData.mockResolvedValue({ anomalies: [] });
@@ -103,5 +108,58 @@ describe('useAnomalyData', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.error).toBe('boom');
     expect(result.current.tableData).toBeUndefined();
+  });
+
+  describe('while the flyout is open', () => {
+    const withCache =
+      (cache: AnomalyFlyoutCache) =>
+      ({ children }: PropsWithChildren) =>
+        React.createElement(AnomalyFlyoutCacheProvider, { value: cache }, children);
+
+    it('shows an anomaly shown before without loading it again, nor waiting for the width', async () => {
+      const cache = createAnomalyFlyoutCache();
+      const first = renderHook(() => useAnomalyData(props), { wrapper: withCache(cache) });
+      await waitFor(() => expect(first.result.current.isLoading).toBe(false));
+      first.unmount();
+      jest.clearAllMocks();
+
+      const { result } = renderHook(() => useAnomalyData({ ...props, chartWidth: 0 }), {
+        wrapper: withCache(cache),
+      });
+
+      expect(result.current.isLoading).toBe(false);
+      expect(result.current.tableData).toEqual({ anomalies: [] });
+      expect(mockLoadAnomaliesTableData).not.toHaveBeenCalled();
+    });
+
+    it('loads a different anomaly, or the same one for another time range of the page', async () => {
+      const cache = createAnomalyFlyoutCache();
+      const first = renderHook(() => useAnomalyData(props), { wrapper: withCache(cache) });
+      await waitFor(() => expect(first.result.current.isLoading).toBe(false));
+      first.unmount();
+      jest.clearAllMocks();
+
+      const other = renderHook(() => useAnomalyData({ ...props, timestamp: 7200000 }), {
+        wrapper: withCache(cache),
+      });
+      await waitFor(() => expect(other.result.current.isLoading).toBe(false));
+      other.unmount();
+      mockTimefilter.getTime.mockReturnValue({ from: 'now-1d', to: 'now' });
+      const sameAnotherRange = renderHook(() => useAnomalyData(props), {
+        wrapper: withCache(cache),
+      });
+      await waitFor(() => expect(sameAnotherRange.result.current.isLoading).toBe(false));
+
+      expect(mockLoadAnomaliesTableData).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not keep data which could not be loaded', async () => {
+      mockLoadAnomaliesTableData.mockRejectedValueOnce(new Error('boom'));
+      const cache = createAnomalyFlyoutCache();
+      const { result } = renderHook(() => useAnomalyData(props), { wrapper: withCache(cache) });
+
+      await waitFor(() => expect(result.current.error).toBe('boom'));
+      expect(cache.anomalyData.size).toBe(0);
+    });
   });
 });

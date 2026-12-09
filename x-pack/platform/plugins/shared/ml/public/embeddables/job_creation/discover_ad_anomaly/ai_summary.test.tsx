@@ -9,6 +9,8 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { AiSummary } from './ai_summary';
+import type { AnomalyFlyoutCache } from './anomaly_flyout_cache';
+import { AnomalyFlyoutCacheProvider, createAnomalyFlyoutCache } from './anomaly_flyout_cache';
 
 const mockSummarizeAnomaly = jest.fn();
 // The same api each render, as the real context gives.
@@ -18,10 +20,12 @@ jest.mock('../../../application/contexts/kibana', () => ({
   useMlApi: () => mockMlApi,
 }));
 
-const renderIt = () =>
+const renderIt = (cache?: AnomalyFlyoutCache, timestamp = 1000) =>
   render(
     <I18nProvider>
-      <AiSummary jobId="my-job" timestamp={1000} endTimestamp={5000} />
+      <AnomalyFlyoutCacheProvider value={cache}>
+        <AiSummary jobId="my-job" timestamp={timestamp} endTimestamp={5000} />
+      </AnomalyFlyoutCacheProvider>
     </I18nProvider>
   );
 const toggle = () => fireEvent.click(screen.getByRole('button', { name: /AI summary/ }));
@@ -64,5 +68,51 @@ describe('AiSummary', () => {
     expect(await screen.findByTestId('mlDiscoverADAnomalyAiSummaryError')).toHaveTextContent(
       'No AI connector available.'
     );
+  });
+
+  describe('while the flyout is open', () => {
+    it('shows the summary of an anomaly summarized before without asking AI again', async () => {
+      mockSummarizeAnomaly.mockResolvedValue({ summary: 'Asked once.' });
+      const cache = createAnomalyFlyoutCache();
+      const { unmount } = renderIt(cache);
+      toggle();
+      await screen.findByText('Asked once.');
+      unmount();
+
+      renderIt(cache);
+      toggle();
+
+      expect(screen.getByText('Asked once.')).toBeInTheDocument();
+      expect(mockSummarizeAnomaly).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks AI about a different anomaly', async () => {
+      mockSummarizeAnomaly.mockResolvedValue({ summary: 'A summary.' });
+      const cache = createAnomalyFlyoutCache();
+      const { unmount } = renderIt(cache);
+      toggle();
+      await screen.findByText('A summary.');
+      unmount();
+
+      renderIt(cache, 2000);
+      toggle();
+
+      expect(mockSummarizeAnomaly).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks AI again when the summary could not be generated', async () => {
+      mockSummarizeAnomaly.mockRejectedValueOnce(new Error('boom'));
+      const cache = createAnomalyFlyoutCache();
+      const { unmount } = renderIt(cache);
+      toggle();
+      await screen.findByText('boom');
+      unmount();
+
+      mockSummarizeAnomaly.mockResolvedValue({ summary: 'Second time.' });
+      renderIt(cache);
+      toggle();
+
+      expect(await screen.findByText('Second time.')).toBeInTheDocument();
+    });
   });
 });

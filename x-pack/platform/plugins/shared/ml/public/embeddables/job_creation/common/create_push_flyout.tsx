@@ -36,7 +36,7 @@ export interface CreatePushFlyoutParams {
 
 /**
  * Opens a resizable push flyout, which the page shrinks beside rather than being covered by,
- * and resolves once it is closed.
+ * and resolves once it is closed, including when another flyout replaces it.
  */
 export const createPushFlyout = ({
   FlyoutComponent,
@@ -55,7 +55,6 @@ export const createPushFlyout = ({
     try {
       const onFlyoutClose = () => {
         flyoutSession.close();
-        resolve();
       };
 
       const flyoutSession = overlays.openFlyout(
@@ -85,6 +84,7 @@ export const createPushFlyout = ({
           onClose: onFlyoutClose,
         }
       );
+      flyoutSession.onClose.then(() => resolve());
     } catch (error) {
       reject(error);
     }

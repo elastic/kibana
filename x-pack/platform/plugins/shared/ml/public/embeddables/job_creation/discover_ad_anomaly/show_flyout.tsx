@@ -17,6 +17,8 @@ import type { MlStartDependencies } from '../../../plugin';
 import type { FlyoutComponentProps } from '../common/create_flyout';
 import { createPushFlyout } from '../common/create_push_flyout';
 import { DiscoverADAnomalyFlyout } from './flyout';
+import type { AnomalyFlyoutCache } from './anomaly_flyout_cache';
+import { AnomalyFlyoutCacheProvider, createAnomalyFlyoutCache } from './anomaly_flyout_cache';
 
 // The charts and table use the other plugins' services, as the Anomaly Explorer page provides them
 const WithPluginServices: FC<PropsWithChildren<{ pluginsStart: MlStartDependencies }>> = ({
@@ -31,6 +33,10 @@ const WithPluginServices: FC<PropsWithChildren<{ pluginsStart: MlStartDependenci
   );
 };
 
+// The anomaly flyout which is open. Clicking another anomaly opens a flyout which replaces it,
+// and keeps what it has loaded, until the flyout is closed.
+let openFlyout: { cache: AnomalyFlyoutCache } | undefined;
+
 export async function showDiscoverADAnomalyFlyout(
   coreStart: CoreStart,
   share: SharePluginStart,
@@ -40,16 +46,22 @@ export async function showDiscoverADAnomalyFlyout(
   { jobId, timestamp, endTimestamp, score, onClose }: DiscoverADAnomalyContext,
   isAiAvailable = false
 ): Promise<void> {
+  const cache = openFlyout?.cache ?? createAnomalyFlyoutCache();
+  const thisFlyout = { cache };
+  openFlyout = thisFlyout;
+
   const Comp: FC<FlyoutComponentProps> = () => (
-    <WithPluginServices pluginsStart={pluginsStart}>
-      <DiscoverADAnomalyFlyout
-        jobId={jobId}
-        timestamp={timestamp}
-        endTimestamp={endTimestamp}
-        score={score}
-        isAiAvailable={isAiAvailable}
-      />
-    </WithPluginServices>
+    <AnomalyFlyoutCacheProvider value={cache}>
+      <WithPluginServices pluginsStart={pluginsStart}>
+        <DiscoverADAnomalyFlyout
+          jobId={jobId}
+          timestamp={timestamp}
+          endTimestamp={endTimestamp}
+          score={score}
+          isAiAvailable={isAiAvailable}
+        />
+      </WithPluginServices>
+    </AnomalyFlyoutCacheProvider>
   );
 
   // A push flyout, so the chart stays usable beside it
@@ -63,5 +75,9 @@ export async function showDiscoverADAnomalyFlyout(
     ariaLabelledBy: 'mlDiscoverADAnomalyFlyoutTitle',
     'data-test-subj': 'mlDiscoverADAnomalyFlyout',
   });
+  // Unless another anomaly's flyout replaced it, the flyout is closed and its cache is dropped
+  if (openFlyout === thisFlyout) {
+    openFlyout = undefined;
+  }
   onClose?.();
 }

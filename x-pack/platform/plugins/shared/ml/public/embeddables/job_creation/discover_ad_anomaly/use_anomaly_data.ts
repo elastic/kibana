@@ -25,6 +25,7 @@ import {
 } from '../../../application/explorer/explorer_utils';
 import { OVERALL_LABEL } from '../../../application/explorer/explorer_constants';
 import type { ExplorerChartsData } from '../../../application/explorer/explorer_charts/explorer_charts_container_service';
+import { getAnomalyDataKey, useAnomalyFlyoutCache } from './anomaly_flyout_cache';
 
 // As many as the Anomaly Explorer shows for a selected cell
 const MAX_CHARTS = 6;
@@ -76,9 +77,26 @@ export const useAnomalyData = ({
     () => new AnomalyExplorerChartsService(timefilter, mlApi),
     [timefilter, mlApi]
   );
-  const [anomalyData, setAnomalyData] = useState<AnomalyData>({ isLoading: true });
+  const cache = useAnomalyFlyoutCache();
+  const { from, to } = timefilter.getTime();
+  const cacheKey = getAnomalyDataKey({
+    jobId,
+    timestamp,
+    endTimestamp,
+    severity,
+    timeRange: { from, to },
+  });
+  // An anomaly shown before, while the flyout has been open, is shown again without loading it
+  const [anomalyData, setAnomalyData] = useState<AnomalyData>(
+    () => cache?.anomalyData.get(cacheKey) ?? { isLoading: true }
+  );
 
   useEffect(() => {
+    const cached = cache?.anomalyData.get(cacheKey);
+    if (cached) {
+      setAnomalyData(cached);
+      return;
+    }
     if (!chartWidth) {
       return;
     }
@@ -130,7 +148,11 @@ export const useAnomalyData = ({
     };
 
     load()
-      .then((loaded) => isCurrent && setAnomalyData(loaded))
+      .then((loaded) => {
+        // Kept even when another anomaly is shown meanwhile, for when this one is shown again
+        cache?.anomalyData.set(cacheKey, loaded);
+        if (isCurrent) setAnomalyData(loaded);
+      })
       .catch((error) => {
         if (isCurrent) {
           setAnomalyData({ isLoading: false, error: extractErrorMessage(error) });
@@ -151,6 +173,8 @@ export const useAnomalyData = ({
     endTimestamp,
     chartWidth,
     severity,
+    cache,
+    cacheKey,
   ]);
 
   return anomalyData;

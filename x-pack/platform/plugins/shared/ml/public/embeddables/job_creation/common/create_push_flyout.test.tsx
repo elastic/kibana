@@ -30,10 +30,15 @@ const FlyoutComponent = ({ onClose }: FlyoutComponentProps) => (
 );
 
 const open = (size?: CreatePushFlyoutParams['size']) => {
-  const close = jest.fn();
+  // As the overlay service's flyout, which settles onClose however it is closed
+  let settleOnClose: () => void = () => {};
+  const onClose = new Promise<void>((resolve) => {
+    settleOnClose = resolve;
+  });
+  const close = jest.fn(() => settleOnClose());
   const openFlyout = jest.fn((content: ReactElement) => {
     render(content);
-    return { close };
+    return { close, onClose };
   });
   const coreStart = { overlays: { openFlyout } } as unknown as CoreStart;
   const closed = createPushFlyout({
@@ -46,7 +51,7 @@ const open = (size?: CreatePushFlyoutParams['size']) => {
     ariaLabelledBy: 'title-id',
     'data-test-subj': 'myFlyout',
   });
-  return { openFlyout, close, closed };
+  return { openFlyout, close, closed, replace: settleOnClose };
 };
 
 describe('createPushFlyout', () => {
@@ -95,5 +100,14 @@ describe('createPushFlyout', () => {
 
     await expect(closed).resolves.toBeUndefined();
     expect(close).toHaveBeenCalled();
+  });
+
+  it('resolves when another flyout replaces it', async () => {
+    const { close, closed, replace } = open();
+
+    replace();
+
+    await expect(closed).resolves.toBeUndefined();
+    expect(close).not.toHaveBeenCalled();
   });
 });
