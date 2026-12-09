@@ -26,6 +26,7 @@ export interface WorkflowExecutionQueryParams {
   sortField?: WorkflowExecutionSortField;
   sortOrder?: WorkflowExecutionSortOrder;
   collapse?: WorkflowExecutionCollapseField;
+  outputFields?: readonly string[];
 }
 
 interface WorkflowExecutionGetParams {

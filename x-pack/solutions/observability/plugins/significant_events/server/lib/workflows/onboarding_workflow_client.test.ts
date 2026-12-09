@@ -715,15 +715,21 @@ describe('SignificantEventsKIsOnboardingClient', () => {
       expect(getWorkflowExecution).not.toHaveBeenCalled();
     });
 
-    it('adds the cancellation and keeps the status when its fetch fails', async () => {
-      const cancelled = (id: string, sourceId: string) => ({
+    it('fetches details only for requested blocker runs', async () => {
+      const cancelled = (id: string, sourceId: string, reason?: string) => ({
         id,
         status: ExecutionStatus.CANCELLED,
         concurrencyGroupKey: onboardingKeyOf(sourceId),
+        context: reason ? { output: { reason } } : undefined,
       });
-      const { client } = createClient({
+      const { client, managementApi } = createClient({
         getWorkflowExecutions: jest.fn().mockResolvedValue({
-          results: [cancelled('exec-1', 'logs.nginx'), cancelled('exec-2', 'logs.apache')],
+          results: [
+            cancelled('exec-1', 'logs.nginx', 'invalid_query'),
+            cancelled('exec-2', 'logs.apache', 'invalid_timestamp'),
+            cancelled('exec-3', 'logs.envoy'),
+            cancelled('exec-4', 'unrequested', 'invalid_query'),
+          ],
         }),
         getWorkflowExecution: jest.fn(async (id: string) => {
           if (id === 'exec-2') {
@@ -739,7 +745,7 @@ describe('SignificantEventsKIsOnboardingClient', () => {
 
       const result = await client.getStatuses({
         request: statusRequest,
-        sources: [source('logs.nginx'), source('logs.apache')],
+        sources: [source('logs.nginx'), source('logs.apache'), source('logs.envoy')],
       });
 
       expect(result).toEqual({
@@ -749,7 +755,16 @@ describe('SignificantEventsKIsOnboardingClient', () => {
           cancellation: { code: 'invalid_query', reason: 'bad query' },
         },
         'logs.apache': { status: SignificantEventsWorkflowStatus.Canceled, executionId: 'exec-2' },
+        'logs.envoy': { status: SignificantEventsWorkflowStatus.Canceled, executionId: 'exec-3' },
       });
+      expect(managementApi.getWorkflowExecutions).toHaveBeenCalledWith(
+        expect.objectContaining({ outputFields: ['reason'] }),
+        'default'
+      );
+      expect(managementApi.getWorkflowExecution.mock.calls.map(([id]) => id).sort()).toEqual([
+        'exec-1',
+        'exec-2',
+      ]);
     });
 
     it('ignores executions whose concurrency group key is unknown or unrequested', async () => {

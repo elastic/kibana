@@ -119,6 +119,11 @@ interface OnboardingWorkflowOutputContext {
   detail: string;
 }
 
+const readOnboardingOutput = (
+  execution: Pick<WorkflowExecutionListItemDto, 'context'> | null
+): Partial<OnboardingWorkflowOutputContext> =>
+  (execution?.context?.output as Partial<OnboardingWorkflowOutputContext> | undefined) ?? {};
+
 /**
  * Nested domain representation of a completed onboarding run, grouped by step.
  * Used to extract summary counts for the status response.
@@ -483,12 +488,9 @@ export class SignificantEventsKIsOnboardingClient {
       request,
       id: executionId,
       spaceId: request.spaceId,
-      options: { includeOutput: true },
+      options: { omitStepExecutions: true },
     });
-    const ctx = (fullExecution?.context ?? {}) as {
-      output?: Partial<OnboardingWorkflowOutputContext>;
-    };
-    return ctx.output ?? {};
+    return readOnboardingOutput(fullExecution);
   }
 
   private async getCancellation(args: {
@@ -533,7 +535,8 @@ export class SignificantEventsKIsOnboardingClient {
       };
     }
 
-    const executions = await this.getRecentExecutions(request);
+    const executions = await this.getRecentExecutions(request, { outputFields: ['reason'] });
+    const blockerExecutionIds = new Set<string>();
 
     for (const execution of executions) {
       if (execution.concurrencyGroupKey === undefined) {
@@ -551,10 +554,19 @@ export class SignificantEventsKIsOnboardingClient {
         execution,
         workflowId: SIGNIFICANT_EVENTS_KI_ONBOARDING_WORKFLOW_ID,
       });
+      if (
+        execution.status === ExecutionStatus.CANCELLED &&
+        readOnboardingOutput(execution).reason
+      ) {
+        blockerExecutionIds.add(execution.id);
+      }
     }
 
     const cancelled = Object.entries(statuses).flatMap(([sourceId, status]) =>
-      status.status === SignificantEventsWorkflowStatus.Canceled ? [{ sourceId, status }] : []
+      status.status === SignificantEventsWorkflowStatus.Canceled &&
+      blockerExecutionIds.has(status.executionId)
+        ? [{ sourceId, status }]
+        : []
     );
     for (const batch of chunk(cancelled, CANCELLATION_FETCH_CONCURRENCY)) {
       await Promise.all(
@@ -818,7 +830,10 @@ export class SignificantEventsKIsOnboardingClient {
    * Skipped executions are left out, so a duplicate dropped by the concurrency limit neither hides
    * the run that executed nor counts as an onboarding attempt in the eligibility check.
    */
-  async getRecentExecutions(request: KibanaRequest): Promise<WorkflowExecutionListItemDto[]> {
+  async getRecentExecutions(
+    request: KibanaRequest,
+    { outputFields }: { outputFields?: readonly string[] } = {}
+  ): Promise<WorkflowExecutionListItemDto[]> {
     const { results } = await this.workflowExecutionService.getExecutions(
       {
         statuses: EXECUTED_STATUSES,
@@ -826,6 +841,7 @@ export class SignificantEventsKIsOnboardingClient {
         sortField: 'createdAt',
         sortOrder: 'desc',
         collapse: 'concurrencyGroupKey',
+        outputFields,
       },
       request.spaceId,
       request

@@ -174,6 +174,8 @@ export interface SearchWorkflowExecutionsParams {
   runName?: string;
   concurrencyGroupKey?: string;
   omitStepRuns?: boolean;
+  /** Field paths are relative to `context.output`. */
+  outputFields?: readonly string[];
   finishedAfter?: string;
   finishedBefore?: string;
   collapse?: WorkflowExecutionCollapseField;
