@@ -27,3 +27,9 @@ export const SERVERLESS_AGENTLESS_FLEET_SERVER_HOST_ID = 'default-fleet-server-i
 // Fleet Server host ID for the private endpoint (PrivateLink) in serverless.
 // Injected by project-controller/kibana-controller when PrivateLink is enabled.
 export const SERVERLESS_PRIVATE_FLEET_SERVER_HOST_ID = 'private-fleet-server';
+
+// Kibana feature flag (evaluated via `core.featureFlags`) that allows adding self-managed
+// Fleet Servers in serverless projects.
+export const SERVERLESS_SELF_MANAGED_FLEET_SERVER_FLAG =
+  'fleet.serverlessSelfManagedFleetServerEnabled';
+export const SERVERLESS_SELF_MANAGED_FLEET_SERVER_FLAG_DEFAULT = false;

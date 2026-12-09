@@ -1143,6 +1143,7 @@ class AgentPolicyService {
     }
     this.checkTamperProtectionLicense(agentPolicy);
     this.checkAgentless(agentPolicy);
+    this.checkAgentlessFleetServerHost(existingAgentPolicy, agentPolicy, options?.force);
     await this.checkForValidUninstallToken(agentPolicy, id);
 
     if (agentPolicy?.is_protected && !policyHasEndpointSecurity(existingAgentPolicy)) {
@@ -2985,6 +2986,32 @@ class AgentPolicyService {
     if (!isAgentlessEnabled() && agentPolicy?.supports_agentless) {
       throw new AgentPolicyInvalidError(
         'supports_agentless is only allowed in serverless and cloud environments that support the agentless feature'
+      );
+    }
+  }
+
+  // Agentless agents must keep using the managed agentless Fleet Server host.
+  private checkAgentlessFleetServerHost(
+    existingAgentPolicy: AgentPolicy,
+    agentPolicy: Partial<AgentPolicy>,
+    force?: boolean
+  ) {
+    if (
+      force ||
+      !existingAgentPolicy.supports_agentless ||
+      agentPolicy.fleet_server_host_id === undefined ||
+      agentPolicy.fleet_server_host_id === existingAgentPolicy.fleet_server_host_id
+    ) {
+      return;
+    }
+    const agentlessFleetServerHostId = agentlessAgentService.getDefaultFleetServerId();
+    // Only enforce where a managed agentless Fleet Server host exists (ECH and serverless).
+    if (!agentlessFleetServerHostId) {
+      return;
+    }
+    if (agentPolicy.fleet_server_host_id !== agentlessFleetServerHostId) {
+      throw new AgentPolicyInvalidError(
+        `Fleet Server host of agentless policy can only be ${agentlessFleetServerHostId}`
       );
     }
   }
