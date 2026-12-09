@@ -55,6 +55,8 @@ export function getExternals(): Record<string, string> {
     oracledb: 'commonjs oracledb',
     // Redis client (RESP protocol) — server-only, keep out of the browser bundle.
     ioredis: 'commonjs ioredis',
+    // LDAP client — server-only, keep out of the browser bundle.
+    ldapts: 'commonjs ldapts',
     // Native PostgreSQL driver — server-only, keep out of the browser bundle.
     pg: 'commonjs pg',
   };

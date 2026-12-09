@@ -49,6 +49,7 @@ const tier1Result: HuntForThreatServiceResult = {
   status: 'no_environment_hits',
   has_confirmed_hit: false,
   searched_iocs: 1,
+  searched_ioc_count: 1,
   searched_techniques: 0,
   resolved_iocs: [],
   resolved_techniques: [],
