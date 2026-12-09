@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiTextArea } from '@elastic/eui';
+import { EuiMarkdownEditor } from '@elastic/eui';
 import { Controller, useFormContext } from 'react-hook-form';
 import { labels } from '../../../../utils/i18n';
 import { FlyoutSection } from './flyout_section';
@@ -26,12 +26,11 @@ export const CustomInstructionsSection: React.FC = () => {
       <Controller
         name="configuration.instructions"
         control={control}
-        render={({ field: { ref, ...rest } }) => (
-          <EuiTextArea
-            {...rest}
-            inputRef={ref}
-            fullWidth
-            rows={6}
+        render={({ field: { onChange, value } }) => (
+          <EuiMarkdownEditor
+            onChange={onChange}
+            value={value ?? ''}
+            height={240}
             aria-label={flyoutLabels.instructionsTitle}
             placeholder={flyoutLabels.instructionsPlaceholder}
             data-test-subj="editDetailsInstructionsInput"

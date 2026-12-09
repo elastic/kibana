@@ -45,7 +45,6 @@ import { CustomInstructionsSection } from './custom_instructions_section';
 import { CustomizationSection } from './customization_section';
 import { IdentificationSection } from './identification_section';
 import { SubagentsSection } from './subagents_section';
-import { TagsSection } from './tags_section';
 import type { EditDetailsFormData } from './types';
 
 const { editDetails: flyoutLabels } = labels.agentOverview;
@@ -194,9 +193,6 @@ export const EditDetailsFlyout: React.FC<EditDetailsFlyoutProps> = ({
 
             <EuiHorizontalRule margin="xl" />
             <CustomInstructionsSection />
-
-            <EuiHorizontalRule margin="xl" />
-            <TagsSection />
           </div>
         </EuiFlyoutBody>
 
