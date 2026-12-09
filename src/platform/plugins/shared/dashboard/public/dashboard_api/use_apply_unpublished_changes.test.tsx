@@ -51,7 +51,7 @@ describe('useApplyUnpublishedChanges', () => {
         pinned_panels: [{ id: CONTROL_ID, type: 'fakeControl', config: {}, order: 0 }],
       } as unknown as Partial<DashboardState>,
     });
-    const { api, internalApi } = mockDashboard;
+    const { api } = mockDashboard;
     const filtersLoading$ = new BehaviorSubject<boolean>(false);
     const appliedFilters$ = new BehaviorSubject<Filter[] | undefined>(undefined);
     api.registerChildApi({
