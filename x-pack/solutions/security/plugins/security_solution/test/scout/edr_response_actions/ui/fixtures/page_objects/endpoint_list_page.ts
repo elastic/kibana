@@ -117,6 +117,11 @@ export class EndpointListPage {
     return this.rowFor(hostname).getByTestId('policyStatusCellLink');
   }
 
+  /** The Out-of-date indicator in the row for `hostname`; shown while the host runs an older revision. */
+  policyOutOfDateFor(hostname: string): Locator {
+    return this.rowFor(hostname).getByTestId('policyNameCellLink-outdatedMsg');
+  }
+
   /** Every anchor in the policy cell of the row for `hostname`, with or without an `href`. */
   policyCellAnchorsFor(hostname: string): Locator {
     // A tag selector on purpose: `getByRole('link')` misses an `<a>` without `href`.

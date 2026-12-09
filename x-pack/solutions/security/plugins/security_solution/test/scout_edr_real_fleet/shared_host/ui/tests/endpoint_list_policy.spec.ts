@@ -129,6 +129,8 @@ test.describe(
         await expect(endpointList.policyStatusFor(hostname)).toHaveText('Success', {
           timeout: ROW_UPDATE_TIMEOUT_MS,
         });
+        // Out-of-date shows only in the seconds before the host applies, so this cannot be made to fail here.
+        await expect(endpointList.policyOutOfDateFor(hostname)).toBeHidden();
       });
     });
   }
