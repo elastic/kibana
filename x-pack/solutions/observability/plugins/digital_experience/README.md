@@ -581,6 +581,60 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
   narrows it, as the signals carry a page URL. A **View dashboard** link in its header opens the
   Frustration page below. See [Frustration signals](#frustration-signals).
 
+### Network (`/{serviceName}/network`)
+
+The HTTP requests an EDOT Browser application made (the `fetch` and XHR client spans of
+`traces-*.otel-*`), and its slowest resources.
+
+- **Trends:** one Lens chart over the time range and environment, picked from **Latency**,
+  **Failure rate** and **Status codes**, with Lens's actions (Inspect, Open in Discover, Add to
+  dashboard). Each is an ES|QL query (`common/network_trend_esql.ts`) bucketed like the Overview's
+  charts. They count the client spans with a method, as the Overview's request KPIs do, so a span
+  without `url.full` counts here and has no row in the table below (rum-dev#53). Dragging over the
+  chart selects that range for the tab, in the URL (`onBrushEnd`, as the Overview's trends do),
+  and not Lens's global time filter, which the tab's range does not follow.
+  - **Latency:** the median, 95th percentile and average span duration per bucket.
+  - **Failure rate:** failed requests / requests with a known outcome per bucket. An outcome is a
+    response status or an error span status. A failure is a 4xx or 5xx status or any error span
+    status, as in the table below (`failedRequests` in `server/lib/otel/queries.ts`), which includes
+    a request that failed before a response (an XMLHttpRequest reports it as the status 0). A span
+    with neither a status nor an error is in neither count, and a bucket without a request with an
+    outcome has no point.
+  - **Status codes:** the requests per bucket by class of response status (2xx, 3xx, 4xx, 5xx), and
+    those without a response: an error span with no status or the status 0. An error span with a
+    status is in the class of its status.
+- **HTTP requests:** the calls made the most, by method and URL. The **Trace** column links the
+  slowest request of a row, and its slowest failed request when one failed, to its trace in APM
+  (`/link-to/trace/{traceId}` around the request's time, as in the session's request details). A
+  link shows only for a request with a `trace_id`, to a user who can open APM.
+  - **Backend spans:** the route counts, for those traces, the spans a service other than a browser
+    SDK wrote (`server/lib/otel/backend_spans.ts`): every span of the trace over the time of the
+    sample requests themselves (not the tab's range, which can be 30 days), widened by 5 minutes on
+    both sides, except those with `telemetry.sdk.language: webjs` and the errors and metrics
+    (`processor.event`) that APM's legacy `apm-*` indices keep next to spans. It reads the
+    transaction and span indices of APM's settings (`traces-apm*,traces-*.otel-*` by default, or
+    those two patterns without the APM plugin), by `trace.id`, which the OTel indices alias, so APM
+    agents' and OTel SDKs' spans count alike. The denominator is the sample requests: at most the
+    slowest and the slowest failed request of each of the ten rows. The Sessions tab's request
+    details share the search (`getBackendTracesOfRequests`).
+  - **In APM or Discover:** the same search counts the transactions (`processor.event:
+    transaction`) of each trace, which is what APM's `/link-to/trace` looks the trace up by
+    (`root_transaction`). An OTel SDK's spans have no `processor.event` (the `traces-*.otel-*`
+    templates add none), so APM would redirect to an empty Traces list. The response says so in
+    `openableInApm`, and the link is then to the trace's spans in Discover (an ES|QL query by
+    `trace.id`, in `common/trace_esql.ts`, over the request's time widened by 5 minutes), with a
+    tooltip saying why. It reads the indices the spans were counted in, which the response names in
+    `traceIndices` for such a trace (APM's settings, custom indices included), and
+    `traces-*.otel-*` for the browser's own spans. No link shows to a user who can't open Discover.
+  - **States:** a trace with backend spans links, and its label says how many. A trace with none
+    shows a muted marker instead of a link, whose tooltip names the likely causes (not
+    instrumented, no trace context, a cross-origin request the server's CORS settings do not allow
+    the trace headers for, spans sampled out or expired), as APM would open on a trace of browser
+    spans only and not on a waterfall; nothing shows where the user can't open APM. When the spans
+    cannot be counted (no read access to the indices, or a failed search), `backendSpanCount` and
+    `openableInApm` are `null`, a warning is logged, and the trace links to APM as before, with no
+    claim about it.
+
 ### Frustration (`/{serviceName}/frustration?source=otel`)
 
 A page of EDOT Browser applications only (Classic RUM shows an empty prompt), opened from the
@@ -713,6 +767,18 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   visit starts with its `documentLoad` span, when the navigation started, as EDOT Browser logs its
   `browser.navigation` (with `same_document: false`) only at `DOMContentLoaded`: the errors the
   loading page throws stay on it.
+- **Request traces:** a request with a `trace_id` opens to a **View trace** link to APM, as in the
+  Network tab. When a visit's requests are loaded (`POST .../sessions/{sessionId}/visits`), the
+  route counts the backend spans of their traces (`withBackendSpans`, which shares
+  `server/lib/otel/backend_spans.ts` and its rules with the Network tab: spans of a service but a
+  browser SDK, in the indices of APM's settings, over the range of the requests widened by 5
+  minutes). The count is `backendSpanCount` of each request: the link then says how many spans its
+  trace has, and a trace with none shows a note, with the likely causes, in place of the link. A
+  trace APM can't open (`openableInApm: false`, as no service reported a transaction, as with an
+  OTel SDK's spans) links to its spans in Discover instead (**View spans in Discover**). A request
+  whose spans were not counted (no read access to the indices, a failed search, or past the 2,000
+  traces looked for at once) has no `backendSpanCount` and links as before, and a warning is
+  logged. The traces of errors and frustration signals are not counted: they link as before.
 - **States:** a 404 leads back to the list; a timeline cut at the event limit is flagged.
 
 ## Sessions
