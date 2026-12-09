@@ -7,8 +7,9 @@
 
 /**
  * Scenario harness for `runDefaultAgentMode`: the real runner, agent handler context, graph,
- * tool manager, attachment state and prompts run against an in-memory conversation and tool
- * registry; only the model is scripted and the Kibana core services are mocked. Run with:
+ * tool manager, tools service, skill service, attachment state and prompts run against an
+ * in-memory conversation; only the model is scripted and Elasticsearch and the Kibana core
+ * services are mocked. Run with:
  *
  *   node scripts/jest_integration --config x-pack/platform/plugins/shared/agent_builder/jest.integration.config.js \
  *     x-pack/platform/plugins/shared/agent_builder/server/services/execution/run_agent/integration_tests
@@ -27,21 +28,16 @@ import type {
 import {
   CONVERSATION_SCHEMA_VERSION,
   ToolType,
-  createToolNotFoundError,
   isRoundCompleteEvent,
   roundUserMessageEventId,
 } from '@kbn/agent-builder-common';
 import type { Attachment } from '@kbn/agent-builder-common/attachments';
-import type {
-  ToolHandlerContext,
-  ToolHandlerReturn,
-  ToolRegistry,
-} from '@kbn/agent-builder-server';
+import type { ToolHandlerContext, ToolHandlerReturn } from '@kbn/agent-builder-server';
 import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
-import type {
-  BuiltinToolDefinition,
-  InternalToolDefinition,
-} from '@kbn/agent-builder-server/tools';
+import type { BuiltinToolDefinition } from '@kbn/agent-builder-server/tools';
+import type { SkillDefinition } from '@kbn/agent-builder-server/skills';
+import { loggerMock } from '@kbn/logging-mocks';
+import { configSchema } from '../../../../config';
 import { createScopedRunnerDepsMock } from '../../../../test_utils/runner';
 import { createEmptyConversation } from '../../../../test_utils/conversations';
 import {
@@ -56,9 +52,9 @@ import {
   type ScriptedResponse,
 } from '../../../../test_utils/scripted_chat_model';
 import { AttachmentServiceImpl } from '../../../attachments/attachment_service';
-import { AvailabilityCache } from '../../../common/availability_cache';
-import { convertTool } from '../../../tools/builtin/converter';
-import { getBuiltinToolType } from '../../../tools/tool_types/builtin';
+import { createPrincipalKeyResolver } from '../../../common/principal_key';
+import { createSkillService } from '../../../skills';
+import { ToolsService } from '../../../tools/tools_service';
 import { createAgentHandlerContext } from '../../runner/run_agent';
 import { RunnerManager } from '../../runner/runner';
 import { createSkillsStore } from '../../runner/store/volumes/skills/skills_store';
@@ -98,12 +94,28 @@ export interface ScenarioAttachmentType {
   representation?: (attachment: Attachment) => string;
 }
 
+/** A skill a scenario registers; the agent's configuration selects it. */
+export interface ScenarioSkill {
+  id: string;
+  /** The name `load_skill` takes. */
+  name: string;
+  description?: string;
+  content?: string;
+  /** The registry tool ids loading the skill registers (`getRegistryTools`). */
+  tools?: string[];
+}
+
 export interface ScenarioOptions {
   /** Registry tools, listed by the tool provider; the agent's configuration selects them all. */
   tools?: ScenarioTool[];
-  /** Registry tools the agent's configuration leaves out: reachable through an attachment type. */
+  /**
+   * Registry tools the agent's configuration leaves out: reachable through an attachment type or
+   * a skill.
+   */
   unselectedTools?: ScenarioTool[];
   attachmentTypes?: ScenarioAttachmentType[];
+  /** Skills the agent's configuration selects; any turns the skills feature on (`load_skill`). */
+  skills?: ScenarioSkill[];
   agentConfiguration?: Partial<AgentConfiguration>;
   /** The conversation stored before the first turn; empty by default. */
   conversation?: Conversation;
@@ -128,7 +140,6 @@ export interface Scenario {
 
 const author = { id: 'user-1', username: 'alice' };
 const agentId = 'scenario-agent';
-const spaceId = 'default';
 
 /**
  * Asserts each call sends the previous call's system prompt and messages, with new messages only
@@ -180,11 +191,19 @@ export const createScenario = (options: ScenarioOptions = {}): Scenario => {
       })
   );
   const selectedTools = options.tools ?? [];
-  const registryTools = [...selectedTools, ...(options.unselectedTools ?? [])];
+  const toolsService = new ToolsService();
+  toolsService.setup({ logger: loggerMock.create(), config: configSchema.validate({}) });
+  for (const tool of [...selectedTools, ...(options.unselectedTools ?? [])]) {
+    // registered on the registry itself: `setup().register` only takes allow-listed ids
+    toolsService['builtinRegistry'].register(toRegistration(tool));
+  }
+  const skills = (options.skills ?? []).map(toSkillDefinition);
+  const skillService = createSkillService();
+  let skillsRegistered: Promise<unknown> | undefined;
   const agentConfiguration: AgentConfiguration = {
     instructions: '',
     tools: [{ tool_ids: selectedTools.map((tool) => tool.id) }],
-    skill_ids: [],
+    skill_ids: skills.map((skill) => skill.id),
     enable_elastic_capabilities: false,
     ...options.agentConfiguration,
   };
@@ -219,17 +238,49 @@ export const createScenario = (options: ScenarioOptions = {}): Scenario => {
       savedObjects: deps.savedObjects,
       spaces: deps.spaces,
     });
-    const registry = createScenarioToolRegistry(registryTools, deps.request);
     jest.mocked(deps.modelProvider.getDefaultModel).mockResolvedValue({
       chatModel: model.chatModel,
       connector: scriptedConnector,
     } as any);
     jest.mocked(deps.conversationService.getScopedClient).mockResolvedValue(store.client as any);
-    deps.toolsService.getToolDefinitions.mockReturnValue([getBuiltinToolType()]);
-    deps.toolsService.getRegistry.mockResolvedValue(registry);
+    // the real tools and skill services; Elasticsearch, mocked, stores no persisted tool or skill
+    deps.elasticsearch.client.asInternalUser.search.mockResolvedValue({
+      hits: { hits: [] },
+    } as any);
+    const getPrincipalKey = createPrincipalKeyResolver({ security: deps.security });
+    const toolsStart = toolsService.start({
+      // only `registry.execute` reads it; a run executes its tools through the run's own runner
+      getRunner: () => {
+        throw new Error('the scenario tools service has no runner');
+      },
+      elasticsearch: deps.elasticsearch,
+      spaces: deps.spaces,
+      uiSettings: deps.uiSettings,
+      savedObjects: deps.savedObjects,
+      actions: deps.actions,
+      securityPlugin: undefined,
+      getPrincipalKey,
+    });
+    const skillsStart = skillService.start({
+      elasticsearch: deps.elasticsearch,
+      spaces: deps.spaces,
+      logger: deps.logger,
+      getToolRegistry: toolsStart.getRegistry,
+      uiSettings: deps.uiSettings,
+      savedObjects: deps.savedObjects,
+      getPrincipalKey,
+    });
+    // registered at start, as a plugin registers a skill after setup: `setup().registerSkill`
+    // only takes allow-listed ids
+    await (skillsRegistered ??= Promise.all(
+      skills.map((skill) => skillsStart.registerSkill(skill))
+    ));
     const manager = new RunnerManager(
       {
         ...deps,
+        toolsService: toolsStart,
+        skillServiceStart: skillsStart,
+        experimentalFeatures: { ...deps.experimentalFeatures, skills: skills.length > 0 },
         toolManager: createToolManager(),
         attachmentsService: attachmentsStart,
         attachmentStateManager: attachmentsStart.createStateManager(received.attachments ?? []),
@@ -313,43 +364,15 @@ const toRegistration = (tool: ScenarioTool): BuiltinToolDefinition => ({
   },
 });
 
-/** A read-only registry over the scenario's tools, converted as the builtin provider would. */
-const createScenarioToolRegistry = (
-  tools: ScenarioTool[],
-  request: ToolHandlerContext['request']
-): ToolRegistry => {
-  const definition = getBuiltinToolType();
-  const cache = new AvailabilityCache();
-  const internal = new Map<string, InternalToolDefinition>(
-    tools.map((tool) => [
-      tool.id,
-      convertTool({
-        tool: toRegistration(tool),
-        definition,
-        context: { request, spaceId },
-        cache,
-      }),
-    ])
-  );
-  const unsupported = (operation: string) => async (): Promise<never> => {
-    throw new Error(`${operation} is not supported by the scenario tool registry`);
-  };
-  return {
-    has: async (toolId) => internal.has(toolId),
-    get: async (toolId) => {
-      const tool = internal.get(toolId);
-      if (!tool) {
-        throw createToolNotFoundError({ toolId });
-      }
-      return tool;
-    },
-    list: async () => internal.values().toArray(),
-    create: unsupported('create'),
-    update: unsupported('update'),
-    delete: unsupported('delete'),
-    execute: unsupported('execute'),
-  };
-};
+const toSkillDefinition = (skill: ScenarioSkill): SkillDefinition =>
+  ({
+    id: skill.id,
+    name: skill.name,
+    basePath: 'skills/platform',
+    description: skill.description ?? `The ${skill.name} skill.`,
+    content: skill.content ?? `How to use the ${skill.name} skill.`,
+    getRegistryTools: () => skill.tools ?? [],
+  }) as SkillDefinition;
 
 const toTypeDefinition = (type: ScenarioAttachmentType): AttachmentTypeDefinition =>
   ({
