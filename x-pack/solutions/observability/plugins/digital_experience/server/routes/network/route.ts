@@ -12,6 +12,7 @@ import {
   applicationTabRouteParams,
   toApplicationSearch,
 } from '../application_tab_route';
+import { addRemoteClusters } from '../../../common/indices';
 import { getBackendTraceIndices } from '../../lib/otel/backend_spans';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
 import { getOtelNetwork } from './otel/get_otel_network';
@@ -27,12 +28,17 @@ export const networkRouteRepository = createDigitalExperienceServerRoute({
   params: applicationTabRouteParams,
   handler: async (resources): Promise<ApplicationNetworkResponse> => {
     const { context, logger, plugins } = resources;
+    const search = await toApplicationSearch(resources);
     return getOtelNetwork({
-      ...(await toApplicationSearch(resources)),
+      ...search,
       logger,
+      // The backend spans of a request found on a remote cluster are on that cluster.
       getBackendIndices: async () => {
         const { savedObjects } = await context.core;
-        return getBackendTraceIndices(plugins.apmDataAccess, savedObjects.client);
+        return addRemoteClusters(
+          await getBackendTraceIndices(plugins.apmDataAccess, savedObjects.client),
+          search.indices.remoteClusters
+        );
       },
     });
   },

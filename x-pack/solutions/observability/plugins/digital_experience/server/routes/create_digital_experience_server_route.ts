@@ -60,14 +60,33 @@ const withCpsRouting = <T extends DigitalExperienceRouteHandlerResources>(resour
   if (!isCrossProjectSearch()) {
     return resources;
   }
-  const core = context.core.then(async (coreContext) => ({
-    ...coreContext,
-    elasticsearch: { ...coreContext.elasticsearch, client: await getCpsScopedClient(request) },
-    isCrossProjectSearch: true,
-  }));
-  // Both keep everything else as it is, evaluated when a route asks for it.
-  const routedContext = Object.create(context, { core: { value: core } });
-  return Object.create(resources, { context: { value: routedContext } });
+  // Proxies, not copies: the core context keeps its fields as getters of its class, over private
+  // fields, which a spread or `Object.create` would not carry (`savedObjects`, `uiSettings` and the
+  // rest would be undefined), and which must run on the original. Only what changes is overridden.
+  const routedCore = context.core.then(async (coreContext) => {
+    const client = await getCpsScopedClient(request);
+    return new Proxy(coreContext, {
+      get: (target, property) => {
+        if (property === 'elasticsearch') {
+          return { client };
+        }
+        if (property === 'isCrossProjectSearch') {
+          return true;
+        }
+        return Reflect.get(target, property, target);
+      },
+      has: (target, property) =>
+        property === 'isCrossProjectSearch' || Reflect.has(target, property),
+    });
+  });
+  const routedContext = new Proxy(context, {
+    get: (target, property) =>
+      property === 'core' ? routedCore : Reflect.get(target, property, target),
+  });
+  return new Proxy(resources, {
+    get: (target, property) =>
+      property === 'context' ? routedContext : Reflect.get(target, property, target),
+  });
 };
 
 const createServerRoute = createServerRouteFactory<

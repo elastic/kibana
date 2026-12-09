@@ -121,6 +121,27 @@ export const searchesCluster = (
   alias: string
 ): boolean => remoteClusters.includes('*') || remoteClusters.includes(alias);
 
+/**
+ * An index expression, a comma-separated list of patterns that may exclude some with `-`, with the
+ * same patterns on every remote cluster after it, an exclusion on each too. Used for indices that
+ * are configured for this cluster alone, e.g. those APM reads backend spans from.
+ */
+export const addRemoteClusters = (
+  indexExpression: string,
+  remoteClusters: readonly string[]
+): string => {
+  const patterns = indexExpression
+    .split(',')
+    .map((pattern) => pattern.trim())
+    .filter((pattern) => pattern.length > 0);
+  const onRemote = (pattern: string, alias: string) =>
+    pattern.startsWith('-') ? `-${alias}:${pattern.slice(1)}` : `${alias}:${pattern}`;
+  return [
+    ...patterns,
+    ...remoteClusters.flatMap((alias) => patterns.map((pattern) => onRemote(pattern, alias))),
+  ].join(',');
+};
+
 /** The sources of an index expression, one per comma-separated entry, for a query composer. */
 export const toSources = (indexExpression: string): string[] => indexExpression.split(',');
 

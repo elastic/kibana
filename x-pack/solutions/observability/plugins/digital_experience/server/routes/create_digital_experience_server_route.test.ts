@@ -156,13 +156,54 @@ describe('createDigitalExperienceServerRoute', () => {
 
       expect(getCpsScopedClient).toHaveBeenCalledWith(request);
       const [{ context }] = handler.mock.calls[0];
-      await expect(context.core).resolves.toEqual(
-        expect.objectContaining({
-          elasticsearch: { client: cpsClient },
-          isCrossProjectSearch: true,
-        })
-      );
+      const core = await context.core;
+      expect(core.elasticsearch).toEqual({ client: cpsClient });
+      expect(core.isCrossProjectSearch).toBe(true);
       // The rest of the context is the request's own.
+      await expect(context.licensing).resolves.toEqual({ id: 'licensing' });
+    });
+
+    it('keeps the rest of the core context, whose fields are getters of its class over private fields', async () => {
+      // As the real `CoreRouteHandlerContext`: a spread or `Object.create` of it loses these.
+      class ClassBackedCoreContext {
+        #savedObjects = { client: { id: 'saved objects client' } };
+        #uiSettings = { client: { id: 'ui settings client' } };
+
+        public get savedObjects() {
+          return this.#savedObjects;
+        }
+
+        public get uiSettings() {
+          return this.#uiSettings;
+        }
+
+        public get elasticsearch() {
+          return { client: { id: 'origin client' } };
+        }
+
+        public get featureFlags() {
+          return { getBooleanValue: async () => true };
+        }
+      }
+      const handler = jest.fn().mockResolvedValue({ ok: true });
+      const { resources, cpsClient } = createResources(true, true);
+      const classBacked = {
+        ...resources,
+        context: {
+          core: Promise.resolve(new ClassBackedCoreContext()),
+          licensing: Promise.resolve({ id: 'licensing' }),
+        },
+      };
+
+      await wrap(handler)(classBacked);
+
+      const [{ context }] = handler.mock.calls[0];
+      const core = await context.core;
+      expect(core.savedObjects.client).toEqual({ id: 'saved objects client' });
+      expect(core.uiSettings.client).toEqual({ id: 'ui settings client' });
+      expect(core.elasticsearch.client).toBe(cpsClient);
+      expect(core.isCrossProjectSearch).toBe(true);
+      expect('isCrossProjectSearch' in core).toBe(true);
       await expect(context.licensing).resolves.toEqual({ id: 'licensing' });
     });
 

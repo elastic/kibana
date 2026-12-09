@@ -59,6 +59,7 @@ import { LOAD_FAILED_MESSAGE, toReadError } from '../read_error';
 import { serviceNameParam } from '../params';
 import {
   REMOTE_CLUSTER_NAME_MAX_LENGTH,
+  addRemoteClusters,
   resolveClusterIndices,
   searchesCluster,
 } from '../../../common/indices';
@@ -540,9 +541,13 @@ const visitsRoute = createDigitalExperienceServerRoute({
         client: elasticsearch.client.asCurrentUser,
         logger,
       }),
+      // The backend spans of a session found on a remote cluster are on that cluster.
       getBackendIndices: async () => {
         const { savedObjects } = await context.core;
-        return getBackendTraceIndices(plugins.apmDataAccess, savedObjects.client);
+        return addRemoteClusters(
+          await getBackendTraceIndices(plugins.apmDataAccess, savedObjects.client),
+          indices.remoteClusters
+        );
       },
       logger,
     });
@@ -614,8 +619,14 @@ const replayEventsRoute = createDigitalExperienceServerRoute({
     const indices = await getIndices(context.core, logger);
     const cluster = params.query?.cluster;
     // A session lives on one cluster, so its recording is read from that one alone: another
-    // cluster being down must not fail it. Only a cluster the space searches can be named.
-    if (cluster !== undefined && !searchesCluster(indices, cluster)) {
+    // cluster being down must not fail it. Only a cluster the space searches can be named. Under
+    // cross-project search the name is the prefix of a linked project, which the space's routing
+    // scopes, so there is no list of clusters to hold it against.
+    if (
+      cluster !== undefined &&
+      !indices.isCrossProjectSearch &&
+      !searchesCluster(indices, cluster)
+    ) {
       throw badRequest(`The space does not search the cluster [${cluster}]`);
     }
     try {

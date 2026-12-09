@@ -1103,6 +1103,20 @@ describe('sessions routes', () => {
       );
     });
 
+    it("reads a linked project's recording under cross-project search, which has no list of clusters", async () => {
+      await runHandler(SESSION_REPLAY_EVENTS_ENDPOINT, {
+        params: { path: PATH, query: { cluster: 'linked-project' } },
+        configureCore: (coreContext) => {
+          Object.assign(coreContext, { isCrossProjectSearch: true });
+        },
+      }).result;
+
+      expect(getSessionReplayEvents).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ ...PATH, indices: resolveClusterIndices('linked-project') })
+      );
+    });
+
     it('refuses a cluster the space does not search', async () => {
       await expect(
         runHandler(SESSION_REPLAY_EVENTS_ENDPOINT, {

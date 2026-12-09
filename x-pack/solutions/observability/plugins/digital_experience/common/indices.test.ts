@@ -8,6 +8,7 @@
 import {
   CROSS_PROJECT_INDICES,
   LOCAL_INDICES,
+  addRemoteClusters,
   getRemoteClusterAliases,
   resolveIndices,
   searchesCluster,
@@ -115,5 +116,25 @@ describe('searchesCluster', () => {
 
   it('is false for every cluster when only this cluster is searched', () => {
     expect(searchesCluster(LOCAL_INDICES, 'eu-west')).toBe(false);
+  });
+});
+
+describe('addRemoteClusters', () => {
+  it('adds the same patterns on every remote cluster after the cluster own', () => {
+    expect(addRemoteClusters('traces-apm*,traces-*.otel-*', ['eu-west', '*'])).toBe(
+      'traces-apm*,traces-*.otel-*,eu-west:traces-apm*,eu-west:traces-*.otel-*,*:traces-apm*,*:traces-*.otel-*'
+    );
+  });
+
+  it('puts an exclusion on the remote clusters too, after the cluster alias', () => {
+    expect(addRemoteClusters('traces-*,-traces-private*', ['eu-west'])).toBe(
+      'traces-*,-traces-private*,eu-west:traces-*,-eu-west:traces-private*'
+    );
+  });
+
+  it('leaves the expression as it is, trimmed, without remote clusters', () => {
+    expect(addRemoteClusters(' traces-apm* , traces-*.otel-* ', [])).toBe(
+      'traces-apm*,traces-*.otel-*'
+    );
   });
 });
