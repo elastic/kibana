@@ -16,7 +16,8 @@ import {
   EuiTimeline,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
-import { useVirtualizer } from '@tanstack/react-virtual';
+import type { Range } from '@tanstack/react-virtual';
+import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual';
 import { getScrollContainer } from '@kbn/core-chrome-layout';
 
 import React, { useMemo } from 'react';
@@ -34,6 +35,7 @@ import { useHighlightLinkedComment } from './hooks/use_highlight_linked_comment'
 import { useScrollMargin } from './hooks/use_scroll_margin';
 import { CollapsedActivityPreview } from './collapsed_activity_preview';
 import { useRegisterActivityCollapseControls } from './activity_collapse_context';
+import { ADD_COMMENT_ACTION_ID } from './constants';
 import * as i18n from './translations';
 
 const getCommentListCss = (euiTheme: EuiThemeComputed<{}>) => css`
@@ -270,10 +272,26 @@ export const UserActionsList = React.memo(
       ]
     );
 
+    const commentEditorIndex = useMemo(
+      () => comments.findIndex(({ actionId }) => actionId === ADD_COMMENT_ACTION_ID),
+      [comments]
+    );
+    // Quoting writes into the comment editor, so its row stays mounted when it is out of view.
+    const rangeExtractor = React.useCallback(
+      (range: Range) => {
+        const indexes = defaultRangeExtractor(range);
+        return commentEditorIndex < 0 || indexes.includes(commentEditorIndex)
+          ? indexes
+          : [...indexes, commentEditorIndex].sort((a, b) => a - b);
+      },
+      [commentEditorIndex]
+    );
+
     const listRef = React.useRef<HTMLDivElement>(null);
     const scrollMargin = useScrollMargin(listRef);
     const rowVirtualizer = useVirtualizer({
       count: collapsibleComments.length,
+      rangeExtractor,
       getScrollElement: getScrollContainer, // the page scrolls, not the list
       scrollMargin,
       estimateSize: () => 200, // guess of size
