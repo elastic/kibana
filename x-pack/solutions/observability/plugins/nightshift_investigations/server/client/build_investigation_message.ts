@@ -340,8 +340,10 @@ export interface ExternalAlertRecoveredMessageInput {
   ruleTypeId?: string;
   alertStart?: string;
   connectorId?: string;
-  /** The last check that saw the alert firing, or the post when no check did. */
-  firingAt: string;
+  /** When the alert post arrived; a reference point, not an observation of the alert firing. */
+  postReceivedAt: string;
+  /** The last check that saw the alert firing; absent when no check did. */
+  firingSeenAt?: string;
   /** The check that saw it recovered. */
   recoveredBy: string;
   /** When the alerting system says it recovered, if it said. */
@@ -360,7 +362,8 @@ export function buildExternalAlertRecoveredFollowUpMessage({
   ruleTypeId,
   alertStart,
   connectorId,
-  firingAt,
+  postReceivedAt,
+  firingSeenAt,
   recoveredBy,
   reportedRecoveredAt,
 }: ExternalAlertRecoveredMessageInput): string {
@@ -370,10 +373,13 @@ export function buildExternalAlertRecoveredFollowUpMessage({
     ruleId ? `rule ${sanitize(ruleId)}` : undefined,
     ruleTypeId ? `type ${sanitize(ruleTypeId)}` : undefined,
   ].filter(isString);
+  const window = firingSeenAt
+    ? `was seen firing at ${sanitize(firingSeenAt)} and recovered by ${sanitize(recoveredBy)}`
+    : `was posted about at ${sanitize(postReceivedAt)} and seen recovered by ${sanitize(
+        recoveredBy
+      )}; no check saw it firing, so it may have recovered before the post`;
   const lines = [
-    `Alert "${sanitize(ruleName || alertUuid)}" (${identifiers.join(
-      ', '
-    )}) was firing at ${sanitize(firingAt)} and recovered by ${sanitize(recoveredBy)}${
+    `Alert "${sanitize(ruleName || alertUuid)}" (${identifiers.join(', ')}) ${window}${
       alertStart ? `, first active at ${sanitize(alertStart)}` : ''
     }.`,
     reportedRecoveredAt

@@ -121,13 +121,13 @@ const setup = ({
     isEnabled: () => enabled,
     adapterContext: { actionsClient: {} },
     getInvestigationStatuses: jest.fn(async () => new Map(Object.entries(statuses))),
-    getLatestRecoveryRoundAt: jest.fn().mockResolvedValue(undefined),
+    getLatestRecoveryRound: jest.fn().mockResolvedValue({ found: true }),
     followUpExternalAlertRecovery: jest.fn().mockResolvedValue({ execution_id: 'exec-9' }),
     telemetry,
     logger: loggingSystemMock.createLogger(),
     now: () => NOW,
   } as unknown as PollAlertOutcomesDeps & {
-    getLatestRecoveryRoundAt: jest.Mock;
+    getLatestRecoveryRound: jest.Mock;
     followUpExternalAlertRecovery: jest.Mock;
     telemetry: typeof telemetry;
   };
@@ -195,7 +195,8 @@ describe('pollAlertOutcomes', () => {
     expect(deps.followUpExternalAlertRecovery).toHaveBeenCalledWith(
       expect.objectContaining({ investigation_id: 'inv-1', ref: tracking().ref }),
       {
-        firingAt: iso(NOW - 5 * 60_000),
+        postReceivedAt: tracking().post_received_at,
+        firingSeenAt: iso(NOW - 5 * 60_000),
         recoveredBy: iso(NOW),
         reportedRecoveredAt: iso(NOW - 3 * 60_000),
       }
@@ -204,6 +205,7 @@ describe('pollAlertOutcomes', () => {
       state: 'recovered',
       recovery_execution_id: 'exec-9',
       recovered_seen_at: iso(NOW),
+      reported_recovered_at: iso(NOW - 3 * 60_000),
     });
     expect(telemetry.reportAlertOutcome).toHaveBeenCalledWith({
       transition: 'recovered',
@@ -223,12 +225,12 @@ describe('pollAlertOutcomes', () => {
     expect(deps.followUpExternalAlertRecovery).toHaveBeenCalledTimes(1);
   });
 
-  it('uses the post time as the firing time before the first check', async () => {
+  it('passes no firing observation when no check saw the alert firing', async () => {
     const { store, poll, deps } = setup({ results: { 'alert-1': { status: 'recovered' } } });
     store.put(tracking({ last_firing_at: undefined }));
     await poll();
     expect(deps.followUpExternalAlertRecovery.mock.calls[0][1]).toEqual({
-      firingAt: tracking().post_received_at,
+      postReceivedAt: tracking().post_received_at,
       recoveredBy: iso(NOW),
     });
   });
@@ -270,20 +272,24 @@ describe('pollAlertOutcomes', () => {
   });
 
   describe('stuck recoveries', () => {
-    const stuck = () =>
+    const stuck = (overrides: Partial<TrackingRecord> = {}) =>
       tracking({
         state: 'recovering',
         recovering_since: iso(NOW - RECOVERING_RETRY_AFTER_MS - 1000),
         recovered_seen_at: iso(NOW - RECOVERING_RETRY_AFTER_MS - 1000),
+        reported_recovered_at: iso(NOW - RECOVERING_RETRY_AFTER_MS - 4000),
+        ...overrides,
       });
 
-    it('retries the round of a claim a crash left behind', async () => {
+    it('retries the round of a claim a crash left behind, with the reported recovery time', async () => {
       const { store, poll, deps } = setup();
       store.put(stuck());
       await expect(poll()).resolves.toMatchObject({ recovered: 1 });
       expect(deps.followUpExternalAlertRecovery.mock.calls[0][1]).toEqual({
-        firingAt: stuck().last_firing_at,
+        postReceivedAt: stuck().post_received_at,
+        firingSeenAt: stuck().last_firing_at,
         recoveredBy: stuck().recovered_seen_at,
+        reportedRecoveredAt: stuck().reported_recovered_at,
       });
       expect(store.record('inv-1')).toMatchObject({
         state: 'recovered',
@@ -293,7 +299,10 @@ describe('pollAlertOutcomes', () => {
 
     it('does not queue a second round when the first one exists', async () => {
       const { store, poll, deps } = setup();
-      deps.getLatestRecoveryRoundAt.mockResolvedValue(iso(NOW - RECOVERING_RETRY_AFTER_MS));
+      deps.getLatestRecoveryRound.mockResolvedValue({
+        found: true,
+        startedAt: iso(NOW - RECOVERING_RETRY_AFTER_MS),
+      });
       store.put(stuck());
       await poll();
       expect(deps.followUpExternalAlertRecovery).not.toHaveBeenCalled();
@@ -302,7 +311,10 @@ describe('pollAlertOutcomes', () => {
 
     it('ignores a recovery round from before the claim', async () => {
       const { store, poll, deps } = setup();
-      deps.getLatestRecoveryRoundAt.mockResolvedValue(iso(NOW - 2 * 60 * 60_000));
+      deps.getLatestRecoveryRound.mockResolvedValue({
+        found: true,
+        startedAt: iso(NOW - 2 * 60 * 60_000),
+      });
       store.put(stuck());
       await poll();
       expect(deps.followUpExternalAlertRecovery).toHaveBeenCalledTimes(1);
@@ -314,6 +326,50 @@ describe('pollAlertOutcomes', () => {
       store.put({ ...stuck(), recovering_since: iso(NOW - 60_000) });
       await poll();
       expect(deps.followUpExternalAlertRecovery).not.toHaveBeenCalled();
+    });
+
+    it('stops the claim of a deleted investigation and keeps polling', async () => {
+      const { store, poll, deps } = setup();
+      deps.getLatestRecoveryRound.mockResolvedValue({ found: false });
+      store.put(stuck());
+      store.put(tracking({ investigation_id: 'inv-2' }));
+      (deps.getInvestigationStatuses as jest.Mock).mockResolvedValue(new Map([['inv-2', 'open']]));
+      await expect(poll()).resolves.toMatchObject({ stopped: 1, checked: 1 });
+      expect(store.record('inv-1')).toMatchObject({
+        state: 'stopped',
+        stop_reason: 'investigation_closed',
+      });
+      expect(deps.followUpExternalAlertRecovery).not.toHaveBeenCalled();
+    });
+
+    it('defers a claim whose rounds cannot be read, without stalling the space', async () => {
+      const { store, poll, deps } = setup();
+      deps.getLatestRecoveryRound.mockRejectedValue(new Error('forbidden'));
+      store.put(stuck());
+      store.put(tracking({ investigation_id: 'inv-2' }));
+      (deps.getInvestigationStatuses as jest.Mock).mockResolvedValue(new Map([['inv-2', 'open']]));
+      await expect(poll()).resolves.toMatchObject({ errors: 1, checked: 1 });
+      expect(store.record('inv-1')).toMatchObject({
+        state: 'recovering',
+        recovering_since: iso(NOW),
+      });
+      expect(deps.followUpExternalAlertRecovery).not.toHaveBeenCalled();
+    });
+
+    it('queues nothing when the round lookup uses up the budget', async () => {
+      const { store, deps } = setup();
+      let clock = NOW;
+      deps.now = () => clock;
+      deps.getLatestRecoveryRound.mockImplementation(async () => {
+        clock = NOW + 61_000;
+        return { found: true };
+      });
+      store.put(stuck());
+      await expect(
+        pollAlertOutcomes(deps, { spaceId: 'default', deadline: NOW + 60_000 })
+      ).resolves.toMatchObject({ timed_out: true });
+      expect(deps.followUpExternalAlertRecovery).not.toHaveBeenCalled();
+      expect(store.record('inv-1').recovering_since).toBe(stuck().recovering_since);
     });
   });
 

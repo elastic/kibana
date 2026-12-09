@@ -3922,7 +3922,8 @@ describe('NightshiftInvestigationsClient.followUpExternalAlertRecovery()', () =>
     },
   };
   const WINDOW = {
-    firingAt: '2026-11-24T10:20:00.000Z',
+    postReceivedAt: '2026-11-24T10:00:00.000Z',
+    firingSeenAt: '2026-11-24T10:20:00.000Z',
     recoveredBy: '2026-11-24T10:25:00.000Z',
   };
 
@@ -3950,7 +3951,7 @@ describe('NightshiftInvestigationsClient.followUpExternalAlertRecovery()', () =>
       {
         investigation_id: 'inv-1',
         message: expect.stringContaining(
-          'was firing at 2026-11-24T10:20:00.000Z and recovered by 2026-11-24T10:25:00.000Z'
+          'was seen firing at 2026-11-24T10:20:00.000Z and recovered by 2026-11-24T10:25:00.000Z'
         ),
         context: {
           source: 'alert',

@@ -31,16 +31,39 @@ export interface PollAlertOutcomesDeps {
    * only an explicit `closed` stops tracking.
    */
   getInvestigationStatuses: (ids: string[]) => Promise<Map<string, 'open' | 'closed'>>;
-  /** When the investigation's latest alert recovery round started, if it has one. */
-  getLatestRecoveryRoundAt: (investigationId: string) => Promise<string | undefined>;
+  /**
+   * When the investigation's latest alert recovery round started, if it has one; `found: false`
+   * when the investigation no longer exists.
+   */
+  getLatestRecoveryRound: (
+    investigationId: string
+  ) => Promise<{ found: false } | { found: true; startedAt?: string }>;
   followUpExternalAlertRecovery: (
     record: TrackingRecord & { ref: AlertRef },
-    checkWindow: { firingAt: string; recoveredBy: string; reportedRecoveredAt?: string }
+    checkWindow: RecoveryWindow
   ) => Promise<{ execution_id: string } | undefined>;
   telemetry?: NightshiftTelemetryClient;
   logger: Logger;
   now?: () => number;
 }
+
+/** What polling knows about when the alert recovered, for the recovery round's brief. */
+export interface RecoveryWindow {
+  postReceivedAt: string;
+  /** The last check that saw the alert firing; absent when no check did. */
+  firingSeenAt?: string;
+  /** The check that saw it recovered. */
+  recoveredBy: string;
+  /** When the alerting system says it recovered, if it said. */
+  reportedRecoveredAt?: string;
+}
+
+const recoveryWindowOf = (record: TrackingRecord, recoveredBy: string): RecoveryWindow => ({
+  postReceivedAt: record.post_received_at,
+  ...(record.last_firing_at ? { firingSeenAt: record.last_firing_at } : {}),
+  recoveredBy,
+  ...(record.reported_recovered_at ? { reportedRecoveredAt: record.reported_recovered_at } : {}),
+});
 
 export interface PollAlertOutcomesResult {
   checked: number;
@@ -114,7 +137,7 @@ export const pollAlertOutcomes = async (
   /** Queues the round for a claimed record and records its execution; a failure leaves it claimed. */
   const queueRound = async (
     claimed: StoredTrackingRecord,
-    checkWindow: { firingAt: string; recoveredBy: string; reportedRecoveredAt?: string },
+    checkWindow: RecoveryWindow,
     at: number
   ) => {
     const { record } = claimed;
@@ -158,6 +181,9 @@ export const pollAlertOutcomes = async (
       state: 'recovering',
       recovering_since: iso,
       recovered_seen_at: iso,
+      ...(check.status === 'recovered' && check.recovered_at
+        ? { reported_recovered_at: check.recovered_at }
+        : {}),
       last_status: 'recovered',
       last_checked_at: iso,
       check_count: (stored.record.check_count ?? 0) + 1,
@@ -173,17 +199,7 @@ export const pollAlertOutcomes = async (
       ...(lag !== undefined ? { detection_lag_seconds: lag } : {}),
       ...(tracked !== undefined ? { tracked_seconds: tracked } : {}),
     });
-    await queueRound(
-      claimed,
-      {
-        firingAt: stored.record.last_firing_at ?? stored.record.post_received_at,
-        recoveredBy: iso,
-        ...(check.status === 'recovered' && check.recovered_at
-          ? { reportedRecoveredAt: check.recovered_at }
-          : {}),
-      },
-      at
-    );
+    await queueRound(claimed, recoveryWindowOf(claimed.record, iso), at);
   };
 
   /** Retries claims a crash left without a round, unless the round exists after all. */
@@ -195,14 +211,36 @@ export const pollAlertOutcomes = async (
     });
     for (const stored of stuck) {
       if (!hasTime()) return;
+      const since = stored.record.recovering_since ?? stored.record.updated_at;
+      let latestRound: Awaited<ReturnType<PollAlertOutcomesDeps['getLatestRecoveryRound']>>;
+      try {
+        latestRound = await deps.getLatestRecoveryRound(stored.record.investigation_id);
+      } catch (error) {
+        // One unreadable investigation must not stall the space; retry it after the others.
+        result.errors++;
+        logger.warn(
+          `Could not read the rounds of investigation "${stored.record.investigation_id}": ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+        await trackingStore.update(stored, {
+          recovering_since: new Date(clock()).toISOString(),
+          updated_at: new Date(clock()).toISOString(),
+        });
+        continue;
+      }
       const at = clock();
       const iso = new Date(at).toISOString();
-      const since = stored.record.recovering_since ?? stored.record.updated_at;
-      const latestRound = await deps.getLatestRecoveryRoundAt(stored.record.investigation_id);
-      if (latestRound && Date.parse(latestRound) >= Date.parse(since)) {
+      if (!latestRound.found) {
+        await stop(stored, 'investigation_closed', at);
+        continue;
+      }
+      if (latestRound.startedAt && Date.parse(latestRound.startedAt) >= Date.parse(since)) {
         await trackingStore.update(stored, { state: 'recovered', updated_at: iso });
         continue;
       }
+      // The lookup can use up the budget; save the checkpoint rather than start more work.
+      if (!hasTime()) return;
       const reclaimed = await trackingStore.update(stored, {
         recovering_since: iso,
         updated_at: iso,
@@ -210,10 +248,7 @@ export const pollAlertOutcomes = async (
       if (!reclaimed) continue;
       await queueRound(
         reclaimed,
-        {
-          firingAt: stored.record.last_firing_at ?? stored.record.post_received_at,
-          recoveredBy: stored.record.recovered_seen_at ?? since,
-        },
+        recoveryWindowOf(reclaimed.record, stored.record.recovered_seen_at ?? since),
         at
       );
     }

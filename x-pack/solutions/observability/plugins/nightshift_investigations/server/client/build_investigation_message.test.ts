@@ -419,7 +419,8 @@ describe('buildExternalAlertRecoveredFollowUpMessage', () => {
     ruleTypeId: '.es-query',
     alertStart: '2026-11-24T09:58:00.000Z',
     connectorId: 'remote-es',
-    firingAt: '2026-11-24T10:20:00.000Z',
+    postReceivedAt: '2026-11-24T10:00:00.000Z',
+    firingSeenAt: '2026-11-24T10:20:00.000Z',
     recoveredBy: '2026-11-24T10:25:00.000Z',
   };
 
@@ -431,7 +432,7 @@ describe('buildExternalAlertRecoveredFollowUpMessage', () => {
     expect(message).toContain(
       [
         '<alert_data>',
-        'Alert "High error rate" (UUID alert-1, instance "host-a", rule rule-1, type .es-query) was firing at 2026-11-24T10:20:00.000Z and recovered by 2026-11-24T10:25:00.000Z, first active at 2026-11-24T09:58:00.000Z.',
+        'Alert "High error rate" (UUID alert-1, instance "host-a", rule rule-1, type .es-query) was seen firing at 2026-11-24T10:20:00.000Z and recovered by 2026-11-24T10:25:00.000Z, first active at 2026-11-24T09:58:00.000Z.',
         'The alerting system recorded the recovery at 2026-11-24T10:22:10.000Z.',
         'Determine the actual recovery time from telemetry.',
       ].join('\n')
@@ -450,10 +451,22 @@ describe('buildExternalAlertRecoveredFollowUpMessage', () => {
     const message = buildExternalAlertRecoveredFollowUpMessage({
       alertUuid: 'alert-1',
       connectorId: 'remote-es',
-      firingAt: '2026-11-24T10:20:00.000Z',
+      postReceivedAt: '2026-11-24T10:00:00.000Z',
+      firingSeenAt: '2026-11-24T10:20:00.000Z',
       recoveredBy: '2026-11-24T10:25:00.000Z',
     });
-    expect(message).toContain('Alert "alert-1" (UUID alert-1) was firing at');
+    expect(message).toContain('Alert "alert-1" (UUID alert-1) was seen firing at');
+  });
+
+  it('presents the post time as a reference, not a firing observation, when no check saw it firing', () => {
+    const message = buildExternalAlertRecoveredFollowUpMessage({
+      ...external,
+      firingSeenAt: undefined,
+    });
+    expect(message).toContain(
+      'was posted about at 2026-11-24T10:00:00.000Z and seen recovered by 2026-11-24T10:25:00.000Z; no check saw it firing, so it may have recovered before the post'
+    );
+    expect(message).not.toContain('was seen firing');
   });
 });
 

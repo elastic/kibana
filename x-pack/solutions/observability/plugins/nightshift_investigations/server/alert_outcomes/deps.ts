@@ -188,10 +188,19 @@ export const createAlertOutcomeServices = (
               status,
             ])
           ),
-        getLatestRecoveryRoundAt: async (id) =>
-          (await conversations.get(id)).rounds
-            .filter((round) => isAlertRecoveryRound(round.input?.message))
-            .at(-1)?.started_at,
+        getLatestRecoveryRound: async (id) => {
+          const conversation = await conversations.get(id).catch((error) => {
+            if (isConversationNotFoundError(error)) return undefined;
+            throw error;
+          });
+          if (!conversation) return { found: false };
+          return {
+            found: true,
+            startedAt: conversation.rounds
+              .filter((round) => isAlertRecoveryRound(round.input?.message))
+              .at(-1)?.started_at,
+          };
+        },
         followUpExternalAlertRecovery: (record, checkWindow) =>
           deps
             .getInvestigationsClient(request, spaceId)
