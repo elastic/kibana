@@ -193,7 +193,16 @@ function SessionDetail({
   /** The part of the page the link to it asked to bring into view. */
   focus?: SessionDetailFocus;
 }) {
-  const { session, pageVisits, pageVisitsTruncated, markers, markersTruncated, counts } = detail;
+  const {
+    session,
+    pageVisits,
+    pageVisitsTruncated,
+    markers,
+    markersTruncated,
+    clickMarkers,
+    clickMarkersTruncated,
+    counts,
+  } = detail;
   const { euiTheme } = useEuiTheme();
   const [filters, setFilters] = useState<ActivityFilters>(() => ({
     kinds: new Set(ACTIVITY_KINDS),
@@ -280,10 +289,10 @@ function SessionDetail({
           ),
     [matching, pageVisits]
   );
-  // The session-level markers hold errors; what a visit's clicks were is loaded as it is opened.
+  // The session-level markers hold errors; the clicks come apart, as the replay alone marks them.
   const replayMarkers = useMemo(
-    () => toReplayMarkers(pageVisits, markers, colors),
-    [pageVisits, markers, colors]
+    () => toReplayMarkers(pageVisits, [...markers, ...clickMarkers], colors),
+    [pageVisits, markers, clickMarkers, colors]
   );
   const visibleIssues = useMemo(
     () => (visibleVisits === null ? issues : issues.filter((index) => visibleVisits.has(index))),
@@ -407,6 +416,23 @@ function SessionDetail({
             </h2>
           </EuiTitle>
           <EuiSpacer size="m" />
+          {clickMarkersTruncated && (
+            <>
+              <KbnWarningCallout
+                data-test-subj="digitalExperienceSessionClickMarkersTruncated"
+                size="s"
+                title={i18n.translate(
+                  'xpack.digitalExperience.sessionDetail.clickMarkersTruncatedTitle',
+                  {
+                    defaultMessage:
+                      'This session has more clicks than the replay can mark, so it marks only the first {shown}.',
+                    values: { shown: clickMarkers.length },
+                  }
+                )}
+              />
+              <EuiSpacer size="m" />
+            </>
+          )}
           <SessionReplay
             serviceName={session.serviceName}
             sessionId={session.sessionId}
