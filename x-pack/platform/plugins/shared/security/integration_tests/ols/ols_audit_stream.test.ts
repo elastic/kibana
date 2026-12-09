@@ -56,12 +56,12 @@ const POLICY: AccessPolicy = {
 };
 
 /**
- * Runs a read through the real Saved Objects repository, with the Security plugin's real
+ * Runs reads and writes through the real Saved Objects repository, with the Security plugin's real
  * security extension and OLS extension on the same request, and checks the audit stream that
  * the real audit service writes. Elasticsearch stores the objects. Only the privilege check is
  * mocked: it grants the request every privilege except recovery.
  */
-describe('the audit stream of a Saved Objects read with object-level security', () => {
+describe('the audit stream of Saved Objects calls with object-level security', () => {
   let root: ReturnType<typeof createRootWithCorePlugins>;
   let esServer: TestElasticsearchUtils;
   let esClient: ElasticsearchClient;
@@ -218,14 +218,21 @@ describe('the audit stream of a Saved Objects read with object-level security', 
     return { repository, getWrittenEvents };
   };
 
-  it('logs a hidden object as a failure with an OLS reason, then as an OLS denial', async () => {
-    // The repository reads as the request's user, who needs access to the Saved Objects indices.
+  /**
+   * Returns a request whose user can read and write the Saved Objects indices, because the
+   * repository calls Elasticsearch as the request's user.
+   */
+  const createRequest = () => {
     const { username, password } = systemIndicesSuperuser;
-    const request = httpServerMock.createKibanaRequest({
+    return httpServerMock.createKibanaRequest({
       headers: {
         authorization: `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`,
       },
     });
+  };
+
+  it('logs a hidden object as a failure with an OLS reason, then as an OLS denial', async () => {
+    const request = createRequest();
     const { repository, getWrittenEvents } = createRepository(request);
 
     await expect(repository.get(TYPE, 'hidden')).rejects.toMatchObject({
@@ -243,5 +250,53 @@ describe('the audit stream of a Saved Objects read with object-level security', 
       },
       { action: 'ols_denied', outcome: 'failure', errorCode: undefined, traceId: request.id },
     ]);
+  });
+
+  it('logs a refused write of a hidden object like a read, and writes nothing', async () => {
+    const request = createRequest();
+    const { repository, getWrittenEvents } = createRepository(request);
+
+    await expect(repository.update(TYPE, 'hidden', { title: 'Changed' })).rejects.toMatchObject({
+      output: { statusCode: 404 },
+    });
+
+    expect(await getWrittenEvents()).toEqual([
+      {
+        action: 'saved_object_update',
+        outcome: 'failure',
+        errorCode: 'OlsDeniedError',
+        traceId: request.id,
+      },
+      { action: 'ols_denied', outcome: 'failure', errorCode: undefined, traceId: request.id },
+    ]);
+    const { _source: source } = await esClient.get<{ [TYPE]: { title: string } }>({
+      index: MAIN_SAVED_OBJECT_INDEX,
+      id: `${TYPE}:hidden`,
+    });
+    expect(source?.[TYPE].title).toBe('Hidden');
+  });
+
+  it('logs the initial ACL of a new object, then the create, and stores the caller as owner', async () => {
+    const request = createRequest();
+    const { repository, getWrittenEvents } = createRepository(request);
+
+    await repository.create(TYPE, { title: 'New' }, { id: 'created' });
+
+    // `ols_create` is logged when the ACL is created. The create's own event is held in the audit
+    // scope, and the repository writes it before Elasticsearch stores the object.
+    expect(await getWrittenEvents()).toEqual([
+      { action: 'ols_create', outcome: 'unknown', errorCode: undefined, traceId: request.id },
+      {
+        action: 'saved_object_create',
+        outcome: 'unknown',
+        errorCode: undefined,
+        traceId: request.id,
+      },
+    ]);
+    const { _source: source } = await esClient.get<{ acl: { owner: object } }>({
+      index: MAIN_SAVED_OBJECT_INDEX,
+      id: `${TYPE}:created`,
+    });
+    expect(source?.acl.owner).toEqual({ type: 'user', id: 'u_user' });
   });
 });
