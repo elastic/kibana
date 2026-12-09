@@ -335,10 +335,10 @@ export function NightshiftPage(): React.ReactElement | null {
     nightshiftInvestigations?.investigationsClient != null;
 
   // Nightshift only works as its service account, so a space that is not set up shows the setup
-  // step instead of the app. A failed status read (e.g. missing privileges) does not block it.
+  // step instead of the app. The page renders while the status loads (it is not waited for), and a
+  // failed status read (e.g. missing privileges) does not block it.
   const requiresSetup = nightshiftEnabled && nightshiftInvestigations?.investigationsClient != null;
   const serviceAccount = useInvestigatorServiceAccount();
-  const isSetupPending = requiresSetup && serviceAccount.isLoading;
   const needsSetup =
     requiresSetup && serviceAccount.isSuccess && !isNightshiftSetUp(serviceAccount.data);
   useBreadcrumbs(
@@ -414,7 +414,7 @@ export function NightshiftPage(): React.ReactElement | null {
 
   // Until the space is set up, every page shows the regular onboarding, which starts at its
   // "Enable Elastic nightshift" step, for everyone: only admins can complete it.
-  if (isSetupPending || needsSetup) {
+  if (needsSetup) {
     return (
       <ObservabilityPageTemplate
         data-test-subj="nightshiftPage"
@@ -428,16 +428,10 @@ export function NightshiftPage(): React.ReactElement | null {
           restrictWidth={ONBOARDING_MAX_WIDTH}
           paddingSize={sectionPaddingSize}
         >
-          {isSetupPending ? (
-            <EuiFlexGroup justifyContent="center" data-test-subj="nightshiftSetupLoading">
-              <EuiLoadingSpinner size="xl" />
-            </EuiFlexGroup>
-          ) : (
-            <SetupNightshiftOnboarding
-              onFinish={finishOnboarding}
-              introBannerDismissal={introBannerDismissal}
-            />
-          )}
+          <SetupNightshiftOnboarding
+            onFinish={finishOnboarding}
+            introBannerDismissal={introBannerDismissal}
+          />
         </EuiPageTemplate.Section>
       </ObservabilityPageTemplate>
     );

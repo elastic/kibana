@@ -12,6 +12,8 @@ import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/co
 import {
   getInvestigationsNextPageParam,
   INVESTIGATIONS_PAGE_SIZE,
+  splitInvestigationsByState,
+  useFetchAllInvestigations,
   useFetchInvestigations,
 } from './use_fetch_investigations';
 import { useKibana } from '../../hooks/use_kibana';
@@ -144,6 +146,60 @@ describe('useFetchInvestigations', () => {
           per_page: INVESTIGATIONS_PAGE_SIZE,
           severity: ['high'],
         },
+      })
+    );
+  });
+});
+
+describe('splitInvestigationsByState', () => {
+  it('splits into in progress, open and closed in list order; closed wins over the flag', () => {
+    const closed = (id: string, inProgress = false): InvestigationSummary => ({
+      ...investigation(id, inProgress),
+      metadata: { status: 'closed' },
+    });
+    const groups = splitInvestigationsByState([
+      investigation('busy', true),
+      closed('done-1'),
+      investigation('idle', false),
+      closed('done-flagged', true),
+      investigation('busy-2', true),
+    ]);
+    expect(groups.inProgress.map(({ id }) => id)).toEqual(['busy', 'busy-2']);
+    expect(groups.open.map(({ id }) => id)).toEqual(['idle']);
+    expect(groups.closed.map(({ id }) => id)).toEqual(['done-1', 'done-flagged']);
+  });
+});
+
+describe('useFetchAllInvestigations', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockUseKibana.mockReturnValue({
+      services: { http: { get: httpGet }, agenticInvestigations: {} },
+    });
+  });
+
+  it('makes one request without status or in_progress and splits the result', async () => {
+    const closed: InvestigationSummary = {
+      ...investigation('done', false),
+      metadata: { status: 'closed' },
+    };
+    httpGet.mockResolvedValue({
+      results: [investigation('running', true), investigation('idle', false), closed],
+      pagination: { page: 1, per_page: 100, total: 3 },
+    });
+    const { result } = renderHook(() => useFetchAllInvestigations({ perPage: 100 }), {
+      wrapper: createWrapper(),
+    });
+
+    await waitFor(() => expect(result.current.investigations).toHaveLength(3));
+    expect(result.current.inProgress.map(({ id }) => id)).toEqual(['running']);
+    expect(result.current.open.map(({ id }) => id)).toEqual(['idle']);
+    expect(result.current.closed.map(({ id }) => id)).toEqual(['done']);
+    expect(httpGet).toHaveBeenCalledTimes(1);
+    expect(httpGet).toHaveBeenCalledWith(
+      '/internal/investigations/investigations',
+      expect.objectContaining({
+        query: { sort_field: 'updated_at', sort_order: 'desc', page: 1, per_page: 100 },
       })
     );
   });

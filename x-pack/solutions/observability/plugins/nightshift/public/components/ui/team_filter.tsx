@@ -9,7 +9,7 @@ import { i18n } from '@kbn/i18n';
 import React, { useMemo } from 'react';
 import { useFetchInvestigationTeams } from '../../data/investigations/use_fetch_investigation_teams';
 import { useTeams } from '../../data/ownership/use_ownership';
-import { PlainFilter, type PlainFilterOption } from './plain_filter';
+import { FilterDropdown, type FilterDropdownOption } from '../../pages/ownership/filter_dropdown';
 
 const TEAM_LABEL = i18n.translate('xpack.nightshift.teamFilter.label', { defaultMessage: 'Team' });
 const NO_TEAM = i18n.translate('xpack.nightshift.teamFilter.noTeam', {
@@ -26,15 +26,23 @@ interface TeamFilterProps {
 }
 
 /**
- * Filter by owning team, many at a time: team names with how many investigations each has, plus
- * "No team" for investigations nobody owns.
+ * Filter by owning team, many at a time: Active and Suggested teams (each with its state mark)
+ * with how many investigations each has, plus "No team" for investigations nobody owns.
  */
 export const TeamFilter = ({ selected, onChange, testSubject }: TeamFilterProps) => {
-  const { counts, none, isLoading } = useFetchInvestigationTeams();
+  const { counts, none } = useFetchInvestigationTeams();
   const { data } = useTeams();
 
-  const options = useMemo<PlainFilterOption[]>(() => {
-    const names = new Map((data?.teams ?? []).map((team) => [team.slug, team.name]));
+  const options = useMemo<FilterDropdownOption[]>(() => {
+    const records = new Map(
+      (data?.teams ?? []).map((team) => [
+        team.slug,
+        {
+          name: team.name,
+          group: team.status === 'confirmed' ? 'confirmed' : 'suggested',
+        } as const,
+      ])
+    );
     const countOf = new Map(counts.map(({ team, count }) => [team, count]));
     // A team stays listed when it has investigations or is already selected.
     const slugs = new Set([...countOf.keys(), ...selected.filter((s) => s !== NO_TEAM_VALUE)]);
@@ -42,19 +50,22 @@ export const TeamFilter = ({ selected, onChange, testSubject }: TeamFilterProps)
       { value: NO_TEAM_VALUE, label: NO_TEAM, count: none, pinned: true },
       ...[...slugs].map((slug) => ({
         value: slug,
-        label: names.get(slug) ?? slug,
+        label: records.get(slug)?.name ?? slug,
+        group: records.get(slug)?.group ?? ('other' as const),
         count: countOf.get(slug) ?? 0,
       })),
     ];
   }, [counts, data?.teams, none, selected]);
 
   return (
-    <PlainFilter
+    <FilterDropdown
       label={TEAM_LABEL}
       options={options}
+      multiple
+      grouped
       values={selected}
-      onChange={onChange}
-      isLoading={isLoading}
+      onChangeMany={onChange}
+      onClear={() => onChange([])}
       testSubject={testSubject}
     />
   );

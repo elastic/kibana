@@ -13,6 +13,7 @@ import {
   EuiBasicTable,
   EuiFieldSearch,
   EuiFilterGroup,
+  EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
   EuiHealth,
@@ -35,13 +36,17 @@ import {
 import { InvestigationCardActions } from '../../components/entities/investigation/investigation_card_actions';
 import { FilterPopover } from '../../components/ui/filter_popover';
 import { SetTeamButton } from '../../components/ui/set_team_button';
-import { getTeamCoverage } from '../../components/ui/investigation_teams';
-import { TeamCoverageBanner } from './team_coverage_banner';
 import { useUpdateInvestigationTeam } from '../../data/investigations/use_update_investigation_team';
 import { ServicesCell } from '../../components/ui/service_link';
 import { TeamCell } from '../../components/ui/team_cell';
-import { TeamFilter } from '../../components/ui/team_filter';
-import { ServiceFilter } from '../../components/ui/service_filter';
+import { InvestigationServiceFilter, InvestigationTeamFilter } from './investigation_filters';
+import { ResizableHeader, useColumnWidths } from './resizable_columns';
+
+/** The lists stay fresh five minutes and do not refetch on every refocus. */
+const LIST_CACHE = { staleTimeMs: 5 * 60_000, refetchOnWindowFocus: false } as const;
+const COLUMN_WIDTHS_KEY = 'nightshift.investigations.columnWidths';
+/** Name is the column that matters: it is never narrower than this. */
+const NAME_MIN_WIDTH = 320;
 import { useFlyoutShareUrlCustomAction } from '../../components/ui/flyout_share_url_button';
 import { SeverityBadge, SIGNIFICANT_EVENT_SEVERITY } from '../../components/ui/severity_badge';
 import { NightshiftTimeRangePicker } from '../../components/ui/time_range_picker';
@@ -55,7 +60,7 @@ import {
   type InvestigationsStateFilter,
   type InvestigationsUrlState,
 } from '../../data/investigations/investigations_url';
-import { useFetchInvestigations } from '../../data/investigations/use_fetch_investigations';
+import { useFetchAllInvestigations } from '../../data/investigations/use_fetch_investigations';
 import { useKibana } from '../../hooks/use_kibana';
 import { InvestigationsActivity, useActivityView } from './investigations_activity';
 import { InvestigationsHeatmap } from './investigations_heatmap';
@@ -127,7 +132,10 @@ const matchesState = (
   return state.includes(investigationState(investigation));
 };
 
-/** Enough rows for the Investigations table so the time picker can filter client-side. */
+/**
+ * Rows of every status in the one list call, so the time picker can filter client-side. The
+ * server caps a page at MAX_INVESTIGATIONS_PAGE_SIZE (100).
+ */
 const INVESTIGATIONS_PAGE_FETCH_SIZE = 100;
 
 export function InvestigationsPage(): React.ReactElement {
@@ -170,58 +178,25 @@ export function InvestigationsPage(): React.ReactElement {
     setDraftQuery(urlState.query);
   }, [urlState.query]);
 
-  // Newest-by-update first; severity/state/time (last update) filtered client-side for the demo.
-  const openList = useFetchInvestigations({
-    inProgress: false,
-    status: 'open',
+  // One request for every status, newest update first; the groups are split client-side, and
+  // severity/state/time (last update) are filtered client-side too.
+  const list = useFetchAllInvestigations({
     query: urlState.query || undefined,
     teams: urlState.team,
     services: urlState.service,
     sortField: 'updated_at',
     perPage: INVESTIGATIONS_PAGE_FETCH_SIZE,
-  });
-  const closedList = useFetchInvestigations({
-    inProgress: false,
-    status: 'closed',
-    query: urlState.query || undefined,
-    teams: urlState.team,
-    services: urlState.service,
-    sortField: 'updated_at',
-    perPage: INVESTIGATIONS_PAGE_FETCH_SIZE,
-  });
-  const inProgressList = useFetchInvestigations({
-    inProgress: true,
-    status: 'open',
-    query: urlState.query || undefined,
-    teams: urlState.team,
-    services: urlState.service,
-    sortField: 'updated_at',
+    ...LIST_CACHE,
   });
 
   const filteredByAttributes = useMemo(() => {
-    const seen = new Set<string>();
-    const combined: InvestigationSummary[] = [];
-    for (const list of [inProgressList, openList, closedList]) {
-      for (const investigation of list.investigations) {
-        if (seen.has(investigation.id)) {
-          continue;
-        }
-        seen.add(investigation.id);
-        combined.push(investigation);
-      }
-    }
+    const combined = [...list.inProgress, ...list.open, ...list.closed];
     return combined.filter(
       (investigation) =>
         matchesSeverity(investigation, urlState.severity) &&
         matchesState(investigation, urlState.state)
     );
-  }, [
-    closedList.investigations,
-    inProgressList.investigations,
-    openList.investigations,
-    urlState.severity,
-    urlState.state,
-  ]);
+  }, [list.closed, list.inProgress, list.open, urlState.severity, urlState.state]);
 
   const heatmapSeries = useMemo(
     () =>
@@ -240,8 +215,6 @@ export function InvestigationsPage(): React.ReactElement {
     );
     return sortInvestigationsForTable(inRange, sort);
   }, [filteredByAttributes, sort, urlState.rangeFrom, urlState.rangeTo]);
-
-  const teamCoverage = useMemo(() => getTeamCoverage(rows), [rows]);
 
   // One bulk action per investigation, using the same call as setting a team on one.
   const setTeamOnSelected = useCallback(
@@ -322,14 +295,25 @@ export function InvestigationsPage(): React.ReactElement {
     };
   }, [agentBuilder, handleFlyoutClose, selectedInvestigationId, shareInvestigationAction]);
 
+  const { widths, setWidth, reset, isCustomized } = useColumnWidths(COLUMN_WIDTHS_KEY);
+  // A dragged width wins; otherwise the column sizes to its content.
+  const widthOf = (id: string, fallback: number) => `${widths[id] ?? fallback}px`;
+  const resizable = (id: string, label: string) => (
+    <ResizableHeader id={id} label={label} onResize={setWidth} />
+  );
   const columns: Array<EuiBasicTableColumn<InvestigationSummary>> = [
     {
       field: 'title',
-      name: i18n.translate('xpack.nightshift.investigationsPage.nameColumn', {
-        defaultMessage: 'Name',
-      }),
-      // Match detections: title + subdued summary, truncated when the flyout narrows the page.
-      truncateText: true,
+      name: resizable(
+        'name',
+        i18n.translate('xpack.nightshift.investigationsPage.nameColumn', {
+          defaultMessage: 'Name',
+        })
+      ),
+      // The most important column: it takes the room the others leave, never under 320px, and
+      // cuts with an ellipsis only at the end of its two lines.
+      ...(widths.name ? { width: `${widths.name}px` } : {}),
+      minWidth: `${NAME_MIN_WIDTH}px`,
       sortable: true,
       render: (title: string, investigation: InvestigationSummary) => {
         const label = title || investigation.id;
@@ -360,10 +344,13 @@ export function InvestigationsPage(): React.ReactElement {
     },
     {
       field: 'state',
-      name: i18n.translate('xpack.nightshift.investigationsPage.stateColumn', {
-        defaultMessage: 'State',
-      }),
-      width: '120px',
+      name: resizable(
+        'state',
+        i18n.translate('xpack.nightshift.investigationsPage.stateColumn', {
+          defaultMessage: 'State',
+        })
+      ),
+      width: widthOf('state', 100),
       sortable: true,
       // Synthetic field for sorting — value comes from demo archive + status, not the API row.
       render: (_value: unknown, investigation: InvestigationSummary) => {
@@ -373,10 +360,13 @@ export function InvestigationsPage(): React.ReactElement {
     },
     {
       field: 'severity',
-      name: i18n.translate('xpack.nightshift.investigationsPage.severityColumn', {
-        defaultMessage: 'Severity',
-      }),
-      width: '100px',
+      name: resizable(
+        'severity',
+        i18n.translate('xpack.nightshift.investigationsPage.severityColumn', {
+          defaultMessage: 'Severity',
+        })
+      ),
+      width: widthOf('severity', 110),
       sortable: true,
       render: (_value: unknown, investigation: InvestigationSummary) => (
         <SeverityBadge severity={investigation.metadata.severity} textSize="s" />
@@ -384,20 +374,26 @@ export function InvestigationsPage(): React.ReactElement {
     },
     {
       field: 'metadata',
-      name: i18n.translate('xpack.nightshift.investigationsPage.teamColumn', {
-        defaultMessage: 'Teams',
-      }),
-      width: '22%',
+      name: resizable(
+        'teams',
+        i18n.translate('xpack.nightshift.investigationsPage.teamColumn', {
+          defaultMessage: 'Teams',
+        })
+      ),
+      width: widthOf('teams', 160),
       truncateText: true,
       render: (_value: unknown, investigation: InvestigationSummary) => (
         <TeamCell metadata={investigation.metadata} />
       ),
     },
     {
-      name: i18n.translate('xpack.nightshift.investigationsPage.servicesColumn', {
-        defaultMessage: 'Services',
-      }),
-      width: '22%',
+      name: resizable(
+        'services',
+        i18n.translate('xpack.nightshift.investigationsPage.servicesColumn', {
+          defaultMessage: 'Services',
+        })
+      ),
+      width: widthOf('services', 200),
       truncateText: true,
       render: (investigation: InvestigationSummary) =>
         investigation.metadata.services?.length ? (
@@ -406,10 +402,13 @@ export function InvestigationsPage(): React.ReactElement {
     },
     {
       field: 'updated_at',
-      name: i18n.translate('xpack.nightshift.investigationsPage.updatedColumn', {
-        defaultMessage: 'Last updated',
-      }),
-      width: '140px',
+      name: resizable(
+        'updated',
+        i18n.translate('xpack.nightshift.investigationsPage.updatedColumn', {
+          defaultMessage: 'Last updated',
+        })
+      ),
+      width: widthOf('updated', 120),
       sortable: true,
       render: (updatedAt: string) => <FormattedRelative value={updatedAt} />,
     },
@@ -486,17 +485,21 @@ export function InvestigationsPage(): React.ReactElement {
               onChange={(state) => replaceUrl({ ...urlState, state })}
               testSubject="nightshiftInvestigationsPageState"
             />
-            <TeamFilter
-              selected={urlState.team ?? []}
-              onChange={(team) => replaceUrl({ ...urlState, team })}
-              testSubject="nightshiftInvestigationsPageTeam"
-            />
-            <ServiceFilter
-              selected={urlState.service ?? []}
-              onChange={(service) => replaceUrl({ ...urlState, service })}
-              testSubject="nightshiftInvestigationsPageService"
-            />
           </EuiFilterGroup>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <InvestigationTeamFilter
+            selected={urlState.team ?? []}
+            onChange={(team) => replaceUrl({ ...urlState, team })}
+            testSubject="nightshiftInvestigationsPageTeam"
+          />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <InvestigationServiceFilter
+            selected={urlState.service ?? []}
+            onChange={(service) => replaceUrl({ ...urlState, service })}
+            testSubject="nightshiftInvestigationsPageService"
+          />
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <NightshiftTimeRangePicker
@@ -551,16 +554,6 @@ export function InvestigationsPage(): React.ReactElement {
 
       <EuiSpacer size="s" />
 
-      <TeamCoverageBanner
-        noTeam={teamCoverage.noTeam}
-        onReview={() => {
-          const first = rows.find(({ id }) => id === teamCoverage.firstToReview);
-          if (first) {
-            openInvestigation(first);
-          }
-        }}
-      />
-
       {selectedRows.length > 0 ? (
         <EuiFlexGroup
           gutterSize="m"
@@ -585,12 +578,32 @@ export function InvestigationsPage(): React.ReactElement {
         </EuiFlexGroup>
       ) : null}
 
+      {isCustomized ? (
+        <EuiFlexGroup justifyContent="flexEnd" responsive={false} gutterSize="none">
+          <EuiFlexItem grow={false}>
+            <EuiButtonEmpty
+              size="xs"
+              iconType="refresh"
+              onClick={reset}
+              data-test-subj="nightshiftInvestigationsResetWidths"
+            >
+              {i18n.translate('xpack.nightshift.investigationsPage.resetWidths', {
+                defaultMessage: 'Reset column widths',
+              })}
+            </EuiButtonEmpty>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      ) : null}
+
       <div
         css={css`
-          /* Let the table shrink beside the flyout instead of overflowing the page. */
+          /* Beside the flyout the table scrolls sideways rather than squeezing Name. */
           width: 100%;
           min-width: 0;
-          overflow: hidden;
+          overflow-x: auto;
+          th {
+            position: relative;
+          }
         `}
       >
         <EuiBasicTable

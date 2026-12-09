@@ -6,9 +6,15 @@
  */
 
 import { EuiButtonEmpty, EuiPopover, EuiSelectable, type EuiSelectableOption } from '@elastic/eui';
+import { isAccepted } from '@kbn/nightshift-investigations-plugin/common';
 import { i18n } from '@kbn/i18n';
 import React, { useMemo, useState } from 'react';
-import { useTeams } from '../../data/ownership/use_ownership';
+import { useOwnershipTeams } from '../../data/ownership/use_ownership_api';
+import { StateMark } from '../../pages/ownership/state_badge';
+
+const ACTIVE = i18n.translate('xpack.nightshift.setTeamButton.active', {
+  defaultMessage: 'Active',
+});
 
 const SET_TEAM = i18n.translate('xpack.nightshift.setTeamButton.label', {
   defaultMessage: 'Set team',
@@ -23,20 +29,23 @@ interface SetTeamButtonProps {
 /** Picks one accepted team, for the bulk action on the selected investigations. */
 export const SetTeamButton = ({ onSelect, testSubject }: SetTeamButtonProps) => {
   const [isOpen, setIsOpen] = useState(false);
-  const { data } = useTeams();
-  const options = useMemo<Array<EuiSelectableOption<{ value?: string }>>>(
-    () =>
-      (data?.teams ?? [])
-        .filter((team) => team.status === 'confirmed')
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((team) => ({
-          key: team.slug,
-          value: team.slug,
-          label: team.name,
-          'data-test-subj': `${testSubject}Option-${team.slug}`,
-        })),
-    [data?.teams, testSubject]
-  );
+  const { data } = useOwnershipTeams();
+  const options = useMemo<Array<EuiSelectableOption<{ value?: string }>>>(() => {
+    const active = (data?.teams ?? [])
+      .filter((team) => isAccepted(team.status))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((team) => ({
+        key: team.slug,
+        value: team.slug,
+        label: team.name,
+        prepend: <StateMark state="confirmed" testSubject={`${testSubject}Mark-${team.slug}`} />,
+        'data-test-subj': `${testSubject}Option-${team.slug}`,
+      }));
+    // Only accepted teams can be set, so Active is the one section; Suggested ones are left out.
+    return active.length === 0
+      ? []
+      : [{ key: 'group-active', label: ACTIVE, isGroupLabel: true }, ...active];
+  }, [data?.teams, testSubject]);
 
   return (
     <EuiPopover

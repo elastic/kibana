@@ -16,23 +16,3 @@ export const getInvestigationTeams = (metadata: TeamMetadata): string[] => {
     (slug): slug is string => Boolean(slug) && !removed.has(slug as string)
   );
 };
-
-export interface TeamCoverage {
-  /** Investigations with no team. */
-  noTeam: number;
-  /** The first investigation with no team, for "Review". */
-  firstToReview?: string;
-}
-
-export const getTeamCoverage = (
-  investigations: Array<{ id: string; metadata: TeamMetadata }>
-): TeamCoverage => {
-  const coverage: TeamCoverage = { noTeam: 0 };
-  for (const { id, metadata } of investigations) {
-    if (getInvestigationTeams(metadata).length === 0) {
-      coverage.noTeam++;
-      coverage.firstToReview ??= id;
-    }
-  }
-  return coverage;
-};

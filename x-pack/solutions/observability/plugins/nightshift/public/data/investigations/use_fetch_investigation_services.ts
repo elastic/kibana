@@ -18,17 +18,18 @@ interface InvestigationServicesResponse {
 }
 
 /** Services investigations concern, with how many investigations each has. */
-export const useFetchInvestigationServices = () => {
+export const useFetchInvestigationServices = ({ enabled = true }: { enabled?: boolean } = {}) => {
   const { http, agenticInvestigations } = useKibana().services;
   const { data, isLoading } = useQuery({
     queryKey: [...NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY, 'services'],
-    enabled: agenticInvestigations != null,
+    enabled: enabled && agenticInvestigations != null,
     queryFn: ({ signal }) =>
       http.get<InvestigationServicesResponse>(SHARED_INVESTIGATIONS_SERVICES_URL, {
         version: SHARED_INVESTIGATIONS_API_VERSION,
         signal,
       }),
-    staleTime: 30_000,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
   });
   return { services: data?.services ?? [], isLoading };
 };

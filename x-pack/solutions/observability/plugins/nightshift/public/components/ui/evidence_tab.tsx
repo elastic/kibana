@@ -6,37 +6,32 @@
  */
 
 import {
-  EuiButtonGroup,
+  EuiBasicTable,
+  EuiButtonEmpty,
   EuiFieldSearch,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
-  EuiIconTip,
   EuiLink,
+  EuiSelect,
   EuiSpacer,
   EuiText,
-  EuiTitle,
+  EuiToolTip,
+  type Criteria,
+  type EuiBasicTableColumn,
   type IconType,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { relativeTime } from '../../pages/ownership/seen_in_data';
 
 /**
- * The Evidence tab of a team, service or wiki entry flyout: one calm, grouped list fed by a flat
- * list of items, so all three look the same. Sections, in order: Status, Where we found it, Seen
- * in data, Investigations, Wiki. One row style everywhere.
+ * The Evidence tab of a team, service or wiki entry flyout: one table of evidence events, newest
+ * first. Each says when, which system it came from (Elasticsearch, GitHub, Rootly...), what was
+ * seen, and links to open it there. Investigations and wiki entries have their own sections
+ * elsewhere in the flyout.
  */
-
-export type EvidenceKind = 'status' | 'sources' | 'data' | 'investigations' | 'wiki';
-
-export const EVIDENCE_KINDS: readonly EvidenceKind[] = [
-  'status',
-  'sources',
-  'data',
-  'investigations',
-  'wiki',
-];
 
 export interface EvidenceItemLink {
   label: string;
@@ -47,223 +42,273 @@ export interface EvidenceItemLink {
   onClick?: (event: React.MouseEvent) => void;
 }
 
+export interface EvidenceItemSource {
+  /** `github`, `elasticsearch`...: the source filter groups by it. */
+  id: string;
+  label: string;
+  /** The source's logo. */
+  icon?: IconType;
+}
+
 export interface EvidenceItem {
   key: string;
-  kind: EvidenceKind;
-  /** An EUI icon or a source's logo. */
-  icon?: IconType;
-  iconColor?: string;
-  iconLabel?: string;
+  /** What was seen, one line: "Owner: Risk", "Known as Platform Billing in PagerDuty". */
   title: string;
-  /** Muted, after the title: a connector's type. */
-  titleNote?: string;
-  /** The one muted line under the title: what it contributed, when and how. */
+  source: EvidenceItemSource;
+  /** The long evidence text, folded under "Details". */
   detail?: string;
-  /** ISO time, for newest-first order and the trailing time. */
+  /** ISO time. Rows without one show "Time not recorded" and sort last. */
   at?: string;
+  /** Which time it is when it is not the evidence's own ("Page updated"), muted under it. */
+  timeNote?: string;
   links?: EvidenceItemLink[];
+  /** How it was found (an investigation, "Imported from PagerDuty"); the Method column shows when any row has one. */
+  method?: React.ReactNode;
   /** Something extra at the end of the row, such as a filter button. */
   action?: React.ReactNode;
 }
 
-/** Investigations and wiki entries list at most this many each; "View all" has the rest. */
-export const EVIDENCE_SECTION_MAX = 5;
-/** With more items than this, a type filter and a search box appear above the list. */
+/** With more rows than this, a source filter and a search box appear above the table. */
 export const EVIDENCE_CONTROLS_FROM = 8;
+/** The folded details show this many characters until "Show more". */
+export const EVIDENCE_DETAIL_CLAMP = 400;
 
-export const KIND_TITLES: Record<EvidenceKind, string> = {
-  status: i18n.translate('xpack.nightshift.evidenceTab.status', { defaultMessage: 'Status' }),
-  sources: i18n.translate('xpack.nightshift.evidenceTab.sources', {
-    defaultMessage: 'Where we found it',
-  }),
-  data: i18n.translate('xpack.nightshift.evidenceTab.data', { defaultMessage: 'Seen in data' }),
-  investigations: i18n.translate('xpack.nightshift.evidenceTab.investigations', {
-    defaultMessage: 'Investigations',
-  }),
-  wiki: i18n.translate('xpack.nightshift.evidenceTab.wiki', { defaultMessage: 'Wiki' }),
-};
-
-const FILTER_LABELS: Record<'all' | Exclude<EvidenceKind, 'status'>, string> = {
-  all: i18n.translate('xpack.nightshift.evidenceTab.filterAll', { defaultMessage: 'All' }),
-  sources: i18n.translate('xpack.nightshift.evidenceTab.filterSources', {
-    defaultMessage: 'Sources',
-  }),
-  data: i18n.translate('xpack.nightshift.evidenceTab.filterData', { defaultMessage: 'Data' }),
-  investigations: KIND_TITLES.investigations,
-  wiki: KIND_TITLES.wiki,
-};
-
-export interface EvidenceSectionData {
-  kind: EvidenceKind;
-  /** The rows to show, in order. */
-  items: EvidenceItem[];
-  /** How many there are in all (before the section's limit). */
-  total: number;
-  /** Sources with no link to open, counted once for the section's closing line. */
-  withoutLink: number;
+export type EvidenceSortField = 'at' | 'source';
+export interface EvidenceSort {
+  field: EvidenceSortField;
+  direction: 'asc' | 'desc';
 }
 
-const newestFirst = (a: EvidenceItem, b: EvidenceItem) =>
-  (b.at ?? '').localeCompare(a.at ?? '') || a.title.localeCompare(b.title);
+const timeOf = (item: EvidenceItem) => (item.at ? Date.parse(item.at) : NaN);
 
-const hasLink = (item: EvidenceItem) => (item.links?.length ?? 0) > 0;
+/** Newest first; rows with no time come last, whichever way it is sorted. */
+const byTime = (direction: 'asc' | 'desc') => (a: EvidenceItem, b: EvidenceItem) => {
+  const [x, y] = [timeOf(a), timeOf(b)];
+  if (Number.isNaN(x) || Number.isNaN(y)) {
+    return Number.isNaN(x) === Number.isNaN(y) ? 0 : Number.isNaN(x) ? 1 : -1;
+  }
+  return direction === 'desc' ? y - x : x - y;
+};
 
-/**
- * The sections to show for a filter and a search, in the fixed order, newest first inside each.
- * Sources with a link come before those without; investigations and wiki stop at five.
- */
-export const evidenceSections = (
+/** The rows for a source filter and a search, in the order asked for (newest first by default). */
+export const evidenceRows = (
   items: readonly EvidenceItem[],
-  { kind, query }: { kind?: EvidenceKind; query?: string } = {}
-): EvidenceSectionData[] => {
+  {
+    source,
+    query,
+    sort = { field: 'at', direction: 'desc' },
+  }: { source?: string; query?: string; sort?: EvidenceSort } = {}
+): EvidenceItem[] => {
   const needle = query?.trim().toLowerCase();
   const matching = items.filter(
     (item) =>
-      (!kind || item.kind === kind) &&
+      (!source || item.source.id === source) &&
       (!needle ||
-        [item.title, item.titleNote, item.detail]
+        [item.title, item.detail, item.source.label]
           .filter(Boolean)
           .some((text) => text!.toLowerCase().includes(needle)))
   );
-  return EVIDENCE_KINDS.flatMap((section) => {
-    const inSection = matching.filter((item) => item.kind === section).sort(newestFirst);
-    if (inSection.length === 0) {
-      return [];
-    }
-    const ordered =
-      section === 'sources'
-        ? [...inSection.filter(hasLink), ...inSection.filter((item) => !hasLink(item))]
-        : inSection;
-    const limited =
-      section === 'investigations' || section === 'wiki'
-        ? ordered.slice(0, EVIDENCE_SECTION_MAX)
-        : ordered;
-    return [
-      {
-        kind: section,
-        items: limited,
-        total: inSection.length,
-        withoutLink: section === 'sources' ? inSection.filter((item) => !hasLink(item)).length : 0,
-      },
-    ];
-  });
+  const newest = byTime('desc');
+  return [...matching].sort(
+    sort.field === 'source'
+      ? (a, b) =>
+          (sort.direction === 'asc' ? 1 : -1) * a.source.label.localeCompare(b.source.label) ||
+          newest(a, b)
+      : byTime(sort.direction)
+  );
 };
 
-const NO_LINK_HELP = i18n.translate('xpack.nightshift.evidenceTab.noLinkHelp', {
-  defaultMessage:
-    "These were read through a connector that doesn't return a page to open. Ask Nightshift to update this to record links next time.",
-});
+/** The sources present, with how many rows each has: the biggest first. */
+export const evidenceSourceCounts = (items: readonly EvidenceItem[]) => {
+  const counts = new Map<string, { id: string; label: string; count: number }>();
+  for (const { source } of items) {
+    const entry = counts.get(source.id) ?? { id: source.id, label: source.label, count: 0 };
+    entry.count += 1;
+    counts.set(source.id, entry);
+  }
+  return [...counts.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+};
 
 const shrink = css`
   min-inline-size: 0;
 `;
-const oneLine = css`
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-`;
 
-const ShortTime = ({ at }: { at: string }) => {
-  const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(at)) / 60_000));
-  const value =
-    minutes < 60
-      ? `${minutes}m`
-      : minutes < 60 * 24
-        ? `${Math.floor(minutes / 60)}h`
-        : `${Math.floor(minutes / (60 * 24))}d`;
+const NOT_RECORDED = i18n.translate('xpack.nightshift.evidenceTab.noTime', {
+  defaultMessage: 'Time not recorded',
+});
+
+const When = ({ item }: { item: EvidenceItem }) =>
+  item.at ? (
+    <EuiToolTip content={new Date(item.at).toLocaleString()} position="top">
+      <span tabIndex={0} data-test-subj="nightshiftEvidenceWhen" title={item.at}>
+        <EuiText size="s" component="span" css={{ whiteSpace: 'nowrap' }}>
+          {relativeTime(item.at)}
+        </EuiText>
+        {item.timeNote ? (
+          <EuiText size="xs" color="subdued" css={{ whiteSpace: 'nowrap' }}>
+            {item.timeNote}
+          </EuiText>
+        ) : null}
+      </span>
+    </EuiToolTip>
+  ) : (
+    <EuiText size="s" color="subdued" data-test-subj="nightshiftEvidenceWhen">
+      {NOT_RECORDED}
+    </EuiText>
+  );
+
+/** The long evidence text, cut at about 400 characters until "Show more". */
+const DetailsText = ({ id, text }: { id: string; text: string }) => {
+  const [all, setAll] = useState(false);
+  const long = text.length > EVIDENCE_DETAIL_CLAMP;
   return (
-    <EuiText size="xs" color="subdued" css={{ whiteSpace: 'nowrap' }} title={at}>
-      {value}
+    <EuiText
+      size="xs"
+      color="subdued"
+      css={{ overflowWrap: 'anywhere' }}
+      data-test-subj={`nightshiftEvidenceDetails-${id}`}
+    >
+      {long && !all ? `${text.slice(0, EVIDENCE_DETAIL_CLAMP).trimEnd()}…` : text}
+      {long ? (
+        <>
+          {' '}
+          <EuiLink onClick={() => setAll(!all)} data-test-subj={`nightshiftEvidenceShowMore-${id}`}>
+            {all
+              ? i18n.translate('xpack.nightshift.evidenceTab.showLess', {
+                  defaultMessage: 'Show less',
+                })
+              : i18n.translate('xpack.nightshift.evidenceTab.showMore', {
+                  defaultMessage: 'Show more',
+                })}
+          </EuiLink>
+        </>
+      ) : null}
     </EuiText>
   );
 };
 
-/** Icon, title (with a muted note), one muted line, then its links (or its time) at the end. */
-export const EvidenceItemRow = ({ item }: { item: EvidenceItem }) => (
-  <EuiFlexGroup
-    gutterSize="s"
-    alignItems="flexStart"
-    responsive={false}
-    wrap={false}
-    css={css`
-      padding-block: 4px;
-    `}
-    data-test-subj={`nightshiftEvidenceRow-${item.key}`}
-  >
-    <EuiFlexItem grow={false} css={{ paddingBlockStart: 2 }}>
-      <EuiIcon
-        type={item.icon ?? 'document'}
-        color={item.iconColor}
-        size="m"
-        aria-label={item.iconLabel ?? ''}
-        aria-hidden={item.iconLabel ? undefined : true}
-      />
-    </EuiFlexItem>
-    <EuiFlexItem css={shrink}>
-      <EuiText size="s" css={oneLine} title={item.title}>
-        {item.title}
-        {item.titleNote ? (
-          <EuiText size="xs" color="subdued" component="span">
-            {' · '}
-            {item.titleNote}
-          </EuiText>
-        ) : null}
-      </EuiText>
-      {item.detail ? (
-        <EuiText size="xs" color="subdued">
-          {item.detail}
-        </EuiText>
-      ) : null}
-    </EuiFlexItem>
-    {hasLink(item)
-      ? item.links!.map((link) => (
-          <EuiFlexItem grow={false} key={link.label}>
-            <EuiText size="xs" css={{ whiteSpace: 'nowrap' }}>
-              <EuiLink
-                href={link.href}
-                onClick={link.onClick}
-                {...(link.external
-                  ? { target: '_blank', rel: 'noopener noreferrer', external: true }
-                  : {})}
-                data-test-subj="nightshiftEvidenceLink"
-              >
-                {link.label}
-              </EuiLink>
-            </EuiText>
-          </EuiFlexItem>
-        ))
-      : item.at && item.kind !== 'status'
-        ? [
-            <EuiFlexItem grow={false} key="time">
-              <ShortTime at={item.at} />
-            </EuiFlexItem>,
-          ]
-        : null}
-    {item.action ? <EuiFlexItem grow={false}>{item.action}</EuiFlexItem> : null}
-  </EuiFlexGroup>
-);
-
 export const EvidenceTab = ({
   items,
   emptyReason,
-  viewAll,
   testSubject = 'nightshiftEvidence',
 }: {
   items: readonly EvidenceItem[];
   /** Why there is none, when known ("This was added by hand"). */
   emptyReason?: string;
-  /** "View all" under a limited section (Investigations, Wiki). */
-  viewAll?: Partial<Record<EvidenceKind, EvidenceItemLink>>;
+  /** Kept so older callers compile; there is nothing to "view all" any more. */
+  viewAll?: unknown;
   testSubject?: string;
 }) => {
-  const [kind, setKind] = useState<EvidenceKind | 'all'>('all');
+  const [source, setSource] = useState('');
   const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<EvidenceSort>({ field: 'at', direction: 'desc' });
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const showControls = items.length > EVIDENCE_CONTROLS_FROM;
-  const sections = evidenceSections(items, {
-    kind: showControls && kind !== 'all' ? kind : undefined,
+  const sources = useMemo(() => evidenceSourceCounts(items), [items]);
+  const rows = evidenceRows(items, {
+    source: showControls ? source || undefined : undefined,
     query: showControls ? query : undefined,
+    sort,
   });
+
+  const columns: Array<EuiBasicTableColumn<EvidenceItem>> = [
+    {
+      field: 'at',
+      name: i18n.translate('xpack.nightshift.evidenceTab.when', { defaultMessage: 'When' }),
+      sortable: true,
+      width: '18%',
+      render: (_at: string | undefined, item) => <When item={item} />,
+    },
+    {
+      field: 'source',
+      name: i18n.translate('xpack.nightshift.evidenceTab.source', { defaultMessage: 'Source' }),
+      sortable: true,
+      width: '26%',
+      render: (_source: EvidenceItemSource, item) => (
+        <div data-test-subj="nightshiftEvidenceSource">
+          <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
+            <EuiFlexItem grow={false}>
+              <EuiIcon type={item.source.icon ?? 'plugs'} size="m" aria-hidden />
+            </EuiFlexItem>
+            <EuiFlexItem css={shrink}>
+              <EuiText size="s">{item.source.label}</EuiText>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        </div>
+      ),
+    },
+    ...(items.some((item) => item.method)
+      ? [
+          {
+            name: i18n.translate('xpack.nightshift.evidenceTab.method', {
+              defaultMessage: 'Method',
+            }),
+            width: '24%',
+            render: (item: EvidenceItem) => (
+              <div css={shrink} data-test-subj="nightshiftEvidenceMethod">
+                {item.method ?? '—'}
+              </div>
+            ),
+          } as EuiBasicTableColumn<EvidenceItem>,
+        ]
+      : []),
+    {
+      field: 'title',
+      name: i18n.translate('xpack.nightshift.evidenceTab.what', { defaultMessage: 'What' }),
+      render: (title: string) => (
+        <EuiText size="s" css={{ overflowWrap: 'anywhere' }}>
+          {title}
+        </EuiText>
+      ),
+    },
+    {
+      name: i18n.translate('xpack.nightshift.evidenceTab.details', { defaultMessage: 'Details' }),
+      align: 'right',
+      render: (item: EvidenceItem) => (
+        <EuiFlexGroup
+          gutterSize="s"
+          alignItems="center"
+          justifyContent="flexEnd"
+          responsive={false}
+        >
+          {(item.links ?? []).map((link) => (
+            <EuiFlexItem grow={false} key={link.label}>
+              <EuiText size="xs" css={{ whiteSpace: 'nowrap' }}>
+                <EuiLink
+                  href={link.href}
+                  onClick={link.onClick}
+                  {...(link.external
+                    ? { target: '_blank', rel: 'noopener noreferrer', external: true }
+                    : {})}
+                  data-test-subj="nightshiftEvidenceLink"
+                >
+                  {link.label}
+                </EuiLink>
+              </EuiText>
+            </EuiFlexItem>
+          ))}
+          {item.detail ? (
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="xs"
+                iconType={expanded[item.key] ? 'chevronSingleDown' : 'chevronSingleRight'}
+                iconSide="right"
+                iconSize="s"
+                aria-expanded={Boolean(expanded[item.key])}
+                onClick={() => setExpanded({ ...expanded, [item.key]: !expanded[item.key] })}
+                data-test-subj={`nightshiftEvidenceDetailsToggle-${item.key}`}
+              >
+                {i18n.translate('xpack.nightshift.evidenceTab.detailsToggle', {
+                  defaultMessage: 'Details',
+                })}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+          ) : null}
+          {item.action ? <EuiFlexItem grow={false}>{item.action}</EuiFlexItem> : null}
+        </EuiFlexGroup>
+      ),
+    },
+  ];
 
   if (items.length === 0) {
     return (
@@ -290,20 +335,27 @@ export const EvidenceTab = ({
             data-test-subj={`${testSubject}Controls`}
           >
             <EuiFlexItem grow={false}>
-              <EuiButtonGroup
-                buttonSize="compressed"
-                legend={i18n.translate('xpack.nightshift.evidenceTab.filterLegend', {
-                  defaultMessage: 'Show evidence of type',
+              <EuiSelect
+                compressed
+                aria-label={i18n.translate('xpack.nightshift.evidenceTab.filterLegend', {
+                  defaultMessage: 'Show evidence from',
                 })}
-                idSelected={kind}
-                onChange={(id) => setKind(id as EvidenceKind | 'all')}
-                options={(Object.keys(FILTER_LABELS) as Array<keyof typeof FILTER_LABELS>).map(
-                  (id) => ({
-                    id,
-                    label: FILTER_LABELS[id],
-                    'data-test-subj': `${testSubject}Filter-${id}`,
-                  })
-                )}
+                value={source}
+                onChange={(event) => setSource(event.target.value)}
+                options={[
+                  {
+                    value: '',
+                    text: i18n.translate('xpack.nightshift.evidenceTab.filterAll', {
+                      defaultMessage: 'All sources ({count})',
+                      values: { count: items.length },
+                    }),
+                  },
+                  ...sources.map((entry) => ({
+                    value: entry.id,
+                    text: `${entry.label} (${entry.count})`,
+                  })),
+                ]}
+                data-test-subj={`${testSubject}SourceFilter`}
               />
             </EuiFlexItem>
             <EuiFlexItem css={{ minInlineSize: 140 }}>
@@ -322,57 +374,33 @@ export const EvidenceTab = ({
           <EuiSpacer size="m" />
         </>
       ) : null}
-      {sections.map((section) => (
-        <section
-          key={section.kind}
-          data-test-subj={`${testSubject}Section-${section.kind}`}
-          data-section={section.kind}
-        >
-          <EuiTitle size="xxxs">
-            <h4>
-              {section.kind === 'status'
-                ? KIND_TITLES.status
-                : i18n.translate('xpack.nightshift.evidenceTab.sectionTitle', {
-                    defaultMessage: '{title} ({count})',
-                    values: { title: KIND_TITLES[section.kind], count: section.total },
-                  })}
-            </h4>
-          </EuiTitle>
-          <EuiSpacer size="xs" />
-          {section.items.map((item) => (
-            <EvidenceItemRow key={item.key} item={item} />
-          ))}
-          {section.withoutLink > 0 ? (
-            <EuiText size="xs" color="subdued" data-test-subj={`${testSubject}NoLinks`}>
-              {i18n.translate('xpack.nightshift.evidenceTab.noLinks', {
-                defaultMessage:
-                  '{count, plural, one {No link was recorded for # of these sources} other {No links were recorded for # of these sources}}',
-                values: { count: section.withoutLink },
-              })}{' '}
-              <EuiIconTip type="info" size="s" content={NO_LINK_HELP} />
-            </EuiText>
-          ) : null}
-          {viewAll?.[section.kind] && section.total > 0 ? (
-            <EuiText size="xs">
-              <EuiLink
-                href={viewAll[section.kind]!.href}
-                onClick={viewAll[section.kind]!.onClick}
-                data-test-subj={`${testSubject}ViewAll-${section.kind}`}
-              >
-                {viewAll[section.kind]!.label}
-              </EuiLink>
-            </EuiText>
-          ) : null}
-          <EuiSpacer size="m" />
-        </section>
-      ))}
-      {sections.length === 0 ? (
-        <EuiText size="s" color="subdued" data-test-subj={`${testSubject}NoMatch`}>
-          {i18n.translate('xpack.nightshift.evidenceTab.noMatch', {
-            defaultMessage: 'No evidence matches',
-          })}
-        </EuiText>
-      ) : null}
+      <EuiBasicTable<EvidenceItem>
+        tableCaption={i18n.translate('xpack.nightshift.evidenceTab.caption', {
+          defaultMessage: 'Evidence, newest first',
+        })}
+        items={rows}
+        itemId="key"
+        columns={columns}
+        sorting={{ sort: { field: sort.field, direction: sort.direction } }}
+        onChange={({ sort: next }: Criteria<EvidenceItem>) => {
+          if (next && (next.field === 'at' || next.field === 'source')) {
+            setSort({ field: next.field, direction: next.direction });
+          }
+        }}
+        itemIdToExpandedRowMap={Object.fromEntries(
+          rows
+            .filter((item) => item.detail && expanded[item.key])
+            .map((item) => [
+              item.key,
+              <DetailsText key={item.key} id={item.key} text={item.detail!} />,
+            ])
+        )}
+        rowProps={(item) => ({ 'data-test-subj': `nightshiftEvidenceRow-${item.key}` })}
+        noItemsMessage={i18n.translate('xpack.nightshift.evidenceTab.noMatch', {
+          defaultMessage: 'No evidence matches',
+        })}
+        data-test-subj={`${testSubject}Table`}
+      />
     </div>
   );
 };

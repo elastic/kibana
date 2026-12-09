@@ -15,6 +15,7 @@ import type {
 } from '@kbn/nightshift-investigations-plugin/common';
 import { servicePath, teamPath } from './common/ownership_urls';
 import { pendingOwnershipSuggestions } from './ownership_suggestions';
+import type { OwnershipFlyoutHostDeps } from './pages/ownership/ownership_flyout_host';
 
 /**
  * Lets the investigation flyout and cards show team names and change who owns what, using
@@ -23,10 +24,28 @@ import { pendingOwnershipSuggestions } from './ownership_suggestions';
  */
 export const registerNightshiftTeamProvider = (
   agenticInvestigations: AgenticInvestigationsPublicPluginSetup,
-  coreStart: CoreStart
+  coreStart: CoreStart,
+  /** What the team and service flyouts need to render outside the app; without it, chips link. */
+  flyoutDeps?: () => Promise<OwnershipFlyoutHostDeps>
 ): void => {
   const { http, application } = coreStart;
   agenticInvestigations.registerTeamProvider({
+    // The ownership flyout opens over the investigation; loaded on first click, as it brings the
+    // whole ownership UI.
+    openObject: flyoutDeps
+      ? (ref) => {
+          void Promise.all([import('./pages/ownership/ownership_flyout_host'), flyoutDeps()]).then(
+            ([{ openOwnershipObject }, deps]) => openOwnershipObject(ref, deps),
+            () =>
+              // The flyout could not load: the page for the object is the fallback.
+              void application.navigateToUrl(
+                application.getUrlForApp(NIGHTSHIFT_APP_ID, {
+                  path: ref.kind === 'team' ? teamPath(ref.id) : servicePath(ref.id),
+                })
+              )
+          );
+        }
+      : undefined,
     listOwnershipSuggestions: async (scope) => {
       const [{ teams }, { services }] = await Promise.all([
         http.get<{ teams: OwnershipTeam[] }>('/internal/ownership/teams'),

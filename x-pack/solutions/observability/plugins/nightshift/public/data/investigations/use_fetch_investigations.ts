@@ -32,10 +32,14 @@ const IN_PROGRESS_CANDIDATES = 20;
 const SECTION_STALE_TIME_MS = 30_000;
 
 export interface FetchInvestigationsParams {
-  /** True: only investigations an agent is working on; false: the rest. */
-  inProgress: boolean;
+  /**
+   * True: only investigations an agent is working on; false: the rest. Omitted: every
+   * investigation, each carrying its own `in_progress` flag.
+   */
+  inProgress?: boolean;
   severities?: InvestigationSeverityFilterValue[];
-  status?: 'open' | 'closed';
+  /** Omitted or `all`: every status, each row carrying its own `metadata.status`. */
+  status?: 'open' | 'closed' | 'all';
   /** Which timestamp the API sorts by. */
   sortField?: 'created_at' | 'updated_at';
   /** Owning team slugs; `none` matches investigations without a team. */
@@ -53,6 +57,12 @@ export interface FetchInvestigationsParams {
    * section has loaded, so only sections that stay shallow should poll.
    */
   refetchInterval?: number | false;
+  /** False leaves the list unfetched (for example Closed until it is asked for). */
+  enabled?: boolean;
+  /** Overrides how long the pages stay fresh. */
+  staleTimeMs?: number;
+  /** False stops a refocus from refetching. */
+  refetchOnWindowFocus?: boolean;
 }
 
 export interface FetchInvestigationsResult {
@@ -103,7 +113,7 @@ export const getInvestigationsNextPageParam = ({
 export const useFetchInvestigations = ({
   inProgress,
   severities,
-  status = 'open',
+  status = inProgress === undefined ? 'all' : 'open',
   sortField = 'updated_at',
   teams,
   services,
@@ -112,6 +122,9 @@ export const useFetchInvestigations = ({
   updatedAfter,
   updatedBefore,
   refetchInterval = false,
+  enabled = true,
+  staleTimeMs = SECTION_STALE_TIME_MS,
+  refetchOnWindowFocus = true,
 }: FetchInvestigationsParams): FetchInvestigationsResult => {
   const { http, agenticInvestigations } = useKibana().services;
 
@@ -141,15 +154,15 @@ export const useFetchInvestigations = ({
       services,
     ],
     // The list API belongs to agenticInvestigations, an optional dependency.
-    enabled: agenticInvestigations != null,
+    enabled: enabled && agenticInvestigations != null,
     queryFn: async ({ pageParam, signal }) =>
       http.get<ListInvestigationsResponse>(SHARED_INVESTIGATIONS_URL, {
         version: SHARED_INVESTIGATIONS_API_VERSION,
         query: {
           sort_field: sortField,
           sort_order: 'desc',
-          in_progress: inProgress,
-          status,
+          ...(inProgress === undefined ? {} : { in_progress: inProgress }),
+          ...(status === 'all' ? {} : { status }),
           ...(inProgress
             ? { page: 1, per_page: IN_PROGRESS_CANDIDATES }
             : {
@@ -165,10 +178,10 @@ export const useFetchInvestigations = ({
         },
         signal,
       }),
-    getNextPageParam: inProgress ? () => undefined : getInvestigationsNextPageParam,
+    getNextPageParam: inProgress === true ? () => undefined : getInvestigationsNextPageParam,
     refetchInterval,
-    staleTime: SECTION_STALE_TIME_MS,
-    refetchOnWindowFocus: true,
+    staleTime: staleTimeMs,
+    refetchOnWindowFocus,
     keepPreviousData: true,
     // Deviates from the app's convention of not setting `retry`. Without this, an
     // unavailable-API 404 leaves the homepage spinning for ~7s (v4 default: 3 retries
@@ -181,7 +194,7 @@ export const useFetchInvestigations = ({
 
   const matchTotal = data?.pages[data.pages.length - 1]?.pagination.total ?? 0;
   // The in-progress section loads one capped page, so its display total is what it can show.
-  const total = inProgress ? investigations.length : matchTotal;
+  const total = inProgress === true ? investigations.length : matchTotal;
 
   const handleFetchNextPage = useCallback(() => {
     void fetchNextPage();
@@ -219,4 +232,48 @@ export const useFetchInvestigations = ({
       handleRefetch,
     ]
   );
+};
+
+export interface InvestigationsByState {
+  inProgress: InvestigationSummary[];
+  open: InvestigationSummary[];
+  closed: InvestigationSummary[];
+}
+
+/**
+ * Splits one all-statuses list into the three groups, keeping the list order. A closed
+ * investigation is Closed whatever its flag; an open one is In progress when the API says a
+ * worker is running for it, else Open.
+ */
+export const splitInvestigationsByState = (
+  investigations: InvestigationSummary[]
+): InvestigationsByState => {
+  const groups: InvestigationsByState = { inProgress: [], open: [], closed: [] };
+  for (const investigation of investigations) {
+    if (investigation.metadata.status === 'closed') {
+      groups.closed.push(investigation);
+    } else if (investigation.in_progress) {
+      groups.inProgress.push(investigation);
+    } else {
+      groups.open.push(investigation);
+    }
+  }
+  return groups;
+};
+
+export type FetchAllInvestigationsParams = Omit<FetchInvestigationsParams, 'inProgress' | 'status'>;
+
+/**
+ * Every investigation in one request (newest update first), split client-side into In progress,
+ * Open and Closed. One request means one server candidate scan and one in-progress lookup.
+ */
+export const useFetchAllInvestigations = (
+  params: FetchAllInvestigationsParams
+): FetchInvestigationsResult & InvestigationsByState => {
+  const result = useFetchInvestigations(params);
+  const groups = useMemo(
+    () => splitInvestigationsByState(result.investigations),
+    [result.investigations]
+  );
+  return useMemo(() => ({ ...result, ...groups }), [result, groups]);
 };

@@ -77,7 +77,15 @@ export class NightshiftPlugin implements Plugin<
       void Promise.all([import('./team_provider'), startServicesPromise]).then(
         ([{ registerNightshiftTeamProvider }, [coreStart]]) => {
           if (!this.stopped) {
-            registerNightshiftTeamProvider(agenticInvestigations, coreStart);
+            registerNightshiftTeamProvider(agenticInvestigations, coreStart, async () => {
+              const [, pluginsStart] = await startServicesPromise;
+              return {
+                coreStart,
+                pluginsStart,
+                focusedSignificantEventService: this.focusedSignificantEventService,
+                isServerless: this.context.env.packageInfo.buildFlavor === 'serverless',
+              };
+            });
           }
         }
       );

@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { TeamCell } from './team_cell';
@@ -15,9 +15,11 @@ import { ServiceLink } from './service_link';
 import { TeamLink } from './team_link';
 import { useFetchInvestigationTeams } from '../../data/investigations/use_fetch_investigation_teams';
 import { useTeams } from '../../data/ownership/use_ownership';
+import { useOwnershipTeams } from '../../data/ownership/use_ownership_api';
 
 jest.mock('../../data/investigations/use_fetch_investigation_teams');
 jest.mock('../../data/ownership/use_ownership');
+jest.mock('../../data/ownership/use_ownership_api');
 jest.mock('../../data/investigations/use_fetch_investigation_services', () => ({
   useFetchInvestigationServices: () => ({ services: [], isLoading: false }),
 }));
@@ -41,14 +43,16 @@ const wrap = (ui: React.ReactElement) =>
   );
 
 beforeEach(() => {
-  (useTeams as jest.Mock).mockReturnValue({
+  const teams = {
     data: {
       teams: [
         { slug: 'opex-team', name: 'Opex Team' },
         { slug: 'platform', name: 'Platform' },
       ],
     },
-  });
+  };
+  (useTeams as jest.Mock).mockReturnValue(teams);
+  (useOwnershipTeams as jest.Mock).mockReturnValue(teams);
   (useFetchInvestigationTeams as jest.Mock).mockReturnValue({
     counts: [
       { team: 'platform', count: 5 },
@@ -70,7 +74,7 @@ describe('TeamFilter', () => {
     expect(labels[2]).toMatch(/Opex Team.*2$/);
   });
 
-  it('has no Confirmed or Suggested headings and no state marks', () => {
+  it('splits teams under Active and Suggested headings, each option with its state mark', () => {
     (useTeams as jest.Mock).mockReturnValue({
       data: {
         teams: [
@@ -80,13 +84,25 @@ describe('TeamFilter', () => {
         ],
       },
     });
+    (useFetchInvestigationTeams as jest.Mock).mockReturnValue({
+      counts: [
+        { team: 'platform', count: 5 },
+        { team: 'maybe', count: 1 },
+      ],
+      none: 0,
+    });
     wrap(<TeamFilter selected={[]} onChange={jest.fn()} testSubject="teams" />);
     fireEvent.click(screen.getByTestId('teams'));
 
-    const panel = screen.getByTestId('teamsPanel');
-    expect(panel.textContent).not.toMatch(/Confirmed|Suggested/);
-    expect(panel.querySelector('[role="img"]')).toBeNull();
-    expect(screen.queryByTestId('teamsOption-maybe')).not.toBeInTheDocument();
+    expect(screen.getByTestId('teamsGroup-active')).toHaveTextContent('Active');
+    expect(screen.getByTestId('teamsGroup-suggested')).toHaveTextContent('Suggested');
+    expect(screen.getByTestId('teamsGroup-active').querySelector('[role="img"]')).toBeNull();
+    expect(
+      within(screen.getByTestId('teamsOption-platform')).getByTestId('teamsMark-platform')
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('teamsOption-maybe')).getByTestId('teamsMark-maybe')
+    ).toBeInTheDocument();
   });
 
   it('selects several teams by slug, and No team as none', () => {

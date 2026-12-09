@@ -18,7 +18,7 @@ import { i18n } from '@kbn/i18n';
 import React, { useState } from 'react';
 
 /**
- * A filter whose options are split under "Confirmed" and "Suggested" headings, each
+ * A filter whose options are split under "Active" and "Suggested" headings, each
  * option with a badge and a count, and a search box that looks across both groups. One component
  * for the Team and Service filters, so every page that has them reads the same. Single-choice by
  * default (with an "Any" row); pass `multiple` for a multi-select filter button, as the
@@ -28,7 +28,7 @@ import React, { useState } from 'react';
 export interface GroupedFilterOption {
   value: string;
   label: string;
-  group: 'confirmed' | 'suggested';
+  group: 'confirmed' | 'known' | 'suggested';
   count: number;
   /** The badge the lists show for it (Confirmed, Seen in data, Suggested). */
   badge?: React.ReactNode;
@@ -41,21 +41,24 @@ export const GROUPED_FILTER_ANY = '__any__';
 export const GROUPED_FILTER_WIDTH = 420;
 
 const GROUP_LABELS = {
-  confirmed: i18n.translate('xpack.nightshift.groupedFilter.confirmed', {
-    defaultMessage: 'Confirmed',
+  active: i18n.translate('xpack.nightshift.groupedFilter.active', {
+    defaultMessage: 'Active',
   }),
   suggested: i18n.translate('xpack.nightshift.groupedFilter.suggested', {
     defaultMessage: 'Suggested',
   }),
 };
 
-/** Confirmed first, then Suggested; within a group by count, then name. Empty groups are left out. */
+/**
+ * Active (confirmed and known) first, then Suggested, matching the two tabs; within a group by
+ * count, then name. Empty groups are kept here and left out by the callers.
+ */
 export const groupFilterOptions = (options: readonly GroupedFilterOption[]) =>
-  (['confirmed', 'suggested'] as const).map((group) => ({
+  (['active', 'suggested'] as const).map((group) => ({
     group,
     label: GROUP_LABELS[group],
     options: options
-      .filter((option) => option.group === group)
+      .filter((option) => (option.group === 'suggested' ? 'suggested' : 'active') === group)
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
   }));
 

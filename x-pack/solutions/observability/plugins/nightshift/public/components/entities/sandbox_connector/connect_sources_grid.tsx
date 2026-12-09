@@ -13,6 +13,7 @@ import { useConnectorsByType } from '../../../data/sandbox_connectors/use_connec
 import { SandboxConnectorsError } from './sandbox_connectors_error';
 import { ConnectTypeCard } from './connect_type_card';
 import { sourceGridStyles } from './source_grid_styles';
+import { withHttpPresets } from './http_presets';
 
 /** The connector types that read telemetry: the "Add data" step. */
 const TELEMETRY_TYPE_IDS = new Set(['.elasticsearch', '.new_relic']);
@@ -40,7 +41,7 @@ export function ConnectSourcesGrid({
   ebtElement: string;
 }): React.ReactElement | null {
   const { triggersActionsUi } = useKibana().services;
-  const { groups, isLoading, error, typesError, refetch } = useConnectorsByType();
+  const { groups, isLoading, error, typesError, refetch, agent } = useConnectorsByType();
 
   if (isLoading) return <EuiLoadingSpinner size="m" />;
   if (error) {
@@ -52,7 +53,10 @@ export function ConnectSourcesGrid({
       />
     );
   }
-  const shown = triggersActionsUi ? groups.filter(({ actionType }) => filter(actionType.id)) : [];
+  // PagerDuty and Rootly are HTTP connectors under the hood; they get their own cards.
+  const shown = triggersActionsUi
+    ? withHttpPresets(groups, agent.assignedIds).filter(({ actionType }) => filter(actionType.id))
+    : [];
   if (shown.length === 0 && !trailing) return null;
 
   return (

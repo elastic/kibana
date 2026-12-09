@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { getInvestigationTeams, getTeamCoverage } from './investigation_teams';
+import { getInvestigationTeams } from './investigation_teams';
 
 describe('getInvestigationTeams', () => {
   it('uses the team when there is no list', () => {
@@ -24,21 +24,5 @@ describe('getInvestigationTeams', () => {
 
   it('has no teams when nothing names one', () => {
     expect(getInvestigationTeams({})).toEqual([]);
-  });
-});
-
-describe('getTeamCoverage', () => {
-  it('counts investigations without a team and names the first', () => {
-    expect(
-      getTeamCoverage([
-        { id: 'a', metadata: { team: 'checkout' } },
-        { id: 'b', metadata: {} },
-        { id: 'c', metadata: { teams: [] } },
-      ])
-    ).toEqual({ noTeam: 2, firstToReview: 'b' });
-  });
-
-  it('reports zero when every investigation has a team', () => {
-    expect(getTeamCoverage([{ id: 'a', metadata: { team: 'logistics' } }])).toEqual({ noTeam: 0 });
   });
 });

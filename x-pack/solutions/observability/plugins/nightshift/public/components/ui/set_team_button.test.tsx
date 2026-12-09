@@ -10,13 +10,13 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { SetTeamButton } from './set_team_button';
-import { useTeams } from '../../data/ownership/use_ownership';
+import { useOwnershipTeams } from '../../data/ownership/use_ownership_api';
 
-jest.mock('../../data/ownership/use_ownership');
+jest.mock('../../data/ownership/use_ownership_api');
 
 describe('SetTeamButton', () => {
   it('offers accepted teams only, and passes the picked slug on', () => {
-    (useTeams as jest.Mock).mockReturnValue({
+    (useOwnershipTeams as jest.Mock).mockReturnValue({
       data: {
         teams: [
           { slug: 'opex', name: 'Opex', status: 'confirmed' },

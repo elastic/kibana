@@ -55,11 +55,11 @@ export const ServiceLink = ({
   );
 };
 
-const MAX_SHOWN_SERVICES = 3;
+const MAX_SHOWN_SERVICES = 1;
 
 /**
- * Services on one line: comma-separated links cut off with an ellipsis, then "+N" with the rest
- * in a tooltip. The full list is the title.
+ * Services on one line: the first as a link, then a "+N" badge with the others in a tooltip. The
+ * full list is the title.
  */
 export const ServicesCell = ({ services }: { services: string[] }) => {
   const shown = services.slice(0, MAX_SHOWN_SERVICES);
@@ -104,12 +104,7 @@ export const ServicesCell = ({ services }: { services: string[] }) => {
               </ul>
             }
           >
-            <EuiBadge
-              color="hollow"
-              tabIndex={0}
-              data-test-subj="nightshiftServicesCellMore"
-              css={{ borderColor: 'transparent', background: 'transparent' }}
-            >
+            <EuiBadge color="hollow" tabIndex={0} data-test-subj="nightshiftServicesCellMore">
               +{rest.length}
             </EuiBadge>
           </EuiToolTip>

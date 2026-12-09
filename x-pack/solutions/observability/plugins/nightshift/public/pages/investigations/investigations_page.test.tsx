@@ -12,13 +12,21 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import React from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { InvestigationsPage } from './investigations_page';
-import { useFetchInvestigations } from '../../data/investigations/use_fetch_investigations';
+import {
+  splitInvestigationsByState,
+  useFetchAllInvestigations,
+} from '../../data/investigations/use_fetch_investigations';
 import { useTeams } from '../../data/ownership/use_ownership';
 
-jest.mock('../../data/investigations/use_fetch_investigations');
+jest.mock('../../data/investigations/use_fetch_investigations', () => ({
+  ...jest.requireActual('../../data/investigations/use_fetch_investigations'),
+  useFetchAllInvestigations: jest.fn(),
+}));
 jest.mock('../../data/ownership/use_ownership');
+let mockOwnershipTeams: unknown[] = [];
 jest.mock('../../data/ownership/use_ownership_api', () => ({
   useOwnershipServices: () => ({ data: { services: [] } }),
+  useOwnershipTeams: () => ({ data: { teams: mockOwnershipTeams } }),
 }));
 jest.mock('../../data/investigations/use_fetch_investigation_teams', () => ({
   useFetchInvestigationTeams: () => ({ counts: [], none: 0, isLoading: false }),
@@ -78,11 +86,11 @@ const investigations = [
 
 const LocationProbe = () => <span data-test-subj="probe">{useLocation().search}</span>;
 
-const renderPage = () =>
+const renderPage = (path = '/investigations') =>
   render(
     <EuiProvider>
       <I18nProvider>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[path]}>
           <InvestigationsPage />
           <LocationProbe />
         </MemoryRouter>
@@ -90,20 +98,55 @@ const renderPage = () =>
     </EuiProvider>
   );
 
+const mockList = (rows: InvestigationSummary[]) =>
+  (useFetchAllInvestigations as jest.Mock).mockReturnValue({
+    investigations: rows,
+    ...splitInvestigationsByState(rows),
+  });
+
 beforeEach(() => {
   mockSetTeam.mockClear();
-  (useFetchInvestigations as jest.Mock).mockImplementation(
-    ({ inProgress, status }: { inProgress: boolean; status: string }) => ({
-      investigations: !inProgress && status === 'open' ? investigations : [],
-    })
-  );
-  (useTeams as jest.Mock).mockReturnValue({
-    data: {
-      teams: [
-        { slug: 'checkout', name: 'Checkout', status: 'confirmed', services: [] },
-        { slug: 'logistics', name: 'Logistics', status: 'confirmed', services: [] },
-      ],
-    },
+  mockList(investigations);
+  mockOwnershipTeams = [
+    { slug: 'checkout', name: 'Checkout', status: 'confirmed', services: [] },
+    { slug: 'logistics', name: 'Logistics', status: 'confirmed', services: [] },
+  ];
+  (useTeams as jest.Mock).mockReturnValue({ data: { teams: mockOwnershipTeams } });
+});
+
+describe('InvestigationsPage list requests', () => {
+  it('makes one list call for every status, fresh five minutes, no refetch on refocus', () => {
+    (useFetchAllInvestigations as jest.Mock).mockClear();
+    renderPage();
+    const calls = (useFetchAllInvestigations as jest.Mock).mock.calls.map(([args]) => args);
+    expect(calls.length).toBeGreaterThanOrEqual(1);
+    for (const args of calls) {
+      expect(args.staleTimeMs).toBe(5 * 60_000);
+      expect(args.refetchOnWindowFocus).toBe(false);
+      expect(args.sortField).toBe('updated_at');
+      expect(args.status).toBeUndefined();
+      expect(args.inProgress).toBeUndefined();
+      expect(args.enabled).toBeUndefined();
+    }
+  });
+
+  it('shows In progress, Open and Closed rows by default from the one result', () => {
+    mockList(
+      [make('busy', {}), make('idle', {}), make('done', { status: 'closed' })].map((row) =>
+        row.id === 'busy' ? { ...row, in_progress: true } : row
+      )
+    );
+    renderPage();
+    for (const id of ['busy', 'idle', 'done']) {
+      expect(screen.getByText(`Investigation ${id}`)).toBeInTheDocument();
+    }
+  });
+
+  it('narrows to Closed from the same result when the Closed state is selected', () => {
+    mockList([make('idle', {}), make('done', { status: 'closed' })]);
+    renderPage('/investigations?state=closed');
+    expect(screen.getByText('Investigation done')).toBeInTheDocument();
+    expect(screen.queryByText('Investigation idle')).not.toBeInTheDocument();
   });
 });
 
@@ -131,20 +174,10 @@ describe('InvestigationsPage teams and services', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('counts the investigations that have no team', () => {
+  it('has no "have no team" banner; the Team filter still offers No team', () => {
     renderPage();
 
-    expect(screen.getByTestId('nightshiftInvestigationsTeamBanner')).toHaveTextContent(
-      '2 investigations have no team'
-    );
-  });
-
-  it('opens the first investigation without a team from Review', () => {
-    renderPage();
-
-    fireEvent.click(screen.getByTestId('nightshiftInvestigationsTeamBannerReview'));
-
-    expect(screen.getByTestId('probe')).toHaveTextContent('c');
+    expect(screen.queryByTestId('nightshiftInvestigationsTeamBanner')).not.toBeInTheDocument();
   });
 
   it('sets the team of every selected investigation from the bulk bar', async () => {

@@ -9,7 +9,7 @@ import { css } from '@emotion/react';
 import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiToolTip } from '@elastic/eui';
 import type { InvestigationMetadata } from '@kbn/agentic-investigations-plugin/common';
 import React, { useMemo } from 'react';
-import { useTeams } from '../../data/ownership/use_ownership';
+import { useOwnershipTeams } from '../../data/ownership/use_ownership_api';
 import { getInvestigationTeams } from './investigation_teams';
 import { TeamLink } from './team_link';
 
@@ -45,7 +45,7 @@ const truncated = css`
 
 /** The teams of an investigation, on one line: the first team as a link, and "+N" with the rest in a tooltip. */
 export const TeamCell = ({ metadata }: TeamCellProps) => {
-  const { data } = useTeams();
+  const { data } = useOwnershipTeams();
   const names = useMemo(() => {
     const records = new Map((data?.teams ?? []).map((candidate) => [candidate.slug, candidate]));
     return getInvestigationTeams(metadata).map((slug) => ({
@@ -85,15 +85,7 @@ export const TeamCell = ({ metadata }: TeamCellProps) => {
               </ul>
             }
           >
-            <EuiBadge
-              color="hollow"
-              tabIndex={0}
-              data-test-subj="nightshiftTeamCellMore"
-              css={css`
-                border-color: transparent;
-                background: transparent;
-              `}
-            >
+            <EuiBadge color="hollow" tabIndex={0} data-test-subj="nightshiftTeamCellMore">
               +{extra}
             </EuiBadge>
           </EuiToolTip>

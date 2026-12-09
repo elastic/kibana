@@ -9,15 +9,19 @@ import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import { EvidenceTab, evidenceSections, type EvidenceItem } from './evidence_tab';
+import {
+  EVIDENCE_DETAIL_CLAMP,
+  EvidenceTab,
+  evidenceRows,
+  type EvidenceItem,
+} from './evidence_tab';
 
-const item = (key: string, kind: EvidenceItem['kind'], extra: Partial<EvidenceItem> = {}) => ({
-  key,
-  kind,
-  title: key,
-  ...extra,
-});
-const link = { label: 'View in PagerDuty', href: 'https://pd.example/x', external: true };
+const GITHUB = { id: 'github', label: 'GitHub', icon: 'logoGithub' };
+const ES = { id: 'elasticsearch', label: 'Elasticsearch', icon: 'logoElasticsearch' };
+const row = (key: string, source: EvidenceItem['source'], extra: Partial<EvidenceItem> = {}) =>
+  ({ key, title: key, source, ...extra }) as EvidenceItem;
+const link = { label: 'Open in GitHub', href: 'https://github.com/x', external: true };
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
 const wrap = (ui: React.ReactElement) =>
   render(
@@ -26,92 +30,136 @@ const wrap = (ui: React.ReactElement) =>
     </EuiProvider>
   );
 
-const sectionsShown = () =>
-  Array.from(document.querySelectorAll('[data-section]')).map((node) =>
-    node.getAttribute('data-section')
-  );
+const order = () =>
+  screen
+    .getAllByTestId(/^nightshiftEvidenceRow-/)
+    .map((node) => node.getAttribute('data-test-subj')!.replace('nightshiftEvidenceRow-', ''));
 
-describe('evidenceSections', () => {
-  it('keeps the fixed order, newest first, sources with links first, five investigations at most', () => {
-    const items: EvidenceItem[] = [
-      item('wiki-1', 'wiki'),
-      item('old-source', 'sources', { at: '2026-01-01', links: [link] }),
-      item('new-source', 'sources', { at: '2026-12-01' }),
-      item('linked-new', 'sources', { at: '2026-11-01', links: [link] }),
-      item('mark', 'status'),
-      ...Array.from({ length: 7 }, (_, i) =>
-        item(`inv-${i}`, 'investigations', { at: `2026-12-0${i + 1}` })
-      ),
-    ];
-    const sections = evidenceSections(items);
-    expect(sections.map(({ kind }) => kind)).toEqual([
-      'status',
-      'sources',
-      'investigations',
-      'wiki',
-    ]);
-    expect(sections[1].items.map(({ key }) => key)).toEqual([
-      'linked-new',
-      'old-source',
-      'new-source',
-    ]);
-    expect(sections[1].withoutLink).toBe(1);
-    expect(sections[2].items.map(({ key }) => key)).toEqual([
-      'inv-6',
-      'inv-5',
-      'inv-4',
-      'inv-3',
-      'inv-2',
-    ]);
-    expect(sections[2].total).toBe(7);
+describe('evidenceRows', () => {
+  const items = [
+    row('old', GITHUB, { at: '2026-01-01T00:00:00Z' }),
+    row('none', ES),
+    row('new', GITHUB, { at: '2026-12-01T00:00:00Z', detail: 'Known as Checkout' }),
+    row('mid', ES, { at: '2026-06-01T00:00:00Z' }),
+  ];
+
+  it('is newest first by default with rows that have no time last, whichever way it sorts', () => {
+    expect(evidenceRows(items).map(({ key }) => key)).toEqual(['new', 'mid', 'old', 'none']);
+    expect(
+      evidenceRows(items, { sort: { field: 'at', direction: 'asc' } }).map(({ key }) => key)
+    ).toEqual(['old', 'mid', 'new', 'none']);
   });
 
-  it('filters by kind and by text', () => {
-    const items = [item('a', 'sources', { detail: 'Known as Checkout' }), item('b', 'data')];
-    expect(evidenceSections(items, { kind: 'data' }).map(({ kind }) => kind)).toEqual(['data']);
-    expect(evidenceSections(items, { query: 'checkout' })[0].items[0].key).toBe('a');
+  it('sorting by source groups rows by source name, newest first inside', () => {
+    expect(
+      evidenceRows(items, { sort: { field: 'source', direction: 'asc' } }).map(({ key }) => key)
+    ).toEqual(['mid', 'none', 'new', 'old']);
+    expect(
+      evidenceRows(items, { sort: { field: 'source', direction: 'desc' } }).map(({ key }) => key)
+    ).toEqual(['new', 'old', 'mid', 'none']);
+  });
+
+  it('filters by source and by text', () => {
+    expect(evidenceRows(items, { source: 'github' }).map(({ key }) => key)).toEqual(['new', 'old']);
+    expect(evidenceRows(items, { query: 'checkout' }).map(({ key }) => key)).toEqual(['new']);
   });
 });
 
 describe('EvidenceTab', () => {
-  it('shows each section with a heading and count, and one shared "no links" line', () => {
+  it('is one table, newest first, and every row has a time cell', () => {
     wrap(
       <EvidenceTab
         items={[
-          item('mark', 'status', { title: 'Confirmed by elastic in the UI · today' }),
-          item('pd', 'sources', { links: [link] }),
-          item('rootly', 'sources'),
-          item('slack', 'sources'),
+          row('older', GITHUB, { at: ago(60) }),
+          row('newest', ES, { at: ago(2) }),
+          row('unknown', GITHUB),
+          row('middle', GITHUB, { at: ago(10) }),
         ]}
       />
     );
-    expect(sectionsShown()).toEqual(['status', 'sources']);
-    expect(screen.getByTestId('nightshiftEvidenceSection-sources')).toHaveTextContent(
-      'Where we found it (3)'
+    expect(order()).toEqual(['newest', 'middle', 'older', 'unknown']);
+    const times = screen.getAllByTestId('nightshiftEvidenceWhen');
+    expect(times).toHaveLength(4);
+    expect(times[0]).toHaveTextContent('2 min ago');
+    expect(times[3]).toHaveTextContent('Time not recorded');
+    expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(
+      expect.arrayContaining([expect.stringContaining('When'), expect.stringContaining('Source')])
     );
-    expect(screen.getByTestId('nightshiftEvidenceNoLinks')).toHaveTextContent(
-      'No links were recorded for 2 of these sources'
+  });
+
+  it('shows the exact local time in a tooltip and the muted note under it', async () => {
+    const at = '2026-12-08T09:30:00Z';
+    wrap(<EvidenceTab items={[row('a', GITHUB, { at, timeNote: 'Page updated' })]} />);
+    const when = screen.getByTestId('nightshiftEvidenceWhen');
+    expect(when).toHaveAttribute('title', at);
+    expect(when).toHaveTextContent('Page updated');
+    fireEvent.mouseOver(when);
+    expect(await screen.findByText(new Date(at).toLocaleString())).toBeInTheDocument();
+  });
+
+  it('names the source with its logo and name only, and links to open it', () => {
+    wrap(<EvidenceTab items={[row('Owner: Risk', GITHUB, { at: ago(5), links: [link] })]} />);
+    expect(screen.getByTestId('nightshiftEvidenceSource')).toHaveTextContent('GitHub');
+    expect(screen.queryByTestId('nightshiftEvidenceVia')).not.toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftEvidenceSource')).not.toHaveTextContent('via');
+    expect(screen.getByTestId('nightshiftEvidenceLink')).toHaveTextContent('Open in GitHub');
+  });
+
+  it('sorts by Source when its header is clicked', () => {
+    wrap(
+      <EvidenceTab items={[row('es', ES, { at: ago(1) }), row('gh', GITHUB, { at: ago(2) })]} />
     );
-    expect(screen.getAllByTestId('nightshiftEvidenceLink')).toHaveLength(1);
+    expect(order()).toEqual(['es', 'gh']);
+    fireEvent.click(within(screen.getByTestId('nightshiftEvidenceTable')).getByText('Source'));
+    expect(order()).toEqual(['es', 'gh']);
+    fireEvent.click(within(screen.getByTestId('nightshiftEvidenceTable')).getByText('Source'));
+    expect(order()).toEqual(['gh', 'es']);
+  });
+
+  it('has no Investigations or Wiki section or filter tab', () => {
+    wrap(<EvidenceTab items={[row('a', GITHUB, { at: ago(1) })]} />);
+    const tab = screen.getByTestId('nightshiftEvidence');
+    expect(tab).not.toHaveTextContent('Investigations');
+    expect(tab).not.toHaveTextContent('Wiki');
     expect(screen.queryByTestId('nightshiftEvidenceControls')).not.toBeInTheDocument();
   });
 
-  it('above eight items, a type filter and a search box narrow the list', () => {
+  it('folds the long text under Details, clamped to about 400 characters until Show more', () => {
+    const text = `start ${'x'.repeat(600)} end`;
+    wrap(<EvidenceTab items={[row('r', GITHUB, { at: ago(1), detail: text })]} />);
+    expect(screen.queryByTestId('nightshiftEvidenceDetails-r')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('nightshiftEvidenceDetailsToggle-r'));
+    const details = screen.getByTestId('nightshiftEvidenceDetails-r');
+    expect(details.textContent!.length).toBeLessThan(EVIDENCE_DETAIL_CLAMP + 30);
+    expect(details).not.toHaveTextContent('end');
+    fireEvent.click(screen.getByTestId('nightshiftEvidenceShowMore-r'));
+    expect(screen.getByTestId('nightshiftEvidenceDetails-r')).toHaveTextContent('end');
+  });
+
+  it('above eight rows, a source filter and a search box narrow the table', () => {
     const items = [
-      ...Array.from({ length: 5 }, (_, i) => item(`source-${i}`, 'sources')),
-      ...Array.from({ length: 4 }, (_, i) => item(`data-${i}`, 'data')),
+      ...Array.from({ length: 5 }, (_, i) => row(`gh-${i}`, GITHUB, { at: ago(i + 1) })),
+      ...Array.from({ length: 4 }, (_, i) => row(`es-${i}`, ES, { at: ago(i + 10) })),
     ];
     wrap(<EvidenceTab items={items} />);
-    expect(screen.getByTestId('nightshiftEvidenceControls')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('nightshiftEvidenceFilter-data'));
-    expect(sectionsShown()).toEqual(['data']);
-    fireEvent.click(screen.getByTestId('nightshiftEvidenceFilter-all'));
-    fireEvent.change(screen.getByTestId('nightshiftEvidenceSearch'), {
-      target: { value: 'source-3' },
-    });
+    const select = screen.getByTestId('nightshiftEvidenceSourceFilter');
     expect(
-      within(screen.getByTestId('nightshiftEvidence')).getAllByTestId(/^nightshiftEvidenceRow-/)
-    ).toHaveLength(1);
+      within(select)
+        .getAllByRole('option')
+        .map((o) => o.textContent)
+    ).toEqual(['All sources (9)', 'GitHub (5)', 'Elasticsearch (4)']);
+    fireEvent.change(select, { target: { value: 'elasticsearch' } });
+    expect(order()).toEqual(['es-0', 'es-1', 'es-2', 'es-3']);
+    fireEvent.change(select, { target: { value: '' } });
+    fireEvent.change(screen.getByTestId('nightshiftEvidenceSearch'), {
+      target: { value: 'gh-3' },
+    });
+    expect(order()).toEqual(['gh-3']);
+  });
+
+  it('has no controls with eight rows or fewer', () => {
+    wrap(<EvidenceTab items={Array.from({ length: 8 }, (_, i) => row(`gh-${i}`, GITHUB))} />);
+    expect(screen.queryByTestId('nightshiftEvidenceControls')).not.toBeInTheDocument();
   });
 
   it('says when there is nothing, with the reason when known', () => {

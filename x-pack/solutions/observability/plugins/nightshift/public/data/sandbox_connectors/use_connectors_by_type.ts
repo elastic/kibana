@@ -13,11 +13,14 @@ import type {
 import { useFetchSandboxConnectorTypes } from './use_fetch_sandbox_connector_types';
 import { useFetchSandboxConnectors } from './use_fetch_sandbox_connectors';
 import { useAgentConnectors } from './use_agent_connectors';
+import type { HttpPreset } from '../../components/entities/sandbox_connector/http_presets';
 
 export interface ConnectorTypeGroup {
   actionType: SandboxConnectorType;
   connectors: SandboxConnector[];
   assignedCount: number;
+  /** Set on a PagerDuty or Rootly group: HTTP connectors with the rest fixed by the preset. */
+  preset?: HttpPreset;
 }
 
 export function useConnectorsByType(): {

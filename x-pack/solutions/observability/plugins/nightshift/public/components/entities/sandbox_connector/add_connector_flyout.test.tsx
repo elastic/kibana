@@ -66,6 +66,28 @@ describe('AddConnectorFlyout', () => {
     expect(screen.getByTestId('.github-count')).toHaveTextContent('0 connectors');
   });
 
+  it('lists PagerDuty and Rootly with the HTTP connectors named after them', async () => {
+    setup({
+      connectors: [...connectors, sandboxConnector('pd1', { name: 'PagerDuty' })],
+    });
+
+    expect(await screen.findByTestId('nightshift-http-pagerduty-row')).toHaveTextContent(
+      'PagerDuty'
+    );
+    expect(screen.getByTestId('nightshift-http-pagerduty-count')).toHaveTextContent('1 connector');
+    expect(screen.getByTestId('nightshift-http-rootly-count')).toHaveTextContent('0 connectors');
+    expect(screen.getByTestId('.http-count')).toHaveTextContent('2 connectors');
+  });
+
+  it('opens the Rootly form from its Create connector button', async () => {
+    const { getAddConnectorFlyout } = setup();
+
+    fireEvent.click(await screen.findByTestId('nightshift-http-rootly-create'));
+
+    expect(await screen.findByTestId('nightshift-http-rootly-flyout')).toBeInTheDocument();
+    expect(getAddConnectorFlyout).not.toHaveBeenCalled();
+  });
+
   it('shows the enabled connectors as such and enables another one', async () => {
     const { agents } = setup();
     fireEvent.click(await screen.findByTestId('.http-toggle'));

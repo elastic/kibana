@@ -9,6 +9,7 @@ import type { IconType } from '@elastic/eui';
 import { ACTION_TYPE_SOURCES, type ActionType } from '@kbn/actions-types';
 import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
 import type { TriggersAndActionsUIPublicPluginStart } from '@kbn/triggers-actions-ui-plugin/public';
+import type { HttpPreset } from './http_presets';
 
 type ActionTypeRegistry = TriggersAndActionsUIPublicPluginStart['actionTypeRegistry'];
 
@@ -21,10 +22,15 @@ interface SourceCardItem {
 export const getSourceCardItem = ({
   actionType,
   actionTypeRegistry,
+  preset,
 }: {
   actionType: ActionType;
   actionTypeRegistry: Pick<ActionTypeRegistry, 'has' | 'get'>;
+  preset?: HttpPreset;
 }): SourceCardItem => {
+  if (preset) {
+    return { iconClass: preset.icon, name: preset.name, description: preset.description };
+  }
   if (actionType.source === ACTION_TYPE_SOURCES.spec) {
     return {
       iconClass: ConnectorIconsMap.get(actionType.id) ?? 'plugs',

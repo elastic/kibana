@@ -32,7 +32,6 @@ import {
 import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
 import { checkActionTypeEnabled } from '@kbn/alerts-ui-shared/src/check_action_type_enabled';
-import type { ActionType } from '@kbn/actions-types';
 import type { SandboxConnector } from '@kbn/nightshift-investigations-plugin/common';
 import {
   NIGHTSHIFT_EBT_ACTIONS,
@@ -50,6 +49,8 @@ import {
   useAgentConnectors,
 } from '../../../data/sandbox_connectors/use_agent_connectors';
 import { useAddConnectorFlyout } from './use_add_connector_flyout';
+import { useHttpPresetFlyout } from './http_preset_flyout';
+import { withHttpPresets } from './http_presets';
 import { getSourceCardItem } from './source_card_item';
 import { SandboxConnectorsError } from './sandbox_connectors_error';
 
@@ -63,8 +64,10 @@ const createLabel = i18n.translate('xpack.nightshift.addConnectorFlyout.createBu
 
 export function AddConnectorFlyout({ onClose }: { onClose: () => void }): React.ReactElement {
   const { application, triggersActionsUi } = useKibana().services;
-  const { groups, isLoading, error, typesError, refetch } = useConnectorsByType();
+  const { groups: typeGroups, isLoading, error, typesError, refetch } = useConnectorsByType();
   const { assignedIds, assign, unassign, canEditAgent, updatingId } = useAgentConnectors();
+  // PagerDuty and Rootly are HTTP connectors under the hood; they get their own rows.
+  const groups = useMemo(() => withHttpPresets(typeGroups, assignedIds), [typeGroups, assignedIds]);
   // Rows are expanded by type id. A connector created here is assigned without a toast, so its row
   // opens to show it as Enabled.
   const [openTypeIds, setOpenTypeIds] = useState<ReadonlySet<string>>(new Set());
@@ -81,9 +84,11 @@ export function AddConnectorFlyout({ onClose }: { onClose: () => void }): React.
     if (creatingTypeId) setTypeOpen(creatingTypeId, true);
   }, [creatingTypeId, setTypeOpen]);
   const { openAdd, addFlyout } = useAddConnectorFlyout({ onCreated });
-  const startCreate = (actionType: ActionType) => {
+  const { openPreset, presetFlyout } = useHttpPresetFlyout({ onCreated });
+  const startCreate = ({ actionType, preset }: ConnectorTypeGroup) => {
     setCreatingTypeId(actionType.id);
-    openAdd(actionType);
+    if (preset) openPreset(preset);
+    else openAdd(actionType);
   };
   const [search, setSearch] = useState('');
   const titleId = useGeneratedHtmlId({ prefix: 'nightshiftAddConnectorFlyout' });
@@ -99,6 +104,7 @@ export function AddConnectorFlyout({ onClose }: { onClose: () => void }): React.
           ? getSourceCardItem({
               actionType: group.actionType,
               actionTypeRegistry: triggersActionsUi.actionTypeRegistry,
+              preset: group.preset,
             })
           : undefined;
         const typeMatches = (item?.name ?? group.actionType.name).toLowerCase().includes(query);
@@ -168,6 +174,7 @@ export function AddConnectorFlyout({ onClose }: { onClose: () => void }): React.
                       item={getSourceCardItem({
                         actionType: group.actionType,
                         actionTypeRegistry: triggersActionsUi.actionTypeRegistry,
+                        preset: group.preset,
                       })}
                       createDisabledReason={
                         !canCreate
@@ -176,7 +183,7 @@ export function AddConnectorFlyout({ onClose }: { onClose: () => void }): React.
                             ? undefined
                             : enabledCheck.message
                       }
-                      onCreate={() => startCreate(group.actionType)}
+                      onCreate={() => startCreate(group)}
                       isOpen={openTypeIds.has(group.actionType.id)}
                       onToggleOpen={(isOpen) => setTypeOpen(group.actionType.id, isOpen)}
                       assignedIds={assignedIds}
@@ -195,6 +202,7 @@ export function AddConnectorFlyout({ onClose }: { onClose: () => void }): React.
         </EuiFlyoutBody>
       </EuiFlyout>
       {addFlyout}
+      {presetFlyout}
     </>
   );
 }

@@ -6,6 +6,7 @@
  */
 
 import React, { useMemo } from 'react';
+import type { IconType } from '@elastic/eui';
 import { AppHeader } from '@kbn/app-header';
 import type { AppHeaderBack, AppHeaderTab } from '@kbn/app-header';
 import type { AppMenuConfig, AppMenuRunActionParams } from '@kbn/core-chrome-app-menu-components';
@@ -92,6 +93,15 @@ const applyEbtProps = (
   });
 };
 
+/** A button on the right of the header: the page's own actions (Add team, Manage with the API). */
+export interface AppHeaderAction {
+  id: string;
+  label: string;
+  iconType: IconType;
+  testId: string;
+  onClick: () => void;
+}
+
 export interface NightshiftAppHeaderProps {
   page?:
     | 'landing'
@@ -110,6 +120,10 @@ export interface NightshiftAppHeaderProps {
   settingsHref?: string;
   /** Renders "Investigate" (opens the start investigation modal) as the primary action when set. */
   onStartInvestigationClick?: () => void;
+  /** The page's main action, filled (for example "Add team"). Replaces Investigate. */
+  primaryAction?: AppHeaderAction;
+  /** Other actions of the page, as buttons beside the primary one. */
+  actions?: AppHeaderAction[];
   tabs?: AppHeaderTab[];
   back?: AppHeaderBack;
 }
@@ -122,6 +136,8 @@ export function NightshiftAppHeader({
   onSettingsClick,
   settingsHref,
   onStartInvestigationClick,
+  primaryAction,
+  actions,
   tabs,
   back,
 }: NightshiftAppHeaderProps): React.ReactElement {
@@ -142,7 +158,24 @@ export function NightshiftAppHeader({
           },
         },
       }),
+      ...(!onStartInvestigationClick &&
+        primaryAction && {
+          primaryActionItem: {
+            id: primaryAction.id,
+            label: primaryAction.label,
+            iconType: primaryAction.iconType,
+            testId: primaryAction.testId,
+            run: () => primaryAction.onClick(),
+          },
+        }),
       items: [
+        ...(actions ?? []).map((action) => ({
+          id: action.id,
+          label: action.label,
+          iconType: action.iconType,
+          testId: action.testId,
+          run: () => action.onClick(),
+        })),
         // The side nav moves between Home, Automations, Detections and Knowledge, so the
         // header only carries actions for the current page.
         // Landing: Settings in overflow.
@@ -206,6 +239,8 @@ export function NightshiftAppHeader({
       onSourcesClick,
       onSettingsClick,
       onStartInvestigationClick,
+      primaryAction,
+      actions,
       settingsHref,
       sourcesHref,
     ]

@@ -19,11 +19,15 @@ const options: GroupedFilterOption[] = [
 ];
 
 describe('groupFilterOptions', () => {
-  it('puts Confirmed first, then Suggested, each by count then name', () => {
-    const groups = groupFilterOptions(options);
-    expect(groups.map(({ label }) => label)).toEqual(['Confirmed', 'Suggested']);
+  it('puts Active (confirmed and known) first, then Suggested, each by count then name', () => {
+    const groups = groupFilterOptions([
+      ...options,
+      { value: 'k', label: 'Known one', group: 'known', count: 3 },
+    ]);
+    expect(groups.map(({ label }) => label)).toEqual(['Active', 'Suggested']);
     expect(groups[0].options.map(({ label }) => label)).toEqual([
       'Control Plane - Serverless Core',
+      'Known one',
       'Apps',
       'Billing',
     ]);
@@ -52,11 +56,11 @@ describe('GroupedFilter', () => {
     return onChange;
   };
 
-  it('lists Any, then the Confirmed heading and options, then Suggested, with badges and counts', () => {
+  it('lists Any, then the Active heading and options, then Suggested, with badges and counts', () => {
     open();
     const panel = screen.getByTestId('teamFilterPanel');
     const text = panel.textContent ?? '';
-    expect(text.indexOf('Any')).toBeLessThan(text.indexOf('Confirmed'));
+    expect(text.indexOf('Any')).toBeLessThan(text.indexOf('Active'));
     expect(text.indexOf('Control Plane - Serverless Core')).toBeLessThan(text.indexOf('Suggested'));
     expect(text.indexOf('Suggested')).toBeLessThan(text.indexOf('Zeta'));
     expect(screen.getAllByTestId('badge-confirmed')).toHaveLength(3);
@@ -115,8 +119,8 @@ describe('GroupedFilter, multi-select', () => {
     openMany();
     const text = screen.getByTestId('teamFilterPanel').textContent ?? '';
     expect(screen.queryByTestId('teamFilterOption-__any__')).not.toBeInTheDocument();
-    expect(text.indexOf('No team')).toBeLessThan(text.indexOf('Confirmed'));
-    expect(text.indexOf('Confirmed')).toBeLessThan(text.indexOf('Suggested'));
+    expect(text.indexOf('No team')).toBeLessThan(text.indexOf('Active'));
+    expect(text.indexOf('Active')).toBeLessThan(text.indexOf('Suggested'));
   });
 
   it('adds and removes values without closing', () => {

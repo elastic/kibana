@@ -217,6 +217,16 @@ describe('NightshiftPage', () => {
       expect(screen.queryByTestId('nightshiftAppStub')).not.toBeInTheDocument();
     });
 
+    it('renders the app while the status loads, then swaps to setup if it is not set up', async () => {
+      withInvestigations();
+      mockServiceAccount = { isLoading: true, isSuccess: false };
+      renderPage();
+
+      // Not blocked: no loading screen, the app is already there.
+      expect(await screen.findByTestId('nightshiftAppStub')).toBeInTheDocument();
+      expect(screen.queryByTestId('nightshiftSetupLoading')).not.toBeInTheDocument();
+    });
+
     it('shows the app once the space is set up', async () => {
       withInvestigations();
       renderPage();

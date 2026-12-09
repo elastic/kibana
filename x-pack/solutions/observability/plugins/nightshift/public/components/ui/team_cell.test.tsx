@@ -11,9 +11,9 @@ import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { TeamCell } from './team_cell';
 import { ServicesCell } from './service_link';
-import { useTeams } from '../../data/ownership/use_ownership';
+import { useOwnershipTeams } from '../../data/ownership/use_ownership_api';
 
-jest.mock('../../data/ownership/use_ownership');
+jest.mock('../../data/ownership/use_ownership_api');
 jest.mock('../../data/investigations/use_fetch_investigation_services', () => ({
   useFetchInvestigationServices: () => ({ services: [], isLoading: false }),
 }));
@@ -38,7 +38,7 @@ const wrap = (ui: React.ReactElement) =>
 const LONG = 'Obs - Streams - Managed Inputs';
 
 beforeEach(() => {
-  (useTeams as jest.Mock).mockReturnValue({
+  (useOwnershipTeams as jest.Mock).mockReturnValue({
     data: {
       teams: [
         { slug: 'streams', name: LONG, status: 'confirmed' },
@@ -103,7 +103,7 @@ describe('TeamCell on one line', () => {
 describe('ServicesCell on one line', () => {
   const services = ['agentless', 'cloudbeat', 'kibana', 'fleet', 'apm'];
 
-  it('truncates the links with an ellipsis and keeps the full list as a title', () => {
+  it('shows one link with an ellipsis and keeps the full list as a title', () => {
     wrap(<ServicesCell services={services} />);
 
     const list = screen.getByTestId('nightshiftServicesCellList');
@@ -117,6 +117,9 @@ describe('ServicesCell on one line', () => {
       flexWrap: 'nowrap',
       overflow: 'hidden',
     });
+    // One service is a link; the others are behind the +N.
+    expect(screen.getByTestId('nightshiftServiceLink-agentless')).toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftServiceLink-cloudbeat')).not.toBeInTheDocument();
     expect(screen.queryByTestId('nightshiftServiceLink-fleet')).not.toBeInTheDocument();
   });
 
@@ -124,16 +127,17 @@ describe('ServicesCell on one line', () => {
     wrap(<ServicesCell services={services} />);
 
     const more = screen.getByTestId('nightshiftServicesCellMore');
-    expect(more).toHaveTextContent('+2');
+    expect(more).toHaveTextContent('+4');
     fireEvent.mouseOver(more);
 
     const rest = await screen.findByTestId('nightshiftServicesCellRest');
+    expect(rest).toHaveTextContent('cloudbeat');
     expect(rest).toHaveTextContent('fleet');
     expect(rest).toHaveTextContent('apm');
   });
 
-  it('has no +N when every service is shown', () => {
-    wrap(<ServicesCell services={['agentless', 'kibana']} />);
+  it('has no +N for a single service', () => {
+    wrap(<ServicesCell services={['agentless']} />);
 
     expect(screen.queryByTestId('nightshiftServicesCellMore')).not.toBeInTheDocument();
   });

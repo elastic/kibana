@@ -76,8 +76,140 @@ describe('ConnectSourcesGrid', () => {
     setup({ types: allTypes(), filter: isAdditionalType });
 
     await screen.findByTestId('nightshiftConnectSourcesGrid');
-    expect(cardIds()).toEqual(['.github-card']);
+    expect(cardIds()).toEqual([
+      '.github-card',
+      'nightshift-http-pagerduty-card',
+      'nightshift-http-rootly-card',
+    ]);
     expect(screen.getByTestId('.github-card')).toHaveTextContent('Repos');
+  });
+
+  it('shows PagerDuty and Rootly cards counting the HTTP connectors named after them', async () => {
+    mockKibanaServices({
+      types: [actionType('.http')],
+      connectors: [
+        sandboxConnector('pd1', { name: 'PagerDuty' }),
+        sandboxConnector('pd2', { name: 'pagerduty-eu' }),
+        sandboxConnector('r1', { name: 'Rootly' }),
+        sandboxConnector('h1', { name: 'acme-sre' }),
+      ],
+      assigned: ['pd1', 'pd2', 'h1'],
+    });
+    renderWithProviders(<ConnectSourcesGrid filter={isAdditionalType} ebtElement="test" />);
+
+    await screen.findByTestId('nightshiftConnectSourcesGrid');
+    expect(cardIds()).toEqual(['nightshift-http-pagerduty-card', 'nightshift-http-rootly-card']);
+    expect(screen.getByTestId('nightshift-http-pagerduty-connectorCount')).toHaveTextContent(
+      '2 connectors'
+    );
+    expect(screen.queryByTestId('nightshift-http-rootly-connectorCount')).not.toBeInTheDocument();
+  });
+
+  it('opens the PagerDuty form, not the generic HTTP flyout, from Connect', async () => {
+    const { getAddConnectorFlyout } = setup({ types: [actionType('.http')] });
+
+    fireEvent.click(await screen.findByTestId('nightshift-http-pagerduty-connect'));
+
+    expect(await screen.findByTestId('nightshift-http-pagerduty-flyout')).toBeInTheDocument();
+    expect(screen.getByTestId('nightshift-http-pagerduty-name')).toHaveValue('PagerDuty');
+    expect(getAddConnectorFlyout).not.toHaveBeenCalled();
+  });
+
+  describe('Sync now on a PagerDuty card', () => {
+    const summary = {
+      teams_read: 53,
+      services_read: 417,
+      teams_created: 89,
+      services_linked: 300,
+      errors: 0,
+    };
+    const setupSync = (importResult: () => Promise<unknown>) => {
+      const services = mockKibanaServices({
+        types: [actionType('.http')],
+        connectors: [
+          sandboxConnector('pd-old', { name: 'PagerDuty old' }),
+          sandboxConnector('pd1', { name: 'PagerDuty' }),
+        ],
+        assigned: ['pd1'],
+      });
+      const fetchOthers = services.fetch.getMockImplementation()!;
+      services.fetch.mockImplementation(async (endpoint: string) =>
+        endpoint.endsWith('/_import') ? importResult() : fetchOthers(endpoint)
+      );
+      renderWithProviders(<ConnectSourcesGrid filter={isAdditionalType} ebtElement="test" />);
+      return services;
+    };
+
+    it('runs the PagerDuty import with the connector the agent uses and says what it found', async () => {
+      const { fetch, toasts } = setupSync(async () => summary);
+
+      fireEvent.click(await screen.findByTestId('nightshift-http-pagerduty-sync'));
+
+      await waitFor(() => expect(toasts.addSuccess).toHaveBeenCalled());
+      expect(fetch).toHaveBeenCalledWith('POST /internal/nightshift/pagerduty/_import', {
+        params: { body: { connector_id: 'pd1' } },
+        signal: null,
+      });
+      expect(toasts.addSuccess.mock.calls[0][0].text).toContain(
+        'Found 53 teams and 417 services; 89 new team suggestions'
+      );
+      expect(await screen.findByTestId('nightshift-http-pagerduty-lastSync')).toBeInTheDocument();
+    });
+
+    it('shows a clear error when the import fails, for example on a bad key', async () => {
+      const { toasts } = setupSync(async () => {
+        throw new Error('PagerDuty answered with HTTP 401');
+      });
+
+      fireEvent.click(await screen.findByTestId('nightshift-http-pagerduty-sync'));
+
+      await waitFor(() => expect(toasts.addError).toHaveBeenCalled());
+      expect(toasts.addError.mock.calls[0][1].title).toContain('Check the API key');
+    });
+  });
+
+  it('uses the PagerDuty connector type, not the HTTP preset, once it is offered', async () => {
+    const services = mockKibanaServices({
+      types: [
+        actionType('.http'),
+        actionType('.pagerduty_mcp', { source: 'spec', name: 'PagerDuty', description: 'On call' }),
+      ],
+      connectors: [sandboxConnector('pd-native', { connector_type_id: '.pagerduty_mcp' })],
+      assigned: ['pd-native'],
+    });
+    const fetchOthers = services.fetch.getMockImplementation()!;
+    services.fetch.mockImplementation(async (endpoint: string) =>
+      endpoint.endsWith('/_import')
+        ? { teams_read: 1, services_read: 2, teams_created: 1, services_linked: 2, errors: 0 }
+        : fetchOthers(endpoint)
+    );
+    renderWithProviders(<ConnectSourcesGrid filter={isAdditionalType} ebtElement="test" />);
+
+    await screen.findByTestId('nightshiftConnectSourcesGrid');
+    expect(cardIds()).toEqual(['.pagerduty_mcp-card', 'nightshift-http-rootly-card']);
+
+    fireEvent.click(screen.getByTestId('.pagerduty_mcp-sync'));
+
+    await waitFor(() =>
+      expect(services.fetch).toHaveBeenCalledWith('POST /internal/nightshift/pagerduty/_import', {
+        params: { body: { connector_id: 'pd-native' } },
+        signal: null,
+      })
+    );
+  });
+
+  it('shows no Sync now before a PagerDuty connector exists', async () => {
+    setup({ types: [actionType('.http')] });
+
+    expect(await screen.findByTestId('nightshift-http-pagerduty-connect')).toBeInTheDocument();
+    expect(screen.queryByTestId('nightshift-http-pagerduty-sync')).not.toBeInTheDocument();
+  });
+
+  it('shows no PagerDuty or Rootly card without the HTTP type', async () => {
+    setup({ types: [actionType('.github')] });
+
+    await screen.findByTestId('nightshiftConnectSourcesGrid');
+    expect(cardIds()).toEqual(['.github-card']);
   });
 
   it('lists every connector of the type in its card, preconfigured ones included', async () => {
