@@ -12,6 +12,7 @@ import { parseDocument } from 'yaml';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { ConnectorContractUnion } from '@kbn/workflows';
 import { z } from '@kbn/zod/v4';
+import { emptyWorkflowContextRegistry } from './empty_workflow_context_registry.mock';
 import { StepConfigPanel } from './step_config_panel';
 import { createMockStore } from '../../../entities/workflows/store/__mocks__/store.mock';
 
@@ -58,6 +59,7 @@ const renderPanel = () => {
     <Provider store={createMockStore()}>
       <I18nProvider>
         <StepConfigPanel
+          registry={emptyWorkflowContextRegistry}
           mode="edit"
           stepType="sample"
           initialFragment={FRAGMENT}
