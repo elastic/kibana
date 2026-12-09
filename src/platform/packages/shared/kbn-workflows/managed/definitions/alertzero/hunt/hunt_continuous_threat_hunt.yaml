@@ -267,7 +267,7 @@ steps:
               ### Hunt Watch run failed: the hunt did not complete
               - **Report:** `{{ foreach.item }}`
               - **Hunt:** did not complete. {{ steps.hunt.output.reason }}
-              - **What this means:** {% if unfinished > 0 %}no hunt result was recorded, so it is unknown whether the environment has a hit. The report stays eligible for a later sweep or a manual rerun; the Hunt line above says whether this attempt counts toward retiring it.{% else %}no findings or hunt evidence were recorded, so the report stays eligible for the next scheduled sweep or a manual rerun.{% endif %}
+              - **What this means:** {% if unfinished > 0 and steps.hunt.output.report_unchanged == true %}the hunt did not finish and nothing was recorded, so the report is unchanged: an earlier run settled it, so no later sweep selects it, and a manual run targeting this report replays it.{% elsif unfinished > 0 %}no hunt result was recorded, so it is unknown whether the environment has a hit. The report stays eligible for a later sweep or a manual rerun; the Hunt line above says whether this attempt counts toward retiring it.{% else %}no findings or hunt evidence were recorded, so the report stays eligible for the next scheduled sweep or a manual rerun.{% endif %}
               {% endif -%}
               - **Run:** `{{ execution.id }}` ([full per-stage detail]({{ execution.url }}))
 

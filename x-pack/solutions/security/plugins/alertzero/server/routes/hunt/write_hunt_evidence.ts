@@ -80,7 +80,7 @@ export const registerWriteHuntEvidenceRoute = ({
             return response.notFound({ body: { message: `Report ${reportId} not found` } });
           }
 
-          const { settledByCap, keptHit } = await writeHuntEvidence(
+          const { settledByCap, keptHit, recorded } = await writeHuntEvidence(
             reportsEsClient,
             {
               spaceId,
@@ -98,7 +98,12 @@ export const registerWriteHuntEvidenceRoute = ({
             logger
           );
 
-          const body: WriteHuntEvidenceResponse = { acknowledged: true, settledByCap, keptHit };
+          const body: WriteHuntEvidenceResponse = {
+            acknowledged: true,
+            settledByCap,
+            keptHit,
+            recorded,
+          };
           return response.ok({ body });
         } catch (err) {
           logger.warn(`write_hunt_evidence route failed: ${(err as Error).message}`);

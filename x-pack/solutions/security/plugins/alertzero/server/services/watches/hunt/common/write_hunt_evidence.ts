@@ -242,6 +242,11 @@ export interface WriteHuntEvidenceResult {
    * the script kept. A give-up that retires such a report must not report a hit-free result.
    */
   keptHit: boolean;
+  /**
+   * The write changed the report. False when it left the report as it was: a run with nothing to
+   * record, or a give-up on a report an earlier run already settled.
+   */
+  recorded: boolean;
 }
 
 /**
@@ -279,7 +284,7 @@ export const writeHuntEvidence = async (
     searchedTechniqueIds.length === 0 &&
     (pendingTechniqueIds ?? []).length === 0
   ) {
-    return { settledByCap: false, keptHit: false };
+    return { settledByCap: false, keptHit: false, recorded: false };
   }
 
   const coveragePending = completeness === 'incomplete_retryable';
@@ -323,7 +328,8 @@ export const writeHuntEvidence = async (
   const settledByCap =
     response.result !== 'noop' && coveragePending && stored?.coverage_pending === false;
   const keptHit = !hasConfirmedHit && stored?.last_hunt_status === 'hit';
-  if (!settledByCap) return { settledByCap, keptHit };
+  const recorded = response.result !== 'noop';
+  if (!settledByCap) return { settledByCap, keptHit, recorded };
 
   // A cap settle resets the count to zero, so a count at the bound always means retirement.
   if (!stamp && (stored.hunt_retry_count ?? 0) >= MAX_HUNT_RETRY_ATTEMPTS) {
@@ -341,5 +347,5 @@ export const writeHuntEvidence = async (
         `${MAX_HUNT_TECHNIQUE_IDS} techniques, so coverage was settled with techniques still unsearched.`
     );
   }
-  return { settledByCap, keptHit };
+  return { settledByCap, keptHit, recorded };
 };

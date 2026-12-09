@@ -470,7 +470,7 @@ describe('writeHuntEvidence against Elasticsearch', () => {
 
       const result = await write(reportId, gaveUp('run-1'));
 
-      expect(result).toEqual({ settledByCap: false, keptHit: false });
+      expect(result).toEqual({ settledByCap: false, keptHit: false, recorded: true });
       const stored = await element(reportId);
       expect(stored).toEqual(
         expect.objectContaining({ hunt_retry_count: 1, coverage_pending: true })
@@ -484,12 +484,13 @@ describe('writeHuntEvidence against Elasticsearch', () => {
         expect(await write(reportId, gaveUp(`run-${run}`))).toEqual({
           settledByCap: false,
           keptHit: false,
+          recorded: true,
         });
       }
 
       const result = await write(reportId, gaveUp('run-last'));
 
-      expect(result).toEqual({ settledByCap: true, keptHit: false });
+      expect(result).toEqual({ settledByCap: true, keptHit: false, recorded: true });
       expect(await element(reportId)).toEqual(
         expect.objectContaining({
           hunt_retry_count: MAX_HUNT_RETRY_ATTEMPTS,
@@ -547,11 +548,12 @@ describe('writeHuntEvidence against Elasticsearch', () => {
         expect(await write(reportId, gaveUp(`run-${run}`))).toEqual({
           settledByCap: false,
           keptHit: true,
+          recorded: true,
         });
       }
       const result = await write(reportId, gaveUp('run-last'));
 
-      expect(result).toEqual({ settledByCap: true, keptHit: true });
+      expect(result).toEqual({ settledByCap: true, keptHit: true, recorded: true });
       expect(await element(reportId)).toEqual(
         expect.objectContaining({
           coverage_pending: false,
@@ -563,8 +565,8 @@ describe('writeHuntEvidence against Elasticsearch', () => {
       );
     });
 
-    it.each(['clean', 'hit'])(
-      'leaves a settled %s report as it was instead of reopening it',
+    it.each(['clean', 'hit', 'incomplete'])(
+      'leaves a settled %s report as it was, and says nothing was recorded',
       async (status) => {
         const settled: StoredElement = {
           space_id: SPACE,
@@ -583,6 +585,7 @@ describe('writeHuntEvidence against Elasticsearch', () => {
           expect(await write(reportId, gaveUp(`run-${run}`))).toEqual({
             settledByCap: false,
             keptHit: status === 'hit',
+            recorded: false,
           });
         }
 

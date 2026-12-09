@@ -61,6 +61,10 @@ outputs:
       type: string
     hit:
       type: boolean
+    # True when the hunt did not finish on a report an earlier run already settled: the evidence
+    # write recorded nothing, so the report is as it was rather than one attempt closer to retiring.
+    report_unchanged:
+      type: boolean
     sse_count:
       type: number
     # The coordinator result a clean run cannot leave on an attachment (it attaches an SSE
@@ -393,7 +397,8 @@ steps:
       #   pending ledger did not retire the report, so a later sweep hunts it again. An
       #   `incomplete_final` run whose evidence write failed stays `partial` too: the gate was not
       #   stamped, the report will be hunted again, and its Investigation must stay open.
-      # `failed`: start failed/skipped, or a failed envelope or poll give-up under the retry bound.
+      # `failed`: start failed/skipped, or a failed envelope or poll give-up under the retry bound
+      # or on a report an earlier run already settled (`recorded: false`, nothing written).
       result_status: |-
         {%- if steps.read_hunt_result.output.data.result.completeness == "complete" -%}
         success
@@ -423,6 +428,8 @@ steps:
         This report is retired and keeps the confirmed hit an earlier run recorded: 3 attempts in a row ended unfinished or incomplete, so no later sweep selects it, and a manual run targeting it replays it.
         {%- elsif steps.write_evidence_gave_up.output.settledByCap == true -%}
         This report is retired as incomplete: 3 attempts in a row ended unfinished or incomplete, so no later sweep selects it, and a manual run targeting it replays it.
+        {%- elsif steps.write_evidence_gave_up.output.recorded == false -%}
+        This attempt did not finish and nothing was recorded: the report was already settled by an earlier run, so it is unchanged. No later sweep selects it, and a manual run targeting it replays it.
         {%- elsif steps.write_evidence_gave_up.output != nil -%}
         This attempt did not finish and counts toward retiring the report: it stays eligible for a later sweep and is retired as incomplete after 3 attempts in a row end unfinished or incomplete.
         {%- elsif steps.write_evidence_gave_up.error != nil -%}
@@ -464,6 +471,8 @@ steps:
       # A give-up that retired the report keeps the hit an earlier run recorded on it, so packaging
       # must not overwrite that hit's coverage KI or close its Investigation as unknown.
       result_hit: '${{ steps.read_hunt_result.output.data.result.has_confirmed_hit == true or (steps.write_evidence_gave_up.output.settledByCap == true and steps.write_evidence_gave_up.output.keptHit == true) }}'
+      # An older route returns no `recorded`, which reads as a counted attempt.
+      result_report_unchanged: '${{ steps.write_evidence_gave_up.output.recorded == false }}'
       # `size` of a nil `sse` is 0 in this engine, and the `${{ }}` form keeps the
       # native number; a `{% if %}` text block would render it as a string and
       # fail the `sse_count: number` output validation.
@@ -508,6 +517,7 @@ steps:
       reason: '{{ variables.result_reason }}'
       headline: '{{ variables.result_headline }}'
       hit: '${{ variables.result_hit }}'
+      report_unchanged: '${{ variables.result_report_unchanged }}'
       sse_count: '${{ variables.result_sse_count }}'
       report_intent_targets: '${{ variables.result_report_intent_targets }}'
       behaviors: '${{ variables.result_behaviors }}'

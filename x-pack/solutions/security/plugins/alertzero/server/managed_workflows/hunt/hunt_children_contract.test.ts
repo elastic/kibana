@@ -340,7 +340,7 @@ describe('system-security-hunt-execute', () => {
         )
       );
 
-      expect([...fields].sort()).toEqual(['keptHit', 'settledByCap']);
+      expect([...fields].sort()).toEqual(['keptHit', 'recorded', 'settledByCap']);
       for (const field of fields) {
         expect(WriteHuntEvidenceResponse.parse({ acknowledged: true, [field]: true })).toEqual({
           acknowledged: true,
@@ -392,10 +392,11 @@ describe('system-security-hunt-execute', () => {
     expect(expression).toContain(`slice: 0, ${MAX_HUNT_TECHNIQUE_IDS}`);
   });
 
-  it('exposes the headline, hit, and sse_count the Worker conclusion quotes', () => {
+  it('exposes the headline, hit, sse_count, and report_unchanged the Worker conclusion quotes', () => {
+    const quoted = ['headline', 'hit', 'sse_count', 'report_unchanged'];
     const emitted = stepNamed(workflow, 'emit_result').with as Record<string, unknown>;
-    expect(Object.keys(emitted)).toEqual(expect.arrayContaining(['headline', 'hit', 'sse_count']));
-    expect(outputNames(workflow)).toEqual(expect.arrayContaining(['headline', 'hit', 'sse_count']));
+    expect(Object.keys(emitted)).toEqual(expect.arrayContaining(quoted));
+    expect(outputNames(workflow)).toEqual(expect.arrayContaining(quoted));
   });
 });
 

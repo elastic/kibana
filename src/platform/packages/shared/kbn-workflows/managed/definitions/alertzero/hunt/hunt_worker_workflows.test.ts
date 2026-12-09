@@ -906,6 +906,45 @@ describe('Hunt Watch worker chain', () => {
         );
       });
 
+      describe('on a report an earlier run already settled', () => {
+        const unchanged = {
+          output: { acknowledged: true, settledByCap: false, keptHit: false, recorded: false },
+        };
+        const countedAndRecorded = {
+          output: { acknowledged: true, settledByCap: false, keptHit: false, recorded: true },
+        };
+        const UNCHANGED_NOTE =
+          'This attempt did not finish and nothing was recorded: the report was already settled by an earlier run, so it is unchanged. No later sweep selects it, and a manual run targeting it replays it.';
+        const reportUnchanged = (gaveUpWrite?: Record<string, unknown>) =>
+          evaluateExpression(variables.result_report_unchanged, {
+            steps: {
+              read_hunt_result: { output: running },
+              ...(gaveUpWrite === undefined ? {} : { write_evidence_gave_up: gaveUpWrite }),
+            },
+          });
+
+        it('says nothing was recorded and the report is unchanged, with no claim it counts or stays eligible', () => {
+          expect(gaveUpStatus(running, unchanged)).toBe('failed');
+          expect(gaveUpReason(running, unchanged)).toBe(`${UNCHANGED_NOTE} ${LIMIT_REASON}`);
+          expect(gaveUpReason(failed, unchanged)).toBe(`${UNCHANGED_NOTE} Hunt coordinator failed`);
+          expect(gaveUpReason(running, unchanged)).not.toContain('counts toward');
+          expect(gaveUpReason(running, unchanged)).not.toContain('eligible');
+        });
+
+        it('keeps the counted claim for an attempt the route recorded', () => {
+          expect(gaveUpStatus(running, countedAndRecorded)).toBe('failed');
+          expect(gaveUpReason(running, countedAndRecorded)).toBe(`${COUNTED_NOTE} ${LIMIT_REASON}`);
+        });
+
+        it('tells the Worker the report is unchanged only when nothing was recorded', () => {
+          expect(reportUnchanged(unchanged)).toBe(true);
+          expect(reportUnchanged(countedAndRecorded)).toBe(false);
+          expect(reportUnchanged(counted)).toBe(false);
+          expect(reportUnchanged(retired)).toBe(false);
+          expect(reportUnchanged()).toBe(false);
+        });
+      });
+
       it('counts a failed envelope the same way', () => {
         expect(gaveUpStatus(failed, counted)).toBe('failed');
         expect(gaveUpReason(failed, counted)).toBe(`${COUNTED_NOTE} Hunt coordinator failed`);
@@ -2026,6 +2065,34 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
           '- **Run:** `exec-1` ([full per-stage detail](https://kibana/exec-1))',
         ].join('\n')
       );
+    });
+
+    it('says nothing was recorded and the report is unchanged when an earlier run settled it', () => {
+      const UNCHANGED_REASON =
+        'This attempt did not finish and nothing was recorded: the report was already settled by an earlier run, so it is unchanged. No later sweep selects it, and a manual run targeting it replays it.';
+      const message = conclusion({
+        steps: {
+          resolve_run_outcome: { output: { outcome: 'failed' } },
+          hunt: {
+            output: {
+              ...huntOutput('failed', UNCHANGED_REASON, [unfinishedGap]),
+              report_unchanged: true,
+            },
+          },
+        },
+      });
+
+      expect(message).toBe(
+        [
+          '### Hunt Watch run failed: the hunt did not complete',
+          '- **Report:** `rpt-1`',
+          `- **Hunt:** did not complete. ${UNCHANGED_REASON}`,
+          '- **What this means:** the hunt did not finish and nothing was recorded, so the report is unchanged: an earlier run settled it, so no later sweep selects it, and a manual run targeting this report replays it.',
+          '- **Run:** `exec-1` ([full per-stage detail](https://kibana/exec-1))',
+        ].join('\n')
+      );
+      expect(message).not.toContain('eligible');
+      expect(message).not.toContain('counts toward');
     });
 
     it('says the report keeps an earlier hit, not that the outcome is unknown, when it has one', () => {

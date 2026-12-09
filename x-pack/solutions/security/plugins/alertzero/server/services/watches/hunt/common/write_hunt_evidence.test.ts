@@ -261,7 +261,7 @@ describe('writeHuntEvidence', () => {
   it('writes nothing for a retryable run with no hit that searched nothing', async () => {
     const esClient = makeEsClient();
 
-    await write(esClient, {
+    const result = await write(esClient, {
       spaceId: 'default',
       reportId: 'report-1',
       runId: 'run-1',
@@ -272,6 +272,7 @@ describe('writeHuntEvidence', () => {
     });
 
     expect(esClient.update).not.toHaveBeenCalled();
+    expect(result).toEqual({ settledByCap: false, keptHit: false, recorded: false });
   });
 
   it('unions the searched ids into the ledger rather than replacing it, within the cap', async () => {
@@ -604,7 +605,11 @@ describe('writeHuntEvidence', () => {
         { space_id: 'default', coverage_pending: true, hunt_retry_count: 1 },
       ]);
 
-      expect(await write(esClient, gaveUp)).toEqual({ settledByCap: false, keptHit: false });
+      expect(await write(esClient, gaveUp)).toEqual({
+        settledByCap: false,
+        keptHit: false,
+        recorded: true,
+      });
       expect(logger.warn).not.toHaveBeenCalled();
     });
 
@@ -613,7 +618,11 @@ describe('writeHuntEvidence', () => {
         { space_id: 'default', coverage_pending: false, hunt_retry_count: MAX_HUNT_RETRY_ATTEMPTS },
       ]);
 
-      expect(await write(esClient, gaveUp)).toEqual({ settledByCap: true, keptHit: false });
+      expect(await write(esClient, gaveUp)).toEqual({
+        settledByCap: true,
+        keptHit: false,
+        recorded: true,
+      });
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('retired as incomplete'));
     });
 
@@ -627,7 +636,11 @@ describe('writeHuntEvidence', () => {
         },
       ]);
 
-      expect(await write(esClient, gaveUp)).toEqual({ settledByCap: true, keptHit: true });
+      expect(await write(esClient, gaveUp)).toEqual({
+        settledByCap: true,
+        keptHit: true,
+        recorded: true,
+      });
     });
 
     it('tells the script it is a give-up, and only for a give-up', async () => {
@@ -640,7 +653,7 @@ describe('writeHuntEvidence', () => {
       expect(finishedClient.update.mock.calls[0][0].script.params.gave_up).toBe(false);
     });
 
-    it('retires nothing when the report was already settled, so the write changed nothing', async () => {
+    it('says nothing was recorded when the report was already settled, so the write changed nothing', async () => {
       const esClient = makeEsClient(
         [
           {
@@ -652,8 +665,25 @@ describe('writeHuntEvidence', () => {
         'noop'
       );
 
-      expect(await write(esClient, gaveUp)).toEqual({ settledByCap: false, keptHit: false });
+      expect(await write(esClient, gaveUp)).toEqual({
+        settledByCap: false,
+        keptHit: false,
+        recorded: false,
+      });
       expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('says the attempt was recorded when it counted on a report that is not settled', async () => {
+      const esClient = makeEsClient(
+        [{ space_id: 'default', coverage_pending: true, hunt_retry_count: 1 }],
+        'updated'
+      );
+
+      expect(await write(esClient, gaveUp)).toEqual({
+        settledByCap: false,
+        keptHit: false,
+        recorded: true,
+      });
     });
   });
 
@@ -672,7 +702,7 @@ describe('writeHuntEvidence', () => {
       searchedTechniqueIds: ['T1001'],
     });
 
-    expect(result).toEqual({ settledByCap: false, keptHit: false });
+    expect(result).toEqual({ settledByCap: false, keptHit: false, recorded: true });
   });
 
   it('warns when the cap settled a run that wanted to continue', async () => {
@@ -689,7 +719,7 @@ describe('writeHuntEvidence', () => {
     });
 
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('coverage was settled'));
-    expect(result).toEqual({ settledByCap: true, keptHit: false });
+    expect(result).toEqual({ settledByCap: true, keptHit: false, recorded: true });
   });
 
   it('does not warn when the run is still pending, or when it never wanted to continue', async () => {
@@ -716,7 +746,7 @@ describe('writeHuntEvidence', () => {
     });
 
     expect(logger.warn).not.toHaveBeenCalled();
-    expect(stillPending).toEqual({ settledByCap: false, keptHit: false });
-    expect(finished).toEqual({ settledByCap: false, keptHit: false });
+    expect(stillPending).toEqual({ settledByCap: false, keptHit: false, recorded: true });
+    expect(finished).toEqual({ settledByCap: false, keptHit: false, recorded: true });
   });
 });

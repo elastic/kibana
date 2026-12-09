@@ -157,7 +157,7 @@ describe('registerWriteHuntEvidenceRoute', () => {
     await handler(context, requestFor(), response);
 
     expect(response.ok).toHaveBeenCalledWith({
-      body: { acknowledged: true, settledByCap: false, keptHit: false },
+      body: { acknowledged: true, settledByCap: false, keptHit: false, recorded: true },
     });
   });
 
@@ -175,7 +175,7 @@ describe('registerWriteHuntEvidenceRoute', () => {
     );
 
     expect(response.ok).toHaveBeenCalledWith({
-      body: { acknowledged: true, settledByCap: true, keptHit: false },
+      body: { acknowledged: true, settledByCap: true, keptHit: false, recorded: true },
     });
   });
 
@@ -282,7 +282,29 @@ describe('registerWriteHuntEvidenceRoute', () => {
       await handler(context, requestFor(gaveUpBody), response);
 
       expect(response.ok).toHaveBeenCalledWith({
-        body: { acknowledged: true, settledByCap: true, keptHit: false },
+        body: { acknowledged: true, settledByCap: true, keptHit: false, recorded: true },
+      });
+    });
+
+    it.each([
+      ['counted on a report that is not settled', 'updated', true],
+      ['hit a report that was already settled', 'noop', false],
+    ])('reports recorded when the attempt %s', async (_name, result, recorded) => {
+      const { handler, context, asInternalUser } = makeDeps();
+      asInternalUser.update.mockResolvedValue({
+        result,
+        get: {
+          _source: {
+            evidence: [{ space_id: 'default', coverage_pending: recorded, hunt_retry_count: 1 }],
+          },
+        },
+      });
+      const response = httpServerMock.createResponseFactory();
+
+      await handler(context, requestFor(gaveUpBody), response);
+
+      expect(response.ok).toHaveBeenCalledWith({
+        body: { acknowledged: true, settledByCap: false, keptHit: false, recorded },
       });
     });
   });
@@ -317,7 +339,7 @@ describe('registerWriteHuntEvidenceRoute', () => {
     );
 
     expect(response.ok).toHaveBeenCalledWith({
-      body: { acknowledged: true, settledByCap: true, keptHit: true },
+      body: { acknowledged: true, settledByCap: true, keptHit: true, recorded: true },
     });
   });
 
