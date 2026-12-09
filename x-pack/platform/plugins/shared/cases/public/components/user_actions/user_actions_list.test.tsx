@@ -11,6 +11,7 @@ import userEvent from '@testing-library/user-event';
 import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout';
 
 import { basicCase } from '../../containers/mock';
+import { ADD_COMMENT_ACTION_ID } from './constants';
 import { UserActionsList } from './user_actions_list';
 import { mockVirtualizedListLayout, renderWithTestingProviders } from '../../common/mock';
 
@@ -158,6 +159,31 @@ describe('UserActionsList', () => {
       // 400 px of viewport holds 6 rows of 50 px + 24 px gap, but only 2 rows of the estimated size.
       expect(await screen.findByText('Comment number 8')).toBeInTheDocument();
       expect(screen.queryByText('Comment number 199')).not.toBeInTheDocument();
+    });
+
+    it('keeps the comment editor mounted when it is far outside the viewport', async () => {
+      const comments = [
+        ...Array.from({ length: 200 }, (_, i) => ({
+          actionId: `action-${i}-0`,
+          username: 'elastic',
+          children: <div>{`Comment number ${i}`}</div>,
+        })),
+        {
+          actionId: ADD_COMMENT_ACTION_ID,
+          username: 'elastic',
+          className: 'isEdit',
+          children: <textarea data-test-subj="comment-editor" />,
+        },
+      ];
+
+      renderWithTestingProviders(<UserActionsList {...defaultProps} comments={comments} />);
+
+      expect(await screen.findByText('Comment number 0')).toBeInTheDocument();
+      expect(screen.queryByText('Comment number 199')).not.toBeInTheDocument();
+      expect(screen.getByTestId('comment-editor')).toBeInTheDocument();
+
+      const list = screen.getByTestId('user-actions-list');
+      expect(within(list).getAllByRole('listitem').length).toBeLessThan(20);
     });
 
     it('mounts other activities when the page scroll container is scrolled', async () => {

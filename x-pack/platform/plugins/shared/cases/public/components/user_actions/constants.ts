@@ -17,3 +17,4 @@ export const SUPPORTED_ACTION_TYPES: SupportedUserActionTypes[] = Object.keys(
 ) as SupportedUserActionTypes[];
 
 export const NEW_COMMENT_ID = 'newComment';
+export const ADD_COMMENT_ACTION_ID = 'add-comment';
