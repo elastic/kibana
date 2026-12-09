@@ -156,17 +156,22 @@ export interface FeedSummary {
  * so the panel can say when the cap left things off it.
  */
 export const summarizeFeed = (state: FeedState): FeedSummary => {
+  // What is drawn: counts never run ahead of the nodes the feed has delivered. A scan's own counts
+  // can lead the feed (a GitHub scan counts the repositories it lists before it writes them).
+  const graph = feedToGraph(state);
+  const drawn = (kind: string, source?: ScanSource) =>
+    graph.nodes.filter(
+      (node) => node.kind === kind && (source === undefined || node.sources?.includes(source))
+    ).length;
   const bySource = new Map<ScanSource, SourceLegend>();
   let scanning = 0;
   let teamTotal = 0;
   let serviceTotal = 0;
-  let needOwner = 0;
-  let incidents = 0;
+  let incidentTotal = 0;
   for (const scan of state.scans.values()) {
     teamTotal += scan.counts.teams;
     serviceTotal += scan.counts.services;
-    needOwner += scan.counts.services_needing_owner;
-    incidents += scan.counts.incidents;
+    incidentTotal += scan.counts.incidents;
     if (scan.state === 'running') {
       scanning += 1;
     }
@@ -176,8 +181,6 @@ export const summarizeFeed = (state: FeedState): FeedSummary => {
       teams: 0,
       services: 0,
     };
-    legend.teams += scan.counts.teams;
-    legend.services += scan.counts.services;
     legend.state =
       legend.state === 'scanning' || scan.state === 'running'
         ? 'scanning'
@@ -186,15 +189,24 @@ export const summarizeFeed = (state: FeedState): FeedSummary => {
           : 'done';
     bySource.set(scan.source, legend);
   }
+  for (const legend of bySource.values()) {
+    legend.teams = drawn('team', legend.source);
+    legend.services = drawn('service', legend.source);
+  }
   const all = [...state.nodes.values()];
-  const mapTotal = teamTotal + serviceTotal + incidents;
+  const teams = drawn('team');
+  const services = drawn('service');
+  const incidents = drawn('postmortem');
+  const mapTotal = teamTotal + serviceTotal + incidentTotal;
   const scanCount = Math.max(1, state.scans.size);
   return {
     sources: [...bySource.values()].sort((a, b) => a.source.localeCompare(b.source)),
-    teams: teamTotal,
+    teams,
     teamsInSeveralSources: all.filter(({ kind, multi }) => kind === 'team' && multi).length,
-    services: serviceTotal,
-    needOwner,
+    services,
+    needOwner: graph.nodes.filter(
+      (node) => node.kind === 'service' && node.cluster === UNOWNED_CLUSTER
+    ).length,
     scanning,
     incidents,
     mapNodes: all.length,

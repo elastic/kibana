@@ -11,8 +11,8 @@ import { useKibana } from '../../../hooks/use_kibana';
 import { useScans } from '../../../data/source_scan/use_scans';
 import { emptyFeed, feedCap, mergeFeed, type FeedState } from './scan_feed';
 
-/** The feed is asked every 2 seconds while a scan runs. */
-export const FEED_POLL_MS = 2000;
+/** The feed is asked every second while a scan runs. */
+export const FEED_POLL_MS = 1000;
 /** After the last scan ends the feed is asked for this long more, to catch the final nodes. */
 export const FEED_GRACE_MS = 5000;
 /** One tick pages through at most this many pages, so a huge scan cannot hold the tab. */
@@ -52,7 +52,7 @@ const NONE: ReadonlySet<string> = new Set();
 
 /**
  * Polls the scan feed for the scans of this visit and merges what comes into one picture. It asks
- * every 2 seconds while any scan runs and for 5 seconds after the last one ends, then stops. It
+ * every second while any scan runs and for 5 seconds after the last one ends, then stops. It
  * only reads: nothing here starts, stops or changes a scan.
  */
 export const useScanFeed = (): ScanFeed => {

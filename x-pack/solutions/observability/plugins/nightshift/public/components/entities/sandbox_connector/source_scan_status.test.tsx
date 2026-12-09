@@ -29,7 +29,7 @@ const status = (overrides: Partial<SourceScanStatus> = {}): SourceScanStatus => 
 
 const renderLine = (
   value: SourceScanStatus,
-  actions: { onRetry?: () => void; onEditConnector?: () => void } = {}
+  actions: { onRetry?: () => void; onEditConnector?: () => void; hideLinks?: boolean } = {}
 ) =>
   render(
     <I18nProvider>
@@ -88,6 +88,14 @@ describe('SourceScanStatusLine', () => {
     );
     fireEvent.click(screen.getByTestId('card-scanWiki'));
     expect(screen.getByTestId('location')).toHaveTextContent('/knowledge/wiki?source=rootly-1');
+  });
+
+  it('keeps the summary but hides Review suggestions and See in wiki with hideLinks', () => {
+    renderLine(status(), { hideLinks: true });
+
+    expect(screen.getByTestId('card-scanDone')).toHaveTextContent('Found 8 teams');
+    expect(screen.queryByTestId('card-scanReview')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('card-scanWiki')).not.toBeInTheDocument();
   });
 
   it('counts the services that need an owner and sends GitHub to the Services suggestions', () => {

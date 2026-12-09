@@ -36,10 +36,12 @@ export function ConnectTypeCard({
   group,
   ebtElement,
   compact,
+  hideLinks,
 }: {
   group: ConnectorTypeGroup;
   ebtElement: string;
   compact?: boolean;
+  hideLinks?: boolean;
 }): React.ReactElement | null {
   const { application, triggersActionsUi } = useKibana().services;
   const { actionType, connectors, assignedCount, preset } = group;
@@ -124,6 +126,7 @@ export function ConnectTypeCard({
               typeId={actionType.id}
               connectors={connectors}
               onEditConnector={canEdit ? openEdit : undefined}
+              hideLinks={hideLinks}
             />
           )
         }

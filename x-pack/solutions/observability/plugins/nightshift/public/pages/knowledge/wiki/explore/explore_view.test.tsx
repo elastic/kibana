@@ -198,7 +198,7 @@ describe('ExploreView', () => {
     expect(within(card).queryAllByRole('link')).toHaveLength(0);
   });
 
-  it('onboarding is a showcase: none of the wiki controls, only a quiet fit button', () => {
+  it('onboarding is a showcase: none of the wiki controls, only a quiet fit button and full screen', () => {
     renderView({
       mode: 'onboarding',
       busy: true,
@@ -211,7 +211,6 @@ describe('ExploreView', () => {
       'nightshiftKnowledgeGroupBy',
       'nightshiftKnowledgeMapColourBy',
       'nightshiftExploreControls',
-      'nightshiftExploreFullScreen',
       'nightshiftKnowledgeSearch',
       'nightshiftKnowledgeStats',
       'nightshiftExploreZoomIn',
@@ -220,9 +219,21 @@ describe('ExploreView', () => {
       expect(screen.queryByTestId(id)).not.toBeInTheDocument();
     }
     expect(screen.getByTestId('nightshiftExploreFit')).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftExploreFullScreen')).toBeInTheDocument();
     expect(screen.getByTestId('nightshiftExploreRail')).toBeInTheDocument();
     expect(screen.getByTestId('nightshiftExploreSources')).toBeInTheDocument();
     expect(screen.queryAllByRole('link')).toHaveLength(0);
+  });
+
+  it('onboarding goes full screen and exits again, still with no links or flyouts', () => {
+    renderView({ mode: 'onboarding', renderCard: () => <span>card</span> });
+    expect(screen.queryByTestId('nightshiftExploreFullScreenLayer')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('nightshiftExploreFullScreen'));
+    const layer = screen.getByTestId('nightshiftExploreFullScreenLayer');
+    expect(within(layer).getByTestId('nightshiftExploreView')).toBeInTheDocument();
+    expect(within(layer).queryAllByRole('link')).toHaveLength(0);
+    fireEvent.click(screen.getByTestId('nightshiftExploreFullScreen'));
+    expect(screen.queryByTestId('nightshiftExploreFullScreenLayer')).not.toBeInTheDocument();
   });
 
   it('explore has the zoom stack with full screen', () => {

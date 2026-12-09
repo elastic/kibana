@@ -184,14 +184,14 @@ const setup = (esClient: ReturnType<typeof fakeEs>, options: { seen?: string[] }
 };
 
 describe('data scan queries', () => {
-  it('reads the local data patterns over 7 days with bounded sizes and a per-query timeout', () => {
+  it('reads the local data patterns over the last minute with bounded sizes and a per-query timeout', () => {
     const search = buildServicesSearch();
     expect(search.index).toBe(DATA_SCAN_INDEX_PATTERNS.join(','));
     expect(search).toMatchObject({
       size: 0,
       timeout: '20s',
       ignore_unavailable: true,
-      query: { range: { '@timestamp': { gte: 'now-7d/h' } } },
+      query: { range: { '@timestamp': { gte: 'now-1m' } } },
     });
     expect(search.aggs.services.terms.size).toBe(DATA_SCAN_MAX_SERVICES);
     expect(buildDependenciesSearch().index).toBe('traces-*');

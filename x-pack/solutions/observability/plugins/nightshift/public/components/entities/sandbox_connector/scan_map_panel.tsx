@@ -11,7 +11,6 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
-  EuiLink,
   EuiLoadingSpinner,
   EuiPanel,
   EuiSpacer,
@@ -20,7 +19,6 @@ import {
   type IconType,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { useHistory } from 'react-router-dom';
 import type { ScanSource } from '@kbn/nightshift-investigations-plugin/common';
 import { sourceLabel } from '../../../data/source_scan/scan_summary';
 import type {
@@ -256,7 +254,6 @@ export const ScanMapPanel = ({
    */
   alwaysShow?: boolean;
 } = {}): React.ReactElement | null => {
-  const history = useHistory();
   const { scanIds, feed, entering } = useScanFeed();
   const graph = useMemo(() => feedToGraph(feed), [feed]);
   const summary = useMemo(() => summarizeFeed(feed), [feed]);
@@ -304,7 +301,7 @@ export const ScanMapPanel = ({
       })),
     [summary]
   );
-  // The scans' own counts where they have them; every other type is counted off the map.
+  // Counted off the map, never more than is drawn.
   const kindCounts = useMemo(
     () => ({
       team: summary.teams,
@@ -321,7 +318,10 @@ export const ScanMapPanel = ({
     defaultMessage: "What we're finding",
   });
   // With no scan yet the map is exploring: the same spinner as a running scan, an empty canvas.
-  const exploring = scanIds.length === 0;
+  // Nothing on the graph yet also counts as exploring: no counts until there is something drawn.
+  const exploring =
+    scanIds.length === 0 ||
+    (summary.mapNodes === 0 && (summary.scanning > 0 || summary.sources.length === 0));
   const scanning = summary.scanning > 0 || exploring;
   return (
     <>
@@ -389,24 +389,6 @@ export const ScanMapPanel = ({
               <OnboardingNodeCard node={node} graph={graph} color={kindColors[node.kind]} />
             )}
           />
-          {/* The hand-off at the end: only once every scan is done. */}
-          {!scanning ? (
-            <>
-              <EuiSpacer size="s" />
-              <EuiLink
-                onClick={() =>
-                  history.push(
-                    `/knowledge/wiki?learned_in=${encodeURIComponent(scanIds.join(','))}`
-                  )
-                }
-                data-test-subj="nightshiftScanMapSeeAll"
-              >
-                {i18n.translate('xpack.nightshift.scanMap.seeAll', {
-                  defaultMessage: 'See everything we found',
-                })}
-              </EuiLink>
-            </>
-          ) : null}
         </EuiAccordion>
       </EuiPanel>
       <EuiSpacer size="l" />

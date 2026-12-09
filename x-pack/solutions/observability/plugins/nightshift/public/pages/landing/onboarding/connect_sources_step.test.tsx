@@ -9,6 +9,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { useSessionScanIds } from '../../../components/entities/sandbox_connector/use_scan_feed';
+import { useExploreConnectedSources } from './use_explore_connected_sources';
 import {
   CONNECT_SOURCES_TITLE,
   getOnboardingMapHeight,
@@ -23,12 +24,18 @@ jest.mock('../../../components/entities/sandbox_connector/connect_sources_grid',
     filter,
     trailing,
     compact,
+    hideLinks,
   }: {
     filter: (id: string) => boolean;
     trailing?: React.ReactNode;
     compact?: boolean;
+    hideLinks?: boolean;
   }) => (
-    <div data-test-subj={`grid-${filter.name}`} data-compact={String(Boolean(compact))}>
+    <div
+      data-test-subj={`grid-${filter.name}`}
+      data-compact={String(Boolean(compact))}
+      data-hide-links={String(Boolean(hideLinks))}
+    >
       {trailing}
     </div>
   ),
@@ -40,6 +47,8 @@ jest.mock('../../../components/entities/sandbox_connector/scan_map_panel', () =>
   ),
 }));
 
+jest.mock('./use_explore_connected_sources', () => ({ useExploreConnectedSources: jest.fn() }));
+
 jest.mock('../../../components/entities/sandbox_connector/use_scan_feed', () => ({
   useSessionScanIds: jest.fn(() => []),
 }));
@@ -47,7 +56,25 @@ jest.mock('../../../components/entities/sandbox_connector/use_scan_feed', () => 
 const scansRunning = (ids: string[]) => jest.mocked(useSessionScanIds).mockReturnValue(ids);
 
 describe('OnboardingConnectSourcesStep', () => {
+  it('starts exploring the connected sources on mount', () => {
+    render(
+      <I18nProvider>
+        <OnboardingConnectSourcesStep />
+      </I18nProvider>
+    );
+    expect(useExploreConnectedSources).toHaveBeenCalled();
+  });
+
   beforeEach(() => scansRunning([]));
+
+  it('hides the scan result links on the cards', () => {
+    render(
+      <I18nProvider>
+        <OnboardingConnectSourcesStep />
+      </I18nProvider>
+    );
+    expect(screen.getByTestId('grid-isAdditionalType')).toHaveAttribute('data-hide-links', 'true');
+  });
 
   it('is titled Connect other sources', () => {
     expect(CONNECT_SOURCES_TITLE).toBe('Connect other sources');

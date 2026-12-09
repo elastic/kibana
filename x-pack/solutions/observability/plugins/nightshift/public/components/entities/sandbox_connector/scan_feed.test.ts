@@ -173,25 +173,25 @@ describe('summarizeFeed', () => {
   it('counts sources, teams (and those more than one source found), services and the unowned', () => {
     const summary = summarizeFeed(state);
     expect(summary.sources.map(({ source }) => source)).toEqual(['github', 'pagerduty', 'rootly']);
-    // Totals are the scans' own counts, not the nodes drawn.
-    expect(summary.teams).toBe(3);
+    // Totals are what is drawn, never the scans' own (larger) counts.
+    expect(summary.teams).toBe(2);
     expect(summary.teamsInSeveralSources).toBe(1);
-    expect(summary.services).toBe(7);
-    expect(summary.needOwner).toBe(0);
+    expect(summary.services).toBe(2);
+    expect(summary.needOwner).toBe(1);
     expect(summary.mapNodes).toBe(4);
     expect(summary.mapCapped).toBe(false);
     expect(summary.scanning).toBe(1);
   });
 
-  it('adds up the scans own owner and incident counts', () => {
+  it('shows no counts while the scans have counted things the feed has not delivered', () => {
     const counted = mergeFeed(
       emptyFeed(),
       response(
         [],
         [
-          scanOf('scan-pd', 'pagerduty', 'running', {
+          scanOf('scan-gh', 'github', 'running', {
             teams: 141,
-            services: 519,
+            services: 300,
             services_needing_owner: 12,
             incidents: 3,
           }),
@@ -199,12 +199,28 @@ describe('summarizeFeed', () => {
       )
     ).state;
     expect(summarizeFeed(counted)).toMatchObject({
-      teams: 141,
-      services: 519,
-      needOwner: 12,
-      incidents: 3,
-      mapTotal: 663,
+      teams: 0,
+      services: 0,
+      needOwner: 0,
+      incidents: 0,
+      mapNodes: 0,
+      mapTotal: 444,
     });
+    expect(summarizeFeed(counted).sources[0]).toMatchObject({ teams: 0, services: 0 });
+  });
+
+  it('counts what is drawn as nodes arrive', () => {
+    const scans = [scanOf('scan-gh', 'github', 'running', { services: 300 })];
+    const first = mergeFeed(
+      emptyFeed(),
+      response([node({ id: 'service:a', kind: 'service' })], scans)
+    );
+    expect(summarizeFeed(first.state).services).toBe(1);
+    const second = mergeFeed(
+      first.state,
+      response([node({ id: 'service:b', kind: 'service' })], scans)
+    );
+    expect(summarizeFeed(second.state).services).toBe(2);
   });
 
   it('says the map is capped only when found things are left off it', () => {
@@ -224,11 +240,11 @@ describe('summarizeFeed', () => {
     expect(summarizeFeed(all).mapCapped).toBe(false);
   });
 
-  it('gives each source its state and the counts its scans saved', () => {
+  it('gives each source its state and what it put on the map', () => {
     const [github, pagerduty, rootly] = summarizeFeed(state).sources;
     expect(github).toMatchObject({ state: 'scanning', teams: 2, services: 2 });
     expect(pagerduty).toMatchObject({ state: 'done', teams: 1 });
-    expect(rootly).toMatchObject({ state: 'failed', services: 5 });
+    expect(rootly).toMatchObject({ state: 'failed', services: 0 });
     expect(sourcesOf(state).sort()).toEqual(['github', 'pagerduty', 'rootly']);
   });
 });

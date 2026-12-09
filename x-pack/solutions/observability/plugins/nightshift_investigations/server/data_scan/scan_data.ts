@@ -37,7 +37,7 @@ import {
 
 /** Who the observations say saw it. */
 export const DATA_SCAN_OBSERVER = 'Elasticsearch data';
-export const NO_TELEMETRY_NOTE = 'No telemetry found in the last 7 days.';
+export const NO_TELEMETRY_NOTE = 'No telemetry found in the last minute.';
 /** Observations written per call, so a stop lands between two batches. */
 const WRITE_BATCH = 100;
 
@@ -307,7 +307,7 @@ const serviceInput = (
     name: service.name,
     source: DATA_SCAN_OBSERVER,
     evidence_source: SEEN_IN_ELASTICSEARCH,
-    evidence: `${seen}. Read from service.name over the last 7 days.`,
+    evidence: `${seen}. Read from service.name over the last minute.`,
     summary: seen,
     facts: { locations, observations },
   };

@@ -8,7 +8,7 @@
 import { splitServices, teamSlug } from '../../common/ownership';
 import type { WikiPage } from '../../common/wiki';
 import type { ObservationInput, ObservationResult } from '../ownership/observe';
-import type { OwnershipClient } from '../ownership/ownership_client';
+import type { OwnershipClient, TeamImport } from '../ownership/ownership_client';
 import type { WikiPageStore } from '../wiki/page_store';
 import type { ScanProgress } from './scan_jobs';
 
@@ -56,6 +56,32 @@ const feedObservation = (
   });
 };
 
+/** Teams imported per write, so the live map gets them in steps. */
+const IMPORT_CHUNK = 20;
+
+const feedTeams = (progress: ScanProgress, teams: TeamImport[]) => {
+  for (const team of teams) {
+    if (!teamSlug(team.name)) {
+      continue;
+    }
+    const services = splitServices(team.services);
+    progress.feed({
+      id: teamNode(team.name),
+      kind: 'team',
+      name: team.name.trim(),
+      ...(services.length > 0 ? { service_ids: services.map(serviceNode) } : {}),
+    });
+    for (const service of services) {
+      progress.feed({
+        id: serviceNode(service),
+        kind: 'service',
+        name: service,
+        owner_team_id: teamNode(team.name),
+      });
+    }
+  }
+};
+
 /** The ownership client a scan writes through. */
 export const scanOwnership = (
   ownership: OwnershipClient,
@@ -77,27 +103,16 @@ export const scanOwnership = (
       return results;
     },
     importTeams: async (request, teams) => {
-      progress.signal.throwIfAborted();
-      const result = await ownership.importTeams(request, teams, options);
-      for (const team of teams) {
-        if (!teamSlug(team.name)) {
-          continue;
-        }
-        const services = splitServices(team.services);
-        progress.feed({
-          id: teamNode(team.name),
-          kind: 'team',
-          name: team.name.trim(),
-          ...(services.length > 0 ? { service_ids: services.map(serviceNode) } : {}),
-        });
-        for (const service of services) {
-          progress.feed({
-            id: serviceNode(service),
-            kind: 'service',
-            name: service,
-            owner_team_id: teamNode(team.name),
-          });
-        }
+      // In chunks, each fed to the map when it is written, so a big import fills the map as it
+      // goes instead of showing everything at once at the end.
+      const result = { teams: 0, services: 0 };
+      for (let index = 0; index < teams.length; index += IMPORT_CHUNK) {
+        progress.signal.throwIfAborted();
+        const chunk = teams.slice(index, index + IMPORT_CHUNK);
+        const written = await ownership.importTeams(request, chunk, options);
+        result.teams += written.teams;
+        result.services += written.services;
+        feedTeams(progress, chunk);
       }
       return result;
     },

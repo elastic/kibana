@@ -151,6 +151,9 @@ const listRepos = async ({
           return [...repos.values()];
         }
         repos.set(repo.name, repo);
+        // Shown on the live map as soon as it is listed: the counts above move at once, and the
+        // owner (read from CODEOWNERS later) joins the same node when it is written.
+        progress.feed({ id: `service:${repo.name}`, kind: 'service', name: repo.name });
       }
       progress.update({ repos: repos.size, services: repos.size });
       const seen = (page - 1) * REPO_PAGE_SIZE + result.rows;

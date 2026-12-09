@@ -612,23 +612,32 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
           </div>
         ) : null}
         {props.controls === 'fit' ? (
-          <EuiToolTip content={zoomLabel.fit} disableScreenReaderOutput>
-            <EuiButtonIcon
-              iconType="bullseye"
-              size="xs"
-              color="text"
-              aria-label={zoomLabel.fit}
-              onClick={refit}
-              data-test-subj="nightshiftExploreFit"
-              className={css`
-                position: absolute;
-                right: ${euiTheme.size.m};
-                bottom: ${euiTheme.size.m};
-                z-index: 2;
-                opacity: 0.7;
-              `}
-            />
-          </EuiToolTip>
+          <div
+            className={css`
+              position: absolute;
+              right: ${euiTheme.size.m};
+              bottom: ${euiTheme.size.m};
+              z-index: 2;
+              display: flex;
+              gap: ${euiTheme.size.xs};
+              align-items: center;
+            `}
+          >
+            <EuiToolTip content={zoomLabel.fit} disableScreenReaderOutput>
+              <EuiButtonIcon
+                iconType="bullseye"
+                size="xs"
+                color="text"
+                aria-label={zoomLabel.fit}
+                onClick={refit}
+                data-test-subj="nightshiftExploreFit"
+                className={css`
+                  opacity: 0.7;
+                `}
+              />
+            </EuiToolTip>
+            {props.extraControls}
+          </div>
         ) : (
           <EuiPanel
             paddingSize="xs"

@@ -30,6 +30,7 @@ export function SourceScanStatusLine({
   testSubjectPrefix,
   onRetry,
   onEditConnector,
+  hideLinks = false,
 }: {
   status: SourceScanStatus;
   testSubjectPrefix: string;
@@ -37,6 +38,8 @@ export function SourceScanStatusLine({
   onRetry?: () => void;
   /** Offered after a failure that looks like a rejected key: opens the connector's edit form. */
   onEditConnector?: () => void;
+  /** Leave out the Review suggestions and See in wiki links (onboarding). */
+  hideLinks?: boolean;
 }): React.ReactElement {
   const history = useHistory();
   const go = (path: string) => history?.push(path);
@@ -138,19 +141,21 @@ export function SourceScanStatusLine({
           {describeDone(status)}
         </EuiText>
       </EuiFlexItem>
-      <EuiFlexItem grow={false}>
-        <EuiLink
-          onClick={() => go(reviewPath(status))}
-          data-test-subj={`${testSubjectPrefix}-scanReview`}
-        >
-          <EuiText size="xs" component="span">
-            {i18n.translate('xpack.nightshift.sourceScan.reviewLink', {
-              defaultMessage: 'Review suggestions',
-            })}
-          </EuiText>
-        </EuiLink>
-      </EuiFlexItem>
-      {wiki ? (
+      {hideLinks ? null : (
+        <EuiFlexItem grow={false}>
+          <EuiLink
+            onClick={() => go(reviewPath(status))}
+            data-test-subj={`${testSubjectPrefix}-scanReview`}
+          >
+            <EuiText size="xs" component="span">
+              {i18n.translate('xpack.nightshift.sourceScan.reviewLink', {
+                defaultMessage: 'Review suggestions',
+              })}
+            </EuiText>
+          </EuiLink>
+        </EuiFlexItem>
+      )}
+      {wiki && !hideLinks ? (
         <EuiFlexItem grow={false}>
           <EuiLink onClick={() => go(wiki)} data-test-subj={`${testSubjectPrefix}-scanWiki`}>
             <EuiText size="xs" component="span">

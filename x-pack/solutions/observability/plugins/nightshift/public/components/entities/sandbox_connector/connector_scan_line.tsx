@@ -27,6 +27,7 @@ export function ConnectorScanLine({
   typeId,
   connectors = [],
   onEditConnector,
+  hideLinks,
 }: {
   importer: ImportSource;
   /** The card's type id, for test subjects. */
@@ -34,6 +35,7 @@ export function ConnectorScanLine({
   /** The card's connectors: the one the latest scan belongs to is the one to retry or edit. */
   connectors?: Array<{ id: string; name: string }>;
   onEditConnector?: (connector: { id: string; name: string }) => void;
+  hideLinks?: boolean;
 }): React.ReactElement | null {
   const { status } = useSourceScan(importer);
   const isStarting = useIsStartingSourceScan(importer);
@@ -66,6 +68,7 @@ export function ConnectorScanLine({
     <SourceScanStatusLine
       status={status}
       testSubjectPrefix={typeId}
+      hideLinks={hideLinks}
       onRetry={() => startScan(importer, status.connector_id)}
       onEditConnector={scanned && onEditConnector ? () => onEditConnector(scanned) : undefined}
     />

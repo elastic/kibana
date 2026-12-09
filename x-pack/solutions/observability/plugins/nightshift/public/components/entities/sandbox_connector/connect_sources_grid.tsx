@@ -36,12 +36,15 @@ export function ConnectSourcesGrid({
   trailing,
   ebtElement,
   compact = false,
+  hideLinks = false,
 }: {
   filter: (actionTypeId: string) => boolean;
   trailing?: React.ReactNode;
   ebtElement: string;
   /** One quiet row of small cards, for under a live map. */
   compact?: boolean;
+  /** Leave the scan result's Review suggestions and See in wiki links off the cards. */
+  hideLinks?: boolean;
 }): React.ReactElement | null {
   const { triggersActionsUi } = useKibana().services;
   const { groups, isLoading, error, typesError, refetch, agent } = useConnectorsByType();
@@ -77,6 +80,7 @@ export function ConnectSourcesGrid({
           group={typeGroup}
           ebtElement={ebtElement}
           compact={compact}
+          hideLinks={hideLinks}
         />
       ))}
       {trailing}

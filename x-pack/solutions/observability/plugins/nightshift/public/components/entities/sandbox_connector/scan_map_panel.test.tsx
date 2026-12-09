@@ -111,11 +111,9 @@ const setFeed = (feed: Partial<ScanFeed>) =>
     ...feed,
   });
 
-let search = '';
 let pathname = '';
 const Probe = () => {
   const location = useLocation();
-  search = location.search;
   pathname = location.pathname;
   return null;
 };
@@ -236,7 +234,7 @@ describe('ScanMapPanel', () => {
     expect(screen.getByTestId('nightshiftExploreDone')).toBeInTheDocument();
   });
 
-  it('headlines the scans real counts and notes the map size only when it is capped', () => {
+  it('headlines what is drawn, never the scans larger counts, and notes the map size only when it is capped', () => {
     const real = (cap: boolean): FeedState => {
       const cards = [
         {
@@ -259,10 +257,10 @@ describe('ScanMapPanel', () => {
     const { unmount } = renderPanel();
     expect(screen.getByTestId('nightshiftExploreSource-pagerduty')).toHaveAttribute(
       'title',
-      'PagerDuty · scanning · 519 services'
+      'PagerDuty · scanning · 300 services'
     );
     expect(screen.getByTestId('nightshiftScanMapSummary')).toHaveTextContent(
-      '1 source · 141 teams · 519 services · 40 need an owner · 1 still scanning'
+      '1 source · 0 teams · 300 services · 300 need an owner · 1 still scanning'
     );
     // A quiet note inside the canvas, only when the map is cut short.
     expect(screen.getByTestId('nightshiftExploreNote')).toHaveTextContent(
@@ -272,6 +270,20 @@ describe('ScanMapPanel', () => {
     setFeed({ scanIds: ['scan-pd'], feed: real(false) });
     renderPanel();
     expect(screen.queryByTestId('nightshiftExploreNote')).not.toBeInTheDocument();
+  });
+
+  it('shows Exploring with no counts while the scan has counts but nothing is drawn', () => {
+    const counted = mergeFeed(emptyFeed(), {
+      nodes: [],
+      cursor: '0',
+      has_more: false,
+      scans: [scan('scan-gh', 'github', 'running', 300)],
+      truncated: false,
+    }).state;
+    setFeed({ scanIds: ['scan-gh'], feed: counted });
+    renderPanel();
+    expect(screen.getByTestId('nightshiftScanMapSummary')).toHaveTextContent('Exploring…');
+    expect(screen.queryByText(/300/)).not.toBeInTheDocument();
   });
 
   it('shows the empty canvas and title card, with no explaining, while nothing is found yet', () => {
@@ -318,12 +330,11 @@ describe('ScanMapPanel', () => {
     );
   });
 
-  it('hands off to the wiki filtered to these scans once they are done', () => {
+  it('has no hand-off link once the scans are done, and offers full screen', () => {
     setFeed({ scanIds: ['scan-gh', 'scan-pd'], feed: feedOf('done') });
     renderPanel();
-    fireEvent.click(screen.getByTestId('nightshiftScanMapSeeAll'));
-    expect(pathname).toBe('/knowledge/wiki');
-    expect(new URLSearchParams(search).get('learned_in')).toBe('scan-gh,scan-pd');
+    expect(screen.queryByTestId('nightshiftScanMapSeeAll')).not.toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftExploreFullScreen')).toBeInTheDocument();
   });
 
   it('collapses out of the way', () => {

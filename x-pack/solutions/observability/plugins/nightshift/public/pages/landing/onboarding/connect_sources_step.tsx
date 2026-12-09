@@ -14,6 +14,7 @@ import {
 } from '../../../components/entities/sandbox_connector/connect_sources_grid';
 import { EuiText, EuiSpacer } from '@elastic/eui';
 import { ScanMapPanel } from '../../../components/entities/sandbox_connector/scan_map_panel';
+import { useExploreConnectedSources } from './use_explore_connected_sources';
 
 export const CONNECT_SOURCES_TITLE = i18n.translate(
   'xpack.nightshift.onboarding.connectSources.title',
@@ -53,6 +54,7 @@ const useOnboardingMapHeight = (): number => {
  */
 export function OnboardingConnectSourcesStep(): React.ReactElement {
   const mapHeight = useOnboardingMapHeight();
+  useExploreConnectedSources();
   return (
     <div data-test-subj="nightshiftOnboardingConnectSourcesStep">
       <ScanMapPanel height={mapHeight} alwaysShow />
@@ -69,6 +71,7 @@ export function OnboardingConnectSourcesStep(): React.ReactElement {
         ebtElement={NIGHTSHIFT_EBT_ELEMENTS.ONBOARDING_CONNECTORS}
         filter={isAdditionalType}
         compact
+        hideLinks
       />
     </div>
   );

@@ -198,6 +198,42 @@ describe('scanGithub', () => {
     expect(teams[0].services).toHaveLength(1);
   });
 
+  it('puts every listed repository on the live map before the CODEOWNERS files are read', async () => {
+    const fed: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const ownership = setupOwnership();
+    const manager = createScanJobManager();
+    const { store } = setupScanStatusStore();
+    await manager.start({
+      spaceId: 'default',
+      source: 'github',
+      connectorId: 'gh',
+      store,
+      run: (progress) =>
+        scanGithub({
+          callTool: async (name) => {
+            if (name === 'search_repositories') {
+              return searchResult([repoRow('autoops'), repoRow('orphan')]);
+            }
+            await gate;
+            return notFound;
+          },
+          ownership: ownership.client,
+          request,
+          options: { connectorId: 'gh' },
+          progress: { ...progress, feed: (node) => fed.push(node.id) },
+          logger: loggingSystemMock.createLogger(),
+        }),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fed).toEqual(['service:autoops', 'service:orphan']);
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+
   it('fails with the connector message when the repository search is refused', async () => {
     const { status } = await runScan(async () => ({
       status: 'error' as const,

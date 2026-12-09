@@ -194,7 +194,12 @@ export const ExploreView = ({
     }
     wasBusy.current = wasBusy.current || Boolean(busy);
   }, [showcase, busy, done, reducedMotion]);
-  const full = useFullScreen(mode === 'explore' && fullScreen, onFullScreenChange);
+  // The onboarding showcase holds its own full-screen state: it has no URL to keep it in.
+  const [showcaseFull, setShowcaseFull] = useState(false);
+  const full = useFullScreen(
+    showcase ? showcaseFull : mode === 'explore' && fullScreen,
+    showcase ? setShowcaseFull : onFullScreenChange
+  );
   const [selected, setSelected] = useState<ReadonlySet<KnowledgeNodeKind>>(NO_KINDS);
   const [card, setCard] = useState<{ id: string; at: Point }>();
 
@@ -332,7 +337,9 @@ export const ExploreView = ({
         edges={graph.edges}
         height={full.active ? full.canvasHeight : height}
         controls={showcase ? 'fit' : 'full'}
-        extraControls={mode === 'explore' && onFullScreenChange ? full.button : undefined}
+        extraControls={
+          showcase || (mode === 'explore' && onFullScreenChange) ? full.button : undefined
+        }
         autoCamera={showcase}
         ambient={showcase && !reducedMotion}
         showcase={showcase}

@@ -123,6 +123,29 @@ describe('scan writes: ownership', () => {
     ]);
   });
 
+  it('feeds a big team import in steps, not all at the end', async () => {
+    const { client } = setupOwnership();
+    const scan = fakeProgress('scan-1');
+    const seenPerWrite: number[] = [];
+    const spied = {
+      ...client,
+      importTeams: async (...args: Parameters<typeof client.importTeams>) => {
+        seenPerWrite.push(scan.fed.length);
+        return client.importTeams(...args);
+      },
+    };
+    const teams = Array.from({ length: 45 }, (_, i) => ({
+      name: `Team ${i}`,
+      source: 'PagerDuty',
+    }));
+
+    await scanOwnership(spied, scan.progress).importTeams(request, teams);
+
+    // Three writes (20 + 20 + 5); each is on the map before the next one starts.
+    expect(seenPerWrite).toEqual([0, 20, 40]);
+    expect(scan.fed).toHaveLength(45);
+  });
+
   it('leaves what a person adds without Learned in', async () => {
     const { client } = setupOwnership();
     await client.upsertTeam(request, undefined, { name: 'Payments' });
