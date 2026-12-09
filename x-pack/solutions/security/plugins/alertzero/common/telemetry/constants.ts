@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { dismissReasonSchema } from '@kbn/proposals-common';
+
 /**
  * Closed vocabularies that more than one Worker's outcome events read. They live in `common` so
  * the server event types and the report step's input schema share one definition.
@@ -71,6 +73,18 @@ export type WorkerDegradedReason = (typeof WORKER_DEGRADED_REASONS)[number];
 export const WORKER_REVIEW_DECISIONS = ['approved', 'dismissed', 'undecided', 'none'] as const;
 
 export type WorkerReviewDecision = (typeof WORKER_REVIEW_DECISIONS)[number];
+
+/**
+ * Why an analyst dismissed a Worker review's proposal: every reason the Proposals decline form
+ * offers, `unknown` when the reason could not be read, and `none` when nothing was dismissed.
+ */
+export const WORKER_REVIEW_DISMISS_REASONS = [
+  'none',
+  'unknown',
+  ...dismissReasonSchema.options,
+] as const;
+
+export type WorkerReviewDismissReason = (typeof WORKER_REVIEW_DISMISS_REASONS)[number];
 
 /** The model's stated confidence in a recommendation, or `none` when there was no recommendation. */
 export const WORKER_RECOMMENDATION_CONFIDENCES = ['low', 'medium', 'high', 'none'] as const;

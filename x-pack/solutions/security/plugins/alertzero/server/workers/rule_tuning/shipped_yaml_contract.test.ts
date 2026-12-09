@@ -69,6 +69,7 @@ describe('shipped Rule Tuning Worker YAML and the reportWorkerOutcome schema', (
           change_type: 'query',
           confidence: 'high',
           decision: 'approved',
+          dismiss_reason: 'none',
           entry_gate: 'skipped',
           investigation_id: INVESTIGATION_ID,
           rule_source: 'custom',

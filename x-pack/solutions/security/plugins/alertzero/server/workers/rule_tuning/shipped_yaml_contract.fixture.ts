@@ -111,6 +111,7 @@ export const SHIPPED_YAML_CONTRACTS: WorkerWorkflowContract[] = [
           diagnose_rule: { output: { structured_output: { change_type: 'other' } } },
           fetch_rule: { output: { enabled: true, type: 'a_type_added_later' } },
           propose_manual: { output: { decision: 'dismissed', status: 'no_action' } },
+          read_dismissed_proposal: { output: { dismissReason: 'false_positive' } },
           record_proposal_action_decision: {
             output: { applied: false, approved: false, dismissed: true },
           },

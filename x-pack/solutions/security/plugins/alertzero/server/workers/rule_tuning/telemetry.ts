@@ -12,11 +12,13 @@ import {
   RULE_REVIEW_ENTRY_GATES,
   WORKER_RECOMMENDATION_CONFIDENCES,
   WORKER_REVIEW_DECISIONS,
+  WORKER_REVIEW_DISMISS_REASONS,
   type DetectionRuleSource,
   type DetectionRuleType,
   type RuleReviewEntryGate,
   type WorkerRecommendationConfidence,
   type WorkerReviewDecision,
+  type WorkerReviewDismissReason,
 } from '../../../common/telemetry/constants';
 import {
   RULE_TUNING_CHANGE_TYPES,
@@ -44,6 +46,7 @@ export interface AlertZeroRuleTuningReviewCompletedPayload extends AlertZeroEnve
   change_type: RuleTuningChangeType;
   confidence: WorkerRecommendationConfidence;
   decision: WorkerReviewDecision;
+  dismiss_reason: WorkerReviewDismissReason;
   entry_gate: RuleReviewEntryGate;
   investigation_id?: string;
   rule_source?: DetectionRuleSource;
@@ -81,6 +84,10 @@ export const ALERTZERO_RULE_TUNING_REVIEW_COMPLETED_EVENT: EventTypeOpts<AlertZe
         WORKER_RECOMMENDATION_CONFIDENCES
       ),
       decision: vocabularyField('What the tuning proposal came to', WORKER_REVIEW_DECISIONS),
+      dismiss_reason: vocabularyField(
+        'The reason the analyst picked when dismissing the tuning proposal, read from the proposal after the decision (`unknown` when that read failed, `none` when the tuning proposal was not dismissed). The entry gate is not covered',
+        WORKER_REVIEW_DISMISS_REASONS
+      ),
       entry_gate: vocabularyField(
         'How the manual-autonomy entry gate went (`skipped` when none ran: assisted autonomy, or a rule that could not be read)',
         RULE_REVIEW_ENTRY_GATES

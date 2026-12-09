@@ -11,12 +11,14 @@ import {
   DETECTION_RULE_SOURCES,
   RULE_REVIEW_ENTRY_GATES,
   WORKER_REVIEW_DECISIONS,
+  WORKER_REVIEW_DISMISS_REASONS,
 } from '../../telemetry/constants';
 import {
   defineReportableEvents,
   detectionRuleTypeInput,
   flagInput,
   oneOfInput,
+  oneOfOrDefaultInput,
   optionalInvestigationIdInput,
   optionalOneOfInput,
 } from '../../telemetry/report_step_input_fields';
@@ -56,6 +58,11 @@ const ruleCoverageReviewCompletedInputSchema = lazySchema(() =>
     creation_failed: flagInput('Whether the rule-creation run failed'),
     creation_skipped: flagInput('Whether the rule-creation run proposed nothing'),
     decision: oneOfInput(WORKER_REVIEW_DECISIONS, 'What the coverage proposal came to'),
+    dismiss_reason: oneOfOrDefaultInput(
+      WORKER_REVIEW_DISMISS_REASONS,
+      'unknown',
+      'Why the analyst dismissed the coverage proposal'
+    ),
     entry_gate: oneOfInput(RULE_REVIEW_ENTRY_GATES, 'How the manual-autonomy entry gate went'),
     investigation_id: optionalInvestigationIdInput(
       'Investigation the review opened; absent only when check_failed'

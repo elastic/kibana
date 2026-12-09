@@ -12,6 +12,7 @@ import {
   RULE_REVIEW_ENTRY_GATES,
   WORKER_RECOMMENDATION_CONFIDENCES,
   WORKER_REVIEW_DECISIONS,
+  WORKER_REVIEW_DISMISS_REASONS,
 } from '../../telemetry/constants';
 import {
   defineReportableEvents,
@@ -53,6 +54,11 @@ const ruleTuningReviewCompletedInputSchema = lazySchema(() =>
       "The diagnosis's stated confidence"
     ),
     decision: oneOfInput(WORKER_REVIEW_DECISIONS, 'What the tuning proposal came to'),
+    dismiss_reason: oneOfOrDefaultInput(
+      WORKER_REVIEW_DISMISS_REASONS,
+      'unknown',
+      'Why the analyst dismissed the tuning proposal'
+    ),
     entry_gate: oneOfInput(RULE_REVIEW_ENTRY_GATES, 'How the manual-autonomy entry gate went'),
     investigation_id: optionalInvestigationIdInput(
       'Investigation the review opened; absent only when rule_unavailable'

@@ -20,6 +20,7 @@ export const RULE_COVERAGE_EVENT_FIXTURES: RuleCoverageTelemetryEventPayloads = 
     creation_failed: false,
     creation_skipped: false,
     decision: 'approved',
+    dismiss_reason: 'none',
     entry_gate: 'skipped',
     investigation_id: '5f0c3c8e-2d51-4b8a-9e0f-7c1d2b3a4e5f',
     ki_processed: true,

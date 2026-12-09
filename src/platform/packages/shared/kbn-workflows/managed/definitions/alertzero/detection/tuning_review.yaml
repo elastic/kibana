@@ -414,6 +414,7 @@ steps:
                   change_type: none
                   confidence: none
                   decision: none
+                  dismiss_reason: none
                   applied: false
                   backtest_ran: false
                   backtest_reduced_alerts: false
@@ -452,6 +453,7 @@ steps:
                   change_type: none
                   confidence: none
                   decision: none
+                  dismiss_reason: none
                   applied: false
                   backtest_ran: false
                   backtest_reduced_alerts: false
@@ -1719,6 +1721,14 @@ steps:
           or steps.propose_exception.output.status == 'failed'
           or steps.propose_threshold.output.status == 'failed'
           or steps.propose_schedule.output.status == 'failed' }}
+      # The id the gate returned, which names the revision that carries the decision.
+      proposal_id: >-
+        {{ steps.propose_query.output.proposalId
+          | default: steps.propose_risk_score.output.proposalId
+          | default: steps.propose_exception.output.proposalId
+          | default: steps.propose_threshold.output.proposalId
+          | default: steps.propose_schedule.output.proposalId
+          | default: steps.propose_manual.output.proposalId }}
 
   # The action says only that the rule changed or is gone, so read it again: a 404 means
   # it was deleted.
@@ -1926,6 +1936,18 @@ steps:
       investigation_id: "{{ steps.find_or_create_investigation.output.investigationConversationId }}"
       close_reason: other
 
+  # Telemetry: the gate does not return the dismiss reason, so read it from the proposal.
+  - name: read_dismissed_proposal
+    type: proposals.getProposal
+    if: "${{ steps.record_proposal_action_decision.output.dismissed == true }}"
+    on-failure:
+      retry:
+        max-attempts: 3
+        delay: 5s
+      continue: true
+    with:
+      proposalId: "{{ steps.record_proposal_action_decision.output.proposal_id }}"
+
   # Telemetry: the review's outcome. A change type the arms above don't name is `manual`.
   - name: report_review_completed
     type: alertzero.reportWorkerOutcome
@@ -1964,6 +1986,15 @@ steps:
         undecided
         {%- else -%}
         none
+        {%- endif -%}
+      # `unknown` when the proposal could not be read.
+      dismiss_reason: |-
+        {%- if steps.record_proposal_action_decision.output.dismissed != true -%}
+        none
+        {%- elsif steps.read_dismissed_proposal.output.dismissReason != blank -%}
+        {{ steps.read_dismissed_proposal.output.dismissReason }}
+        {%- else -%}
+        unknown
         {%- endif -%}
       applied: "${{ steps.resolve_applied.output.landed == true }}"
       # An approved action whose change did not land. A `manual` change has no action.

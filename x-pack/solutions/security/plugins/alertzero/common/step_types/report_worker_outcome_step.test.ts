@@ -8,12 +8,14 @@
 import { parse as parseYaml, parseDocument } from 'yaml';
 import { StepCategory } from '@kbn/workflows';
 import { z } from '@kbn/zod/v4';
+import { dismissReasonSchema } from '@kbn/proposals-common';
 import {
   INVESTIGATION_CLOSE_REASONS,
   RULE_REVIEW_ENTRY_GATES,
   WORKER_DEGRADED_REASONS,
   WORKER_RECOMMENDATION_CONFIDENCES,
   WORKER_REVIEW_DECISIONS,
+  WORKER_REVIEW_DISMISS_REASONS,
   WORKER_RUN_OUTCOMES,
 } from '../telemetry/constants';
 import {
@@ -267,8 +269,10 @@ describe('alertzero.reportWorkerOutcome input schema', () => {
     ['rule_tuning_review_completed', 'change_type', RULE_TUNING_CHANGE_TYPES],
     ['rule_tuning_review_completed', 'confidence', WORKER_RECOMMENDATION_CONFIDENCES],
     ['rule_tuning_review_completed', 'decision', WORKER_REVIEW_DECISIONS],
+    ['rule_tuning_review_completed', 'dismiss_reason', WORKER_REVIEW_DISMISS_REASONS],
     ['rule_tuning_review_completed', 'entry_gate', RULE_REVIEW_ENTRY_GATES],
     ['rule_coverage_review_completed', 'entry_gate', RULE_REVIEW_ENTRY_GATES],
+    ['rule_coverage_review_completed', 'dismiss_reason', WORKER_REVIEW_DISMISS_REASONS],
     ['rule_coverage_review_completed', 'proposal_kind', RULE_COVERAGE_PROPOSAL_KINDS],
     ['rule_coverage_review_completed', 'verdict', RULE_COVERAGE_VERDICTS],
     ['hunt_report_completed', 'hunt_status', HUNT_REPORT_HUNT_STATUSES],
@@ -308,6 +312,28 @@ describe('alertzero.reportWorkerOutcome input schema', () => {
       const { rule_type: _ruleType, ...expected } = inputFor(event);
 
       expect(parse(inputFor(event, { rule_type: '' }))).toEqual({ data: expected, success: true });
+    });
+  });
+
+  describe.each<ReportWorkerOutcomeEvent>([
+    'rule_tuning_review_completed',
+    'rule_coverage_review_completed',
+  ])('%s dismiss_reason', (event) => {
+    // The review YAML passes the reason the proposal holds, so every reason the form offers must pass.
+    it('accepts every reason a proposal can be dismissed with', () => {
+      const rejected = dismissReasonSchema.options.filter(
+        (reason) => !parse(inputFor(event, { dismiss_reason: reason })).success
+      );
+
+      expect(rejected).toEqual([]);
+    });
+
+    // A review that started on an older workflow version renders no reason.
+    it.each([[undefined], ['']])('defaults %p to unknown', (value) => {
+      expect(parse(inputFor(event, { dismiss_reason: value }))).toEqual({
+        data: { ...inputFor(event), dismiss_reason: 'unknown' },
+        success: true,
+      });
     });
   });
 

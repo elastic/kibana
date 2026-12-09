@@ -11,10 +11,12 @@ import {
   DETECTION_RULE_TYPES,
   RULE_REVIEW_ENTRY_GATES,
   WORKER_REVIEW_DECISIONS,
+  WORKER_REVIEW_DISMISS_REASONS,
   type DetectionRuleSource,
   type DetectionRuleType,
   type RuleReviewEntryGate,
   type WorkerReviewDecision,
+  type WorkerReviewDismissReason,
 } from '../../../common/telemetry/constants';
 import {
   RULE_COVERAGE_PROPOSAL_KINDS,
@@ -43,6 +45,7 @@ export interface AlertZeroRuleCoverageReviewCompletedPayload extends AlertZeroEn
   creation_failed: boolean;
   creation_skipped: boolean;
   decision: WorkerReviewDecision;
+  dismiss_reason: WorkerReviewDismissReason;
   entry_gate: RuleReviewEntryGate;
   investigation_id?: string;
   ki_processed: boolean;
@@ -76,6 +79,10 @@ export const ALERTZERO_RULE_COVERAGE_REVIEW_COMPLETED_EVENT: EventTypeOpts<Alert
         'Whether the rule-creation run completed without proposing a rule'
       ),
       decision: vocabularyField('What the coverage proposal came to', WORKER_REVIEW_DECISIONS),
+      dismiss_reason: vocabularyField(
+        'The reason the analyst picked when dismissing the coverage proposal, read from the proposal after the decision (`unknown` when that read failed, `none` when the coverage proposal was not dismissed). The entry gate is not covered',
+        WORKER_REVIEW_DISMISS_REASONS
+      ),
       entry_gate: vocabularyField(
         'How the manual-autonomy entry gate went (`skipped` when none ran: assisted autonomy, or no Investigation was opened). A declined or unanswered gate ends the review, so its event has `decision: none`',
         RULE_REVIEW_ENTRY_GATES

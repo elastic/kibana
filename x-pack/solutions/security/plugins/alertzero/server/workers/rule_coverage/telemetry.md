@@ -35,6 +35,15 @@ The review reads them from the rule the review is about: the one it proposes to 
 
 The review sends `applied` only when the change landed, and `approved_not_applied` when an approved change did not. It re-reads the rule after an approved enable or install, and requires it enabled.
 
+## Dismiss reason
+
+When the analyst dismisses the coverage proposal, the review reads the reason they picked with `proposals.getProposal` (`read_dismissed_proposal`). It uses the id the gate returned, which names the revision that carries the decision. `record_decision` folds the ids of the propose steps into one. A create-rule proposal is made by the rule-creation run, which returns its id as `proposal_id`.
+
+- The reason is sent as the Proposals decline form has it: `no_reason`, `duplicate`, `false_positive`, `handled_elsewhere`, `risk_accepted` or `other`.
+- `unknown` when the read failed after its retries, or the proposal had no reason.
+- `none` when the coverage proposal was not dismissed, including a review that raised none.
+- The entry gate's reason is not reported. A declined entry gate sends `none`.
+
 ## Closes
 
 | Close | `close_reason` |
@@ -49,7 +58,7 @@ Each event takes this input on the `alertzero.reportWorkerOutcome` step (see the
 
 | `event` | Reports | Fields |
 |---|---|---|
-| `rule_coverage_review_completed` | `alertzero_rule_coverage_review_completed` | `verdict`, `proposal_kind`, `decision`, `entry_gate` (required), `applied`, `approved_not_applied`, `rule_created`, `creation_skipped`, `creation_failed`, `check_failed`, `ki_processed` (flags), `rule_type` (the rule's own `type`, which the step maps to the event's vocabulary), `rule_source` (optional), `investigation_id` (UUID, required unless `check_failed`) |
+| `rule_coverage_review_completed` | `alertzero_rule_coverage_review_completed` | `verdict`, `proposal_kind`, `decision`, `entry_gate` (required), `dismiss_reason` (default `unknown`), `applied`, `approved_not_applied`, `rule_created`, `creation_skipped`, `creation_failed`, `check_failed`, `ki_processed` (flags), `rule_type` (the rule's own `type`, which the step maps to the event's vocabulary), `rule_source` (optional), `investigation_id` (UUID, required unless `check_failed`) |
 
 ### `alertzero_rule_coverage_review_completed`
 
@@ -62,6 +71,7 @@ Emitted by a Rule Coverage review for one detection gap (a knowledge indicator),
 | `entry_gate` | keyword | yes | `skipped` (no entry gate ran: assisted autonomy, or no Investigation was opened), `approved`, `declined` or `undecided` (nobody answered it). A declined or unanswered gate ends the review, so its event has `decision: none` |
 | `proposal_kind` | keyword | yes | What the review proposed: `enable_rule`, `install_prebuilt_rule`, `create_rule`, `confirm_coverage`, `manual_follow_up` (an action-less report when the check's result could not be acted on) or `none` |
 | `decision` | keyword | yes | `approved`, `dismissed`, `undecided` (a proposal nobody decided) or `none` (no proposal) |
+| `dismiss_reason` | keyword | yes | Why the analyst dismissed the coverage proposal: `no_reason`, `duplicate`, `false_positive`, `handled_elsewhere`, `risk_accepted` or `other`. `unknown` when the reason could not be read, `none` when the coverage proposal was not dismissed. The entry gate's reason is not reported |
 | `applied` | boolean | yes | Whether an approved enable or install landed, confirmed by re-reading the rule |
 | `approved_not_applied` | boolean | yes | Whether an approved enable or install did not land. The indicator then stays pending |
 | `rule_created` | boolean | yes | Whether a new rule was created for the gap |

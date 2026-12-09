@@ -10,6 +10,7 @@
 import {
   ALERTZERO_COVERAGE_REVIEW_WORKFLOW,
   ALERTZERO_COVERAGE_WORKER_WORKFLOW,
+  ALERTZERO_RULE_CREATION_WORKFLOW,
   ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW,
   ALERTZERO_RULE_TUNING_WORKER_WORKFLOW,
 } from '..';
@@ -436,6 +437,7 @@ describe('Rule Tuning outcome reports', () => {
         change_type: 'none',
         confidence: 'none',
         decision: 'none',
+        dismiss_reason: 'none',
         entry_gate: entryGate,
         investigation_id: INVESTIGATION_ID,
         rule_source: 'prebuilt',
@@ -448,6 +450,7 @@ describe('Rule Tuning outcome reports', () => {
       changeType = 'query',
       confidence = 'high',
       decision,
+      dismissReason,
       entryDecision,
       entryStatus,
       previews = { current: 12, proposed: 3 },
@@ -459,6 +462,8 @@ describe('Rule Tuning outcome reports', () => {
       changeType?: string;
       confidence?: string;
       decision?: 'approved' | 'dismissed';
+      /** The reason `read_dismissed_proposal` read. Absent when the read failed. */
+      dismissReason?: string;
       entryDecision?: 'approved' | 'dismissed';
       entryStatus?: string;
       previews?: { current: number; proposed: number } | null;
@@ -515,6 +520,9 @@ describe('Rule Tuning outcome reports', () => {
                     dismissed: decision === 'dismissed',
                   },
                 },
+                ...(dismissReason
+                  ? { read_dismissed_proposal: { output: { dismissReason } } }
+                  : {}),
               }
             : { fetch_rule: { error: { message: 'HTTP 404: rule not found' } } }),
           ...(entryStatus
@@ -543,6 +551,7 @@ describe('Rule Tuning outcome reports', () => {
           change_type: 'query',
           confidence: 'high',
           decision: 'approved',
+          dismiss_reason: 'none',
           entry_gate: 'skipped',
           investigation_id: INVESTIGATION_ID,
           rule_source: 'custom',
@@ -556,6 +565,7 @@ describe('Rule Tuning outcome reports', () => {
           changeType: 'exception',
           confidence: 'medium',
           decision: 'dismissed' as const,
+          dismissReason: 'duplicate',
           entryDecision: 'approved' as const,
           entryStatus: 'no_action',
           previews: null,
@@ -569,6 +579,7 @@ describe('Rule Tuning outcome reports', () => {
           change_type: 'exception',
           confidence: 'medium',
           decision: 'dismissed',
+          dismiss_reason: 'duplicate',
           entry_gate: 'approved',
           investigation_id: INVESTIGATION_ID,
           rule_source: 'custom',
@@ -587,6 +598,7 @@ describe('Rule Tuning outcome reports', () => {
           change_type: 'manual',
           confidence: 'none',
           decision: 'approved',
+          dismiss_reason: 'none',
           entry_gate: 'skipped',
           investigation_id: INVESTIGATION_ID,
           rule_source: 'custom',
@@ -611,6 +623,7 @@ describe('Rule Tuning outcome reports', () => {
           change_type: 'risk_score',
           confidence: 'high',
           decision: 'undecided',
+          dismiss_reason: 'none',
           entry_gate: 'approved',
           investigation_id: INVESTIGATION_ID,
           rule_source: 'custom',
@@ -629,6 +642,7 @@ describe('Rule Tuning outcome reports', () => {
           change_type: 'none',
           confidence: 'none',
           decision: 'none',
+          dismiss_reason: 'none',
           entry_gate: 'skipped',
           investigation_id: '',
           rule_source: '',
@@ -647,6 +661,7 @@ describe('Rule Tuning outcome reports', () => {
           change_type: 'query',
           confidence: 'high',
           decision: 'approved',
+          dismiss_reason: 'none',
           entry_gate: 'skipped',
           investigation_id: INVESTIGATION_ID,
           rule_source: 'custom',
@@ -666,6 +681,7 @@ describe('Rule Tuning outcome reports', () => {
           change_type: 'exception',
           confidence: 'high',
           decision: 'approved',
+          dismiss_reason: 'none',
           entry_gate: 'skipped',
           investigation_id: INVESTIGATION_ID,
           rule_source: 'custom',
@@ -989,6 +1005,7 @@ describe('Rule Coverage outcome reports', () => {
         })
       ).toEqual({
         decision: 'none',
+        dismiss_reason: 'none',
         investigation_id: INVESTIGATION_ID,
         proposal_kind: 'none',
         verdict: 'none',
@@ -1048,6 +1065,7 @@ describe('Rule Coverage outcome reports', () => {
           ...NOTHING_HAPPENED,
           applied: true,
           decision: 'approved',
+          dismiss_reason: 'none',
           ki_processed: true,
           proposal_kind: 'enable_rule',
           rule_source: 'custom',
@@ -1069,6 +1087,7 @@ describe('Rule Coverage outcome reports', () => {
           ...NOTHING_HAPPENED,
           approved_not_applied: true,
           decision: 'approved',
+          dismiss_reason: 'none',
           proposal_kind: 'install_prebuilt_rule',
           rule_source: 'prebuilt',
           verdict: 'prebuilt_available',
@@ -1086,6 +1105,7 @@ describe('Rule Coverage outcome reports', () => {
         {
           ...NOTHING_HAPPENED,
           decision: 'approved',
+          dismiss_reason: 'none',
           ki_processed: true,
           proposal_kind: 'create_rule',
           rule_created: true,
@@ -1111,6 +1131,7 @@ describe('Rule Coverage outcome reports', () => {
           ...NOTHING_HAPPENED,
           creation_skipped: true,
           decision: 'none',
+          dismiss_reason: 'none',
           proposal_kind: 'none',
           verdict: 'no_coverage',
         },
@@ -1125,6 +1146,7 @@ describe('Rule Coverage outcome reports', () => {
           ...NOTHING_HAPPENED,
           creation_failed: true,
           decision: 'none',
+          dismiss_reason: 'none',
           proposal_kind: 'none',
           verdict: 'no_coverage',
         },
@@ -1134,6 +1156,7 @@ describe('Rule Coverage outcome reports', () => {
         reviewContext('covered_enabled', {
           propose_confirm: { output: { decision: 'dismissed', status: 'no_action' } },
           propose_entry: { output: { decision: 'approved', status: 'no_action' } },
+          read_dismissed_proposal: { output: { dismissReason: 'risk_accepted' } },
           record_decision: { output: { applied: false, approved: false, dismissed: true } },
           resolve_rule: {
             output: {
@@ -1148,6 +1171,7 @@ describe('Rule Coverage outcome reports', () => {
         {
           ...NOTHING_HAPPENED,
           decision: 'dismissed',
+          dismiss_reason: 'risk_accepted',
           entry_gate: 'approved',
           proposal_kind: 'confirm_coverage',
           rule_source: 'prebuilt',
@@ -1165,6 +1189,7 @@ describe('Rule Coverage outcome reports', () => {
         {
           ...NOTHING_HAPPENED,
           decision: 'undecided',
+          dismiss_reason: 'none',
           proposal_kind: 'manual_follow_up',
           verdict: 'covered_disabled',
         },
@@ -1178,6 +1203,7 @@ describe('Rule Coverage outcome reports', () => {
         {
           ...NOTHING_HAPPENED,
           decision: 'approved',
+          dismiss_reason: 'none',
           proposal_kind: 'manual_follow_up',
           verdict: 'none',
         },
@@ -1191,6 +1217,7 @@ describe('Rule Coverage outcome reports', () => {
           ...NOTHING_HAPPENED,
           check_failed: true,
           decision: 'none',
+          dismiss_reason: 'none',
           investigation_id: '',
           proposal_kind: 'none',
           verdict: 'none',
@@ -1205,5 +1232,117 @@ describe('Rule Coverage outcome reports', () => {
         /check_error|creation_error|rule_name|rationale|\{\{ steps\.run_rule_creation\.output\.skip_reason \}\}/
       );
     });
+  });
+});
+
+describe('Rule Tuning and Rule Coverage dismiss reasons', () => {
+  const PROPOSAL_ID = '7d2b9c1e-4f3a-4e5b-9c8d-1a2b3c4d5e6f';
+
+  describe.each([
+    {
+      decisionStep: 'record_proposal_action_decision',
+      definition: ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW,
+      label: 'tuning_review.yaml',
+      // The step that makes each kind of proposal, and the output that names its id.
+      proposers: [
+        ['propose_query', 'proposalId'],
+        ['propose_risk_score', 'proposalId'],
+        ['propose_exception', 'proposalId'],
+        ['propose_threshold', 'proposalId'],
+        ['propose_schedule', 'proposalId'],
+        ['propose_manual', 'proposalId'],
+      ],
+    },
+    {
+      decisionStep: 'record_decision',
+      definition: ALERTZERO_COVERAGE_REVIEW_WORKFLOW,
+      label: 'coverage_review.yaml',
+      proposers: [
+        ['propose_enable', 'proposalId'],
+        ['propose_install', 'proposalId'],
+        ['propose_confirm', 'proposalId'],
+        ['report_unresolved_rule', 'proposalId'],
+        ['report_unconfirmed_rule', 'proposalId'],
+        ['report_missing_version', 'proposalId'],
+        ['report_unknown_verdict', 'proposalId'],
+        ['run_rule_creation', 'proposal_id'],
+      ],
+    },
+  ])('$label', ({ decisionStep, definition, proposers }) => {
+    const steps = topLevelSteps(definition.yaml);
+    const read = stepNamed(steps, 'read_dismissed_proposal');
+    const report = stepNamed(steps, 'report_review_completed');
+    const names = steps.map(({ name }) => name);
+
+    it.each(proposers)('takes the proposal id from %s', (proposer, idOutput) => {
+      expect(
+        renderReport(stepNamed(steps, decisionStep), {
+          steps: { [proposer]: { output: { [idOutput]: PROPOSAL_ID } } },
+        }).proposal_id
+      ).toBe(PROPOSAL_ID);
+    });
+
+    it('reads the proposal by that id, after the decision and before the report', () => {
+      expect(read.type).toBe('proposals.getProposal');
+      expect(read.with?.proposalId).toBe(`{{ steps.${decisionStep}.output.proposal_id }}`);
+      expect(names.indexOf(decisionStep)).toBeLessThan(names.indexOf('read_dismissed_proposal'));
+      expect(names.indexOf('read_dismissed_proposal')).toBeLessThan(
+        names.indexOf('report_review_completed')
+      );
+    });
+
+    it('retries the read, then lets the review go on without it', () => {
+      expect(read['on-failure']).toEqual({
+        retry: { 'max-attempts': 3, delay: '5s' },
+        continue: true,
+      });
+    });
+
+    it.each([
+      [true, true],
+      [false, false],
+    ])('reads the proposal when dismissed is %s: %s', (dismissed, reads) => {
+      expect(evalGuard(read, { steps: { [decisionStep]: { output: { dismissed } } } })).toBe(reads);
+    });
+
+    it.each([
+      [
+        'a dismissal',
+        true,
+        { output: { dismissReason: 'handled_elsewhere' } },
+        'handled_elsewhere',
+      ],
+      [
+        'a dismissal whose proposal could not be read',
+        true,
+        { error: { message: 'HTTP 503' } },
+        'unknown',
+      ],
+      ['a dismissal whose proposal has no reason', true, { output: {} }, 'unknown'],
+      ['no dismissal', false, undefined, 'none'],
+    ])('reports %s as %s', (_label, dismissed, readResult, expected) => {
+      expect(
+        renderReport(report, {
+          steps: {
+            [decisionStep]: { output: { dismissed } },
+            ...(readResult ? { read_dismissed_proposal: readResult } : {}),
+          },
+        }).dismiss_reason
+      ).toBe(expected);
+    });
+
+    it('sends no rationale the analyst wrote', () => {
+      expect(JSON.stringify(report.with)).not.toContain('rationale');
+    });
+  });
+
+  it("the rule-creation run returns its proposal's id", () => {
+    const emit = stepNamed(topLevelSteps(ALERTZERO_RULE_CREATION_WORKFLOW.yaml), 'emit_result');
+
+    expect(
+      renderReport(emit, {
+        steps: { propose_creation: { output: { proposalId: PROPOSAL_ID } } },
+      }).proposal_id
+    ).toBe(PROPOSAL_ID);
   });
 });

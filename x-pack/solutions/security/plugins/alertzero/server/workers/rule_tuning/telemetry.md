@@ -33,6 +33,15 @@ The review reads both from the reviewed rule (`fetch_rule`) and passes the rule'
 
 The review sends `applied` only when the change landed, and `approved_not_applied` when an approved change did not. It re-reads the rule after an action reported success (`refetch_rule`). A query, risk score, threshold or schedule change bumps the rule's revision; an added exception item does not, so that arm counts on the action's success. An approved change identical to the rule (no new revision) counts as not applied. A `manual` change has no action, so neither flag is set.
 
+## Dismiss reason
+
+When the analyst dismisses the tuning proposal, the review reads the reason they picked with `proposals.getProposal` (`read_dismissed_proposal`). It uses the id the gate returned, which names the revision that carries the decision. Only one of the six propose steps runs, so `record_proposal_action_decision` folds their ids into one.
+
+- The reason is sent as the Proposals decline form has it: `no_reason`, `duplicate`, `false_positive`, `handled_elsewhere`, `risk_accepted` or `other`.
+- `unknown` when the read failed after its retries, or the proposal had no reason.
+- `none` when the tuning proposal was not dismissed, including a review that raised none.
+- The entry gate's reason is not reported. A declined entry gate sends `none`.
+
 ## Closes
 
 | Close | `close_reason` |
@@ -47,7 +56,7 @@ Each event takes this input on the `alertzero.reportWorkerOutcome` step (see the
 
 | `event` | Reports | Fields |
 |---|---|---|
-| `rule_tuning_review_completed` | `alertzero_rule_tuning_review_completed` | `entry_gate`, `change_type`, `decision` (required), `confidence` (default `none`), `applied`, `approved_not_applied`, `backtest_ran`, `backtest_reduced_alerts`, `rule_unavailable` (flags), `rule_type` (the rule's own `type`, which the step maps to the event's vocabulary), `rule_source` (optional), `investigation_id` (UUID, required unless `rule_unavailable`) |
+| `rule_tuning_review_completed` | `alertzero_rule_tuning_review_completed` | `entry_gate`, `change_type`, `decision` (required), `confidence` (default `none`), `dismiss_reason` (default `unknown`), `applied`, `approved_not_applied`, `backtest_ran`, `backtest_reduced_alerts`, `rule_unavailable` (flags), `rule_type` (the rule's own `type`, which the step maps to the event's vocabulary), `rule_source` (optional), `investigation_id` (UUID, required unless `rule_unavailable`) |
 
 ### `alertzero_rule_tuning_review_completed`
 
@@ -60,6 +69,7 @@ Emitted by a Rule Tuning review for one rule, when it ends: after the manual ent
 | `change_type` | keyword | yes | The tuning change proposed: `query`, `risk_score`, `exception`, `threshold`, `schedule`, `manual` (the action-less arm, which also takes any type the other arms do not name) or `none` |
 | `confidence` | keyword | yes | The diagnosis's stated confidence: `low`, `medium`, `high` or `none` |
 | `decision` | keyword | yes | `approved`, `dismissed`, `undecided` (a proposal nobody decided) or `none` (no proposal) |
+| `dismiss_reason` | keyword | yes | Why the analyst dismissed the tuning proposal: `no_reason`, `duplicate`, `false_positive`, `handled_elsewhere`, `risk_accepted` or `other`. `unknown` when the reason could not be read, `none` when the tuning proposal was not dismissed. The entry gate's reason is not reported |
 | `applied` | boolean | yes | Whether an approved change landed on the rule, confirmed by re-reading it: a new revision, or the exception item the change added |
 | `approved_not_applied` | boolean | yes | Whether an approved change with an action succeeded but could not be confirmed on the rule (the re-read failed or showed no new revision). The review still tags the alerts and closes the Investigation, so no later sweep retries it |
 | `backtest_ran` | boolean | yes | Whether both backtest previews (current and proposed rule) succeeded |

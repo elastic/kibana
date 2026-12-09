@@ -350,6 +350,7 @@ steps:
                   verdict: none
                   proposal_kind: none
                   decision: none
+                  dismiss_reason: none
                   ki_processed: "${{ steps.mark_declined.output.result != null }}"
                   investigation_id: "{{ steps.find_or_create_investigation.output.investigationConversationId }}"
 
@@ -378,6 +379,7 @@ steps:
                   verdict: none
                   proposal_kind: none
                   decision: none
+                  dismiss_reason: none
                   investigation_id: "{{ steps.find_or_create_investigation.output.investigationConversationId }}"
 
               - name: stop_expired
@@ -984,6 +986,28 @@ steps:
           or steps.report_missing_version.output.decision == 'dismissed'
           or steps.report_unknown_verdict.output.decision == 'dismissed'
           or steps.run_rule_creation.output.decision == 'dismissed' }}
+      # The id the gate returned, which names the revision that carries the decision.
+      proposal_id: >-
+        {{ steps.propose_enable.output.proposalId
+          | default: steps.propose_install.output.proposalId
+          | default: steps.propose_confirm.output.proposalId
+          | default: steps.report_unresolved_rule.output.proposalId
+          | default: steps.report_unconfirmed_rule.output.proposalId
+          | default: steps.report_missing_version.output.proposalId
+          | default: steps.report_unknown_verdict.output.proposalId
+          | default: steps.run_rule_creation.output.proposal_id }}
+
+  # Telemetry: the gate does not return the dismiss reason, so read it from the proposal.
+  - name: read_dismissed_proposal
+    type: proposals.getProposal
+    if: "${{ steps.record_decision.output.dismissed == true }}"
+    on-failure:
+      retry:
+        max-attempts: 3
+        delay: 5s
+      continue: true
+    with:
+      proposalId: "{{ steps.record_decision.output.proposal_id }}"
 
   # The action ran inside the gate, so its result is not visible here; re-read the
   # rule to learn what actually landed. The enable path reads by the uuid resolved
@@ -1450,6 +1474,15 @@ steps:
         undecided
         {%- else -%}
         none
+        {%- endif -%}
+      # `unknown` when the proposal could not be read.
+      dismiss_reason: |-
+        {%- if steps.record_decision.output.dismissed != true -%}
+        none
+        {%- elsif steps.read_dismissed_proposal.output.dismissReason != blank -%}
+        {{ steps.read_dismissed_proposal.output.dismissReason }}
+        {%- else -%}
+        unknown
         {%- endif -%}
       applied: "${{ steps.record_decision.output.applied == true and steps.refetch_rule.error == null and steps.refetch_rule.output.enabled == true }}"
       approved_not_applied: "${{ steps.resolve_outcome.output.enable_approved_not_applied == true or steps.resolve_outcome.output.install_approved_not_applied == true }}"
