@@ -7,7 +7,7 @@
 
 import { parseResultLinks } from './result_links';
 
-const KIBANA = 'https://kbn-evals-serverless-ed035a.kb.us-central1.gcp.elastic.cloud';
+const KIBANA = 'https://evals-golden.kb.example.com';
 
 describe('parseResultLinks', () => {
   it('reads suite, model, shard and URL from the experiment links annotation', () => {
