@@ -8,7 +8,7 @@
 import React from 'react';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { waitForEuiPopoverOpen } from '@elastic/eui/lib/test/rtl';
+import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import { renderWithTestingProviders } from '../../common/mock';
 import type { ObservablesPaginationProps } from './observables_pagination';
 import { ObservablesPagination } from './observables_pagination';
