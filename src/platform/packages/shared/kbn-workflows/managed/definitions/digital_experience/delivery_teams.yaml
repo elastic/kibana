@@ -1,0 +1,6 @@
+  - name: send_teams
+    type: teams
+    if: "${{ steps.scorecard.output.should_send == true }}"
+    connector-id: __TEAMS_CONNECTOR_ID__
+    with:
+      message: '{{ steps.scorecard.output.teams_summary }}'

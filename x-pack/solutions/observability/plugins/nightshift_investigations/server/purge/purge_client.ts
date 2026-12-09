@@ -121,6 +121,7 @@ export const createKnowledgePurgeClient = ({
     const { investigations } = await findInvestigations(since);
     let deleted = 0;
     for (const { id } of investigations) {
+      signal?.throwIfAborted();
       if (await conversations.delete(id)) {
         deleted++;
       }
@@ -157,6 +158,8 @@ export const createKnowledgePurgeClient = ({
       /** One failing store must not keep the others poisoned, so each scope is isolated. */
       const run = async (scope: KnowledgePurgeScope, purgeScope: () => Promise<number>) => {
         try {
+          // A timed-out purge stops here instead of starting the next scope.
+          signal?.throwIfAborted();
           deleted[scope] = await purgeScope();
         } catch (error) {
           failures.push({ scope, message: (error as Error).message });

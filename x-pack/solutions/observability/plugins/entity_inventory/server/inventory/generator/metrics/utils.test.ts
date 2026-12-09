@@ -8,7 +8,6 @@
 import type { DynamicMetric, DynamicMetricAgg } from '@kbn/entity-store/common';
 import {
   canEngineComputeMetricAgg,
-  isCountMetricAgg,
   isRateMetricAgg,
   listMetricsUnsupportedOnEngine,
   listSkippedMetricsOnPlan,
@@ -23,16 +22,6 @@ const metric = (agg: DynamicMetricAgg, name: string = agg): DynamicMetric => ({
   name,
   field: `field.${name}`,
   agg,
-});
-
-describe('isCountMetricAgg', () => {
-  it.each(COUNT_AGGS)('is true for %s', (agg) => {
-    expect(isCountMetricAgg(agg)).toBe(true);
-  });
-
-  it.each([...VALUE_AGGS, ...RATE_AGGS])('is false for %s', (agg) => {
-    expect(isCountMetricAgg(agg)).toBe(false);
-  });
 });
 
 describe('isRateMetricAgg', () => {
