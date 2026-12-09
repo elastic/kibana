@@ -27,6 +27,7 @@ import type { KnowledgePurgeClient } from '../purge/purge_client';
 import type { KnowledgePurgeTasks } from '../purge/purge_task';
 import type { GetTriggerEmitter, SlackChannelBindingChecker } from '../types';
 import type { InvestigatorServiceAccountService } from '../lib/service_account/investigator_service_account';
+import type { IntentRouter } from '../lib/intent_router';
 
 export type GetInvestigationsClient = (
   request: KibanaRequest,
@@ -61,6 +62,7 @@ export type GetMemoryPageStore = (request: KibanaRequest) => MemoryPageStore;
 export type GetKnowledgePurgeClient = (request: KibanaRequest) => KnowledgePurgeClient;
 
 export interface NightshiftInvestigationsRouteHandlerResources extends DefaultRouteHandlerResources {
+  intentRouter: IntentRouter;
   getInvestigationsClient: GetInvestigationsClient;
   getTriggerEmitter: GetTriggerEmitter;
   getAlertsClient: GetAlertsClient;

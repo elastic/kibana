@@ -33,6 +33,10 @@ describe('Nightshift investigations configuration', () => {
       config.schema.validate({ decision_trees: { enabled: false } }).decision_trees.enabled
     ).toBe(false);
   });
+
+  it.each([[[]], [['vector', 'keyword']]])('rejects intent router strategies %j', (strategies) => {
+    expect(() => config.schema.validate({ intent_router: { strategies } })).toThrow();
+  });
 });
 
 describe('Nightshift investigations configuration deprecations', () => {

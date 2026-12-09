@@ -752,6 +752,41 @@ An example's `output` states what must happen. Terms in `must_capture` may list 
 An evaluator that does not apply to an example scores `null` rather than 1, so pass rates are not
 diluted.
 
+## Slack intent router
+
+`NIGHTSHIFT_DATASETS=intent-routing` sends labeled Slack mentions to
+`POST /internal/nightshift/intent_router/_classify` and scores whether the router sends each one to
+an ask or an investigation. No investigation runs and no sandbox is needed. It is opt-in: unset and
+`all` never select it.
+
+```bash
+NIGHTSHIFT_DATASETS=intent-routing \
+  node scripts/evals start --suite nightshift-investigations --profile dev-vault \
+  --model eis-openai-gpt-6-luna --judge eis-anthropic-claude-4-6-sonnet
+```
+
+The test runs one experiment per strategy variant: each decider alone (`vector`, `decision`, `llm`),
+each pair, and all three in order. `NIGHTSHIFT_INTENT_STRATEGIES` narrows it, with variants separated
+by `;` and deciders by `,`, for example `vector;vector,llm`. The `llm` decider uses the project's
+model, so comparing projects compares models. At the end the test logs one summary line per variant
+with accuracy, investigation precision and recall, the fallback rate, p50 and p95 latency, and the
+chat-model cost per 1,000 mentions.
+
+The bundled `evals/intent_routing/synthetic.json` holds a `train` split for tuning thresholds and a
+`heldout` split for reporting, the default. Set `NIGHTSHIFT_INTENT_ROUTING_SPLIT=train` to tune, and
+point `NIGHTSHIFT_INTENT_ROUTING_FILE` at a file in the same format to run real mentions. A file
+whose text repeats one of the router's seed examples is rejected, so the vector decider cannot score
+by finding itself.
+
+| Evaluator               | Kind | Scores                                                                                       |
+| ----------------------- | ---- | -------------------------------------------------------------------------------------------- |
+| `intent_accuracy`       | CODE | The routed intent matches the label.                                                         |
+| `investigate_recall`    | CODE | On investigation requests only: routed to an investigation.                                  |
+| `investigate_precision` | CODE | On mentions routed to an investigation only: labeled an investigation.                      |
+| `decided_by_<stage>`    | CODE | Which stage decided, `vector`, `decision`, `llm` or `fallback`.                             |
+| `routing_latency_ms`    | CODE | The router's time for the mention.                                                           |
+| `routing_llm_cost_usd`  | CODE | List price of the chat-model tokens; decision and embedding calls are counted in metadata.  |
+
 ## Writeup
 
 The `nightshift-investigations-writeup` suite rewrites the agent's final reply from a recorded investigation under
@@ -1042,10 +1077,13 @@ Follow [`evals/connector_probe/`](evals/connector_probe) for a quick agent call,
 
 | Variable                         | Effect                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NIGHTSHIFT_DATASETS`            | Comma-separated dataset ids (whitespace trimmed), which can be combined, e.g. `trace-only,wiki-optimize`. `trace-only` selects the file-driven investigations; unset or `all` runs them too, and so does a stored `NIGHTSHIFT_DATASET_NAME` when selection is unset. Without sandbox credentials, unset, `all` and `trace-only` fail before any test runs, even when Scout is reused. `connector-probe` selects the [connector probes](#connector-probes), which unset and `all` never include; neither do the ids of the [Customer-0 stored datasets](#customer-0-stored-datasets). `wiki-optimize` selects the [Wiki optimizer replay](#wiki-optimizer-replay), which unset and `all` never include and which needs no sandbox credentials. `orcabench` selects the isolated ORCA dataset and cannot be combined with other ids; it requires an ORCA-configured Scout server. `reinforcement` selects the [reinforcement micro-eval](#reinforcement-micro-eval) and enables decision trees without turning Wiki on; it needs sandbox credentials, cannot be combined with other ids or with `NIGHTSHIFT_KNOWLEDGE`, and unset and `all` never include it. Unknown ids fail early. |
+| `NIGHTSHIFT_DATASETS`            | Comma-separated dataset ids (whitespace trimmed), which can be combined, e.g. `trace-only,wiki-optimize`. `trace-only` selects the file-driven investigations; unset or `all` runs them too, and so does a stored `NIGHTSHIFT_DATASET_NAME` when selection is unset. Without sandbox credentials, unset, `all` and `trace-only` fail before any test runs, even when Scout is reused. `connector-probe` selects the [connector probes](#connector-probes), which unset and `all` never include; neither do the ids of the [Customer-0 stored datasets](#customer-0-stored-datasets). `wiki-optimize` selects the [Wiki optimizer replay](#wiki-optimizer-replay), which unset and `all` never include and which needs no sandbox credentials. `intent-routing` selects the [Slack intent router](#slack-intent-router) eval, likewise opt-in and without sandbox credentials. `orcabench` selects the isolated ORCA dataset and cannot be combined with other ids; it requires an ORCA-configured Scout server. `reinforcement` selects the [reinforcement micro-eval](#reinforcement-micro-eval) and enables decision trees without turning Wiki on; it needs sandbox credentials, cannot be combined with other ids or with `NIGHTSHIFT_KNOWLEDGE`, and unset and `all` never include it. Unknown ids fail early. |
 | `NIGHTSHIFT_KNOWLEDGE`           | Comma-separated knowledge systems (`memory`, `wiki`, `decision-trees`) to turn on and restore before the first example. Unset turns them all off. See [knowledge switches](#knowledge-switches).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `NIGHTSHIFT_PROBE_EXAMPLES_FILE` | Examples file for `connector-probe`; required when it is selected. See [connector probes](#connector-probes).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `NIGHTSHIFT_WIKI_REPLAY_FILE` | Replay file for `wiki-optimize`; the bundled synthetic examples when unset. Same `nightshift/` dataset-file format as the investigation examples, with the round and expectation fields in [Wiki optimizer replay](#wiki-optimizer-replay). |
+| `NIGHTSHIFT_INTENT_STRATEGIES` | Strategy variants for `intent-routing`, separated by `;` with deciders separated by `,`; every single, pair and triple variant when unset. |
+| `NIGHTSHIFT_INTENT_ROUTING_SPLIT` | `train` or `heldout` (default) for `intent-routing`. |
+| `NIGHTSHIFT_INTENT_ROUTING_FILE` | Labeled mentions for `intent-routing`; the bundled synthetic file when unset. |
 | `NIGHTSHIFT_PROBE_TIME_BUDGET_S` | Seconds a probe may take before `within_time_budget` scores 0 (default 30).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `NIGHTSHIFT_WRITEUP_PROMPT` | Git ref or prompt file the writeup eval tests instead of the checkout's investigator prompt. |
 | `NIGHTSHIFT_WRITEUP_BASELINE_PROMPT` | Git ref (`merge-base` for where the branch started) or prompt file the writeup eval also rewrites replies under, and compares head to head. Defaults to `PR_MERGE_BASE` on a PR build; empty turns it off. |

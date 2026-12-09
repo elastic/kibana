@@ -45,6 +45,7 @@ import {
   type InvestigatorServiceAccountService,
 } from './lib/service_account/investigator_service_account';
 import { installAssistantAgent } from './lib/install_assistant_agent';
+import { createIntentRouter } from './lib/intent_router';
 import { createInvestigationAvailability } from './create_investigation_availability';
 import { nightshiftInvestigationsRouteRepository } from './routes';
 import type { GetEpisodeLookup } from './routes/types';
@@ -787,9 +788,26 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         );
       }
 
+      const intentRouter = createIntentRouter({
+        config: this.ctx.config.get().intent_router,
+        logger: this.logger.get('intent_router'),
+        getServices: () => {
+          if (!this.elasticsearch || !this.savedObjects || !this.uiSettings) {
+            throw new Error('The intent router is unavailable until the plugin has started');
+          }
+          return {
+            esClient: this.elasticsearch.client.asInternalUser,
+            inference: this.inference,
+            savedObjects: this.savedObjects,
+            uiSettings: this.uiSettings,
+          };
+        },
+      });
+
       registerRoutes({
         repository: nightshiftInvestigationsRouteRepository,
         dependencies: {
+          intentRouter,
           getInvestigationsClient: this.getInvestigationsClient,
           getTriggerEmitter,
           getAlertsClient: this.getAlertsClient,

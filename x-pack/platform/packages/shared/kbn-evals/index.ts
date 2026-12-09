@@ -177,6 +177,11 @@ export {
   createEstimatedCostEvaluator,
   ESTIMATED_COST_EVALUATOR_NAME,
 } from './src/evaluators/trace_based';
+export {
+  estimateCostUsd,
+  getModelPrice,
+  PRICE_TABLE_VERSION,
+} from './src/evaluators/trace_based/model_prices';
 export { getGitMetadata, type GitMetadata } from './src/utils/git_metadata';
 
 export {

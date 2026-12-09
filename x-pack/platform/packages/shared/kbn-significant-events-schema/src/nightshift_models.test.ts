@@ -15,6 +15,7 @@ describe('NIGHTSHIFT_DEFAULT_MODELS', () => {
     expect(NIGHTSHIFT_DEFAULT_MODELS).toEqual({
       discovery: defaultInferenceEndpoints.OPENAI_GPT_6_LUNA,
       investigation: defaultInferenceEndpoints.ANTHROPIC_CLAUDE_5_5_SONNET,
+      intentRouting: defaultInferenceEndpoints.OPENAI_GPT_6_LUNA,
       kiExtraction: defaultInferenceEndpoints.OPENAI_GPT_6_LUNA_PRO,
       kiQueryGeneration: defaultInferenceEndpoints.OPENAI_GPT_6_LUNA_PRO,
       onlineEvalsJudge: defaultInferenceEndpoints.OPENAI_GPT_6_SOL,
