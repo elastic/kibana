@@ -64,7 +64,6 @@ import {
   getSysMonitoringPackageName,
   useIsOtlpDataOutput,
 } from '../../../components/agent_policy_system_monitoring_field';
-import { AWS_CLOUD_PROVIDER } from '../../../../../../../../common/types/models/cloud_connector';
 import { detectTargetCsp } from '../../../../../../../../common/services/cloud_connectors';
 import {
   validatePackagePolicy,
