@@ -7,6 +7,7 @@
 
 import { css } from '@emotion/react';
 import React, { useCallback, useMemo, useState } from 'react';
+import { useHistory } from 'react-router-dom';
 import {
   copyToClipboard,
   EuiButtonIcon,
@@ -27,7 +28,12 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { useQueryClient } from '@kbn/react-query';
 import { getFlyoutShareUrlAriaLabel } from '../../ui/flyout_share_url_button';
-import { buildNightshiftInvestigationFlyoutShareUrl } from '../../../common/url_params';
+import {
+  buildNightshiftInvestigationFlyoutShareUrl,
+  clearNightshiftInvestigationIdParam,
+  getNightshiftInvestigationIdFromSearch,
+  setNightshiftInvestigationIdParam,
+} from '../../../common/url_params';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY } from '../../../data/investigations/use_fetch_investigations';
 import { useKibana } from '../../../hooks/use_kibana';
@@ -73,6 +79,7 @@ export const InvestigationCardActions = ({
   const { euiTheme } = useEuiTheme();
   const { application, http, notifications } = useKibana().services;
   const queryClient = useQueryClient();
+  const history = useHistory();
   // Investigations are public conversations owned by the Nightshift service account, which Agent
   // Builder lets only its admins delete.
   const canDelete = Boolean(application.capabilities.agentBuilder?.isAdmin);
@@ -110,6 +117,15 @@ export const InvestigationCardActions = ({
 
   const handleDelete = useCallback(async () => {
     setIsDeleteConfirmOpen(false);
+    // The page opens the conversation flyout for `?investigationId=`. Deselect the investigation
+    // first so the flyout closes quietly instead of polling a deleted conversation (404 toast).
+    const wasSelected =
+      getNightshiftInvestigationIdFromSearch(history.location.search) === investigation.id;
+    if (wasSelected) {
+      const params = new URLSearchParams(history.location.search);
+      clearNightshiftInvestigationIdParam(params);
+      history.replace({ search: params.toString() });
+    }
     try {
       await http.delete(
         `${AGENT_BUILDER_CONVERSATIONS_URL}/${encodeURIComponent(investigation.id)}`,
@@ -121,6 +137,12 @@ export const InvestigationCardActions = ({
         }),
       });
     } catch (error) {
+      if (wasSelected) {
+        // Still exists: select it again so the flyout reopens.
+        const params = new URLSearchParams(history.location.search);
+        setNightshiftInvestigationIdParam(params, investigation.id);
+        history.replace({ search: params.toString() });
+      }
       notifications.toasts.addError(error as Error, {
         title: i18n.translate('xpack.nightshift.investigations.cardDeleteError', {
           defaultMessage: 'Could not delete the investigation',
@@ -130,7 +152,7 @@ export const InvestigationCardActions = ({
       // Covers the home page sections, their severity counts, and the onboarding trial investigation.
       void queryClient.invalidateQueries({ queryKey: NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY });
     }
-  }, [http, investigation.id, notifications.toasts, queryClient]);
+  }, [history, http, investigation.id, notifications.toasts, queryClient]);
 
   const menuItems = useMemo(
     () => [

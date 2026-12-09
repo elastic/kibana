@@ -16,7 +16,15 @@ import type { TopNavMenuData } from './top_nav_menu_data';
 import { mountWithIntl } from '@kbn/test-jest-helpers';
 import type { EuiToolTipProps } from '@elastic/eui';
 import type { TopNavMenuBadgeProps } from './top_nav_menu_badges';
-import { unifiedSearchMock } from '../mocks';
+import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';
+
+// Defined here rather than imported from `../mocks`, which mocks `MountPointPortal` that these
+// tests render for real.
+const unifiedSearchMock = {
+  ui: {
+    AggregateQuerySearchBar: () => <div className="searchBar" />,
+  },
+} as unknown as UnifiedSearchPublicPluginStart;
 
 describe('TopNavMenu', () => {
   const WRAPPER_SELECTOR = 'TopNavMenuItems[data-test-subj="kbn-top-nav-menu-wrapper"]';

@@ -224,6 +224,9 @@ jest.mock('./epm/packages/install', () => ({
     const installedPackage = mockInstalledPackages.get(pkgName);
 
     if (installedPackage) {
+      if (installedPackage.install_status === 'install_failed') {
+        return false;
+      }
       if (installedPackage.version === pkgVersion) {
         return { package: installedPackage, installType: 'reinstall' };
       }
@@ -1021,6 +1024,46 @@ describe('policy preconfiguration', () => {
         )
       ).rejects.toThrow(
         '[Test policy] could not be added. [test_package] could not be installed due to error: [Error: REGISTRY ERROR]'
+      );
+    });
+
+    it('should not create a policy for a package kept as install_failed after a failed install', async () => {
+      const soClient = getPutPreconfiguredPackagesMock();
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+      jest.mocked(appContextService).getInternalUserSOClientForSpaceId.mockReturnValue(soClient);
+      const policies: PreconfiguredAgentPolicy[] = [
+        {
+          name: 'Test policy',
+          namespace: 'default',
+          id: 'test-id',
+          package_policies: [
+            {
+              package: { name: 'test_package' },
+              name: 'Test package',
+            },
+          ],
+        },
+      ];
+      mockInstalledPackages.set('test_package', {
+        name: 'test_package',
+        version: '3.0.0',
+        title: 'test_package',
+        install_status: 'install_failed',
+      });
+      mockInstallPackageErrors.set('test_package', 'ASSETS MISSING');
+
+      await expect(
+        ensurePreconfiguredPackagesAndPolicies(
+          soClient,
+          esClient,
+          policies,
+          [{ name: 'test_package', version: '3.0.0' }],
+          mockDefaultOutput,
+          mockDefaultDownloadService,
+          DEFAULT_SPACE_ID
+        )
+      ).rejects.toThrow(
+        '[Test policy] could not be added. [test_package] could not be installed due to error: [Error: ASSETS MISSING]'
       );
     });
 
