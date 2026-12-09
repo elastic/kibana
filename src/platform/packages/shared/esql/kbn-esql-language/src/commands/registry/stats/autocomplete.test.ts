@@ -1021,7 +1021,7 @@ describe('STATS Autocomplete', () => {
       });
 
       describe('date histogram snippet', () => {
-        test('uses histogramBarTarget preference when available', async () => {
+        test('uses dateHistogramMaxBuckets preference when available', async () => {
           const expectedCompletionItem = getDateHistogramCompletionItem(100);
 
           const suggestions = await suggest('FROM a | STATS BY ');

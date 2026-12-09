@@ -73,7 +73,7 @@ const createDefaultParams = () => {
   return {
     core,
     data,
-    histogramBarTarget: 50,
+    dateHistogramMaxBuckets: 50,
     minimalQueryRef: { current: 'FROM logs' },
     dataSourcesCache,
     memoizedSources,

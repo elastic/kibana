@@ -86,16 +86,18 @@ export const getCommandContext = async (
       };
       break;
     case 'stats':
-      const histogramBarTarget = (await callbacks?.getPreferences?.())?.histogramBarTarget || 100;
+      const dateHistogramMaxBuckets =
+        (await callbacks?.getPreferences?.())?.dateHistogramMaxBuckets || 100;
       context = {
-        histogramBarTarget,
+        dateHistogramMaxBuckets,
         supportsControls: callbacks?.canSuggestVariables?.() ?? false,
         variables: callbacks?.getVariables?.(),
       };
       break;
     case 'inline stats':
       context = {
-        histogramBarTarget: (await callbacks?.getPreferences?.())?.histogramBarTarget || 100,
+        dateHistogramMaxBuckets:
+          (await callbacks?.getPreferences?.())?.dateHistogramMaxBuckets || 100,
         supportsControls: callbacks?.canSuggestVariables?.() ?? false,
         variables: callbacks?.getVariables?.(),
       };
@@ -109,7 +111,7 @@ export const getCommandContext = async (
           callbacks?.getInferenceEndpoints?.('completion'),
         ]);
       context = {
-        histogramBarTarget: preferencesResult?.histogramBarTarget || 100,
+        dateHistogramMaxBuckets: preferencesResult?.dateHistogramMaxBuckets || 100,
         joinSources: forkJoinIndices?.indices || [],
         supportsControls: callbacks?.canSuggestVariables?.() ?? false,
         policies: new Map(enrichPolicies.map((policy) => [policy.name, policy])),

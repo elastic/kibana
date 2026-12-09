@@ -8,7 +8,10 @@
  */
 
 import { UI_SETTINGS } from './constants';
-import { getAutoDateMaxBuckets, MIN_AUTO_DATE_MAX_BUCKETS } from './get_auto_date_max_buckets';
+import {
+  getDateHistogramMaxBuckets,
+  DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS,
+} from './get_date_histogram_max_buckets';
 import type { GetConfigFn } from './types';
 
 const config =
@@ -20,30 +23,32 @@ const config =
     return defaultOverride as never;
   };
 
-describe('getAutoDateMaxBuckets', () => {
+describe('getDateHistogramMaxBuckets', () => {
   it('uses histogram:barTarget when it is above 100', () => {
-    expect(getAutoDateMaxBuckets(config({ [UI_SETTINGS.HISTOGRAM_BAR_TARGET]: 150 }))).toBe(150);
+    expect(getDateHistogramMaxBuckets(config({ [UI_SETTINGS.HISTOGRAM_BAR_TARGET]: 150 }))).toBe(
+      150
+    );
   });
 
   it.each([50, 100])('uses 100 when histogram:barTarget is %s', (value) => {
-    expect(getAutoDateMaxBuckets(config({ [UI_SETTINGS.HISTOGRAM_BAR_TARGET]: value }))).toBe(
-      MIN_AUTO_DATE_MAX_BUCKETS
+    expect(getDateHistogramMaxBuckets(config({ [UI_SETTINGS.HISTOGRAM_BAR_TARGET]: value }))).toBe(
+      DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS
     );
   });
 
   it('uses 100 when the setting is missing', () => {
-    expect(getAutoDateMaxBuckets(config({}))).toBe(MIN_AUTO_DATE_MAX_BUCKETS);
+    expect(getDateHistogramMaxBuckets(config({}))).toBe(DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS);
   });
 
   it.each([0, -1, 150.5, '150'])('uses 100 when histogram:barTarget is %p', (value) => {
-    expect(getAutoDateMaxBuckets(config({ [UI_SETTINGS.HISTOGRAM_BAR_TARGET]: value }))).toBe(
-      MIN_AUTO_DATE_MAX_BUCKETS
+    expect(getDateHistogramMaxBuckets(config({ [UI_SETTINGS.HISTOGRAM_BAR_TARGET]: value }))).toBe(
+      DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS
     );
   });
 
   it('does not clamp to histogram:maxBars', () => {
     expect(
-      getAutoDateMaxBuckets(
+      getDateHistogramMaxBuckets(
         config({
           [UI_SETTINGS.HISTOGRAM_BAR_TARGET]: 200,
           [UI_SETTINGS.HISTOGRAM_MAX_BARS]: 10,

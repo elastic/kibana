@@ -56,7 +56,7 @@ const stubCallbacks: ESQLCallbacks = {
     { name: 'host.name', type: 'keyword', userDefined: false },
   ],
   getPolicies: async () => [],
-  getPreferences: async () => ({ histogramBarTarget: 50 }),
+  getPreferences: async () => ({ dateHistogramMaxBuckets: 50 }),
   getLicense: async () => ({ hasAtLeast: () => true }),
 };
 

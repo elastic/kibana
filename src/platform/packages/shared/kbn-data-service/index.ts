@@ -9,7 +9,10 @@
 
 export type { GetConfigFn } from './src/types';
 export { UI_SETTINGS, DEFAULT_HISTOGRAM_BAR_TARGET } from './src/constants';
-export { getAutoDateMaxBuckets, MIN_AUTO_DATE_MAX_BUCKETS } from './src/get_auto_date_max_buckets';
+export {
+  getDateHistogramMaxBuckets,
+  DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS,
+} from './src/get_date_histogram_max_buckets';
 export { getEsQueryConfig, getEsQueryConfigAsync } from './src/es_query';
 export {
   tabifyDocs,
