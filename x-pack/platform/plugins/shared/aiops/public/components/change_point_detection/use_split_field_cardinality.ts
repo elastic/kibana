@@ -12,8 +12,8 @@ import type {
   SearchResponseBody,
 } from '@elastic/elasticsearch/lib/api/types';
 import usePrevious from 'react-use/lib/usePrevious';
+import { useCancellableSearch } from '@kbn/ml-cancellable-search';
 import { useChangePointDetectionControlsContext } from './change_point_detection_context';
-import { useCancellableSearch } from '../../hooks/use_cancellable_search';
 import { useDataSource } from '../../hooks/use_data_source';
 import { useAiopsAppContext } from '../../hooks/use_aiops_app_context';
 
@@ -26,7 +26,7 @@ export function useSplitFieldCardinality(
   splitField: string | undefined,
   query: QueryDslQueryContainer
 ) {
-  const { cps } = useAiopsAppContext();
+  const { cps, data } = useAiopsAppContext();
   const prevSplitField = usePrevious(splitField);
   const { splitFieldsOptions } = useChangePointDetectionControlsContext();
 
@@ -60,7 +60,7 @@ export function useSplitFieldCardinality(
     };
   }, [splitFieldsOptions, cps?.cpsManager, dataView, query, splitField]);
 
-  const { runRequest: getSplitFieldCardinality, cancelRequest } = useCancellableSearch();
+  const { runRequest: getSplitFieldCardinality, cancelRequest } = useCancellableSearch(data);
 
   useEffect(
     function performCardinalityCheck() {

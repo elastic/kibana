@@ -7,7 +7,9 @@
 
 import type { FC, PropsWithChildren } from 'react';
 import React from 'react';
-import moment from 'moment';
+import moment from 'moment-timezone';
+// Load EUI with the test file rather than inside the test, where loading counts against its timeout.
+import '@elastic/eui';
 
 import { screen } from '@testing-library/react';
 import type { FieldHook } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
@@ -39,6 +41,11 @@ describe('DatePickerRangeField', () => {
 
     return <Form form={form}>{children}</Form>;
   };
+
+  beforeAll(() => {
+    // The expected dates are New York times.
+    moment.tz.setDefault('America/New_York');
+  });
 
   beforeEach(() => {
     jest.clearAllMocks();

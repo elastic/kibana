@@ -132,6 +132,23 @@ describe('buildLogsExtractionEsqlQuery', () => {
     await expect(validateQuery(query)).resolves.toHaveProperty('errors', []);
   });
 
+  it('merges a collected field only when the logs carry new values, so a longer stored list is not cut to the cap', () => {
+    const query = buildLogsExtractionEsqlQuery({
+      indexPatterns: ['test-index-*'],
+      latestIndex: 'latest-index',
+      entityDefinition: getEntityDefinition('user', 'default'),
+      docsLimit: 100,
+      fromDateISO: '2022-01-01T00:00:00.000Z',
+      toDateISO: '2022-01-01T23:59:59.999Z',
+    });
+    const stored = 'entity.relationships.communicates_with.ids';
+    const recent = `recent.${stored}`;
+    expect(query).toContain(
+      `${stored} = CASE(${recent} IS NOT NULL, MV_SLICE(MV_UNION(${recent}, ${stored}), 0, 49))`
+    );
+    expect(query).not.toMatch(/= MV_SLICE\(/);
+  });
+
   describe('single-mode guard: the process split must not reach the single process', () => {
     it.each(Object.values(EntityType.enum))(
       '%s: single mode renders no extraction gate',

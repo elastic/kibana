@@ -19,7 +19,6 @@ project:
 dependsOn:
   - '@kbn/core'
   - '@kbn/data-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/kibana-react-plugin'
   - '@kbn/observability-plugin'
   - '@kbn/i18n'
@@ -70,6 +69,8 @@ dependsOn:
   - '@kbn/app-header'
   - '@kbn/ui-callout'
   - '@kbn/core-http-browser'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod
