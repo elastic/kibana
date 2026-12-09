@@ -80,6 +80,25 @@ describe('toGlobalSettingsResponse', () => {
     });
   });
 
+  it('returns the rounding the schedule ends with as the default when nothing is stored', () => {
+    expect(
+      toGlobalSettingsResponse({
+        stored: {},
+        schedule: [
+          { from: null, rounding: 'legacy' },
+          { from: '2027-03-11T00:00:00.000Z', rounding: 'd' },
+        ],
+      }).sliIndexRounding
+    ).toMatchObject({ rounding: 'daily', source: 'default', updatedAt: null });
+  });
+
+  it('returns the monthly default when the schedule is still legacy', () => {
+    expect(
+      toGlobalSettingsResponse({ stored: {}, schedule: [{ from: null, rounding: 'legacy' }] })
+        .sliIndexRounding
+    ).toMatchObject({ rounding: 'monthly', source: 'default' });
+  });
+
   it('returns the stored SLI index rounding', () => {
     expect(
       toGlobalSettingsResponse({
