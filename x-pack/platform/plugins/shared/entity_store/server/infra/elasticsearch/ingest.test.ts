@@ -8,11 +8,7 @@
 import { loggerMock, type MockedLogger } from '@kbn/logging-mocks';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import type { ESQLSearchResponse } from '@kbn/es-types';
-import {
-  DEFAULT_INGEST_CONCURRENCY,
-  DEFAULT_INGEST_FLUSH_BYTES,
-  ingestEntities,
-} from './ingest';
+import { DEFAULT_INGEST_CONCURRENCY, DEFAULT_INGEST_FLUSH_BYTES, ingestEntities } from './ingest';
 
 const TARGET_INDEX = '.entities.v2.latest.default';
 
