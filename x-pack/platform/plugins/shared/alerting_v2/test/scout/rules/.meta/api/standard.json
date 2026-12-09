@@ -1,5 +1,5 @@
 {
-  "sha1": "a24f9919d2d12dd092e40cf5be49817b7615093d",
+  "sha1": "f0f4963ce1f5b1e893d609b9bc06c9f73473a2f6",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -85,8 +85,8 @@
       }
     },
     {
-      "id": "99fc3811e9937a3-c17562168d4a5de",
-      "title": "Bulk create rules API validation: should reject an empty items array",
+      "id": "99fc3811e9937a3-79d8b7a8800c143",
+      "title": "Bulk create rules API create: should report INVALID_REASON_TEMPLATE per item under 200 and still create the rest",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -101,6 +101,22 @@
       }
     },
     {
+      "id": "99fc3811e9937a3-c17562168d4a5de",
+      "title": "Bulk create rules API validation: should reject an empty items array",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/bulk_create_rules.spec.ts",
+        "line": 182,
+        "column": 89
+      }
+    },
+    {
       "id": "99fc3811e9937a3-da0739da340622d",
       "title": "Bulk create rules API validation: should reject unknown keys in the body",
       "expectedStatus": "passed",
@@ -112,8 +128,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/bulk_create_rules.spec.ts",
-        "line": 158,
-        "column": 22
+        "line": 190,
+        "column": 25
       }
     },
     {
@@ -128,8 +144,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/bulk_create_rules.spec.ts",
-        "line": 169,
-        "column": 18
+        "line": 202,
+        "column": 7
       }
     },
     {
@@ -144,8 +160,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/bulk_create_rules.spec.ts",
-        "line": 177,
-        "column": 92
+        "line": 210,
+        "column": 22
       }
     },
     {
@@ -160,8 +176,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/bulk_create_rules.spec.ts",
-        "line": 189,
-        "column": 6
+        "line": 222,
+        "column": 22
       }
     },
     {
@@ -176,8 +192,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/bulk_create_rules.spec.ts",
-        "line": 204,
-        "column": 19
+        "line": 236,
+        "column": 51
       }
     },
     {
@@ -192,8 +208,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/bulk_create_rules.spec.ts",
-        "line": 221,
-        "column": 51
+        "line": 253,
+        "column": 59
       }
     },
     {
@@ -912,7 +928,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 30,
+        "line": 31,
         "column": 31
       }
     },
@@ -928,7 +944,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 60,
+        "line": 61,
         "column": 14
       }
     },
@@ -944,7 +960,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 73,
+        "line": 74,
         "column": 13
       }
     },
@@ -960,7 +976,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 94,
+        "line": 95,
         "column": 74
       }
     },
@@ -976,7 +992,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 105,
+        "line": 106,
         "column": 22
       }
     },
@@ -992,7 +1008,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 115,
+        "line": 116,
         "column": 43
       }
     },
@@ -1008,7 +1024,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 136,
+        "line": 137,
         "column": 41
       }
     },
@@ -1024,7 +1040,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 147,
+        "line": 148,
         "column": 14
       }
     },
@@ -1040,7 +1056,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 167,
+        "line": 168,
         "column": 43
       }
     },
@@ -1056,7 +1072,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 183,
+        "line": 184,
         "column": 11
       }
     },
@@ -1072,7 +1088,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 192,
+        "line": 193,
         "column": 14
       }
     },
@@ -1088,7 +1104,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 199,
+        "line": 200,
         "column": 61
       }
     },
@@ -1104,7 +1120,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 212,
+        "line": 213,
         "column": 59
       }
     },
@@ -1120,7 +1136,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 229,
+        "line": 230,
         "column": 19
       }
     },
@@ -1136,7 +1152,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 235,
+        "line": 236,
         "column": 14
       }
     },
@@ -1152,7 +1168,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 248,
+        "line": 249,
         "column": 24
       }
     },
@@ -1168,7 +1184,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 260,
+        "line": 261,
         "column": 16
       }
     },
@@ -1184,7 +1200,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 273,
+        "line": 274,
         "column": 12
       }
     },
@@ -1200,7 +1216,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 283,
+        "line": 284,
         "column": 24
       }
     },
@@ -1216,7 +1232,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 295,
+        "line": 296,
         "column": 24
       }
     },
@@ -1232,7 +1248,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 304,
+        "line": 305,
         "column": 11
       }
     },
@@ -1248,7 +1264,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 317,
+        "line": 318,
         "column": 61
       }
     },
@@ -1264,7 +1280,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 333,
+        "line": 334,
         "column": 7
       }
     },
@@ -1280,7 +1296,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 347,
+        "line": 348,
         "column": 16
       }
     },
@@ -1296,7 +1312,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 365,
+        "line": 366,
         "column": 7
       }
     },
@@ -1312,7 +1328,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 377,
+        "line": 378,
         "column": 7
       }
     },
@@ -1328,7 +1344,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 393,
+        "line": 394,
         "column": 25
       }
     },
@@ -1344,7 +1360,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 408,
+        "line": 409,
         "column": 71
       }
     },
@@ -1360,7 +1376,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 426,
+        "line": 427,
         "column": 31
       }
     },
@@ -1376,7 +1392,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 449,
+        "line": 450,
         "column": 14
       }
     },
@@ -1392,7 +1408,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 484,
+        "line": 485,
         "column": 18
       }
     },
@@ -1408,7 +1424,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 510,
+        "line": 511,
         "column": 32
       }
     },
@@ -1424,7 +1440,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 521,
+        "line": 522,
         "column": 14
       }
     },
@@ -1440,7 +1456,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 537,
+        "line": 538,
         "column": 27
       }
     },
@@ -1456,7 +1472,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 556,
+        "line": 557,
         "column": 4
       }
     },
@@ -1472,7 +1488,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 579,
+        "line": 580,
         "column": 94
       }
     },
@@ -1488,7 +1504,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 579,
+        "line": 580,
         "column": 94
       }
     },
@@ -1504,7 +1520,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 579,
+        "line": 580,
         "column": 94
       }
     },
@@ -1520,7 +1536,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 595,
+        "line": 596,
         "column": 17
       }
     },
@@ -1536,7 +1552,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 608,
+        "line": 609,
         "column": 18
       }
     },
@@ -1552,7 +1568,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 623,
+        "line": 624,
         "column": 5
       }
     },
@@ -1568,7 +1584,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 635,
+        "line": 636,
         "column": 24
       }
     },
@@ -1584,7 +1600,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 647,
+        "line": 648,
         "column": 28
       }
     },
@@ -1600,7 +1616,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 666,
+        "line": 667,
         "column": 30
       }
     },
@@ -1616,7 +1632,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 683,
+        "line": 684,
         "column": 48
       }
     },
@@ -1632,7 +1648,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 696,
+        "line": 697,
         "column": 43
       }
     },
@@ -1648,8 +1664,40 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 707,
+        "line": 708,
         "column": 14
+      }
+    },
+    {
+      "id": "562d13505ffd269-66d5c5f6f5ae52b",
+      "title": "Create rule API validation: rejects a reason template that does not parse",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
+        "line": 719,
+        "column": 29
+      }
+    },
+    {
+      "id": "562d13505ffd269-eacf263f1e30c40",
+      "title": "Create rule API create: accepts a reason template that references a variable the query does not return",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
+        "line": 740,
+        "column": 16
       }
     },
     {
@@ -1664,8 +1712,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 718,
-        "column": 29
+        "line": 754,
+        "column": 11
       }
     },
     {
@@ -1680,8 +1728,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 726,
-        "column": 7
+        "line": 757,
+        "column": 16
       }
     },
     {
@@ -1696,8 +1744,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/create_rule.spec.ts",
-        "line": 739,
-        "column": 16
+        "line": 767,
+        "column": 7
       }
     },
     {
@@ -5333,8 +5381,8 @@
       }
     },
     {
-      "id": "c122affbd0edf7a-95419cccfdc3ada",
-      "title": "Update rule API update: should reject a body containing enabled and never toggle lifecycle",
+      "id": "c122affbd0edf7a-a576749dda897ff",
+      "title": "Update rule API update: should reject a reason template that does not parse and keep the stored one",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -5349,6 +5397,22 @@
       }
     },
     {
+      "id": "c122affbd0edf7a-95419cccfdc3ada",
+      "title": "Update rule API update: should reject a body containing enabled and never toggle lifecycle",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
+        "line": 79,
+        "column": 9
+      }
+    },
+    {
       "id": "c122affbd0edf7a-33c238d9c8f037b",
       "title": "Update rule API update: should update schedule.lookback while preserving schedule.every",
       "expectedStatus": "passed",
@@ -5360,8 +5424,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 73,
-        "column": 14
+        "line": 93,
+        "column": 49
       }
     },
     {
@@ -5376,8 +5440,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 95,
-        "column": 24
+        "line": 113,
+        "column": 46
       }
     },
     {
@@ -5392,8 +5456,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 115,
-        "column": 24
+        "line": 133,
+        "column": 46
       }
     },
     {
@@ -5408,8 +5472,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 140,
-        "column": 23
+        "line": 159,
+        "column": 18
       }
     },
     {
@@ -5424,8 +5488,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 172,
-        "column": 18
+        "line": 191,
+        "column": 57
       }
     },
     {
@@ -5440,8 +5504,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 193,
-        "column": 5
+        "line": 209,
+        "column": 83
       }
     },
     {
@@ -5456,7 +5520,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 208,
+        "line": 226,
         "column": 14
       }
     },
@@ -5472,8 +5536,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 229,
-        "column": 4
+        "line": 249,
+        "column": 14
       }
     },
     {
@@ -5488,8 +5552,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 246,
-        "column": 9
+        "line": 265,
+        "column": 52
       }
     },
     {
@@ -5504,8 +5568,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 280,
-        "column": 23
+        "line": 296,
+        "column": 14
       }
     },
     {
@@ -5520,8 +5584,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 300,
-        "column": 9
+        "line": 319,
+        "column": 14
       }
     },
     {
@@ -5536,8 +5600,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 322,
-        "column": 32
+        "line": 343,
+        "column": 18
       }
     },
     {
@@ -5552,8 +5616,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 348,
-        "column": 14
+        "line": 367,
+        "column": 40
       }
     },
     {
@@ -5568,8 +5632,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 369,
-        "column": 14
+        "line": 388,
+        "column": 53
       }
     },
     {
@@ -5584,8 +5648,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 412,
-        "column": 14
+        "line": 431,
+        "column": 60
       }
     },
     {
@@ -5600,7 +5664,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 422,
+        "line": 440,
         "column": 14
       }
     },
@@ -5616,8 +5680,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 431,
-        "column": 7
+        "line": 452,
+        "column": 33
       }
     },
     {
@@ -5632,8 +5696,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 445,
-        "column": 14
+        "line": 464,
+        "column": 48
       }
     },
     {
@@ -5648,8 +5712,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 457,
-        "column": 69
+        "line": 479,
+        "column": 27
       }
     },
     {
@@ -5664,8 +5728,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 472,
-        "column": 35
+        "line": 493,
+        "column": 18
       }
     },
     {
@@ -5680,8 +5744,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 487,
-        "column": 83
+        "line": 509,
+        "column": 27
       }
     },
     {
@@ -5696,8 +5760,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 503,
-        "column": 26
+        "line": 521,
+        "column": 79
       }
     },
     {
@@ -5712,8 +5776,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 517,
-        "column": 41
+        "line": 537,
+        "column": 25
       }
     },
     {
@@ -5728,8 +5792,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 530,
-        "column": 25
+        "line": 548,
+        "column": 4
       }
     },
     {
@@ -5744,8 +5808,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 551,
-        "column": 15
+        "line": 570,
+        "column": 8
       }
     },
     {
@@ -5760,8 +5824,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 584,
-        "column": 25
+        "line": 602,
+        "column": 4
       }
     },
     {
@@ -5776,8 +5840,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 589,
-        "column": 79
+        "line": 611,
+        "column": 66
       }
     },
     {
@@ -5792,8 +5856,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 602,
-        "column": 71
+        "line": 623,
+        "column": 28
       }
     },
     {
@@ -5808,8 +5872,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 618,
-        "column": 43
+        "line": 639,
+        "column": 5
       }
     },
     {
@@ -5824,8 +5888,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 640,
-        "column": 24
+        "line": 658,
+        "column": 25
       }
     },
     {
@@ -5840,8 +5904,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 672,
-        "column": 23
+        "line": 688,
+        "column": 14
       }
     },
     {
@@ -5856,8 +5920,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 694,
-        "column": 74
+        "line": 716,
+        "column": 21
       }
     },
     {
@@ -5872,8 +5936,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 706,
-        "column": 14
+        "line": 725,
+        "column": 41
       }
     },
     {
@@ -5888,8 +5952,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 722,
-        "column": 52
+        "line": 743,
+        "column": 19
       }
     },
     {
@@ -5904,8 +5968,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 740,
-        "column": 23
+        "line": 756,
+        "column": 99
       }
     },
     {
@@ -5920,8 +5984,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 757,
-        "column": 41
+        "line": 777,
+        "column": 38
       }
     },
     {
@@ -5936,8 +6000,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 775,
-        "column": 36
+        "line": 793,
+        "column": 4
       }
     },
     {
@@ -5952,8 +6016,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 791,
-        "column": 5
+        "line": 807,
+        "column": 28
       }
     },
     {
@@ -5968,8 +6032,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 815,
-        "column": 29
+        "line": 836,
+        "column": 23
       }
     },
     {
@@ -5984,8 +6048,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 834,
-        "column": 43
+        "line": 855,
+        "column": 5
       }
     },
     {
@@ -6000,8 +6064,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 860,
-        "column": 11
+        "line": 881,
+        "column": 21
       }
     },
     {
@@ -6016,8 +6080,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 886,
-        "column": 18
+        "line": 907,
+        "column": 21
       }
     },
     {
@@ -6032,8 +6096,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 910,
-        "column": 59
+        "line": 930,
+        "column": 29
       }
     },
     {
@@ -6048,8 +6112,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 922,
-        "column": 58
+        "line": 944,
+        "column": 18
       }
     },
     {
@@ -6064,8 +6128,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/update_rule.spec.ts",
-        "line": 955,
-        "column": 43
+        "line": 976,
+        "column": 5
       }
     },
     {
@@ -6117,8 +6181,8 @@
       }
     },
     {
-      "id": "b078fc49972684f-5f63bbd5491ebcd",
-      "title": "Upsert rule API upsert: should create an enabled rule when the body omits enabled",
+      "id": "b078fc49972684f-ecb6531317d3727",
+      "title": "Upsert rule API upsert: should reject a reason template that does not parse and keep the stored rule",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -6133,6 +6197,38 @@
       }
     },
     {
+      "id": "b078fc49972684f-8e1fffc1f61d85e",
+      "title": "Upsert rule API upsert: should reject a reason template that does not parse when creating the rule",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/upsert_rule.spec.ts",
+        "line": 134,
+        "column": 10
+      }
+    },
+    {
+      "id": "b078fc49972684f-5f63bbd5491ebcd",
+      "title": "Upsert rule API upsert: should create an enabled rule when the body omits enabled",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/upsert_rule.spec.ts",
+        "line": 153,
+        "column": 29
+      }
+    },
+    {
       "id": "b078fc49972684f-c0f9af18db7bb95",
       "title": "Upsert rule API upsert: should create a disabled rule when the body sets enabled=false",
       "expectedStatus": "passed",
@@ -6144,8 +6240,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/upsert_rule.spec.ts",
-        "line": 123,
-        "column": 24
+        "line": 167,
+        "column": 5
       }
     },
     {
@@ -6160,8 +6256,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/upsert_rule.spec.ts",
-        "line": 139,
-        "column": 24
+        "line": 183,
+        "column": 5
       }
     },
     {
@@ -6176,8 +6272,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/upsert_rule.spec.ts",
-        "line": 163,
-        "column": 15
+        "line": 206,
+        "column": 8
       }
     },
     {
@@ -6192,8 +6288,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/upsert_rule.spec.ts",
-        "line": 184,
-        "column": 74
+        "line": 229,
+        "column": 25
       }
     },
     {
@@ -6208,8 +6304,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/upsert_rule.spec.ts",
-        "line": 209,
-        "column": 8
+        "line": 254,
+        "column": 29
       }
     },
     {
@@ -6224,8 +6320,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/upsert_rule.spec.ts",
-        "line": 234,
-        "column": 25
+        "line": 274,
+        "column": 28
       }
     },
     {
@@ -6240,8 +6336,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/upsert_rule.spec.ts",
-        "line": 241,
-        "column": 15
+        "line": 283,
+        "column": 49
       }
     },
     {
@@ -6256,7 +6352,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/upsert_rule.spec.ts",
-        "line": 250,
+        "line": 293,
         "column": 14
       }
     },
@@ -6272,8 +6368,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/upsert_rule.spec.ts",
-        "line": 261,
-        "column": 9
+        "line": 303,
+        "column": 30
       }
     },
     {
@@ -6288,8 +6384,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/upsert_rule.spec.ts",
-        "line": 269,
-        "column": 76
+        "line": 315,
+        "column": 18
       }
     },
     {
@@ -6304,8 +6400,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/upsert_rule.spec.ts",
-        "line": 279,
-        "column": 11
+        "line": 322,
+        "column": 12
       }
     },
     {
@@ -6320,8 +6416,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/upsert_rule.spec.ts",
-        "line": 291,
-        "column": 13
+        "line": 335,
+        "column": 11
       }
     },
     {
@@ -6336,8 +6432,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/upsert_rule.spec.ts",
-        "line": 299,
-        "column": 30
+        "line": 340,
+        "column": 12
       }
     },
     {
@@ -6352,8 +6448,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/upsert_rule.spec.ts",
-        "line": 311,
-        "column": 14
+        "line": 350,
+        "column": 9
       }
     },
     {
@@ -6368,8 +6464,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/upsert_rule.spec.ts",
-        "line": 319,
-        "column": 15
+        "line": 362,
+        "column": 53
       }
     },
     {
@@ -6384,8 +6480,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/upsert_rule.spec.ts",
-        "line": 331,
-        "column": 57
+        "line": 375,
+        "column": 30
       }
     },
     {
@@ -6400,8 +6496,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/upsert_rule.spec.ts",
-        "line": 357,
-        "column": 30
+        "line": 397,
+        "column": 14
       }
     },
     {
@@ -6416,8 +6512,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/upsert_rule.spec.ts",
-        "line": 367,
-        "column": 11
+        "line": 407,
+        "column": 64
       }
     },
     {
@@ -6432,8 +6528,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/upsert_rule.spec.ts",
-        "line": 384,
-        "column": 29
+        "line": 427,
+        "column": 30
       }
     },
     {
@@ -6448,8 +6544,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/api/tests/upsert_rule.spec.ts",
-        "line": 396,
-        "column": 30
+        "line": 436,
+        "column": 14
       }
     }
   ]

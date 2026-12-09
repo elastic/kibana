@@ -294,7 +294,7 @@ export interface ConversationWriteOptions {
 }
 
 export interface CreateThreadRequest {
-  parentId: string;
+  parentConversationId: string;
   threadId?: string;
   cutEventId?: string;
   title?: string;

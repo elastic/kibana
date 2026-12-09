@@ -58,6 +58,14 @@ async function* scorePages(
   return pages.length;
 }
 
+async function* scoreThenFail(
+  page: EntityRiskScoreRecord[],
+  failure: Error
+): AsyncGenerator<EntityRiskScoreRecord[], number> {
+  yield page;
+  throw failure;
+}
+
 describe('runResolutionScoringStep', () => {
   let esClient: ElasticsearchClient;
   let crudClient: EntityUpdateClient;
@@ -279,6 +287,19 @@ describe('runResolutionScoringStep', () => {
 
       await run({ targetEntityIds: undefined });
 
+      expect(buildZeroResolutionScores).not.toHaveBeenCalled();
+    });
+
+    it('rejects with the failure of a page and keeps the pages written before it', async () => {
+      const failure = new Error('verification_exception: Unknown index');
+      jest
+        .mocked(calculateResolutionEntityScores)
+        .mockReturnValue(scoreThenFail([createRiskScore({ id_value: TARGET_ID })], failure));
+      jest.mocked(persistScoresToRiskIndex).mockResolvedValue(1);
+
+      await expect(run()).rejects.toBe(failure);
+
+      expect(persistScoresToRiskIndex).toHaveBeenCalledTimes(1);
       expect(buildZeroResolutionScores).not.toHaveBeenCalled();
     });
 
