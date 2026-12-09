@@ -27,8 +27,6 @@ import {
   INTERNAL_CASE_METRICS_URL,
   INTERNAL_CASE_SIMILAR_CASES_URL,
   INTERNAL_GET_CASE_CATEGORIES_URL,
-  OBSERVABLES_TYPE_WRITES_FEATURE_FLAG,
-  OBSERVABLES_TYPE_WRITES_FEATURE_FLAG_DEFAULT,
 } from '@kbn/cases-plugin/common/constants';
 import type {
   CaseMetricsFeature,
@@ -345,46 +343,6 @@ export const seedUserActions = async ({
   expect(response.errors).to.be(false);
 };
 
-/**
- * Turns saving new observables as `cases-observables` objects on or off with a runtime override of
- * the feature flag, or removes the override with `null`. Resolves once Kibana has evaluated the
- * flag to the new value: the cases plugin follows the flag a moment after the override changes.
- */
-export const setObservablesTypeWrites = async (
-  supertest: SuperTest.Agent,
-  enabled: boolean | null
-): Promise<void> => {
-  const path = `/internal/feature-flags/overrides/${OBSERVABLES_TYPE_WRITES_FEATURE_FLAG}`;
-  const apiCall = enabled === null ? supertest.delete(path) : supertest.put(path);
-  await apiCall
-    .set('kbn-xsrf', 'true')
-    .set('x-elastic-internal-origin', 'kibana')
-    .send(enabled === null ? undefined : { value: enabled })
-    .expect(200);
-
-  const expectedValue = enabled ?? OBSERVABLES_TYPE_WRITES_FEATURE_FLAG_DEFAULT;
-  for (let attempt = 1; attempt <= 50; attempt++) {
-    const {
-      body: { evaluatedFlags },
-    } = await supertest
-      .get('/internal/feature-flags/overrides')
-      .set('x-elastic-internal-origin', 'kibana')
-      .expect(200);
-    if (
-      (evaluatedFlags as Array<{ key: string; value: boolean | number | string }>).some(
-        ({ key, value }) => key === OBSERVABLES_TYPE_WRITES_FEATURE_FLAG && value === expectedValue
-      )
-    ) {
-      return;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-
-  throw new Error(
-    `${OBSERVABLES_TYPE_WRITES_FEATURE_FLAG} was not evaluated to ${expectedValue} within 5 seconds`
-  );
-};
-
 export interface ObservableToSeed {
   id: string;
   typeKey: string;
@@ -395,10 +353,7 @@ export interface ObservableToSeed {
   caseId?: string;
 }
 
-/**
- * Writes `cases-observables` objects of a case straight to the index, whether or not new
- * observables are saved to the type (see `setObservablesTypeWrites`).
- */
+/** Writes `cases-observables` objects of a case straight to the index; no API writes them yet. */
 export const seedObservables = async ({
   es,
   caseId,
