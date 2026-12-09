@@ -14,6 +14,7 @@ import {
   CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
 } from '@kbn/management-settings-ids';
 import type { CheckPrivilegesPayload } from '@kbn/security-plugin/server';
+import { MAX_SESSION_MEMORY_LIST_SIZE } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
 import { AiIndexNotFoundError, AiIndexWriteForbiddenError } from '../ai_indices/errors';
 import { BackgroundWriteTracker } from '../session_memory/background_write_tracker';
@@ -73,7 +74,7 @@ describe('session memory client', () => {
   let aiIndexService: { get: jest.Mock };
   let sessionEvents: jest.Mocked<Pick<SessionEventsService, 'saveEvents'>>;
   let sessionMemory: jest.Mocked<
-    Pick<SessionMemoryService, 'get' | 'remember' | 'forget' | 'hasAny'>
+    Pick<SessionMemoryService, 'get' | 'remember' | 'forget' | 'hasAny' | 'list'>
   >;
   let backgroundWrites: BackgroundWriteTracker;
   let logger: ReturnType<typeof loggerMock.create>;
@@ -169,6 +170,7 @@ describe('session memory client', () => {
       remember: jest.fn(async (_scope, { id }) => ({ id: id ?? 'unused' })),
       forget: jest.fn(),
       hasAny: jest.fn().mockResolvedValue(true),
+      list: jest.fn().mockResolvedValue([]),
     };
     logger = loggerMock.create();
     backgroundWrites = new BackgroundWriteTracker({ logger });
@@ -1122,6 +1124,95 @@ describe('session memory client', () => {
           ],
         ]);
       });
+    });
+  });
+
+  describe('listMemories', () => {
+    beforeEach(() => {
+      grantedPrivileges = new Set([actionOf(apiPrivileges.readContextEngine)]);
+    });
+
+    it("lists the caller's memories in the request space, with only the read privilege", async () => {
+      await createClient().listMemories({ sessionId: 's-1' });
+
+      expect(sessionMemory.list).toHaveBeenCalledWith(
+        { space: 'marketing', userId: 'jdoe' },
+        { size: MAX_SESSION_MEMORY_LIST_SIZE, sessionId: 's-1' }
+      );
+      expect(auditLog).toHaveBeenCalledTimes(1);
+      expect(auditLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: 'User has listed the session memories of session [id=s-1]',
+          event: expect.objectContaining({
+            action: 'memory_list',
+            type: ['access'],
+            outcome: 'success',
+          }),
+          user: { target: { id: 'jdoe' } },
+        })
+      );
+    });
+
+    it('audits a list that was refused or failed, without the reason Elasticsearch gave', async () => {
+      await expect(createClient().listMemories({ userId: 'u_other' })).rejects.toThrow(
+        apiPrivileges.manageMemory
+      );
+      expect(auditLog).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          message: 'Failed attempt to list session memories',
+          event: expect.objectContaining({ action: 'memory_list', outcome: 'failure' }),
+          user: { target: { id: 'u_other' } },
+          error: expect.objectContaining({
+            code: 'Forbidden',
+            message: expect.stringContaining(apiPrivileges.manageMemory),
+          }),
+        })
+      );
+
+      sessionMemory.list.mockRejectedValueOnce(new Error('shard [3] of a hidden index failed'));
+      await expect(createClient().listMemories()).rejects.toThrow('shard [3]');
+      expect(auditLog).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'memory_list', outcome: 'failure' }),
+          error: { code: 'Error', message: 'Error' },
+        })
+      );
+    });
+
+    it('lists for another user only with manage_memory', async () => {
+      await expect(createClient().listMemories({ userId: 'u_other' })).rejects.toThrow(
+        apiPrivileges.manageMemory
+      );
+      expect(sessionMemory.list).not.toHaveBeenCalled();
+
+      grantedPrivileges.add(actionOf(apiPrivileges.manageMemory));
+      await createClient().listMemories({ userId: 'u_other' });
+      expect(sessionMemory.list).toHaveBeenCalledWith(
+        { space: 'marketing', userId: 'u_other' },
+        { size: MAX_SESSION_MEMORY_LIST_SIZE }
+      );
+    });
+
+    it('throws Forbidden without the read privilege, or for a caller without a profile', async () => {
+      grantedPrivileges.clear();
+      await expect(createClient().listMemories()).rejects.toThrow(
+        new MemoryForbiddenError(READ_MEMORY_REQUIRED_MESSAGE)
+      );
+
+      grantedPrivileges.add(actionOf(apiPrivileges.readContextEngine));
+      callerUserId = null;
+      await expect(createClient().listMemories({ sessionId: 's-1' })).rejects.toThrow(
+        new MemoryForbiddenError(NO_PROFILE_READ_MESSAGE)
+      );
+      expect(sessionMemory.list).not.toHaveBeenCalled();
+    });
+
+    it('throws while memory is turned off, and audits nothing', async () => {
+      settings[CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID] = false;
+
+      await expect(createClient().listMemories()).rejects.toThrow(MemoryDisabledError);
+      expect(sessionMemory.list).not.toHaveBeenCalled();
+      expect(auditLog).not.toHaveBeenCalled();
     });
   });
 
