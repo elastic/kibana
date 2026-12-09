@@ -1,0 +1,158 @@
+{
+  "verdict": "partial",
+  "summary": "Triaged about 100 merged pull requests and tested 4 charters on `7138e6caea` with serverless observability Elasticsearch, EIS, ORCA and Kibana. A manual Nightshift investigation completed in about 2 minutes with a real model answer backed by 6 `orcabench-es` sandbox queries, and the landing page, detail flyout and settings pages render without HTTP errors. The new outbound-actions switch on connectors, the Liquid `reason` template validation, the connector-type check in workflow steps, the Agent Builder workflow tools and the empty SLI index cleanup task all behaved as their pull requests describe. One unexpected server warning appeared when Nightshift installed its managed failure-sweep workflow after `ready()`, so the verdict is `partial` and that warning is reported as a concern.",
+  "approach": "Triage: of about 100 merged pull requests, none touched `nightshift*` code. The ones that can reach it are #308878/#308775 (actions: outbound on/off for dual connectors and connector pickers, used by the Nightshift sandbox connector list and the agent), #309165/#309424 (workflow connector-type check and Agent Builder workflow tools; Nightshift ships managed workflows and its Slack automation workflow uses `connector-id`), #308880 (alerting v2 `reason` template validation on every rule write path; Nightshift Detection creates rules through `bulkCreateRules`), #309184 (SLO empty index cleanup task, labeled `nightshift:e2e`, new Task Manager task type), and #309882 (context engine recall result bound; Nightshift memory and wiki use `contextEngine`). Charters: (1) Investigation end to end: start a manual investigation over the API, check the Agent Builder conversation for `orcabench-es` tool calls and a cited answer, then open the landing page, flyout, settings, automations and detections in a fresh Playwright session logging HTTP 4xx/5xx. (2) Connector outbound switch: create/update dual (`.datadog`, `.slack2`) and non-dual (`.okta`) connectors with `is_outbound_actions_enabled`, then read the Nightshift sandbox connector routes. (3) Workflows and alerting validation: run a `slack` step against a Server log connector, call the Agent Builder workflow tools on the managed failure-sweep workflow and on the failed execution, and create/patch an alerting v2 rule with valid and invalid reason templates. (4) SLO cleanup task: seed old empty, old non-empty, recent empty and base SLI indices, make the task due, and check what it deletes.",
+  "setup": [
+    "Deleted 0 old `nightshift-e2e/*` branches (the only one, `pr-310163-48213401660`, was about 30 minutes old).",
+    "Ran `/tmp/stack-up.sh` once; every step passed on the first try (Elasticsearch 42s, EIS 4s, Kibana 40s, connector 32s, availability true).",
+    "`agent-browser` stalled on `Page.navigate` while `/api/status` answered in 11 ms, so the UI checks used a fresh Playwright Chromium session (admin role through the mock IdP form).",
+    "The task document is in a restricted index, so I moved the SLO cleanup task's `runAt` into the past with the `system_indices_superuser` user to run it immediately."
+  ],
+  "checks": [
+    {
+      "title": "Investigation e2e: start a manual investigation",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "`POST /internal/nightshift/investigations` with a manual subject and a question about per-service error rates returned 200 and an investigation id. Kibana logged the quota charge, the start, and `Obtained sandbox default__6b64ff70-...`.",
+      "evidence": "{\"investigation_id\":\"6b64ff70-43e3-4713-975b-1640e481713f\"}"
+    },
+    {
+      "title": "Investigation e2e: model answer cites concrete ORCA evidence",
+      "status": "pass",
+      "via": [
+        "api",
+        "log"
+      ],
+      "details": "Within about 2 minutes the Agent Builder conversation had 1 round with 6 `nightshift_sandbox_bash` tool calls on `connector_id: orcabench-es` (all returned data) and 2 `nightshift_sandbox_view_file` calls. The answer ranks fraud-detection 3.78% (141/3,733 spans) and recommendation 3.55% (308/8,675), then ad, payment and checkout, adds 4-hour bucket behaviour (recommendation jumps to 17.8% from 16:00Z on 04-24) and states what it did not check (a 403 on `_remote/info`, log-level errors, root cause). The cause is not claimed, which fits the evidence. The expected 403 on `_remote/info` was the only error."
+    },
+    {
+      "title": "Investigation e2e: UI landing page and detail flyout",
+      "status": "pass",
+      "via": [
+        "ui"
+      ],
+      "details": "Fresh Playwright session: the landing page shows `1 investigation needs you`, a Medium card titled `ORCA Telemetry Cluster Error Rates` with the service tags. Clicking it opens the flyout with status, severity, the summary, the trigger question and an error-rate bar chart. No 4xx/5xx from Kibana except the unauthenticated feature-flags call on the login page.",
+      "screenshots": [
+        {
+          "file": "shots/01-nightshift-home.png",
+          "caption": "Landing page with the finished investigation"
+        },
+        {
+          "file": "shots/02-investigation-detail.png",
+          "caption": "Investigation flyout with summary and chart"
+        }
+      ]
+    },
+    {
+      "title": "Investigation e2e: settings, automations and detections pages load",
+      "status": "pass",
+      "via": [
+        "ui"
+      ],
+      "details": "`/app/nightshift/settings/general`, `settings/investigations`, `automations` and `detections/events` all rendered their headings with no error callouts and no 4xx/5xx Kibana responses. The connectors table lists only `orcabench_es`.",
+      "screenshots": [
+        {
+          "file": "shots/03-settings-connectors.png",
+          "caption": "Settings > General with the sandbox connector list"
+        }
+      ]
+    },
+    {
+      "title": "Connector outbound switch: non-dual and invalid combinations are rejected",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "Creating `.okta` with `is_outbound_actions_enabled:false` returned 400 `Outbound actions can only be turned off for connectors that both send and receive.` Creating `.datadog` and `.slack2` with outbound off and nothing else returned 400 `needs at least one of inbound events or outbound actions turned on`. A PUT turning outbound off on a connector with inbound events off returned the same 400."
+    },
+    {
+      "title": "Connector outbound switch: save without credentials, round trip and picker filtering",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "`.datadog` with `is_outbound_actions_enabled:false, is_inbound_events_enabled:true` and no secrets was created (200) with `config.selectedActions: []` and the top-level field returned. Re-enabling it without the full config returned 400 (secrets required), and updating with full config and outbound on returned 200 with `is_outbound_actions_enabled:true`. `GET /internal/nightshift/sandbox_connectors` kept returning only `orcabench_es` and the sandbox connector types still listed `.http`, `.github` and `.elasticsearch`. Test connectors were deleted afterwards."
+    },
+    {
+      "title": "Workflows: connector step with a mismatched connector type fails (#309165)",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "A workflow with a `slack` step and `connector-id` set to a Server log connector was saved (200) and run. The execution ended `failed` with `Connector 83abc2c0-... has type \".server-log\", but the step expects type \"slack\"` on step `notify`, before the connector ran."
+    },
+    {
+      "title": "Workflows: Agent Builder workflow tools on a managed workflow and a failed execution (#309424)",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "`platform.workflows.get_workflow` returned the managed `system-nightshift-investigation-failure-sweep-default` workflow, `platform.core.get_workflow_execution_status` returned the failed execution with its error message, and `platform.core.list_workflow_executions` listed it. All three returned 200 as admin."
+    },
+    {
+      "title": "Alerting v2: reason template validation on create and PATCH (#308880)",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "Creating an alert rule with `CPU on {{ data.host.name }}` returned 201. A template `{% if %}bad` returned 400 `INVALID_REASON_TEMPLATE` with `line:1, col:6`, and a PATCH to `{{ unclosed` returned 400 with `line:1, col:1`. The test rule was deleted."
+    },
+    {
+      "title": "Managed workflow install by Nightshift Investigations logs a lifecycle warning",
+      "status": "warn",
+      "via": [
+        "log"
+      ],
+      "details": "During startup Kibana logged `[WARN][plugins.workflowsManagement] Managed workflows: 'system-nightshift-investigation-failure-sweep-default' (static workflow 'system-nightshift-investigation-failure-sweep') installed by plugin 'nightshiftInvestigations' after ready(). Static workflows should be installed before calling ready(). Consider using lifecycle: 'dynamic' or installing during start().` The workflow was installed and works (see the previous workflow check). The warning comes from the install path that `ensureFailureSweep` takes at request time. I did not check whether it predates this day's pull requests."
+    },
+    {
+      "title": "SLO empty index cleanup task deletes only old empty dated indices (#309184)",
+      "status": "pass",
+      "via": [
+        "es",
+        "log"
+      ],
+      "details": "The task `slo:sli-empty-index-cleanup-task:1.0.0` was scheduled (1d interval, idle). I created 4 dated indices (2025-01-01 empty, 2025-02-03 with 1 document, 2025-03-03 empty, 2026-12-01 empty) and an empty base index `.slo-observability.sli-v3.5`, then made the task due. It logged `Deleting empty dated SLI indices (count: 2)` and deleted exactly `2025-01-01` and `2025-03-03`. The one with a document, the recent empty one and the base index were kept. I deleted the remaining test indices afterwards.",
+      "evidence": "[INFO][plugins.slo.slo:sli-empty-index-cleanup-task:1.0.0] Deleted SLI indices: [.slo-observability.sli-v3.5.2025-01-01, .slo-observability.sli-v3.5.2025-03-03]"
+    }
+  ],
+  "findings": [
+    {
+      "kind": "concern",
+      "short": "Failure sweep installed after ready()",
+      "title": "Nightshift's managed failure-sweep workflow is installed after the workflows plugin's `ready()` and triggers a startup warning",
+      "details": "On a fresh stack Kibana logged a `WARN` from `plugins.workflowsManagement` saying the static managed workflow `system-nightshift-investigation-failure-sweep` was installed by `nightshiftInvestigations` after `ready()`, and that static workflows should be installed before `ready()` or use `lifecycle: 'dynamic'`. The workflow installs and runs correctly, so this looks like a lifecycle mismatch rather than a functional failure. The warning appeared at 03:21:46, when the first investigation start called `ensureFailureSweep`. I did not bisect it, and no existing issue turned up in `gh issue list` for the warning text.",
+      "area": "workflows",
+      "introducedBy": "unknown"
+    },
+    {
+      "kind": "note",
+      "title": "Browser console shows a CSP inline-script error and blocked telemetry on every page",
+      "details": "In Playwright every page (Discover, Workflows and Nightshift alike) logged `Executing inline script violates the following Content Security Policy directive 'script-src ...'` and `ERR_CERT_AUTHORITY_INVALID` for `telemetry-staging.elastic.co`. The login page also shows a 401 on `/internal/feature-flags/ofrep/v1/evaluate/flags` before sign-in. These occur outside Nightshift and are dev-server or sandbox behaviour."
+    },
+    {
+      "kind": "note",
+      "title": "UIAM API key error when creating a dual connector with basic auth",
+      "details": "Creating the `.datadog` connector with inbound events on, using the `elastic_serverless` basic-auth user, logged `[ERROR][plugins.actions] Failed to create UIAM API key for connector event identity ...: Invalid or missing UIAM credentials`. The request still returned 200. Basic-auth requests carry no UIAM credentials, so this is caused by how I called the API, and I did not repeat it with a session cookie."
+    },
+    {
+      "kind": "positive",
+      "title": "The investigation path works end to end with real LLM and ORCA data",
+      "details": "The investigation reached `orcabench-es` six times through the sandbox, returned quantified, bounded findings, and appeared in the UI within the first minute of the run."
+    }
+  ],
+  "environmentChanges": [
+    "Local stack left running (Elasticsearch, EIS, Kibana). One completed investigation remains in it. Test connectors, workflow, rule and SLI indices were deleted."
+  ],
+  "notCovered": [
+    "#309882 context engine recall `maxSize: 100` on responses: Nightshift memory and wiki call context engine, but the investigation's memory search matched 0 pages, so no recall response was exercised.",
+    "#308775 connector pickers in alerting v2 rule form, context engine UI and Agent Builder `getAll()` filtering with a real outbound-off connector: no dual connector with real credentials is available here, so only the Nightshift sandbox connector routes were read.",
+    "Nightshift Slack automation workflow (`connector-id` on a Slack trigger) and Slack delivery: no Slack connector or workspace is configured in the sandbox.",
+    "Nightshift Detection engine runs and managed alerting rule creation through `bulkCreateRules` with a `reason` template (#308880): no detection sources were configured, so only the rules API was exercised.",
+    "#307667/#307869/#308112/#308394 Cases observables, #309756 Entity Store snapshots, #309547/#309548 Entity Analytics scoring, Fleet pull requests (#309720, #309802, #309845 and others), Security Solution UI fixes, Connectors v2 additions (#308080, #309750, #309026), maps as code (#309513, #309848), ES|QL (#308771, #306967), #310113 FIPS cache hashing, #308642 jest lazy loading, #303473 FTR chromedriver and docs/CI/automation pull requests: no import or call path from Nightshift.",
+    "#308880 on stored rules with an invalid template and bulk create item errors, and #308878 export/import of an outbound-off connector."
+  ],
+  "smoke": false
+}
