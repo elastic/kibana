@@ -15,6 +15,14 @@ You can use this connector in **Agent Builder** and **Workflows**.
 
 Workflow steps are `ssh.run`, `ssh.uploadFile`, and `ssh.downloadFile`.
 
+## Prerequisites [ssh-prerequisites]
+
+Before you create the connector, you need:
+
+- A remote host that {{kib}} can reach over SSH.
+- An account on that host, and either its private key or its password.
+- The server's public host key. Password authentication requires this key. Key authentication requires it unless you turn on **Skip host key verification**.
+
 ## Create connectors in {{kib}} [define-ssh-ui]
 
 You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**.
