@@ -281,6 +281,7 @@ function SessionsList({
             sessionsWithFailedRequests={response?.kpis.sessionsWithFailedRequests}
             sessionsWithFrustration={response?.kpis.sessionsWithFrustration}
             sessionsWithReplay={response?.kpis.sessionsWithReplay}
+            sessionsWithoutUser={response?.kpis.sessionsWithoutUser}
             hasActiveFilters={hasActiveFilters}
             isLoading={loading}
             formatters={formatters}

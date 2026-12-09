@@ -247,6 +247,7 @@ export const buildListSessionsRequest = (params: ListSessionsParams): SearchRequ
           with_failed_requests: { filter: WITH_FAILED_REQUESTS },
           with_frustration: { filter: WITH_FRUSTRATION },
           with_replay: { filter: WITH_REPLAY },
+          without_user: { filter: WITHOUT_USER },
           ...Object.fromEntries(
             CORE_WEB_VITALS.map((vital) => [
               vitalAggregationName(vital),
@@ -324,6 +325,7 @@ export type ListSessionsAggs = Record<FacetName, FacetAggregation> & {
     with_failed_requests: DocCount;
     with_frustration: DocCount;
     with_replay: DocCount;
+    without_user: DocCount;
   } & Record<ReturnType<typeof vitalAggregationName>, PercentilesAggregation>;
 };
 
@@ -365,6 +367,7 @@ export const parseListSessionsResponse = (
       sessionsWithFailedRequests: kpis?.with_failed_requests.doc_count ?? 0,
       sessionsWithFrustration: kpis?.with_frustration.doc_count ?? 0,
       sessionsWithReplay: kpis?.with_replay.doc_count ?? 0,
+      sessionsWithoutUser: kpis?.without_user.doc_count ?? 0,
       webVitals,
     },
   };

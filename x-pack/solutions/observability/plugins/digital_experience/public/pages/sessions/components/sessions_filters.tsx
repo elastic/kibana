@@ -115,6 +115,7 @@ export function SessionsFilters({
   sessionsWithFailedRequests,
   sessionsWithFrustration,
   sessionsWithReplay,
+  sessionsWithoutUser,
   hasActiveFilters,
   isLoading,
   formatters,
@@ -129,6 +130,7 @@ export function SessionsFilters({
   sessionsWithFailedRequests: number | undefined;
   sessionsWithFrustration: number | undefined;
   sessionsWithReplay: number | undefined;
+  sessionsWithoutUser: number | undefined;
   hasActiveFilters: boolean;
   isLoading: boolean;
   formatters: Formatters;
@@ -242,6 +244,7 @@ export function SessionsFilters({
             })}
             withNext
             hasActiveFilters={state.withoutUser}
+            numFilters={sessionsWithoutUser}
             onClick={() => onChange({ withoutUser: state.withoutUser ? undefined : 'true' })}
           >
             {ANONYMOUS_USER}

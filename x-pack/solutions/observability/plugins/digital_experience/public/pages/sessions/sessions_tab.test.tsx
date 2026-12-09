@@ -124,6 +124,7 @@ const listResponse = (overrides: Partial<SessionListResponse> = {}): SessionList
     sessionsWithFailedRequests: 2,
     sessionsWithFrustration: 3,
     sessionsWithReplay: 5,
+    sessionsWithoutUser: 6,
     webVitals: emptyWebVitals(),
   },
   ...overrides,
@@ -676,6 +677,9 @@ describe('SessionsTab', () => {
 
     fireEvent.click(await screen.findByTestId('digitalExperienceSessionsWithoutUserFilter'));
     expect(searchParams(history).withoutUser).toBe('true');
+    expect(screen.getByTestId('digitalExperienceSessionsWithoutUserFilter')).toHaveTextContent(
+      'Anonymous6'
+    );
     expect(searchParams(history).page).toBeUndefined();
     await waitFor(() =>
       expect(listRequests()[listRequests().length - 1].params.query).toEqual(

@@ -323,6 +323,7 @@ describe('buildListSessionsRequest', () => {
         with_failed_requests: { filter: { range: { http_failed_request_count: { gte: 1 } } } },
         with_frustration: { filter: { range: { frustration_count: { gte: 1 } } } },
         with_replay: { filter: { term: { has_replay: true } } },
+        without_user: { filter: { bool: { must_not: { exists: { field: 'user.key' } } } } },
         vital_lcp: { percentiles: { field: 'web_vitals.lcp', percents: [75], keyed: false } },
       })
     );
@@ -451,6 +452,7 @@ describe('parseListSessionsResponse', () => {
           with_failed_requests: { doc_count: 7 },
           with_frustration: { doc_count: 4 },
           with_replay: { doc_count: 2 },
+          without_user: { doc_count: 30 },
           vital_lcp: { values: [{ key: 75, value: 2100 }] },
           vital_inp: { values: [{ key: 75, value: null }] },
           vital_cls: { values: [] },
@@ -484,6 +486,7 @@ describe('parseListSessionsResponse', () => {
         sessionsWithFailedRequests: 7,
         sessionsWithFrustration: 4,
         sessionsWithReplay: 2,
+        sessionsWithoutUser: 30,
         webVitals: { lcp: 2100, inp: null, cls: null, fcp: null, ttfb: null },
       },
     });
@@ -506,6 +509,7 @@ describe('parseListSessionsResponse', () => {
           with_failed_requests: { doc_count: 0 },
           with_frustration: { doc_count: 0 },
           with_replay: { doc_count: 0 },
+          without_user: { doc_count: 0 },
           vital_lcp: { values: [] },
           vital_inp: { values: [] },
           vital_cls: { values: [] },
@@ -555,6 +559,7 @@ describe('parseListSessionsResponse', () => {
         sessionsWithFailedRequests: 0,
         sessionsWithFrustration: 0,
         sessionsWithReplay: 0,
+        sessionsWithoutUser: 0,
         webVitals: { lcp: null, inp: null, cls: null, fcp: null, ttfb: null },
       },
     });

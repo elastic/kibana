@@ -340,6 +340,7 @@ export interface SessionListKpis {
   sessionsWithFailedRequests: number;
   sessionsWithFrustration: number;
   sessionsWithReplay: number;
+  sessionsWithoutUser: number;
   webVitals: SessionWebVitals;
 }
 
