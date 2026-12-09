@@ -43,21 +43,34 @@ export const toValueFormToken = (token: string): string => {
   return reference ? formatValueReferenceToken(reference.expression) : token;
 };
 
+export interface ReferenceInsertion {
+  readonly token: string;
+  /** The range of the field text the token replaces. */
+  readonly from: number;
+  readonly to: number;
+}
+
 /**
- * What to write for a picked reference. A field that asks for it (`valueFormWhenWhole`) gets the
- * value form when the pick fills the whole field, i.e. nothing but whitespace is left outside
- * `[start, end)`, so a lone reference keeps its type; any other pick stays as picked.
+ * What to write for a picked reference, and over which range. A field that asks for it
+ * (`valueFormWhenWhole`) gets the value form when the pick fills the whole field, i.e. nothing
+ * but whitespace is left outside `[start, end)`. The engine reads the value form only when the
+ * value starts with `${{` and ends with `}}`, so that pick replaces the whole text, whitespace
+ * included. Any other pick stays as picked, over `[start, end)`.
  */
-export const tokenForInsert = (
+export const referenceInsertion = (
   picked: string,
   text: string,
   start: number,
   end: number,
   valueFormWhenWhole: boolean
-): string =>
-  valueFormWhenWhole && `${text.slice(0, start)}${text.slice(end)}`.trim() === ''
-    ? toValueFormToken(picked)
-    : picked;
+): ReferenceInsertion => {
+  const fillsField =
+    valueFormWhenWhole && `${text.slice(0, start)}${text.slice(end)}`.trim() === '';
+  const valueForm = fillsField ? toValueFormToken(picked) : picked;
+  return valueForm !== picked
+    ? { token: valueForm, from: 0, to: text.length }
+    : { token: picked, from: start, to: end };
+};
 
 const SINGLE_VALUE_ICON_TYPES: ReadonlySet<string> = new Set([
   'string',
