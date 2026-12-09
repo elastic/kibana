@@ -444,8 +444,10 @@ export const WorkflowYAMLEditor = ({
     canApplyProposals: !isReadOnlyYaml && !isExecutionYaml,
     onProposalDeferred: readOnlyReason === 'executions_tab' ? onAgentProposalHeld : undefined,
     workflowTabYaml,
-    // While the graph shows, this editor trails the store: a proposal must start from the store.
-    getLatestYaml: () => workflowTabYaml,
+    // While the graph hides this editor its model trails the store, so a proposal starts from the
+    // store. While it shows, its model is ahead of the store (typing reaches the store later) and
+    // must not be overwritten.
+    getLatestYaml: () => (isActive ? undefined : workflowTabYaml),
     initialAgentMessage,
     initialAgentAttachments,
     autoOpenAgentChat,
