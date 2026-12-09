@@ -14,14 +14,20 @@ import type { CheckResult, StopReason } from './types';
 /** Matches the failure sweep's schedule: the first check is the sweep after round 1. */
 export const POLL_INTERVAL_MS = 5 * 60_000;
 export const HARD_CAP_MS = 7 * 24 * 60 * 60_000;
+/** Consecutive confirmed access failures before tracking stops as `access_lost`. */
 export const MAX_CONSECUTIVE_FAILURES = 5;
+/** Tolerates the sweep starting slightly early, so a record checked once per run stays due. */
+export const SCHEDULE_SLACK_MS = 30_000;
 const DUE_BATCH_SIZE = 200;
 
 export interface PollAlertOutcomesDeps {
   trackingStore: AlertOutcomeTrackingStore;
   isEnabled: () => boolean;
   adapterContext: AdapterContext;
-  /** Open or closed per investigation; ids that do not exist or are not readable are missing. */
+  /**
+   * Open or closed per investigation; ids that do not exist or are not readable are missing, and
+   * only an explicit `closed` stops tracking.
+   */
   getInvestigationStatuses: (ids: string[]) => Promise<Map<string, 'open' | 'closed'>>;
   telemetry?: NightshiftTelemetryClient;
   logger: Logger;
@@ -104,6 +110,7 @@ export const pollAlertOutcomes = async (
       recovered_seen_at: iso,
       last_status: 'recovered',
       last_checked_at: iso,
+      check_count: (stored.record.check_count ?? 0) + 1,
       updated_at: iso,
     });
     if (!updated) return;
@@ -120,35 +127,46 @@ export const pollAlertOutcomes = async (
   };
 
   try {
+    const selectedAt = clock();
     const due = await trackingStore.findDue({
       spaceId,
-      now: new Date(clock()).toISOString(),
+      now: new Date(selectedAt).toISOString(),
       size: DUE_BATCH_SIZE,
     });
     if (due.length === 0) return result;
+    // From selection, not processing, time, so a record checked late in this run is due next run.
+    const next = new Date(selectedAt + POLL_INTERVAL_MS - SCHEDULE_SLACK_MS).toISOString();
+    /** Every selected record moves forward, so records nobody can act on never block the batch. */
+    const defer = (stored: StoredTrackingRecord, at: number) =>
+      trackingStore.update(stored, {
+        next_check_at: next,
+        updated_at: new Date(at).toISOString(),
+      });
     const statuses = await deps.getInvestigationStatuses(
       due.map(({ record }) => record.investigation_id)
     );
 
     const checkable = new Map<string, StoredTrackingRecord[]>();
     for (const stored of due) {
+      if (!hasTime()) return result;
       const at = clock();
       const status = statuses.get(stored.record.investigation_id);
-      if (status !== 'open') {
+      const adapterId = stored.record.ref?.adapter;
+      if (status === 'closed') {
         await stop(stored, 'investigation_closed', at);
       } else if (at - Date.parse(stored.record.post_received_at) > HARD_CAP_MS) {
         await stop(stored, 'expired', at);
-      } else if (stored.record.ref) {
-        const { adapter: adapterId } = stored.record.ref;
+      } else if (status === undefined || !adapterId || !getProviderAdapterById(adapterId)) {
+        // An unreadable investigation, or an adapter only a newer Kibana knows, is not an outcome.
+        await defer(stored, at);
+      } else {
         checkable.set(adapterId, [...(checkable.get(adapterId) ?? []), stored]);
       }
     }
 
     for (const [adapterId, records] of checkable) {
       if (!hasTime()) break;
-      const adapter = getProviderAdapterById(adapterId);
-      if (!adapter) continue;
-      const { source } = adapter;
+      const adapter = getProviderAdapterById(adapterId)!;
       const checks = await adapter.check(
         records.map(({ record }) => record.ref!),
         deps.adapterContext,
@@ -162,22 +180,21 @@ export const pollAlertOutcomes = async (
         unknown: 0,
         errors: 0,
       };
-      for (const stored of records) {
+      for (const [index, stored] of records.entries()) {
         if (!hasTime()) break;
         const at = clock();
         const iso = new Date(at).toISOString();
-        const check: CheckResult = checks.get(String(stored.record.ref!.metadata.alert_uuid)) ?? {
-          status: 'unknown',
-        };
+        const check: CheckResult = checks[index] ?? { status: 'unknown' };
+        const checkCount = (stored.record.check_count ?? 0) + 1;
         counts.checked++;
         result.checked++;
-        const next = new Date(at + POLL_INTERVAL_MS).toISOString();
         switch (check.status) {
           case 'firing':
             counts.firing++;
             await trackingStore.update(stored, {
               last_status: 'firing',
               last_checked_at: iso,
+              check_count: checkCount,
               last_firing_at: iso,
               next_check_at: next,
               consecutive_failures: 0,
@@ -189,17 +206,17 @@ export const pollAlertOutcomes = async (
             await markRecovered(stored, check, at);
             break;
           case 'stale':
-            counts.stale++;
-            await stop(stored, 'stale', at);
-            break;
           case 'unknown':
-            counts.unknown++;
-            if (check.stop) {
+            // A quiet alert may belong to a slow rule; only the source or the hard cap ends it.
+            if (check.status === 'stale') counts.stale++;
+            else counts.unknown++;
+            if (check.status === 'unknown' && check.stop) {
               await stop(stored, check.stop, at);
             } else {
               await trackingStore.update(stored, {
-                last_status: 'unknown',
+                last_status: check.status,
                 last_checked_at: iso,
+                check_count: checkCount,
                 next_check_at: next,
                 consecutive_failures: 0,
                 updated_at: iso,
@@ -209,26 +226,30 @@ export const pollAlertOutcomes = async (
           case 'error': {
             counts.errors++;
             result.errors++;
-            const failures = stored.record.consecutive_failures + 1;
+            const failures =
+              check.kind === 'access_denied'
+                ? stored.record.consecutive_failures + 1
+                : stored.record.consecutive_failures;
             if (failures >= MAX_CONSECUTIVE_FAILURES) {
               await stop(stored, 'access_lost', at);
             } else {
               await trackingStore.update(stored, {
                 last_status: 'error',
                 last_checked_at: iso,
+                check_count: checkCount,
                 next_check_at: next,
                 consecutive_failures: failures,
                 updated_at: iso,
               });
             }
             logger.debug(
-              `Alert outcome check failed for investigation "${stored.record.investigation_id}" (${failures}/${MAX_CONSECUTIVE_FAILURES}): ${check.message}`
+              `Alert outcome check failed for investigation "${stored.record.investigation_id}" (${check.kind}, ${failures}/${MAX_CONSECUTIVE_FAILURES} access failures): ${check.message}`
             );
             break;
           }
         }
       }
-      telemetry?.reportAlertOutcomeChecks({ source, ...counts });
+      telemetry?.reportAlertOutcomeChecks({ source: adapter.source, ...counts });
     }
   } catch (error) {
     result.errors++;

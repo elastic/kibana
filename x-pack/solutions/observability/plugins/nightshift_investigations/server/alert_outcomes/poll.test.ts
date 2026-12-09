@@ -11,11 +11,12 @@ import {
   HARD_CAP_MS,
   MAX_CONSECUTIVE_FAILURES,
   POLL_INTERVAL_MS,
+  SCHEDULE_SLACK_MS,
   pollAlertOutcomes,
   type PollAlertOutcomesDeps,
 } from './poll';
 import type { AlertOutcomeTrackingStore, StoredTrackingRecord } from './tracking_store';
-import type { CheckResult, TrackingRecord } from './types';
+import type { AlertRef, CheckResult, TrackingRecord } from './types';
 
 jest.mock('./adapters/elastic_v1', () => ({
   ...jest.requireActual('./adapters/elastic_v1'),
@@ -30,6 +31,13 @@ jest.mock('./adapters/elastic_v1', () => ({
 const check = elasticV1AlertsAdapter.check as jest.Mock;
 const NOW = Date.parse('2026-11-24T12:00:00.000Z');
 const iso = (ms: number) => new Date(ms).toISOString();
+const NEXT_CHECK = iso(NOW + POLL_INTERVAL_MS - SCHEDULE_SLACK_MS);
+const resultsFor =
+  (results: Record<string, CheckResult>) =>
+  async (refs: AlertRef[]): Promise<CheckResult[]> =>
+    refs.map(
+      ({ metadata }) => results[String(metadata.alert_uuid)] ?? ({ status: 'unknown' } as const)
+    );
 
 /** Keeps records in memory with the store's sequence-number semantics. */
 class FakeTrackingStore {
@@ -95,7 +103,7 @@ const setup = ({
   results?: Record<string, CheckResult>;
 } = {}) => {
   const store = new FakeTrackingStore();
-  check.mockReset().mockResolvedValue(new Map(Object.entries(results)));
+  check.mockReset().mockImplementation(resultsFor(results));
   const telemetry = { reportAlertOutcome: jest.fn(), reportAlertOutcomeChecks: jest.fn() };
   const deps = {
     trackingStore: store as unknown as AlertOutcomeTrackingStore,
@@ -127,7 +135,7 @@ describe('pollAlertOutcomes', () => {
       state: 'tracking',
       last_status: 'firing',
       last_firing_at: iso(NOW),
-      next_check_at: iso(NOW + POLL_INTERVAL_MS),
+      next_check_at: NEXT_CHECK,
       consecutive_failures: 0,
     });
     expect(telemetry.reportAlertOutcomeChecks).toHaveBeenCalledWith({
@@ -139,6 +147,19 @@ describe('pollAlertOutcomes', () => {
       unknown: 0,
       errors: 0,
     });
+  });
+
+  it.each<[string, CheckResult]>([
+    ['firing', { status: 'firing' }],
+    ['recovered', { status: 'recovered' }],
+    ['stale', { status: 'stale' }],
+    ['unknown', { status: 'unknown' }],
+    ['error', { status: 'error', kind: 'transient', message: '503' }],
+  ])('counts a %s check', async (_, result) => {
+    const { store, poll } = setup({ results: { 'alert-1': result } });
+    store.put(tracking({ check_count: 3 }));
+    await poll();
+    expect(store.record('inv-1').check_count).toBe(4);
   });
 
   it('skips records that are not due', async () => {
@@ -180,21 +201,32 @@ describe('pollAlertOutcomes', () => {
       // Another sweep writes the record between this run's read and its update.
       const current = store.docs.get('inv-1')!;
       await store.update(current, { state: 'recovered', recovered_seen_at: iso(NOW - 1000) });
-      return new Map([['alert-1', { status: 'recovered' }]]);
+      return [{ status: 'recovered' }];
     });
     await expect(poll()).resolves.toMatchObject({ recovered: 0 });
     expect(store.record('inv-1').recovered_seen_at).toBe(iso(NOW - 1000));
     expect(telemetry.reportAlertOutcome).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['closed', { statuses: { 'inv-1': 'closed' as const } }, 'investigation_closed'],
-    ['missing', { statuses: {} }, 'investigation_closed'],
-  ])('stops tracking when the investigation is %s', async (_, options, reason) => {
-    const { store, poll } = setup(options);
+  it('stops tracking when the investigation is closed', async () => {
+    const { store, poll } = setup({ statuses: { 'inv-1': 'closed' } });
     store.put(tracking());
     await expect(poll()).resolves.toMatchObject({ stopped: 1, checked: 0 });
-    expect(store.record('inv-1')).toMatchObject({ state: 'stopped', stop_reason: reason });
+    expect(store.record('inv-1')).toMatchObject({
+      state: 'stopped',
+      stop_reason: 'investigation_closed',
+    });
+    expect(check).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an investigation the sweep cannot read', { statuses: {} }, {}],
+    ['an adapter this Kibana does not know', {}, { ref: { adapter: 'newer_v2', metadata: {} } }],
+  ])('keeps tracking, without checking, for %s', async (_, options, overrides) => {
+    const { store, poll } = setup(options);
+    store.put(tracking(overrides));
+    await expect(poll()).resolves.toMatchObject({ stopped: 0, checked: 0 });
+    expect(store.record('inv-1')).toMatchObject({ state: 'tracking', next_check_at: NEXT_CHECK });
     expect(check).not.toHaveBeenCalled();
   });
 
@@ -208,18 +240,47 @@ describe('pollAlertOutcomes', () => {
     );
   });
 
-  it.each([
-    ['stale', { status: 'stale' } as CheckResult, 'stale'],
-    [
-      'untracked',
-      { status: 'unknown', stop: 'untracked_by_source' } as CheckResult,
-      'untracked_by_source',
-    ],
-  ])('stops tracking a %s alert', async (_, result, reason) => {
-    const { store, poll } = setup({ results: { 'alert-1': result } });
+  it('stops tracking an alert the source stopped tracking', async () => {
+    const { store, poll } = setup({
+      results: { 'alert-1': { status: 'unknown', stop: 'untracked_by_source' } },
+    });
     store.put(tracking());
     await poll();
-    expect(store.record('inv-1')).toMatchObject({ state: 'stopped', stop_reason: reason });
+    expect(store.record('inv-1')).toMatchObject({
+      state: 'stopped',
+      stop_reason: 'untracked_by_source',
+    });
+  });
+
+  it('keeps checking a stale alert, whose rule may run less than daily, until the hard cap', async () => {
+    const { store, poll, telemetry } = setup({ results: { 'alert-1': { status: 'stale' } } });
+    store.put(tracking());
+    await poll();
+    expect(store.record('inv-1')).toMatchObject({
+      state: 'tracking',
+      last_status: 'stale',
+      last_firing_at: tracking().last_firing_at,
+      next_check_at: NEXT_CHECK,
+    });
+    expect(telemetry.reportAlertOutcomeChecks).toHaveBeenCalledWith(
+      expect.objectContaining({ stale: 1 })
+    );
+  });
+
+  it('schedules the next check from when the run selected the record', async () => {
+    const { store, deps } = setup();
+    store.put(tracking());
+    let clock = NOW;
+    deps.now = () => clock;
+    check.mockImplementation(async (refs: AlertRef[]) => {
+      clock = NOW + 20_000;
+      return refs.map(() => ({ status: 'firing' }));
+    });
+    await pollAlertOutcomes(deps, { spaceId: 'default', deadline: NOW + 60_000 });
+    expect(store.record('inv-1')).toMatchObject({
+      last_checked_at: iso(NOW + 20_000),
+      next_check_at: NEXT_CHECK,
+    });
   });
 
   it('keeps checking an alert it could not find', async () => {
@@ -229,13 +290,13 @@ describe('pollAlertOutcomes', () => {
     expect(store.record('inv-1')).toMatchObject({
       state: 'tracking',
       last_status: 'unknown',
-      next_check_at: iso(NOW + POLL_INTERVAL_MS),
+      next_check_at: NEXT_CHECK,
     });
   });
 
-  it('counts consecutive errors and stops at the limit', async () => {
+  it('counts consecutive access failures and stops at the limit', async () => {
     const { store, poll } = setup({
-      results: { 'alert-1': { status: 'error', message: 'access denied' } },
+      results: { 'alert-1': { status: 'error', kind: 'access_denied', message: 'access denied' } },
     });
     store.put(tracking({ consecutive_failures: MAX_CONSECUTIVE_FAILURES - 2 }));
     await expect(poll()).resolves.toMatchObject({ errors: 1 });
@@ -249,6 +310,20 @@ describe('pollAlertOutcomes', () => {
     expect(store.record('inv-1')).toMatchObject({ state: 'stopped', stop_reason: 'access_lost' });
   });
 
+  it('keeps retrying transient source failures without counting them toward access_lost', async () => {
+    const { store, poll } = setup({
+      results: { 'alert-1': { status: 'error', kind: 'transient', message: '503' } },
+    });
+    store.put(tracking({ consecutive_failures: MAX_CONSECUTIVE_FAILURES - 1 }));
+    await expect(poll()).resolves.toMatchObject({ errors: 1, stopped: 0 });
+    expect(store.record('inv-1')).toMatchObject({
+      state: 'tracking',
+      last_status: 'error',
+      consecutive_failures: MAX_CONSECUTIVE_FAILURES - 1,
+      next_check_at: NEXT_CHECK,
+    });
+  });
+
   it('stops at the deadline and leaves the rest for the next run', async () => {
     const { store, deps } = setup();
     store.put(tracking());
@@ -256,7 +331,7 @@ describe('pollAlertOutcomes', () => {
     deps.now = () => clock;
     check.mockImplementation(async () => {
       clock = NOW + 61_000;
-      return new Map([['alert-1', { status: 'firing' }]]);
+      return [{ status: 'firing' }];
     });
     await expect(
       pollAlertOutcomes(deps, { spaceId: 'default', deadline: NOW + 60_000 })
