@@ -10,6 +10,7 @@
 import type { ContractRequest, ContractResponse } from '../../contract/types';
 import type { Violation, JsonSchema, OpenApiDocument } from '../../schema/types';
 import { isRecord } from '../../schema/schema_walk';
+import { AWS_JSON_EXTENSION } from '../../contract/extensions';
 
 /** Why the emulator rejected a request it routed, which awsJson answers with its own errors. */
 export type AwsJsonRejection = 'unauthenticated' | 'invalid';
@@ -42,9 +43,6 @@ export interface AwsJsonService {
 }
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/** Marks an OpenAPI document of an awsJson service, which is served by `X-Amz-Target`. */
-export const AWS_JSON_EXTENSION = 'x-amz-json';
 
 /** What serving an awsJson document needs beyond its operations. */
 export interface AwsJsonServiceInfo {

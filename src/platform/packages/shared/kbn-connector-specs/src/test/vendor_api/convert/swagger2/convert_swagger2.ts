@@ -9,7 +9,11 @@
 
 import { omit } from 'lodash';
 import type { JsonSchema, OpenApiDocument } from '@kbn/connector-emulate';
-import { COLLECTION_FORMAT_EXTENSION } from '@kbn/connector-emulate';
+import {
+  COLLECTION_FORMAT_EXTENSION,
+  MS_PATHS_EXTENSION,
+  MS_SKIP_URL_ENCODING_EXTENSION,
+} from '@kbn/connector-emulate';
 import { isRecord } from '../../../../lib/is_record';
 import { resolveLocalRef } from '../../spec/json_pointer';
 
@@ -119,9 +123,9 @@ const toParameter = (parameter: Node): Node => {
     in: location,
     required,
     description,
-    ...(parameter['x-ms-skip-url-encoding'] === undefined
+    ...(parameter[MS_SKIP_URL_ENCODING_EXTENSION] === undefined
       ? {}
-      : { 'x-ms-skip-url-encoding': parameter['x-ms-skip-url-encoding'] }),
+      : { [MS_SKIP_URL_ENCODING_EXTENSION]: parameter[MS_SKIP_URL_ENCODING_EXTENSION] }),
     schema: toSchema(parameter),
     ...(serialization && (location === 'query' || serialization.style === undefined)
       ? { style: serialization.style, explode: serialization.explode }
@@ -296,14 +300,14 @@ export const convertSwagger2 = (source: OpenApiDocument): OpenApiDocument => {
     });
   const paths = Object.fromEntries(convertPaths(document.paths));
   // AutoRest's `x-ms-paths` hold operations that only differ in fixed query parameters.
-  const msPaths = Object.fromEntries(convertPaths(document['x-ms-paths']));
+  const msPaths = Object.fromEntries(convertPaths(document[MS_PATHS_EXTENSION]));
 
   const converted: OpenApiDocument = {
     openapi: '3.0.3',
     info: document.info,
     servers,
     paths,
-    ...(Object.keys(msPaths).length > 0 ? { 'x-ms-paths': msPaths } : {}),
+    ...(Object.keys(msPaths).length > 0 ? { [MS_PATHS_EXTENSION]: msPaths } : {}),
     components: {
       schemas: isRecord(document.definitions) ? document.definitions : {},
       securitySchemes: toSecuritySchemes(document.securityDefinitions),

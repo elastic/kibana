@@ -9,6 +9,13 @@
 
 import { appendPointer, resolveObject } from '../../schema/json_pointer';
 import { isRecord } from '../../schema/schema_walk';
+import {
+  COLLECTION_FORMAT_EXTENSION,
+  MS_PATHS_EXTENSION,
+  MS_SKIP_URL_ENCODING_EXTENSION,
+  OPTIONAL_FIXED_QUERY_EXTENSION,
+  PATH_PARAMETER_EXTENSION,
+} from '../../contract/extensions';
 import type {
   ContractOperation,
   Credential,
@@ -31,12 +38,6 @@ const DEFAULT_STYLES: Readonly<Record<ParameterLocation, string>> = {
   header: 'simple',
   cookie: 'form',
 };
-
-/**
- * Keeps the Swagger 2.0 `collectionFormat` of a path or header parameter that OpenAPI 3 can't
- * express, such as `pipes`, so its array is read with that delimiter.
- */
-export const COLLECTION_FORMAT_EXTENSION = 'x-collection-format';
 
 const COLLECTION_DELIMITERS: Readonly<Record<string, string>> = { ssv: ' ', tsv: '\t', pipes: '|' };
 
@@ -100,7 +101,7 @@ const toServers = (servers: unknown): OperationServer[] | undefined => {
           {
             default: String(fallback),
             enum: Array.isArray(values) ? values.map(String) : undefined,
-            ...(isRecord(variable) && variable['x-path-parameter'] === true
+            ...(isRecord(variable) && variable[PATH_PARAMETER_EXTENSION] === true
               ? { pathParameter: true as const }
               : {}),
           },
@@ -236,7 +237,7 @@ export const loadOperations = (input: OpenApiDocument, source?: string): Contrac
           explode,
           schema: toSchema(value, resolved),
           content,
-          ...(value.in === 'path' && value['x-ms-skip-url-encoding'] === true
+          ...(value.in === 'path' && value[MS_SKIP_URL_ENCODING_EXTENSION] === true
             ? { multiSegment: true as const }
             : {}),
           ...(delimiter === undefined ? {} : { delimiter }),
@@ -258,7 +259,7 @@ export const loadOperations = (input: OpenApiDocument, source?: string): Contrac
   // parameters, e.g. `/?comp=list`, under `x-ms-paths`.
   const pathItems = [
     ...extensibleEntriesOf(document.paths).map(([path, node]) => ({ path, node, in: '/paths' })),
-    ...extensibleEntriesOf(document['x-ms-paths']).map(([path, node]) => ({
+    ...extensibleEntriesOf(document[MS_PATHS_EXTENSION]).map(([path, node]) => ({
       path,
       node,
       in: '/x-ms-paths',
@@ -282,7 +283,7 @@ export const loadOperations = (input: OpenApiDocument, source?: string): Contrac
     ];
 
     const fixedQueryOf = (operation: Record<string, unknown>) => {
-      const optional = operation['x-optional-fixed-query'];
+      const optional = operation[OPTIONAL_FIXED_QUERY_EXTENSION];
       const fixedQuery = toFixedQuery(path, Array.isArray(optional) ? optional : []);
       return fixedQuery ? { fixedQuery } : {};
     };

@@ -9,6 +9,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import { DOCUMENT_EXTENSIONS, SPEC_OBJECT_EXTENSIONS } from './contract/extensions';
 
 const SRC = __dirname;
 
@@ -23,6 +24,10 @@ const sourceFiles = (directory: string): string[] =>
 
 const isTestCode = (file: string): boolean =>
   file.endsWith('.test.ts') || file.split(path.sep).includes('__fixtures__');
+
+const EXTENSION_LITERAL = new RegExp(
+  `['"](${[...DOCUMENT_EXTENSIONS, ...SPEC_OBJECT_EXTENSIONS].join('|')})['"]`
+);
 
 interface Convention {
   readonly rule: string;
@@ -49,6 +54,11 @@ const CONVENTIONS: readonly Convention[] = [
     rule: 'use JSON_HEADERS from contract/json_headers',
     pattern: /['"]content-type['"]: ['"]application\/json['"]/i,
     exempt: (file) => file === path.join(SRC, 'contract/json_headers.ts') || isTestCode(file),
+  },
+  {
+    rule: 'use the extension constants from contract/extensions',
+    pattern: EXTENSION_LITERAL,
+    exempt: (file) => file === path.join(SRC, 'contract/extensions.ts') || isTestCode(file),
   },
   {
     rule: 'use noMatchingOperation from fetch/http_messages',

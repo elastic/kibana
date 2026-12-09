@@ -12,6 +12,7 @@ import { Parser } from 'xml2js';
 import { getAtPointer, refToPointer } from '../../schema/json_pointer';
 import { isRecord } from '../../schema/schema_walk';
 import type { JsonSchema, OpenApiDocument } from '../../schema/types';
+import { XML_MAP_EXTENSION } from '../extensions';
 
 /** OpenAPI's `xml` object, plus `x-smithy-xml-map` for maps, which OpenAPI can't describe. */
 interface XmlObject {
@@ -29,8 +30,6 @@ interface XmlMap {
   readonly valueNamespace?: string;
   readonly flattened?: boolean;
 }
-
-const XML_MAP = 'x-smithy-xml-map';
 
 interface XmlElement {
   readonly name: string;
@@ -94,7 +93,9 @@ const createCodec = (document: OpenApiDocument) => {
   const ownXml = (schema: unknown): XmlObject =>
     isRecord(schema) && isRecord(schema.xml) ? (schema.xml as XmlObject) : {};
   const xmlMap = (schema: JsonSchema): XmlMap | undefined =>
-    isRecord(schema[XML_MAP]) ? (schema[XML_MAP] as unknown as XmlMap) : undefined;
+    isRecord(schema[XML_MAP_EXTENSION])
+      ? (schema[XML_MAP_EXTENSION] as unknown as XmlMap)
+      : undefined;
   const isArray = (schema: JsonSchema) => schema.type === 'array';
   // The structures of a union: `oneOf` members, or `anyOf` ones where they are objects, which
   // is how several modeled errors with one status are described.

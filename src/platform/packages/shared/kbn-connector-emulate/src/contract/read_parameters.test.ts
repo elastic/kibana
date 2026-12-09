@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { COLLECTION_FORMAT_EXTENSION, loadOperations } from '../protocols/openapi/load_operations';
+import { COLLECTION_FORMAT_EXTENSION } from './extensions';
+import { loadOperations } from '../protocols/openapi/load_operations';
 import type { ParameterInput } from './read_parameters';
 import { readParameters } from './read_parameters';
 import type { OpenApiDocument } from '../schema/types';

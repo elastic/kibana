@@ -8,6 +8,7 @@
  */
 
 import type { JsonSchema } from '@kbn/connector-emulate';
+import { XML_MAP_EXTENSION } from '@kbn/connector-emulate';
 import { isRecord } from '../../../../lib/is_record';
 import type { MemberShape, Shape, SmithyModel, Traits } from './smithy_model';
 import { getShape, hasTrait, shapeName, traitRecord } from './smithy_model';
@@ -144,8 +145,6 @@ export interface XmlMap {
   readonly flattened?: boolean;
 }
 
-export const XML_MAP = 'x-smithy-xml-map';
-
 export interface ShapeConverterOptions {
   /**
    * Describes documents as restXml writes them: OpenAPI `xml` objects for element names,
@@ -233,8 +232,11 @@ export const createShapeConverter = (
       const items = flattened ? withXml(schema.items, { name: element }) : schema.items;
       return { ...schema, items, xml: { ...object, wrapped: !flattened } };
     }
-    if (isRecord(schema[XML_MAP])) {
-      return withXml({ ...schema, [XML_MAP]: { ...schema[XML_MAP], flattened } }, object);
+    if (isRecord(schema[XML_MAP_EXTENSION])) {
+      return withXml(
+        { ...schema, [XML_MAP_EXTENSION]: { ...schema[XML_MAP_EXTENSION], flattened } },
+        object
+      );
     }
     return withXml(schema, object);
   };
@@ -387,7 +389,7 @@ export const createShapeConverter = (
             additionalProperties: hasTrait(traits, 'smithy.api#sparse') ? toNullable(value) : value,
             ...(xml
               ? {
-                  [XML_MAP]: {
+                  [XML_MAP_EXTENSION]: {
                     key: typeof keyName === 'string' ? keyName : 'key',
                     value: typeof valueName === 'string' ? valueName : 'value',
                     ...(namespaceOf(shape.key?.traits).namespace

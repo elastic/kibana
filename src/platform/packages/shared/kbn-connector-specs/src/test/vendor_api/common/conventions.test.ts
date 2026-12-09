@@ -9,6 +9,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import { DOCUMENT_EXTENSIONS, SPEC_OBJECT_EXTENSIONS } from '@kbn/connector-emulate';
 
 const SRC = path.resolve(__dirname, '../../..');
 const VENDOR_API = path.resolve(__dirname, '..');
@@ -63,6 +64,12 @@ const CONVENTIONS: readonly Convention[] = [
     rule: 'use MANIFEST, FIXTURES or OVERLAY',
     pattern: /'(manifest\.json|fixtures\.json|overlay\.yaml)'/,
     definedIn: 'common/vendor_api_files.ts',
+  },
+  {
+    rule: 'use the extension constants from @kbn/connector-emulate',
+    pattern: new RegExp(
+      `['"](${[...DOCUMENT_EXTENSIONS, ...SPEC_OBJECT_EXTENSIONS].join('|')})['"]`
+    ),
   },
   {
     rule: 'import from the module that defines it, as only an index re-exports',

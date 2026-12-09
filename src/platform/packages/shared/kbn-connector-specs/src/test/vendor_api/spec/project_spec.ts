@@ -8,7 +8,11 @@
  */
 
 import type { OpenApiDocument } from '@kbn/connector-emulate';
-import { AWS_JSON_EXTENSION } from '@kbn/connector-emulate';
+import {
+  AWS_JSON_EXTENSION,
+  MS_PATHS_EXTENSION,
+  SPEC_OBJECT_EXTENSIONS,
+} from '@kbn/connector-emulate';
 import { convertSwagger2 } from '../convert/swagger2/convert_swagger2';
 import type { JsonObject } from './json_pointer';
 import { PATH_MAPS } from './openapi_paths';
@@ -47,13 +51,7 @@ const LITERAL_KEYWORDS = new Set([
   // Pagination extensions, which describe the contract and are read to propose descriptors.
   'x-speakeasy-pagination',
   'x-ms-pageable',
-  // Path parameters whose values span segments, which the mock matches.
-  'x-ms-skip-url-encoding',
-  // Routing that converted Smithy models carry, which the mock reads: a server variable that is
-  // also a path parameter (S3's virtual-hosted buckets), and fixed query parameters requests may
-  // leave out (S3's `x-id`).
-  'x-path-parameter',
-  'x-optional-fixed-query',
+  ...SPEC_OBJECT_EXTENSIONS,
 ]);
 
 // Objects whose keys are names (properties, status codes, media types, ...), not keywords.
@@ -84,8 +82,8 @@ const NAME_MAPS = new Set([
 const PATH_ITEM_KEYS = new Set(['parameters', 'servers', '$ref']);
 
 /**
- * Removes documentation and `x-` extensions other than pagination ones from spec objects,
- * keeping names and literal values.
+ * Removes documentation and `x-` extensions from spec objects, keeping names, literal values,
+ * pagination extensions and the extensions the emulator reads.
  */
 const normalizeSpecNode = (value: unknown, isNameMap = false): unknown => {
   if (Array.isArray(value)) {
@@ -196,9 +194,9 @@ const pruneDiscriminatorMappings = (projected: JsonObject): void => {
  * Trims an OpenAPI 3.x document (Swagger 2.0 is converted first) to the given operations, with
  * their path-level parameters and servers, the security schemes they use and every component
  * they reference, directly or through other components. Documentation, examples, `x-`
- * extensions other than pagination ones and `info` other than the title are left out, so the
- * result only changes when the contract does. `refs` keeps more components, e.g. those that an
- * overlay applied to the result references.
+ * extensions other than pagination ones and those the emulator reads, and `info` other than the
+ * title are left out, so the result only changes when the contract does. `refs` keeps more
+ * components, e.g. those that an overlay applied to the result references.
  */
 export const projectSpec = (
   source: OpenApiDocument,
@@ -216,9 +214,9 @@ export const projectSpec = (
     paths: pickPaths(document, operations, 'paths'),
   }) as JsonObject;
   // Added after normalizing, which drops `x-` keys; left out when empty, as in most specs.
-  const msPaths = pickPaths(document, operations, 'x-ms-paths');
+  const msPaths = pickPaths(document, operations, MS_PATHS_EXTENSION);
   if (Object.keys(msPaths).length > 0) {
-    projected['x-ms-paths'] = normalizeSpecNode(msPaths, true);
+    projected[MS_PATHS_EXTENSION] = normalizeSpecNode(msPaths, true);
   }
   // Converted awsJson models are served by `X-Amz-Target`, which this marks.
   const awsJson = document[AWS_JSON_EXTENSION];

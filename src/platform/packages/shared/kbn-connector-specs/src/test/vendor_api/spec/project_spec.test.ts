@@ -7,7 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { applyOverlay, loadContractOperations } from '@kbn/connector-emulate';
+import {
+  applyOverlay,
+  loadContractOperations,
+  SPEC_OBJECT_EXTENSIONS,
+} from '@kbn/connector-emulate';
 import { projectSpec } from './project_spec';
 
 const ok = (schema: unknown) => ({
@@ -442,5 +446,41 @@ describe('projectSpec', () => {
     expect(projected['x-amz-json']).toEqual(awsJson['x-amz-json']);
     expect(Object.keys(projected.paths as object)).toEqual(['/GetMetricData']);
     expect(loadContractOperations(projected)).toHaveLength(1);
+  });
+
+  it.each(SPEC_OBJECT_EXTENSIONS)('keeps %s, which the emulator reads, as data', (extension) => {
+    // Keys inside the value that would be stripped from a spec object stay.
+    const value = { description: 'kept', 'x-nested': ['kept'] };
+    const spec = {
+      openapi: '3.0.3',
+      info: { title: 'Items', version: '1' },
+      paths: {
+        '/items': {
+          get: {
+            [extension]: value,
+            parameters: [
+              {
+                name: 'q',
+                in: 'query',
+                [extension]: value,
+                schema: { type: 'string', [extension]: value },
+              },
+            ],
+            responses: { '200': ok({ type: 'object' }) },
+          },
+        },
+      },
+    };
+
+    const projected = projectSpec(spec, [{ method: 'get', path: '/items' }]);
+
+    expect(projected.paths).toMatchObject({
+      '/items': {
+        get: {
+          [extension]: value,
+          parameters: [{ [extension]: value, schema: { [extension]: value } }],
+        },
+      },
+    });
   });
 });

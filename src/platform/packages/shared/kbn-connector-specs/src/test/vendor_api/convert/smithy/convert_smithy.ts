@@ -9,6 +9,12 @@
 
 import { omit } from 'lodash';
 import type { JsonSchema, OpenApiDocument } from '@kbn/connector-emulate';
+import {
+  MS_PATHS_EXTENSION,
+  MS_SKIP_URL_ENCODING_EXTENSION,
+  OPTIONAL_FIXED_QUERY_EXTENSION,
+  PATH_PARAMETER_EXTENSION,
+} from '@kbn/connector-emulate';
 import { isRecord } from '../../../../lib/is_record';
 import { isAwsJsonModel, toAwsJsonDocument } from './to_aws_json_document';
 import type { Location } from './shape_schema';
@@ -342,7 +348,7 @@ export const convertSmithy = (
               ].map((host) => ({
                 url: `https://{${hostLabel}}.${host}.amazonaws.com`,
                 variables: {
-                  [hostLabel]: { default: 'example', 'x-path-parameter': true },
+                  [hostLabel]: { default: 'example', [PATH_PARAMETER_EXTENSION]: true },
                   ...(host.includes('{region}') ? { region: { default: 'us-east-1' } } : {}),
                 },
               })),
@@ -359,7 +365,7 @@ export const convertSmithy = (
             {
               ...toParameter(memberName, 'path', member, 'label'),
               // Read by the operation loader, as for Azure's specs.
-              ...(greedy.has(memberName) ? { 'x-ms-skip-url-encoding': true } : {}),
+              ...(greedy.has(memberName) ? { [MS_SKIP_URL_ENCODING_EXTENSION]: true } : {}),
             },
           ];
         case 'smithy.api#httpQuery':
@@ -477,7 +483,7 @@ export const convertSmithy = (
       ...(Array.isArray(auth) && auth.length === 0 ? { security: [] } : {}),
       ...(servers ? { servers } : {}),
       // S3's `x-id` query parameters only tell SDKs' routers apart; S3 doesn't require them.
-      ...(/[?&]x-id=/.test(uri) ? { 'x-optional-fixed-query': ['x-id'] } : {}),
+      ...(/[?&]x-id=/.test(uri) ? { [OPTIONAL_FIXED_QUERY_EXTENSION]: ['x-id'] } : {}),
     };
   };
 
@@ -513,7 +519,7 @@ export const convertSmithy = (
     },
     servers: regionalServers(endpointPrefix),
     paths,
-    ...(Object.keys(msPaths).length > 0 ? { 'x-ms-paths': msPaths } : {}),
+    ...(Object.keys(msPaths).length > 0 ? { [MS_PATHS_EXTENSION]: msPaths } : {}),
     components: {
       schemas: components,
       ...sigv4SecuritySchemes(service),

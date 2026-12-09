@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { MS_PATHS_EXTENSION } from '@kbn/connector-emulate';
 import type { JsonObject } from './json_pointer';
 import { resolvePathItem } from './json_pointer';
 import { isRecord } from '../../../lib/is_record';
@@ -31,7 +32,7 @@ export const isSuccessStatus = (status: string): boolean => /^2(\d\d|XX)$/i.test
 
 // AutoRest's `x-ms-paths` holds operations whose keys add fixed query parameters, such as Azure
 // Blob Storage's `/?comp=list`. Azure's specs use it, and so do converted Smithy models.
-export const PATH_MAPS = ['paths', 'x-ms-paths'] as const;
+export const PATH_MAPS = ['paths', MS_PATHS_EXTENSION] as const;
 
 /** Every path and its Path Item, as written, from `paths` and then `x-ms-paths`. */
 export const pathItemEntries = (document: unknown): Array<[string, unknown]> =>

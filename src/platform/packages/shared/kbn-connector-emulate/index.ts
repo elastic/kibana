@@ -100,9 +100,19 @@ export type {
   OverlayFinding,
   OverlayResult,
 } from './src/protocols/openapi/overlay/apply_overlay';
-export { AWS_JSON_EXTENSION, isAwsJsonDocument } from './src/protocols/aws_json/aws_json';
+export { isAwsJsonDocument } from './src/protocols/aws_json/aws_json';
+export {
+  AWS_JSON_EXTENSION,
+  COLLECTION_FORMAT_EXTENSION,
+  DOCUMENT_EXTENSIONS,
+  MS_PATHS_EXTENSION,
+  MS_SKIP_URL_ENCODING_EXTENSION,
+  OPTIONAL_FIXED_QUERY_EXTENSION,
+  PATH_PARAMETER_EXTENSION,
+  SPEC_OBJECT_EXTENSIONS,
+  XML_MAP_EXTENSION,
+} from './src/contract/extensions';
 export type { AwsJsonServiceInfo } from './src/protocols/aws_json/aws_json';
-export { COLLECTION_FORMAT_EXTENSION } from './src/protocols/openapi/load_operations';
 export { InvalidSchemaError } from './src/protocols/openapi/assert_schemas_valid';
 export { loadContractOperations } from './src/protocols/openapi/load_contract_operations';
 export type { ContractOperation } from './src/contract/operation';
