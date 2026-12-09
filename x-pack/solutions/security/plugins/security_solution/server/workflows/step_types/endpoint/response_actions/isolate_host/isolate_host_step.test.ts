@@ -348,6 +348,24 @@ describe('isolate host step', () => {
         expect(context.logger.warn).toHaveBeenCalledTimes(2);
       }
     );
+    it('should rethrow instead of scheduling another poll when the workflow is cancelled during the GET', async () => {
+      const abortController = new AbortController();
+      const cancelled = new Error('The operation was aborted');
+      callKibanaApi.mockImplementation(async () => {
+        abortController.abort();
+        throw cancelled;
+      });
+      await expect(
+        definition.poll({
+          ...context,
+          abortSignal: abortController.signal,
+          input: initialInput,
+          state,
+          attempt: 2,
+        })
+      ).rejects.toBe(cancelled);
+      expect(context.logger.warn).not.toHaveBeenCalled();
+    });
     it('should keep confirmed hosts and failure reasons when the final poll fails after the deadline', async () => {
       const threeHosts = {
         ...state,

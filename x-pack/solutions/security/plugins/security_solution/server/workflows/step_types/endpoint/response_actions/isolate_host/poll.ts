@@ -79,13 +79,14 @@ export const pollResponseAction = async (
     state,
     input,
     attempt,
+    abortSignal,
   }: Pick<
     PollHandlerContext<
       z.ZodType<ResponseActionStepCommonInput>,
       z.ZodObject,
       typeof responseActionStepStateSchema
     >,
-    'contextManager' | 'logger' | 'state' | 'input' | 'attempt'
+    'contextManager' | 'logger' | 'state' | 'input' | 'attempt' | 'abortSignal'
   >,
   { stepId }: { stepId: string }
 ): Promise<{ output: ResponseActionStepOutput } | PollContinuation> => {
@@ -142,6 +143,9 @@ export const pollResponseAction = async (
       }),
     };
   } catch (error) {
+    // A cancelled workflow aborts the in-flight GET. Scheduling another poll here would make the engine
+    // persist the step as WAITING before it checks the abort, so let the engine handle the error instead.
+    if (abortSignal?.aborted) throw error;
     const results =
       state?.last_results ??
       buildFallbackResults(
