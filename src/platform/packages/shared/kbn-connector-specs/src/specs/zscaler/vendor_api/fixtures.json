@@ -1,0 +1,80 @@
+{
+  "addUrlToCategory": {
+    "input": {
+      "categoryId": "CUSTOM_01",
+      "configuredName": "Contract mock category",
+      "urls": [
+        "www.example.com"
+      ]
+    }
+  },
+  "allowUrl": {
+    "input": {
+      "urls": [
+        "www.example.com"
+      ]
+    },
+    "responses": [
+      {
+        "source": "oneapi",
+        "method": "GET",
+        "path": "/security",
+        "status": 200,
+        "body": {
+          "whitelistUrls": [
+            "allowed.example.org"
+          ]
+        }
+      }
+    ]
+  },
+  "getUrlCategory": {
+    "input": [
+      {
+        "categoryId": "CUSTOM_01"
+      },
+      {
+        "categoryId": "OTHER_ADULT_MATERIAL"
+      }
+    ]
+  },
+  "lookupUrlClassification": {
+    "queries": [
+      {
+        "source": "oneapi",
+        "method": "POST",
+        "path": "/urlLookup"
+      }
+    ]
+  },
+  "removeAllowedUrl": {
+    "input": {
+      "urls": [
+        "www.example.com"
+      ]
+    },
+    "responses": [
+      {
+        "source": "oneapi",
+        "method": "GET",
+        "path": "/security",
+        "status": 200,
+        "body": {
+          "whitelistUrls": [
+            "allowed.example.org",
+            "www.example.com"
+          ]
+        }
+      }
+    ]
+  },
+  "removeUrlFromCategory": {
+    "input": {
+      "categoryId": "CUSTOM_01",
+      "configuredName": "Contract mock category",
+      "urls": [
+        "www.example.com"
+      ]
+    }
+  }
+}

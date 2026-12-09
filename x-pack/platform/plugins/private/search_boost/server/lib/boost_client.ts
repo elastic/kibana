@@ -44,3 +44,21 @@ export const getBoostRules = async (client: ElasticsearchClient): Promise<BoostR
   });
   return Object.values(rules);
 };
+
+export const deleteBoostRule = async (client: ElasticsearchClient, name: string): Promise<void> => {
+  await client.transport.request({
+    method: 'DELETE',
+    path: `/_boost/rule/${encodeURIComponent(name)}`,
+  });
+};
+
+/** Elasticsearch rejects deleting a profile that rules still use. */
+export const deleteBoostProfile = async (
+  client: ElasticsearchClient,
+  name: string
+): Promise<void> => {
+  await client.transport.request({
+    method: 'DELETE',
+    path: `/_boost/profile/${encodeURIComponent(name)}`,
+  });
+};
