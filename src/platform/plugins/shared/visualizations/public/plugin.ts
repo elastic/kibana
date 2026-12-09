@@ -123,6 +123,7 @@ import { LATEST_VERSION, CONTENT_ID } from '../common/content_management';
 import { registerActions } from './actions/register_actions';
 import type { VisualizeByReferenceState } from '../common/embeddable/types';
 import { VegaIcon } from './components/vega_icon';
+import { registerLegacyPanelReplacementGate } from './legacy_panel_replacement_gates';
 import {
   deleteSOByType,
   updateBasicSoAttributes,
@@ -137,6 +138,11 @@ import {
 export type VisualizationsSetup = TypesSetup & {
   visEditorsRegistry: VisEditorsRegistry;
   listingViewRegistry: ListingViewRegistry;
+  /**
+   * Registers a gate, such as a vis type's feature flag, for replacing by-reference legacy
+   * visualization panels when a dashboard loads. The server decides each replacement.
+   */
+  registerLegacyPanelReplacementGate: typeof registerLegacyPanelReplacementGate;
 };
 export interface VisualizationsStart extends TypesStart {
   showNewVisModal: typeof showNewVisModal;
@@ -540,6 +546,7 @@ export class VisualizationsPlugin implements Plugin<
       ...this.types.setup(),
       visEditorsRegistry,
       listingViewRegistry,
+      registerLegacyPanelReplacementGate,
     };
   }
 

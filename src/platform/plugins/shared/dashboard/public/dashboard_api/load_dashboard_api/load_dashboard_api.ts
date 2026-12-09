@@ -15,6 +15,7 @@ import { getLastSavedState } from '../../../common/default_dashboard_state';
 import { dashboardClient } from '../../dashboard_client';
 import { getPlacementHints } from '../../panel_placement/get_placement_hints';
 import { getInitiallyAwaitingFilters } from './get_initially_awaiting_filters';
+import { getReplacementPanels } from './get_replacement_panels';
 import { getAccessControlClient } from '../../services/access_control_service';
 import {
   getDashboardBackupService,
@@ -25,6 +26,7 @@ import { logger } from '../../services/logger';
 import { getDashboardUserActivityService } from '../../services/user_activity_service';
 import { parseChangeSources } from '../../../common/change_sources';
 import { getDashboardApi } from '../get_dashboard_api';
+import { getPanelTypes, loadPanelToSaveGetters } from '../layout_manager/panels_to_save';
 import { DASHBOARD_DURATION_START_MARK } from '../telemetry/dashboard_duration_start_mark';
 import { startTrackingDashboardLoadTelemetry } from '../telemetry/dashboard_load_telemetry';
 import type { DashboardCreationOptions } from '../types';
@@ -46,7 +48,7 @@ export async function loadDashboardApi({
 }) {
   const creationOptions = await getCreationOptions?.();
 
-  const [readResult, user, isAccessControlEnabled] = savedObjectId
+  const [storedReadResult, user, isAccessControlEnabled] = savedObjectId
     ? await Promise.all([
         dashboardClient.get(savedObjectId),
         getUserAccessControlData(),
@@ -54,7 +56,8 @@ export async function loadDashboardApi({
       ])
     : [undefined, undefined, undefined];
 
-  const validationResult = readResult && creationOptions?.validateLoadedSavedObject?.(readResult);
+  const validationResult =
+    storedReadResult && creationOptions?.validateLoadedSavedObject?.(storedReadResult);
   if (validationResult === 'invalid') {
     // throw error to stop the rest of Dashboard loading and make the factory throw an Error
     throw new Error('Dashboard failed saved object result validation');
@@ -62,9 +65,16 @@ export async function loadDashboardApi({
     return;
   }
 
-  if (readResult?.warnings?.length) {
-    showWarningToast({ warnings: readResult.warnings });
+  if (storedReadResult?.warnings?.length) {
+    showWarningToast({ warnings: storedReadResult.warnings });
   }
+
+  // Panels are replaced as their embeddable definitions ask. The replacement is both the loaded and
+  // the last saved state, so it doesn't show as an unsaved change.
+  const readResult = storedReadResult && {
+    ...storedReadResult,
+    data: { ...storedReadResult.data, ...(await getReplacementPanels(storedReadResult.data)) },
+  };
 
   await initializeDashboardApiServices();
   const { changedBy: restoredChangedBy, ...unsavedChanges } =
@@ -104,8 +114,12 @@ export async function loadDashboardApi({
     }
   });
 
-  // resolved here due to async definition loading, so the grid is not rendered before required filters are known
-  const initiallyAwaitingFilters = await getInitiallyAwaitingFilters(initialState.pinned_panels);
+  const [initiallyAwaitingFilters, panelToSaveGetters] = await Promise.all([
+    // resolved here due to async definition loading, so the grid is not rendered before required filters are known
+    getInitiallyAwaitingFilters(initialState.pinned_panels),
+    // loaded here, so a save right after loading stores replaced panels as their types ask
+    loadPanelToSaveGetters(getPanelTypes(initialState)),
+  ]);
 
   const { api, cleanup, internalApi } = getDashboardApi({
     creationOptions,
@@ -119,6 +133,7 @@ export async function loadDashboardApi({
     changedBy: [...(creationOptions?.changedBy ?? []), ...parseChangeSources(restoredChangedBy)],
     viewMode,
     initiallyAwaitingFilters,
+    panelToSaveGetters,
   });
   const userActivityService = getDashboardUserActivityService(api);
 

@@ -9,3 +9,9 @@
 
 export { getStopsWithColorsFromRanges } from './palette';
 export type { PaletteConfig } from './palette';
+export type { LegacyReferenceState } from './legacy_reference';
+export {
+  getLegacyReferencePanelToSave,
+  isLegacyReferenceState,
+  toLegacyReferenceState,
+} from './legacy_reference';

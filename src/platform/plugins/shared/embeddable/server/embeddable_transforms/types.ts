@@ -104,5 +104,11 @@ export type EmbeddableServerDefinition<
    * config, which the replacement type's schema validates, or `undefined` to leave the panel unchanged.
    * Throwing drops the panel with a warning.
    */
-  getReplacementPanel?: (state: EmbeddableState) => { type: string; config: object } | undefined;
+  getReplacementPanel?: (state: EmbeddableState) => PanelReplacement | undefined;
 };
+
+/** A panel's type and config, which replace or are stored in place of another panel's. */
+export interface PanelReplacement {
+  type: string;
+  config: object;
+}

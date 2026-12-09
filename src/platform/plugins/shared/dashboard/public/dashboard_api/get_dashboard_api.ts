@@ -28,6 +28,7 @@ import { initializeESQLVariablesManager } from './esql_variables_manager';
 import { initializeFiltersManager } from './filters_manager';
 import { initializeHistoryManager, type DashboardHistoryState } from './history_manager';
 import { initializeLayoutManager } from './layout_manager';
+import { initializePanelsToSave, type PanelToSaveGetters } from './layout_manager/panels_to_save';
 import type { DashboardChildren } from './layout_manager/types';
 import { initializePauseFetchManager } from './pause_fetch_manager';
 import { initializeProjectRoutingManager } from './project_routing_manager';
@@ -68,6 +69,7 @@ export function getDashboardApi({
   changedBy,
   viewMode,
   initiallyAwaitingFilters = false,
+  panelToSaveGetters,
 }: {
   creationOptions?: DashboardCreationOptions;
   panelFlyoutType?: EuiFlyoutProps['type'];
@@ -81,6 +83,8 @@ export function getDashboardApi({
   viewMode?: ViewMode;
   /** Whether required controls are expected to await filters, resolved before any control is mounted */
   initiallyAwaitingFilters?: boolean;
+  /** The `getPanelToSave` members of the initial panel types, loaded so a save can use them at once */
+  panelToSaveGetters?: PanelToSaveGetters;
 }) {
   const fullScreenMode$ = new BehaviorSubject(creationOptions?.fullScreenMode ?? false);
   const isManaged = readResult?.meta.managed ?? false;
@@ -127,6 +131,7 @@ export function getDashboardApi({
     awaitingRequiredFilters$
   );
   childrenSubject$.next(layoutManager.api.children$);
+  const panelsToSave = initializePanelsToSave(layoutManager.api.layout$, panelToSaveGetters);
 
   const dataLoadingManager = initializeDataLoadingManager(
     layoutManager.api.children$,
@@ -201,6 +206,11 @@ export function getDashboardApi({
     } satisfies DashboardState;
   }
 
+  /** The state to store, which can differ from the loaded state, see `getPanelsToSave`. */
+  function getStateToSave(state: DashboardState = getState()): DashboardState {
+    return { ...state, ...panelsToSave.getPanelsToSave(state) };
+  }
+
   const trackOverlayApi = initializeTrackOverlay(trackPanel.api);
 
   const lastSavedState = getLastSavedState(readResult);
@@ -235,7 +245,12 @@ export function getDashboardApi({
     try {
       const savedChangedBy = changeSourceTracker.markSaved(latestChangeBySource);
       onSave$.next(saveEvent);
-      reportDashboardSaved({ ...saveEvent, changedBy: savedChangedBy });
+      // Reports the panels as they are stored, see `getStateToSave`.
+      reportDashboardSaved({
+        ...saveEvent,
+        dashboardState: getStateToSave(saveEvent.dashboardState),
+        changedBy: savedChangedBy,
+      });
     } catch (error) {
       // eslint-disable-next-line no-console
       console.warn('Error encountered publishing dashboard save', error);
@@ -326,7 +341,7 @@ export function getDashboardApi({
     isEmbeddedExternally: Boolean(creationOptions?.isEmbeddedExternally),
     isManaged,
     getSerializedState: () => ({
-      attributes: getState(),
+      attributes: getStateToSave(),
     }),
     setState,
     runInteractiveSave: (redirectTo?: DashboardRedirect) => {
@@ -351,7 +366,7 @@ export function getDashboardApi({
         lastSavedId: savedObjectId$.value,
         serializeState: () => {
           latestChangeBySource = changeSourceTracker.getLatestChanges();
-          return getState();
+          return getStateToSave();
         },
         setTimeRestore: (newTimeRestore: boolean) =>
           settingsManager.api.setSettings({ time_restore: newTimeRestore }),
@@ -414,7 +429,7 @@ export function getDashboardApi({
       const saveResult = options.restored
         ? undefined
         : await saveDashboard({
-            dashboardState,
+            dashboardState: getStateToSave(dashboardState),
             saveOptions: {},
             lastSavedId: savedObjectId$.value,
             accessMode: accessControlManager.api.accessControl$.value?.accessMode,
@@ -488,6 +503,7 @@ export function getDashboardApi({
       canCancel$.complete();
       trackPanel.cleanup();
       historyManager.cleanup();
+      panelsToSave.cleanup();
     },
   };
 }

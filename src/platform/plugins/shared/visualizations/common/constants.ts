@@ -9,6 +9,12 @@
 
 import { METRIC_TYPES, BUCKET_TYPES } from '@kbn/data-plugin/common';
 
+/** The internal route that replaces a by-reference legacy visualization panel when a dashboard loads. */
+export const LEGACY_PANEL_REPLACEMENT_API_PATH =
+  '/internal/visualizations/legacy_panel_replacement';
+
+export const LEGACY_PANEL_REPLACEMENT_API_VERSION = '1';
+
 export const SUPPORTED_AGGREGATIONS = [
   ...Object.values(METRIC_TYPES),
   ...Object.values(BUCKET_TYPES),

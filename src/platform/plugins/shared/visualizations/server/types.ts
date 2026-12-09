@@ -13,7 +13,8 @@ export interface VisualizationsServerSetup {
   registerReadOnlyVisType: (visType: string) => void;
   /**
    * Registers a read-time replacement of by-value legacy visualization panels of `visType` to
-   * another panel type. Only one replacement may be registered per vis type.
+   * another panel type, and optionally of by-reference ones, which the browser requests when it
+   * loads a dashboard. Only one replacement may be registered per vis type.
    */
   registerLegacyPanelReplacement: (visType: string, replacement: LegacyPanelReplacement) => void;
 }

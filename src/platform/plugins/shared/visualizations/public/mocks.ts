@@ -37,6 +37,7 @@ const createSetupContract = (): VisualizationsSetup => ({
   registerAlias: jest.fn(),
   visEditorsRegistry: { registerDefault: jest.fn(), register: jest.fn(), get: jest.fn() },
   listingViewRegistry: { add: jest.fn() },
+  registerLegacyPanelReplacementGate: jest.fn(),
 });
 
 const createStartContract = (): VisualizationsStart => ({
