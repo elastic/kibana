@@ -8,8 +8,7 @@ source .buildkite/scripts/steps/artifacts/cdn_assets.sh
 
 print_if_dry_run
 
-# main is published by the serverless container image pipeline (docker_image.sh)
-if [[ "$BUILDKITE_BRANCH" == "main" ]] || [[ "$BUILDKITE_BRANCH" != "$KIBANA_BASE_BRANCH" ]]; then
+if [[ "$BUILDKITE_BRANCH" != "$KIBANA_BASE_BRANCH" ]]; then
   echo "Skipping CDN assets publishing for branch $BUILDKITE_BRANCH"
   exit 0
 fi
