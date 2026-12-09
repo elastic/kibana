@@ -80,6 +80,7 @@ consts:
   # Coverage actions whose proposals can go stale when their rule changes.
   enable_action: system-alertzero-action-enable-rule
   install_action: system-alertzero-action-install-prebuilt-rule
+  author_name: "Rule Coverage worker"
 steps:
   # Pre-checks: the sweep checks its dependencies before anything else, so a missing one
   # starts no review, opens no investigation and calls no model.
@@ -247,36 +248,43 @@ steps:
         on-failure:
           continue: true
 
-      - name: expire_deleted_rule_proposal
+      # Why the proposal no longer applies; blank when it still does. A rule enabled by
+      # hand stays proposed even if it was also edited: approving it changes nothing and
+      # the action says so in the investigation.
+      - name: resolve_enable_staleness
+        type: data.set
+        with:
+          reason: >-
+            {%- assign rule = steps.match_enable_rule.output.rule -%}
+            {%- if steps.find_enable_rules.error == nil and rule == nil and steps.fetch_missing_rule.error.message contains 'HTTP 404' -%}
+            The rule was deleted after this proposal was created, so it can't be enabled.
+            {%- elsif rule != nil and rule.enabled != true and foreach.item.actionInput.expected_revision != nil and rule.revision != foreach.item.actionInput.expected_revision -%}
+            The rule "{{ rule.name }}" was changed by "{{ rule.updated_by }}" after this proposal was created, so it can't be enabled.
+            {%- endif -%}
+
+      - name: expire_enable_proposal
         type: proposals.updateProposal
-        if: >-
-          ${{ steps.find_enable_rules.error == nil
-            and steps.match_enable_rule.output.rule == nil
-            and steps.fetch_missing_rule.error.message contains 'HTTP 404' }}
+        if: "${{ steps.resolve_enable_staleness.output.reason != blank }}"
         with:
           proposalId: "{{ foreach.item.id }}"
           status: expired
-          rationale: >-
-            The rule was deleted after this proposal was created, so it can't be enabled.
+          rationale: "{{ steps.resolve_enable_staleness.output.reason }}"
         on-failure:
           continue: true
 
-      # A rule enabled by hand stays proposed even if it was also edited: approving it
-      # changes nothing and the action says so in the investigation.
-      - name: expire_changed_rule_proposal
-        type: proposals.updateProposal
+      - name: note_enable_expiry
+        type: ai.conversation.add_user_message
         if: >-
-          ${{ steps.match_enable_rule.output.rule != nil
-            and steps.match_enable_rule.output.rule.enabled != true
-            and foreach.item.actionInput.expected_revision != nil
-            and steps.match_enable_rule.output.rule.revision != foreach.item.actionInput.expected_revision }}
+          ${{ steps.resolve_enable_staleness.output.reason != blank
+            and steps.expire_enable_proposal.error == nil
+            and foreach.item.conversationId != blank }}
         with:
-          proposalId: "{{ foreach.item.id }}"
-          status: expired
-          rationale: >-
-            The rule "{{ steps.match_enable_rule.output.rule.name }}" was changed by
-            "{{ steps.match_enable_rule.output.rule.updated_by }}" after this proposal was
-            created, so it can't be enabled.
+          author_name: "{{ consts.author_name }}"
+          conversation_id: "{{ foreach.item.conversationId }}"
+          message: |-
+            **Proposal expired.** {{ steps.resolve_enable_staleness.output.reason }}
+
+            The gap stays pending, so a later review checks it again.
         on-failure:
           continue: true
 
@@ -290,32 +298,43 @@ steps:
           installed: "${{ steps.find_installed_rules.output.data | default: consts.no_rows | where: 'rule_id', foreach.item.actionInput.rule_id | first }}"
           packaged: "${{ steps.review_prebuilt_rules.output.rules | default: consts.no_rows | where: 'rule_id', foreach.item.actionInput.rule_id | first }}"
 
-      - name: expire_installed_rule_proposal
+      # A rule missing from the review is left alone: it may only be hidden from this
+      # Worker, as machine learning rules are without machine learning privileges.
+      - name: resolve_install_staleness
+        type: data.set
+        with:
+          reason: >-
+            {%- assign installed = steps.match_install_rule.output.installed -%}
+            {%- assign packaged = steps.match_install_rule.output.packaged -%}
+            {%- if installed != nil -%}
+            The rule "{{ installed.name }}" was installed after this proposal was created.
+            {%- elsif packaged != nil and packaged.version != foreach.item.actionInput.version -%}
+            The rule "{{ packaged.name }}" is now at version {{ packaged.version }}, but this proposal was for version {{ foreach.item.actionInput.version }}.
+            {%- endif -%}
+
+      - name: expire_install_proposal
         type: proposals.updateProposal
-        if: "${{ steps.match_install_rule.output.installed != nil }}"
+        if: "${{ steps.resolve_install_staleness.output.reason != blank }}"
         with:
           proposalId: "{{ foreach.item.id }}"
           status: expired
-          rationale: >-
-            The rule "{{ steps.match_install_rule.output.installed.name }}" was installed
-            after this proposal was created.
+          rationale: "{{ steps.resolve_install_staleness.output.reason }}"
         on-failure:
           continue: true
 
-      # A rule missing from the review is left alone: it may only be hidden from this
-      # Worker, as machine learning rules are without machine learning privileges.
-      - name: expire_version_changed_proposal
-        type: proposals.updateProposal
+      - name: note_install_expiry
+        type: ai.conversation.add_user_message
         if: >-
-          ${{ steps.match_install_rule.output.packaged != nil
-            and steps.match_install_rule.output.packaged.version != foreach.item.actionInput.version }}
+          ${{ steps.resolve_install_staleness.output.reason != blank
+            and steps.expire_install_proposal.error == nil
+            and foreach.item.conversationId != blank }}
         with:
-          proposalId: "{{ foreach.item.id }}"
-          status: expired
-          rationale: >-
-            The rule "{{ steps.match_install_rule.output.packaged.name }}" is now at version
-            {{ steps.match_install_rule.output.packaged.version }}, but this proposal was for
-            version {{ foreach.item.actionInput.version }}.
+          author_name: "{{ consts.author_name }}"
+          conversation_id: "{{ foreach.item.conversationId }}"
+          message: |-
+            **Proposal expired.** {{ steps.resolve_install_staleness.output.reason }}
+
+            The gap stays pending, so a later review checks it again.
         on-failure:
           continue: true
 
