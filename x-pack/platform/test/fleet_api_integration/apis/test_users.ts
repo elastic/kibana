@@ -102,6 +102,17 @@ export const testUsers: {
     username: 'fleet_settings_all_only',
     password: 'changeme',
   },
+  fleet_settings_all_int_all_only: {
+    permissions: {
+      feature: {
+        fleetv2: ['settings_all'],
+        fleet: ['all'],
+      },
+      spaces: ['*'],
+    },
+    username: 'fleet_settings_all_int_all_only',
+    password: 'changeme',
+  },
   fleet_generate_report_only: {
     permissions: {
       feature: {

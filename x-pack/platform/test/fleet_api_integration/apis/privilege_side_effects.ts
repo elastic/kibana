@@ -166,5 +166,109 @@ export default function (providerContext: FtrProviderContext) {
         expect(policyRes.item.unenroll_timeout).to.be(0);
       });
     });
+
+    describe('updating a custom integration with package policies (Settings: All + Integrations: All)', () => {
+      // Editing a custom integration re-upgrades its package policies, and that bumps the revision of
+      // the agent policies they belong to. The route requires Settings: All + Integrations: All,
+      // neither of which owns the agent policy type, so the upgrade must run on an internal client.
+      // Before the fix the upgrade 403'd on the agent policy write: the package was reinstalled and
+      // the package policies upgraded, but the agent policies were never bumped and the route
+      // answered 403.
+      const settingsAndIntegrationsUser = testUsers.fleet_settings_all_int_all_only;
+      // Control: has Agent policies: All too, so it could write the policy before the fix as well.
+      const fleetAllUser = testUsers.fleet_all_int_all;
+
+      const integrationName = `privileges-custom-${uuidv4().slice(0, 8)}`;
+      let agentPolicyId: string;
+      let packagePolicyId: string;
+
+      const getRevision = async () => {
+        const { body } = await supertest
+          .get(`/api/fleet/agent_policies/${agentPolicyId}`)
+          .expect(200);
+        return body.item.revision as number;
+      };
+
+      const getInstalledVersion = async () => {
+        const { body } = await supertest.get(`/api/fleet/epm/packages/${integrationName}`);
+        return body.item.version as string;
+      };
+
+      before(async () => {
+        await supertest
+          .post('/api/fleet/epm/custom_integrations')
+          .set('kbn-xsrf', 'xxxx')
+          .send({
+            integrationName,
+            force: true,
+            datasets: [{ type: 'logs', name: integrationName }],
+          })
+          .expect(200);
+
+        const { body: policyRes } = await supertest
+          .post('/api/fleet/agent_policies')
+          .set('kbn-xsrf', 'xxxx')
+          .send({ name: `custom-integration-policy-${uuidv4()}`, namespace: 'default' })
+          .expect(200);
+        agentPolicyId = policyRes.item.id;
+
+        const { body: packagePolicyRes } = await supertest
+          .post('/api/fleet/package_policies')
+          .set('kbn-xsrf', 'xxxx')
+          .send({
+            name: `custom-integration-package-policy-${uuidv4()}`,
+            namespace: 'default',
+            policy_ids: [agentPolicyId],
+            enabled: true,
+            inputs: [],
+            package: {
+              name: integrationName,
+              title: integrationName,
+              version: await getInstalledVersion(),
+            },
+          })
+          .expect(200);
+        packagePolicyId = packagePolicyRes.item.id;
+      });
+
+      after(async () => {
+        await supertest
+          .post('/api/fleet/package_policies/delete')
+          .set('kbn-xsrf', 'xxxx')
+          .send({ packagePolicyIds: [packagePolicyId], force: true })
+          .catch(() => {});
+        await supertest
+          .post('/api/fleet/agent_policies/delete')
+          .set('kbn-xsrf', 'xxxx')
+          .send({ agentPolicyId })
+          .catch(() => {});
+        await supertest
+          .delete(`/api/fleet/epm/packages/${integrationName}/${await getInstalledVersion()}`)
+          .set('kbn-xsrf', 'xxxx')
+          .send({ force: true })
+          .catch(() => {});
+      });
+
+      for (const [label, user] of [
+        ['a Settings: All + Integrations: All user', settingsAndIntegrationsUser],
+        ['a Fleet: All + Integrations: All user (control)', fleetAllUser],
+      ] as const) {
+        it(`lets ${label} edit it and bumps the agent policy revision`, async () => {
+          const revisionBefore = await getRevision();
+          const versionBefore = await getInstalledVersion();
+
+          await supertestWithoutAuth
+            .put(`/api/fleet/epm/custom_integrations/${integrationName}`)
+            .set('kbn-xsrf', 'xxxx')
+            .auth(user.username, user.password)
+            .send({ readMeData: `# Updated by ${user.username}` })
+            .expect(200);
+
+          expect(await getInstalledVersion()).to.not.equal(versionBefore);
+          // The real assertion: the agent policy was bumped. Before the fix the write was denied.
+          expect(await getRevision()).to.be.greaterThan(revisionBefore);
+        });
+      }
+    });
   });
 }
