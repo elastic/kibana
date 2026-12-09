@@ -480,6 +480,7 @@ export class ContextEnginePlugin implements Plugin<
     registerAiIndexExportRoute({
       router,
       logger: this.logger.get('routes'),
+      analyticsService,
       getAiIndexDataReadService: (params) => {
         if (!this.createAiIndexDataReadService) {
           throw new Error('AI index read service not available — plugin has not started');
