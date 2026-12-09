@@ -10,6 +10,7 @@ import { DURATION, HTTP_REQUEST_METHOD, OTEL_EVENT_NAME, URL_FULL } from '@kbn/a
 import { TOP_ROWS } from '../../../../common/top_rows';
 import {
   EVENT_RESOURCE_TIMING,
+  OTEL_TRACE_ID,
   RENDER_BLOCKING_STATUS_BLOCKING,
   RESOURCE_TIMING_DURATION,
   RESOURCE_TIMING_INITIATOR_TYPE,
@@ -91,6 +92,24 @@ export const resourcesSearch = ({
   };
 };
 
+/**
+ * The slowest request of a group with a trace, for the Network tab to link to its trace: the span
+ * names the trace, and its start and duration give APM the time range to look in.
+ */
+const slowestRequestWithTrace = () => ({
+  filter: { exists: { field: OTEL_TRACE_ID } },
+  aggs: {
+    request: {
+      top_hits: {
+        size: 1,
+        _source: false,
+        fields: [OTEL_TRACE_ID, '@timestamp', DURATION],
+        sort: [{ [DURATION]: { order: 'desc' as const } }],
+      },
+    },
+  },
+});
+
 /** One application's HTTP requests by URL and method, and its environments with client spans. */
 export const httpRequestsSearch = ({
   environment,
@@ -114,8 +133,12 @@ export const httpRequestsSearch = ({
         },
         aggs: {
           withOutcome: requestsWithOutcome(),
-          failed: failedRequests(),
+          failed: {
+            ...failedRequests(),
+            aggs: { slowest: slowestRequestWithTrace() },
+          },
           duration: p95Of(DURATION),
+          slowest: slowestRequestWithTrace(),
         },
       },
     }),
