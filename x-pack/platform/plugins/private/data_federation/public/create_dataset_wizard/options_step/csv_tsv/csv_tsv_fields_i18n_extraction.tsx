@@ -15,6 +15,26 @@ import React from 'react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
+export const escapeFieldMessages = {
+  label: i18n.translate('xpack.dataFederation.createDatasetForm.fields.escape.label', {
+    defaultMessage: 'Escape character',
+  }),
+  helpText: (
+    <FormattedMessage
+      id="xpack.dataFederation.createDatasetForm.fields.escape.helpText"
+      defaultMessage="{defaultValue} by default"
+      values={{ defaultValue: '' }}
+    />
+  ),
+  infoText: i18n.translate('xpack.dataFederation.createDatasetForm.fields.escape.infoText', {
+    defaultMessage:
+      "Character used to escape special characters. Enter 'none' to turn off escaping. Overrides Quote mode in Common settings.",
+  }),
+  placeholder: i18n.translate('xpack.dataFederation.createDatasetForm.fields.escape.placeholder', {
+    defaultMessage: 'Enter an escape character',
+  }),
+};
+
 export const columnPrefixFieldMessages = {
   label: i18n.translate('xpack.dataFederation.createDatasetForm.fields.column_prefix.label', {
     defaultMessage: 'Column prefix',

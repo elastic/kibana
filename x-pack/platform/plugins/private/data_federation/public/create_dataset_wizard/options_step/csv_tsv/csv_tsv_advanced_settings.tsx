@@ -15,7 +15,6 @@ import { CSV_CHARACTER_NONE } from '../../../../common';
 import { createDatasetWizardStrings } from '../../create_dataset_wizard_i18n';
 import {
   validateDistinctCsvCharacter,
-  validateEscapeCharacter,
   validateQuoteCharacter,
   type CreateDatasetFormValues,
   type DatasetFormatFormValue,
@@ -23,12 +22,13 @@ import {
 import { FormRowLabelWithInfo } from '../../components/form_row_label_with_info';
 import {
   COLUMN_PREFIX_FIELD_ID,
+  ESCAPE_FIELD_ID,
   getCsvTsvFieldDefinition,
   TRIM_SPACES_FIELD_ID,
 } from './csv_tsv_field_definitions';
 import { FieldDefinitions } from './fields/field_definitions';
 
-const ADVANCED_FIELD_IDS = [COLUMN_PREFIX_FIELD_ID, TRIM_SPACES_FIELD_ID] as const;
+const ADVANCED_FIELD_IDS = [ESCAPE_FIELD_ID, COLUMN_PREFIX_FIELD_ID, TRIM_SPACES_FIELD_ID] as const;
 
 export function CsvTsvAdvancedSettings({ control }: { control: Control<CreateDatasetFormValues> }) {
   const format: DatasetFormatFormValue = useWatch({ control, name: 'settings.format' });
@@ -41,17 +41,6 @@ export function CsvTsvAdvancedSettings({ control }: { control: Control<CreateDat
     rules: {
       validate: { format: validateQuoteCharacter, distinct: validateDistinctCsvCharacter('quote') },
       deps: ['settings.delimiter', 'settings.escape'],
-    },
-  });
-  const { field: escapeField, fieldState: escapeState } = useController({
-    name: 'settings.escape',
-    control,
-    rules: {
-      validate: {
-        format: validateEscapeCharacter,
-        distinct: validateDistinctCsvCharacter('escape'),
-      },
-      deps: ['settings.delimiter', 'settings.quote'],
     },
   });
   return (
@@ -104,56 +93,6 @@ export function CsvTsvAdvancedSettings({ control }: { control: Control<CreateDat
           onChange={(e) => quoteField.onChange(e.target.value)}
           name={quoteField.name}
           inputRef={quoteField.ref}
-        />
-      </EuiFormRow>
-      <EuiFormRow
-        label={
-          <FormRowLabelWithInfo
-            label={createDatasetWizardStrings.settingsEscapeLabel}
-            infoText={
-              <FormattedMessage
-                id="xpack.dataFederation.createDatasetWizard.additionalSettings.escapeCharacter.descriptionTextWithNone"
-                defaultMessage="Character used to escape special characters. Enter {none} to turn off escaping. Overrides {quoteMode} in {commonSettings}."
-                values={{
-                  none: `'${CSV_CHARACTER_NONE}'`,
-                  quoteMode: <strong>{createDatasetWizardStrings.settingsModeLabel}</strong>,
-                  commonSettings: (
-                    <strong>{createDatasetWizardStrings.commonSettingsReference}</strong>
-                  ),
-                }}
-              />
-            }
-          />
-        }
-        helpText={
-          format === 'tsv' ? (
-            <FormattedMessage
-              id="xpack.dataFederation.createDatasetForm.settingsEscapeTsvHelpText"
-              defaultMessage="{empty} by default"
-              values={{ empty: <EuiCode>empty</EuiCode> }}
-            />
-          ) : (
-            <FormattedMessage
-              id="xpack.dataFederation.createDatasetForm.settingsEscapeHelpText"
-              defaultMessage="{escape} by default"
-              values={{ escape: <EuiCode>\</EuiCode> }}
-            />
-          )
-        }
-        fullWidth
-        isInvalid={Boolean(escapeState.error)}
-        error={escapeState.error?.message}
-      >
-        <EuiFieldText
-          data-test-subj="createDatasetSettingsEscape"
-          fullWidth
-          placeholder={createDatasetWizardStrings.settingsEscapePlaceholder}
-          maxLength={CSV_CHARACTER_NONE.length}
-          isInvalid={Boolean(escapeState.error)}
-          value={escapeField.value}
-          onChange={(e) => escapeField.onChange(e.target.value)}
-          name={escapeField.name}
-          inputRef={escapeField.ref}
         />
       </EuiFormRow>
       <FieldDefinitions definitions={advancedFieldDefinitions} />

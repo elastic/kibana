@@ -26,6 +26,7 @@ import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { docLinksMock } from '../../doc_links_mock';
 import {
   COLUMN_PREFIX_FIELD_ID,
+  ESCAPE_FIELD_ID,
   getCsvTsvFieldDefinition,
   getFieldPlaceholder,
   TRIM_SPACES_FIELD_ID,
@@ -402,7 +403,7 @@ describe('CreateDatasetAdditionalSettings', () => {
     expect(escapeField).toHaveValue('');
     expect(escapeField).toHaveAttribute(
       'placeholder',
-      createDatasetWizardStrings.settingsEscapePlaceholder
+      getFieldPlaceholder(getCsvTsvFieldDefinition('csv', ESCAPE_FIELD_ID))
     );
     const escapeRow = escapeField.closest('.euiFormRow');
     expect(escapeRow).not.toBeNull();

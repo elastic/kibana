@@ -10,10 +10,13 @@ import { i18n } from '@kbn/i18n';
 import {
   isComboBoxValidityFlag,
   isSettingsFormKey,
+  isStringSettingsFormKey,
   type ComboBoxValidityFlag,
   type CreateDatasetSettingsFormValues,
   type DatasetFormatFormValue,
+  type StringSettingsFormKey,
 } from '../../create_dataset_form_state';
+import { isFieldValidatorKey, type FieldValidatorKey } from './csv_tsv_field_validation_rules';
 import csvFields from './csv_fields.json';
 import tsvFields from './tsv_fields.json';
 
@@ -38,22 +41,32 @@ export interface FieldDefinition {
   readonly helpText: string;
   readonly infoText: string;
   readonly placeholder?: string;
-  readonly defaultValue: string;
+  readonly defaultValue?: string;
+  readonly maxLength?: number;
+  readonly validator?: FieldValidatorKey;
   readonly options?: readonly FieldOptionDefinition[];
 }
 
 type FieldDefinitionJson = ReadonlyArray<
-  Omit<FieldDefinition, 'valueType'> & { valueType: string }
+  Omit<FieldDefinition, 'valueType' | 'validator'> & { valueType: string; validator?: string }
 >;
 
 const toFieldDefinitions = (fields: FieldDefinitionJson): readonly FieldDefinition[] =>
-  fields.map(({ valueType, ...definition }) => {
+  fields.map(({ valueType, validator, ...definition }) => {
     if (!isFieldValueType(valueType)) {
       throw new Error(
         `CSV/TSV field definition ${definition.id} has unknown value type ${valueType}`
       );
     }
-    return { ...definition, valueType };
+    if (validator === undefined) {
+      return { ...definition, valueType };
+    }
+    if (!isFieldValidatorKey(validator)) {
+      throw new Error(
+        `CSV/TSV field definition ${definition.id} has unknown validator ${validator}`
+      );
+    }
+    return { ...definition, valueType, validator };
   });
 
 const CSV_FIELD_DEFINITIONS = toFieldDefinitions(csvFields);
@@ -61,6 +74,7 @@ const TSV_FIELD_DEFINITIONS = toFieldDefinitions(tsvFields);
 
 const FIELD_MESSAGE_ID_PREFIX = 'xpack.dataFederation.createDatasetForm.fields';
 
+export const ESCAPE_FIELD_ID = 'escape';
 export const COLUMN_PREFIX_FIELD_ID = 'column_prefix';
 export const TRIM_SPACES_FIELD_ID = 'trim_spaces';
 
@@ -97,6 +111,16 @@ export const getFieldFormName = ({
 }: FieldDefinition): `settings.${keyof CreateDatasetSettingsFormValues}` => {
   if (!isSettingsFormKey(id)) {
     throw new Error(`CSV/TSV field definition ${id} has no form field`);
+  }
+  return `settings.${id}`;
+};
+
+/** Form field a string definition binds to; throws when the setting it names is not free text. */
+export const getStringFieldFormName = ({
+  id,
+}: FieldDefinition): `settings.${StringSettingsFormKey}` => {
+  if (!isStringSettingsFormKey(id)) {
+    throw new Error(`CSV/TSV field definition ${id} has no string form field`);
   }
   return `settings.${id}`;
 };

@@ -906,20 +906,6 @@ export const createDatasetWizardStrings = {
     }
   ),
 
-  settingsEscapeLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsEscapeLabel',
-    {
-      defaultMessage: 'Escape character',
-    }
-  ),
-
-  settingsEscapePlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsEscapePlaceholder',
-    {
-      defaultMessage: 'Enter an escape character',
-    }
-  ),
-
   settingsEscapeInvalid: i18n.translate(
     'xpack.dataFederation.createDatasetForm.settingsEscapeInvalidCharacterOrNone',
     {

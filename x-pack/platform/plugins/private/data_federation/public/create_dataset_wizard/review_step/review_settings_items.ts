@@ -16,6 +16,7 @@ import { getDelimiterDisplayLabel } from '../options_step/csv_tsv/fields/delimit
 import { getQuoteModeDisplayLabel } from '../options_step/csv_tsv/fields/quote_mode';
 import {
   COLUMN_PREFIX_FIELD_ID,
+  ESCAPE_FIELD_ID,
   getCsvTsvFieldDefinitions,
   getFieldLabel,
   TRIM_SPACES_FIELD_ID,
@@ -26,6 +27,7 @@ type SettingValue = NonNullable<DatasetSettings[SettingKey]>;
 
 /** Settings whose review labels come from the CSV/TSV field definitions. */
 const FIELD_DEFINITION_SETTING_KEYS = [
+  ESCAPE_FIELD_ID,
   COLUMN_PREFIX_FIELD_ID,
   TRIM_SPACES_FIELD_ID,
 ] as const satisfies readonly SettingKey[];
@@ -63,7 +65,6 @@ const getSettingLabelsByStep = (format: DatasetFormatFormValue) =>
       { key: 'null_value', label: createDatasetWizardStrings.settingsNullValueLabel },
       { key: 'encoding', label: createDatasetWizardStrings.settingsEncodingLabel },
       { key: 'quote', label: createDatasetWizardStrings.settingsQuoteLabel },
-      { key: 'escape', label: createDatasetWizardStrings.settingsEscapeLabel },
       ...getCsvTsvFieldDefinitions(format).flatMap((definition) => {
         const key = FIELD_DEFINITION_SETTING_KEYS.find((id) => id === definition.id);
         return key ? [{ key, label: getFieldLabel(definition) }] : [];

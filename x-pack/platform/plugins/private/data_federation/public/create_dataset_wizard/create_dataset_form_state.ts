@@ -179,6 +179,36 @@ export const emptyCreateDatasetSettingsFormValues = (): CreateDatasetSettingsFor
 export const isSettingsFormKey = (value: string): value is keyof CreateDatasetSettingsFormValues =>
   Object.keys(emptyCreateDatasetSettingsFormValues()).includes(value);
 
+/** Settings whose form value is free text (`string`) rather than an array or a fixed set of options. */
+// todo review and likely remove
+export type StringSettingsFormKey = {
+  [
+    Key in keyof CreateDatasetSettingsFormValues
+  ]: string extends CreateDatasetSettingsFormValues[Key]
+    ? CreateDatasetSettingsFormValues[Key] extends string
+      ? Key
+      : never
+    : never;
+}[keyof CreateDatasetSettingsFormValues];
+
+// todo review and likely remove
+const STRING_SETTINGS_FORM_KEYS = [
+  'partition_path',
+  'delimiter',
+  'skip_rows',
+  'datetime_format',
+  'null_value',
+  'encoding',
+  'quote',
+  'escape',
+  'column_prefix',
+  'max_errors',
+  'max_error_ratio',
+] as const satisfies readonly StringSettingsFormKey[];
+
+export const isStringSettingsFormKey = (value: string): value is StringSettingsFormKey =>
+  STRING_SETTINGS_FORM_KEYS.some((key) => key === value);
+
 const parseNonNegativeInteger = (value: string): number | undefined => {
   const trimmed = value?.trim();
   if (!trimmed) return undefined;

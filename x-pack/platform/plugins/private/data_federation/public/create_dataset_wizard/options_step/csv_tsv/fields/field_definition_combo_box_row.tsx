@@ -35,7 +35,7 @@ export function FieldDefinitionComboBoxRow<T extends string>({
 }: {
   definition: FieldDefinition;
   /** Shown in the help text and marked with a default badge when it matches an option. */
-  defaultValue: string;
+  defaultValue?: string;
   /** Narrows definition option values to the form field's value type. */
   isValue: (candidate: string) => candidate is T;
   /** Used instead of the definition's options. */
@@ -74,7 +74,9 @@ export function FieldDefinitionComboBoxRow<T extends string>({
         onChange={onChange}
         onBlur={onBlur}
         options={options}
-        defaultValue={isValue(defaultValue) ? defaultValue : undefined}
+        defaultValue={
+          defaultValue !== undefined && isValue(defaultValue) ? defaultValue : undefined
+        }
         isInvalid={isInvalid}
         placeholder={getFieldPlaceholder(definition)}
         aria-label={label}

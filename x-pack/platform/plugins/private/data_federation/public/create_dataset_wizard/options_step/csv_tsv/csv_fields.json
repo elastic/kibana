@@ -140,7 +140,10 @@
     "label": "Escape character",
     "helpText": "{defaultValue} by default",
     "infoText": "Character used to escape special characters. Enter 'none' to turn off escaping. Overrides Quote mode in Common settings.",
-    "defaultValue": "\\"
+    "placeholder": "Enter an escape character",
+    "defaultValue": "\\",
+    "maxLength": 4,
+    "validator": "escape"
   },
   {
     "id": "column_prefix",

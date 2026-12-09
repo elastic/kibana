@@ -45,6 +45,7 @@ export const isDefineSchemaValid = ({ dynamic, fields }: MappingEditorValue): bo
 const isSettingsStepValid = (values: CreateDatasetFormValues): boolean => {
   const { settings } = values;
   const isCsvOrTsv = settings.format === 'csv' || settings.format === 'tsv';
+  // todo this need to be addressed, iterate over list of fields for validators
   const results = [
     validatePartitionPath(settings.partition_path, values),
     ...(errorModeAllowsBudget(settings.error_mode)

@@ -18,6 +18,8 @@ import {
   type FieldDefinition,
 } from '../csv_tsv_field_definitions';
 
+const EMPTY_DEFAULT_VALUE = 'empty';
+
 /** Form row with the label, info tip, and default value help text of a CSV/TSV field definition. */
 export function FieldDefinitionFormRow({
   definition,
@@ -26,7 +28,8 @@ export function FieldDefinitionFormRow({
   children,
 }: {
   definition: FieldDefinition;
-  defaultValue: string;
+  /** Omitting it omits the help text, which describes the default. */
+  defaultValue?: string;
   error?: string;
   children: ReactElement;
 }) {
@@ -39,11 +42,17 @@ export function FieldDefinitionFormRow({
         />
       }
       helpText={
-        <FormattedMessage
-          id={getFieldMessageId(definition.id, 'helpText')}
-          defaultMessage={definition.helpText}
-          values={{ defaultValue: <EuiCode>{defaultValue}</EuiCode> }}
-        />
+        defaultValue === undefined ? undefined : (
+          <FormattedMessage
+            id={getFieldMessageId(definition.id, 'helpText')}
+            defaultMessage={definition.helpText}
+            values={{
+              defaultValue: (
+                <EuiCode>{defaultValue === '' ? EMPTY_DEFAULT_VALUE : defaultValue}</EuiCode>
+              ),
+            }}
+          />
+        )
       }
       fullWidth
       isInvalid={Boolean(error)}
