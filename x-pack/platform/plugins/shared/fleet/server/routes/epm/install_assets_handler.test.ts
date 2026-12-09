@@ -82,15 +82,30 @@ describe('installPackageKibanaAssetsHandler', () => {
   });
 
   it('expands "*" to the spaces that do not have the assets yet', async () => {
-    await callHandler(['*']);
+    const response = await callHandler(['*']);
     expect(installedSpaces()).toEqual(['space-b']);
-    expect(mockedAtSpaces).toHaveBeenCalledWith(['space-b'], expect.anything());
+    expect(mockedAtSpaces).toHaveBeenCalledWith(['*'], expect.anything());
+    expect(response.ok).toHaveBeenCalledWith({
+      body: { success: true, installed_space_ids: ['space-b'] },
+    });
   });
 
-  it('does not install when the user lacks privileges in an expanded space', async () => {
-    mockedAtSpaces
-      .mockResolvedValueOnce({ hasAllRequested: true })
-      .mockResolvedValueOnce({ hasAllRequested: false });
+  it('installs nothing for "*" when every space already has the assets', async () => {
+    jest.mocked(getInstallationObject).mockResolvedValue({
+      attributes: {
+        installed_kibana_space_id: 'default',
+        additional_spaces_installed_kibana: { 'space-a': [], 'space-b': [] },
+      },
+    } as any);
+    const response = await callHandler(['*']);
+    expect(mockedInstall).not.toHaveBeenCalled();
+    expect(response.ok).toHaveBeenCalledWith({
+      body: { success: true, installed_space_ids: [] },
+    });
+  });
+
+  it('does not install when the user lacks all-spaces privileges', async () => {
+    mockedAtSpaces.mockResolvedValue({ hasAllRequested: false });
     await expect(callHandler(['*'])).rejects.toThrow('No enough permissions');
     expect(mockedInstall).not.toHaveBeenCalled();
   });

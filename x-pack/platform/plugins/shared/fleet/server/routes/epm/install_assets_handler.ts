@@ -92,9 +92,6 @@ export const installPackageKibanaAssetsHandler: FleetRequestHandler<
     const missingSpaceIds = (await fleetContext.getAllSpaces())
       .map(({ id }) => id)
       .filter((id) => !installedSpaceIds.includes(id));
-    if (missingSpaceIds.length) {
-      await checkIntegrationsAllPrivilegesForSpaces(request, missingSpaceIds);
-    }
     spaceIds = [
       ...new Set([...requestedSpaceIds.filter((id) => id !== ALL_SPACES_ID), ...missingSpaceIds]),
     ];
@@ -133,7 +130,7 @@ export const installPackageKibanaAssetsHandler: FleetRequestHandler<
     });
   }
 
-  return response.ok({ body: { success: true } });
+  return response.ok({ body: { success: true, installed_space_ids: spaceIds } });
 };
 
 export const deletePackageKibanaAssetsHandler: FleetRequestHandler<

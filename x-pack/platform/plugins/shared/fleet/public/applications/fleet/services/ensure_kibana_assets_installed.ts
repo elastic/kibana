@@ -52,11 +52,14 @@ export async function ensurePackageKibanaAssetsInstalled({
       if (!missingSpaceIds.length) {
         return;
       }
-      await sendInstallKibanaAssetsForRq({
+      const res = await sendInstallKibanaAssetsForRq({
         pkgName: installationInfo.name,
         pkgVersion: installationInfo.version,
         spaceIds: missingSpaceIds,
       });
+      if (res?.installed_space_ids?.length === 0) {
+        return;
+      }
     }
     toasts.addSuccess(
       i18n.translate('xpack.fleet.installKibanaAssets.successNotificationTitle', {
