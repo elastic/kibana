@@ -74,7 +74,7 @@ const ruleTypesInSecurityProjects: string[] = [
   'attack-discovery',
   'siem.esqlRule',
 ];
-const skippedRuleTypes = [
+const additionalRuleTypesToCheck = [
   'logs.alert.document.count',
   'metrics.alert.threshold',
   'monitoring_alert_cluster_health',
@@ -104,9 +104,11 @@ describe('Serverless upgrade and rollback checks', () => {
   let kibanaServer: TestKibanaUtils;
   let ruleTypeRegistry: RuleTypeRegistry;
   const ruleTypesToCheck: string[] = uniq(
-    ruleTypesInEsProjects.concat(ruleTypesInObltProjects).concat(ruleTypesInSecurityProjects)
+    ruleTypesInEsProjects
+      .concat(ruleTypesInObltProjects)
+      .concat(ruleTypesInSecurityProjects)
+      .concat(additionalRuleTypesToCheck)
   );
-  const allListedRuleTypes = ruleTypesToCheck.concat(skippedRuleTypes);
 
   beforeAll(async () => {
     setLazySchemaDisabled(true);
@@ -132,37 +134,16 @@ describe('Serverless upgrade and rollback checks', () => {
   // if this test fails, then a rule type in the lists above is missing
   test('ensure all rule types still exist', () => {
     const registeredRuleTypes = Array.from(ruleTypeRegistry.list().keys());
-    for (const ruleTypeId of allListedRuleTypes) {
+    for (const ruleTypeId of ruleTypesToCheck) {
       expect(registeredRuleTypes).toContain(ruleTypeId);
     }
   });
 
-  // if this test fails, the rule type should be added to one of the lists above
-  test('ensure all rule types are checked or skipped', () => {
+  test('ensure all rule types have schema checks', () => {
     const registeredRuleTypes = Array.from(ruleTypeRegistry.list().keys());
     for (const ruleTypeId of registeredRuleTypes) {
-      if (!ruleTypesToCheck.includes(ruleTypeId)) {
-        expect(skippedRuleTypes).toContain(ruleTypeId);
-      }
+      expect(ruleTypesToCheck).toContain(ruleTypeId);
     }
-  });
-
-  // if this test fails, a skipped rule type has a schema and should added
-  // to one of the other lists above
-  test('ensure all skipped types have no schema', () => {
-    const typesWithSchema: string[] = [];
-    for (const ruleTypeId of skippedRuleTypes) {
-      let ruleType: ReturnType<typeof ruleTypeRegistry.get>;
-      try {
-        ruleType = ruleTypeRegistry.get(ruleTypeId);
-      } catch (e) {
-        continue;
-      }
-      if (ruleType?.schemas?.params) {
-        typesWithSchema.push(ruleTypeId);
-      }
-    }
-    expect(typesWithSchema).toHaveLength(0); // ensure no skipped types have a schema
   });
 
   for (const ruleTypeId of ruleTypesToCheck) {

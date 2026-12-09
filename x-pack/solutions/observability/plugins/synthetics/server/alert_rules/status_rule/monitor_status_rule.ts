@@ -50,6 +50,12 @@ export const registerSyntheticsStatusCheckRule = (
     validate: {
       params: syntheticsMonitorStatusRuleParamsSchema,
     },
+    schemas: {
+      params: {
+        type: 'config-schema',
+        schema: syntheticsMonitorStatusRuleParamsSchema,
+      },
+    },
     defaultActionGroupId: MONITOR_STATUS.id,
     actionGroups: [MONITOR_STATUS],
     actionVariables: getActionVariables({ plugins, ruleType: 'monitorStatus' }),
