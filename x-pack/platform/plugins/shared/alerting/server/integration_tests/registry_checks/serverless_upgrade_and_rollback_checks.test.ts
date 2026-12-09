@@ -160,7 +160,7 @@ describe('Serverless upgrade and rollback checks', () => {
         let jsonSchema: Record<string, unknown>;
         if (schema && typeof schema === 'object' && '_zod' in schema) {
           // Zod v4 schema
-          const { _$schema, ...rest } = z.toJSONSchema(schema as z.ZodType, {
+          const { $schema: _$schema, ...rest } = z.toJSONSchema(schema as z.ZodType, {
             unrepresentable: 'any',
             io: 'input',
             reused: 'ref',
@@ -168,7 +168,7 @@ describe('Serverless upgrade and rollback checks', () => {
           jsonSchema = rest;
         } else {
           // Zod v3 schema — use zod-to-json-schema
-          const { _$schema, ...rest } = zodToJsonSchema(schema) as Record<string, unknown>;
+          const { $schema: _$schema, ...rest } = zodToJsonSchema(schema) as Record<string, unknown>;
           jsonSchema = rest;
         }
         expect(jsonSchema).toMatchSnapshot();
