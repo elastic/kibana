@@ -9,6 +9,7 @@
 
 import * as authTypeDefinitions from './src/all_auth_types';
 import { ApiKeyHeaderWithTlsAuth } from './src/auth_types/api_key_header_with_tls_server';
+import { BasicLoginTokenAuth } from './src/auth_types/basic_login_token_server';
 import { BasicWithTlsAuth } from './src/auth_types/basic_with_tls_server';
 import { BearerWithTlsAuth } from './src/auth_types/bearer_with_tls_server';
 import { KubernetesAksAuth } from './src/auth_types/kubernetes_aks_server';
@@ -19,6 +20,7 @@ import { OAuthPassword } from './src/auth_types/oauth_password_server';
 export const authTypeSpecs = {
   ...authTypeDefinitions,
   ApiKeyHeaderWithTlsAuth,
+  BasicLoginTokenAuth,
   BasicWithTlsAuth,
   BearerWithTlsAuth,
   KubernetesAksAuth,
