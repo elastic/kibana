@@ -1,0 +1,5170 @@
+{
+  "components": {
+    "headers": {
+      "Content-Type": {
+        "schema": {
+          "type": "string"
+        }
+      },
+      "Date": {
+        "schema": {
+          "pattern": "^[0-90-90-90-9-0-90-9-0-90-9T0-90-9:0-90-9:0-90-9Z]+$",
+          "type": "string"
+        }
+      }
+    },
+    "parameters": {
+      "ampDispositionParam": {
+        "in": "query",
+        "name": "ampdisposition",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "antivirusThreatsParam": {
+        "in": "query",
+        "name": "antivirusthreats",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "applicationIdParam": {
+        "in": "query",
+        "name": "applicationid",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "bundleIdParam": {
+        "in": "query",
+        "name": "bundleid",
+        "schema": {
+          "type": "number"
+        }
+      },
+      "categoriesParam": {
+        "in": "query",
+        "name": "categories",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "dataLossPreventionStateParam": {
+        "in": "query",
+        "name": "datalosspreventionstate",
+        "schema": {
+          "enum": [
+            "blocked"
+          ],
+          "type": "string"
+        }
+      },
+      "destinationListId": {
+        "in": "path",
+        "name": "destinationListId",
+        "required": "true",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "destinationListsPaginationLimitParam": {
+        "in": "query",
+        "name": "limit",
+        "schema": {
+          "default": 100,
+          "format": "int32",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "destinationListsPaginationPageParam": {
+        "in": "query",
+        "name": "page",
+        "schema": {
+          "default": 1,
+          "format": "int32",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "domainParam": {
+        "in": "path",
+        "name": "domain",
+        "required": "true",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "domainsParam": {
+        "in": "query",
+        "name": "domains",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "filenameParam": {
+        "in": "query",
+        "name": "filename",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "filterNoisyDomainsParam": {
+        "in": "query",
+        "name": "filternoisydomains",
+        "schema": {
+          "type": "boolean"
+        }
+      },
+      "fromParam": {
+        "in": "query",
+        "name": "from",
+        "required": "true",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "httpErrorsParam": {
+        "in": "query",
+        "name": "httperrors",
+        "schema": {
+          "enum": [
+            "certificateerror",
+            "tlserror"
+          ],
+          "type": "string"
+        }
+      },
+      "identityIdsParam": {
+        "in": "query",
+        "name": "identityids",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "identityTypesParam": {
+        "in": "query",
+        "name": "identitytypes",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "includeFeaturesParam": {
+        "in": "query",
+        "name": "includefeatures",
+        "schema": {
+          "type": "boolean"
+        }
+      },
+      "ipParam": {
+        "in": "query",
+        "name": "ip",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "isolatedFileActionParam": {
+        "in": "query",
+        "name": "isolatedFileAction",
+        "schema": {
+          "enum": [
+            "viewed",
+            "downloaded-original-file",
+            "downloaded-safe-pdf"
+          ],
+          "type": "string"
+        }
+      },
+      "isolatedStateParam": {
+        "in": "query",
+        "name": "isolatedstate",
+        "schema": {
+          "enum": [
+            "isolated",
+            "not-isolated"
+          ],
+          "type": "string"
+        }
+      },
+      "limitParamIdentitiesUtility": {
+        "in": "query",
+        "name": "limit",
+        "required": "true",
+        "schema": {
+          "default": 100,
+          "type": "number"
+        }
+      },
+      "limitRecordsParam": {
+        "in": "query",
+        "name": "limit",
+        "schema": {
+          "default": 500,
+          "maximum": 10000,
+          "type": "integer"
+        }
+      },
+      "maxFirstSeenParam": {
+        "in": "query",
+        "name": "maxFirstSeen",
+        "schema": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "maxLastSeenParam": {
+        "in": "query",
+        "name": "maxLastSeen",
+        "schema": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "minFirstSeenParam": {
+        "in": "query",
+        "name": "minFirstSeen",
+        "schema": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "minLastSeenParam": {
+        "in": "query",
+        "name": "minLastSeen",
+        "schema": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "offsetParam": {
+        "in": "query",
+        "name": "offset",
+        "schema": {
+          "default": 0,
+          "type": "integer"
+        }
+      },
+      "offsetRequiredParam": {
+        "in": "query",
+        "name": "offset",
+        "required": "true",
+        "schema": {
+          "type": "number"
+        }
+      },
+      "orderParam": {
+        "in": "query",
+        "name": "order",
+        "schema": {
+          "enum": [
+            "asc",
+            "desc"
+          ],
+          "type": "string"
+        }
+      },
+      "policyCategoriesParam": {
+        "in": "query",
+        "name": "policycategories",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "policyRulesFilters": {
+        "in": "query",
+        "name": "filters",
+        "schema": {
+          "$ref": "#/components/schemas/RuleFilters"
+        }
+      },
+      "policyRulesLimit": {
+        "in": "query",
+        "name": "limit",
+        "schema": {
+          "default": 10,
+          "type": "integer"
+        }
+      },
+      "policyRulesOffset": {
+        "in": "query",
+        "name": "offset",
+        "schema": {
+          "default": 0,
+          "type": "integer"
+        }
+      },
+      "portsParam": {
+        "in": "query",
+        "name": "ports",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "profileName": {
+        "in": "query",
+        "name": "profileName",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "recordTypeParam": {
+        "in": "query",
+        "name": "recordType",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "region": {
+        "in": "query",
+        "name": "region",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "reportingLimitParam": {
+        "in": "query",
+        "name": "limit",
+        "required": "true",
+        "schema": {
+          "default": 100,
+          "type": "number"
+        }
+      },
+      "reportingOffsetParam": {
+        "in": "query",
+        "name": "offset",
+        "schema": {
+          "default": 0,
+          "type": "number"
+        }
+      },
+      "requiredCategoriesParam": {
+        "in": "query",
+        "name": "requiredCategories",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "ruleIdParam": {
+        "in": "query",
+        "name": "ruleid",
+        "schema": {
+          "type": "number"
+        }
+      },
+      "ruleName": {
+        "in": "query",
+        "name": "ruleName",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "searchParam": {
+        "in": "query",
+        "name": "search",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "securityOverriddenParam": {
+        "in": "query",
+        "name": "securityoverridden",
+        "schema": {
+          "type": "boolean"
+        }
+      },
+      "sha256Param": {
+        "in": "query",
+        "name": "sha256",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "showLabels": {
+        "in": "query",
+        "name": "showLabels",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "sortCategoriesParam": {
+        "in": "query",
+        "name": "sortCategories",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "sortbyParam": {
+        "in": "query",
+        "name": "sortby",
+        "schema": {
+          "enum": [
+            "minTtl",
+            "maxTtl",
+            "firstSeen",
+            "lastSeen"
+          ],
+          "type": "string"
+        }
+      },
+      "sortorderParam": {
+        "in": "query",
+        "name": "sortorder",
+        "schema": {
+          "default": "desc",
+          "enum": [
+            "asc",
+            "desc"
+          ],
+          "type": "string"
+        }
+      },
+      "tenantControlsParam": {
+        "in": "query",
+        "name": "tenantcontrols",
+        "schema": {
+          "type": "boolean"
+        }
+      },
+      "threatTypesParam": {
+        "in": "query",
+        "name": "threattypes",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "threatsParam": {
+        "in": "query",
+        "name": "threats",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "timezoneParam": {
+        "in": "query",
+        "name": "timezone",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "toParam": {
+        "in": "query",
+        "name": "to",
+        "required": "true",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "urlsParam": {
+        "in": "query",
+        "name": "urls",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "userId": {
+        "in": "path",
+        "name": "userId",
+        "required": "true",
+        "schema": {
+          "$ref": "#/components/schemas/userId"
+        }
+      },
+      "usernames": {
+        "explode": "false",
+        "in": "query",
+        "name": "usernames",
+        "schema": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "style": "form"
+      },
+      "verdictParam": {
+        "in": "query",
+        "name": "verdict",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "vpnUserConnectionsLimit": {
+        "in": "query",
+        "name": "limit",
+        "schema": {
+          "default": 100,
+          "format": "int32",
+          "maximum": 1000,
+          "type": "integer"
+        }
+      },
+      "vpnUserConnectionsOffset": {
+        "in": "query",
+        "name": "offset",
+        "schema": {
+          "default": 0,
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "vpnUserConnectionsSortBy": {
+        "in": "query",
+        "name": "sortBy",
+        "schema": {
+          "default": "username",
+          "enum": [
+            "username"
+          ],
+          "type": "string"
+        }
+      },
+      "vpnUserConnectionsSortOrder": {
+        "in": "query",
+        "name": "sortOrder",
+        "schema": {
+          "default": "asc",
+          "enum": [
+            "asc",
+            "desc"
+          ],
+          "type": "string"
+        }
+      },
+      "zeroTrustUserDevicesDeviceId": {
+        "in": "path",
+        "name": "deviceId",
+        "required": "true",
+        "schema": {
+          "$ref": "#/components/schemas/deviceId"
+        }
+      }
+    },
+    "requestBodies": {
+      "VpnSessionsUpdate": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "action": {
+                  "$ref": "#/components/schemas/vpnUserConnectionsAction"
+                },
+                "profileName": {
+                  "$ref": "#/components/schemas/profileName"
+                },
+                "region": {
+                  "$ref": "#/components/schemas/vpnUserConnectionsRegion"
+                },
+                "sessions": {
+                  "$ref": "#/components/schemas/sessions"
+                },
+                "usernames": {
+                  "$ref": "#/components/schemas/usernames"
+                }
+              },
+              "required": [
+                "action"
+              ],
+              "type": "object"
+            }
+          }
+        },
+        "required": "true"
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/BadRequestError"
+            }
+          }
+        }
+      },
+      "ListVpnSessions": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ListVpnSessions"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": {
+            "$ref": "#/components/headers/Content-Type"
+          },
+          "Date": {
+            "$ref": "#/components/headers/Date"
+          }
+        }
+      },
+      "ServerErr": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/destinationListsServerError"
+            }
+          }
+        }
+      },
+      "TerminateSessionsResponse": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/TerminateSessions"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": {
+            "$ref": "#/components/headers/Content-Type"
+          },
+          "Date": {
+            "$ref": "#/components/headers/Date"
+          }
+        }
+      },
+      "destinationListsForbidden": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ForbiddenError"
+            }
+          }
+        }
+      },
+      "destinationListsNotFound": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/NotFoundError"
+            }
+          }
+        }
+      },
+      "destinationListsUnauthorized": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/UnauthorizedError"
+            }
+          }
+        }
+      },
+      "forbiddenError": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "message": {
+                  "enum": [
+                    "success",
+                    "error"
+                  ],
+                  "type": "string"
+                }
+              },
+              "title": "forbiddenError",
+              "type": "object"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": {
+            "$ref": "#/components/headers/Content-Type"
+          },
+          "Date": {
+            "$ref": "#/components/headers/Date"
+          }
+        }
+      },
+      "internalServerError": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "requestId": {
+                  "type": "string"
+                }
+              },
+              "title": "internalServerError",
+              "type": "object"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": {
+            "$ref": "#/components/headers/Content-Type"
+          },
+          "Date": {
+            "$ref": "#/components/headers/Date"
+          }
+        }
+      },
+      "invalidRequestError": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "title": "invalidRequestError",
+              "type": "object"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": {
+            "$ref": "#/components/headers/Content-Type"
+          },
+          "Date": {
+            "$ref": "#/components/headers/Date"
+          }
+        }
+      },
+      "investigate400Error": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "message": {
+                  "type": "string"
+                }
+              },
+              "title": "investigate400Error",
+              "type": "object"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": {
+            "$ref": "#/components/headers/Content-Type"
+          },
+          "Date": {
+            "$ref": "#/components/headers/Date"
+          }
+        }
+      },
+      "investigate401Error": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "message": {
+                  "type": "string"
+                }
+              },
+              "title": "investigate401Error",
+              "type": "object"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": {
+            "$ref": "#/components/headers/Content-Type"
+          },
+          "Date": {
+            "$ref": "#/components/headers/Date"
+          }
+        }
+      },
+      "investigate403Error": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "message": {
+                  "type": "string"
+                }
+              },
+              "title": "investigate403Error",
+              "type": "object"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": {
+            "$ref": "#/components/headers/Content-Type"
+          },
+          "Date": {
+            "$ref": "#/components/headers/Date"
+          }
+        }
+      },
+      "investigate404Error": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "message": {
+                  "type": "string"
+                }
+              },
+              "title": "investigate404Error",
+              "type": "object"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": {
+            "$ref": "#/components/headers/Content-Type"
+          },
+          "Date": {
+            "$ref": "#/components/headers/Date"
+          }
+        }
+      },
+      "investigate500Error": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "message": {
+                  "type": "string"
+                }
+              },
+              "title": "investigate500Error",
+              "type": "object"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": {
+            "$ref": "#/components/headers/Content-Type"
+          },
+          "Date": {
+            "$ref": "#/components/headers/Date"
+          }
+        }
+      },
+      "notFoundError": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "message": {
+                  "enum": [
+                    "success",
+                    "error"
+                  ],
+                  "type": "string"
+                }
+              },
+              "title": "notFoundError",
+              "type": "object"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": {
+            "$ref": "#/components/headers/Content-Type"
+          },
+          "Date": {
+            "$ref": "#/components/headers/Date"
+          }
+        }
+      },
+      "policyRules400Error": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "requestId": {
+                  "type": "string"
+                }
+              },
+              "title": "policyRules400Error",
+              "type": "object"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": {
+            "$ref": "#/components/headers/Content-Type"
+          },
+          "Date": {
+            "$ref": "#/components/headers/Date"
+          }
+        }
+      },
+      "policyRules401Error": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "requestId": {
+                  "type": "string"
+                }
+              },
+              "title": "policyRules401Error",
+              "type": "object"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": {
+            "$ref": "#/components/headers/Content-Type"
+          },
+          "Date": {
+            "$ref": "#/components/headers/Date"
+          }
+        }
+      },
+      "policyRules403Error": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "requestId": {
+                  "type": "string"
+                }
+              },
+              "title": "policyRules403Error",
+              "type": "object"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": {
+            "$ref": "#/components/headers/Content-Type"
+          },
+          "Date": {
+            "$ref": "#/components/headers/Date"
+          }
+        }
+      },
+      "policyRules404Error": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "requestId": {
+                  "type": "string"
+                }
+              },
+              "title": "policyRules404Error",
+              "type": "object"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": {
+            "$ref": "#/components/headers/Content-Type"
+          },
+          "Date": {
+            "$ref": "#/components/headers/Date"
+          }
+        }
+      },
+      "policyRules500Error": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "requestId": {
+                  "type": "string"
+                }
+              },
+              "title": "policyRules500Error",
+              "type": "object"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": {
+            "$ref": "#/components/headers/Content-Type"
+          },
+          "Date": {
+            "$ref": "#/components/headers/Date"
+          }
+        }
+      },
+      "reporting400Error": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "message": {
+                  "type": "string"
+                }
+              },
+              "title": "reporting400Error",
+              "type": "object"
+            }
+          }
+        }
+      },
+      "reporting401Error": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "message": {
+                  "type": "string"
+                }
+              },
+              "title": "reporting401Error",
+              "type": "object"
+            }
+          }
+        }
+      },
+      "reporting403Error": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "message": {
+                  "type": "string"
+                }
+              },
+              "title": "reporting403Error",
+              "type": "object"
+            }
+          }
+        }
+      },
+      "reporting404Error": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "message": {
+                  "type": "string"
+                }
+              },
+              "title": "reporting404Error",
+              "type": "object"
+            }
+          }
+        }
+      },
+      "reporting500Error": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "message": {
+                  "type": "string"
+                }
+              },
+              "title": "reporting500Error",
+              "type": "object"
+            }
+          }
+        }
+      },
+      "unauthorizedError": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "message": {
+                  "enum": [
+                    "success",
+                    "error"
+                  ],
+                  "type": "string"
+                }
+              },
+              "title": "unauthorizedError",
+              "type": "object"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": {
+            "$ref": "#/components/headers/Content-Type"
+          },
+          "Date": {
+            "$ref": "#/components/headers/Date"
+          },
+          "WWW-Authenticate": {
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "userDeviceCertificatesResponse": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/userDeviceCertificateInfo"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": {
+            "$ref": "#/components/headers/Content-Type"
+          },
+          "Date": {
+            "$ref": "#/components/headers/Date"
+          }
+        }
+      },
+      "zeroTrustUserDevicesUnauthorizedError": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "message": {
+                  "enum": [
+                    "success",
+                    "error"
+                  ],
+                  "type": "string"
+                }
+              },
+              "title": "zeroTrustUserDevicesUnauthorizedError",
+              "type": "object"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": {
+            "$ref": "#/components/headers/Content-Type"
+          },
+          "Date": {
+            "$ref": "#/components/headers/Date"
+          }
+        }
+      }
+    },
+    "schemas": {
+      "ActivityDns": {
+        "properties": {
+          "allapplications": {
+            "items": {
+              "$ref": "#/components/schemas/reportingApplication"
+            },
+            "type": "array"
+          },
+          "allowedapplications": {
+            "items": {
+              "$ref": "#/components/schemas/reportingApplication"
+            },
+            "type": "array"
+          },
+          "blockedapplications": {
+            "items": {
+              "$ref": "#/components/schemas/reportingApplication"
+            },
+            "type": "array"
+          },
+          "categories": {
+            "$ref": "#/components/schemas/categories"
+          },
+          "date": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "externalip": {
+            "type": "string"
+          },
+          "identities": {
+            "$ref": "#/components/schemas/identities"
+          },
+          "internalip": {
+            "type": "string"
+          },
+          "policycategories": {
+            "items": {
+              "$ref": "#/components/schemas/reportingCategory"
+            },
+            "type": "array"
+          },
+          "querytype": {
+            "type": "string"
+          },
+          "returncode": {
+            "type": "number"
+          },
+          "threats": {
+            "items": {
+              "$ref": "#/components/schemas/Threat"
+            },
+            "type": "array"
+          },
+          "time": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "timestamp": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "type": {
+            "enum": [
+              "dns"
+            ],
+            "type": "string"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/verdict"
+          }
+        },
+        "required": [
+          "allapplications",
+          "allowedapplications",
+          "blockedapplications",
+          "categories",
+          "date",
+          "domain",
+          "externalip",
+          "identities",
+          "internalip",
+          "policycategories",
+          "querytype",
+          "returncode",
+          "threats",
+          "time",
+          "timestamp",
+          "type",
+          "verdict"
+        ],
+        "type": "object"
+      },
+      "ActivityFirewall": {
+        "properties": {
+          "allapplications": {
+            "$ref": "#/components/schemas/allapplications"
+          },
+          "applicationprotocols": {
+            "items": {
+              "$ref": "#/components/schemas/FirewallApplication"
+            },
+            "type": "array"
+          },
+          "categories": {
+            "$ref": "#/components/schemas/categories"
+          },
+          "date": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "destinationip": {
+            "$ref": "#/components/schemas/DestinationIp"
+          },
+          "destinationport": {
+            "$ref": "#/components/schemas/DestinationPort"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "identities": {
+            "$ref": "#/components/schemas/identities"
+          },
+          "packetsize": {
+            "type": "number"
+          },
+          "protocol": {
+            "$ref": "#/components/schemas/Protocol"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/reportingRule"
+          },
+          "sourceip": {
+            "$ref": "#/components/schemas/SourceIp"
+          },
+          "sourceport": {
+            "$ref": "#/components/schemas/SourcePort"
+          },
+          "time": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "timestamp": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "type": {
+            "type": "string"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/verdict"
+          }
+        },
+        "required": [
+          "allapplications",
+          "applicationprotocols",
+          "date",
+          "destinationip",
+          "destinationport",
+          "direction",
+          "identities",
+          "packetsize",
+          "protocol",
+          "rule",
+          "sourceip",
+          "sourceport",
+          "time",
+          "timestamp",
+          "type",
+          "verdict"
+        ],
+        "type": "object"
+      },
+      "ActivityProxy": {
+        "properties": {
+          "allapplications": {
+            "$ref": "#/components/schemas/allapplications"
+          },
+          "allowedapplications": {
+            "items": {
+              "$ref": "#/components/schemas/reportingApplication"
+            },
+            "type": "array"
+          },
+          "amp": {
+            "$ref": "#/components/schemas/CiscoAMP"
+          },
+          "antivirusthreats": {
+            "$ref": "#/components/schemas/AntivirusThreats"
+          },
+          "blockedapplications": {
+            "items": {
+              "$ref": "#/components/schemas/reportingApplication"
+            },
+            "type": "array"
+          },
+          "blockedfiletype": {
+            "type": "string"
+          },
+          "bundleid": {
+            "type": "number"
+          },
+          "categories": {
+            "$ref": "#/components/schemas/categories"
+          },
+          "contenttype": {
+            "type": "string"
+          },
+          "datacenter": {
+            "$ref": "#/components/schemas/reportingDataCenter"
+          },
+          "datalossprevention": {
+            "$ref": "#/components/schemas/DataLossPreventionState"
+          },
+          "date": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "destinationip": {
+            "$ref": "#/components/schemas/DestinationIp"
+          },
+          "egress": {
+            "$ref": "#/components/schemas/Egress"
+          },
+          "externalip": {
+            "type": "string"
+          },
+          "forwardingmethod": {
+            "type": "string"
+          },
+          "httperrors": {
+            "items": {
+              "$ref": "#/components/schemas/HttpError"
+            },
+            "type": "array"
+          },
+          "identities": {
+            "$ref": "#/components/schemas/identities"
+          },
+          "internalip": {
+            "type": "string"
+          },
+          "isolated": {
+            "$ref": "#/components/schemas/Isolated"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/Policy"
+          },
+          "policycategories": {
+            "$ref": "#/components/schemas/policycategories"
+          },
+          "port": {
+            "nullable": "true",
+            "type": "number"
+          },
+          "referer": {
+            "type": "string"
+          },
+          "requestmethod": {
+            "type": "string"
+          },
+          "requestsize": {
+            "type": "number"
+          },
+          "responsefilename": {
+            "type": "string"
+          },
+          "responsesize": {
+            "type": "number"
+          },
+          "securityoverridden": {
+            "type": "boolean"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "statuscode": {
+            "enum": [
+              200,
+              201
+            ],
+            "type": "number"
+          },
+          "tenantcontrols": {
+            "type": "boolean"
+          },
+          "threats": {
+            "items": {
+              "$ref": "#/components/schemas/Threat"
+            },
+            "type": "array"
+          },
+          "time": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "timestamp": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "type": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "useragent": {
+            "type": "string"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/verdict"
+          },
+          "warnstatus": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "allapplications",
+          "allowedapplications",
+          "amp",
+          "antivirusthreats",
+          "blockedapplications",
+          "blockedfiletype",
+          "bundleid",
+          "categories",
+          "contenttype",
+          "datacenter",
+          "datalossprevention",
+          "date",
+          "destinationip",
+          "egress",
+          "externalip",
+          "forwardingmethod",
+          "httperrors",
+          "identities",
+          "internalip",
+          "isolated",
+          "policy",
+          "policycategories",
+          "port",
+          "referer",
+          "requestsize",
+          "responsefilename",
+          "responsesize",
+          "securityoverridden",
+          "sha256",
+          "statuscode",
+          "tenantcontrols",
+          "threats",
+          "time",
+          "timestamp",
+          "type",
+          "url",
+          "useragent",
+          "verdict",
+          "warnstatus"
+        ],
+        "type": "object"
+      },
+      "AntivirusThreats": {
+        "properties": {
+          "others": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "puas": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "viruses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "others",
+          "puas",
+          "viruses"
+        ],
+        "type": "object"
+      },
+      "BadRequestError": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "statusCode": {
+            "type": "integer"
+          },
+          "txId": {
+            "type": "string"
+          }
+        },
+        "title": "BadRequest",
+        "type": "object"
+      },
+      "CiscoAMP": {
+        "properties": {
+          "disposition": {
+            "type": "string"
+          },
+          "malware": {
+            "type": "string"
+          },
+          "score": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "disposition",
+          "malware",
+          "score"
+        ],
+        "type": "object"
+      },
+      "ContentCategory": {
+        "type": "string"
+      },
+      "DataLossPreventionState": {
+        "properties": {
+          "state": {
+            "enum": [
+              "blocked",
+              ""
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
+      "Date": {
+        "type": "string"
+      },
+      "DestinationCreateObject": {
+        "properties": {
+          "comment": {
+            "type": "string"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/destination"
+          }
+        },
+        "required": [
+          "destination"
+        ],
+        "type": "object"
+      },
+      "DestinationIdsList": {
+        "items": {
+          "type": "integer"
+        },
+        "maxItems": 500,
+        "type": "array"
+      },
+      "DestinationIp": {
+        "type": "string"
+      },
+      "DestinationListCreate": {
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/access"
+          },
+          "bundleTypeId": {
+            "$ref": "#/components/schemas/bundleTypeIdCreate"
+          },
+          "destinations": {
+            "items": {
+              "properties": {
+                "comment": {
+                  "$ref": "#/components/schemas/comment"
+                },
+                "destination": {
+                  "$ref": "#/components/schemas/destination"
+                },
+                "type": {
+                  "$ref": "#/components/schemas/type"
+                }
+              },
+              "type": "object"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "isGlobal": {
+            "$ref": "#/components/schemas/isGlobal"
+          },
+          "name": {
+            "$ref": "#/components/schemas/destinationListsName"
+          }
+        },
+        "required": [
+          "access",
+          "isGlobal",
+          "name"
+        ],
+        "type": "object"
+      },
+      "DestinationListCreateObject": {
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/access"
+          },
+          "bundleTypeId": {
+            "$ref": "#/components/schemas/bundleTypeIdCreateResponse"
+          },
+          "createdAt": {
+            "type": "integer"
+          },
+          "id": {
+            "$ref": "#/components/schemas/destinationListsId"
+          },
+          "isGlobal": {
+            "$ref": "#/components/schemas/isGlobal"
+          },
+          "isMspDefault": {
+            "type": "boolean"
+          },
+          "markedForDeletion": {
+            "type": "boolean"
+          },
+          "meta": {
+            "properties": {
+              "applicationCount": {
+                "type": "integer"
+              },
+              "destinationCount": {
+                "type": "integer"
+              },
+              "domainCount": {
+                "type": "integer"
+              },
+              "ipv4Count": {
+                "type": "integer"
+              },
+              "ipv6Count": {
+                "type": "integer"
+              },
+              "urlCount": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "modifiedAt": {
+            "type": "integer"
+          },
+          "name": {
+            "$ref": "#/components/schemas/destinationListsName"
+          },
+          "organizationId": {
+            "$ref": "#/components/schemas/destinationListsOrganizationId"
+          },
+          "thirdpartyCategoryId": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "organizationId",
+          "access",
+          "isGlobal",
+          "name",
+          "thirdpartyCategoryId",
+          "createdAt",
+          "modifiedAt",
+          "isMspDefault",
+          "markedForDeletion"
+        ],
+        "type": "object"
+      },
+      "DestinationListCreateResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DestinationListCreateObject"
+          },
+          "status": {
+            "$ref": "#/components/schemas/status"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "DestinationListDelete": {
+        "properties": {
+          "data": {
+            "items": {},
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/status"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "DestinationListObject": {
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/access"
+          },
+          "bundleTypeId": {
+            "$ref": "#/components/schemas/destinationListsBundleTypeId"
+          },
+          "createdAt": {
+            "type": "integer"
+          },
+          "id": {
+            "$ref": "#/components/schemas/destinationListsId"
+          },
+          "isGlobal": {
+            "$ref": "#/components/schemas/isGlobal"
+          },
+          "isMspDefault": {
+            "type": "boolean"
+          },
+          "markedForDeletion": {
+            "type": "boolean"
+          },
+          "meta": {
+            "properties": {
+              "applicationCount": {
+                "type": "integer"
+              },
+              "destinationCount": {
+                "type": "integer"
+              },
+              "domainCount": {
+                "type": "integer"
+              },
+              "ipv4Count": {
+                "type": "integer"
+              },
+              "ipv6Count": {
+                "type": "integer"
+              },
+              "urlCount": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "modifiedAt": {
+            "type": "integer"
+          },
+          "name": {
+            "$ref": "#/components/schemas/destinationListsName"
+          },
+          "organizationId": {
+            "$ref": "#/components/schemas/destinationListsOrganizationId"
+          },
+          "thirdpartyCategoryId": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "organizationId",
+          "access",
+          "isGlobal",
+          "name",
+          "thirdpartyCategoryId",
+          "createdAt",
+          "modifiedAt",
+          "isMspDefault",
+          "markedForDeletion"
+        ],
+        "type": "object"
+      },
+      "DestinationListResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DestinationListObject"
+          },
+          "status": {
+            "$ref": "#/components/schemas/status"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "DestinationObjectWithStringId": {
+        "properties": {
+          "comment": {
+            "$ref": "#/components/schemas/comment"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/destination"
+          },
+          "id": {
+            "$ref": "#/components/schemas/idDestinationString"
+          },
+          "type": {
+            "$ref": "#/components/schemas/type"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "destination",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "DestinationPort": {
+        "type": "number"
+      },
+      "DomainCategorization": {
+        "properties": {
+          "content_categories": {
+            "items": {
+              "$ref": "#/components/schemas/ContentCategory"
+            },
+            "type": "array"
+          },
+          "security_categories": {
+            "items": {
+              "$ref": "#/components/schemas/SecurityCategory"
+            },
+            "type": "array"
+          },
+          "status": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Egress": {
+        "properties": {
+          "ip": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ip",
+          "type"
+        ],
+        "type": "object"
+      },
+      "FirewallApplication": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "id": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ForbiddenError": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "statusCode": {
+            "type": "integer"
+          },
+          "txId": {
+            "type": "string"
+          }
+        },
+        "title": "destinationListsForbidden",
+        "type": "object"
+      },
+      "HttpError": {
+        "properties": {
+          "attributes": {
+            "type": "object"
+          },
+          "code": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "CertificateError",
+              "TLSError"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "IdentityType": {
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Isolated": {
+        "properties": {
+          "fileaction": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "fileaction"
+        ],
+        "type": "object"
+      },
+      "ListVpnSessions": {
+        "properties": {
+          "cursorId": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "properties": {
+                "assignedIp": {
+                  "pattern": "^(?:10\\.(?:[0-9]{1,3}\\.){2}[0-9]{1,3}|172\\.(?:1[6-9]|2[0-9]|3[0-1])\\.(?:[0-9]{1,3}\\.){1}[0-9]{1,3}|192\\.168\\.(?:[0-9]{1,3}\\.){1}[0-9]{1,3})$",
+                  "type": "string"
+                },
+                "assignedIpv6": {
+                  "pattern": "^([0-9a-fA-F]{1,4}:){7}([0-9a-fA-F]{1,4})$",
+                  "type": "string"
+                },
+                "deviceName": {
+                  "type": "string"
+                },
+                "loginTime": {
+                  "format": "date-time",
+                  "readOnly": "true",
+                  "type": "string"
+                },
+                "profileName": {
+                  "$ref": "#/components/schemas/profileName"
+                },
+                "publicIp": {
+                  "pattern": "^(25[0-5]|2[0-4]\\d|[1]?\\d{1,2})(\\.(25[0-5]|2[0-4]\\d|[1]?\\d{1,2})){3}$",
+                  "type": "string"
+                },
+                "sessionId": {
+                  "type": "string"
+                },
+                "username": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "offset",
+          "limit",
+          "total",
+          "data"
+        ],
+        "title": "ListVpnSessions",
+        "type": "object"
+      },
+      "NotFoundError": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "statusCode": {
+            "type": "integer"
+          },
+          "txId": {
+            "type": "string"
+          }
+        },
+        "title": "destinationListsNotFound",
+        "type": "object"
+      },
+      "PaginatedDestinationListsResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/DestinationListObject"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/meta"
+          },
+          "status": {
+            "$ref": "#/components/schemas/status"
+          }
+        },
+        "required": [
+          "status",
+          "meta",
+          "data"
+        ],
+        "type": "object"
+      },
+      "PaginatedDestinationObjectResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/DestinationObjectWithStringId"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/meta"
+          },
+          "status": {
+            "$ref": "#/components/schemas/status"
+          }
+        },
+        "required": [
+          "status",
+          "meta",
+          "data"
+        ],
+        "type": "object"
+      },
+      "Policy": {
+        "properties": {
+          "destinationlistids": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "ruleid": {
+            "nullable": "true",
+            "type": "number"
+          },
+          "rulesetid": {
+            "nullable": "true",
+            "type": "number"
+          },
+          "timebasedrule": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "destinationlistids",
+          "ruleid",
+          "rulesetid",
+          "timebasedrule"
+        ],
+        "type": "object"
+      },
+      "PrivateApplicationGroup": {
+        "properties": {
+          "id": {
+            "nullable": "true",
+            "type": "number"
+          },
+          "label": {
+            "nullable": "true",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Protocol": {
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "type": "object"
+      },
+      "Record": {
+        "properties": {
+          "contentCategories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "firstSeen": {
+            "$ref": "#/components/schemas/firstSeen"
+          },
+          "firstSeenISO": {
+            "$ref": "#/components/schemas/firstSeenISO"
+          },
+          "lastSeen": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastSeenISO": {
+            "$ref": "#/components/schemas/lastSeenISO"
+          },
+          "maxTtl": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "minTtl": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "securityCategories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Records": {
+        "items": {
+          "$ref": "#/components/schemas/Record"
+        },
+        "type": "array"
+      },
+      "RequestAndConnectionCounts": {
+        "properties": {
+          "allowedrequests": {
+            "type": "number"
+          },
+          "blockedrequests": {
+            "type": "number"
+          },
+          "connectionevents": {
+            "type": "number"
+          },
+          "disconnectionevents": {
+            "type": "number"
+          },
+          "requests": {
+            "$ref": "#/components/schemas/reportingRequests"
+          }
+        },
+        "type": "object"
+      },
+      "RequestCounts": {
+        "properties": {
+          "allowedrequests": {
+            "type": "number"
+          },
+          "blockedrequests": {
+            "type": "number"
+          },
+          "requests": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "RiskScore": {
+        "properties": {
+          "indicators": {
+            "items": {
+              "properties": {
+                "indicator": {
+                  "type": "string"
+                },
+                "normalized_score": {
+                  "type": "integer"
+                },
+                "score": {
+                  "format": "float",
+                  "type": "number"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "risk_score": {
+            "format": "float",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "RuleFilterDestinationsExample": {
+        "additionalProperties": {
+          "oneOf": [
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "type": "object"
+      },
+      "RuleFilterSourcesExample": {
+        "additionalProperties": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "type": "object"
+      },
+      "RuleFilters": {
+        "additionalProperties": {
+          "oneOf": [
+            {
+              "$ref": "#/components/schemas/ruleConditions"
+            },
+            {
+              "$ref": "#/components/schemas/RuleSourceDestFilters"
+            }
+          ]
+        },
+        "properties": {
+          "attributeName": {
+            "$ref": "#/components/schemas/attributeName"
+          },
+          "attributeValue": {
+            "$ref": "#/components/schemas/attributeValue"
+          },
+          "ruleAction": {
+            "$ref": "#/components/schemas/ruleAction"
+          },
+          "ruleDescription": {
+            "$ref": "#/components/schemas/ruleDescription"
+          },
+          "ruleIsDefault": {
+            "$ref": "#/components/schemas/ruleIsDefault"
+          },
+          "ruleIsEnabled": {
+            "$ref": "#/components/schemas/ruleIsEnabled"
+          },
+          "ruleName": {
+            "$ref": "#/components/schemas/policyRulesRuleName"
+          },
+          "rulePriority": {
+            "type": "string"
+          },
+          "settingName": {
+            "$ref": "#/components/schemas/settingName"
+          },
+          "settingValue": {
+            "$ref": "#/components/schemas/settingValue"
+          }
+        },
+        "type": "object"
+      },
+      "RuleSourceDestFilters": {
+        "properties": {
+          "destinations": {
+            "items": {
+              "$ref": "#/components/schemas/RuleFilterDestinationsExample"
+            },
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/RuleFilterSourcesExample"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "RulesResponse": {
+        "items": {
+          "properties": {
+            "createdAt": {
+              "$ref": "#/components/schemas/createdAtRule"
+            },
+            "modifiedAt": {
+              "$ref": "#/components/schemas/modifiedAtRule"
+            },
+            "modifiedBy": {
+              "$ref": "#/components/schemas/modifiedBy"
+            },
+            "organizationId": {
+              "$ref": "#/components/schemas/policyRulesOrganizationId"
+            },
+            "ruleAction": {
+              "$ref": "#/components/schemas/ruleAction"
+            },
+            "ruleDescription": {
+              "$ref": "#/components/schemas/ruleDescription"
+            },
+            "ruleId": {
+              "$ref": "#/components/schemas/policyRulesRuleId"
+            },
+            "ruleIsDefault": {
+              "$ref": "#/components/schemas/ruleIsDefault"
+            },
+            "ruleIsEnabled": {
+              "$ref": "#/components/schemas/ruleIsEnabled"
+            },
+            "ruleName": {
+              "$ref": "#/components/schemas/policyRulesRuleName"
+            },
+            "rulePriority": {
+              "$ref": "#/components/schemas/rulePriority"
+            }
+          },
+          "required": [
+            "ruleId"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "SecurityCategory": {
+        "type": "string"
+      },
+      "SourceIp": {
+        "type": "string"
+      },
+      "SourcePort": {
+        "type": "number"
+      },
+      "TerminateSessions": {
+        "properties": {
+          "failed": {
+            "properties": {
+              "sessions": {
+                "$ref": "#/components/schemas/sessions"
+              },
+              "usernames": {
+                "$ref": "#/components/schemas/usernames"
+              }
+            },
+            "type": "object"
+          },
+          "message": {
+            "type": "string"
+          },
+          "statusCode": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "TerminateSessionsResponse",
+        "type": "object"
+      },
+      "Threat": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Time": {
+        "type": "string"
+      },
+      "Timestamp": {
+        "type": "number"
+      },
+      "TopCategory": {
+        "properties": {
+          "bandwidth": {
+            "$ref": "#/components/schemas/bandwidth"
+          },
+          "category": {
+            "$ref": "#/components/schemas/reportingCategory"
+          },
+          "count": {
+            "type": "number"
+          },
+          "rank": {
+            "$ref": "#/components/schemas/rank"
+          }
+        },
+        "required": [
+          "category",
+          "count",
+          "rank"
+        ],
+        "type": "object"
+      },
+      "TopDestination": {
+        "properties": {
+          "bandwidth": {
+            "$ref": "#/components/schemas/bandwidth"
+          },
+          "categories": {
+            "$ref": "#/components/schemas/categories"
+          },
+          "count": {
+            "type": "number"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/RequestCounts"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "policycategories": {
+            "items": {
+              "$ref": "#/components/schemas/reportingCategory"
+            },
+            "type": "array"
+          },
+          "rank": {
+            "$ref": "#/components/schemas/rank"
+          }
+        },
+        "required": [
+          "bandwidth",
+          "categories",
+          "count",
+          "counts",
+          "domain",
+          "policycategories",
+          "rank"
+        ],
+        "type": "object"
+      },
+      "TopIdentity": {
+        "properties": {
+          "bandwidth": {
+            "$ref": "#/components/schemas/bandwidth"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/RequestAndConnectionCounts"
+          },
+          "identity": {
+            "$ref": "#/components/schemas/reportingIdentity"
+          },
+          "rank": {
+            "$ref": "#/components/schemas/rank"
+          },
+          "requests": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "bandwidth",
+          "counts",
+          "identity",
+          "rank",
+          "requests"
+        ],
+        "type": "object"
+      },
+      "TopThreats": {
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "threat": {
+            "type": "string"
+          },
+          "threattype": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "count",
+          "threat",
+          "threattype"
+        ],
+        "type": "object"
+      },
+      "UnauthorizedError": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "statusCode": {
+            "type": "integer"
+          },
+          "txId": {
+            "type": "string"
+          }
+        },
+        "title": "destinationListsUnauthorized",
+        "type": "object"
+      },
+      "access": {
+        "enum": [
+          "allow",
+          "block",
+          "url_proxy",
+          "no_decrypt",
+          "warn",
+          "none",
+          "thirdparty_block"
+        ],
+        "type": "string"
+      },
+      "allapplications": {
+        "items": {
+          "$ref": "#/components/schemas/reportingApplication"
+        },
+        "type": "array"
+      },
+      "attributeName": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/attributeNameSource"
+          },
+          {
+            "$ref": "#/components/schemas/attributeNameSourceComposite"
+          },
+          {
+            "$ref": "#/components/schemas/attributeNameDestination"
+          },
+          {
+            "$ref": "#/components/schemas/attributeNameDestinationComposite"
+          }
+        ]
+      },
+      "attributeNameDestination": {
+        "enum": [
+          "umbrella.destination.all",
+          "umbrella.destination.networkObjectIds",
+          "umbrella.destination.networkObjectGroupIds",
+          "umbrella.destination.serviceObjectIds",
+          "umbrella.destination.serviceObjectGroupIds",
+          "umbrella.destination.application_ids",
+          "umbrella.destination.application_list_ids",
+          "umbrella.destination.private_application_ids",
+          "umbrella.destination.private_application_group_ids",
+          "umbrella.destination.category_ids",
+          "umbrella.destination.category_list_ids",
+          "umbrella.destination.destination_list_ids",
+          "umbrella.destination.logical_operator",
+          "umbrella.destination.geolocations",
+          "umbrella.destination.private_resource_ids"
+        ],
+        "type": "string"
+      },
+      "attributeNameDestinationComposite": {
+        "enum": [
+          "umbrella.destination.ip_address",
+          "umbrella.destination.port",
+          "umbrella.destination.network_protocol"
+        ],
+        "type": "string"
+      },
+      "attributeNameSource": {
+        "enum": [
+          "umbrella.source.all",
+          "umbrella.source.networkObjectIds",
+          "umbrella.source.networkObjectGroupIds",
+          "umbrella.source.identity_type_ids",
+          "umbrella.source.ip_address",
+          "umbrella.source.identity_ids"
+        ],
+        "type": "string"
+      },
+      "attributeNameSourceComposite": {
+        "enum": [
+          "umbrella.source.ip_address"
+        ],
+        "type": "string"
+      },
+      "attributeOperator": {
+        "enum": [
+          "=",
+          "INTERSECT",
+          "AND",
+          "IN"
+        ],
+        "type": "string"
+      },
+      "attributeValue": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "$ref": "#/components/schemas/attributeValueArrayIntegers"
+          },
+          {
+            "$ref": "#/components/schemas/attributeValueNetworkServiceObjects"
+          }
+        ]
+      },
+      "attributeValueArrayIntegers": {
+        "items": {
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "attributeValueNetworkServiceObjects": {
+        "enum": [
+          "(umbrella.destination.networkObjectIds && umbrella.destination.serviceObjectIds)",
+          "(umbrella.destination.networkObjectGroupIds && umbrella.destination.serviceObjectGroupIds)",
+          "((umbrella.destination.networkObjectIds || umbrella.destination.networkObjectGroupIds) && (umbrella.destination.serviceObjectIds || umbrella.destination.serviceObjectGroupIds))",
+          "(umbrella.destination.networkObjectIds && umbrella.destination.serviceObjectGroupIds)",
+          "(umbrella.destination.networkObjectGroupIds && umbrella.destination.serviceObjectIds)",
+          "((umbrella.destination.networkObjectIds || umbrella.destination.networkObjectGroupIds) && umbrella.destination.serviceObjectIds)",
+          "((umbrella.destination.networkObjectIds || umbrella.destination.networkObjectGroupIds) && umbrella.destination.serviceObjectGroupIds)",
+          "((umbrella.destination.serviceObjectIds || umbrella.destination.serviceObjectGroupIds) && umbrella.destination.networkObjectIds)",
+          "(umbrella.destination.networkObjectGroupIds && (umbrella.destination.serviceObjectIds || umbrella.destination.serviceObjectGroupIds))"
+        ],
+        "type": "string"
+      },
+      "bandwidth": {
+        "nullable": "true",
+        "type": "number"
+      },
+      "bundleTypeIdCreate": {
+        "enum": [
+          2
+        ],
+        "type": "integer"
+      },
+      "bundleTypeIdCreateResponse": {
+        "enum": [
+          2
+        ],
+        "type": "integer"
+      },
+      "categories": {
+        "items": {
+          "$ref": "#/components/schemas/reportingCategory"
+        },
+        "type": "array"
+      },
+      "certificate": {
+        "properties": {
+          "certificateId": {
+            "$ref": "#/components/schemas/zeroTrustUserDevicesCertificateId"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revokedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "expired",
+              "revoked"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "certificateId",
+          "status",
+          "createdAt",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "certificates": {
+        "items": {
+          "$ref": "#/components/schemas/certificate"
+        },
+        "type": "array"
+      },
+      "comment": {
+        "type": "string"
+      },
+      "createdAtRule": {
+        "format": "date-time",
+        "readOnly": "true",
+        "type": "string"
+      },
+      "destination": {
+        "type": "string"
+      },
+      "destinationListsBundleTypeId": {
+        "enum": [
+          1,
+          2,
+          4
+        ],
+        "type": "integer"
+      },
+      "destinationListsId": {
+        "type": "integer"
+      },
+      "destinationListsName": {
+        "type": "string"
+      },
+      "destinationListsOrganizationId": {
+        "type": "integer"
+      },
+      "destinationListsServerError": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "statusCode": {
+            "type": "integer"
+          },
+          "txId": {
+            "type": "string"
+          }
+        },
+        "title": "ServerErr",
+        "type": "object"
+      },
+      "deviceCertificateInfo": {
+        "properties": {
+          "certificates": {
+            "$ref": "#/components/schemas/certificates"
+          },
+          "deviceId": {
+            "$ref": "#/components/schemas/deviceId"
+          }
+        },
+        "title": "deviceCertificateResponse",
+        "type": "object"
+      },
+      "deviceId": {
+        "readOnly": "true",
+        "type": "string"
+      },
+      "firstSeen": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "firstSeenISO": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "idDestinationString": {
+        "type": "string"
+      },
+      "identities": {
+        "items": {
+          "$ref": "#/components/schemas/reportingIdentity"
+        },
+        "type": "array"
+      },
+      "isGlobal": {
+        "type": "boolean"
+      },
+      "lastSeenISO": {
+        "type": "string"
+      },
+      "meta": {
+        "properties": {
+          "limit": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "modifiedAtRule": {
+        "format": "date-time",
+        "readOnly": "true",
+        "type": "string"
+      },
+      "modifiedBy": {
+        "type": "string"
+      },
+      "policyRulesOrganizationId": {
+        "readOnly": "true",
+        "type": "integer"
+      },
+      "policyRulesRuleId": {
+        "readOnly": "true",
+        "type": "integer"
+      },
+      "policyRulesRuleName": {
+        "maxLength": 50,
+        "minLength": 2,
+        "pattern": "^[a-zA-Z0-9-_\\s]+$",
+        "type": "string"
+      },
+      "policyRulesRules": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "result": {
+            "$ref": "#/components/schemas/RulesResponse"
+          }
+        },
+        "type": "object"
+      },
+      "policycategories": {
+        "items": {
+          "$ref": "#/components/schemas/reportingCategory"
+        },
+        "type": "array"
+      },
+      "profileName": {
+        "type": "string"
+      },
+      "rank": {
+        "type": "number"
+      },
+      "reportingApplication": {
+        "properties": {
+          "category": {
+            "properties": {
+              "id": {
+                "type": "number"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "NBAR",
+              "AVC"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "reportingCategory": {
+        "properties": {
+          "deprecated": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "number"
+          },
+          "integration": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "reportingDataCenter": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "type": "object"
+      },
+      "reportingIdentity": {
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/IdentityType"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "type",
+          "deleted"
+        ],
+        "type": "object"
+      },
+      "reportingMeta": {
+        "type": "object"
+      },
+      "reportingRequests": {
+        "type": "number"
+      },
+      "reportingRule": {
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          },
+          "privateapplicationgroup": {
+            "$ref": "#/components/schemas/PrivateApplicationGroup"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "type": "object"
+      },
+      "reportingSummary": {
+        "properties": {
+          "applications": {
+            "type": "number"
+          },
+          "applicationsallowed": {
+            "type": "number"
+          },
+          "applicationsblocked": {
+            "type": "number"
+          },
+          "categories": {
+            "type": "number"
+          },
+          "domains": {
+            "type": "number"
+          },
+          "files": {
+            "type": "number"
+          },
+          "filetypes": {
+            "type": "number"
+          },
+          "identities": {
+            "type": "number"
+          },
+          "identitytypes": {
+            "type": "number"
+          },
+          "policycategories": {
+            "type": "number"
+          },
+          "policyrequests": {
+            "type": "number"
+          },
+          "requests": {
+            "type": "number"
+          },
+          "requestsallowed": {
+            "type": "number"
+          },
+          "requestsblocked": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "applications",
+          "applicationsallowed",
+          "applicationsblocked",
+          "categories",
+          "domains",
+          "files",
+          "filetypes",
+          "identities",
+          "identitytypes",
+          "policycategories",
+          "policyrequests",
+          "requests",
+          "requestsallowed",
+          "requestsblocked"
+        ],
+        "type": "object"
+      },
+      "ruleAction": {
+        "enum": [
+          "allow",
+          "block",
+          "warn",
+          "isolate"
+        ],
+        "type": "string"
+      },
+      "ruleConditions": {
+        "items": {
+          "properties": {
+            "attributeName": {
+              "$ref": "#/components/schemas/attributeName"
+            },
+            "attributeOperator": {
+              "$ref": "#/components/schemas/attributeOperator"
+            },
+            "attributeValue": {
+              "$ref": "#/components/schemas/attributeValue"
+            }
+          },
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "ruleDescription": {
+        "maxLength": 256,
+        "type": "string"
+      },
+      "ruleIsDefault": {
+        "type": "boolean"
+      },
+      "ruleIsEnabled": {
+        "type": "boolean"
+      },
+      "rulePriority": {
+        "type": "integer"
+      },
+      "sessions": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "settingName": {
+        "enum": [
+          "sse.decryption.logInternet",
+          "sse.decryption.logPrivate",
+          "sse.globalIPSEnabled",
+          "sse.ztaAuthnTimeoutEnabled",
+          "sse.tenantControlProfileId",
+          "sse.ztaAuthnTimeoutMinutes",
+          "sse.ztnaSessionTimeoutMinutes",
+          "umbrella.m365Compatibility",
+          "umbrella.posture.webProfileId",
+          "umbrella.posture.ipsProfileId",
+          "umbrella.posture.profileIdClientbased",
+          "umbrella.logLevel",
+          "umbrella.default.traffic"
+        ],
+        "type": "string"
+      },
+      "settingValue": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "integer"
+          },
+          {
+            "type": "boolean"
+          }
+        ]
+      },
+      "status": {
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text"
+        ],
+        "type": "object"
+      },
+      "type": {
+        "enum": [
+          "domain",
+          "url",
+          "ipv4"
+        ],
+        "type": "string"
+      },
+      "userDeviceCertificateInfo": {
+        "properties": {
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/deviceCertificateInfo"
+            },
+            "type": "array"
+          },
+          "userId": {
+            "$ref": "#/components/schemas/userId"
+          }
+        },
+        "title": "userDeviceCertificatesResponse",
+        "type": "object"
+      },
+      "userId": {
+        "readOnly": "true",
+        "type": "string"
+      },
+      "usernames": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "verdict": {
+        "enum": [
+          "allowed",
+          "blocked"
+        ],
+        "type": "string"
+      },
+      "vpnUserConnectionsAction": {
+        "default": "disconnect",
+        "enum": [
+          "disconnect"
+        ],
+        "type": "string"
+      },
+      "vpnUserConnectionsRegion": {
+        "type": "string"
+      },
+      "zeroTrustUserDevicesCertificateId": {
+        "type": "string"
+      }
+    },
+    "securitySchemes": {
+      "http": {
+        "scheme": "basic",
+        "type": "http"
+      },
+      "oauthFlow": {
+        "flows": {
+          "clientCredentials": {
+            "scopes": {
+              "deployments.internalnetworks:read": "Read deployments internal networks",
+              "deployments.internalnetworks:write": "Write deployments internal networks"
+            },
+            "tokenUrl": "https://api.sse.cisco.com/auth/v2/token"
+          }
+        },
+        "type": "oauth2"
+      }
+    }
+  },
+  "info": {
+    "title": "Cisco Secure Access API"
+  },
+  "openapi": "3.0.2",
+  "paths": {
+    "/activity/dns": {
+      "get": {
+        "operationId": "getActivityDns",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/fromParam"
+          },
+          {
+            "$ref": "#/components/parameters/toParam"
+          },
+          {
+            "$ref": "#/components/parameters/reportingOffsetParam"
+          },
+          {
+            "$ref": "#/components/parameters/orderParam"
+          },
+          {
+            "$ref": "#/components/parameters/reportingLimitParam"
+          },
+          {
+            "$ref": "#/components/parameters/domainsParam"
+          },
+          {
+            "$ref": "#/components/parameters/categoriesParam"
+          },
+          {
+            "$ref": "#/components/parameters/policyCategoriesParam"
+          },
+          {
+            "$ref": "#/components/parameters/ipParam"
+          },
+          {
+            "$ref": "#/components/parameters/identityIdsParam"
+          },
+          {
+            "$ref": "#/components/parameters/identityTypesParam"
+          },
+          {
+            "$ref": "#/components/parameters/applicationIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/verdictParam"
+          },
+          {
+            "$ref": "#/components/parameters/threatsParam"
+          },
+          {
+            "$ref": "#/components/parameters/threatTypesParam"
+          },
+          {
+            "$ref": "#/components/parameters/filterNoisyDomainsParam"
+          },
+          {
+            "$ref": "#/components/parameters/timezoneParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "items": {
+                        "$ref": "#/components/schemas/ActivityDns"
+                      },
+                      "type": "array"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/reportingMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/reporting400Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/reporting401Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/reporting403Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/reporting404Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/reporting500Error"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "reports.granularEvents:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/activity/firewall": {
+      "get": {
+        "operationId": "getActivityFirewall",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/fromParam"
+          },
+          {
+            "$ref": "#/components/parameters/toParam"
+          },
+          {
+            "$ref": "#/components/parameters/reportingOffsetParam"
+          },
+          {
+            "$ref": "#/components/parameters/reportingLimitParam"
+          },
+          {
+            "$ref": "#/components/parameters/identityIdsParam"
+          },
+          {
+            "$ref": "#/components/parameters/ruleIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/verdictParam"
+          },
+          {
+            "$ref": "#/components/parameters/ipParam"
+          },
+          {
+            "$ref": "#/components/parameters/portsParam"
+          },
+          {
+            "$ref": "#/components/parameters/timezoneParam"
+          },
+          {
+            "$ref": "#/components/parameters/categoriesParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "items": {
+                        "$ref": "#/components/schemas/ActivityFirewall"
+                      },
+                      "type": "array"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/reportingMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/reporting400Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/reporting401Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/reporting403Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/reporting404Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/reporting500Error"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "reports.granularEvents:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/activity/proxy": {
+      "get": {
+        "operationId": "getActivityProxy",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/fromParam"
+          },
+          {
+            "$ref": "#/components/parameters/toParam"
+          },
+          {
+            "$ref": "#/components/parameters/orderParam"
+          },
+          {
+            "$ref": "#/components/parameters/reportingLimitParam"
+          },
+          {
+            "$ref": "#/components/parameters/reportingOffsetParam"
+          },
+          {
+            "$ref": "#/components/parameters/domainsParam"
+          },
+          {
+            "$ref": "#/components/parameters/urlsParam"
+          },
+          {
+            "$ref": "#/components/parameters/categoriesParam"
+          },
+          {
+            "$ref": "#/components/parameters/policyCategoriesParam"
+          },
+          {
+            "$ref": "#/components/parameters/ipParam"
+          },
+          {
+            "$ref": "#/components/parameters/portsParam"
+          },
+          {
+            "$ref": "#/components/parameters/identityIdsParam"
+          },
+          {
+            "$ref": "#/components/parameters/identityTypesParam"
+          },
+          {
+            "$ref": "#/components/parameters/applicationIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/verdictParam"
+          },
+          {
+            "$ref": "#/components/parameters/ruleIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/filenameParam"
+          },
+          {
+            "$ref": "#/components/parameters/securityOverriddenParam"
+          },
+          {
+            "$ref": "#/components/parameters/bundleIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/threatsParam"
+          },
+          {
+            "$ref": "#/components/parameters/threatTypesParam"
+          },
+          {
+            "$ref": "#/components/parameters/ampDispositionParam"
+          },
+          {
+            "$ref": "#/components/parameters/antivirusThreatsParam"
+          },
+          {
+            "$ref": "#/components/parameters/tenantControlsParam"
+          },
+          {
+            "$ref": "#/components/parameters/isolatedStateParam"
+          },
+          {
+            "$ref": "#/components/parameters/isolatedFileActionParam"
+          },
+          {
+            "$ref": "#/components/parameters/dataLossPreventionStateParam"
+          },
+          {
+            "$ref": "#/components/parameters/httpErrorsParam"
+          },
+          {
+            "$ref": "#/components/parameters/timezoneParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "items": {
+                        "$ref": "#/components/schemas/ActivityProxy"
+                      },
+                      "type": "array"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/reportingMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/reporting400Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/reporting401Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/reporting403Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/reporting404Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/reporting500Error"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "reports.granularEvents:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/admin/v2/vpn/userConnections": {
+      "get": {
+        "operationId": "getVpnSessions",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/vpnUserConnectionsOffset"
+          },
+          {
+            "$ref": "#/components/parameters/vpnUserConnectionsLimit"
+          },
+          {
+            "$ref": "#/components/parameters/region"
+          },
+          {
+            "$ref": "#/components/parameters/profileName"
+          },
+          {
+            "$ref": "#/components/parameters/vpnUserConnectionsSortBy"
+          },
+          {
+            "$ref": "#/components/parameters/vpnUserConnectionsSortOrder"
+          },
+          {
+            "$ref": "#/components/parameters/usernames"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ListVpnSessions"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalidRequestError"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/notFoundError"
+          },
+          "500": {
+            "$ref": "#/components/responses/internalServerError"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "admin.vpn:read"
+            ]
+          }
+        ]
+      },
+      "put": {
+        "operationId": "updateVpnConnections",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/VpnSessionsUpdate"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/TerminateSessionsResponse"
+          },
+          "207": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminateSessions"
+                }
+              }
+            },
+            "headers": {
+              "Content-Type": {
+                "$ref": "#/components/headers/Content-Type"
+              },
+              "Date": {
+                "$ref": "#/components/headers/Date"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalidRequestError"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/notFoundError"
+          },
+          "500": {
+            "$ref": "#/components/responses/internalServerError"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "admin.vpn:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/admin/v2/ztna/users/{userId}/deviceCertificates": {
+      "get": {
+        "operationId": "getZtaAllDeviceCertificates",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/userId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/userDeviceCertificatesResponse"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalidRequestError"
+          },
+          "401": {
+            "$ref": "#/components/responses/zeroTrustUserDevicesUnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/notFoundError"
+          },
+          "500": {
+            "$ref": "#/components/responses/internalServerError"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "admin.ztna.users:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/admin/v2/ztna/users/{userId}/devices/{deviceId}": {
+      "delete": {
+        "operationId": "deleteZtaDeviceCertificates",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/userId"
+          },
+          {
+            "$ref": "#/components/parameters/zeroTrustUserDevicesDeviceId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "headers": {
+              "Content-Type": {
+                "$ref": "#/components/headers/Content-Type"
+              },
+              "Date": {
+                "$ref": "#/components/headers/Date"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalidRequestError"
+          },
+          "401": {
+            "$ref": "#/components/responses/zeroTrustUserDevicesUnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/notFoundError"
+          },
+          "500": {
+            "$ref": "#/components/responses/internalServerError"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "admin.ztna.enrollment:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/identities": {
+      "get": {
+        "operationId": "getIdentitiesidentities",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/limitParamIdentitiesUtility"
+          },
+          {
+            "$ref": "#/components/parameters/reportingOffsetParam"
+          },
+          {
+            "$ref": "#/components/parameters/searchParam"
+          },
+          {
+            "$ref": "#/components/parameters/identityTypesParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "items": {
+                        "$ref": "#/components/schemas/reportingIdentity"
+                      },
+                      "type": "array"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/reportingMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/reporting400Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/reporting401Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/reporting403Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/reporting404Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/reporting500Error"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "reports.utilities:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/investigate/v2/bgp_routes/ip/{ip}/as_for_ip.json": {
+      "get": {
+        "operationId": "getBgpRoutesIp",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ip",
+            "required": "true",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "asn": {
+                      "type": "string"
+                    },
+                    "cidr": {
+                      "type": "string"
+                    },
+                    "creation_date": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "ir": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "headers": {
+              "Content-Type": {
+                "$ref": "#/components/headers/Content-Type"
+              },
+              "Date": {
+                "$ref": "#/components/headers/Date"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/investigate400Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/investigate401Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/investigate403Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/investigate404Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/investigate500Error"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "investigate.investigate:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/investigate/v2/domains/categorization/{domain}": {
+      "get": {
+        "operationId": "getDomainsCategorization",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/domainParam"
+          },
+          {
+            "$ref": "#/components/parameters/showLabels"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainCategorization"
+                }
+              }
+            },
+            "headers": {
+              "Content-Type": {
+                "$ref": "#/components/headers/Content-Type"
+              },
+              "Date": {
+                "$ref": "#/components/headers/Date"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/investigate400Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/investigate401Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/investigate403Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/investigate404Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/investigate500Error"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "investigate.investigate:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/investigate/v2/domains/risk-score/{domain}": {
+      "get": {
+        "operationId": "getDomainsRiskScore",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/domainParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskScore"
+                }
+              }
+            },
+            "headers": {
+              "Content-Type": {
+                "$ref": "#/components/headers/Content-Type"
+              },
+              "Date": {
+                "$ref": "#/components/headers/Date"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/investigate400Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/investigate401Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/investigate403Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/investigate404Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/investigate500Error"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "investigate.investigate:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/investigate/v2/pdns/ip/{ip}": {
+      "get": {
+        "operationId": "getPassiveDNSIp",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ip",
+            "required": "true",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/limitRecordsParam"
+          },
+          {
+            "$ref": "#/components/parameters/offsetParam"
+          },
+          {
+            "$ref": "#/components/parameters/sortorderParam"
+          },
+          {
+            "$ref": "#/components/parameters/sortbyParam"
+          },
+          {
+            "$ref": "#/components/parameters/recordTypeParam"
+          },
+          {
+            "$ref": "#/components/parameters/includeFeaturesParam"
+          },
+          {
+            "$ref": "#/components/parameters/minFirstSeenParam"
+          },
+          {
+            "$ref": "#/components/parameters/maxFirstSeenParam"
+          },
+          {
+            "$ref": "#/components/parameters/minLastSeenParam"
+          },
+          {
+            "$ref": "#/components/parameters/maxLastSeenParam"
+          },
+          {
+            "$ref": "#/components/parameters/sortCategoriesParam"
+          },
+          {
+            "$ref": "#/components/parameters/requiredCategoriesParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Records"
+                }
+              }
+            },
+            "headers": {
+              "Content-Type": {
+                "$ref": "#/components/headers/Content-Type"
+              },
+              "Date": {
+                "$ref": "#/components/headers/Date"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/investigate400Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/investigate401Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/investigate403Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/investigate404Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/investigate500Error"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "investigate.investigate:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/policies/v2/destinationlists": {
+      "get": {
+        "operationId": "getDestinationLists",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/destinationListsPaginationPageParam"
+          },
+          {
+            "$ref": "#/components/parameters/destinationListsPaginationLimitParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedDestinationListsResponse"
+                }
+              }
+            },
+            "headers": {
+              "Content-Type": {
+                "$ref": "#/components/headers/Content-Type"
+              },
+              "Date": {
+                "$ref": "#/components/headers/Date"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/destinationListsUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/destinationListsForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/destinationListsNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerErr"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "policies.destinationLists:read"
+            ]
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createDestinationList",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DestinationListCreate"
+              }
+            }
+          },
+          "required": "true"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DestinationListCreateResponse"
+                }
+              }
+            },
+            "headers": {
+              "Content-Type": {
+                "$ref": "#/components/headers/Content-Type"
+              },
+              "Date": {
+                "$ref": "#/components/headers/Date"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/destinationListsUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/destinationListsForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/destinationListsNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerErr"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "policies.destinationLists:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/policies/v2/destinationlists/{destinationListId}": {
+      "delete": {
+        "operationId": "deleteDestinationList",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/destinationListId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DestinationListDelete"
+                }
+              }
+            },
+            "headers": {
+              "Content-Type": {
+                "$ref": "#/components/headers/Content-Type"
+              },
+              "Date": {
+                "$ref": "#/components/headers/Date"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/destinationListsUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/destinationListsForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/destinationListsNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerErr"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "policies.destinationLists:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/policies/v2/destinationlists/{destinationListId}/destinations": {
+      "get": {
+        "operationId": "getDestinations",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/destinationListId"
+          },
+          {
+            "$ref": "#/components/parameters/destinationListsPaginationPageParam"
+          },
+          {
+            "$ref": "#/components/parameters/destinationListsPaginationLimitParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedDestinationObjectResponse"
+                }
+              }
+            },
+            "headers": {
+              "Content-Type": {
+                "$ref": "#/components/headers/Content-Type"
+              },
+              "Date": {
+                "$ref": "#/components/headers/Date"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/destinationListsUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/destinationListsForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/destinationListsNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerErr"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "policies.destinations:read"
+            ]
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createDestinations",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/destinationListId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "items": {
+                  "$ref": "#/components/schemas/DestinationCreateObject"
+                },
+                "type": "array"
+              }
+            }
+          },
+          "required": "true"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DestinationListResponse"
+                }
+              }
+            },
+            "headers": {
+              "Content-Type": {
+                "$ref": "#/components/headers/Content-Type"
+              },
+              "Date": {
+                "$ref": "#/components/headers/Date"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/destinationListsUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/destinationListsForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/destinationListsNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerErr"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "policies.destinations:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/policies/v2/destinationlists/{destinationListId}/destinations/remove": {
+      "delete": {
+        "operationId": "deleteDestinations",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/destinationListId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DestinationIdsList"
+              }
+            }
+          },
+          "required": "true"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DestinationListResponse"
+                }
+              }
+            },
+            "headers": {
+              "Content-Type": {
+                "$ref": "#/components/headers/Content-Type"
+              },
+              "Date": {
+                "$ref": "#/components/headers/Date"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/destinationListsUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/destinationListsForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/destinationListsNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerErr"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "policies.destinations:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/policies/v2/rules": {
+      "get": {
+        "operationId": "listRules",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/policyRulesOffset"
+          },
+          {
+            "$ref": "#/components/parameters/policyRulesLimit"
+          },
+          {
+            "$ref": "#/components/parameters/ruleName"
+          },
+          {
+            "$ref": "#/components/parameters/policyRulesFilters"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/policyRulesRules"
+                }
+              }
+            },
+            "headers": {
+              "Content-Type": {
+                "$ref": "#/components/headers/Content-Type"
+              },
+              "Date": {
+                "$ref": "#/components/headers/Date"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/policyRules400Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/policyRules401Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/policyRules403Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/policyRules404Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/policyRules500Error"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "policies.rules:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/summary": {
+      "get": {
+        "operationId": "getSummary",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/fromParam"
+          },
+          {
+            "$ref": "#/components/parameters/toParam"
+          },
+          {
+            "$ref": "#/components/parameters/reportingOffsetParam"
+          },
+          {
+            "$ref": "#/components/parameters/domainsParam"
+          },
+          {
+            "$ref": "#/components/parameters/urlsParam"
+          },
+          {
+            "$ref": "#/components/parameters/categoriesParam"
+          },
+          {
+            "$ref": "#/components/parameters/policyCategoriesParam"
+          },
+          {
+            "$ref": "#/components/parameters/ipParam"
+          },
+          {
+            "$ref": "#/components/parameters/portsParam"
+          },
+          {
+            "$ref": "#/components/parameters/identityIdsParam"
+          },
+          {
+            "$ref": "#/components/parameters/identityTypesParam"
+          },
+          {
+            "$ref": "#/components/parameters/applicationIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/verdictParam"
+          },
+          {
+            "$ref": "#/components/parameters/ruleIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/filenameParam"
+          },
+          {
+            "$ref": "#/components/parameters/securityOverriddenParam"
+          },
+          {
+            "$ref": "#/components/parameters/bundleIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/threatsParam"
+          },
+          {
+            "$ref": "#/components/parameters/threatTypesParam"
+          },
+          {
+            "$ref": "#/components/parameters/ampDispositionParam"
+          },
+          {
+            "$ref": "#/components/parameters/antivirusThreatsParam"
+          },
+          {
+            "$ref": "#/components/parameters/dataLossPreventionStateParam"
+          },
+          {
+            "$ref": "#/components/parameters/filterNoisyDomainsParam"
+          },
+          {
+            "$ref": "#/components/parameters/timezoneParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/reportingSummary"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/reportingMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/reporting400Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/reporting401Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/reporting403Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/reporting404Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/reporting500Error"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "reports.aggregations:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/top-categories": {
+      "get": {
+        "operationId": "getTopCategories",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/fromParam"
+          },
+          {
+            "$ref": "#/components/parameters/toParam"
+          },
+          {
+            "$ref": "#/components/parameters/offsetRequiredParam"
+          },
+          {
+            "$ref": "#/components/parameters/domainsParam"
+          },
+          {
+            "$ref": "#/components/parameters/urlsParam"
+          },
+          {
+            "$ref": "#/components/parameters/categoriesParam"
+          },
+          {
+            "$ref": "#/components/parameters/policyCategoriesParam"
+          },
+          {
+            "$ref": "#/components/parameters/ipParam"
+          },
+          {
+            "$ref": "#/components/parameters/identityIdsParam"
+          },
+          {
+            "$ref": "#/components/parameters/identityTypesParam"
+          },
+          {
+            "$ref": "#/components/parameters/applicationIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/verdictParam"
+          },
+          {
+            "$ref": "#/components/parameters/sha256Param"
+          },
+          {
+            "$ref": "#/components/parameters/securityOverriddenParam"
+          },
+          {
+            "$ref": "#/components/parameters/bundleIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/threatsParam"
+          },
+          {
+            "$ref": "#/components/parameters/threatTypesParam"
+          },
+          {
+            "$ref": "#/components/parameters/ampDispositionParam"
+          },
+          {
+            "$ref": "#/components/parameters/antivirusThreatsParam"
+          },
+          {
+            "$ref": "#/components/parameters/dataLossPreventionStateParam"
+          },
+          {
+            "$ref": "#/components/parameters/filterNoisyDomainsParam"
+          },
+          {
+            "$ref": "#/components/parameters/timezoneParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "items": {
+                        "$ref": "#/components/schemas/TopCategory"
+                      },
+                      "type": "array"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/reportingMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/reporting400Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/reporting401Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/reporting403Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/reporting404Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/reporting500Error"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "reports.aggregations:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/top-destinations": {
+      "get": {
+        "operationId": "getTopDestinations",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/fromParam"
+          },
+          {
+            "$ref": "#/components/parameters/toParam"
+          },
+          {
+            "$ref": "#/components/parameters/reportingLimitParam"
+          },
+          {
+            "$ref": "#/components/parameters/offsetRequiredParam"
+          },
+          {
+            "$ref": "#/components/parameters/domainsParam"
+          },
+          {
+            "$ref": "#/components/parameters/urlsParam"
+          },
+          {
+            "$ref": "#/components/parameters/categoriesParam"
+          },
+          {
+            "$ref": "#/components/parameters/policyCategoriesParam"
+          },
+          {
+            "$ref": "#/components/parameters/ipParam"
+          },
+          {
+            "$ref": "#/components/parameters/portsParam"
+          },
+          {
+            "$ref": "#/components/parameters/identityIdsParam"
+          },
+          {
+            "$ref": "#/components/parameters/identityTypesParam"
+          },
+          {
+            "$ref": "#/components/parameters/applicationIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/verdictParam"
+          },
+          {
+            "$ref": "#/components/parameters/sha256Param"
+          },
+          {
+            "$ref": "#/components/parameters/securityOverriddenParam"
+          },
+          {
+            "$ref": "#/components/parameters/bundleIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/threatsParam"
+          },
+          {
+            "$ref": "#/components/parameters/threatTypesParam"
+          },
+          {
+            "$ref": "#/components/parameters/ampDispositionParam"
+          },
+          {
+            "$ref": "#/components/parameters/antivirusThreatsParam"
+          },
+          {
+            "$ref": "#/components/parameters/dataLossPreventionStateParam"
+          },
+          {
+            "$ref": "#/components/parameters/filterNoisyDomainsParam"
+          },
+          {
+            "$ref": "#/components/parameters/timezoneParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "items": {
+                        "$ref": "#/components/schemas/TopDestination"
+                      },
+                      "type": "array"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/reportingMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/reporting400Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/reporting401Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/reporting403Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/reporting404Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/reporting500Error"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "reports.aggregations:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/top-identities": {
+      "get": {
+        "operationId": "getTopIdentities",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/fromParam"
+          },
+          {
+            "$ref": "#/components/parameters/toParam"
+          },
+          {
+            "$ref": "#/components/parameters/reportingLimitParam"
+          },
+          {
+            "$ref": "#/components/parameters/reportingOffsetParam"
+          },
+          {
+            "$ref": "#/components/parameters/domainsParam"
+          },
+          {
+            "$ref": "#/components/parameters/urlsParam"
+          },
+          {
+            "$ref": "#/components/parameters/categoriesParam"
+          },
+          {
+            "$ref": "#/components/parameters/policyCategoriesParam"
+          },
+          {
+            "$ref": "#/components/parameters/ipParam"
+          },
+          {
+            "$ref": "#/components/parameters/portsParam"
+          },
+          {
+            "$ref": "#/components/parameters/identityIdsParam"
+          },
+          {
+            "$ref": "#/components/parameters/identityTypesParam"
+          },
+          {
+            "$ref": "#/components/parameters/applicationIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/verdictParam"
+          },
+          {
+            "$ref": "#/components/parameters/sha256Param"
+          },
+          {
+            "$ref": "#/components/parameters/securityOverriddenParam"
+          },
+          {
+            "$ref": "#/components/parameters/bundleIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/threatsParam"
+          },
+          {
+            "$ref": "#/components/parameters/threatTypesParam"
+          },
+          {
+            "$ref": "#/components/parameters/ampDispositionParam"
+          },
+          {
+            "$ref": "#/components/parameters/antivirusThreatsParam"
+          },
+          {
+            "$ref": "#/components/parameters/dataLossPreventionStateParam"
+          },
+          {
+            "$ref": "#/components/parameters/filterNoisyDomainsParam"
+          },
+          {
+            "$ref": "#/components/parameters/timezoneParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "items": {
+                        "$ref": "#/components/schemas/TopIdentity"
+                      },
+                      "type": "array"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/reportingMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/reporting400Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/reporting401Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/reporting403Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/reporting404Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/reporting500Error"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "reports.aggregations:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/top-threats": {
+      "get": {
+        "operationId": "getTopThreats",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/fromParam"
+          },
+          {
+            "$ref": "#/components/parameters/toParam"
+          },
+          {
+            "$ref": "#/components/parameters/reportingLimitParam"
+          },
+          {
+            "$ref": "#/components/parameters/reportingOffsetParam"
+          },
+          {
+            "$ref": "#/components/parameters/domainsParam"
+          },
+          {
+            "$ref": "#/components/parameters/categoriesParam"
+          },
+          {
+            "$ref": "#/components/parameters/policyCategoriesParam"
+          },
+          {
+            "$ref": "#/components/parameters/ipParam"
+          },
+          {
+            "$ref": "#/components/parameters/identityIdsParam"
+          },
+          {
+            "$ref": "#/components/parameters/identityTypesParam"
+          },
+          {
+            "$ref": "#/components/parameters/applicationIdParam"
+          },
+          {
+            "$ref": "#/components/parameters/verdictParam"
+          },
+          {
+            "$ref": "#/components/parameters/threatsParam"
+          },
+          {
+            "$ref": "#/components/parameters/threatTypesParam"
+          },
+          {
+            "$ref": "#/components/parameters/filterNoisyDomainsParam"
+          },
+          {
+            "$ref": "#/components/parameters/timezoneParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "items": {
+                        "$ref": "#/components/schemas/TopThreats"
+                      },
+                      "type": "array"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/reportingMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/reporting400Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/reporting401Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/reporting403Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/reporting404Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/reporting500Error"
+          }
+        },
+        "security": [
+          {
+            "oauthFlow": [
+              "reports.aggregations:read"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "security": [
+    {
+      "http": []
+    },
+    {
+      "oauthFlow": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://api.sse.cisco.com"
+    },
+    {
+      "url": "https://api.sse.cisco.com/reports.{region}/v2",
+      "variables": {
+        "region": {
+          "default": "us",
+          "enum": [
+            "us",
+            "eu"
+          ]
+        }
+      }
+    },
+    {
+      "url": "https://api.sse.cisco.com/{basePath}",
+      "variables": {
+        "basePath": {
+          "default": "reports/v2"
+        }
+      }
+    }
+  ]
+}
