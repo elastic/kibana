@@ -180,6 +180,29 @@ describe('shouldSkipFtrTests', () => {
     expect(shouldSkipFtrTests(new Set(), ['x-pack/.i18nrc.json', '.i18nrc.json'])).toBe(true);
   });
 
+  it('ignores Jest TypeScript test files but keeps FTR suite inputs relevant', async () => {
+    expect(
+      await getFtrSelection([
+        'x-pack/platform/plugins/shared/fleet/public/applications/fleet/index.test.tsx',
+      ])
+    ).toEqual({ mode: 'skip', modules: [] });
+    expect(
+      await getFtrSelection([
+        'x-pack/platform/plugins/shared/fleet/public/applications/fleet/index.test.tsx',
+        'x-pack/platform/plugins/shared/fleet/public/plugin.ts',
+      ])
+    ).toEqual({ mode: 'full' });
+    expect(
+      shouldSkipFtrTests(new Set(), ['x-pack/platform/test/functional/apps/foo.test.ts'])
+    ).toBe(false);
+    expect(shouldSkipFtrTests(new Set(), ['src/platform/test/api_integration/foo.test.ts'])).toBe(
+      false
+    );
+    expect(
+      shouldSkipFtrTests(new Set(), ['x-pack/solutions/security/test_suites/foo.test.ts'])
+    ).toBe(false);
+  });
+
   it('returns false for uncategorized diffs that are not irrelevant noise', () => {
     expect(shouldSkipFtrTests(new Set(), ['some_random_root_script.sh'])).toBe(false);
   });
@@ -324,6 +347,11 @@ describe('getFtrSelection', () => {
       mode: 'skip',
       modules: [],
     });
+    expect(
+      await getFtrSelection([
+        'src/platform/packages/private/kbn-workflow-step-schema-cli/generated/index.json',
+      ])
+    ).toEqual({ mode: 'skip', modules: ['@kbn/workflow-step-schema-cli'] });
   });
 });
 

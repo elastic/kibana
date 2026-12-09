@@ -124,16 +124,16 @@ const formatTestType = (
     decision.mode === 'full' ? ` (full: ${decision.reason})` : ''
   }`;
 
-/** Records the on-merge shadow selection for Jest/FTR as an artifact and annotation; never throws. */
+/** Records the on-merge selection for Jest/FTR as an artifact and annotation; never throws. */
 export async function recordOnMergeShadow(
   bk: BuildkiteClient,
   configs: ShadowConfigs
-): Promise<void> {
+): Promise<OnMergeShadowResult | null> {
   try {
     const selection = parseOnMergeSelection(bk.getMetadata(ON_MERGE_SELECTION_METADATA_KEY));
     if (!selection) {
       console.log('On-merge shadow: no selection recorded by Pre-Build, skipping');
-      return;
+      return null;
     }
 
     const result = await computeOnMergeShadow(selection, configs);
@@ -143,16 +143,24 @@ export async function recordOnMergeShadow(
       'on-merge-selective-shadow-jest-ftr',
       'info',
       [
-        `On-merge selective testing (shadow) for Jest/FTR — ${
+        `On-merge selective testing selection for Jest/FTR — ${
           result.changedFiles ?? 'n/a'
-        } changed file(s); all configs still run:`,
+        } changed file(s):`,
         '',
         formatTestType('Jest unit', result.jestUnit),
         formatTestType('Jest integration', result.jestIntegration),
         formatTestType('FTR', result.ftr),
       ].join('\n')
     );
+    return result;
   } catch (error) {
     console.error('On-merge shadow selection failed (ignored)', error);
+    return null;
   }
 }
+
+/** Only a validated selective FTR decision with no selected configs can skip on-merge FTR. */
+export const shouldSkipOnMergeFtr = (result: OnMergeShadowResult | null): boolean =>
+  result?.ftr.decision.mode === 'selective' &&
+  result.ftr.selection.mode === 'skip' &&
+  result.ftr.selected === 0;

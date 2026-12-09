@@ -92,6 +92,8 @@ export function loadRunOrderConfig() {
     onMergeSelectiveMode: isOnMerge
       ? parseOnMergeSelectiveMode(process.env.ON_MERGE_SELECTIVE_MODE)
       : 'off',
+    onMergeSkipFtrWhenUnaffected:
+      isOnMerge && process.env.ON_MERGE_SKIP_FTR_WHEN_UNAFFECTED === 'true',
     useSelectiveTesting:
       (Boolean(process.env.GITHUB_PR_NUMBER) || isMergeQueue) &&
       !(parseCsvEnv('GITHUB_PR_LABELS') ?? []).includes(PREVENT_SELECTIVE_TESTS_LABEL),

@@ -28,7 +28,7 @@ jest.mock('./selective_testing.ts', () => ({
 
 import type { OnMergeSelection } from '../../on-merge/selection.ts';
 import { fullSelection } from '../../on-merge/selection.ts';
-import { computeOnMergeShadow } from './on_merge_shadow.ts';
+import { computeOnMergeShadow, shouldSkipOnMergeFtr } from './on_merge_shadow.ts';
 
 const COMMIT = 'c'.repeat(40);
 const BASE = 'b'.repeat(40);
@@ -106,6 +106,7 @@ describe('computeOnMergeShadow', () => {
       selected: 0,
       selection: { mode: 'skip', modules: ['@kbn/scout'] },
     });
+    expect(shouldSkipOnMergeFtr(result)).toBe(true);
   });
 
   it('reports the selected solution config count', async () => {
@@ -118,6 +119,7 @@ describe('computeOnMergeShadow', () => {
       selected: 3,
       selection: { mode: 'solution', solution: 'observability' },
     });
+    expect(shouldSkipOnMergeFtr(result)).toBe(false);
   });
 
   it('skips Jest and FTR for Scout-test-only diffs', async () => {
@@ -145,5 +147,20 @@ describe('computeOnMergeShadow', () => {
       jestIntegration: { selected: 1 },
       ftr: { selected: 10 },
     });
+    expect(shouldSkipOnMergeFtr(result)).toBe(false);
+  });
+
+  it('fails closed without a recorded result or when FTR was forced full', async () => {
+    expect(shouldSkipOnMergeFtr(null)).toBe(false);
+
+    mockResolveSelectiveTestingChanges.mockReturnValue([
+      'src/platform/plugins/shared/discover/test/scout/ui/tests/foo.spec.ts',
+    ]);
+    const result = await computeOnMergeShadow(
+      selection({ ftr: { mode: 'full', reason: 'previous FTR run failed' } }),
+      CONFIGS
+    );
+    expect(result.ftr).toMatchObject({ selected: 10, selection: { mode: 'full' } });
+    expect(shouldSkipOnMergeFtr(result)).toBe(false);
   });
 });

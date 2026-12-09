@@ -80,6 +80,7 @@ export const FTR_EXCLUDED_MODULES: ReadonlySet<string> = new Set([
   '@kbn/eslint-plugin-kbn-ui',
   '@kbn/eslint-plugin-kbn-monaco',
   '@kbn/check-kibana-settings-cli',
+  '@kbn/workflow-step-schema-cli',
 ]);
 
 /** Always keep FTR on when these paths change. */
@@ -90,6 +91,10 @@ export const FTR_CRITICAL_PATHS: readonly string[] = [
   '.buildkite/scripts/steps/functional/**',
   '.buildkite/pipeline-utils/ci-stats/pick_test_group_run_order/**',
   '.buildkite/pipeline-utils/affected-packages/**',
+  // FTR suites and fixtures take precedence over the Jest test-file exclusion below.
+  '**/test/functional/**',
+  '**/test/api_integration/**',
+  '**/test_suites/**',
   'scripts/functional_tests.js',
   'scripts/functional_tests_server.js',
   'scripts/functional_test_runner.js',
@@ -131,6 +136,8 @@ export const FTR_IRRELEVANT_PATHS: readonly string[] = [
   '.backportrc.json',
   // Scout (Playwright) test trees never affect FTR, whichever module owns them.
   '**/test/scout{_*,}/**',
+  // Jest test bodies do not run in FTR; keep shared source and FTR suites relevant.
+  '**/*.test.{ts,tsx}',
   // Enforced in Build Kibana Distribution; cannot affect FTR runtime.
   'packages/kbn-rspack-optimizer/limits.yml',
 ];

@@ -177,15 +177,27 @@ describe('loadRunOrderConfig', () => {
   it('keeps selective testing off on on-merge while exposing the shadow mode', () => {
     process.env.BUILDKITE_PIPELINE_SLUG = 'kibana-on-merge';
     process.env.ON_MERGE_SELECTIVE_MODE = 'shadow';
+    process.env.ON_MERGE_SKIP_FTR_WHEN_UNAFFECTED = 'true';
     const cfg = loadRunOrderConfig();
     expect(cfg.isOnMerge).toBe(true);
     expect(cfg.onMergeSelectiveMode).toBe('shadow');
+    expect(cfg.onMergeSkipFtrWhenUnaffected).toBe(true);
     expect(cfg.useSelectiveTesting).toBe(false);
   });
 
   it('defaults the on-merge selective mode to off', () => {
     process.env.BUILDKITE_PIPELINE_SLUG = 'kibana-on-merge';
     expect(loadRunOrderConfig().onMergeSelectiveMode).toBe('off');
+    expect(loadRunOrderConfig().onMergeSkipFtrWhenUnaffected).toBe(false);
+  });
+
+  it('ignores the on-merge FTR skip flag outside on-merge or unless exactly true', () => {
+    process.env.ON_MERGE_SKIP_FTR_WHEN_UNAFFECTED = 'true';
+    expect(loadRunOrderConfig().onMergeSkipFtrWhenUnaffected).toBe(false);
+
+    process.env.BUILDKITE_PIPELINE_SLUG = 'kibana-on-merge';
+    process.env.ON_MERGE_SKIP_FTR_WHEN_UNAFFECTED = 'enabled';
+    expect(loadRunOrderConfig().onMergeSkipFtrWhenUnaffected).toBe(false);
   });
 
   it('does not throw on an invalid on-merge selective mode', () => {

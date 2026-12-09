@@ -20,7 +20,7 @@ import { AGENT_DISK_GIB, DURATION_PERCENTILE, JEST_AGENTS, STEP_KEYS } from './c
 import { loadRunOrderConfig } from './env_config.ts';
 import { ftrManifest } from './ftr_manifests.ts';
 import { discoverJestIntegrationConfigs, discoverJestUnitConfigs } from './jest_configs.ts';
-import { recordOnMergeShadow } from './on_merge_shadow.ts';
+import { recordOnMergeShadow, shouldSkipOnMergeFtr } from './on_merge_shadow.ts';
 import { queryMoonTestSelections } from '../../affected-packages/moon_test_tasks.ts';
 import type { MoonTestSelection, MoonTestTag } from '../../affected-packages/moon_test_tasks.ts';
 import { getRunGroup, getRunGroups, labelJestSubgroups } from './run_groups.ts';
@@ -97,11 +97,20 @@ export async function pickTestGroupRunOrder() {
     : [];
 
   if (config.isOnMerge && config.onMergeSelectiveMode === 'shadow') {
-    await recordOnMergeShadow(bk, {
+    const onMergeSelection = await recordOnMergeShadow(bk, {
       jestUnitConfigs,
       jestIntegrationConfigs,
       ftrManifestEntries,
     });
+    if (config.onMergeSkipFtrWhenUnaffected && shouldSkipOnMergeFtr(onMergeSelection)) {
+      console.log('Skipping on-merge FTR: recorded selective decision found no affected configs');
+      bk.setAnnotation(
+        'on-merge-ftr-excluded',
+        'info',
+        'On-merge FTR configs skipped: the recorded selective decision found no FTR impact.'
+      );
+      ftrManifestEntries = [];
+    }
   }
 
   if (selectiveChangedFiles !== null) {
