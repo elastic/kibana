@@ -108,4 +108,10 @@ export const registerWorkflowSteps = (
       (m) => m.matchAttackFingerprintsStepDefinition
     )
   );
+
+  workflowsExtensions.registerStepDefinition(() =>
+    import('./bulk_create_alert_notes_step/bulk_create_alert_notes_step').then(
+      (m) => m.bulkCreateAlertNotesStepDefinition
+    )
+  );
 };
