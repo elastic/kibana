@@ -527,7 +527,7 @@ describe('reconcileDirtyBuckets', () => {
 });
 
 describe('nextSyncDelay', () => {
-  const at = { now: NOW, checkpoint: new Date(CHECKPOINT).toISOString() };
+  const at = { now: NOW, checkpoint: new Date(CHECKPOINT).toISOString(), horizonMs: 2 * HOUR };
   const base: SyncDelayState = {
     syncDelaySeconds: 60,
     lateProbeStreak: 0,
@@ -536,9 +536,17 @@ describe('nextSyncDelay', () => {
     syncDelayCeilingSeconds: null,
     syncDelayCeilingUntil: null,
   };
-  // 4% of events late, 1% late, and none.
+  // A raise whose buckets now span the horizon, so the check is due.
+  const raised: SyncDelayState = {
+    ...base,
+    syncDelaySeconds: 300,
+    lateShareBeforeStep: 0.04,
+    syncDelaySince: new Date(CHECKPOINT - 2 * HOUR).toISOString(),
+  };
+  // 4% of events late, 2%, 0.2%, and none.
   const late = { probedEvents: 10_000, lateEvents: 400 };
   const halved = { probedEvents: 10_000, lateEvents: 200 };
+  const stragglers = { probedEvents: 10_000, lateEvents: 20 };
   const clean = { probedEvents: 10_000, lateEvents: 0 };
 
   it('waits one step longer after two probes in a row with at least 1% of events late', () => {
@@ -556,19 +564,25 @@ describe('nextSyncDelay', () => {
     });
   });
 
-  it('leaves a share below 1% to the probe, however many buckets it touches', () => {
+  it('counts a share below 1% as on time, however many buckets it touches', () => {
     expect(
       nextSyncDelay(
         { ...base, lateProbeStreak: 1 },
         { probedEvents: 1_000_000, lateEvents: 500 },
         at
       )
-    ).toEqual({ state: base, change: null });
+    ).toEqual({ state: { ...base, lateProbeStreak: -1 }, change: null });
+  });
+
+  it('leaves a raise alone until the buckets counted since span the horizon', () => {
+    const recent = { ...raised, syncDelaySince: new Date(CHECKPOINT - HOUR).toISOString() };
+
+    // Events later than an hour haven't reached those buckets yet, so they can't tell.
+    expect(nextSyncDelay(recent, clean, at)).toEqual({ state: recent, change: null });
+    expect(nextSyncDelay(recent, late, at)).toEqual({ state: recent, change: null });
   });
 
   it('keeps a raised wait once the late share has at least halved', () => {
-    const raised = { ...base, syncDelaySeconds: 300, lateShareBeforeStep: 0.04 };
-
     expect(nextSyncDelay(raised, halved, at)).toEqual({
       state: { ...raised, lateShareBeforeStep: null, lateProbeStreak: 1 },
       change: null,
@@ -576,7 +590,6 @@ describe('nextSyncDelay', () => {
   });
 
   it('goes back when waiting longer did not make fewer events late, and stays below that for a day', () => {
-    const raised = { ...base, syncDelaySeconds: 300, lateShareBeforeStep: 0.04 };
     const reverted = nextSyncDelay(raised, late, at);
 
     expect(reverted).toEqual({
@@ -592,7 +605,7 @@ describe('nextSyncDelay', () => {
     const again = nextSyncDelay({ ...reverted.state, lateProbeStreak: 1 }, late, at);
     expect(again.state.syncDelaySeconds).toBe(60);
     // A day later it may try again.
-    const dayLater = { now: NOW + 24 * HOUR, checkpoint: at.checkpoint };
+    const dayLater = { ...at, now: NOW + 24 * HOUR };
     expect(nextSyncDelay({ ...reverted.state, lateProbeStreak: 1 }, late, dayLater).change).toBe(
       'longer'
     );
@@ -604,16 +617,19 @@ describe('nextSyncDelay', () => {
     ).toEqual({ state: { ...base, syncDelaySeconds: 1800, lateProbeStreak: 2 }, change: null });
   });
 
-  it('waits one step less after a day of probes without a late event, and never below the first', () => {
+  it('waits one step less after a day of probes under 1% late, stragglers included', () => {
     expect(
-      nextSyncDelay({ ...base, syncDelaySeconds: 300, lateProbeStreak: -22 }, clean, at).state
+      nextSyncDelay({ ...base, syncDelaySeconds: 300, lateProbeStreak: -22 }, stragglers, at).state
     ).toEqual({ ...base, syncDelaySeconds: 300, lateProbeStreak: -23 });
     expect(
-      nextSyncDelay({ ...base, syncDelaySeconds: 300, lateProbeStreak: -23 }, clean, at)
+      nextSyncDelay({ ...base, syncDelaySeconds: 300, lateProbeStreak: -23 }, stragglers, at)
     ).toEqual({
       state: { ...base, syncDelaySeconds: 60, syncDelaySince: at.checkpoint },
       change: 'shorter',
     });
+  });
+
+  it('never waits less than the first step', () => {
     expect(nextSyncDelay({ ...base, lateProbeStreak: -23 }, clean, at)).toEqual({
       state: { ...base, lateProbeStreak: -24 },
       change: null,

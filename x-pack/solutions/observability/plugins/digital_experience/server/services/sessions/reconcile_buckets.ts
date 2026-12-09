@@ -585,9 +585,10 @@ export const LATE_SHARE = 0.01;
 /** Late probes in a row before the summaries wait longer. */
 export const LATE_PROBES_TO_WAIT_LONGER = 2;
 /**
- * Probes in a row that find nothing late before the summaries wait less. A wait long enough hides
- * the lateness it waits for, so only a long clean run says a shorter one would do; with hourly
- * probes, a day. Should it not, the wait goes back up two probes later.
+ * Probes in a row with under `LATE_SHARE` of events late before the summaries wait less. A wait long
+ * enough hides the lateness it waits for, so only a long run without it says a shorter one would
+ * do; with hourly probes, a day. Should it not, the wait goes back up two probes later. Fewer late
+ * events count as none, as nearly every application has a few stragglers.
  */
 export const CLEAN_PROBES_TO_WAIT_LESS = 24;
 /** How long a wait that did not help stays out of reach. */
@@ -596,7 +597,7 @@ export const SYNC_DELAY_CEILING_MS = 24 * HOUR_MS;
 export interface SyncDelayState {
   /** How recent an event may be and still wait for the next run. */
   syncDelaySeconds: number;
-  /** Late probes in a row (positive), or probes in a row with nothing late (negative). */
+  /** Late probes in a row (positive), or probes in a row with under `LATE_SHARE` late (negative). */
   lateProbeStreak: number;
   /** The checkpoint when the wait last changed: the buckets after it show how well it works. */
   syncDelaySince: string | null;
@@ -613,17 +614,20 @@ export type SyncDelayChange = 'longer' | 'shorter' | 'reverted' | null;
 /**
  * The wait after a probe. It goes one step of `SESSIONS_SYNC_DELAY_STEPS_SECONDS` longer once at
  * least `LATE_SHARE` of events arrives late in two probes in a row, and one step shorter after a long
- * run of probes with none late. A few late events are what the probe itself fixes, so they change
- * nothing; a share, unlike a count of late buckets, doesn't grow with traffic.
+ * run of probes with less. Fewer late events are what the probe itself fixes, and a share, unlike a
+ * count of late buckets, doesn't grow with traffic.
  *
  * Events late by more than any wait, from clients that were offline or whose clocks are wrong, keep
- * arriving late however long the summaries wait. So the first probe after a raise checks it: unless
- * the late share has at least halved, the wait goes back, and stays below that step for a day.
+ * arriving late however long the summaries wait. So a raise is checked: unless the late share has at
+ * least halved, the wait goes back, and stays below that step for a day. The check waits until the
+ * buckets counted since the raise span the horizon, as the share that raised it did: an event an
+ * hour late only reaches a bucket counted after the raise an hour after it. Until then the wait
+ * stays as it is.
  */
 export const nextSyncDelay = (
   state: SyncDelayState,
   { probedEvents, lateEvents }: Pick<ReconcileDirtyBucketsResult, 'probedEvents' | 'lateEvents'>,
-  { now, checkpoint }: { now: number; checkpoint: string }
+  { now, checkpoint, horizonMs }: { now: number; checkpoint: string; horizonMs: number }
 ): { state: SyncDelayState; change: SyncDelayChange } => {
   const steps: readonly number[] = SESSIONS_SYNC_DELAY_STEPS_SECONDS;
   const step = Math.max(0, steps.indexOf(state.syncDelaySeconds));
@@ -650,6 +654,10 @@ export const nextSyncDelay = (
   const share = lateEvents / probedEvents;
 
   if (current.lateShareBeforeStep !== null) {
+    const raisedAt = current.syncDelaySince === null ? null : Date.parse(current.syncDelaySince);
+    if (raisedAt !== null && Date.parse(checkpoint) - raisedAt < horizonMs) {
+      return { state: current, change: null };
+    }
     if (share > current.lateShareBeforeStep / 2 && step > 0) {
       return {
         state: moveTo(step - 1, {
@@ -672,11 +680,8 @@ export const nextSyncDelay = (
       ? { state: moveTo(longer, { lateShareBeforeStep: share }), change: 'longer' }
       : { state: { ...current, lateProbeStreak: streak }, change: null };
   }
-  if (lateEvents === 0) {
-    const streak = Math.min(0, current.lateProbeStreak) - 1;
-    return -streak >= CLEAN_PROBES_TO_WAIT_LESS && step > 0
-      ? { state: moveTo(step - 1), change: 'shorter' }
-      : { state: { ...current, lateProbeStreak: streak }, change: null };
-  }
-  return { state: { ...current, lateProbeStreak: 0 }, change: null };
+  const streak = Math.min(0, current.lateProbeStreak) - 1;
+  return -streak >= CLEAN_PROBES_TO_WAIT_LESS && step > 0
+    ? { state: moveTo(step - 1), change: 'shorter' }
+    : { state: { ...current, lateProbeStreak: streak }, change: null };
 };

@@ -706,10 +706,13 @@ describe('runSessionsTask', () => {
       it('goes back when waiting longer did not help, and says so', async () => {
         probeFinds(10_000, 400);
 
+        // Raised a horizon (3 hours) before the checkpoint, so the check is due.
+        const raisedAt = new Date(Date.parse(summarized.checkpoint) - 3 * 60 * MINUTE_MS);
         const { state } = await run({
           ...lateState,
           syncDelaySeconds: 300,
           lateShareBeforeStep: 0.04,
+          syncDelaySince: raisedAt.toISOString(),
         });
 
         expect(state).toEqual(
@@ -729,7 +732,7 @@ describe('runSessionsTask', () => {
           expect.objectContaining({ syncDelaySeconds: 300, lateProbeStreak: 0 })
         );
         expect(logger.info).toHaveBeenCalledWith(
-          'Digital Experience sessions: events no longer arrive late, so the summaries now wait 5 minutes for them, down from 15 minutes.'
+          'Digital Experience sessions: under 1% of events arrive late now, so the summaries wait 5 minutes for them, down from 15 minutes.'
         );
       });
 

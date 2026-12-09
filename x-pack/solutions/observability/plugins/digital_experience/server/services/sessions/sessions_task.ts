@@ -112,7 +112,7 @@ const bucketReconcileFields = {
   lastReconcileProbeAt: schema.maybe(schema.nullable(schema.string())),
   /** How recent an event may be and still wait for the next run; longer while events arrive late. */
   syncDelaySeconds: schema.maybe(schema.number()),
-  /** Late probes in a row (positive), or probes in a row with nothing late (negative). */
+  /** Late probes in a row (positive), or probes in a row with under 1% late (negative). */
   lateProbeStreak: schema.maybe(schema.number()),
   /** The checkpoint when the wait last changed: the buckets after it show how well it works. */
   syncDelaySince: schema.maybe(schema.nullable(schema.string())),
@@ -199,7 +199,7 @@ const logSyncDelayChange = (
     );
   } else if (change === 'shorter') {
     logger.info(
-      `${platform.label}: events no longer arrive late, so the summaries now wait ${minutesOf(
+      `${platform.label}: under 1% of events arrive late now, so the summaries wait ${minutesOf(
         after
       )} for them, down from ${minutesOf(before)}.`
     );
@@ -491,6 +491,7 @@ export const runSessionsTask = async ({
             const { state: delayed, change } = nextSyncDelay(syncDelay, reconciled, {
               now,
               checkpoint: result.checkpoint,
+              horizonMs: bucketConfig.horizonMs,
             });
             nextDelay = delayed;
             logSyncDelayChange(logger, platform, change, syncDelay, delayed, reconciled);
