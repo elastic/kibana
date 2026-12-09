@@ -1039,6 +1039,22 @@ describe('object-level security in the repository', () => {
         );
         expect([...getBulkWrites().keys()]).toEqual([`${ACL_TYPE}:new`]);
       });
+      it("ignores a caller's version without overwrite, as before", async () => {
+        mockCreatePreflight(notFoundDoc(ACL_TYPE, 'versioned'));
+        mockBulkWrites();
+
+        const { saved_objects: savedObjects } = await createRepository().bulkCreate([
+          { type: ACL_TYPE, id: 'versioned', attributes: { title: 'new' }, version: STALE_VERSION },
+        ]);
+
+        expect(getStatusCodes(savedObjects)).toEqual([['versioned', undefined]]);
+        expect(olsExtension.getInitialAcl).toHaveBeenCalledTimes(1);
+        expect(getBulkWrites().get(`${ACL_TYPE}:versioned`)).toMatchObject({
+          method: 'create',
+          action: expect.not.objectContaining({ if_seq_no: expect.anything() }),
+          source: { acl: STORED_INITIAL_ACL },
+        });
+      });
     });
 
     describe('#update', () => {

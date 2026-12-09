@@ -355,16 +355,19 @@ export const performBulkCreate = async <T>(
             initialNamespaces || getSavedObjectNamespaces(namespace, existingDocument);
           // With OLS, or when the overwrite keeps a stored ACL, the overwrite is bound to the
           // document it read, so that it never writes back access that was changed in between.
-          try {
-            ({ versionProperties, isBound } = olsHelper.getWriteVersion({
-              type,
-              id,
-              document: existingDocument,
-              version,
-              keepsAcl: true,
-            }));
-          } catch (versionError) {
-            return left({ id, type, error: errorContent(versionError) });
+          // Without overwrite, the write is a plain create, which ignores the caller's version.
+          if (overwrite) {
+            try {
+              ({ versionProperties, isBound } = olsHelper.getWriteVersion({
+                type,
+                id,
+                document: existingDocument,
+                version,
+                keepsAcl: true,
+              }));
+            } catch (versionError) {
+              return left({ id, type, error: errorContent(versionError) });
+            }
           }
           existingOriginId = existingDocument?._source?.originId;
           accessControl = existingDocument?._source?.accessControl;
