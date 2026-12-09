@@ -27,6 +27,9 @@ export interface EntityTablePreferences {
 
 export const NO_PREFERENCES: EntityTablePreferences = {};
 
+/** The sort of a table without one, a constant so `sortedRows` keeps its identity across renders. */
+const NO_SORTING: SortingColumns = [];
+
 /**
  * Column visibility, sorting and pagination of one results table. The choices live in
  * `preferences`, kept by the caller and not persisted beyond it (#6330). The table goes back to
@@ -46,7 +49,7 @@ export const useEntityTableState = ({
   // No sort keeps the server order: last seen, newest first.
   const {
     visibleColumns = defaultVisibleColumns,
-    sortingColumns = [],
+    sortingColumns = NO_SORTING,
     pageSize = DEFAULT_PAGE_SIZE,
   } = preferences;
   const [pageIndex, setPageIndex] = useState(0);
