@@ -632,7 +632,7 @@ describe('runSessionsTask', () => {
 
       expect(summarizeSessions).toHaveBeenCalledWith(
         expect.objectContaining({
-          bucketTracking: { bucketMs: 5 * MINUTE_MS, horizonMs: 2 * 60 * MINUTE_MS },
+          bucketTracking: { bucketMs: 5 * MINUTE_MS, horizonMs: 3 * 60 * MINUTE_MS },
         })
       );
       expect(reconcileDirtyBuckets).toHaveBeenCalledWith(
@@ -643,6 +643,25 @@ describe('runSessionsTask', () => {
           }),
         })
       );
+    });
+
+    it('logs what a probe found late, and nothing when it found nothing', async () => {
+      const lateState = { ...caughtUpState, bucketTrackedFrom: trackedFrom };
+      jest.mocked(reconcileDirtyBuckets).mockImplementationOnce(async ({ state }) => ({
+        state,
+        dirtyBuckets: 2,
+        rebuiltSessions: 3,
+        finished: true,
+      }));
+
+      await run(lateState);
+      expect(logger.info).toHaveBeenCalledWith(
+        'Digital Experience sessions: events arrived late in 2 buckets; rebuilt 3 sessions.'
+      );
+
+      jest.mocked(logger.info).mockClear();
+      await run(lateState);
+      expect(logger.info).not.toHaveBeenCalledWith(expect.stringContaining('arrived late'));
     });
 
     it('preserves regular-pass checkpoint and merged bucket counts when bucket reconcile fails', async () => {

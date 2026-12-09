@@ -57,10 +57,16 @@ export interface BucketReconcileConfig {
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 
+/**
+ * A probe recounts every bucket of the horizon, so how often it runs sets how many times each event
+ * is counted: hourly over three hours counts it three times, where every 5 minutes over two hours
+ * counted it 24 times. Late events are fixed within the hour instead. The horizon exceeds the
+ * interval by two hours, so an event up to about two hours late is still caught.
+ */
 export const BROWSER_RECONCILE_CONFIG: BucketReconcileConfig = {
   bucketMs: 5 * MINUTE_MS,
-  horizonMs: 2 * HOUR_MS,
-  probeIntervalMs: 5 * MINUTE_MS,
+  horizonMs: 3 * HOUR_MS,
+  probeIntervalMs: HOUR_MS,
 };
 
 /** A platform whose sessions a task of its own summarizes into an index of its own. */

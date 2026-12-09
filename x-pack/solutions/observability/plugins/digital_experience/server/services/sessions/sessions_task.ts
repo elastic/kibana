@@ -410,6 +410,14 @@ export const runSessionsTask = async ({
             signal,
           });
           bucketState = reconciled.state;
+          // How often events arrive late enough to need this is not known yet; this says so.
+          if (reconciled.dirtyBuckets > 0) {
+            logger.info(
+              `${platform.label}: events arrived late in ${reconciled.dirtyBuckets} buckets; rebuilt ${
+                reconciled.rebuiltSessions
+              } sessions${reconciled.finished ? '' : ', the rest are left for the next run'}.`
+            );
+          }
         } catch (error) {
           reconcileError = describeError(error);
           logErrorChange(logger, platform, state, reconcileError);

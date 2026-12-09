@@ -783,7 +783,12 @@ capacity. Failures are kept in the task's state, not thrown, so the next run
 retries from the same checkpoint, and status shows the error. A summary Elasticsearch refuses
 outright, such as one with a value longer than its mapping takes, is left out with a warning
 instead, so a single session can't hold up the window and everything behind it. Events that arrive later than the sync
-delay after their `@timestamp` are only summarized when another event of their session arrives.
+delay after their `@timestamp` are summarized when another event of their session arrives. Browser
+sessions also catch the ones that don't: the task counts the events of each 5-minute bucket of the
+last 3 hours as it summarizes them, and once an hour, when caught up, counts those buckets again. A
+bucket with more events than before had some arrive late, so the task rebuilds its sessions whose
+summary is missing or has fewer events than their raw events, or that gained a replay, and logs how
+many buckets and sessions it found. Events more than about two hours late are not caught.
 
 ### Where summaries are stored, and how they are deleted
 

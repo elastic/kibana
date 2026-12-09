@@ -22,13 +22,19 @@ import {
   type BucketCounts,
   type BucketReconcileState,
 } from './reconcile_buckets';
-import { BROWSER_RECONCILE_CONFIG, BROWSER_SESSIONS_PLATFORM } from './sessions_platforms';
+import { BROWSER_SESSIONS_PLATFORM, type BucketReconcileConfig } from './sessions_platforms';
 import { bucketEventCountsQuery } from './summary_queries';
 import { IDS_PER_QUERY } from './summarize_sessions';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const BUCKET_MS = 5 * MINUTE;
+/** The logic under test, apart from the cadence the browser platform ships with. */
+const CONFIG: BucketReconcileConfig = {
+  bucketMs: BUCKET_MS,
+  horizonMs: 2 * HOUR,
+  probeIntervalMs: 5 * MINUTE,
+};
 const NOW = Date.parse('2026-12-02T10:00:00.000Z');
 const CHECKPOINT = Date.parse('2026-12-02T09:59:00.000Z');
 
@@ -190,7 +196,7 @@ describe('reconcileDirtyBuckets', () => {
 
     const res = await reconcileDirtyBuckets({
       platform: BROWSER_SESSIONS_PLATFORM,
-      config: BROWSER_RECONCILE_CONFIG,
+      config: CONFIG,
       state: {},
       esClient,
       checkpointMs: CHECKPOINT,
@@ -219,7 +225,7 @@ describe('reconcileDirtyBuckets', () => {
 
     const res = await reconcileDirtyBuckets({
       platform: BROWSER_SESSIONS_PLATFORM,
-      config: BROWSER_RECONCILE_CONFIG,
+      config: CONFIG,
       state: {
         bucketCounts: { [String(Date.parse('2026-12-02T09:00:00.000Z'))]: 50 },
         bucketTrackedFrom: trackedFrom,
@@ -319,7 +325,7 @@ describe('reconcileDirtyBuckets', () => {
 
     const res = await reconcileDirtyBuckets({
       platform: BROWSER_SESSIONS_PLATFORM,
-      config: BROWSER_RECONCILE_CONFIG,
+      config: CONFIG,
       state,
       esClient,
       checkpointMs: CHECKPOINT,
@@ -371,7 +377,7 @@ describe('reconcileDirtyBuckets', () => {
 
     const res = await reconcileDirtyBuckets({
       platform: BROWSER_SESSIONS_PLATFORM,
-      config: BROWSER_RECONCILE_CONFIG,
+      config: CONFIG,
       state: {
         bucketCounts: { [String(dirtyBucketMs)]: 100 },
         bucketTrackedFrom: new Date(dirtyBucketMs).toISOString(),
@@ -465,7 +471,7 @@ describe('reconcileDirtyBuckets', () => {
     const prevProbe = new Date(NOW - 10 * MINUTE).toISOString();
     const res = await reconcileDirtyBuckets({
       platform: BROWSER_SESSIONS_PLATFORM,
-      config: BROWSER_RECONCILE_CONFIG,
+      config: CONFIG,
       state: {
         bucketCounts: { [String(b1)]: 10, [String(b2)]: 10 },
         bucketTrackedFrom: new Date(b1).toISOString(),
@@ -577,7 +583,7 @@ describe('reconcileDirtyBuckets', () => {
 
     const res = await reconcileDirtyBuckets({
       platform: BROWSER_SESSIONS_PLATFORM,
-      config: BROWSER_RECONCILE_CONFIG,
+      config: CONFIG,
       state: {
         bucketCounts: {},
         bucketTrackedFrom: new Date(b1).toISOString(),
@@ -630,7 +636,7 @@ describe('reconcileDirtyBuckets', () => {
 
     const res = await reconcileDirtyBuckets({
       platform: BROWSER_SESSIONS_PLATFORM,
-      config: BROWSER_RECONCILE_CONFIG,
+      config: CONFIG,
       state: {
         bucketCounts: { [String(bucketMs)]: 100 },
         bucketTrackedFrom: new Date(bucketMs).toISOString(),
