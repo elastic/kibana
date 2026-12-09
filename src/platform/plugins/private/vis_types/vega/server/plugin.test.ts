@@ -147,7 +147,7 @@ describe('VisTypeVegaPlugin (server)', () => {
       });
     });
 
-    test('logs a warning and leaves a panel it cannot represent unchanged', () => {
+    test('logs a warning and leaves a panel over the limits unchanged', () => {
       const { visualizations, logger } = setupPlugin({ legacyVegaPanelReplacementEnabled: true });
       const { replace } = getReplacement(visualizations);
       const spec = `// ${'x'.repeat(VEGA_MAX_SPEC_LENGTH)}`;
@@ -228,7 +228,7 @@ describe('VisTypeVegaPlugin (server)', () => {
         );
       });
 
-      test('logs a warning and keeps a visualization over the spec length limit', () => {
+      test('replaces a visualization over the spec length limit, and logs a warning', () => {
         const { visualizations, logger } = setupPlugin({ legacyVegaPanelReplacementEnabled: true });
         const { replaceByReference } = getReplacement(visualizations);
         const spec = `// ${'x'.repeat(VEGA_MAX_SPEC_LENGTH)}`;
@@ -238,13 +238,13 @@ describe('VisTypeVegaPlugin (server)', () => {
             ...byReferenceArgs,
             savedVis: { ...args.savedVis, params: { spec } } as SerializedVis,
           })
-        ).toBeUndefined();
+        ).toEqual(expect.objectContaining({ legacy_ref_id: 'legacy-vis' }));
         expect(logger.warn).toHaveBeenCalledWith(
-          `By-reference legacy Vega panel [legacy-vis] was not replaced with a vega panel, because its HJSON spec has ${spec.length} characters, over the limit of ${VEGA_MAX_SPEC_LENGTH}`
+          `By-reference legacy Vega panel [legacy-vis] was replaced with a vega panel, though its HJSON spec has ${spec.length} characters, over the limit of ${VEGA_MAX_SPEC_LENGTH}`
         );
       });
 
-      test('logs a warning and keeps a visualization over the filter limit', () => {
+      test('replaces a visualization over the filter limit, and logs a warning', () => {
         const { visualizations, logger } = setupPlugin({ legacyVegaPanelReplacementEnabled: true });
         const { replaceByReference } = getReplacement(visualizations);
         const filter = Array.from({ length: VEGA_MAX_FILTERS + 1 }, () => ({
@@ -257,9 +257,9 @@ describe('VisTypeVegaPlugin (server)', () => {
             ...byReferenceArgs,
             savedVis: { ...args.savedVis, data: { aggs: [], searchSource: { filter } } },
           })
-        ).toBeUndefined();
+        ).toEqual(expect.objectContaining({ legacy_ref_id: 'legacy-vis' }));
         expect(logger.warn).toHaveBeenCalledWith(
-          `By-reference legacy Vega panel [legacy-vis] was not replaced with a vega panel, because it has ${
+          `By-reference legacy Vega panel [legacy-vis] was replaced with a vega panel, though it has ${
             VEGA_MAX_FILTERS + 1
           } filters, over the limit of ${VEGA_MAX_FILTERS}`
         );

@@ -17,7 +17,7 @@ import type {
 } from '@kbn/core/server';
 import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
 import { VEGA_EMBEDDABLE_TYPE, VEGA_VIS_NAME } from '@kbn/vega-constants';
-import { getLegacyVegaReplacementPanel, getLegacyVegaUnsupportedReason } from '@kbn/vega-utils';
+import { getLegacyVegaExceededLimit, getLegacyVegaReplacementPanel } from '@kbn/vega-utils';
 import { toLegacyReferenceState } from '@kbn/visualizations-plugin/common/utils';
 import type { VegaLegacyReferenceState } from '../common/utils';
 import type {
@@ -67,14 +67,16 @@ export class VisTypeVegaPlugin implements Plugin<VisTypeVegaPluginSetup, VisType
       to: VEGA_EMBEDDABLE_TYPE,
       replace: (args) => {
         if (!this.legacyVegaPanelReplacementEnabled) return;
-        const result = getLegacyVegaReplacementPanel({ ...args, logger });
-        if ('unsupportedReason' in result) {
+        // The dashboard validates a by-value replacement and drops a panel that fails, so over-limit
+        // content stays legacy here, unlike by reference.
+        const exceededLimit = getLegacyVegaExceededLimit(args.savedVis);
+        if (exceededLimit) {
           logger.warn(
-            `Legacy Vega panel was not replaced with a vega panel, because ${result.unsupportedReason}`
+            `Legacy Vega panel was not replaced with a vega panel, because ${exceededLimit}`
           );
           return;
         }
-        return result.config satisfies VegaByValueState;
+        return getLegacyVegaReplacementPanel({ ...args, logger }) satisfies VegaByValueState;
       },
       replaceByReference: ({ savedObjectId, savedVis, panelConfig }) => {
         const keepLegacyPanel = (reason: string, level: 'debug' | 'warn' = 'warn'): undefined => {
@@ -87,18 +89,20 @@ export class VisTypeVegaPlugin implements Plugin<VisTypeVegaPluginSetup, VisType
           return keepLegacyPanel(`${LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG} is off`, 'debug');
         }
 
-        // The panel loads and converts the content itself, so only the limits are checked here.
-        let unsupportedReason: string | undefined;
+        // The panel loads and converts the content itself, so only the spec and limits are read here.
+        let exceededLimit: string | undefined;
         try {
-          unsupportedReason = getLegacyVegaUnsupportedReason(savedVis);
+          exceededLimit = getLegacyVegaExceededLimit(savedVis);
         } catch (e) {
-          unsupportedReason = e.message;
+          return keepLegacyPanel(e.message);
         }
-        if (unsupportedReason) return keepLegacyPanel(unsupportedReason);
 
-        logger.debug(
-          `By-reference legacy Vega panel [${savedObjectId}] was replaced with a vega panel`
-        );
+        const replaced = `By-reference legacy Vega panel [${savedObjectId}] was replaced with a vega panel`;
+        if (exceededLimit) {
+          logger.warn(`${replaced}, though ${exceededLimit}`);
+        } else {
+          logger.debug(replaced);
+        }
         // Vega ignores the legacy `uiState`, but the panel keeps it so saving stores it again.
         return toLegacyReferenceState(
           savedObjectId,
