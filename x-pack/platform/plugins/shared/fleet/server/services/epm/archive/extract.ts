@@ -5,12 +5,10 @@
  * 2.0.
  */
 
-import { finished } from 'stream/promises';
-
 import * as tar from 'tar';
 import yauzl from 'yauzl';
 
-import { bufferToStream, streamToBuffer } from '../streams';
+import { streamToBuffer } from '../streams';
 import type { ArchiveEntry } from '../../../../common/types';
 
 export async function untarBuffer(
@@ -19,46 +17,26 @@ export async function untarBuffer(
   onEntry = async (entry: ArchiveEntry): Promise<void> => {},
   shouldReadBuffer?: (path: string) => boolean
 ) {
-  const deflatedStream = bufferToStream(buffer);
-  const entryPromises: Array<Promise<void>> = [];
-  // Serialize onEntry calls: tar.list() Parser has no pause() API, so streamToBuffer
-  // reads for adjacent entries can overlap when the archive is memory-backed, but we
-  // chain onEntry invocations so at most one is running at a time.
-  let onEntryChain = Promise.resolve<void>(undefined);
-  const settleChain = () => {};
+  // List entries without extracting to disk. tar awaits each callback before advancing.
+  await tar.list({
+    input: buffer,
+    onEntry: async (entry) => {
+      const path = entry.path || '';
+      if (!filter({ path })) return;
 
-  // use tar.list vs .extract to avoid writing to disk
-  const inflateStream = tar.list().on('entry', (entry) => {
-    const path = entry.path || '';
-    if (!filter({ path })) return;
+      if (shouldReadBuffer && !shouldReadBuffer(path)) {
+        await onEntry({ path });
+        return;
+      }
 
-    if (shouldReadBuffer && !shouldReadBuffer(path)) {
-      const p = onEntryChain.then(() => onEntry({ path }));
-      onEntryChain = p.then(settleChain, settleChain);
-      entryPromises.push(p);
-      return;
-    }
-
-    // streamToBuffer must be called synchronously here to consume the entry stream
-    // before tar advances to the next entry; the resulting promise is awaited below.
-    const bufferPromise = streamToBuffer(entry as unknown as NodeJS.ReadableStream);
-    const p = onEntryChain
-      .then(() => bufferPromise)
-      .then((entryBuffer) => onEntry({ buffer: entryBuffer, path }));
-    onEntryChain = p.then(settleChain, settleChain);
-    entryPromises.push(p);
+      // bytes() returns a new array, so wrap its memory instead of copying it again.
+      const bytes = await entry.bytes();
+      await onEntry({
+        buffer: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+        path,
+      });
+    },
   });
-
-  deflatedStream.pipe(inflateStream);
-
-  try {
-    await finished(inflateStream);
-    await Promise.all(entryPromises);
-  } finally {
-    // If the stream errors, entry sub-streams may still be pending. Settle them
-    // silently so they never produce unhandled rejections; the stream error propagates.
-    await Promise.allSettled(entryPromises);
-  }
 }
 
 export async function unzipBuffer(
