@@ -4212,12 +4212,14 @@ describe('CasesService', () => {
         });
 
         const { svc, analyticsV2Writer, analyticsV2ActivityWriter } = makeServiceWithMockWriter();
-        await svc.bulkDeleteCaseEntities({
-          entities: [
-            { type: CASE_SAVED_OBJECT, id: 'case-A' },
-            { type: CASE_SAVED_OBJECT, id: 'case-B' },
-          ],
-        });
+        await expect(
+          svc.bulkDeleteCaseEntities({
+            entities: [
+              { type: CASE_SAVED_OBJECT, id: 'case-A' },
+              { type: CASE_SAVED_OBJECT, id: 'case-B' },
+            ],
+          })
+        ).resolves.toEqual(['case-A']);
 
         // Single bulk dispatch with only the successful case id — the
         // individual `deleteCase` path is unused on bulk operations now.
@@ -4262,6 +4264,20 @@ describe('CasesService', () => {
         expect(analyticsV2ActivityWriter.bulkDeleteActionsByCaseIds).toHaveBeenCalledWith([
           'case-A',
         ]);
+      });
+
+      it('logs the error and returns no case ids when the bulk delete fails', async () => {
+        unsecuredSavedObjectsClient.bulkDelete.mockRejectedValueOnce(new Error('es down'));
+
+        const { svc, analyticsV2Writer } = makeServiceWithMockWriter();
+        await expect(
+          svc.bulkDeleteCaseEntities({ entities: [{ type: CASE_SAVED_OBJECT, id: 'case-A' }] })
+        ).resolves.toEqual([]);
+
+        expect(mockLogger.error).toHaveBeenCalledWith(
+          expect.stringContaining('Error bulk deleting case entities')
+        );
+        expect(analyticsV2Writer.bulkDeleteCases).not.toHaveBeenCalled();
       });
     });
 
