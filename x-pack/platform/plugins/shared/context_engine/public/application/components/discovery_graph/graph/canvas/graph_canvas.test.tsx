@@ -139,7 +139,7 @@ describe('DiscoveryGraphCanvas', () => {
     expect(onFocusUp).toHaveBeenCalledTimes(1);
   });
 
-  it('calls onFocusChange with the node id when a focusable non-container circle is clicked', () => {
+  it('calls onFocusChange with the node id when a focusable non-container node is clicked', () => {
     const onFocusChange = jest.fn();
     renderCanvas({
       onFocusChange,
@@ -151,7 +151,7 @@ describe('DiscoveryGraphCanvas', () => {
     expect(onFocusChange).toHaveBeenCalledWith('type-a');
   });
 
-  it('does not call onFocusChange when a container circle is clicked', () => {
+  it('does not call onFocusChange when a container node is clicked', () => {
     const onFocusChange = jest.fn();
     renderCanvas({
       onFocusChange,

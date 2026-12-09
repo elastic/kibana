@@ -22,6 +22,19 @@ const groupNode: DiscoveryNode = {
   r: 120,
 };
 
+const typeNode: DiscoveryNode = {
+  id: 'type:fact.query',
+  level: 'type',
+  groupId: 'fact',
+  key: 'fact.query',
+  label: 'Query',
+  count: 4,
+  parentId: 'group:fact',
+  cx: 200,
+  cy: 300,
+  r: 40,
+};
+
 const kiNode: DiscoveryNode = {
   id: 'ki:idx:ki-1',
   level: 'ki',
@@ -70,6 +83,44 @@ describe('toFlowNode', () => {
         isContainer: true,
         isDimmed: false,
         isLabelVisible: false,
+      },
+    });
+  });
+
+  it('maps a type node to a diamond flow node with layout and interaction flags', () => {
+    const rendered: RenderedNode = {
+      node: typeNode,
+      isContainer: false,
+      isSelected: false,
+      isDimmed: true,
+      isLabelVisible: true,
+    };
+
+    const flow = toFlowNode(rendered);
+    const diameter = 2 * typeNode.r;
+
+    expect(flow).toEqual({
+      id: typeNode.id,
+      type: 'diamond',
+      position: getBoundingBoxOrigin(typeNode),
+      width: diameter,
+      height: diameter,
+      zIndex: LEVELS.type.depth,
+      focusable: false,
+      selectable: false,
+      draggable: false,
+      style: { pointerEvents: 'none' },
+      selected: false,
+      data: {
+        level: 'type',
+        groupId: 'fact',
+        label: typeNode.label,
+        count: typeNode.count,
+        r: typeNode.r,
+        dotR: undefined,
+        isContainer: false,
+        isDimmed: true,
+        isLabelVisible: true,
       },
     });
   });
