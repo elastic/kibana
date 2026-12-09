@@ -178,6 +178,7 @@ role_users.json
 
 # ignore Scout temp directory
 .scout
+**/test/scout*/**/.meta/
 
 # Playwright
 **/test-results/.last-run.json

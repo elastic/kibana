@@ -7,10 +7,10 @@ source .buildkite/scripts/common/util.sh
 .buildkite/scripts/bootstrap.sh
 
 echo '--- Update Scout Test Config Manifests'
-node scripts/scout.js update-test-config-manifests --concurrencyLimit 3
+node scripts/scout.js update-test-config-manifests --concurrencyLimit 4 --noSummary
 
 echo '--- Discover Playwright Configs and upload to Buildkite artifacts'
-node scripts/scout discover-playwright-configs --include-custom-servers --save
+node scripts/scout discover-playwright-configs --include-custom-servers --skip-manifest-update --save
 cp .scout/test_configs/scout_playwright_configs.json scout_playwright_configs.json
 # Contract: this artifact name is downloaded across BK steps by:
 #   - .buildkite/scripts/steps/test/scout/configs.sh (regular Scout pipeline)

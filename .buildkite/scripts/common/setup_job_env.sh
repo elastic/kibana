@@ -26,7 +26,6 @@ source .buildkite/scripts/common/util.sh
     kibana-purge-cloud-deployments | \
     kibana-renovate-helper | \
     kibana-report-flaky-tests | \
-    kibana-scout-update-metadata | \
     kibana-serverless-release-readiness | \
     kibana-tests | \
     kibana-tests-emergency)

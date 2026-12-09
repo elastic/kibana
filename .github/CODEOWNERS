@@ -4158,11 +4158,6 @@ pnpm-workspace.yaml @elastic/kibana-operations
 # Lint overrides
 /.oxlint/eui.mts @elastic/eui-team
 
-# Auto-generated Scout test metadata has no owner so the automated update PRs are auto-approved.
-/**/scout/.meta/**
-/**/scout/*/.meta/**
-/**/scout_*/.meta/**
-/**/scout_*/*/.meta/**
 
 # Checks to ensure ML models are not deployed
 /x-pack/platform/test/serverless/api_integration/test_suites/ml/ @elastic/search-ml-ux

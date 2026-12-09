@@ -41,6 +41,7 @@ import type {
   TargetType,
 } from '../tests_discovery/types';
 import { TARGET_TYPES } from '../tests_discovery/types';
+import { ensureScoutConfigManifests } from './manifests';
 
 // Re-export types for backward compatibility
 export type { FlattenedConfigGroup, ModuleDiscoveryInfo } from '../tests_discovery/types';
@@ -214,9 +215,7 @@ const assertRequestedConfigsExist = (
     throw createFailError(
       `The following requested Scout config(s) were not found among discovered Playwright configs:\n${missing
         .map((configPath) => `- ${configPath}`)
-        .join(
-          '\n'
-        )}\nEnsure the path is repo-relative and that a committed manifest exists for it (run 'node scripts/scout update-test-config-manifests').`
+        .join('\n')}\nEnsure the path is repo-relative and matches a known Scout Playwright config.`
     );
   }
 };
@@ -500,6 +499,7 @@ export const discoverPlaywrightConfigsCmd: Command<void> = {
     --save                    Validate and save enabled modules to '${SCOUT_PLAYWRIGHT_CONFIGS_PATH}'
     --flatten                 Output configs in flattened format grouped by mode, group, and scout command
                               (useful for Cloud test execution)
+    --skip-manifest-update    Skip running Moon Scout manifest tasks before reading manifests
 
   Examples:
     # Discover all deployment-agnostic configs
@@ -527,16 +527,25 @@ export const discoverPlaywrightConfigsCmd: Command<void> = {
   `,
   flags: {
     string: ['target', 'testing-scope', 'configs', 'targetAttribute'],
-    boolean: ['save', 'validate', 'flatten', 'include-custom-servers'],
+    boolean: ['save', 'validate', 'flatten', 'include-custom-servers', 'skip-manifest-update'],
     default: {
       target: 'all',
       save: false,
       validate: false,
       flatten: false,
       'include-custom-servers': false,
+      'skip-manifest-update': false,
     },
   },
-  run: ({ flagsReader, log }) => {
+  run: async ({ flagsReader, log }) => {
+    if (!flagsReader.boolean('skip-manifest-update')) {
+      await ensureScoutConfigManifests({
+        configPaths: parseRequestedConfigPaths(flagsReader.string('configs')),
+        testingScopePath: flagsReader.string('testing-scope'),
+        removeDangling: true,
+        log,
+      });
+    }
     runDiscoverPlaywrightConfigs(flagsReader, log);
   },
 };

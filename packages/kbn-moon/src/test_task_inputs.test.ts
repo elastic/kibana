@@ -50,6 +50,8 @@ describe('Moon Jest task inputs', () => {
     middle: middle
     app: app
     jest-tooling: jest-tooling
+    scout-tooling: scout-tooling
+    scout-helper: scout-helper
     '@kbn/scout': scout
 vcs:
   client: git
@@ -68,6 +70,7 @@ pipeline:
       'jest-unit-tests.yml',
       'jest-integration-tests.yml',
       'scout-tests.yml',
+      'test-helper.yml',
     ]) {
       copyFileSync(
         path.join(REPO_ROOT, '.moon/tasks', task),
@@ -77,7 +80,7 @@ pipeline:
     for (const [id, dependency] of [
       ['leaf', null],
       ['middle', 'leaf'],
-      ['app', 'middle'],
+      ['app', 'middle, scout-helper'],
     ] as const) {
       write(
         `${id}/moon.yml`,
@@ -133,6 +136,45 @@ tasks:
 `
     );
     write('jest-tooling/runner.js', 'module.exports = {};\n');
+    write(
+      'scout-tooling/moon.yml',
+      `id: scout-tooling
+language: javascript
+toolchains:
+  default: node
+workspace:
+  inheritedTasks:
+    include: []
+tasks:
+  hash:
+    command: 'true'
+    inputs: ['**/*']
+`
+    );
+    write('scout-tooling/runner.js', 'module.exports = {};\n');
+    write(
+      'scout-helper/moon.yml',
+      `id: scout-helper
+language: typescript
+toolchains:
+  default: node
+tags: [test-helper]
+`
+    );
+    write('scout-helper/helper.ts', 'export const scoutHelper = 1;\n');
+    write(
+      'scripts/moon_scout_manifests.js',
+      `const fs = require('fs');
+const path = require('path');
+for (const cfg of process.argv.slice(2)) {
+  const dir = path.dirname(path.dirname(cfg));
+  const cat = path.basename(path.dirname(cfg));
+  const out = path.join(dir, '.meta', cat, 'standard.json');
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, JSON.stringify({ cfg }));
+}
+`
+    );
     write(
       'scripts/moon_jest.js',
       `const fs = require('fs');
@@ -250,6 +292,15 @@ if (process.env.MOON_FIXTURE_ARGS_OUTPUT) fs.appendFileSync(process.env.MOON_FIX
     expect(
       affectedProjects('scout-tests', 'leaf/test/scout/ui/tests/local.spec.ts', 'deep')
     ).toEqual(['leaf']);
+    expect(
+      affectedProjects('scout-tests', 'leaf/test/scout/.meta/ui/standard.json', 'deep')
+    ).toEqual([]);
+    expect(
+      affectedProjects('jest-unit-tests', 'leaf/test/scout/.meta/ui/standard.json', 'deep')
+    ).toEqual([]);
+    expect(
+      affectedProjects('jest-integration-tests', 'leaf/test/scout/.meta/ui/standard.json', 'deep')
+    ).toEqual([]);
   });
 
   it('runs transitive consumers when downstream expansion is requested', async () => {
@@ -312,5 +363,70 @@ if (process.env.MOON_FIXTURE_ARGS_OUTPUT) fs.appendFileSync(process.env.MOON_FIX
     expect(appHash(before)).toBeDefined();
     expect(appHash(after)).toBeDefined();
     expect(appHash(after)).not.toBe(appHash(before));
+  });
+
+  it('caches and hydrates scoutManifests outputs while scoping upstream invalidation', () => {
+    const taskSummaryLine = (output: string, target: string) =>
+      output
+        .replace(/\x1B\[[0-9;]*[A-Za-z]/g, '')
+        .split('\n')
+        .find((line) => line.includes(`RunTask(${target})`));
+    const taskHash = (output: string, target: string) =>
+      taskSummaryLine(output, target)?.match(/\([^)]*, ([^,\s)]+)\)/)?.[1];
+
+    const first = execFileSync(moon, ['run', ':scoutManifests', '--summary', 'detailed'], {
+      cwd: fixtureRoot,
+      encoding: 'utf8',
+    });
+    const leafMeta = path.join(fixtureRoot, 'leaf/test/scout/.meta/ui/standard.json');
+    expect(readFileSync(leafMeta, 'utf8')).toContain('leaf/test/scout/ui/playwright.config.ts');
+
+    // Hydrates missing .meta files from cache without re-running tasks.
+    rmSync(path.join(fixtureRoot, 'leaf/test/scout/.meta'), { recursive: true, force: true });
+    const hydrated = execFileSync(moon, ['run', ':scoutManifests', '--summary', 'detailed'], {
+      cwd: fixtureRoot,
+      encoding: 'utf8',
+    });
+    expect(taskSummaryLine(hydrated, 'leaf:scoutManifests')).toContain('cached');
+    expect(readFileSync(leafMeta, 'utf8')).toContain('leaf/test/scout/ui/playwright.config.ts');
+
+    // Non-fixture product source change invalidates only owning project manifest, keeping downstream cached.
+    const middleBeforeSourceChange = taskHash(first, 'middle:scoutManifests');
+    const appBeforeSourceChange = taskHash(first, 'app:scoutManifests');
+    write('leaf/index.ts', 'export const leaf = 3;\n');
+    const afterSourceChange = execFileSync(
+      moon,
+      ['run', ':scoutManifests', '--summary', 'detailed'],
+      { cwd: fixtureRoot, encoding: 'utf8' }
+    );
+    expect(taskHash(afterSourceChange, 'leaf:scoutManifests')).not.toBe(
+      taskHash(first, 'leaf:scoutManifests')
+    );
+    expect(taskHash(afterSourceChange, 'middle:scoutManifests')).toBe(middleBeforeSourceChange);
+    expect(taskHash(afterSourceChange, 'app:scoutManifests')).toBe(appBeforeSourceChange);
+
+    // Shared Scout fixture change invalidates downstream consumer manifests.
+    write('leaf/test/scout/ui/fixtures/shared.ts', 'export const helper = 2;\n');
+    const afterFixtureChange = execFileSync(
+      moon,
+      ['run', ':scoutManifests', '--summary', 'detailed'],
+      { cwd: fixtureRoot, encoding: 'utf8' }
+    );
+    expect(taskHash(afterFixtureChange, 'middle:scoutManifests')).not.toBe(
+      middleBeforeSourceChange
+    );
+    expect(taskHash(afterFixtureChange, 'app:scoutManifests')).not.toBe(appBeforeSourceChange);
+
+    // test-helper package change invalidates direct consumer (app) without invalidating middle.
+    const middleBeforeHelperChange = taskHash(afterFixtureChange, 'middle:scoutManifests');
+    const appBeforeHelperChange = taskHash(afterFixtureChange, 'app:scoutManifests');
+    write('scout-helper/helper.ts', 'export const scoutHelper = 2;\n');
+    const afterHelperChange = execFileSync(
+      moon,
+      ['run', ':scoutManifests', '--summary', 'detailed'],
+      { cwd: fixtureRoot, encoding: 'utf8' }
+    );
+    expect(taskHash(afterHelperChange, 'middle:scoutManifests')).toBe(middleBeforeHelperChange);
+    expect(taskHash(afterHelperChange, 'app:scoutManifests')).not.toBe(appBeforeHelperChange);
   });
 });

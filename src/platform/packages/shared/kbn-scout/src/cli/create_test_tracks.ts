@@ -31,6 +31,7 @@ import CliTable3 from 'cli-table3';
 import dedent from 'dedent';
 import type { TestTrackLane, TestTrackLoad } from '../execution/test_track';
 import { TestTrack } from '../execution/test_track';
+import { ensureScoutConfigManifests } from './manifests';
 import { getPlaywrightLimitOptions } from '../playwright/tags';
 import type { SerializedScoutTestingScope } from '../tests_discovery/testing_scope';
 import { readScoutTestingScope } from '../tests_discovery/testing_scope';
@@ -627,9 +628,15 @@ export const createTestTracks: Command<void> = {
       'shortLaneThresholdMinutes',
       'testing-scope',
     ],
-    boolean: ['combineShortLanes', 'showIndividualTrackSummaries', 'showMultiTrackSummary'],
+    boolean: [
+      'combineShortLanes',
+      'showIndividualTrackSummaries',
+      'showMultiTrackSummary',
+      'skip-manifest-update',
+    ],
     default: {
       outputPath: `${SCOUT_OUTPUT_ROOT}/test_tracks/${Date.now()}.json`,
+      'skip-manifest-update': false,
     },
     help: `
     --testTarget                    (required)  One or more test target in the {location}-{arch}-{domain} format
@@ -655,6 +662,7 @@ export const createTestTracks: Command<void> = {
                                                   - tests-only      → only Playwright configs touched by the diff
                                                   - dependency-tree → only configs whose @kbn/ module is affected
                                                   - full            → no filter (all configs are distributed)
+    --skip-manifest-update          (optional)  Skip running Moon Scout manifest tasks before reading manifests
     `,
   },
   run: async ({ flagsReader, log }) => {
@@ -738,6 +746,14 @@ export const createTestTracks: Command<void> = {
         : 'Test targets are assumed to have no attributes'
     );
     filters.push({ kind: 'targetAttributes', attributes: selectedTargetAttributes });
+
+    if (!flagsReader.boolean('skip-manifest-update')) {
+      await ensureScoutConfigManifests({
+        testingScopePath,
+        removeDangling: true,
+        log,
+      });
+    }
 
     const testConfigStats = loadTestConfigStats();
     const scoutCIConfig = loadScoutCIConfig();

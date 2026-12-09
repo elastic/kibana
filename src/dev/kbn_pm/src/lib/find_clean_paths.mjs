@@ -70,7 +70,10 @@ export async function findPluginCleanPaths(log) {
   const packageMap = await tryToGetPackageMap(log);
   return [...packageMap.values()].flatMap((repoRelativePath) => {
     const pkgDir = Path.resolve(REPO_ROOT, repoRelativePath);
-    return [Path.resolve(pkgDir, 'target'), ...readCleanPatterns(pkgDir)];
+    const scoutMetaDirs = Fs.globSync('**/test/scout*/**/.meta', { cwd: pkgDir }).map((rel) =>
+      Path.resolve(pkgDir, rel)
+    );
+    return [Path.resolve(pkgDir, 'target'), ...scoutMetaDirs, ...readCleanPatterns(pkgDir)];
   });
 }
 

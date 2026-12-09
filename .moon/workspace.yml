@@ -12,6 +12,7 @@ projects:
   sources:
     kibana-buildkite: .buildkite
     jest-tooling: .moon/projects/jest-tooling
+    scout-tooling: .moon/projects/scout-tooling
 vcs:
   defaultBranch: main
   client: git

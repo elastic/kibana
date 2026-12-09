@@ -7,32 +7,66 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { createFailError } from '@kbn/dev-cli-errors';
-import type { Command } from '@kbn/dev-cli-runner';
-import type { ToolingLog } from '@kbn/tooling-log';
+import { spawn } from 'node:child_process';
+import { unlinkSync } from 'node:fs';
+import path from 'node:path';
 import CliTable3 from 'cli-table3';
 import dedent from 'dedent';
-import path from 'path';
-import { unlinkSync } from 'node:fs';
+import { createFailError } from '@kbn/dev-cli-errors';
+import type { Command } from '@kbn/dev-cli-runner';
+import { getMoonExecutablePath } from '@kbn/moon';
 import { REPO_ROOT } from '@kbn/repo-info';
+import { findPackageForPath } from '@kbn/repo-packages';
+import { SCOUT_UNIFIED_CONFIG_PATH_REGEX } from '@kbn/scout-info';
 import {
   testableModules,
+  testConfig,
   testConfigs,
   testConfigManifests,
-  getGitSHA1ForPath,
   type ScoutTestableModuleWithConfigs,
 } from '@kbn/scout-reporting';
+import { ToolingLog } from '@kbn/tooling-log';
 import { playwrightCLI } from '../playwright/cli_wrapper';
+import type { PlaywrightCLIResult } from '../playwright/cli_wrapper/common';
+import { readScoutTestingScope } from '../tests_discovery/testing_scope';
+
+const DEFAULT_MOON_CONCURRENCY = 4;
+const MOON_MANIFEST_TASK_NAME = 'scoutManifests';
 
 const manifestUpdateReporter = path.join(
   REPO_ROOT,
   '/src/platform/packages/private/kbn-scout-reporting/src/reporting/playwright/manifest_updater'
 );
 
-export async function generateScoutConfigManifest(configPath: string, log?: ToolingLog) {
-  // passWithNoTests lets configs with zero tests exit cleanly (code 0) so we can
-  // unambiguously treat any non-zero exit as a real discovery failure (e.g. a syntax
-  // error during Playwright transpilation).
+const normalizeConfigPath = (configPath: string): string =>
+  configPath
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/^\.\/+/, '');
+
+const parseConfigPathsFlag = (raw: string | undefined): string[] => {
+  if (!raw) {
+    return [];
+  }
+  return [
+    ...new Set(
+      raw
+        .split(',')
+        .map(normalizeConfigPath)
+        .filter((configPath) => configPath.length > 0)
+    ),
+  ];
+};
+
+const isFilteredMoonLine = (line: string): boolean =>
+  (line.includes('WARN') && line.includes('moon_app::queries::touched_files')) ||
+  (line.includes('INFO') && line.includes('moon_remote::remote_service'));
+
+/** Runs Playwright list mode with the Scout manifest reporter for a single config. */
+export const generateScoutConfigManifest = async (
+  configPath: string,
+  log?: ToolingLog
+): Promise<PlaywrightCLIResult> => {
   const result = await playwrightCLI.test(
     {
       config: configPath,
@@ -55,74 +89,53 @@ export async function generateScoutConfigManifest(configPath: string, log?: Tool
   }
 
   return result;
-}
+};
 
-export async function updateScoutConfigManifests(
-  onlyOutdated: boolean,
-  removeDangling: boolean,
-  reload: boolean,
-  concurrencyLimit: number,
-  log: ToolingLog
-) {
-  const expectedManifestPaths: string[] = [];
-  const updatedConfigPaths: string[] = [];
-  const failedConfigPaths: string[] = [];
-  const ongoingManifestUpdates = new Set<Promise<any>>();
-  const maxOngoingManifestUpdates = concurrencyLimit > 0 ? concurrencyLimit : 1;
+/** Generates Scout manifests for all configs in a single Moon project and prunes stale project manifests. */
+export const generateProjectScoutConfigManifests = async (
+  rawConfigPaths: readonly string[],
+  projectSourceRoot?: string,
+  log?: ToolingLog
+): Promise<string[]> => {
+  const validConfigPaths = rawConfigPaths
+    .map(normalizeConfigPath)
+    .filter((configPath) => SCOUT_UNIFIED_CONFIG_PATH_REGEX.test(configPath));
 
-  // Update manifests for files that are outdated
-  for (const config of testConfigs.all) {
-    expectedManifestPaths.push(config.manifest.path);
-    const configDirSHA1 = await getGitSHA1ForPath(path.dirname(config.path));
+  const expectedManifestPaths = new Set(
+    validConfigPaths.map((configPath) => testConfig.fromPath(configPath).manifest.path)
+  );
 
-    if (onlyOutdated && config.manifest.exists && config.manifest.sha1 === configDirSHA1) {
-      log.debug(` ✅ ${config.module.name} / ${config.category} / ${config.type}`);
-      continue;
-    }
-
-    if (config.manifest.exists) {
-      if (config.manifest.sha1 !== configDirSHA1) {
-        log.info(
-          `Manifest file is outdated for Scout test config at ${config.path} ` +
-            `(expected parent directory git object hash '${config.manifest.sha1}' but got '${configDirSHA1}')`
-        );
+  if (projectSourceRoot) {
+    for (const existingManifestPath of testConfigManifests.findPaths(projectSourceRoot)) {
+      if (!expectedManifestPaths.has(existingManifestPath)) {
+        log?.info(`Removing dangling manifest file at '${existingManifestPath}'`);
+        unlinkSync(path.resolve(REPO_ROOT, existingManifestPath));
       }
-    } else {
-      log.info(`No manifest file found for Scout test config at ${config.path}`);
     }
-
-    if (ongoingManifestUpdates.size >= maxOngoingManifestUpdates) {
-      // We've hit the configured concurrency limit; wait for a slot to free up
-      await Promise.race(ongoingManifestUpdates);
-    }
-
-    // Start manifest update task
-    log.info(`Generating manifest for test config at '${config.path}'`);
-    const manifestUpdateTask = generateScoutConfigManifest(config.path, log)
-      .then(
-        () => {
-          updatedConfigPaths.push(config.path);
-        },
-        (reason) => {
-          const message = reason instanceof Error ? reason.message : String(reason);
-          log.error(`Failed to generate manifest for test config at '${config.path}': ${message}`);
-          failedConfigPaths.push(config.path);
-        }
-      )
-      .finally(() => {
-        ongoingManifestUpdates.delete(manifestUpdateTask);
-      });
-
-    ongoingManifestUpdates.add(manifestUpdateTask);
   }
 
-  // Wait for all manifest updates to complete
-  await Promise.all(ongoingManifestUpdates);
+  if (validConfigPaths.length === 0) {
+    return [];
+  }
 
-  // Retry failed manifest update tasks if any and fail fast
+  const updatedConfigPaths: string[] = [];
+  const failedConfigPaths: string[] = [];
+
+  for (const configPath of validConfigPaths) {
+    log?.info(`Generating manifest for test config at '${configPath}'`);
+    try {
+      await generateScoutConfigManifest(configPath, log);
+      updatedConfigPaths.push(configPath);
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : String(reason);
+      log?.error(`Failed to generate manifest for test config at '${configPath}': ${message}`);
+      failedConfigPaths.push(configPath);
+    }
+  }
+
   if (failedConfigPaths.length > 0) {
-    log.warning(
-      `Retrying manifest generation for ${failedConfigPaths.length} configs ` +
+    log?.warning(
+      `Retrying manifest generation for ${failedConfigPaths.length} config(s) ` +
         'that failed during the first attempt'
     );
     for (const configPath of failedConfigPaths) {
@@ -131,33 +144,200 @@ export async function updateScoutConfigManifests(
     }
   }
 
-  if (removeDangling) {
-    // Remove any manifest files that no longer have a corresponding test config
-    testConfigManifests
-      .findPaths()
-      .filter((manifestPath) => !expectedManifestPaths.includes(manifestPath))
-      .forEach((manifestPath) => {
-        log.info(`Removing dangling manifest file at '${manifestPath}'`);
-        unlinkSync(manifestPath);
-      });
-  }
-
-  if (updatedConfigPaths.length === 0) {
-    log.info('No Scout test config manifests were updated');
-  } else {
-    log.info(
-      `${updatedConfigPaths.length} test config manifest${
-        updatedConfigPaths.length > 1 ? 's have' : ' has'
-      } been updated.`
-    );
-
-    if (reload) testConfigs.reload();
-  }
-
   return updatedConfigPaths;
+};
+
+/** Entry point invoked by `scripts/moon_scout_manifests.js` for each Moon project's `scoutManifests` task. */
+export const runMoonScoutManifestsProject = async (
+  argv: readonly string[] = process.argv.slice(2),
+  projectSourceRoot: string | undefined = process.env.MOON_PROJECT_SOURCE
+): Promise<void> => {
+  const log = new ToolingLog({ level: 'info', writeTo: process.stdout });
+  try {
+    await generateProjectScoutConfigManifests(argv, projectSourceRoot, log);
+  } catch (error) {
+    const message = error instanceof Error ? (error.stack ?? error.message) : String(error);
+    log.error(message);
+    process.exitCode = 1;
+  }
+};
+
+export interface ResolveScoutManifestTargetsOptions {
+  readonly configPaths?: readonly string[];
+  readonly testingScopePath?: string;
+  readonly knownConfigPaths?: readonly string[];
 }
 
-function displaySummary(modules: ScoutTestableModuleWithConfigs[], log: ToolingLog) {
+/** Resolves the Moon `scoutManifests` task targets required for the given config list or testing scope. */
+export const resolveScoutManifestMoonTargets = (
+  options: ResolveScoutManifestTargetsOptions = {}
+): string[] => {
+  const { configPaths, testingScopePath, knownConfigPaths } = options;
+  const allConfigPaths = knownConfigPaths ?? testConfigs.findPaths();
+
+  const projectIdByConfigPath = new Map<string, string>();
+  const allScoutProjectIds = new Set<string>();
+
+  for (const rawPath of allConfigPaths) {
+    const normalized = normalizeConfigPath(rawPath);
+    const pkg = findPackageForPath(REPO_ROOT, normalized);
+    if (pkg) {
+      projectIdByConfigPath.set(normalized, pkg.id);
+      allScoutProjectIds.add(pkg.id);
+    }
+  }
+
+  if (configPaths && configPaths.length > 0) {
+    const selectedIds = new Set<string>();
+    for (const rawPath of configPaths) {
+      const projectId = projectIdByConfigPath.get(normalizeConfigPath(rawPath));
+      if (projectId) {
+        selectedIds.add(projectId);
+      }
+    }
+    return [...selectedIds].sort().map((id) => `${id}:${MOON_MANIFEST_TASK_NAME}`);
+  }
+
+  if (!testingScopePath) {
+    return [`:${MOON_MANIFEST_TASK_NAME}`];
+  }
+
+  const scope = readScoutTestingScope(testingScopePath);
+  if (scope.kind === 'full') {
+    return [`:${MOON_MANIFEST_TASK_NAME}`];
+  }
+
+  if (scope.kind === 'tests-only') {
+    const selectedIds = new Set<string>();
+    for (const rawPath of scope.affectedConfigs ?? []) {
+      const projectId = projectIdByConfigPath.get(normalizeConfigPath(rawPath));
+      if (projectId) {
+        selectedIds.add(projectId);
+      }
+    }
+    return [...selectedIds].sort().map((id) => `${id}:${MOON_MANIFEST_TASK_NAME}`);
+  }
+
+  const selectedIds = scope.affectedModules.filter((id) => allScoutProjectIds.has(id));
+  return [...new Set(selectedIds)].sort().map((id) => `${id}:${MOON_MANIFEST_TASK_NAME}`);
+};
+
+export interface EnsureScoutConfigManifestsOptions {
+  readonly configPaths?: readonly string[];
+  readonly testingScopePath?: string;
+  readonly force?: boolean;
+  readonly removeDangling?: boolean;
+  readonly concurrencyLimit?: number;
+  readonly reload?: boolean;
+  readonly log?: ToolingLog;
+}
+
+const runMoonTargets = async (
+  targets: readonly string[],
+  force: boolean,
+  concurrency: number,
+  log?: ToolingLog
+): Promise<void> => {
+  const moonExec = await getMoonExecutablePath();
+  const args = [
+    'run',
+    ...(force ? ['--force'] : []),
+    '--concurrency',
+    String(concurrency),
+    ...targets,
+  ];
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    CI_STATS_DISABLED: 'true',
+    ...(force ? { MOON_CACHE: 'off' } : {}),
+  };
+
+  log?.info(`Running Moon Scout manifest task(s): ${targets.join(', ')}`);
+
+  const child = spawn(moonExec, args, {
+    cwd: REPO_ROOT,
+    env,
+    stdio: log ? 'pipe' : 'inherit',
+  });
+
+  if (log) {
+    const forwardStream = (chunk: Buffer, isError: boolean): void => {
+      const lines = chunk.toString('utf8').split('\n');
+      for (const line of lines) {
+        if (!line || isFilteredMoonLine(line)) continue;
+        if (isError) {
+          log.error(line);
+        } else {
+          log.write(`${line}\n`);
+        }
+      }
+    };
+    child.stdout?.on('data', (chunk: Buffer) => forwardStream(chunk, false));
+    child.stderr?.on('data', (chunk: Buffer) => forwardStream(chunk, true));
+  }
+
+  const exitCode = await new Promise<number>((resolve, reject) => {
+    child.on('close', (code) => resolve(code ?? 1));
+    child.on('error', (err) => reject(err));
+  });
+
+  if (exitCode !== 0) {
+    throw createFailError(
+      `Moon Scout manifest generation exited with code ${exitCode} for target(s): ${targets.join(', ')}`
+    );
+  }
+};
+
+/** Ensures Scout manifest files are hydrated from Moon cache or generated via Moon tasks. */
+export const ensureScoutConfigManifests = async (
+  options: EnsureScoutConfigManifestsOptions = {}
+): Promise<string[]> => {
+  const {
+    configPaths,
+    testingScopePath,
+    force = false,
+    removeDangling = false,
+    concurrencyLimit = DEFAULT_MOON_CONCURRENCY,
+    reload = true,
+    log,
+  } = options;
+
+  const knownConfigPaths = testConfigs.findPaths();
+  const targets = resolveScoutManifestMoonTargets({
+    configPaths,
+    testingScopePath,
+    knownConfigPaths,
+  });
+
+  if (targets.length === 0) {
+    log?.info('No Scout projects selected for manifest generation; skipping Moon run.');
+    return [];
+  }
+
+  const concurrency = concurrencyLimit > 0 ? concurrencyLimit : DEFAULT_MOON_CONCURRENCY;
+  await runMoonTargets(targets, force, concurrency, log);
+
+  const isFullWorkspace = targets.length === 1 && targets[0] === `:${MOON_MANIFEST_TASK_NAME}`;
+  if (isFullWorkspace && removeDangling) {
+    const expectedManifestPaths = new Set(
+      knownConfigPaths.map((configPath) => testConfig.fromPath(configPath).manifest.path)
+    );
+    for (const manifestPath of testConfigManifests.findPaths()) {
+      if (!expectedManifestPaths.has(manifestPath)) {
+        log?.info(`Removing dangling manifest file at '${manifestPath}'`);
+        unlinkSync(path.resolve(REPO_ROOT, manifestPath));
+      }
+    }
+  }
+
+  if (reload) {
+    testConfigs.reload();
+  }
+
+  return targets;
+};
+
+const displaySummary = (modules: ScoutTestableModuleWithConfigs[], log: ToolingLog): void => {
   const pluginTable = new CliTable3({
     head: ['#', 'Name', 'Group', 'Visibility', 'Path', 'Configs', 'Tests', 'Skipped'],
   });
@@ -204,22 +384,24 @@ function displaySummary(modules: ScoutTestableModuleWithConfigs[], log: ToolingL
 
   log.write('\n');
   log.write(panel.toString());
-}
+};
 
 export const updateTestConfigManifests: Command<void> = {
   name: 'update-test-config-manifests',
   description:
-    'This command is used to collects and store information relating to a Scout test config ' +
-    "that's usually only available during Playwright runtime",
+    'Generates and caches Scout test config manifests via Moon tasks, collecting test metadata ' +
+    'from Playwright list mode',
   flags: {
     boolean: ['includingUpToDate', 'noSummary', 'keepDangling'],
-    string: ['concurrencyLimit'],
-    default: { concurrencyLimit: '1' },
+    string: ['concurrencyLimit', 'testing-scope', 'configs'],
+    default: { concurrencyLimit: String(DEFAULT_MOON_CONCURRENCY) },
     help: `
-    --includingUpToDate  (optional)  Update all manifests, not just the ones that are outdated
-    --keepDangling       (optional)  Don't remove dangling manifest files
-    --noSummary          (optional)  Don't display summary
-    --concurrencyLimit   (optional)  Maximum amount of manifest updates allowed to run concurrently [default: 1]
+    --includingUpToDate  (optional)  Bypass Moon cache and regenerate all selected manifests
+    --keepDangling       (optional)  Skip removing dangling manifest files on full-workspace runs
+    --noSummary          (optional)  Skip displaying testable modules summary
+    --concurrencyLimit   (optional)  Maximum Moon task concurrency [default: ${DEFAULT_MOON_CONCURRENCY}]
+    --testing-scope      (optional)  Path to a 'testing_scope.json' file to scope manifest generation
+    --configs            (optional)  Comma-separated repo-relative Playwright config paths to scope generation
     `,
   },
   run: async ({ flagsReader, log }) => {
@@ -227,14 +409,19 @@ export const updateTestConfigManifests: Command<void> = {
     const shouldDisplaySummary = !flagsReader.boolean('noSummary');
     const shouldRemoveDangling = !flagsReader.boolean('keepDangling');
     const concurrencyLimit = flagsReader.requiredNumber('concurrencyLimit');
+    const testingScopePath = flagsReader.string('testing-scope');
+    const configPaths = parseConfigPathsFlag(flagsReader.string('configs'));
 
-    await updateScoutConfigManifests(
-      !flagsReader.boolean('includingUpToDate'),
-      shouldRemoveDangling,
-      true,
+    await ensureScoutConfigManifests({
+      configPaths,
+      testingScopePath,
+      force: flagsReader.boolean('includingUpToDate'),
+      removeDangling: shouldRemoveDangling,
       concurrencyLimit,
-      log
-    );
+      reload: true,
+      log,
+    });
+
     if (!shouldDisplaySummary) return;
     displaySummary(testableModules.allIncludingConfigs, log);
   },

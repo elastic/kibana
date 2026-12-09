@@ -1,0 +1,44 @@
+$schema: https://moonrepo.dev/schemas/project.json
+id: scout-tooling
+language: javascript
+toolchains:
+  default: node
+
+workspace:
+  inheritedTasks:
+    include: []
+
+fileGroups:
+  shared:
+    - '/scripts/scout.js'
+    - '/scripts/moon_scout_manifests.js'
+    - '/package.json'
+    - '/pnpm-lock.yaml'
+    - '/.nvmrc'
+    - '/tsconfig*.json'
+    - '/src/setup_node_env/**/*'
+    - '/packages/kbn-swc-config/**/*'
+    - '!/packages/kbn-swc-config/**/*.test.*'
+    - '/src/platform/packages/shared/kbn-swc-register/**/*'
+    - '!/src/platform/packages/shared/kbn-swc-register/**/*.test.*'
+    - '/src/platform/packages/shared/kbn-repo-info/**/*'
+    - '!/src/platform/packages/shared/kbn-repo-info/**/*.test.*'
+    - '/src/platform/packages/private/kbn-scout-info/**/*'
+    - '!/src/platform/packages/private/kbn-scout-info/**/*.test.*'
+    - '/src/platform/packages/private/kbn-scout-reporting/index.ts'
+    - '/src/platform/packages/private/kbn-scout-reporting/src/registry/**/*'
+    - '/src/platform/packages/private/kbn-scout-reporting/src/helpers/**/*'
+    - '/src/platform/packages/private/kbn-scout-reporting/src/reporting/playwright/manifest_updater/**/*'
+    - '!/src/platform/packages/private/kbn-scout-reporting/**/*.test.*'
+    - '/src/platform/packages/shared/kbn-scout/**/*'
+    - '!/src/platform/packages/shared/kbn-scout/**/*.test.*'
+    - '!/src/platform/packages/shared/kbn-scout/**/*.spec.*'
+    - '!/src/platform/packages/shared/kbn-scout/test/**/*'
+
+tasks:
+  hash:
+    command: 'true'
+    inputs:
+      - '@group(shared)'
+    options:
+      internal: true

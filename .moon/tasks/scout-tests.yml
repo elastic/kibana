@@ -7,8 +7,51 @@ inheritedBy:
 fileGroups:
   scoutConfigs:
     - '**/test/scout*/**/*playwright.config.ts'
+  scoutFixtures:
+    - '**/test/scout*/**/fixtures/**/*'
 
 tasks:
+  scoutFixtures:
+    command: noop
+    inputs:
+      - '@group(scoutFixtures)'
+    deps:
+      - target: '^:scoutFixtures'
+        cacheStrategy: hash
+        optional: true
+    options:
+      internal: true
+  scoutManifests:
+    command: node
+    args:
+      - scripts/moon_scout_manifests.js
+      - '@files(scoutConfigs)'
+    deps:
+      - target: 'scout-tooling:hash'
+        cacheStrategy: hash
+      - target: '^:scoutTestHelper'
+        cacheStrategy: hash
+        optional: true
+      - target: '^:scoutFixtures'
+        cacheStrategy: hash
+        optional: true
+    inputs:
+      - '@group(default)'
+      - '!**/README.{md,mdx,asciidoc,txt}'
+      - '!**/CHANGELOG*'
+      - '!**/*.md'
+      - '!**/*.test.{js,mjs,ts,tsx}'
+      - '!**/jest.config.{js,cjs,json}'
+      - '!**/jest.integration.config.{js,cjs,json}'
+      - '!**/integration_tests*/**/*'
+      - '!test/{functional,ftr}/**/*'
+      - '!test/scout*/**/.meta/**/*'
+      - '@group(scoutConfigs)'
+    outputs:
+      - 'test/scout*/**/.meta/**/*.json'
+    options:
+      cache: true
+      runFromWorkspaceRoot: true
   scoutConfigs:
     command: noop
     args:
@@ -30,6 +73,7 @@ tasks:
       - '!**/jest.integration.config.{js,cjs,json}'
       - '!**/integration_tests*/**/*'
       - '!test/{functional,ftr}/**/*'
+      - '!test/scout*/**/.meta/**/*'
       - '@group(scoutConfigs)'
       - '@group(scoutGlobals)'
     options:

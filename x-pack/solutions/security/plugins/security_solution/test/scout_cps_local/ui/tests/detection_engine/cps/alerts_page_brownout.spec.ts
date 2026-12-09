@@ -28,7 +28,7 @@ const BROWNOUT_TEST_TIMEOUT_MS = 3 * 60 * 1000;
  *
  * After adding this spec, regenerate the manifest:
  *   node scripts/scout update-test-config-manifests \
- *     --config x-pack/solutions/security/plugins/security_solution/test/scout_cps_local/ui/playwright.config.ts
+ *     --configs x-pack/solutions/security/plugins/security_solution/test/scout_cps_local/ui/playwright.config.ts
  */
 
 test.describe('CPS brownout — alerts page degraded state', { tag: LOCAL_CPS_TAGS }, () => {
