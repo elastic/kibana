@@ -37,9 +37,7 @@ const lowestIn = (responses: readonly OperationResponse[], from: number, to: num
  * as downloads that redirect or endpoints the vendor removed, get their lowest declared 3xx,
  * then their lowest declared response of any status.
  */
-export const selectResponse = (
-  responses: readonly OperationResponse[]
-): OperationResponse | undefined =>
+const selectResponse = (responses: readonly OperationResponse[]): OperationResponse | undefined =>
   lowestIn(responses, 200, 300) ??
   responses.find(({ code }) => code === 'default') ??
   lowestIn(responses, 300, 400) ??
@@ -119,7 +117,7 @@ const declaredSpecificity = (mediaType: string): number => {
  * answer those with `application/json`. Returns undefined when the response has contents but
  * none is acceptable.
  */
-export const negotiateContent = (
+const negotiateContent = (
   contents: readonly MediaTypeContent[],
   accept: string | undefined
 ): MediaTypeContent | undefined => {

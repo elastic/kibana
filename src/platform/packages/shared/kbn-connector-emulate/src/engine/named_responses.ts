@@ -24,7 +24,7 @@ export interface NamedResponse {
   readonly response: StoredResponse;
 }
 
-export interface NamedResponseSelection {
+interface NamedResponseSelection {
   /** The response each operation is answered with, by operation name. */
   readonly served: ReadonlyMap<string, NamedResponse>;
   readonly rejected: readonly RejectedResponse[];

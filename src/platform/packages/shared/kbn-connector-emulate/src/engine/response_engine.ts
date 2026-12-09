@@ -64,7 +64,7 @@ export type ResponseFixture = ResponseFixtureBase &
   );
 
 /** A fixture's responses: its sequence, or its one response. */
-export const fixtureResponses = (fixture: ResponseFixture): readonly StoredResponse[] =>
+const fixtureResponses = (fixture: ResponseFixture): readonly StoredResponse[] =>
   fixture.responses ?? [fixture.response];
 
 /** A request/response pair captured from the real vendor API. */
@@ -97,7 +97,7 @@ export interface RejectedResponse {
   readonly connector?: string;
 }
 
-export interface ResponseEngineOptions {
+interface ResponseEngineOptions {
   readonly fixtures?: readonly ResponseFixture[];
   readonly recordings?: readonly Recording[];
   /** Answers operations without a fixture or a conforming recording. */
@@ -107,13 +107,13 @@ export interface ResponseEngineOptions {
 /** Where an answer came from, when not from the fallback. */
 export type ResponseOrigin = RejectedResponse['source'] | 'runtime-fixture';
 
-/** Fixtures set while the emulator runs, which take precedence over the ones it was created with. */
 /** Checked runtime fixtures: what was rejected, or how to set them when none was. */
 export type PreparedFixtures =
   | { readonly rejected: readonly RejectedResponse[]; readonly apply?: undefined }
   | { readonly rejected?: undefined; readonly apply: () => void };
 
-export interface RuntimeFixtures {
+/** Fixtures set while the emulator runs, which take precedence over the ones it was created with. */
+interface RuntimeFixtures {
   /** Checks the fixtures against the spec without setting them, so a caller can commit later. */
   readonly prepare: (fixtures: readonly ResponseFixture[]) => PreparedFixtures;
   /**

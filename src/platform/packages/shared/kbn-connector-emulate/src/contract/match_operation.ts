@@ -151,7 +151,7 @@ const declaredQueryCount = ({ operation: { parameters } }: Route, url: URL): num
   ).length;
 
 /** The query string and lowercase headers a request sends, for telling operations apart. */
-export interface RequestDiscriminators {
+interface RequestDiscriminators {
   readonly url: URL;
   readonly headers?: Readonly<Record<string, string>>;
 }

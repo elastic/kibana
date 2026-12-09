@@ -14,7 +14,7 @@ import type { ContractSpec, SpecSchema, Violation } from './types';
 
 export type Direction = 'request' | 'response';
 
-export interface ValueContext {
+interface ValueContext {
   readonly path: readonly string[];
   /** Names the value in messages, e.g. `Request query parameter limit`. */
   readonly subject: string;

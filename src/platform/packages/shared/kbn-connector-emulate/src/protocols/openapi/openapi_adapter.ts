@@ -18,7 +18,7 @@ import { validateResponse } from '../../contract/validate_response';
 import type { SecurityOptions } from '../../contract/validate_security';
 import { validateSecurity } from '../../contract/validate_security';
 
-export interface OpenApiAdapterOptions {
+interface OpenApiAdapterOptions {
   readonly securityOptions?: SecurityOptions;
   readonly matcherOptions?: OperationMatcherOptions;
   /**

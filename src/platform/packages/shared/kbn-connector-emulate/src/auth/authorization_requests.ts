@@ -16,7 +16,6 @@ import type { TokenExchange } from './oauth_responses';
 import { ABSOLUTE_URL } from './token_urls';
 
 // Fixed like the access tokens the emulator issues.
-
 const AUTHORIZATION_CODE = 'contract-emulator-authorization-code';
 
 /** Whether a request reads as an authorization request (RFC 6749 §4.1.1) wherever it's sent. */
@@ -25,7 +24,7 @@ export const readsAsAuthorizationRequest = ({ method, url }: ContractRequest): b
   ['response_type', 'client_id', 'redirect_uri'].every((name) => url.searchParams.has(name));
 
 // What an authorization request asked for. The code carries it, so the emulator keeps no state for it.
-export interface AuthorizationGrant {
+interface AuthorizationGrant {
   readonly redirectUri: string;
   readonly scope?: string;
   readonly codeChallenge?: string;

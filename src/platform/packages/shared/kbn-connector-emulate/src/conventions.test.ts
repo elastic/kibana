@@ -9,6 +9,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import { escapeRegExp } from 'lodash';
 import { DOCUMENT_EXTENSIONS, SPEC_OBJECT_EXTENSIONS } from './contract/extensions';
 
 const SRC = __dirname;
@@ -87,6 +88,10 @@ const CONVENTIONS: readonly Convention[] = [
     rule: 'keep a doc comment next to what it documents',
     pattern: /^[ \t]+\/\*\*((?!\*\/)[\s\S])*\*\/[ \t]*\n[ \t]*\n/m,
   },
+  {
+    rule: 'give a declaration one doc comment',
+    pattern: /\*\/[ \t]*\n[ \t]*\/\*\*/,
+  },
 ];
 
 // Each folder of src may import from those of a lower rank. Folders of the same rank, such as
@@ -103,6 +108,9 @@ const LAYERS: Readonly<Record<string, number>> = {
 };
 
 const RELATIVE_IMPORT = /from '(\.{1,2}\/[^']+)'/g;
+
+const DECLARED_EXPORT =
+  /^export (?:declare )?(?:const|let|function|async function|class|abstract class|type|interface|enum) ([\w$]+)/gm;
 
 const layerOf = (relative: string): { folder: string; rank: number } => {
   const [top, sub, ...rest] = relative.split(path.sep);
@@ -149,6 +157,24 @@ describe('connector emulator conventions', () => {
           return allowed ? [] : [`${path.relative(SRC, file)} imports ${specifier}`];
         });
       });
+
+    expect(violations).toEqual([]);
+  });
+
+  it('exports only what another file uses', () => {
+    const files = [...sourceFiles(SRC), path.join(SRC, '../index.ts')];
+    const sources = new Map(files.map((file) => [file, fs.readFileSync(file, 'utf8')]));
+    const violations = files
+      .filter((file) => !isTestCode(file) && path.dirname(file) !== path.dirname(SRC))
+      .flatMap((file) =>
+        [...(sources.get(file) ?? '').matchAll(DECLARED_EXPORT)].flatMap(({ 1: name, index }) => {
+          const word = new RegExp(`\\b${escapeRegExp(name)}\\b`);
+          const used = files.some((other) => other !== file && word.test(sources.get(other) ?? ''));
+          return used
+            ? []
+            : [`${path.relative(SRC, file)}:${lineAt(sources.get(file) ?? '', index)} ${name}`];
+        })
+      );
 
     expect(violations).toEqual([]);
   });

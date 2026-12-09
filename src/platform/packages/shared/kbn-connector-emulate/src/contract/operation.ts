@@ -45,13 +45,13 @@ export interface MediaTypeContent {
   readonly examples: readonly unknown[];
 }
 
-export interface OperationHeader {
+interface OperationHeader {
   readonly name: string;
   readonly required: boolean;
   readonly schema?: SpecSchema;
 }
 
-export interface OperationRequestBody {
+interface OperationRequestBody {
   readonly required: boolean;
   readonly contents: readonly MediaTypeContent[];
 }
@@ -85,7 +85,7 @@ export type Credential =
   /** An `Authorization` header with this scheme, such as `basic` or `bearer` (lowercase). */
   | { readonly in: 'authorization'; readonly scheme: string };
 
-export interface SecurityScheme {
+interface SecurityScheme {
   readonly name: string;
   /** Undefined for schemes that can't be checked on a request, such as `mutualTLS`. */
   readonly credential?: Credential;

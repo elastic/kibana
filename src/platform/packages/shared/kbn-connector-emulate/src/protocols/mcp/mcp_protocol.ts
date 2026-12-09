@@ -105,7 +105,7 @@ const notAllowed = (method: string): ProtocolExchange => ({
   requestViolations: [],
 });
 
-export interface TransportError {
+interface TransportError {
   readonly statusCode: number;
   /** The JSON-RPC error code. */
   readonly code: number;

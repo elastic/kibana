@@ -27,7 +27,7 @@ export interface ParameterInput {
   readonly pathParameters: Readonly<Record<string, string>>;
 }
 
-export interface ReadParameter {
+interface ReadParameter {
   readonly parameter: OperationParameter;
   /** The deserialized and coerced value, or undefined when the request doesn't send it. */
   readonly value: unknown;

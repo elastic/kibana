@@ -14,7 +14,7 @@ import { isRecord, walkSchema } from './schema_walk';
 import type { ContractSpec, SchemaDialect, SpecSchema } from './types';
 
 /** Lists the errors of a value against a schema; empty when the value is valid. */
-export type SchemaValidator = (value: unknown) => readonly OutputUnit[];
+type SchemaValidator = (value: unknown) => readonly OutputUnit[];
 
 const DRAFTS: Record<SchemaDialect, SchemaDraft> = {
   'openapi-3.0': '7',

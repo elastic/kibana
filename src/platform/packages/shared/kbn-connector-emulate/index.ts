@@ -34,7 +34,6 @@ export type {
 } from './src/server/emulator_control';
 export { createEmulatorMcpHandler } from './src/server/emulator_mcp';
 export type { EmulatorMcpOptions, McpControlRequest } from './src/server/emulator_mcp';
-export type { ControlledEmulator } from './src/server/controlled_emulator';
 export { sampleJsonSchema } from './src/engine/sample_schema';
 export type { SampleJsonSchemaOptions } from './src/engine/sample_schema';
 export type {
@@ -77,11 +76,7 @@ export type {
   Recording,
   RejectedResponse,
   ResponseFixture,
-  ResponseOrigin,
-  StoredResponse,
 } from './src/engine/response_engine';
-export type { RequestMatcher } from './src/engine/request_match';
-export type { ContractAdapter, ContractProtocol, ProtocolExchange } from './src/protocols/types';
 export type {
   ContractRequest,
   ContractResponse,
@@ -93,7 +88,6 @@ export type {
 export type { Violation } from './src/schema/types';
 export { applyOverlay } from './src/protocols/openapi/overlay/apply_overlay';
 export { InvalidOverlayError } from './src/protocols/openapi/overlay/invalid_overlay_error';
-export { JsonPathError } from './src/protocols/openapi/overlay/json_path_error';
 export type {
   OverlayAction,
   OverlayDocument,
@@ -116,5 +110,5 @@ export type { AwsJsonServiceInfo } from './src/protocols/aws_json/aws_json';
 export { InvalidSchemaError } from './src/protocols/openapi/assert_schemas_valid';
 export { loadContractOperations } from './src/protocols/openapi/load_contract_operations';
 export type { ContractOperation } from './src/contract/operation';
-export type { ContractSpec, JsonSchema, OpenApiDocument, SpecSchema } from './src/schema/types';
+export type { ContractSpec, JsonSchema, OpenApiDocument } from './src/schema/types';
 export type { InvalidSchemaFailure } from './src/protocols/openapi/assert_schemas_valid';

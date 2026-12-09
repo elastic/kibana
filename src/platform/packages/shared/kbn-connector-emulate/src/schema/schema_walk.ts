@@ -39,7 +39,7 @@ const SUBSCHEMA_MAP_KEYWORDS = [
   'properties',
 ] as const;
 
-export interface WalkOptions {
+interface WalkOptions {
   readonly seen?: WeakSet<object>;
   /** Returns the target of a `$ref`, so the walk continues into referenced schemas. */
   readonly resolveRef?: (ref: string) => unknown;

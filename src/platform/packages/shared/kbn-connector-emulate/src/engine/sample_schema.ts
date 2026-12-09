@@ -188,7 +188,7 @@ const mergeAllOf = (parts: readonly unknown[], document: OpenApiDocument): Schem
     return result;
   }, {});
 
-export interface SampleOptions {
+interface SampleOptions {
   /** The schema's JSON pointer in the document, which lets `conforms` check its examples. */
   readonly pointer?: string;
   /**

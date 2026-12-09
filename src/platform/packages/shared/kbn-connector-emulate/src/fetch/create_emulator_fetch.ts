@@ -150,7 +150,6 @@ export const createEmulatorFetch = ({
   const contextFor = (operation: ContractOperation, request: ContractRequest) => {
     const context: ResponderContext = {
       state,
-      // A copy, as fixtures and recordings are one object shared by every request.
       next: async () => {
         deferred.add(context);
         // A copy, as fixtures and recordings are one object shared by every request.

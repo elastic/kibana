@@ -18,7 +18,7 @@ import { getMediaType } from '../../contract/http_fields';
 /** Why the emulator rejected a request it routed, which awsJson answers with its own errors. */
 export type AwsJsonRejection = 'unauthenticated' | 'invalid';
 
-export type AwsJsonRoute =
+type AwsJsonRoute =
   | { readonly operation: string; readonly request: ContractRequest }
   | { readonly response: ContractResponse; readonly violations: readonly Violation[] };
 

@@ -19,7 +19,7 @@ import type { NamedResponse } from '../engine/named_responses';
 import type { RejectedResponse } from '../engine/response_engine';
 import type { Violation } from '../schema/types';
 
-export type RouteResult = OperationMatch | OperationMismatch;
+type RouteResult = OperationMatch | OperationMismatch;
 
 export interface ProtocolExchange {
   readonly response: ContractResponse;
@@ -57,7 +57,7 @@ export interface ContractProtocol {
   handle(request: ContractRequest): Promise<ProtocolExchange>;
 }
 
-/** The steps the emulator runs for every request, implemented once per spec format. */
+/** The steps the emulator runs for every request to an OpenAPI operation. */
 export interface ContractAdapter {
   route(request: ContractRequest): RouteResult;
   /** Violations when the request lacks the credentials the operation requires. */

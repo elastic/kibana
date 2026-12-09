@@ -29,7 +29,7 @@ const findContent = (contents: readonly MediaTypeContent[], mediaType: string) =
 const canValidate = (mediaType: string): boolean =>
   isJsonMediaType(mediaType) || mediaType === FORM_MEDIA_TYPE || mediaType.startsWith('text/');
 
-export interface ContentInput {
+interface ContentInput {
   readonly contentType?: string;
   readonly body: unknown;
   readonly direction: Direction;

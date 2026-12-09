@@ -12,7 +12,7 @@ import type { ContractOperation, Credential, SecurityRequirement } from './opera
 import type { Violation } from '../schema/types';
 import { parseCookies } from './read_parameters';
 
-export interface SecurityInput {
+interface SecurityInput {
   readonly query: Readonly<Record<string, string | string[]>>;
   /** Lowercase header names. */
   readonly headers: Readonly<Record<string, string>>;

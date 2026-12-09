@@ -26,7 +26,7 @@ export const REDACTED = '[redacted]';
 export const DEFAULT_MAX_CAPTURED_CALLS = 100;
 
 /** How many bytes of a body a capture keeps, by default. */
-export const DEFAULT_MAX_CAPTURED_BODY_BYTES = 8 * 1024;
+const DEFAULT_MAX_CAPTURED_BODY_BYTES = 8 * 1024;
 
 export interface CaptureOptions {
   /** How many of the latest calls keep their capture; older calls lose it. Default 100. */
@@ -212,16 +212,13 @@ const toBody = (
   return { body: bytes.subarray(0, maxBodyBytes).toString(), bodyTruncated: true };
 };
 
-export type CaptureExchange = (
-  request: ContractRequest,
-  response: ContractResponse
-) => CapturedExchange;
+type CaptureExchange = (request: ContractRequest, response: ContractResponse) => CapturedExchange;
 
 /**
  * The header and query parameters that carry API keys, as the vendor's spec declares them in its
  * `apiKey` security schemes, e.g. Figma's `X-Figma-Token` header or Trello's `key` parameter.
  */
-export interface CredentialNames {
+interface CredentialNames {
   readonly headers: readonly string[];
   readonly query: readonly string[];
 }
@@ -297,9 +294,9 @@ export const createCaptureExchange = (
 };
 
 /** The call without its capture. */
-export const withoutCapture = (call: ContractCall): ContractCall => omit(call, 'captured');
+const withoutCapture = (call: ContractCall): ContractCall => omit(call, 'captured');
 
-export interface CaptureWindow {
+interface CaptureWindow {
   /** Notes that `calls[index]` has a capture, dropping it from the oldest calls beyond the limit. */
   readonly add: (index: number) => void;
   /** Forgets every noted index, e.g. after `calls` is emptied or its calls moved. */

@@ -84,6 +84,10 @@ const CONVENTIONS: readonly Convention[] = [
     rule: 'keep a doc comment next to what it documents',
     pattern: /^[ \t]+\/\*\*((?!\*\/)[\s\S])*\*\/[ \t]*\n[ \t]*\n/m,
   },
+  {
+    rule: 'give a declaration one doc comment',
+    pattern: /\*\/[ \t]*\n[ \t]*\/\*\*/,
+  },
 ];
 
 const lineAt = (source: string, offset: number): number =>

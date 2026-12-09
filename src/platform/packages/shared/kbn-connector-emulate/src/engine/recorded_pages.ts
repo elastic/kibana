@@ -36,7 +36,7 @@ export interface RecordedCollection {
 }
 
 /** A recorded collection, and the requests it answers: its recordings' non-paging values. */
-export interface ScopedCollection {
+interface ScopedCollection {
   readonly scope: RequestMatcher;
   readonly recorded: RecordedCollection;
 }

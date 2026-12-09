@@ -137,7 +137,7 @@ const resolveTokenUrl = (
 };
 
 /** A server a token URL resolves against: its URL, with its variables when it has any. */
-export type TokenUrlServer =
+type TokenUrlServer =
   | string
   | { readonly url: string; readonly variables?: Readonly<Record<string, ServerVariable>> };
 
