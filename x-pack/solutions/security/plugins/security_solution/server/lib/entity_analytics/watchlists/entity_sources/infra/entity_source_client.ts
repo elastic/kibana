@@ -48,9 +48,6 @@ interface UpsertResult {
   source: MonitoringEntitySource;
 }
 
-const ENCRYPTION_REQUIRED_ERROR =
-  'Index-type entity sources require encrypted saved objects. Ensure xpack.encryptedSavedObjects.encryptionKey is configured.';
-
 const isRuleBasedSourceType = (type: MonitoringEntitySource['type']): boolean =>
   RULE_BASED_SOURCE_TYPES.some((ruleBasedType) => ruleBasedType === type);
 
