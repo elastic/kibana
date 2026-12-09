@@ -74,6 +74,8 @@ export type UserActionBuilder = (args: UserActionBuilderArgs) => {
 
 export type EuiCommentPropsWithActionId = EuiCommentProps & {
   actionId: string;
+  /** The id that a link to this row carries: the copy link, a deep-link URL, "move to reference". */
+  linkId?: string;
 };
 
 export type UserActionBuilderMap = Record<SupportedUserActionTypes, UserActionBuilder>;

@@ -120,20 +120,6 @@ export const useUserActionsHandler = (): UseUserActionsHandler => {
 
   const handleOutlineComment = useCallback(
     (id: string) => {
-      const moveToTarget = document.getElementById(`${id}-permLink`);
-      if (moveToTarget != null) {
-        const yOffset = -120;
-        const y = moveToTarget.getBoundingClientRect().top + window.pageYOffset + yOffset;
-        window.scrollTo({
-          top: y,
-          behavior: 'smooth',
-        });
-
-        if (id === 'add-comment') {
-          moveToTarget.getElementsByTagName('textarea')[0].focus();
-        }
-      }
-
       window.clearTimeout(handlerTimeoutId.current);
       setSelectedOutlineCommentId(id);
 
@@ -150,6 +136,17 @@ export const useUserActionsHandler = (): UseUserActionsHandler => {
       const ref = commentRefs?.current[NEW_COMMENT_ID];
       if (isAddCommentRef(ref)) {
         ref.addQuote(quote);
+      }
+
+      const commentEditor = document.getElementById('add-comment-permLink');
+      if (commentEditor != null) {
+        const yOffset = -120;
+        const y = commentEditor.getBoundingClientRect().top + window.pageYOffset + yOffset;
+        window.scrollTo({
+          top: y,
+          behavior: 'smooth',
+        });
+        commentEditor.getElementsByTagName('textarea')[0].focus();
       }
 
       handleOutlineComment('add-comment');

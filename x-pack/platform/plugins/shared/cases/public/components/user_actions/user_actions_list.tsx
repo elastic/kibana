@@ -130,7 +130,12 @@ export const UserActionsList = React.memo(
       handleDeleteComment,
     } = actionsHandler;
 
-    useHighlightLinkedComment(handleOutlineComment);
+    useHighlightLinkedComment({
+      comments,
+      hasHiddenActivities,
+      handleOutlineComment,
+      onShowAllActivities,
+    });
 
     const toggleComment = React.useCallback((commentId: string) => {
       setCollapsedCommentIds((currentCollapsedCommentIds) => {
@@ -163,7 +168,7 @@ export const UserActionsList = React.memo(
 
     const collapsibleComments = useMemo(
       () =>
-        comments.map(({ actionId, ...comment }, index) => {
+        comments.map(({ actionId, linkId, ...comment }, index) => {
           const commentId = `activity-${actionId}`;
           if (!collapsibleCommentIds.has(commentId)) {
             return { commentId, ...comment };
@@ -297,7 +302,16 @@ export const UserActionsList = React.memo(
       estimateSize: () => 200, // guess of size
       overscan: 5, // the number of items to render above and below the visible area
       gap: 24, // spacing between items in the virtualized list
+      scrollPaddingStart: 120, // room for the sticky case header above a row that is scrolled to
     });
+
+    const outlinedIndex = comments.findIndex(({ linkId }) => linkId === selectedOutlineCommentId);
+    // The outlined row can be out of view and so not in the DOM; only the virtualizer can reach it.
+    React.useEffect(() => {
+      if (outlinedIndex >= 0) {
+        rowVirtualizer.scrollToIndex(outlinedIndex, { align: 'start' });
+      }
+    }, [outlinedIndex, rowVirtualizer]);
 
     // EuiComment does not forward a ref, so the rows are found by their data-index attribute.
     React.useLayoutEffect(() => {

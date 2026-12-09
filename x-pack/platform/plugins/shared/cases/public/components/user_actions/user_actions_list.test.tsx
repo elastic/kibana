@@ -129,6 +129,34 @@ describe('UserActionsList', () => {
       removePageScroller = undefined;
     });
 
+    const addPageScroller = (): HTMLElement => {
+      const pageScroller = document.createElement('div');
+      pageScroller.id = APP_MAIN_SCROLL_CONTAINER_ID;
+      // jsdom has no layout. In a browser, content moves up by the distance the page is scrolled.
+      const rectSpy = jest
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: HTMLElement) {
+          const top = this === pageScroller ? 0 : -pageScroller.scrollTop;
+          return {
+            x: 0,
+            y: top,
+            top,
+            bottom: top,
+            left: 0,
+            right: 0,
+            width: 0,
+            height: 0,
+            toJSON: () => ({}),
+          };
+        });
+      document.body.appendChild(pageScroller);
+      removePageScroller = () => {
+        rectSpy.mockRestore();
+        pageScroller.remove();
+      };
+      return pageScroller;
+    };
+
     it('mounts only the activities near the viewport', async () => {
       const comments = Array.from({ length: 200 }, (_, i) => ({
         actionId: `action-${i}-0`,
@@ -186,31 +214,46 @@ describe('UserActionsList', () => {
       expect(within(list).getAllByRole('listitem').length).toBeLessThan(20);
     });
 
-    it('mounts other activities when the page scroll container is scrolled', async () => {
-      const pageScroller = document.createElement('div');
-      pageScroller.id = APP_MAIN_SCROLL_CONTAINER_ID;
-      // jsdom has no layout. In a browser, content moves up by the distance the page is scrolled.
-      const rectSpy = jest
-        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-        .mockImplementation(function (this: HTMLElement) {
-          const top = this === pageScroller ? 0 : -pageScroller.scrollTop;
-          return {
-            x: 0,
-            y: top,
-            top,
-            bottom: top,
-            left: 0,
-            right: 0,
-            width: 0,
-            height: 0,
-            toJSON: () => ({}),
-          };
-        });
-      document.body.appendChild(pageScroller);
-      removePageScroller = () => {
-        rectSpy.mockRestore();
-        pageScroller.remove();
+    it('scrolls to the outlined activity when it is not mounted', async () => {
+      const pageScroller = addPageScroller();
+      // jsdom does not implement scrollTo and has no scroll height. A browser reports the scroll later.
+      Object.defineProperty(pageScroller, 'scrollHeight', { value: 100000 });
+      pageScroller.scrollTo = (options?: ScrollToOptions | number) => {
+        const top = typeof options === 'object' ? (options.top ?? 0) : 0;
+        window.setTimeout(() => fireEvent.scroll(pageScroller, { target: { scrollTop: top } }));
       };
+
+      const comments = Array.from({ length: 200 }, (_, i) => ({
+        actionId: `action-${i}-0`,
+        linkId: `comment-${i}`,
+        username: 'elastic',
+        children: <div>{`Comment number ${i}`}</div>,
+      }));
+
+      const { rerender } = renderWithTestingProviders(
+        <UserActionsList {...defaultProps} comments={comments} />
+      );
+
+      expect(await screen.findByText('Comment number 0')).toBeInTheDocument();
+      expect(screen.queryByText('Comment number 150')).not.toBeInTheDocument();
+
+      rerender(
+        <UserActionsList
+          {...defaultProps}
+          comments={comments}
+          actionsHandler={{ ...actionsHandlerMock, selectedOutlineCommentId: 'comment-150' }}
+        />
+      );
+
+      // The first jump uses estimated heights; the virtualizer corrects it as rows get measured.
+      await waitFor(() => {
+        expect(screen.getByText('Comment number 150')).toBeInTheDocument();
+      });
+      expect(screen.queryByText('Comment number 0')).not.toBeInTheDocument();
+    });
+
+    it('mounts other activities when the page scroll container is scrolled', async () => {
+      const pageScroller = addPageScroller();
 
       const comments = Array.from({ length: 200 }, (_, i) => ({
         actionId: `action-${i}-0`,
