@@ -10,21 +10,23 @@
 import {
   EuiAvatar,
   EuiButtonEmpty,
-  EuiContextMenu,
+  EuiContextMenuItem,
+  EuiContextMenuPanel,
+  EuiContextMenuPanelTitle,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiHorizontalRule,
   EuiIcon,
-  EuiText,
-  type EuiContextMenuPanelDescriptor,
-  type EuiContextMenuPanelItemDescriptor,
+  useEuiTheme,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ContextRowLabel } from './blocks/context_row';
 import { SEARCH_THRESHOLD } from './constants';
-import { contextMenuStyles, ROOT_PANEL_CLASS, SPACES_PANEL_CLASS } from './context_menu.styles';
-import { useContextSwitcherState } from './state';
+import { createContextMenuStyles } from './context_menu.styles';
+import { useContextSwitcherState } from './context';
 import type {
   ActionConfig,
   ContextRowModel,
@@ -46,8 +48,7 @@ const NO_SPACES_FOUND_MESSAGE = (
   />
 );
 
-const ROOT_PANEL_ID = 'root';
-const SPACES_PANEL_ID = 'spaces';
+type PanelId = 'root' | 'spaces';
 
 interface ContextSwitcherContextMenuProps {
   /** The row that opens the spaces panel. */
@@ -61,24 +62,21 @@ interface ContextSwitcherContextMenuProps {
   readonly spacesView: SpacesListViewProps;
 }
 
-const linkToMenuItem = (link: LinksListItem): EuiContextMenuPanelItemDescriptor => ({
-  key: link.id,
-  name: link.label,
-  icon: link.iconType,
-  href: link.href,
-  onClick: link.onClick,
-  external: link.external,
-  target: link.external ? '_blank' : undefined,
-  disabled: link.disabled,
-  'data-test-subj': link['data-test-subj'],
-});
+const renderLinkItem = (link: LinksListItem) => (
+  <EuiContextMenuItem
+    key={link.id}
+    icon={link.iconType}
+    href={link.href}
+    onClick={link.onClick}
+    external={link.external}
+    target={link.external ? '_blank' : undefined}
+    disabled={link.disabled}
+    data-test-subj={link['data-test-subj']}
+  >
+    {link.label}
+  </EuiContextMenuItem>
+);
 
-/**
- * Two step popover content built on `EuiContextMenu`.
- * The root panel holds the spaces row, the footer links and the environment links, and opens
- * the spaces panel. `EuiContextMenu` owns the panel navigation, the transitions and the back
- * button (rendered from the panel's `title`).
- */
 const ContextSwitcherContextMenu = ({
   spacesRow,
   footerLinks,
@@ -86,59 +84,143 @@ const ContextSwitcherContextMenu = ({
   environmentFooterLinks,
   spacesView,
 }: ContextSwitcherContextMenuProps) => {
-  const panels = useMemo<EuiContextMenuPanelDescriptor[]>(() => {
-    const rootItems: EuiContextMenuPanelItemDescriptor[] = [
-      {
-        key: spacesRow.id,
-        name: <ContextRowLabel row={spacesRow} />,
-        icon: spacesRow.prepend,
-        panel: SPACES_PANEL_ID,
-        disabled: spacesRow.disabled,
-        'aria-label': spacesRow.ariaLabel,
-        'data-test-subj': spacesRow['data-test-subj'],
-      },
+  const { euiTheme } = useEuiTheme();
+  const styles = useMemo(() => createContextMenuStyles({ euiTheme }), [euiTheme]);
+  const spacesTitleId = useGeneratedHtmlId({ prefix: 'contextSwitcherSpacesTitle' });
+  const [activePanel, setActivePanel] = useState<PanelId>('root');
+  const [isTransitioning, setIsTransitioning] = useState(false);
+  const [shouldFocusRootItem, setShouldFocusRootItem] = useState(false);
+  const backButtonRef = useRef<HTMLButtonElement>(null);
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (activePanel === 'spaces') {
+      backButtonRef.current?.focus({ preventScroll: true });
+    }
+  }, [activePanel]);
+
+  const navigateTo = useCallback((target: PanelId) => {
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+    // Defer past EuiOutsideClickDetector's current click event so unmounting the clicked button
+    // does not appear as an outside click to EuiPopover.
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+    }
+
+    rafRef.current = window.requestAnimationFrame(() => {
+      rafRef.current = null;
+      setActivePanel(target);
+      setShouldFocusRootItem(target === 'root');
+      setIsTransitioning(!prefersReducedMotion);
+    });
+  }, []);
+
+  const handleOpenSpaces = useCallback(() => navigateTo('spaces'), [navigateTo]);
+  const handleBackToRoot = useCallback(() => navigateTo('root'), [navigateTo]);
+
+  const handleShowNextPanel = useCallback(
+    (itemIndex?: number) => {
+      if (itemIndex === 0) {
+        navigateTo('spaces');
+      }
+    },
+    [navigateTo]
+  );
+
+  const handleBackKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (event.key === 'ArrowLeft' && document.activeElement === backButtonRef.current) {
+        event.preventDefault();
+        event.stopPropagation();
+        navigateTo('root');
+      }
+    },
+    [navigateTo]
+  );
+
+  const handleTransitionEnd = useCallback((event: React.AnimationEvent<HTMLDivElement>) => {
+    if (event.target === event.currentTarget) {
+      setIsTransitioning(false);
+    }
+  }, []);
+
+  const rootItems = useMemo(() => {
+    const items: React.ReactElement[] = [
+      <EuiContextMenuItem
+        key={spacesRow.id}
+        icon={spacesRow.prepend}
+        hasPanel
+        aria-haspopup="true"
+        disabled={spacesRow.disabled}
+        aria-label={spacesRow.ariaLabel}
+        data-test-subj={spacesRow['data-test-subj']}
+        onClick={handleOpenSpaces}
+      >
+        <ContextRowLabel row={spacesRow} />
+      </EuiContextMenuItem>,
     ];
 
     if (footerLinks?.length) {
-      rootItems.push({ key: 'footer-links-separator', isSeparator: true, margin: 'xs' });
-      rootItems.push(...footerLinks.map(linkToMenuItem));
+      items.push(<EuiHorizontalRule key="footer-links-separator" margin="xs" role="separator" />);
+      items.push(...footerLinks.map(renderLinkItem));
     }
 
-    rootItems.push(...environmentLinks.map(linkToMenuItem));
+    items.push(...environmentLinks.map(renderLinkItem));
 
     if (environmentFooterLinks.length) {
-      rootItems.push({ key: 'environment-footer-separator', isSeparator: true, margin: 'xs' });
-      rootItems.push(...environmentFooterLinks.map(linkToMenuItem));
+      items.push(
+        <EuiHorizontalRule key="environment-footer-separator" margin="xs" role="separator" />
+      );
+      items.push(...environmentFooterLinks.map(renderLinkItem));
     }
 
-    // The header action lives in the panel title, next to the back button rendered by EuiContextMenu.
-    const { headerAction, ...spacesListProps } = spacesView;
+    return items;
+  }, [spacesRow, footerLinks, environmentLinks, environmentFooterLinks, handleOpenSpaces]);
 
-    return [
-      {
-        id: ROOT_PANEL_ID,
-        className: ROOT_PANEL_CLASS,
-        items: rootItems,
-      },
-      {
-        id: SPACES_PANEL_ID,
-        className: SPACES_PANEL_CLASS,
-        title: (
+  const { headerAction, ...spacesListProps } = spacesView;
+  const direction = activePanel === 'spaces' ? 'next' : 'previous';
+
+  const rootPanel = (
+    <EuiContextMenuPanel
+      items={rootItems}
+      showNextPanel={handleShowNextPanel}
+      initialFocusedItemIndex={shouldFocusRootItem ? 0 : undefined}
+    />
+  );
+
+  const spacesPanel = (
+    <EuiContextMenuPanel initialFocusedItemIndex={-1}>
+      <EuiFlexGroup direction="column" gutterSize='s'>
+        <EuiFlexItem>
           <EuiFlexGroup
             alignItems="center"
             justifyContent="spaceBetween"
             gutterSize="xs"
             responsive={false}
-            component="span"
           >
-            <EuiFlexItem grow={false}>
-              <EuiText component="span">{spacesView.title}</EuiText>
+            <EuiFlexItem grow onKeyDown={handleBackKeyDown}>
+              <EuiContextMenuPanelTitle
+                id={spacesTitleId}
+                title={spacesView.title}
+                onClose={handleBackToRoot}
+                buttonRef={backButtonRef}
+              />
             </EuiFlexItem>
             {headerAction && (
               <EuiFlexItem grow={false}>
                 <EuiButtonEmpty
                   size="s"
-                  flush="right"
                   onClick={headerAction.onClick}
                   data-test-subj={headerAction['data-test-subj']}
                   isDisabled={headerAction.disabled}
@@ -148,13 +230,37 @@ const ContextSwitcherContextMenu = ({
               </EuiFlexItem>
             )}
           </EuiFlexGroup>
-        ),
-        content: <SpacesListView {...spacesListProps} hideTitle />,
-      },
-    ];
-  }, [spacesRow, footerLinks, environmentLinks, environmentFooterLinks, spacesView]);
+        </EuiFlexItem>
+        <EuiFlexItem>
+          <div aria-labelledby={spacesTitleId}>
+            <SpacesListView {...spacesListProps} hideTitle />
+          </div>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+    </EuiContextMenuPanel>
+  );
 
-  return <EuiContextMenu css={contextMenuStyles} initialPanelId={ROOT_PANEL_ID} panels={panels} />;
+  const outgoingPanel = activePanel === 'spaces' ? rootPanel : spacesPanel;
+  const outgoingKey: PanelId = activePanel === 'spaces' ? 'root' : 'spaces';
+  const incomingPanel = activePanel === 'spaces' ? spacesPanel : rootPanel;
+
+  return (
+    <div css={styles.container}>
+      {isTransitioning && (
+        <div
+          key={outgoingKey}
+          aria-hidden="true"
+          css={styles.outgoing(direction)}
+          onAnimationEnd={handleTransitionEnd}
+        >
+          {outgoingPanel}
+        </div>
+      )}
+      <div key={activePanel} css={isTransitioning ? styles.incoming(direction) : undefined}>
+        {incomingPanel}
+      </div>
+    </div>
+  );
 };
 
 interface ContextSwitcherPopoverContentProps {
