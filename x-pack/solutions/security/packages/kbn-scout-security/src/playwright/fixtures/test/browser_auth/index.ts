@@ -45,6 +45,11 @@ export interface SecurityBrowserAuthFixture extends BrowserAuthFixture {
   loginAsPlatformEngineer: () => Promise<void>;
   loginAsT1Analyst: () => Promise<void>;
   loginAsEndpointPolicyManager: () => Promise<void>;
+  loginAsEndpointOperationsAnalyst: () => Promise<void>;
+  loginAsT3Analyst: () => Promise<void>;
+  loginAsSocManager: () => Promise<void>;
+  loginAsDetectionsAdmin: () => Promise<void>;
+  loginAsRuleAuthor: () => Promise<void>;
   loginAsSecurityRole: (roleName: string) => Promise<void>;
 }
 
@@ -101,6 +106,12 @@ export const securityBrowserAuthFixture = mergeTests(
     const loginAsPlatformEngineer = () => loginAsSecurityRole('platform_engineer');
     const loginAsT1Analyst = () => loginAsSecurityRole('t1_analyst');
     const loginAsEndpointPolicyManager = () => loginAsSecurityRole('endpoint_policy_manager');
+    const loginAsEndpointOperationsAnalyst = () =>
+      loginAsSecurityRole('endpoint_operations_analyst');
+    const loginAsT3Analyst = () => loginAsSecurityRole('t3_analyst');
+    const loginAsSocManager = () => loginAsSecurityRole('soc_manager');
+    const loginAsDetectionsAdmin = () => loginAsSecurityRole('detections_admin');
+    const loginAsRuleAuthor = () => loginAsSecurityRole('rule_author');
 
     await use({
       ...browserAuth,
@@ -108,6 +119,11 @@ export const securityBrowserAuthFixture = mergeTests(
       loginAsPlatformEngineer,
       loginAsT1Analyst,
       loginAsEndpointPolicyManager,
+      loginAsEndpointOperationsAnalyst,
+      loginAsT3Analyst,
+      loginAsSocManager,
+      loginAsDetectionsAdmin,
+      loginAsRuleAuthor,
       loginAsSecurityRole,
     });
   },
