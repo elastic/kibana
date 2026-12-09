@@ -102,7 +102,7 @@ export class RuleCreationClient {
 
     while (Date.now() < deadline) {
       execution = await this.fetch<WorkflowExecutionDto>(
-        `/api/workflows/executions/${workflowExecutionId}`,
+        `/api/workflows/executions/${encodeURIComponent(workflowExecutionId)}`,
         {
           method: 'GET',
           version: WORKFLOWS_API_VERSION,
@@ -213,11 +213,7 @@ export class RuleCreationClient {
       );
     }
 
-    await this.respondToApprovalGate({
-      workflowExecutionId,
-      stepExecutionId: reviewStep.id,
-      approved,
-    });
+    await this.respondToApprovalGate({ workflowExecutionId, approved });
 
     return this.pollExecution({
       workflowExecutionId,
@@ -229,15 +225,13 @@ export class RuleCreationClient {
 
   private async respondToApprovalGate({
     workflowExecutionId,
-    stepExecutionId,
     approved,
   }: {
     workflowExecutionId: string;
-    stepExecutionId: string;
     approved: boolean;
   }): Promise<void> {
     this.log.info(
-      `Sending approval=${approved} for step ${stepExecutionId} of execution ${workflowExecutionId}`
+      `Sending approval=${approved} to ${REVIEW_STEP_ID} for execution ${workflowExecutionId}`
     );
     await this.fetch(
       `/api/workflows/executions/${encodeURIComponent(workflowExecutionId)}/resume`,
@@ -245,7 +239,7 @@ export class RuleCreationClient {
         method: 'POST',
         version: WORKFLOWS_API_VERSION,
         headers: { 'elastic-api-version': WORKFLOWS_API_VERSION },
-        body: JSON.stringify({ input: { approved }, stepExecutionId }),
+        body: JSON.stringify({ input: { approved } }),
       }
     );
   }
