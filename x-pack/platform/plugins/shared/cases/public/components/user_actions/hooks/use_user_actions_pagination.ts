@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 
 import { useInfiniteFindCaseUserActions } from '../../../containers/use_infinite_find_case_user_actions';
 import type { AttachmentUIV2, UserActionUI } from '../../../containers/types';
@@ -23,10 +23,29 @@ export const useUserActionsPagination = ({
   const {
     data: caseInfiniteUserActionsData,
     isLoading: isLoadingInfiniteUserActions,
+    isError: isErrorInfiniteUserActions,
     hasNextPage,
     fetchNextPage,
     isFetchingNextPage,
   } = useInfiniteFindCaseUserActions(caseId, userActivityQueryParams, true);
+
+  useEffect(() => {
+    if (
+      userActivityQueryParams.showAll &&
+      hasNextPage &&
+      !isFetchingNextPage &&
+      !isErrorInfiniteUserActions
+    ) {
+      void fetchNextPage();
+    }
+  }, [
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+    userActivityQueryParams.showAll,
+    caseInfiniteUserActionsData,
+    isErrorInfiniteUserActions,
+  ]);
 
   const infiniteCaseUserActions = useMemo<{
     userActions: UserActionUI[];

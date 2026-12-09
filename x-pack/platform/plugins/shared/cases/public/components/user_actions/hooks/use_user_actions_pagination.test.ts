@@ -130,4 +130,109 @@ describe('useUserActionsPagination', () => {
 
     expect(result.current.total).toBe(0);
   });
+
+  describe('showAll', () => {
+    const fetchNextPage = jest.fn();
+    const showAllParams = {
+      ...defaultParams,
+      userActivityQueryParams: {
+        ...defaultParams.userActivityQueryParams,
+        perPage: 100,
+        showAll: true,
+      },
+    };
+
+    const mockInfiniteQuery = ({
+      loadedPages = 1,
+      hasNextPage,
+      isFetchingNextPage = false,
+      isError = false,
+    }: {
+      loadedPages?: number;
+      hasNextPage: boolean;
+      isFetchingNextPage?: boolean;
+      isError?: boolean;
+    }) => {
+      useInfiniteFindCaseUserActionsMock.mockReturnValue({
+        data: {
+          pages: Array.from({ length: loadedPages }, (_, index) => ({
+            userActions: [{ id: `${index}` }],
+            latestAttachments: [],
+            total: 250,
+          })),
+        },
+        isLoading: false,
+        isError,
+        hasNextPage,
+        fetchNextPage,
+        isFetchingNextPage,
+      });
+    };
+
+    it('fetches the next page by itself when there is one', () => {
+      mockInfiniteQuery({ hasNextPage: true });
+
+      renderHook(() => useUserActionsPagination(showAllParams));
+
+      expect(fetchNextPage).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps fetching, one page at a time, until there is no next page', () => {
+      mockInfiniteQuery({ loadedPages: 1, hasNextPage: true });
+      const { rerender } = renderHook(() => useUserActionsPagination(showAllParams));
+      expect(fetchNextPage).toHaveBeenCalledTimes(1);
+
+      // Nothing changed: no second request for the same page.
+      rerender();
+      expect(fetchNextPage).toHaveBeenCalledTimes(1);
+
+      // Page 2 is on its way.
+      mockInfiniteQuery({ loadedPages: 1, hasNextPage: true, isFetchingNextPage: true });
+      rerender();
+      expect(fetchNextPage).toHaveBeenCalledTimes(1);
+
+      // Page 2 arrived and page 3 exists.
+      mockInfiniteQuery({ loadedPages: 2, hasNextPage: true });
+      rerender();
+      expect(fetchNextPage).toHaveBeenCalledTimes(2);
+
+      // Page 3 is on its way, then arrives as the last page.
+      mockInfiniteQuery({ loadedPages: 2, hasNextPage: true, isFetchingNextPage: true });
+      rerender();
+      mockInfiniteQuery({ loadedPages: 3, hasNextPage: false });
+      rerender();
+      expect(fetchNextPage).toHaveBeenCalledTimes(2);
+    });
+
+    it('fetches the next page when a page arrived without a "fetching" render in between', () => {
+      mockInfiniteQuery({ loadedPages: 1, hasNextPage: true });
+      const { rerender } = renderHook(() => useUserActionsPagination(showAllParams));
+      expect(fetchNextPage).toHaveBeenCalledTimes(1);
+
+      // React can merge "fetching" and "arrived" into one render when the response is instant.
+      mockInfiniteQuery({ loadedPages: 2, hasNextPage: true });
+      rerender();
+      expect(fetchNextPage).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops when a page fails', () => {
+      mockInfiniteQuery({ loadedPages: 1, hasNextPage: true });
+      const { rerender } = renderHook(() => useUserActionsPagination(showAllParams));
+      expect(fetchNextPage).toHaveBeenCalledTimes(1);
+
+      mockInfiniteQuery({ loadedPages: 1, hasNextPage: true, isFetchingNextPage: true });
+      rerender();
+      mockInfiniteQuery({ loadedPages: 1, hasNextPage: true, isError: true });
+      rerender();
+      expect(fetchNextPage).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not fetch the next page by itself without showAll', () => {
+      mockInfiniteQuery({ hasNextPage: true });
+
+      renderHook(() => useUserActionsPagination(defaultParams));
+
+      expect(fetchNextPage).not.toHaveBeenCalled();
+    });
+  });
 });
