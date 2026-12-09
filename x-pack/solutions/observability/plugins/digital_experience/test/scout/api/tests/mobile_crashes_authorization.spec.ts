@@ -202,9 +202,9 @@ apiTest.describe(
           size: 100,
         });
         expect(hits.hits.length).toBeGreaterThan(0);
-        hits.hits.forEach(({ _source }) => {
-          expect(_source).not.toHaveProperty('message');
-          expect(_source).not.toHaveProperty('top_frame');
+        hits.hits.forEach(({ _source = {} }) => {
+          expect('message' in _source).toBe(false);
+          expect('top_frame' in _source).toBe(false);
         });
       }
     );

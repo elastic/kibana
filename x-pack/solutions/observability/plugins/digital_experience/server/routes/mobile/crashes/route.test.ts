@@ -7,6 +7,7 @@
 
 import { NEVER } from 'rxjs';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { OTEL_LOGS_INDEX } from '../../../../common/otel_data';
 import {
   MOBILE_CRASH_GROUPS_READ_PATTERN,
   MOBILE_SESSIONS_READ_PATTERN,
