@@ -6,7 +6,7 @@
  */
 
 import type { MockedKeys } from '@kbn/utility-types-jest';
-import type { IStorageWrapper, IStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper, IStorage } from '@kbn/kibana-utils-browser';
 import { LocalStorageWrapper } from './local_storage_wrapper';
 
 const createMockStore = (): MockedKeys<IStorage> => {

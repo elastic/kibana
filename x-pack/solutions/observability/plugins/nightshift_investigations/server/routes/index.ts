@@ -35,6 +35,8 @@ import {
   listAutomationRunsRoute,
   runAutomationRoute,
   getAutomationRunActivityRoute,
+  getAutomationsRunCountsRoute,
+  getAutomationsLastRunsRoute,
   repairAutomationRoute,
 } from './automations';
 import { getMemoryAvailabilityRoute } from './get_memory_availability';
@@ -48,7 +50,11 @@ import {
   enableInvestigatorServiceAccountRoute,
   getInvestigatorServiceAccountRoute,
 } from './investigator_service_account';
-import { previewKnowledgePurgeRoute, purgeKnowledgeRoute } from './purge_knowledge';
+import {
+  getKnowledgePurgeStatusRoute,
+  previewKnowledgePurgeRoute,
+  purgeKnowledgeRoute,
+} from './purge_knowledge';
 
 export const nightshiftInvestigationsRouteRepository = {
   ...startInvestigationRoute,
@@ -81,6 +87,8 @@ export const nightshiftInvestigationsRouteRepository = {
   ...listAutomationRunsRoute,
   ...runAutomationRoute,
   ...getAutomationRunActivityRoute,
+  ...getAutomationsRunCountsRoute,
+  ...getAutomationsLastRunsRoute,
   ...repairAutomationRoute,
   ...getMemoryAvailabilityRoute,
   ...listMemoryPagesRoute,
@@ -93,6 +101,7 @@ export const nightshiftInvestigationsRouteRepository = {
   ...disableInvestigatorServiceAccountRoute,
   ...previewKnowledgePurgeRoute,
   ...purgeKnowledgeRoute,
+  ...getKnowledgePurgeStatusRoute,
 };
 
 export type NightshiftInvestigationsRouteRepository =

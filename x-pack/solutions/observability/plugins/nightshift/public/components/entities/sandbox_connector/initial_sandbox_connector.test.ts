@@ -9,9 +9,10 @@ import { TEST_CONNECTOR_SUB_ACTION } from '@kbn/connector-specs';
 import { getInitialSandboxConnector } from './initial_sandbox_connector';
 
 describe('getInitialSandboxConnector', () => {
-  it('limits spec connectors to the test sub-action', () => {
+  it('limits spec connectors to shared auth and the test sub-action', () => {
     expect(getInitialSandboxConnector({ id: '.github', source: 'spec' })).toEqual({
       actionTypeId: '.github',
+      authMode: 'shared',
       config: { selectedActions: [TEST_CONNECTOR_SUB_ACTION] },
     });
   });
@@ -20,7 +21,10 @@ describe('getInitialSandboxConnector', () => {
     ['stack', 'stack' as const],
     ['yml', 'yml' as const],
     ['unset', undefined],
-  ])('leaves the config unset for %s connector types', (_label, source) => {
-    expect(getInitialSandboxConnector({ id: '.http', source })).toEqual({ actionTypeId: '.http' });
+  ])('sets shared auth and leaves the config unset for %s connector types', (_label, source) => {
+    expect(getInitialSandboxConnector({ id: '.http', source })).toEqual({
+      actionTypeId: '.http',
+      authMode: 'shared',
+    });
   });
 });

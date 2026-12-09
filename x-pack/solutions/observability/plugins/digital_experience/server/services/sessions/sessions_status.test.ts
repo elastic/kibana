@@ -9,18 +9,23 @@ import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { ConcreteTaskInstance } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import {
+  MOBILE_SESSIONS_TASK_ID,
+  MOBILE_SESSIONS_VERSION,
   SESSIONS_LOOKBACK_DAYS,
   SESSIONS_TASK_ID,
   SESSIONS_VERSION,
+  type SessionsRunError,
   type SessionsStatus,
 } from '../../../common/sessions';
-import { getSessionsStatus } from './sessions_status';
+import { BROWSER_SESSIONS_PLATFORM } from './sessions_platforms';
+import { getSessionsStatus, getSessionsStatusResponse } from './sessions_status';
 import type { SessionsTaskState } from './sessions_task';
 
 type TaskUserScope = NonNullable<ConcreteTaskInstance['userScope']>;
 
 const NOW = Date.parse('2026-11-10T12:00:00.000Z');
-const settings = { frequency: '1m' };
+const settings = { frequency: '1m', concurrency: 2, retention: { enabled: false, periodDays: 30 } };
+const platform = BROWSER_SESSIONS_PLATFORM;
 const secondsAgo = (seconds: number) => new Date(NOW - seconds * 1000).toISOString();
 
 const userScope: TaskUserScope = {
@@ -43,6 +48,7 @@ const healthyState: SessionsTaskState = {
 
 const MISSING: SessionsStatus = {
   installed: false,
+  disabled: false,
   health: 'missing',
   installedVersion: null,
   currentVersion: SESSIONS_VERSION,
@@ -53,8 +59,13 @@ const MISSING: SessionsStatus = {
   lastRunAt: null,
   lastSuccessAt: null,
   lastError: null,
+  retentionError: null,
   enabledBy: null,
   retentionDays: SESSIONS_LOOKBACK_DAYS,
+  canEnable: false,
+  autoEnable: false,
+  canManage: false,
+  setUpBlocker: null,
 };
 
 describe('getSessionsStatus', () => {
@@ -68,16 +79,53 @@ describe('getSessionsStatus', () => {
   /** The status as a user who can set sessions up reads it, with the details. */
   const statusOf = (
     state: SessionsTaskState,
-    { frequency, withDetails = true }: { frequency?: string; withDetails?: boolean } = {}
+    {
+      frequency,
+      canManage = true,
+      retentionError,
+    }: { frequency?: string; canManage?: boolean; retentionError?: SessionsRunError | null } = {}
   ) => {
     mockTask(state);
     return getSessionsStatus({
+      platform,
       taskManager,
       settings: { ...settings, ...(frequency ? { frequency } : {}) },
-      withDetails,
+      canManage,
       now: NOW,
+      retentionError,
     });
   };
+
+  // What readers compare a range against to tell whether the summaries still answer for it.
+  describe('how far back the sessions are kept', () => {
+    const daysOf = async (summariesFrom: string | null) => {
+      mockTask({ ...healthyState, summariesFrom });
+      const { retentionDays } = await getSessionsStatus({
+        platform,
+        taskManager,
+        settings,
+        now: NOW,
+      });
+      return retentionDays;
+    };
+
+    it('is the lookback while no week has been dropped', async () => {
+      const old = new Date(NOW - 60 * 24 * 60 * 60 * 1000).toISOString();
+
+      expect(await daysOf(old)).toBe(SESSIONS_LOOKBACK_DAYS);
+    });
+
+    it('is the lookback when the task has no week to go by', async () => {
+      expect(await daysOf(null)).toBe(SESSIONS_LOOKBACK_DAYS);
+    });
+
+    // From the weeks the task found, so a period raised again reaches no further than they do.
+    it('follows the oldest week once the ones before it have gone', async () => {
+      const week = new Date(NOW - 8 * 24 * 60 * 60 * 1000).toISOString();
+
+      expect(await daysOf(week)).toBe(7);
+    });
+  });
 
   beforeEach(() => {
     taskManager = taskManagerMock.createStart();
@@ -85,9 +133,9 @@ describe('getSessionsStatus', () => {
 
   describe('missing', () => {
     it('is missing without Task Manager, which builds the sessions', async () => {
-      expect(await getSessionsStatus({ taskManager: undefined, settings, now: NOW })).toEqual(
-        MISSING
-      );
+      expect(
+        await getSessionsStatus({ platform, taskManager: undefined, settings, now: NOW })
+      ).toEqual(MISSING);
     });
 
     it('is missing until the summaries task is scheduled', async () => {
@@ -95,22 +143,65 @@ describe('getSessionsStatus', () => {
         SavedObjectsErrorHelpers.createGenericNotFoundError('task', SESSIONS_TASK_ID)
       );
 
-      expect(await getSessionsStatus({ taskManager, settings, now: NOW })).toEqual(MISSING);
+      expect(await getSessionsStatus({ platform, taskManager, settings, now: NOW })).toEqual(
+        MISSING
+      );
       expect(taskManager.get).toHaveBeenCalledWith(SESSIONS_TASK_ID);
+    });
+
+    it('tells a manager they manage sessions before they are set up', async () => {
+      expect(
+        await getSessionsStatus({
+          platform,
+          taskManager: undefined,
+          settings,
+          canManage: true,
+          now: NOW,
+        })
+      ).toEqual({ ...MISSING, canManage: true });
     });
 
     it('rethrows other errors reading the task', async () => {
       taskManager.get.mockRejectedValue(new Error('no shards available'));
 
-      await expect(getSessionsStatus({ taskManager, settings, now: NOW })).rejects.toThrow(
-        'no shards available'
-      );
+      await expect(
+        getSessionsStatus({ platform, taskManager, settings, now: NOW })
+      ).rejects.toThrow('no shards available');
+    });
+  });
+
+  it('reports sessions that were turned off, neither rebuilding nor failing', async () => {
+    mockTask(
+      {
+        ...healthyState,
+        caughtUp: false,
+        apiKeyInvalid: true,
+        lastError: { message: 'x', at: secondsAgo(30) },
+      },
+      { enabled: false }
+    );
+
+    expect(
+      await getSessionsStatus({ platform, taskManager, settings, canManage: true, now: NOW })
+    ).toEqual({
+      ...MISSING,
+      installed: true,
+      disabled: true,
+      health: 'disabled',
+      installedVersion: SESSIONS_VERSION,
+      lagSeconds: 90,
+      summarizedUntil: healthyState.checkpoint,
+      lastRunAt: healthyState.lastRunAt,
+      lastSuccessAt: healthyState.lastSuccessAt,
+      enabledBy: 'ana',
+      canManage: true,
     });
   });
 
   it('reports healthy, caught-up summaries and who enabled them', async () => {
     expect(await statusOf(healthyState)).toEqual({
       installed: true,
+      disabled: false,
       health: 'healthy',
       installedVersion: SESSIONS_VERSION,
       currentVersion: SESSIONS_VERSION,
@@ -121,8 +212,13 @@ describe('getSessionsStatus', () => {
       lastRunAt: healthyState.lastRunAt,
       lastSuccessAt: healthyState.lastSuccessAt,
       lastError: null,
+      retentionError: null,
       enabledBy: 'ana',
       retentionDays: SESSIONS_LOOKBACK_DAYS,
+      canEnable: false,
+      autoEnable: false,
+      canManage: true,
+      setUpBlocker: null,
     });
   });
 
@@ -232,9 +328,10 @@ describe('getSessionsStatus', () => {
       mockTask(healthyState, { userScope: undefined });
 
       const status = await getSessionsStatus({
+        platform,
         taskManager,
         settings,
-        withDetails: true,
+        canManage: true,
         now: NOW,
       });
 
@@ -282,7 +379,7 @@ describe('getSessionsStatus', () => {
 
   describe('without the details, for users who cannot set sessions up', () => {
     it('hides who enabled sessions', async () => {
-      expect((await statusOf(healthyState, { withDetails: false })).enabledBy).toBeNull();
+      expect((await statusOf(healthyState, { canManage: false })).enabledBy).toBeNull();
     });
 
     it('says the last run failed, but not why', async () => {
@@ -292,7 +389,7 @@ describe('getSessionsStatus', () => {
           ...healthyState,
           lastError: { message: 'security_exception: action denied for user [ana]', at },
         },
-        { withDetails: false }
+        { canManage: false }
       );
 
       expect(status).toEqual(
@@ -301,7 +398,56 @@ describe('getSessionsStatus', () => {
           lastError: { message: null, at },
         })
       );
-      expect(JSON.stringify(status)).not.toContain('ana');
+      expect(JSON.stringify(status)).not.toMatch(/\bana\b/);
     });
+  });
+
+  // Nothing else says it: the summaries are built and read as usual, and only a deployment
+  // keeping to a policy is let down.
+  describe('a deletion that failed', () => {
+    const failed = { message: 'security_exception', at: secondsAgo(30) };
+
+    it('is reported apart from the run, which wrote its summaries', async () => {
+      expect(await statusOf(healthyState, { retentionError: failed })).toMatchObject({
+        health: 'healthy',
+        lastError: null,
+        retentionError: failed,
+      });
+    });
+
+    // Elasticsearch names indices and roles in it, as it does when a run fails.
+    it('keeps the reason from users who do not manage sessions', async () => {
+      const { retentionError } = await statusOf(healthyState, {
+        retentionError: failed,
+        canManage: false,
+      });
+
+      expect(retentionError).toEqual({ message: null, at: secondsAgo(30) });
+    });
+  });
+});
+
+describe('getSessionsStatusResponse', () => {
+  it('reports the browser sessions as before, and the mobile ones from their own task', async () => {
+    const taskManager = taskManagerMock.createStart();
+    taskManager.get.mockImplementation(async (id) => {
+      if (id === MOBILE_SESSIONS_TASK_ID) {
+        throw SavedObjectsErrorHelpers.createGenericNotFoundError('task', id);
+      }
+      return taskManagerMock.createTask({ id, state: healthyState, userScope });
+    });
+
+    const response = await getSessionsStatusResponse({ taskManager, settings, now: NOW });
+
+    expect(response).toEqual(
+      expect.objectContaining({
+        installed: true,
+        health: 'healthy',
+        currentVersion: SESSIONS_VERSION,
+      })
+    );
+    expect(response.mobile).toEqual({ ...MISSING, currentVersion: MOBILE_SESSIONS_VERSION });
+    expect(taskManager.get).toHaveBeenCalledWith(SESSIONS_TASK_ID);
+    expect(taskManager.get).toHaveBeenCalledWith(MOBILE_SESSIONS_TASK_ID);
   });
 });

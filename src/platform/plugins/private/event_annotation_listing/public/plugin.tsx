@@ -10,7 +10,7 @@
 import React from 'react';
 import type { Plugin, CoreSetup, CoreStart } from '@kbn/core/public';
 import type { SavedObjectTaggingPluginStart } from '@kbn/saved-objects-tagging-plugin/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import type { SavedObjectsManagementPluginStart } from '@kbn/saved-objects-management-plugin/public';
 import type { ContentManagementPublicStart } from '@kbn/content-management-plugin/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public/types';
@@ -48,15 +48,12 @@ export type EventAnnotationListingPluginStart = void;
 export type EventAnnotationListingPluginSetup = void;
 
 /** @public */
-export class EventAnnotationListingPlugin
-  implements
-    Plugin<
-      EventAnnotationListingPluginSetup,
-      EventAnnotationListingPluginStart,
-      SetupDependencies,
-      EventAnnotationListingStartDependencies
-    >
-{
+export class EventAnnotationListingPlugin implements Plugin<
+  EventAnnotationListingPluginSetup,
+  EventAnnotationListingPluginStart,
+  SetupDependencies,
+  EventAnnotationListingStartDependencies
+> {
   public setup(
     core: CoreSetup<EventAnnotationListingStartDependencies>,
     dependencies: SetupDependencies
@@ -111,9 +108,8 @@ export class EventAnnotationListingPlugin
           try {
             const [resolvedCoreStart, pluginsStart] = await core.getStartServices();
             coreStart = resolvedCoreStart;
-            const { navigateToLensForAnnotationGroup } = await import(
-              './components/use_navigate_to_lens'
-            );
+            const { navigateToLensForAnnotationGroup } =
+              await import('./components/use_navigate_to_lens');
             await navigateToLensForAnnotationGroup({
               core: coreStart,
               embeddable: pluginsStart.embeddable,

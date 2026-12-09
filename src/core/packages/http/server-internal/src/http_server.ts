@@ -175,7 +175,10 @@ export interface HttpServerSetup {
    * Register a static directory to be served by the Kibana server
    * @note Static assets may be served over CDN
    */
-  registerStaticDir: (path: string, dirPath: string) => void;
+  registerStaticDir: (
+    path: string,
+    dirPath: string | ((request: Request) => string | Error)
+  ) => void;
   staticAssets: InternalStaticAssets;
   basePath: HttpServiceSetup['basePath'];
   csp: HttpServiceSetup['csp'];
@@ -555,12 +558,14 @@ export class HttpServer {
     const log = this.logger.get('http', 'server', 'response');
 
     this.handleServerResponseEvent = (request) => {
-      const logAtInfo =
-        (request.route?.settings as { app?: KibanaRouteOptions } | undefined)?.app
-          ?.httpResponseLogLevel === 'info';
+      const routeOptions = (request.route?.settings as { app?: KibanaRouteOptions } | undefined)
+        ?.app;
+      const logAtInfo = routeOptions?.httpResponseLogLevel === 'info';
 
       if (log.isLevelEnabled('debug')) {
-        const { message, meta } = getEcsResponseLog(request, this.log);
+        const { message, meta } = routeOptions?.httpResponseLogRedact
+          ? getSlimInfoResponseLog(request)
+          : getEcsResponseLog(request, this.log);
         log.debug(message!, meta);
         return;
       }
@@ -725,7 +730,7 @@ export class HttpServer {
         // directly here because this handler is async and would use its
         // own user-activity
         try {
-          const kibanaRequest = CoreKibanaRequest.from(request);
+          const kibanaRequest = CoreKibanaRequest.fromCached(request);
           const redactedSessionId = await this.redactedSessionIdGetter(kibanaRequest);
           (request.app as KibanaRequestState).redactedSessionId = redactedSessionId;
         } catch {
@@ -979,7 +984,8 @@ export class HttpServer {
           }
 
           if (requestHeaders) {
-            this.authRequestHeaders.set(req, requestHeaders);
+            // Each raw request owns its header generation, even when a provider reuses its result.
+            this.authRequestHeaders.set(req, { ...requestHeaders });
             // we mutate headers only for the backward compatibility with the legacy platform.
             // where some plugin read directly from headers to identify whether a user is authenticated.
             Object.assign(req.headers, requestHeaders);
@@ -999,6 +1005,8 @@ export class HttpServer {
       const authResponseHeaders = this.authResponseHeaders.get(request);
       return t.next({ headers: authResponseHeaders });
     });
+
+    return { get: this.authRequestHeaders.get, set: this.authRequestHeaders.set };
   }
 
   public getRouters({ pluginId }: GetRoutersOptions = {}): {
@@ -1033,7 +1041,10 @@ export class HttpServer {
     return routers;
   }
 
-  private registerStaticDir(path: string, dirPath: string) {
+  private registerStaticDir(
+    path: string,
+    dirPath: string | ((request: Request) => string | Error)
+  ) {
     if (this.server === undefined) {
       throw new Error('Http server is not setup up yet');
     }
@@ -1097,6 +1108,7 @@ export class HttpServer {
         {
           excludeFromRateLimiter: route.options.excludeFromRateLimiter,
           httpResponseLogLevel: route.options.httpResponseLogLevel,
+          httpResponseLogRedact: route.options.httpResponseLogRedact,
         },
         isNil
       ),
