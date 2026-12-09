@@ -4,6 +4,13 @@
     "outDir": "target/types"
   },
   "include": ["common/**/*", "public/**/*", "../../../../../typings/**/*"],
-  "kbn_references": ["@kbn/core", "@kbn/css-utils", "@kbn/i18n", "@kbn/ui-callout", "@kbn/workflows"],
+  "kbn_references": [
+    "@kbn/core",
+    "@kbn/css-utils",
+    "@kbn/i18n",
+    "@kbn/ui-callout",
+    "@kbn/workflows",
+    "@kbn/i18n-react",
+  ],
   "exclude": ["target/**/*"]
 }
