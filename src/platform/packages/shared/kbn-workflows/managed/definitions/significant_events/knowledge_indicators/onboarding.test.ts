@@ -156,7 +156,7 @@ describe('KI onboarding workflow recency guard', () => {
 });
 
 describe('KI onboarding workflow source check', () => {
-  it('fails only on an explicit refusal', () => {
+  it('cancels only on an explicit refusal', () => {
     const exit = workflow.steps.find(({ name }) => name === 'exit_if_cannot_onboard');
     const matches = (output?: { canOnboard: boolean }): boolean =>
       Boolean(
@@ -165,7 +165,9 @@ describe('KI onboarding workflow source check', () => {
         })
       );
 
-    expect(exit?.steps?.map(({ type }) => type)).toEqual(['workflow.fail']);
+    expect(exit?.steps).toEqual([
+      expect.objectContaining({ type: 'workflow.output', status: 'cancelled' }),
+    ]);
     expect(matches({ canOnboard: false })).toBe(true);
     expect(matches()).toBe(false);
   });

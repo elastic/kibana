@@ -27,6 +27,7 @@ import React, { useState } from 'react';
 import { useIsCpsMultiProject } from '@kbn/cps-utils';
 import { useKibana } from '../../hooks/use_kibana';
 import { KnowledgeIndicatorsColumn } from './knowledge_indicators_column';
+import { OnboardingCancellationBadge } from './onboarding_cancellation_badge';
 import { QueriesColumn } from './queries_column';
 import { SignificantEventsColumn } from './significant_events_column';
 import { SourceActionsColumn } from './source_actions_column';
@@ -165,7 +166,7 @@ export function SourcesTable({
     },
     {
       name: ONBOARDING_STATUS_COLUMN_HEADER,
-      width: '120px',
+      width: '150px',
       align: 'left',
       render: (source: NightshiftSource) => {
         const onboardingResult = onboardingResultMap[source.id];
@@ -185,8 +186,13 @@ export function SourcesTable({
           case SignificantEventsWorkflowStatus.BeingCanceled:
             return <EuiLoadingSpinner size="m" />;
           case SignificantEventsWorkflowStatus.NotStarted:
-          case SignificantEventsWorkflowStatus.Canceled:
             return '-';
+          case SignificantEventsWorkflowStatus.Canceled:
+            return onboardingResult.cancellation ? (
+              <OnboardingCancellationBadge cancellation={onboardingResult.cancellation} />
+            ) : (
+              '-'
+            );
           case SignificantEventsWorkflowStatus.Completed:
             return <EuiIcon type="checkCircleFill" color="success" size="m" aria-hidden={true} />;
           case SignificantEventsWorkflowStatus.Failed:

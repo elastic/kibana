@@ -43,6 +43,16 @@ export const ONBOARDING_STATUS_COLUMN_HEADER = i18n.translate(
   { defaultMessage: 'Status' }
 );
 
+export const ONBOARDING_CANCELLATION_LABELS: Readonly<Record<string, string | undefined>> = {
+  invalid_query: i18n.translate('xpack.nightshift.sources.onboardingCancellation.invalidQuery', {
+    defaultMessage: 'Invalid query',
+  }),
+  invalid_timestamp: i18n.translate(
+    'xpack.nightshift.sources.onboardingCancellation.invalidTimestamp',
+    { defaultMessage: 'Invalid timestamp' }
+  ),
+};
+
 export const ACTIONS_COLUMN_HEADER = i18n.translate('xpack.nightshift.sources.actionsColumnName', {
   defaultMessage: 'Actions',
 });

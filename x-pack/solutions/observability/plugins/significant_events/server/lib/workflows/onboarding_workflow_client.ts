@@ -6,6 +6,7 @@
  */
 
 import { setTimeout as delay } from 'timers/promises';
+import { chunk } from 'lodash';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { ExecutionStatus, isTerminalStatus, NonTerminalExecutionStatuses } from '@kbn/workflows';
 import type { WorkflowExecutionDto, WorkflowExecutionListItemDto } from '@kbn/workflows';
@@ -17,6 +18,7 @@ import {
 import type { ChatCompletionTokenCount } from '@kbn/inference-common';
 import {
   SignificantEventsWorkflowStatus,
+  type SignificantEventsWorkflowCancellation,
   type SignificantEventsWorkflowStatusResult,
   type KIsOnboardingResult,
   type KIsOnboardingStatusResult,
@@ -113,6 +115,8 @@ interface OnboardingWorkflowOutputContext {
   persistedQueries: GeneratedSignificantEventQuery[];
   queriesTokensUsed: ChatCompletionTokenCount;
   keepAliveRefreshed: number;
+  reason: string;
+  detail: string;
 }
 
 /**
@@ -294,6 +298,8 @@ const hasBothStepsEnabled = (inputs: unknown): boolean =>
   'skipQueries' in inputs &&
   inputs.skipQueries === false;
 
+const CANCELLATION_FETCH_CONCURRENCY = 10;
+
 /** How long a cancel waits for the source's runs to stop. */
 const CANCEL_WAIT_TIMEOUT_MS = 30_000;
 const CANCEL_WAIT_POLL_INTERVAL_MS = 1_000;
@@ -453,21 +459,44 @@ export class SignificantEventsKIsOnboardingClient {
       ignoreStartedBefore: queryUpdatedAt,
     });
 
+    if (result.status === SignificantEventsWorkflowStatus.Canceled) {
+      const cancellation = await this.getCancellation({ executionId: result.executionId, request });
+      return cancellation ? { ...result, cancellation } : result;
+    }
     if (result.status !== SignificantEventsWorkflowStatus.Completed) {
       return result;
     }
 
+    const output = await this.getOutput({ executionId: result.executionId, request });
+    const { features, queries, keepAlive } = parseWorkflowOutput(output);
+    return { ...result, features, queries, keepAlive };
+  }
+
+  private async getOutput({
+    executionId,
+    request,
+  }: {
+    executionId: string;
+    request: KibanaRequest;
+  }): Promise<Partial<OnboardingWorkflowOutputContext>> {
     const fullExecution = await this.workflowExecutionService.getExecution({
       request,
-      id: result.executionId,
+      id: executionId,
       spaceId: request.spaceId,
       options: { includeOutput: true },
     });
     const ctx = (fullExecution?.context ?? {}) as {
       output?: Partial<OnboardingWorkflowOutputContext>;
     };
-    const { features, queries, keepAlive } = parseWorkflowOutput(ctx.output ?? {});
-    return { ...result, features, queries, keepAlive };
+    return ctx.output ?? {};
+  }
+
+  private async getCancellation(args: {
+    executionId: string;
+    request: KibanaRequest;
+  }): Promise<SignificantEventsWorkflowCancellation | undefined> {
+    const { reason: code, detail: reason } = await this.getOutput(args);
+    return code ? { code, reason } : undefined;
   }
 
   /**
@@ -477,8 +506,7 @@ export class SignificantEventsKIsOnboardingClient {
    * Collapses all onboarding executions via {@link getRecentExecutions} and
    * filters to the requested slugs in memory (the management API can't filter
    * by a set of concurrency keys). Sources with no execution map to
-   * `NotStarted`. Unlike {@link getStatus}, the completed output is omitted so
-   * no extra per-source fetch is needed.
+   * `NotStarted`. Unlike {@link getStatus}, the completed output is omitted.
    */
   async getStatuses({
     sources,
@@ -523,6 +551,23 @@ export class SignificantEventsKIsOnboardingClient {
         execution,
         workflowId: SIGNIFICANT_EVENTS_KI_ONBOARDING_WORKFLOW_ID,
       });
+    }
+
+    const cancelled = Object.entries(statuses).flatMap(([sourceId, status]) =>
+      status.status === SignificantEventsWorkflowStatus.Canceled ? [{ sourceId, status }] : []
+    );
+    for (const batch of chunk(cancelled, CANCELLATION_FETCH_CONCURRENCY)) {
+      await Promise.all(
+        batch.map(async ({ sourceId, status }) => {
+          const cancellation = await this.getCancellation({
+            executionId: status.executionId,
+            request,
+          }).catch(() => undefined);
+          if (cancellation) {
+            statuses[sourceId] = { ...status, cancellation };
+          }
+        })
+      );
     }
 
     return statuses;

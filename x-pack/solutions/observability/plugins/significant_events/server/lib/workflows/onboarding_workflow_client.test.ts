@@ -475,6 +475,27 @@ describe('SignificantEventsKIsOnboardingClient', () => {
       });
     });
 
+    it('returns the code and reason of a run that cancelled itself', async () => {
+      const { client } = createClient({
+        getWorkflowExecutions: jest.fn().mockResolvedValue({
+          results: [{ id: 'exec-1', status: ExecutionStatus.CANCELLED }],
+        }),
+        getWorkflowExecution: jest.fn().mockResolvedValue({
+          context: {
+            output: { reason: 'invalid_timestamp', detail: 'no @timestamp' },
+          },
+        }),
+      });
+
+      const result = await client.getStatus({ request: statusRequest, sourceId: 'logs.nginx' });
+
+      expect(result).toEqual({
+        status: SignificantEventsWorkflowStatus.Canceled,
+        executionId: 'exec-1',
+        cancellation: { code: 'invalid_timestamp', reason: 'no @timestamp' },
+      });
+    });
+
     it('queries with the correct concurrency group key', async () => {
       const { client, managementApi } = createClient();
 
@@ -692,6 +713,43 @@ describe('SignificantEventsKIsOnboardingClient', () => {
         'logs.nginx': { status: SignificantEventsWorkflowStatus.Completed, executionId: 'exec-1' },
       });
       expect(getWorkflowExecution).not.toHaveBeenCalled();
+    });
+
+    it('adds the cancellation and keeps the status when its fetch fails', async () => {
+      const cancelled = (id: string, sourceId: string) => ({
+        id,
+        status: ExecutionStatus.CANCELLED,
+        concurrencyGroupKey: onboardingKeyOf(sourceId),
+      });
+      const { client } = createClient({
+        getWorkflowExecutions: jest.fn().mockResolvedValue({
+          results: [cancelled('exec-1', 'logs.nginx'), cancelled('exec-2', 'logs.apache')],
+        }),
+        getWorkflowExecution: jest.fn(async (id: string) => {
+          if (id === 'exec-2') {
+            throw new Error('unavailable');
+          }
+          return {
+            context: {
+              output: { reason: 'invalid_query', detail: 'bad query' },
+            },
+          };
+        }),
+      });
+
+      const result = await client.getStatuses({
+        request: statusRequest,
+        sources: [source('logs.nginx'), source('logs.apache')],
+      });
+
+      expect(result).toEqual({
+        'logs.nginx': {
+          status: SignificantEventsWorkflowStatus.Canceled,
+          executionId: 'exec-1',
+          cancellation: { code: 'invalid_query', reason: 'bad query' },
+        },
+        'logs.apache': { status: SignificantEventsWorkflowStatus.Canceled, executionId: 'exec-2' },
+      });
     });
 
     it('ignores executions whose concurrency group key is unknown or unrequested', async () => {
