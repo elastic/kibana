@@ -14,6 +14,7 @@ import { agentBuilderMocks } from '@kbn/agent-builder-plugin/public/mocks';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { SolutionView } from '@kbn/spaces-plugin/common';
 import { spacesPluginMock } from '@kbn/spaces-plugin/public/mocks';
+import { workflowsExtensionsMock } from '@kbn/workflows-extensions/public/mocks';
 import {
   BehaviorSubject,
   EMPTY,
@@ -94,7 +95,7 @@ describe('AlertZeroPublicPlugin app registration', () => {
     plugin.setup(
       coreSetup as never,
       {
-        workflowsExtensions: { registerStepDefinition: jest.fn() },
+        workflowsExtensions: workflowsExtensionsMock.createSetup(),
       } as never
     );
 
@@ -365,7 +366,7 @@ describe('AlertZeroPublicPlugin app registration', () => {
 describe('AlertZeroPublicPlugin workflow step registration', () => {
   const setupPlugin = (enabled: boolean) => {
     const plugin = new AlertZeroPublicPlugin(createContext(createConfig({ enabled })));
-    const workflowsExtensions = { registerStepDefinition: jest.fn() };
+    const workflowsExtensions = workflowsExtensionsMock.createSetup();
 
     plugin.setup(coreMock.createSetup() as never, { workflowsExtensions } as never);
 
@@ -373,15 +374,16 @@ describe('AlertZeroPublicPlugin workflow step registration', () => {
   };
 
   it('registers the AlertZero steps so the workflows editor knows them', () => {
-    const { registerStepDefinition } = setupPlugin(true);
+    const { registerStepDefinitions } = setupPlugin(true);
 
-    expect(registerStepDefinition).toHaveBeenCalledTimes(14);
+    expect(registerStepDefinitions).toHaveBeenCalledTimes(1);
   });
 
   it('registers no step when the deployment kill switch is off', () => {
-    const { registerStepDefinition } = setupPlugin(false);
+    const { registerStepDefinition, registerStepDefinitions } = setupPlugin(false);
 
     expect(registerStepDefinition).not.toHaveBeenCalled();
+    expect(registerStepDefinitions).not.toHaveBeenCalled();
   });
 });
 
@@ -394,7 +396,7 @@ describe('AlertZeroPublicPlugin UI telemetry registration', () => {
     plugin.setup(
       coreSetup as never,
       {
-        workflowsExtensions: { registerStepDefinition: jest.fn() },
+        workflowsExtensions: workflowsExtensionsMock.createSetup(),
       } as never
     );
 

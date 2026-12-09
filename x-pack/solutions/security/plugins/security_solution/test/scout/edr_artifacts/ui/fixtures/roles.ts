@@ -6,7 +6,7 @@
  */
 
 import type { KibanaRole } from '@kbn/scout-security';
-import { SECURITY_FEATURE_ID } from '../../../../../common/constants';
+import { RULES_FEATURE_ID, SECURITY_FEATURE_ID } from '../../../../../common/constants';
 import {
   getEndpointSecurityPolicyManagerArtifactRole,
   getT1Analyst,
@@ -34,13 +34,29 @@ const toKibanaRole = (
 export const getArtifactRole = (privilegePrefix: string, access: 'read' | 'none'): KibanaRole =>
   toKibanaRole(getEndpointSecurityPolicyManagerArtifactRole(privilegePrefix, access));
 
-/** Security `read` plus `<privilegePrefix>all` only, as the Cypress ESS WRITE role. */
-export const getArtifactMinimalWriteRole = (privilegePrefix: string): KibanaRole => {
+const withFeaturePrivilegesOnly = (feature: Record<string, string[]>): KibanaRole => {
   const role = toKibanaRole(getT1Analyst());
   const [entry] = role.kibana;
 
-  return {
-    ...role,
-    kibana: [{ ...entry, feature: { [SECURITY_FEATURE_ID]: ['read', `${privilegePrefix}all`] } }],
-  };
+  return { ...role, kibana: [{ ...entry, feature }] };
 };
+
+/** Security `read` plus `<privilegePrefix>all` only, as the Cypress ESS WRITE role. */
+export const getArtifactMinimalWriteRole = (privilegePrefix: string): KibanaRole =>
+  withFeaturePrivilegesOnly({ [SECURITY_FEATURE_ID]: ['read', `${privilegePrefix}all`] });
+
+/**
+ * Read-only access to one artifact: Security `read` plus `<privilegePrefix>read`,
+ * and Rules `read`. No privilege in it grants `lists-all`, unlike
+ * `getArtifactRole(prefix, 'read')`, which keeps the policy manager's Security
+ * `all`, every other artifact's `all` and Rules `all`.
+ *
+ * Rules `read` is there for `lists-read`: most artifact `read` sub-features
+ * grant no API privilege (only `endpoint_exceptions_read` does), so without it
+ * the exception list routes the artifact pages call answer 403.
+ */
+export const getArtifactReadOnlyRole = (privilegePrefix: string): KibanaRole =>
+  withFeaturePrivilegesOnly({
+    [SECURITY_FEATURE_ID]: ['read', `${privilegePrefix}read`],
+    [RULES_FEATURE_ID]: ['read'],
+  });

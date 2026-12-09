@@ -1,9 +1,100 @@
 {
-  "sha1": "544247f7b9f8c06665d7164e5a605a68405a886f",
+  "sha1": "ca428a1ecb1aa0567201bbc64cf29dce89248521",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
+    {
+      "id": "bc504cf57815bb3-9e23bde9ad8f43d",
+      "title": "Search boost delete API lists what a rule applies to with the rule each falls back to",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_delete.spec.ts",
+        "line": 68,
+        "column": 29
+      }
+    },
+    {
+      "id": "bc504cf57815bb3-439c67dae194bf6",
+      "title": "Search boost delete API deletes a rule",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_delete.spec.ts",
+        "line": 85,
+        "column": 26
+      }
+    },
+    {
+      "id": "bc504cf57815bb3-61bbbf15f28bd45",
+      "title": "Search boost delete API lists the rules that deleting a profile also deletes",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_delete.spec.ts",
+        "line": 93,
+        "column": 59
+      }
+    },
+    {
+      "id": "bc504cf57815bb3-dee7e007441f8f5",
+      "title": "Search boost delete API deleting a profile also deletes its rules",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_delete.spec.ts",
+        "line": 116,
+        "column": 15
+      }
+    },
+    {
+      "id": "bc504cf57815bb3-eb5fa58bfa2600f",
+      "title": "Search boost delete API rejects deleting a builtin profile or a default rule",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_delete.spec.ts",
+        "line": 131,
+        "column": 33
+      }
+    },
+    {
+      "id": "bc504cf57815bb3-50eabf791489162",
+      "title": "Search boost delete API responds 404 to deleting a rule or profile that does not exist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_delete.spec.ts",
+        "line": 152,
+        "column": 29
+      }
+    },
+    {
+      "id": "bc504cf57815bb3-9eb76c23f019e5f",
+      "title": "Search boost delete API responds 403 to a user who can only read, deleting nothing",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_delete.spec.ts",
+        "line": 167,
+        "column": 28
+      }
+    },
     {
       "id": "f9ac18ac047ec3d-8215c5aee6bf15e",
       "title": "Search boost list API lists the profiles",
@@ -93,6 +184,71 @@
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
         "line": 187,
         "column": 53
+      }
+    },
+    {
+      "id": "ef43ae9f5c17039-85c96abd01f65d5",
+      "title": "Search boost simulate API sizes each period of the data streams a rule applies to",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_simulate.spec.ts",
+        "line": 43,
+        "column": 29
+      }
+    },
+    {
+      "id": "ef43ae9f5c17039-3c4eb879e91bf10",
+      "title": "Search boost simulate API only sizes what the rule applies to",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_simulate.spec.ts",
+        "line": 59,
+        "column": 74
+      }
+    },
+    {
+      "id": "ef43ae9f5c17039-bf027e9705b042f",
+      "title": "Search boost simulate API simulates a rule that is not saved",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_simulate.spec.ts",
+        "line": 69,
+        "column": 12
+      }
+    },
+    {
+      "id": "ef43ae9f5c17039-5b4b03f5fcf79a7",
+      "title": "Search boost simulate API sizes for a user without index privileges",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_simulate.spec.ts",
+        "line": 83,
+        "column": 5
+      }
+    },
+    {
+      "id": "ef43ae9f5c17039-df1964e0a92836d",
+      "title": "Search boost simulate API returns the Elasticsearch error for a definition it rejects",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_simulate.spec.ts",
+        "line": 91,
+        "column": 11
       }
     },
     {

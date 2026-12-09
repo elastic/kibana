@@ -102,8 +102,9 @@ export const buildWorkflowExecutionDocument = (
   const dispatchEventId =
     typeof metadata?.eventId === 'string' ? metadata.eventId.trim() || undefined : undefined;
   const missingIdentity = authenticatedUser == null;
+  const id = executionId ?? generateUuid();
   const workflowExecution: WorkflowExecutionForInputRendering = {
-    id: executionId ?? generateUuid(),
+    id,
     spaceId,
     workflowId: workflow.id,
     ...(workflow.workflowUid ? { workflowUid: workflow.workflowUid } : {}),

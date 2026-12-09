@@ -17,7 +17,7 @@ import { getCompatibleSearchTechniques } from '../../../../../common/options_lis
 import { ControlSettingTooltipLabel } from '../../../../control_group/components/control_setting_tooltip_label';
 import type { CustomOptionsComponentProps } from '../../types';
 import { OptionsListStrings } from '../options_list_strings';
-import { CustomOptionsAdditionalSettings } from '../../components';
+import { CustomOptionsAdditionalSettings, RequiredSelectionsSwitch } from '../../components';
 
 const selectionOptions = [
   {
@@ -68,6 +68,7 @@ const allSearchOptions = [
 export const OptionsListEditorOptions = ({
   initialState,
   field,
+  canBeRequired,
   updateState,
 }: CustomOptionsComponentProps<OptionsListDSLControlState>) => {
   const [singleSelect, setSingleSelect] = useState<boolean>(initialState.single_select ?? false);
@@ -135,6 +136,17 @@ export const OptionsListEditorOptions = ({
           name="selectionType"
         />
       </EuiFormRow>
+      {canBeRequired && (
+        <EuiFormRow>
+          <RequiredSelectionsSwitch
+            initialState={initialState}
+            updateState={updateState}
+            label={OptionsListStrings.editor.getRequiredSelectionsLabel(singleSelect)}
+            tooltip={OptionsListStrings.editor.getRequiredSelectionsTooltip(singleSelect)}
+            data-test-subj="optionsListControl__requiredSelectionsAdditionalSetting"
+          />
+        </EuiFormRow>
+      )}
       {compatibleSearchTechniques.length > 1 && (
         <EuiFormRow
           label={OptionsListStrings.editor.getSearchOptionsTitle()}

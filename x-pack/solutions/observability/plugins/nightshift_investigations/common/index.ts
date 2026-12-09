@@ -57,6 +57,7 @@ export {
   MAX_ALERTS_PER_INVESTIGATION,
   MAX_INVESTIGATION_NOTIFICATIONS,
   MAX_V2_ALERT_DATA_LENGTH,
+  notificationPhaseSchema,
   v2AlertSnapshotSchema,
 } from './schemas';
 
@@ -141,6 +142,9 @@ export interface StartInvestigationResponse {
 }
 
 export const NIGHTSHIFT_INVESTIGATION_AGENT_ID = 'nightshift.investigation';
+
+export const NIGHTSHIFT_DECISION_TREE_REINFORCEMENT_AGENT_ID =
+  'significant-events.decision-tree-reinforcement';
 
 /** Answers one telemetry question from the sandbox without running an investigation. */
 export const NIGHTSHIFT_ASSISTANT_AGENT_ID = 'nightshift.assistant';
