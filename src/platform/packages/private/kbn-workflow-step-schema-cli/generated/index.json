@@ -26,6 +26,7 @@
     ".box",
     ".brave-search",
     ".buildkite",
+    ".cato",
     ".censys",
     ".cisco_duo",
     ".cisco_ise",
@@ -39,6 +40,7 @@
     ".email",
     ".figma",
     ".firecrawl",
+    ".forescout_dex",
     ".forescout_eyesight",
     ".fortigate",
     ".gcp_cloud_functions",
@@ -457,6 +459,21 @@
     "cases.updateCase",
     "cases.updateCases",
     "cases.updateObservable",
+    "cato.addDestination",
+    "cato.addStoryComment",
+    "cato.createContainer",
+    "cato.getStory",
+    "cato.listContainers",
+    "cato.listDestinations",
+    "cato.listEvents",
+    "cato.listFirewallRules",
+    "cato.listSites",
+    "cato.listStories",
+    "cato.lookupUser",
+    "cato.publishPolicy",
+    "cato.removeDestination",
+    "cato.revokeUserSession",
+    "cato.updateRuleSource",
     "censys.censEyeCreateAnalysisJob",
     "censys.censEyeJobResult",
     "censys.censEyeJobStatus",
@@ -670,6 +687,9 @@
     "firecrawl.scrape",
     "firecrawl.search",
     "foreach",
+    "forescout_dex.addHostsToList",
+    "forescout_dex.removeHostsFromList",
+    "forescout_dex.updateHostFields",
     "forescout_eyesight.getHost",
     "forescout_eyesight.listHostFields",
     "forescout_eyesight.listHosts",
@@ -1885,11 +1905,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "77155fd9f6110c62764bb96fc7d5f40d57de8703e2f9cb18fccf8ab18d336d21"
+      "sha256": "315442d267b74ef86305fbebe1d6d6bb4286799553abe6ea53a505c1b1695a02"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "b4d236c02f5098150bf5c6a7f489018a34bf024bb81cb7396062bdc3a58f3a82"
+      "sha256": "88c0653413d16dabb5631b01b739400858c3db3a2fad5828cb3731fa032cb922"
     }
   }
 }

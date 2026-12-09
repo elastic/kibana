@@ -79,6 +79,7 @@ describe('session memory client', () => {
   let backgroundWrites: BackgroundWriteTracker;
   let logger: ReturnType<typeof loggerMock.create>;
   let auditLog: jest.Mock;
+  let analyticsService: jest.Mocked<SessionMemoryClientDeps['analyticsService']>;
 
   const createClient = () => {
     const uiSettingsClient = {
@@ -111,6 +112,7 @@ describe('session memory client', () => {
       sessionEvents,
       sessionMemory,
       backgroundWrites,
+      analyticsService,
       logger,
     } as unknown as SessionMemoryClientDeps;
     return createSessionMemoryClient(deps, httpServerMock.createKibanaRequest());
@@ -173,6 +175,11 @@ describe('session memory client', () => {
     logger = loggerMock.create();
     backgroundWrites = new BackgroundWriteTracker({ logger });
     auditLog = jest.fn();
+    analyticsService = {
+      reportRemember: jest.fn(),
+      reportSaveEvent: jest.fn(),
+      reportForget: jest.fn(),
+    };
   });
 
   describe('saveEvents', () => {
@@ -501,6 +508,45 @@ describe('session memory client', () => {
         ]);
       });
     });
+
+    describe('telemetry', () => {
+      it('reports the saved and failed counts', async () => {
+        sessionEvents.saveEvents.mockResolvedValueOnce({
+          results: [
+            { id: 'evt-1', status: 'created' },
+            { id: 'evt-2', status: 'failed', error: 'inference failed' },
+          ],
+        });
+
+        await save({});
+
+        expect(analyticsService.reportSaveEvent.mock.calls).toEqual([
+          [{ outcome: 'success', totalMs: expect.any(Number), eventsSaved: 1, eventsFailed: 1 }],
+        ]);
+      });
+
+      it('reports a failed call with the error type', async () => {
+        sessionEvents.saveEvents.mockRejectedValueOnce(
+          new errors.ResponseError(
+            elasticsearchClientMock.createApiResponse({ statusCode: 429, body: {} })
+          )
+        );
+
+        await expect(save({})).rejects.toThrow();
+
+        expect(analyticsService.reportSaveEvent.mock.calls).toEqual([
+          [{ outcome: 'failure', totalMs: expect.any(Number), errorType: 'ResponseError' }],
+        ]);
+      });
+
+      it('reports nothing while Context Engine is turned off', async () => {
+        settings[CONTEXT_ENGINE_ENABLED_SETTING_ID] = false;
+
+        await expect(save({})).rejects.toThrow(ContextEngineDisabledError);
+
+        expect(analyticsService.reportSaveEvent).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe('remember', () => {
@@ -793,6 +839,91 @@ describe('session memory client', () => {
         await drainPromise;
       });
     });
+
+    describe('telemetry', () => {
+      it('reports success only once the write has finished', async () => {
+        let finishWrite!: () => void;
+        sessionMemory.remember.mockReturnValueOnce(
+          new Promise((resolve) => {
+            finishWrite = () => resolve({ id: 'unused' });
+          })
+        );
+
+        await remember();
+        await flushPromises();
+
+        expect(analyticsService.reportRemember).not.toHaveBeenCalled();
+
+        finishWrite();
+        await flushPromises();
+
+        expect(analyticsService.reportRemember.mock.calls).toEqual([
+          [{ outcome: 'success', totalMs: expect.any(Number), operation: 'create' }],
+        ]);
+      });
+
+      it('reports a failed write with the error type', async () => {
+        sessionMemory.remember.mockRejectedValueOnce(
+          Object.assign(new Error('contains secret memory content'), { name: 'TimeoutError' })
+        );
+
+        await remember({ id: 'm1' });
+        await flushPromises();
+
+        expect(analyticsService.reportRemember.mock.calls).toEqual([
+          [
+            {
+              outcome: 'failure',
+              totalMs: expect.any(Number),
+              operation: 'revise',
+              errorType: 'TimeoutError',
+            },
+          ],
+        ]);
+      });
+
+      it('reports a rejected call', async () => {
+        sessionMemory.get.mockResolvedValueOnce(undefined);
+
+        await expect(remember({ id: 'missing-id' })).rejects.toThrow(SessionMemoryNotFoundError);
+
+        expect(analyticsService.reportRemember.mock.calls).toEqual([
+          [
+            {
+              outcome: 'failure',
+              totalMs: expect.any(Number),
+              operation: 'revise',
+              errorType: 'NotFound',
+            },
+          ],
+        ]);
+      });
+
+      it('reports nothing while memory is turned off', async () => {
+        settings[CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID] = false;
+
+        await expect(remember()).rejects.toThrow(MemoryDisabledError);
+
+        expect(analyticsService.reportRemember).not.toHaveBeenCalled();
+      });
+
+      it('reports a call rejected at the in-flight limit', async () => {
+        backgroundWrites = new BackgroundWriteTracker({ maxInFlight: 0, logger });
+
+        await expect(remember()).rejects.toThrow(RememberCapacityError);
+
+        expect(analyticsService.reportRemember.mock.calls).toEqual([
+          [
+            {
+              outcome: 'failure',
+              totalMs: expect.any(Number),
+              operation: 'create',
+              errorType: 'TooManyRequests',
+            },
+          ],
+        ]);
+      });
+    });
   });
 
   describe('forget', () => {
@@ -928,6 +1059,71 @@ describe('session memory client', () => {
           kibana: { saved_object: { type: 'session_memory', id: 'b' } },
         }),
       ]);
+    });
+
+    describe('telemetry', () => {
+      it('reports the count of each outcome', async () => {
+        sessionMemory.forget.mockResolvedValue([
+          { id: 'a', outcome: 'forgotten' },
+          { id: 'b', outcome: 'forgotten' },
+          { id: 'c', outcome: 'already_forgotten' },
+          { id: 'd', outcome: 'not_found' },
+          { id: 'e', outcome: 'failed', error: 'tombstone rejected' },
+        ]);
+
+        await forget({ ids: ['a', 'b', 'c', 'd', 'e'] });
+
+        expect(analyticsService.reportForget.mock.calls).toEqual([
+          [
+            {
+              outcome: 'success',
+              totalMs: expect.any(Number),
+              memoriesForgotten: 2,
+              memoriesAlreadyForgotten: 1,
+              memoriesNotFound: 1,
+              memoriesFailed: 1,
+            },
+          ],
+        ]);
+      });
+
+      it('reports a failed call with the error type', async () => {
+        sessionMemory.forget.mockRejectedValue(new Error('shard unavailable'));
+
+        await expect(forget({ ids: ['a'] })).rejects.toThrow('shard unavailable');
+
+        expect(analyticsService.reportForget.mock.calls).toEqual([
+          [{ outcome: 'failure', totalMs: expect.any(Number), errorType: 'Error' }],
+        ]);
+      });
+
+      it('reports nothing while Context Engine is turned off', async () => {
+        settings[CONTEXT_ENGINE_ENABLED_SETTING_ID] = false;
+
+        await expect(forget({ ids: ['a'] })).rejects.toThrow(ContextEngineDisabledError);
+
+        expect(analyticsService.reportForget).not.toHaveBeenCalled();
+      });
+
+      it('still reports while memory is turned off', async () => {
+        settings[CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID] = false;
+        sessionMemory.forget.mockResolvedValue([{ id: 'a', outcome: 'forgotten' }]);
+
+        await forget({ ids: ['a'] });
+
+        expect(analyticsService.reportForget.mock.calls).toEqual([
+          [
+            {
+              outcome: 'success',
+              totalMs: expect.any(Number),
+              memoriesForgotten: 1,
+              memoriesAlreadyForgotten: 0,
+              memoriesNotFound: 0,
+              memoriesFailed: 0,
+            },
+          ],
+        ]);
+      });
     });
   });
 
