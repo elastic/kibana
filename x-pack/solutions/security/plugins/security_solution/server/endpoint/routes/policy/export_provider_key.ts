@@ -43,21 +43,11 @@ import {
 import type { EndpointAppContext } from '../../types';
 import { errorHandler } from '../error_handler';
 import { withEndpointAuthz } from '../with_endpoint_authz';
+import { isApiPassThroughError } from '../../../fleet_integration/handlers/errors';
 
 /** Same text used for the version precondition and for a conflict raised during the update itself. */
 const POLICY_CHANGED_MESSAGE =
   'The policy changed since you opened it; reload and enter the key again';
-
-/** A package policy update callback error that Fleet rethrows instead of swallowing. */
-type ApiPassThroughError = Error & { apiPassThrough: true; statusCode: number };
-
-const isApiPassThroughError = (error: unknown): error is ApiPassThroughError =>
-  typeof error === 'object' &&
-  error !== null &&
-  'apiPassThrough' in error &&
-  Boolean(error.apiPassThrough) &&
-  'statusCode' in error &&
-  typeof error.statusCode === 'number';
 
 const createPolicyNotFoundError = (packagePolicyId: string): NotFoundError =>
   new NotFoundError(`Elastic Defend policy [${packagePolicyId}] not found`);
@@ -166,6 +156,13 @@ export const getSetExportProviderKeyHandler = (
     let createdKeyId: string | undefined;
 
     try {
+      if (getExportProviderAccountKeyError(request.body.account_key)) {
+        throw new CustomHttpRequestError(
+          `account_key must be the storage account's access key (88 characters, base64)`,
+          400
+        );
+      }
+
       logger.debug(
         () =>
           `Setting the storage account key of export provider [id=${providerId}] in Elastic Defend policy [id=${packagePolicyId}]`
@@ -239,6 +236,13 @@ export const getSetExportProviderKeyHandler = (
 
       const policy = packagePolicy as PolicyData;
 
+      if (policy.is_managed) {
+        throw new CustomHttpRequestError(
+          `Elastic Defend policy [${packagePolicyId}] is managed by an external orchestration solution, so its storage account keys can't be changed here`,
+          400
+        );
+      }
+
       if (policy.version !== request.body.package_policy_version) {
         throw new CustomHttpRequestError(POLICY_CHANGED_MESSAGE, 409);
       }
@@ -249,13 +253,6 @@ export const getSetExportProviderKeyHandler = (
       if (!provider) {
         throw new NotFoundError(
           `Export provider [${providerId}] not found in Elastic Defend policy [${packagePolicyId}]`
-        );
-      }
-
-      if (getExportProviderAccountKeyError(request.body.account_key)) {
-        throw new CustomHttpRequestError(
-          `account_key must be the storage account's access key (88 characters, base64)`,
-          400
         );
       }
 
@@ -379,7 +376,22 @@ export const registerSetExportProviderKeyRoute = (
       withEndpointAuthz(
         { all: ['canWritePolicyManagement'] },
         logger,
-        getSetExportProviderKeyHandler(endpointContext.service)
+        getSetExportProviderKeyHandler(endpointContext.service),
+        undefined,
+        (_context, request, error) => {
+          // Validated by the route before the authz wrapper runs
+          const { package_policy_id: packagePolicyId, provider_id: providerId } =
+            request.params as SetExportProviderKeyRequestParams;
+
+          endpointContext.service.security?.audit.asScoped(request).log(
+            createKeySetFailureAuditEvent({
+              providerId,
+              packagePolicyId,
+              keyId: undefined,
+              error,
+            })
+          );
+        }
       )
     );
 };
