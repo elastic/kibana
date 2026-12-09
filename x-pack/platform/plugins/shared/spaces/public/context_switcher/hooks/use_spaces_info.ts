@@ -7,6 +7,9 @@
 
 import { useEffect, useState } from 'react';
 
+import { useQueryClient } from '@kbn/react-query';
+
+import type { Space } from '../../../common';
 import { SPACES_QUERY_KEY, useSpaces } from '../../nav_control/hooks/use_spaces';
 import type { SpacesManager } from '../../spaces_manager';
 
@@ -14,22 +17,25 @@ export { SPACES_QUERY_KEY };
 
 export const useSpacesInfo = (spacesManager: SpacesManager) => {
   const [activeSpaceId, setActiveSpaceId] = useState<string | null>(null);
+  const queryClient = useQueryClient();
   const { data: spaces, isLoading, refetch, isRefetching } = useSpaces(spacesManager);
 
   useEffect(() => {
     const sub = spacesManager.onActiveSpaceChange$.subscribe((activeSpace) => {
-      const foundSpace = spaces?.find((s) => s.id === activeSpace.id);
+      queryClient.setQueryData<Space[]>(SPACES_QUERY_KEY, (cachedSpaces) => {
+        if (!cachedSpaces) {
+          return cachedSpaces;
+        }
 
-      if (!foundSpace) {
-        // if the space is not found, cause a refetch of the spaces query
-        refetch();
-      }
+        const exists = cachedSpaces.some((space) => space.id === activeSpace.id);
+        return exists ? cachedSpaces : [...cachedSpaces, activeSpace];
+      });
 
       setActiveSpaceId(activeSpace.id);
     });
 
     return () => sub.unsubscribe();
-  }, [spacesManager, spaces, refetch]);
+  }, [spacesManager, queryClient]);
 
   return {
     spaces,
