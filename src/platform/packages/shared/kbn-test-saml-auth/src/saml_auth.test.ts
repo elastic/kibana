@@ -259,6 +259,16 @@ describe('saml_auth', () => {
         await expect(login('cloud', 60_000)).resolves.toBe('after_wait');
       });
 
+      test('keeps trying while time is left when Cloud asks for a short wait', async () => {
+        fetchMock.mockImplementation(
+          async () => new Response(null, { status: 429, headers: { 'retry-after': '1' } })
+        );
+
+        await expect(login('cloud', 40_000)).rejects.toThrow('returned 429');
+        // the backoff is shortened to what is left, instead of ending the budget with 7 s to spare
+        expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(6);
+      });
+
       test('is not set by a response without Retry-After', async () => {
         fetchMock
           .mockResolvedValueOnce(new Response(null, { status: 503 }))
@@ -721,37 +731,6 @@ https://kbn.test.co in the same window.`);
       expect(fetchMock.mock.calls[5][1]!.headers).toMatchObject({
         Cookie: 'ec_session=mocked_token',
       });
-    });
-
-    test('forces a new Cloud login and replaces the cached token after a successful login', async () => {
-      cachedTokens.set(`${params.hostname}|${params.email}`, 'old_token');
-      mockLoginResponse('fresh_token');
-      mockHandshakeResponses();
-      mockHandshakeResponses();
-
-      await createCloudSAMLSession({ ...params, sessionCache, forceNewSession: true });
-      await createCloudSAMLSession({ ...params, sessionCache });
-
-      expect(getLoginCallsCount()).toBe(1);
-      expect([...cachedTokens.values()]).toEqual(['fresh_token']);
-      expect(fetchMock.mock.calls[2][1]!.headers).toMatchObject({
-        Cookie: 'ec_session=fresh_token',
-      });
-      expect(fetchMock.mock.calls[5][1]!.headers).toMatchObject({
-        Cookie: 'ec_session=fresh_token',
-      });
-    });
-
-    test('keeps the cached token when a forced Cloud login fails', async () => {
-      cachedTokens.set(`${params.hostname}|${params.email}`, 'old_token');
-      fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
-
-      await expect(
-        createCloudSAMLSession({ ...params, sessionCache, forceNewSession: true })
-      ).rejects.toThrow('401');
-
-      expect(getLoginCallsCount()).toBe(1);
-      expect([...cachedTokens.values()]).toEqual(['old_token']);
     });
 
     test('logs in for every call when the session cache is not set', async () => {

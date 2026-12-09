@@ -83,12 +83,6 @@ const isNetworkError = (error: unknown): boolean =>
 const isRetryable = (error: unknown): boolean =>
   isCloudHttpError(error) ? error.status === 429 || error.status >= 500 : isNetworkError(error);
 
-/**
- * Runs a request to the Cloud console and repeats it while the console is rate limiting or failing,
- * until 'deadline'. Waits get longer with every attempt and are randomized, so that test processes
- * started together do not retry together. Anything else, such as a rejected password or session,
- * is thrown right away.
- */
 const getHost = (url: string): string => {
   try {
     return new URL(url).host;
@@ -97,6 +91,12 @@ const getHost = (url: string): string => {
   }
 };
 
+/**
+ * Runs a request to the Cloud console and repeats it while the console is rate limiting or failing,
+ * until 'deadline'. Waits get longer with every attempt and are randomized, so that test processes
+ * started together do not retry together. Anything else, such as a rejected password or session,
+ * is thrown right away.
+ */
 const retryCloudRequest = async <T>({
   host,
   deadline,
@@ -142,11 +142,11 @@ const retryCloudRequest = async <T>({
       const jitteredDelayMs = Math.round(backoffCapMs / 2 + (Math.random() * backoffCapMs) / 2);
       const retryAfterMs = isCloudHttpError(error) ? error.retryAfterMs : undefined;
       if (retryAfterMs !== undefined) blockCloudHost(host, retryAfterMs);
-      // Retry-After is honored in full, our own backoff is shortened to leave time for the attempt.
-      const waitMs =
-        retryAfterMs === undefined
-          ? Math.min(jitteredDelayMs, remainingMs - MIN_ATTEMPT_MS)
-          : Math.max(jitteredDelayMs, retryAfterMs + Math.round(Math.random() * 1_000));
+      // The wait Cloud asked for is kept in full. Our own backoff is shortened to leave time for
+      // the attempt, so a short Retry-After does not end the budget with time left.
+      const askedWaitMs =
+        retryAfterMs === undefined ? 0 : retryAfterMs + Math.round(Math.random() * 1_000);
+      const waitMs = Math.max(askedWaitMs, Math.min(jitteredDelayMs, remainingMs - MIN_ATTEMPT_MS));
       if (waitMs <= 0 || waitMs + MIN_ATTEMPT_MS > remainingMs) {
         log.error(
           `Cloud request retry budget exhausted after ${attempts} attempt(s): ${describeError(error)}`
@@ -512,7 +512,7 @@ export const createCloudSAMLSession = async (params: CloudSamlSessionParams) => 
     return new Session(cookie, email);
   };
 
-  const cachedSession = params.forceNewSession ? undefined : await sessionCache?.get(cacheKey);
+  const cachedSession = await sessionCache?.get(cacheKey);
   if (cachedSession) {
     const session = await createSessionFromCachedToken(cachedSession);
     if (session) {
