@@ -107,6 +107,7 @@ export const startInvestigationRoute = createNightshiftInvestigationsServerRoute
     getInvestigationsClient,
     getAlertsClient,
     getEpisodeLookup,
+    alertContextProviders,
   }) => {
     const client = getInvestigationsClient(request);
     const { body } = params;
@@ -123,6 +124,10 @@ export const startInvestigationRoute = createNightshiftInvestigationsServerRoute
         const alerts = await fetchInvestigationAlertSnapshots({
           alertsClient,
           alertIds: body.subject.ids,
+          enrich: alertContextProviders
+            ? (snapshot, alert) =>
+                alertContextProviders.enrich({ snapshot, alert, spaceId: lookup.spaceId })
+            : undefined,
           ...lookup,
         });
         return await client.start(

@@ -36,6 +36,8 @@ dependsOn:
   - '@kbn/embeddable-plugin'
   - '@kbn/lens-plugin'
   - '@kbn/es-query'
+  - '@kbn/esql-utils'
+  - '@kbn/nightshift-investigations-plugin'
   - '@kbn/react-kibana-mount'
   - '@kbn/cases-plugin'
   - '@kbn/data-plugin'

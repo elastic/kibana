@@ -62,6 +62,15 @@ function sanitize(value: string): string {
   );
 }
 
+function sanitizeBlock(value: string): string {
+  return value
+    .replace(/[\u0085\u2028\u2029]/g, '\n')
+    .replace(/[\r\u200b-\u200f\ufeff]/g, '')
+    .replace(/\t/g, ' ')
+    .replace(/<\s*\/?\s*alert_data\s*\/?\s*>/gi, '[alert_data]')
+    .trim();
+}
+
 function isString(value: unknown): value is string {
   return typeof value === 'string';
 }
@@ -219,6 +228,10 @@ function describeAlert(alert: InvestigationAlertSnapshot): string {
 
   if (alert.rule_parameters) {
     lines.push(`Rule parameters: ${sanitize(JSON.stringify(bounded(alert.rule_parameters)))}`);
+  }
+
+  if (alert.rule_type_context) {
+    lines.push(`Rule type context:\n${sanitizeBlock(alert.rule_type_context)}`);
   }
 
   return lines.join('\n');
