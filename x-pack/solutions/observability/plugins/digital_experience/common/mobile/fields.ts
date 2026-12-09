@@ -172,8 +172,6 @@ export const RESULT_COLUMNS = {
   page: 'page',
   documentKey: 'document_key',
   keptKey: 'kept_key',
-  coldStartMs: 'cold_start_ms',
-  warmStartMs: 'warm_start_ms',
   coldStart: 'cold_start',
   coldStarts: 'cold_starts',
   warmStart: 'warm_start',

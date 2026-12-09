@@ -140,6 +140,14 @@ export const MOBILE_SUMMARY_STATS = {
 const averageStart = (type: 'cold' | 'warm', column: 'coldStart' | 'warmStart'): string =>
   `${col(column)} = CASE(SUM(app_start.${type}.count) > 0, TO_DOUBLE(SUM(app_start.${type}.sum_ms)) / SUM(app_start.${type}.count), NULL)`;
 
+/** The average and count of cold and warm starts, as the `AppStartStats` columns. */
+const appStartStats = (): string[] => [
+  averageStart('cold', 'coldStart'),
+  `${col('coldStarts')} = SUM(app_start.cold.count)`,
+  averageStart('warm', 'warmStart'),
+  `${col('warmStarts')} = SUM(app_start.warm.count)`,
+];
+
 /**
  * The KPIs of `KpiRow` as `STATS` fields over the session summaries: a session is a document, and
  * only the native crashes count as crashes, as the Overview's crash rate reads them.
@@ -151,10 +159,7 @@ export const mobileSummaryKpiStats = (): string[] => [
   MOBILE_SUMMARY_STATS.exceptions,
   MOBILE_SUMMARY_STATS.crashedSessions,
   `${col('crashedUsers')} = COUNT_DISTINCT(app.installation_id) WHERE ${CRASHED}`,
-  averageStart('cold', 'coldStart'),
-  `${col('coldStarts')} = SUM(app_start.cold.count)`,
-  averageStart('warm', 'warmStart'),
-  `${col('warmStarts')} = SUM(app_start.warm.count)`,
+  ...appStartStats(),
 ];
 
 /** Releases listed in the release picker. */
@@ -200,6 +205,26 @@ export const mobileCrashRateSeriesQuery = (interval: HistogramInterval): Compose
     .pipe('EVAL @timestamp = start_time')
     .pipe(
       `STATS ${MOBILE_SUMMARY_STATS.sessions}, ${MOBILE_SUMMARY_STATS.crashedSessions} BY ${bucketOf(interval)}`
+    )
+    .pipe(`SORT ${col('bucket')} ASC`)
+    .pipe(`LIMIT ${MAX_SERIES_ROWS}`);
+
+/** The cold and warm start averages and counts per bucket of `interval`, each session at its `start_time`. */
+export const mobileAppStartSeriesQuery = (interval: HistogramInterval): ComposerQuery =>
+  mobileSessionSummaries()
+    .pipe('EVAL @timestamp = start_time')
+    .pipe(
+      `STATS ${appStartStats().join(', ')} BY ${bucketOf(interval)}`
+    )
+    .pipe(`SORT ${col('bucket')} ASC`)
+    .pipe(`LIMIT ${MAX_SERIES_ROWS}`);
+
+/** The ANRs and hangs per bucket of `interval`, each session at its `start_time`. */
+export const mobileFreezeSeriesQuery = (interval: HistogramInterval): ComposerQuery =>
+  mobileSessionSummaries()
+    .pipe('EVAL @timestamp = start_time')
+    .pipe(
+      `STATS ${col('anrs')} = SUM(anr_count), ${col('hangs')} = SUM(hang_count) BY ${bucketOf(interval)}`
     )
     .pipe(`SORT ${col('bucket')} ASC`)
     .pipe(`LIMIT ${MAX_SERIES_ROWS}`);

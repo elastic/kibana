@@ -13,7 +13,9 @@ import {
 } from '../../../../common/sessions';
 import type { ApplicationsResponse } from '../../../../common/types/applications';
 import type {
+  MobileAppStartsResponse,
   MobileCrashRateResponse,
+  MobileFreezesResponse,
   MobileKpisResponse,
   MobileReleasesResponse,
 } from '../../../../common/types/mobile';
@@ -31,7 +33,9 @@ import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
 const {
   APPLICATIONS_PATH,
   COMMON_HEADERS,
+  mobileAppStartsPath,
   mobileCrashRatePath,
+  mobileFreezesPath,
   mobileKpisPath,
   mobileReleasesPath,
   withQuery,
@@ -198,6 +202,66 @@ apiTest.describe(
       }
     );
 
+    const getAppStarts = async (
+      apiClient: ApiClientFixture,
+      cookieHeader: Record<string, string>,
+      query: Record<string, string>
+    ) => {
+      const response = await apiClient.get(mobileAppStartsPath(SUMMARIES_APP, query), {
+        headers: { ...COMMON_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
+      expect(response).toHaveStatusCode(200);
+      return response.body as MobileAppStartsResponse;
+    };
+
+    const getFreezes = async (
+      apiClient: ApiClientFixture,
+      cookieHeader: Record<string, string>,
+      query: Record<string, string>
+    ) => {
+      const response = await apiClient.get(mobileFreezesPath(SUMMARIES_APP, query), {
+        headers: { ...COMMON_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
+      expect(response).toHaveStatusCode(200);
+      return response.body as MobileFreezesResponse;
+    };
+
+    apiTest(
+      'answers the app start points of the last 24 hours from the summaries',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const { points } = await getAppStarts(apiClient, cookieHeader, rangeQuery(1));
+
+        const sum = (type: 'cold' | 'warm') =>
+          points.reduce((total, point) => total + point[type].count, 0);
+        expect(sum('cold')).toBe(SUMMARIES_EXPECTED.coldStart.count);
+        expect(sum('warm')).toBe(SUMMARIES_EXPECTED.warmStart.count);
+        // The three cold starts (1 s, 2 s and 3 s) average 2 s over the day
+        const coldMs = points.reduce(
+          (total, { cold }) => total + (cold.avg ?? 0) * cold.count,
+          0
+        );
+        expect(coldMs / SUMMARIES_EXPECTED.coldStart.count).toBe(SUMMARIES_EXPECTED.coldStart.value);
+      }
+    );
+
+    apiTest(
+      'answers the freezes of the last 24 hours from the summaries, with their totals',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const { points, totals } = await getFreezes(apiClient, cookieHeader, rangeQuery(1));
+
+        // One ANR on Android and one hang on iOS
+        expect(totals).toStrictEqual({ anr: 1, hang: 1 });
+        expect(points.reduce((total, { anr }) => total + anr, 0)).toBe(1);
+        expect(points.reduce((total, { hang }) => total + hang, 0)).toBe(1);
+      }
+    );
+
     apiTest(
       'answers the sessions of each release of the last 24 hours from the summaries',
       async ({ apiClient, samlAuth }) => {
@@ -331,6 +395,31 @@ apiTest.describe(
         expect(releases).toStrictEqual([]);
         expect(series).toStrictEqual([]);
         expect(markers).toStrictEqual([]);
+      }
+    );
+
+    apiTest(
+      'answers no app start points with status 200 when the summaries are not set up',
+      async ({ apiClient, esClient, kbnClient, samlAuth }) => {
+        await deleteMobileSummariesFixture(esClient, kbnClient);
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const { points } = await getAppStarts(apiClient, cookieHeader, rangeQuery(1));
+
+        expect(points).toStrictEqual([]);
+      }
+    );
+
+    apiTest(
+      'answers no freezes with status 200 when the summaries are not set up',
+      async ({ apiClient, esClient, kbnClient, samlAuth }) => {
+        await deleteMobileSummariesFixture(esClient, kbnClient);
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const { points, totals } = await getFreezes(apiClient, cookieHeader, rangeQuery(1));
+
+        expect(points).toStrictEqual([]);
+        expect(totals).toStrictEqual({ anr: 0, hang: 0 });
       }
     );
 

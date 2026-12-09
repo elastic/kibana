@@ -14,40 +14,11 @@ import {
   withAnrRates,
   withDeviceAnrRates,
   withFreezeReports,
-  withFreezeSeries,
   withHangDurations,
   withHangRates,
 } from './freezes';
 
 const normalized = (text: string) => text.replace(/\s+/g, ' ');
-
-const printed = () =>
-  normalized(
-    withFreezeSeries(mobilePanelQuery({ serviceName: 'shop-mobile' }), {
-      value: 1,
-      unit: 'd',
-    }).print('basic')
-  );
-
-describe('withFreezeSeries', () => {
-  it('keeps the ANRs and hangs only, their kind read once as a string', () => {
-    // As a string, so a stream that maps the kind as another type doesn't fail the whole query
-    expect(printed()).toContain(
-      '| EVAL kind = TO_STRING(`attributes.elastic.error.kind`) | WHERE kind IN ("anr", "hang") |'
-    );
-  });
-
-  it('counts the freezes per bucket and kind, sorted and capped', () => {
-    // `@timestamp` by name, so a user who can read no logs gets no rows instead of an error
-    expect(printed()).toContain(
-      '| STATS freezes = COUNT(*) BY bucket = BUCKET(@timestamp, 1 day), kind | SORT bucket ASC | LIMIT 10000'
-    );
-  });
-
-  it("doesn't read the crash events: a freeze isn't a crash", () => {
-    expect(printed()).not.toContain('app.crash');
-  });
-});
 
 describe('freezeSessionStats', () => {
   const sessions =

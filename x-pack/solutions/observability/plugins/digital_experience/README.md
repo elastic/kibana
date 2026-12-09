@@ -221,12 +221,10 @@ on serverless and stateful.
   left out too: a process started in the background (by a push, a background fetch or iOS prewarm)
   draws its first frame only when the user opens the app, and a few of those would pull an average
   far up. EDOT iOS doesn't flag prewarmed starts yet, so one that finishes under 60 seconds still
-  counts; once it does, they are left out too. The duration is read with `TO_DOUBLE`, as dynamic
-  mapping makes it a `long` in a backing index whose first value was whole. `withAppStartDurations`
-  adds a `cold_start_ms` and a `warm_start_ms` column (null on any other document) and
-  `appStartStats()` their `AVG` and `COUNT`, in the same `STATS` as the KPIs and the release
-  stats, so the tiles and the release column need no query of their own; `kpiStats()` stays as it
-  is for the applications list. Every value comes with the starts it averages, shown in its
+  counts; once it does, they are left out too. The session summaries hold each session's
+  `app_start.cold` and `app_start.warm` `sum_ms` and `count`, so an average is `SUM(sum_ms) /
+  SUM(count)` and a count `SUM(count)`, in the same `STATS` as the KPIs and the release stats, and
+  per bucket in the App start trend. Every value comes with the starts it averages, shown in its
   tooltip. The **Health summary** tiles show the averages against the previous period (a rise is
   red, but a change under 2%, `NEGLIGIBLE_RELATIVE_CHANGE`, stays neutral, as on every compared
   KPI) and read "No data" when no start of the type counts in the readable data (older SDKs, EDOT

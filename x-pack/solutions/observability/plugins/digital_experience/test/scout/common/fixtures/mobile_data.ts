@@ -158,10 +158,6 @@ const BUSY_APP_STARTS: Array<{ type: string; durationMs: number; environment?: s
   { type: 'hot', durationMs: 50 },
 ];
 
-/** The averages and counts the routes answer for `BUSY_APP_STARTS`. */
-export const BUSY_COLD_START = { avg: 2000, count: 3 };
-export const BUSY_WARM_START = { avg: 400, count: 2 };
-
 /**
  * The cold starts of `MOBILE_APPS.boundaryAndroid`, in the sessions it already has on the edges of
  * the periods: at the time range's start, one on each of the guard's inclusive limits, which
@@ -179,10 +175,6 @@ const BOUNDARY_APP_STARTS: Array<{
   { edge: 'previousStart', durationMs: 1500 },
   { edge: 'end', durationMs: 5000 },
 ];
-
-/** The cold start averages and counts the routes answer for `BOUNDARY_APP_STARTS`. */
-export const BOUNDARY_COLD_START = { avg: 30_000, count: 2 };
-export const BOUNDARY_PREVIOUS_COLD_START = { avg: 1500, count: 1 };
 
 /** The second ANR of `MOBILE_APPS.freezesMobile`, in the same bucket as `TIMESTAMP`. */
 export const SECOND_ANR_TIMESTAMP = '2021-01-18T12:30:20.000Z';
@@ -234,11 +226,6 @@ const FREEZES: Array<{
 
 /** The device model of the ANRs of `MOBILE_APPS.freezesMobile`. */
 export const FREEZE_DEVICE_MODEL = 'SM-A145F';
-
-/** The freezes the routes answer for `FREEZES`, in all and in the bucket of each timestamp. */
-export const FREEZE_TOTALS = { anr: 3, hang: 1 };
-export const FREEZES_AT_TIMESTAMP = { anr: 2, hang: 1 };
-export const FREEZES_AT_LATER_TIMESTAMP = { anr: 1, hang: 0 };
 
 const MOBILE_DOCUMENTS: MobileDocument[] = [
   // React Native, Android: `versionName` as the release, `versionCode` as the build.
@@ -565,89 +552,6 @@ const documents = MOBILE_DOCUMENTS.map((doc, index) => ({
     },
   },
 }));
-
-/** What the applications route should answer for each mobile application, all its platforms. */
-export const EXPECTED_MOBILE_ROWS = [
-  {
-    serviceName: MOBILE_APPS.busyAndroid,
-    platforms: ['android'],
-    latestRelease: BUSY_RELEASE,
-    sessions: { count: BUSY_SESSIONS },
-    users: { count: BUSY_SESSIONS },
-    crashFreeSessions: { value: 1 - BUSY_CRASH_RATE, previous: null, delta: null },
-    errorRate: 0.1,
-  },
-  {
-    // One application on Android, iOS and iPadOS, which counts as iOS.
-    serviceName: MOBILE_APPS.reactNative,
-    platforms: ['android', 'ios'],
-    latestRelease: '1.0.0',
-    sessions: { count: 4 },
-    users: { count: 3 },
-    crashFreeSessions: { value: 1, previous: null, delta: null },
-    errorRate: 0.25,
-  },
-  {
-    // The newest release, not the one with the most sessions, nor a later non-release.
-    serviceName: MOBILE_APPS.android,
-    platforms: ['android'],
-    latestRelease: '2.10.0',
-    sessions: { count: 3 },
-    users: { count: 3 },
-    crashFreeSessions: { value: 1, previous: null, delta: null },
-    errorRate: 0,
-  },
-  {
-    // Android from its SDK name alone: no distribution, no `os.name`.
-    serviceName: MOBILE_APPS.legacyAndroid,
-    platforms: ['android'],
-    latestRelease: '0.9.0',
-    sessions: { count: 1 },
-    users: { count: 1 },
-    crashFreeSessions: { value: 1, previous: null, delta: null },
-    errorRate: 0,
-  },
-  {
-    // Only the session on the time range's start: its end is excluded.
-    serviceName: MOBILE_APPS.boundaryAndroid,
-    platforms: ['android'],
-    latestRelease: '1.0.0',
-    sessions: { count: 1 },
-    users: { count: 1 },
-    crashFreeSessions: { value: 1, previous: 1, delta: 0 },
-    errorRate: 0,
-  },
-  {
-    // No numeric release: the one that first showed up last.
-    serviceName: MOBILE_APPS.nightlyAndroid,
-    platforms: ['android'],
-    latestRelease: 'build-a',
-    sessions: { count: 1 },
-    users: { count: 1 },
-    crashFreeSessions: { value: 1, previous: null, delta: null },
-    errorRate: 0,
-  },
-  {
-    // Releases first seen at the same time: always the highest as text, never one by chance.
-    serviceName: MOBILE_APPS.tiedAndroid,
-    platforms: ['android'],
-    latestRelease: 'build-z',
-    sessions: { count: 1 },
-    users: { count: 1 },
-    crashFreeSessions: { value: 1, previous: null, delta: null },
-    errorRate: 0,
-  },
-  {
-    // Two-part releases compared as versions, not by text nor by when they showed up.
-    serviceName: MOBILE_APPS.shortVersionIos,
-    platforms: ['ios'],
-    latestRelease: '1.10',
-    sessions: { count: 1 },
-    users: { count: 1 },
-    crashFreeSessions: { value: 1, previous: null, delta: null },
-    errorRate: 0,
-  },
-] as const;
 
 /** Deletes the mobile documents by their ids, leaving the rest of the data streams. */
 export const deleteMobileData = async (esClient: EsClient): Promise<void> => {

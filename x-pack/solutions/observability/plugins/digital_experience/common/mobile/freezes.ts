@@ -132,23 +132,6 @@ const isUserPerceivedAnr = (): ESQLAstExpression =>
     'errorUserPerceived'
   )}), true)`;
 
-/**
- * The freezes per time bucket and kind, in the request's `time_zone`. `BUCKET` names `@timestamp`,
- * which `unmapped_fields` nullifies for a user who can read no logs; `TBUCKET`'s implicit one
- * would fail the query.
- */
-export const withFreezeSeries = (
-  query: ComposerQuery,
-  interval: HistogramInterval
-): ComposerQuery => {
-  const bucket = resultColumn('bucket');
-  const kind = resultColumn('kind');
-  return query.pipe`EVAL ${kind} = ${errorKindOf()}`.pipe`WHERE ${isFreeze(kind)}`
-    .pipe`STATS ${resultColumn('freezes')} = COUNT(*)
-      BY ${bucket} = BUCKET(@timestamp, ${toEsqlDuration(interval)}), ${kind}`
-    .pipe`SORT ${bucket} ASC`.pipe`LIMIT ${MAX_SERIES_ROWS}`;
-};
-
 type FreezeSessionsColumn = 'androidSessions' | 'iosSessions' | 'anrSessions' | 'hangSessions';
 
 /** Per kind of freeze: the platform whose SDK reports it, and the columns of their sessions. */
@@ -388,8 +371,9 @@ export const withHangDurations = (query: ComposerQuery): ComposerQuery => {
 
 export interface FreezeSeriesRow {
   [RESULT_COLUMNS.bucket]: string;
-  [RESULT_COLUMNS.kind]: FreezeKind;
-  [RESULT_COLUMNS.freezes]: number;
+  /** Optional: ES|QL drops a column that is null in every row. */
+  [RESULT_COLUMNS.anrs]?: number | null;
+  [RESULT_COLUMNS.hangs]?: number | null;
 }
 
 export interface AnrRateRow {
