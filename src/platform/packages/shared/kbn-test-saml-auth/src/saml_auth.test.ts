@@ -114,12 +114,13 @@ describe('saml_auth', () => {
           email: 'viewer@elastic.co',
           password: 'changeme',
           log,
-          retryBudgetMs: 3_000,
+          retryBudgetMs: 10_000,
         })
       ).rejects.toThrow(
         `Failed to create the new cloud session: 'POST https://cloud/api/v1/saas/auth/_login' returned 503`
       );
-      expect(fetchMock).toHaveBeenCalledTimes(2);
+      // the last attempt is made with the time left, a retry needs at least 5 s for the attempt
+      expect(fetchMock).toHaveBeenCalledTimes(3);
     });
 
     test('fails without retry when response has no token value', async () => {
@@ -252,7 +253,7 @@ describe('saml_auth', () => {
 
     test('retries a transient network error', async () => {
       fetchMock
-        .mockRejectedValueOnce(new TypeError('network unavailable'))
+        .mockRejectedValueOnce(new TypeError('fetch failed'))
         .mockResolvedValueOnce(jsonResponse({ token: 'recovered' }));
 
       await expect(
@@ -265,6 +266,36 @@ describe('saml_auth', () => {
         })
       ).resolves.toBe('recovered');
       expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    test('does not retry an error that is not a network failure', async () => {
+      fetchMock.mockRejectedValueOnce(new TypeError('Cannot read properties of undefined'));
+
+      await expect(
+        createCloudSession({
+          hostname: 'cloud',
+          email: 'viewer@elastic.co',
+          password: 'changeme',
+          log,
+          retryBudgetMs: 10_000,
+        })
+      ).rejects.toThrow('Cannot read properties of undefined');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    test('waits for the first retry longer than a few seconds', async () => {
+      fetchMock
+        .mockResolvedValueOnce(new Response(null, { status: 429 }))
+        .mockResolvedValueOnce(jsonResponse({ token: 'recovered' }));
+
+      await createCloudSession({
+        hostname: 'cloud',
+        email: 'viewer@elastic.co',
+        password: 'changeme',
+        log,
+        retryBudgetMs: 60_000,
+      });
+      expect((delay as jest.Mock).mock.calls[0][0]).toBeGreaterThanOrEqual(2_500);
     });
   });
 
@@ -530,6 +561,24 @@ https://kbn.test.co in the same window.`);
         .mockResolvedValueOnce(responseWithSetCookie({}, [`sid=session_sid; Path=/`], 302));
     };
 
+    // Retries wait on a clock that only moves when a wait is requested, so tests do not take minutes.
+    const withFakeClock = async <T>(run: (clock: { now: () => number }) => Promise<T>) => {
+      let nowMs = 0;
+      const nowSpy = jest.spyOn(Date, 'now').mockImplementation(() => nowMs);
+      const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0);
+      (delay as jest.Mock).mockImplementation(async (ms: number) => {
+        nowMs += ms;
+      });
+      try {
+        return await run({ now: () => nowMs });
+      } finally {
+        nowSpy.mockRestore();
+        randomSpy.mockRestore();
+        (delay as jest.Mock).mockImplementation(() => Promise.resolve());
+        fetchMock.mockReset();
+      }
+    };
+
     const getLoginCallsCount = () =>
       fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/api/v1/saas/auth/_login'))
         .length;
@@ -663,13 +712,68 @@ https://kbn.test.co in the same window.`);
     test('keeps the cached token when Cloud has a temporary failure', async () => {
       cachedTokens.set(`${params.hostname}|${params.email}`, 'working_token');
       mockSAMLRequestResponse();
-      fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }));
+      fetchMock.mockImplementation(async () => new Response(null, { status: 503 }));
 
-      await expect(createCloudSAMLSession({ ...params, sessionCache })).rejects.toThrow(
-        'failed with status code 503'
-      );
+      await withFakeClock(async () => {
+        await expect(
+          createCloudSAMLSession({ ...params, sessionCache, cloudLoginRetryBudgetMs: 10_000 })
+        ).rejects.toThrow('failed with status code 503');
+      });
       expect(getLoginCallsCount()).toBe(0);
       expect([...cachedTokens.values()]).toEqual(['working_token']);
+    });
+
+    test('retries the SAML response when Cloud rate limits it', async () => {
+      mockLoginResponse('mocked_token');
+      mockSAMLRequestResponse();
+      fetchMock
+        .mockResolvedValueOnce(new Response(null, { status: 429 }))
+        .mockResolvedValueOnce(
+          new Response(
+            `<!DOCTYPE html><html lang="en"><body><input value="PD94bWluc2U+"></body></html>`,
+            { status: 200 }
+          )
+        )
+        .mockResolvedValueOnce(responseWithSetCookie({}, [`sid=session_sid; Path=/`], 302));
+
+      const { session, loginCalls } = await withFakeClock(async () => ({
+        session: await createCloudSAMLSession({
+          ...params,
+          sessionCache,
+          cloudLoginRetryBudgetMs: 60_000,
+        }),
+        loginCalls: getLoginCallsCount(),
+      }));
+
+      expect(session.getCookieValue()).toBe('session_sid');
+      expect(loginCalls).toBe(1);
+    });
+
+    test('shares one retry budget between the login and the SAML response', async () => {
+      let loginAttempts = 0;
+      fetchMock.mockImplementation(async (url) => {
+        const target = String(url);
+        if (target.endsWith('/api/v1/saas/auth/_login')) {
+          // the first attempt is told to wait 40 s, the second one logs in
+          return loginAttempts++ === 0
+            ? new Response(null, { status: 429, headers: { 'retry-after': '40' } })
+            : jsonResponse({ token: 'mocked_token' }, 200);
+        }
+        return target.startsWith('https://cloud.test/saml')
+          ? new Response(null, { status: 429 })
+          : responseWithSetCookie({ location }, [`sid=intermediate_sid; Path=/`], 200);
+      });
+
+      const elapsedMs = await withFakeClock(async (clock) => {
+        await expect(
+          createCloudSAMLSession({ ...params, sessionCache, cloudLoginRetryBudgetMs: 60_000 })
+        ).rejects.toThrow('failed with status code 429');
+        return clock.now();
+      });
+
+      // the 40 s of the login are not given to the SAML response again
+      expect(elapsedMs).toBeGreaterThanOrEqual(40_000);
+      expect(elapsedMs).toBeLessThanOrEqual(60_000);
     });
 
     test('refreshes the cached token after Cloud redirects to login', async () => {

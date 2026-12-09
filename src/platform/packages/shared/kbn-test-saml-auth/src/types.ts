@@ -59,6 +59,8 @@ export interface CreateSamlSessionParams {
   password: string;
   log: ToolingLog;
   retryBudgetMs?: number;
+  /** Time (epoch milliseconds) up to which a rate limited request is repeated, wins over 'retryBudgetMs'. */
+  deadline?: number;
 }
 
 export interface SAMLResponseValueParams {
@@ -67,6 +69,8 @@ export interface SAMLResponseValueParams {
   email: string;
   kbnHost: string;
   log: ToolingLog;
+  /** Time (epoch milliseconds) up to which a rate limited request is repeated. */
+  deadline?: number;
 }
 
 export interface SAMLCallbackParams {
