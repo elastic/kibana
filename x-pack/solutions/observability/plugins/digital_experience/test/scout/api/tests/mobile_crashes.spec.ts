@@ -5,14 +5,8 @@
  * 2.0.
  */
 
-import { countBy } from 'lodash';
 import { apiTest, type ApiClientFixture } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
-import {
-  CRASH_FINGERPRINT_CASES,
-  EXPECTED_CRASH_FINGERPRINTS,
-  isIosReportOf,
-} from '../../../../common/mobile/crash_fingerprint.test_helpers';
 import type {
   MobileCrashGroupDetailResponse,
   MobileCrashGroupsResponse,
@@ -78,135 +72,6 @@ apiTest.describe('Digital Experience mobile crashes API', { tag: DIGITAL_EXPERIE
   };
 
   apiTest(
-    'ranks the crash groups by affected users, ignoring line numbers, and marks new the one only the newest release has',
-    async ({ apiClient }) => {
-      const { crashGroups, isPartial } = await getGroups(apiClient, CRASH_APPS.android);
-
-      expect(isPartial).toBe(false);
-      // A crash at line 88 or 91 of the same frames is one group; the crash loop on one device has
-      // more events but fewer users.
-      expect(crashGroups).toHaveLength(3);
-      expect(crashGroups[0]).toMatchObject({
-        type: 'java.lang.NullPointerException',
-        message: 'TrackRecorder is null',
-        users: 3,
-        events: 3,
-        sessions: 3,
-        firstSeen: { time: '2021-01-18T12:20:00.000Z', release: '4.2.0' },
-        lastSeen: { time: '2021-01-18T12:40:00.000Z', release: '4.2.0' },
-        newInRelease: '4.2.0',
-      });
-      expect(crashGroups[1]).toMatchObject({
-        type: 'java.lang.IllegalStateException',
-        users: 1,
-        events: 4,
-        sessions: 1,
-        firstSeen: { time: '2021-01-18T12:05:00.000Z', release: '4.1.0' },
-        newInRelease: null,
-      });
-      // In the range on the newest release only, but the older release had it before the range:
-      // first seen then, and not new.
-      expect(crashGroups[2]).toMatchObject({
-        type: 'java.lang.IllegalArgumentException',
-        events: 1,
-        firstSeen: { time: '2021-01-18T11:30:00.000Z', release: '4.1.0' },
-        lastSeen: { time: '2021-01-18T12:45:00.000Z', release: '4.2.0' },
-        newInRelease: null,
-      });
-    }
-  );
-
-  apiTest(
-    'narrows the groups to a release, and still marks new by every release',
-    async ({ apiClient }) => {
-      const older = await getGroups(apiClient, CRASH_APPS.android, { release: '4.1.0' });
-      expect(older.crashGroups.map(({ type }) => type)).toStrictEqual([
-        'java.lang.IllegalStateException',
-      ]);
-      expect(older.crashGroups[0].newInRelease).toBeNull();
-
-      // The crash the older release had before the range stays not new with the newest release
-      // picked: the new check looks at every release.
-      // The first crash is looked for on every release too.
-      const newest = await getGroups(apiClient, CRASH_APPS.android, { release: '4.2.0' });
-      expect(
-        newest.crashGroups.map(({ type, firstSeen, newInRelease }) => ({
-          type,
-          firstRelease: firstSeen.release,
-          newInRelease,
-        }))
-      ).toStrictEqual([
-        { type: 'java.lang.NullPointerException', firstRelease: '4.2.0', newInRelease: '4.2.0' },
-        { type: 'java.lang.IllegalArgumentException', firstRelease: '4.1.0', newInRelease: null },
-      ]);
-    }
-  );
-
-  apiTest(
-    'groups the iOS reports of one crash whatever their addresses, by when it happened rather than when it was sent',
-    async ({ apiClient }) => {
-      const { crashGroups } = await getGroups(apiClient, CRASH_APPS.ios);
-
-      // Sent on the next launch with the legacy name, sent after the range ended, and without a
-      // session: one group. The crash sent in the range that happened before it is left out of
-      // the counts, but is the group's first crash. The SIGABRT sent two days late is in none.
-      expect(crashGroups).toHaveLength(1);
-      expect(crashGroups[0]).toMatchObject({
-        type: 'SIGSEGV',
-        users: 2,
-        events: 3,
-        sessions: 2,
-        firstSeen: { time: '2021-01-18T11:30:00.000Z' },
-        // Sent by the updated app, but its report says which release crashed.
-        lastSeen: { time: '2021-01-18T12:55:00.000Z', release: IOS_CRASHED_RELEASE },
-        // An iOS report's fingerprint changes with every build.
-        newInRelease: null,
-      });
-    }
-  );
-
-  apiTest(
-    'leaves out a crash sent more than a day late, though the range covers when it happened',
-    async ({ apiClient }) => {
-      const { crashGroups } = await getGroups(apiClient, CRASH_APPS.ios, {
-        start: '2021-01-16T00:00:00.000Z',
-        end: '2021-01-18T13:00:00.000Z',
-      });
-
-      expect(crashGroups.length).toBeGreaterThan(0);
-      expect(crashGroups.map(({ type }) => type)).not.toContain('SIGABRT');
-    }
-  );
-
-  apiTest(
-    "keeps a crash sent more than a day late in its group's history, dated when it happened",
-    async ({ apiClient }) => {
-      const { crashGroups } = await getGroups(apiClient, CRASH_APPS.lateHistory);
-
-      // Only the crash on time is counted; the late one shows the group crashed on 1.0.0 first.
-      expect(crashGroups).toHaveLength(1);
-      expect(crashGroups[0]).toMatchObject({
-        events: 1,
-        firstSeen: { time: '2021-01-16T12:10:00.000Z', release: '1.0.0' },
-        lastSeen: { release: '2.0.0' },
-        newInRelease: null,
-      });
-    }
-  );
-
-  apiTest(
-    'marks new on the release a late iOS report crashed on, not the update that sent it',
-    async ({ apiClient }) => {
-      const { crashGroups } = await getGroups(apiClient, CRASH_APPS.iosRelease);
-
-      // 9.0.0 only sent the report and launched after the range: 8.5.0 is the newest release.
-      expect(crashGroups.find(({ type }) => type === 'NSInvalidArgumentException')).toMatchObject({
-        newInRelease: '8.5.0',
-      });
-    }
-  );
-
-  apiTest(
     'filters iOS crashes by the release that crashed, not the one that sent them',
     async ({ apiClient }) => {
       const crashed = await getGroups(apiClient, CRASH_APPS.ios, { release: IOS_CRASHED_RELEASE });
@@ -241,39 +106,6 @@ apiTest.describe('Digital Experience mobile crashes API', { tag: DIGITAL_EXPERIE
         { key: '8.5.0', count: 2 },
         { key: IOS_CRASHED_RELEASE, count: 1 },
       ]);
-    }
-  );
-
-  apiTest(
-    'computes the fingerprints an ingest-time fingerprint must match, and prefers a stored one',
-    async ({ apiClient }) => {
-      const { crashGroups } = await getGroups(apiClient, CRASH_APPS.fingerprints);
-
-      // One crash per case, so each fingerprint has as many crashes as the cases that share it:
-      // both crashes of a pair grouped, none dropped.
-      const casesPerFingerprint = countBy(Object.values(EXPECTED_CRASH_FINGERPRINTS));
-      expect(
-        Object.fromEntries(crashGroups.map(({ fingerprint, events }) => [fingerprint, events]))
-      ).toStrictEqual(casesPerFingerprint);
-      // Every case is on the app's only release, so each group is new unless it is of iOS reports,
-      // told apart in Elasticsearch as `isIosReportOf` tells them apart here.
-      const iosFingerprints = new Set(
-        (Object.keys(CRASH_FINGERPRINT_CASES) as Array<keyof typeof CRASH_FINGERPRINT_CASES>)
-          .filter((name) => isIosReportOf(CRASH_FINGERPRINT_CASES[name]))
-          .map((name) => EXPECTED_CRASH_FINGERPRINTS[name])
-      );
-      expect(
-        Object.fromEntries(
-          crashGroups.map(({ fingerprint, newInRelease }) => [fingerprint, newInRelease])
-        )
-      ).toStrictEqual(
-        Object.fromEntries(
-          Object.keys(casesPerFingerprint).map((fingerprint) => [
-            fingerprint,
-            iosFingerprints.has(fingerprint) ? null : '1.0.0',
-          ])
-        )
-      );
     }
   );
 
@@ -340,13 +172,6 @@ apiTest.describe('Digital Experience mobile crashes API', { tag: DIGITAL_EXPERIE
       ]);
     }
   );
-
-  apiTest("doesn't group ANRs nor hangs as crashes", async ({ apiClient }) => {
-    // ERROR logs with an exception and `elastic.error.kind`, but no crash event
-    const { crashGroups } = await getGroups(apiClient, MOBILE_APPS.freezesMobile);
-
-    expect(crashGroups).toStrictEqual([]);
-  });
 
   apiTest(
     "groups the ANRs and hangs when asked, with their pickers, and reads a group's latest freeze with its duration, threshold and fatal",

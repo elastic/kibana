@@ -5,13 +5,9 @@
  * 2.0.
  */
 
-import { esql } from '@elastic/esql';
-import type { ESQLSingleAstItem } from '@elastic/esql/types';
 import type { ComparedValue } from '../types/applications';
 import type { AppStartStats } from './app_starts';
-import { crashedSessionsStat, crashedUsersStat } from './crash_rate';
 import type { RESULT_COLUMNS } from './fields';
-import { mobileColumn, nonEmpty, resultColumn, sessionsStat } from './fields';
 
 /** The period of equal length that ends where `[start, end)` starts. */
 export const getPreviousPeriod = (
@@ -28,20 +24,6 @@ export const toComparedValue = (
   previous,
   delta: current !== null && previous !== null ? current - previous : null,
 });
-
-const usersStat = () =>
-  esql.exp`${resultColumn('users')} = COUNT_DISTINCT(${nonEmpty(mobileColumn('installationId'))})`;
-const exceptionsStat = () =>
-  esql.exp`${resultColumn('exceptions')} = COUNT(${mobileColumn('exceptionType')})`;
-
-/** The KPIs as `STATS` fields: sessions, users, exceptions and crash counts; an unmapped field counts 0. */
-export const kpiStats = (): ESQLSingleAstItem[] => [
-  sessionsStat(),
-  usersStat(),
-  exceptionsStat(),
-  crashedSessionsStat(),
-  crashedUsersStat(),
-];
 
 /** The KPI row of the mobile session summaries. A column every row has null for is dropped, so any can be missing. */
 export interface KpiRow extends AppStartStats {

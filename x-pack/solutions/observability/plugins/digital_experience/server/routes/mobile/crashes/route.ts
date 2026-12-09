@@ -7,6 +7,10 @@
 
 import { lazySchema } from '@kbn/zod/v4';
 import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from '../../../../common/otel_data';
+import {
+  MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+  MOBILE_SESSIONS_INDEX_PATTERN,
+} from '../../../../common/sessions';
 import type {
   MobileCrashGroupDetailResponse,
   MobileCrashGroupsResponse,
@@ -56,7 +60,7 @@ const listRoute = createDigitalExperienceServerRoute({
         context,
         request,
         logger,
-        indices: [OTEL_LOGS_INDEX, OTEL_TRACES_INDEX],
+        indices: [MOBILE_SESSIONS_INDEX_PATTERN, MOBILE_CRASH_GROUPS_INDEX_PATTERN],
       }),
     ]);
     return { crashGroups, releases, osNames, environments, isPartial };
@@ -104,8 +108,8 @@ const detailRoute = createDigitalExperienceServerRoute({
 });
 
 /**
- * The Crashes tab of the mobile application page: its groups of crashes or freezes, and a group's
- * detail. Both read the logs and the traces: crashes and freezes are log records, while the newest
- * release and the session before a crash also come from spans.
+ * The Crashes tab of the mobile application page: its groups of crashes or freezes, read from the
+ * session and crash group summaries, and a group's detail, which reads the logs and the traces: the
+ * latest crash is a log record, and the session before it also comes from spans.
  */
 export const mobileCrashesRouteRepository = { ...listRoute, ...detailRoute };

@@ -7,7 +7,7 @@
 
 import { esql } from '@elastic/esql';
 import type { ESQLAstExpression } from '@elastic/esql/types';
-import { FREEZE_KINDS, mobileColumn, nonEmpty } from './fields';
+import { FREEZE_KINDS, mobileColumn } from './fields';
 import { isFreezeOfKind } from './freezes';
 
 /** A regex replacement of every match, in the syntax Java (ES|QL `REPLACE`) and JavaScript share. */
@@ -163,15 +163,6 @@ const fromIosReport = (rule: CrashFrameRule): ESQLAstExpression =>
  */
 export const reportRelease = (): ESQLAstExpression => fromIosReport(IOS_REPORT_RELEASE_RULE);
 
-/**
- * The release a document shows ran, given its `reportRelease`: `serviceVersion` unless it's an EDOT
- * iOS report, and none for a report without a `Version:` line.
- */
-export const sightedRelease = (
-  crashRelease: ESQLAstExpression,
-  serviceVersion: ESQLAstExpression = mobileColumn('serviceVersion')
-): ESQLAstExpression =>
-  esql.exp`CASE(${crashRelease} IS NULL, ${serviceVersion}, ${nonEmpty(crashRelease)})`;
 /** The OS version in an EDOT iOS report's `OS Version:` line, as `reportRelease` reads its release. */
 export const reportOsVersion = (): ESQLAstExpression => fromIosReport(IOS_REPORT_OS_VERSION_RULE);
 

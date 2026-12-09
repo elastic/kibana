@@ -10,7 +10,6 @@ import type {
   ESQLAstExpression,
   ESQLBinaryExpression,
   ESQLColumn,
-  ESQLSingleAstItem,
 } from '@elastic/esql/types';
 import {
   EXCEPTION_MESSAGE,
@@ -139,10 +138,7 @@ export const RESULT_COLUMNS = {
   environmentNames: 'environment_names',
   crashTime: 'crash_time',
   releaseEnd: 'release_end',
-  releaseSeenAt: 'release_seen_at',
   crashRelease: 'crash_release',
-  releaseSighting: 'release_sighting',
-  isCrash: 'is_crash',
   crashOsVersion: 'crash_os_version',
   reportedAt: 'reported_at',
   fingerprint: 'fingerprint',
@@ -155,7 +151,6 @@ export const RESULT_COLUMNS = {
   releases: 'releases',
   unversioned: 'unversioned',
   iosReports: 'ios_reports',
-  storedFingerprints: 'stored_fingerprints',
   storedFingerprint: 'stored_fingerprint',
   computedFingerprint: 'computed_fingerprint',
   computedFrames: 'computed_frames',
@@ -208,19 +203,11 @@ export const resultColumn = (column: keyof typeof RESULT_COLUMNS): ESQLColumn =>
 export const nonEmpty = (column: ESQLAstExpression): ESQLAstExpression =>
   esql.exp`CASE(${column} != "", ${column}, NULL)`;
 
-/** Lowercased `session.id`, as EDOT iOS writes uppercase UUIDs in crash reports; `NULL` when empty. */
-export const normalizedSessionId = (): ESQLAstExpression =>
-  esql.exp`TO_LOWER(${nonEmpty(mobileColumn('sessionId'))})`;
-
 /** The device's model: its name, or its identifier where the name is missing or empty. */
 export const deviceModelOf = (): ESQLAstExpression =>
   esql.exp`COALESCE(${nonEmpty(mobileColumn('deviceModelName'))}, ${nonEmpty(
     mobileColumn('deviceModelIdentifier')
   )})`;
-
-/** Distinct sessions (`session.id`, case-insensitive), as a `STATS` field. */
-export const sessionsStat = (): ESQLSingleAstItem =>
-  esql.exp`${resultColumn('sessions')} = COUNT_DISTINCT(${normalizedSessionId()})`;
 
 /** `field IN (values)`, the values as escaped string literals. */
 export const inValues = (

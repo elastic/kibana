@@ -184,26 +184,16 @@ on serverless and stateful.
   `mobile_overview/stability/`). A crash is an `app.crash` log event (or legacy `crash` from older
   EDOT iOS) that was not sent more than 24 hours after it happened (`NOT COALESCE(SENT_LATE,
   false)` from `common/mobile/crash_time.ts`, matching the Crashes tab and session summaries).
-  Queries read the crashes sent up to 24 hours past the range (`CRASH_DELAY_MS`, a Query DSL
-  filter in `mobileTimeFilter`, so no other late document is read), date crashes at `CRASH_TIME`,
-  and attribute EDOT iOS PLCrashReporter reports to the `Version:` in the report
-  (`reportRelease()`) before grouping or filtering by release, so delayed reports land in the
-  period and release that crashed rather than the relaunch that sent them. The KPIs, crash rate
-  and release health queries and the applications list do (`withCrashEventsInRange`), the latest
-  release and the 30-day release-marker lookback included. A report without a `Version:` counts on
-  its resource's release in the rates, but on no release for the latest release and the lookback
-  (`releaseSightings`, `sightedRelease()`), as that release may not have run. With a release
-  filter, they first keep that release's documents and every crash on the indexed fields, so
-  Lucene skips the other releases' documents. ANRs, hangs, handled
-  `exception` events and fatal React Native JavaScript errors (`isJavascriptCrash()`: an
-  `exception.type` ending in `JavascriptException` or `elastic.exception.source: javascript`) are
-  not crashes, which the tooltips state explicitly; the Crashes tab still lists the JavaScript
-  ones. Total sessions and users
-  come from all mobile documents (`COUNT_DISTINCT(TO_LOWER(session.id))`, matching uppercase EDOT
-  iOS session UUIDs with lowercase spans, and `COUNT_DISTINCT(app.installation.id)`), without
-  requiring `session.start`, so mid-session entry, span-only sessions and EDOT React Native work
-  alike, and a crash loop in one session or on one device counts once; shares are clamped to
-  `[0, 1]` so HyperLogLog++ estimates above the precision threshold never exceed 100% or drop below
+  The session summaries count a session as crashed when it has a native crash
+  (`native_crash_count > 0`); the summaries task dates each crash at `CRASH_TIME` and attributes
+  EDOT iOS PLCrashReporter reports to the `Version:` in the report (`reportRelease()`), so delayed
+  reports land in the session and release that crashed rather than the relaunch that sent them.
+  ANRs, hangs, handled `exception` events and fatal React Native JavaScript errors
+  (`isJavascriptCrash()`: an `exception.type` ending in `JavascriptException` or
+  `elastic.exception.source: javascript`) are not crashes, which the tooltips state explicitly; the
+  Crashes tab still lists the JavaScript ones. A summary is one session and `app.installation_id`
+  identifies a user, so a crash loop in one session or on one device counts once; shares are
+  clamped to `[0, 1]` so they never exceed 100% or drop below
   0%. Below Release health, the **Stability** section draws the **Crash rate over time** from
   `GET .../mobile_applications/{serviceName}/crash_rate` (same params as `/releases` and
   `/app_starts`), leaving buckets below 10 sessions (`MIN_BUCKET_SESSIONS`) and empty buckets
@@ -311,9 +301,7 @@ on serverless and stateful.
   `CRASH_FRAME_RULES`), which an ingest-time fingerprint must apply too. As a freeze's message only
   says how long it lasted, a freeze group's row reads its `topFrame`, the first of those frames
   (`TOP_FRAME_RULE`), under its type, and its latest message on hover. A freeze is sent as it
-  happens, so it's dated at its `@timestamp`, never sent late, and read only up to the range's end
-  (`crashScanEnd`); the newest-release lookup behind "New in" still reads the crashes sent up to 24
-  hours later, as one can be a newer release's first sighting. The Crashes tab's **Crashes / ANRs
+  happens, so it's dated at its `@timestamp` and never sent late. The Crashes tab's **Crashes / ANRs
   and hangs** toggle picks the kind, kept in the URL as `crashKind=freezes` on the application's
   route, and in the links between its tabs, so the page's Discover link lists what the tab does
   and the tab still groups freezes on the way back; switching closes the open group. The tab, table, flyout and timeline take their
@@ -1186,6 +1174,14 @@ before the crash, each read for one session located through the summaries.
   `mobileCrashGroupsScopeQuery` filters the crash's own `release` and `os.name`, `kind` (`crashes`
   are `crash`, `freezes` are `anr` and `hang`) and groups with a crash in range (`last_time >= start`
   and `first_time < end`).
+- **Crash groups:** the Crashes tab's list groups the crash group summaries by `fingerprint`
+  (`users` count distinct `app.installation_id`, `sessions` the summaries, `events` sum `count`,
+  the latest `type`, `message` and `top_frame`). "New in" and the first crash come from the same
+  summaries over `CRASH_NEW_LOOKBACK_DAYS` (or the range, if longer), on every release: a group is
+  new when the newest release, by `withLatestReleases` over the session summaries, is its only one
+  in the lookback, never one of EDOT iOS reports nor one with an unversioned crash. The release,
+  OS and environment pickers read the crash group summaries too; the list is partial when either
+  summaries index is unreadable.
 - **Totals and series:** totals count the sessions that overlap the range (`sessionOverlapFilters`);
   series bucket a session at its `start_time`, in `[start, end)`.
 - **How they count:** a session is a document, so `sessions` is `COUNT(*)` and `users` counts

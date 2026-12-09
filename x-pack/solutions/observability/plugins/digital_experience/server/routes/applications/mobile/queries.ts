@@ -5,12 +5,12 @@
  * 2.0.
  */
 
-import { esql, type ComposerQuery } from '@elastic/esql';
+import type { ComposerQuery } from '@elastic/esql';
 import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../../common/mobile/fields';
-import { withLatestReleases } from '../../../lib/mobile/queries';
 import {
   MOBILE_SUMMARY_STATS,
   mobileEnvironmentsQuery,
+  mobileLatestReleasesQuery,
   mobileSessionSummaries,
 } from '../../../lib/mobile/summary_queries';
 import { MAX_APPLICATIONS_PER_SOURCE } from '../constants';
@@ -41,15 +41,9 @@ export const applicationsQuery = (): ComposerQuery =>
     .pipe(`SORT ${col('sessions')} DESC, ${MOBILE_FIELDS.serviceName} ASC`)
     .pipe(`LIMIT ${MAX_APPLICATIONS_PER_SOURCE}`);
 
-/**
- * The newest release of each application over the summaries the filter narrows to, ordered as
- * `withLatestReleases` does, each release first seen at the start of its first session.
- */
+/** The newest release of each listed application, as `mobileLatestReleasesQuery` orders them. */
 export const latestReleasesQuery = (): ComposerQuery =>
-  withLatestReleases(
-    mobileSessionSummaries().pipe(`EVAL ${MOBILE_FIELDS.serviceVersion} = app.version`),
-    esql.exp`start_time`
-  ).pipe(`LIMIT ${MAX_APPLICATIONS_PER_SOURCE}`);
+  mobileLatestReleasesQuery(MAX_APPLICATIONS_PER_SOURCE);
 
 /** Every environment of the mobile applications, for the picker. */
 export const environmentsQuery = (): ComposerQuery => mobileEnvironmentsQuery();

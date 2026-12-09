@@ -32,14 +32,16 @@ import { getPreviousPeriod } from '../../../common/mobile/kpis';
 import { OTHER_RELEASE_KEY } from '../../../common/mobile/releases';
 import { MAX_SERIES_ROWS, toEsqlDuration } from '../../../common/mobile/series';
 import {
+  MOBILE_CRASH_GROUPS_INDEX_PATTERN,
   MOBILE_SESSIONS_INDEX_PATTERN,
   SESSIONS_LOOKBACK_DAYS,
   isWithinSessionsRetention,
 } from '../../../common/sessions';
-import { OS_NAME_ROWS } from '../../../common/top_rows';
+import { ERROR_GROUPS_ROWS, OS_NAME_ROWS } from '../../../common/top_rows';
 import type { HistogramInterval } from '../../../common/types/applications';
 import { sessionOverlapFilters } from '../../routes/sessions/list_sessions';
 import { MAX_ENVIRONMENTS } from '../constants';
+import { withLatestReleases } from './queries';
 import { runEsql } from '../esql';
 import { environmentFilter } from '../helpers/environment';
 
@@ -194,12 +196,88 @@ export const mobileOsNamesQuery = (): ComposerQuery =>
     .pipe(`SORT ${col('sessions')} DESC`)
     .pipe(`LIMIT ${OS_NAME_ROWS}`);
 
-/** The sessions per environment, aliased as the column `toEnvironments` reads. */
-export const mobileEnvironmentsQuery = (): ComposerQuery =>
-  mobileSessionSummaries()
+/** The summaries of `source` per environment, aliased as the column `toEnvironments` reads. */
+export const mobileEnvironmentsQuery = (
+  source: ComposerQuery = mobileSessionSummaries()
+): ComposerQuery =>
+  source
     .pipe(`STATS ${col('docs')} = COUNT(*) BY \`${MOBILE_FIELDS.environment}\` = environment`)
     .pipe(`SORT ${col('docs')} DESC`)
     .pipe(`LIMIT ${MAX_ENVIRONMENTS + 1}`);
+
+/**
+ * The newest release of each application over the session summaries the filter narrows to, up to
+ * `limit` applications, ordered as `withLatestReleases` does: a release first seen at the start of
+ * its first session.
+ */
+export const mobileLatestReleasesQuery = (limit: number): ComposerQuery =>
+  withLatestReleases(
+    mobileSessionSummaries().pipe(`EVAL ${MOBILE_FIELDS.serviceVersion} = app.version`),
+    esql.exp`start_time`
+  ).pipe(`LIMIT ${limit}`);
+
+/** The crash group summaries, to pipe a query onto. */
+export const mobileCrashGroupSummaries = (): ComposerQuery =>
+  esql.from(MOBILE_CRASH_GROUPS_INDEX_PATTERN);
+
+/**
+ * One row per crash group, the most affected users first: a device stuck in a crash loop inflates
+ * the events, not the users. Each summary is a session's crashes of the group; the type, message and
+ * top frame are the latest crash's.
+ */
+export const mobileCrashGroupsQuery = (): ComposerQuery =>
+  mobileCrashGroupSummaries()
+    .pipe(
+      `STATS ${[
+        `${col('users')} = COUNT_DISTINCT(app.installation_id)`,
+        `${col('sessions')} = COUNT(*)`,
+        `${col('events')} = SUM(count)`,
+        `${col('firstSeen')} = MIN(first_time)`,
+        `${col('lastSeen')} = MAX(last_time)`,
+        `${col('exceptionType')} = LAST(type, last_time)`,
+        `${col('message')} = LAST(message, last_time)`,
+        `${col('topFrame')} = LAST(top_frame, last_time)`,
+        `${col('firstRelease')} = FIRST(release, first_time)`,
+        `${col('lastRelease')} = LAST(release, last_time)`,
+        `${col('iosReports')} = COUNT(*) WHERE ios_report`,
+      ].join(', ')} BY ${col('fingerprint')}`
+    )
+    .pipe(`SORT ${col('users')} DESC, ${col('events')} DESC`)
+    .pipe(`LIMIT ${ERROR_GROUPS_ROWS}`);
+
+/** The releases each of `fingerprints` crashed on, and its first crash. */
+export const mobileCrashGroupHistoryQuery = (fingerprints: readonly string[]): ComposerQuery => {
+  const isListed = Builder.expression.func.binary('in', [
+    esql.col(col('fingerprint')),
+    Builder.expression.list.tuple({
+      values: fingerprints.map((value) => Builder.expression.literal.string(value)),
+    }),
+  ]);
+  return mobileCrashGroupSummaries()
+    .pipe`WHERE ${isListed}`.pipe(
+    `STATS ${[
+      `${col('releases')} = VALUES(release)`,
+      `${col('unversioned')} = COUNT(*) WHERE release IS NULL`,
+      `${col('iosReports')} = COUNT(*) WHERE ios_report`,
+      `${col('firstSeen')} = MIN(first_time)`,
+      `${col('firstRelease')} = FIRST(release, first_time)`,
+    ].join(', ')} BY ${col('fingerprint')}`
+  ).pipe(`LIMIT ${fingerprints.length}`);
+};
+
+/** The crashes per release that crashed, most first (then the higher release). */
+export const mobileCrashReleasesQuery = (): ComposerQuery =>
+  mobileCrashGroupSummaries()
+    .pipe(`STATS ${col('events')} = SUM(count) BY ${col('release')} = release`)
+    .pipe(`SORT ${col('events')} DESC, ${col('release')} DESC`)
+    .pipe(`LIMIT ${MAX_RELEASE_ROWS}`);
+
+/** The crashes per OS name that crashed, most first. */
+export const mobileCrashOsNamesQuery = (): ComposerQuery =>
+  mobileCrashGroupSummaries()
+    .pipe(`STATS ${col('events')} = SUM(count) BY ${col('osName')} = os.name`)
+    .pipe(`SORT ${col('events')} DESC, ${col('osName')}`)
+    .pipe(`LIMIT ${OS_NAME_ROWS}`);
 
 /** The `BY` field of a series: each session's bucket of `interval`, in the request's time zone. */
 const bucketOf = (interval: HistogramInterval): string =>

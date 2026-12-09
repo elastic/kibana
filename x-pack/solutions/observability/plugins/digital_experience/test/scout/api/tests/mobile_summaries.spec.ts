@@ -14,6 +14,7 @@ import {
 import type { ApplicationsResponse } from '../../../../common/types/applications';
 import type {
   MobileAppStartsResponse,
+  MobileCrashGroupsResponse,
   MobileCrashRateResponse,
   MobileFreezeRatesResponse,
   MobileFreezesResponse,
@@ -25,6 +26,8 @@ import {
   indexMobileSummariesFixture,
   SUMMARIES_ANDROID_DEVICE_MODEL,
   SUMMARIES_APP,
+  SUMMARIES_CRASH_OFFSETS_MS,
+  SUMMARIES_ENVIRONMENT,
   SUMMARIES_EXPECTED,
   SUMMARIES_IOS_CRASH_SESSION,
 } from '../../common/fixtures/mobile_data';
@@ -36,6 +39,7 @@ const {
   APPLICATIONS_PATH,
   COMMON_HEADERS,
   mobileAppStartsPath,
+  mobileCrashGroupsPath,
   mobileCrashRatePath,
   mobileFreezeRatesPath,
   mobileFreezesPath,
@@ -56,12 +60,14 @@ apiTest.describe(
   'Digital Experience mobile views read from the mobile session summaries',
   { tag: DIGITAL_EXPERIENCE_TAGS },
   () => {
+    let summariesStartMs = 0;
+
     // The tests that remove the summaries stay last.
     apiTest.beforeAll(async ({ apiServices, esClient, kbnClient }) => {
       apiTest.setTimeout(SUMMARIZE_TEST_TIMEOUT_MS);
       await apiServices.core.settings(FLAG_ON_OVERRIDE);
       await deleteMobileSummariesFixture(esClient, kbnClient);
-      await indexMobileSummariesFixture(esClient, kbnClient);
+      summariesStartMs = await indexMobileSummariesFixture(esClient, kbnClient);
     });
 
     apiTest.afterAll(async ({ apiServices, esClient, kbnClient }) => {
@@ -370,6 +376,134 @@ apiTest.describe(
       }
     );
 
+    const getCrashGroups = async (
+      apiClient: ApiClientFixture,
+      cookieHeader: Record<string, string>,
+      query: Record<string, string>
+    ) => {
+      const response = await apiClient.get(mobileCrashGroupsPath(SUMMARIES_APP, query), {
+        headers: { ...COMMON_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
+      expect(response).toHaveStatusCode(200);
+      return response.body as MobileCrashGroupsResponse;
+    };
+
+    const crashedAt = (offsetMs: number) => new Date(summariesStartMs + offsetMs).toISOString();
+
+    apiTest(
+      'lists the crash groups of the last 24 hours from the crash group summaries, with their new release',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const { crashGroups, isPartial } = await getCrashGroups(
+          apiClient,
+          cookieHeader,
+          rangeQuery(1)
+        );
+
+        expect(isPartial).toBe(false);
+        expect(crashGroups).toHaveLength(3);
+        const byType = Object.fromEntries(crashGroups.map((group) => [group.type, group]));
+        // Each crash is the only one of its group, so the users, sessions and events are one
+        const android = SUMMARIES_CRASH_OFFSETS_MS.android;
+        expect(byType['java.lang.IllegalStateException']).toMatchObject({
+          message: 'boom',
+          users: 1,
+          sessions: 1,
+          events: 1,
+          firstSeen: { time: crashedAt(android), release: '2.0.0' },
+          lastSeen: { time: crashedAt(android), release: '2.0.0' },
+          newInRelease: '2.0.0',
+        });
+        expect(byType['java.lang.NullPointerException']).toMatchObject({
+          message: 'missing cart',
+          users: 1,
+          sessions: 1,
+          events: 1,
+          firstSeen: { time: crashedAt(android) },
+          newInRelease: '2.0.0',
+        });
+        // The iOS report was sent later, but it happened ten seconds in; an iOS report's
+        // fingerprint changes with every build, so it is never new.
+        expect(byType.SIGSEGV).toMatchObject({
+          users: 1,
+          sessions: 1,
+          events: 1,
+          firstSeen: { time: crashedAt(SUMMARIES_CRASH_OFFSETS_MS.ios) },
+          lastSeen: { time: crashedAt(SUMMARIES_CRASH_OFFSETS_MS.ios) },
+          newInRelease: null,
+        });
+      }
+    );
+
+    apiTest(
+      'lists the pickers of the crashes from the crash group summaries, whatever their own filters',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const { releases, osNames, environments } = await getCrashGroups(apiClient, cookieHeader, {
+          ...rangeQuery(1),
+          osName: 'iOS',
+          release: '1.0.0',
+        });
+
+        expect(releases[0]).toStrictEqual({ key: '2.0.0', count: 2 });
+        expect(osNames).toStrictEqual([
+          { key: 'Android', count: 2 },
+          { key: 'iOS', count: 1 },
+        ]);
+        expect(environments).toStrictEqual([SUMMARIES_ENVIRONMENT]);
+      }
+    );
+
+    apiTest(
+      'narrows the crash groups by the OS and the release of the crash',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const ios = await getCrashGroups(apiClient, cookieHeader, {
+          ...rangeQuery(1),
+          osName: 'iOS',
+        });
+        const newest = await getCrashGroups(apiClient, cookieHeader, {
+          ...rangeQuery(1),
+          release: '2.0.0',
+        });
+
+        expect(ios.crashGroups.map(({ type }) => type)).toStrictEqual(['SIGSEGV']);
+        expect(newest.crashGroups.map(({ type }) => type).sort()).toStrictEqual([
+          'java.lang.IllegalStateException',
+          'java.lang.NullPointerException',
+        ]);
+        // Still new by every release
+        expect(newest.crashGroups.every(({ newInRelease }) => newInRelease === '2.0.0')).toBe(true);
+      }
+    );
+
+    apiTest(
+      'groups the ANRs and hangs by their kind, apart from the crashes',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const { crashGroups, osNames } = await getCrashGroups(apiClient, cookieHeader, {
+          ...rangeQuery(1),
+          kind: 'freezes',
+        });
+
+        // One ANR on Android and one hang on iOS
+        expect(crashGroups).toHaveLength(2);
+        expect(crashGroups.map(({ users, sessions, events }) => ({ users, sessions, events }))).toStrictEqual(
+          [
+            { users: 1, sessions: 1, events: 1 },
+            { users: 1, sessions: 1, events: 1 },
+          ]
+        );
+        expect(crashGroups.map(({ type }) => type)).toContain('Hang');
+        expect(osNames.map(({ key }) => key).sort()).toStrictEqual(['Android', 'iOS']);
+      }
+    );
+
     const getApplications = async (
       apiClient: ApiClientFixture,
       cookieHeader: Record<string, string>,
@@ -511,6 +645,27 @@ apiTest.describe(
         expect(devices).toStrictEqual([]);
         expect(hangDurations.every(({ hangs }) => hangs === 0)).toBe(true);
         expect(hangThresholds).toStrictEqual([]);
+      }
+    );
+
+    apiTest(
+      'answers no crash groups with status 200 when the summaries are not set up',
+      async ({ apiClient, esClient, kbnClient, samlAuth }) => {
+        await deleteMobileSummariesFixture(esClient, kbnClient);
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const crashes = await getCrashGroups(apiClient, cookieHeader, rangeQuery(1));
+        const freezes = await getCrashGroups(apiClient, cookieHeader, {
+          ...rangeQuery(1),
+          kind: 'freezes',
+        });
+
+        [crashes, freezes].forEach((response) => {
+          expect(response.crashGroups).toStrictEqual([]);
+          expect(response.releases).toStrictEqual([]);
+          expect(response.osNames).toStrictEqual([]);
+          expect(response.environments).toStrictEqual([]);
+        });
       }
     );
 

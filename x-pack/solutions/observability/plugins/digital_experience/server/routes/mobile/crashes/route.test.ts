@@ -7,6 +7,10 @@
 
 import { NEVER } from 'rxjs';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import {
+  MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+  MOBILE_SESSIONS_INDEX_PATTERN,
+} from '../../../../common/sessions';
 import type {
   MobileCrashGroup,
   MobileCrashGroupDetailResponse,
@@ -146,16 +150,19 @@ describe('mobile crash groups route', () => {
     expect(isValid({ start: END, end: START, kind: 'freezes' })).toBe(false);
   });
 
-  it("reports partial values when the user can't read every OTel logs and traces index", async () => {
+  it("reports partial values when the user can't read both mobile summaries indices", async () => {
     jest.mocked(hasPartialReadAccess).mockResolvedValue(true);
 
     const response = await runHandler();
 
-    // The newest release, which marks groups new, also comes from spans.
+    // The groups are in the crash group summaries, the newest release in the session summaries.
     expect(response.isPartial).toBe(true);
     await expect(
       jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
-    ).resolves.toStrictEqual(['logs-*.otel-*', 'traces-*.otel-*']);
+    ).resolves.toStrictEqual([
+      MOBILE_SESSIONS_INDEX_PATTERN,
+      MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+    ]);
   });
 });
 

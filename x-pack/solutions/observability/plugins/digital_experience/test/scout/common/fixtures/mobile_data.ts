@@ -631,6 +631,9 @@ export const SUMMARIES_ANDROID_DEVICE_MODEL = 'Pixel 8';
 const SECOND_MS = 1000;
 const MINUTE_MS = 60 * SECOND_MS;
 const HOUR_MS = 60 * MINUTE_MS;
+/** When the crashes of `SUMMARIES_APP` happened, after the start of its first session. */
+export const SUMMARIES_CRASH_OFFSETS_MS = { ios: 10 * SECOND_MS, android: 20 * SECOND_MS } as const;
+
 const SUMMARIZE_TIMEOUT_MS = 120_000;
 const SUMMARIZE_POLL_MS = 2_000;
 
