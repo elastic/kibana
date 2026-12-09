@@ -9,14 +9,8 @@
 
 import { EuiDelayRender, EuiSkeletonText } from '@elastic/eui';
 import React from 'react';
-import type { SavedObjectsTaggingApi } from '@kbn/saved-objects-tagging-oss-plugin/public';
-import type { IUiSettingsClient } from '@kbn/core-ui-settings-browser';
 import type { HOCProps } from '@kbn/shared-ux-table-persist';
-import type {
-  SavedObjectFinderFindItems,
-  SavedObjectFinderItem,
-  SavedObjectFinderProps,
-} from './saved_object_finder';
+import type { SavedObjectFinderItem, SavedObjectFinderProps } from './saved_object_finder';
 
 const LazySavedObjectFinder = React.lazy(() => import('./saved_object_finder'));
 const SavedObjectFinder = (props: HOCProps<SavedObjectFinderItem, SavedObjectFinderProps>) => (
@@ -31,25 +25,11 @@ const SavedObjectFinder = (props: HOCProps<SavedObjectFinderItem, SavedObjectFin
   </React.Suspense>
 );
 
-export const getSavedObjectFinder = (
-  findItems: SavedObjectFinderFindItems,
-  uiSettings: IUiSettingsClient,
-  savedObjectsTagging?: SavedObjectsTaggingApi
-) => {
-  return (props: HOCProps<SavedObjectFinderItem, SavedObjectFinderProps>) => (
-    <SavedObjectFinder
-      {...props}
-      findItems={findItems}
-      services={{ savedObjectsTagging, uiSettings }}
-    />
-  );
-};
-
 export type {
   SavedObjectMetaData,
   SavedObjectFinderProps,
   SavedObjectFinderFindItems,
-  SavedObjectFinderFindItemsParams,
-  SavedObjectFinderFindItemsResult,
+  SavedObjectFinderSearchParams,
+  SavedObjectFinderSearchResult,
 } from './saved_object_finder';
 export { SavedObjectFinder };
