@@ -35,7 +35,7 @@ const describeFinding = (finding: RecordingFinding): string => {
         .map(([authType, message]) => `${authType}: ${message}`)
         .join('; ')}`;
     case 'auth-type-error':
-      return `auth type ${finding.authType} can't be used against the contract mock, so no action was recorded with it: ${finding.message}`;
+      return `auth type ${finding.authType} can't be used against the contract emulator, so no action was recorded with it: ${finding.message}`;
     case 'request-violation':
       return `${finding.request} breaks the spec: ${finding.violations
         .map(({ message }) => message)

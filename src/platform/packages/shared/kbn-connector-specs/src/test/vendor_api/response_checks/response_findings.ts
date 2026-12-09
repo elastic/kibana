@@ -49,7 +49,7 @@ export type ResponseHandlingFinding =
       readonly collectionSize: number;
       readonly served: number;
     }
-  /** Items the mock served are missing from what the handler returned. */
+  /** Items the emulator served are missing from what the handler returned. */
   | {
       readonly kind: 'pagination-dropped-items';
       readonly action: string;

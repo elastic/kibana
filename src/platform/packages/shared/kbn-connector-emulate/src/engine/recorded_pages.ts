@@ -31,7 +31,7 @@ export interface RecordedCollection {
   readonly items: readonly unknown[];
   /** The position each recorded cursor points at. */
   readonly positions: ReadonlyMap<string, number>;
-  /** The recorded cursor for each position, issued instead of the mock's own. */
+  /** The recorded cursor for each position, issued instead of the emulator's own. */
   readonly cursors: ReadonlyMap<number, string>;
 }
 

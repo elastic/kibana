@@ -92,10 +92,10 @@ describe('authorization code flow', () => {
     expect(status).toBe(200);
     expect(body.scope).toBe('read write');
     expect(grantedScopes(body.access_token)).toEqual(['read', 'write']);
-    expect(body.refresh_token).toEqual(expect.stringMatching(/^contract-mock-refresh-token\./));
+    expect(body.refresh_token).toEqual(expect.stringMatching(/^contract-emulator-refresh-token\./));
   });
 
-  it('still accepts codes the mock did not issue', async () => {
+  it('still accepts codes the emulator did not issue', async () => {
     expect((await exchange({ code: 'from-a-recording' })).status).toBe(200);
   });
 

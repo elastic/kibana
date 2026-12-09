@@ -54,7 +54,7 @@ describe('response sequences against a connector', () => {
       fetchText: offlineFetch('the test uses the committed snapshot'),
       log: SILENT_LOG,
     });
-    const { mock, runAction } = await createContractContext({
+    const { emulator, runAction } = await createContractContext({
       connector: FirecrawlConnector,
       specs,
       fixtures,
@@ -69,14 +69,14 @@ describe('response sequences against a connector', () => {
       return (await result) as { status: string };
     };
     const polls = () =>
-      mock.calls
+      emulator.calls
         .filter(({ request }) => request.startsWith(`GET https://api.firecrawl.dev/v2/crawl/`))
         .map(({ status }) => status);
 
     expect((await crawl()).status).toBe('completed');
     expect(polls()).toEqual([200, 200]);
 
-    mock.reset();
+    emulator.reset();
     expect((await crawl()).status).toBe('completed');
     expect(polls()).toEqual([200, 200]);
   });

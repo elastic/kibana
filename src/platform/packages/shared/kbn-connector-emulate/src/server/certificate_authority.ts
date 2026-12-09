@@ -23,7 +23,7 @@ export interface CertificateAuthority extends CertificateKeyPair {
   readonly issue: (hostname: string) => CertificateKeyPair;
 }
 
-const CA_SUBJECT = [{ name: 'commonName', value: 'Kibana connector contract mock CA' }];
+const CA_SUBJECT = [{ name: 'commonName', value: 'Kibana connector contract emulator CA' }];
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const CA_VALIDITY_DAYS = 365;
 // Clients such as Apple's reject server certificates valid for more than 398 days.

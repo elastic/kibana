@@ -271,7 +271,7 @@ describe('convertDiscovery', () => {
     ]);
   });
 
-  it('lets the contract mock match and validate requests, including custom verbs', async () => {
+  it('lets the contract emulator match and validate requests, including custom verbs', async () => {
     const { fetch, calls } = createEmulatorFetch({ specs: [converted] });
     const headers = { authorization: 'Bearer token' };
     const base = 'https://secretmanager.googleapis.com/v1/projects/p1/secrets';

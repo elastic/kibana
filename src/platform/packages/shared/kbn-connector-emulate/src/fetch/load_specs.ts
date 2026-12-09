@@ -33,7 +33,7 @@ const toNamedSpecs = (
   isSpecList(specs) ? specs.map((spec) => [undefined, spec] as const) : Object.entries(specs);
 
 // Loading copies and normalizes the document, which takes seconds and gigabytes for specs such
-// as Microsoft Graph, so mocks created from the same document share its operations.
+// as Microsoft Graph, so emulators created from the same document share its operations.
 interface LoadedSpec {
   readonly operations: ContractOperation[];
   /** The operations left out, as their schemas have defects; still routed, so answered 404. */
@@ -61,7 +61,7 @@ const loadSpec = (
   return spec;
 };
 
-// Created once per document, so that mocks created from it share the service.
+// Created once per document, so that emulators created from it share the service.
 const awsJsonServiceByDocument = new WeakMap<OpenApiDocument, AwsJsonService>();
 
 const toAwsJsonService = (document: OpenApiDocument): AwsJsonService => {

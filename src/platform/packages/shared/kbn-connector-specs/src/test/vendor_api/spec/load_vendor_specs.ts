@@ -80,8 +80,8 @@ export const applyOverlayWithFindings = (
   return { specs, unmatchedActions };
 };
 
-/** The manifest's pagination entries, once per operation, as the contract mock takes them. */
-export const toMockPagination = (manifest: VendorApiManifest): PaginatedOperation[] => {
+/** The manifest's pagination entries, once per operation, as the contract emulator takes them. */
+export const toEmulatorPagination = (manifest: VendorApiManifest): PaginatedOperation[] => {
   const byOperation = new Map<string, PaginatedOperation>();
   for (const call of Object.values(manifest.operations).flat()) {
     if (isNamedCall(call)) {
@@ -167,6 +167,6 @@ export const loadVendorSpecs = async ({
       ...applyOverlayToSources(raw, overlay, fetchedEverySource ? log : SILENT_LOG),
       ...protocols,
     },
-    pagination: toMockPagination(manifest),
+    pagination: toEmulatorPagination(manifest),
   };
 };

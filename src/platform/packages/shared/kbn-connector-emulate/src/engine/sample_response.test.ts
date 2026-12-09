@@ -453,7 +453,7 @@ describe('sampleResponse', () => {
         },
       },
     };
-    const memberMock = createEmulatorFetch({
+    const memberEmulator = createEmulatorFetch({
       specs: [
         {
           openapi: '3.0.3',
@@ -475,7 +475,7 @@ describe('sampleResponse', () => {
       ],
     });
 
-    const body = await (await memberMock.fetch('https://api.example.com/member')).json();
+    const body = await (await memberEmulator.fetch('https://api.example.com/member')).json();
 
     expect(body).toEqual({
       id: '5abbe4b7ddc1b351ef961414',
@@ -485,6 +485,6 @@ describe('sampleResponse', () => {
       tags: [],
       badge: { label: 'string', url: 'string' },
     });
-    expect(memberMock.calls[0].responseViolations).toEqual([]);
+    expect(memberEmulator.calls[0].responseViolations).toEqual([]);
   });
 });

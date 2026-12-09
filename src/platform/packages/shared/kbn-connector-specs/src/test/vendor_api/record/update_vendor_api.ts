@@ -164,7 +164,7 @@ export const updateVendorApi = async ({
   const operations = manifestOperationsOf({ recording, previous, specs, problems, warnings });
   for (const { operation, location, message } of recording.invalidOperations) {
     warnings.add(
-      `${operation} is left out of the mock, as its schema in the spec is invalid (${location}): ${message}`
+      `${operation} is left out of the emulator, as its schema in the spec is invalid (${location}): ${message}`
     );
   }
   warnings.forEach((warning) => log.warning(warning));

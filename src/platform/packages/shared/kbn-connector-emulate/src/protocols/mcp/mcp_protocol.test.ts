@@ -47,19 +47,21 @@ const spec: McpSpec = {
   ],
 };
 
-const connect = async ({ fetch: mockFetch }: Emulator): Promise<Client> => {
+const connect = async ({ fetch: emulatorFetch }: Emulator): Promise<Client> => {
   const client = new Client(
     { name: 'test', version: '1.0.0' },
     { jsonSchemaValidator: new CfWorkerJsonSchemaValidator() }
   );
-  await client.connect(new StreamableHTTPClientTransport(new URL(ENDPOINT), { fetch: mockFetch }));
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(ENDPOINT), { fetch: emulatorFetch })
+  );
   return client;
 };
 
 describe('MCP specs', () => {
   it('lists the tools and answers calls with a sample of their output schema', async () => {
-    const mock = createEmulatorFetch({ specs: { mcp: spec } });
-    const client = await connect(mock);
+    const emulator = createEmulatorFetch({ specs: { mcp: spec } });
+    const client = await connect(emulator);
 
     const { tools } = await client.listTools();
     const result = await client.callTool({ name: 'get_me', arguments: {} });
@@ -70,7 +72,7 @@ describe('MCP specs', () => {
       content: [{ type: 'text', text: '{"login":"string","id":0}' }],
       structuredContent: { login: 'string', id: 0 },
     });
-    const named = mock.calls.filter(({ matched }) => matched);
+    const named = emulator.calls.filter(({ matched }) => matched);
     expect(named).toEqual([
       expect.objectContaining({
         request: `POST ${ENDPOINT.slice(0, -1)}/`,
@@ -86,7 +88,7 @@ describe('MCP specs', () => {
         requestViolations: [],
       }),
     ]);
-    expect(mock.calls.filter(({ protocolMessage }) => protocolMessage)).toEqual(
+    expect(emulator.calls.filter(({ protocolMessage }) => protocolMessage)).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ operation: 'initialize', status: 200 }),
         expect.objectContaining({ operation: 'notifications/initialized', status: 202 }),
@@ -95,8 +97,8 @@ describe('MCP specs', () => {
   });
 
   it('answers tools without an output schema with an empty JSON object', async () => {
-    const mock = createEmulatorFetch({ specs: [spec] });
-    const client = await connect(mock);
+    const emulator = createEmulatorFetch({ specs: [spec] });
+    const client = await connect(emulator);
 
     const result = await client.callTool({
       name: 'create_issue',
@@ -105,7 +107,7 @@ describe('MCP specs', () => {
     await client.close();
 
     expect(result.content).toEqual([{ type: 'text', text: '{}' }]);
-    expect(mock.calls.find(({ operation }) => operation === 'tools/call create_issue')).toEqual(
+    expect(emulator.calls.find(({ operation }) => operation === 'tools/call create_issue')).toEqual(
       expect.objectContaining({ matched: { name: 'tools/call create_issue' }, readOnly: false })
     );
   });
@@ -121,16 +123,16 @@ describe('MCP specs', () => {
     ];
     // Snapshots of Go servers, such as GitHub's, are JSON with null output schemas.
     const nullable = JSON.parse(JSON.stringify(tools)) as McpSpec['tools'];
-    const mock = createEmulatorFetch({
+    const emulator = createEmulatorFetch({
       specs: [{ format: 'mcp', endpoints: [ENDPOINT], tools: nullable }],
     });
-    const client = await connect(mock);
+    const client = await connect(emulator);
 
     // Listing tools is left out: the SDK client refuses output schemas that aren't objects.
     const commits = await client.callTool({ name: 'list_commits', arguments: {} });
     const tags = await client.callTool({ name: 'list_tags', arguments: {} });
     await client.close();
-    const listed = await mock.fetch(ENDPOINT, {
+    const listed = await emulator.fetch(ENDPOINT, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -170,8 +172,8 @@ describe('MCP specs', () => {
   });
 
   it('rejects arguments that break the input schema, including referenced definitions', async () => {
-    const mock = createEmulatorFetch({ specs: [spec] });
-    const client = await connect(mock);
+    const emulator = createEmulatorFetch({ specs: [spec] });
+    const client = await connect(emulator);
 
     await expect(
       client.callTool({
@@ -181,7 +183,7 @@ describe('MCP specs', () => {
     ).rejects.toThrow(/Arguments of create_issue/);
     await client.close();
 
-    const call = mock.calls.find(({ operation }) => operation === 'tools/call create_issue');
+    const call = emulator.calls.find(({ operation }) => operation === 'tools/call create_issue');
     expect(call?.requestViolations).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ path: ['body', 'params', 'arguments'], code: 'required' }),
@@ -198,15 +200,15 @@ describe('MCP specs', () => {
   });
 
   it('rejects calls to tools the server does not list', async () => {
-    const mock = createEmulatorFetch({ specs: [spec] });
-    const client = await connect(mock);
+    const emulator = createEmulatorFetch({ specs: [spec] });
+    const client = await connect(emulator);
 
     await expect(client.callTool({ name: 'delete_repo', arguments: {} })).rejects.toThrow(
       /no tool named delete_repo/
     );
     await client.close();
 
-    expect(mock.calls.find(({ operation }) => operation === 'tools/call delete_repo')).toEqual(
+    expect(emulator.calls.find(({ operation }) => operation === 'tools/call delete_repo')).toEqual(
       expect.objectContaining({
         readOnly: false,
         requestViolations: [expect.objectContaining({ path: ['body', 'params', 'name'] })],
@@ -215,8 +217,8 @@ describe('MCP specs', () => {
   });
 
   it('reports arguments the tool does not declare, which servers ignore', async () => {
-    const mock = createEmulatorFetch({ specs: [spec] });
-    const client = await connect(mock);
+    const emulator = createEmulatorFetch({ specs: [spec] });
+    const client = await connect(emulator);
 
     await expect(
       client.callTool({
@@ -226,7 +228,7 @@ describe('MCP specs', () => {
     ).rejects.toThrow(/first is not declared/);
     await client.close();
 
-    const call = mock.calls.find(({ operation }) => operation === 'tools/call create_issue');
+    const call = emulator.calls.find(({ operation }) => operation === 'tools/call create_issue');
     expect(call?.requestViolations).toEqual([
       expect.objectContaining({
         path: ['body', 'params', 'arguments', 'first'],
@@ -236,9 +238,9 @@ describe('MCP specs', () => {
   });
 
   it('reports calls the SDK rejects before they reach the tool', async () => {
-    const { fetch: mockFetch, calls } = createEmulatorFetch({ specs: [spec] });
+    const { fetch: emulatorFetch, calls } = createEmulatorFetch({ specs: [spec] });
 
-    const response = await mockFetch(
+    const response = await emulatorFetch(
       ENDPOINT,
       post(
         {},
@@ -261,7 +263,7 @@ describe('MCP specs', () => {
   });
 
   it('reports sampled results that break the output schema, as examples can', async () => {
-    const mock = createEmulatorFetch({
+    const emulator = createEmulatorFetch({
       specs: [
         {
           ...spec,
@@ -279,12 +281,12 @@ describe('MCP specs', () => {
         },
       ],
     });
-    const client = await connect(mock);
+    const client = await connect(emulator);
 
     await client.callTool({ name: 'get_me', arguments: {} });
     await client.close();
 
-    expect(mock.calls.find(({ operation }) => operation === 'tools/call get_me')).toEqual(
+    expect(emulator.calls.find(({ operation }) => operation === 'tools/call get_me')).toEqual(
       expect.objectContaining({
         responseViolations: [
           expect.objectContaining({ path: ['body', 'structuredContent', 'id'] }),
@@ -310,9 +312,9 @@ describe('MCP specs', () => {
     ['a message that is not JSON-RPC', {}, { id: 1, method: 'tools/list' }, 400, undefined],
     ['a batch that repeats a request id', {}, [LIST, LIST], 400, undefined],
   ])('reports requests with %s', async (_, headers, body, status, header) => {
-    const { fetch: mockFetch, calls } = createEmulatorFetch({ specs: [spec] });
+    const { fetch: emulatorFetch, calls } = createEmulatorFetch({ specs: [spec] });
 
-    const response = await mockFetch(ENDPOINT, post(headers, body));
+    const response = await emulatorFetch(ENDPOINT, post(headers, body));
 
     expect(response.status).toBe(status);
     expect(calls[0].requestViolations).toEqual([
@@ -321,22 +323,22 @@ describe('MCP specs', () => {
   });
 
   it('accepts notifications with 202 and answers batches with a batch', async () => {
-    const { fetch: mockFetch } = createEmulatorFetch({ specs: [spec] });
+    const { fetch: emulatorFetch } = createEmulatorFetch({ specs: [spec] });
 
-    const notified = await mockFetch(
+    const notified = await emulatorFetch(
       ENDPOINT,
       post({}, { jsonrpc: '2.0', method: 'notifications/initialized' })
     );
-    const batch = await mockFetch(ENDPOINT, post({}, [LIST, { ...LIST, id: 2 }]));
+    const batch = await emulatorFetch(ENDPOINT, post({}, [LIST, { ...LIST, id: 2 }]));
 
     expect(notified.status).toBe(202);
     expect((await batch.json()).map(({ id }: { id: number }) => id)).toEqual([1, 2]);
   });
 
   it('refuses the event stream, as stateless servers may', async () => {
-    const { fetch: mockFetch, calls } = createEmulatorFetch({ specs: [spec] });
+    const { fetch: emulatorFetch, calls } = createEmulatorFetch({ specs: [spec] });
 
-    const response = await mockFetch(ENDPOINT, { headers: { accept: 'text/event-stream' } });
+    const response = await emulatorFetch(ENDPOINT, { headers: { accept: 'text/event-stream' } });
 
     expect(response.status).toBe(405);
     expect(calls).toEqual([
@@ -355,7 +357,7 @@ describe('MCP specs', () => {
     });
 
     it('answers calls with the first conforming recording, and rejects the others', async () => {
-      const mock = createEmulatorFetch({
+      const emulator = createEmulatorFetch({
         specs: { mcp: spec },
         recordings: [
           {
@@ -374,13 +376,13 @@ describe('MCP specs', () => {
         ],
       });
       // Listing the tools first would make the client validate results with Ajv.
-      const client = await connect(mock);
+      const client = await connect(emulator);
 
       const answer = await client.callTool({ name: 'get_me', arguments: {} });
       await client.close();
 
       expect(answer).toEqual(result({ login: 'octocat', id: 1 }));
-      expect(mock.rejectedResponses).toEqual([
+      expect(emulator.rejectedResponses).toEqual([
         {
           source: 'recording',
           operation: 'tools/call get_me',
@@ -402,18 +404,18 @@ describe('MCP specs', () => {
     });
 
     it('serves fixtures that break the output schema, and reports them', async () => {
-      const mock = createEmulatorFetch({
+      const emulator = createEmulatorFetch({
         specs: [spec],
         fixtures: [stored('tools/call get_me', result({ login: 1, id: 1 }))],
       });
-      const client = await connect(mock);
+      const client = await connect(emulator);
 
       const answer = await client.callTool({ name: 'get_me', arguments: {} });
       await client.close();
 
       expect(answer).toEqual(result({ login: 1, id: 1 }));
-      expect(mock.rejectedResponses).toEqual([]);
-      expect(mock.calls.find(({ operation }) => operation === 'tools/call get_me')).toEqual(
+      expect(emulator.rejectedResponses).toEqual([]);
+      expect(emulator.calls.find(({ operation }) => operation === 'tools/call get_me')).toEqual(
         expect.objectContaining({
           responseViolations: [
             expect.objectContaining({ path: ['body', 'structuredContent', 'login'] }),
@@ -423,16 +425,16 @@ describe('MCP specs', () => {
     });
 
     it('reports results without the structuredContent an object output schema requires', async () => {
-      const mock = createEmulatorFetch({
+      const emulator = createEmulatorFetch({
         specs: [spec],
         fixtures: [stored('tools/call get_me', { content: [{ type: 'text', text: '{}' }] })],
       });
-      const client = await connect(mock);
+      const client = await connect(emulator);
 
       await client.callTool({ name: 'get_me', arguments: {} });
       await client.close();
 
-      expect(mock.calls.find(({ operation }) => operation === 'tools/call get_me')).toEqual(
+      expect(emulator.calls.find(({ operation }) => operation === 'tools/call get_me')).toEqual(
         expect.objectContaining({
           responseViolations: [
             expect.objectContaining({ path: ['body', 'structuredContent'], code: 'required' }),
@@ -442,18 +444,20 @@ describe('MCP specs', () => {
     });
 
     it('answers fixtures that are not tools/call results with an error', async () => {
-      const mock = createEmulatorFetch({
+      const emulator = createEmulatorFetch({
         specs: [spec],
         fixtures: [stored('tools/call create_issue', { content: 'Created' })],
       });
-      const client = await connect(mock);
+      const client = await connect(emulator);
 
       await expect(
         client.callTool({ name: 'create_issue', arguments: { owner: 'elastic', title: 'Bug' } })
       ).rejects.toThrow(/not a tools\/call result/);
       await client.close();
 
-      expect(mock.calls.find(({ operation }) => operation === 'tools/call create_issue')).toEqual(
+      expect(
+        emulator.calls.find(({ operation }) => operation === 'tools/call create_issue')
+      ).toEqual(
         expect.objectContaining({
           requestViolations: [],
           responseViolations: [expect.objectContaining({ path: ['body'], code: 'result' })],

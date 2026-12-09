@@ -203,7 +203,7 @@ const rejected = (
   requestViolations,
 });
 
-// Building a schema the size of monday.com's takes tens of milliseconds, so mocks share it.
+// Building a schema the size of monday.com's takes tens of milliseconds, so emulators share it.
 const builtSchemas = new Map<string, GraphQLSchema>();
 
 const buildCachedSchema = (sdl: string): GraphQLSchema => {
@@ -358,7 +358,9 @@ export const createGraphQLProtocol = (
           response: {
             statusCode: 501,
             headers: JSON_HEADERS,
-            body: { errors: [{ message: 'The contract mock does not stream @defer or @stream' }] },
+            body: {
+              errors: [{ message: 'The contract emulator does not stream @defer or @stream' }],
+            },
           },
           operations,
           requestViolations: [],

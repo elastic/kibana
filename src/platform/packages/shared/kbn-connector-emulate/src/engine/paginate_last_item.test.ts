@@ -7,7 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { createMock, createRecordedMock, getJson, ids } from './__fixtures__/paginated_channels';
+import {
+  createChannelsEmulator,
+  createRecordedEmulator,
+  getJson,
+  ids,
+} from './__fixtures__/paginated_channels';
 import type { RecordedExchange } from './response_engine';
 
 describe('withPagination', () => {
@@ -23,7 +28,7 @@ describe('withPagination', () => {
     });
 
     it('pages by the value the last item holds, until a page is empty', async () => {
-      const { fetch, calls } = createMock(3);
+      const { fetch, calls } = createChannelsEmulator(3);
       const lastSort = ({ channels }: { channels: Array<{ sort: string[] }> }) =>
         channels[channels.length - 1].sort.join(',');
 
@@ -40,7 +45,7 @@ describe('withPagination', () => {
     });
 
     it('replays a recorded array cursor as recorded, and reads it joined with commas', async () => {
-      const { fetch } = createRecordedMock([
+      const { fetch } = createRecordedEmulator([
         hitsPage(undefined, [hit('a', 3), hit('b', 2)]),
         hitsPage('2,b', [hit('c', 1)]),
       ]);
@@ -55,12 +60,12 @@ describe('withPagination', () => {
     it.each(['/hits?search_after=2000000001', '/conversations.list?cursor=2000000001'])(
       'answers 400 for a number where the cursor is a string: %s',
       async (path) => {
-        expect((await getJson(createMock(3).fetch, path)).status).toBe(400);
+        expect((await getJson(createChannelsEmulator(3).fetch, path)).status).toBe(400);
       }
     );
 
     it('hands out the cursor of the page it serves, whatever the page size', async () => {
-      const { fetch } = createRecordedMock([hitsPage(undefined, [hit('a', 3), hit('b', 2)])]);
+      const { fetch } = createRecordedEmulator([hitsPage(undefined, [hit('a', 3), hit('b', 2)])]);
 
       const first = await getJson(fetch, '/hits?size=1');
       const cursor = first.body.channels[0].sort.join(',');
@@ -70,7 +75,7 @@ describe('withPagination', () => {
     });
 
     it('keeps a string cursor a string', async () => {
-      const { fetch } = createMock(3);
+      const { fetch } = createChannelsEmulator(3);
 
       const first = await getJson(fetch, '/charges?limit=2');
       const cursor = first.body.channels[1].id;
@@ -82,7 +87,7 @@ describe('withPagination', () => {
     });
 
     it('writes a numeric cursor over a number, so the item still matches its schema', async () => {
-      const { fetch, calls } = createMock(3);
+      const { fetch, calls } = createChannelsEmulator(3);
 
       const first = await getJson(fetch, '/since?limit=2');
       const cursor = first.body.channels[1].id;
@@ -95,7 +100,7 @@ describe('withPagination', () => {
 
     it('maps recorded numeric cursors to their position', async () => {
       const since = { method: 'GET', path: '/since' };
-      const { fetch } = createRecordedMock([
+      const { fetch } = createRecordedEmulator([
         {
           operation: since,
           request: { query: { limit: '2' } },
@@ -121,7 +126,7 @@ describe('withPagination', () => {
       ['the first item omits the field', [{ name: 'a' }, { id: 4 }, { id: 3 }], 'number'],
       ['only the first item holds a number', [{ id: 5 }, { name: 'b' }, { id: 3 }], 'string'],
     ])('follows the cursor it issued when %s', async (_, channels, type) => {
-      const { fetch } = createRecordedMock([
+      const { fetch } = createRecordedEmulator([
         {
           operation: { method: 'GET', path: '/sparse' },
           request: { query: { limit: '3' } },
@@ -129,7 +134,7 @@ describe('withPagination', () => {
         },
       ]);
 
-      // A smaller page than recorded, so its cursor is the mock's own.
+      // A smaller page than recorded, so its cursor is the emulator's own.
       const first = await getJson(fetch, '/sparse?limit=2');
       const cursor = first.body.channels[1].id;
       const second = await getJson(fetch, `/sparse?limit=2&since=${cursor}`);
@@ -139,20 +144,20 @@ describe('withPagination', () => {
     });
 
     it('answers 400 for a string cursor where it issues a number', async () => {
-      const { fetch } = createRecordedMock([
+      const { fetch } = createRecordedEmulator([
         {
           operation: { method: 'GET', path: '/sparse' },
           request: { query: { limit: '3' } },
           response: { status: 200, body: { channels: [{ id: 5 }, { id: 4 }, { id: 3 }] } },
         },
       ]);
-      const cursor = Buffer.from('contract-mock:2').toString('base64url');
+      const cursor = Buffer.from('contract-emulator:2').toString('base64url');
 
       expect((await getJson(fetch, `/sparse?limit=2&since=${cursor}`)).status).toBe(400);
     });
 
     it('reads a numeric cursor from a JSON body', async () => {
-      const { fetch } = createMock(3);
+      const { fetch } = createChannelsEmulator(3);
       const search = async (body: object) => {
         const response = await fetch('https://api.example.com/since-search', {
           method: 'POST',
@@ -169,7 +174,7 @@ describe('withPagination', () => {
     });
 
     it('pages a body that is the collection itself', async () => {
-      const { fetch } = createMock(3);
+      const { fetch } = createChannelsEmulator(3);
 
       const first = await getJson(fetch, '/bare-hits');
       const second = await getJson(fetch, `/bare-hits?starting_after_cursor=${first.body[1].id}`);
@@ -178,7 +183,10 @@ describe('withPagination', () => {
     });
 
     it('pages past the recorded items it is padded to', async () => {
-      const { fetch } = createRecordedMock([hitsPage(undefined, [hit('a', 3), hit('b', 2)])], 3);
+      const { fetch } = createRecordedEmulator(
+        [hitsPage(undefined, [hit('a', 3), hit('b', 2)])],
+        3
+      );
 
       const first = await getJson(fetch, '/hits?size=2');
       const second = await getJson(
@@ -190,7 +198,7 @@ describe('withPagination', () => {
     });
 
     it('reports whether more pages follow', async () => {
-      const { fetch } = createMock(3);
+      const { fetch } = createChannelsEmulator(3);
 
       const first = await getJson(fetch, '/flagged-hits');
       const cursor = first.body.channels[1].id;
@@ -199,8 +207,10 @@ describe('withPagination', () => {
       expect([first.body.has_more, second.body.has_more]).toEqual([true, false]);
     });
 
-    it('answers 400 for cursors the mock did not issue', async () => {
-      expect((await getJson(createMock(3).fetch, '/hits?search_after=made-up')).status).toBe(400);
+    it('answers 400 for cursors the emulator did not issue', async () => {
+      expect(
+        (await getJson(createChannelsEmulator(3).fetch, '/hits?search_after=made-up')).status
+      ).toBe(400);
     });
   });
 });

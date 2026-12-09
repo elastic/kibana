@@ -698,7 +698,7 @@ import type {
 
 ## Vendor API artifacts and contract tests
 
-Each connector can have a `vendor_api/` folder next to its spec, recording the vendor API it depends on. Contract tests run its actions offline against that API, and a weekly drift check compares it with the vendor's latest specs. [`src/test/vendor_api/README.md`](./src/test/vendor_api/README.md) describes the artifacts, the `node scripts/connector_vendor_api` commands, drift detection and running a connector against its contract mock.
+Each connector can have a `vendor_api/` folder next to its spec, recording the vendor API it depends on. Contract tests run its actions offline against that API, and a weekly drift check compares it with the vendor's latest specs. [`src/test/vendor_api/README.md`](./src/test/vendor_api/README.md) describes the artifacts, the `node scripts/connector_vendor_api` commands, drift detection and running a connector against its contract emulator.
 
 ## Related Documentation
 

@@ -19,7 +19,7 @@ import { isRecord } from '../../schema/schema_walk';
 
 /**
  * The object type a stored value of an abstract type is: the one its `__typename` names, else
- * the first possible type, as the mock resolves sampled values.
+ * the first possible type, as the emulator resolves sampled values.
  */
 export const resolveStoredType = (
   schema: GraphQLSchema,

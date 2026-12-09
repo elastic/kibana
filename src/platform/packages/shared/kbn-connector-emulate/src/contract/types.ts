@@ -42,7 +42,7 @@ export interface ResponderContext {
   readonly next: () => Promise<ContractResponse>;
 }
 
-/** Produces the mock's answer to a valid request. */
+/** Produces the emulator's answer to a valid request. */
 export type Responder = (
   operation: ContractOperation,
   request: ContractRequest,

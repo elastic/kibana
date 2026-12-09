@@ -46,7 +46,7 @@ const ITEMS = 'https://api.vendor.example/v1/items';
 const listItems = { method: 'GET', path: '/items' };
 
 const post = (body: unknown, accept = 'application/json, text/event-stream') =>
-  new Request('http://emulator.invalid/_mock/mcp', {
+  new Request('http://emulator.invalid/_emulator/mcp', {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept },
     body: JSON.stringify(body),
@@ -270,7 +270,7 @@ describe('createEmulatorMcpHandler', () => {
     );
     expect(notification.status).toBe(202);
 
-    const stream = await handle(new Request('http://emulator.invalid/_mock/mcp'));
+    const stream = await handle(new Request('http://emulator.invalid/_emulator/mcp'));
     expect(stream.status).toBe(405);
     expect(stream.headers.get('allow')).toBe('POST');
 

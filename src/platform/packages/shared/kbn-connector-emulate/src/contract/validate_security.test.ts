@@ -208,7 +208,7 @@ describe('validateSecurity with checkScopes', () => {
     );
   });
 
-  it('does not check tokens issued without a scope, for a .default scope, or not by the mock', async () => {
+  it('does not check tokens issued without a scope, for a .default scope, or not by the emulator', async () => {
     const unscoped = await tokenFor();
     const appDefault = await tokenFor('https://api.example.com/.default');
 

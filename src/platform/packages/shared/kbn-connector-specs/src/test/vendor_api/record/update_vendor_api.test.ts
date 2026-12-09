@@ -385,7 +385,7 @@ actions:
     const { problems } = await update({ connector: twoAuthTypes, sources: { main: SPEC_URL } });
 
     expect(problems).toEqual([
-      expect.stringMatching(/^auth type unavailable can't be used against the contract mock/),
+      expect.stringMatching(/^auth type unavailable can't be used against the contract emulator/),
     ]);
     expect(warnings.filter((warning) => warning.includes('auth type'))).toEqual([]);
   });
@@ -401,7 +401,7 @@ actions:
     expect((await update({ sources: { main: SPEC_URL } })).problems).toEqual([]);
     expect(warnings).toContainEqual(
       expect.stringMatching(
-        /^GET \/tags is left out of the mock, as its schema in the spec is invalid/
+        /^GET \/tags is left out of the emulator, as its schema in the spec is invalid/
       )
     );
     expect((await readJson('manifest.json')).operations).toEqual({ listItems: [itemsOperation] });

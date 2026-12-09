@@ -72,6 +72,10 @@ const CONVENTIONS: readonly Convention[] = [
     ),
   },
   {
+    rule: 'call it the emulator, not a mock',
+    pattern: /(?<![.\-\w])mocks?\b|\/_mock\b|contract-mock/i,
+  },
+  {
     rule: 'import from the module that defines it, as only an index re-exports',
     pattern: /^export (type )?(\{[^}]*\}|\*( as \w+)?) from /m,
     exempt: (file) => path.basename(file) === 'index.ts',

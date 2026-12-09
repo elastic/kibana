@@ -53,14 +53,14 @@ export const checkErrors = async (
   optOuts: OptOuts
 ): Promise<ResponseHandlingFinding[]> => {
   const findings: ResponseHandlingFinding[] = [];
-  const { mock } = await open();
+  const { emulator } = await open();
   for (const { operation, input } of discovered) {
-    const target = mock.operations.find(
+    const target = emulator.operations.find(
       (candidate) => candidate.protocol === 'openapi' && sameOperation(candidate, operation)
     );
     const described =
       target?.protocol === 'openapi'
-        ? mock.describeOperation(target.id, { source: target.source })
+        ? emulator.describeOperation(target.id, { source: target.source })
         : undefined;
     const declared = declaredErrorStatuses(
       (described?.responses ?? []).map(({ status }) => status)
@@ -75,7 +75,7 @@ export const checkErrors = async (
       .filter((status) => !optOuts.covers('errors', operation, status))
       .sort((a, b) => a - b);
     for (const status of statuses) {
-      const body = { message: `contract-mock: ${status} from the vendor` };
+      const body = { message: `contract-emulator: ${status} from the vendor` };
       const respond: Responder = async (candidate, _request, context) =>
         isOperation(candidate, operation)
           ? { statusCode: status, headers: JSON_HEADERS, body }

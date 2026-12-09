@@ -102,7 +102,7 @@ describe('readParameters', () => {
         schema: { type: 'object', additionalProperties: { type: 'integer' } },
       },
     ];
-    const query = { limit: '5', env: '1', team: '2', 'contract-mock-page': '3' };
+    const query = { limit: '5', env: '1', team: '2', 'contract-emulator-page': '3' };
 
     expect(read(parameters, { query })).toEqual({
       'query.limit': 5,

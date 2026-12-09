@@ -7,11 +7,16 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { createMock, toChannels, getJson, ids } from './__fixtures__/paginated_channels';
+import {
+  createChannelsEmulator,
+  toChannels,
+  getJson,
+  ids,
+} from './__fixtures__/paginated_channels';
 
 describe('withPagination', () => {
   it('pages through a cursor-paginated collection until the vendor end signal', async () => {
-    const { fetch, calls } = createMock(5);
+    const { fetch, calls } = createChannelsEmulator(5);
 
     const first = await getJson(fetch, '/conversations.list?limit=2');
     const second = await getJson(
@@ -32,14 +37,14 @@ describe('withPagination', () => {
     expect(calls.flatMap(({ responseViolations }) => responseViolations)).toEqual([]);
   });
 
-  it('answers 400 for cursors the mock did not issue', async () => {
-    const { fetch } = createMock(5);
+  it('answers 400 for cursors the emulator did not issue', async () => {
+    const { fetch } = createChannelsEmulator(5);
 
     expect((await getJson(fetch, '/conversations.list?cursor=made-up')).status).toBe(400);
   });
 
   it('selects offset and page-number slices, reporting the total', async () => {
-    const { fetch } = createMock(5);
+    const { fetch } = createChannelsEmulator(5);
 
     const offset = await getJson(fetch, '/offset?offset=3&limit=2');
     const page = await getJson(fetch, '/pages?page=2&per_page=2');
@@ -52,7 +57,7 @@ describe('withPagination', () => {
   });
 
   it('pages bodies that are the collection itself, with an empty itemsPath', async () => {
-    const { fetch, calls } = createMock(5);
+    const { fetch, calls } = createChannelsEmulator(5);
 
     const first = await getJson(fetch, '/monitors?page=0&page_size=2');
     const last = await getJson(fetch, '/monitors?page=2&page_size=2');
@@ -65,20 +70,23 @@ describe('withPagination', () => {
     [0, []],
     [1, ['C1-1']],
   ])('serves collections of %i items', async (size, expected) => {
-    const { body } = await getJson(createMock(size).fetch, '/conversations.list');
+    const { body } = await getJson(createChannelsEmulator(size).fetch, '/conversations.list');
 
     expect(ids(body)).toEqual(expected);
     expect(body.response_metadata.next_cursor).toBe('');
   });
 
   it('rejects page sizes above the vendor maximum before paginating', async () => {
-    const { status } = await getJson(createMock(5).fetch, '/conversations.list?limit=500');
+    const { status } = await getJson(
+      createChannelsEmulator(5).fetch,
+      '/conversations.list?limit=500'
+    );
 
     expect(status).toBe(422);
   });
 
   it('reads cursors and page sizes from a JSON body', async () => {
-    const { fetch, calls } = createMock(3);
+    const { fetch, calls } = createChannelsEmulator(3);
     const search = async (body: object) => {
       const response = await fetch('https://api.example.com/search', {
         method: 'POST',
@@ -102,7 +110,7 @@ describe('withPagination', () => {
   });
 
   it('reads cursors from a request header and returns the next one in a response header', async () => {
-    const { fetch } = createMock(3);
+    const { fetch } = createChannelsEmulator(3);
 
     const first = await fetch('https://api.example.com/events');
     const cursor = first.headers.get('x-next-cursor') ?? '';
@@ -115,7 +123,7 @@ describe('withPagination', () => {
   });
 
   it('follows Link headers until there is no next page', async () => {
-    const { fetch } = createMock(5);
+    const { fetch } = createChannelsEmulator(5);
     const pages: string[][] = [];
     let url: string | undefined = 'https://api.example.com/issues?per_page=2';
     while (url) {
@@ -128,7 +136,9 @@ describe('withPagination', () => {
   });
 
   it('keeps the request parameters in Link URLs', async () => {
-    const response = await createMock(5).fetch('https://api.example.com/issues?per_page=2');
+    const response = await createChannelsEmulator(5).fetch(
+      'https://api.example.com/issues?per_page=2'
+    );
 
     expect(response.headers.get('link')).toBe(
       '<https://api.example.com/issues?per_page=2&page=2>; rel="next"'
@@ -136,7 +146,7 @@ describe('withPagination', () => {
   });
 
   it('follows next-page URLs in the body until the field is missing', async () => {
-    const { fetch, calls } = createMock(3);
+    const { fetch, calls } = createChannelsEmulator(3);
 
     const first = await (await fetch('https://api.example.com/users?$top=2')).json();
     const last = await (await fetch(first['@odata.nextLink'])).json();
@@ -147,13 +157,13 @@ describe('withPagination', () => {
   });
 
   it('follows opaque next-page URLs, selecting the page with its own unvalidated parameter', async () => {
-    const { fetch, calls } = createMock(3);
+    const { fetch, calls } = createChannelsEmulator(3);
 
     const first = await (await fetch('https://api.example.com/alerts')).json();
     const last = await (await fetch(first.nextLink)).json();
 
     expect([ids(first), ids(last)]).toEqual([['C1-1', 'C1-2'], ['C1-3']]);
-    expect(new URL(first.nextLink).searchParams.has('contract-mock-page')).toBe(true);
+    expect(new URL(first.nextLink).searchParams.has('contract-emulator-page')).toBe(true);
     expect(last).not.toHaveProperty('nextLink');
     expect(calls.flatMap(({ requestViolations }) => requestViolations)).toEqual([]);
   });

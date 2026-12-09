@@ -66,7 +66,7 @@ export interface ActionsRecording {
   readonly namedRootFields: Record<string, string[]>;
   readonly findings: RecordingFinding[];
   /**
-   * With `invalidSchemas: 'skip'`: the operations the mock left out, as their schemas are broken,
+   * With `invalidSchemas: 'skip'`: the operations the emulator left out, as their schemas are broken,
    * so requests to them match nothing.
    */
   readonly invalidOperations: Emulator['invalidOperations'];
@@ -105,7 +105,7 @@ const manifestCallsOf = (calls: readonly ContractCall[]): ManifestCall[] =>
   );
 
 /**
- * Runs every action of a connector against the contract mock, with inputs generated from its
+ * Runs every action of a connector against the contract emulator, with inputs generated from its
  * schema, under each of its auth types, and records the vendor operations the runs call.
  * Handlers that throw, e.g. on a sampled response they can't use, still count for the requests
  * they made before.

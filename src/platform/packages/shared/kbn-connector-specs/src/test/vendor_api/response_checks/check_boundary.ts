@@ -31,7 +31,7 @@ export const checkBoundary = async ({
       skipped = true;
       continue;
     }
-    const { runAction, exceeded, mock } = await open({
+    const { runAction, exceeded, emulator } = await open({
       sampling: 'boundary',
       overrides: baseline.overrides,
     });
@@ -47,9 +47,9 @@ export const checkBoundary = async ({
       messages.add(`Sent more than ${MAX_REQUESTS} requests`);
     } else if (
       failed &&
-      // The mock refused a request the handler built from the response: the recorder's
-      // domain, as the mock can't tell a handler's bug from its own limits.
-      !mock.calls.some(({ token, status }) => !token && status >= 400)
+      // The emulator refused a request the handler built from the response: the recorder's
+      // domain, as the emulator can't tell a handler's bug from its own limits.
+      !emulator.calls.some(({ token, status }) => !token && status >= 400)
     ) {
       messages.add(errorMessage(failure));
     }

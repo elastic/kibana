@@ -61,6 +61,10 @@ const CONVENTIONS: readonly Convention[] = [
     exempt: (file) => file === path.join(SRC, 'contract/extensions.ts') || isTestCode(file),
   },
   {
+    rule: 'call it the emulator, not a mock',
+    pattern: /(?<![.\-\w])mocks?\b|\/_mock\b|contract-mock/i,
+  },
+  {
     rule: 'use getMediaType from contract/http_fields',
     pattern: /\.split\(['"];['"]\)\[0\]/,
     exempt: (file) => file === path.join(SRC, 'contract/http_fields.ts') || isTestCode(file),

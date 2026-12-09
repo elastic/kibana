@@ -57,7 +57,7 @@ export interface ContractProtocol {
   handle(request: ContractRequest): Promise<ProtocolExchange>;
 }
 
-/** The steps the mock runs for every request, implemented once per spec format. */
+/** The steps the emulator runs for every request, implemented once per spec format. */
 export interface ContractAdapter {
   route(request: ContractRequest): RouteResult;
   /** Violations when the request lacks the credentials the operation requires. */

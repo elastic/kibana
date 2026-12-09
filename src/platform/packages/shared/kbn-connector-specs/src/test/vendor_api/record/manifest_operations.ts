@@ -103,7 +103,7 @@ export const reconcileUnmatched = ({
   readonly problems: Problems;
   readonly fetchAll: boolean;
 }): Record<string, UnmatchedRequest[]> => {
-  // Operations the mock left out for their broken schemas, which their requests match instead.
+  // Operations the emulator left out for their broken schemas, which their requests match instead.
   const brokenOperationOf = (method: string, requestPath: string) =>
     recording.invalidOperations.find(({ operation }) => {
       const [brokenMethod, template] = operation.split(' ');

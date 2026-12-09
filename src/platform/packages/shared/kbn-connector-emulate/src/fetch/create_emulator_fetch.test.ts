@@ -383,8 +383,8 @@ describe('createEmulatorFetch', () => {
     it('applies fixtures to the spec they name, or to every spec', async () => {
       const named = createEmulatorFetch({ specs: { v1: spec, v2 }, fixtures: [fixture('v2')] });
       const unnamed = createEmulatorFetch({ specs: { v1: spec, v2 }, fixtures: [fixture()] });
-      const bodyOf = async (mockFetch: typeof fetch, version: string) =>
-        (await mockFetch(`https://api.example.com/${version}/items`)).json();
+      const bodyOf = async (emulatorFetch: typeof fetch, version: string) =>
+        (await emulatorFetch(`https://api.example.com/${version}/items`)).json();
 
       expect(await bodyOf(named.fetch, 'v2')).toEqual([{ name: 'v2' }]);
       expect(await bodyOf(named.fetch, 'v1')).toEqual([{ name: 'string' }]);

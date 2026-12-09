@@ -51,8 +51,8 @@ describe('createEmulatorControlHandler', () => {
     await emulator.fetch('https://api.vendor.example/v1/unknown');
   });
 
-  it('answers GET /_mock/calls with the calls and their total', async () => {
-    const response = await handle(control('/_mock/calls'));
+  it('answers GET /_emulator/calls with the calls and their total', async () => {
+    const response = await handle(control('/_emulator/calls'));
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
@@ -74,7 +74,7 @@ describe('createEmulatorControlHandler', () => {
     });
 
     const { calls } = await (
-      await createEmulatorControlHandler(capturing)(control('/_mock/calls'))
+      await createEmulatorControlHandler(capturing)(control('/_emulator/calls'))
     ).json();
 
     expect(calls[0]).toMatchObject({
@@ -95,25 +95,25 @@ describe('createEmulatorControlHandler', () => {
   });
 
   it('answers only the calls from index since on', async () => {
-    const { calls, total } = await (await handle(control('/_mock/calls?since=1'))).json();
+    const { calls, total } = await (await handle(control('/_emulator/calls?since=1'))).json();
 
     expect(calls).toEqual([expect.objectContaining({ status: 404 })]);
     expect(total).toBe(2);
   });
 
   it.each(['-1', '1.5', 'x'])('answers 400 to since=%s', async (since) => {
-    expect((await handle(control(`/_mock/calls?since=${since}`))).status).toBe(400);
+    expect((await handle(control(`/_emulator/calls?since=${since}`))).status).toBe(400);
   });
 
-  it('empties the calls on POST /_mock/reset', async () => {
-    const response = await handle(control('/_mock/reset', 'POST'));
+  it('empties the calls on POST /_emulator/reset', async () => {
+    const response = await handle(control('/_emulator/reset', 'POST'));
 
     expect(response.status).toBe(204);
     expect(emulator.calls).toEqual([]);
   });
 
-  it('lists the operations on GET /_mock/operations', async () => {
-    expect(await (await handle(control('/_mock/operations'))).json()).toEqual({
+  it('lists the operations on GET /_emulator/operations', async () => {
+    expect(await (await handle(control('/_emulator/operations'))).json()).toEqual({
       operations: [
         {
           protocol: 'openapi',
@@ -127,34 +127,34 @@ describe('createEmulatorControlHandler', () => {
   });
 
   it('answers 405 with Allow to the wrong method', async () => {
-    const response = await handle(control('/_mock/reset'));
+    const response = await handle(control('/_emulator/reset'));
 
     expect(response.status).toBe(405);
     expect(response.headers.get('allow')).toBe('POST');
     expect(emulator.calls).toHaveLength(2);
   });
 
-  it('sets, lists and drops runtime fixtures on PUT, GET and DELETE /_mock/fixtures', async () => {
+  it('sets, lists and drops runtime fixtures on PUT, GET and DELETE /_emulator/fixtures', async () => {
     const fixture = {
       operation: { method: 'GET', path: '/items' },
       response: { status: 429, headers: { 'retry-after': '1' } },
     };
 
-    const put = await handle(putJson('/_mock/fixtures', { fixtures: [fixture] }));
+    const put = await handle(putJson('/_emulator/fixtures', { fixtures: [fixture] }));
     expect(put.status).toBe(200);
     expect(await put.json()).toEqual({ fixtures: [fixture] });
     expect((await emulator.fetch('https://api.vendor.example/v1/items')).status).toBe(429);
-    expect(await (await handle(control('/_mock/fixtures'))).json()).toEqual({
+    expect(await (await handle(control('/_emulator/fixtures'))).json()).toEqual({
       fixtures: [fixture],
     });
 
-    expect((await handle(control('/_mock/fixtures?operation=listItems', 'DELETE'))).status).toBe(
-      204
-    );
+    expect(
+      (await handle(control('/_emulator/fixtures?operation=listItems', 'DELETE'))).status
+    ).toBe(204);
     expect(emulator.runtimeFixtures.list()).toEqual([]);
   });
 
-  it('sets a response sequence on PUT /_mock/fixtures', async () => {
+  it('sets a response sequence on PUT /_emulator/fixtures', async () => {
     const fixture = {
       operation: { method: 'GET', path: '/items' },
       responses: [{ status: 429 }, { status: 200 }],
@@ -162,7 +162,9 @@ describe('createEmulatorControlHandler', () => {
     const statusOfItems = async () =>
       (await emulator.fetch('https://api.vendor.example/v1/items')).status;
 
-    expect((await handle(putJson('/_mock/fixtures', { fixtures: [fixture] }))).status).toBe(200);
+    expect((await handle(putJson('/_emulator/fixtures', { fixtures: [fixture] }))).status).toBe(
+      200
+    );
     expect([await statusOfItems(), await statusOfItems(), await statusOfItems()]).toEqual([
       429, 200, 200,
     ]);
@@ -170,7 +172,7 @@ describe('createEmulatorControlHandler', () => {
 
   it('answers 400 with the rejected fixtures, and sets none, when the spec rejects one', async () => {
     const response = await handle(
-      putJson('/_mock/fixtures', {
+      putJson('/_emulator/fixtures', {
         fixtures: [{ operation: { method: 'GET', path: '/teams' }, response: { status: 200 } }],
       })
     );
@@ -216,7 +218,7 @@ describe('createEmulatorControlHandler', () => {
     ],
   ])('answers 400 to a body with %s', async (_case, body, detail) => {
     const response = await handle(
-      new Request(new URL('/_mock/fixtures', 'http://emulator.invalid'), {
+      new Request(new URL('/_emulator/fixtures', 'http://emulator.invalid'), {
         method: 'PUT',
         body: typeof body === 'string' ? body : JSON.stringify(body),
       })
@@ -228,7 +230,7 @@ describe('createEmulatorControlHandler', () => {
 
   it('answers 413, and sets none, to a fixtures body over the limit', async () => {
     const response = await handle(
-      new Request(new URL('/_mock/fixtures', 'http://emulator.invalid'), {
+      new Request(new URL('/_emulator/fixtures', 'http://emulator.invalid'), {
         method: 'PUT',
         body: ' '.repeat(MAX_CONTROL_BODY_BYTES + 1),
       })
@@ -238,19 +240,19 @@ describe('createEmulatorControlHandler', () => {
     expect(emulator.runtimeFixtures.list()).toEqual([]);
   });
 
-  it('describes an operation on GET /_mock/operations/<id>', async () => {
-    const response = await handle(control('/_mock/operations/listItems'));
+  it('describes an operation on GET /_emulator/operations/<id>', async () => {
+    const response = await handle(control('/_emulator/operations/listItems'));
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ id: 'listItems', method: 'GET', path: '/items' });
-    expect((await handle(control('/_mock/operations/deleteItem'))).status).toBe(404);
+    expect((await handle(control('/_emulator/operations/deleteItem'))).status).toBe(404);
   });
 
   it('answers 404 naming the endpoints to unknown paths', async () => {
-    const response = await handle(control('/_mock/unknown'));
+    const response = await handle(control('/_emulator/unknown'));
 
     expect(response.status).toBe(404);
-    expect((await response.json()).detail).toContain('/_mock/calls');
+    expect((await response.json()).detail).toContain('/_emulator/calls');
   });
 });
 
@@ -275,7 +277,7 @@ describe('createEmulatorControlHandler with combined emulators', () => {
 
   it('answers only one connector’s calls, counted from its first, with ?connector=', async () => {
     const { calls, total } = await (
-      await handle(control('/_mock/calls?connector=second&since=1'))
+      await handle(control('/_emulator/calls?connector=second&since=1'))
     ).json();
 
     expect(calls).toEqual([
@@ -288,17 +290,17 @@ describe('createEmulatorControlHandler with combined emulators', () => {
   });
 
   it('resets and lists only that connector’s calls and operations', async () => {
-    expect((await handle(control('/_mock/reset?connector=first', 'POST'))).status).toBe(204);
+    expect((await handle(control('/_emulator/reset?connector=first', 'POST'))).status).toBe(204);
     expect(combined.calls.map(({ connector }) => connector)).toEqual(['second', 'second']);
 
     const { operations } = await (
-      await handle(control('/_mock/operations?connector=first'))
+      await handle(control('/_emulator/operations?connector=first'))
     ).json();
     expect(operations).toEqual([expect.objectContaining({ id: 'listItems', connector: 'first' })]);
   });
 
   it('answers 400 naming the connectors to an unknown connector', async () => {
-    const response = await handle(control('/_mock/calls?connector=third'));
+    const response = await handle(control('/_emulator/calls?connector=third'));
 
     expect(response.status).toBe(400);
     expect((await response.json()).detail).toBe(
@@ -309,24 +311,26 @@ describe('createEmulatorControlHandler with combined emulators', () => {
   it('sets, lists and drops one connector’s runtime fixtures with ?connector=', async () => {
     const fixture = { operation: { method: 'GET', path: '/items' }, response: { status: 429 } };
 
-    const ambiguous = await handle(putJson('/_mock/fixtures', { fixtures: [fixture] }));
+    const ambiguous = await handle(putJson('/_emulator/fixtures', { fixtures: [fixture] }));
     expect(ambiguous.status).toBe(400);
     expect((await ambiguous.json()).rejected[0].violations[0].code).toBe('connector');
 
-    const put = await handle(putJson('/_mock/fixtures?connector=second', { fixtures: [fixture] }));
+    const put = await handle(
+      putJson('/_emulator/fixtures?connector=second', { fixtures: [fixture] })
+    );
     expect(await put.json()).toEqual({ fixtures: [{ ...fixture, connector: 'second' }] });
     expect((await combined.fetch('https://second.example/v1/items')).status).toBe(429);
     expect((await combined.fetch('https://first.example/v1/items')).status).toBe(200);
-    expect(await (await handle(control('/_mock/fixtures?connector=first'))).json()).toEqual({
+    expect(await (await handle(control('/_emulator/fixtures?connector=first'))).json()).toEqual({
       fixtures: [],
     });
 
-    await handle(control('/_mock/fixtures?connector=second', 'DELETE'));
+    await handle(control('/_emulator/fixtures?connector=second', 'DELETE'));
     expect(combined.runtimeFixtures.list()).toEqual([]);
   });
 
   it('describes one connector’s operation with ?connector=', async () => {
-    const response = await handle(control('/_mock/operations/listItems?connector=second'));
+    const response = await handle(control('/_emulator/operations/listItems?connector=second'));
 
     expect(await response.json()).toMatchObject({ id: 'listItems', connector: 'second' });
   });
@@ -334,7 +338,7 @@ describe('createEmulatorControlHandler with combined emulators', () => {
   it('serves MCP tools that take the connector', async () => {
     const callTool = async (name: string, args: Record<string, unknown>) => {
       const response = await handle(
-        new Request(new URL('/_mock/mcp', 'http://emulator.invalid'), {
+        new Request(new URL('/_emulator/mcp', 'http://emulator.invalid'), {
           method: 'POST',
           headers: {
             'content-type': 'application/json',
@@ -367,18 +371,18 @@ describe('createEmulatorControlHandler with combined emulators', () => {
   it('answers 400 to ?connector= when the emulator serves one connector', async () => {
     const single = createEmulatorControlHandler(createEmulatorFetch({ specs: [spec] }));
 
-    expect((await single(control('/_mock/calls?connector=first'))).status).toBe(400);
+    expect((await single(control('/_emulator/calls?connector=first'))).status).toBe(400);
   });
 });
 
 describe('isControlPath', () => {
   it.each([
-    ['/_mock', true],
-    ['/_mock/calls', true],
-    ['/_mock?x=1', true],
-    ['/_mocker', false],
+    ['/_emulator', true],
+    ['/_emulator/calls', true],
+    ['/_emulator?x=1', true],
+    ['/_emulators', false],
     ['/items', false],
-    ['http://vendor.example/_mock/calls', false],
+    ['http://vendor.example/_emulator/calls', false],
   ])('%s: %s', (path, expected) => {
     expect(isControlPath(path)).toBe(expected);
   });

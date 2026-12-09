@@ -105,15 +105,15 @@ const figmaSpec = {
 };
 
 describe('createContractContext', () => {
-  it('sends requests through the connector auth type to the mock', async () => {
-    const { runAction, mock } = await createContractContext({
+  it('sends requests through the connector auth type to the emulator', async () => {
+    const { runAction, emulator } = await createContractContext({
       connector: FirecrawlConnector,
       specs: [firecrawlSpec],
     });
 
     await runAction('scrape', { url: 'https://example.com' });
 
-    expect(mock.calls).toEqual([
+    expect(emulator.calls).toEqual([
       {
         request: 'POST https://api.firecrawl.dev/v2/scrape',
         operation: 'POST /scrape',
@@ -127,7 +127,7 @@ describe('createContractContext', () => {
   });
 
   it('fills auth secrets the test leaves out, using the connector defaults', async () => {
-    const { ctx, runAction, mock } = await createContractContext({
+    const { ctx, runAction, emulator } = await createContractContext({
       connector: FigmaConnector,
       authType: 'api_key_header',
       specs: [figmaSpec],
@@ -137,16 +137,18 @@ describe('createContractContext', () => {
 
     expect(ctx.secrets).toEqual({
       authType: 'api_key_header',
-      'X-Figma-Token': 'contract-mock-X-Figma-Token',
+      'X-Figma-Token': 'contract-emulator-X-Figma-Token',
     });
-    expect(ctx.client.defaults.headers.common['X-Figma-Token']).toBe('contract-mock-X-Figma-Token');
-    expect(mock.calls.map(({ status, requestViolations }) => [status, requestViolations])).toEqual([
-      [200, []],
-    ]);
+    expect(ctx.client.defaults.headers.common['X-Figma-Token']).toBe(
+      'contract-emulator-X-Figma-Token'
+    );
+    expect(
+      emulator.calls.map(({ status, requestViolations }) => [status, requestViolations])
+    ).toEqual([[200, []]]);
   });
 
   it('authenticates OAuth auth types with a bearer token the spec accepts', async () => {
-    const { ctx, runAction, mock } = await createContractContext({
+    const { ctx, runAction, emulator } = await createContractContext({
       connector: FigmaConnector,
       specs: [
         {
@@ -159,13 +161,13 @@ describe('createContractContext', () => {
 
     await runAction('whoAmI', {});
 
-    // A token the mock issued for the auth type's default scopes, so it can check them.
+    // A token the emulator issued for the auth type's default scopes, so it can check them.
     expect(ctx.client.defaults.headers.common.Authorization).toBe(
       `Bearer ${issueAccessToken('current_user:read file_content:read projects:read')}`
     );
-    expect(mock.calls.map(({ status, requestViolations }) => [status, requestViolations])).toEqual([
-      [200, []],
-    ]);
+    expect(
+      emulator.calls.map(({ status, requestViolations }) => [status, requestViolations])
+    ).toEqual([[200, []]]);
   });
 
   it('sends FormData as multipart, as the http adapter does', async () => {
@@ -183,7 +185,7 @@ describe('createContractContext', () => {
         },
       },
     };
-    const { runAction, mock } = await createContractContext({
+    const { runAction, emulator } = await createContractContext({
       connector: {
         ...FigmaConnector,
         actions: {
@@ -204,7 +206,7 @@ describe('createContractContext', () => {
     });
 
     expect(await runAction('upload', {})).toBe(200);
-    expect(mock.calls[0].requestViolations).toEqual([]);
+    expect(emulator.calls[0].requestViolations).toEqual([]);
   });
 
   it('answers stream responses with Node streams, as the http adapter does', async () => {
@@ -225,7 +227,7 @@ describe('createContractContext', () => {
   });
 
   it('reports requests the vendor spec rejects', async () => {
-    const { runAction, mock } = await createContractContext({
+    const { runAction, emulator } = await createContractContext({
       connector: FirecrawlConnector,
       specs: [firecrawlSpecWith({ type: 'integer', minimum: 0, maximum: 1000 })],
     });
@@ -233,21 +235,21 @@ describe('createContractContext', () => {
     await expect(
       runAction('scrape', { url: 'https://example.com', waitFor: 2000 })
     ).rejects.toThrow();
-    expect(mock.calls[0]).toMatchObject({
+    expect(emulator.calls[0]).toMatchObject({
       status: 422,
       requestViolations: [{ path: ['body', 'waitFor'] }],
     });
   });
 
   it('rejects inputs the action schema rejects, before any request', async () => {
-    const { runAction, mock } = await createContractContext({
+    const { runAction, emulator } = await createContractContext({
       connector: FirecrawlConnector,
       specs: [firecrawlSpec],
     });
 
     await expect(runAction('scrape', { url: 42 })).rejects.toThrow();
     await expect(runAction('missing', {})).rejects.toThrow('.firecrawl has no action missing');
-    expect(mock.calls).toEqual([]);
+    expect(emulator.calls).toEqual([]);
   });
 
   it('parses the config with the connector schema, applying its defaults', async () => {
@@ -273,7 +275,7 @@ describe('createContractContext', () => {
     });
 
     expect(ctx.secrets).toMatchObject({
-      clientId: 'contract-mock-clientId',
+      clientId: 'contract-emulator-clientId',
       algorithm: 'PS256',
       certificateBinding: 'x5t#S256',
       privateKey: expect.stringContaining('-----BEGIN PRIVATE KEY-----'),
@@ -286,7 +288,7 @@ describe('createContractContext', () => {
       specs: [figmaSpec],
     });
 
-    expect(atob(String(ctx.secrets?.accountKey))).toBe('contract-mock-accountKey');
+    expect(atob(String(ctx.secrets?.accountKey))).toBe('contract-emulator-accountKey');
   });
 
   it('rejects auth types the connector does not declare', async () => {
@@ -365,8 +367,8 @@ describe('createContractContext', () => {
       },
     };
 
-    it('signs with a sampled key and exchanges the JWT for a token at the mock', async () => {
-      const { ctx, runAction, mock } = await createContractContext({
+    it('signs with a sampled key and exchanges the JWT for a token at the emulator', async () => {
+      const { ctx, runAction, emulator } = await createContractContext({
         connector: gcpConnector,
         specs: [gcpSpec],
       });
@@ -376,7 +378,7 @@ describe('createContractContext', () => {
       expect(ctx.client.defaults.headers.common.Authorization).toBe(
         `Bearer ${issueAccessToken('https://www.googleapis.com/auth/cloud-platform')}`
       );
-      expect(mock.calls.map(({ operation, status }) => [operation, status])).toEqual([
+      expect(emulator.calls.map(({ operation, status }) => [operation, status])).toEqual([
         ['OAuth token', 200],
         ['GET /v1/projects/{projectsId}/secrets', 200],
       ]);
@@ -388,7 +390,7 @@ describe('createContractContext', () => {
         specs: [gcpSpec],
       });
 
-      expect(await runAction('getIdToken', {})).toBe('contract-mock-id-token');
+      expect(await runAction('getIdToken', {})).toBe('contract-emulator-id-token');
     });
 
     it('fails requests sent with the global fetch instead of reaching the network', async () => {
@@ -399,7 +401,7 @@ describe('createContractContext', () => {
       });
 
       await expect(runAction('globalFetch', {})).rejects.toThrow(
-        `${SECRETS_URL} was requested with the global fetch, bypassing the contract mock`
+        `${SECRETS_URL} was requested with the global fetch, bypassing the contract emulator`
       );
       expect(globalThis.fetch).toBe(originalFetch);
     });

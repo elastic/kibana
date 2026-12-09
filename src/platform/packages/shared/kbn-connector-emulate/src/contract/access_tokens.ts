@@ -7,9 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-// The mock accepts any token, so the issued ones are fixed, apart from the scopes they carry.
-export const ACCESS_TOKEN = 'contract-mock-access-token';
-export const REFRESH_TOKEN = 'contract-mock-refresh-token';
+// The emulator accepts any token, so the issued ones are fixed, apart from the scopes they carry.
+export const ACCESS_TOKEN = 'contract-emulator-access-token';
+export const REFRESH_TOKEN = 'contract-emulator-refresh-token';
 
 /** Space-delimited scopes, as OAuth 2 requests and JWT claims carry them (RFC 6749 §3.3). */
 export const parseScopes = (value: unknown): string[] =>
@@ -43,7 +43,7 @@ export const scopesOf = (token: string, prefix: string): string[] | undefined =>
 };
 
 /**
- * The scopes an access token issued by the mock was granted; undefined for tokens the mock
+ * The scopes an access token issued by the emulator was granted; undefined for tokens the emulator
  * didn't issue (e.g. static bearer tokens from connector config) and tokens issued without a
  * scope, which get the vendor's default scopes.
  */
@@ -51,7 +51,7 @@ export const grantedScopes = (token: string): readonly string[] | undefined =>
   scopesOf(token, ACCESS_TOKEN);
 
 /**
- * An access token as the mock's token URLs issue it for `scope` (space-delimited), for code that
+ * An access token as the emulator's token URLs issue it for `scope` (space-delimited), for code that
  * stands in for a token exchange, such as a connector's `getToken`. Without a scope, or with a
  * Microsoft `<resource>/.default` one, the token gets the vendor's defaults, so it isn't scope
  * checked.

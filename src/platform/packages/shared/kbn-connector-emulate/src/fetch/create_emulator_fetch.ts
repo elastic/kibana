@@ -385,7 +385,7 @@ export const createEmulatorFetch = ({
 
   // Calls are kept once the request is answered, so they can carry the exchange's capture; a
   // request that throws keeps what it recorded, without one.
-  const mockFetch: typeof fetch = async (input, init) => {
+  const emulatorFetch: typeof fetch = async (input, init) => {
     const request = await toContractRequest(new Request(input, init));
     const recorded: ContractCall[] = [];
     let response: ContractResponse | undefined;
@@ -423,7 +423,7 @@ export const createEmulatorFetch = ({
   });
 
   return {
-    fetch: mockFetch,
+    fetch: emulatorFetch,
     namesHost: (method, url) => {
       const { route, namesOAuthUrl } = getWithHosts();
       if (

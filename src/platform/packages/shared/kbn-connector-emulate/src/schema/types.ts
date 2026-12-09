@@ -18,7 +18,7 @@ export type SchemaDialect = 'openapi-3.0' | 'draft-2020-12';
 export interface ContractSpec {
   readonly document: OpenApiDocument;
   readonly dialect: SchemaDialect;
-  /** The spec's name, when the mock was given named specs. */
+  /** The spec's name, when the emulator was given named specs. */
   readonly source?: string;
 }
 

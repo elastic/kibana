@@ -169,7 +169,7 @@ describe('projectSpec', () => {
     expect(projectSpec(projected, operations)).toEqual(projected);
   });
 
-  it('produces a document the mock loads, with every ref resolving', () => {
+  it('produces a document the emulator loads, with every ref resolving', () => {
     expect(loadContractOperations(projectSpec(document, operations))).toHaveLength(2);
   });
 
@@ -429,7 +429,7 @@ describe('projectSpec', () => {
     expect(loadContractOperations(projected)).toHaveLength(1);
   });
 
-  it('keeps the marker of converted awsJson services, which the mock serves by X-Amz-Target', () => {
+  it('keeps the marker of converted awsJson services, which the emulator serves by X-Amz-Target', () => {
     const awsJson = {
       openapi: '3.0.3',
       info: { title: 'Metrics', version: '1' },

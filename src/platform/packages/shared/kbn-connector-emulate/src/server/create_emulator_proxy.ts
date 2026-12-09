@@ -19,12 +19,12 @@ import { isControlPath, MAX_CONTROL_BODY_BYTES } from './emulator_control';
 import { JSON_HEADERS } from '../contract/json_headers';
 
 export interface EmulatorProxyOptions {
-  /** Answers every request the proxy receives, typically a contract mock's `fetch`. */
+  /** Answers every request the proxy receives, typically a contract emulator's `fetch`. */
   readonly fetch: typeof fetch;
   /** Issues the certificates presented for HTTPS hosts; clients must trust its certificate. */
   readonly certificateAuthority: CertificateAuthority;
   /**
-   * Answers requests sent to the proxy itself under `/_mock`, typically
+   * Answers requests sent to the proxy itself under `/_emulator`, typically
    * `createEmulatorControlHandler`. Requests through the proxy never reach it.
    */
   readonly control?: EmulatorControlHandler;
@@ -125,7 +125,7 @@ const CONTROL_ORIGIN = 'http://emulator.invalid';
  * Creates an HTTP forward proxy that answers requests with `fetch` instead of forwarding them.
  * Plain HTTP requests arrive in absolute form; HTTPS ones through `CONNECT` tunnels, whose TLS
  * the proxy terminates with a certificate for the requested host issued by `certificateAuthority`.
- * Requests to the proxy itself under `/_mock` go to `control`.
+ * Requests to the proxy itself under `/_emulator` go to `control`.
  */
 export const createEmulatorProxy = ({
   fetch: answer,
@@ -156,7 +156,7 @@ export const createEmulatorProxy = ({
           response,
           400,
           'Not a proxy request',
-          `${request.method} ${request.url}: the contract mock is a forward proxy; send requests through it with an absolute URL, or CONNECT for HTTPS.`
+          `${request.method} ${request.url}: the contract emulator is a forward proxy; send requests through it with an absolute URL, or CONNECT for HTTPS.`
         );
         return;
       }
@@ -168,7 +168,12 @@ export const createEmulatorProxy = ({
           request.method
         );
       } catch (error) {
-        sendError(response, 502, 'Contract mock failed', `${request.method} ${target}: ${error}`);
+        sendError(
+          response,
+          502,
+          'Contract emulator failed',
+          `${request.method} ${target}: ${error}`
+        );
       }
     };
 

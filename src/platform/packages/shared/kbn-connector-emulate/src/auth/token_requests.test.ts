@@ -22,7 +22,7 @@ describe('token requests', () => {
     calls.length = 0;
   });
 
-  it('issues a bearer token the mock then accepts', async () => {
+  it('issues a bearer token the emulator then accepts', async () => {
     const token = await requestToken('https://auth.example.com/oauth/token', {
       body: 'grant_type=client_credentials&client_id=id&client_secret=secret&scope=read',
     });
@@ -30,7 +30,7 @@ describe('token requests', () => {
     expect(token).toEqual({
       status: 200,
       body: {
-        access_token: expect.stringMatching(/^contract-mock-access-token\./),
+        access_token: expect.stringMatching(/^contract-emulator-access-token\./),
         token_type: 'Bearer',
         expires_in: 3600,
         scope: 'read',
@@ -61,9 +61,9 @@ describe('token requests', () => {
         },
       },
     };
-    const { fetch: mockFetch } = createEmulatorFetch({ specs: [schemeRelative] });
+    const { fetch: emulatorFetch } = createEmulatorFetch({ specs: [schemeRelative] });
     const post = (url: string) =>
-      mockFetch(url, {
+      emulatorFetch(url, {
         method: 'POST',
         headers: FORM,
         body: 'grant_type=client_credentials&client_id=id',
@@ -79,7 +79,7 @@ describe('token requests', () => {
   it('serves a scheme-relative token URL on each scheme a templated server allows', async () => {
     // The token request's status at http and at https, with `protocol` restricted to `allowed`
     const statuses = (allowed: string[]) => {
-      const { fetch: mockFetch } = createEmulatorFetch({
+      const { fetch: emulatorFetch } = createEmulatorFetch({
         specs: [
           {
             ...spec,
@@ -106,7 +106,7 @@ describe('token requests', () => {
         ['http', 'https'].map(
           async (scheme) =>
             (
-              await mockFetch(`${scheme}://auth.example.com/token`, {
+              await emulatorFetch(`${scheme}://auth.example.com/token`, {
                 method: 'POST',
                 headers: FORM,
                 body: 'grant_type=client_credentials&client_id=id',
@@ -125,10 +125,10 @@ describe('token requests', () => {
       body: 'grant_type=password&username=user&password=pass',
     });
     const refresh = await requestToken('https://api.example.com/oauth/refresh', {
-      body: 'grant_type=refresh_token&refresh_token=contract-mock-refresh-token',
+      body: 'grant_type=refresh_token&refresh_token=contract-emulator-refresh-token',
     });
 
-    expect(password.body.refresh_token).toBe('contract-mock-refresh-token');
+    expect(password.body.refresh_token).toBe('contract-emulator-refresh-token');
     expect(refresh.status).toBe(200);
   });
 
@@ -191,15 +191,15 @@ describe('token requests', () => {
     });
   });
 
-  it('reads no scopes from tokens issued without a scope or not issued by the mock', async () => {
+  it('reads no scopes from tokens issued without a scope or not issued by the emulator', async () => {
     const { body } = await requestToken('https://auth.example.com/oauth/token', {
       body: 'grant_type=client_credentials&client_id=id',
     });
 
-    expect(body.access_token).toBe('contract-mock-access-token');
+    expect(body.access_token).toBe('contract-emulator-access-token');
     expect(grantedScopes(body.access_token)).toBeUndefined();
     expect(grantedScopes('a-static-token-from-connector-config')).toBeUndefined();
-    expect(grantedScopes('contract-mock-access-token.not-base64-json')).toBeUndefined();
+    expect(grantedScopes('contract-emulator-access-token.not-base64-json')).toBeUndefined();
   });
 
   it('accepts client credentials in a Basic header', async () => {
@@ -229,7 +229,7 @@ describe('token requests', () => {
       expect({ status, body }).toEqual({
         status: 200,
         body: {
-          access_token: expect.stringMatching(/^contract-mock-access-token\./),
+          access_token: expect.stringMatching(/^contract-emulator-access-token\./),
           token_type: 'Bearer',
           expires_in: 3600,
         },
@@ -246,7 +246,7 @@ describe('token requests', () => {
     it('issues an ID token for a target audience', async () => {
       expect(await exchange(assertion({ target_audience: 'https://fn.example.com' }))).toEqual({
         status: 200,
-        body: { id_token: 'contract-mock-id-token', expires_in: 3600 },
+        body: { id_token: 'contract-emulator-id-token', expires_in: 3600 },
       });
     });
 

@@ -23,8 +23,8 @@ import type { TokenExchange } from './oauth_responses';
 import { JWT_BEARER } from './token_urls';
 import type { TokenGrant } from './token_urls';
 
-// Fixed like the access tokens the mock issues.
-const ID_TOKEN = 'contract-mock-id-token';
+// Fixed like the access tokens the emulator issues.
+const ID_TOKEN = 'contract-emulator-id-token';
 
 // The parameters each grant type requires at a token URL.
 const GRANT_PARAMETERS: Readonly<Record<string, readonly string[]>> = {
@@ -68,7 +68,7 @@ export const readsAsTokenRequest = (request: ContractRequest): boolean =>
   request.method === 'post' && Boolean(readTokenParameters(request)?.parameters.get('grant_type'));
 
 // RFC 6749 §6: a refresh may ask for fewer scopes than the original grant, never more, and the
-// new refresh token keeps the original grant. Refresh tokens the mock didn't issue for specific
+// new refresh token keeps the original grant. Refresh tokens the emulator didn't issue for specific
 // scopes (`grant` undefined) aren't checked.
 const refresh = (grant: string[] | undefined, requested: string[]): TokenExchange => {
   const added = grant ? requested.filter((scope) => !grant.includes(scope)) : [];

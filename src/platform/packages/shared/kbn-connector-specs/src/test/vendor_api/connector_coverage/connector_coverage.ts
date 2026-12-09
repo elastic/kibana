@@ -62,7 +62,12 @@ export type Availability = 'both' | 'workflows_only' | 'agent_builder_only' | 'n
  * `vendor_api/emulator_responses.json`, see #305093), hand-written `fixtures`, or `generated`
  * from the vendor spec's samples.
  */
-export type MockResponses = 'recordings' | 'emulator_responses' | 'fixtures' | 'generated' | 'none';
+export type ResponseSource =
+  | 'recordings'
+  | 'emulator_responses'
+  | 'fixtures'
+  | 'generated'
+  | 'none';
 
 export interface ConnectorCoverageDocument {
   readonly connector_id: string;
@@ -95,9 +100,9 @@ export interface ConnectorCoverageDocument {
   readonly oauth_emulation: OauthEmulation;
   /** It has a committed vendor spec, so the weekly check can compare it with the latest one. */
   readonly drift_checkable: boolean;
-  readonly mock_responses: MockResponses;
+  readonly response_source: ResponseSource;
   /** Recorded or real-looking responses, rather than the spec's `"string"` samples. */
-  readonly realistic_mocks: boolean;
+  readonly realistic_responses: boolean;
   /** The connector's folder in the Kibana repository, for looking up its history. */
   readonly spec_directory: string;
   /** Whether the connector has `vendor_api` artifacts, so the emulator can serve it. */
@@ -209,14 +214,14 @@ export const getOauthEmulation = ({
   return emulated ? 'served' : 'no_vendor_spec';
 };
 
-export const getMockResponses = ({
+export const getResponseSource = ({
   emulated,
   hasFixtures,
   hasRecordings,
   hasEmulatorResponses,
 }: Pick<ConnectorArtifactFacts, 'hasFixtures' | 'hasRecordings' | 'hasEmulatorResponses'> & {
   emulated: boolean;
-}): MockResponses => {
+}): ResponseSource => {
   if (hasRecordings) return 'recordings';
   if (hasEmulatorResponses) return 'emulator_responses';
   if (hasFixtures) return 'fixtures';
@@ -308,8 +313,8 @@ export const buildCoverageDocument = ({
     ...getAvailability(spec),
     oauth_emulation: getOauthEmulation({ emulated, facts }),
     drift_checkable: emulated,
-    mock_responses: getMockResponses({ emulated, ...facts }),
-    realistic_mocks: facts.hasRecordings || facts.hasEmulatorResponses,
+    response_source: getResponseSource({ emulated, ...facts }),
+    realistic_responses: facts.hasRecordings || facts.hasEmulatorResponses,
     spec_directory: facts.specDirectory,
   };
   if (emulated) {

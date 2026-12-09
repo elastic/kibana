@@ -277,7 +277,7 @@ run(
         pagination,
         fixtures,
         recordings,
-        // So GET /_mock/calls shows what Kibana sent and got, with secrets redacted.
+        // So GET /_emulator/calls shows what Kibana sent and got, with secrets redacted.
         capture: true,
         onCall: (call) => logCall(log, call, single ? '' : `[${name}] `),
         oauth,
@@ -295,9 +295,9 @@ run(
       recordingCount += recordings.length;
     }
     // Each emulator logs its own calls; this logs requests none of them matches.
-    const mock = combineEmulators(emulators, { onCall: (call) => logCall(log, call) });
+    const emulator = combineEmulators(emulators, { onCall: (call) => logCall(log, call) });
 
-    for (const { connector, source, operation, violations } of mock.rejectedResponses) {
+    for (const { connector, source, operation, violations } of emulator.rejectedResponses) {
       log.warning(
         [
           `Not serving the ${source} for ${
@@ -311,9 +311,9 @@ run(
     const { certificateAuthority, certFile } = await loadCertificateAuthority(caDirectory);
 
     const proxy = createEmulatorProxy({
-      fetch: mock.fetch,
+      fetch: emulator.fetch,
       certificateAuthority,
-      control: createEmulatorControlHandler(mock, {
+      control: createEmulatorControlHandler(emulator, {
         onRequest: (request) => logMcpRequest(log, request),
       }),
     });
@@ -330,7 +330,7 @@ run(
       ].join('\n')
     );
 
-    const { length: rejectedCount } = mock.rejectedResponses;
+    const { length: rejectedCount } = emulator.rejectedResponses;
     const loaded = `${plural(fixtureCount, 'fixture')} and ${plural(
       recordingCount,
       'recording'

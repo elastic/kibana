@@ -15,7 +15,7 @@ import { operationLabel, sameOperation } from '../common/matched_operation';
 import { isOperation, JSON_HEADERS } from './checked_action';
 import { errorMessage } from '../common/values';
 
-// The mock's page size when a request names none.
+// The emulator's page size when a request names none.
 const DEFAULT_PAGE_SIZE = 10;
 
 // The largest collection a check builds, so a vendor with a big default page size isn't

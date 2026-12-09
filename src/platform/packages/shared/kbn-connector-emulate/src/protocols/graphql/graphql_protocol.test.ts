@@ -49,8 +49,8 @@ const ENDPOINT = 'https://api.example.com/v2';
 
 const spec: GraphQLSpec = { format: 'graphql', sdl: SDL, endpoints: [ENDPOINT] };
 
-const post = (mockFetch: typeof fetch, body: unknown, url = ENDPOINT) =>
-  mockFetch(url, {
+const post = (emulatorFetch: typeof fetch, body: unknown, url = ENDPOINT) =>
+  emulatorFetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
@@ -58,9 +58,9 @@ const post = (mockFetch: typeof fetch, body: unknown, url = ENDPOINT) =>
 
 describe('GraphQL specs', () => {
   it('answers a query with sampled values for exactly the selected fields', async () => {
-    const { fetch: mockFetch, calls } = createEmulatorFetch({ specs: { monday: spec } });
+    const { fetch: emulatorFetch, calls } = createEmulatorFetch({ specs: { monday: spec } });
 
-    const response = await post(mockFetch, {
+    const response = await post(emulatorFetch, {
       query: `query Boards($limit: Int, $id: ID!) {
         boards(limit: $limit) { id state updated_at items_page { cursor has_more items { name } } }
         board(id: $id) { name }
@@ -117,9 +117,9 @@ describe('GraphQL specs', () => {
       `,
       endpoints: [ENDPOINT],
     };
-    const { fetch: mockFetch } = createEmulatorFetch({ specs: { vendor: invalid } });
+    const { fetch: emulatorFetch } = createEmulatorFetch({ specs: { vendor: invalid } });
 
-    const response = await post(mockFetch, { query: `query { board(id: "1") { name } }` });
+    const response = await post(emulatorFetch, { query: `query { board(id: "1") { name } }` });
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ data: { board: { name: 'string' } } });
@@ -142,17 +142,17 @@ describe('GraphQL specs', () => {
       `,
       endpoints: [ENDPOINT],
     };
-    const { fetch: mockFetch } = createEmulatorFetch({ specs: { vendor: invalid } });
+    const { fetch: emulatorFetch } = createEmulatorFetch({ specs: { vendor: invalid } });
 
-    const response = await post(mockFetch, { query: `query { board(id: "1") { missing } }` });
+    const response = await post(emulatorFetch, { query: `query { board(id: "1") { missing } }` });
 
     expect(response.status).toBe(400);
   });
 
   it('marks mutations as not read-only', async () => {
-    const { fetch: mockFetch, calls } = createEmulatorFetch({ specs: [spec] });
+    const { fetch: emulatorFetch, calls } = createEmulatorFetch({ specs: [spec] });
 
-    const response = await post(mockFetch, {
+    const response = await post(emulatorFetch, {
       query: 'mutation Archive($id: ID!) { archiveItem(itemId: $id) { id } }',
       variables: { id: '42' },
     });
@@ -164,9 +164,9 @@ describe('GraphQL specs', () => {
   });
 
   it('counts root fields selected through fragments, and resolves abstract types', async () => {
-    const { fetch: mockFetch, calls } = createEmulatorFetch({ specs: [spec] });
+    const { fetch: emulatorFetch, calls } = createEmulatorFetch({ specs: [spec] });
 
-    const response = await post(mockFetch, {
+    const response = await post(emulatorFetch, {
       query: `query {
         __typename
         ...Roots
@@ -186,25 +186,25 @@ describe('GraphQL specs', () => {
   });
 
   it('reports the types a request names, without the built-in scalars', async () => {
-    const { fetch: mockFetch, calls } = createEmulatorFetch({ specs: [spec] });
+    const { fetch: emulatorFetch, calls } = createEmulatorFetch({ specs: [spec] });
 
-    await post(mockFetch, {
+    await post(emulatorFetch, {
       query: `query Named($id: ID!) { node(id: $id) { ... on Board { name } } }`,
       variables: { id: '1' },
     });
-    await post(mockFetch, { query: 'query { boards { id } }' });
+    await post(emulatorFetch, { query: 'query { boards { id } }' });
 
     expect(calls.map(({ namedTypes }) => namedTypes)).toEqual([['Board'], undefined]);
   });
 
   it('reports the root fields a document mentions, called or not', async () => {
-    const { fetch: mockFetch, calls } = createEmulatorFetch({ specs: [spec] });
+    const { fetch: emulatorFetch, calls } = createEmulatorFetch({ specs: [spec] });
 
-    await post(mockFetch, {
+    await post(emulatorFetch, {
       query: `query Other { node(id: "1") { id } } query Selected { boards { id } }`,
       operationName: 'Selected',
     });
-    await post(mockFetch, { query: 'query { boards { id } }' });
+    await post(emulatorFetch, { query: 'query { boards { id } }' });
 
     expect(calls.map(({ operation, namedRootFields }) => [operation, namedRootFields])).toEqual([
       ['query boards', ['query boards', 'query node']],
@@ -213,9 +213,9 @@ describe('GraphQL specs', () => {
   });
 
   it('leaves out root fields that @skip or @include drop', async () => {
-    const { fetch: mockFetch, calls } = createEmulatorFetch({ specs: [spec] });
+    const { fetch: emulatorFetch, calls } = createEmulatorFetch({ specs: [spec] });
 
-    const response = await post(mockFetch, {
+    const response = await post(emulatorFetch, {
       query: `query Roots($skipBoards: Boolean!, $withNode: Boolean!) {
         boards @skip(if: $skipBoards) { id }
         ...Node @include(if: $withNode)
@@ -230,9 +230,9 @@ describe('GraphQL specs', () => {
   });
 
   it('records what a request depends on when every root field is skipped', async () => {
-    const { fetch: mockFetch, calls } = createEmulatorFetch({ specs: [spec] });
+    const { fetch: emulatorFetch, calls } = createEmulatorFetch({ specs: [spec] });
 
-    const response = await post(mockFetch, {
+    const response = await post(emulatorFetch, {
       query: 'query { boards @skip(if: true) { id } }',
     });
 
@@ -250,9 +250,9 @@ describe('GraphQL specs', () => {
   });
 
   it('rejects documents that break the schema, and still records the operations', async () => {
-    const { fetch: mockFetch, calls } = createEmulatorFetch({ specs: [spec] });
+    const { fetch: emulatorFetch, calls } = createEmulatorFetch({ specs: [spec] });
 
-    const response = await post(mockFetch, { query: '{ boards { id title } }' });
+    const response = await post(emulatorFetch, { query: '{ boards { id title } }' });
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({
@@ -274,9 +274,9 @@ describe('GraphQL specs', () => {
   });
 
   it('rejects variables that do not coerce to their declared types', async () => {
-    const { fetch: mockFetch, calls } = createEmulatorFetch({ specs: [spec] });
+    const { fetch: emulatorFetch, calls } = createEmulatorFetch({ specs: [spec] });
 
-    const response = await post(mockFetch, {
+    const response = await post(emulatorFetch, {
       query: 'query ($limit: Int) { boards(limit: $limit) { id } }',
       variables: { limit: 'ten' },
     });
@@ -297,9 +297,9 @@ describe('GraphQL specs', () => {
       'operation',
     ],
   ])('rejects %s without recording an operation', async (_, body, path, code) => {
-    const { fetch: mockFetch, calls } = createEmulatorFetch({ specs: [spec] });
+    const { fetch: emulatorFetch, calls } = createEmulatorFetch({ specs: [spec] });
 
-    const response = await post(mockFetch, body);
+    const response = await post(emulatorFetch, body);
 
     expect(response.status).toBe(400);
     expect(calls).toEqual([
@@ -312,9 +312,9 @@ describe('GraphQL specs', () => {
   });
 
   it('answers queries sent with GET, but not mutations', async () => {
-    const { fetch: mockFetch } = createEmulatorFetch({ specs: [spec] });
+    const { fetch: emulatorFetch } = createEmulatorFetch({ specs: [spec] });
     const get = (query: string) =>
-      mockFetch(`${ENDPOINT}/?${new URLSearchParams({ query })}`, { method: 'GET' });
+      emulatorFetch(`${ENDPOINT}/?${new URLSearchParams({ query })}`, { method: 'GET' });
 
     expect((await get('{ boards { id } }')).status).toBe(200);
     expect((await get('mutation { archiveItem(itemId: "1") { id } }')).status).toBe(400);
@@ -325,19 +325,19 @@ describe('GraphQL specs', () => {
       directive @defer(label: String, if: Boolean! = true) on FRAGMENT_SPREAD | INLINE_FRAGMENT
       directive @stream(label: String, if: Boolean! = true, initialCount: Int = 0) on FIELD
     `;
-    const { fetch: mockFetch } = createEmulatorFetch({
+    const { fetch: emulatorFetch } = createEmulatorFetch({
       specs: [{ ...spec, sdl: `${directives}${SDL}` }],
     });
 
-    expect((await post(mockFetch, { query: '{ boards { id } }' })).status).toBe(200);
-    const deferred = await post(mockFetch, { query: '{ ... @defer { boards { id } } }' });
+    expect((await post(emulatorFetch, { query: '{ boards { id } }' })).status).toBe(200);
+    const deferred = await post(emulatorFetch, { query: '{ ... @defer { boards { id } } }' });
     expect(deferred.status).toBe(501);
   });
 
   it('leaves other URLs to the OpenAPI specs', async () => {
-    const { fetch: mockFetch, calls } = createEmulatorFetch({ specs: [spec] });
+    const { fetch: emulatorFetch, calls } = createEmulatorFetch({ specs: [spec] });
 
-    const response = await post(mockFetch, { query: '{ boards { id } }' }, `${ENDPOINT}/other`);
+    const response = await post(emulatorFetch, { query: '{ boards { id } }' }, `${ENDPOINT}/other`);
 
     expect(response.status).toBe(404);
     expect(calls[0].matched).toBeUndefined();
@@ -350,7 +350,7 @@ describe('GraphQL specs', () => {
     });
 
     it('answers root fields from fixtures, sampling the selected fields they lack', async () => {
-      const { fetch: mockFetch, calls } = createEmulatorFetch({
+      const { fetch: emulatorFetch, calls } = createEmulatorFetch({
         specs: { monday: spec },
         fixtures: [
           stored('query boards', {
@@ -368,7 +368,7 @@ describe('GraphQL specs', () => {
         ],
       });
 
-      const response = await post(mockFetch, {
+      const response = await post(emulatorFetch, {
         query: `{
           all: boards { id state updated_at items_page { has_more items { title: name } } }
           board(id: "1") { name }
@@ -395,7 +395,7 @@ describe('GraphQL specs', () => {
     });
 
     it('serves the first conforming recording, and rejects the others', async () => {
-      const { fetch: mockFetch, rejectedResponses } = createEmulatorFetch({
+      const { fetch: emulatorFetch, rejectedResponses } = createEmulatorFetch({
         specs: { monday: spec },
         recordings: [
           {
@@ -417,7 +417,7 @@ describe('GraphQL specs', () => {
         ],
       });
 
-      const response = await post(mockFetch, { query: '{ board(id: "1") { name } }' });
+      const response = await post(emulatorFetch, { query: '{ board(id: "1") { name } }' });
 
       expect(await response.json()).toEqual({ data: { board: { name: 'Roadmap' } } });
       const rejected = (operation: string, path: string[], code: string, specName?: string) => ({
@@ -436,14 +436,14 @@ describe('GraphQL specs', () => {
     });
 
     it('resolves stored values of abstract types by their __typename', async () => {
-      const { fetch: mockFetch } = createEmulatorFetch({
+      const { fetch: emulatorFetch } = createEmulatorFetch({
         specs: [spec],
         fixtures: [
           stored('query node', { data: { node: { __typename: 'Item', id: '9', name: 'Task' } } }),
         ],
       });
 
-      const response = await post(mockFetch, {
+      const response = await post(emulatorFetch, {
         query: '{ node(id: "9") { __typename ... on Item { name } ... on Board { state } } }',
       });
 
@@ -454,7 +454,7 @@ describe('GraphQL specs', () => {
 
     it('answers fixtures that break the schema with errors, and reports them', async () => {
       const {
-        fetch: mockFetch,
+        fetch: emulatorFetch,
         calls,
         rejectedResponses,
       } = createEmulatorFetch({
@@ -462,7 +462,7 @@ describe('GraphQL specs', () => {
         fixtures: [stored('query boards', { data: { boards: [{ state: 'deleted' }] } })],
       });
 
-      const response = await post(mockFetch, { query: '{ boards { state } }' });
+      const response = await post(emulatorFetch, { query: '{ boards { state } }' });
 
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({

@@ -20,7 +20,7 @@ export interface SecurityInput {
 
 export interface SecurityOptions {
   /**
-   * Also check that a bearer token the mock issued was granted the scopes the operation's
+   * Also check that a bearer token the emulator issued was granted the scopes the operation's
    * OAuth 2 requirements list. Off by default, as some specs declare scopes loosely.
    */
   readonly checkScopes?: boolean;
@@ -65,7 +65,7 @@ const bearerScopes = ({ headers }: SecurityInput): readonly string[] | undefined
 
 /**
  * The scopes the token lacks for the satisfied requirement it is closest to, or undefined when
- * scopes aren't checked: the token wasn't issued by the mock for specific scopes, or one of the
+ * scopes aren't checked: the token wasn't issued by the emulator for specific scopes, or one of the
  * satisfied requirements is met. A scheme's scopes are read as alternatives, so a token needs one
  * of them: vendors list the scopes that each allow an operation (Google, Zoom, Slack, Figma),
  * although OpenAPI reads the list as all of them.
@@ -116,7 +116,7 @@ export const insufficientScopeChallenge = (
 /**
  * Checks that the request carries the credentials of one of the operation's security
  * requirements, in the place each scheme declares. Credential values are not checked, except
- * that with `checkScopes` a token the mock issued must have the scopes of one of the requirements.
+ * that with `checkScopes` a token the emulator issued must have the scopes of one of the requirements.
  */
 export const validateSecurity = (
   operation: ContractOperation,

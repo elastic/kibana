@@ -259,7 +259,7 @@ const paginationSchema = z.discriminatedUnion('style', [
   z
     .object({
       style: z.literal('next_url'),
-      /** Omitted when the next URL is opaque (Azure's `nextLink`); the mock pages it itself. */
+      /** Omitted when the next URL is opaque (Azure's `nextLink`); the emulator pages it itself. */
       request: nextUrlRequestSchema.optional(),
       response: z.object({ itemsPath, nextPath: z.string().min(1) }).strict(),
       end: z.enum(['null', 'missing']).optional(),
@@ -276,14 +276,14 @@ const operationSchema = z
     /** The path template, as in the spec. */
     path: z.string(),
     /**
-     * How the operation pages, for the contract mock; `none` for list-like operations that
+     * How the operation pages, for the contract emulator; `none` for list-like operations that
      * return everything in one response.
      */
     pagination: z.union([z.literal('none'), paginationSchema]).optional(),
   })
   .strict();
 
-/** A GraphQL root field (`query boards`) or MCP tool, as the contract mock names it. */
+/** A GraphQL root field (`query boards`) or MCP tool, as the contract emulator names it. */
 const namedOperationSchema = z
   .object({
     source: z.string(),

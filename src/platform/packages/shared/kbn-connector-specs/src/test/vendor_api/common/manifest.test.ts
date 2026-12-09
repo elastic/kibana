@@ -300,7 +300,7 @@ describe('MCP sources', () => {
 });
 
 describe('fixtures', () => {
-  it('converts response overrides to mock fixtures', () => {
+  it('converts response overrides to emulator fixtures', () => {
     const fixtures = vendorApiFixturesSchema.parse({
       getCard: {
         input: { cardId: '5f0c1e2d3b4a596877665544' },

@@ -56,7 +56,7 @@ export interface CheckResponseHandlingOptions {
 
 // Handlers that retry a 429 or a 5xx back off with real timers (Slack waits up to 60s), so delays
 // are scaled down while the checks run. Not to nothing: MCP clients time out their requests with
-// the same timers, and must still get the mock's answer first.
+// the same timers, and must still get the emulator's answer first.
 const TIMER_SCALE = 100;
 
 let scaledRuns = 0;
@@ -148,7 +148,7 @@ const selectAuthType = async (
     }
     fallback ??= candidate;
     await probe.runAction(action, input).catch(() => undefined);
-    if (probe.mock.calls.some(({ token }) => !token)) {
+    if (probe.emulator.calls.some(({ token }) => !token)) {
       return candidate;
     }
   }
@@ -228,7 +228,7 @@ const runChecks = async ({
       if (!hasOverrides) {
         return undefined;
       }
-      const { runAction, mock } = await open();
+      const { runAction, emulator } = await open();
       const works = await runAction(action, input).then(
         () => true,
         () => false
@@ -236,7 +236,7 @@ const runChecks = async ({
       if (!works) {
         return undefined;
       }
-      const vendorCalls = mock.calls.filter(
+      const vendorCalls = emulator.calls.filter(
         ({ token, protocolMessage }) => !token && !protocolMessage
       );
       return {

@@ -149,7 +149,7 @@ export const discoverOperations = async ({
       },
     });
     await probe.runAction(action, input).catch(() => undefined);
-    for (const call of probe.mock.calls.filter(({ token }) => !token)) {
+    for (const call of probe.emulator.calls.filter(({ token }) => !token)) {
       const operation = httpOperationOf(call);
       const key = operation && operationLabel(operation);
       if (operation && key !== undefined && !discovered.has(key)) {

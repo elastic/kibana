@@ -325,7 +325,7 @@ export const createMcpProtocol = (
     resultViolations: Map<RequestId, Violation[]>
   ): Promise<JSONRPCMessage[]> => {
     const server = new Server(
-      { name: 'connector-contract-mock', version: '1.0.0' },
+      { name: 'connector-contract-emulator', version: '1.0.0' },
       // The SDK's default Ajv validator compiles schemas to code, which Jest disallows.
       { capabilities: { tools: {} }, jsonSchemaValidator: new CfWorkerJsonSchemaValidator() }
     );

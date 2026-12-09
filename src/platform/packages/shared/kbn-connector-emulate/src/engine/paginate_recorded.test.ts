@@ -13,7 +13,7 @@ import {
   pagination,
   toChannels,
   slackPage,
-  createRecordedMock,
+  createRecordedEmulator,
   getJson,
   ids,
 } from './__fixtures__/paginated_channels';
@@ -27,7 +27,7 @@ describe('withPagination', () => {
     ];
 
     it('serves the recorded items and hands out the recorded cursors', async () => {
-      const { fetch } = createRecordedMock(recordedPages);
+      const { fetch } = createRecordedEmulator(recordedPages);
 
       const first = await getJson(fetch, '/conversations.list?limit=2');
       const last = await getJson(fetch, '/conversations.list?limit=2&cursor=dXNlcjpVMDYx');
@@ -40,7 +40,7 @@ describe('withPagination', () => {
     });
 
     it('maps recorded cursors to their position whatever the page size', async () => {
-      const { fetch } = createRecordedMock(recordedPages);
+      const { fetch } = createRecordedEmulator(recordedPages);
 
       const { body } = await getJson(fetch, '/conversations.list?limit=1&cursor=dXNlcjpVMDYx');
 
@@ -48,7 +48,11 @@ describe('withPagination', () => {
     });
 
     it('joins pages recorded out of order or more than once', async () => {
-      const { fetch } = createRecordedMock([recordedPages[1], recordedPages[0], recordedPages[0]]);
+      const { fetch } = createRecordedEmulator([
+        recordedPages[1],
+        recordedPages[0],
+        recordedPages[0],
+      ]);
 
       const { body } = await getJson(fetch, '/conversations.list?limit=10');
 
@@ -56,7 +60,7 @@ describe('withPagination', () => {
     });
 
     it('pads the recorded items to the requested collection size', async () => {
-      const { fetch } = createRecordedMock(recordedPages, 5);
+      const { fetch } = createRecordedEmulator(recordedPages, 5);
 
       const { body } = await getJson(fetch, '/conversations.list?limit=10');
 
@@ -65,7 +69,7 @@ describe('withPagination', () => {
 
     it('reads recorded cursors from next-page URLs', async () => {
       const users = { method: 'GET', path: '/users' };
-      const { fetch } = createRecordedMock([
+      const { fetch } = createRecordedEmulator([
         {
           operation: users,
           request: { query: { $top: '1' } },
@@ -106,7 +110,7 @@ describe('withPagination', () => {
     });
 
     it('pages only the recordings of the same path parameters', async () => {
-      const { fetch } = createRecordedMock([
+      const { fetch } = createRecordedEmulator([
         userPage('1', undefined, ['A1'], 'one-next'),
         userPage('1', 'one-next', ['A2'], ''),
         userPage('2', undefined, ['B1'], 'two-next'),
@@ -124,7 +128,7 @@ describe('withPagination', () => {
     });
 
     it('gives a request no recording matches the first collection', async () => {
-      const { fetch } = createRecordedMock([
+      const { fetch } = createRecordedEmulator([
         userPage('1', undefined, ['A1'], ''),
         userPage('2', undefined, ['B1'], ''),
       ]);
@@ -147,7 +151,7 @@ describe('withPagination', () => {
           body: { channels: toChannels(...names), ...(next ? { next_cursor: next } : {}) },
         },
       });
-      const { fetch } = createRecordedMock([
+      const { fetch } = createRecordedEmulator([
         nestedPage({ filter: 'open' }, ['A'], 'second'),
         nestedPage({ filter: 'open', page: { cursor: 'second' } }, ['B']),
         nestedPage({ filter: 'closed' }, ['C']),
@@ -216,21 +220,23 @@ describe('withPagination', () => {
     });
 
     it('serves runtime fixtures as written, and pages again once they are cleared', async () => {
-      const mock = createEmulatorFetch({
+      const emulator = createEmulatorFetch({
         specs: [spec],
         pagination,
         recordings: [{ exchanges: recordedPages }],
       });
       const operation = { method: 'GET', path: '/conversations.list' };
 
-      mock.runtimeFixtures.set([{ operation, response: { status: 200, body: { channels: [] } } }]);
-      const empty = await getJson(mock.fetch, '/conversations.list?limit=2');
-      mock.runtimeFixtures.set([
+      emulator.runtimeFixtures.set([
+        { operation, response: { status: 200, body: { channels: [] } } },
+      ]);
+      const empty = await getJson(emulator.fetch, '/conversations.list?limit=2');
+      emulator.runtimeFixtures.set([
         { operation, response: { status: 200, body: { channels: toChannels('X', 'Y') } } },
       ]);
-      const written = await getJson(mock.fetch, '/conversations.list?limit=1');
-      mock.runtimeFixtures.clear();
-      const paged = await getJson(mock.fetch, '/conversations.list?limit=2');
+      const written = await getJson(emulator.fetch, '/conversations.list?limit=1');
+      emulator.runtimeFixtures.clear();
+      const paged = await getJson(emulator.fetch, '/conversations.list?limit=2');
 
       expect(ids(empty.body)).toEqual([]);
       expect(ids(written.body)).toEqual(['X', 'Y']);

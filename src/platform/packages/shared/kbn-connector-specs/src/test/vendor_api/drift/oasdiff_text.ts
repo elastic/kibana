@@ -69,8 +69,8 @@ const RESPONSE_CHANGE = /^(response-|api-schema-removed$)/;
 const VERIFIED_BY_FIELD_USE =
   /^(response-(body|mediatype|((required|optional)-)?(write-only-)?property)-|api-schema-removed$)/;
 
-// A new default changes what a request that leaves the parameter out gets, which its mock run
-// doesn't see: the mock accepts either.
+// A new default changes what a request that leaves the parameter out gets, which its emulator run
+// doesn't see: the emulator accepts either.
 const DEFAULT_CHANGE = /-default-value-changed$/;
 
 /** Whether running an action against the latest spec verifies this change. */

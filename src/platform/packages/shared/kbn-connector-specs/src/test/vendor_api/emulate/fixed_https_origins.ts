@@ -35,7 +35,7 @@ export const fixedHttpsOrigin = (url: unknown): string | undefined =>
   typeof url === 'string' && FIXED_HTTPS_ORIGIN.test(url) ? new URL(url).origin : undefined;
 
 /**
- * The HTTPS origins the contract mock serves whatever the connector's config says: those of the
+ * The HTTPS origins the contract emulator serves whatever the connector's config says: those of the
  * specs' servers, at any level, and of absolute OAuth token URLs. Origins with variables, such as
  * `https://{subdomain}.zendesk.com`, depend on connector config, and relative URLs on a server.
  */

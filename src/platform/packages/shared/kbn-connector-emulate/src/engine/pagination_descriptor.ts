@@ -90,7 +90,7 @@ export type PaginationDescriptor =
       readonly style: 'next_url';
       /**
        * Omitted when the URL is opaque, as Azure's `nextLink` is: clients follow it as given, so
-       * the mock selects the page with a query parameter of its own, `contract-mock-page`.
+       * the emulator selects the page with a query parameter of its own, `contract-emulator-page`.
        */
       readonly request?: NextUrlRequest;
       readonly response: { readonly itemsPath: string; readonly nextPath: string };

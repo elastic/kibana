@@ -108,7 +108,7 @@ const actionFixtureSchema = z
      * `OPTIONS`, because they only query, e.g. a search sent as `POST`.
      */
     queries: z.array(queryOperationSchema).optional(),
-    /** Served by the mock for this action's runs, in place of sampled responses. */
+    /** Served by the emulator for this action's runs, in place of sampled responses. */
     responses: z.array(responseOverrideSchema).optional(),
     /**
      * Opts the action out of a response check, each with the reason its handler behaves

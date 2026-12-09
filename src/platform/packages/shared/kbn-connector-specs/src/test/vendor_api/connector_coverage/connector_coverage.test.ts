@@ -15,7 +15,7 @@ import {
   getAvailability,
   getDirection,
   getEmulationBlocker,
-  getMockResponses,
+  getResponseSource,
   getOauthEmulation,
   getRecordedApiTypeActions,
 } from './connector_coverage';
@@ -325,8 +325,8 @@ describe('getEmulationBlocker', () => {
   });
 });
 
-describe('getMockResponses', () => {
-  const sources = (overrides: Partial<Parameters<typeof getMockResponses>[0]> = {}) => ({
+describe('getResponseSource', () => {
+  const sources = (overrides: Partial<Parameters<typeof getResponseSource>[0]> = {}) => ({
     emulated: true,
     hasFixtures: false,
     hasRecordings: false,
@@ -341,12 +341,12 @@ describe('getMockResponses', () => {
     ['generated', sources()],
     ['none', sources({ emulated: false })],
   ])('reports %s', (expected, input) => {
-    expect(getMockResponses(input)).toBe(expected);
+    expect(getResponseSource(input)).toBe(expected);
   });
 });
 
 describe('buildCoverageDocument facts', () => {
-  it('describes an emulatable connector with realistic mocks', () => {
+  it('describes an emulatable connector with realistic emulators', () => {
     expect(
       buildCoverageDocument({
         spec: spec('.figma', ['getMe']),
@@ -372,8 +372,8 @@ describe('buildCoverageDocument facts', () => {
       tool_actions: 0,
       oauth_emulation: 'served',
       drift_checkable: true,
-      mock_responses: 'emulator_responses',
-      realistic_mocks: true,
+      response_source: 'emulator_responses',
+      realistic_responses: true,
       spec_directory: 'specs/example',
       api_types: ['openapi'],
       api_type_actions: { openapi: 0 },
@@ -382,14 +382,14 @@ describe('buildCoverageDocument facts', () => {
     });
   });
 
-  it('does not count hand-written fixtures as realistic mocks', () => {
+  it('does not count hand-written fixtures as realistic emulators', () => {
     expect(
       buildCoverageDocument({
         spec: spec('.shodan', ['host']),
         manifest: manifest('openapi'),
         facts: facts({ hasFixtures: true }),
       })
-    ).toMatchObject({ mock_responses: 'fixtures', realistic_mocks: false });
+    ).toMatchObject({ response_source: 'fixtures', realistic_responses: false });
   });
 
   it('explains why an exempt connector is not emulatable', () => {
@@ -409,8 +409,8 @@ describe('buildCoverageDocument facts', () => {
       emulation_blocker: 'no_vendor_spec',
       oauth_emulation: 'no_vendor_spec',
       drift_checkable: false,
-      mock_responses: 'none',
-      realistic_mocks: false,
+      response_source: 'none',
+      realistic_responses: false,
     });
   });
 });

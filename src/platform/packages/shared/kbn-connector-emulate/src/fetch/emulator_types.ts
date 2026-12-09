@@ -26,7 +26,7 @@ import type { OperationDescription } from './describe_operation';
 import type { EmulatorOperation } from './list_operations';
 import type { CaptureOptions, CapturedExchange } from './capture_call';
 
-/** One request the mock received, for assertions in tests. */
+/** One request the emulator received, for assertions in tests. */
 export interface ContractCall {
   /** `METHOD url` as the connector sent it, without the query string. */
   readonly request: string;
@@ -54,7 +54,7 @@ export interface ContractCall {
    */
   readonly protocolMessage?: true;
   /**
-   * Set for requests to the token or authorization URL of an OAuth 2 flow, which the mock answers
+   * Set for requests to the token or authorization URL of an OAuth 2 flow, which the emulator answers
    * itself.
    */
   readonly token?: true;
@@ -130,7 +130,7 @@ export interface EmulatorOptions extends PaginationOptions {
    */
   readonly sampling?: 'typical' | 'boundary';
   /**
-   * Answer 403 `insufficient_scope` when a bearer token the mock issued lacks the scopes an
+   * Answer 403 `insufficient_scope` when a bearer token the emulator issued lacks the scopes an
    * operation's OAuth 2 requirements list. Off by default, as some specs declare scopes loosely.
    * `'report'` answers the request as usual and lists the missing scopes in the call's
    * `scopeViolations`, so a recorder sees every request a handler would send.
@@ -208,5 +208,5 @@ export interface Emulator {
   readonly reset: () => void;
 }
 
-/** Keeps a call the mock recorded while answering one request. */
+/** Keeps a call the emulator recorded while answering one request. */
 export type RecordCall = (call: ContractCall) => void;

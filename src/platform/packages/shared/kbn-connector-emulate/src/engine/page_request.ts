@@ -9,7 +9,7 @@
 
 import { get } from 'lodash';
 import type { ContractRequest } from '../contract/types';
-import { MOCK_PAGE_PARAM } from '../contract/read_parameters';
+import { EMULATOR_PAGE_PARAM } from '../contract/read_parameters';
 import { isRecord } from '../schema/schema_walk';
 import type {
   CursorRequest,
@@ -22,12 +22,12 @@ import type {
 export type RequestParameters = Pick<ContractRequest, 'query' | 'headers' | 'body'>;
 
 const DEFAULT_PAGE_SIZE = 10;
-const CURSOR_PREFIX = 'contract-mock:';
-// A numeric cursor field needs a numeric cursor: the mock's own start here, above likely IDs
+const CURSOR_PREFIX = 'contract-emulator:';
+// A numeric cursor field needs a numeric cursor: the emulator's own start here, above likely IDs
 // and within int32.
 export const NUMERIC_CURSOR_BASE = 2_000_000_000;
-// Opaque next-page URLs carry the mock's own cursor.
-const OPAQUE_REQUEST: CursorRequest = { cursorParam: MOCK_PAGE_PARAM };
+// Opaque next-page URLs carry the emulator's own cursor.
+const OPAQUE_REQUEST: CursorRequest = { cursorParam: EMULATOR_PAGE_PARAM };
 
 export const encodeCursor = (position: number): string =>
   Buffer.from(`${CURSOR_PREFIX}${position}`).toString('base64url');
@@ -110,7 +110,7 @@ export const readPageSize = (
 };
 
 // The position of the first item the request asks for; undefined for a cursor that neither the
-// mock issued nor a recording contains.
+// emulator issued nor a recording contains.
 export const readStart = (
   request: NextUrlRequest,
   read: (name: string) => unknown,

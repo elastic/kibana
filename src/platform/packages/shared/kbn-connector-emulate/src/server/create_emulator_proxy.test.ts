@@ -111,11 +111,11 @@ const send = (url: string, { method = 'GET', body, apiKey = 'any', agent }: Sent
 
 describe('createEmulatorProxy', () => {
   const certificateAuthority = createCertificateAuthority();
-  let mock: ReturnType<typeof createEmulatorFetch>;
+  let emulator: ReturnType<typeof createEmulatorFetch>;
   let proxy: EmulatorProxy;
   let proxyUrl: URL;
 
-  // The agents Kibana's actions plugin builds for `xpack.actions.proxyUrl`, trusting the mock's CA
+  // The agents Kibana's actions plugin builds for `xpack.actions.proxyUrl`, trusting the emulator's CA
   // for the vendor host through `xpack.actions.customHostSettings`.
   const kibanaAgents = (url: string, customHostSettings?: CustomHostSettings) =>
     getCustomAgents({
@@ -138,8 +138,8 @@ describe('createEmulatorProxy', () => {
     });
 
   beforeEach(async () => {
-    mock = createEmulatorFetch({ specs: [spec] });
-    proxy = createEmulatorProxy({ fetch: mock.fetch, certificateAuthority });
+    emulator = createEmulatorFetch({ specs: [spec] });
+    proxy = createEmulatorProxy({ fetch: emulator.fetch, certificateAuthority });
     proxyUrl = await proxy.listen();
   });
 
@@ -154,7 +154,7 @@ describe('createEmulatorProxy', () => {
 
     expect(response.status).toBe(200);
     expect(JSON.parse(response.body)).toEqual({ id: expect.any(Number) });
-    expect(mock.calls).toEqual([
+    expect(emulator.calls).toEqual([
       expect.objectContaining({
         request: 'GET https://api.vendor.example/v1/items/42',
         operation: 'getItem',
@@ -168,10 +168,10 @@ describe('createEmulatorProxy', () => {
     const url = 'https://api.vendor.example/v1/items/42';
 
     await expect(send(url, { agent: kibanaAgents(url).httpsAgent })).rejects.toThrow(/certificate/);
-    expect(mock.calls).toEqual([]);
+    expect(emulator.calls).toEqual([]);
   });
 
-  it('passes request bodies to the mock, which validates them', async () => {
+  it('passes request bodies to the emulator, which validates them', async () => {
     const url = 'https://api.vendor.example/v1/items';
     const { httpsAgent } = trustingCa(url);
 
@@ -192,7 +192,7 @@ describe('createEmulatorProxy', () => {
     const response = await send(url, { agent: kibanaAgents(url).httpAgent });
 
     expect(response.status).toBe(200);
-    expect(mock.calls).toEqual([
+    expect(emulator.calls).toEqual([
       expect.objectContaining({ request: 'GET http://plain.vendor.example/items/7', status: 200 }),
     ]);
   });
@@ -225,12 +225,12 @@ describe('createEmulatorProxy', () => {
     expect(JSON.parse(response.body)).toEqual(
       expect.objectContaining({ title: 'Invalid request target' })
     );
-    expect(mock.calls).toEqual([]);
+    expect(emulator.calls).toEqual([]);
   });
 
   it('answers with an async responder, as in-process', async () => {
     await proxy.close();
-    mock = createEmulatorFetch({
+    emulator = createEmulatorFetch({
       specs: [spec],
       respond: async (operation, _request, { next }) => {
         await new Promise((resolve) => setTimeout(resolve, 1));
@@ -239,19 +239,19 @@ describe('createEmulatorProxy', () => {
           : next();
       },
     });
-    proxy = createEmulatorProxy({ fetch: mock.fetch, certificateAuthority });
+    proxy = createEmulatorProxy({ fetch: emulator.fetch, certificateAuthority });
     proxyUrl = await proxy.listen();
     const url = 'http://plain.vendor.example/items/7';
 
     const response = await send(url, { agent: kibanaAgents(url).httpAgent });
 
     expect(JSON.parse(response.body)).toEqual({ id: 7 });
-    expect(mock.calls).toEqual([
+    expect(emulator.calls).toEqual([
       expect.objectContaining({ operation: 'getItem', status: 200, responseViolations: [] }),
     ]);
   });
 
-  it('answers 502 when the mock throws', async () => {
+  it('answers 502 when the emulator throws', async () => {
     await proxy.close();
     proxy = createEmulatorProxy({
       fetch: () => Promise.reject(new Error('boom')),
@@ -270,9 +270,9 @@ describe('createEmulatorProxy', () => {
     beforeEach(async () => {
       await proxy.close();
       proxy = createEmulatorProxy({
-        fetch: mock.fetch,
+        fetch: emulator.fetch,
         certificateAuthority,
-        control: createEmulatorControlHandler(mock),
+        control: createEmulatorControlHandler(emulator),
       });
       proxyUrl = await proxy.listen();
     });
@@ -301,12 +301,12 @@ describe('createEmulatorProxy', () => {
       expect(await control.calls()).toEqual({ calls: [], total: 0 });
     });
 
-    it('serves an MCP server at /_mock/mcp that an MCP client can steer the emulator with', async () => {
+    it('serves an MCP server at /_emulator/mcp that an MCP client can steer the emulator with', async () => {
       const client = new Client(
         { name: 'test', version: '1.0.0' },
         { jsonSchemaValidator: new CfWorkerJsonSchemaValidator() }
       );
-      await client.connect(new StreamableHTTPClientTransport(new URL('/_mock/mcp', proxyUrl)));
+      await client.connect(new StreamableHTTPClientTransport(new URL('/_emulator/mcp', proxyUrl)));
       try {
         const { tools } = await client.listTools();
         expect(tools.map(({ name }) => name)).toContain('set_fixtures');
@@ -359,7 +359,7 @@ describe('createEmulatorProxy', () => {
     });
 
     it('answers 413 to a control request whose body is over the limit, without handling it', async () => {
-      const response = await send(new URL('/_mock/fixtures', proxyUrl).href, {
+      const response = await send(new URL('/_emulator/fixtures', proxyUrl).href, {
         method: 'PUT',
         body: ' '.repeat(MAX_CONTROL_BODY_BYTES + 1),
         agent: undefined,
@@ -375,9 +375,9 @@ describe('createEmulatorProxy', () => {
       expect(response.status).toBe(400);
     });
 
-    it('sends requests through the proxy to the emulator, even under /_mock', async () => {
-      const plain = 'http://plain.vendor.example/_mock/calls';
-      const tunnelled = 'https://api.vendor.example/v1/_mock/reset';
+    it('sends requests through the proxy to the emulator, even under /_emulator', async () => {
+      const plain = 'http://plain.vendor.example/_emulator/calls';
+      const tunnelled = 'https://api.vendor.example/v1/_emulator/reset';
 
       const viaAbsoluteForm = await send(plain, { agent: kibanaAgents(plain).httpAgent });
       const viaConnect = await send(tunnelled, {
@@ -387,9 +387,9 @@ describe('createEmulatorProxy', () => {
 
       expect(viaAbsoluteForm.status).toBe(404);
       expect(viaConnect.status).toBe(404);
-      expect(mock.calls.map(({ request }) => request)).toEqual([
-        'GET http://plain.vendor.example/_mock/calls',
-        'POST https://api.vendor.example/v1/_mock/reset',
+      expect(emulator.calls.map(({ request }) => request)).toEqual([
+        'GET http://plain.vendor.example/_emulator/calls',
+        'POST https://api.vendor.example/v1/_emulator/reset',
       ]);
     });
   });

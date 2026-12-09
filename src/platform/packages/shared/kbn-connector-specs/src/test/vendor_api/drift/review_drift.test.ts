@@ -91,7 +91,7 @@ describe('reviewOfChange', () => {
       coordinate: 'Query.items(limit:)',
     };
 
-    // A mock accepts either default, so passing proves nothing; one whose calls all send the
+    // An emulator accepts either default, so passing proves nothing; one whose calls all send the
     // argument is not affected
     expect(reviewOfChange(healthy)('main', defaultChange)).toEqual({
       needsReview: true,

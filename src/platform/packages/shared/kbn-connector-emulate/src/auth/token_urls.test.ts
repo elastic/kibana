@@ -89,9 +89,9 @@ describe('servers', () => {
       },
     },
   });
-  const statusOf = async (mockFetch: typeof fetch, url: string) =>
+  const statusOf = async (emulatorFetch: typeof fetch, url: string) =>
     (
-      await mockFetch(url, {
+      await emulatorFetch(url, {
         method: 'POST',
         headers: FORM,
         body: 'grant_type=client_credentials&client_id=id',
@@ -108,10 +108,10 @@ describe('servers', () => {
       ],
       '/oauth/tokens'
     );
-    const { fetch: mockFetch } = createEmulatorFetch({ specs: [zendesk] });
+    const { fetch: emulatorFetch } = createEmulatorFetch({ specs: [zendesk] });
 
-    expect(await statusOf(mockFetch, 'https://acme.zendesk.com/oauth/tokens')).toBe(200);
-    expect(await statusOf(mockFetch, 'https://acme.zendesk.com/api/v2/oauth/tokens')).toBe(404);
+    expect(await statusOf(emulatorFetch, 'https://acme.zendesk.com/oauth/tokens')).toBe(200);
+    expect(await statusOf(emulatorFetch, 'https://acme.zendesk.com/api/v2/oauth/tokens')).toBe(404);
   });
 
   it('resolves relative token URLs against every server', async () => {
@@ -119,24 +119,24 @@ describe('servers', () => {
       [{ url: 'https://api.example.com/v1' }, { url: 'https://staging.example.com/v1' }],
       '/oauth/token'
     );
-    const { fetch: mockFetch } = createEmulatorFetch({ specs: [staged] });
+    const { fetch: emulatorFetch } = createEmulatorFetch({ specs: [staged] });
 
-    expect(await statusOf(mockFetch, 'https://api.example.com/oauth/token')).toBe(200);
-    expect(await statusOf(mockFetch, 'https://staging.example.com/oauth/token')).toBe(200);
+    expect(await statusOf(emulatorFetch, 'https://api.example.com/oauth/token')).toBe(200);
+    expect(await statusOf(emulatorFetch, 'https://staging.example.com/oauth/token')).toBe(200);
   });
 
   it('keeps absolute token URLs of specs with relative servers', async () => {
     const relative = withServers([{ url: '/v1' }], 'https://auth.example.com/oauth/token');
-    const { fetch: mockFetch } = createEmulatorFetch({ specs: [relative] });
+    const { fetch: emulatorFetch } = createEmulatorFetch({ specs: [relative] });
 
-    expect(await statusOf(mockFetch, 'https://auth.example.com/oauth/token')).toBe(200);
+    expect(await statusOf(emulatorFetch, 'https://auth.example.com/oauth/token')).toBe(200);
   });
 
   it('matches relative token URLs of relative servers on any host', async () => {
     const relative = withServers([{ url: '/v1' }], 'oauth/token');
-    const { fetch: mockFetch } = createEmulatorFetch({ specs: [relative] });
+    const { fetch: emulatorFetch } = createEmulatorFetch({ specs: [relative] });
 
-    expect(await statusOf(mockFetch, 'https://anywhere.example.com/oauth/token')).toBe(200);
+    expect(await statusOf(emulatorFetch, 'https://anywhere.example.com/oauth/token')).toBe(200);
   });
 
   it('resolves token URLs against servers with a port variable', async () => {
@@ -144,9 +144,9 @@ describe('servers', () => {
       [{ url: 'https://api.example.com:{port}/v1', variables: { port: { default: '8443' } } }],
       '/oauth/token'
     );
-    const { fetch: mockFetch } = createEmulatorFetch({ specs: [ported] });
+    const { fetch: emulatorFetch } = createEmulatorFetch({ specs: [ported] });
 
-    expect(await statusOf(mockFetch, 'https://api.example.com:8443/oauth/token')).toBe(200);
+    expect(await statusOf(emulatorFetch, 'https://api.example.com:8443/oauth/token')).toBe(200);
   });
 
   it('matches hosts but not paths case-insensitively', async () => {
@@ -154,10 +154,10 @@ describe('servers', () => {
       [{ url: 'https://API.example.com/v1' }],
       'https://Auth.example.com/OAuth/Token'
     );
-    const { fetch: mockFetch } = createEmulatorFetch({ specs: [mixedCase] });
+    const { fetch: emulatorFetch } = createEmulatorFetch({ specs: [mixedCase] });
 
-    expect(await statusOf(mockFetch, 'https://auth.example.com/OAuth/Token')).toBe(200);
-    expect(await statusOf(mockFetch, 'https://auth.example.com/oauth/token')).toBe(404);
+    expect(await statusOf(emulatorFetch, 'https://auth.example.com/OAuth/Token')).toBe(200);
+    expect(await statusOf(emulatorFetch, 'https://auth.example.com/oauth/token')).toBe(404);
   });
 
   it('throws on token URLs that cannot be parsed', () => {
@@ -172,14 +172,14 @@ describe('servers', () => {
 describe('OAuth endpoints the specs do not declare', () => {
   const JSON_HEADERS = { 'content-type': 'application/json' };
   const post = (
-    mockFetch: typeof fetch,
+    emulatorFetch: typeof fetch,
     url: string,
     body: string,
     headers: Record<string, string> = FORM
-  ) => mockFetch(url, { method: 'POST', headers, body });
+  ) => emulatorFetch(url, { method: 'POST', headers, body });
 
   it('serves listed token URLs, with any value for a variable, ahead of the operations there', async () => {
-    const { fetch: mockFetch, calls } = createEmulatorFetch({
+    const { fetch: emulatorFetch, calls } = createEmulatorFetch({
       specs: [spec],
       oauth: {
         tokenUrls: [
@@ -196,17 +196,17 @@ describe('OAuth endpoints the specs do not declare', () => {
     });
 
     const tenant = await post(
-      mockFetch,
+      emulatorFetch,
       'https://login.example.com/tenant-1/token',
       'grant_type=client_credentials&client_id=id'
     );
     const shadowed = await post(
-      mockFetch,
+      emulatorFetch,
       'https://api.example.com/v1/items',
       'grant_type=client_credentials&client_id=id'
     );
     const otherGrant = await post(
-      mockFetch,
+      emulatorFetch,
       'https://login.example.com/tenant-1/token',
       'grant_type=password&username=u&password=p'
     );
@@ -220,7 +220,7 @@ describe('OAuth endpoints the specs do not declare', () => {
   });
 
   it('takes a grant sent as JSON with its own username field', async () => {
-    const { fetch: mockFetch } = createEmulatorFetch({
+    const { fetch: emulatorFetch } = createEmulatorFetch({
       specs: [spec],
       oauth: {
         tokenUrls: [
@@ -234,18 +234,18 @@ describe('OAuth endpoints the specs do not declare', () => {
     const url = 'https://tq.example.com/api/token';
 
     const json = await post(
-      mockFetch,
+      emulatorFetch,
       url,
       JSON.stringify({ grant_type: 'password', email: 'a@b.c', password: 'p' }),
       JSON_HEADERS
     );
     const noEmail = await post(
-      mockFetch,
+      emulatorFetch,
       url,
       JSON.stringify({ grant_type: 'password', username: 'u', password: 'p' }),
       JSON_HEADERS
     );
-    const form = await post(mockFetch, url, 'grant_type=password&email=a%40b.c&password=p');
+    const form = await post(emulatorFetch, url, 'grant_type=password&email=a%40b.c&password=p');
 
     expect(json.status).toBe(200);
     expect(await noEmail.json()).toEqual(
@@ -260,7 +260,7 @@ describe('OAuth endpoints the specs do not declare', () => {
   });
 
   it('puts the access token where the client reads it', async () => {
-    const { fetch: mockFetch } = createEmulatorFetch({
+    const { fetch: emulatorFetch } = createEmulatorFetch({
       specs: [spec],
       oauth: {
         tokenUrls: [
@@ -275,14 +275,14 @@ describe('OAuth endpoints the specs do not declare', () => {
     });
 
     const response = await post(
-      mockFetch,
+      emulatorFetch,
       'https://slack.example.com/api/oauth.v2.access',
       'grant_type=client_credentials&client_id=id'
     );
 
     expect(await response.json()).toEqual({
       authed_user: {
-        access_token: 'contract-mock-access-token',
+        access_token: 'contract-emulator-access-token',
         token_type: 'Bearer',
         expires_in: 3600,
       },
@@ -297,16 +297,16 @@ describe('OAuth endpoints the specs do not declare', () => {
     const without = createEmulatorFetch({ specs: [spec] });
     const authorizeUrl =
       'https://entered.example.com/authorize?response_type=code&client_id=id&redirect_uri=https%3A%2F%2Fkibana%2Fcb';
-    const statuses = async (mockFetch: typeof fetch) => [
+    const statuses = async (emulatorFetch: typeof fetch) => [
       (
         await post(
-          mockFetch,
+          emulatorFetch,
           'https://entered.example.com/token',
           'grant_type=client_credentials&client_id=id'
         )
       ).status,
-      (await post(mockFetch, 'https://entered.example.com/token', 'client_id=id')).status,
-      (await mockFetch(authorizeUrl, { redirect: 'manual' })).status,
+      (await post(emulatorFetch, 'https://entered.example.com/token', 'client_id=id')).status,
+      (await emulatorFetch(authorizeUrl, { redirect: 'manual' })).status,
     ];
 
     expect(await statuses(unlisted.fetch)).toEqual([200, 404, 302]);

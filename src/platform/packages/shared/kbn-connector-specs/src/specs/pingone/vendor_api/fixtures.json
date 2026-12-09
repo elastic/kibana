@@ -5,10 +5,10 @@
         "userId": "4f1c3a2e-8d7b-4c6a-9e5f-0a1b2c3d4e5f"
       },
       {
-        "username": "contract-mock-user"
+        "username": "contract-emulator-user"
       },
       {
-        "email": "contract-mock@example.com"
+        "email": "contract-emulator@example.com"
       }
     ],
     "responseChecks": {

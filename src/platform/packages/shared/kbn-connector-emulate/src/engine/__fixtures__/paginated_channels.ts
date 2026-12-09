@@ -404,7 +404,7 @@ export const pagination: PaginatedOperation[] = [
   },
 ];
 
-export const createMock = (collectionSize: number) =>
+export const createChannelsEmulator = (collectionSize: number) =>
   createEmulatorFetch({ specs: [spec], pagination, collectionSize });
 
 export const toChannels = (...names: string[]) => names.map((id) => ({ id }));
@@ -422,7 +422,10 @@ export const slackPage = (
   },
 });
 
-export const createRecordedMock = (exchanges: Recording['exchanges'], collectionSize?: number) =>
+export const createRecordedEmulator = (
+  exchanges: Recording['exchanges'],
+  collectionSize?: number
+) =>
   createEmulatorFetch({
     specs: [spec],
     pagination,

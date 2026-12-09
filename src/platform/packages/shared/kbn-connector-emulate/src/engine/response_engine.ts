@@ -85,7 +85,7 @@ export interface Recording {
   readonly exchanges: readonly RecordedExchange[];
 }
 
-/** A fixture or recording the mock doesn't serve, because the spec contradicts it. */
+/** A fixture or recording the emulator doesn't serve, because the spec contradicts it. */
 export interface RejectedResponse {
   readonly source: 'fixture' | 'recording';
   /** `METHOD /path`, or the operation's name, as the fixture or recording names it. */
@@ -107,7 +107,7 @@ export interface ResponseEngineOptions {
 /** Where an answer came from, when not from the fallback. */
 export type ResponseOrigin = RejectedResponse['source'] | 'runtime-fixture';
 
-/** Fixtures set while the mock runs, which take precedence over the ones it was created with. */
+/** Fixtures set while the emulator runs, which take precedence over the ones it was created with. */
 /** Checked runtime fixtures: what was rejected, or how to set them when none was. */
 export type PreparedFixtures =
   | { readonly rejected: readonly RejectedResponse[]; readonly apply?: undefined }
@@ -169,7 +169,7 @@ export const createOperationIndex = (
 
 const toContractResponse = ({ status, headers = {}, body }: StoredResponse): ContractResponse => {
   const hasContentType = getHeader(headers, 'content-type') !== undefined;
-  // Stored bodies that aren't text are JSON, which is how the mock serializes them.
+  // Stored bodies that aren't text are JSON, which is how the emulator serializes them.
   return {
     statusCode: status,
     headers:
