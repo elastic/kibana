@@ -34,7 +34,7 @@ import { ContainerInSentenceCallout } from './reference_container_callout';
 import { caretAfterChange, typedCharacter, useReferenceEditor } from './use_reference_editor';
 import type { DataReferenceCatalog } from '../lib/build_data_reference_catalog';
 import { insertTokenAsJsonText } from '../lib/reference_tokens';
-import { tokenForInsert } from '../lib/reference_value';
+import { referenceInsertion } from '../lib/reference_value';
 import type { StepFieldLanguage } from '../lib/step_form_schema';
 
 type Editor = monaco.editor.IStandaloneCodeEditor;
@@ -159,25 +159,27 @@ export function FieldEditorSubFlyout({
   const insertAtCaret = useCallback(
     (picked: string) => {
       const bridge = bridgeRef.current;
+      const current = draftRef.current;
       if (!bridge) {
-        const end = draftRef.current.length;
-        applyDraft(
-          `${draftRef.current}${tokenForInsert(
-            picked,
-            draftRef.current,
-            end,
-            end,
-            valueFormWhenWhole
-          )}`
+        const { token, from, to } = referenceInsertion(
+          picked,
+          current,
+          current.length,
+          current.length,
+          valueFormWhenWhole
         );
+        applyDraft(`${current.slice(0, from)}${token}${current.slice(to)}`);
         return;
       }
       const caret = bridge.getCaret();
-      bridge.replaceText?.(
+      const { token, from, to } = referenceInsertion(
+        picked,
+        current,
         caret,
         caret,
-        tokenForInsert(picked, draftRef.current, caret, caret, valueFormWhenWhole)
+        valueFormWhenWhole
       );
+      bridge.replaceText?.(from, to, token);
     },
     [applyDraft, valueFormWhenWhole]
   );
@@ -379,11 +381,14 @@ export function FieldEditorSubFlyout({
                   insertAtCaret(token);
                   return;
                 }
-                bridgeRef.current?.replaceText?.(
+                const insertion = referenceInsertion(
+                  token,
+                  draftRef.current,
                   offset,
                   offset,
-                  tokenForInsert(token, draftRef.current, offset, offset, valueFormWhenWhole)
+                  valueFormWhenWhole
                 );
+                bridgeRef.current?.replaceText?.(insertion.from, insertion.to, insertion.token);
               }}
               css={{
                 flex: '1 1 auto',

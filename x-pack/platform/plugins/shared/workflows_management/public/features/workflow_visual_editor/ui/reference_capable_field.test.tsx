@@ -191,6 +191,11 @@ describe('ReferenceCapableField value form when the pick fills the field', () =>
     expect(insertedText('  ', 1, true)).toBe('${{ event.a }}');
   });
 
+  it('replaces the spaces around the pick, because the engine does not trim the value form', () => {
+    expect(insertedText('  ', 1, true)).toBe('${{ event.a }}');
+    expect([field().selectionStart, field().selectionEnd]).toEqual([0, 2]);
+  });
+
   it('keeps the text form when the field already holds text', () => {
     expect(insertedText('status : ', 9, true)).toBe('{{ event.a }}');
   });

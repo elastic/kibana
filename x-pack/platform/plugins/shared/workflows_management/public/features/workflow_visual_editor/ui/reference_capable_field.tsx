@@ -24,7 +24,7 @@ import {
   triggerQuery,
   triggerRange,
 } from '../lib/reference_trigger';
-import { tokenForInsert } from '../lib/reference_value';
+import { referenceInsertion } from '../lib/reference_value';
 
 /** A key press an editor hands to the field, with the means to keep it from the editor. */
 export type EditorKeyEvent = TypeaheadKeyEvent & { readonly stopPropagation?: () => void };
@@ -303,28 +303,34 @@ export function ReferenceCapableField({
           ? triggerRange(reference.session, text, at)
           : { start: reference.session.start, end: reference.swapEnd };
     }
-    const token = tokenForInsert(picked, text, range.start, range.end, valueFormWhenWhole);
+    const { token, from, to } = referenceInsertion(
+      picked,
+      text,
+      range.start,
+      range.end,
+      valueFormWhenWhole
+    );
 
     setOpen(null);
 
     // Prefer undo-aware edits so Cmd/Ctrl+Z reverts the insertion.
-    if (bridge?.replaceText?.(range.start, range.end, token)) {
+    if (bridge?.replaceText?.(from, to, token)) {
       return;
     }
 
     if (input) {
       input.focus();
-      input.setSelectionRange(range.start, range.end);
+      input.setSelectionRange(from, to);
       // insertText participates in the browser undo stack (unlike setting value).
       if (document.execCommand('insertText', false, token)) {
         return;
       }
     }
 
-    const next = `${text.slice(0, range.start)}${token}${text.slice(range.end)}`;
+    const next = `${text.slice(0, from)}${token}${text.slice(to)}`;
     onChange(next);
     window.requestAnimationFrame(() => {
-      focusAndSetCaret(range.start + token.length);
+      focusAndSetCaret(from + token.length);
     });
   });
 
