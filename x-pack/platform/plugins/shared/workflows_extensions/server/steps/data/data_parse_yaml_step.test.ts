@@ -85,8 +85,8 @@ describe('dataParseYamlStepDefinition', () => {
     expect(result.error?.message).toBe('Source is null or undefined');
   });
 
-  it('returns an error when the source exceeds 10 MB', async () => {
-    const context = createMockContext({ source: 'x'.repeat(10 * 1024 * 1024 + 1) });
+  it('returns an error when the source exceeds 1 MB', async () => {
+    const context = createMockContext({ source: 'x'.repeat(1024 * 1024 + 1) });
     const result = await dataParseYamlStepDefinition.handler(context);
 
     expect(result.error?.message).toContain('exceeds maximum allowed size');

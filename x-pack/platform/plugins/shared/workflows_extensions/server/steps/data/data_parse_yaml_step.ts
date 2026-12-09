@@ -9,7 +9,7 @@ import { parse, YAMLParseError } from 'yaml';
 import { dataParseYamlStepCommonDefinition } from '../../../common/steps/data';
 import { createServerStepDefinition } from '../../step_registry/types';
 
-const MAX_SOURCE_LENGTH = 10 * 1024 * 1024; // 10 MB
+const MAX_SOURCE_LENGTH = 1024 * 1024; // 1 MB
 
 export const dataParseYamlStepDefinition = createServerStepDefinition({
   ...dataParseYamlStepCommonDefinition,

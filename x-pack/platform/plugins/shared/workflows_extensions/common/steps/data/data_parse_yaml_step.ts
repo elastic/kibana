@@ -68,7 +68,7 @@ Returns the parsed value — an object, array, string, number, boolean, or null.
 
 ## Size Limits
 
-Inputs larger than 10 MB are rejected to prevent excessive memory usage.
+Inputs larger than 1 MB are rejected to prevent excessive memory usage.
 `,
   },
   inputSchema: InputSchema,
