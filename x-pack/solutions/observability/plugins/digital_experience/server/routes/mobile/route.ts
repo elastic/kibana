@@ -61,7 +61,7 @@ const mobileSeriesRoute = <TResponse>(
     logger,
   }: MobileSeriesHandlerResources): Promise<TResponse> => {
     const { osName, release, timeZone } = params.query;
-    const { esClient, serviceName, start, end, environment } = await toApplicationSearch({
+    const { esClient, indices, serviceName, start, end, environment } = await toApplicationSearch({
       params,
       context,
       request,
@@ -69,6 +69,7 @@ const mobileSeriesRoute = <TResponse>(
     });
     return fetchSeries({
       esClient,
+      indices,
       filters: { serviceName, osName, release },
       start,
       end,
@@ -112,7 +113,7 @@ const kpisRoute = createDigitalExperienceServerRoute({
   params: lazySchema(mobileFiltersParams),
   handler: async ({ params, context, request, logger }): Promise<MobileKpisResponse> => {
     const { osName, release } = params.query;
-    const { esClient, serviceName, start, end, environment } = await toApplicationSearch({
+    const { esClient, indices, serviceName, start, end, environment } = await toApplicationSearch({
       params,
       context,
       request,
@@ -121,6 +122,7 @@ const kpisRoute = createDigitalExperienceServerRoute({
     const [kpis, isPartial] = await Promise.all([
       getMobileKpis({
         esClient,
+        indices,
         filters: { serviceName, osName, release },
         start,
         end,

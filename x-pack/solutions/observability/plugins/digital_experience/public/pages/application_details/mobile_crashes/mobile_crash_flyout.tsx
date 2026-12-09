@@ -35,6 +35,7 @@ import {
   MOBILE_CRASHES_EBT_ELEMENTS,
 } from '../../../ebt_constants';
 import { useDiscoverHref } from '../../../hooks/use_discover_href';
+import { useIndices } from '../../../hooks/use_indices';
 import { useFormatters } from '../../../hooks/use_formatters';
 import {
   EVENTS_LABEL,
@@ -126,9 +127,14 @@ function OpenSessionButton({
   noSessionTooltip: string;
 }) {
   const { sessionId, time, reportedAt } = crash;
+  const { indices, isLoading: isIndicesLoading } = useIndices();
+  // No link until the indices are known, so it never reads this cluster alone.
   const esql = useMemo(
-    () => (sessionId ? mobileSessionDiscoverEsql({ serviceName, sessionId }) : undefined),
-    [serviceName, sessionId]
+    () =>
+      sessionId && !isIndicesLoading
+        ? mobileSessionDiscoverEsql({ serviceName, sessionId, indices })
+        : undefined,
+    [serviceName, sessionId, indices, isIndicesLoading]
   );
   const timeRange = useMemo(
     () =>

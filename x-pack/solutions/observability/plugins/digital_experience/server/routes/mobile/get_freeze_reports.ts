@@ -15,7 +15,7 @@ import {
   type FreezeReports,
   type FreezeReportsRow,
 } from '../../../common/mobile/freezes';
-import { OTEL_LOGS_INDEX } from '../../../common/otel_data';
+import type { DigitalExperienceIndices } from '../../../common/indices';
 import { runEsql, timeFilter } from '../../lib/esql';
 
 /**
@@ -25,12 +25,14 @@ import { runEsql, timeFilter } from '../../lib/esql';
  */
 export const getFreezeReports = async ({
   esClient,
+  indices,
   serviceName,
   start,
   end,
   environment,
 }: {
   esClient: TracedElasticsearchClient;
+  indices: DigitalExperienceIndices;
   serviceName: string;
   start: number;
   end: number;
@@ -41,7 +43,7 @@ export const getFreezeReports = async ({
     esClient,
     'get_mobile_freeze_reports',
     withFreezeReports(
-      mobilePanelQuery({ serviceName }, mobileDocuments({ indices: [OTEL_LOGS_INDEX] }))
+      mobilePanelQuery({ serviceName }, mobileDocuments({ indices, logsOnly: true }))
     ),
     // Freezes are logs with a kind, so the scan skips every other document
     { bool: { filter: [filter, { exists: { field: MOBILE_FIELDS.errorKind } }] } }

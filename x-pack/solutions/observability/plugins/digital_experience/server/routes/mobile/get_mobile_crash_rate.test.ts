@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../common/indices';
 import {
   createTracedEsClientMock,
   esqlResponse,
@@ -32,6 +33,7 @@ const setup = ({
   const run = () =>
     getMobileCrashRate({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'shop-mobile', osName: 'iOS', release: '2.0.0' },
       start: START,
       end: END,

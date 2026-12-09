@@ -9,6 +9,7 @@ import { SERVICE_NAME } from '@kbn/apm-types';
 import { withSpan } from '@kbn/apm-utils';
 import { termsQuery } from '@kbn/es-query';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
+import type { DigitalExperienceIndices } from '../../../../common/indices';
 import { crashFreeShareOf } from '../../../../common/mobile/crash_rate';
 import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../../common/mobile/fields';
 import { getPreviousPeriod } from '../../../../common/mobile/kpis';
@@ -45,6 +46,8 @@ export interface GetMobileApplicationsParams {
   end: number;
   /** Only this environment's data when set. */
   environment?: string;
+  /** The index expressions the documents are read from. */
+  indices: DigitalExperienceIndices;
 }
 
 const searchMobileApplications = async ({
@@ -52,18 +55,19 @@ const searchMobileApplications = async ({
   start,
   end,
   environment,
+  indices,
 }: GetMobileApplicationsParams): Promise<SourceApplications> => {
   const [applicationRows, environmentRows] = await Promise.all([
     runEsql<MobileApplicationRow>(
       esClient,
       'get_mobile_applications',
-      applicationsQuery({ start, end }),
+      applicationsQuery({ start, end }, indices),
       mobileTimeFilter(start, end, environment)
     ),
     runEsql<EnvironmentRow>(
       esClient,
       'get_mobile_environments',
-      environmentsQuery({ start, end }),
+      environmentsQuery({ start, end }, indices),
       mobileTimeFilter(start, end, undefined)
     ),
   ]);
@@ -80,7 +84,7 @@ const searchMobileApplications = async ({
           runEsql<LatestReleaseRow>(
             esClient,
             'get_mobile_latest_releases',
-            latestReleasesQuery(latestReleaseRange),
+            latestReleasesQuery(latestReleaseRange, indices),
             {
               bool: {
                 filter: [
@@ -93,7 +97,7 @@ const searchMobileApplications = async ({
           runEsql<PreviousCrashRow>(
             esClient,
             'get_mobile_applications_previous_crashes',
-            previousApplicationsCrashQuery(previous),
+            previousApplicationsCrashQuery(previous, indices),
             {
               bool: {
                 filter: [

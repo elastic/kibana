@@ -13,6 +13,7 @@ import {
 import type { MobileApplicationTabId } from '../../../../common/types/applications';
 import { useDiscoverHref } from '../../../hooks/use_discover_href';
 import { useEnvironment } from '../../../hooks/use_environment';
+import { useIndices } from '../../../hooks/use_indices';
 import { useQueryParam } from '../../../hooks/use_query_param';
 import { useTimeRange } from '../../../hooks/use_time_range';
 
@@ -27,16 +28,21 @@ export const useMobileDiscoverHref = (
 ): string | undefined => {
   const { timeRange } = useTimeRange();
   const { environment } = useEnvironment();
+  const { indices, isLoading: isIndicesLoading } = useIndices();
   const { value: osName } = useQueryParam('osName');
   const { value: release } = useQueryParam('release');
   const { value: crashKind } = useQueryParam('crashKind');
 
+  // No link until the indices are known, so it never reads this cluster alone.
   const esql = useMemo(() => {
+    if (isIndicesLoading) {
+      return undefined;
+    }
     const filters = { serviceName, osName, release };
     return tab === 'crashes'
-      ? mobileCrashesDiscoverEsql(filters, { environment, kind: crashKind })
-      : mobilePanelDiscoverEsql(filters, { environment });
-  }, [tab, serviceName, osName, release, environment, crashKind]);
+      ? mobileCrashesDiscoverEsql(filters, { environment, kind: crashKind, indices })
+      : mobilePanelDiscoverEsql(filters, { environment, indices });
+  }, [tab, serviceName, osName, release, environment, crashKind, indices, isIndicesLoading]);
   // The range as the URL has it, so Discover resolves "now" when the link is opened.
   const discoverTimeRange = useMemo(
     () => ({ from: timeRange.rangeFrom, to: timeRange.rangeTo }),

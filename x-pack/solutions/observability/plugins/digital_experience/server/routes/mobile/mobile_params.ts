@@ -11,6 +11,7 @@ import {
   MAX_CRASH_FINGERPRINT_LENGTH,
   MAX_CRASH_TYPE_LENGTH,
 } from '../../../common/mobile/crash_fingerprint';
+import type { DigitalExperienceIndices } from '../../../common/indices';
 import { CRASH_GROUP_KINDS } from '../../../common/mobile/crash_groups';
 import type { MobilePanelFilters } from '../../../common/mobile/filters';
 import { MAX_OS_NAME_LENGTH, MAX_RELEASE_LENGTH } from '../../lib/constants';
@@ -48,6 +49,8 @@ export const mobileSeriesParams = () =>
 /** Validated search inputs shared by mobile time-series handlers. */
 export interface MobileSeriesSearch {
   esClient: TracedElasticsearchClient;
+  /** The index expressions the series reads, remote clusters' included. */
+  indices: DigitalExperienceIndices;
   filters: MobilePanelFilters;
   start: number;
   end: number;

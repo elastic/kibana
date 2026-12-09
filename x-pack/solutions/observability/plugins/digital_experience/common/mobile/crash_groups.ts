@@ -7,7 +7,8 @@
 
 import { Builder, esql, type ComposerQuery } from '@elastic/esql';
 import type { ESQLAstExpression, ESQLColumn } from '@elastic/esql/types';
-import { CRASH_EVENTS, OTEL_LOGS_INDEX } from '../otel_data';
+import type { DigitalExperienceIndices } from '../indices';
+import { CRASH_EVENTS } from '../otel_data';
 import { ERROR_GROUPS_ROWS, OS_NAME_ROWS } from '../top_rows';
 import {
   computedCrashFingerprint,
@@ -50,6 +51,8 @@ export const CRASH_NEW_LOOKBACK_DAYS = 30;
 export interface CrashEventsParams extends MobilePanelFilters {
   start: number;
   end: number;
+  /** The index expressions the crashes are read from, remote clusters' included. */
+  indices: DigitalExperienceIndices;
 }
 
 const crashTimeOf = (): ESQLAstExpression => esql.exp(CRASH_TIME);
@@ -105,12 +108,13 @@ const withCrashTimes = (
  */
 const crashesInRange = (
   { release, ...filters }: MobilePanelFilters,
+  indices: DigitalExperienceIndices,
   inRange: (query: ComposerQuery, crashTime: ESQLColumn) => ComposerQuery,
   options: CrashEventsOptions = {}
 ): ComposerQuery => {
   const crashTime = resultColumn('crashTime');
   const crashRelease = resultColumn('crashRelease');
-  const logs = mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] }));
+  const logs = mobilePanelQuery(filters, mobileDocuments({ indices, logsOnly: true }));
   const crashes = withCrashTimes(logs, crashTime, options);
   const crashOsVersion = resultColumn('crashOsVersion');
   const query = inRange(crashes, crashTime).pipe`EVAL ${crashRelease} = ${reportRelease()},
@@ -126,11 +130,12 @@ const crashesInRange = (
 
 /** The crashes of an application that happened in `[start, end)`, as `crashesInRange` reads them. */
 export const crashEvents = (
-  { start, end, ...filters }: CrashEventsParams,
+  { start, end, indices, ...filters }: CrashEventsParams,
   options?: CrashEventsOptions
 ): ComposerQuery =>
   crashesInRange(
     filters,
+    indices,
     (query, crashTime) =>
       query.pipe`WHERE ${crashTime} >= TO_DATETIME(${{
         crash_start: new Date(start).toISOString(),
@@ -141,10 +146,12 @@ export const crashEvents = (
 /** The crashes, or freezes, as Discover lists them in its time range: the Crashes tab's. */
 export const crashEventsInDiscoverRange = (
   filters: MobilePanelFilters,
+  indices: DigitalExperienceIndices,
   kind?: CrashGroupKind
 ): ComposerQuery =>
   crashesInRange(
     filters,
+    indices,
     (query, crashTime) => query.pipe`WHERE ${esql.exp(inDiscoverRange(crashTime.name))}`,
     { kind }
   );

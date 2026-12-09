@@ -7,6 +7,7 @@
 
 import { compact } from 'lodash';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
+import type { DigitalExperienceIndices } from '../../../common/indices';
 import { toAppStart, type StartType } from '../../../common/mobile/app_starts';
 import {
   crashFreeShareOf,
@@ -29,6 +30,7 @@ import type { EnvironmentRow, OsRow, ReleaseRow } from '../../lib/mobile/rows';
 
 export interface GetMobileKpisParams {
   esClient: TracedElasticsearchClient;
+  indices: DigitalExperienceIndices;
   filters: MobilePanelFilters;
   start: number;
   end: number;
@@ -81,6 +83,7 @@ const comparedAppStart = (
  */
 export const getMobileKpis = async ({
   esClient,
+  indices,
   filters,
   start,
   end,
@@ -95,20 +98,20 @@ export const getMobileKpis = async ({
     runEsql<KpiRow>(
       esClient,
       'get_mobile_kpis',
-      withKpiStats(mobilePanelRangeQuery(filters, start, end)),
+      withKpiStats(mobilePanelRangeQuery(filters, start, end, indices)),
       mobileTimeFilter(start, end, environment)
     ),
     runEsql<KpiRow>(
       esClient,
       'get_mobile_kpis_previous',
-      withKpiStats(mobilePanelRangeQuery(filters, previous.start, previous.end)),
+      withKpiStats(mobilePanelRangeQuery(filters, previous.start, previous.end, indices)),
       mobileTimeFilter(previous.start, previous.end, environment)
     ),
     runEsql<ReleaseRow>(
       esClient,
       'get_mobile_releases',
       withReleaseCounts(
-        mobilePanelRangeQuery({ ...application, osName }, start, end),
+        mobilePanelRangeQuery({ ...application, osName }, start, end, indices),
         MAX_RELEASE_ROWS
       ),
       mobileTimeFilter(start, end, environment)
@@ -116,13 +119,13 @@ export const getMobileKpis = async ({
     runEsql<OsRow>(
       esClient,
       'get_mobile_os_names',
-      withOsCounts(mobilePanelRangeQuery(application, start, end)),
+      withOsCounts(mobilePanelRangeQuery(application, start, end, indices)),
       mobileTimeFilter(start, end, environment)
     ),
     runEsql<EnvironmentRow>(
       esClient,
       'get_mobile_application_environments',
-      withEnvironmentCounts(mobilePanelRangeQuery(application, start, end)),
+      withEnvironmentCounts(mobilePanelRangeQuery(application, start, end, indices)),
       mobileTimeFilter(start, end, undefined)
     ),
   ]);

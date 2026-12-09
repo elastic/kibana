@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../indices';
 import { esql } from '@elastic/esql';
 import {
   CRASH_DELAY_MS,
@@ -30,6 +31,7 @@ describe('crashEvents', () => {
     release: '8.5.0',
     start: START,
     end: END,
+    indices: LOCAL_INDICES,
   }).toRequest();
 
   it('reads the crash events of the logs indices only', () => {
@@ -47,7 +49,7 @@ describe('crashEvents', () => {
 
   it('keeps the crashes sent late when asked, dated when they happened, for a group history', () => {
     const withLate = crashEvents(
-      { serviceName: 'ride-ios', start: START, end: END },
+      { serviceName: 'ride-ios', start: START, end: END, indices: LOCAL_INDICES },
       { includeSentLate: true }
     ).print('basic');
     expect(withLate).toContain('WHERE event_name IN ("app.crash", "crash") | EVAL crash_time =');
@@ -91,7 +93,13 @@ describe('crashEvents', () => {
     'reads the freezes when asked, dated when they were sent, as none is sent late (includeSentLate: %s)',
     (includeSentLate) => {
       const freezes = crashEvents(
-        { serviceName: 'ride-ios', release: '8.5.0', start: START, end: END },
+        {
+          serviceName: 'ride-ios',
+          release: '8.5.0',
+          start: START,
+          end: END,
+          indices: LOCAL_INDICES,
+        },
         { kind: 'freezes', includeSentLate }
       ).print('basic');
 
@@ -110,7 +118,7 @@ describe('crashEvents', () => {
 describe('withCrashFingerprint', () => {
   it('adds the fingerprint of each crash', () => {
     const { query } = withCrashFingerprint(
-      crashEvents({ serviceName: 'ride-ios', start: START, end: END })
+      crashEvents({ serviceName: 'ride-ios', start: START, end: END, indices: LOCAL_INDICES })
     ).toRequest();
 
     expect(query).toContain(
@@ -121,7 +129,9 @@ describe('withCrashFingerprint', () => {
 
 describe('withCrashGroupStats', () => {
   const query = withCrashGroupStats(
-    withCrashFingerprint(crashEvents({ serviceName: 'ride-ios', start: START, end: END }))
+    withCrashFingerprint(
+      crashEvents({ serviceName: 'ride-ios', start: START, end: END, indices: LOCAL_INDICES })
+    )
   ).print('basic');
 
   it('counts each group by installations, events and sessions', () => {
@@ -158,7 +168,10 @@ describe('withCrashGroupStats', () => {
   it('reads the top frame of freeze groups only, from the frames they are grouped on', () => {
     const freezes = withCrashGroupStats(
       withCrashFingerprint(
-        crashEvents({ serviceName: 'ride-ios', start: START, end: END }, { kind: 'freezes' })
+        crashEvents(
+          { serviceName: 'ride-ios', start: START, end: END, indices: LOCAL_INDICES },
+          { kind: 'freezes' }
+        )
       ),
       'freezes'
     ).print('basic');
@@ -172,7 +185,9 @@ describe('withCrashGroupStats', () => {
 describe('withCrashGroupHistory', () => {
   it('lists the releases and the first crash of the listed groups only', () => {
     const query = withCrashGroupHistory(
-      withCrashFingerprint(crashEvents({ serviceName: 'ride-ios', start: START, end: END })),
+      withCrashFingerprint(
+        crashEvents({ serviceName: 'ride-ios', start: START, end: END, indices: LOCAL_INDICES })
+      ),
       ['abc', 'd"e']
     ).print('basic');
 
@@ -185,7 +200,8 @@ describe('withCrashGroupHistory', () => {
 });
 
 describe('withCrashTypes', () => {
-  const crashes = () => crashEvents({ serviceName: 'ride-ios', start: START, end: END });
+  const crashes = () =>
+    crashEvents({ serviceName: 'ride-ios', start: START, end: END, indices: LOCAL_INDICES });
 
   it('keeps the crashes of the types, and those with a stored fingerprint, of any type', () => {
     expect(withCrashTypes(crashes(), ['SIGSEGV', 'SIGABRT', 'SIGSEGV']).print('basic')).toContain(
@@ -208,7 +224,9 @@ describe('withCrashTypes', () => {
 describe('crash group detail', () => {
   const groupCrashes = () =>
     withCrashGroup(
-      withCrashFingerprint(crashEvents({ serviceName: 'ride-ios', start: START, end: END })),
+      withCrashFingerprint(
+        crashEvents({ serviceName: 'ride-ios', start: START, end: END, indices: LOCAL_INDICES })
+      ),
       'abc'
     );
 
@@ -221,7 +239,7 @@ describe('crash group detail', () => {
 
   it("keeps a stored group's crashes by their stored fingerprint, computing none", () => {
     const { query, params } = withStoredCrashGroup(
-      crashEvents({ serviceName: 'ride-ios', start: START, end: END }),
+      crashEvents({ serviceName: 'ride-ios', start: START, end: END, indices: LOCAL_INDICES }),
       'ingest-fingerprint'
     ).toRequest();
 

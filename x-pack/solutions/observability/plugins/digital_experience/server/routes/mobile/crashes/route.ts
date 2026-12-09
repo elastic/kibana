@@ -33,7 +33,7 @@ const listRoute = createDigitalExperienceServerRoute({
   params: lazySchema(mobileCrashGroupsParams),
   handler: async ({ params, context, request, logger }): Promise<MobileCrashGroupsResponse> => {
     const { osName, release, kind } = params.query;
-    const { esClient, serviceName, start, end, environment } = await toApplicationSearch({
+    const { esClient, indices, serviceName, start, end, environment } = await toApplicationSearch({
       params,
       context,
       request,
@@ -41,6 +41,7 @@ const listRoute = createDigitalExperienceServerRoute({
     });
     const search = {
       esClient,
+      indices,
       filters: { serviceName, osName, release },
       start,
       end,
@@ -69,7 +70,7 @@ const detailRoute = createDigitalExperienceServerRoute({
     logger,
   }): Promise<MobileCrashGroupDetailResponse> => {
     const { osName, release, crashType, kind } = params.query;
-    const { esClient, serviceName, start, end, environment } = await toApplicationSearch({
+    const { esClient, indices, serviceName, start, end, environment } = await toApplicationSearch({
       params,
       context,
       request,
@@ -78,6 +79,7 @@ const detailRoute = createDigitalExperienceServerRoute({
     const [detail, isPartial] = await Promise.all([
       getCrashGroup({
         esClient,
+        indices,
         filters: { serviceName, osName, release },
         fingerprint: params.path.fingerprint,
         crashType: crashType === undefined ? undefined : crashType || null,

@@ -17,7 +17,7 @@ import {
 } from '../common/feature';
 import { SAVED_VIEW_TYPE } from '../common/saved_views';
 import { ALL_SESSIONS_INDEX_PATTERN } from '../common/sessions';
-import { SESSIONS_SETTINGS_SO_TYPE } from './saved_objects';
+import { SESSIONS_SETTINGS_SO_TYPE, SETTINGS_SO_TYPE } from './saved_objects';
 
 /** The saved object type of the share plugin's short URLs. */
 const SHORT_URL_TYPE = 'url';
@@ -40,15 +40,18 @@ export const registerDigitalExperienceFeature = (features: FeaturesPluginSetup):
         app: [DIGITAL_EXPERIENCE_FEATURE_ID, 'kibana'],
         api: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read, DIGITAL_EXPERIENCE_API_PRIVILEGES.manage],
         ui: [DIGITAL_EXPERIENCE_UI_PRIVILEGES.show, DIGITAL_EXPERIENCE_UI_PRIVILEGES.save],
-        // Saving, updating and deleting the views of the space.
-        savedObject: { all: [SAVED_VIEW_TYPE], read: [SAVED_VIEW_TYPE] },
+        // Saving, updating and deleting the views of the space, and changing its settings.
+        savedObject: {
+          all: [SAVED_VIEW_TYPE, SETTINGS_SO_TYPE],
+          read: [SAVED_VIEW_TYPE, SETTINGS_SO_TYPE],
+        },
       },
       read: {
         app: [DIGITAL_EXPERIENCE_FEATURE_ID, 'kibana'],
         api: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read],
         ui: [DIGITAL_EXPERIENCE_UI_PRIVILEGES.show],
-        // Applying the views of the space, not changing them.
-        savedObject: { all: [], read: [SAVED_VIEW_TYPE] },
+        // Applying the views of the space and reading its settings, not changing them.
+        savedObject: { all: [], read: [SAVED_VIEW_TYPE, SETTINGS_SO_TYPE] },
       },
     },
     subFeatures: [

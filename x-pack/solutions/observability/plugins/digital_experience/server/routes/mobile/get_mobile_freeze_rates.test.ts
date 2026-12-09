@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../common/indices';
 import {
   createTracedEsClientMock,
   esqlResponse,
@@ -51,6 +52,7 @@ const setup = (
   const run = () =>
     getMobileFreezeRates({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'shop-mobile', osName: 'Android' },
       start,
       end,

@@ -42,7 +42,10 @@ import {
   AUTO_OPEN_ISSUES_UP_TO_VISITS,
   VIRTUALIZE_ABOVE_VISITS,
 } from './utils/journey_navigation';
+import { useIndices } from '../../hooks/use_indices';
+import { LOCAL_INDICES } from '../../../common/indices';
 
+jest.mock('../../hooks/use_indices');
 jest.mock('../../breadcrumbs/use_route_breadcrumb');
 jest.mock('../../hooks/use_kibana_services');
 jest.mock('../../hooks/use_time_range');
@@ -268,6 +271,8 @@ const detail = (overrides: Partial<Fixture> = {}): Fixture => ({
     frustration: emptyFrustration(),
     bounced: false,
     hasReplay: null,
+    cluster: null,
+    kibanaUrl: null,
     entryPage: '/',
     exitPage: '/cart',
     journey: ['/', '/cart'],
@@ -438,6 +443,9 @@ const listedSession = (sessionId: string, user: string | null, jsErrorCount = 0)
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest
+    .mocked(useIndices)
+    .mockReturnValue({ indices: LOCAL_INDICES, isLoading: false, isCrossProjectSearch: false });
   visitsFail = false;
   matchesFail = false;
   window.localStorage.clear();
@@ -706,6 +714,51 @@ describe('SessionDetailPage', () => {
       'href',
       '/app/discover#/?esql'
     );
+  });
+
+  it('names the remote cluster a session lives on, and opens it in the Kibana of that cluster', async () => {
+    const base = detail();
+    mockDetail.mockResolvedValue({
+      ...base,
+      session: {
+        ...base.session,
+        cluster: 'eu-west',
+        kibanaUrl: 'https://kibana.eu.example.com/',
+      },
+    });
+    renderPage();
+
+    expect(await screen.findByTestId('digitalExperienceSessionBadge-cluster')).toHaveTextContent(
+      'eu-west'
+    );
+    await openAppMenuOverflow();
+    expect(screen.getByTestId('digitalExperienceSessionOpenInRemoteKibana')).toHaveAttribute(
+      'href',
+      'https://kibana.eu.example.com/app/digital_experience/shop/sessions/abcdef123456?source=otel'
+    );
+  });
+
+  it('shows the cluster of a remote session without a link when its Kibana is not known', async () => {
+    const base = detail();
+    mockDetail.mockResolvedValue({
+      ...base,
+      session: { ...base.session, cluster: 'eu-west', kibanaUrl: null },
+    });
+    renderPage();
+
+    expect(await screen.findByTestId('digitalExperienceSessionBadge-cluster')).toBeInTheDocument();
+    await openAppMenuOverflow();
+    expect(
+      screen.queryByTestId('digitalExperienceSessionOpenInRemoteKibana')
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows no cluster for a session of this cluster's own", async () => {
+    mockDetail.mockResolvedValue(detail());
+    renderPage();
+
+    await screen.findByTestId('digitalExperienceSessionStarted');
+    expect(screen.queryByTestId('digitalExperienceSessionBadge-cluster')).not.toBeInTheDocument();
   });
 
   it('draws a waterfall segment per page visit with error markers', async () => {

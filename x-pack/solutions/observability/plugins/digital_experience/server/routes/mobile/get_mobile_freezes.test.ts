@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES, resolveIndices } from '../../../common/indices';
 import {
   createTracedEsClientMock,
   esqlResponse,
@@ -19,9 +20,11 @@ const END = START + 3 * HOUR;
 const setup = ({
   rows = [],
   buckets = [],
+  indices = LOCAL_INDICES,
 }: {
   rows?: Array<Record<string, unknown>>;
   buckets?: number[];
+  indices?: typeof LOCAL_INDICES;
 }) => {
   const { client, esClient } = createTracedEsClientMock();
   client.esql.query.mockResolvedValue(esqlResponse(rows) as never);
@@ -31,6 +34,7 @@ const setup = ({
   const run = () =>
     getMobileFreezes({
       esClient,
+      indices,
       filters: { serviceName: 'shop-mobile', osName: 'Android', release: '2.0.0' },
       start: START,
       end: END,
@@ -77,6 +81,22 @@ describe('getMobileFreezes', () => {
     await new Promise(setImmediate);
 
     expect(client.search).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the logs of the remote clusters too, and only the logs', async () => {
+    const { client, run } = setup({
+      rows: [{ bucket: bucket(START), kind: 'anr', freezes: 1 }],
+      indices: resolveIndices(['eu-west']),
+    });
+
+    await run();
+
+    const [[request]] = client.esql.query.mock.calls;
+    expect(request.query).toContain('FROM logs-*.otel-*, eu-west:logs-*.otel-* |');
+    expect(request.query).not.toContain('traces-');
+    expect(client.search.mock.calls[0][0]).toMatchObject({
+      index: ['logs-*.otel-*,eu-west:logs-*.otel-*'],
+    });
   });
 
   it('gives every bucket its ANRs and hangs, zero where there were none, and their totals', async () => {

@@ -11,15 +11,19 @@ import {
   withCrashEventsInRange,
   type CrashEventsRange,
 } from '../../../../common/mobile/crash_rate';
+import type { DigitalExperienceIndices } from '../../../../common/indices';
 import { mobileDocuments } from '../../../../common/mobile/documents';
 import { mobileColumn, resultColumn } from '../../../../common/mobile/fields';
 import { kpiStats } from '../../../../common/mobile/kpis';
 import { withEnvironmentCounts, withLatestReleases } from '../../../lib/mobile/queries';
 import { MAX_APPLICATIONS_PER_SOURCE } from '../constants';
 
-const namedMobileDocuments = (range: Pick<CrashEventsRange, 'start' | 'end'>): ComposerQuery =>
+const namedMobileDocuments = (
+  range: Pick<CrashEventsRange, 'start' | 'end'>,
+  indices: DigitalExperienceIndices
+): ComposerQuery =>
   withCrashEventsInRange(
-    mobileDocuments().pipe`WHERE ${mobileColumn('serviceName')} IS NOT NULL`,
+    mobileDocuments({ indices }).pipe`WHERE ${mobileColumn('serviceName')} IS NOT NULL`,
     range
   );
 
@@ -28,8 +32,11 @@ const namedMobileDocuments = (range: Pick<CrashEventsRange, 'start' | 'end'>): C
  * it reported on, most sessions first; a metric whose field no index maps is 0. Documents without
  * a service name name no application, so they're left out.
  */
-export const applicationsQuery = (range: Pick<CrashEventsRange, 'start' | 'end'>): ComposerQuery =>
-  namedMobileDocuments(range).pipe`STATS ${[
+export const applicationsQuery = (
+  range: Pick<CrashEventsRange, 'start' | 'end'>,
+  indices: DigitalExperienceIndices
+): ComposerQuery =>
+  namedMobileDocuments(range, indices).pipe`STATS ${[
     ...kpiStats(),
     esql.exp`${resultColumn('lastSeen')} = MAX(@timestamp)`,
     esql.exp`${resultColumn('platforms')} = VALUES(${resultColumn('platform')})`,
@@ -44,18 +51,25 @@ export const applicationsQuery = (range: Pick<CrashEventsRange, 'start' | 'end'>
  * `filter` the query is run with.
  */
 export const latestReleasesQuery = (
-  range: Pick<CrashEventsRange, 'start' | 'end'>
+  range: Pick<CrashEventsRange, 'start' | 'end'>,
+  indices: DigitalExperienceIndices
 ): ComposerQuery =>
-  withLatestReleases(withCrashEventsInRange(mobileDocuments(), range, { releaseSightings: true }))
-    .pipe`LIMIT ${MAX_APPLICATIONS_PER_SOURCE}`;
+  withLatestReleases(
+    withCrashEventsInRange(mobileDocuments({ indices }), range, { releaseSightings: true })
+  ).pipe`LIMIT ${MAX_APPLICATIONS_PER_SOURCE}`;
 
 /** Every environment of the mobile applications, for the picker. */
-export const environmentsQuery = (range: Pick<CrashEventsRange, 'start' | 'end'>): ComposerQuery =>
-  withEnvironmentCounts(withCrashEventsInRange(mobileDocuments(), range));
+export const environmentsQuery = (
+  range: Pick<CrashEventsRange, 'start' | 'end'>,
+  indices: DigitalExperienceIndices
+): ComposerQuery =>
+  withEnvironmentCounts(withCrashEventsInRange(mobileDocuments({ indices }), range));
 
 /** Sessions and crashed sessions per application, for the previous-period comparison. */
 export const previousApplicationsCrashQuery = (
-  range: Pick<CrashEventsRange, 'start' | 'end'>
+  range: Pick<CrashEventsRange, 'start' | 'end'>,
+  indices: DigitalExperienceIndices
 ): ComposerQuery =>
-  namedMobileDocuments(range).pipe`STATS ${crashRateStats()} BY ${mobileColumn('serviceName')}`
+  namedMobileDocuments(range, indices)
+    .pipe`STATS ${crashRateStats()} BY ${mobileColumn('serviceName')}`
     .pipe`LIMIT ${MAX_APPLICATIONS_PER_SOURCE}`;

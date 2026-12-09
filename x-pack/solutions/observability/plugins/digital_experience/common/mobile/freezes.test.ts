@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../indices';
+import { mobileDocuments } from './documents';
 import { mobilePanelQuery } from './filters';
 import {
   completeDaysOf,
@@ -23,10 +25,13 @@ const normalized = (text: string) => text.replace(/\s+/g, ' ');
 
 const printed = () =>
   normalized(
-    withFreezeSeries(mobilePanelQuery({ serviceName: 'shop-mobile' }), {
-      value: 1,
-      unit: 'd',
-    }).print('basic')
+    withFreezeSeries(
+      mobilePanelQuery({ serviceName: 'shop-mobile' }, mobileDocuments({ indices: LOCAL_INDICES })),
+      {
+        value: 1,
+        unit: 'd',
+      }
+    ).print('basic')
   );
 
 describe('withFreezeSeries', () => {
@@ -56,9 +61,8 @@ describe('freezeSessionStats', () => {
   const hangSessions = `hang_sessions = ${sessions} WHERE TO_STRING(\`attributes.elastic.error.kind\`) == "hang"`;
   const printedSessionStats = (reports: { anr: boolean; hang: boolean }) =>
     normalized(
-      mobilePanelQuery({ serviceName: 'shop-mobile' }).pipe`STATS ${freezeSessionStats(
-        reports
-      )}, n = COUNT(*)`.print('basic')
+      mobilePanelQuery({ serviceName: 'shop-mobile' }, mobileDocuments({ indices: LOCAL_INDICES }))
+        .pipe`STATS ${freezeSessionStats(reports)}, n = COUNT(*)`.print('basic')
     );
 
   it('counts the sessions with each kind of freeze, case-insensitive, without splitting the platforms when both kinds are reported', () => {
@@ -123,7 +127,13 @@ describe('reportedFreezeSessions', () => {
 describe('withAnrRates', () => {
   const printedAnrRates = (daily: boolean) =>
     normalized(
-      withAnrRates(mobilePanelQuery({ serviceName: 'shop-mobile' }), daily).print('basic')
+      withAnrRates(
+        mobilePanelQuery(
+          { serviceName: 'shop-mobile' },
+          mobileDocuments({ indices: LOCAL_INDICES })
+        ),
+        daily
+      ).print('basic')
     );
 
   it('counts the Android users, and those with an ANR the user could see', () => {
@@ -155,7 +165,14 @@ describe('withAnrRates', () => {
 
 describe('withHangRates', () => {
   const printedHangRates = () =>
-    normalized(withHangRates(mobilePanelQuery({ serviceName: 'shop-mobile' })).print('basic'));
+    normalized(
+      withHangRates(
+        mobilePanelQuery(
+          { serviceName: 'shop-mobile' },
+          mobileDocuments({ indices: LOCAL_INDICES })
+        )
+      ).print('basic')
+    );
 
   it('counts the iOS users and sessions, and those with a hang', () => {
     const query = printedHangRates();
@@ -177,7 +194,14 @@ describe('withHangRates', () => {
 
 describe('withHangDurations', () => {
   const printedHangDurations = () =>
-    normalized(withHangDurations(mobilePanelQuery({ serviceName: 'shop-mobile' })).print('basic'));
+    normalized(
+      withHangDurations(
+        mobilePanelQuery(
+          { serviceName: 'shop-mobile' },
+          mobileDocuments({ indices: LOCAL_INDICES })
+        )
+      ).print('basic')
+    );
 
   it('keeps the hangs with a duration, read as a number', () => {
     expect(printedHangDurations()).toContain(
@@ -194,7 +218,14 @@ describe('withHangDurations', () => {
 
 describe('withDeviceAnrRates', () => {
   const printedDeviceRates = () =>
-    normalized(withDeviceAnrRates(mobilePanelQuery({ serviceName: 'shop-mobile' })).print('basic'));
+    normalized(
+      withDeviceAnrRates(
+        mobilePanelQuery(
+          { serviceName: 'shop-mobile' },
+          mobileDocuments({ indices: LOCAL_INDICES })
+        )
+      ).print('basic')
+    );
 
   it('counts the Android users and those with a user-perceived ANR per device model', () => {
     const query = printedDeviceRates();
@@ -214,10 +245,16 @@ describe('withDeviceAnrRates', () => {
   describe('daily', () => {
     const DAY = 24 * 60 * 60 * 1000;
     const dailyRates = () =>
-      withDeviceAnrRates(mobilePanelQuery({ serviceName: 'shop-mobile' }), {
-        start: 40 * DAY,
-        end: 47 * DAY,
-      });
+      withDeviceAnrRates(
+        mobilePanelQuery(
+          { serviceName: 'shop-mobile' },
+          mobileDocuments({ indices: LOCAL_INDICES })
+        ),
+        {
+          start: 40 * DAY,
+          end: 47 * DAY,
+        }
+      );
     const printedDailyRates = () => normalized(dailyRates().print('basic'));
 
     it('counts per day and model, keeping the days whole in the range', () => {
@@ -246,7 +283,14 @@ describe('withDeviceAnrRates', () => {
 describe('withFreezeReports', () => {
   it('counts the ANRs and hangs', () => {
     expect(
-      normalized(withFreezeReports(mobilePanelQuery({ serviceName: 'shop-mobile' })).print('basic'))
+      normalized(
+        withFreezeReports(
+          mobilePanelQuery(
+            { serviceName: 'shop-mobile' },
+            mobileDocuments({ indices: LOCAL_INDICES })
+          )
+        ).print('basic')
+      )
     ).toContain(
       '| STATS anrs = COUNT(*) WHERE TO_STRING(`attributes.elastic.error.kind`) == "anr", hangs = COUNT(*) WHERE TO_STRING(`attributes.elastic.error.kind`) == "hang"'
     );

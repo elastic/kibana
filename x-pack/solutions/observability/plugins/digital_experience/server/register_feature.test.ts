@@ -37,7 +37,10 @@ describe('registerDigitalExperienceFeature', () => {
       app: ['digital_experience', 'kibana'],
       api: ['read_digital_experience', 'manage_digital_experience'],
       ui: ['show', 'save'],
-      savedObject: { all: ['digital-experience-view'], read: ['digital-experience-view'] },
+      savedObject: {
+        all: ['digital-experience-view', 'digital-experience-settings'],
+        read: ['digital-experience-view', 'digital-experience-settings'],
+      },
     });
   });
 
@@ -86,7 +89,7 @@ describe('registerDigitalExperienceFeature', () => {
       app: ['digital_experience', 'kibana'],
       api: ['read_digital_experience'],
       ui: ['show'],
-      savedObject: { all: [], read: ['digital-experience-view'] },
+      savedObject: { all: [], read: ['digital-experience-view', 'digital-experience-settings'] },
     });
   });
 });

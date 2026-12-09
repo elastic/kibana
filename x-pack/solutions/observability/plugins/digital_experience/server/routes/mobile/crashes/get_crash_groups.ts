@@ -7,6 +7,7 @@
 
 import { castArray, omit } from 'lodash';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
+import type { DigitalExperienceIndices } from '../../../../common/indices';
 import {
   crashScanEnd,
   CRASH_NEW_LOOKBACK_DAYS,
@@ -25,6 +26,7 @@ import {
   type CrashOsRow,
   type CrashReleaseRow,
 } from '../../../../common/mobile/crash_groups';
+import { mobileDocuments } from '../../../../common/mobile/documents';
 import { RESULT_COLUMNS, resultColumn } from '../../../../common/mobile/fields';
 import { mobilePanelQuery, type MobilePanelFilters } from '../../../../common/mobile/filters';
 import type { FacetBucket } from '../../../../common/sessions';
@@ -41,6 +43,7 @@ interface LatestReleaseRow {
 
 export interface GetCrashGroupsParams {
   esClient: TracedElasticsearchClient;
+  indices: DigitalExperienceIndices;
   filters: MobilePanelFilters;
   start: number;
   end: number;
@@ -83,6 +86,7 @@ const toCrashGroup = (
  */
 export const getCrashGroups = async ({
   esClient,
+  indices,
   filters,
   start,
   end,
@@ -93,7 +97,7 @@ export const getCrashGroups = async ({
     esClient,
     'get_mobile_crash_groups',
     withCrashGroupStats(
-      withCrashFingerprint(crashEvents({ ...filters, start, end }, { kind })),
+      withCrashFingerprint(crashEvents({ ...filters, start, end, indices }, { kind })),
       kind
     ),
     timeFilter(start, crashScanEnd(end, kind), environment)
@@ -107,7 +111,7 @@ export const getCrashGroups = async ({
   // The whole range too, so a group the range shows on an older release is never new.
   const lookbackStart = Math.min(start, end - CRASH_NEW_LOOKBACK_DAYS * DAY_MS);
   const lookbackCrashes = crashEvents(
-    { ...allReleases, start: lookbackStart, end },
+    { ...allReleases, start: lookbackStart, end, indices },
     { includeSentLate: true, kind }
   );
   // Only the crashes that can be in the listed groups are fingerprinted, over 30 days, unless a
@@ -154,7 +158,7 @@ export const getCrashGroups = async ({
         esClient,
         'get_mobile_latest_release',
         withLatestReleases(
-          withReleaseSightings(mobilePanelQuery(allReleases), end),
+          withReleaseSightings(mobilePanelQuery(allReleases, mobileDocuments({ indices })), end),
           resultColumn('releaseSeenAt')
         ),
         timeFilter(lookbackStart, crashScanEnd(end), environment)
@@ -177,6 +181,7 @@ export const getCrashGroups = async ({
  */
 export const getCrashReleases = async ({
   esClient,
+  indices,
   filters,
   start,
   end,
@@ -186,7 +191,9 @@ export const getCrashReleases = async ({
   const rows = await runEsql<CrashReleaseRow>(
     esClient,
     'get_mobile_crash_releases',
-    withCrashReleaseCounts(crashEvents({ ...omit(filters, 'release'), start, end }, { kind })),
+    withCrashReleaseCounts(
+      crashEvents({ ...omit(filters, 'release'), start, end, indices }, { kind })
+    ),
     timeFilter(start, crashScanEnd(end, kind), environment)
   );
   return rows.flatMap((row) => {
@@ -203,13 +210,14 @@ export const getCrashReleases = async ({
  */
 export const getCrashFilterOptions = async ({
   esClient,
+  indices,
   filters,
   start,
   end,
   environment,
   kind,
 }: GetCrashGroupsParams): Promise<Pick<MobileCrashGroupsResponse, 'osNames' | 'environments'>> => {
-  const application = { serviceName: filters.serviceName, start, end };
+  const application = { serviceName: filters.serviceName, start, end, indices };
   const [osRows, environmentRows] = await Promise.all([
     runEsql<CrashOsRow>(
       esClient,

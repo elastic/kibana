@@ -5,9 +5,28 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES, resolveIndices } from '../../../../common/indices';
 import { httpRequestsSearch, resourcesSearch } from './search_requests';
 
-const PARAMS = { serviceName: 'shop', start: 1000, end: 2000 };
+const PARAMS = {
+  indices: LOCAL_INDICES,
+  serviceName: 'shop',
+  start: 1000,
+  end: 2000,
+};
+
+describe('the index', () => {
+  it('names the remote clusters of the settings', () => {
+    const indices = resolveIndices(['eu-west']);
+
+    expect(resourcesSearch({ ...PARAMS, indices }).index).toBe(
+      'logs-*.otel-*,eu-west:logs-*.otel-*'
+    );
+    expect(httpRequestsSearch({ ...PARAMS, indices }).index).toBe(
+      'traces-*.otel-*,eu-west:traces-*.otel-*'
+    );
+  });
+});
 
 describe('resourcesSearch', () => {
   it('searches every browser log, for the picker to list every environment', () => {

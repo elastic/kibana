@@ -6,7 +6,9 @@
  */
 
 import { esql } from '@elastic/esql';
+import type { DigitalExperienceIndices } from '../indices';
 import { crashEventsInDiscoverRange, type CrashGroupKind } from './crash_groups';
+import { mobileDocuments } from './documents';
 import { mobilePanelQuery, withEnvironment, type MobilePanelFilters } from './filters';
 import { resultColumn } from './fields';
 import { mobileSessionDocuments } from './session_events';
@@ -24,10 +26,10 @@ const inDiscoverTimeRange = () => esql.exp`@timestamp >= ?_tstart AND @timestamp
  */
 export const mobilePanelDiscoverEsql = (
   filters: MobilePanelFilters,
-  { environment }: { environment?: string }
+  { environment, indices }: { environment?: string; indices: DigitalExperienceIndices }
 ): string =>
-  withEnvironment(mobilePanelQuery(filters), environment).pipe`WHERE ${inDiscoverTimeRange()}`
-    .pipe`SORT @timestamp DESC`
+  withEnvironment(mobilePanelQuery(filters, mobileDocuments({ indices })), environment)
+    .pipe`WHERE ${inDiscoverTimeRange()}`.pipe`SORT @timestamp DESC`
     .inlineParams()
     .print('pipe-multiline');
 
@@ -38,11 +40,14 @@ export const mobilePanelDiscoverEsql = (
  */
 export const mobileCrashesDiscoverEsql = (
   filters: MobilePanelFilters,
-  { environment, kind }: { environment?: string; kind?: CrashGroupKind }
+  {
+    environment,
+    kind,
+    indices,
+  }: { environment?: string; kind?: CrashGroupKind; indices: DigitalExperienceIndices }
 ): string =>
-  withEnvironment(crashEventsInDiscoverRange(filters, kind), environment).pipe`SORT ${resultColumn(
-    'crashTime'
-  )} DESC`
+  withEnvironment(crashEventsInDiscoverRange(filters, indices, kind), environment)
+    .pipe`SORT ${resultColumn('crashTime')} DESC`
     .inlineParams()
     .print('pipe-multiline');
 
@@ -53,10 +58,13 @@ export const mobileCrashesDiscoverEsql = (
 export const mobileSessionDiscoverEsql = ({
   serviceName,
   sessionId,
+  indices,
 }: {
   serviceName: string;
   sessionId: string;
+  indices: DigitalExperienceIndices;
 }): string =>
-  mobileSessionDocuments({ serviceName, sessionId }).pipe`SORT @timestamp ASC`
+  mobileSessionDocuments({ serviceName, sessionId }, mobileDocuments({ indices }))
+    .pipe`SORT @timestamp ASC`
     .inlineParams()
     .print('pipe-multiline');

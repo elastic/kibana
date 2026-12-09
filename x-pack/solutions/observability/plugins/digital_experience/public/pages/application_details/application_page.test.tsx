@@ -113,6 +113,12 @@ jest.mock('../sessions/sessions_tab', () => {
 });
 // Its own test covers the settings; here the page only has to place them.
 jest.mock('../sessions/hooks/use_sessions_settings_menu');
+jest.mock('../../hooks/use_remote_clusters_settings_menu', () => ({
+  useRemoteClustersSettingsMenu: () => ({ menuItem: undefined, flyout: null }),
+}));
+jest.mock('../../components/remote_clusters/remote_clusters_callout', () => ({
+  RemoteClustersCallout: () => null,
+}));
 jest.mock('../../hooks/use_time_range', () => {
   return {
     ...jest.requireActual('../../hooks/use_time_range'),

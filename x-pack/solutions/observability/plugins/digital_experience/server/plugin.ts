@@ -8,6 +8,7 @@
 import type {
   CoreSetup,
   CoreStart,
+  KibanaRequest,
   Logger,
   PluginInitializerContext,
   Plugin as PluginType,
@@ -17,6 +18,7 @@ import type {
   PluginStartContract as ActionsPluginStart,
 } from '@kbn/actions-plugin/server';
 import type { ApmDataAccessPluginSetup } from '@kbn/apm-data-access-plugin/server';
+import type { CPSServerSetup } from '@kbn/cps/server';
 import type { EncryptedSavedObjectsPluginSetup } from '@kbn/encrypted-saved-objects-plugin/server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
@@ -35,11 +37,13 @@ import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugi
 import { DigitalExperienceLocatorDefinition } from '../common/locator';
 import type { DigitalExperienceConfig } from './config';
 import { describeError } from './lib/helpers/errors';
+import { getIndices } from './lib/helpers/get_indices';
 import { MANAGED_WORKFLOW_OWNER } from './lib/report/scheduled_reports_service';
 import { registerDigitalExperienceFeature } from './register_feature';
 import { getGlobalDigitalExperienceServerRouteRepository } from './routes/get_global_digital_experience_route_repository';
 import { sessionsSettingsSavedObjectType } from './saved_objects';
 import { savedViewSavedObjectType } from './saved_objects/saved_view';
+import { settingsSavedObjectType } from './saved_objects/settings';
 import { SESSIONS_PLATFORMS } from './services/sessions/sessions_platforms';
 import { createSessionsSetUpBackoff } from './services/sessions/sessions_set_up_backoff';
 import { createSessionsSettingsGetter } from './services/sessions/sessions_settings';
@@ -55,6 +59,8 @@ interface DigitalExperienceSetupDeps {
   apmDataAccess?: ApmDataAccessPluginSetup;
   /** Optional: only its presence is read, as the Classic RUM source needs it. */
   ux?: unknown;
+  /** Optional: says whether cross-project search is on, which routes the searches by space. */
+  cps?: CPSServerSetup;
   /** Optional: it runs the summaries task, so sessions need it. */
   taskManager?: TaskManagerSetupContract;
   /** Optional: without it, or without an encryption key, the task's API key can't be stored. */
@@ -96,16 +102,32 @@ export class Plugin implements PluginType<
     registerDigitalExperienceFeature(plugins.features);
     // Always registered, not behind a setting, so the saved objects check sees the type.
     core.savedObjects.registerType(savedViewSavedObjectType);
+    core.savedObjects.registerType(settingsSavedObjectType);
     core.savedObjects.registerType(sessionsSettingsSavedObjectType);
     // A short URL names its locator, and the server looks it up to create one.
     plugins.share.url.locators.create(new DigitalExperienceLocatorDefinition());
 
     plugins.workflowsExtensions?.registerManagedWorkflowOwner(MANAGED_WORKFLOW_OWNER);
     plugins.workflowsExtensions?.registerStepDefinition(
-      getScorecardReportStepDefinition(this.logger, async () => {
-        const [, pluginsStart] = await core.getStartServices();
-        return pluginsStart.security?.authz;
-      })
+      getScorecardReportStepDefinition(
+        this.logger,
+        async () => {
+          const [, pluginsStart] = await core.getStartServices();
+          return pluginsStart.security?.authz;
+        },
+        async (request) => {
+          const [coreStart] = await core.getStartServices();
+          return getIndices(
+            Promise.resolve({
+              savedObjects: { client: coreStart.savedObjects.getScopedClient(request) },
+              elasticsearch: {
+                client: { asInternalUser: coreStart.elasticsearch.client.asInternalUser },
+              },
+            }),
+            this.logger
+          );
+        }
+      )
     );
     plugins.workflowsExtensions?.registerStepDefinition(renderScorecardPdfStepDefinition());
 
@@ -135,6 +157,11 @@ export class Plugin implements PluginType<
         sessionsSettingsDefaults: this.config.sessions,
         getSessionsSettings,
         sessionsSetUpBackoff: createSessionsSetUpBackoff(),
+        isCrossProjectSearch: () => plugins.cps?.getCpsEnabled() === true,
+        getCpsScopedClient: async (request: KibanaRequest) => {
+          const [coreStart] = await core.getStartServices();
+          return coreStart.elasticsearch.client.asScoped(request, { projectRouting: 'space' });
+        },
         getSessionsServices: async () => {
           const [, pluginsStart] = await core.getStartServices();
           return {

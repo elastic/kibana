@@ -6,7 +6,7 @@
  */
 
 import { getRequestAbortedSignal } from '../get_request_aborted_signal';
-import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from '../../../common/otel_data';
+import { getIndices } from '../../lib/helpers/get_indices';
 import { hasPartialReadAccess } from '../applications/get_partial_access';
 import type { DigitalExperienceRouteHandlerResources } from '../create_digital_experience_server_route';
 
@@ -26,7 +26,11 @@ export const isMobilePartialRead = async ({
   return hasPartialReadAccess({
     esClient: elasticsearch.client.asCurrentUser,
     internalEsClient: elasticsearch.client.asInternalUser,
-    getIndices: async () => [OTEL_LOGS_INDEX, OTEL_TRACES_INDEX],
+    // Remote clusters' indices are dropped by the check, which can only resolve this cluster's.
+    getIndices: async () => {
+      const indices = await getIndices(context.core, logger);
+      return [indices.logs, indices.traces];
+    },
     signal: getRequestAbortedSignal(request.events.aborted$),
     logger,
   });

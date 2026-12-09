@@ -29,7 +29,7 @@ import {
   putSessionsIndexTemplate,
   sessionsIndexTemplateExists,
 } from './sessions_index';
-import type { SessionsPlatform } from './sessions_platforms';
+import { withKibanaUrl, type SessionsPlatform } from './sessions_platforms';
 import {
   INITIAL_WINDOW_MS,
   summarizeSessions,
@@ -481,7 +481,7 @@ export const registerSessionsTask = ({
           const [coreStart] = await core.getStartServices();
           const { frequency, concurrency, retention } = await getSettings();
           const result = await runSessionsTask({
-            platform,
+            platform: withKibanaUrl(platform, coreStart.http.basePath.publicBaseUrl),
             state: taskInstance.state,
             esClient: fakeRequest
               ? coreStart.elasticsearch.client.asScoped(fakeRequest).asCurrentUser

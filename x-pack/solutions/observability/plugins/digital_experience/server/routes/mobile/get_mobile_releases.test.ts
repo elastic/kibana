@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../common/indices';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import {
   createTracedEsClientMock,
@@ -63,6 +64,7 @@ const setup = ({
   const run = (release?: string) =>
     getMobileReleases({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'shop-mobile', release },
       start: START,
       end: END,

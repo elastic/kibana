@@ -6,11 +6,11 @@
  */
 
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
+import type { DigitalExperienceIndices } from '../../../common/indices';
 import { mobileDocuments } from '../../../common/mobile/documents';
 import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../common/mobile/fields';
 import { mobilePanelQuery, type MobilePanelFilters } from '../../../common/mobile/filters';
 import { withFreezeSeries, type FreezeSeriesRow } from '../../../common/mobile/freezes';
-import { OTEL_LOGS_INDEX } from '../../../common/otel_data';
 import type { MobileFreezesPoint, MobileFreezesResponse } from '../../../common/types/mobile';
 import { runEsql, timeFilter } from '../../lib/esql';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
@@ -22,6 +22,7 @@ import {
 
 export interface GetMobileFreezesParams {
   esClient: TracedElasticsearchClient;
+  indices: DigitalExperienceIndices;
   filters: MobilePanelFilters;
   start: number;
   end: number;
@@ -47,6 +48,7 @@ const toPoints = (rows: readonly FreezeSeriesRow[]): MobileFreezesPoint[] => {
 /** The ANRs and hangs per bucket of the range, every bucket included, and their totals. */
 export const getMobileFreezes = async ({
   esClient,
+  indices,
   filters,
   start,
   end,
@@ -63,14 +65,15 @@ export const getMobileFreezes = async ({
     end,
     interval: histogram.interval,
     timeZone,
-    indices: [OTEL_LOGS_INDEX],
+    indices,
+    logsOnly: true,
   });
   bucketTimestamps.catch(() => {});
   const rows = await runEsql<FreezeSeriesRow>(
     esClient,
     'get_mobile_freezes',
     withFreezeSeries(
-      mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] })),
+      mobilePanelQuery(filters, mobileDocuments({ indices, logsOnly: true })),
       histogram.interval
     ),
     // Lucene skips the logs without a kind before ES|QL reads them; `exists` matches none where the

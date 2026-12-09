@@ -55,6 +55,7 @@ import { describeError } from '../../lib/helpers/errors';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
 import { LOAD_FAILED_MESSAGE, toReadError } from '../read_error';
 import { serviceNameParam } from '../params';
+import { getIndices } from '../../lib/helpers/get_indices';
 import { getSession, getSessionVisitMatches, getSessionVisits } from './get_session';
 import { listSessions } from './list_sessions';
 import { InvalidReplayCursorError, getSessionReplayEvents } from './session_replay';
@@ -423,6 +424,7 @@ const listRoute = createDigitalExperienceServerRoute({
   ),
   handler: async ({ context, params, logger }): Promise<SessionListResponse> => {
     const { elasticsearch } = await context.core;
+    const indices = await getIndices(context.core, logger);
     const {
       browser,
       os,
@@ -441,6 +443,7 @@ const listRoute = createDigitalExperienceServerRoute({
     try {
       return await listSessions(elasticsearch.client.asCurrentUser, {
         ...query,
+        indices,
         serviceName: params.path.serviceName,
         facets: { browsers: browser, os, countries: country, entryPages: entryPage },
         filters: {
@@ -474,9 +477,10 @@ const detailRoute = createDigitalExperienceServerRoute({
   ),
   handler: async ({ context, params, logger }): Promise<SessionDetailResponse> => {
     const { elasticsearch } = await context.core;
+    const indices = await getIndices(context.core, logger);
     let session: SessionDetailResponse | null;
     try {
-      session = await getSession(elasticsearch.client.asCurrentUser, params.path);
+      session = await getSession(elasticsearch.client.asCurrentUser, { ...params.path, indices });
     } catch (error) {
       throw toReadError(error, logger, `session [${params.path.sessionId}]`);
     }
@@ -506,11 +510,12 @@ const visitsRoute = createDigitalExperienceServerRoute({
   ),
   handler: async ({ context, params, logger }): Promise<SessionVisitsResponse> => {
     const { elasticsearch } = await context.core;
+    const indices = await getIndices(context.core, logger);
     let visits: SessionVisitsResponse | null;
     try {
       visits = await getSessionVisits(
         elasticsearch.client.asCurrentUser,
-        params.path,
+        { ...params.path, indices },
         params.body.startTimes
       );
     } catch (error) {
@@ -542,11 +547,12 @@ const visitMatchesRoute = createDigitalExperienceServerRoute({
   ),
   handler: async ({ context, params, logger }): Promise<SessionVisitMatchesResponse> => {
     const { elasticsearch } = await context.core;
+    const indices = await getIndices(context.core, logger);
     let matches: SessionVisitMatchesResponse | null;
     try {
       matches = await getSessionVisitMatches(
         elasticsearch.client.asCurrentUser,
-        params.path,
+        { ...params.path, indices },
         params.body
       );
     } catch (error) {
@@ -580,9 +586,11 @@ const replayEventsRoute = createDigitalExperienceServerRoute({
   ),
   handler: async ({ context, params, logger }): Promise<SessionReplayEventsResponse> => {
     const { elasticsearch } = await context.core;
+    const indices = await getIndices(context.core, logger);
     try {
       return await getSessionReplayEvents(elasticsearch.client.asCurrentUser, {
         ...params.path,
+        indices,
         cursor: params.query?.cursor,
         logger,
       });

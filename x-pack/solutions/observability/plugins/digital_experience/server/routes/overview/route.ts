@@ -7,6 +7,7 @@
 
 import { lazySchema, z } from '@kbn/zod/v4';
 import { getRequestAbortedSignal } from '../get_request_aborted_signal';
+import { getIndices } from '../../lib/helpers/get_indices';
 import { OVERVIEW_PERCENTILES } from '../../../common/overview_filters';
 import { readOverviewFilters } from '../../../common/overview_filters_param';
 import type {
@@ -85,9 +86,10 @@ const overviewRoute = createDigitalExperienceServerRoute({
     const start = Date.parse(params.query.start);
     const end = Date.parse(params.query.end);
 
-    const [{ elasticsearch }, summaries] = await Promise.all([
+    const [{ elasticsearch }, summaries, indices] = await Promise.all([
       context.core,
       getSessionsServices().then(({ taskManager }) => getSummariesReach(taskManager, logger)),
+      getIndices(context.core, logger),
     ]);
     const esClient = elasticsearch.client.asCurrentUser;
     const signal = getRequestAbortedSignal(request.events.aborted$);
@@ -104,6 +106,7 @@ const overviewRoute = createDigitalExperienceServerRoute({
       histogram: { interval: getHistogramInterval(start, end), timeZone },
       signal,
       summaries,
+      indices,
     });
   },
 });
@@ -153,6 +156,7 @@ const entryPagesRoute = createDigitalExperienceServerRoute({
   handler: async ({ params, context, logger, request }): Promise<ApplicationEntryPagesResponse> => {
     const { elasticsearch } = await context.core;
     const { start, end, environment, filters } = params.query;
+    const indices = await getIndices(context.core, logger);
     try {
       return await getEntryPages(
         elasticsearch.client.asCurrentUser,
@@ -162,6 +166,7 @@ const entryPagesRoute = createDigitalExperienceServerRoute({
           end: Date.parse(end),
           environment,
           filters: readOverviewFilters(filters),
+          indices,
         },
         getRequestAbortedSignal(request.events.aborted$)
       );

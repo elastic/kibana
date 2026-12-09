@@ -15,6 +15,7 @@ import type {
   ObservabilitySharedPluginSetup,
   ObservabilitySharedPluginStart,
 } from '@kbn/observability-shared-plugin/public';
+import type { CPSPluginStart } from '@kbn/cps/public';
 import type { SharePluginSetup, SharePluginStart } from '@kbn/share-plugin/public';
 import type { TriggersAndActionsUIPublicPluginStart } from '@kbn/triggers-actions-ui-plugin/public';
 import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';
@@ -44,6 +45,8 @@ export interface DigitalExperienceStartDeps {
    */
   dashboard?: DashboardStart;
   lens?: LensPublicStart;
+  /** Optional: present on serverless, where cross-project search can be on. */
+  cps?: CPSPluginStart;
   /** Optional: checks Workflows license availability without listing connectors on page load. */
   licensing?: LicensingPluginStart;
   /** Optional: present when Workflows is enabled in Kibana. */

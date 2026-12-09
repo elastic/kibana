@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES, resolveIndices } from '../../../common/indices';
 import type { SearchRequest, SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { REPLAY_INDEX } from '../../../common/otel_data';
@@ -670,7 +671,7 @@ describe('getSession and getSessionVisits', () => {
     });
 
   const skeletonEvents = [events[0], events[1], events[2], events[4]];
-  const params = { serviceName: 'web', sessionId: 'abc' };
+  const params = { serviceName: 'web', sessionId: 'abc', indices: LOCAL_INDICES };
 
   describe('getSession', () => {
     it('returns null when the session is not in the sessions index', async () => {
@@ -689,6 +690,27 @@ describe('getSession and getSessionVisits', () => {
             filter: [{ term: { 'service.name': 'web' } }, { term: { 'session.id': 'abc' } }],
           },
         },
+      });
+    });
+
+    it('reads the events from the cluster its summary was found on', async () => {
+      const remote = resolveIndices(['eu-west']);
+      const summary = summaryResponse(sessionSource({ start_time: START, end_time: at(10_000) }));
+      summary.hits.hits[0]._index = 'eu-west:digital-experience-sessions-browser-1';
+      client.search.mockImplementation(async (request?: SearchRequest) =>
+        request?.index === remote.browserSessions ? summary : eventsResponse([])
+      );
+
+      await getSession(client, { ...params, indices: remote });
+
+      const [lookup, ...reads] = client.search.mock.calls.map(([request]) => request?.index);
+      // The summary is looked up on every cluster searched, the events on its own alone.
+      expect(lookup).toBe(
+        'digital-experience-sessions-browser-*,eu-west:digital-experience-sessions-browser-*'
+      );
+      expect(reads.length).toBeGreaterThan(0);
+      reads.forEach((index) => {
+        expect(index).toEqual(['eu-west:traces-*.otel-*', 'eu-west:logs-*.otel-*']);
       });
     });
 

@@ -17,6 +17,8 @@ import type {
   MobileCrashGroupDetailResponse,
 } from '../../../../common/types/mobile';
 import { useDiscoverHref } from '../../../hooks/use_discover_href';
+import { useIndices } from '../../../hooks/use_indices';
+import { LOCAL_INDICES } from '../../../../common/indices';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
 import { MobileCrashFlyout } from './mobile_crash_flyout';
@@ -24,6 +26,7 @@ import { useMobileCrashGroup, type MobileCrashGroupState } from './use_mobile_cr
 
 jest.mock('../../../hooks/use_kibana_services');
 jest.mock('../../../hooks/use_discover_href');
+jest.mock('../../../hooks/use_indices');
 jest.mock('./use_mobile_crash_group');
 
 const CRASH_TIME = '2021-01-18T12:30:00.000Z';
@@ -137,6 +140,9 @@ beforeEach(() => {
     uiSettings: createUiSettingsMock(),
   } as unknown as ReturnType<typeof useKibanaServices>);
   jest.mocked(useDiscoverHref).mockReturnValue('/app/discover#/session');
+  jest
+    .mocked(useIndices)
+    .mockReturnValue({ indices: LOCAL_INDICES, isLoading: false, isCrossProjectSearch: false });
   mockDetail({});
 });
 

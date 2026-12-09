@@ -27,6 +27,7 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { useAbortableAsync } from '@kbn/react-hooks';
 import { KbnWarningCallout } from '@kbn/ui-callout';
 import type { AppHeaderBadge, AppHeaderMetadataItems } from '@kbn/app-header';
+import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../common/feature';
 import type { SessionDetailResponse, SessionSummary as Session } from '../../../common/sessions';
 import { useRouteBreadcrumb } from '../../breadcrumbs/use_route_breadcrumb';
 import { LoadErrorPrompt } from '../../components/load_error_prompt';
@@ -37,6 +38,7 @@ import { useDiscoverHref } from '../../hooks/use_discover_href';
 import { usePersistedChoice } from '../../hooks/use_persisted_choice';
 import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_params';
 import { useFormatters } from '../../hooks/use_formatters';
+import { useIndices } from '../../hooks/use_indices';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { ANONYMOUS_USER, OPEN_IN_DISCOVER_LABEL, SESSIONS_LABEL } from '../../labels';
 import { sessionSignals, shortSessionId, type SessionSignal } from '../../utils/describe_session';
@@ -140,6 +142,20 @@ const BADGE_TOOLTIPS: Partial<Record<SessionSignal['id'], string>> = {
 
 /** What kind of session it is, at a glance: its errors, failed requests, bounce and environment. */
 const sessionBadges = (session: Session): AppHeaderBadge[] => [
+  // First, as the header shows the first few badges and folds the rest: where the session lives
+  // is what a session of a remote cluster is opened for, before what happened in it.
+  ...(session.cluster
+    ? [
+        {
+          label: session.cluster,
+          tooltip: i18n.translate('xpack.digitalExperience.sessionDetail.badges.clusterTooltip', {
+            defaultMessage: 'The remote cluster this session lives on',
+          }),
+          color: 'hollow' as const,
+          'data-test-subj': 'digitalExperienceSessionBadge-cluster',
+        },
+      ]
+    : []),
   ...sessionSignals(session).map((signal) => ({
     label: badgeLabel(signal),
     tooltip: BADGE_TOOLTIPS[signal.id],
@@ -160,6 +176,20 @@ const sessionBadges = (session: Session): AppHeaderBadge[] => [
       ]
     : []),
 ];
+
+/**
+ * Where the session opens in the Kibana of the cluster it lives on: its page there, for a session
+ * found through a remote cluster whose summary names its Kibana. None for this cluster's own.
+ */
+export const remoteSessionHref = (session: Session | undefined): string | undefined => {
+  if (!session?.cluster || !session.kibanaUrl) {
+    return undefined;
+  }
+  const base = session.kibanaUrl.replace(/\/+$/, '');
+  return `${base}/app/${DIGITAL_EXPERIENCE_FEATURE_ID}/${encodeURIComponent(
+    session.serviceName
+  )}/sessions/${encodeURIComponent(session.sessionId)}?source=otel`;
+};
 
 const ID_COPIED_LABEL = i18n.translate('xpack.digitalExperience.sessionDetail.idCopiedToast', {
   defaultMessage: 'Session ID copied',
@@ -734,8 +764,11 @@ export function SessionDetailPage({
     () => (session ? sessionTimeRange(session) : undefined),
     [session]
   );
+  const { indices, isLoading: isIndicesLoading } = useIndices();
+  // No link until the indices are known, so it never reads this cluster alone.
+  const remoteHref = remoteSessionHref(session);
   const discoverHref = useDiscoverHref(
-    session ? sessionEsqlQuery(session) : undefined,
+    session && !isIndicesLoading ? sessionEsqlQuery(session, indices) : undefined,
     discoverTimeRange
   );
   const copyIdItem = {
@@ -797,6 +830,24 @@ export function SessionDetailPage({
                 testId: 'digitalExperienceSessionsListToggle',
                 ebt: { action: DIGITAL_EXPERIENCE_EBT_ACTIONS.TOGGLE_SESSIONS_LIST },
               },
+              ...(remoteHref
+                ? [
+                    {
+                      id: 'openInRemoteKibana',
+                      order: 3,
+                      label: i18n.translate(
+                        'xpack.digitalExperience.sessionDetail.openInRemoteKibana',
+                        {
+                          defaultMessage: 'Open in {cluster}',
+                          values: { cluster: session?.cluster ?? '' },
+                        }
+                      ),
+                      iconType: 'external',
+                      href: remoteHref,
+                      testId: 'digitalExperienceSessionOpenInRemoteKibana',
+                    },
+                  ]
+                : []),
               ...(discoverHref
                 ? [
                     {

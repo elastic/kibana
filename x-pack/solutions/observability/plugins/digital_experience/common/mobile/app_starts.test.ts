@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../indices';
+import { mobileDocuments } from './documents';
 import { mobilePanelQuery } from './filters';
 import {
   MAX_APP_START_MS,
@@ -14,7 +16,8 @@ import {
   withAppStartSeries,
 } from './app_starts';
 
-const query = () => mobilePanelQuery({ serviceName: 'shop-mobile' });
+const query = () =>
+  mobilePanelQuery({ serviceName: 'shop-mobile' }, mobileDocuments({ indices: LOCAL_INDICES }));
 
 const normalized = (text: string) => text.replace(/\s+/g, ' ');
 

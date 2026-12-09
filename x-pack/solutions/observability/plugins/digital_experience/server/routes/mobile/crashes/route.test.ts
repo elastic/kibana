@@ -61,6 +61,7 @@ const runHandler = (query: Record<string, string> = { start: START, end: END }) 
     isServerless: false,
     isUxEnabled: true,
     logger: loggingSystemMock.createLogger(),
+    isCrossProjectSearch: () => false,
   });
 };
 
@@ -179,6 +180,7 @@ describe('mobile crash group route', () => {
       isServerless: false,
       isUxEnabled: true,
       logger: loggingSystemMock.createLogger(),
+      isCrossProjectSearch: () => false,
     });
   };
 

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../../common/indices';
 import {
   createTracedEsClientMock,
   esqlResponse,
@@ -16,10 +17,13 @@ import { toApplication } from './to_application';
 import type { MobileApplicationRow } from './to_application';
 
 describe('applicationsQuery', () => {
-  const { query } = applicationsQuery({
-    start: Date.parse('2021-01-18T00:00:00.000Z'),
-    end: Date.parse('2021-01-19T00:00:00.000Z'),
-  }).toRequest();
+  const { query } = applicationsQuery(
+    {
+      start: Date.parse('2021-01-18T00:00:00.000Z'),
+      end: Date.parse('2021-01-19T00:00:00.000Z'),
+    },
+    LOCAL_INDICES
+  ).toRequest();
 
   it('reads unmapped fields as null, so a field no app sent counts 0 instead of failing', () => {
     expect(query).toMatch(/^SET unmapped_fields = "nullify";/);
@@ -47,14 +51,14 @@ describe('latestReleasesQuery', () => {
   };
 
   it('picks one release per application, any platform, up to the applications cap', () => {
-    const { query } = latestReleasesQuery(range).toRequest();
+    const { query } = latestReleasesQuery(range, LOCAL_INDICES).toRequest();
 
     expect(query).toMatch(/\| STATS numeric_release = [^|]+ BY `service.name`/);
     expect(query).toMatch(/\| KEEP `service\.name`, latest_release \| LIMIT 1000$/);
   });
 
   it('counts a delayed iOS crash for the release in its report, when it crashed', () => {
-    const { query, params } = latestReleasesQuery(range).toRequest();
+    const { query, params } = latestReleasesQuery(range, LOCAL_INDICES).toRequest();
 
     expect(query.indexOf('LIKE "Incident Identifier:*"')).toBeLessThan(
       query.indexOf('numeric_release')
@@ -66,7 +70,7 @@ describe('latestReleasesQuery', () => {
   });
 
   it('counts an iOS report without a release on no release, as its resource is the next launch', () => {
-    const { query } = latestReleasesQuery(range).toRequest();
+    const { query } = latestReleasesQuery(range, LOCAL_INDICES).toRequest();
 
     expect(query).toContain(
       '| EVAL `service.version` = CASE(crash_release IS NULL, TO_STRING(`service.version`), CASE(crash_release != "", crash_release, NULL))'
@@ -74,7 +78,7 @@ describe('latestReleasesQuery', () => {
   });
 
   it('names no application, which the filter narrows to, so the query text never changes', () => {
-    const { query } = latestReleasesQuery(range).toRequest();
+    const { query } = latestReleasesQuery(range, LOCAL_INDICES).toRequest();
 
     expect(query).not.toContain('`service.name` IN');
   });
@@ -149,7 +153,7 @@ describe('getMobileApplications', () => {
     const { client, esClient } = createTracedEsClientMock();
     client.esql.query.mockResolvedValue(esqlResponse([]));
 
-    const result = await getMobileApplications({ esClient, ...range });
+    const result = await getMobileApplications({ esClient, indices: LOCAL_INDICES, ...range });
 
     expect(result).toEqual({ applications: [], environments: [] });
     expect(client.esql.query).toHaveBeenCalledTimes(2);
@@ -159,9 +163,9 @@ describe('getMobileApplications', () => {
     const { client, esClient } = createTracedEsClientMock();
     client.esql.query.mockRejectedValue(new Error('security_exception'));
 
-    await expect(getMobileApplications({ esClient, ...range })).rejects.toThrow(
-      'security_exception'
-    );
+    await expect(
+      getMobileApplications({ esClient, indices: LOCAL_INDICES, ...range })
+    ).rejects.toThrow('security_exception');
   });
 
   it('merges the application, environment, latest release and previous crash-free queries', async () => {
@@ -193,7 +197,7 @@ describe('getMobileApplications', () => {
         esqlResponse([{ 'service.name': 'trailmap-android', sessions: 2, crashed_sessions: 0 }])
       );
 
-    const result = await getMobileApplications({ esClient, ...range });
+    const result = await getMobileApplications({ esClient, indices: LOCAL_INDICES, ...range });
 
     expect(result.environments).toEqual(['production', 'ENVIRONMENT_NOT_DEFINED']);
     expect(result.applications).toEqual([
@@ -241,7 +245,7 @@ describe('getMobileApplications', () => {
         .mockResolvedValueOnce(esqlResponse([]))
         .mockResolvedValueOnce(esqlResponse([]))
         .mockResolvedValueOnce(esqlResponse([]));
-      await getMobileApplications({ esClient, ...range });
+      await getMobileApplications({ esClient, indices: LOCAL_INDICES, ...range });
       const [[request]] = client.esql.query.mock.calls.slice(2);
       return request;
     };

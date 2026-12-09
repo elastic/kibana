@@ -324,6 +324,54 @@ on serverless and stateful.
   freeze's detail adds the latest freeze's duration, threshold and whether it killed the app
   (`elastic.error.fatal`, proposed to the SDKs and read with `TO_BOOLEAN`).
 
+## Cross-cluster search
+
+Large deployments keep their data in one cluster per region and look at it from a central Kibana.
+Digital Experience can search the remote clusters of the cluster Kibana is connected to, with
+cross-cluster search (CCS), besides its own.
+
+**Setting it up.** Someone with the Digital Experience `all` privilege opens the header menu of the
+Applications list or an application ("Remote clusters"), and either searches every remote cluster
+(a wildcard, so clusters added later are included) or selects some. The choice is saved per space
+(`digital-experience-settings`, one object per space, read with the Digital Experience privileges;
+`GET` and `PUT /internal/digital_experience/settings`). The remote clusters to pick from are
+`GET _remote/info`'s, read as the internal user, and a selected cluster that was removed is marked
+in the picker. Nothing is searched but this cluster until a space chooses.
+
+**What is searched.** `common/indices.ts` resolves every index expression the views read
+(`DigitalExperienceIndices`): this cluster's patterns first, then the same pattern on each remote
+cluster (`logs-*.otel-*,eu-west:logs-*.otel-*`, or `*:` for all). Routes get them from
+`getIndices(context.core)` (`toApplicationSearch` fills them for the application tabs), and the
+browser from `useIndices()`, which reads the same settings and applies the same rule, so a Lens
+panel, a Discover link and a route read the same indices. A selection is narrowed to the clusters
+this cluster still has before it is searched, because an alias that does not exist fails the whole
+search (a wildcard that matches none does not). It is not narrowed to the connected ones:
+Elasticsearch connects to a remote cluster when a search first needs it, and again after the
+connection drops, so an idle cluster reads as not connected in `_remote/info` until it is searched.
+
+- **Replay records** are left out of what counts what users did on every cluster:
+  `-eu-west:logs-rum.replay.otel-*` names the cluster, as a local exclusion does not remove the
+  remote copy.
+- **Session summaries** are built by each cluster's own task (see [Sessions](#sessions)), which only
+  reads its own raw events, and the views read `digital-experience-sessions-*` on every selected
+  cluster. A remote cluster needs Kibana with sessions turned on to have any.
+- **Session detail and replay.** A session lives on one cluster. The summary is looked up across the
+  selected clusters, the `_index` of the hit (`eu-west:digital-experience-sessions-browser-1-…`)
+  names the cluster that owns it, and the session's events are read from that cluster only. The
+  replay records are read across the selected clusters, as one session's sit on one of them.
+- **Left on this cluster:** the summaries task and its source checks, the ingest estimate, and
+  scheduled scorecard reports, which have no request to read the space's settings from.
+- **Privileges.** Users need what the docs name for cross-cluster search on each remote cluster:
+  `read` on `logs-*.otel-*`, `traces-*.otel-*` and `digital-experience-sessions-*` as a remote index
+  privilege (`remote_indices`) of their role.
+
+**When a cluster is down.** Clusters need `skip_unavailable: true` (the default), so a search skips
+a cluster that is down instead of failing: ES|QL answers with `is_partial: true`, and a search with
+the cluster `skipped`. `GET /internal/digital_experience/settings/clusters` probes the selected
+clusters as the user, and the callout under the header of the Applications list and the application
+pages names the ones that are not connected ("Showing partial results") and the connected ones with
+no session summaries. Without the callout's data (the probe fails), nothing is shown.
+
 ## Pages
 
 ### Applications (`/`)

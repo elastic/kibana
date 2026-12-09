@@ -29,7 +29,6 @@ import {
   type HangRateRow,
 } from '../../../common/mobile/freezes';
 import { shareOf } from '../../../common/mobile/series';
-import { OTEL_LOGS_INDEX } from '../../../common/otel_data';
 import type {
   MobileAnrRatePoint,
   MobileDeviceAnrRate,
@@ -134,6 +133,7 @@ const toHangDurations = (
  */
 export const getMobileFreezeRates = async ({
   esClient,
+  indices,
   filters,
   start,
   end,
@@ -147,6 +147,7 @@ export const getMobileFreezeRates = async ({
   // cheap, the daily rates per device model aren't
   const reports = await getFreezeReports({
     esClient,
+    indices,
     serviceName: filters.serviceName,
     start,
     end,
@@ -158,7 +159,7 @@ export const getMobileFreezeRates = async ({
     runEsql<AnrRateRow>(
       esClient,
       'get_mobile_anr_rates',
-      withAnrRates(mobilePanelQuery(filters), isDailyAnr),
+      withAnrRates(mobilePanelQuery(filters, mobileDocuments({ indices })), isDailyAnr),
       filter,
       timeZone
     ),
@@ -166,14 +167,17 @@ export const getMobileFreezeRates = async ({
     runEsql<HangRateRow>(
       esClient,
       'get_mobile_hang_rates',
-      withHangRates(mobilePanelQuery(filters)),
+      withHangRates(mobilePanelQuery(filters, mobileDocuments({ indices }))),
       filter
     ),
     reports.anr
       ? runEsql<DeviceAnrRateRow>(
           esClient,
           'get_mobile_device_anr_rates',
-          withDeviceAnrRates(mobilePanelQuery(filters), isDaily ? completeDays : undefined),
+          withDeviceAnrRates(
+            mobilePanelQuery(filters, mobileDocuments({ indices })),
+            isDaily ? completeDays : undefined
+          ),
           filter,
           timeZone
         )
@@ -183,7 +187,7 @@ export const getMobileFreezeRates = async ({
           esClient,
           'get_mobile_hang_durations',
           withHangDurations(
-            mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] }))
+            mobilePanelQuery(filters, mobileDocuments({ indices, logsOnly: true }))
           ),
           // Hangs are logs with a kind, as the freezes route reads them
           { bool: { filter: [filter, { exists: { field: MOBILE_FIELDS.errorKind } }] } }

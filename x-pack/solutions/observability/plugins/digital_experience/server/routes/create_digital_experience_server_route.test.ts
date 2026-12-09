@@ -18,13 +18,28 @@ beforeEach(() => {
   logger = loggingSystemMock.createLogger();
 });
 
-const createResources = (flagEnabled: boolean) => {
+const createResources = (flagEnabled: boolean, isCrossProjectSearch = false) => {
   const getBooleanValue = jest.fn().mockResolvedValue(flagEnabled);
+  const request = { id: 'request' };
+  const cpsClient = { id: 'space-routed client' };
+  const getCpsScopedClient = jest.fn().mockResolvedValue(cpsClient);
   return {
     getBooleanValue,
+    request,
+    cpsClient,
+    getCpsScopedClient,
     resources: {
       logger,
-      context: { core: Promise.resolve({ featureFlags: { getBooleanValue } }) },
+      request,
+      context: {
+        core: Promise.resolve({
+          featureFlags: { getBooleanValue },
+          elasticsearch: { client: { id: 'origin client' } },
+        }),
+        licensing: Promise.resolve({ id: 'licensing' }),
+      },
+      isCrossProjectSearch: () => isCrossProjectSearch,
+      getCpsScopedClient,
     },
   };
 };
@@ -120,5 +135,49 @@ describe('createDigitalExperienceServerRoute', () => {
       })
     ).rejects.toBe(aborted);
     expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  describe('cross-project search', () => {
+    const wrap = (handler: jest.Mock) => {
+      const route = createDigitalExperienceServerRoute({
+        endpoint: ENDPOINT,
+        options: { access: 'internal' },
+        security: { authz: { enabled: false, reason: 'test' } },
+        handler,
+      });
+      return route[ENDPOINT].handler as unknown as (resources: unknown) => Promise<unknown>;
+    };
+
+    it("routes the request's Elasticsearch client by space, and marks it for the views", async () => {
+      const handler = jest.fn().mockResolvedValue({ ok: true });
+      const { resources, request, cpsClient, getCpsScopedClient } = createResources(true, true);
+
+      await wrap(handler)(resources);
+
+      expect(getCpsScopedClient).toHaveBeenCalledWith(request);
+      const [{ context }] = handler.mock.calls[0];
+      await expect(context.core).resolves.toEqual(
+        expect.objectContaining({
+          elasticsearch: { client: cpsClient },
+          isCrossProjectSearch: true,
+        })
+      );
+      // The rest of the context is the request's own.
+      await expect(context.licensing).resolves.toEqual({ id: 'licensing' });
+    });
+
+    it('leaves the client as it is without cross-project search', async () => {
+      const handler = jest.fn().mockResolvedValue({ ok: true });
+      const { resources, getCpsScopedClient } = createResources(true, false);
+
+      await wrap(handler)(resources);
+
+      expect(getCpsScopedClient).not.toHaveBeenCalled();
+      const [{ context }] = handler.mock.calls[0];
+      await expect(context.core).resolves.toEqual(
+        expect.objectContaining({ elasticsearch: { client: { id: 'origin client' } } })
+      );
+      await expect(context.core).resolves.not.toHaveProperty('isCrossProjectSearch');
+    });
   });
 });

@@ -62,6 +62,7 @@ const runHandler = ({
     isServerless: false,
     isUxEnabled: true,
     logger: loggingSystemMock.createLogger(),
+    isCrossProjectSearch: () => false,
     getSessionsServices: async () => ({ taskManager: undefined }),
   });
 };
@@ -381,6 +382,7 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview/k
       },
       request: { events: { aborted$: NEVER } },
       logger: loggingSystemMock.createLogger(),
+      isCrossProjectSearch: () => false,
       getSessionsServices: async () => ({ taskManager: undefined }),
     });
 

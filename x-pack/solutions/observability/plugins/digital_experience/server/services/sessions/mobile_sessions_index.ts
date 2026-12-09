@@ -17,6 +17,8 @@ import { count, keyword, sessionsMetaOf } from './sessions_index';
 /** One mobile session's summary, as the mobile summaries task writes it. */
 export interface MobileSessionDocument {
   session: { id: string };
+  /** The public base URL of the Kibana that built the summary, when it has one. */
+  kibana_url?: string;
   service: { name: string };
   /** Of the session's events; a crash's is when it happened, not when the next launch sent it. */
   start_time: string;
@@ -62,6 +64,7 @@ export const mobileSessionsIndexMappings = {
     http_failed_request_count: count,
     platform: keyword,
     environment: keyword,
+    kibana_url: keyword,
     user: { properties: { key: keyword } },
     app: { properties: { version: keyword, build_id: keyword, installation_id: keyword } },
     device: { properties: { model: keyword, manufacturer: keyword } },

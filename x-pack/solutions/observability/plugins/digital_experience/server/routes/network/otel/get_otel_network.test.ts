@@ -5,10 +5,16 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../../common/indices';
 import { createTracedEsClientMock } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { getOtelNetwork } from './get_otel_network';
 
-const PARAMS = { serviceName: 'shop', start: 10, end: 20 };
+const PARAMS = {
+  indices: LOCAL_INDICES,
+  serviceName: 'shop',
+  start: 10,
+  end: 20,
+};
 
 describe('getOtelNetwork', () => {
   it('searches the OTel logs and traces of the application in parallel', async () => {

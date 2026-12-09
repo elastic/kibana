@@ -7,6 +7,7 @@
 
 import { sumBy } from 'lodash';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
+import type { DigitalExperienceIndices } from '../../../../common/indices';
 import {
   CRASH_BREAKDOWN_TOP,
   crashScanEnd,
@@ -40,6 +41,7 @@ import { runEsql, timeFilter } from '../../../lib/esql';
 
 export interface GetCrashGroupParams {
   esClient: TracedElasticsearchClient;
+  indices: DigitalExperienceIndices;
   filters: MobilePanelFilters;
   fingerprint: string;
   /** The group's type, as its list shows it, when the app knows it; `null` for none. */
@@ -110,6 +112,7 @@ const toTimelineEvent = (row: SessionEventRow, firstMs: number): SessionTimeline
 /** The session events before a crash, oldest first. */
 const getEventsBefore = async (
   esClient: TracedElasticsearchClient,
+  indices: DigitalExperienceIndices,
   serviceName: string,
   { sessionId, time }: MobileCrash
 ): Promise<SessionTimelineEvent[]> => {
@@ -125,6 +128,7 @@ const getEventsBefore = async (
       sessionId,
       before: time,
       limit: SESSION_EVENTS_BEFORE_CRASH,
+      indices,
     }),
     timeFilter(crashMs - SESSIONS_MAX_SESSION_MS, crashMs, undefined)
   );
@@ -139,6 +143,7 @@ const getEventsBefore = async (
  */
 export const getCrashGroup = async ({
   esClient,
+  indices,
   filters,
   fingerprint,
   crashType,
@@ -151,7 +156,7 @@ export const getCrashGroup = async ({
   const storedOnly = !canBeComputedFingerprint(fingerprint);
   // `pipe` appends to the query it's called on, so each query starts from its own.
   const groupCrashes = (types?: ReadonlyArray<string | null>) => {
-    const crashes = crashEvents({ ...filters, start, end }, { kind });
+    const crashes = crashEvents({ ...filters, start, end, indices }, { kind });
     if (storedOnly) {
       return withStoredCrashGroup(crashes, fingerprint);
     }
@@ -204,7 +209,7 @@ export const getCrashGroup = async ({
     breakdown('releases'),
     breakdown('osVersions'),
     breakdown('deviceModels'),
-    getEventsBefore(esClient, filters.serviceName, latestCrash),
+    getEventsBefore(esClient, indices, filters.serviceName, latestCrash),
   ]);
   return { latestCrash, releases, osVersions, deviceModels, beforeCrash };
 };

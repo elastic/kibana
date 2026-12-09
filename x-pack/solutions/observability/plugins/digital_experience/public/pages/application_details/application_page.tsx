@@ -36,6 +36,8 @@ import { NetworkTab } from '../network/network_tab';
 import { REPORT_TEMPLATES } from '../reports/report_templates';
 import { ReportsTab } from '../reports/reports_tab';
 import { ScorecardReport } from '../reports/scorecard/scorecard_report';
+import { RemoteClustersCallout } from '../../components/remote_clusters/remote_clusters_callout';
+import { useRemoteClustersSettingsMenu } from '../../hooks/use_remote_clusters_settings_menu';
 import { useSessionsSettingsMenu } from '../sessions/hooks/use_sessions_settings_menu';
 import { SessionsTab } from '../sessions/sessions_tab';
 import { MobileApplicationPage } from './mobile_overview/mobile_application_page';
@@ -203,6 +205,7 @@ function WebApplicationPage({
     sessionsHref,
   } = useApplicationLinks(serviceName, source);
   const shareAction = useShareAction({ serviceName, source, tab: selectedTab, report });
+  const remoteClustersSettings = useRemoteClustersSettingsMenu();
   const sessionsSettings = useSessionsSettingsMenu({
     enabled: source === APPLICATION_SOURCE.otel && selectedTab === 'sessions',
   });
@@ -281,6 +284,10 @@ function WebApplicationPage({
   };
 
   const getMenu = (): AppHeaderMenu | undefined => {
+    // The settings serve every application, so they're in the menu rather than on the tab.
+    const settingsItems = [remoteClustersSettings.menuItem, sessionsSettings.menuItem].filter(
+      (item): item is NonNullable<typeof item> => item !== undefined
+    );
     if (source === APPLICATION_SOURCE.otel && selectedTab === 'overview') {
       return {
         items: [
@@ -294,11 +301,11 @@ function WebApplicationPage({
             testId: 'digitalExperienceOverviewCompareToggle',
             ebt: { action: DIGITAL_EXPERIENCE_EBT_ACTIONS.TOGGLE_COMPARE },
           },
+          ...settingsItems,
         ],
       };
     }
-    // The settings serve every application, so they're in the menu rather than on the tab.
-    return sessionsSettings.menuItem ? { items: [sessionsSettings.menuItem] } : undefined;
+    return settingsItems.length > 0 ? { items: settingsItems } : undefined;
   };
 
   return (
@@ -316,8 +323,10 @@ function WebApplicationPage({
           'data-test-subj': `digitalExperienceTab-${id}`,
         }))}
       />
+      {!isUnsupportedTab && <RemoteClustersCallout inPageSection />}
       {renderTab()}
       {sessionsSettings.flyout}
+      {remoteClustersSettings.flyout}
     </>
   );
 }

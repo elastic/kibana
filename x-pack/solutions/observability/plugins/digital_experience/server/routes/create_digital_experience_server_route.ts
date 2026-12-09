@@ -9,6 +9,7 @@ import { notFound } from '@hapi/boom';
 import { createServerRouteFactory } from '@kbn/server-route-repository';
 import type { DefaultRouteHandlerResources } from '@kbn/server-route-repository-utils';
 import type { ApmDataAccessPluginSetup } from '@kbn/apm-data-access-plugin/server';
+import type { IScopedClusterClient, KibanaRequest } from '@kbn/core/server';
 import type { AuthorizationServiceSetup } from '@kbn/security-plugin-types-server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import { DIGITAL_EXPERIENCE_ENABLED_FLAG } from '../../common/feature_flags';
@@ -40,7 +41,34 @@ export interface DigitalExperienceRouteHandlerResources extends DefaultRouteHand
   getSessionsServices: () => Promise<SessionsServices>;
   getScheduledReportsServices: () => Promise<ScheduledReportsWorkflowsServices>;
   sessionsSetUpBackoff: SessionsSetUpBackoff;
+  /**
+   * Whether this is a serverless project with cross-project search (CPS) on: its views then read
+   * the projects the space routes to, and not the remote clusters of the space's settings.
+   */
+  isCrossProjectSearch: () => boolean;
+  /** A client of the user whose searches CPS routes to the projects of the request's space. */
+  getCpsScopedClient: (request: KibanaRequest) => Promise<IScopedClusterClient>;
 }
+
+/**
+ * The resources with the request's Elasticsearch client routed to the space's projects under CPS,
+ * so every search of a route reads them, and marked so that the views read the indices of this
+ * project alone: CPS adds the other projects by itself, with no `cluster:` prefix.
+ */
+const withCpsRouting = <T extends DigitalExperienceRouteHandlerResources>(resources: T): T => {
+  const { context, request, isCrossProjectSearch, getCpsScopedClient } = resources;
+  if (!isCrossProjectSearch()) {
+    return resources;
+  }
+  const core = context.core.then(async (coreContext) => ({
+    ...coreContext,
+    elasticsearch: { ...coreContext.elasticsearch, client: await getCpsScopedClient(request) },
+    isCrossProjectSearch: true,
+  }));
+  // Both keep everything else as it is, evaluated when a route asks for it.
+  const routedContext = Object.create(context, { core: { value: core } });
+  return Object.create(resources, { context: { value: routedContext } });
+};
 
 const createServerRoute = createServerRouteFactory<
   DigitalExperienceRouteHandlerResources,
@@ -61,7 +89,7 @@ export const createDigitalExperienceServerRoute: typeof createServerRoute = ({
       }
 
       try {
-        return await handler(resources);
+        return await handler(withCpsRouting(resources));
       } catch (error) {
         const clientError = toClientError(error);
         if (clientError !== error) {

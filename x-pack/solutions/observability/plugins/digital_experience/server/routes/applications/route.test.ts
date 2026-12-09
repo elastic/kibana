@@ -71,6 +71,7 @@ const runHandler = ({
     isServerless,
     isUxEnabled,
     logger: loggingSystemMock.createLogger(),
+    isCrossProjectSearch: () => false,
   });
   return { result, getApmIndices };
 };

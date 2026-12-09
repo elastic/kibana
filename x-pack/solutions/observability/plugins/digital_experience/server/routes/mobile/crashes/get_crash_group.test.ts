@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../../common/indices';
 import {
   CRASH_FINGERPRINT_CASES,
   crashFramesOf,
@@ -98,6 +99,7 @@ describe('getCrashGroup', () => {
 
     const detail = await getCrashGroup({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-ios', osName: 'iOS' },
       fingerprint: FINGERPRINT,
       start: START,
@@ -231,6 +233,7 @@ describe('getCrashGroup', () => {
 
     const detail = await getCrashGroup({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-ios' },
       fingerprint: FINGERPRINT,
       start: START,
@@ -262,6 +265,7 @@ describe('getCrashGroup', () => {
 
     const detail = await getCrashGroup({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-ios' },
       fingerprint: FINGERPRINT,
       start: START,
@@ -286,6 +290,7 @@ describe('getCrashGroup', () => {
 
     const detail = await getCrashGroup({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-ios' },
       fingerprint: FINGERPRINT,
       start: START,
@@ -311,6 +316,7 @@ describe('getCrashGroup', () => {
 
     const detail = await getCrashGroup({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-android' },
       fingerprint: FINGERPRINT,
       start: START,
@@ -344,6 +350,7 @@ describe('getCrashGroup', () => {
 
     const detail = await getCrashGroup({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-ios' },
       fingerprint: FINGERPRINT,
       start: START,
@@ -365,6 +372,7 @@ describe('getCrashGroup', () => {
 
     await getCrashGroup({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-ios' },
       fingerprint: FINGERPRINT,
       start: START,
@@ -386,6 +394,7 @@ describe('getCrashGroup', () => {
 
     await getCrashGroup({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-ios' },
       fingerprint: FINGERPRINT,
       crashType: 'SIGTRAP',
@@ -405,6 +414,7 @@ describe('getCrashGroup', () => {
 
     await getCrashGroup({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-ios' },
       fingerprint: FINGERPRINT,
       crashType: null,
@@ -430,6 +440,7 @@ describe('getCrashGroup', () => {
 
     const detail = await getCrashGroup({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-ios' },
       fingerprint: FINGERPRINT,
       crashType: 'SIGTRAP',
@@ -463,6 +474,7 @@ describe('getCrashGroup', () => {
 
     const detail = await getCrashGroup({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-ios' },
       fingerprint: FINGERPRINT,
       crashType: 'SIGTRAP',
@@ -496,6 +508,7 @@ describe('getCrashGroup', () => {
 
     await getCrashGroup({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-ios' },
       fingerprint: FINGERPRINT,
       crashType: 'SIGTRAP',
@@ -545,6 +558,7 @@ describe('getCrashGroup', () => {
 
       await getCrashGroup({
         esClient,
+        indices: LOCAL_INDICES,
         filters: { serviceName: 'ride-ios' },
         fingerprint: FINGERPRINT,
         crashType: pipe.exception_type,
@@ -573,6 +587,7 @@ describe('getCrashGroup', () => {
 
     await getCrashGroup({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-ios' },
       fingerprint: FINGERPRINT,
       crashType: 'SIGTRAP',
@@ -609,6 +624,7 @@ describe('getCrashGroup', () => {
 
     await getCrashGroup({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-ios' },
       fingerprint: FINGERPRINT,
       crashType: iosHeaderOnlyA.type,
@@ -642,6 +658,7 @@ describe('getCrashGroup', () => {
 
       await getCrashGroup({
         esClient,
+        indices: LOCAL_INDICES,
         filters: { serviceName: 'ride-ios' },
         fingerprint: 'ingest-fingerprint',
         crashType,

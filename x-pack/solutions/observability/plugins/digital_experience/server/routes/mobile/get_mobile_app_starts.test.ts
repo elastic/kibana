@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES, resolveIndices } from '../../../common/indices';
 import {
   createTracedEsClientMock,
   esqlResponse,
@@ -19,9 +20,11 @@ const END = START + 3 * HOUR;
 const setup = ({
   rows = [],
   buckets = [],
+  indices = LOCAL_INDICES,
 }: {
   rows?: Array<Record<string, unknown>>;
   buckets?: number[];
+  indices?: typeof LOCAL_INDICES;
 }) => {
   const { client, esClient } = createTracedEsClientMock();
   client.esql.query.mockResolvedValue(esqlResponse(rows) as never);
@@ -31,6 +34,7 @@ const setup = ({
   const run = () =>
     getMobileAppStarts({
       esClient,
+      indices,
       filters: { serviceName: 'shop-mobile', osName: 'iOS', release: '2.0.0' },
       start: START,
       end: END,
@@ -48,6 +52,23 @@ describe('getMobileAppStarts', () => {
 
     expect((await run()).points).toEqual([]);
     expect(client.search).not.toHaveBeenCalled();
+  });
+
+  it('reads the traces and the logs of the remote clusters too, for the app starts and the buckets', async () => {
+    const { client, run } = setup({
+      rows: [{ bucket: bucket(START), cold_start: 1800, cold_starts: 1 }],
+      indices: resolveIndices(['eu-west']),
+    });
+
+    await run();
+
+    const [[request]] = client.esql.query.mock.calls;
+    expect(request.query).toContain(
+      'FROM traces-*.otel-*, eu-west:traces-*.otel-*, logs-*.otel-*, eu-west:logs-*.otel-* |'
+    );
+    expect(client.search.mock.calls[0][0]).toMatchObject({
+      index: ['traces-*.otel-*,eu-west:traces-*.otel-*', 'logs-*.otel-*,eu-west:logs-*.otel-*'],
+    });
   });
 
   it('gives every bucket its cold and warm average and count, a gap where there were none', async () => {

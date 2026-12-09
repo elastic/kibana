@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../indices';
 import { mobileDocuments } from './documents';
 import {
   crashFreeShareOf,
@@ -21,7 +22,7 @@ const END = Date.parse('2021-01-18T13:00:00.000Z');
 describe('crash rate queries', () => {
   it('counts case-normalized sessions across logs and traces without requiring session.start', () => {
     const query = withCrashRateSeries(
-      mobilePanelRangeQuery({ serviceName: 'shop-mobile' }, START, END),
+      mobilePanelRangeQuery({ serviceName: 'shop-mobile' }, START, END, LOCAL_INDICES),
       {
         value: 300,
         unit: 's',
@@ -38,7 +39,7 @@ describe('crash rate queries', () => {
   });
 
   it('counts only EDOT Android and iOS crash events sent on time, by non-empty lowercased session and installation IDs', () => {
-    const query = mobileDocuments().pipe`STATS ${[
+    const query = mobileDocuments({ indices: LOCAL_INDICES }).pipe`STATS ${[
       crashedSessionsStat(),
       crashedUsersStat(),
     ]}`.toRequest().query;
@@ -55,7 +56,7 @@ describe('crash rate queries', () => {
   });
 
   it('leaves fatal React Native JavaScript errors out of the crashed sessions and users', () => {
-    const query = mobileDocuments().pipe`STATS ${[
+    const query = mobileDocuments({ indices: LOCAL_INDICES }).pipe`STATS ${[
       crashedSessionsStat(),
       crashedUsersStat(),
     ]}`.toRequest().query;
@@ -69,7 +70,8 @@ describe('crash rate queries', () => {
     const { query, params } = mobilePanelRangeQuery(
       { serviceName: 'shop-mobile', osName: 'iOS', release: '8.4.0' },
       START,
-      END
+      END,
+      LOCAL_INDICES
     ).toRequest();
 
     expect(query).not.toContain('FORK');
@@ -97,7 +99,12 @@ describe('crash rate queries', () => {
   });
 
   it("counts an iOS report without a release on its resource's release for the rates", () => {
-    const { query } = mobilePanelRangeQuery({ serviceName: 'shop-mobile' }, START, END).toRequest();
+    const { query } = mobilePanelRangeQuery(
+      { serviceName: 'shop-mobile' },
+      START,
+      END,
+      LOCAL_INDICES
+    ).toRequest();
 
     expect(query).toContain(
       '| EVAL `service.version` = COALESCE(CASE(crash_release != "", crash_release, NULL), TO_STRING(`service.version`)) |'
@@ -106,9 +113,15 @@ describe('crash rate queries', () => {
   });
 
   it('counts an iOS report without a release on no release for the release sightings', () => {
-    const { query } = mobilePanelRangeQuery({ serviceName: 'shop-mobile' }, START, END, {
-      releaseSightings: true,
-    }).toRequest();
+    const { query } = mobilePanelRangeQuery(
+      { serviceName: 'shop-mobile' },
+      START,
+      END,
+      LOCAL_INDICES,
+      {
+        releaseSightings: true,
+      }
+    ).toRequest();
 
     expect(query).toContain(
       '| EVAL `service.version` = CASE(crash_release IS NULL, TO_STRING(`service.version`), CASE(crash_release != "", crash_release, NULL)) | DROP is_crash, crash_release'
@@ -117,7 +130,12 @@ describe('crash rate queries', () => {
   });
 
   it('keeps whether each document is a release sighting: all but an iOS report without a release', () => {
-    const { query } = mobilePanelRangeQuery({ serviceName: 'shop-mobile' }, START, END).toRequest();
+    const { query } = mobilePanelRangeQuery(
+      { serviceName: 'shop-mobile' },
+      START,
+      END,
+      LOCAL_INDICES
+    ).toRequest();
 
     expect(query).toMatch(
       /, release_sighting = COALESCE\(crash_release != "", TRUE\) \| EVAL `service\.version` = /
@@ -129,7 +147,8 @@ describe('crash rate queries', () => {
     const { query, params } = mobilePanelRangeQuery(
       { serviceName: 'shop-mobile' },
       START,
-      END
+      END,
+      LOCAL_INDICES
     ).toRequest();
 
     expect(query).toMatch(/\| DROP is_crash, crash_release$/);

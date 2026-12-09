@@ -18,7 +18,6 @@ import {
   EVENT_EXCEPTION,
   EVENT_NAVIGATION_TIMING,
   EVENT_WEB_VITAL,
-  OTEL_LOGS_INDEX,
   WEB_VITAL_VALUE,
 } from '../../../common/otel_data';
 import { SOURCE_URL_TEMPLATE_FIELD } from '../../../common/otel_source_fields';
@@ -78,10 +77,11 @@ export const worstPagesSearch = ({
   environment,
   filters = {},
   kuery,
+  indices,
 }: ApplicationSearchParams) => {
   const docFilters = documentFilters(filters);
   return {
-    ...otelSearchDefaults(OTEL_LOGS_INDEX),
+    ...otelSearchDefaults(indices.logs),
     ...(docFilters.length > 0 ? { runtime_mappings: filterRuntimeMappings() } : {}),
     query: {
       bool: {

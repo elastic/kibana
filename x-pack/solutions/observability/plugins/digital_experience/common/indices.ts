@@ -1,0 +1,171 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { OTEL_LOGS_INDEX, OTEL_REPLAY_LOGS_INDEX, OTEL_TRACES_INDEX } from './otel_data';
+import { MOBILE_SESSIONS_INDEX_PATTERN, SESSIONS_INDEX_PATTERN } from './sessions';
+
+/** What the settings choose: which remote clusters the views search besides this one. */
+export interface RemoteClustersSettings {
+  /** Search every remote cluster, whichever are added later. */
+  useAllRemoteClusters: boolean;
+  /** The aliases of the remote clusters to search when not all of them are. */
+  selectedRemoteClusters: string[];
+}
+
+export const DEFAULT_REMOTE_CLUSTERS_SETTINGS: RemoteClustersSettings = {
+  useAllRemoteClusters: false,
+  selectedRemoteClusters: [],
+};
+
+/**
+ * A remote cluster of this cluster's settings, and whether it reports itself as connected. That is
+ * not whether it is up: Elasticsearch connects to a remote cluster when a search first needs it,
+ * and again after the connection drops, so an idle cluster reads as not connected.
+ */
+export interface RemoteCluster {
+  name: string;
+  isConnected: boolean;
+}
+
+/** The most remote clusters the settings select, as the picker and the route bound them. */
+export const MAX_SELECTED_REMOTE_CLUSTERS = 100;
+export const REMOTE_CLUSTER_NAME_MAX_LENGTH = 256;
+
+/**
+ * The remote cluster aliases the views search: `*` for all of them, else the selected ones this
+ * cluster still has, as an alias it no longer has fails the whole search. A cluster that is down
+ * stays in: the search skips it (`skip_unavailable`), and searching is what reconnects an idle one.
+ * With the clusters unknown, every selected one is searched.
+ */
+export const getRemoteClusterAliases = (
+  { useAllRemoteClusters, selectedRemoteClusters }: RemoteClustersSettings,
+  remoteClusters?: readonly RemoteCluster[]
+): string[] => {
+  if (useAllRemoteClusters) {
+    return ['*'];
+  }
+  if (!remoteClusters) {
+    return selectedRemoteClusters;
+  }
+  const known = new Set(remoteClusters.map(({ name }) => name));
+  return selectedRemoteClusters.filter((name) => known.has(name));
+};
+
+/**
+ * The index expressions every view reads, each a comma-separated list that an ES|QL `FROM` and the
+ * `index` of a search take alike. They name this cluster's indices first, then the same patterns
+ * on every remote cluster of the setting.
+ */
+export interface DigitalExperienceIndices {
+  /** The OTel logs, replay records included. */
+  logs: string;
+  /** The OTel traces. */
+  traces: string;
+  /** The session replay records. */
+  replay: string;
+  /** The OTel logs without the replay records, for what counts what users did. */
+  telemetryLogs: string;
+  /** The browser session summaries of every version. */
+  browserSessions: string;
+  /** The mobile session summaries of every version. */
+  mobileSessions: string;
+  /** The remote cluster aliases the expressions add; empty when only this cluster is searched. */
+  remoteClusters: readonly string[];
+}
+
+const onEveryCluster = (pattern: string, remoteClusters: readonly string[]): string[] => [
+  pattern,
+  ...remoteClusters.map((alias) => `${alias}:${pattern}`),
+];
+
+const expression = (pattern: string, remoteClusters: readonly string[]): string =>
+  onEveryCluster(pattern, remoteClusters).join(',');
+
+/** `pattern`, without what `excluded` matches, on this cluster and on every remote one. */
+const expressionWithout = (
+  pattern: string,
+  excluded: string,
+  remoteClusters: readonly string[]
+): string =>
+  [
+    ...onEveryCluster(pattern, remoteClusters),
+    ...onEveryCluster(excluded, remoteClusters).map((name) => `-${name}`),
+  ].join(',');
+
+/** The index expressions over this cluster and the given remote clusters. */
+export const resolveIndices = (
+  remoteClusters: readonly string[] = []
+): DigitalExperienceIndices => ({
+  logs: expression(OTEL_LOGS_INDEX, remoteClusters),
+  traces: expression(OTEL_TRACES_INDEX, remoteClusters),
+  replay: expression(OTEL_REPLAY_LOGS_INDEX, remoteClusters),
+  telemetryLogs: expressionWithout(OTEL_LOGS_INDEX, OTEL_REPLAY_LOGS_INDEX, remoteClusters),
+  browserSessions: expression(SESSIONS_INDEX_PATTERN, remoteClusters),
+  mobileSessions: expression(MOBILE_SESSIONS_INDEX_PATTERN, remoteClusters),
+  remoteClusters,
+});
+
+/** The sources of an index expression, one per comma-separated entry, for a query composer. */
+export const toSources = (indexExpression: string): string[] => indexExpression.split(',');
+
+/** The indices of this cluster alone: what the views read without remote clusters set. */
+export const LOCAL_INDICES: DigitalExperienceIndices = resolveIndices();
+
+/** What the settings route answers: the saved settings, and the remote clusters to choose from. */
+export interface RemoteClustersSettingsResponse {
+  settings: RemoteClustersSettings;
+  /** The remote clusters of this cluster, with whether each is connected now. */
+  remoteClusters: RemoteCluster[];
+  /**
+   * Whether cross-project search is on: the projects of the space are searched by routing, so the
+   * settings choose nothing.
+   */
+  isCrossProjectSearch: boolean;
+}
+
+/** One remote cluster the views search, and whether they can use it. */
+export interface RemoteClusterStatus {
+  name: string;
+  /** Whether this cluster is connected to it; a selected cluster that was removed is not. */
+  isConnected: boolean;
+  /** Whether it has session summaries, which only a cluster running the summaries task has. */
+  hasSessionSummaries: boolean;
+}
+
+/** What the status route answers: the remote clusters the views search, each with its status. */
+export interface RemoteClustersStatusResponse {
+  clusters: RemoteClusterStatus[];
+}
+
+/**
+ * The cluster an index name of a cross-cluster search result belongs to (`eu-west` of
+ * `eu-west:digital-experience-sessions-browser-1-...`), or `undefined` for this cluster's own.
+ */
+export const clusterOfIndex = (index: string): string | undefined => {
+  const separator = index.indexOf(':');
+  return separator > 0 ? index.slice(0, separator) : undefined;
+};
+
+/**
+ * The indices of one cluster alone, to read what a session found on it holds: this cluster's when
+ * no alias is given, else the remote cluster's.
+ */
+export const resolveClusterIndices = (alias?: string): DigitalExperienceIndices => {
+  if (alias === undefined) {
+    return LOCAL_INDICES;
+  }
+  const on = (pattern: string): string => `${alias}:${pattern}`;
+  return {
+    logs: on(OTEL_LOGS_INDEX),
+    traces: on(OTEL_TRACES_INDEX),
+    replay: on(OTEL_REPLAY_LOGS_INDEX),
+    telemetryLogs: `${on(OTEL_LOGS_INDEX)},-${on(OTEL_REPLAY_LOGS_INDEX)}`,
+    browserSessions: on(SESSIONS_INDEX_PATTERN),
+    mobileSessions: on(MOBILE_SESSIONS_INDEX_PATTERN),
+    remoteClusters: [alias],
+  };
+};

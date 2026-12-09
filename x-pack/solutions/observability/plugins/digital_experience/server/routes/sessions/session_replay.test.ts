@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../common/indices';
 import { deflateSync } from 'zlib';
 import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
@@ -88,7 +89,7 @@ const setup = () => {
   return { client, read };
 };
 
-const params = { serviceName: 'shop', sessionId: 's1' };
+const params = { serviceName: 'shop', sessionId: 's1', indices: LOCAL_INDICES };
 
 describe('getSessionReplayEvents', () => {
   it('returns the events of the first page in order, with no cursor after the last page', async () => {

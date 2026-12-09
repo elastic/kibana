@@ -98,6 +98,7 @@ const releasesSeenFilter = (
 /** The release health of an application: its top releases and "Other", their trends and markers. */
 export const getMobileReleases = async ({
   esClient,
+  indices,
   filters,
   start,
   end,
@@ -107,20 +108,23 @@ export const getMobileReleases = async ({
 }: MobileSeriesSearch & { logger: Logger }): Promise<MobileReleasesResponse> => {
   const histogram = { interval: getHistogramInterval(start, end), start, end };
   // A new query each time: `pipe` adds to the query it's called on.
-  const query = () => mobilePanelRangeQuery(filters, start, end);
+  const query = () => mobilePanelRangeQuery(filters, start, end, indices);
 
   const rangeFilter = mobileTimeFilter(start, end, environment);
 
   // Without it, the releases lose their freeze rates only, not their whole health
   const fetchFreezeReports = (): Promise<FreezeReports | null> =>
-    getFreezeReports({ esClient, serviceName: filters.serviceName, start, end, environment }).catch(
-      (error: Error) => {
-        logger.warn(
-          `Couldn't read whether ${filters.serviceName} reports freezes: ${error.message}`
-        );
-        return null;
-      }
-    );
+    getFreezeReports({
+      esClient,
+      indices,
+      serviceName: filters.serviceName,
+      start,
+      end,
+      environment,
+    }).catch((error: Error) => {
+      logger.warn(`Couldn't read whether ${filters.serviceName} reports freezes: ${error.message}`);
+      return null;
+    });
   // First, as the stats ask only for the freeze sessions the reports need: the lookup is cheap,
   // the stats of a large application aren't
   const freezeReports = fetchFreezeReports();
@@ -139,6 +143,7 @@ export const getMobileReleases = async ({
     getBucketTimestamps({
       esClient,
       operationName: 'get_mobile_release_buckets',
+      indices,
       start,
       end,
       interval: histogram.interval,
@@ -167,7 +172,7 @@ export const getMobileReleases = async ({
         esClient,
         'get_mobile_release_seen_before',
         withReleasesSeen(
-          mobilePanelRangeQuery(filters, start - FIRST_SEEN_LOOKBACK_MS, start, {
+          mobilePanelRangeQuery(filters, start - FIRST_SEEN_LOOKBACK_MS, start, indices, {
             releaseSightings: true,
           }),
           releases

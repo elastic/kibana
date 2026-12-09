@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../indices';
 import { mobileDocuments } from './documents';
 import { getPreviousPeriod, toComparedValue, withKpiStats } from './kpis';
 
@@ -25,7 +26,7 @@ describe('toComparedValue', () => {
 
 describe('withKpiStats', () => {
   it('counts the documents, sessions, users, exceptions and crashed sessions and users', () => {
-    const printed = withKpiStats(mobileDocuments()).print('basic');
+    const printed = withKpiStats(mobileDocuments({ indices: LOCAL_INDICES })).print('basic');
 
     expect(printed).toContain(
       '| STATS docs = COUNT(*), sessions = COUNT_DISTINCT(TO_LOWER(CASE(`attributes.session.id` != "", `attributes.session.id`, NULL))), users = COUNT_DISTINCT(CASE(`resource.attributes.app.installation.id` != "", `resource.attributes.app.installation.id`, NULL)), exceptions = COUNT(`attributes.exception.type`), crashed_sessions = COUNT_DISTINCT(TO_LOWER(CASE(`attributes.session.id` != "", `attributes.session.id`, NULL))) WHERE (event_name IN ("app.crash", "crash"))'
@@ -37,7 +38,7 @@ describe('withKpiStats', () => {
   });
 
   it('averages and counts the cold and warm starts in the same STATS', () => {
-    const printed = withKpiStats(mobileDocuments()).print('basic');
+    const printed = withKpiStats(mobileDocuments({ indices: LOCAL_INDICES })).print('basic');
 
     expect(printed).toContain('| EVAL cold_start_ms = CASE(');
     expect(printed).toContain(

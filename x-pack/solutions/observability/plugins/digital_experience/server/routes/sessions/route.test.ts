@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../common/indices';
 import { isBoom } from '@hapi/boom';
 import { errors } from '@elastic/elasticsearch';
 import { coreMock, loggingSystemMock } from '@kbn/core/server/mocks';
@@ -142,6 +143,7 @@ const runHandler = (
     context: { core: Promise.resolve(coreContext) },
     request,
     logger,
+    isCrossProjectSearch: () => false,
     getSessionsSettings: async () => settings,
     getSessionsServices: async () => services,
     sessionsSetUpBackoff,
@@ -753,6 +755,7 @@ describe('sessions routes', () => {
 
     expect(await result).toEqual({ sessions: [] });
     expect(listSessions).toHaveBeenCalledWith(coreContext.elasticsearch.client.asCurrentUser, {
+      indices: LOCAL_INDICES,
       serviceName: 'web',
       start: START,
       end: END,
@@ -784,6 +787,7 @@ describe('sessions routes', () => {
       expect.objectContaining({ statusCode: 404, message: 'Session [abc] not found' })
     );
     expect(getSession).toHaveBeenCalledWith(coreContext.elasticsearch.client.asCurrentUser, {
+      indices: LOCAL_INDICES,
       serviceName: 'web',
       sessionId: 'abc',
     });

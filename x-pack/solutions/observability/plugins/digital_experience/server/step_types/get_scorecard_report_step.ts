@@ -7,7 +7,7 @@
 
 import moment from 'moment-timezone';
 import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
-import type { Logger } from '@kbn/core/server';
+import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { addSpaceIdToPath } from '@kbn/core-spaces-common';
 import type { AuthorizationServiceSetup } from '@kbn/security-plugin-types-server';
 import { DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID } from '@kbn/workflows/managed';
@@ -28,6 +28,7 @@ import {
 } from '../../common/step_types/get_scorecard_report_step';
 import type { ScorecardReport } from '../../common/types/scorecard';
 import { createDigitalExperienceTracedEsClient } from '../lib/create_digital_experience_traced_es_client';
+import type { DigitalExperienceIndices } from '../../common/indices';
 import { getScorecardReport } from '../lib/report/get_scorecard_report';
 import { hasRegression } from '../lib/report/has_regression';
 import { buildScorecardChatSummary } from '../lib/report/scorecard_chat_summary';
@@ -82,7 +83,9 @@ const buildManageUrl = async (
 
 export const getScorecardReportStepDefinition = (
   coreLogger: Logger,
-  getAuthz: () => Promise<AuthorizationServiceSetup | undefined>
+  getAuthz: () => Promise<AuthorizationServiceSetup | undefined>,
+  /** The index expressions of the space the workflow runs in, as the workflow's user reads them. */
+  getIndices: (request: KibanaRequest) => Promise<DigitalExperienceIndices>
 ) =>
   createServerStepDefinition({
     ...getScorecardReportStepCommonDefinition,
@@ -181,6 +184,8 @@ export const getScorecardReportStepDefinition = (
             logger: coreLogger,
             abortSignal,
           }),
+          // The remote clusters the space's settings select, as the views of the space read them.
+          indices: await getIndices(request),
           serviceName,
           start,
           end,

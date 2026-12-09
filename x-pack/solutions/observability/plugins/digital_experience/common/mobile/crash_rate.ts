@@ -20,6 +20,8 @@ import {
   resultColumn,
   sessionsStat,
 } from './fields';
+import type { DigitalExperienceIndices } from '../indices';
+import { mobileDocuments } from './documents';
 import { mobilePanelQuery, type MobilePanelFilters } from './filters';
 import { MAX_SERIES_ROWS, shareOf, toEsqlDuration } from './series';
 
@@ -94,9 +96,14 @@ export const mobilePanelRangeQuery = (
   { release, ...filters }: MobilePanelFilters,
   start: number,
   end: number,
+  indices: DigitalExperienceIndices,
   options?: CrashEventsInRangeOptions
 ): ComposerQuery =>
-  withCrashEventsInRange(mobilePanelQuery(filters), { start, end, release }, options);
+  withCrashEventsInRange(
+    mobilePanelQuery(filters, mobileDocuments({ indices })),
+    { start, end, release },
+    options
+  );
 
 /** Distinct sessions (`session.id`, case-insensitive) with an on-time native crash, as a `STATS` field. */
 export const crashedSessionsStat = (): ESQLSingleAstItem =>

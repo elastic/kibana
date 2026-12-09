@@ -5,7 +5,9 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../indices';
 import { mobilePanelRangeQuery } from './crash_rate';
+import { mobileDocuments } from './documents';
 import { mobilePanelQuery } from './filters';
 import {
   OTHER_RELEASE_KEY,
@@ -19,7 +21,11 @@ const START = Date.parse('2021-01-18T12:00:00.000Z');
 const END = Date.parse('2021-01-18T13:00:00.000Z');
 
 // A new query each time: `pipe` adds to the query it's called on.
-const query = () => mobilePanelQuery({ serviceName: 'shop-mobile', release: '2.0.0' });
+const query = () =>
+  mobilePanelQuery(
+    { serviceName: 'shop-mobile', release: '2.0.0' },
+    mobileDocuments({ indices: LOCAL_INDICES })
+  );
 
 const ANRS_ONLY = { anr: true, hang: false };
 const BOTH_KINDS = { anr: true, hang: true };
@@ -51,7 +57,7 @@ describe('release queries', () => {
 
   it('reads the release in an EDOT iOS crash report once, for both the attribution and the sighting', () => {
     const esql = withReleaseStats(
-      mobilePanelRangeQuery({ serviceName: 'shop-mobile' }, START, END),
+      mobilePanelRangeQuery({ serviceName: 'shop-mobile' }, START, END, LOCAL_INDICES),
       6,
       ANRS_ONLY
     ).toRequest().query;

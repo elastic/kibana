@@ -14,12 +14,12 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { termQuery } from '@kbn/es-query';
 import type { JsonObject } from '@kbn/utility-types';
 import { z, lazySchema } from '@kbn/zod/v4';
+import type { DigitalExperienceIndices } from '../../../common/indices';
 import {
   BROWSER_TAB_ID,
   EVENT_REPLAY_EVENT,
   REPLAY_CHUNK_COUNT,
   REPLAY_CHUNK_INDEX,
-  REPLAY_INDEX,
   REPLAY_PACKED,
   REPLAY_SEGMENT_ID,
   REPLAY_SEQUENCE,
@@ -117,12 +117,13 @@ const REPLAY_FIELDS = [
 
 const searchReplay = async (
   client: ElasticsearchClient,
+  { replay }: DigitalExperienceIndices,
   size: number,
   query: QueryDslQueryContainer[],
   options: { fields: string[]; sort?: SortCombinations[]; searchAfter?: SortResults }
 ) => {
   const response = await client.search({
-    index: REPLAY_INDEX,
+    index: replay,
     ignore_unavailable: true,
     allow_no_indices: true,
     size,
@@ -158,9 +159,10 @@ const replayEventFilter = (sessionFilter: QueryDslQueryContainer[]): QueryDslQue
  */
 const firstTabId = async (
   client: ElasticsearchClient,
+  indices: DigitalExperienceIndices,
   sessionFilter: QueryDslQueryContainer[]
 ): Promise<string | undefined> => {
-  const response = await searchReplay(client, 1, replayEventFilter(sessionFilter), {
+  const response = await searchReplay(client, indices, 1, replayEventFilter(sessionFilter), {
     fields: [attributeField(BROWSER_TAB_ID)],
   });
   const [hit] = response.hits.hits;
@@ -178,8 +180,13 @@ const sessionFilterOf = (serviceName: string, sessionId: string): QueryDslQueryC
  */
 export const getReplayTabId = (
   client: ElasticsearchClient,
-  { serviceName, sessionId }: { serviceName: string; sessionId: string }
-): Promise<string | undefined> => firstTabId(client, sessionFilterOf(serviceName, sessionId));
+  {
+    serviceName,
+    sessionId,
+    indices,
+  }: { serviceName: string; sessionId: string; indices: DigitalExperienceIndices }
+): Promise<string | undefined> =>
+  firstTabId(client, indices, sessionFilterOf(serviceName, sessionId));
 
 /**
  * One page of the recording of a session: its rrweb events in recording order, of the first
@@ -194,14 +201,23 @@ export const getSessionReplayEvents = async (
     sessionId,
     cursor,
     logger,
-  }: { serviceName: string; sessionId: string; cursor?: string; logger?: Logger }
+    indices,
+  }: {
+    serviceName: string;
+    sessionId: string;
+    cursor?: string;
+    logger?: Logger;
+    /** The index expressions the recording is read from: a session's records are on one cluster. */
+    indices: DigitalExperienceIndices;
+  }
 ): Promise<SessionReplayEventsResponse> => {
   const sessionFilter = sessionFilterOf(serviceName, sessionId);
   const position = cursor ? decodeCursor(cursor) : undefined;
-  const tabId = position ? position.tabId : await firstTabId(client, sessionFilter);
+  const tabId = position ? position.tabId : await firstTabId(client, indices, sessionFilter);
 
   const response = await searchReplay(
     client,
+    indices,
     SESSION_REPLAY_PAGE_RECORDS,
     [
       ...replayEventFilter(sessionFilter),

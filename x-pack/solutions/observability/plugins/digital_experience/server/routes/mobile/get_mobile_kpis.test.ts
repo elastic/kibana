@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../common/indices';
 import {
   createTracedEsClientMock,
   esqlResponse,
@@ -23,6 +24,7 @@ describe('getMobileKpis', () => {
 
     const kpis = await getMobileKpis({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'shop-mobile' },
       start: 0,
       end: HOUR,
@@ -69,6 +71,7 @@ describe('getMobileKpis', () => {
 
     const kpis = await getMobileKpis({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'shop-mobile' },
       start: HOUR,
       end: 2 * HOUR,
@@ -123,6 +126,7 @@ describe('getMobileKpis', () => {
 
     const kpis = await getMobileKpis({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'shop-mobile', osName: 'iOS' },
       start: HOUR,
       end: 2 * HOUR,

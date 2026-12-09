@@ -33,6 +33,7 @@ const emptyPoint = (timestamp: number): MobileCrashRatePoint => ({
 /** The session crash rate per bucket of the range, every bucket included. */
 export const getMobileCrashRate = async ({
   esClient,
+  indices,
   filters,
   start,
   end,
@@ -45,6 +46,7 @@ export const getMobileCrashRate = async ({
   const bucketTimestamps = getBucketTimestamps({
     esClient,
     operationName: 'get_mobile_crash_rate_buckets',
+    indices,
     start,
     end,
     interval: histogram.interval,
@@ -54,7 +56,7 @@ export const getMobileCrashRate = async ({
   const rows = await runEsql<CrashRateSeriesRow>(
     esClient,
     'get_mobile_crash_rate',
-    withCrashRateSeries(mobilePanelRangeQuery(filters, start, end), histogram.interval),
+    withCrashRateSeries(mobilePanelRangeQuery(filters, start, end, indices), histogram.interval),
     mobileTimeFilter(start, end, environment),
     timeZone
   );

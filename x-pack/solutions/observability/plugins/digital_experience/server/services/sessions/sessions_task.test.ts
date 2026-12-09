@@ -717,9 +717,13 @@ describe('registerSessionsTask', () => {
 
     expect(client.asScoped).toHaveBeenCalledWith(fakeRequest);
     const scopedClient = jest.mocked(client.asScoped).mock.results[0].value.asCurrentUser;
+    // The platform the run gets writes the Kibana URL on each summary, so it is a copy.
     expect(putSessionsIndexTemplate).toHaveBeenCalledWith(
       client.asInternalUser,
-      BROWSER_SESSIONS_PLATFORM,
+      expect.objectContaining({
+        indexBase: BROWSER_SESSIONS_PLATFORM.indexBase,
+        taskType: BROWSER_SESSIONS_PLATFORM.taskType,
+      }),
       signal
     );
     expect(summarizeSessions).toHaveBeenCalledWith(
@@ -728,6 +732,34 @@ describe('registerSessionsTask', () => {
     expect(result).toEqual({
       state: expect.objectContaining({ version: SESSIONS_VERSION, lastError: null }),
     });
+  });
+
+  it("names its Kibana's public base URL on every summary it writes", async () => {
+    const { core, definition } = setup();
+    const [coreStart] = await core.getStartServices();
+    const publicBaseUrl = coreStart.http.basePath.publicBaseUrl;
+
+    await definition
+      .createTaskRunner(
+        taskManagerMock.createRunContext({
+          taskInstance: taskManagerMock.createTask({ state: {}, schedule: { interval: '1m' } }),
+          fakeRequest: httpServerMock.createKibanaRequest(),
+          signal: new AbortController().signal,
+        })
+      )
+      .run();
+
+    const [{ platform }] = jest.mocked(summarizeSessions).mock.calls[0];
+    const [document] = platform.toDocuments([
+      {
+        service: 'shop',
+        session: 'abc',
+        start_time: '2026-12-09T10:00:00.000Z',
+        end_time: '2026-12-09T10:01:00.000Z',
+      },
+    ]);
+    expect(publicBaseUrl).toEqual(expect.any(String));
+    expect(document).toEqual(expect.objectContaining({ kibana_url: publicBaseUrl }));
   });
 
   it('reads its settings at the start of every run, so saved ones apply from the next', async () => {
