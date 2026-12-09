@@ -42,13 +42,23 @@ describe('RoundingScheduleStore', () => {
   const ensure = () => store.ensureSchedule({ measure, now: NOW });
 
   describe('read', () => {
-    it('returns the automatic rounding and no schedule when nothing is stored', async () => {
+    it('returns no requested rounding and no schedule when nothing is stored', async () => {
       soClient.get.mockRejectedValueOnce(notFound());
 
       await expect(store.read()).resolves.toEqual({
-        requested: 'automatic',
+        requested: undefined,
         internal: {},
         version: undefined,
+      });
+    });
+
+    it('returns no requested rounding when the saved rounding was reset', async () => {
+      soClient.get.mockResolvedValueOnce(aSavedObject({ sliIndexRounding: null }, 'v8'));
+
+      await expect(store.read()).resolves.toEqual({
+        requested: undefined,
+        internal: {},
+        version: 'v8',
       });
     });
 

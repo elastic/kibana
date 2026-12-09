@@ -37,11 +37,11 @@ The period covered by one dated SLI index: monthly, weekly or daily.
 _Avoid_: Rollover, index period, granularity
 
 **Requested rounding**:
-The rounding an SLO global admin saved in the global SLO settings: automatic, monthly, weekly or daily.
+The rounding an SLO global admin saved in the global SLO settings: monthly, weekly or daily. None is saved by default, and sending `null` removes it.
 _Avoid_: Configured rounding, rounding setting
 
 **Automatic rounding**:
-The rounding measured from the SLI data volume when the rounding schedule is created; it is used while the requested rounding is automatic.
+The rounding measured from the SLI data volume when the rounding schedule is created; it is used while no rounding is requested. It is chosen once and never measured again.
 _Avoid_: Default rounding, computed rounding
 
 **Legacy rounding**:
