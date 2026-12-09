@@ -48,12 +48,10 @@ Skip host key verification
 
 ## Connector networking [ssh-connector-networking]
 
-On a self-managed deployment, set both of the following for each destination this connector should reach.
+Each destination has to pass the allowlist, and the network where {{kib}} runs has to allow the connection.
 
 [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings)
-:   A list of hostnames {{kib}} may connect to. It defaults to `["*"]`, which allows any hostname. Before each SSH connection, {{kib}} compares the hostname string on the connector with this list. The comparison does not resolve DNS and does not include the port. An allowed name can resolve to any address, and any port on that name passes this check. An empty list `[]` blocks the connection.
+:   A list of hostnames {{kib}} may connect to, on self-managed deployments and on Elastic Cloud Hosted. It defaults to `["*"]`, which allows any hostname. Before each SSH connection, {{kib}} compares the hostname string on the connector with this list. The comparison does not resolve DNS and does not include the port. An allowed name can resolve to any address, and any port on that name passes this check. An empty list `[]` blocks the connection. If the list is not `["*"]`, add this connector's hostname.
 
 Egress
-:   The network where {{kib}} runs must allow outbound TCP to the host and port. `xpack.actions.allowedHosts` is not a firewall. A hostname that passes the allowlist is still unreachable when egress blocks it. A destination that egress allows is still refused when its hostname is not in the list, unless the list is `["*"]`.
-
-Limit addresses and ports in the egress rules. This allowlist cannot do that.
+:   On a self-managed deployment, the network where {{kib}} runs must allow outbound TCP to the host and port. `xpack.actions.allowedHosts` is not a firewall. A hostname that passes the allowlist is still unreachable when egress blocks it. A destination that egress allows is still refused when its hostname is not in the list, unless the list is `["*"]`. On Elastic Cloud Hosted, outbound access depends on the deployment. Limit addresses and ports in the egress rules when you control them. This allowlist cannot do that.
