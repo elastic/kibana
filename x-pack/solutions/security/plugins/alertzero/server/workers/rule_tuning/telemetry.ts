@@ -46,7 +46,7 @@ export interface AlertZeroRuleTuningReviewCompletedPayload extends AlertZeroEnve
   change_type: RuleTuningChangeType;
   confidence: WorkerRecommendationConfidence;
   decision: WorkerReviewDecision;
-  dismiss_reason: WorkerReviewDismissReason;
+  dismiss_reason?: WorkerReviewDismissReason;
   entry_gate: RuleReviewEntryGate;
   investigation_id?: string;
   rule_source?: DetectionRuleSource;
@@ -84,8 +84,8 @@ export const ALERTZERO_RULE_TUNING_REVIEW_COMPLETED_EVENT: EventTypeOpts<AlertZe
         WORKER_RECOMMENDATION_CONFIDENCES
       ),
       decision: vocabularyField('What the tuning proposal came to', WORKER_REVIEW_DECISIONS),
-      dismiss_reason: vocabularyField(
-        'The reason the analyst picked when dismissing the tuning proposal, read from the proposal after the decision (`unknown` when that read failed, `none` when the tuning proposal was not dismissed). The entry gate is not covered',
+      dismiss_reason: optionalVocabularyField(
+        'The reason the analyst picked when dismissing the tuning proposal, read from the proposal after the decision (`unknown` when that read failed). Absent when the tuning proposal was not dismissed. The entry gate is not covered',
         WORKER_REVIEW_DISMISS_REASONS
       ),
       entry_gate: vocabularyField(

@@ -18,7 +18,6 @@ export const RULE_TUNING_EVENT_FIXTURES: RuleTuningTelemetryEventPayloads = {
     change_type: 'exception',
     confidence: 'medium',
     decision: 'approved',
-    dismiss_reason: 'none',
     entry_gate: 'approved',
     investigation_id: '5f0c3c8e-2d51-4b8a-9e0f-7c1d2b3a4e5f',
     rule_source: 'custom',

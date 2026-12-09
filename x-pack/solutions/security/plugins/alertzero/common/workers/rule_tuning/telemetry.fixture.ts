@@ -22,7 +22,6 @@ export const RULE_TUNING_INPUT_FIXTURES: ReportableEventFixtures<
     change_type: 'query',
     confidence: 'high',
     decision: 'approved',
-    dismiss_reason: 'none',
     entry_gate: 'skipped',
     investigation_id: INVESTIGATION_ID_FIXTURE,
     rule_source: 'prebuilt',

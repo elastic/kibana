@@ -350,7 +350,6 @@ steps:
                   verdict: none
                   proposal_kind: none
                   decision: none
-                  dismiss_reason: none
                   ki_processed: "${{ steps.mark_declined.output.result != null }}"
                   investigation_id: "{{ steps.find_or_create_investigation.output.investigationConversationId }}"
 
@@ -379,7 +378,6 @@ steps:
                   verdict: none
                   proposal_kind: none
                   decision: none
-                  dismiss_reason: none
                   investigation_id: "{{ steps.find_or_create_investigation.output.investigationConversationId }}"
 
               - name: stop_expired
@@ -1475,14 +1473,10 @@ steps:
         {%- else -%}
         none
         {%- endif -%}
-      # `unknown` when the proposal could not be read.
+      # Sent only for a dismissal. `unknown` when the proposal could not be read.
       dismiss_reason: |-
-        {%- if steps.record_decision.output.dismissed != true -%}
-        none
-        {%- elsif steps.read_dismissed_proposal.output.dismissReason != blank -%}
-        {{ steps.read_dismissed_proposal.output.dismissReason }}
-        {%- else -%}
-        unknown
+        {%- if steps.record_decision.output.dismissed == true -%}
+        {{ steps.read_dismissed_proposal.output.dismissReason | default: 'unknown' }}
         {%- endif -%}
       applied: "${{ steps.record_decision.output.applied == true and steps.refetch_rule.error == null and steps.refetch_rule.output.enabled == true }}"
       approved_not_applied: "${{ steps.resolve_outcome.output.enable_approved_not_applied == true or steps.resolve_outcome.output.install_approved_not_applied == true }}"

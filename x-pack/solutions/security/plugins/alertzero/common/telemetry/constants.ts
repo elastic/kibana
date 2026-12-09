@@ -76,13 +76,9 @@ export type WorkerReviewDecision = (typeof WORKER_REVIEW_DECISIONS)[number];
 
 /**
  * Why an analyst dismissed a Worker review's proposal: every reason the Proposals decline form
- * offers, `unknown` when the reason could not be read, and `none` when nothing was dismissed.
+ * offers, or `unknown` when the reason could not be read.
  */
-export const WORKER_REVIEW_DISMISS_REASONS = [
-  'none',
-  'unknown',
-  ...dismissReasonSchema.options,
-] as const;
+export const WORKER_REVIEW_DISMISS_REASONS = ['unknown', ...dismissReasonSchema.options] as const;
 
 export type WorkerReviewDismissReason = (typeof WORKER_REVIEW_DISMISS_REASONS)[number];
 

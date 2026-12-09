@@ -45,7 +45,7 @@ export interface AlertZeroRuleCoverageReviewCompletedPayload extends AlertZeroEn
   creation_failed: boolean;
   creation_skipped: boolean;
   decision: WorkerReviewDecision;
-  dismiss_reason: WorkerReviewDismissReason;
+  dismiss_reason?: WorkerReviewDismissReason;
   entry_gate: RuleReviewEntryGate;
   investigation_id?: string;
   ki_processed: boolean;
@@ -79,8 +79,8 @@ export const ALERTZERO_RULE_COVERAGE_REVIEW_COMPLETED_EVENT: EventTypeOpts<Alert
         'Whether the rule-creation run completed without proposing a rule'
       ),
       decision: vocabularyField('What the coverage proposal came to', WORKER_REVIEW_DECISIONS),
-      dismiss_reason: vocabularyField(
-        'The reason the analyst picked when dismissing the coverage proposal, read from the proposal after the decision (`unknown` when that read failed, `none` when the coverage proposal was not dismissed). The entry gate is not covered',
+      dismiss_reason: optionalVocabularyField(
+        'The reason the analyst picked when dismissing the coverage proposal, read from the proposal after the decision (`unknown` when that read failed). Absent when the coverage proposal was not dismissed. The entry gate is not covered',
         WORKER_REVIEW_DISMISS_REASONS
       ),
       entry_gate: vocabularyField(

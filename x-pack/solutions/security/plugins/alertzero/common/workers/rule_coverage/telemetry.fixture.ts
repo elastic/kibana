@@ -21,7 +21,6 @@ export const RULE_COVERAGE_INPUT_FIXTURES: ReportableEventFixtures<
     creation_failed: false,
     creation_skipped: false,
     decision: 'approved',
-    dismiss_reason: 'none',
     entry_gate: 'skipped',
     investigation_id: INVESTIGATION_ID_FIXTURE,
     ki_processed: true,

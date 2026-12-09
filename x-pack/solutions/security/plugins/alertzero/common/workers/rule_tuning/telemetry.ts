@@ -54,10 +54,9 @@ const ruleTuningReviewCompletedInputSchema = lazySchema(() =>
       "The diagnosis's stated confidence"
     ),
     decision: oneOfInput(WORKER_REVIEW_DECISIONS, 'What the tuning proposal came to'),
-    dismiss_reason: oneOfOrDefaultInput(
+    dismiss_reason: optionalOneOfInput(
       WORKER_REVIEW_DISMISS_REASONS,
-      'unknown',
-      'Why the analyst dismissed the tuning proposal'
+      'Why the analyst dismissed the tuning proposal; absent when not dismissed'
     ),
     entry_gate: oneOfInput(RULE_REVIEW_ENTRY_GATES, 'How the manual-autonomy entry gate went'),
     investigation_id: optionalInvestigationIdInput(

@@ -414,7 +414,6 @@ steps:
                   change_type: none
                   confidence: none
                   decision: none
-                  dismiss_reason: none
                   applied: false
                   backtest_ran: false
                   backtest_reduced_alerts: false
@@ -453,7 +452,6 @@ steps:
                   change_type: none
                   confidence: none
                   decision: none
-                  dismiss_reason: none
                   applied: false
                   backtest_ran: false
                   backtest_reduced_alerts: false
@@ -1987,14 +1985,10 @@ steps:
         {%- else -%}
         none
         {%- endif -%}
-      # `unknown` when the proposal could not be read.
+      # Sent only for a dismissal. `unknown` when the proposal could not be read.
       dismiss_reason: |-
-        {%- if steps.record_proposal_action_decision.output.dismissed != true -%}
-        none
-        {%- elsif steps.read_dismissed_proposal.output.dismissReason != blank -%}
-        {{ steps.read_dismissed_proposal.output.dismissReason }}
-        {%- else -%}
-        unknown
+        {%- if steps.record_proposal_action_decision.output.dismissed == true -%}
+        {{ steps.read_dismissed_proposal.output.dismissReason | default: 'unknown' }}
         {%- endif -%}
       applied: "${{ steps.resolve_applied.output.landed == true }}"
       # An approved action whose change did not land. A `manual` change has no action.

@@ -328,10 +328,10 @@ describe('alertzero.reportWorkerOutcome input schema', () => {
       expect(rejected).toEqual([]);
     });
 
-    // A review that started on an older workflow version renders no reason.
-    it.each([[undefined], ['']])('defaults %p to unknown', (value) => {
-      expect(parse(inputFor(event, { dismiss_reason: value }))).toEqual({
-        data: { ...inputFor(event), dismiss_reason: 'unknown' },
+    // The review renders nothing when the proposal was not dismissed.
+    it('is absent when Liquid renders nothing', () => {
+      expect(parse(inputFor(event, { dismiss_reason: '' }))).toEqual({
+        data: inputFor(event),
         success: true,
       });
     });
