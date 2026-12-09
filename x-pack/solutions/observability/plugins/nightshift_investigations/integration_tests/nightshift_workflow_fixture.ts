@@ -27,7 +27,7 @@ import { coreMock } from '@kbn/core/server/mocks';
 import { NIGHTSHIFT_SUPPORTED_SPACE_ID } from '@kbn/nightshift-shared';
 import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
 import { loggerMock } from '@kbn/logging-mocks';
-import { ExecutionStatus, StepCategory } from '@kbn/workflows';
+import { AGENT_BUILDER_HOOK_TRIGGER_SOURCE, ExecutionStatus, StepCategory } from '@kbn/workflows';
 import {
   getManagedWorkflowDefinition,
   NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW_ID,
@@ -69,6 +69,12 @@ import { memoryOptimizeStepDefinition } from '../server/step_definitions/memory_
 import { obtainSandboxStepDefinition } from '../server/step_definitions/obtain_sandbox';
 import { resolveModelStepDefinition } from '../server/step_definitions/resolve_model';
 import { scoreMemoryOnlineEvalsStepDefinition } from '../server/step_definitions/score_memory_online_evals';
+import { trackAlertOutcomeStepDefinition } from '../server/step_definitions/track_alert_outcome';
+import { trackInvestigationAlertOutcome } from '../server/alert_outcomes/track_investigation';
+
+jest.mock('../server/alert_outcomes/track_investigation', () => ({
+  trackInvestigationAlertOutcome: jest.fn(),
+}));
 
 jest.mock('../server/wiki/register_wiki', () => ({
   hydrateWikiWorkspace: jest.fn(),
@@ -117,6 +123,7 @@ export {
   hydrateDecisionTreeWorkspace,
   prepareReinforcementTurn,
   resolveNightshiftModelForRequest,
+  trackInvestigationAlertOutcome,
 };
 
 /** The managed YAML as installed, so a test cannot drift from what ships. */
@@ -132,6 +139,7 @@ export interface NightshiftWorkflowFixtureOptions {
   wikiEnabled?: boolean;
   memoryEnabled?: boolean;
   decisionTreesEnabled?: boolean;
+  alertOutcomesEnabled?: boolean;
   evaluate?: EvaluateFn;
 }
 
@@ -215,12 +223,16 @@ const setHealthyBoundary = (): void => {
     turnKind: 'initial_investigation',
     openedTreeIds: [],
   });
+  jest
+    .mocked(trackInvestigationAlertOutcome)
+    .mockResolvedValue({ state: 'tracking', source: 'elastic' });
 };
 
 export const createNightshiftWorkflowFixture = ({
   wikiEnabled = true,
   memoryEnabled = true,
   decisionTreesEnabled = true,
+  alertOutcomesEnabled = false,
   evaluate,
 }: NightshiftWorkflowFixtureOptions = {}): NightshiftWorkflowFixture => {
   setHealthyBoundary();
@@ -363,6 +375,10 @@ export const createNightshiftWorkflowFixture = ({
       logger,
       isEnabled: () => wikiEnabled || memoryEnabled || decisionTreesEnabled,
     }),
+    trackAlertOutcomeStepDefinition(() => ({
+      isEnabled: () => alertOutcomesEnabled,
+      getTrackDeps: async () => ({}) as never,
+    })),
   ];
   const byId = new Map(definitions.map((definition) => [definition.id, definition]));
   engine.dependencies.workflowsExtensions.hasStepDefinition = jest.fn((stepType: string) =>
@@ -445,6 +461,8 @@ export const createNightshiftWorkflowFixture = ({
     runOptimize: async (inputs = {}) => {
       await engine.runWorkflow({
         workflowYaml: managedYaml(NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW_ID),
+        workflowId: NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW_ID,
+        triggeredBy: AGENT_BUILDER_HOOK_TRIGGER_SOURCE,
         inputs,
       });
     },

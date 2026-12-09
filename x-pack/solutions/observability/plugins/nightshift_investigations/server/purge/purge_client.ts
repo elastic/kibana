@@ -13,6 +13,7 @@ import { WIKI_AI_INDEX_DEST } from '../../common/wiki';
 import { DECISION_TREE_AI_INDEX_DEST } from '../../common/decision_trees';
 import { MEMORY_INDEX } from '../../common/memory';
 import { NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '../../common';
+import { ALERT_OUTCOME_TRACKING_INDEX } from '../alert_outcomes/types';
 import {
   emptyPurgeCounts,
   MAX_PURGE_INVESTIGATIONS,
@@ -115,6 +116,30 @@ export const createKnowledgePurgeClient = ({
     };
   };
 
+  const deleteAlertOutcomeTracking = async (since: string): Promise<void> => {
+    try {
+      await esClient.deleteByQuery(
+        {
+          index: ALERT_OUTCOME_TRACKING_INDEX,
+          query: {
+            bool: {
+              filter: [
+                { term: { space_id: spaceId } },
+                { range: { created_at: { gte: since } } },
+              ],
+            },
+          },
+          refresh: true,
+          conflicts: 'proceed',
+        },
+        { signal }
+      );
+    } catch (error) {
+      if (isIndexNotFound(error)) return;
+      throw error;
+    }
+  };
+
   const deleteInvestigations = async (since: string): Promise<number> => {
     const conversations = await getConversations();
     if (!conversations) return 0;
@@ -126,6 +151,8 @@ export const createKnowledgePurgeClient = ({
         deleted++;
       }
     }
+    signal?.throwIfAborted();
+    await deleteAlertOutcomeTracking(since);
     return deleted;
   };
 

@@ -13,17 +13,22 @@ import {
   ALERT_OUTCOME_SOURCES,
   identityProposalSchema,
   LOCAL_CONNECTOR_ID,
+  MAX_METADATA_KEY_LENGTH,
+  MAX_METADATA_KEYS,
+  MAX_METADATA_VALUE_LENGTH,
   type IdentityProposal,
 } from './types';
 
 const MAX_POST_CHARS = 8_000;
+const MAX_EXTRA_IDENTIFIERS = 8;
 
 /** Non-secret connector metadata: enough to match a link's host to the connector that reaches it. */
 export interface ConnectorMetadata {
   id: string;
   name: string;
   type: string;
-  url?: string;
+  /** Hostname (and port, when non-default) of an Elasticsearch connector; never userinfo or path. */
+  host?: string;
 }
 
 export interface ExtractionInput {
@@ -36,16 +41,16 @@ export interface ExtractionInput {
 
 export const EXTRACTION_SYSTEM_PROMPT = `You identify the single monitoring alert that a message reports, so a deterministic checker can later read whether that alert recovered.
 
-You get the message that started an investigation (often a Slack post from an alerting tool), the connectors this deployment has (id, name, type and, for Elasticsearch connectors, the cluster URL), and the tool calls the investigator made, with their results.
+You get the message that started an investigation (often a Slack post from an alerting tool), the connectors assigned to this investigation agent (id, name, type and, for Elasticsearch connectors, the cluster host), and the tool calls the investigator made, with their results.
 
 Rules:
 - Copy identifiers verbatim from the message, its links, or tool results. Never invent, complete, or reformat an identifier. Leave a field empty when you did not see it.
 - source: "elastic" for a Kibana alerting rule or alert (links to /app/observability/alerts, /app/management/insightsAndAlerting/triggersActions/rule/<id>, or kibana.alert.* fields). Use the tool's name for other alerting tools (pagerduty, servicenow, grafana, datadog, newrelic, rootly, alertmanager, opsgenie), "other" for a tool not listed, and "unknown" when the message does not come from an alerting tool.
-- connector_id: for an elastic alert, the id of the Elasticsearch connector that reaches the cluster holding the alert: match the link's deployment host to the connector URL or name (Elastic Cloud Kibana and Elasticsearch hosts share the deployment alias, for example "prod.kb.us-east-1.aws.elastic.cloud" and "prod.es.us-east-1.aws.elastic.cloud"). Use "${LOCAL_CONNECTOR_ID}" when the investigator found the alert in this deployment's own .alerts-* indices. Leave it empty when no connector clearly matches.
-- alert_id: the alert's UUID (kibana.alert.uuid), for example from an /app/observability/alerts/<uuid> link or a tool result.
-- rule_id: the rule's id (kibana.alert.rule.uuid), for example from a /rule/<id> link.
-- instance_key: the alert instance id (kibana.alert.instance.id), such as the group-by value of the alert. Only when you saw it.
-- evidence: where each identifier came from (post_link, post_text, or tool_call), quoting the link, text or tool call briefly.
+- connector_id: for an elastic alert, the id of the Elasticsearch connector that reaches the cluster holding the alert: match the link's deployment host to the connector host or name (Elastic Cloud Kibana and Elasticsearch hosts share the deployment alias, for example "prod.kb.us-east-1.aws.elastic.cloud" and "prod.es.us-east-1.aws.elastic.cloud"). If multiple Elasticsearch connectors share the same cluster host, pick any one of them, preferring one used in the investigator's tool calls. Use "${LOCAL_CONNECTOR_ID}" when the investigator found the alert in this deployment's own .alerts-* indices. Leave it empty when no connector clearly matches.
+- alert_id: the alert's unique id (for Elastic: kibana.alert.uuid from an /app/observability/alerts/<uuid> link or a tool result; for other tools: the incident or alert id).
+- rule_id: the rule or monitor id (for Elastic: kibana.alert.rule.uuid from a /rule/<id> link or tool result).
+- instance_key: the alert instance or group-by key (for Elastic: kibana.alert.instance.id, or the explicit group-by value named in the alert such as region, host, pod, or service). Only when clearly stated for the alert.
+- extra_identifiers: optional short key/value pairs for additional provider-specific identifiers (such as monitor_id, incident_id, fingerprint, or alert_name). Do not copy prose or long excerpts.
 - If the message reports that an alert recovered or resolved rather than fired, still identify it.`;
 
 /** Empty strings stand for unknown, since tool schemas cannot express nullable fields. */
@@ -57,19 +62,20 @@ const OUTPUT_SCHEMA = {
     alert_id: { type: 'string', description: 'Empty when unknown.' },
     rule_id: { type: 'string', description: 'Empty when unknown.' },
     instance_key: { type: 'string', description: 'Empty when unknown.' },
-    evidence: {
+    extra_identifiers: {
       type: 'array',
+      description: 'Optional provider-specific key/value identifiers.',
       items: {
         type: 'object',
         properties: {
-          kind: { type: 'string', enum: ['post_link', 'post_text', 'tool_call'] },
+          key: { type: 'string' },
           value: { type: 'string' },
         },
-        required: ['kind', 'value'],
+        required: ['key', 'value'],
       },
     },
   },
-  required: ['source', 'connector_id', 'alert_id', 'rule_id', 'instance_key', 'evidence'],
+  required: ['source', 'connector_id', 'alert_id', 'rule_id', 'instance_key'],
 } as const satisfies ToolSchema;
 
 const truncate = (text: string, max: number) =>
@@ -92,8 +98,8 @@ export const renderExtractionInput = ({
     connectors.length > 0
       ? connectors
           .map(
-            ({ id, name, type, url }) =>
-              `- id=${id} type=${type} name=${JSON.stringify(name)}${url ? ` url=${url}` : ''}`
+            ({ id, name, type, host }) =>
+              `- id=${id} type=${type} name=${JSON.stringify(name)}${host ? ` host=${host}` : ''}`
           )
           .join('\n')
       : '(none)',
@@ -105,21 +111,40 @@ export const renderExtractionInput = ({
 const emptyToNull = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() ? value.trim() : null;
 
+const normalizeMetadata = (raw: Record<string, unknown>): Record<string, string> => {
+  const metadata: Record<string, string> = {};
+  const put = (key: string, value: string | null) => {
+    if (!value || Object.keys(metadata).length >= MAX_METADATA_KEYS) return;
+    const cleanKey = key.trim().slice(0, MAX_METADATA_KEY_LENGTH);
+    if (!cleanKey) return;
+    metadata[cleanKey] = truncate(value, MAX_METADATA_VALUE_LENGTH);
+  };
+
+  put('alert_id', emptyToNull(raw.alert_id));
+  put('rule_id', emptyToNull(raw.rule_id));
+  put('instance_key', emptyToNull(raw.instance_key));
+
+  if (Array.isArray(raw.extra_identifiers)) {
+    for (const entry of raw.extra_identifiers.slice(0, MAX_EXTRA_IDENTIFIERS)) {
+      if (!entry || typeof entry !== 'object') continue;
+      const { key, value } = entry as { key?: unknown; value?: unknown };
+      if (typeof key !== 'string') continue;
+      const cleanKey = key.trim();
+      if (!cleanKey || cleanKey in metadata) continue;
+      put(cleanKey, emptyToNull(value));
+    }
+  }
+
+  return metadata;
+};
+
 /** Normalizes the model's output; throws when it does not match the proposal schema. */
 export const parseIdentityProposal = (output: unknown): IdentityProposal => {
   const raw = (output ?? {}) as Record<string, unknown>;
   const parsed = identityProposalSchema.safeParse({
     source: raw.source,
     connector_id: emptyToNull(raw.connector_id),
-    alert_id: emptyToNull(raw.alert_id),
-    rule_id: emptyToNull(raw.rule_id),
-    instance_key: emptyToNull(raw.instance_key),
-    evidence: Array.isArray(raw.evidence)
-      ? raw.evidence.slice(0, 10).map((item) => ({
-          kind: item?.kind,
-          value: typeof item?.value === 'string' ? truncate(item.value, 2_000) : item?.value,
-        }))
-      : [],
+    identifying_metadata: normalizeMetadata(raw),
   });
   if (!parsed.success) {
     throw new Error(`Invalid identity proposal: ${z.prettifyError(parsed.error)}`);

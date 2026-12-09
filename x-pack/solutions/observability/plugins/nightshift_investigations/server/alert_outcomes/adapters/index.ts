@@ -6,15 +6,25 @@
  */
 
 import type { AlertOutcomeSource } from '../types';
-import { elasticAlertsAdapter } from './elastic';
+import { elasticV1AlertsAdapter } from './elastic_v1';
 import type { ProviderAdapter } from './types';
 
 export type { AdapterContext, ProviderAdapter } from './types';
-export { ELASTICSEARCH_CONNECTOR_TYPE_ID } from './elastic';
+export { ELASTIC_V1_ADAPTER_ID, ELASTICSEARCH_CONNECTOR_TYPE_ID } from './elastic_v1';
 
-const ADAPTERS: ReadonlyMap<AlertOutcomeSource, ProviderAdapter> = new Map([
-  [elasticAlertsAdapter.source, elasticAlertsAdapter],
+const ADAPTER_LIST: readonly ProviderAdapter[] = [elasticV1AlertsAdapter];
+
+const ADAPTERS_BY_ID: ReadonlyMap<string, ProviderAdapter> = new Map(
+  ADAPTER_LIST.map((adapter) => [adapter.id, adapter])
+);
+
+const ADAPTERS_BY_SOURCE: ReadonlyMap<AlertOutcomeSource, readonly ProviderAdapter[]> = new Map([
+  ['elastic', [elasticV1AlertsAdapter]],
 ]);
 
-export const getProviderAdapter = (source: AlertOutcomeSource): ProviderAdapter | undefined =>
-  ADAPTERS.get(source);
+export const getProviderAdapterById = (id: string): ProviderAdapter | undefined =>
+  ADAPTERS_BY_ID.get(id);
+
+export const getProviderAdaptersForSource = (
+  source: AlertOutcomeSource
+): readonly ProviderAdapter[] => ADAPTERS_BY_SOURCE.get(source) ?? [];

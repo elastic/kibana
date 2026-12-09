@@ -6,26 +6,37 @@
  */
 
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import { ELASTICSEARCH_CONNECTOR_TYPE_ID, elasticAlertsAdapter } from './adapters/elastic';
 import {
+  ELASTIC_V1_ADAPTER_ID,
+  ELASTICSEARCH_CONNECTOR_TYPE_ID,
+  elasticV1AlertsAdapter,
+} from './adapters/elastic_v1';
+import {
+  connectorHost,
   slackTsToIso,
   trackInvestigationAlertOutcome,
+  type ConversationRoundContext,
   type TrackInvestigationDeps,
 } from './track_investigation';
 import type { AlertOutcomeTrackingStore } from './tracking_store';
+import { INITIAL_CHECK_DELAY_MS } from './types';
 
-jest.mock('./adapters/elastic', () => ({
-  ...jest.requireActual('./adapters/elastic'),
-  elasticAlertsAdapter: { source: 'elastic', resolve: jest.fn(), check: jest.fn() },
+jest.mock('./adapters/elastic_v1', () => ({
+  ...jest.requireActual('./adapters/elastic_v1'),
+  elasticV1AlertsAdapter: { id: 'elastic_v1', source: 'elastic', resolve: jest.fn() },
 }));
 
-const resolve = elasticAlertsAdapter.resolve as jest.Mock;
+const resolve = elasticV1AlertsAdapter.resolve as jest.Mock;
 const NOW = new Date('2026-11-24T10:05:00.000Z');
+const POST_ISO = '2026-11-24T10:00:00.000Z';
+const SLACK_TS = String(Date.parse(POST_ISO) / 1000);
 const REF = {
-  source: 'elastic' as const,
+  adapter: ELASTIC_V1_ADAPTER_ID,
   connector_id: 'remote-es',
-  alert_uuid: 'alert-1',
-  rule_id: 'rule-1',
+  metadata: {
+    alert_uuid: 'alert-1',
+    rule_id: 'rule-1',
+  },
 };
 
 const modelOutput = (overrides: Record<string, unknown> = {}) => ({
@@ -34,7 +45,6 @@ const modelOutput = (overrides: Record<string, unknown> = {}) => ({
   alert_id: 'alert-1',
   rule_id: '',
   instance_key: '',
-  evidence: [{ kind: 'post_link', value: 'https://prod.kb.example.com/app/r?alertId=alert-1' }],
   ...overrides,
 });
 
@@ -44,14 +54,41 @@ const setup = ({
   subjects = [
     {
       subjectType: 'slack_thread',
-      slack: { thread_ts: '1795600000.000100', permalink: 'https://slack/p1' },
+      slack: { thread_ts: SLACK_TS, permalink: 'https://slack/p1' },
     },
+  ],
+  conversationContext = {
+    isFollowUp: false,
+    roundStartedAt: '2026-11-24T10:00:30.000Z',
+    automationId: 'auto-1',
+  },
+  allowedConnectorIds = ['remote-es', 'slack'],
+  connectors = [
+    {
+      id: 'remote-es',
+      name: 'Prod cluster',
+      actionTypeId: ELASTICSEARCH_CONNECTOR_TYPE_ID,
+      config: {
+        url: 'https://user:secret@prod.es.example.com:9243/proxy-token?foo=bar',
+        selectedActions: ['search'],
+      },
+    },
+    {
+      id: 'unassigned-es',
+      name: 'Unassigned cluster',
+      actionTypeId: ELASTICSEARCH_CONNECTOR_TYPE_ID,
+      config: { url: 'https://secret.es.example.com', selectedActions: ['search'] },
+    },
+    { id: 'slack', name: 'Slack', actionTypeId: '.slack_api', config: { url: 'secret' } },
   ],
   output = modelOutput(),
 }: {
   enabled?: boolean;
   existing?: boolean;
   subjects?: Array<{ subjectType: string; slack?: { thread_ts?: string; permalink?: string } }>;
+  conversationContext?: ConversationRoundContext;
+  allowedConnectorIds?: string[];
+  connectors?: Array<Record<string, unknown>>;
   output?: unknown;
 } = {}) => {
   resolve.mockReset().mockResolvedValue({ ref: REF });
@@ -65,23 +102,12 @@ const setup = ({
     trackingStore: trackingStore as unknown as AlertOutcomeTrackingStore,
     isEnabled: () => enabled,
     listSubjects: jest.fn().mockResolvedValue(subjects),
-    getFirstRound: jest.fn().mockResolvedValue({
-      message: 'Slack message from Kibana in channel C1:\n\n🔥 High error rate is active',
-      startedAt: '2026-11-24T10:00:30.000Z',
-      steps: [],
-    }),
+    getConversationContext: jest.fn().mockResolvedValue(conversationContext),
+    getAllowedConnectorIds: jest.fn().mockResolvedValue(allowedConnectorIds),
     actionsClient: {
       get: jest.fn(),
       execute: jest.fn(),
-      getAll: jest.fn().mockResolvedValue([
-        {
-          id: 'remote-es',
-          name: 'Prod cluster',
-          actionTypeId: ELASTICSEARCH_CONNECTOR_TYPE_ID,
-          config: { url: 'https://prod.es.example.com', selectedActions: ['search'] },
-        },
-        { id: 'slack', name: 'Slack', actionTypeId: '.slack_api', config: { url: 'secret' } },
-      ]),
+      getAll: jest.fn().mockResolvedValue(connectors),
     },
     getInferenceClient: jest.fn().mockResolvedValue(inferenceClient),
     telemetry,
@@ -92,22 +118,27 @@ const setup = ({
     trackInvestigationAlertOutcome(deps, {
       spaceId: 'default',
       investigationId: 'inv-1',
-      automationId: 'auto-1',
-      isFollowUp: false,
-      investigationStartedAt: '2026-11-24T10:00:20.000Z',
+      roundId: 'round-1',
+      prompt: 'Slack message from Kibana in channel C1:\n\n🔥 High error rate is active',
+      toolCalls: [],
+      executionStartedAt: '2026-11-24T10:04:50.000Z',
       ...params,
     });
   return { deps, trackingStore, inferenceClient, telemetry, track };
 };
 
 describe('trackInvestigationAlertOutcome', () => {
-  it('records an alert the adapter verified, due for its first check now', async () => {
+  it('records an alert the adapter verified, with host-only prompt metadata and initial backoff delay', async () => {
     const { track, trackingStore, inferenceClient, telemetry } = setup();
     await expect(track()).resolves.toEqual({ state: 'tracking', source: 'elastic' });
 
     expect(resolve).toHaveBeenCalledWith(
-      expect.objectContaining({ source: 'elastic', alert_id: 'alert-1', rule_id: null }),
-      { postReceivedAt: slackTsToIso('1795600000.000100') },
+      {
+        source: 'elastic',
+        connector_id: 'remote-es',
+        identifying_metadata: { alert_id: 'alert-1' },
+      },
+      { postReceivedAt: POST_ISO },
       expect.anything()
     );
     expect(trackingStore.create).toHaveBeenCalledWith({
@@ -115,15 +146,21 @@ describe('trackInvestigationAlertOutcome', () => {
       space_id: 'default',
       automation_id: 'auto-1',
       subject_type: 'slack_thread',
-      post_received_at: slackTsToIso('1795600000.000100'),
+      post_received_at: POST_ISO,
       created_at: NOW.toISOString(),
       updated_at: NOW.toISOString(),
       state: 'tracking',
       source: 'elastic',
+      adapter: ELASTIC_V1_ADAPTER_ID,
       connector_id: 'remote-es',
-      proposal: expect.objectContaining({ alert_id: 'alert-1' }),
+      proposal: {
+        source: 'elastic',
+        connector_id: 'remote-es',
+        identifying_metadata: { alert_id: 'alert-1' },
+      },
       ref: REF,
-      next_check_at: NOW.toISOString(),
+      check_count: 0,
+      next_check_at: new Date(Date.parse(POST_ISO) + INITIAL_CHECK_DELAY_MS).toISOString(),
       consecutive_failures: 0,
     });
     expect(telemetry.reportAlertOutcome).toHaveBeenCalledWith({
@@ -136,9 +173,66 @@ describe('trackInvestigationAlertOutcome', () => {
     expect(input).toContain('High error rate is active');
     expect(input).toContain('https://slack/p1');
     expect(input).toContain(
-      'id=remote-es type=.elasticsearch name="Prod cluster" url=https://prod.es.example.com'
+      'id=remote-es type=.elasticsearch name="Prod cluster" host=prod.es.example.com:9243'
     );
-    expect(input).not.toContain('secret');
+    // Never leaks userinfo, path tokens, or unassigned connectors into the prompt.
+    expect(input).not.toContain('user:secret');
+    expect(input).not.toContain('proxy-token');
+    expect(input).not.toContain('unassigned-es');
+    expect(input).not.toContain('secret.es.example.com');
+  });
+
+  it('refuses to verify a connector not assigned to the investigation agent', async () => {
+    const { track, trackingStore } = setup({
+      output: modelOutput({ connector_id: 'unassigned-es' }),
+    });
+    await expect(track()).resolves.toEqual({
+      state: 'untrackable',
+      source: 'elastic',
+      reason: 'no_readable_connector',
+    });
+    expect(resolve).not.toHaveBeenCalled();
+    expect(trackingStore.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        state: 'untrackable',
+        untrackable_reason: 'no_readable_connector',
+      })
+    );
+  });
+
+  it('prioritizes Elasticsearch connectors ahead of the 50-connector cap', async () => {
+    const manyNonEs = Array.from({ length: 60 }, (_, i) => ({
+      id: `webhook-${i}`,
+      name: `Webhook ${i}`,
+      actionTypeId: '.webhook',
+      config: {},
+    }));
+    const targetEs = {
+      id: 'late-es',
+      name: 'Late ES',
+      actionTypeId: ELASTICSEARCH_CONNECTOR_TYPE_ID,
+      config: { url: 'https://late.es.example.com' },
+    };
+    const { track, inferenceClient } = setup({
+      allowedConnectorIds: [...manyNonEs.map((c) => c.id), 'late-es'],
+      connectors: [...manyNonEs, targetEs],
+      output: modelOutput({ connector_id: 'late-es' }),
+    });
+    await track();
+    const { input } = inferenceClient.output.mock.calls[0][0];
+    expect(input).toContain('id=late-es type=.elasticsearch name="Late ES" host=late.es.example.com');
+  });
+
+  it('leaves no permanent untrackable record on transient verification errors', async () => {
+    const { track, trackingStore, telemetry } = setup();
+    resolve.mockResolvedValue({ transient_error: 'connect ECONNREFUSED' });
+    await expect(track()).resolves.toEqual({ skip_reason: 'failed' });
+    expect(trackingStore.create).not.toHaveBeenCalled();
+    expect(telemetry.reportAlertOutcome).toHaveBeenCalledWith({
+      transition: 'resolve_failed',
+      source: 'elastic',
+      automation_id: 'auto-1',
+    });
   });
 
   it('records why an alert is untrackable', async () => {
@@ -172,13 +266,19 @@ describe('trackInvestigationAlertOutcome', () => {
   });
 
   it.each([
-    ['a follow-up', { isFollowUp: true }, {}, 'follow_up'],
+    ['a follow-up', {}, { conversationContext: { isFollowUp: true } }, 'follow_up'],
     ['alert outcome tracking turned off', {}, { enabled: false }, 'disabled'],
     ['an investigation already tracked', {}, { existing: true }, 'already_tracked'],
     [
       'an investigation of an alert on this cluster',
       {},
       { subjects: [{ subjectType: 'alert' }] },
+      'local_alert_subject',
+    ],
+    [
+      'an investigation of a significant event on this cluster',
+      {},
+      { subjects: [{ subjectType: 'significant_event' }] },
       'local_alert_subject',
     ],
   ])('skips %s without calling the model', async (_, params, options, skipReason) => {
@@ -188,14 +288,15 @@ describe('trackInvestigationAlertOutcome', () => {
     expect(trackingStore.create).not.toHaveBeenCalled();
   });
 
-  it('skips when the model is unavailable or the round is missing', async () => {
+  it('skips when the model is unavailable or the prompt is missing', async () => {
     const missingModel = setup();
     (missingModel.deps.getInferenceClient as jest.Mock).mockResolvedValue(undefined);
     await expect(missingModel.track()).resolves.toEqual({ skip_reason: 'model_unavailable' });
 
-    const missingRound = setup();
-    (missingRound.deps.getFirstRound as jest.Mock).mockResolvedValue(undefined);
-    await expect(missingRound.track()).resolves.toEqual({ skip_reason: 'no_round' });
+    const missingPrompt = setup();
+    await expect(missingPrompt.track({ prompt: '   ' })).resolves.toEqual({
+      skip_reason: 'no_round',
+    });
   });
 
   it('falls back to the round start without a Slack thread', async () => {
@@ -232,5 +333,14 @@ describe('slackTsToIso', () => {
     expect(slackTsToIso('1795600000.000100')).toBe('2026-11-25T09:46:40.000Z');
     expect(slackTsToIso('')).toBeUndefined();
     expect(slackTsToIso('abc')).toBeUndefined();
+  });
+});
+
+describe('connectorHost', () => {
+  it('strips credentials, paths, and query parameters', () => {
+    expect(connectorHost('https://user:pass@es.example.com:9243/secret?token=1')).toBe(
+      'es.example.com:9243'
+    );
+    expect(connectorHost('not-a-url')).toBeUndefined();
   });
 });

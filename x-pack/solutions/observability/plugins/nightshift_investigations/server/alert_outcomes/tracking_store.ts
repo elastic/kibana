@@ -9,14 +9,14 @@ import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
 import { StorageIndexAdapter, types, type IndexStorageSettings } from '@kbn/storage-adapter';
-import type { TrackingRecord } from './types';
+import { ALERT_OUTCOME_TRACKING_INDEX, type TrackingRecord } from './types';
 
 /**
  * Mapping changes must stay additive: Kibana versions share the index during rolling upgrades and
  * the adapter applies changes in place. The proposal and the resolved ref are stored, not indexed.
  */
 const trackingStorageSettings = {
-  name: '.kibana-nightshift-alert-outcomes',
+  name: ALERT_OUTCOME_TRACKING_INDEX,
   schema: {
     properties: {
       investigation_id: types.keyword({}),
@@ -31,6 +31,7 @@ const trackingStorageSettings = {
       untrackable_detail: types.keyword({ index: false }),
       stop_reason: types.keyword({}),
       source: types.keyword({}),
+      adapter: types.keyword({}),
       connector_id: types.keyword({}),
       proposal: types.object({ enabled: false }),
       ref: types.object({ enabled: false }),
@@ -38,6 +39,7 @@ const trackingStorageSettings = {
       last_checked_at: types.date({}),
       last_firing_at: types.date({}),
       next_check_at: types.date({}),
+      check_count: types.long({}),
       consecutive_failures: types.long({}),
       recovered_seen_at: types.date({}),
       recovering_since: types.date({}),

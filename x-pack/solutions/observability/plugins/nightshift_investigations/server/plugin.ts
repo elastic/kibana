@@ -418,6 +418,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
       registerInvestigationAgentType(plugins.agentBuilder, {
         ...nightshiftAgentOptions,
         decisionTreesEnabled: this.decisionTreesEnabled,
+        isAlertOutcomesEnabled: () => alertOutcomeServices.isEnabled(),
       });
       if (plugins.agenticInvestigations && config.findings_recorder.enabled) {
         const getRecorderOutputRedactor = createSandboxOutputRedactorProvider({

@@ -8,57 +8,67 @@
 import { parseIdentityProposal, renderExtractionInput } from './extract';
 
 describe('parseIdentityProposal', () => {
-  it('turns empty identifiers into nulls and trims the rest', () => {
+  it('normalizes non-empty identifiers into identifying_metadata and trims values', () => {
     expect(
       parseIdentityProposal({
         source: 'elastic',
         connector_id: ' remote-es ',
         alert_id: '',
-        rule_id: 'rule-1',
+        rule_id: ' rule-1 ',
         instance_key: '   ',
-        evidence: [{ kind: 'post_text', value: 'rule rule-1' }],
+        extra_identifiers: [
+          { key: 'monitor_id', value: ' mon-42 ' },
+          { key: 'rule_id', value: 'ignored-override' },
+          { key: 'blank', value: '   ' },
+        ],
       })
     ).toEqual({
       source: 'elastic',
       connector_id: 'remote-es',
-      alert_id: null,
-      rule_id: 'rule-1',
-      instance_key: null,
-      evidence: [{ kind: 'post_text', value: 'rule rule-1' }],
+      identifying_metadata: {
+        rule_id: 'rule-1',
+        monitor_id: 'mon-42',
+      },
     });
   });
 
   it('rejects a source outside the list', () => {
-    expect(() => parseIdentityProposal({ source: 'splunk', evidence: [] })).toThrow(
-      /Invalid identity proposal/
-    );
+    expect(() => parseIdentityProposal({ source: 'splunk' })).toThrow(/Invalid identity proposal/);
   });
 
-  it('bounds the evidence', () => {
-    const { evidence } = parseIdentityProposal({
-      source: 'unknown',
-      evidence: Array.from({ length: 20 }, () => ({ kind: 'post_text', value: 'x'.repeat(5000) })),
+  it('bounds extra identifiers and their value length without persisting raw evidence', () => {
+    const parsed = parseIdentityProposal({
+      source: 'datadog',
+      connector_id: '',
+      alert_id: '',
+      rule_id: '',
+      instance_key: '',
+      extra_identifiers: Array.from({ length: 20 }, (_, i) => ({
+        key: `k${i}`,
+        value: 'x'.repeat(2000),
+      })),
     });
-    expect(evidence).toHaveLength(10);
-    expect(evidence[0].value.length).toBeLessThanOrEqual(2000);
+    expect(Object.keys(parsed.identifying_metadata)).toHaveLength(8);
+    expect(String(parsed.identifying_metadata.k0).length).toBeLessThanOrEqual(500);
+    expect(parsed).not.toHaveProperty('evidence');
   });
 });
 
 describe('renderExtractionInput', () => {
-  it('lays out the post, the connectors and the tool calls', () => {
+  it('lays out the post, the connectors (host only) and the tool calls', () => {
     const rendered = renderExtractionInput({
       postText: 'Alert High error rate is active',
       postPermalink: 'https://slack/p1',
       postReceivedAt: '2026-11-24T10:00:00.000Z',
       connectors: [
-        { id: 'remote-es', name: 'Prod', type: '.elasticsearch', url: 'https://prod.es' },
+        { id: 'remote-es', name: 'Prod', type: '.elasticsearch', host: 'prod.es.example.com:9243' },
       ],
       toolCalls: [],
     });
     expect(rendered).toContain('Message received at 2026-11-24T10:00:00.000Z (https://slack/p1):');
     expect(rendered).toContain('<message>\nAlert High error rate is active\n</message>');
     expect(rendered).toContain(
-      '- id=remote-es type=.elasticsearch name="Prod" url=https://prod.es'
+      '- id=remote-es type=.elasticsearch name="Prod" host=prod.es.example.com:9243'
     );
   });
 

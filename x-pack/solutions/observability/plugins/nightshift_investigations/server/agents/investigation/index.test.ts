@@ -312,6 +312,39 @@ describe('Nightshift investigation agent type', () => {
     ]);
   });
 
+  it('attaches only the post-execution optimize hook when only alert outcomes is enabled', async () => {
+    let alertOutcomesEnabled = true;
+    const type = getInvestigationAgentType({
+      sandboxEnabled: true,
+      wikiEnabled: false,
+      memoryEnabled: false,
+      decisionTreesEnabled: false,
+      isAlertOutcomesEnabled: () => alertOutcomesEnabled,
+    });
+
+    const whenOn = await baseFor(type, 'default');
+    expect(whenOn.workflow_ids).toBeUndefined();
+    expect(whenOn.post_execution_workflow_ids).toEqual([
+      'system-nightshift-agent-optimize-bound-default',
+    ]);
+
+    alertOutcomesEnabled = false;
+    const whenOff = await baseFor(type, 'default');
+    expect(whenOff.workflow_ids).toBeUndefined();
+    expect(whenOff.post_execution_workflow_ids).toBeUndefined();
+
+    const learningOff = await baseFor(
+      getInvestigationAgentType({
+        sandboxEnabled: true,
+        wikiEnabled: false,
+        learningEnabled: false,
+        isAlertOutcomesEnabled: () => true,
+      }),
+      'default'
+    );
+    expect(learningOff.post_execution_workflow_ids).toBeUndefined();
+  });
+
   describe('custom context', () => {
     const ctx = { request: httpServerMock.createKibanaRequest(), spaceId: 'space-a' };
     const CUSTOM_CONTEXT =

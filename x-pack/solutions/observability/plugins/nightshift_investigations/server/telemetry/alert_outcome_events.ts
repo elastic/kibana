@@ -9,7 +9,11 @@ import type { EventTypeOpts, RootSchema } from '@kbn/core/server';
 
 export const NIGHTSHIFT_ALERT_OUTCOME_EVENT = 'nightshift-alert-outcome';
 
-export type AlertOutcomeTransition = 'tracked' | 'untrackable' | 'extract_failed';
+export type AlertOutcomeTransition =
+  | 'tracked'
+  | 'untrackable'
+  | 'extract_failed'
+  | 'resolve_failed';
 
 export interface AlertOutcomeEvent {
   transition: AlertOutcomeTransition;
@@ -22,7 +26,8 @@ const alertOutcomeSchema: RootSchema<AlertOutcomeEvent> = {
   transition: {
     type: 'keyword',
     _meta: {
-      description: 'What happened to the tracking record: tracked, untrackable or extract_failed.',
+      description:
+        'What happened to the tracking record: tracked, untrackable, extract_failed or resolve_failed.',
     },
   },
   source: {

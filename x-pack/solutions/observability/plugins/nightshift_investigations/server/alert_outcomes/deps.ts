@@ -7,11 +7,14 @@
 
 import type { CoreStart, ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
+import { isConversationNotFoundError } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { AgenticInvestigationsPluginStart } from '@kbn/agentic-investigations-plugin/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { NIGHTSHIFT_ALERT_OUTCOMES_USAGE_ID } from '@kbn/nightshift-shared';
-import type { RawRoundStep } from '../investigation_round';
+import { getInvestigatorConnectorIds } from '../agents/assistant/inherited_connectors';
+import { roundsBefore } from '../decision_trees/accessed_trees';
+import { toolCallsFromRoundSteps, type RawRoundStep } from '../investigation_round';
 import {
   createInvestigationBackgroundTelemetry,
   createOptimizeModel,
@@ -19,6 +22,8 @@ import {
 import type { NightshiftTelemetryClient } from '../telemetry';
 import type { TrackInvestigationDeps } from './track_investigation';
 import { AlertOutcomeTrackingStore } from './tracking_store';
+
+const MAX_AUTOMATION_ID_LENGTH = 512;
 
 export interface AlertOutcomeServicesDeps {
   isEnabled: () => boolean;
@@ -34,12 +39,45 @@ export interface AlertOutcomeServicesDeps {
 }
 
 export interface AlertOutcomeServices {
-  /** Deps of the extract and verify step, scoped to the investigation run's request. */
+  isEnabled: () => boolean;
+  /** Deps of the extract and verify step, scoped to the optimize hook's request. */
   getTrackDeps: (
     request: KibanaRequest,
-    options: { investigationId: string; roundConnectorId?: string }
+    options: { investigationId: string; connectorId?: string; roundConnectorId?: string }
   ) => Promise<TrackInvestigationDeps>;
 }
+
+interface AttachmentLike {
+  id?: string;
+  type?: string;
+  versions?: ReadonlyArray<{ data?: unknown }>;
+}
+
+/** Reads `nightshift_automation_id` from the first round's `investigation_context` text attachment. */
+export const readAutomationIdFromAttachments = (
+  attachments: readonly AttachmentLike[] | undefined
+): string | undefined => {
+  const ctxAttachment = attachments?.find(
+    ({ id, type }) => id === 'investigation_context' && type === 'text'
+  );
+  const firstData = ctxAttachment?.versions?.[0]?.data;
+  const content =
+    typeof firstData === 'string'
+      ? firstData
+      : firstData && typeof firstData === 'object'
+        ? (firstData as { content?: unknown }).content
+        : undefined;
+  if (typeof content !== 'string') return undefined;
+  try {
+    const parsed = JSON.parse(content) as Record<string, unknown>;
+    const automationId = parsed?.nightshift_automation_id;
+    return typeof automationId === 'string' && automationId.trim()
+      ? automationId.trim().slice(0, MAX_AUTOMATION_ID_LENGTH)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 /** Builds alert outcome dependencies lazily, since they read plugin start contracts. */
 export const createAlertOutcomeServices = (
@@ -62,7 +100,9 @@ export const createAlertOutcomeServices = (
   };
 
   return {
-    async getTrackDeps(request, { investigationId, roundConnectorId }) {
+    isEnabled: deps.isEnabled,
+
+    async getTrackDeps(request, { investigationId, connectorId, roundConnectorId }) {
       const { actions, agentBuilder } = requireStart();
       const agenticInvestigations = deps.getAgenticInvestigations();
       if (!agenticInvestigations) throw new Error('Agentic investigations are not available');
@@ -77,21 +117,33 @@ export const createAlertOutcomeServices = (
           (await agenticInvestigations.getSubjectsClient(request).listByConversationIds([id])).map(
             ({ subjectType, slack }) => ({ subjectType, slack })
           ),
-        getFirstRound: async (id) => {
-          const [round] = (await conversations.get(id)).rounds;
-          return round
-            ? {
-                message: round.input?.message ?? '',
-                startedAt: round.started_at,
-                steps: round.steps as unknown as RawRoundStep[],
-              }
-            : undefined;
+        getConversationContext: async (id, roundId) => {
+          const conversation = await conversations.get(id).catch((error) => {
+            if (isConversationNotFoundError(error)) return undefined;
+            throw error;
+          });
+          const rounds = conversation?.rounds ?? [];
+          const earlierRounds = roundsBefore(rounds, roundId);
+          const savedCurrentRound = rounds.find((round) => round.id === roundId);
+          return {
+            isFollowUp: earlierRounds.length > 0,
+            roundStartedAt: savedCurrentRound?.started_at ?? conversation?.created_at,
+            automationId: readAutomationIdFromAttachments(
+              conversation?.attachments as readonly AttachmentLike[] | undefined
+            ),
+            fallbackPrompt: savedCurrentRound?.input?.message,
+            fallbackToolCalls: savedCurrentRound
+              ? toolCallsFromRoundSteps(savedCurrentRound.steps as unknown as RawRoundStep[])
+              : undefined,
+          };
         },
+        getAllowedConnectorIds: () => getInvestigatorConnectorIds({ agentBuilder, request }),
         actionsClient,
         getInferenceClient: async () =>
           (
             await createOptimizeModel({
               request,
+              requestedConnectorId: connectorId,
               roundConnectorId,
               agentBuilder,
               inference: deps.getInference(),

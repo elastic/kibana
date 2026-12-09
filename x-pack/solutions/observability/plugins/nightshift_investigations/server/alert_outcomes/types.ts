@@ -7,6 +7,8 @@
 
 import { lazySchema, z } from '@kbn/zod/v4';
 
+export const ALERT_OUTCOME_TRACKING_INDEX = '.kibana-nightshift-alert-outcomes';
+
 /** Where an alert lives. Only `elastic` has an adapter in v0; the rest are recorded for ranking. */
 export const ALERT_OUTCOME_SOURCES = [
   'elastic',
@@ -58,40 +60,50 @@ export type CheckStatus = (typeof CHECK_STATUSES)[number];
 /** The connector id an identity proposal uses for alerts on the investigation's own cluster. */
 export const LOCAL_CONNECTOR_ID = 'local';
 
+/** Minimum wait after the alert post before the first recovery poll, filtering short flaps. */
+export const INITIAL_CHECK_DELAY_MS = 20 * 60_000;
+
 const MAX_ID_LENGTH = 500;
+export const MAX_METADATA_KEYS = 16;
+export const MAX_METADATA_KEY_LENGTH = 100;
+export const MAX_METADATA_VALUE_LENGTH = 500;
+
+export const identifyingMetadataValueSchema = lazySchema(() =>
+  z.union([z.string().max(MAX_METADATA_VALUE_LENGTH), z.number(), z.boolean(), z.null()])
+);
+
+export const identifyingMetadataSchema = lazySchema(() =>
+  z
+    .record(z.string().min(1).max(MAX_METADATA_KEY_LENGTH), identifyingMetadataValueSchema)
+    .refine(
+      (record) => Object.keys(record).length <= MAX_METADATA_KEYS,
+      `At most ${MAX_METADATA_KEYS} identifying metadata entries are allowed`
+    )
+);
+export type IdentifyingMetadata = z.infer<typeof identifyingMetadataSchema>;
 
 export const identityProposalSchema = lazySchema(() =>
   z.object({
     source: z.enum(ALERT_OUTCOME_SOURCES),
     connector_id: z.string().max(MAX_ID_LENGTH).nullable(),
-    alert_id: z.string().max(MAX_ID_LENGTH).nullable(),
-    rule_id: z.string().max(MAX_ID_LENGTH).nullable(),
-    instance_key: z.string().max(1_000).nullable(),
-    evidence: z
-      .array(
-        z.object({
-          kind: z.enum(['post_link', 'post_text', 'tool_call']),
-          value: z.string().max(2_000),
-        })
-      )
-      .max(10),
+    identifying_metadata: identifyingMetadataSchema,
   })
 );
 export type IdentityProposal = z.infer<typeof identityProposalSchema>;
 
 /** One exact alert instance an adapter resolved and can check. */
 export interface AlertRef {
-  source: AlertOutcomeSource;
-  connector_id: string;
-  alert_uuid: string;
-  instance_id?: string;
-  rule_id?: string;
-  rule_name?: string;
-  rule_type_id?: string;
-  alert_start?: string;
+  /** Adapter id that produced and checks this reference (for example `elastic_v1`). */
+  adapter: string;
+  connector_id?: string;
+  /** Adapter-owned canonical identity and display metadata. */
+  metadata: Record<string, unknown>;
 }
 
-export type ResolveResult = { ref: AlertRef } | { untrackable: UntrackableReason; detail?: string };
+export type ResolveResult =
+  | { ref: AlertRef }
+  | { untrackable: UntrackableReason; detail?: string }
+  | { transient_error: string };
 
 /** One tracking record per investigation; its document id is the investigation id. */
 export interface TrackingRecord {
@@ -107,6 +119,7 @@ export interface TrackingRecord {
   untrackable_detail?: string;
   stop_reason?: StopReason;
   source?: AlertOutcomeSource;
+  adapter?: string;
   connector_id?: string;
   proposal?: IdentityProposal;
   ref?: AlertRef;
@@ -115,6 +128,7 @@ export interface TrackingRecord {
   /** The last check that saw the alert firing; the start of the recovery window. */
   last_firing_at?: string;
   next_check_at?: string;
+  check_count?: number;
   consecutive_failures: number;
   recovered_seen_at?: string;
   recovering_since?: string;

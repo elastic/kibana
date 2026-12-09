@@ -12,8 +12,11 @@ export interface AdapterContext {
   actionsClient: Pick<ActionsClient, 'get' | 'execute'>;
 }
 
-/** Deterministic, read-only access to one alert source. Adapters never call an LLM. */
+/** Deterministic, read-only access to one alert provider adapter. Adapters never call an LLM. */
 export interface ProviderAdapter {
+  /** Stable adapter id persisted on `AlertRef.adapter` (for example `elastic_v1`). */
+  id: string;
+  /** Alert source family this adapter serves (for example `elastic`). */
   source: AlertOutcomeSource;
   /** Must resolve exactly one alert instance that was active when the post arrived. */
   resolve(
