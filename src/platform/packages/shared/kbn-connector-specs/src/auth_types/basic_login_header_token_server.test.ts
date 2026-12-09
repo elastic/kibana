@@ -21,7 +21,6 @@ jest.mock('@kbn/actions-utils', () => ({
 }));
 
 const TOKEN = '0b8c9a6e-1f2d-4e3c-9a8b-7c6d5e4f3a21';
-const NEW_TOKEN = '5d4c3b2a-9e8f-4a7b-8c6d-1e2f3a4b5c6d';
 const LOGIN_PATH = '/api/fmc_platform/v1/auth/generatetoken';
 const TOKEN_HEADER = 'X-auth-access-token';
 const SECRET = {
@@ -208,52 +207,35 @@ describe('BasicLoginHeaderTokenAuth', () => {
     expect(received.map(({ url }) => url)).toEqual([LOGIN_PATH]);
   });
 
-  it.each(['GET', 'PUT'])(
-    'signs in again and repeats a %s once after a 401, because the session ended',
-    async (method) => {
-      const client = await configure();
-      let logins = 0;
-      answer = (req) => {
-        if (req.url === LOGIN_PATH) {
-          logins += 1;
-          return tokenReply(logins === 1 ? TOKEN : NEW_TOKEN);
-        }
-        return req.headers[TOKEN_HEADER.toLowerCase()] === NEW_TOKEN
-          ? { status: 200, body: '{"ok":true}' }
-          : { status: 401 };
-      };
-
-      await expect(
-        client.request({ method, url: `${baseUrl}/api/items`, data: { a: 1 } })
-      ).resolves.toMatchObject({ data: { ok: true } });
-      expect(received.map(({ url, token }) => [url, token])).toEqual([
-        [LOGIN_PATH, undefined],
-        ['/api/items', TOKEN],
-        [LOGIN_PATH, undefined],
-        ['/api/items', NEW_TOKEN],
-      ]);
-    }
-  );
-
-  it('throws the second 401 without a third attempt', async () => {
+  it('throws a 401 after a fresh login without signing in again', async () => {
     const client = await configure();
     answer = (req) => (req.url === LOGIN_PATH ? tokenReply() : { status: 401 });
 
-    await expect(client.get(`${baseUrl}/api/items`)).rejects.toMatchObject({
+    await expect(client.put(`${baseUrl}/api/items`, { a: 1 })).rejects.toMatchObject({
       response: { status: 401 },
     });
-    expect(received.filter(({ url }) => url === '/api/items')).toHaveLength(2);
+    expect(received.map(({ url }) => url)).toEqual([LOGIN_PATH, '/api/items']);
   });
 
-  it('signs in once more for parallel requests rejected with the same token', async () => {
+  it('keeps a failed login for the rest of the execution without signing in again', async () => {
     const client = await configure();
-    let logins = 0;
+    answer = () => ({ status: 500 });
+
+    await expect(client.get(`${baseUrl}/api/items`)).rejects.toMatchObject({
+      response: { status: 500 },
+    });
+    await expect(client.get(`${baseUrl}/api/items`)).rejects.toMatchObject({
+      response: { status: 500 },
+    });
+    expect(received.map(({ url }) => url)).toEqual([LOGIN_PATH]);
+  });
+
+  it('signs in once for parallel requests', async () => {
+    const client = await configure();
+    // Only a request that carries the token gets an answer, so each parallel request is checked.
     answer = (req) => {
-      if (req.url === LOGIN_PATH) {
-        logins += 1;
-        return tokenReply(logins === 1 ? TOKEN : NEW_TOKEN);
-      }
-      return req.headers[TOKEN_HEADER.toLowerCase()] === NEW_TOKEN
+      if (req.url === LOGIN_PATH) return tokenReply();
+      return req.headers[TOKEN_HEADER.toLowerCase()] === TOKEN
         ? { status: 200, body: '{"ok":true}' }
         : { status: 401 };
     };
@@ -263,26 +245,8 @@ describe('BasicLoginHeaderTokenAuth', () => {
     );
 
     expect(responses.map(({ data }) => data)).toEqual(Array(8).fill({ ok: true }));
-    expect(logins).toBe(2);
-    expect(received.filter(({ url }) => url?.startsWith('/api/items/'))).toHaveLength(16);
-  });
-
-  it('signs in again on the next request after a failed login', async () => {
-    const client = await configure();
-    let logins = 0;
-    answer = (req) => {
-      if (req.url !== LOGIN_PATH) return { status: 200, body: '{"ok":true}' };
-      logins += 1;
-      return logins === 1 ? { status: 500 } : tokenReply();
-    };
-
-    await expect(client.get(`${baseUrl}/api/items`)).rejects.toMatchObject({
-      response: { status: 500 },
-    });
-    await expect(client.get(`${baseUrl}/api/items`)).resolves.toMatchObject({
-      data: { ok: true },
-    });
-    expect(logins).toBe(2);
+    expect(received.filter(({ url }) => url === LOGIN_PATH)).toHaveLength(1);
+    expect(received.filter(({ url }) => url?.startsWith('/api/items/'))).toHaveLength(8);
   });
 
   it.each([302, 307, 308])(

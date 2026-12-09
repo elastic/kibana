@@ -30,7 +30,7 @@ You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
 1. In FMC, go to **System** → **Users** and create a user only for this connector.
 
-   FMC ends the earlier session when the same user signs in again, so don't share the user with the FMC web interface, other tools, or another connector. The connector signs in for each action it runs. When another sign-in ends its session, the connector signs in again and repeats the request once. If an action still fails with HTTP 401, run it again. Run the actions of one connector one at a time. Actions that run in parallel sign each other out and can fail with HTTP 401 or 500.
+   FMC ends the earlier session when the same user signs in again, so don't share the user with the FMC web interface, other tools, or another connector. The connector signs in once for each action it runs. If another sign-in ends that session, the action fails with HTTP 401: run it again. Run the actions of one connector one at a time. Actions that run in parallel sign each other out and can fail with HTTP 401, 404, or 500.
 2. Give the user the roles of the actions you plan to use. [Required permissions](#cisco-fmc-permissions) lists them.
 3. Copy the username and password into the connector.
 
@@ -183,7 +183,7 @@ The following examples show the input and the result of blocking steps on FMC 7.
 * **Staged changes.** `createNetworkObject`, `addToNetworkGroup`, `removeFromNetworkGroup`, and `createAccessRule` only stage a change in FMC. Nothing reaches a firewall until `deployToDevices` runs.
 * **Pagination.** The list actions return one page per call, with `items` and `paging` (`offset`, `limit`, `count`, and `pages`). `limit` accepts 1 to 1,000, and FMC returns 25 items when you omit it. To read the next page, call the action again with `offset` increased by `limit`. Without `expanded: true`, FMC returns only `id`, `name`, and `type` of each item. A large `limit` with `expanded: true` returns a large result, so use a small `limit`.
 * **Identifiers.** `groupId`, `objectId`, `policyId`, `deviceId`, `domainUUID`, and the IDs in the lists are FMC IDs in the 8-4-4-4-12 hexadecimal form. `taskId` is the task ID that FMC returns in `metadata.task.id`, a numeric string such as `4294969664`.
-* **Errors.** A failed request fails the action with the HTTP status and the description that FMC returned. When a request gets a 401 because FMC ended the session, the connector signs in again and repeats the request once. FMC answers 429 when a client exceeds its request limits or when another write to the same device is running. Run the action again later.
+* **Errors.** A failed request fails the action with the HTTP status and the description that FMC returned. A 401 means that FMC ended the session, usually because the same user signed in elsewhere: run the action again. FMC answers 429 when a client exceeds its request limits or when another write to the same device is running. Run the action again later.
 
 ## Required permissions [cisco-fmc-permissions]
 

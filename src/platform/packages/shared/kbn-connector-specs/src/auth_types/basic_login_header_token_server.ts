@@ -21,8 +21,8 @@ const TOKEN_PATTERN = /^[\x21-\x7e]+$/;
 const MAX_TOKEN_LENGTH = 4096;
 
 type HeaderTokenRequestConfig = InternalAxiosRequestConfig & {
-  /** Set on the login request itself, and on the one repeat after a rejected token. */
-  basicLoginHeaderToken?: 'login' | 'repeat';
+  /** Set on the login request itself, so the login does not ask for a token. */
+  basicLoginHeaderToken?: 'login';
 };
 
 /** The login URL: `loginPath` on the origin of the request, never on another host. */
@@ -84,9 +84,8 @@ const login = async (
  * Username and password exchanged for a token at `loginPath` before the first request of an
  * execution, through the same axios instance (so proxy, TLS and allowed-host settings apply).
  * The token is read from the `tokenHeader` response header, sent in that header on every request,
- * and kept only for this instance, which the framework creates per execution. A 401 on a later
- * request, for example because another sign-in of the same user ended the session, signs in once
- * more (one login for all requests rejected with the same token) and repeats that request once.
+ * and kept only for this instance, which the framework creates per execution, so a 401 on a
+ * request is thrown as it is.
  */
 export const BasicLoginHeaderTokenAuth: AuthTypeSpec<BasicLoginHeaderTokenAuthSchema> = {
   ...BasicLoginHeaderTokenAuthDefinition,
@@ -98,47 +97,15 @@ export const BasicLoginHeaderTokenAuth: AuthTypeSpec<BasicLoginHeaderTokenAuthSc
     // configurePemCaTls replaces the request interceptors, so it runs before ours are added.
     configurePemCaTls(ctx, axiosInstance, secret);
 
-    // The current token, or the login in flight that replaces it.
+    // The login of this execution, shared by parallel requests.
     let token: Promise<string> | undefined;
-    // The value of `token` once its login succeeded; undefined while a login is in flight.
-    let signedIn: string | undefined;
-    const signIn = (requestUrl: string): Promise<string> => {
-      const pending = login(axiosInstance, secret, requestUrl);
-      token = pending;
-      signedIn = undefined;
-      pending.then(
-        (value) => {
-          if (token === pending) signedIn = value;
-        },
-        () => {
-          // A failed login is not reused by the next request.
-          if (token === pending) token = undefined;
-        }
-      );
-      return pending;
-    };
 
     axiosInstance.interceptors.request.use(async (config: HeaderTokenRequestConfig) => {
       if (config.basicLoginHeaderToken !== 'login' && config.url) {
-        config.headers.set(secret.tokenHeader, await (token ?? signIn(config.url)));
+        token ??= login(axiosInstance, secret, config.url);
+        config.headers.set(secret.tokenHeader, await token);
       }
       return config;
-    });
-
-    axiosInstance.interceptors.response.use(undefined, async (error: AxiosError) => {
-      const config = error.config as HeaderTokenRequestConfig | undefined;
-      if (error.response?.status !== 401 || !config?.url || config.basicLoginHeaderToken) {
-        throw error;
-      }
-      // Parallel requests rejected with the same token share one new login; a request whose
-      // token was already replaced, or is being replaced, repeats with the newer one.
-      const rejected = config.headers.get(secret.tokenHeader);
-      const fresh = await (token && signedIn !== rejected ? token : signIn(config.url));
-      return axiosInstance.request({
-        ...config,
-        headers: config.headers.set(secret.tokenHeader, fresh),
-        basicLoginHeaderToken: 'repeat',
-      } as HeaderTokenRequestConfig);
     });
 
     return axiosInstance;
