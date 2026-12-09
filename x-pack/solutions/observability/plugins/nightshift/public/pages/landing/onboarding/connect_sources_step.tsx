@@ -13,7 +13,6 @@ import {
   isAdditionalType,
 } from '../../../components/entities/sandbox_connector/connect_sources_grid';
 import { EuiText, EuiSpacer } from '@elastic/eui';
-import { useSessionScanIds } from '../../../components/entities/sandbox_connector/use_scan_feed';
 import { ScanMapPanel } from '../../../components/entities/sandbox_connector/scan_map_panel';
 
 export const CONNECT_SOURCES_TITLE = i18n.translate(
@@ -48,33 +47,28 @@ const useOnboardingMapHeight = (): number => {
 };
 
 /**
- * The optional "Connect other sources" step: the other sandbox-capable connector types. Once a scan
- * runs, the live map of what the scans are finding comes first (a wide, short canvas), and the
- * cards sit directly under it in one compact row so they stay in view.
+ * The optional "Connect other sources" step: the other sandbox-capable connector types. The live
+ * map of what the scans are finding is there from the start (exploring while nothing is found),
+ * with the cards directly under it in one compact row, so nothing moves when a scan starts.
  */
 export function OnboardingConnectSourcesStep(): React.ReactElement {
-  const scanning = useSessionScanIds().length > 0;
   const mapHeight = useOnboardingMapHeight();
   return (
     <div data-test-subj="nightshiftOnboardingConnectSourcesStep">
-      <ScanMapPanel height={mapHeight} />
-      {scanning ? (
-        <>
-          <EuiSpacer size="m" />
-          <EuiText size="s" color="subdued" data-test-subj="nightshiftOnboardingConnectMore">
-            <strong>
-              {i18n.translate('xpack.nightshift.onboarding.connectSources.connectMore', {
-                defaultMessage: 'Connect more sources',
-              })}
-            </strong>
-          </EuiText>
-          <EuiSpacer size="s" />
-        </>
-      ) : null}
+      <ScanMapPanel height={mapHeight} alwaysShow />
+      <EuiSpacer size="m" />
+      <EuiText size="s" color="subdued" data-test-subj="nightshiftOnboardingConnectMore">
+        <strong>
+          {i18n.translate('xpack.nightshift.onboarding.connectSources.connectMore', {
+            defaultMessage: 'Connect more sources',
+          })}
+        </strong>
+      </EuiText>
+      <EuiSpacer size="s" />
       <ConnectSourcesGrid
         ebtElement={NIGHTSHIFT_EBT_ELEMENTS.ONBOARDING_CONNECTORS}
         filter={isAdditionalType}
-        compact={scanning}
+        compact
       />
     </div>
   );

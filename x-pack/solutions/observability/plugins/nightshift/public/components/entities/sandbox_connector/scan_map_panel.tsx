@@ -246,9 +246,15 @@ export const OnboardingNodeCard = ({
  */
 export const ScanMapPanel = ({
   height,
+  alwaysShow = false,
 }: {
   /** Canvas height in px; defaults to the page-filling size. */
   height?: number;
+  /**
+   * Show the panel before any scan has data, exploring on an empty canvas, so it never appears or
+   * changes size when the first scan arrives. Off by default: the panel then waits for a scan.
+   */
+  alwaysShow?: boolean;
 } = {}): React.ReactElement | null => {
   const history = useHistory();
   const { scanIds, feed, entering } = useScanFeed();
@@ -308,13 +314,15 @@ export const ScanMapPanel = ({
     [summary]
   );
 
-  if (scanIds.length === 0) {
+  if (scanIds.length === 0 && !alwaysShow) {
     return null;
   }
   const title = i18n.translate('xpack.nightshift.scanMap.title', {
     defaultMessage: "What we're finding",
   });
-  const scanning = summary.scanning > 0;
+  // With no scan yet the map is exploring: the same spinner as a running scan, an empty canvas.
+  const exploring = scanIds.length === 0;
+  const scanning = summary.scanning > 0 || exploring;
   return (
     <>
       <EuiPanel hasBorder paddingSize="m" data-test-subj="nightshiftScanMapPanel">
@@ -348,7 +356,11 @@ export const ScanMapPanel = ({
             data-test-subj="nightshiftScanMapSummary"
             role="status"
           >
-            {summaryText(summary)}
+            {exploring
+              ? i18n.translate('xpack.nightshift.scanMap.exploring', {
+                  defaultMessage: 'Exploring…',
+                })
+              : summaryText(summary)}
           </EuiText>
           <EuiSpacer size="s" />
           {/* While nothing is found yet the canvas is empty under the title chip's spinner. */}

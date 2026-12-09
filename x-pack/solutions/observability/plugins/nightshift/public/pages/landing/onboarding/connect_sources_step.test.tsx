@@ -35,8 +35,8 @@ jest.mock('../../../components/entities/sandbox_connector/connect_sources_grid',
 }));
 
 jest.mock('../../../components/entities/sandbox_connector/scan_map_panel', () => ({
-  ScanMapPanel: ({ height }: { height?: number }) => (
-    <div data-test-subj="scanMapPanel" data-height={height} />
+  ScanMapPanel: ({ height, alwaysShow }: { height?: number; alwaysShow?: boolean }) => (
+    <div data-test-subj="scanMapPanel" data-height={height} data-always-show={String(alwaysShow)} />
   ),
 }));
 
@@ -63,13 +63,16 @@ describe('OnboardingConnectSourcesStep', () => {
     expect(screen.getByTestId('grid-isAdditionalType')).toBeEmptyDOMElement();
   });
 
-  it('keeps the page as it was when no scan has started: no heading, map after nothing', () => {
+  it('shows the map and the cards heading from the start, before any scan', () => {
     render(
       <I18nProvider>
         <OnboardingConnectSourcesStep />
       </I18nProvider>
     );
-    expect(screen.queryByTestId('nightshiftOnboardingConnectMore')).not.toBeInTheDocument();
+    expect(screen.getByTestId('scanMapPanel')).toHaveAttribute('data-always-show', 'true');
+    expect(screen.getByTestId('nightshiftOnboardingConnectMore')).toHaveTextContent(
+      'Connect more sources'
+    );
   });
 
   it('puts the live scan map above the cards, under a quiet heading, once a scan runs', () => {
@@ -89,13 +92,13 @@ describe('OnboardingConnectSourcesStep', () => {
     expect(panel.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('keeps the cards in the regular grid when no scan has started', () => {
+  it('keeps the cards in the compact row before any scan, so nothing moves', () => {
     render(
       <I18nProvider>
         <OnboardingConnectSourcesStep />
       </I18nProvider>
     );
-    expect(screen.getByTestId('grid-isAdditionalType')).toHaveAttribute('data-compact', 'false');
+    expect(screen.getByTestId('grid-isAdditionalType')).toHaveAttribute('data-compact', 'true');
   });
 
   it('puts the cards in a compact row directly under the map once a scan runs', () => {

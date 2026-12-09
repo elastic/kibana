@@ -71,6 +71,10 @@ export const useSourceResolver = (): ((id: string) => ResolvedSource) => {
       if (id === SLACK) {
         return { id, name: 'Slack', icon: 'logoSlack' };
       }
+      // The data scan's source: the cluster itself, no connector behind it.
+      if (id === 'elasticsearch') {
+        return { id, name: 'Elasticsearch', icon: 'logoElasticsearch' };
+      }
       if (id === PAGERDUTY_IMPORT) {
         return {
           id,

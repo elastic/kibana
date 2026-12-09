@@ -119,12 +119,12 @@ const Probe = () => {
   pathname = location.pathname;
   return null;
 };
-const renderPanel = () =>
+const renderPanel = (alwaysShow = false) =>
   render(
     <EuiProvider>
       <I18nProvider>
         <MemoryRouter initialEntries={['/onboarding']}>
-          <ScanMapPanel />
+          <ScanMapPanel alwaysShow={alwaysShow} />
           <Probe />
         </MemoryRouter>
       </I18nProvider>
@@ -157,6 +157,36 @@ describe('ScanMapPanel', () => {
     setFeed({});
     renderPanel();
     expect(screen.queryByTestId('nightshiftScanMapPanel')).not.toBeInTheDocument();
+  });
+
+  it('shows at once with alwaysShow, exploring on an empty canvas, with no scan yet', () => {
+    setFeed({});
+    renderPanel(true);
+    const panel = screen.getByTestId('nightshiftScanMapPanel');
+    expect(screen.getByTestId('nightshiftExploreCanvas')).toBeInTheDocument();
+    expect(panel).toHaveTextContent("What we're finding");
+    expect(screen.getByTestId('nightshiftScanMapSummary')).toHaveTextContent('Exploring…');
+    expect(panel).not.toHaveTextContent('Nothing found yet');
+    expect(screen.queryByTestId('nightshiftScanMapSeeAll')).not.toBeInTheDocument();
+  });
+
+  it('keeps the same panel when the first scan arrives with alwaysShow', () => {
+    setFeed({});
+    const view = renderPanel(true);
+    const before = screen.getByTestId('nightshiftScanMapPanel');
+    setFeed({ scanIds: ['scan-gh'], feed: feedOf('running') });
+    view.rerender(
+      <EuiProvider>
+        <I18nProvider>
+          <MemoryRouter initialEntries={['/onboarding']}>
+            <ScanMapPanel alwaysShow />
+            <Probe />
+          </MemoryRouter>
+        </I18nProvider>
+      </EuiProvider>
+    );
+    expect(screen.getByTestId('nightshiftScanMapPanel')).toBe(before);
+    expect(screen.getByTestId('nightshiftScanMapSummary')).not.toHaveTextContent('Exploring…');
   });
 
   it('shows one live picture for every source while they scan: sources, summary, types', () => {
