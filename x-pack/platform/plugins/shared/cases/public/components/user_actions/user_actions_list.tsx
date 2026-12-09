@@ -35,7 +35,7 @@ import { useHighlightLinkedComment } from './hooks/use_highlight_linked_comment'
 import { useScrollMargin } from './hooks/use_scroll_margin';
 import { CollapsedActivityPreview } from './collapsed_activity_preview';
 import { useRegisterActivityCollapseControls } from './activity_collapse_context';
-import { ADD_COMMENT_ACTION_ID } from './constants';
+import { ADD_COMMENT_ACTION_ID, MAX_FULLY_RENDERED_ACTIVITIES } from './constants';
 import * as i18n from './translations';
 
 const getCommentListCss = (euiTheme: EuiThemeComputed<{}>) => css`
@@ -292,6 +292,10 @@ export const UserActionsList = React.memo(
       [commentEditorIndex]
     );
 
+    // A short feed mounts every row, so the browser's find-in-page reaches all of them.
+    const overscan =
+      collapsibleComments.length <= MAX_FULLY_RENDERED_ACTIVITIES ? collapsibleComments.length : 5;
+
     const listRef = React.useRef<HTMLDivElement>(null);
     const scrollMargin = useScrollMargin(listRef);
     const rowVirtualizer = useVirtualizer({
@@ -300,7 +304,7 @@ export const UserActionsList = React.memo(
       getScrollElement: getScrollContainer, // the page scrolls, not the list
       scrollMargin,
       estimateSize: () => 200, // guess of size
-      overscan: 5, // the number of items to render above and below the visible area
+      overscan, // the number of items to render above and below the visible area
       gap: 24, // spacing between items in the virtualized list
       scrollPaddingStart: 120, // room for the sticky case header above a row that is scrolled to
     });

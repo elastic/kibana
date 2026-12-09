@@ -18,3 +18,4 @@ export const SUPPORTED_ACTION_TYPES: SupportedUserActionTypes[] = Object.keys(
 
 export const NEW_COMMENT_ID = 'newComment';
 export const ADD_COMMENT_ACTION_ID = 'add-comment';
+export const MAX_FULLY_RENDERED_ACTIVITIES = 200;
