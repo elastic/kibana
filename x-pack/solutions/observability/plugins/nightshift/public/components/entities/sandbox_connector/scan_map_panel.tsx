@@ -5,33 +5,46 @@
  * 2.0.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   EuiAccordion,
-  EuiBadge,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiIcon,
   EuiLink,
   EuiLoadingSpinner,
   EuiPanel,
   EuiSpacer,
   EuiText,
   useIsWithinMinBreakpoint,
+  type IconType,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { useHistory } from 'react-router-dom';
-import type { ScanSource } from '@kbn/nightshift-investigations-plugin/common';
+import {
+  SCAN_SOURCE_BY_CONNECTOR_TYPE,
+  type ScanSource,
+} from '@kbn/nightshift-investigations-plugin/common';
 import { sourceLabel } from '../../../data/source_scan/scan_summary';
-import { KnowledgeMap } from '../../../pages/knowledge/wiki/knowledge_map';
-import { layoutKnowledgeGraph } from '../../../pages/knowledge/wiki/graph_layout';
+import type {
+  KnowledgeNode,
+  KnowledgeNodeKind,
+} from '../../../pages/knowledge/wiki/knowledge_graph';
+import { KIND_ICONS, useKindColors } from '../../../pages/knowledge/wiki/kind_style';
 import { useSourceColors } from '../../../pages/knowledge/wiki/source_colors';
-import { ObjectFlyoutProvider } from '../../../pages/ownership/ownership_flyouts';
-import { useOpenObject, type ObjectRef } from '../../../pages/ownership/object_navigation';
+import { ExploreView, type SourceInfo } from '../../../pages/knowledge/wiki/explore/explore_view';
+import { SourceLogo } from '../../../pages/knowledge/wiki/explore/explore_rail';
+import {
+  ArrivalClock,
+  prefersReducedMotion,
+} from '../../../pages/knowledge/wiki/explore/explore_model';
+import { getConnectorTypeIcon } from './connector_type_icon';
 import {
   feedToGraph,
   sourcesOf,
   summarizeFeed,
-  entryIdOf,
+  type FeedNode,
+  type FeedState,
   type FeedSummary,
   type SourceLegend,
   type SourceState,
@@ -47,7 +60,6 @@ let panelOpen = true;
 export const resetScanMapPanelState = () => {
   panelOpen = true;
 };
-const NO_HIDDEN = new Set<string>();
 
 const stateLabel = (state: SourceState): string =>
   state === 'scanning'
@@ -114,65 +126,195 @@ export const summaryText = (summary: FeedSummary): string =>
     .filter(Boolean)
     .join(' · ');
 
-const LiveMap = ({ graph, colors, nodeSources, entering, pulsing }: MapProps) => {
-  const open = useOpenObject();
-  const layout = useMemo(() => layoutKnowledgeGraph(graph), [graph]);
-  const wide = useIsWithinMinBreakpoint('xl');
+const CONNECTOR_TYPE_OF_SOURCE = new Map(
+  Object.entries(SCAN_SOURCE_BY_CONNECTOR_TYPE).map(([type, source]) => [source, type])
+);
+
+/** The source's own logo, from its connector type. */
+export const sourceLogo = (source: string): IconType =>
+  getConnectorTypeIcon(CONNECTOR_TYPE_OF_SOURCE.get(source as ScanSource) ?? source, undefined);
+
+/** What onboarding calls each kind the scans find. */
+export const onboardingKindLabel = (kind: KnowledgeNodeKind, singular = false): string => {
+  switch (kind) {
+    case 'team':
+      return singular
+        ? i18n.translate('xpack.nightshift.scanMap.kind.team', { defaultMessage: 'Team' })
+        : i18n.translate('xpack.nightshift.scanMap.kind.teams', { defaultMessage: 'Teams' });
+    case 'service':
+      return singular
+        ? i18n.translate('xpack.nightshift.scanMap.kind.service', { defaultMessage: 'Service' })
+        : i18n.translate('xpack.nightshift.scanMap.kind.services', { defaultMessage: 'Services' });
+    case 'alert':
+      return singular
+        ? i18n.translate('xpack.nightshift.scanMap.kind.incident', { defaultMessage: 'Incident' })
+        : i18n.translate('xpack.nightshift.scanMap.kind.incidents', {
+            defaultMessage: 'Incidents',
+          });
+    default:
+      return singular
+        ? i18n.translate('xpack.nightshift.scanMap.kind.wikiEntry', {
+            defaultMessage: 'Wiki entry',
+          })
+        : i18n.translate('xpack.nightshift.scanMap.kind.wikiEntries', {
+            defaultMessage: 'Wiki entries',
+          });
+  }
+};
+
+const listOf = (items: string[]): string =>
+  items.length <= 1
+    ? items.join('')
+    : i18n.translate('xpack.nightshift.scanMap.card.list', {
+        defaultMessage: '{head} and {last}',
+        values: { head: items.slice(0, -1).join(', '), last: items[items.length - 1] },
+      });
+
+/** The one line of context a node's card gives: who owns it, what it owns, what it is about. */
+export const cardContext = (node: FeedNode, feed: FeedState): string | undefined => {
+  if (node.kind === 'team') {
+    const owned = new Set(node.service_ids ?? []);
+    for (const other of feed.nodes.values()) {
+      if (other.kind === 'service' && other.owner_team_id === node.id) {
+        owned.add(other.id);
+      }
+    }
+    return i18n.translate('xpack.nightshift.scanMap.card.owns', {
+      defaultMessage: 'Owns {count, plural, one {# service} other {# services}}',
+      values: { count: owned.size },
+    });
+  }
+  if (node.kind === 'service') {
+    const owner = node.owner_team_id ? feed.nodes.get(node.owner_team_id) : undefined;
+    return owner
+      ? i18n.translate('xpack.nightshift.scanMap.card.ownedBy', {
+          defaultMessage: 'Owned by {team}',
+          values: { team: owner.name },
+        })
+      : i18n.translate('xpack.nightshift.scanMap.card.noOwner', {
+          defaultMessage: 'No owner yet',
+        });
+  }
+  const about = (node.service_ids ?? []).map((id) => feed.nodes.get(id)?.name).find(Boolean);
+  return about
+    ? i18n.translate('xpack.nightshift.scanMap.card.about', {
+        defaultMessage: 'About {service}',
+        values: { service: about },
+      })
+    : undefined;
+};
+
+/**
+ * The small, read-only card a node shows during onboarding: what it is, where it was found and one
+ * line of context. No buttons, links or flyouts: onboarding only shows what was learned.
+ */
+export const OnboardingNodeCard = ({
+  node,
+  feedNode,
+  feed,
+  color,
+}: {
+  node: KnowledgeNode;
+  feedNode?: FeedNode;
+  feed: FeedState;
+  color: string;
+}) => {
+  const sources = (feedNode?.sources ?? node.sources ?? []).map((source) =>
+    sourceLabel(source as ScanSource)
+  );
+  const context = feedNode ? cardContext(feedNode, feed) : undefined;
   return (
-    <KnowledgeMap
-      compact
-      graph={graph}
-      layout={layout}
-      hidden={NO_HIDDEN}
-      height={wide ? MAP_HEIGHT_WIDE : MAP_HEIGHT}
-      colorBy="source"
-      sourceColors={colors}
-      nodeSources={nodeSources}
-      enteringIds={entering}
-      pulseIds={pulsing}
-      showClusters={false}
-      onSelect={(id) => {
-        const node = id ? graph.byId.get(id) : undefined;
-        if (!node) {
-          return;
-        }
-        const ref: ObjectRef =
-          node.kind === 'team'
-            ? { kind: 'team', id: node.teamSlug ?? node.label }
-            : node.kind === 'service'
-              ? { kind: 'service', id: node.service ?? node.label }
-              : { kind: 'entry', id: entryIdOf(node.id) };
-        open(ref);
-      }}
-    />
+    <div data-test-subj="nightshiftScanMapNodeCard">
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+        <EuiFlexItem grow={false}>
+          <EuiIcon type={KIND_ICONS[node.kind] ?? 'dot'} color={color} aria-hidden />
+        </EuiFlexItem>
+        <EuiFlexItem>
+          <EuiText size="s">
+            <strong>{node.label}</strong>
+          </EuiText>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+      <EuiText size="xs" color="subdued">
+        {onboardingKindLabel(node.kind, true)}
+      </EuiText>
+      {sources.length > 0 ? (
+        <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+          {(feedNode?.sources ?? []).map((source) => (
+            <EuiFlexItem grow={false} key={source}>
+              <SourceLogo icon={sourceLogo(source)} />
+            </EuiFlexItem>
+          ))}
+          <EuiFlexItem>
+            <EuiText size="xs">
+              {i18n.translate('xpack.nightshift.scanMap.card.foundIn', {
+                defaultMessage: 'Found in {sources}',
+                values: { sources: listOf(sources) },
+              })}
+            </EuiText>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      ) : null}
+      {context ? (
+        <EuiText size="xs" data-test-subj="nightshiftScanMapNodeCardContext">
+          {context}
+        </EuiText>
+      ) : null}
+    </div>
   );
 };
 
-interface MapProps {
-  graph: ReturnType<typeof feedToGraph>;
-  colors: ReturnType<typeof useSourceColors>;
-  nodeSources: Map<string, string[]>;
-  entering: ReadonlySet<string>;
-  pulsing: ReadonlySet<string>;
-}
-
 /**
- * "What we're finding": one live map of everything the scans of this visit have found, at the top
- * of the step above the connector cards. Hidden until a scan runs or finishes. The numbers are the
- * scans' own counts, the same as the cards say; the map's size is a quiet note when the cap bites. It only reads the feed, never blocks the
- * page, and collapses out of the way.
+ * "What we're finding": one live picture of everything the scans of this visit have found, at the
+ * top of the step above the connector cards. Teams are bubbles that open into named services as
+ * you zoom, new finds sparkle and say their name, and the rail lists what was just found and the
+ * real counts. Read-only: a click shows a small card, never a flyout. It never blocks the page and
+ * collapses out of the way.
  */
 export const ScanMapPanel = (): React.ReactElement | null => {
   const history = useHistory();
-  const { scanIds, feed, entering, pulsing } = useScanFeed();
+  const { scanIds, feed, entering } = useScanFeed();
   const graph = useMemo(() => feedToGraph(feed), [feed]);
   const summary = useMemo(() => summarizeFeed(feed), [feed]);
   const sources = useMemo(() => sourcesOf(feed), [feed]);
   const colors = useSourceColors(sources);
+  const kindColors = useKindColors();
+  const wide = useIsWithinMinBreakpoint('xl');
   const [isOpen, setIsOpen] = useState(panelOpen);
-  const nodeSources = useMemo(
-    () => new Map([...feed.nodes.values()].map((node) => [node.id, [...node.sources]])),
-    [feed]
+  // When each node arrived lives outside React state: one update per batch, not per node.
+  const [clock] = useState(() => new ArrivalClock(prefersReducedMotion()));
+  const [arrivals, setArrivals] = useState(0);
+  useEffect(() => {
+    if (entering.size > 0 && clock.add([...entering], performance.now()) > 0) {
+      setArrivals((count) => count + 1);
+    }
+  }, [entering, clock]);
+
+  const sourceInfo = useCallback(
+    (source: string): SourceInfo => {
+      const label = sourceLabel(source as ScanSource) ?? source;
+      return {
+        label,
+        icon: sourceLogo(source),
+        badge: { letter: label.slice(0, 1).toUpperCase(), color: colors.get(source) ?? '#69707d' },
+      };
+    },
+    [colors]
+  );
+  // A second source that found the same node shows as a thin ring in its colour.
+  const ringOf = useCallback(
+    (node: KnowledgeNode) =>
+      node.sources && node.sources.length > 1 ? colors.get(node.sources[1]) : undefined,
+    [colors]
+  );
+  const kindCounts = useMemo(
+    () => ({
+      team: summary.teams,
+      service: summary.services,
+      alert: summary.incidents,
+      topic: summary.wikiEntries,
+    }),
+    [summary]
   );
 
   if (scanIds.length === 0) {
@@ -181,6 +323,36 @@ export const ScanMapPanel = (): React.ReactElement | null => {
   const title = i18n.translate('xpack.nightshift.scanMap.title', {
     defaultMessage: "What we're finding",
   });
+  const scanning = summary.scanning > 0;
+  const sourceRows = (
+    <div data-test-subj="nightshiftScanMapLegend">
+      {summary.sources.map((legend) => (
+        <EuiFlexGroup
+          key={legend.source}
+          gutterSize="s"
+          alignItems="center"
+          responsive={false}
+          data-test-subj={`nightshiftScanMapLegend-${legend.source}`}
+        >
+          <EuiFlexItem grow={false}>
+            <SourceLogo icon={sourceLogo(legend.source)} size="m" />
+          </EuiFlexItem>
+          <EuiFlexItem>
+            <EuiText size="xs">{legendText(legend)}</EuiText>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            {legend.state === 'scanning' ? (
+              <EuiLoadingSpinner size="s" />
+            ) : legend.state === 'failed' ? (
+              <EuiIcon type="warning" color="danger" aria-hidden />
+            ) : (
+              <EuiIcon type="check" color="success" aria-hidden />
+            )}
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      ))}
+    </div>
+  );
   return (
     <>
       <EuiPanel hasBorder paddingSize="m" data-test-subj="nightshiftScanMapPanel">
@@ -195,7 +367,7 @@ export const ScanMapPanel = (): React.ReactElement | null => {
           data-test-subj="nightshiftScanMapAccordion"
           buttonContent={
             <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-              {summary.scanning > 0 ? (
+              {scanning ? (
                 <EuiFlexItem grow={false}>
                   <EuiLoadingSpinner size="s" />
                 </EuiFlexItem>
@@ -208,24 +380,6 @@ export const ScanMapPanel = (): React.ReactElement | null => {
             </EuiFlexGroup>
           }
         >
-          <EuiFlexGroup
-            gutterSize="xs"
-            wrap
-            responsive={false}
-            data-test-subj="nightshiftScanMapLegend"
-          >
-            {summary.sources.map((legend) => (
-              <EuiFlexItem grow={false} key={legend.source}>
-                <EuiBadge
-                  color={colors.get(legend.source) ?? 'hollow'}
-                  data-test-subj={`nightshiftScanMapLegend-${legend.source as ScanSource}`}
-                >
-                  {legendText(legend)}
-                </EuiBadge>
-              </EuiFlexItem>
-            ))}
-          </EuiFlexGroup>
-          <EuiSpacer size="xs" />
           <EuiText
             size="xs"
             color="subdued"
@@ -235,40 +389,49 @@ export const ScanMapPanel = (): React.ReactElement | null => {
             {summaryText(summary)}
           </EuiText>
           <EuiSpacer size="s" />
-          {graph.nodes.length > 0 ? (
-            <ObjectFlyoutProvider>
-              <LiveMap
-                graph={graph}
-                colors={colors}
-                nodeSources={nodeSources}
-                entering={entering}
-                pulsing={pulsing}
+          {/* While nothing is found yet the canvas is empty under the title card's spinner. */}
+          <ExploreView
+            mode="onboarding"
+            graph={graph}
+            height={wide ? MAP_HEIGHT_WIDE : MAP_HEIGHT}
+            title={title}
+            busy={scanning}
+            done={!scanning}
+            kindCounts={kindCounts}
+            kindLabel={(kind) => onboardingKindLabel(kind)}
+            clock={clock}
+            arrivalsKey={arrivals}
+            sourceInfo={sourceInfo}
+            ringOf={ringOf}
+            sourceRows={sourceRows}
+            renderCard={(node) => (
+              <OnboardingNodeCard
+                node={node}
+                feedNode={feed.nodes.get(node.id)}
+                feed={feed}
+                color={kindColors[node.kind]}
               />
-            </ObjectFlyoutProvider>
-          ) : (
-            <EuiText size="s" color="subdued" data-test-subj="nightshiftScanMapEmpty">
-              {i18n.translate('xpack.nightshift.scanMap.empty', {
-                defaultMessage:
-                  'Nothing found yet. Teams and services appear here as they are found.',
-              })}
-            </EuiText>
-          )}
-          <EuiSpacer size="s" />
+            )}
+          />
+          {!scanning || summary.mapCapped ? <EuiSpacer size="s" /> : null}
           <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false} wrap>
-            <EuiFlexItem grow={false}>
-              <EuiLink
-                onClick={() =>
-                  history.push(
-                    `/knowledge/wiki?learned_in=${encodeURIComponent(scanIds.join(','))}`
-                  )
-                }
-                data-test-subj="nightshiftScanMapSeeAll"
-              >
-                {i18n.translate('xpack.nightshift.scanMap.seeAll', {
-                  defaultMessage: 'See everything we found',
-                })}
-              </EuiLink>
-            </EuiFlexItem>
+            {/* The hand-off at the end: only once every scan is done. */}
+            {!scanning ? (
+              <EuiFlexItem grow={false}>
+                <EuiLink
+                  onClick={() =>
+                    history.push(
+                      `/knowledge/wiki?learned_in=${encodeURIComponent(scanIds.join(','))}`
+                    )
+                  }
+                  data-test-subj="nightshiftScanMapSeeAll"
+                >
+                  {i18n.translate('xpack.nightshift.scanMap.seeAll', {
+                    defaultMessage: 'See everything we found',
+                  })}
+                </EuiLink>
+              </EuiFlexItem>
+            ) : null}
             {summary.mapCapped ? (
               <EuiFlexItem grow={false}>
                 <EuiText size="xs" color="subdued" data-test-subj="nightshiftScanMapTruncated">

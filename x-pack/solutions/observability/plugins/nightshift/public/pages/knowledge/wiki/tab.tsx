@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   EuiBadge,
   EuiButtonEmpty,
@@ -46,6 +46,8 @@ import {
   type KnowledgeNodeKind,
 } from './knowledge_graph';
 import { KnowledgeMap } from './knowledge_map';
+import { ExploreView, type SourceInfo } from './explore/explore_view';
+import type { BubbleGrouping } from './explore/explore_model';
 import { useAskNightshiftMessage } from './use_ask_nightshift';
 import { KnowledgeList } from './knowledge_list';
 import { GroupedList } from './grouped_list';
@@ -86,7 +88,12 @@ import { ServiceFlyout } from '../../ownership/service_flyout';
 import { TeamFlyout } from '../../ownership/team_flyout';
 import { KIND_ICONS, useKindColors } from './kind_style';
 import { getKindLabel, getKindSingularLabel } from './kind_labels';
-import { CONFIDENCE_LEVELS, getConfidenceLabel, type ConfidenceLevel } from './confidence';
+import {
+  CONFIDENCE_LEVELS,
+  confidenceOf,
+  getConfidenceLabel,
+  type ConfidenceLevel,
+} from './confidence';
 import {
   DIMENSIONS,
   FILTER_KEYS,
@@ -147,7 +154,7 @@ interface FilterOption {
  */
 const isRecordNode = (node: KnowledgeNode) => node.kind === 'service' || node.kind === 'team';
 
-type WikiView = 'map' | 'list';
+type WikiView = 'map' | 'list' | 'explore';
 
 const MAP_HEIGHT = 640;
 
@@ -200,6 +207,17 @@ const VIEW_OPTIONS = [
       defaultMessage: 'View map',
     }),
     'data-test-subj': 'nightshiftKnowledgeViewMap',
+  },
+  {
+    id: 'explore',
+    label: i18n.translate('xpack.nightshift.knowledge.view.explore', {
+      defaultMessage: 'Explore',
+    }),
+    iconType: 'sparkles',
+    toolTipContent: i18n.translate('xpack.nightshift.knowledge.view.exploreTooltip', {
+      defaultMessage: 'Explore: teams as bubbles, names as you zoom in',
+    }),
+    'data-test-subj': 'nightshiftKnowledgeViewExplore',
   },
 ];
 
@@ -273,7 +291,7 @@ export function WikiTab() {
   const modes = useMemo(() => modesFromParams(params), [params]);
   const viewParam = params.get('view');
   // Old `?view=treemap` links fall back to the list.
-  const view: WikiView = viewParam === 'map' ? 'map' : 'list';
+  const view: WikiView = viewParam === 'map' || viewParam === 'explore' ? viewParam : 'list';
 
   const [focusKey, setFocusKey] = useState(0);
   const [expandSignal, setExpandSignal] = useState<{ open: boolean; at: number }>();
@@ -553,6 +571,52 @@ export function WikiTab() {
       ),
     [graph]
   );
+  // Explore: bubbles are teams unless the list is grouped by something else.
+  const describeGroupRef = useRef<(value: string) => { label: string }>();
+  const exploreGrouping = useMemo<BubbleGrouping | undefined>(
+    () =>
+      group === 'none' || group === 'team' || !mapClusters
+        ? undefined
+        : {
+            assign: (node) => mapClusters.grouping.assign.get(node.id),
+            labelOf: (value) => describeGroupRef.current?.(value).label ?? value,
+          },
+    [group, mapClusters]
+  );
+  const exploreColorOf = useCallback(
+    (node: KnowledgeNode) =>
+      colorBy === 'confidence'
+        ? confidenceColors[confidenceOf(node).level]
+        : colorBy === 'source'
+          ? (sourceColors.get(node.sources?.[0] ?? '') ?? euiTheme.colors.mediumShade)
+          : colors[node.kind],
+    [colorBy, confidenceColors, sourceColors, colors, euiTheme]
+  );
+  const exploreSourceInfo = useCallback(
+    (source: string): SourceInfo => {
+      const resolved = resolveSource(source);
+      return {
+        label: resolved.name,
+        icon: resolved.icon,
+        badge: {
+          letter: resolved.name.slice(0, 1).toUpperCase(),
+          color: sourceColors.get(source) ?? euiTheme.colors.mediumShade,
+        },
+      };
+    },
+    [resolveSource, sourceColors, euiTheme]
+  );
+  const exploreStateColor = useCallback(
+    (node: KnowledgeNode) =>
+      node.state === 'confirmed'
+        ? euiTheme.colors.success
+        : node.state === 'known'
+          ? euiTheme.colors.primary
+          : node.state === 'suggested'
+            ? euiTheme.colors.warning
+            : undefined,
+    [euiTheme]
+  );
   // Which run each id is, so a chip and a group can say "GitHub scan · 9 Dec" and not an id.
   const learnedInLabels = useMemo(() => labelsFrom(graph.nodes), [graph]);
   const learnedInKinds = useMemo(() => {
@@ -819,6 +883,7 @@ export function WikiTab() {
       iconColor: icon.color,
     };
   };
+  describeGroupRef.current = describeGroup;
 
   /**
    * Team and Service options are split like the filters on the other pages: confirmed first, then
@@ -1210,7 +1275,7 @@ export function WikiTab() {
             })}
             idSelected={view}
             options={VIEW_OPTIONS}
-            onChange={(id) => navigate({ view: id === 'map' ? id : undefined })}
+            onChange={(id) => navigate({ view: id === 'list' ? undefined : id })}
             data-test-subj="nightshiftKnowledgeView"
           />
         </EuiFlexItem>
@@ -1459,6 +1524,23 @@ export function WikiTab() {
                     height={Math.max(320, (scrollerHeight ?? MAP_HEIGHT) - 4)}
                   />
                 ) : null}
+                {view === 'explore' ? (
+                  <ExploreView
+                    mode="explore"
+                    graph={resultsGraph}
+                    height={Math.max(320, (scrollerHeight ?? MAP_HEIGHT) - 4)}
+                    title={i18n.translate('xpack.nightshift.knowledge.explore.title', {
+                      defaultMessage: 'What Nightshift knows',
+                    })}
+                    grouping={exploreGrouping}
+                    colorOf={exploreColorOf}
+                    stateColor={exploreStateColor}
+                    sourceInfo={exploreSourceInfo}
+                    controls={groupByControls}
+                    selectedId={articleNode?.id ?? selected?.id}
+                    onOpen={openFromMap}
+                  />
+                ) : null}
                 {view === 'list' ? (
                   <OverviewStrip
                     dimension={groupBy}
@@ -1469,7 +1551,7 @@ export function WikiTab() {
                     onToggle={(value) => toggleGroupValue(groupBy, value)}
                   />
                 ) : null}
-                {view === 'map' ? null : group !== 'none' ? (
+                {view !== 'list' ? null : group !== 'none' ? (
                   <GroupedList
                     graph={graph}
                     nodes={results}

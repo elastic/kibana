@@ -27,6 +27,7 @@ import {
   setNightshiftInvestigationIdParam,
 } from '../../../common/url_params';
 import { useIsMobile } from '../../../hooks/use_is_mobile';
+import { useSuppressScanToasts } from '../../../data/source_scan/scan_toast';
 import { useKibana } from '../../../hooks/use_kibana';
 import { OnboardingIntroBanner } from './intro_banner';
 import type { IntroBannerDismissal } from '../../../components/use_intro_banner_dismissal';
@@ -123,6 +124,8 @@ export function NightshiftOnboarding({
   onFinish: () => void;
 }): React.ReactElement {
   const { euiTheme } = useEuiTheme();
+  // Onboarding shows what the scans find on the page; no finished-scan toasts on top.
+  useSuppressScanToasts();
   const isMobile = useIsMobile();
   const { agentBuilder } = useKibana().services;
   const history = useHistory();

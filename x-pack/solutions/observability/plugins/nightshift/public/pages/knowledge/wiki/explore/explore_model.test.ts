@@ -1,0 +1,354 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { KnowledgeGraph, KnowledgeNode } from '../knowledge_graph';
+import {
+  ArrivalClock,
+  CHIP_HEIGHT,
+  KNOWLEDGE_BUBBLE,
+  MAX_BATCH_SPREAD_MS,
+  MORE_BUBBLE,
+  UNOWNED_BUBBLE,
+  biggestBubbleFor,
+  bubbleRadius,
+  buildHitGrid,
+  deriveBubbles,
+  frameBubble,
+  hitTest,
+  layoutBubbles,
+  packChips,
+  recencyOf,
+  recentOfKinds,
+  rectsOverlap,
+  sparkleAt,
+  staggerDelays,
+  tickerOf,
+  zoomFor,
+  zoomLevelOf,
+} from './explore_model';
+
+const node = (
+  partial: Partial<KnowledgeNode> & Pick<KnowledgeNode, 'id' | 'kind'>
+): KnowledgeNode => ({
+  label: partial.id.split(':')[1] ?? partial.id,
+  certainty: 'unconfirmed',
+  cluster: 'unowned',
+  investigations: 0,
+  ...partial,
+});
+
+const graphOf = (nodes: KnowledgeNode[]): KnowledgeGraph => ({
+  nodes,
+  edges: [],
+  byId: new Map(nodes.map((n) => [n.id, n])),
+  neighbours: new Map(),
+});
+
+/** `teams` teams with `perTeam` services each, plus unowned services and incidents. */
+export const sampleGraph = (teams: number, perTeam: number, unowned = 0, incidents = 0) => {
+  const nodes: KnowledgeNode[] = [];
+  for (let t = 0; t < teams; t++) {
+    const team = `team:t${t}`;
+    nodes.push(
+      node({ id: team, kind: 'team', label: `Team ${t}`, cluster: team, sources: ['pagerduty'] })
+    );
+    for (let s = 0; s < perTeam + (t % 3); s++) {
+      nodes.push(
+        node({
+          id: `service:t${t}-s${s}`,
+          kind: 'service',
+          label: `svc-${t}-${s}`,
+          cluster: team,
+          sources: ['github'],
+        })
+      );
+    }
+  }
+  for (let u = 0; u < unowned; u++) {
+    nodes.push(node({ id: `service:u${u}`, kind: 'service', cluster: 'unowned' }));
+  }
+  for (let i = 0; i < incidents; i++) {
+    nodes.push(node({ id: `incident:i${i}`, kind: 'alert', cluster: 'knowledge' }));
+  }
+  return graphOf(nodes);
+};
+
+describe('deriveBubbles', () => {
+  it('makes one bubble per team with its name, service count and sources', () => {
+    const graph = graphOf([
+      node({
+        id: 'team:billing',
+        kind: 'team',
+        label: 'Platform Billing',
+        cluster: 'team:billing',
+        sources: ['pagerduty'],
+      }),
+      node({
+        id: 'service:checkout',
+        kind: 'service',
+        cluster: 'team:billing',
+        sources: ['github', 'rootly'],
+      }),
+      node({
+        id: 'service:invoices',
+        kind: 'service',
+        cluster: 'team:billing',
+        sources: ['github'],
+      }),
+      node({ id: 'service:orphan', kind: 'service', cluster: 'unowned' }),
+      node({ id: 'incident:outage', kind: 'alert', cluster: 'knowledge' }),
+    ]);
+    const [team, unowned, knowledge] = deriveBubbles(graph);
+    expect(team).toMatchObject({
+      id: 'team:billing',
+      kind: 'team',
+      label: 'Platform Billing',
+      hubId: 'team:billing',
+      count: 2,
+      countOf: 'services',
+      sources: ['github', 'pagerduty', 'rootly'],
+    });
+    expect(unowned).toMatchObject({ id: UNOWNED_BUBBLE, kind: 'unowned', count: 1 });
+    expect(knowledge).toMatchObject({
+      id: KNOWLEDGE_BUBBLE,
+      kind: 'knowledge',
+      count: 1,
+      countOf: 'entries',
+    });
+  });
+
+  it('keeps the top 40 teams and puts the rest in one "+N more" bubble', () => {
+    const bubbles = deriveBubbles(sampleGraph(55, 3));
+    const teams = bubbles.filter((bubble) => bubble.kind === 'team');
+    expect(teams).toHaveLength(40);
+    const more = bubbles.find((bubble) => bubble.id === MORE_BUBBLE);
+    expect(more).toMatchObject({ kind: 'more', count: 15, countOf: 'teams' });
+    // Biggest first: no kept team is smaller than one put in "more".
+    expect(Math.min(...teams.map((bubble) => bubble.count))).toBeGreaterThanOrEqual(3);
+  });
+
+  it('orders members services first, then the most recent', () => {
+    const graph = graphOf([
+      node({ id: 'team:a', kind: 'team', cluster: 'team:a' }),
+      node({ id: 'service:old', kind: 'service', cluster: 'team:a' }),
+      node({ id: 'service:new', kind: 'service', cluster: 'team:a' }),
+    ]);
+    const recency = new Map([
+      ['service:old', 1],
+      ['service:new', 2],
+    ]);
+    expect(deriveBubbles(graph, { recency })[0].memberIds).toEqual(['service:new', 'service:old']);
+  });
+
+  it('groups by another field when asked', () => {
+    const graph = sampleGraph(2, 1);
+    const bubbles = deriveBubbles(graph, {
+      grouping: { assign: (n) => n.kind, labelOf: (value) => value.toUpperCase() },
+    });
+    expect(bubbles.map((bubble) => bubble.label).sort()).toEqual(['SERVICE', 'TEAM']);
+  });
+});
+
+describe('zoom levels', () => {
+  it('goes overview, mid, close as the zoom grows', () => {
+    expect(zoomLevelOf(0.3)).toBe('overview');
+    expect(zoomLevelOf(zoomFor('mid'))).toBe('mid');
+    expect(zoomLevelOf(zoomFor('close') - 0.01)).toBe('mid');
+    expect(zoomLevelOf(zoomFor('close'))).toBe('close');
+  });
+
+  it('frames a bubble at least at mid zoom so its names show', () => {
+    const layout = layoutBubbles(deriveBubbles(sampleGraph(3, 30)));
+    expect(zoomLevelOf(frameBubble(layout.bubbles[0], 900, 500).k)).not.toBe('overview');
+  });
+});
+
+describe('layoutBubbles', () => {
+  it('is deterministic and never overlaps two bubbles', () => {
+    const graph = sampleGraph(40, 15, 20, 10);
+    const first = layoutBubbles(deriveBubbles(graph));
+    const second = layoutBubbles(deriveBubbles(graph));
+    expect(second.bubbles.map(({ x, y, r }) => [x, y, r])).toEqual(
+      first.bubbles.map(({ x, y, r }) => [x, y, r])
+    );
+    for (const a of first.bubbles) {
+      for (const b of first.bubbles) {
+        if (a !== b) {
+          expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(a.r + b.r);
+        }
+      }
+    }
+  });
+
+  it('sizes bubbles by what they hold and keeps members inside', () => {
+    expect(bubbleRadius(40)).toBeGreaterThan(bubbleRadius(4));
+    const layout = layoutBubbles(deriveBubbles(sampleGraph(5, 20)));
+    for (const bubble of layout.bubbles) {
+      for (const id of bubble.memberIds) {
+        const place = layout.positions.get(id)!;
+        expect(Math.hypot(place.x - bubble.x, place.y - bubble.y)).toBeLessThan(bubble.r);
+      }
+    }
+  });
+
+  it('finds the bubble holding most of a kind', () => {
+    const graph = sampleGraph(3, 2, 6);
+    const layout = layoutBubbles(deriveBubbles(graph));
+    const unowned = new Set(
+      graph.nodes.filter((n) => n.id.startsWith('service:u')).map((n) => n.id)
+    );
+    expect(biggestBubbleFor(layout, unowned)?.id).toBe(UNOWNED_BUBBLE);
+  });
+});
+
+describe('hit testing', () => {
+  it('finds the node under the pointer from a grid of cells', () => {
+    const layout = layoutBubbles(deriveBubbles(sampleGraph(10, 10)));
+    const grid = buildHitGrid(layout.positions);
+    for (const [id, place] of [...layout.positions].slice(0, 30)) {
+      expect(hitTest(grid, layout.positions, place.x + 1, place.y - 1)).toBe(id);
+    }
+    expect(hitTest(grid, layout.positions, 1e6, 1e6)).toBeUndefined();
+  });
+});
+
+describe('packChips', () => {
+  it('never overlaps two chips and keeps them on the canvas, the most important first', () => {
+    const candidates = Array.from({ length: 200 }, (_, i) => ({
+      id: `n${i}`,
+      x: (i * 37) % 600,
+      y: (i * 53) % 400,
+      text: `service-${i}-checkout-api`,
+      priority: i === 199 ? 1000 : -i,
+    }));
+    const placed = packChips(candidates, { bounds: { width: 600, height: 400 } });
+    expect(placed.length).toBeGreaterThan(5);
+    expect(placed[0].id).toBe('n199');
+    for (const a of placed) {
+      expect(a.height).toBeGreaterThanOrEqual(CHIP_HEIGHT);
+      expect(a.left).toBeGreaterThanOrEqual(0);
+      for (const b of placed) {
+        if (a !== b) {
+          expect(rectsOverlap(a, b, 0)).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('places discovery names beside their nodes, clear of what is already there', () => {
+    const occupied = [{ left: 100, top: 90, width: 120, height: 22 }];
+    const names = packChips(
+      Array.from({ length: 10 }, (_, i) => ({
+        id: `n${i}`,
+        x: 100,
+        y: 100 + i * 8,
+        text: 'checkout-api',
+        priority: -i,
+      })),
+      { anchor: 'right', occupied, nodeRadiusPx: 4, limit: 12 }
+    );
+    expect(names.length).toBeGreaterThan(0);
+    for (const a of names) {
+      expect(a.left).toBeGreaterThan(100);
+      expect(occupied.some((rect) => rectsOverlap(a, rect))).toBe(false);
+      for (const b of names) {
+        if (a !== b) {
+          expect(rectsOverlap(a, b, 0)).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('cuts long names with an ellipsis', () => {
+    const [chip] = packChips([{ id: 'a', x: 300, y: 100, text: 'x'.repeat(80), priority: 1 }]);
+    expect(chip.text.endsWith('…')).toBe(true);
+  });
+});
+
+describe('arrivals', () => {
+  it('staggers a batch 45 ms apart, the whole batch within 1.5 s', () => {
+    expect(staggerDelays(3)).toEqual([0, 45, 90]);
+    const big = staggerDelays(1500);
+    expect(big[big.length - 1]).toBeLessThanOrEqual(MAX_BATCH_SPREAD_MS);
+    expect(big[1] - big[0]).toBeLessThanOrEqual(45);
+  });
+
+  it('sparkles: grows from nothing with an overshoot, rings, glints, shimmers, then settles', () => {
+    expect(sparkleAt(-10).scale).toBe(0);
+    expect(sparkleAt(0).scale).toBeCloseTo(0);
+    expect(Math.max(...[150, 200, 250, 300].map((t) => sparkleAt(t).scale))).toBeGreaterThan(1);
+    expect(sparkleAt(450).scale).toBe(1);
+    expect(sparkleAt(100).ringAlpha).toBeGreaterThan(sparkleAt(600).ringAlpha);
+    expect(sparkleAt(700).ringAlpha).toBe(0);
+    expect(sparkleAt(250).glint).toBeGreaterThan(0.9);
+    expect(sparkleAt(1200).shimmer).toBeGreaterThan(0);
+    expect(sparkleAt(5000).shimmer).toBe(0);
+    expect(sparkleAt(1000).name).toBe(1);
+    expect(sparkleAt(2600).name).toBe(0);
+    // A team rings bigger than a service.
+    expect(sparkleAt(600, true).ring).toBeGreaterThan(sparkleAt(600).ring);
+  });
+
+  it('schedules a node once: seeing it again never restarts its sparkle', () => {
+    const clock = new ArrivalClock();
+    expect(clock.add(['a', 'b'], 1000)).toBe(2);
+    expect(clock.add(['a', 'c'], 5000)).toBe(1);
+    expect(clock.sparkle('a', 5000)).toBeUndefined();
+    expect(clock.sparkle('c', 5100)?.scale).toBeGreaterThan(0);
+    expect(clock.arrivals().map(({ id }) => id)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('takes a feed of 1500 nodes in one call, with no per-node work later', () => {
+    const clock = new ArrivalClock();
+    const ids = Array.from({ length: 1500 }, (_, i) => `n${i}`);
+    expect(clock.add(ids, 0)).toBe(1500);
+    expect(clock.isActive(100)).toBe(true);
+    expect(clock.activeIds(MAX_BATCH_SPREAD_MS + 10).length).toBeLessThanOrEqual(1500);
+    expect(clock.isActive(60_000)).toBe(false);
+    expect(clock.activeIds(60_000)).toEqual([]);
+  });
+
+  it('never sparkles with reduced motion, but still lists what arrived', () => {
+    const clock = new ArrivalClock(true);
+    clock.add(['a'], 1000);
+    expect(clock.sparkle('a', 1000)).toBeUndefined();
+    expect(clock.isActive(1000)).toBe(false);
+    expect(clock.arrivals()).toEqual([{ id: 'a', start: 1000 }]);
+  });
+});
+
+describe('ticker and recent', () => {
+  it('lists the newest arrivals first, only those shown already, capped', () => {
+    const graph = sampleGraph(1, 12);
+    const clock = new ArrivalClock();
+    const ids = graph.nodes.map((n) => n.id);
+    clock.add(ids, 0);
+    const items = tickerOf(clock.arrivals(), graph.byId, 10_000, 8);
+    expect(items).toHaveLength(8);
+    expect(items[0].id).toBe(ids[ids.length - 1]);
+    expect(items.map((item) => item.at)).toEqual(
+      [...items.map((item) => item.at)].sort((a, b) => b - a)
+    );
+    // Not yet started: not listed.
+    expect(tickerOf(clock.arrivals(), graph.byId, -1)).toEqual([]);
+  });
+
+  it('gives the newest of a kind', () => {
+    const graph = sampleGraph(2, 3);
+    const clock = new ArrivalClock();
+    clock.add(
+      graph.nodes.map((n) => n.id),
+      0
+    );
+    const recent = recentOfKinds(
+      graph.nodes,
+      new Set(['team'] as const),
+      recencyOf(clock.arrivals())
+    );
+    expect(recent.map((n) => n.id)).toEqual(['team:t1', 'team:t0']);
+  });
+});

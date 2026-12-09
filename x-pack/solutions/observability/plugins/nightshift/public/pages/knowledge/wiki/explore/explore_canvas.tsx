@@ -1,0 +1,563 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React, {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { EuiButtonIcon, EuiPanel, EuiToolTip, useEuiTheme } from '@elastic/eui';
+import { css } from '@emotion/css';
+import { i18n } from '@kbn/i18n';
+import type { KnowledgeNode } from '../knowledge_graph';
+import { MIN_ZOOM, ZOOM_STEP, wheelZoomFactor, zoomToward } from '../map_zoom';
+import {
+  bubbleAt,
+  buildHitGrid,
+  frameBox,
+  frameBubble,
+  hitTest,
+  zoomLevelOf,
+  type ArrivalClock,
+  type ExploreLayout,
+  type PlacedBubble,
+  type PlacedChip,
+  type Point,
+  type Transform,
+} from './explore_model';
+import {
+  createGlowCache,
+  drawFrame,
+  type Caption,
+  type Ctx,
+  type DrawScene,
+  type SourceBadge,
+} from './explore_draw';
+
+export interface ExploreCanvasHandle {
+  fit: () => void;
+  frameBubble: (bubbleId: string) => void;
+}
+
+export interface ExploreCanvasProps {
+  layout: ExploreLayout;
+  byId: ReadonlyMap<string, KnowledgeNode>;
+  edges: ReadonlyArray<{ source: string; target: string }>;
+  height: number;
+  colorOf: (node: KnowledgeNode) => string;
+  bubbleColorOf: (bubble: PlacedBubble) => string;
+  sourceBadge: (source: string) => SourceBadge;
+  stateColor?: (node: KnowledgeNode) => string | undefined;
+  ringOf?: (node: KnowledgeNode) => string | undefined;
+  highlight?: ReadonlySet<string>;
+  selectedId?: string;
+  /** A rail row being pointed at: its node pulses. */
+  pulseId?: string;
+  clock?: ArrivalClock;
+  /** What a bubble's caption says (name, count, source logos), drawn over the canvas. */
+  renderCaption: (bubble: PlacedBubble) => React.ReactNode;
+  /** A node was clicked: where on the canvas, for a card. */
+  onNodeClick: (id: string, at: Point) => void;
+  /** A click on empty space. */
+  onBackgroundClick?: () => void;
+  /** Floats at the top-left of the canvas: the title card. */
+  topLeft?: React.ReactNode;
+  /** Floats over the canvas, e.g. a node's card. */
+  overlay?: React.ReactNode;
+}
+
+const settle = (from: number, to: number, rate: number) =>
+  Math.abs(to - from) < 0.05 ? to : from + (to - from) * rate;
+
+const raf = (callback: FrameRequestCallback): number =>
+  typeof window.requestAnimationFrame === 'function'
+    ? window.requestAnimationFrame(callback)
+    : (setTimeout(() => callback(performance.now()), 16) as unknown as number);
+const cancelRaf = (id: number) =>
+  typeof window.cancelAnimationFrame === 'function'
+    ? window.cancelAnimationFrame(id)
+    : clearTimeout(id);
+
+/**
+ * The Explore canvas: team bubbles that open into named chips as you zoom, drawn on one <canvas>
+ * in requestAnimationFrame. Nothing per node lives in React: the view's transform, the tweening
+ * positions, the hover and the sparkles are refs, so a feed of thousands of nodes costs one render
+ * per batch and one draw per frame. Pan by dragging, zoom with the wheel or the buttons.
+ */
+export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>(
+  function ExploreCanvas(props, ref) {
+    const { layout, height, renderCaption, topLeft, overlay } = props;
+    const { euiTheme, colorMode } = useEuiTheme();
+    const containerRef = useRef<HTMLDivElement>(null);
+    const canvasRef = useRef<HTMLCanvasElement>(null);
+    const captionRefs = useRef(new Map<string, HTMLDivElement>());
+    const [width, setWidth] = useState(800);
+    const view = useRef<Transform>({ x: width / 2, y: height / 2, k: 0.5 });
+    const viewTarget = useRef<Transform | undefined>();
+    const current = useRef(new Map<string, Point>());
+    const hover = useRef<{ id?: string; bubbleId?: string }>({});
+    const drag = useRef<{ x: number; y: number; moved: boolean } | undefined>();
+    const interacted = useRef(false);
+    const frame = useRef<number | undefined>();
+    const lastChips = useRef<PlacedChip[]>([]);
+    const latest = useRef(props);
+    latest.current = props;
+    const glow = useMemo(() => createGlowCache(), []);
+    const grid = useMemo(() => buildHitGrid(layout.positions), [layout]);
+    const captionLabels = useMemo(
+      () => new Map(layout.bubbles.map((bubble) => [bubble.id, bubble.label])),
+      [layout]
+    );
+    const theme = useMemo(
+      () => ({
+        text: euiTheme.colors.textParagraph,
+        chipBg: euiTheme.colors.backgroundBasePlain,
+        pillBg: colorMode === 'DARK' ? euiTheme.colors.backgroundBaseSubdued : '#1d1e24',
+        pillText: '#ffffff',
+        edge: euiTheme.colors.textSubdued,
+        primary: euiTheme.colors.primary,
+        dark: colorMode === 'DARK',
+      }),
+      [euiTheme, colorMode]
+    );
+    const themeRef = useRef(theme);
+    themeRef.current = theme;
+
+    const draw = useCallback(
+      (now: number) => {
+        frame.current = undefined;
+        const canvas = canvasRef.current;
+        const ctx = canvas?.getContext('2d') as Ctx | null | undefined;
+        const p = latest.current;
+        // Ease the view and the positions toward where they are going.
+        let moving = false;
+        const target = viewTarget.current;
+        if (target) {
+          const v = view.current;
+          const next = {
+            x: settle(v.x, target.x, 0.18),
+            y: settle(v.y, target.y, 0.18),
+            k: Math.abs(target.k - v.k) < 0.0005 ? target.k : v.k + (target.k - v.k) * 0.18,
+          };
+          view.current = next;
+          if (next.x === target.x && next.y === target.y && next.k === target.k) {
+            viewTarget.current = undefined;
+          } else {
+            moving = true;
+          }
+        }
+        for (const [id, place] of p.layout.positions) {
+          const at = current.current.get(id);
+          if (!at) {
+            current.current.set(id, { x: place.x, y: place.y });
+          } else if (at.x !== place.x || at.y !== place.y) {
+            const x = settle(at.x, place.x, 0.16);
+            const y = settle(at.y, place.y, 0.16);
+            current.current.set(id, { x, y });
+            moving = true;
+          }
+        }
+        if (!canvas || !ctx) {
+          return;
+        }
+        const dpr = window.devicePixelRatio || 1;
+        const cssWidth = canvas.clientWidth || width;
+        if (
+          canvas.width !== Math.round(cssWidth * dpr) ||
+          canvas.height !== Math.round(p.height * dpr)
+        ) {
+          canvas.width = Math.round(cssWidth * dpr);
+          canvas.height = Math.round(p.height * dpr);
+        }
+        const scene: DrawScene = {
+          width: cssWidth,
+          height: p.height,
+          dpr,
+          t: view.current,
+          layout: p.layout,
+          current: current.current,
+          byId: p.byId,
+          edges: p.edges,
+          colorOf: p.colorOf,
+          bubbleColorOf: p.bubbleColorOf,
+          highlight: p.highlight,
+          hoverId: hover.current.id,
+          hoverBubbleId: hover.current.bubbleId,
+          pulseId: p.pulseId,
+          selectedId: p.selectedId,
+          clock: p.clock,
+          sourceBadge: p.sourceBadge,
+          stateColor: p.stateColor,
+          ringOf: p.ringOf,
+          theme: themeRef.current,
+          glow,
+        };
+        const result = drawFrame(ctx, scene, now, captionLabels);
+        lastChips.current = result.chips;
+        placeCaptions(result.captions);
+        if (moving || result.animating) {
+          frame.current = raf(draw);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      },
+      [captionLabels, glow, width]
+    );
+
+    const placeCaptions = (captions: Map<string, Caption>) => {
+      for (const [id, element] of captionRefs.current) {
+        const caption = captions.get(id);
+        if (!caption || !caption.visible) {
+          element.style.visibility = 'hidden';
+          continue;
+        }
+        element.style.visibility = 'visible';
+        element.dataset.place = caption.place;
+        const shift =
+          caption.place === 'inside' ? '-50%' : caption.place === 'below' ? '0' : '-100%';
+        element.style.transform = `translate(${caption.x}px, ${caption.y}px) translate(-50%, ${shift})`;
+      }
+    };
+
+    const requestDraw = useCallback(() => {
+      if (frame.current === undefined) {
+        frame.current = raf(draw);
+      }
+    }, [draw]);
+    useEffect(
+      () => () => {
+        if (frame.current !== undefined) {
+          cancelRaf(frame.current);
+        }
+      },
+      []
+    );
+
+    useEffect(() => {
+      const element = containerRef.current;
+      if (!element || typeof ResizeObserver === 'undefined') {
+        return;
+      }
+      const observer = new ResizeObserver(([entry]) =>
+        setWidth(Math.round(entry.contentRect.width) || 800)
+      );
+      observer.observe(element);
+      return () => observer.disconnect();
+    }, []);
+
+    const fitView = useCallback(
+      () => frameBox(layout.bounds, width, height, { maxK: 1.2, minK: MIN_ZOOM / 3 }),
+      [layout, width, height]
+    );
+    // Until someone pans or zooms, the view keeps fitting everything as it arrives.
+    useEffect(() => {
+      if (!interacted.current) {
+        const fitted = fitView();
+        if (current.current.size === 0) {
+          view.current = fitted;
+        } else {
+          viewTarget.current = fitted;
+        }
+      }
+      requestDraw();
+    }, [fitView, requestDraw]);
+    // Anything else that changes the picture draws a frame.
+    useEffect(() => {
+      requestDraw();
+    }, [
+      requestDraw,
+      props.highlight,
+      props.pulseId,
+      props.selectedId,
+      props.clock,
+      props.byId,
+      props.colorOf,
+      theme,
+    ]);
+    // New arrivals keep the frames coming while they sparkle.
+    useEffect(() => {
+      if (props.clock?.isActive(performance.now())) {
+        requestDraw();
+      }
+    });
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        fit: () => {
+          interacted.current = false;
+          viewTarget.current = fitView();
+          requestDraw();
+        },
+        frameBubble: (bubbleId: string) => {
+          const bubble = layout.bubbles.find((candidate) => candidate.id === bubbleId);
+          if (!bubble) {
+            return;
+          }
+          interacted.current = true;
+          viewTarget.current = frameBubble(bubble, width, height);
+          requestDraw();
+        },
+      }),
+      [fitView, layout, width, height, requestDraw]
+    );
+
+    const zoomAt = useCallback(
+      (factor: number, px: number, py: number) => {
+        interacted.current = true;
+        const base = viewTarget.current ?? view.current;
+        viewTarget.current = zoomToward(base, factor, px, py);
+        requestDraw();
+      },
+      [requestDraw]
+    );
+
+    useEffect(() => {
+      const canvas = canvasRef.current;
+      if (!canvas) {
+        return;
+      }
+      const onWheel = (event: WheelEvent) => {
+        event.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        interacted.current = true;
+        viewTarget.current = undefined;
+        view.current = zoomToward(
+          view.current,
+          wheelZoomFactor(event, rect.height),
+          event.clientX - rect.left,
+          event.clientY - rect.top
+        );
+        requestDraw();
+      };
+      canvas.addEventListener('wheel', onWheel, { passive: false });
+      return () => canvas.removeEventListener('wheel', onWheel);
+    }, [requestDraw]);
+
+    /** The node (a chip first, then a dot) and the bubble under a point on the canvas. */
+    const pick = (sx: number, sy: number) => {
+      const chip = lastChips.current.find(
+        (candidate) =>
+          sx >= candidate.left &&
+          sx <= candidate.left + candidate.width &&
+          sy >= candidate.top &&
+          sy <= candidate.top + candidate.height
+      );
+      const t = view.current;
+      const wx = (sx - t.x) / t.k;
+      const wy = (sy - t.y) / t.k;
+      const id = chip?.id ?? hitTest(grid, layout.positions, wx, wy, 6 / t.k);
+      return { id, bubble: bubbleAt(layout.bubbles, wx, wy), level: zoomLevelOf(t.k) };
+    };
+    const localPoint = (event: React.PointerEvent) => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    };
+
+    const zoomLabel = {
+      in: i18n.translate('xpack.nightshift.knowledge.explore.zoomIn', {
+        defaultMessage: 'Zoom in',
+      }),
+      out: i18n.translate('xpack.nightshift.knowledge.explore.zoomOut', {
+        defaultMessage: 'Zoom out',
+      }),
+      fit: i18n.translate('xpack.nightshift.knowledge.explore.fit', {
+        defaultMessage: 'Fit to screen',
+      }),
+    };
+
+    return (
+      <div
+        ref={containerRef}
+        data-test-subj="nightshiftExploreCanvas"
+        className={css`
+          position: relative;
+          height: ${height}px;
+          overflow: hidden;
+          border-radius: ${euiTheme.border.radius.medium};
+          background: radial-gradient(
+            circle at 50% 45%,
+            ${euiTheme.colors.backgroundBasePlain} 0%,
+            ${euiTheme.colors.backgroundBaseSubdued} 100%
+          );
+          user-select: none;
+        `}
+      >
+        <canvas
+          ref={canvasRef}
+          role="img"
+          aria-label={i18n.translate('xpack.nightshift.knowledge.explore.ariaLabel', {
+            defaultMessage: 'Map of {count} teams and groups',
+            values: { count: layout.bubbles.length },
+          })}
+          tabIndex={0}
+          style={{ width: '100%', height, display: 'block', cursor: 'grab' }}
+          onKeyDown={(event) => {
+            if (event.key === '+' || event.key === '=') {
+              zoomAt(ZOOM_STEP, width / 2, height / 2);
+            } else if (event.key === '-') {
+              zoomAt(1 / ZOOM_STEP, width / 2, height / 2);
+            } else if (event.key === '0') {
+              interacted.current = false;
+              viewTarget.current = fitView();
+              requestDraw();
+            }
+          }}
+          onPointerDown={(event) => {
+            drag.current = { x: event.clientX, y: event.clientY, moved: false };
+            (event.target as Element).setPointerCapture?.(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            const start = drag.current;
+            if (start) {
+              const dx = event.clientX - start.x;
+              const dy = event.clientY - start.y;
+              if (!start.moved && Math.hypot(dx, dy) < 3) {
+                return;
+              }
+              interacted.current = true;
+              viewTarget.current = undefined;
+              drag.current = { x: event.clientX, y: event.clientY, moved: true };
+              view.current = { ...view.current, x: view.current.x + dx, y: view.current.y + dy };
+              requestDraw();
+              return;
+            }
+            const point = localPoint(event);
+            const { id, bubble } = pick(point.x, point.y);
+            if (id !== hover.current.id || bubble?.id !== hover.current.bubbleId) {
+              hover.current = { id, bubbleId: bubble?.id };
+              event.currentTarget.style.cursor = id || bubble ? 'pointer' : 'grab';
+              requestDraw();
+            }
+          }}
+          onPointerLeave={() => {
+            if (hover.current.id || hover.current.bubbleId) {
+              hover.current = {};
+              requestDraw();
+            }
+          }}
+          onPointerUp={(event) => {
+            const start = drag.current;
+            drag.current = undefined;
+            if (start?.moved) {
+              return;
+            }
+            const point = localPoint(event);
+            const { id, bubble, level } = pick(point.x, point.y);
+            const onChip = lastChips.current.some((chip) => chip.id === id);
+            // Far out a click on a bubble zooms into it; once names show, it picks the node.
+            if (level === 'overview' && bubble && !onChip) {
+              interacted.current = true;
+              viewTarget.current = frameBubble(bubble, width, height);
+              requestDraw();
+              return;
+            }
+            if (id) {
+              latest.current.onNodeClick(id, point);
+            } else {
+              latest.current.onBackgroundClick?.();
+            }
+          }}
+        />
+        <div
+          aria-hidden
+          className={css`
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+          `}
+        >
+          {layout.bubbles.map((bubble) => (
+            <div
+              key={bubble.id}
+              ref={(element) => {
+                if (element) {
+                  captionRefs.current.set(bubble.id, element);
+                } else {
+                  captionRefs.current.delete(bubble.id);
+                }
+              }}
+              data-test-subj={`nightshiftExploreCaption-${bubble.id}`}
+              className={css`
+                position: absolute;
+                left: 0;
+                top: 0;
+                visibility: hidden;
+                max-inline-size: 220px;
+                will-change: transform;
+              `}
+            >
+              {renderCaption(bubble)}
+            </div>
+          ))}
+        </div>
+        {topLeft ? (
+          <div
+            className={css`
+              position: absolute;
+              left: ${euiTheme.size.s};
+              top: ${euiTheme.size.s};
+              z-index: 2;
+              display: flex;
+              flex-direction: column;
+              gap: ${euiTheme.size.s};
+              align-items: flex-start;
+            `}
+          >
+            {topLeft}
+          </div>
+        ) : null}
+        <EuiPanel
+          paddingSize="xs"
+          hasShadow
+          className={css`
+            position: absolute;
+            left: ${euiTheme.size.m};
+            bottom: ${euiTheme.size.m};
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            z-index: 2;
+          `}
+        >
+          <EuiToolTip content={zoomLabel.in} disableScreenReaderOutput>
+            <EuiButtonIcon
+              iconType="plus"
+              aria-label={zoomLabel.in}
+              onClick={() => zoomAt(ZOOM_STEP, width / 2, height / 2)}
+              data-test-subj="nightshiftExploreZoomIn"
+            />
+          </EuiToolTip>
+          <EuiToolTip content={zoomLabel.out} disableScreenReaderOutput>
+            <EuiButtonIcon
+              iconType="minus"
+              aria-label={zoomLabel.out}
+              onClick={() => zoomAt(1 / ZOOM_STEP, width / 2, height / 2)}
+              data-test-subj="nightshiftExploreZoomOut"
+            />
+          </EuiToolTip>
+          <EuiToolTip content={zoomLabel.fit} disableScreenReaderOutput>
+            <EuiButtonIcon
+              iconType="bullseye"
+              aria-label={zoomLabel.fit}
+              onClick={() => {
+                interacted.current = false;
+                viewTarget.current = fitView();
+                requestDraw();
+              }}
+              data-test-subj="nightshiftExploreFit"
+            />
+          </EuiToolTip>
+        </EuiPanel>
+        {overlay}
+      </div>
+    );
+  }
+);

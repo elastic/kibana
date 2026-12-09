@@ -141,6 +141,8 @@ export interface FeedSummary {
   scanning: number;
   /** Incidents the scans found (their own counts). */
   incidents: number;
+  /** Wiki entries the scans wrote or refreshed (their own counts). */
+  wikiEntries: number;
   /** Nodes the map draws. */
   mapNodes: number;
   /** What the scans found of the kinds the map draws (teams, services, incidents). */
@@ -161,11 +163,13 @@ export const summarizeFeed = (state: FeedState): FeedSummary => {
   let serviceTotal = 0;
   let needOwner = 0;
   let incidents = 0;
+  let wikiEntries = 0;
   for (const scan of state.scans.values()) {
     teamTotal += scan.counts.teams;
     serviceTotal += scan.counts.services;
     needOwner += scan.counts.services_needing_owner;
     incidents += scan.counts.incidents;
+    wikiEntries += scan.counts.wiki_pages ?? 0;
     if (scan.state === 'running') {
       scanning += 1;
     }
@@ -196,6 +200,7 @@ export const summarizeFeed = (state: FeedState): FeedSummary => {
     needOwner,
     scanning,
     incidents,
+    wikiEntries,
     mapNodes: all.length,
     mapTotal,
     mapCapped: mapTotal > all.length && (state.truncated || all.length >= feedCap(scanCount)),

@@ -7,7 +7,7 @@
 
 import { renderHook } from '@testing-library/react';
 import { useKibana } from '../../hooks/use_kibana';
-import { resetScanToastState, useScanFinishedToasts } from './scan_toast';
+import { resetScanToastState, useScanFinishedToasts, useSuppressScanToasts } from './scan_toast';
 import { makeConnectorScans, makeScan } from './test_utils';
 import { useScans } from './use_scans';
 
@@ -77,5 +77,28 @@ describe('useScanFinishedToasts', () => {
     hook.rerender();
     expect(addSuccess).not.toHaveBeenCalled();
     expect(addDanger).not.toHaveBeenCalled();
+  });
+
+  it('does not toast while onboarding is open, nor later, and toasts again elsewhere', () => {
+    setScans(makeScan({ state: 'running' }));
+    const onboarding = renderHook(() => {
+      useSuppressScanToasts();
+      useScanFinishedToasts();
+    });
+    setScans(makeScan({ state: 'done' }));
+    onboarding.rerender();
+    expect(addSuccess).not.toHaveBeenCalled();
+
+    // Leaving onboarding does not toast the scan it already showed.
+    onboarding.unmount();
+    const elsewhere = renderHook(() => useScanFinishedToasts());
+    expect(addSuccess).not.toHaveBeenCalled();
+
+    // A scan that finishes outside onboarding is toasted as usual.
+    setScans(makeScan({ scan_id: 'scan-2', state: 'running' }));
+    elsewhere.rerender();
+    setScans(makeScan({ scan_id: 'scan-2', state: 'done' }));
+    elsewhere.rerender();
+    expect(addSuccess).toHaveBeenCalledTimes(1);
   });
 });

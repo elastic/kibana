@@ -15,18 +15,30 @@ import {
   type ScanFeedNode,
   type ScanState,
 } from '@kbn/nightshift-investigations-plugin/common';
-import { emptyFeed, mergeFeed, type FeedState } from './scan_feed';
-import { resetScanMapPanelState, ScanMapPanel } from './scan_map_panel';
+import { emptyFeed, feedToGraph, mergeFeed, type FeedState } from './scan_feed';
+import { cardContext, resetScanMapPanelState, ScanMapPanel } from './scan_map_panel';
+import { fakeContext } from '../../../pages/knowledge/wiki/explore/explore_test_utils';
+import {
+  deriveBubbles,
+  frameBox,
+  layoutBubbles,
+} from '../../../pages/knowledge/wiki/explore/explore_model';
+import { MIN_ZOOM } from '../../../pages/knowledge/wiki/map_zoom';
 import { useScanFeed, type ScanFeed } from './use_scan_feed';
 
+// jsdom has no PointerEvent: without it the pointer's position is lost.
+if (typeof window.PointerEvent === 'undefined') {
+  class PointerEventPolyfill extends MouseEvent {
+    pointerId: number;
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 1;
+    }
+  }
+  (window as unknown as { PointerEvent: unknown }).PointerEvent = PointerEventPolyfill;
+}
+
 jest.mock('./use_scan_feed', () => ({ useScanFeed: jest.fn() }));
-const mockOpen = jest.fn();
-jest.mock('../../../pages/ownership/ownership_flyouts', () => ({
-  ObjectFlyoutProvider: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
-}));
-jest.mock('../../../pages/ownership/object_navigation', () => ({
-  useOpenObject: () => mockOpen,
-}));
 
 const node = (
   partial: Partial<ScanFeedNode> & Pick<ScanFeedNode, 'id' | 'kind'>
@@ -119,10 +131,26 @@ const renderPanel = () =>
     </EuiProvider>
   );
 
+let getContext: jest.SpyInstance;
 beforeEach(() => {
   jest.clearAllMocks();
   resetScanMapPanelState();
+  getContext = jest
+    .spyOn(HTMLCanvasElement.prototype, 'getContext')
+    .mockImplementation(() => fakeContext().ctx as unknown as RenderingContext);
 });
+afterEach(() => getContext.mockRestore());
+
+/** Clicks a node where the canvas draws it before anyone pans or zooms. */
+const clickNode = (feed: FeedState, id: string) => {
+  const layout = layoutBubbles(deriveBubbles(feedToGraph(feed)));
+  const t = frameBox(layout.bounds, 800, 440, { maxK: 1.2, minK: MIN_ZOOM / 3 });
+  const place = layout.positions.get(id)!;
+  const point = { clientX: place.x * t.k + t.x, clientY: place.y * t.k + t.y };
+  const canvas = within(screen.getByTestId('nightshiftExploreCanvas')).getByRole('img');
+  fireEvent.pointerDown(canvas, point);
+  fireEvent.pointerUp(canvas, point);
+};
 
 describe('ScanMapPanel', () => {
   it('is hidden until a scan runs or finishes in this visit', () => {
@@ -131,7 +159,7 @@ describe('ScanMapPanel', () => {
     expect(screen.queryByTestId('nightshiftScanMapPanel')).not.toBeInTheDocument();
   });
 
-  it('shows one map for every source while they scan: legend, summary, nodes coloured by source', () => {
+  it('shows one live picture for every source while they scan: sources, summary, types', () => {
     setFeed({ scanIds: ['scan-gh', 'scan-pd'], feed: feedOf('running') });
     renderPanel();
     expect(screen.getByTestId('nightshiftScanMapPanel')).toHaveTextContent("What we're finding");
@@ -144,24 +172,18 @@ describe('ScanMapPanel', () => {
     expect(screen.getByTestId('nightshiftScanMapSummary')).toHaveTextContent(
       '2 sources · 1 team (1 found in more than one) · 2 services · 1 need an owner · 2 still scanning'
     );
-    for (const id of ['team:sre', 'service:api', 'service:db']) {
-      expect(screen.getByTestId(`nightshiftKnowledgeMapNode-${id}`)).toBeInTheDocument();
-    }
-    // The team two sources found has a second ring; the others do not.
-    expect(screen.getByTestId('nightshiftKnowledgeMapRing-team:sre')).toBeInTheDocument();
-    expect(screen.queryByTestId('nightshiftKnowledgeMapRing-service:api')).not.toBeInTheDocument();
-    // Read-only: no full screen.
-    expect(screen.queryByTestId('nightshiftKnowledgeMapFullScreen')).not.toBeInTheDocument();
-  });
-
-  it('pulses a node a second source just added', () => {
-    setFeed({
-      scanIds: ['scan-gh', 'scan-pd'],
-      feed: feedOf('running'),
-      pulsing: new Set(['team:sre']),
-    });
-    renderPanel();
-    expect(screen.getByTestId('nightshiftKnowledgeMapPulse-team:sre')).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftExploreView')).toHaveAttribute('data-mode', 'onboarding');
+    expect(screen.getByTestId('nightshiftExploreBusy')).toBeInTheDocument();
+    // The rail counts are the scans' own, by type, with onboarding's names.
+    expect(screen.getByTestId('nightshiftExploreKind-team')).toHaveTextContent('Teams');
+    expect(screen.getByTestId('nightshiftExploreKindCount-team')).toHaveTextContent('1');
+    expect(screen.getByTestId('nightshiftExploreKindCount-service')).toHaveTextContent('2');
+    // The team bubble names the team and what it owns.
+    expect(screen.getByTestId('nightshiftExploreCaption-team:sre')).toHaveTextContent(
+      'sre1 service'
+    );
+    // No hand-off while the scans run.
+    expect(screen.queryByTestId('nightshiftScanMapSeeAll')).not.toBeInTheDocument();
   });
 
   it('shows done sources and no "still scanning" once the scans end', () => {
@@ -169,6 +191,7 @@ describe('ScanMapPanel', () => {
     renderPanel();
     expect(screen.getByTestId('nightshiftScanMapLegend-github')).toHaveTextContent('GitHub · done');
     expect(screen.getByTestId('nightshiftScanMapSummary')).not.toHaveTextContent('still scanning');
+    expect(screen.getByTestId('nightshiftExploreDone')).toBeInTheDocument();
   });
 
   it('headlines the scans real counts and notes the map size only when it is capped', () => {
@@ -207,24 +230,41 @@ describe('ScanMapPanel', () => {
     expect(screen.queryByTestId('nightshiftScanMapTruncated')).not.toBeInTheDocument();
   });
 
-  it('says so while nothing has been found yet', () => {
+  it('shows the empty canvas and title card, with no explaining, while nothing is found yet', () => {
     setFeed({ scanIds: ['scan-gh'], feed: emptyFeed() });
     renderPanel();
-    expect(screen.getByTestId('nightshiftScanMapEmpty')).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftExploreCanvas')).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftExploreTitleCard')).toHaveTextContent(
+      "What we're finding"
+    );
+    expect(screen.queryByTestId('nightshiftScanMapEmpty')).not.toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftScanMapPanel')).not.toHaveTextContent('Nothing found yet');
   });
 
-  it('opens the flyout of the node you pick', () => {
-    setFeed({ scanIds: ['scan-gh', 'scan-pd'], feed: feedOf('running') });
+  it('shows a small read-only card for the node you pick, and nothing to act on', () => {
+    const feed = feedOf('running');
+    setFeed({ scanIds: ['scan-gh', 'scan-pd'], feed });
     renderPanel();
-    fireEvent.keyDown(screen.getByTestId('nightshiftKnowledgeMapNode-service:api'), {
-      key: 'Enter',
-    });
-    expect(mockOpen).toHaveBeenCalledWith({ kind: 'service', id: 'api' });
-    fireEvent.keyDown(screen.getByTestId('nightshiftKnowledgeMapNode-team:sre'), { key: 'Enter' });
-    expect(mockOpen).toHaveBeenLastCalledWith({ kind: 'team', id: 'sre' });
+    clickNode(feed, 'service:api');
+    const card = screen.getByTestId('nightshiftScanMapNodeCard');
+    expect(card).toHaveTextContent('api');
+    expect(card).toHaveTextContent('Service');
+    expect(card).toHaveTextContent('Found in GitHub');
+    expect(card).toHaveTextContent('Owned by sre');
+    const shell = screen.getByTestId('nightshiftExploreNodeCard');
+    expect(within(shell).queryAllByRole('button')).toHaveLength(0);
+    expect(within(shell).queryAllByRole('link')).toHaveLength(0);
+    // Nothing navigated.
+    expect(pathname).toBe('/onboarding');
   });
 
-  it('opens the wiki filtered to these scans', () => {
+  it('gives one line of context per kind', () => {
+    const feed = feedOf('running');
+    expect(cardContext(feed.nodes.get('team:sre')!, feed)).toBe('Owns 1 service');
+    expect(cardContext(feed.nodes.get('service:db')!, feed)).toBe('No owner yet');
+  });
+
+  it('hands off to the wiki filtered to these scans once they are done', () => {
     setFeed({ scanIds: ['scan-gh', 'scan-pd'], feed: feedOf('done') });
     renderPanel();
     fireEvent.click(screen.getByTestId('nightshiftScanMapSeeAll'));

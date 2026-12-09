@@ -19,6 +19,26 @@ const STORAGE_KEY = 'nightshift.scanToast.notified';
 /** Scans seen running by this browser session, and scans already announced. */
 const seenRunning = new Set<string>();
 const notified = new Set<string>();
+/** Pages that show scans their own way (onboarding) and want no toasts while they are open. */
+let suppressors = 0;
+
+/** No finished-scan toasts until the returned function is called. */
+export const suppressScanToasts = (): (() => void) => {
+  suppressors += 1;
+  let released = false;
+  return () => {
+    if (!released) {
+      released = true;
+      suppressors = Math.max(0, suppressors - 1);
+    }
+  };
+};
+
+/**
+ * While the calling component is mounted, finished scans are not toasted, and not later either:
+ * they are marked as announced.
+ */
+export const useSuppressScanToasts = () => useEffect(() => suppressScanToasts(), []);
 
 const readStored = (): string[] => {
   try {
@@ -45,6 +65,7 @@ const markNotified = (scanId: string) => {
 export const resetScanToastState = () => {
   seenRunning.clear();
   notified.clear();
+  suppressors = 0;
   try {
     window.sessionStorage.removeItem(STORAGE_KEY);
   } catch {
@@ -142,6 +163,10 @@ export const useScanFinishedToasts = () => {
         continue;
       }
       markNotified(latest.scan_id);
+      if (suppressors > 0) {
+        // Finished while onboarding showed it: marked as announced, so it is not toasted later.
+        continue;
+      }
       showScanFinishedToast({
         services,
         status: latest,
