@@ -140,9 +140,7 @@ export const useDreamingEditor = (
         maintenance: editedMaintenance.enabled
           ? {
               ...editedMaintenance,
-              schedule: {
-                interval: editedMaintenance.schedule.interval.trim(),
-              },
+              schedule: { interval: editedMaintenance.schedule.interval.trim() },
             }
           : { ...savedMaintenance, enabled: false },
       }),

@@ -49,10 +49,7 @@ export const useDreamingSetupDraft = (): DreamingSetupDraft => {
   const [pickedId, setPickedId] = useState<string>();
   const [editedSummary, setSummary] = useState<string>();
   const [budget, setBudget] = useState<AiIndexBudget>(DEFAULT_BUDGET_TIER);
-  const [edited, setEdited] = useState<{
-    id: string;
-    draft: DreamingConfigDraft;
-  }>();
+  const [edited, setEdited] = useState<{ id: string; draft: DreamingConfigDraft }>();
   const selectedId = pickedId;
   const isCustom = selectedId === CUSTOM_TEMPLATE_ID;
   const selected = isCustom ? undefined : templates.find(({ id }) => id === selectedId);
@@ -91,10 +88,7 @@ export const useDreamingSetupDraft = (): DreamingSetupDraft => {
     }
     return buildDreamingTemplateConfig(
       {
-        dreaming: {
-          ...(isCustom ? {} : selected?.dreaming),
-          ...typesOfDraft(draft),
-        },
+        dreaming: { ...(isCustom ? {} : selected?.dreaming), ...typesOfDraft(draft) },
       },
       summary
     );

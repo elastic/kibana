@@ -179,9 +179,7 @@ const DreamingEditor = ({
   const isLocked = isBudgetTier(budget);
   const { euiTheme } = useEuiTheme();
   const isCompact = useIsWithinMaxBreakpoint('l');
-  const enabledSwitchId = useGeneratedHtmlId({
-    prefix: 'contextAiIndexDreamingEnabled',
-  });
+  const enabledSwitchId = useGeneratedHtmlId({ prefix: 'contextAiIndexDreamingEnabled' });
 
   return (
     <>
@@ -209,13 +207,7 @@ const DreamingEditor = ({
             columnGap: euiTheme.size.l,
           }}
         >
-          <div
-            css={{
-              display: 'flex',
-              alignItems: 'center',
-              minHeight: euiTheme.size.xl,
-            }}
-          >
+          <div css={{ display: 'flex', alignItems: 'center', minHeight: euiTheme.size.xl }}>
             <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
               <EuiFlexItem grow={false}>
                 <EuiText size="s">
@@ -401,11 +393,7 @@ export const DreamingPanel = ({ aiIndex }: DreamingPanelProps) => {
             <DreamingSetupForm
               isSaving={isApplying}
               onApply={(config, budgetToApply) =>
-                applyTemplate({
-                  aiIndexId: aiIndex.id,
-                  config,
-                  budget: budgetToApply,
-                })
+                applyTemplate({ aiIndexId: aiIndex.id, config, budget: budgetToApply })
               }
               onDiscard={() => setIsCreating(false)}
             />

@@ -90,9 +90,7 @@ export const MaintenanceSettings = ({
   onChange,
   isLocked = false,
 }: MaintenanceSettingsProps) => {
-  const advancedId = useGeneratedHtmlId({
-    prefix: 'contextAiIndexMaintenanceAdvanced',
-  });
+  const advancedId = useGeneratedHtmlId({ prefix: 'contextAiIndexMaintenanceAdvanced' });
   const errors = maintenanceErrorsOf(maintenance);
   const update = (changes: Partial<ResolvedMaintenanceConfig>) =>
     onChange({ ...maintenance, ...changes });

@@ -131,9 +131,7 @@ export const maintenanceConfigOf = (
 ): ResolvedMaintenanceConfig => ({
   enabled: maintenance?.enabled ?? false,
   mode: maintenance?.mode ?? 'report',
-  schedule: {
-    interval: maintenance?.schedule?.interval ?? DEFAULT_MAINTENANCE_INTERVAL,
-  },
+  schedule: { interval: maintenance?.schedule?.interval ?? DEFAULT_MAINTENANCE_INTERVAL },
   neighbors: maintenance?.neighbors ?? DEFAULT_MAINTENANCE_NEIGHBORS,
   sweep_size: maintenance?.sweep_size ?? DEFAULT_MAINTENANCE_SWEEP_SIZE,
 });

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { BUDGET_TIERS, applyBudgetTier } from '../../../common/dreaming_budget';
 import {
   dreamingConfigSchema,
   dreamingResponseSchema,
@@ -180,6 +181,18 @@ describe('dreamingConfigSchema', () => {
         dreamingConfigSchema.validate({ enabled: false, maintenance: { enabled: true } })
       ).toThrow('Maintenance needs at least one fact or entity type to maintain.');
     });
+  });
+});
+
+describe('the budget tiers', () => {
+  it.each(BUDGET_TIERS)('build a config %s that the dreaming config schema accepts', (tier) => {
+    const applied = applyBudgetTier(
+      { enabled: false, facts: [{ type: 'note' }], maintenance: { enabled: false, mode: 'apply' } },
+      tier
+    );
+
+    expect(() => dreamingConfigSchema.validate(applied)).not.toThrow();
+    expect(() => putDreamingRequestSchema.validate({ ...applied, budget: tier })).not.toThrow();
   });
 });
 

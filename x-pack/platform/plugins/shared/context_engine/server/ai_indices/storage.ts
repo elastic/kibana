@@ -46,16 +46,12 @@ export const storageSettings = {
       sources: types.object({
         properties: { type: types.keyword({}), value: types.keyword({}) },
       }),
-      traces: types.object({
-        properties: { type: types.keyword({}), value: types.keyword({}) },
-      }),
+      traces: types.object({ properties: { type: types.keyword({}), value: types.keyword({}) } }),
       feedback_analysis: types.object({
         properties: {
           enabled: types.boolean({}),
           agent_id: types.keyword({}),
-          schedule: types.object({
-            properties: { interval: types.keyword({}) },
-          }),
+          schedule: types.object({ properties: { interval: types.keyword({}) } }),
           // `from` holds either date math (`now-30d`) or an ISO date, so it is
           // mapped as a keyword rather than a date.
           signal_time_range: types.object({

@@ -75,9 +75,7 @@ const toAiIndexDocument = (
 
 const toAiIndexItem = (document: AiIndexDocument): AiIndexItem => ({
   id: document.id,
-  ...(document.description !== undefined && {
-    description: document.description,
-  }),
+  ...(document.description !== undefined && { description: document.description }),
   ...(document.feedback_analysis !== undefined && {
     feedback_analysis: document.feedback_analysis,
   }),
@@ -499,10 +497,7 @@ export class AiIndexService {
           ...(cursor.after !== undefined && cursor.after !== '' && { after: cursor.after }),
         };
         if (kept && isCursorBehind(source, next, kept)) {
-          return {
-            from: kept.from,
-            ...(kept.after !== undefined && { after: kept.after }),
-          };
+          return { from: kept.from, ...(kept.after !== undefined && { after: kept.after }) };
         }
         await this.writeDocument(
           aiIndexId,

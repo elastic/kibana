@@ -260,9 +260,7 @@ const MAINTENANCE_WORKFLOW = {
 } as const;
 
 type DreamingWorkflow = (typeof DREAMING_WORKFLOWS)[number] | typeof MAINTENANCE_WORKFLOW;
-type AttachedDreamingWorkflow = (typeof DREAMING_WORKFLOWS)[number] & {
-  attach: true;
-};
+type AttachedDreamingWorkflow = (typeof DREAMING_WORKFLOWS)[number] & { attach: true };
 
 /** Whether a workflow is the one that links the facts and entities of an AI index. */
 const isRelationshipsWorkflow = (workflow: DreamingWorkflow): boolean =>
@@ -323,10 +321,7 @@ export const createDreamingScheduleService = ({
   };
 
   const automationFor = (workflow: DreamingWorkflow, aiIndexId: string, spaceId: string) =>
-    ({
-      type: 'workflow',
-      value: workflow.workflowIdFor(aiIndexId, spaceId),
-    }) as const;
+    ({ type: 'workflow', value: workflow.workflowIdFor(aiIndexId, spaceId) }) as const;
 
   const attachedWorkflows = DREAMING_WORKFLOWS.filter(
     (workflow): workflow is AttachedDreamingWorkflow => workflow.attach
@@ -550,11 +545,12 @@ export const createDreamingScheduleService = ({
         }
 
         if (workflow.attach && !aiIndex.managed) {
-          await getAiIndexService().addAutomation(
-            aiIndexId,
-            spaceId,
-            automationFor(workflow, aiIndexId, spaceId)
-          );
+          const automation = automationFor(workflow, aiIndexId, spaceId);
+          if (skipsRelationships(aiIndex, workflow)) {
+            await getAiIndexService().removeAutomation(aiIndexId, spaceId, automation);
+          } else {
+            await getAiIndexService().addAutomation(aiIndexId, spaceId, automation);
+          }
         }
 
         const intervalMinutes =

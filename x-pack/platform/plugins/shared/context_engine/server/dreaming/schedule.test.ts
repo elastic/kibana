@@ -629,6 +629,21 @@ describe('createDreamingScheduleService', () => {
       expect(enabledStates()[dreamingWorkflowIdFor('support', SPACE)]).toBe(true);
     });
 
+    it('does not list relationships as an automation of a Light index, and lists it again on Normal', async () => {
+      const service = createService(workflowsManagement);
+      await service.reconcile({ aiIndex: budgeted('light'), spaceId: SPACE, request });
+      const relationships = { type: 'workflow', value: relationshipsWorkflowId };
+      expect(aiIndexService.addAutomation).not.toHaveBeenCalledWith(
+        'support',
+        SPACE,
+        relationships
+      );
+      expect(aiIndexService.removeAutomation).toHaveBeenCalledWith('support', SPACE, relationships);
+
+      await service.reconcile({ aiIndex: budgeted('normal'), spaceId: SPACE, request });
+      expect(aiIndexService.addAutomation).toHaveBeenCalledWith('support', SPACE, relationships);
+    });
+
     it('leaves out relationships from the ids and the run of a Light index', async () => {
       const service = createService(workflowsManagement);
       const light = budgeted('light');

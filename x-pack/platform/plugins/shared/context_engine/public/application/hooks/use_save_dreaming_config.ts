@@ -43,12 +43,8 @@ export const useSaveDreamingConfig = () => {
       }),
     onSuccess: (data, { aiIndexId }) => {
       queryClient.setQueryData(contextEngineQueryKeys.aiIndex.dreaming(aiIndexId), data);
-      queryClient.invalidateQueries({
-        queryKey: contextEngineQueryKeys.aiIndex.detail(aiIndexId),
-      });
-      queryClient.invalidateQueries({
-        queryKey: contextEngineQueryKeys.aiIndex.list(),
-      });
+      queryClient.invalidateQueries({ queryKey: contextEngineQueryKeys.aiIndex.detail(aiIndexId) });
+      queryClient.invalidateQueries({ queryKey: contextEngineQueryKeys.aiIndex.list() });
     },
     onError: (error) => {
       const toastMessage = getErrorMessage(error);

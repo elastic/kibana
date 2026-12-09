@@ -30,10 +30,6 @@ export const createDreamingChangeHandler = (
     if (shouldDream(current) && !(await isDreamingAvailable(spaceId))) {
       return;
     }
-    await getScheduleService().reconcile({
-      aiIndex: current,
-      spaceId,
-      request,
-    });
+    await getScheduleService().reconcile({ aiIndex: current, spaceId, request });
   },
 });
