@@ -206,6 +206,7 @@ export interface UsageStats {
   'cases:maxOpenCasesPerRuleRun': number;
   'observability:enableDiagnosticMode': boolean;
   'observability:nightshiftDeveloperMode': boolean;
+  'observability:nightshiftFallbackTeam': string;
   'genAiSettings:defaultAIConnector': string;
   'genAiSettings:defaultAIConnectorOnly': boolean;
   'agentBuilder:prePromptWorkflowIds': string[];

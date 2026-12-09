@@ -25,6 +25,7 @@ import {
   OBSERVABILITY_STREAMS_SIGNIFICANT_EVENTS_SCHEDULED_DISCOVERY_FLAKY_RULE_PROBE_AFTER_MINUTES,
   OBSERVABILITY_STREAMS_SIGNIFICANT_EVENTS_SCHEDULED_DISCOVERY_FLAKY_RULE_EXEMPT_SEVERITY_SCORE,
   OBSERVABILITY_NIGHTSHIFT_DEVELOPER_MODE,
+  OBSERVABILITY_NIGHTSHIFT_FALLBACK_TEAM,
 } from '@kbn/management-settings-ids';
 import {
   DEFAULT_SIGNIFICANT_EVENTS_TUNING_CONFIG,
@@ -395,6 +396,28 @@ export function registerFeatureFlags(
             type: 'boolean',
             schema: schema.boolean(),
             requiresPageReload: false,
+            solutionViews: ['classic', 'oblt'],
+            technicalPreview: true,
+            readonly: true,
+            readonlyMode: 'ui',
+          },
+          [OBSERVABILITY_NIGHTSHIFT_FALLBACK_TEAM]: {
+            category: ['observability'],
+            name: i18n.translate('xpack.significantEvents.nightshiftFallbackTeamName', {
+              defaultMessage: 'Nightshift fallback team',
+            }) as string,
+            value: '',
+            description: i18n.translate(
+              'xpack.significantEvents.nightshiftFallbackTeamDescription',
+              {
+                defaultMessage:
+                  'The team (id) that takes an investigation in this Kibana space when nobody has confirmed the owner of the alerted service. Empty means no fallback.',
+              }
+            ),
+            type: 'string',
+            schema: schema.string({ maxLength: 200 }),
+            requiresPageReload: false,
+            sensitive: true,
             solutionViews: ['classic', 'oblt'],
             technicalPreview: true,
             readonly: true,

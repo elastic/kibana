@@ -966,6 +966,12 @@ export const stackManagementSchema: MakeSchemaFrom<UsageStats> = {
       description: 'Non-default value of whether Nightshift developer mode is enabled.',
     },
   },
+  'observability:nightshiftFallbackTeam': {
+    type: 'keyword',
+    _meta: {
+      description: 'Non-default value of the Nightshift fallback team (redacted, it is sensitive).',
+    },
+  },
   'genAiSettings:defaultAIConnector': {
     type: 'keyword',
     _meta: {
