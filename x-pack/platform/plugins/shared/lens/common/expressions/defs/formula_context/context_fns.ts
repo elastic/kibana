@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { getAbsoluteTimeRange, MIN_AUTO_DATE_MAX_BUCKETS } from '@kbn/data-plugin/common';
+import { getAbsoluteTimeRange, DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS } from '@kbn/data-plugin/common';
 import { ianaTimeZoneOrUtc, pickDateRounding } from '@kbn/es-date-rounding';
 import type { TimeRange } from '@kbn/es-query';
 import type { ExpressionFunctionDefinition } from '@kbn/expressions-plugin/common';
@@ -95,7 +95,7 @@ export const formulaIntervalFn: ExpressionFunctionFormulaInterval = {
     const targetBars =
       Number.isInteger(requestedBars) && requestedBars > 0
         ? requestedBars
-        : MIN_AUTO_DATE_MAX_BUCKETS;
+        : DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS;
     return pickDateRounding(targetBars, {
       from,
       to,

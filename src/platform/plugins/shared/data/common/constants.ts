@@ -8,7 +8,7 @@
  */
 
 export { UI_SETTINGS, DEFAULT_HISTOGRAM_BAR_TARGET } from '@kbn/data-service/src/constants';
-export { getAutoDateMaxBuckets, MIN_AUTO_DATE_MAX_BUCKETS } from '@kbn/data-service';
+export { getDateHistogramMaxBuckets, DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS } from '@kbn/data-service';
 
 export const DEFAULT_QUERY_LANGUAGE = 'kuery';
 export const KIBANA_USER_QUERY_LANGUAGE_KEY = 'kibana.userQueryLanguage';

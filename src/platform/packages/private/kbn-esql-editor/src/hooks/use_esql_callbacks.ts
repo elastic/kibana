@@ -81,7 +81,7 @@ interface UseEsqlCallbacksParams {
   kql?: ESQLEditorDeps['kql'];
   fieldsMetadata?: ESQLEditorDeps['fieldsMetadata'];
   esqlService?: ESQLEditorDeps['esql'];
-  histogramBarTarget: number;
+  dateHistogramMaxBuckets: number;
   activeSolutionId?: ESQLRegistrySolutionId;
   minimalQueryRef: MutableRefObject<string>;
   dataSourcesCache: MapCache;
@@ -104,7 +104,7 @@ export const useEsqlCallbacks = ({
   kql,
   fieldsMetadata,
   esqlService,
-  histogramBarTarget,
+  dateHistogramMaxBuckets,
   activeSolutionId,
   minimalQueryRef,
   dataSourcesCache,
@@ -223,9 +223,9 @@ export const useEsqlCallbacks = ({
 
   const getPreferences = useCallback(
     async () => ({
-      histogramBarTarget,
+      dateHistogramMaxBuckets,
     }),
-    [histogramBarTarget]
+    [dateHistogramMaxBuckets]
   );
 
   const fieldsMetadataClient = useMemo(() => fieldsMetadata?.getClient(), [fieldsMetadata]);

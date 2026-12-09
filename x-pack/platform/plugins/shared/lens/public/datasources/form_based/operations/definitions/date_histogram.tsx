@@ -24,7 +24,7 @@ import type { AggFunctionsMapping, AggParamOption } from '@kbn/data-plugin/publi
 import { search, UI_SETTINGS } from '@kbn/data-plugin/public';
 import {
   extendedBoundsToAst,
-  getAutoDateMaxBuckets,
+  getDateHistogramMaxBuckets,
   intervalOptions,
   toAbsoluteDates,
 } from '@kbn/data-plugin/common';
@@ -102,7 +102,7 @@ const getAutoIntervalExpression = (
     return;
   }
   return pickDateRounding(
-    getAutoDateMaxBuckets((key) => uiSettings.get(key)),
+    getDateHistogramMaxBuckets((key) => uiSettings.get(key)),
     {
       from: dates.from.valueOf(),
       to: dates.to.valueOf(),
@@ -198,7 +198,7 @@ export const dateHistogramOperation: OperationDefinition<
       useNormalizedEsInterval: !usedField?.aggregationRestrictions?.date_histogram,
       interval,
       ...(interval === AUTO_INTERVAL && {
-        auto_max_buckets: getAutoDateMaxBuckets((key) => uiSettings.get(key)),
+        auto_max_buckets: getDateHistogramMaxBuckets((key) => uiSettings.get(key)),
       }),
       drop_partials: dropPartials,
       min_doc_count: column.params?.includeEmptyRows ? 0 : 1,
