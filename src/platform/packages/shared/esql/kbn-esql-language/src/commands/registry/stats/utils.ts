@@ -12,17 +12,12 @@ import type {
   ESQLAstQueryExpression,
   ESQLCommand,
   ESQLCommandOption,
-  ESQLFunction,
   ESQLProperNode,
   ESQLSingleAstItem,
 } from '@elastic/esql/types';
 import {
-  isFunctionExpression,
-  isFieldExpression,
   isWhereExpression,
-  isParamLiteral,
   isOptionNode,
-  isLiteral,
   isAssignment,
   isColumn,
   Parser,
@@ -40,8 +35,7 @@ import type {
   UnmappedFieldsStrategy,
 } from '../types';
 import { getExpressionType } from '../../definitions/utils/expressions';
-import { buildColumnSuggestions, getFunctionDefinition } from '../../definitions/utils/functions';
-import { FunctionDefinitionTypes } from '../../definitions/types';
+import { buildColumnSuggestions } from '../../definitions/utils/functions';
 import { ReplacementRangeStrategyKind } from '../../../language/autocomplete/utils/prefix_range';
 import { endsWithComma, endsWithWhitespace } from '../../definitions/utils/regex';
 import { getColumnName } from '../../definitions/utils/columns';
@@ -106,76 +100,6 @@ export const whereCompleteItem: ISuggestionItem = withAutoSuggest({
   kind: 'Reference',
   detail: 'Where',
 });
-
-function isAggregation(arg: ESQLAstItem): arg is ESQLFunction {
-  return (
-    isFunctionExpression(arg) &&
-    getFunctionDefinition(arg.name)?.type === FunctionDefinitionTypes.AGG
-  );
-}
-
-function isNotAnAggregation(arg: ESQLAstItem): arg is ESQLFunction {
-  return (
-    isFunctionExpression(arg) &&
-    getFunctionDefinition(arg.name)?.type !== FunctionDefinitionTypes.AGG
-  );
-}
-
-const isFunctionOperatorParam = (fn: ESQLFunction): boolean =>
-  !!fn.operator && isParamLiteral(fn.operator);
-
-export function checkAggExistence(arg: ESQLFunction): boolean {
-  if (isWhereExpression(arg)) {
-    return checkAggExistence(arg.args[0] as ESQLFunction);
-  }
-
-  if (isFieldExpression(arg)) {
-    const agg = arg.args[1];
-    const firstFunction = Walker.match(agg, { type: 'function' });
-
-    if (!firstFunction) {
-      return false;
-    }
-
-    return checkAggExistence(firstFunction as ESQLFunction);
-  }
-
-  // TODO the grouping function check may not
-  // hold true for all future cases
-  if (isAggregation(arg) || isFunctionOperatorParam(arg)) {
-    return true;
-  }
-
-  if (isNotAnAggregation(arg)) {
-    return (arg as ESQLFunction).args.filter(isFunctionExpression).some(checkAggExistence);
-  }
-
-  return false;
-}
-
-// now check that:
-// * the agg function is at root level
-// * or if it's a operators function, then all operands are agg functions or literals
-// * or if it's a eval function then all arguments are agg functions or literals
-// * or if a named param is used
-export function checkFunctionContent(arg: ESQLFunction) {
-  // TODO the grouping function check may not
-  // hold true for all future cases
-  if (isAggregation(arg) || isFunctionOperatorParam(arg)) {
-    return true;
-  }
-  return (arg as ESQLFunction).args.every((subArg): boolean => {
-    // Differentiate between array and non-array arguments
-    if (Array.isArray(subArg)) {
-      return subArg.every((item) => checkFunctionContent(item as ESQLFunction));
-    }
-    return (
-      isLiteral(subArg) ||
-      isAggregation(subArg) ||
-      (isNotAnAggregation(subArg) ? checkFunctionContent(subArg) : false)
-    );
-  });
-}
 
 export const rightAfterColumn = (
   innerText: string,
