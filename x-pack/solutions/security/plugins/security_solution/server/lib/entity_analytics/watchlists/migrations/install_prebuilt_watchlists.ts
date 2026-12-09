@@ -16,12 +16,12 @@ import type { EntityAnalyticsMigrationsParams } from '../../migrations';
 import type { ExperimentalFeatures } from '../../../../../common/experimental_features';
 import type { MonitoringEntitySource } from '../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
 import { buildNamespacedInternalSavedObjectsClientUnsafe } from '../../utils/internal_saved_objects_client';
-import { PRIVILEGED_USER_MODIFIER } from '../../risk_score/modifiers/privileged_users';
 import {
+  getPrebuiltEntitySourceSavedObjectId,
   getPrivilegedUserWatchlistSavedObjectId,
+  PRIVILEGED_USER_MODIFIER,
   PRIVILEGED_USER_WATCHLIST_NAME,
 } from '../../../../../common/entity_analytics/watchlists/constants';
-import { getStreamPatternFor } from '../../privilege_monitoring/data_sources/constants';
 import type { WatchlistConfigClient } from '../management/watchlist_config';
 import { WatchlistConfigClient as WatchlistConfigClientClass } from '../management/watchlist_config';
 import {
@@ -29,6 +29,7 @@ import {
   watchlistEntitySourceTypeName,
   getLastFullSyncMarkersIndex,
 } from '../entity_sources/infra';
+import { getStreamPatternFor } from '../entity_sources/infra/constants';
 import { watchlistConfigTypeName } from '../management/saved_object/watchlist_config_type';
 import type { StartPlugins } from '../../../../plugin';
 import { generateWatchlistEntityIndexMappings } from '../entities/mappings';
@@ -266,7 +267,8 @@ const getOrCreateWatchlist = async ({
 
   // Genuinely not found — create with the canonical ID.
   logger.info(`Prebuilt watchlist '${attrs.name}' not found, creating...`);
-  const created = await watchlistClient.create(attrs, { id });
+  // The installer owns the reserved prebuilt names, so it skips the user-facing name validation.
+  const created = await watchlistClient.create(attrs, { id, skipNameValidation: true });
   if (!created.id) {
     throw new Error('Prebuilt watchlist creation succeeded but no ID was returned');
   }
@@ -304,8 +306,7 @@ const ensureEntitySources = async ({
   });
 
   for (const entitySourceInput of entitySources) {
-    const { sources } = await sourceClient.list({ name: entitySourceInput.name, per_page: 1 });
-    const existing = sources[0];
+    const existing = await findEntitySourceByExactName(sourceClient, entitySourceInput.name);
 
     if (existing) {
       logger.debug(
@@ -314,14 +315,139 @@ const ensureEntitySources = async ({
       await watchlistClient.addEntitySourceReference(watchlistId, existing.id);
       await backfillSyncMarkerIndex({ sourceClient, logger, entitySourceInput, existing });
     } else {
-      // An index source can only be made from a request, with a key, except the installer's own, which the
-      // sync reads as Kibana from the index set in code.
-      const entitySource =
-        entitySourceInput.type === 'index'
-          ? await sourceClient.createBuiltInIndexSource(entitySourceInput.name)
-          : await sourceClient.create(entitySourceInput);
+      const entitySource = await createOrFindEntitySource({
+        sourceClient,
+        entitySourceInput,
+        namespace,
+      });
       await watchlistClient.addEntitySourceReference(watchlistId, entitySource.id);
       logger.info(`Entity source '${entitySourceInput.name}' created and linked to watchlist`);
+    }
+  }
+};
+
+const ENTITY_SOURCE_NAME_LOOKUP_PAGE_SIZE = 100;
+
+const findEntitySourceByExactName = async (
+  sourceClient: WatchlistEntitySourceClient,
+  name: string
+): Promise<MonitoringEntitySource | undefined> => {
+  const { sources } = await sourceClient.list({
+    name,
+    per_page: ENTITY_SOURCE_NAME_LOOKUP_PAGE_SIZE,
+  });
+  return sources.find((source) => source.name === name);
+};
+
+const createOrFindEntitySource = async ({
+  sourceClient,
+  entitySourceInput,
+  namespace,
+}: {
+  sourceClient: WatchlistEntitySourceClient;
+  entitySourceInput: PrebuiltWatchlistDefinition['entitySources'][number];
+  namespace: string;
+}): Promise<MonitoringEntitySource> => {
+  const { name } = entitySourceInput;
+  try {
+    // An index source can only be made from a request, with a key, except the installer's own, which the
+    // sync reads as Kibana from the index set in code.
+    return entitySourceInput.type === 'index'
+      ? await sourceClient.createBuiltInIndexSource(name)
+      : await sourceClient.create(
+          getPrebuiltEntitySourceSavedObjectId(name, namespace),
+          entitySourceInput
+        );
+  } catch (error) {
+    const existing = await findEntitySourceByExactName(sourceClient, name);
+    if (!existing) {
+      throw error;
+    }
+    return existing;
+  }
+};
+
+const removeStaleEntitySource = async ({
+  soClient,
+  id,
+}: {
+  soClient: SavedObjectsClientContract;
+  id: string;
+}): Promise<void> => {
+  const { saved_objects: watchlists } = await soClient.find({
+    type: watchlistConfigTypeName,
+    hasReference: { type: watchlistEntitySourceTypeName, id },
+  });
+  for (const watchlist of watchlists) {
+    await soClient.update(
+      watchlistConfigTypeName,
+      watchlist.id,
+      {},
+      {
+        references: watchlist.references.filter(
+          (ref) => !(ref.type === watchlistEntitySourceTypeName && ref.id === id)
+        ),
+        refresh: 'wait_for',
+      }
+    );
+  }
+  await soClient.delete(watchlistEntitySourceTypeName, id, { refresh: 'wait_for' });
+};
+
+const dedupeEntitySourcesByName = async ({
+  soClient,
+  namespace,
+  name,
+  logger,
+}: {
+  soClient: SavedObjectsClientContract;
+  namespace: string;
+  name: string;
+  logger: Logger;
+}): Promise<void> => {
+  const { saved_objects: candidates } = await soClient.find<MonitoringEntitySource>({
+    type: watchlistEntitySourceTypeName,
+    filter: `${watchlistEntitySourceTypeName}.attributes.managed: true AND ${watchlistEntitySourceTypeName}.attributes.name: "${name}"`,
+    perPage: 10,
+  });
+  const matches = candidates.filter(({ attributes }) => attributes.name === name);
+
+  const deterministicId = getPrebuiltEntitySourceSavedObjectId(name, namespace);
+
+  // Sorts by being deterministic id already, else date creation (keep first one created)
+  const [, ...stale] = [...matches].sort((a, b) => {
+    const deterministicDiff = Number(b.id === deterministicId) - Number(a.id === deterministicId);
+    if (deterministicDiff !== 0) return deterministicDiff;
+    return String(a.created_at ?? '').localeCompare(String(b.created_at ?? ''));
+  });
+
+  for (const { id } of stale) {
+    await removeStaleEntitySource({ soClient, id });
+    logger.info(`Removed duplicate prebuilt entity source '${name}' with id '${id}'`);
+  }
+};
+
+const dedupePrebuiltEntitySources = async ({
+  soClient,
+  namespace,
+  logger,
+}: {
+  soClient: SavedObjectsClientContract;
+  namespace: string;
+  logger: Logger;
+}): Promise<void> => {
+  const names = new Set(
+    getPrebuiltWatchlists(namespace).flatMap(({ entitySources }) =>
+      entitySources.map(({ name }) => name)
+    )
+  );
+
+  for (const name of names) {
+    try {
+      await dedupeEntitySourcesByName({ soClient, namespace, name, logger });
+    } catch (e) {
+      const errorMessage = e instanceof Error ? e.message : String(e);
+      logger.warn(`Failed to deduplicate prebuilt entity source '${name}': ${errorMessage}`);
     }
   }
 };
@@ -351,10 +477,7 @@ const backfillSyncMarkerIndex = async ({
     return;
   }
 
-  await sourceClient.update({
-    id: existing.id,
-    integrations: { syncMarkerIndex: expectedSyncMarkerIndex },
-  });
+  await sourceClient.setSyncMarkerIndex(existing.id, expectedSyncMarkerIndex);
   logger.info(
     `Backfilled missing integrations.syncMarkerIndex on entity source '${entitySourceInput.name}'`
   );
@@ -409,6 +532,11 @@ export const installPrebuiltWatchlists = async ({
       namespace,
       logger,
     });
+
+    // Needed as part of the fix for https://github.com/elastic/security-team/issues/21204
+    // Previously entity sources had a non deterministic ID leaving the uniqueness check on
+    // application layer which caused race conditions to duplicate namespaces
+    await dedupePrebuiltEntitySources({ soClient, namespace, logger });
 
     await ensurePrebuiltWatchlists({
       watchlistClient,

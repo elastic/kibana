@@ -14,6 +14,8 @@ export const contextEngineQueryKeys = {
     list: () => ['context_engine', 'ai_index', 'list'] as const,
     detail: (aiIndexId: string) => ['context_engine', 'ai_index', aiIndexId] as const,
     dreaming: (aiIndexId: string) => ['context_engine', 'ai_index', aiIndexId, 'dreaming'] as const,
+    sessionMemoryExists: (aiIndexId: string) =>
+      ['context_engine', 'ai_index', aiIndexId, 'session_memory_exists'] as const,
     listKi: (
       aiIndexId: string,
       size: number,
@@ -37,6 +39,16 @@ export const contextEngineQueryKeys = {
         excludeTypes !== undefined ? [...excludeTypes].sort() : [],
       ] as const,
     // Under the `list_ki` prefix, so the KI edit / delete / restore invalidation refreshes it too.
+    kiTypeCounts: (aiIndexId: string, types?: readonly string[]) =>
+      [
+        'context_engine',
+        'ai_index',
+        aiIndexId,
+        'list_ki',
+        '_type_counts',
+        types !== undefined ? [...types] : [],
+      ] as const,
+    // Same `list_ki` prefix as above.
     listKiGroups: (
       aiIndexId: string,
       maxGroups: number,
@@ -62,6 +74,12 @@ export const contextEngineQueryKeys = {
         types !== undefined ? [...types] : [],
         excludeTypes !== undefined ? [...excludeTypes].sort() : [],
       ] as const,
+    // Prefix of every `list_ki` key, for invalidation.
+    listKiPrefix: (aiIndexId: string) =>
+      ['context_engine', 'ai_index', aiIndexId, 'list_ki'] as const,
+    // Under the `list_ki` prefix, so the KI edit / delete / restore invalidation refreshes it too.
+    kiHistogram: (aiIndexId: string) =>
+      ['context_engine', 'ai_index', aiIndexId, 'list_ki', '_histogram'] as const,
     viewKi: (
       aiIndexId: string,
       index: string,

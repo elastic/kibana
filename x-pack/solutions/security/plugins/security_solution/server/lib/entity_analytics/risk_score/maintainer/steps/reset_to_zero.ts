@@ -35,6 +35,11 @@ export interface ResetToZeroDependencies {
   calculationRunId: string;
   resetBaseScores?: boolean;
   now: string;
+  /**
+   * True when the resolution stage failed. Reset-to-zero skips the resolution scores in that case.
+   * Targets on the failed page and on later pages keep their old scores.
+   */
+  skipResolution?: boolean;
 }
 
 const RISK_SCORE_FIELD = 'risk.calculated_score_norm';
@@ -62,6 +67,7 @@ export const resetToZero = async ({
   calculationRunId,
   resetBaseScores = true,
   now,
+  skipResolution = false,
 }: ResetToZeroDependencies): Promise<ResetToZeroSummary> => {
   const { alias } = await getIndexPatternDataStream(spaceId);
   const indexExists = await esClient.indices.exists({ index: alias });
@@ -126,7 +132,7 @@ export const resetToZero = async ({
   };
 
   const baseEntityIds = resetBaseScores ? await getStaleEntityIds('base') : [];
-  const resolutionEntityIds = await getStaleEntityIds('resolution');
+  const resolutionEntityIds = skipResolution ? [] : await getStaleEntityIds('resolution');
   const allEntityIds = [...new Set([...baseEntityIds, ...resolutionEntityIds])];
 
   if (allEntityIds.length === 0) {

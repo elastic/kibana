@@ -37,6 +37,7 @@ import { getIndexPatternDataStream } from '../configurations';
 import { resetToZero } from './steps/reset_to_zero';
 import { buildAlertFilters } from './steps/build_alert_filters';
 import { scoreBaseEntities } from './steps/score_base_entities';
+import type { AlertSourceCounts } from './steps/tally_alert_sources';
 import type { MaintainerErrorKind } from './telemetry_reporter';
 import { createRiskScoreMaintainerTelemetryReporter } from './telemetry_reporter';
 import {
@@ -636,6 +637,7 @@ const executeEntityTypeRun = async ({
     profile: runConfig.esqlProfiling,
     profileInterval: runConfig.esqlProfilingInterval,
   };
+  let alertSources: AlertSourceCounts = {};
   const runBaseStage = async () => {
     if (!alertsIndexExists && !typeFindingScope) {
       frameworkTelemetryStages.push({
@@ -682,6 +684,7 @@ const executeEntityTypeRun = async ({
       });
       runLogger.debug('completed base scoring pass');
       metricsTracker.recordBase(runMetrics, baseSummary);
+      alertSources = baseSummary.alertSources;
       baseStage.success({
         pagesProcessed: baseSummary.pagesProcessed,
         scoresWritten: baseSummary.scoresWrittenRiskIndex,
@@ -736,6 +739,7 @@ const executeEntityTypeRun = async ({
   await runBaseStage();
   checkAbortBetweenStages();
 
+  let resolutionStatus: 'success' | 'skipped' | 'error' = 'success';
   if (!skipRemainingStages) {
     // Stage 2: score resolution targets (group scores).
     const resolutionStage = runTelemetry.startResolutionStage();
@@ -745,7 +749,6 @@ const executeEntityTypeRun = async ({
       'resolution',
       profiling
     );
-    let resolutionStatus: 'success' | 'skipped' | 'error' = 'success';
     try {
       const resolutionResult = await runWithSpan({
         name: ENTITY_ANALYTICS_SPAN_NAMES.stageResolution,
@@ -878,6 +881,7 @@ const executeEntityTypeRun = async ({
               watchlistConfigs: runConfig.watchlistConfigs,
               calculationRunId,
               now: runNow,
+              skipResolution: resolutionStatus === 'error',
             }),
         });
         metricsTracker.recordResetToZero(runMetrics, resetResult);
@@ -1014,6 +1018,7 @@ const executeEntityTypeRun = async ({
       entityType,
       metrics: runMetrics,
       stages: frameworkTelemetryStages,
+      alertSources,
     })
   );
 

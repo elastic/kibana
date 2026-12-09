@@ -8,6 +8,7 @@
 import type { JsonValue } from '@kbn/utility-types';
 import type { EsWorkflowExecution, StackFrame, WorkflowAwaitExecutionsStep } from '@kbn/workflows';
 import { ExecutionStatus, WORKFLOW_AWAIT_EXECUTIONS_MAX_IDS } from '@kbn/workflows';
+import { executionIoId } from '@kbn/workflows/server';
 import type {
   DurablePhaseResult,
   PollHandlerContext,
@@ -57,13 +58,12 @@ const buildExecution = (
     stepExecutionIds: [],
     context: { parentWorkflowExecutionId: PARENT_EXECUTION_ID },
     ...overrides,
-  } as unknown as EsWorkflowExecution);
+  }) as unknown as EsWorkflowExecution;
 
 describe('createAwaitExecutionsStepDefinition', () => {
   let executions: EsWorkflowExecution[];
   let dependencies: AwaitExecutionsStepDependencies;
-  let rehydrateStepOutputs: jest.Mock;
-  let releaseReadOutputPins: jest.Mock;
+  let readBatch: jest.Mock;
   let innerStepIdsByStep: Record<string, string[]>;
   let stepExecutions: StepExecutionMetadata[];
   let stepOutputs: Record<string, JsonValue>;
@@ -104,8 +104,15 @@ describe('createAwaitExecutionsStepDefinition', () => {
     stepExecutions = [];
     stepOutputs = {};
     awaitScopeStack = [];
-    rehydrateStepOutputs = jest.fn().mockResolvedValue(undefined);
-    releaseReadOutputPins = jest.fn();
+    readBatch = jest.fn(
+      async (refs: Array<{ executionId: string; type: 'input' | 'output' }>) =>
+        new Map(
+          refs.map(({ executionId, type }) => [
+            executionIoId(type, executionId),
+            stepOutputs[executionId],
+          ])
+        )
+    );
 
     const readExecutions = async (ids: string[]) =>
       new Map(
@@ -117,8 +124,6 @@ describe('createAwaitExecutionsStepDefinition', () => {
       stepExecutionRuntime: {
         workflowExecution: { id: PARENT_EXECUTION_ID },
         stepExecutionId: AWAIT_STEP_EXECUTION_ID,
-        rehydrateStepOutputs,
-        releaseReadOutputPins,
       } as unknown as AwaitExecutionsStepDependencies['stepExecutionRuntime'],
       workflowExecutionRepository: {
         getWorkflowExecutionStatusesByIds: jest.fn(
@@ -136,12 +141,14 @@ describe('createAwaitExecutionsStepDefinition', () => {
       },
       workflowExecutionState: {
         getAllStepExecutions: () => stepExecutions,
-        getStepExecution: (id: string) =>
-          id === AWAIT_STEP_EXECUTION_ID ? { scopeStack: awaitScopeStack } : undefined,
+        getStepExecution: (id: string) => {
+          if (id === AWAIT_STEP_EXECUTION_ID) {
+            return { scopeStack: awaitScopeStack };
+          }
+          return stepExecutions.find((stepExecution) => stepExecution.id === id);
+        },
       } as unknown as AwaitExecutionsStepDependencies['workflowExecutionState'],
-      stepIoService: {
-        getStepOutput: (stepExecutionId: string) => stepOutputs[stepExecutionId],
-      },
+      stepIoService: { readBatch },
       spaceId: SPACE_ID,
       workflowLogger: { logDebug: jest.fn() } as unknown as IWorkflowEventLogger,
     };
@@ -422,8 +429,9 @@ describe('createAwaitExecutionsStepDefinition', () => {
       await expect(start({ 'from-steps': ['run_agent'] })).resolves.toEqual({
         output: { results: [expect.objectContaining({ executionId: 'a', status: 'completed' })] },
       });
-      expect(rehydrateStepOutputs).toHaveBeenCalledWith(['step-exec-0']);
-      expect(releaseReadOutputPins).toHaveBeenCalled();
+      expect(readBatch).toHaveBeenCalledWith([
+        { executionId: 'step-exec-0', contextId: 'run_agent', type: 'output' },
+      ]);
     });
 
     it('covers every branch and iteration nested in a referenced step, in run order', async () => {
@@ -444,13 +452,12 @@ describe('createAwaitExecutionsStepDefinition', () => {
 
     const scopeIdFrames =
       (nodeType: string) =>
-      (instance: number): StackFrame[] =>
-        [
-          {
-            stepId: 'scope_owner',
-            nestedScopes: [{ nodeId: 'enter_scope_owner', nodeType, scopeId: String(instance) }],
-          },
-        ];
+      (instance: number): StackFrame[] => [
+        {
+          stepId: 'scope_owner',
+          nestedScopes: [{ nodeId: 'enter_scope_owner', nodeType, scopeId: String(instance) }],
+        },
+      ];
 
     it.each([
       [
@@ -504,7 +511,7 @@ describe('createAwaitExecutionsStepDefinition', () => {
         'Steps "maybe_enrich" started no workflow executions before this step. ' +
           'They must contain a workflow.executeAsync step that ran earlier on this path.'
       );
-      expect(rehydrateStepOutputs).not.toHaveBeenCalled();
+      expect(readBatch).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -518,7 +525,7 @@ describe('createAwaitExecutionsStepDefinition', () => {
         `"from-steps" references steps that contain this step: "${stepName}". ` +
           'They have not finished when this step runs.'
       );
-      expect(rehydrateStepOutputs).not.toHaveBeenCalled();
+      expect(readBatch).not.toHaveBeenCalled();
     });
 
     it('fails when a referenced step does not exist', async () => {

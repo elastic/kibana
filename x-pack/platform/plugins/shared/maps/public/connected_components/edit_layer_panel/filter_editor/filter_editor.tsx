@@ -29,13 +29,14 @@ import { getData, getSearchBar } from '../../../kibana_services';
 import { GlobalFilterCheckbox } from '../../../components/global_filter_checkbox';
 import { GlobalTimeCheckbox } from '../../../components/global_time_checkbox';
 import type { ILayer } from '../../../classes/layers/layer';
+import type { SourcePropName } from '../../../classes/sources/source';
 import { hasESSourceMethod } from '../../../classes/sources/es_source';
 import { ForceRefreshCheckbox } from '../../../components/force_refresh_checkbox';
 
 export interface Props {
   layer: ILayer;
   setLayerQuery: (id: string, query: Query) => void;
-  updateSourceProp: (layerId: string, propName: string, value: unknown) => void;
+  updateSourceProp: (layerId: string, propName: SourcePropName, value: unknown) => void;
   isFeatureEditorOpenForLayer: boolean;
 }
 
@@ -103,15 +104,15 @@ export class FilterEditor extends Component<Props, State> {
   };
 
   _onApplyGlobalQueryChange = (applyGlobalQuery: boolean) => {
-    this.props.updateSourceProp(this.props.layer.getId(), 'applyGlobalQuery', applyGlobalQuery);
+    this.props.updateSourceProp(this.props.layer.getId(), 'apply_global_query', applyGlobalQuery);
   };
 
   _onApplyGlobalTimeChange = (applyGlobalTime: boolean) => {
-    this.props.updateSourceProp(this.props.layer.getId(), 'applyGlobalTime', applyGlobalTime);
+    this.props.updateSourceProp(this.props.layer.getId(), 'apply_global_time', applyGlobalTime);
   };
 
   _onRespondToForceRefreshChange = (applyForceRefresh: boolean) => {
-    this.props.updateSourceProp(this.props.layer.getId(), 'applyForceRefresh', applyForceRefresh);
+    this.props.updateSourceProp(this.props.layer.getId(), 'apply_force_refresh', applyForceRefresh);
   };
 
   _renderQueryPopover() {

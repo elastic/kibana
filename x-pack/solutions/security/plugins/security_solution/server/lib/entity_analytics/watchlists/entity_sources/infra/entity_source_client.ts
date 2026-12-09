@@ -25,6 +25,7 @@ import type {
   ListWatchlistEntitySourcesResponse,
 } from '../../../../../../common/api/entity_analytics/watchlists/data_source/list.gen';
 import type { StartPlugins } from '../../../../../plugin';
+import { RULE_BASED_SOURCE_TYPES } from './constants';
 import { watchlistEntitySourceTypeName } from './entity_source_type';
 import type { EntitySourceApiKeyFields } from './entity_source_type';
 import { getBuiltInIndexSources } from '../built_in_index_sources';
@@ -49,29 +50,52 @@ interface UpsertResult {
   source: MonitoringEntitySource;
 }
 
+const ENCRYPTION_REQUIRED_ERROR =
+  'Index-type entity sources require encrypted saved objects. Ensure xpack.encryptedSavedObjects.encryptionKey is configured.';
+
+const isRuleBasedSourceType = (type: MonitoringEntitySource['type']): boolean =>
+  RULE_BASED_SOURCE_TYPES.some((ruleBasedType) => ruleBasedType === type);
+
 export class WatchlistEntitySourceClient {
   constructor(private readonly dependencies: WatchlistEntitySourceClientDependencies) {}
 
+  /**
+   * Checks everything that can make saving a source fail, without writing anything: a store source
+   * needs a query, an index source needs encrypted saved objects and an index the current user can
+   * read, and the name must be unique. Pass the source's own `id` when it is being updated.
+   */
+  async validate(
+    attributes: Partial<MonitoringEntitySourceAttributes> & { id?: string }
+  ): Promise<void> {
+    if (attributes.type === 'store' && !attributes.queryRule) {
+      throw Boom.badRequest('queryRule is required for store-type sources');
+    }
+
+    if (attributes.type === 'index') {
+      if (!this.dependencies.hasEncryptionKey) {
+        throw new Error(ENCRYPTION_REQUIRED_ERROR);
+      }
+      if (attributes.indexPattern) {
+        await validateIndexPermissions(this.dependencies.esClient, attributes.indexPattern);
+      }
+    }
+
+    await this.assertNameUniqueness(attributes);
+  }
+
   async create(
+    savedObjectId: string,
     attributes: MonitoringEntitySourceAttributes,
     request?: KibanaRequest
   ): Promise<MonitoringEntitySource> {
-    await this.assertNameUniqueness(attributes);
+    await this.validate(attributes);
 
     let apiKey = {};
     if (attributes.type === 'index') {
-      if (!this.dependencies.hasEncryptionKey) {
-        throw new Error(
-          'Index-type entity sources require encrypted saved objects. Ensure xpack.encryptedSavedObjects.encryptionKey is configured.'
-        );
-      }
       if (!request) {
         throw new Error('Cannot create index-type entity source without a request.');
       }
 
-      if (attributes.indexPattern) {
-        await validateIndexPermissions(this.dependencies.esClient, attributes.indexPattern);
-      }
       const [coreStart] = await this.dependencies.getStartServices();
       apiKey = (await grantEntitySourceApiKey(coreStart.security, request, attributes.name)) ?? {};
     }
@@ -80,7 +104,7 @@ export class WatchlistEntitySourceClient {
       await this.dependencies.soClient.create<MonitoringEntitySourceAttributes>(
         watchlistEntitySourceTypeName,
         { ...attributes, ...apiKey, managed: attributes.managed ?? false },
-        { refresh: 'wait_for' }
+        { id: savedObjectId, refresh: 'wait_for' }
       );
 
     return { ...created, id };
@@ -108,6 +132,7 @@ export class WatchlistEntitySourceClient {
   }
 
   async upsert(
+    savedObjectId: string,
     source: Partial<MonitoringEntitySource>,
     request?: KibanaRequest
   ): Promise<UpsertResult> {
@@ -121,27 +146,44 @@ export class WatchlistEntitySourceClient {
       return { action: 'updated', source: updated };
     }
 
-    const created = await this.create(source, request);
+    const created = await this.create(savedObjectId, source, request);
     return { action: 'created', source: created };
   }
 
+  /**
+   * Updates a rule-based (index or store) entity source for a user. Managed sources and integration
+   * sources are owned by the system, so updating them, or turning a source into one, is a 400.
+   */
   async update(
     entitySource: Partial<MonitoringEntitySource> & { id: string },
     request?: KibanaRequest
   ): Promise<MonitoringEntitySource> {
     const { esClient, getStartServices, logger } = this.dependencies;
     const [coreStart] = await getStartServices();
+    const currentSource = await this.get(entitySource.id);
+
+    if (currentSource.managed === true) {
+      throw Boom.badRequest(`Cannot update managed entity source '${entitySource.id}'`);
+    }
+
+    const newType = entitySource.type ?? currentSource.type;
+    if (!isRuleBasedSourceType(currentSource.type) || !isRuleBasedSourceType(newType)) {
+      throw Boom.badRequest(
+        `Cannot update entity source '${entitySource.id}': only index and store entity sources can be updated`
+      );
+    }
 
     // Step 1: Validate index permissions
-    const currentSource = await this.get(entitySource.id);
-    const newType = entitySource.type ?? currentSource?.type;
     const indexPatternToCheck =
-      newType === 'index' ? entitySource.indexPattern ?? currentSource?.indexPattern : undefined;
+      newType === 'index' ? (entitySource.indexPattern ?? currentSource?.indexPattern) : undefined;
     if (indexPatternToCheck) {
       await validateIndexPermissions(esClient, indexPatternToCheck);
     }
 
-    // Step 2: handle API key fields
+    // Step 2. Check if the name is already taken
+    await this.assertNameUniqueness(entitySource);
+
+    // Step 3: handle API key fields
     const wasIndex = currentSource.type === 'index';
     const isNowIndex = newType === 'index';
     const indexPatternChanged =
@@ -150,17 +192,17 @@ export class WatchlistEntitySourceClient {
       entitySource.indexPattern !== undefined &&
       entitySource.indexPattern !== currentSource.indexPattern;
 
+    // The old API key is replaced when the index pattern changed or the type changed from index to
+    // non-index. It is invalidated only after the saved object is updated (see step 5), so a
+    // rejected update never leaves the source pointing at a dead key.
+    const shouldInvalidateOldKey =
+      (indexPatternChanged || (wasIndex && !isNowIndex)) && Boolean(currentSource.apiKeyId);
+
     let apiKey = {};
-    // Invalidates old API key: index pattern changed or type changed from index to non-index
-    if ((indexPatternChanged || (wasIndex && !isNowIndex)) && currentSource.apiKeyId) {
-      await invalidateEntitySourceApiKey(coreStart.security, currentSource.apiKeyId, logger);
-    }
     // Needs new API key: index pattern changed, type changed from non-index to index, or API key is missing (re-auth)
     if (isNowIndex && (indexPatternChanged || !wasIndex || !currentSource.apiKeyId)) {
       if (!this.dependencies.hasEncryptionKey) {
-        throw new Error(
-          'Index-type entity sources require encrypted saved objects. Ensure xpack.encryptedSavedObjects.encryptionKey is configured.'
-        );
+        throw new Error(ENCRYPTION_REQUIRED_ERROR);
       }
       if (!request) {
         throw new Error('Cannot update index-type entity source without a request.');
@@ -174,9 +216,8 @@ export class WatchlistEntitySourceClient {
       apiKey = { apiKeyId: null, apiKey: null };
     }
 
-    // Step 3: Update entity source
+    // Step 4: Update entity source
     const newEntitySource = { ..._.omit(entitySource, ['id', 'apiKeyId', 'apiKey']), ...apiKey };
-    await this.assertNameUniqueness(entitySource);
     const { attributes } =
       await this.dependencies.soClient.update<MonitoringEntitySourceAttributes>(
         watchlistEntitySourceTypeName,
@@ -185,7 +226,33 @@ export class WatchlistEntitySourceClient {
         { refresh: 'wait_for' }
       );
 
+    // Step 5: Invalidate the replaced API key now that the update is saved
+    if (shouldInvalidateOldKey && currentSource.apiKeyId) {
+      await invalidateEntitySourceApiKey(coreStart.security, currentSource.apiKeyId, logger);
+    }
+
     return { ...attributes, id: entitySource.id };
+  }
+
+  /**
+   * Sets the index an integration source reads its full sync markers from. Only for the prebuilt
+   * watchlists installer: unlike `update`, it also writes to managed sources.
+   */
+  async setSyncMarkerIndex(id: string, syncMarkerIndex: string): Promise<void> {
+    await this.patchIntegrations(id, { syncMarkerIndex });
+  }
+
+  /** Writes the system-owned `integrations` state directly: `update` rejects the sources that hold it. */
+  private async patchIntegrations(
+    id: string,
+    integrations: MonitoringEntitySourceAttributes['integrations']
+  ): Promise<void> {
+    await this.dependencies.soClient.update<MonitoringEntitySourceAttributes>(
+      watchlistEntitySourceTypeName,
+      id,
+      { integrations },
+      { refresh: 'wait_for' }
+    );
   }
 
   /**
@@ -196,9 +263,7 @@ export class WatchlistEntitySourceClient {
     const { esClient, getStartServices, logger, soClient, hasEncryptionKey } = this.dependencies;
 
     if (!hasEncryptionKey) {
-      throw new Error(
-        'Index-type entity sources require encrypted saved objects. Ensure xpack.encryptedSavedObjects.encryptionKey is configured.'
-      );
+      throw new Error(ENCRYPTION_REQUIRED_ERROR);
     }
 
     const source = await this.get(id);
@@ -263,10 +328,12 @@ export class WatchlistEntitySourceClient {
     const [coreStart] = await getStartServices();
     const source = await this.get(id);
 
+    // Delete the saved object first: if that fails, the source still has a working key and can be
+    // deleted again. A key left behind by a failed invalidation is harmless.
+    await this.dependencies.soClient.delete(watchlistEntitySourceTypeName, id);
     if (source.apiKeyId) {
       await invalidateEntitySourceApiKey(coreStart.security, source.apiKeyId, logger);
     }
-    await this.dependencies.soClient.delete(watchlistEntitySourceTypeName, id);
   }
 
   async find({
@@ -374,14 +441,21 @@ export class WatchlistEntitySourceClient {
     return filters.join(' and ');
   }
 
-  private async assertNameUniqueness(attributes: Partial<MonitoringEntitySource>): Promise<void> {
+  /**
+   * Throws a 409 when another entity source already uses `attributes.name`. Pass the source's own
+   * `id` when updating it, so it does not conflict with itself.
+   */
+  async assertNameUniqueness(attributes: Partial<MonitoringEntitySource>): Promise<void> {
     if (attributes.name) {
+      // `name` is a `text` field, so the lookup also returns names that tokenize the same, such as
+      // `test--store` for `test-store`, or names that only differ in case. Keep the exact matches.
+      // Such near matches are few, so the first page of the lookup should be enough.
       const { sources } = await this.list({ name: attributes.name });
 
-      const filtered = attributes.id ? sources.filter((so) => so.id !== attributes.id) : sources;
+      const taken = sources.filter((so) => so.name === attributes.name && so.id !== attributes.id);
 
-      if (filtered.length > 0) {
-        throw new Error(
+      if (taken.length > 0) {
+        throw Boom.conflict(
           `A watchlist entity source with the name "${attributes.name}" already exists.`
         );
       }
@@ -398,13 +472,8 @@ export class WatchlistEntitySourceClient {
     if (!moment(lastProcessedMarker).isValid()) {
       throw new Error(`Invalid timestamp: ${lastProcessedMarker}`);
     }
-    await this.update({
-      ...source,
-      integrations: {
-        syncData: {
-          lastUpdateProcessed: lastProcessedMarker,
-        },
-      },
+    await this.patchIntegrations(source.id, {
+      syncData: { lastUpdateProcessed: lastProcessedMarker },
     });
   }
 
@@ -423,13 +492,6 @@ export class WatchlistEntitySourceClient {
     if (!moment(lastFullSyncMarker).isValid()) {
       throw new Error(`Invalid timestamp: ${lastFullSyncMarker}`);
     }
-    await this.update({
-      ...source,
-      integrations: {
-        syncData: {
-          lastFullSync: lastFullSyncMarker,
-        },
-      },
-    });
+    await this.patchIntegrations(source.id, { syncData: { lastFullSync: lastFullSyncMarker } });
   }
 }

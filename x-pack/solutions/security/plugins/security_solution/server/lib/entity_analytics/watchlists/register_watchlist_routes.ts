@@ -48,7 +48,7 @@ export const registerWatchlistRoutes = ({
     config.experimentalFeatures
   );
   searchWatchlistIndicesRoute(router, logger);
-  updateWatchlistRoute(router, logger, telemetrySender);
+  updateWatchlistRoute(router, logger, telemetrySender, getStartServices, hasEncryptionKey);
   registerEntitySourceRoutes(router, logger, getStartServices, hasEncryptionKey);
   syncWatchlistRoute(router, logger, getStartServices, hasEncryptionKey);
   csvUploadRoute({ router, logger, getStartServices });

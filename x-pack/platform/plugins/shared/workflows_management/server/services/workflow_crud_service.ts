@@ -37,7 +37,11 @@ import {
   type WorkflowYaml,
 } from '@kbn/workflows';
 import type { ManagedFilter } from '@kbn/workflows/server';
-import { buildWorkflowFilters, GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
+import {
+  buildWorkflowFilters,
+  computeDefinitionBinding,
+  GLOBAL_WORKFLOW_SPACE_ID,
+} from '@kbn/workflows/server';
 import type { WorkflowPartialDetailDto } from '@kbn/workflows/types/v1';
 
 import { InvalidYamlSchemaError, WorkflowConflictError } from '@kbn/workflows-yaml';
@@ -704,6 +708,7 @@ export class WorkflowCrudService {
     spaceId: string;
     request?: KibanaRequest;
     yaml: string;
+    isManaged: boolean;
   }): Promise<{ id: string; workflowData: WorkflowProperties; definition?: WorkflowYaml }> {
     const allTriggerDefinitions = this.deps.workflowsExtensions?.getAllTriggerDefinitions() ?? [];
     const registeredTriggers = toCustomTriggerSchemaConfigs(allTriggerDefinitions);
@@ -730,11 +735,12 @@ export class WorkflowCrudService {
       spaceId: params.spaceId,
       triggerDefinitions,
       logger: this.deps.logger,
+      isManaged: params.isManaged,
     });
     const profileId = params.request
-      ? (await this.deps
+      ? ((await this.deps
           .getCoreStart()
-          .userProfile.getCurrentProfileId({ request: params.request })) ?? undefined
+          .userProfile.getCurrentProfileId({ request: params.request })) ?? undefined)
       : undefined;
     if (profileId) {
       prepared.workflowData.owner_id = profileId;
@@ -921,6 +927,8 @@ export class WorkflowCrudService {
       triggerDefinitions,
       nameFallback: options?.nameFallback,
       logger: this.deps.logger,
+      // Only the managed workflows service creates managed workflows, through prepareWorkflowDocumentForStorage.
+      isManaged: false,
     });
     Object.assign(workflowData, pickTemplateOriginFields(options?.templateOrigin));
 
@@ -971,6 +979,7 @@ export class WorkflowCrudService {
     await scheduleWorkflowTriggers({
       workflowId: id,
       definition,
+      definitionHash: computeDefinitionBinding(workflowData),
       enabled: workflowData.enabled,
       valid: workflowData.valid,
       spaceId,
@@ -1024,6 +1033,7 @@ export class WorkflowCrudService {
           spaceId,
           triggerDefinitions,
           logger: this.deps.logger,
+          isManaged: false,
         });
 
         if (profileId) {
@@ -1153,11 +1163,12 @@ export class WorkflowCrudService {
 
     if (overwrite && taskScheduler) {
       // Overwrite may have removed the scheduled trigger or disabled the workflow — sync to drop orphaned tasks.
-      await Promise.allSettled(
+      const syncResults = await Promise.allSettled(
         successfullyWritten.map((vw) =>
           syncSchedulerAfterSave({
             workflowId: vw.id,
             spaceId: vw.workflowData.spaceId,
+            savedYaml: vw.workflowData.yaml,
             request,
             getWorkflow: (wfId, sp) => this.getEsWorkflowForScheduler(wfId, sp),
             taskScheduler,
@@ -1165,6 +1176,13 @@ export class WorkflowCrudService {
           })
         )
       );
+      syncResults.forEach((result, index) => {
+        if (result.status === 'rejected') {
+          this.deps.logger.warn(
+            `Failed to sync the schedule of workflow ${successfullyWritten[index].id} after overwrite: ${result.reason}`
+          );
+        }
+      });
     } else {
       const workflowsToSchedule = successfullyWritten.filter((vw) =>
         vw.definition?.triggers?.some((t) => t.type === 'scheduled')
@@ -1174,6 +1192,7 @@ export class WorkflowCrudService {
           scheduleWorkflowTriggers({
             workflowId: vw.id,
             definition: vw.definition,
+            definitionHash: computeDefinitionBinding(vw.workflowData),
             enabled: vw.workflowData.enabled,
             valid: vw.workflowData.valid,
             spaceId,
@@ -1203,6 +1222,7 @@ export class WorkflowCrudService {
     spaceId: string,
     request: KibanaRequest,
     historyAction: WorkflowChangeHistoryActionType,
+    { isManaged }: { isManaged: boolean },
     restoreMetadata?: WorkflowRestoreMetadata
   ): Promise<ApplyWorkflowUpdateResult> {
     const authenticatedUser = getAuthenticatedUser(request, this.deps.getSecurity());
@@ -1215,6 +1235,7 @@ export class WorkflowCrudService {
     const workflowYaml = workflow.yaml;
     const yamlUpdate = workflowYaml
       ? await this.prepareYamlUpdate(workflowYaml, id, spaceId, request, {
+          isManaged,
           logger: this.deps.logger,
         })
       : undefined;
@@ -1313,7 +1334,7 @@ export class WorkflowCrudService {
     workflowId: string,
     spaceId: string,
     request: KibanaRequest,
-    logging: { logger?: Logger } = {}
+    { isManaged, logger }: { isManaged: boolean; logger?: Logger }
   ): Promise<Awaited<ReturnType<typeof applyYamlUpdate>> | undefined> {
     const zodSchema = await this.deps.validationService.getWorkflowZodSchema(
       { loose: false },
@@ -1328,7 +1349,8 @@ export class WorkflowCrudService {
       zodSchema,
       triggerDefinitions: this.deps.workflowsExtensions?.getAllTriggerDefinitions() ?? [],
       workflowId,
-      ...logging,
+      isManaged,
+      logger,
     });
   }
 
@@ -1338,23 +1360,27 @@ export class WorkflowCrudService {
    */
   async getDefinitionToStore(
     yaml: string,
-    { id, enabled }: { id: string; enabled: boolean },
+    { id, enabled, managed }: { id: string; enabled: boolean; managed: boolean },
     spaceId: string,
     request: KibanaRequest
   ): Promise<EsWorkflow['definition'] | null> {
-    const yamlResult = await this.prepareYamlUpdate(yaml, id, spaceId, request);
+    const yamlResult = await this.prepareYamlUpdate(yaml, id, spaceId, request, {
+      isManaged: managed,
+    });
     if (!yamlResult) {
       return null;
     }
     const { valid, definition } = keepEnabledUnlessDeclared(yaml, yamlResult, enabled);
-    return valid ? definition ?? null : null;
+    return valid ? (definition ?? null) : null;
   }
 
+  /** `isManaged` is the stored workflow's: its YAML is validated before the document is read. */
   async updateWorkflow(
     id: string,
     workflow: Partial<EsWorkflow>,
     spaceId: string,
-    request: KibanaRequest
+    request: KibanaRequest,
+    { isManaged }: { isManaged: boolean }
   ): Promise<UpdatedWorkflowResponseDto> {
     try {
       const { response } = await this.applyWorkflowUpdate(
@@ -1362,7 +1388,8 @@ export class WorkflowCrudService {
         workflow,
         spaceId,
         request,
-        WorkflowChangeHistoryAction.workflowUpdate
+        WorkflowChangeHistoryAction.workflowUpdate,
+        { isManaged }
       );
 
       return response;
@@ -1409,6 +1436,8 @@ export class WorkflowCrudService {
       spaceId,
       request,
       WorkflowChangeHistoryAction.workflowRestore,
+      // The API refuses to restore managed workflows.
+      { isManaged: false },
       {
         eventId,
         ...(sequence != null ? { sequence } : {}),
@@ -1432,7 +1461,7 @@ export class WorkflowCrudService {
     request?: KibanaRequest
   ): Promise<DeleteWorkflowsResponse> {
     const profileId = request
-      ? (await this.deps.getCoreStart().userProfile.getCurrentProfileId({ request })) ?? undefined
+      ? ((await this.deps.getCoreStart().userProfile.getCurrentProfileId({ request })) ?? undefined)
       : undefined;
     const isAdmin =
       options?.force === true &&
@@ -1890,7 +1919,7 @@ export class WorkflowCrudService {
     failures: Array<{ id: string; error: string }>;
   }> {
     const profileId = request
-      ? (await this.deps.getCoreStart().userProfile.getCurrentProfileId({ request })) ?? undefined
+      ? ((await this.deps.getCoreStart().userProfile.getCurrentProfileId({ request })) ?? undefined)
       : undefined;
     let canModifyBoundWorkflows = !request;
     if (request && this.deps.getServiceAccountBindings?.()?.isEnabled()) {
@@ -1964,6 +1993,9 @@ export class WorkflowCrudService {
       tags: source.tags,
       yaml: source.yaml,
       definition: source.definition ?? undefined,
+      managed: source.managed,
+      originManagedWorkflowId: source.originManagedWorkflowId,
+      managedTemplateValues: source.managedTemplateValues,
       createdBy: source.createdBy,
       lastUpdatedBy: source.lastUpdatedBy,
       valid: source.valid,
@@ -2001,6 +2033,7 @@ export class WorkflowCrudService {
     await syncSchedulerAfterSave({
       workflowId: id,
       spaceId: schedulerSpaceId,
+      savedYaml: finalData.yaml,
       request,
       getWorkflow: (wfId, sp) => this.getEsWorkflowForScheduler(wfId, sp),
       taskScheduler,

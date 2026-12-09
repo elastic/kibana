@@ -64,6 +64,8 @@ export interface EsqlConversionCase {
   readonly columns: Readonly<Record<string, EsqlConversionColumn>>;
   readonly columnOrder: readonly string[];
   readonly columnRoles?: Readonly<Record<string, string>>;
+  /** Layer random sampling probability; omitted means 100%. */
+  readonly sampling?: number;
   /** Models a detached time picker; auto date histograms fall back to 1h. */
   readonly omitDateRange?: true;
   /** Synthetic unit-only case that cannot run against the pinned sample datasets. */

@@ -112,6 +112,7 @@ describe('bulkMuteUnmuteInstances', () => {
       expect(muteAlertInstancesMock).toHaveBeenCalledWith({
         targets: [{ ruleId, alertInstanceIds }],
         indices: ['.alerts-default'],
+        spaceId: 'default',
         logger: context.logger,
       });
       expect(unmuteAlertInstancesMock).not.toHaveBeenCalled();
@@ -224,6 +225,7 @@ describe('bulkMuteUnmuteInstances', () => {
       expect(unmuteAlertInstancesMock).toHaveBeenCalledWith({
         targets: [{ ruleId, alertInstanceIds }],
         indices: ['.alerts-default'],
+        spaceId: 'default',
         logger: context.logger,
       });
       expect(muteAlertInstancesMock).not.toHaveBeenCalled();
@@ -317,5 +319,47 @@ describe('bulkMuteUnmuteInstances', () => {
     expect(bulkUpdateRuleSoMock).not.toHaveBeenCalled();
     expect(muteAlertInstancesMock).not.toHaveBeenCalled();
     expect(unmuteAlertInstancesMock).not.toHaveBeenCalled();
+  });
+
+  describe('when a requested rule is not found in the active space', () => {
+    test.each([
+      { mute: true, serviceMock: muteAlertInstancesMock },
+      { mute: false, serviceMock: unmuteAlertInstancesMock },
+    ])('should only target authorized rules when mute is $mute', async ({ mute, serviceMock }) => {
+      const rule = {
+        id: 'rule-1',
+        type: RULE_SAVED_OBJECT_TYPE,
+        attributes: { alertTypeId: 'test', consumer: 'test', name: 'test rule' },
+        references: [],
+      };
+      bulkGetRulesSoMock.mockResolvedValueOnce({
+        saved_objects: [
+          rule,
+          {
+            id: 'other-space-rule',
+            type: RULE_SAVED_OBJECT_TYPE,
+            error: { statusCode: 404, error: 'Not Found', message: 'Not found' },
+          },
+        ],
+      });
+      bulkUpdateRuleSoMock.mockResolvedValueOnce({ saved_objects: [rule] });
+
+      await bulkMuteUnmuteInstances(context, {
+        params: {
+          rules: [
+            { id: 'rule-1', alertInstanceIds: ['instance-1'] },
+            { id: 'other-space-rule', alertInstanceIds: ['instance-2'] },
+          ],
+        },
+        mute,
+      });
+
+      expect(serviceMock).toHaveBeenCalledWith({
+        targets: [{ ruleId: 'rule-1', alertInstanceIds: ['instance-1'] }],
+        indices: ['.alerts-default'],
+        spaceId: 'default',
+        logger: context.logger,
+      });
+    });
   });
 });
