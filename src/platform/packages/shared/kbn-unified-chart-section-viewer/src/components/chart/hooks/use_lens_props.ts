@@ -268,7 +268,7 @@ const getLensProps = ({
   profileId: string;
   chartId: string;
 }): LensProps => ({
-  id: 'metricsExperienceLensComponent',
+  id: `metricsExperienceLensComponent-${chartId}`,
   viewMode: 'view',
   timeRange,
   attributes,

@@ -361,7 +361,7 @@ describe('useLensProps', () => {
               metric_type: 'lnsXY',
             },
           },
-          id: 'metricsExperienceLensComponent',
+          id: 'metricsExperienceLensComponent-testChartId',
           noPadding: true,
           searchSessionId: fetchParams.searchSessionId,
           timeRange: fetchParams.relativeTimeRange,
