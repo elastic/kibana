@@ -25,8 +25,8 @@ import {
   RESPONSE_ACTION_STEP_POLL_CEILINGS,
 } from '../poll_settings';
 import { createIsolateHostStepDefinition } from './isolate_host_step';
-import type { ResponseActionStepState } from './dispatch';
-import { firstPollDelayMs, nextPollDelayMs } from './poll';
+import type { ResponseActionStepState } from '../shared/dispatch';
+import { firstPollDelayMs, nextPollDelayMs } from '../shared/poll';
 
 const apiError = (status: number, message = 'refused', attributes?: object) =>
   new KibanaApiCallError({ status, body: { message, attributes }, headers: {}, message });
