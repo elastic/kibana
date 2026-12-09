@@ -13,7 +13,7 @@ import {
 import type { DreamingEventsOutput } from './dreaming_events';
 import type { PersistedScoreLike, TaskRunLike } from './run_checks';
 
-/** The scores a run must have persisted: the dates, the answer, and what it cost. */
+/** The scores each question must have persisted: the dates, the answer, and what it cost. */
 const REQUIRED_SCORES = [
   DREAMING_EVENTS_DATED_SHARE_EVALUATOR,
   EVALUATOR_NAME,
@@ -23,8 +23,14 @@ const REQUIRED_SCORES = [
 export interface DreamingRunAssessment {
   knowledgeCount: number;
   persistedScored: number;
+  erroredIds: string[];
   problems: string[];
 }
+
+const exampleIdOf = (run: TaskRunLike): string | undefined => {
+  const externalId = run.metadata?.externalId;
+  return typeof externalId === 'string' ? externalId : undefined;
+};
 
 const asOutput = (output: unknown): DreamingEventsOutput | undefined =>
   typeof output === 'object' && output !== null && 'taskStatus' in output
@@ -32,54 +38,81 @@ const asOutput = (output: unknown): DreamingEventsOutput | undefined =>
     : undefined;
 
 /**
- * Checks the spike after an experiment: the one run produced knowledge, and its dated share was
- * persisted to the score store. A failed score export only logs a warning, so the scores are read
+ * Checks the experiment: every selected question produced knowledge and an answer, and each of its
+ * required scores was persisted. A failed score export only logs a warning, so the scores are read
  * back and a missing one is a problem here.
  */
 export const assessDreamingRun = ({
-  questionId,
+  selectedIds,
   runs,
   persistedScores,
 }: {
-  questionId: string;
+  selectedIds: readonly string[];
   runs: readonly TaskRunLike[];
   persistedScores: readonly PersistedScoreLike[];
 }): DreamingRunAssessment => {
   const problems: string[] = [];
-  if (runs.length !== 1) {
-    problems.push(`Expected one run, found ${runs.length}`);
+  const erroredIds: string[] = [];
+  const runsById = new Map(
+    runs.flatMap((run) => {
+      const id = exampleIdOf(run);
+      return id ? [[id, run] as const] : [];
+    })
+  );
+
+  let knowledgeCount = 0;
+  for (const id of selectedIds) {
+    const output = asOutput(runsById.get(id)?.output);
+    if (!output) {
+      erroredIds.push(id);
+      problems.push(`${id}: missing task output`);
+      continue;
+    }
+    if (output.taskStatus !== 'ok') {
+      erroredIds.push(id);
+      problems.push(`${id}: task error: ${output.errorMessage ?? 'unknown'}`);
+      continue;
+    }
+    const count = output.knowledge?.length ?? 0;
+    knowledgeCount += count;
+    if (count === 0) {
+      problems.push(`${id}: dreaming wrote no knowledge`);
+    }
   }
-  const output = asOutput(runs[0]?.output);
-  if (!output) {
-    problems.push('missing task output');
-  } else if (output.taskStatus !== 'ok') {
-    problems.push(`task error: ${output.errorMessage ?? 'unknown'}`);
-  }
-  const knowledgeCount = output?.knowledge?.length ?? 0;
-  if (output?.taskStatus === 'ok' && knowledgeCount === 0) {
-    problems.push('dreaming wrote no knowledge');
+  const unexpected = [...runsById.keys()].filter((id) => !selectedIds.includes(id));
+  if (unexpected.length > 0) {
+    problems.push(`Unexpected example IDs in runs: ${unexpected.join(', ')}`);
   }
 
   const persisted = persistedScores.filter(({ evaluator }) =>
     REQUIRED_SCORES.includes(evaluator.name)
   );
-  const hasScore = (name: string) =>
+  const hasScore = (id: string, name: string) =>
     persisted.some(
       ({ example, evaluator }) =>
-        evaluator.name === name && example.id === questionId && typeof evaluator.score === 'number'
+        evaluator.name === name && example.id === id && typeof evaluator.score === 'number'
     );
-  for (const name of REQUIRED_SCORES) {
-    if (!hasScore(name)) {
-      problems.push(`${name} score not found in the score store`);
+  let persistedScored = 0;
+  for (const id of selectedIds) {
+    if (erroredIds.includes(id)) {
+      continue;
+    }
+    for (const name of REQUIRED_SCORES) {
+      if (hasScore(id, name)) {
+        persistedScored++;
+      } else {
+        problems.push(`${id}: ${name} score not found in the score store`);
+      }
     }
   }
-  const persistedScored = REQUIRED_SCORES.filter(hasScore).length;
-  const foreignIds = persisted.map(({ example }) => example.id).filter((id) => id !== questionId);
+  const foreignIds = persisted
+    .map(({ example }) => example.id)
+    .filter((id) => !selectedIds.includes(id));
   if (foreignIds.length > 0) {
     problems.push(
       `Persisted scores carry unexpected example IDs: ${[...new Set(foreignIds)].join(', ')}`
     );
   }
 
-  return { knowledgeCount, persistedScored, problems };
+  return { knowledgeCount, persistedScored, erroredIds, problems };
 };

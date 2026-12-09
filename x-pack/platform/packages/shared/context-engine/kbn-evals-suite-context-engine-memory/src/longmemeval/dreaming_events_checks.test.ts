@@ -15,73 +15,96 @@ const okOutput = (overrides: Partial<DreamingEventsOutput> = {}): DreamingEvents
   ...overrides,
 });
 
-const persisted = (id: string, score: number | null, name = 'dreaming-history-dated-share') => ({
+const NAMES = ['dreaming-history-dated-share', 'longmemeval-answer-accuracy', 'total-cost-usd'];
+
+const persisted = (id: string, name: string, score: number | null = 1) => ({
   example: { id },
   evaluator: { name, score },
 });
 
-const allScores = (id = 'q') => [
-  persisted(id, 0.5),
-  persisted(id, 1, 'longmemeval-answer-accuracy'),
-  persisted(id, 1.4, 'total-cost-usd'),
-];
+const allScores = (id: string) => NAMES.map((name) => persisted(id, name));
+
+const run = (id: string, output: DreamingEventsOutput = okOutput()) => ({
+  metadata: { externalId: id },
+  output,
+});
 
 const assess = ({
-  outputs = [okOutput()],
-  scores = allScores(),
+  ids = ['q1', 'q2'],
+  runs = ids.map((id) => run(id)),
+  scores = ids.flatMap(allScores),
 }: {
-  outputs?: DreamingEventsOutput[];
+  ids?: string[];
+  runs?: ReturnType<typeof run>[];
   scores?: ReturnType<typeof persisted>[];
-} = {}) =>
-  assessDreamingRun({
-    questionId: 'q',
-    runs: outputs.map((output) => ({ metadata: { externalId: 'q' }, output })),
-    persistedScores: scores,
-  });
+} = {}) => assessDreamingRun({ selectedIds: ids, runs, persistedScores: scores });
 
 describe('assessDreamingRun', () => {
-  it('has no problems for a run with knowledge and a persisted score', () => {
-    expect(assess()).toEqual({ knowledgeCount: 1, persistedScored: 3, problems: [] });
+  it('has no problems when every question has knowledge and all its scores', () => {
+    expect(assess()).toEqual({
+      knowledgeCount: 2,
+      persistedScored: 6,
+      erroredIds: [],
+      problems: [],
+    });
   });
 
-  it('reports a task error with its message', () => {
-    const { problems } = assess({
-      outputs: [
-        {
+  it('names the question whose task failed, and does not ask for its scores', () => {
+    const result = assess({
+      runs: [
+        run('q1'),
+        run('q2', {
           finalResponse: null,
           taskStatus: 'error',
           errorMessage: 'Transcript dreaming ended failed',
-        },
+        }),
       ],
+      scores: allScores('q1'),
     });
 
-    expect(problems).toContain('task error: Transcript dreaming ended failed');
+    expect(result.erroredIds).toEqual(['q2']);
+    expect(result.problems).toEqual(['q2: task error: Transcript dreaming ended failed']);
   });
 
-  it('reports a run that wrote no knowledge', () => {
-    expect(assess({ outputs: [okOutput({ knowledge: [] })] }).problems).toContain(
-      'dreaming wrote no knowledge'
-    );
+  it('reports a question with no run', () => {
+    const result = assess({ runs: [run('q1')], scores: allScores('q1') });
+
+    expect(result.problems).toEqual(['q2: missing task output']);
   });
 
-  it('reports each required score missing from the store, or null', () => {
-    expect(assess({ scores: [] }).problems).toEqual([
-      'dreaming-history-dated-share score not found in the score store',
-      'longmemeval-answer-accuracy score not found in the score store',
-      'total-cost-usd score not found in the score store',
+  it('reports a question that wrote no knowledge', () => {
+    const result = assess({
+      runs: [run('q1'), run('q2', okOutput({ knowledge: [] }))],
+    });
+
+    expect(result.problems).toEqual(['q2: dreaming wrote no knowledge']);
+  });
+
+  it('reports each score missing from the store, or null, by question', () => {
+    const result = assess({
+      scores: [...allScores('q1'), persisted('q2', NAMES[0], null), persisted('q2', NAMES[2])],
+    });
+
+    expect(result.problems).toEqual([
+      'q2: dreaming-history-dated-share score not found in the score store',
+      'q2: longmemeval-answer-accuracy score not found in the score store',
     ]);
-    expect(assess({ scores: [persisted('q', null), ...allScores().slice(1)] }).problems).toEqual([
-      'dreaming-history-dated-share score not found in the score store',
-    ]);
+    expect(result.persistedScored).toBe(4);
   });
 
-  it('reports scores of another example', () => {
-    expect(assess({ scores: [...allScores(), persisted('other', 0.5)] }).problems).toEqual([
+  it('reports scores and runs of another example', () => {
+    const result = assess({
+      runs: [run('q1'), run('q2'), run('other')],
+      scores: [...assessScores(), persisted('other', NAMES[0])],
+    });
+
+    expect(result.problems).toEqual([
+      'Unexpected example IDs in runs: other',
       'Persisted scores carry unexpected example IDs: other',
     ]);
   });
-
-  it('reports a number of runs other than one', () => {
-    expect(assess({ outputs: [] }).problems).toContain('Expected one run, found 0');
-  });
 });
+
+function assessScores() {
+  return ['q1', 'q2'].flatMap(allScores);
+}

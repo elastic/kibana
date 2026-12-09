@@ -8,7 +8,7 @@
 import type { Client } from '@elastic/elasticsearch';
 import type { AgentBuilderClient, ExperimentTask } from '@kbn/evals';
 import type { ToolingLog } from '@kbn/tooling-log';
-import { askQuestion, createAnswerAgent } from './answering';
+import { askQuestion, createAnswerAgent, deleteAnswerAgent } from './answering';
 import type { LongMemEvalHistory } from './dataset';
 import type {
   DreamingEventsExample,
@@ -66,13 +66,14 @@ export interface DreamingEventsIds {
   answerAgentId: string;
 }
 
-export const dreamingEventsIds = (runId: string): DreamingEventsIds => {
-  const aiIndexId = `lme-ev-${runId}`;
+/** The ids of one example's AI index, agent and sessions, unique to the run and the question. */
+export const dreamingEventsIds = (runId: string, exampleId: string): DreamingEventsIds => {
+  const aiIndexId = `lme-ev-${runId}-${exampleId.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
   return {
     aiIndexId,
-    answerAgentId: `lme-answer-${runId}`,
+    answerAgentId: `lme-answer-${aiIndexId.slice('lme-ev-'.length)}`,
     backingIndex: `ai-index-idx-${aiIndexId}`,
-    sessionPrefix: `lme-ev-${runId}-s`,
+    sessionPrefix: `${aiIndexId}-s`,
   };
 };
 
@@ -82,11 +83,12 @@ const boundedMessage = (error: unknown): string =>
   (error instanceof Error ? error.message : String(error)).slice(0, MAX_ERROR_MESSAGE_LENGTH);
 
 /**
- * Builds the task: save the history as session events dated by session, let them settle, run
- * dreaming with the given connector, and return the knowledge it wrote. Failures become typed,
- * unscorable output, so one failed run cannot pass for a run with no dates in it.
+ * Builds the task of one question: save the history as session events dated by session, let them
+ * settle, run dreaming with the given connector, ask the question and return the knowledge it
+ * wrote. Failures become typed, unscorable output, so one failed run cannot pass for a run with no
+ * dates in it.
  */
-export const createDreamingEventsTask = ({
+const createExampleTask = ({
   kbnClient,
   esClient,
   agentBuilderClient,
@@ -281,6 +283,76 @@ export const createDreamingEventsTask = ({
       };
     } catch (error) {
       return { finalResponse: null, taskStatus: 'error', errorMessage: boundedMessage(error) };
+    }
+  };
+};
+
+/** Removes what one question created. Each step is tried on its own, since a run may stop part way. */
+export const cleanupDreamingEventsExample = async ({
+  kbnClient,
+  esClient,
+  ids: { aiIndexId, backingIndex, answerAgentId },
+  log,
+}: {
+  kbnClient: DreamingKbnClient;
+  esClient: Client;
+  ids: DreamingEventsIds;
+  log: ToolingLog;
+}): Promise<void> => {
+  const results = await Promise.allSettled([
+    deleteAnswerAgent({ kbnClient, agentId: answerAgentId }),
+    kbnClient.request({
+      method: 'DELETE',
+      path: `${AI_INDEX_PATH}/${aiIndexId}?delete_knowledge_indicators=true&delete_automations=true`,
+      headers: PUBLIC_HEADERS,
+    }),
+    esClient.indices.delete({ index: backingIndex }, { ignore: [404] }),
+    esClient.deleteByQuery(
+      {
+        index: EVENTS_STREAM,
+        query: { term: { ai_index_id: aiIndexId } },
+        refresh: true,
+        conflicts: 'proceed',
+      },
+      { headers: KIBANA_ORIGIN_HEADERS, ignore: [404] }
+    ),
+  ]);
+  for (const result of results) {
+    if (result.status === 'rejected') {
+      log.warning(`Dreaming cleanup step failed for ${aiIndexId}: ${String(result.reason)}`);
+    }
+  }
+};
+
+/** Builds the task of the experiment: each example is one question, run on its own AI index. */
+export const createDreamingEventsTask = ({
+  histories,
+  runId,
+  ...exampleOptions
+}: {
+  kbnClient: DreamingKbnClient;
+  esClient: Client;
+  agentBuilderClient: Pick<AgentBuilderClient, 'converse'>;
+  connectorId: string;
+  modelId: string;
+  histories: ReadonlyMap<string, LongMemEvalHistory>;
+  runId: string;
+  log: ToolingLog;
+}): ExperimentTask<DreamingEventsExample, DreamingEventsOutput> => {
+  return async (example) => {
+    const history = histories.get(example.id);
+    if (!history) {
+      return {
+        finalResponse: null,
+        taskStatus: 'error',
+        errorMessage: `No history loaded for ${example.id}`,
+      };
+    }
+    const ids = dreamingEventsIds(runId, example.id);
+    try {
+      return await createExampleTask({ ...exampleOptions, history, ids })(example);
+    } finally {
+      await cleanupDreamingEventsExample({ ...exampleOptions, ids });
     }
   };
 };

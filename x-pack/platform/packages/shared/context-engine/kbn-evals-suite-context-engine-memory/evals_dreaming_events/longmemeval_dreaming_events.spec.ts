@@ -11,22 +11,18 @@ import {
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
   CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
 } from '@kbn/management-settings-ids';
-import { deleteAnswerAgent } from '../src/longmemeval/answering';
 import {
-  DREAMING_EVENTS_QUESTION_ID,
+  DREAMING_EVENTS_QUESTION_IDS,
   DREAMING_EVENTS_SUITE_VERSION,
 } from '../src/longmemeval/constants';
-import { loadLongMemEvalSuiteData } from '../src/longmemeval/dataset';
+import { loadLongMemEvalSuiteData, resolveSelectedIds } from '../src/longmemeval/dataset';
 import {
   createDreamingEventsEvaluators,
   toDreamingEventsDataset,
 } from '../src/longmemeval/dreaming_events';
 import { assessDreamingRun } from '../src/longmemeval/dreaming_events_checks';
 import {
-  AI_INDEX_PATH,
-  EVENTS_STREAM,
-  KIBANA_ORIGIN_HEADERS,
-  PUBLIC_HEADERS,
+  cleanupDreamingEventsExample,
   createDreamingEventsTask,
   dreamingEventsIds,
 } from '../src/longmemeval/dreaming_events_task';
@@ -34,11 +30,15 @@ import { createLongMemEvalAnswerAccuracyEvaluator } from '../src/longmemeval/eva
 import type { PersistedScoreLike } from '../src/longmemeval/run_checks';
 
 /**
- * Spike: one LongMemEval-S history is saved as session events whose `event_at` is the session date
- * and whose text has no date, then dreamed with the run's model. The knowledge it writes should
- * carry dates in the history's years, which the model can only know from `occurred_at`.
+ * Spike: each LongMemEval-S history is saved as session events whose `event_at` is the session date
+ * and whose text has no date, then dreamed with the run's model and asked its question. The
+ * knowledge it writes should carry dates in the history's years, which the model can only know from
+ * `occurred_at`. Questions run one after another, each on its own AI index.
  */
-const IDS = dreamingEventsIds(Date.now().toString(36));
+const RUN_ID = Date.now().toString(36);
+const QUESTION_IDS = resolveSelectedIds(DREAMING_EVENTS_QUESTION_IDS);
+const MINUTES_PER_QUESTION = 8;
+const TEST_TIMEOUT_MS = (QUESTION_IDS.length * MINUTES_PER_QUESTION + 10) * 60_000;
 const GLOBAL_SETTINGS_PATH = '/internal/kibana/global_settings';
 const SCORE_READ_BACK_ATTEMPTS = 12;
 const SCORE_READ_BACK_INTERVAL_MS = 5_000;
@@ -65,28 +65,14 @@ evaluate.describe(
     });
 
     evaluate.afterAll(async ({ kbnClient, esClient, log }) => {
-      const results = await Promise.allSettled([
-        kbnClient.request({
-          method: 'DELETE',
-          path: `${AI_INDEX_PATH}/${IDS.aiIndexId}?delete_knowledge_indicators=true&delete_automations=true`,
-          headers: PUBLIC_HEADERS,
-        }),
-        deleteAnswerAgent({ kbnClient, agentId: IDS.answerAgentId }),
-        esClient.indices.delete({ index: IDS.backingIndex }, { ignore: [404] }),
-        esClient.deleteByQuery(
-          {
-            index: EVENTS_STREAM,
-            query: { term: { ai_index_id: IDS.aiIndexId } },
-            refresh: true,
-            conflicts: 'proceed',
-          },
-          { headers: KIBANA_ORIGIN_HEADERS, ignore: [404] }
-        ),
-      ]);
-      for (const result of results) {
-        if (result.status === 'rejected') {
-          log.warning(`Dreaming spike cleanup step failed: ${String(result.reason)}`);
-        }
+      // Each question cleans up after itself, so this only catches what a stopped run left.
+      for (const questionId of QUESTION_IDS) {
+        await cleanupDreamingEventsExample({
+          kbnClient,
+          esClient,
+          ids: dreamingEventsIds(RUN_ID, questionId),
+          log,
+        });
       }
       await kbnClient.uiSettings.update({
         [CONTEXT_ENGINE_ENABLED_SETTING_ID]: initialEnabledSetting ?? false,
@@ -116,16 +102,12 @@ evaluate.describe(
         connector,
         log,
       }) => {
-        evaluate.setTimeout(55 * 60_000);
+        evaluate.setTimeout(TEST_TIMEOUT_MS);
 
         const { dataset, histories } = await loadLongMemEvalSuiteData({
           log,
-          selectedIds: [DREAMING_EVENTS_QUESTION_ID],
+          selectedIds: QUESTION_IDS,
         });
-        const history = histories.get(DREAMING_EVENTS_QUESTION_ID);
-        if (!history) {
-          throw new Error(`No history loaded for ${DREAMING_EVENTS_QUESTION_ID}.`);
-        }
 
         const [result] = await executorClient.runExperiment(
           {
@@ -136,15 +118,15 @@ evaluate.describe(
               agentBuilderClient,
               connectorId: connector.id,
               modelId: buildModelFromConnector(connector).id ?? connector.id,
-              history,
-              ids: IDS,
+              histories,
+              runId: RUN_ID,
               log,
             }),
-            // The example uses one AI index, so examples must not overlap.
+            // Questions run one after another, so a rate limit or a slow dreaming run hits one.
             concurrency: 1,
             metadata: {
               suiteVersion: DREAMING_EVENTS_SUITE_VERSION,
-              questionId: DREAMING_EVENTS_QUESTION_ID,
+              questionCount: QUESTION_IDS.length,
             },
           },
           [
@@ -157,28 +139,22 @@ evaluate.describe(
           ]
         );
 
-        // Score export only logs a warning on failure, so read the scores back.
+        // Score export only logs a warning on failure, so read the scores back until they are all there.
+        const runs = Object.values(result.runs);
         let persistedScores: PersistedScoreLike[] = [];
+        let assessment = assessDreamingRun({ selectedIds: QUESTION_IDS, runs, persistedScores });
         for (let attempt = 1; attempt <= SCORE_READ_BACK_ATTEMPTS; attempt++) {
           persistedScores = await evalsClient.getExperimentScores(result.id);
-          if (persistedScores.length > 0) {
+          assessment = assessDreamingRun({ selectedIds: QUESTION_IDS, runs, persistedScores });
+          if (assessment.problems.length === 0) {
             break;
           }
           await new Promise((resolve) => setTimeout(resolve, SCORE_READ_BACK_INTERVAL_MS));
         }
 
-        const runs = Object.values(result.runs);
-        const assessment = assessDreamingRun({
-          questionId: DREAMING_EVENTS_QUESTION_ID,
-          runs,
-          persistedScores,
-        });
         log.info(
-          `Dreaming events: ${assessment.knowledgeCount} knowledge indicators, ${assessment.persistedScored} persisted scores; experiment ${result.id}`
+          `Dreaming events: ${QUESTION_IDS.length} questions, ${assessment.knowledgeCount} knowledge indicators, ${assessment.persistedScored} persisted scores; experiment ${result.id}`
         );
-        for (const run of runs) {
-          log.info(`Dreaming events run ${JSON.stringify({ output: run.output })}`);
-        }
 
         expect(assessment.problems).toEqual([]);
       }

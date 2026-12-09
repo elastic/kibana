@@ -119,7 +119,7 @@
       "configPath": "x-pack/platform/packages/shared/context-engine/kbn-evals-suite-context-engine-memory/longmemeval_dreaming_events.playwright.config.ts",
       "serverConfigSet": "evals_agent_builder",
       "defaultJudge": "eis-zai-glm-5-2",
-      "description": "Spike: one LongMemEval-S history saved as session events and dreamed with a real model, to check that occurred_at reaches the model (search-team#17382).",
+      "description": "Spike: ten LongMemEval-S histories, each saved as session events, dreamed with a real model and asked its question, scoring the dates, the answer and the cost (search-team#17382).",
       "tags": [
         "platform",
         "context-engine",
