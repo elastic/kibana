@@ -245,8 +245,10 @@ export function MobileOverview({
   const freezesState = useMobileFreezes(serviceName);
   const freezeRatesState = useMobileFreezeRates(serviceName);
   const appStartsState = useMobileAppStarts(serviceName);
+  const { status: summariesStatus, refresh: refreshSummariesStatus } = useMobileSummariesReady();
   const refresh = () => {
     refreshKpis();
+    refreshSummariesStatus();
     releasesState.refresh();
     crashRateState.refresh();
     freezesState.refresh();
@@ -259,8 +261,7 @@ export function MobileOverview({
   const { value: release, setValue: setRelease } = useQueryParam('release');
   const { value: compare, setValue: setCompare } = useQueryParam('compare');
   const isComparing = compare === 'true';
-  const { status: summariesStatus } = useMobileSummariesReady();
-  const { start: rangeStart, end: rangeEnd } = useDateRange();
+  const { start: rangeStart } = useDateRange();
   const healthSummaryTitleId = useGeneratedHtmlId({ prefix: 'healthSummaryTitle' });
   // Every release of the OS whatever the release filter, so colours don't change when filtering
   const rankedReleases = useMemo(
@@ -288,8 +289,7 @@ export function MobileOverview({
       <MobileSummariesCallout
         status={summariesStatus}
         rangeStart={rangeStart}
-        rangeEnd={rangeEnd}
-        compare={isComparing}
+        hasNoComparison={isComparing && currentKpis?.sessions.previous === null}
       />
       {!errorPrompt && !hasNoData && currentKpis?.isPartial && (
         <>

@@ -251,7 +251,7 @@ const APPLICATION_TYPE_LABELS: Record<ApplicationType, string> = {
 export function ApplicationsListPage() {
   const { ux } = useKibanaServices();
   const { timeRange, setTimeRange } = useTimeRange();
-  const { start: rangeStart, end: rangeEnd } = useDateRange();
+  const { start: rangeStart } = useDateRange();
   const formatters = useFormatters();
   const { timeZone } = formatters;
   const { environment, setEnvironment } = useEnvironment();
@@ -281,12 +281,33 @@ export function ApplicationsListPage() {
   // Nothing has been fetched before the first request starts.
   const isLoading = loading || (!response && !error);
 
+  // Both tabs read sessions, so the status is requested on either.
+  const {
+    status: sessionsStatus,
+    refresh: refreshSessionsStatus,
+    enable: enableSessions,
+    enabling: enablingSessions,
+    enableError: enableSessionsError,
+  } = useSessionsStatus();
+  // Once sessions are set up and built, the list has applications it was fetched without.
+  const sessionsReady = sessionsStatus
+    ? sessionsStatus.installed && !sessionsStatus.rebuilding
+    : undefined;
+  const mobileSessionsReady = sessionsStatus
+    ? sessionsStatus.mobile.installed && !sessionsStatus.mobile.rebuilding
+    : undefined;
+
   const hasWebApplications = response?.applications.some(isWebApplication) ?? false;
   const hasMobileApplications = response?.applications.some(isMobileApplication) ?? false;
   const unavailableSources = response?.unavailableSources ?? [];
   const hasWebFailures = unavailableSources.length > 0;
+  // Mobile apps are listed from their summaries, so before those are ready the mobile events say
+  // there are some.
+  const hasMobileData =
+    hasMobileApplications ||
+    (mobileSessionsReady === false && sessionsStatus?.mobileHasEvents === true);
   const typeWithData =
-    !hasWebApplications && !hasWebFailures && hasMobileApplications
+    !hasWebApplications && !hasWebFailures && hasMobileData
       ? APPLICATION_TYPE.mobile
       : APPLICATION_TYPE.web;
   const selectedType = applicationType ?? typeWithData;
@@ -332,21 +353,6 @@ export function ApplicationsListPage() {
     [ingestResponse, isIngestLoading, ingestError]
   );
 
-  // Both tabs read sessions, so the status is requested on either.
-  const {
-    status: sessionsStatus,
-    refresh: refreshSessionsStatus,
-    enable: enableSessions,
-    enabling: enablingSessions,
-    enableError: enableSessionsError,
-  } = useSessionsStatus();
-  // Once sessions are set up and built, the list has applications it was fetched without.
-  const sessionsReady = sessionsStatus
-    ? sessionsStatus.installed && !sessionsStatus.rebuilding
-    : undefined;
-  const mobileSessionsReady = sessionsStatus
-    ? sessionsStatus.mobile.installed && !sessionsStatus.mobile.rebuilding
-    : undefined;
   const wereSessionsReady = useRef(sessionsReady);
   const wereMobileSessionsReady = useRef(mobileSessionsReady);
   useEffect(() => {
@@ -596,12 +602,7 @@ export function ApplicationsListPage() {
           />
         )}
         {isMobileTab && (
-          <MobileSummariesCallout
-            status={sessionsStatus?.mobile}
-            rangeStart={rangeStart}
-            rangeEnd={rangeEnd}
-            compare={false}
-          />
+          <MobileSummariesCallout status={sessionsStatus?.mobile} rangeStart={rangeStart} />
         )}
         {!isMobileTab && unavailableSources.length > 0 && (
           <>

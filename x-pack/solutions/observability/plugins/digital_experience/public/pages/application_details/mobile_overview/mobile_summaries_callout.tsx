@@ -9,12 +9,7 @@ import React from 'react';
 import { EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnInfoCallout } from '@kbn/ui-callout';
-import { getPreviousPeriod } from '../../../../common/mobile/kpis';
-import {
-  SESSIONS_LOOKBACK_DAYS,
-  isWithinSessionsRetention,
-  type SessionsStatus,
-} from '../../../../common/sessions';
+import { SESSIONS_LOOKBACK_DAYS, type SessionsStatus } from '../../../../common/sessions';
 import { useSessionsStatus } from '../../../application/sessions_status_provider';
 import { useFormatters } from '../../../hooks/use_formatters';
 import {
@@ -32,13 +27,12 @@ import {
 export function MobileSummariesCallout({
   status,
   rangeStart,
-  rangeEnd,
-  compare,
+  hasNoComparison = false,
 }: {
   status: SessionsStatus | undefined;
   rangeStart: number;
-  rangeEnd: number;
-  compare: boolean;
+  /** Compare is on and the KPIs came back without a previous period. */
+  hasNoComparison?: boolean;
 }) {
   const formatters = useFormatters();
   const { enable, enabling, enableError } = useSessionsStatus();
@@ -47,14 +41,6 @@ export function MobileSummariesCallout({
   }
 
   const { installed, rebuilding, retentionDays, canEnable, canManage, autoEnable } = status;
-  // The routes' rule (`previousPeriodInRetention`), so the note shows exactly when they compare nothing.
-  const hasNoComparison =
-    installed &&
-    compare &&
-    !isWithinSessionsRetention(
-      getPreviousPeriod(rangeStart, rangeEnd).start,
-      SESSIONS_LOOKBACK_DAYS
-    );
   const isBuilt = installed && !rebuilding;
   const isHealthy =
     isBuilt && status.health === 'healthy' && !status.disabled && !status.apiKeyInvalid;
@@ -134,15 +120,15 @@ export function MobileSummariesCallout({
           formatters={formatters}
         />
       )}
-      {hasNoComparison && (
+      {installed && hasNoComparison && (
         <>
           <KbnInfoCallout
             data-test-subj="digitalExperienceMobileSummariesNoComparison"
             size="s"
             title={i18n.translate('xpack.digitalExperience.mobile.summaries.noComparisonTitle', {
               defaultMessage:
-                'The previous period starts before the {days} days mobile sessions are kept, so there is nothing to compare with.',
-              values: { days: SESSIONS_LOOKBACK_DAYS },
+                'Mobile sessions cover the last {days} days and the previous period starts before that, so there is nothing to compare with.',
+              values: { days: retentionDays },
             })}
           />
           <EuiSpacer size="m" />

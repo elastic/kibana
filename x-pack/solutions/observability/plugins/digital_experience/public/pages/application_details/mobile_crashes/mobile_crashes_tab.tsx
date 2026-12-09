@@ -77,13 +77,14 @@ export function MobileCrashesTab({
     kind
   );
   const { isFiltered, clearFiltersButton } = useMobileFilters();
-  const { status: summariesStatus } = useMobileSummariesReady();
-  const { start: rangeStart, end: rangeEnd } = useDateRange();
+  const { status: summariesStatus, refresh: refreshSummariesStatus } = useMobileSummariesReady();
+  const { start: rangeStart } = useDateRange();
   // In the URL, so a reload or a shared link reopens the group's detail.
   const { value: crashGroup, setValue: setCrashGroup } = useQueryParam('crashGroup');
   const refreshAll = () => {
     kpisState.refresh();
     refresh();
+    refreshSummariesStatus();
   };
 
   const renderContent = () => {
@@ -133,12 +134,7 @@ export function MobileCrashesTab({
         onRefresh={refreshAll}
       />
       <EuiSpacer size="m" />
-      <MobileSummariesCallout
-        status={summariesStatus}
-        rangeStart={rangeStart}
-        rangeEnd={rangeEnd}
-        compare={false}
-      />
+      <MobileSummariesCallout status={summariesStatus} rangeStart={rangeStart} />
       {!error && response?.isPartial && (
         <>
           <KbnWarningCallout

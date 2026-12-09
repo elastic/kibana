@@ -26,7 +26,8 @@ const kpisOf = async (
   filters: { serviceName: string; osName?: string; release?: string } = {
     serviceName: 'shop-mobile',
   },
-  environment?: string
+  environment?: string,
+  summariesFrom: number | null = NOW - 30 * DAY
 ) => {
   const { client, esClient } = createTracedEsClientMock();
   client.esql.query.mockResolvedValue(esqlResponse([]));
@@ -37,6 +38,7 @@ const kpisOf = async (
     start: NOW - days * DAY,
     end: NOW,
     environment,
+    summariesFrom,
   });
   return { kpis, requests: client.esql.query.mock.calls.map(([request]) => request) };
 };
@@ -198,6 +200,20 @@ describe('getMobileKpis', () => {
       count: 3,
       previousCount: 0,
     });
+  });
+
+  it('has no comparison for 7 days when the summaries hold only 8, rather than a zero baseline', async () => {
+    const { kpis, requests } = await kpisOf(
+      7,
+      [esqlResponse([{ docs: 4, sessions: 4, users: 2 }])],
+      undefined,
+      undefined,
+      NOW - 8 * DAY
+    );
+
+    expect(requests).toHaveLength(4);
+    expect(kpis.sessions).toEqual({ value: 4, previous: null, delta: null });
+    expect(kpis.users).toEqual({ value: 2, previous: null, delta: null });
   });
 
   it('still reads the summaries for 60 days, with no comparison', async () => {

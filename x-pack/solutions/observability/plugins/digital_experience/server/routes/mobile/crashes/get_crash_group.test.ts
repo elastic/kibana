@@ -70,13 +70,15 @@ const EVENTS = [
   },
 ];
 
+type Row = Record<string, unknown>;
+
 describe('getCrashGroup', () => {
   const setup = (
     {
       latestSummary = [LATEST_SUMMARY],
       latest = [LATEST],
-    }: { latestSummary?: object[]; latest?: object[] } = {},
-    breakdown: (query: string) => object[] = () => []
+    }: { latestSummary?: Row[]; latest?: Row[] } = {},
+    breakdown: (query: string) => Row[] = () => []
   ) => {
     const { client, esClient } = createTracedEsClientMock();
     client.esql.query.mockImplementation(async ({ query }) => {

@@ -39,7 +39,10 @@ import {
   type SessionsEnableStep,
 } from '../../services/sessions/enable_sessions';
 import { disableSessions } from '../../services/sessions/disable_sessions';
-import { hasSessionsSourceData } from '../../services/sessions/has_sessions_source_data';
+import {
+  hasPlatformsSourceData,
+  hasSessionsSourceData,
+} from '../../services/sessions/has_sessions_source_data';
 import { canManageSessionsInAllSpaces } from '../../services/sessions/manage_sessions_privilege';
 import { SessionsPrivilegesError } from '../../services/sessions/sessions_privileges_error';
 import { SessionsRestrictedReadError } from '../../services/sessions/sessions_restricted_read_error';
@@ -202,14 +205,29 @@ const statusRoute = createDigitalExperienceServerRoute({
       logger.error(`Could not read the sessions status: ${describeError(error)}`);
       throw internal(LOAD_FAILED_MESSAGE);
     }
-    if (platformsToSetUp(status).length === 0) {
-      return status;
-    }
-    if (!taskManager || !canEncrypt) {
-      return { ...status, setUpBlocker: taskManager ? 'encryptionKey' : 'taskManager' };
-    }
     const { elasticsearch } = await context.core;
     const client = elasticsearch.client.asCurrentUser;
+    const { mobile } = status;
+    const withMobileEvents = async (
+      response: SessionsStatusResponse
+    ): Promise<SessionsStatusResponse> =>
+      mobile.installed && !mobile.rebuilding
+        ? response
+        : {
+            ...response,
+            mobileHasEvents: await hasPlatformsSourceData(client, logger, [
+              MOBILE_SESSIONS_PLATFORM,
+            ]),
+          };
+    if (platformsToSetUp(status).length === 0) {
+      return withMobileEvents(status);
+    }
+    if (!taskManager || !canEncrypt) {
+      return withMobileEvents({
+        ...status,
+        setUpBlocker: taskManager ? 'encryptionKey' : 'taskManager',
+      });
+    }
     const canEnable = await canEnableSessions({ client, canEncrypt, isServerless, logger });
     // Only set up by itself with events to summarize, and not again on every visit while it fails.
     const autoEnable =
@@ -220,16 +238,16 @@ const statusRoute = createDigitalExperienceServerRoute({
     const mobileNeedsSetUp = platformsToSetUp(status).some(
       ({ name }) => name === MOBILE_SESSIONS_PLATFORM.name
     );
-    return {
+    return withMobileEvents({
       ...status,
       canEnable,
       autoEnable,
       mobile: {
-        ...status.mobile,
+        ...mobile,
         canEnable: mobileNeedsSetUp && canEnable,
         autoEnable: mobileNeedsSetUp && autoEnable,
       },
-    };
+    });
   },
 });
 

@@ -118,15 +118,19 @@ const renderTab = (kpisState: MobileKpisState = KPIS_STATE) =>
     ),
   });
 
+const refreshStatus = jest.fn();
+
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useQueryParam).mockReturnValue({ value: undefined, setValue: setCrashGroup });
   jest.mocked(useCrashGroupKind).mockReturnValue({ kind: 'crashes', setKind });
   jest.mocked(useMobileFilters).mockReturnValue({ isFiltered: false });
   mockCrashGroups({});
-  jest
-    .mocked(useMobileSummariesReady)
-    .mockReturnValue({ status: { installed: false } as never, readyKey: 0 });
+  jest.mocked(useMobileSummariesReady).mockReturnValue({
+    status: { installed: false } as never,
+    readyKey: 0,
+    refresh: refreshStatus,
+  });
 });
 
 describe('MobileCrashesTab', () => {
@@ -147,7 +151,7 @@ describe('MobileCrashesTab', () => {
     expect(setCrashGroup).toHaveBeenCalledWith('npe');
   });
 
-  it('refreshes the crashes and the page KPIs together', () => {
+  it('refreshes the crashes, the page KPIs and the summaries status together', () => {
     const refresh = jest.fn();
     mockCrashGroups({ refresh });
     renderTab();
@@ -156,6 +160,7 @@ describe('MobileCrashesTab', () => {
 
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(KPIS_STATE.refresh).toHaveBeenCalledTimes(1);
+    expect(refreshStatus).toHaveBeenCalledTimes(1);
     expect(jest.mocked(MobileToolbar).mock.calls.at(-1)?.[0]).toEqual(
       expect.objectContaining({ kpis: undefined })
     );

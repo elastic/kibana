@@ -10,14 +10,16 @@ import type { SessionsStatus } from '../../../../common/sessions';
 import { useSessionsStatus } from '../../../application/sessions_status_provider';
 
 /**
- * The mobile summaries status, watched and set up by itself, and a key that changes each time the
- * summaries become ready after not being, so the page can read them again.
+ * The mobile summaries status, watched and set up by itself, a key that changes each time the
+ * summaries become ready after not being, so the page can read them again, and a way to check the
+ * status again with the page's refresh.
  */
 export const useMobileSummariesReady = (): {
   status: SessionsStatus | undefined;
   readyKey: number;
+  refresh: () => void;
 } => {
-  const { status } = useSessionsStatus();
+  const { status, refresh } = useSessionsStatus();
   const mobile = status?.mobile;
   const isReady = mobile ? mobile.installed && !mobile.rebuilding : undefined;
   const wasReady = useRef(isReady);
@@ -30,5 +32,5 @@ export const useMobileSummariesReady = (): {
     wasReady.current = isReady;
   }, [isReady]);
 
-  return { status: mobile, readyKey };
+  return { status: mobile, readyKey, refresh };
 };

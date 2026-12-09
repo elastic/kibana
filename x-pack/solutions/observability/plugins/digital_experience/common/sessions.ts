@@ -366,6 +366,11 @@ export type SessionsSetUpBlocker = 'taskManager' | 'encryptionKey';
 /** The browser sessions status, and that of the mobile sessions, which their own task builds. */
 export interface SessionsStatusResponse extends SessionsStatus {
   mobile: SessionsStatus;
+  /**
+   * Whether the user can read mobile events to build summaries from, only while the mobile
+   * summaries aren't ready: the applications list then opens on Mobile for an app without web data.
+   */
+  mobileHasEvents?: boolean;
 }
 
 const TIME_VALUE = /^([1-9][0-9]*)(s|m|h)$/;

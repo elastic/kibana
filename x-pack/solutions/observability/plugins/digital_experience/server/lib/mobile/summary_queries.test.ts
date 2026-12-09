@@ -22,7 +22,7 @@ import {
   mobileSummariesScopeQuery,
   mobileSummaryFreezeStats,
   mobileSummaryKpiStats,
-  previousPeriodInRetention,
+  previousPeriodInSummaries,
 } from './summary_queries';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -184,7 +184,9 @@ describe('mobile summaries queries', () => {
     ['environments', mobileEnvironmentsQuery()],
     ['crash rate series', mobileCrashRateSeriesQuery({ value: 300, unit: 's' })],
   ])('reads the %s from the session summaries', (_name, query) => {
-    expect(query.toRequest().query).toMatch(new RegExp(`^FROM ${MOBILE_SESSIONS_INDEX_PATTERN}\\b`));
+    expect(query.toRequest().query).toMatch(
+      new RegExp(`^FROM ${MOBILE_SESSIONS_INDEX_PATTERN}\\b`)
+    );
   });
 
   it('counts the sessions per release, most first, up to MAX_RELEASE_ROWS', () => {
@@ -206,16 +208,24 @@ describe('mobile summaries queries', () => {
   });
 });
 
-describe('previousPeriodInRetention', () => {
+describe('previousPeriodInSummaries', () => {
   it('is the period before a 24 hour range', () => {
-    expect(previousPeriodInRetention(start, end, NOW)).toEqual({
+    expect(previousPeriodInSummaries(start, end, NOW - 30 * DAY_MS)).toEqual({
       start: start - DAY_MS,
       end: start,
     });
   });
 
-  it('is null when the period before a 20 day range starts before the retention', () => {
-    expect(previousPeriodInRetention(NOW - 20 * DAY_MS, end, NOW)).toBeNull();
+  it('is null when the period before a 20 day range starts before the summaries', () => {
+    expect(previousPeriodInSummaries(NOW - 20 * DAY_MS, end, NOW - 30 * DAY_MS)).toBeNull();
+  });
+
+  it('is null when the summaries cover less than the previous period, as 8 days do for a 7 day range', () => {
+    expect(previousPeriodInSummaries(NOW - 7 * DAY_MS, NOW, NOW - 8 * DAY_MS)).toBeNull();
+  });
+
+  it('is null without summaries', () => {
+    expect(previousPeriodInSummaries(start, end, null)).toBeNull();
   });
 });
 

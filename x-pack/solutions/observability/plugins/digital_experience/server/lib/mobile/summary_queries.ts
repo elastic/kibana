@@ -38,8 +38,6 @@ import { MAX_SERIES_ROWS, toEsqlDuration } from '../../../common/mobile/series';
 import {
   MOBILE_CRASH_GROUPS_INDEX_PATTERN,
   MOBILE_SESSIONS_INDEX_PATTERN,
-  SESSIONS_LOOKBACK_DAYS,
-  isWithinSessionsRetention,
 } from '../../../common/sessions';
 import { ERROR_GROUPS_ROWS, OS_NAME_ROWS } from '../../../common/top_rows';
 import type { HistogramInterval } from '../../../common/types/applications';
@@ -257,16 +255,17 @@ export const mobileCrashGroupHistoryQuery = (fingerprints: readonly string[]): C
       values: fingerprints.map((value) => Builder.expression.literal.string(value)),
     }),
   ]);
-  return mobileCrashGroupSummaries()
-    .pipe`WHERE ${isListed}`.pipe(
-    `STATS ${[
-      `${col('releases')} = VALUES(release)`,
-      `${col('unversioned')} = COUNT(*) WHERE release IS NULL`,
-      `${col('iosReports')} = COUNT(*) WHERE ios_report`,
-      `${col('firstSeen')} = MIN(first_time)`,
-      `${col('firstRelease')} = FIRST(release, first_time)`,
-    ].join(', ')} BY ${col('fingerprint')}`
-  ).pipe(`LIMIT ${fingerprints.length}`);
+  return mobileCrashGroupSummaries().pipe`WHERE ${isListed}`
+    .pipe(
+      `STATS ${[
+        `${col('releases')} = VALUES(release)`,
+        `${col('unversioned')} = COUNT(*) WHERE release IS NULL`,
+        `${col('iosReports')} = COUNT(*) WHERE ios_report`,
+        `${col('firstSeen')} = MIN(first_time)`,
+        `${col('firstRelease')} = FIRST(release, first_time)`,
+      ].join(', ')} BY ${col('fingerprint')}`
+    )
+    .pipe(`LIMIT ${fingerprints.length}`);
 };
 
 /** The crash group summary field each breakdown of a group counts by. */
@@ -601,14 +600,15 @@ export const getMobileFreezeReports = async ({
 };
 
 /**
- * The period of equal length before `[start, end)`, or null when it starts before the summaries'
- * retention, which holds no sessions to compare against.
+ * The period of equal length before `[start, end)`, or null when it starts before `summariesFrom`
+ * (`SummariesReach.from`), as the summaries can't hold all of its sessions, or there are no
+ * summaries: a delta against missing sessions would look like growth.
  */
-export const previousPeriodInRetention = (
+export const previousPeriodInSummaries = (
   start: number,
   end: number,
-  now: number = Date.now()
+  summariesFrom: number | null
 ): { start: number; end: number } | null => {
   const previous = getPreviousPeriod(start, end);
-  return isWithinSessionsRetention(previous.start, SESSIONS_LOOKBACK_DAYS, now) ? previous : null;
+  return summariesFrom !== null && previous.start >= summariesFrom ? previous : null;
 };

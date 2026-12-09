@@ -26,6 +26,7 @@ import { getMobileKpis } from './get_mobile_kpis';
 import { getMobileReleases } from './get_mobile_releases';
 import { mobileFiltersParams, mobileSeriesParams, type MobileSeriesSearch } from './mobile_params';
 import { isMobilePartialRead } from './partial_read';
+import { getMobileSummariesFrom } from '../../services/sessions/summaries_reach';
 
 export const MOBILE_KPIS_ENDPOINT =
   'GET /internal/digital_experience/mobile_applications/{serviceName}/kpis';
@@ -111,14 +112,18 @@ const kpisRoute = createDigitalExperienceServerRoute({
   options: APPLICATION_TAB_ROUTE_OPTIONS,
   security: APPLICATION_TAB_ROUTE_SECURITY,
   params: lazySchema(mobileFiltersParams),
-  handler: async ({ params, context, request, logger }): Promise<MobileKpisResponse> => {
+  handler: async ({
+    params,
+    context,
+    request,
+    logger,
+    getSessionsServices,
+  }): Promise<MobileKpisResponse> => {
     const { osName, release } = params.query;
-    const { esClient, serviceName, start, end, environment } = await toApplicationSearch({
-      params,
-      context,
-      request,
-      logger,
-    });
+    const [{ esClient, serviceName, start, end, environment }, summariesFrom] = await Promise.all([
+      toApplicationSearch({ params, context, request, logger }),
+      getSessionsServices().then(({ taskManager }) => getMobileSummariesFrom(taskManager, logger)),
+    ]);
     const [kpis, isPartial] = await Promise.all([
       getMobileKpis({
         esClient,
@@ -126,6 +131,7 @@ const kpisRoute = createDigitalExperienceServerRoute({
         start,
         end,
         environment,
+        summariesFrom,
       }),
       isMobilePartialRead({
         context,

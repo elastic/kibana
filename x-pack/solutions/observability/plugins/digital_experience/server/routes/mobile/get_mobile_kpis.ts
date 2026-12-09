@@ -20,7 +20,7 @@ import {
   mobileOsNamesQuery,
   mobileReleasesQuery,
   mobileSummariesScopeQuery,
-  previousPeriodInRetention,
+  previousPeriodInSummaries,
 } from '../../lib/mobile/summary_queries';
 import { toEnvironments, toOsNames, toPlatforms, toReleases } from '../../lib/mobile/rows';
 import type { EnvironmentRow, OsRow, ReleaseRow } from '../../lib/mobile/rows';
@@ -31,6 +31,8 @@ export interface GetMobileKpisParams {
   start: number;
   end: number;
   environment?: string;
+  /** `SummariesReach.from` of the mobile summaries; null without them. */
+  summariesFrom: number | null;
 }
 
 /** A KPI of the row; `null` without data, when the row or its column is missing. */
@@ -80,8 +82,9 @@ export const getMobileKpis = async ({
   start,
   end,
   environment,
+  summariesFrom,
 }: GetMobileKpisParams): Promise<Omit<MobileKpisResponse, 'isPartial'>> => {
-  const previous = previousPeriodInRetention(start, end);
+  const previous = previousPeriodInSummaries(start, end, summariesFrom);
   const { release, osName, ...application } = filters;
   const scope = { ...application, start, end, overlap: true };
 

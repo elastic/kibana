@@ -15,7 +15,7 @@ import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../../common/mobile/fields'
 import { runEsql } from '../../../lib/esql';
 import {
   mobileSummariesScopeQuery,
-  previousPeriodInRetention,
+  previousPeriodInSummaries,
 } from '../../../lib/mobile/summary_queries';
 import { toEnvironments } from '../../../lib/mobile/rows';
 import type { EnvironmentRow } from '../../../lib/mobile/rows';
@@ -49,6 +49,8 @@ export interface GetMobileApplicationsParams {
   end: number;
   /** Only this environment's data when set. */
   environment?: string;
+  /** `SummariesReach.from` of the mobile summaries; null without them. */
+  summariesFrom: number | null;
 }
 
 const searchMobileApplications = async ({
@@ -56,6 +58,7 @@ const searchMobileApplications = async ({
   start,
   end,
   environment,
+  summariesFrom,
 }: GetMobileApplicationsParams): Promise<SourceApplications> => {
   const scope = { start, end, overlap: true };
   const [applicationRows, environmentRows] = await Promise.all([
@@ -76,7 +79,7 @@ const searchMobileApplications = async ({
   // Only for the listed applications, so each gets its latest release and previous crash-free share
   // whatever the cap; the latest release is that of the last 24 hours of the range.
   const serviceNames = applicationRows.map((row) => row[MOBILE_FIELDS.serviceName]);
-  const previous = previousPeriodInRetention(start, end);
+  const previous = previousPeriodInSummaries(start, end, summariesFrom);
   const serviceTerms = termsQuery(SERVICE_NAME, serviceNames);
   const withServices = (query: estypes.QueryDslQueryContainer): estypes.QueryDslQueryContainer => ({
     bool: { filter: [query, ...serviceTerms] },

@@ -143,7 +143,11 @@ const withMobile = (
   status: SessionsStatus | SessionsStatusResponse | undefined
 ): SessionsStatusResponse | undefined => status && { mobile: HEALTHY_SESSIONS, ...status };
 
-const mockSessionsStatus = (overrides: Partial<SessionsStatusState> = {}) =>
+const mockSessionsStatus = (
+  overrides: Omit<Partial<SessionsStatusState>, 'status'> & {
+    status?: SessionsStatus | SessionsStatusResponse;
+  } = {}
+) =>
   jest.mocked(useSessionsStatus).mockReturnValue({
     loading: false,
     error: undefined,
@@ -314,6 +318,36 @@ describe('ApplicationsListPage mobile applications', () => {
     expect(
       screen.getByTestId('digitalExperienceApplicationTypeTab-mobile').getAttribute('aria-selected')
     ).toBe('true');
+  });
+
+  it.each([
+    [
+      'opens the Mobile tab before the mobile summaries are built, when there are mobile events',
+      true,
+      'true',
+    ],
+    [
+      'keeps the Web tab before the mobile summaries are built, without mobile events',
+      false,
+      'false',
+    ],
+  ])('%s', async (_title, mobileHasEvents, mobileSelected) => {
+    mockSessionsStatus({
+      status: {
+        ...HEALTHY_SESSIONS,
+        mobile: { ...HEALTHY_SESSIONS, rebuilding: true },
+        mobileHasEvents,
+      },
+    });
+    respondWith([]);
+    renderPage();
+
+    expect(await screen.findByTestId('digitalExperienceApplicationTypeTab-web')).toHaveTextContent(
+      'Web0'
+    );
+    expect(
+      screen.getByTestId('digitalExperienceApplicationTypeTab-mobile').getAttribute('aria-selected')
+    ).toBe(mobileSelected);
   });
 
   it('shows both tabs, without counts, while the applications load', () => {

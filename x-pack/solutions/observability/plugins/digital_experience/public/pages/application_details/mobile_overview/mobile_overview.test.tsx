@@ -88,6 +88,7 @@ const KPIS: MobileKpisResponse = {
 
 const fetch = jest.fn();
 const updateUrlQuery = jest.fn();
+const refreshSessionsStatus = jest.fn();
 
 const mockParams = (query: { release?: string; osName?: string; compare?: 'true' } = {}) =>
   jest.mocked(useDigitalExperienceParams).mockReturnValue({
@@ -173,6 +174,7 @@ beforeEach(() => {
   jest.mocked(useUpdateUrlQuery).mockReturnValue(updateUrlQuery);
   jest.mocked(useSessionsStatus).mockReturnValue({
     status: { mobile: { installed: true, rebuilding: true, retentionDays: 30 } },
+    refresh: refreshSessionsStatus,
     enable: jest.fn(),
     enabling: false,
     enableError: undefined,
@@ -244,6 +246,20 @@ describe('MobileOverview', () => {
         /Share of distinct app installations \(app\.installation\.id\) without a native crash/
       )
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['explains a comparison the summaries cannot cover', null, true],
+    ['says nothing of a comparison the summaries cover', 10, false],
+  ])('%s', async (_title, previous, explains) => {
+    mockParams({ compare: 'true' });
+    fetch.mockResolvedValue({ ...KPIS, sessions: { value: 12, previous, delta: null } });
+    renderPage();
+    await screen.findByTestId('digitalExperienceMobileKpis');
+
+    expect(screen.queryByTestId('digitalExperienceMobileSummariesNoComparison') !== null).toBe(
+      explains
+    );
   });
 
   it('shows the average cold and warm start, and the starts each is based on in its tooltip', async () => {
@@ -636,6 +652,8 @@ describe('MobileOverview', () => {
     expect(FREEZES_STATE.refresh).toHaveBeenCalled();
     expect(FREEZE_RATES_STATE.refresh).toHaveBeenCalled();
     expect(APP_STARTS_STATE.refresh).toHaveBeenCalled();
+    // So the summaries' freshness and state are those of the data just read.
+    expect(refreshSessionsStatus).toHaveBeenCalled();
   });
 
   it('shows the Stability section between the release health and the Performance section', async () => {

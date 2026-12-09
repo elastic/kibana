@@ -135,7 +135,7 @@ describe('toApplication', () => {
 describe('getMobileApplications', () => {
   const DAY_MS = 24 * 60 * 60 * 1000;
   const end = Math.floor(Date.now() / 1000) * 1000;
-  const range = { start: end - 3 * DAY_MS, end };
+  const range = { start: end - 3 * DAY_MS, end, summariesFrom: end - 30 * DAY_MS };
 
   it('has no applications, without a release query, when there is no mobile data', async () => {
     const { client, esClient } = createTracedEsClientMock();
@@ -250,14 +250,13 @@ describe('getMobileApplications', () => {
       esClient,
       start: Date.parse('2021-01-18T00:00:00.000Z'),
       end: Date.parse('2021-01-19T00:00:00.000Z'),
+      summariesFrom: Date.parse('2021-01-01T00:00:00.000Z'),
     });
 
     expect(client.esql.query).toHaveBeenCalledTimes(3);
-    expect(result.applications[0].crashFreeSessions).toEqual({
-      value: 0.75,
-      previous: null,
-      delta: null,
-    });
+    expect(result.applications[0]).toEqual(
+      expect.objectContaining({ crashFreeSessions: { value: 0.75, previous: null, delta: null } })
+    );
   });
 
   it('sends the release query the same text whatever the applications, the names in its filter', async () => {

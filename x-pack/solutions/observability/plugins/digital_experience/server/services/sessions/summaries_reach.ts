@@ -9,11 +9,15 @@ import type { Logger } from '@kbn/core/server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import { sessionsLagThresholdSeconds, sessionsSummariesFrom } from '../../../common/sessions';
 import { describeError } from '../../lib/helpers/errors';
-import { BROWSER_SESSIONS_PLATFORM } from './sessions_platforms';
+import {
+  BROWSER_SESSIONS_PLATFORM,
+  MOBILE_SESSIONS_PLATFORM,
+  type SessionsPlatform,
+} from './sessions_platforms';
 import { getSessionsTask } from './sessions_status';
 import type { SessionsTaskState } from './sessions_task';
 
-/** How far the browser session summaries reach, and how far behind now they may normally be. */
+/** How far a platform's session summaries reach, and how far behind now they may normally be. */
 export interface SummariesReach {
   /** Where the summaries stop, in milliseconds since the epoch. */
   until: number;
@@ -28,21 +32,22 @@ export interface SummariesReach {
 }
 
 /**
- * How far the browser session summaries reach. `null` when there are none, when they belong to
+ * How far a platform's session summaries reach, the browser's by default. `null` when there are none, when they belong to
  * another version, or when Task Manager can't tell, so that readers use the events instead.
  */
 export const getSummariesReach = async (
   taskManager: TaskManagerStartContract | undefined,
-  logger: Logger
+  logger: Logger,
+  platform: SessionsPlatform = BROWSER_SESSIONS_PLATFORM
 ): Promise<SummariesReach | null> => {
   if (!taskManager) {
     return null;
   }
   try {
-    const task = await getSessionsTask(taskManager, BROWSER_SESSIONS_PLATFORM);
+    const task = await getSessionsTask(taskManager, platform);
     const state: SessionsTaskState | undefined = task?.state;
     // A checkpoint of another version is for summaries that the next run rebuilds.
-    if (!state?.checkpoint || state.version !== BROWSER_SESSIONS_PLATFORM.version) {
+    if (!state?.checkpoint || state.version !== platform.version) {
       return null;
     }
     const until = Date.parse(state.checkpoint);
@@ -66,3 +71,10 @@ export const getSummariesReach = async (
     return null;
   }
 };
+
+/** Where the mobile summaries hold every session from (`SummariesReach.from`); null without them. */
+export const getMobileSummariesFrom = async (
+  taskManager: TaskManagerStartContract | undefined,
+  logger: Logger
+): Promise<number | null> =>
+  (await getSummariesReach(taskManager, logger, MOBILE_SESSIONS_PLATFORM))?.from ?? null;

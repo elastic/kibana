@@ -29,7 +29,10 @@ import {
   SESSIONS_PLATFORMS,
 } from '../../services/sessions/sessions_platforms';
 import { getSessionsStatusResponse } from '../../services/sessions/sessions_status';
-import { hasSessionsSourceData } from '../../services/sessions/has_sessions_source_data';
+import {
+  hasPlatformsSourceData,
+  hasSessionsSourceData,
+} from '../../services/sessions/has_sessions_source_data';
 import {
   createSessionsSetUpBackoff,
   type SessionsSetUpBackoff,
@@ -291,6 +294,38 @@ describe('sessions routes', () => {
 
         expect(await result).toEqual(sessionsStatus);
         expect(canEnableSessions).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['not set up, to a user who can set them up', mobileMissing, true],
+        ['not set up, to a user who can not', mobileMissing, false],
+        ['being built', withMobile(browserStatus), undefined],
+      ])(
+        'says whether the user has mobile events while the mobile summaries are %s',
+        async (_state, mobileStatus, canEnable) => {
+          const response =
+            canEnable === undefined
+              ? { ...mobileStatus, mobile: { ...mobileStatus.mobile, rebuilding: true } }
+              : mobileStatus;
+          jest.mocked(getSessionsStatusResponse).mockResolvedValue(response);
+          jest.mocked(canEnableSessions).mockResolvedValue(canEnable === true);
+          jest.mocked(hasPlatformsSourceData).mockResolvedValue(true);
+          const { result, coreContext, logger } = runHandler(SESSIONS_STATUS_ENDPOINT);
+
+          expect(await result).toEqual(expect.objectContaining({ mobileHasEvents: true }));
+          expect(hasPlatformsSourceData).toHaveBeenCalledWith(
+            coreContext.elasticsearch.client.asCurrentUser,
+            logger,
+            [MOBILE_SESSIONS_PLATFORM]
+          );
+        }
+      );
+
+      it('looks for no mobile events once the mobile summaries are built', async () => {
+        const { result } = runHandler(SESSIONS_STATUS_ENDPOINT);
+
+        expect(await result).not.toHaveProperty('mobileHasEvents');
+        expect(hasPlatformsSourceData).not.toHaveBeenCalled();
       });
 
       it('offers to set up the mobile sessions alone when only they are missing', async () => {

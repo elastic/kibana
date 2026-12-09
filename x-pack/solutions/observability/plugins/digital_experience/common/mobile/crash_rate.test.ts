@@ -7,9 +7,6 @@
 
 import { crashFreeShareOf, crashRateOf } from './crash_rate';
 
-const START = Date.parse('2021-01-18T12:00:00.000Z');
-const END = Date.parse('2021-01-18T13:00:00.000Z');
-
 describe('crashRateOf and crashFreeShareOf', () => {
   it('computes the crash rate and crash-free share from distinct totals and crashed counts', () => {
     expect(crashRateOf(200, 1)).toBeCloseTo(0.005);

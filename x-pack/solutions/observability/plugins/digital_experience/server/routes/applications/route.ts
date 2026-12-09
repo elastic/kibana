@@ -18,6 +18,7 @@ import { createApmEventClient } from './classic/create_apm_event_client';
 import { getClassicApplications } from './classic/get_classic_applications';
 import { getSessionsApplications } from './otel/get_sessions_applications';
 import { getMobileApplications } from './mobile/get_mobile_applications';
+import { getMobileSummariesFrom } from '../../services/sessions/summaries_reach';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import { createDigitalExperienceTracedEsClient } from '../../lib/create_digital_experience_traced_es_client';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
@@ -47,6 +48,7 @@ export const applicationsRouteRepository = createDigitalExperienceServerRoute({
     isServerless,
     isUxEnabled,
     logger,
+    getSessionsServices,
   }): Promise<ApplicationsResponse> => {
     const { environment, timeZone } = params.query;
     const start = Date.parse(params.query.start);
@@ -120,7 +122,7 @@ export const applicationsRouteRepository = createDigitalExperienceServerRoute({
           histogram,
         }),
       getClassicApplications: getClassic,
-      getMobileApplications: () =>
+      getMobileApplications: async () =>
         getMobileApplications({
           esClient: createDigitalExperienceTracedEsClient({
             client: esClient,
@@ -130,6 +132,9 @@ export const applicationsRouteRepository = createDigitalExperienceServerRoute({
           start,
           end,
           environment,
+          summariesFrom: await getSessionsServices().then(({ taskManager }) =>
+            getMobileSummariesFrom(taskManager, logger)
+          ),
         }),
       hasPartialOtelAccess: () =>
         hasPartialReadAccess({
