@@ -53,7 +53,7 @@ jest.mock('../../../components/entities/sandbox_connector/use_scan_feed', () => 
 }));
 const mockStartDataScan = jest.fn();
 jest.mock('../../../data/source_scan/use_start_data_scan', () => ({
-  useStartDataScan: () => ({ startDataScan: mockStartDataScan }),
+  useStartDataScan: () => ({ startDataScan: mockStartDataScan, isLoading: false }),
 }));
 jest.mock('../../../data/sandbox_connectors/use_connectors_by_type', () => ({
   useConnectorsByType: jest.fn(),
@@ -82,6 +82,7 @@ jest.mock('./connect_sources_step', () => ({
 }));
 jest.mock('./first_investigation_step', () => ({
   OnboardingFirstInvestigationStep: () => <div data-test-subj="firstInvestigationStepStub" />,
+  AutomationStepCandidates: () => null,
 }));
 jest.mock('./automation_step', () => ({
   OnboardingAutomationStep: () => <div data-test-subj="automationStepStub" />,
@@ -154,6 +155,7 @@ const isChecked = (id: string) =>
 
 describe('NightshiftOnboarding', () => {
   beforeEach(() => {
+    mockStartDataScan.mockReset();
     window.localStorage.clear();
     mockOnboarding();
     mockStartSuggestions.mockReset().mockResolvedValue({ execution_id: 'exec-2' });
@@ -165,7 +167,6 @@ describe('NightshiftOnboarding', () => {
     mockAutomations = [];
     mockIsSetUp = true;
     jest.mocked(useSessionScanIds).mockReturnValue([]);
-    mockStartDataScan.mockReset();
   });
 
   describe('intro video card', () => {

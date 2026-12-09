@@ -30,6 +30,7 @@ import {
   frameBox,
   frameBubble,
   hitTest,
+  shouldRefit,
   zoomLevelOf,
   type ArrivalClock,
   type ExploreLayout,
@@ -108,6 +109,9 @@ const warnOnce = (key: string, message: string, detail: unknown) => {
   }
 };
 
+/** A caption flips between shown and hidden only after the change has held this long. */
+export const CAPTION_HOLD_MS = 1000;
+
 const settle = (from: number, to: number, rate: number) =>
   Math.abs(to - from) < 0.05 ? to : from + (to - from) * rate;
 
@@ -145,6 +149,8 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
     const idleTimer = useRef<ReturnType<typeof setTimeout>>();
     const frame = useRef<number | undefined>();
     const lastChips = useRef<PlacedChip[]>([]);
+    const stickyChips = useRef<ReadonlySet<string>>(new Set());
+    const captionState = useRef(new Map<string, { shown: boolean; pending?: number }>());
     const latest = useRef(props);
     latest.current = props;
     const glow = useMemo(() => createGlowCache(), []);
@@ -222,6 +228,7 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
           colorOf: p.colorOf,
           bubbleColorOf: p.bubbleColorOf,
           highlight: p.highlight,
+          stickyChips: stickyChips.current,
           hoverId: hover.current.id,
           hoverBubbleId: hover.current.bubbleId,
           pulseId: p.pulseId,
@@ -243,7 +250,8 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
           return;
         }
         lastChips.current = result.chips;
-        placeCaptions(result.captions);
+        stickyChips.current = new Set(result.chips.map((chip) => chip.id));
+        const captionsSettling = placeCaptions(result.captions, now);
         if (p.layout.positions.size > 0 && result.drawn === 0) {
           warnOnce('empty', 'Explore canvas: nodes but nothing drawn', {
             nodes: p.layout.positions.size,
@@ -253,7 +261,7 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
             highlighted: p.highlight?.size,
           });
         }
-        if (moving || result.animating) {
+        if (moving || result.animating || captionsSettling) {
           frame.current = raf(draw);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -261,10 +269,26 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
       [captionLabels, glow, width]
     );
 
-    const placeCaptions = (captions: Map<string, Caption>) => {
+    /** Returns true while a caption is waiting out its hold, so frames keep coming. */
+    const placeCaptions = (captions: Map<string, Caption>, now: number): boolean => {
+      let settling = false;
       for (const [id, element] of captionRefs.current) {
         const caption = captions.get(id);
-        if (!caption || !caption.visible) {
+        const wanted = Boolean(caption?.visible);
+        const state = captionState.current.get(id) ?? { shown: wanted };
+        if (wanted === state.shown) {
+          state.pending = undefined;
+        } else if (state.pending === undefined) {
+          state.pending = now;
+          settling = true;
+        } else if (now - state.pending >= CAPTION_HOLD_MS) {
+          state.shown = wanted;
+          state.pending = undefined;
+        } else {
+          settling = true;
+        }
+        captionState.current.set(id, state);
+        if (!caption || !state.shown) {
           element.style.visibility = 'hidden';
           continue;
         }
@@ -274,6 +298,7 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
           caption.place === 'inside' ? '-50%' : caption.place === 'below' ? '0' : '-100%';
         element.style.transform = `translate(${caption.x}px, ${caption.y}px) translate(-50%, ${shift})`;
       }
+      return settling;
     };
 
     const requestDraw = useCallback(() => {
@@ -322,7 +347,31 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
     );
     // Until someone pans or zooms, the view keeps fitting everything as it arrives; with the auto
     // camera it starts following again a few seconds after they stop.
+    const lastSize = useRef({ width, height });
     useEffect(() => {
+      const resized = lastSize.current.width !== width || lastSize.current.height !== height;
+      const before = lastSize.current;
+      lastSize.current = { width, height };
+      if (resized && current.current.size > 0) {
+        // The canvas changed size (full screen, a window resize): the view is for the old size.
+        if (!interacted.current) {
+          viewTarget.current = fitView();
+        } else {
+          // Panned or zoomed by hand: keep what is at the centre at the new centre.
+          const dx = (width - before.width) / 2;
+          const dy = (height - before.height) / 2;
+          view.current = { ...view.current, x: view.current.x + dx, y: view.current.y + dy };
+          if (viewTarget.current) {
+            viewTarget.current = {
+              ...viewTarget.current,
+              x: viewTarget.current.x + dx,
+              y: viewTarget.current.y + dy,
+            };
+          }
+        }
+        requestDraw();
+        return;
+      }
       if (
         !interacted.current ||
         (props.autoCamera && cameraShouldFollow(lastInteraction.current, performance.now()))
@@ -330,7 +379,12 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
         const fitted = fitView();
         if (current.current.size === 0) {
           view.current = fitted;
-        } else {
+        } else if (
+          !(props.autoCamera && (hover.current.id || hover.current.bubbleId)) &&
+          shouldRefit(viewTarget.current ?? view.current, fitted, layout.bounds, width, height)
+        ) {
+          // Only when something would fall off screen or the content became much smaller: a
+          // live feed's small growth leaves the camera still.
           viewTarget.current = fitted;
         }
       }

@@ -102,6 +102,12 @@ jest.mock('../components/start_investigation_panel', () => ({
   ),
 }));
 jest.mock('../hooks/use_kibana', () => ({ useKibana: jest.fn() }));
+jest.mock('../data/ownership/use_ownership_api', () => ({
+  useOwnershipTeams: () => ({ data: undefined }),
+}));
+jest.mock('../pages/knowledge/wiki/use_ask_nightshift', () => ({
+  useAskNightshiftMessage: () => undefined,
+}));
 jest.mock('../data/source_scan/use_scans', () => ({
   useScans: () => ({ connectors: [], anyRunning: false, anyFailedRecently: false }),
   useStartScan: () => ({ start: jest.fn() }),

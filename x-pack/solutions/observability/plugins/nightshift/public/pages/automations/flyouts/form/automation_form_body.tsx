@@ -17,6 +17,7 @@ import {
 import { AutomationActionsSection } from './actions/automation_actions_section';
 import { AutomationTriggerSection } from './triggers/trigger_section';
 import { AutomationTagsField, tagLabels } from './tags_field';
+import { AutomationTeamsField, teamLabels } from './teams_field';
 import { FormSection } from './section_header';
 
 const labels = {
@@ -129,6 +130,24 @@ export const AutomationFormBody = ({
             tags={values.tags}
             suggestions={tagSuggestions}
             onChange={(tags) => onChange({ tags })}
+            disabled={readOnly}
+          />
+        </EuiFormRow>
+      )}
+      {showIdentityFields && <EuiSpacer size="m" />}
+      {showIdentityFields && (
+        <EuiFormRow
+          fullWidth
+          label={teamLabels.team}
+          labelAppend={
+            <EuiText size="xs" color="subdued">
+              {labels.optional}
+            </EuiText>
+          }
+        >
+          <AutomationTeamsField
+            teams={values.teams}
+            onChange={(teams) => onChange({ teams })}
             disabled={readOnly}
           />
         </EuiFormRow>

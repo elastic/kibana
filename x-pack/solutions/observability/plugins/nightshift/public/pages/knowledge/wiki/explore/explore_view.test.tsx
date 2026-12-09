@@ -6,11 +6,11 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { KnowledgeGraph, KnowledgeNode } from '../knowledge_graph';
-import { ExploreView, type ExploreViewProps } from './explore_view';
+import { ExploreView, onboardingGroupingOf, type ExploreViewProps } from './explore_view';
 import { deriveBubbles, frameBox, layoutBubbles } from './explore_model';
 import { MIN_ZOOM } from '../map_zoom';
 import { fakeContext } from './explore_test_utils';
@@ -92,6 +92,63 @@ beforeEach(() => {
     .mockImplementation(() => fakeContext().ctx as unknown as RenderingContext);
 });
 afterEach(() => getContext.mockRestore());
+
+describe('ExploreView resize', () => {
+  it('refits to the new size when the canvas widens (full screen) and again when it narrows', () => {
+    jest.useFakeTimers();
+    let width = 400;
+    const rect = jest
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockImplementation(() => ({ width, height: HEIGHT }) as DOMRect);
+    let notify: () => void = () => {};
+    const original = (window as unknown as { ResizeObserver?: unknown }).ResizeObserver;
+    (window as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
+      constructor(callback: () => void) {
+        notify = callback;
+      }
+      observe() {}
+      disconnect() {}
+    };
+    const recorded = fakeContext();
+    const { arcs } = recorded;
+    const clear = (recorded.ctx as unknown as { clearRect: (...args: unknown[]) => void })
+      .clearRect;
+    (recorded.ctx as unknown as { clearRect: (...args: unknown[]) => void }).clearRect = (
+      ...args
+    ) => {
+      arcs.length = 0;
+      clear(...args);
+    };
+    getContext.mockImplementation(() => recorded.ctx as unknown as RenderingContext);
+    try {
+      renderView();
+      const centreOff = () => {
+        const xs = arcs.map((arc) => arc.x);
+        return Math.abs((Math.min(...xs) + Math.max(...xs)) / 2 - width / 2) / width;
+      };
+      act(() => {
+        jest.advanceTimersByTime(3000);
+      });
+      expect(centreOff()).toBeLessThan(0.2);
+      width = 1000;
+      act(() => notify());
+      act(() => {
+        jest.advanceTimersByTime(3000);
+      });
+      expect(centreOff()).toBeLessThan(0.2);
+      width = 400;
+      act(() => notify());
+      act(() => {
+        jest.advanceTimersByTime(3000);
+      });
+      expect(centreOff()).toBeLessThan(0.2);
+    } finally {
+      rect.mockRestore();
+      (window as unknown as { ResizeObserver: unknown }).ResizeObserver = original;
+      jest.useRealTimers();
+    }
+  });
+});
 
 describe('ExploreView', () => {
   it('keeps the canvas front and centre: a title chip, a slim type rail, no lists', () => {
@@ -234,6 +291,55 @@ describe('ExploreView', () => {
     expect(within(layer).queryAllByRole('link')).toHaveLength(0);
     fireEvent.click(screen.getByTestId('nightshiftExploreFullScreen'));
     expect(screen.queryByTestId('nightshiftExploreFullScreenLayer')).not.toBeInTheDocument();
+  });
+
+  it('onboarding shows Group by (Team, Service, Type, Source) in full screen only, read-only', () => {
+    renderView({ mode: 'onboarding', renderCard: () => <span>card</span> });
+    expect(screen.queryByTestId('nightshiftExploreOnboardingGroupBy')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('nightshiftExploreFullScreen'));
+    const layer = screen.getByTestId('nightshiftExploreFullScreenLayer');
+    const control = within(layer).getByTestId('nightshiftExploreOnboardingGroupBy');
+    expect(control).toHaveTextContent('Team');
+    fireEvent.click(control);
+    for (const option of ['team', 'service', 'type', 'source']) {
+      expect(
+        screen.getByTestId(`nightshiftExploreOnboardingGroupByOption-${option}`)
+      ).toBeInTheDocument();
+    }
+    expect(screen.queryByTestId('nightshiftExploreOnboardingGroupByOption-tag')).toBeNull();
+    fireEvent.click(screen.getByTestId('nightshiftExploreOnboardingGroupByOption-type'));
+    expect(within(layer).getByTestId('nightshiftExploreCaption-group:service')).toBeInTheDocument();
+    expect(within(layer).queryAllByRole('link')).toHaveLength(0);
+    // Back inline: the map's own grouping, no control.
+    fireEvent.click(screen.getByTestId('nightshiftExploreFullScreen'));
+    expect(screen.queryByTestId('nightshiftExploreOnboardingGroupBy')).not.toBeInTheDocument();
+  });
+
+  it('groups by source keeping a thing several sources found as one item', () => {
+    const multi = node({ id: 'service:both', kind: 'service', sources: ['github', 'pagerduty'] });
+    const solo = node({ id: 'service:solo', kind: 'service', sources: ['github'] });
+    const g: KnowledgeGraph = {
+      nodes: [multi, solo],
+      edges: [],
+      byId: new Map([multi, solo].map((n) => [n.id, n])),
+      neighbours: new Map(),
+    };
+    const bubbles = deriveBubbles(g, {
+      grouping: onboardingGroupingOf(
+        'source',
+        g,
+        (kind) => kind,
+        (source) => source
+      ),
+    });
+    const several = bubbles.find((b) => b.id === 'group:several')!;
+    expect(several.label).toBe('Several sources');
+    expect(several.memberIds).toEqual(['service:both']);
+    // Its logos still show every source.
+    expect(several.sources).toEqual(['github', 'pagerduty']);
+    expect(bubbles.flatMap((b) => b.memberIds).filter((id) => id === 'service:both')).toHaveLength(
+      1
+    );
   });
 
   it('explore has the zoom stack with full screen', () => {

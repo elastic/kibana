@@ -8,7 +8,7 @@
 import { EuiProvider } from '@elastic/eui';
 import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/common';
 import { I18nProvider } from '@kbn/i18n-react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { InvestigationsPage } from './investigations_page';
@@ -185,6 +185,47 @@ describe('InvestigationsPage teams and services', () => {
     renderPage();
 
     expect(screen.queryByTestId('nightshiftInvestigationsTeamBanner')).not.toBeInTheDocument();
+  });
+
+  it('shows investigations whose team is responsible or affected, never sending team to the list call', () => {
+    mockList([
+      make('resp', { team: 'checkout' }),
+      make('aff', { team: 'search', affected_teams: ['checkout'] }),
+      make('other', { team: 'search' }),
+      make('nobody', {}),
+    ]);
+    renderPage('/investigations?team=checkout');
+
+    expect(screen.getByText('Investigation resp')).toBeInTheDocument();
+    expect(screen.getByText('Investigation aff')).toBeInTheDocument();
+    expect(screen.queryByText('Investigation other')).not.toBeInTheDocument();
+    expect(screen.queryByText('Investigation nobody')).not.toBeInTheDocument();
+    for (const [args] of (useFetchAllInvestigations as jest.Mock).mock.calls) {
+      expect(args.teams).toBeUndefined();
+    }
+  });
+
+  it('finds an investigation whose team is spelled by name, from the ownership slug', () => {
+    mockList([make('named', { team: 'Checkout', teams: ['Checkout'] }), make('other', {})]);
+    renderPage('/investigations?team=checkout');
+    expect(screen.getByText('Investigation named')).toBeInTheDocument();
+    expect(screen.queryByText('Investigation other')).not.toBeInTheDocument();
+  });
+
+  it('reads an old affected link as part of Team, and "none" means neither role', () => {
+    mockList([
+      make('aff', { team: 'search', affected_teams: ['checkout'] }),
+      make('other', { team: 'search' }),
+      make('nobody', {}),
+    ]);
+    renderPage('/investigations?affected=checkout');
+    expect(screen.getByText('Investigation aff')).toBeInTheDocument();
+    expect(screen.queryByText('Investigation other')).not.toBeInTheDocument();
+
+    cleanup();
+    renderPage('/investigations?team=none');
+    expect(screen.getByText('Investigation nobody')).toBeInTheDocument();
+    expect(screen.queryByText('Investigation aff')).not.toBeInTheDocument();
   });
 
   it('sets the team of every selected investigation from the bulk bar', async () => {

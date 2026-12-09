@@ -35,15 +35,15 @@ import {
 } from '../../common/url_params';
 import { InvestigationCardActions } from '../../components/entities/investigation/investigation_card_actions';
 import { FilterPopover } from '../../components/ui/filter_popover';
+import { useOwnershipTeams } from '../../data/ownership/use_ownership_api';
 import { SetTeamButton } from '../../components/ui/set_team_button';
 import { useUpdateInvestigationTeam } from '../../data/investigations/use_update_investigation_team';
 import { ServicesCell } from '../../components/ui/service_link';
 import { TeamCell } from '../../components/ui/team_cell';
 import {
-  InvestigationAffectedTeamFilter,
   InvestigationServiceFilter,
   InvestigationTeamFilter,
-  matchesTeamRoleFilters,
+  matchesTeamFilter,
 } from './investigation_filters';
 import { ResizableHeader, useColumnWidths } from './resizable_columns';
 
@@ -143,6 +143,8 @@ const matchesState = (
  */
 const INVESTIGATIONS_PAGE_FETCH_SIZE = 100;
 
+const NO_TEAM_RECORDS: Array<{ slug: string; name: string }> = [];
+
 export function InvestigationsPage(): React.ReactElement {
   const { euiTheme } = useEuiTheme();
   const { agentBuilder } = useKibana().services;
@@ -187,7 +189,6 @@ export function InvestigationsPage(): React.ReactElement {
   // severity/state/time (last update) are filtered client-side too.
   const list = useFetchAllInvestigations({
     query: urlState.query || undefined,
-    teams: urlState.team,
     services: urlState.service,
     sortField: 'updated_at',
     perPage: INVESTIGATIONS_PAGE_FETCH_SIZE,
@@ -198,18 +199,21 @@ export function InvestigationsPage(): React.ReactElement {
     () => [...list.inProgress, ...list.open, ...list.closed],
     [list.closed, list.inProgress, list.open]
   );
+  const { data: ownershipTeamData } = useOwnershipTeams({
+    enabled: (urlState.team?.length ?? 0) > 0,
+  });
+  const ownershipTeams = ownershipTeamData?.teams ?? NO_TEAM_RECORDS;
   const filteredByAttributes = useMemo(
     () =>
       allListed.filter(
         (investigation) =>
           matchesSeverity(investigation, urlState.severity) &&
           matchesState(investigation, urlState.state) &&
-          // Affected teams are read from the listed investigations' roles.
-          matchesTeamRoleFilters(investigation.metadata, {
-            affected: urlState.affected,
-          })
+          // Responsible OR affected, so it is matched here: the list API's team filter only
+          // knows the responsible teams. Like the rest, it covers the rows listed (capped).
+          matchesTeamFilter(investigation.metadata, urlState.team, ownershipTeams)
       ),
-    [allListed, urlState.severity, urlState.state, urlState.affected]
+    [allListed, urlState.severity, urlState.state, urlState.team, ownershipTeams]
   );
 
   const heatmapSeries = useMemo(
@@ -506,14 +510,6 @@ export function InvestigationsPage(): React.ReactElement {
             selected={urlState.team ?? []}
             onChange={(team) => replaceUrl({ ...urlState, team })}
             testSubject="nightshiftInvestigationsPageTeam"
-          />
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <InvestigationAffectedTeamFilter
-            selected={urlState.affected ?? []}
-            onChange={(affected) => replaceUrl({ ...urlState, affected })}
-            investigations={allListed}
-            testSubject="nightshiftInvestigationsPageAffectedTeam"
           />
         </EuiFlexItem>
         <EuiFlexItem grow={false}>

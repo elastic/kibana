@@ -71,6 +71,34 @@ describe('automation request', () => {
     });
   });
 
+  describe('teams', () => {
+    const values = {
+      ...createAutomationFormValues(),
+      name: 'Triage',
+      trigger: createTriggerFormValues('alert'),
+    };
+
+    it('sends team slugs only when there are some', () => {
+      expect(toAutomationRequestBody({ ...values, teams: ['payments'] }).teams).toEqual([
+        'payments',
+      ]);
+      expect(toAutomationRequestBody(values)).not.toHaveProperty('teams');
+    });
+
+    it('sends an empty list on update so a team can be cleared', () => {
+      const automation = buildAutomation({
+        teams: ['payments'],
+        trigger: { rows: [{ kind: 'alert' }] },
+      });
+      const update = toAutomationUpdateBody(
+        { ...values, trigger: createTriggerFormValues('alert'), teams: [] },
+        automation
+      );
+      expect(update.teams).toEqual([]);
+      expect(toAutomationFormValues(automation).teams).toEqual(['payments']);
+    });
+  });
+
   describe('toAutomationRequestBody', () => {
     const values = createAutomationFormValues();
 

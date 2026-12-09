@@ -35,6 +35,7 @@ import {
 } from '../utils/filter_automations';
 import { getTriggerIcon } from '../utils/trigger_display';
 import { AutomationFilter } from './automation_filter';
+import { AutomationTeamFilter } from './automation_team_filter';
 import { AutomationsTimeRangePicker } from './time_range_picker';
 import { listLabels } from './translations';
 
@@ -46,6 +47,9 @@ export interface AutomationFilterOptions {
   tags: FilterOption[];
   authors: FilterOption[];
   triggers: FilterOption[];
+  /** Automations per team slug, and how many have no team. */
+  teams: FilterOption[];
+  noTeam: number;
 }
 
 export const AutomationsToolbar = ({
@@ -147,6 +151,13 @@ export const AutomationsToolbar = ({
                 selected={filters.tags}
                 onChange={(tags) => onFilterChange('tags', tags)}
                 testSubject="automationTagFilter"
+              />
+              <AutomationTeamFilter
+                counts={options.teams}
+                noTeamCount={options.noTeam}
+                selected={filters.teams}
+                onChange={(teams) => onFilterChange('teams', teams)}
+                testSubject="automationTeamFilter"
               />
               <AutomationFilter
                 label={listLabels.author}

@@ -189,6 +189,8 @@ export interface DropdownFilter {
   /** List the options under Confirmed and Suggested headings (Team). */
   grouped?: boolean;
   emptyState?: FilterEmptyState;
+  /** Options are teams or services: View on each, Confirm on suggested ones. */
+  optionActions?: 'team' | 'service';
 }
 
 export const NEEDS_REVIEW_LABEL = i18n.translate('xpack.nightshift.ownershipPages.needsReview', {
@@ -262,6 +264,7 @@ export const ListFilterBar = ({
             options={dropdown.options}
             grouped={dropdown.grouped}
             emptyState={dropdown.emptyState}
+            optionActions={dropdown.optionActions}
             value={dropdown.value}
             onChange={(value) => onChange({ [dropdown.key]: value })}
             testSubject={`${testSubject}Filter-${dropdown.key}`}

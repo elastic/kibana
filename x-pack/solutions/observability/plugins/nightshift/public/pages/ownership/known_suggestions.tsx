@@ -7,8 +7,6 @@
 
 import {
   EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
   EuiEmptyPrompt,
   EuiFlexGroup,
   EuiFlexItem,
@@ -23,7 +21,7 @@ import { i18n } from '@kbn/i18n';
 import React from 'react';
 import { useHistory } from 'react-router-dom';
 import { useSourceResolver } from '../knowledge/wiki/sources';
-import { RowDecisions, oneLine } from './flyout_section';
+import { RowDecisions } from './flyout_section';
 import type { ListView } from './ownership_model';
 
 /** The Active / Suggestions switch (Active holds confirmed and known rows), the banner and the empty state the two lists share. */
@@ -94,43 +92,6 @@ const SourceCounts = ({ counts }: { counts: SourceCount[] }) => {
         );
       })}
     </>
-  );
-};
-
-/** One line above a Known list that has suggestions waiting. */
-export const SuggestionsBanner = ({
-  total,
-  counts,
-  onReview,
-}: {
-  total: number;
-  counts: SourceCount[];
-  onReview: () => void;
-}) => {
-  const text = i18n.translate('xpack.nightshift.ownershipPages.banner', {
-    defaultMessage: '{count, plural, one {# suggestion} other {# suggestions}} found in',
-    values: { count: total },
-  });
-  return (
-    <EuiCallOut size="s" iconType="sparkles" data-test-subj="nightshiftSuggestionsBanner">
-      {/* One line in any width: the text ends in an ellipsis, Review stays at the end. */}
-      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
-        <EuiFlexItem css={{ minInlineSize: 0 }}>
-          <span title={text} css={oneLine} data-test-subj="nightshiftSuggestionsBannerText">
-            {text} {counts.length > 0 ? <SourceCounts counts={counts} /> : null}
-          </span>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiButtonEmpty
-            size="xs"
-            onClick={onReview}
-            data-test-subj="nightshiftSuggestionsBannerReview"
-          >
-            {i18n.translate('xpack.nightshift.ownershipPages.review', { defaultMessage: 'Review' })}
-          </EuiButtonEmpty>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-    </EuiCallOut>
   );
 };
 

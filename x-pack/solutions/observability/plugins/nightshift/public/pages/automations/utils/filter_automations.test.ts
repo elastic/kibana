@@ -46,6 +46,7 @@ describe('filter automations', () => {
     ).toEqual({
       statuses: ['Enabled', 'Rate limited'],
       tags: ['oncall'],
+      teams: [],
       author: 'You',
       triggers: ['Slack'],
     });
@@ -64,6 +65,25 @@ describe('filter automations', () => {
       { label: 'Paused', count: 1 },
       { label: 'Rate limited', count: 1 },
     ]);
+  });
+
+  it('matches the team filter by slug, with none for automations without a team', () => {
+    const teamed = buildAutomation({ teams: ['payments', 'search'] });
+    const untamed = buildAutomation();
+    const match = (automation: Automation, teams: string[]) =>
+      matchesFilters(automation, getAutomationFacets(automation, { isRateLimited: false }), {
+        ...EMPTY_FILTERS,
+        teams,
+      });
+
+    expect(match(teamed, [])).toBe(true);
+    expect(match(teamed, ['search'])).toBe(true);
+    expect(match(teamed, ['billing'])).toBe(false);
+    expect(match(teamed, ['none'])).toBe(false);
+    expect(match(untamed, ['none'])).toBe(true);
+    expect(match(untamed, ['payments'])).toBe(false);
+    expect(match(untamed, ['payments', 'none'])).toBe(true);
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, teams: ['payments'] })).toBe(true);
   });
 
   it('matches search text and selected filters', () => {

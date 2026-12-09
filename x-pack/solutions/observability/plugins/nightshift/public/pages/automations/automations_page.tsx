@@ -34,7 +34,12 @@ import {
   useAutomationsLastRuns,
   type Automation,
 } from '../../data/automations/use_automations';
-import { AutomationsEmptyPrompt, FilteredEmptyPrompt } from './list/automations_empty_prompt';
+import { NO_TEAM_VALUE } from '../../components/ui/team_filter';
+import {
+  AutomationsEmptyPrompt,
+  FilteredEmptyPrompt,
+  TeamEmptyPrompt,
+} from './list/automations_empty_prompt';
 import { AutomationsTable } from './list/automations_table';
 import { AutomationsToolbar } from './list/automations_toolbar';
 import { GlobalLimitCallout } from './list/global_limit_callout';
@@ -157,6 +162,28 @@ export const AutomationsPage = (): React.ReactElement => {
               'data-test-subj': 'nightshiftAutomationsPageButton',
             },
           }}
+        />
+      );
+    }
+    // Filtered to one team and nothing else: the team has no automations, so offer to add some.
+    const [onlyTeam] = filters.teams;
+    if (
+      visibleAutomations.length === 0 &&
+      onlyTeam &&
+      onlyTeam !== NO_TEAM_VALUE &&
+      filters.teams.length === 1 &&
+      !filters.search &&
+      !filters.statuses.length &&
+      !filters.tags.length &&
+      !filters.authors.length &&
+      !filters.triggers.length
+    ) {
+      return (
+        <TeamEmptyPrompt
+          teamSlug={onlyTeam}
+          unassigned={automations.filter(({ teams }) => !teams?.length)}
+          canManage={canManage}
+          disabledReason={editDisabledReason}
         />
       );
     }

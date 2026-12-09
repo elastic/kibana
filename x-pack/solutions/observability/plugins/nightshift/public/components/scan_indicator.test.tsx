@@ -68,13 +68,8 @@ describe('ScanIndicator', () => {
     );
   });
 
-  it('shows a warning for a failed scan with Retry', () => {
+  it('shows nothing for a failed scan: it is reported on its card and in Settings', () => {
     setup([makeScan({ state: 'failed', error: 'Bad key' })], { anyFailedRecently: true });
-    expect(screen.getByTestId('nightshiftScanIndicator')).toHaveTextContent(
-      'A scan needs attention'
-    );
-    fireEvent.click(screen.getByTestId('nightshiftScanIndicator'));
-    fireEvent.click(screen.getByTestId('nightshiftScanIndicatorRetry-gh'));
-    expect(mockStart).toHaveBeenCalledWith('github', 'gh');
+    expect(screen.queryByTestId('nightshiftScanIndicator')).not.toBeInTheDocument();
   });
 });

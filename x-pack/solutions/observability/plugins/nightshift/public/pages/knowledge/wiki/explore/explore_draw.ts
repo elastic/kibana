@@ -12,6 +12,7 @@ import {
   FLOURISH_MS,
   MAX_NAMES,
   MEMBER_RADIUS,
+  driftPhaseOf,
   driftOf,
   flourishIntensity,
   packChips,
@@ -91,6 +92,8 @@ export interface DrawScene {
   bubbleColorOf: (bubble: PlacedBubble) => string;
   /** Set while types are selected: everything else fades to faint dots with no names. */
   highlight?: ReadonlySet<string>;
+  /** Chips shown last frame: they keep their name while they still fit (no flicker). */
+  stickyChips?: ReadonlySet<string>;
   hoverId?: string;
   hoverBubbleId?: string;
   pulseId?: string;
@@ -342,7 +345,8 @@ export const chooseChips = (
         return;
       }
       const forced = id === scene.hoverId || id === scene.selectedId;
-      if ((!expanded || index >= cap) && !forced) {
+      const sticky = scene.stickyChips?.has(id) ?? false;
+      if ((!expanded || (index >= cap && !sticky)) && !forced) {
         return;
       }
       if (highlight && !highlight.has(id) && !forced) {
@@ -357,7 +361,11 @@ export const chooseChips = (
         x: p.x,
         y: p.y,
         text: node.label,
-        priority: forced ? 1e9 : (id === bubble.hubId ? 1e6 : 0) + bubble.r * 100 - index,
+        priority: forced
+          ? 1e9
+          : sticky
+            ? 5e8 - index
+            : (id === bubble.hubId ? 1e6 : 0) + bubble.r * 100 - index,
         force: forced,
         badges: level === 'close' ? Math.min(3, node.sources?.length ?? 0) : 0,
       });
@@ -370,7 +378,7 @@ export const chooseChips = (
 /** The scene with every bubble (and what is in it) moved by its slow ambient drift. */
 export const withDrift = (scene: DrawScene, time: number): DrawScene => {
   const offsets = new Map(
-    scene.layout.bubbles.map((bubble, index) => [bubble.id, driftOf(index, time)])
+    scene.layout.bubbles.map((bubble) => [bubble.id, driftOf(driftPhaseOf(bubble.id), time)])
   );
   const shift = <P extends Point>(place: P, bubbleId: string | undefined): P => {
     const offset = bubbleId ? offsets.get(bubbleId) : undefined;
@@ -515,6 +523,7 @@ export const drawFrame = (
   const groups = new Map<string, Array<Point & { r: number }>>();
   const glows: Array<{ p: Point; color: string; r: number }> = [];
   const rings = new Map<string, Array<Point & { r: number }>>();
+  const fading: Array<{ p: Point & { r: number }; color: string; alpha: number }> = [];
   for (const [id, place] of layout.positions) {
     if (chipped.has(id) || arriving.has(id)) {
       continue;
@@ -528,6 +537,11 @@ export const drawFrame = (
       continue;
     }
     const color = scene.colorOf(node);
+    const fade = scene.clock?.fade(id, now) ?? 1;
+    if (fade < 1) {
+      fading.push({ p, color, alpha: fade * (lit(id) ? 0.92 : FAINT) });
+      continue;
+    }
     const key = `${lit(id) ? 1 : 0}|${color}`;
     const list = groups.get(key);
     if (list) {
@@ -564,6 +578,14 @@ export const drawFrame = (
       ctx.moveTo(p.x + p.r, p.y);
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
     }
+    ctx.fill();
+  }
+  // Nodes that only fade in (a big batch): one soft fade each, no ring, no glint.
+  for (const { p, color, alpha } of fading) {
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
@@ -769,7 +791,11 @@ export const drawFrame = (
     arriving.size;
   return {
     level,
-    animating: animating || flourishing || scene.ambientTime !== undefined,
+    animating:
+      animating ||
+      Boolean(scene.clock?.isFading(now)) ||
+      flourishing ||
+      scene.ambientTime !== undefined,
     chips,
     captions,
     drawn,

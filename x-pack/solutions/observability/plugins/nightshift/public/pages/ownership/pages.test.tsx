@@ -70,6 +70,9 @@ jest.mock('../../data/investigations/use_fetch_investigations', () => ({
     return { investigations, total: investigations.length };
   },
 }));
+jest.mock('../../data/automations/use_automations', () => ({
+  useFetchAutomations: () => ({ data: { automations: [] }, isLoading: false, isError: false }),
+}));
 jest.mock('../../data/investigations/use_fetch_investigation_teams', () => ({
   useFetchInvestigationTeams: () => ({ counts: [{ team: 'checkout', count: 7 }], none: 0 }),
 }));
@@ -364,16 +367,15 @@ describe('TeamsList', () => {
     expect(within(table).queryByTestId('nightshiftReason-calm')).not.toBeInTheDocument();
   });
 
-  it('shows a one-line banner with the suggestions and Review switches to them, in the URL', () => {
+  it('shows a one-line strip with the suggestions and Review switches to them, in the URL', () => {
     const history = renderAt('/teams', '/teams', TeamsList);
-    expect(screen.getByTestId('nightshiftSuggestionsBannerText')).toHaveTextContent(
-      '1 suggestion found in'
+    expect(screen.getByTestId('nightshiftSuggestionStripText')).toHaveTextContent(
+      '1 suggestion to review'
     );
-    expect(screen.getByTestId('nightshiftSuggestionCount-c-pd')).toHaveTextContent('PagerDuty 1');
-    fireEvent.click(screen.getByTestId('nightshiftSuggestionsBannerReview'));
+    fireEvent.click(screen.getByTestId('nightshiftSuggestionStripReview'));
     expect(history.location.search).toBe('?view=suggestions');
     expect(rowNames('nightshiftTeamsTable')).toEqual(['Opex Team']);
-    expect(screen.queryByTestId('nightshiftSuggestionsBanner')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftSuggestionStrip')).not.toBeInTheDocument();
   });
 
   it('Suggestions shows the dashed Suggested badge with Add and Dismiss calling the API and a toast', async () => {
@@ -1181,8 +1183,8 @@ describe('ServicesList', () => {
       ]);
       const table = screen.getByTestId('nightshiftServicesTable');
       expect(within(table).getAllByTestId('nightshiftState-known')).toHaveLength(2);
-      expect(screen.getByTestId('nightshiftSuggestionsBannerText')).toHaveTextContent(
-        '2 suggestions found in'
+      expect(screen.getByTestId('nightshiftSuggestionStripText')).toHaveTextContent(
+        '2 suggestions to review'
       );
       expect(screen.getByTestId('nightshiftObservedService-ghost')).toBeInTheDocument();
       expect(screen.queryByTestId('nightshiftOpenService-ghost')).not.toBeInTheDocument();
@@ -1990,7 +1992,8 @@ describe("Object flyouts: a main flyout, and child flyouts with EUI's own Back",
     for (const list of [team, service]) {
       expect(order(list)).toEqual([...order(list)].sort((a, b) => a - b));
     }
-    expect(team).toEqual(['details', 'investigations', 'knowledge']);
+    // A team also shows its Automations, under Details.
+    expect(team).toEqual(['details', 'related', 'investigations', 'knowledge']);
     // A team's services are their own tab; a service's team is its owner, in Details.
     expect(service).toEqual(['details', 'investigations', 'knowledge']);
   });
@@ -2652,11 +2655,11 @@ describe('Lists beside an open flyout', () => {
     }
   });
 
-  it('the banner is one line with Review at the end', () => {
+  it('the strip is one line with Review at the end', () => {
     renderTeam('/teams');
-    const text = screen.getByTestId('nightshiftSuggestionsBannerText');
+    const text = screen.getByTestId('nightshiftSuggestionStripText');
     expect(text).toHaveStyle({ whiteSpace: 'nowrap', textOverflow: 'ellipsis' });
-    expect(screen.getByTestId('nightshiftSuggestionsBannerReview')).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftSuggestionStripReview')).toBeInTheDocument();
   });
 });
 

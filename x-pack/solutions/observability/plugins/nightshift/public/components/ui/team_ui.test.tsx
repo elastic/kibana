@@ -17,6 +17,8 @@ import { useFetchInvestigationTeams } from '../../data/investigations/use_fetch_
 import { useTeams } from '../../data/ownership/use_ownership';
 import { useOwnershipTeams } from '../../data/ownership/use_ownership_api';
 
+// The option actions have their own tests; they need the ownership API these tests replace.
+jest.mock('../../pages/ownership/option_actions', () => ({ OptionActions: () => null }));
 jest.mock('../../data/investigations/use_fetch_investigation_teams');
 jest.mock('../../data/ownership/use_ownership');
 jest.mock('../../data/ownership/use_ownership_api');

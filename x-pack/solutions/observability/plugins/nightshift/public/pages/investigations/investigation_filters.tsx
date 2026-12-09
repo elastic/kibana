@@ -16,11 +16,8 @@ import { FilterDropdown, type FilterDropdownOption } from '../ownership/filter_d
 import { useFilterEmptyStates } from '../ownership/filter_empty_states';
 import { serviceState, teamState } from '../ownership/ownership_model';
 
-const TEAM_LABEL = i18n.translate('xpack.nightshift.investigationFilters.responsibleTeam', {
-  defaultMessage: 'Responsible team',
-});
-const AFFECTED_LABEL = i18n.translate('xpack.nightshift.investigationFilters.affectedTeam', {
-  defaultMessage: 'Affected team',
+const TEAM_LABEL = i18n.translate('xpack.nightshift.investigationFilters.team', {
+  defaultMessage: 'Team',
 });
 const SERVICE_LABEL = i18n.translate('xpack.nightshift.investigationFilters.service', {
   defaultMessage: 'Service',
@@ -36,8 +33,8 @@ interface Props {
 }
 
 /**
- * Team filter for Investigations: many at a time, split under Confirmed and Suggested like the
- * Services page. A team no ownership record knows about is listed under Other.
+ * Team filter for Investigations: teams responsible for or affected by an investigation, many at
+ * a time, split under Confirmed and Suggested like the Services page. A team no ownership record knows about is listed under Other.
  */
 export const InvestigationTeamFilter = ({ selected, onChange, testSubject }: Props) => {
   // Options are fetched when the list first opens (or at once, to name a picked team).
@@ -48,9 +45,15 @@ export const InvestigationTeamFilter = ({ selected, onChange, testSubject }: Pro
   const empty = useFilterEmptyStates();
 
   const options = useMemo<FilterDropdownOption[]>(() => {
-    const countOf = new Map(counts.map(({ team, count }) => [team, count]));
+    // The route counts teams as investigations spell them; fold name spellings into the slug.
+    const known = data?.teams ?? [];
+    const countOf = new Map<string, number>();
+    for (const { team, count } of counts) {
+      const slug = resolveTeam(team, known);
+      countOf.set(slug, (countOf.get(slug) ?? 0) + count);
+    }
     const records = new Map<string, FilterDropdownOption>();
-    for (const team of data?.teams ?? []) {
+    for (const team of known) {
       const state = teamState(team);
       if (state !== 'dismissed') {
         records.set(team.slug, {
@@ -81,6 +84,7 @@ export const InvestigationTeamFilter = ({ selected, onChange, testSubject }: Pro
     <FilterDropdown
       label={TEAM_LABEL}
       emptyState={empty.team}
+      optionActions="team"
       options={options}
       multiple
       grouped
@@ -90,79 +94,66 @@ export const InvestigationTeamFilter = ({ selected, onChange, testSubject }: Pro
       onClear={() => onChange([])}
       testSubject={testSubject}
     />
+  );
+};
+
+/** Comparable form of a team slug or name, so `Control Plane Serverless` finds `control-plane-serverless`. */
+const teamKey = (value: string): string =>
+  value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+interface TeamRecord {
+  slug: string;
+  name: string;
+}
+
+/**
+ * The ownership record's slug for a team as an investigation spells it (slug or name, any case
+ * or punctuation); a team no record knows stays under its normalised spelling.
+ */
+const resolveTeam = (value: string, records: readonly TeamRecord[]): string => {
+  const exact = records.find(({ slug }) => slug === value);
+  if (exact) {
+    return exact.slug;
+  }
+  const key = teamKey(value);
+  return (
+    records.find(({ slug, name }) => teamKey(slug) === key || teamKey(name) === key)?.slug ?? key
   );
 };
 
 /**
- * Affected team filter: the teams told about an investigation for their information (owners of
- * impacted services), under Active and Suggested. Counted from the investigations listed.
+ * An investigation is for a team when the team is responsible for it or affected by it (the
+ * role does not matter). `none` matches investigations with neither. No team picked matches all.
+ * Teams match by slug or normalised name, through the ownership records when given.
  */
-export const InvestigationAffectedTeamFilter = ({
-  selected,
-  onChange,
-  testSubject,
-  investigations,
-}: Props & { investigations: ReadonlyArray<{ metadata: { affected_teams?: string[] } }> }) => {
-  const [opened, setOpened] = useState(false);
-  const enabled = opened || selected.length > 0;
-  const { data } = useOwnershipTeams({ enabled });
-  const empty = useFilterEmptyStates();
-
-  const options = useMemo<FilterDropdownOption[]>(() => {
-    const countOf = new Map<string, number>();
-    for (const { metadata } of investigations) {
-      for (const slug of new Set(metadata.affected_teams ?? [])) {
-        countOf.set(slug, (countOf.get(slug) ?? 0) + 1);
-      }
-    }
-    const records = new Map<string, FilterDropdownOption>();
-    for (const team of data?.teams ?? []) {
-      const state = teamState(team);
-      if (state !== 'dismissed') {
-        records.set(team.slug, {
-          value: team.slug,
-          label: team.name,
-          group: state,
-          count: countOf.get(team.slug) ?? 0,
-        });
-      }
-    }
-    const extra = [...new Set([...countOf.keys(), ...selected])].filter(
-      (slug) => !records.has(slug)
-    );
-    return [
-      ...records.values(),
-      ...extra.map((slug) => ({
-        value: slug,
-        label: slug,
-        group: 'other' as const,
-        count: countOf.get(slug) ?? 0,
-      })),
-    ];
-  }, [data?.teams, investigations, selected]);
-
-  return (
-    <FilterDropdown
-      label={AFFECTED_LABEL}
-      emptyState={empty.team}
-      options={options}
-      multiple
-      grouped
-      onOpenChange={(isOpen) => isOpen && setOpened(true)}
-      values={selected}
-      onChangeMany={onChange}
-      onClear={() => onChange([])}
-      testSubject={testSubject}
-    />
-  );
-};
-
-/** Affected filter: any of the teams. */
-export const matchesTeamRoleFilters = (
+export const matchesTeamFilter = (
   metadata: InvestigationMetadata,
-  { affected }: { affected?: string[] }
-): boolean =>
-  !affected?.length || (metadata.affected_teams ?? []).some((slug) => affected.includes(slug));
+  teams?: string[],
+  records: readonly TeamRecord[] = []
+): boolean => {
+  if (!teams?.length) {
+    return true;
+  }
+  const removed = new Set(metadata.removed_teams ?? []);
+  const involved = [
+    ...new Set(
+      [metadata.team, ...(metadata.teams ?? []), ...(metadata.affected_teams ?? [])]
+        .filter((slug): slug is string => Boolean(slug) && !removed.has(slug as string))
+        .map((slug) => resolveTeam(slug, records))
+    ),
+  ];
+  if (involved.length === 0) {
+    return teams.includes(NO_TEAM_VALUE);
+  }
+  const wanted = new Set(
+    teams.filter((slug) => slug !== NO_TEAM_VALUE).map((slug) => resolveTeam(slug, records))
+  );
+  return involved.some((slug) => wanted.has(slug));
+};
 
 /**
  * Service filter for Investigations: Confirmed, Known (seen in the data) and Suggested from
@@ -209,6 +200,7 @@ export const InvestigationServiceFilter = ({ selected, onChange, testSubject }: 
     <FilterDropdown
       label={SERVICE_LABEL}
       emptyState={empty.service}
+      optionActions="service"
       options={options}
       multiple
       grouped

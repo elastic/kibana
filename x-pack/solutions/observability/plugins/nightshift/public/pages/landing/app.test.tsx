@@ -33,6 +33,22 @@ jest.mock('../../components/entities/investigation/use_investigation_assignees',
   useInvestigationAssignees: () => () => null,
 }));
 jest.mock('./use_detection_setup_banner');
+// Stands in for the shared Service filter, whose options come from two queries of their own.
+jest.mock('../investigations/investigation_filters', () => ({
+  InvestigationServiceFilter: ({
+    selected,
+    onChange,
+    testSubject,
+  }: {
+    selected: string[];
+    onChange: (selected: string[]) => void;
+    testSubject: string;
+  }) => (
+    <button type="button" data-test-subj={testSubject} onClick={() => onChange(['cart', 'payments'])}>
+      {`services: ${selected.join(',')}`}
+    </button>
+  ),
+}));
 jest.mock('../../data/source_scan/use_scans', () => ({
   useScans: () => ({ connectors: [], anyRunning: false, anyFailedRecently: false }),
 }));
@@ -361,6 +377,46 @@ describe('NightshiftApp', () => {
     renderApp();
 
     expect(screen.getByText('6 investigations need you')).toBeInTheDocument();
+  });
+
+  describe('Service filter', () => {
+    it('writes the picked services to the URL and filters the list by them', () => {
+      renderApp({ initialEntries: ['/?team=checkout'] });
+
+      fireEvent.click(screen.getByTestId('nightshiftHomeService'));
+
+      const search = screen.getByTestId('locationProbe').textContent ?? '';
+      expect(new URLSearchParams(search).getAll('service')).toEqual(['cart', 'payments']);
+      // The Team filter's choice stays.
+      expect(new URLSearchParams(search).getAll('team')).toEqual(['checkout']);
+      expect(mockUseInvestigationSections).toHaveBeenLastCalledWith(
+        expect.objectContaining({ services: ['cart', 'payments'], teams: ['checkout'] })
+      );
+    });
+
+    it('reads the services from the link and sends none when there are none', () => {
+      renderApp({ initialEntries: ['/?service=cart'] });
+      expect(screen.getByTestId('nightshiftHomeService')).toHaveTextContent('services: cart');
+      expect(mockUseInvestigationSections).toHaveBeenLastCalledWith(
+        expect.objectContaining({ services: ['cart'] })
+      );
+    });
+
+    it('does not filter by service when none is picked', () => {
+      renderApp();
+      expect(mockUseInvestigationSections).toHaveBeenLastCalledWith(
+        expect.objectContaining({ services: undefined })
+      );
+    });
+  });
+
+  it('shows the recommendations below the investigations', () => {
+    renderApp();
+    const list = screen.getByText('Checkout errors are elevated');
+    const recommendations = screen.getByTestId('nightshiftHomeRecommendations');
+    expect(
+      list.compareDocumentPosition(recommendations) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
 
   describe('with a team picked', () => {

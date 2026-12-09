@@ -28,6 +28,7 @@ import {
   getNightshiftRuleIdFromSearch,
   setNightshiftRuleIdParam,
 } from '../../../common/url_params';
+import { AutomationTeamFilter } from '../../automations/list/automation_team_filter';
 import { RuleFlyout } from '../../../components/entities/rule/rule_flyout';
 import { NightshiftTimeRangePicker } from '../../../components/ui/time_range_picker';
 import type { DetectionRule } from '../../../data/rules/use_detection_rules';
@@ -36,9 +37,12 @@ import { useRulesDemote } from '../../../data/rules/use_rules_demote';
 import { useBlocksNewActivity } from '../../../data/maintenance/use_significant_events_maintenance';
 import { useKibana } from '../../../hooks/use_kibana';
 import type { DetectionTimeRange } from '../use_detection_time_range';
+import { useTeamSelection } from '../use_team_selection';
 import { DeleteRulesModal } from './delete_rules_modal';
 import { RuleMatchesChart } from './rule_matches_chart';
 import { RulesTable } from './rules_table';
+import { TeamDetectionsEmptyPrompt } from './team_detections_empty_prompt';
+import { useTeamEntityIds } from './use_team_entity_ids';
 import {
   CLEAR_SEARCH_LABEL,
   CLEAR_SELECTION_LABEL,
@@ -74,8 +78,26 @@ export const RulesTab = ({
   const { application, notifications, cps } = useKibana().services;
   const { blocksActivity, activityBlockTooltip } = useBlocksNewActivity();
   const isCpsMultiProject = useIsCpsMultiProject(cps?.cpsManager);
-  const rulesQuery = useDetectionRules(timeRange, { entities, unassigned });
-  const hasEntityFilter = entities.length > 0 || unassigned;
+  const { teams, setTeams } = useTeamSelection();
+  const team = useTeamEntityIds(teams, timeRange);
+  const teamSelected = teams.length > 0;
+  // A team narrows to the entities it owns, on top of any entity picked in the panel.
+  const effectiveEntities = useMemo(
+    () =>
+      teamSelected
+        ? entities.length > 0
+          ? entities.filter((id) => team.entityIds.includes(id))
+          : team.entityIds
+        : entities,
+    [teamSelected, entities, team.entityIds]
+  );
+  // Nothing is owned: an empty entity list would mean "no filter" to the server, so show no rules.
+  const teamOwnsNothing = teamSelected && !team.isResolving && effectiveEntities.length === 0;
+  const rulesQuery = useDetectionRules(timeRange, {
+    entities: effectiveEntities,
+    unassigned: teamSelected ? false : unassigned,
+  });
+  const hasEntityFilter = effectiveEntities.length > 0 || unassigned || teamSelected;
   const { demoteRules, isPending } = useRulesDemote({});
   const [search, setSearch] = useState(
     () => new URLSearchParams(location.search).get(RULES_SEARCH_QUERY_PARAM) ?? ''
@@ -109,11 +131,12 @@ export const RulesTab = ({
   const activeRule = loadedRule ?? (needsLookup ? ruleLookup.rule : undefined);
   const filteredRules = useMemo(() => {
     const term = search.trim().toLowerCase();
+    if (teamOwnsNothing) return [];
     return rulesQuery.rules.filter(
       ({ query }) =>
         query.title.toLowerCase().includes(term) || query.description.toLowerCase().includes(term)
     );
-  }, [rulesQuery.rules, search]);
+  }, [rulesQuery.rules, search, teamOwnsNothing]);
 
   const updateRuleId = useCallback(
     (id?: string, replace = false) => {
@@ -153,7 +176,7 @@ export const RulesTab = ({
 
   useEffect(() => {
     setSelected([]);
-  }, [search, timeRange.from, timeRange.to, entities, unassigned]);
+  }, [search, timeRange.from, timeRange.to, entities, unassigned, teams]);
 
   const { canManage } = getNightshiftCapabilities(application.capabilities.nightshift);
   const handleClose = () => {
@@ -198,6 +221,13 @@ export const RulesTab = ({
           />
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
+          <AutomationTeamFilter
+            selected={teams}
+            onChange={setTeams}
+            testSubject="nightshiftDetectionRulesTeamFilter"
+          />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
           <NightshiftTimeRangePicker
             start={timeRange.from}
             end={timeRange.to}
@@ -222,6 +252,14 @@ export const RulesTab = ({
             },
           }}
         />
+      ) : teams.length === 1 &&
+        !search.trim() &&
+        !team.isResolving &&
+        (teamOwnsNothing || (rulesQuery.hasData && rulesQuery.total === 0)) ? (
+        <TeamDetectionsEmptyPrompt
+          teamSlug={teams[0]}
+          onAdd={() => history.push('/knowledge/knowledge_indicators')}
+        />
       ) : rulesQuery.hasData && rulesQuery.total === 0 && !hasEntityFilter ? (
         <EuiEmptyPrompt
           iconType="magnify"
@@ -231,7 +269,10 @@ export const RulesTab = ({
         />
       ) : (
         <>
-          <RuleMatchesChart rules={rulesQuery.rules} loading={rulesQuery.isLoading} />
+          <RuleMatchesChart
+            rules={teamOwnsNothing ? [] : rulesQuery.rules}
+            loading={rulesQuery.isLoading}
+          />
           <EuiSpacer size="m" />
           {rulesQuery.isTruncated ? (
             <>

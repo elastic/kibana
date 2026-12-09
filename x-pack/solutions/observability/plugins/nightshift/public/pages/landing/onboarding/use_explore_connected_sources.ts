@@ -6,73 +6,114 @@
  */
 
 import { useEffect, useRef } from 'react';
-import type { ScanSource } from '@kbn/nightshift-investigations-plugin/common';
+import {
+  DATA_SCAN_CONNECTOR_ID,
+  DATA_SCAN_SOURCE,
+  type ScanSource,
+} from '@kbn/nightshift-investigations-plugin/common';
 import { useConnectorsByType } from '../../../data/sandbox_connectors/use_connectors_by_type';
 import {
   getImportSource,
   withHttpPresets,
 } from '../../../components/entities/sandbox_connector/http_presets';
-import { isTelemetryType } from '../../../components/entities/sandbox_connector/connect_sources_grid';
 import { shouldStartOnCheckIn } from '../../../data/source_scan/should_start_on_check_in';
 import { useScans } from '../../../data/source_scan/use_scans';
 import { useStartDataScan } from '../../../data/source_scan/use_start_data_scan';
+import { useKibana } from '../../../hooks/use_kibana';
+import { adoptSessionScans } from '../../../components/entities/sandbox_connector/use_scan_feed';
 import { useStartSourceScan } from '../../../data/source_scan/use_source_scan';
 
+const ES_CONNECTOR_TYPE = '.elasticsearch';
+
+/** The source a connector type is scanned as: the native importers, and Elasticsearch. */
+const scanSourceOfType = (typeId: string): ScanSource | undefined =>
+  typeId === ES_CONNECTOR_TYPE ? DATA_SCAN_SOURCE : undefined;
+
 /**
- * Arriving on "Connect other sources" starts exploring at once: every connected source gets its
- * scan, so the live map fills without a click. The connected sources are one list: the data
- * sources connected on "Add data" (their scan is the data scan) and every connected (assigned to
- * the agent) GitHub, PagerDuty or Rootly connector. Runs once per mount, once everything has
- * loaded, so it covers arriving by Continue, from the checklist or after a reload. Each scan keeps
- * its own dedupe: one that runs or finished well recently is left alone. Fire and forget: nothing
- * throws into render.
+ * Arriving on "Connect other sources" starts exploring at once: the local data scan, and every
+ * connected connector of a scannable type (assigned to the agent or not): GitHub, PagerDuty,
+ * Rootly, and Elasticsearch connectors added on "Add data" (source `elasticsearch`, started with
+ * the connector's id). Runs once per mount, once everything has loaded, so it covers arriving by
+ * Continue, from the checklist or after a reload. Every source ends up on the graph: a running
+ * scan is joined, a recently finished one is adopted while the server still holds its feed and
+ * scanned again once it does not. Fire and forget: nothing throws into render.
  */
 export const useExploreConnectedSources = (): void => {
   const { groups, isLoading: connectorsLoading, agent } = useConnectorsByType();
   const { connectors: scans, isLoading: scansLoading } = useScans();
-  const { startDataScan, isLoading: dataLoading } = useStartDataScan();
+  const { startDataScan, status: dataStatus, isLoading: dataLoading } = useStartDataScan();
   const { startScan } = useStartSourceScan();
+  const client = useKibana().services.nightshiftInvestigations?.investigationsClient;
+  const dataDone = useRef(false);
   const done = useRef(false);
 
-  const ready = !connectorsLoading && !scansLoading && !dataLoading;
+  const adoptOrRescan = async (scanId: string, rescan: () => void) => {
+    try {
+      const feed = await client?.fetch('GET /internal/nightshift/scans/_feed', {
+        signal: null,
+        params: { query: { scan_ids: scanId, limit: 1 } },
+      });
+      if (feed && feed.nodes.length > 0) {
+        adoptSessionScans([scanId]);
+        return;
+      }
+    } catch {
+      // No feed to read: scan again.
+    }
+    rescan();
+  };
+
+  // The local data scan is not tied to a connector or to a connected data source: only its own
+  // dedupe (running, fresh) applies, so it never waits for the connectors.
+  useEffect(() => {
+    if (dataLoading || dataDone.current) return;
+    dataDone.current = true;
+    try {
+      const { reason } = startDataScan();
+      if (reason === 'fresh' && dataStatus) {
+        void adoptOrRescan(dataStatus.scan_id, () =>
+          startScan(DATA_SCAN_SOURCE, DATA_SCAN_CONNECTOR_ID)
+        );
+      }
+    } catch {
+      // Exploring is a bonus; the step works without it.
+    }
+  }, [dataLoading, startDataScan, dataStatus]);
+
+  const ready = !connectorsLoading && !scansLoading;
 
   useEffect(() => {
     if (!ready || done.current) return;
     done.current = true;
-    const isAssigned = ({ id }: { id: string }) => agent.assignedIds.includes(id);
-    const run = (start: () => void) => {
+    const run = (source: ScanSource, connectorId: string) => {
       try {
-        start();
+        startScan(source, connectorId, { checkFirst: source !== DATA_SCAN_SOURCE });
       } catch {
         // Exploring is a bonus; the step works without it.
       }
     };
-
-    // Data sources connected on Add data: all of them are read by the one data scan.
-    if (
-      groups.some(
-        ({ actionType, connectors }) =>
-          isTelemetryType(actionType.id) && connectors.some(isAssigned)
-      )
-    ) {
-      run(() => startDataScan());
-    }
-
-    const started = new Set<ScanSource>();
+    // Every connector of a scannable type, assigned to the agent or not: all feed the graph.
     for (const group of withHttpPresets(groups, agent.assignedIds)) {
-      const source = getImportSource(group);
-      const connector = group.connectors.find(isAssigned);
-      if (!source || !connector || started.has(source)) continue;
-      const latest = scans.find((entry) => entry.source === source)?.latest;
-      const { start } = shouldStartOnCheckIn({
-        latestScan: latest,
-        connectorId: connector.id,
-        now: Date.now(),
-        inFlight: false,
-      });
-      if (!start) continue;
-      started.add(source);
-      run(() => startScan(source, connector.id, { checkFirst: true }));
+      const source = getImportSource(group) ?? scanSourceOfType(group.actionType.id);
+      if (!source) continue;
+      for (const connector of group.connectors) {
+        const latest = scans.find(
+          (entry) => entry.source === source && entry.connector_id === connector.id
+        )?.latest;
+        const { start, reason } = shouldStartOnCheckIn({
+          latestScan: latest,
+          connectorId: connector.id,
+          now: Date.now(),
+          inFlight: false,
+        });
+        if (start) {
+          run(source, connector.id);
+        } else if (reason === 'fresh' && latest) {
+          // Finished recently: its picture is used if the server still has the feed, else the
+          // source is scanned again so it shows on the graph. A running scan is joined as it is.
+          void adoptOrRescan(latest.scan_id, () => run(source, connector.id));
+        }
+      }
     }
-  }, [ready, groups, agent.assignedIds, scans, startDataScan, startScan]);
+  }, [ready, groups, agent.assignedIds, scans, startScan, client]);
 };

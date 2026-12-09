@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { createMemoryHistory } from 'history';
 import { Router } from '@kbn/shared-ux-router';
@@ -23,6 +23,8 @@ import {
 import { useKibana } from '../../../hooks/use_kibana';
 import type { Automation } from '../../../data/automations/use_automations';
 
+// The option actions have their own tests; they need the ownership API these tests replace.
+jest.mock('../../ownership/option_actions', () => ({ OptionActions: () => null }));
 jest.mock('../../../data/automations/use_automations', () => ({
   useAutomationRunsInRange: jest.fn(),
   useAutomationsRunCounts: jest.fn(),
@@ -37,6 +39,16 @@ jest.mock('../../../data/run_quotas/use_investigation_quotas', () => ({
   useInvestigationQuotas: jest.fn(),
 }));
 jest.mock('../../../hooks/use_kibana', () => ({ useKibana: jest.fn() }));
+jest.mock('../../../data/ownership/use_ownership_api', () => ({
+  useOwnershipTeams: () => ({
+    data: {
+      teams: [
+        { slug: 'payments', name: 'Payments', status: 'confirmed' },
+        { slug: 'search', name: 'Search', status: 'suggested' },
+      ],
+    },
+  }),
+}));
 jest.mock('../hooks/use_global_limit', () => ({
   useGlobalLimit: () => ({ isReached: false }),
 }));
@@ -88,7 +100,10 @@ describe('AutomationDetailFlyout edit lifecycle', () => {
     mutate.mockReset();
     (useKibana as jest.Mock).mockReturnValue({
       services: {
-        application: { navigateToUrl },
+        application: {
+          navigateToUrl,
+          getUrlForApp: (_app: string, { path }: { path: string }) => `/app/nightshift${path}`,
+        },
         http: { basePath: { prepend: (path: string) => path } },
         charts: { theme: { useChartsBaseTheme: () => ({}), useSparklineOverrides: () => ({}) } },
       },
@@ -145,6 +160,36 @@ describe('AutomationDetailFlyout edit lifecycle', () => {
   const startEditing = () => fireEvent.click(screen.getByTestId('automationEditButton'));
   const renameTo = (name: string) =>
     fireEvent.change(screen.getByTestId('automationName'), { target: { value: name } });
+
+  describe('team', () => {
+    it('reads None when the automation has no team', () => {
+      renderFlyout();
+      expect(screen.getByTestId('automationDetailTeams')).toHaveTextContent('None');
+    });
+
+    it('shows the team names', () => {
+      renderFlyout({ selectedAutomation: { ...automation, teams: ['payments'] } as Automation });
+      expect(screen.getByTestId('automationDetailTeams')).toHaveTextContent('Payments');
+    });
+
+    it('is not editable without manage', () => {
+      renderFlyout({ canManage: false });
+      expect(screen.queryByTestId('automationDetailChangeTeam')).not.toBeInTheDocument();
+    });
+
+    it('edits the team from the pencil and saves it', async () => {
+      renderFlyout();
+      fireEvent.click(screen.getByTestId('automationDetailChangeTeam'));
+      fireEvent.click(within(screen.getByTestId('automationTeamInput')).getByRole('combobox'));
+      fireEvent.click(await screen.findByRole('option', { name: /Payments/ }));
+      fireEvent.click(screen.getByTestId('automationSaveButton'));
+
+      expect(mutate).toHaveBeenCalledWith(
+        expect.objectContaining({ body: expect.objectContaining({ teams: ['payments'] }) }),
+        expect.any(Object)
+      );
+    });
+  });
 
   it.each(['missing', 'loading', 'error'] as const)(
     'keeps Pause and Delete available while blocking editing for a %s workflow',

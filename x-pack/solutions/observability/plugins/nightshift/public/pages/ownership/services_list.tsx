@@ -38,7 +38,6 @@ import {
   EmptyKnown,
   EmptySuggestions,
   SuggestionRowActions,
-  SuggestionsBanner,
   ViewSwitch,
 } from './known_suggestions';
 import {
@@ -97,7 +96,7 @@ import { useRunDecisions } from './use_run_decisions';
 import { LearnedInFilter } from './learned_in_filter';
 import { carrierOf, countByKind, learnedInFromParams } from '../knowledge/wiki/learned_in';
 import { askOwnersFromGithub } from './ask_missing';
-import { NeedsOwnerNudge, countGithubServicesNeedingOwner } from './needs_owner_nudge';
+import { SuggestionStrip, countGithubServicesNeedingOwner } from './suggestion_strip';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 
 const OWNER_LABEL = i18n.translate('xpack.nightshift.servicesList.ownerFilter', {
@@ -569,22 +568,14 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
           <EuiSpacer size="l" />
         </>
       ) : null}
-      {ask ? (
-        <NeedsOwnerNudge
-          count={countGithubServicesNeedingOwner(rows)}
-          onAsk={() => ask(askOwnersFromGithub())}
-        />
-      ) : null}
-      {view === 'known' && known.length > 0 && suggestions.length > 0 ? (
-        <>
-          <SuggestionsBanner
-            total={suggestions.length}
-            counts={sourceCounts}
-            onReview={() => switchView('suggestions')}
-          />
-          <EuiSpacer size="m" />
-        </>
-      ) : null}
+      <SuggestionStrip
+        suggestionCount={suggestions.length}
+        ownerCount={ask ? countGithubServicesNeedingOwner(rows) : 0}
+        onReview={
+          view === 'known' && known.length > 0 ? () => switchView('suggestions') : undefined
+        }
+        onFindOwners={ask ? () => ask(askOwnersFromGithub()) : undefined}
+      />
       {view === 'suggestions' && suggestions.length === 0 && !isLoading ? (
         <EmptySuggestions noun="service" />
       ) : view === 'known' && known.length === 0 && !isLoading ? (
@@ -611,6 +602,7 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
                 value: filters.team,
                 options: teamOptions,
                 grouped: true,
+                optionActions: 'team' as const,
                 emptyState: filterEmpty.team,
               },
               {

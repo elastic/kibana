@@ -11,12 +11,19 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { CreateAutomationFlyout } from './create_automation_flyout';
 import { useCreateAutomation } from '../../../../data/automations/use_automations';
 
+// The option actions have their own tests; they need the ownership API these tests replace.
+jest.mock('../../../ownership/option_actions', () => ({ OptionActions: () => null }));
 jest.mock('../../../../hooks/use_kibana', () => ({
   useKibana: () => ({ services: { application: { getUrlForApp: () => '' } } }),
 }));
 
 jest.mock('../../../../data/automations/use_automations', () => ({
   useCreateAutomation: jest.fn(),
+}));
+jest.mock('../../../../data/ownership/use_ownership_api', () => ({
+  useOwnershipTeams: () => ({
+    data: { teams: [{ slug: 'payments', name: 'Payments', status: 'confirmed' }] },
+  }),
 }));
 jest.mock('../../hooks/use_global_limit', () => ({
   useGlobalLimit: () => ({ isReached: false }),
@@ -162,6 +169,22 @@ describe('CreateAutomationFlyout', () => {
     );
     mutate.mock.calls[0][1].onSuccess({ id: 'created-1' });
     expect(onCreated).toHaveBeenCalledWith('created-1');
+  });
+
+  it('creates an automation for the picked team', async () => {
+    renderFlyout();
+    rename('Payments triage');
+    await addTrigger('Alert triggered');
+    fireEvent.click(within(screen.getByTestId('automationTeamInput')).getByRole('combobox'));
+    fireEvent.click(await screen.findByRole('option', { name: /Payments/ }));
+    fireEvent.click(screen.getByTestId('submitAutomation'));
+
+    await waitFor(() =>
+      expect(mutate).toHaveBeenCalledWith(
+        expect.objectContaining({ teams: ['payments'] }),
+        expect.any(Object)
+      )
+    );
   });
 
   it('shows missing scheduled instructions and name on save without disabling the buttons', async () => {

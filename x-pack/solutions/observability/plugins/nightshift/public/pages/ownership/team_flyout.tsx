@@ -54,6 +54,7 @@ import { AliasBadges } from './alias_badges';
 import { FieldRow, savedTitle } from './field_row';
 import { useDecideSuggestion } from './use_decide_suggestion';
 import { SuggestionsTab } from './suggestions_tab';
+import { TeamAutomationsSection } from './team_automations_section';
 import { sameAsRowsFor, teamSameAsRows } from './same_as';
 import { suggestionsForField, teamSuggestions, type SuggestionView } from './suggestions';
 import {
@@ -562,6 +563,11 @@ export const TeamFlyout = ({
                 ),
               }
             : undefined
+        }
+        related={
+          team && !isSuggested ? (
+            <TeamAutomationsSection team={team} canManage={canManage} />
+          ) : undefined
         }
         investigations={
           team ? (

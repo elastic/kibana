@@ -43,6 +43,17 @@ jest.mock('../../../hooks/use_kibana', () => ({
     },
   }),
 }));
+jest.mock('../../automations/list/automation_team_filter', () => ({
+  AutomationTeamFilter: () => <div data-test-subj="teamFilterStub" />,
+}));
+jest.mock('./use_team_entity_ids', () => ({
+  useTeamEntityIds: () => ({ entityIds: ['checkout-service'], isResolving: false }),
+}));
+jest.mock('./team_detections_empty_prompt', () => ({
+  TeamDetectionsEmptyPrompt: ({ teamSlug }: { teamSlug: string }) => (
+    <div data-test-subj="teamEmptyStub">{teamSlug}</div>
+  ),
+}));
 jest.mock('./rule_matches_chart', () => ({
   RuleMatchesChart: ({ rules }: { rules: DetectionRule[] }) => (
     <div data-test-subj="chartTotal">{rules.reduce((sum, rule) => sum + rule.matches, 0)}</div>
@@ -164,6 +175,19 @@ describe('RulesTab', () => {
     renderTab('/detections/rules', ['checkout']);
     expect(screen.queryByTestId('nightshiftDetectionRulesEmpty')).not.toBeInTheDocument();
     expect(screen.getByText('No rules for the selected entities')).toBeInTheDocument();
+  });
+
+  it('shows the team empty state when the filtered team has no rules', () => {
+    mockUseDetectionRules.mockReturnValue({ ...mockUseDetectionRules(), rules: [], total: 0 });
+    renderTab('/detections/rules?team=checkout');
+    expect(screen.getByTestId('teamEmptyStub')).toHaveTextContent('checkout');
+    expect(screen.queryByTestId('nightshiftDetectionRulesEmpty')).not.toBeInTheDocument();
+  });
+
+  it('keeps the rules when the filtered team has some', () => {
+    renderTab('/detections/rules?team=checkout');
+    expect(screen.queryByTestId('teamEmptyStub')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Error rate' })).toBeInTheDocument();
   });
 
   it('opens a rule via its id in the URL', () => {

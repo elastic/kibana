@@ -48,6 +48,7 @@ jest.mock('../../../components/entities/sandbox_connector/scan_map_panel', () =>
 }));
 
 jest.mock('./use_explore_connected_sources', () => ({ useExploreConnectedSources: jest.fn() }));
+jest.mock('./use_stop_session_scans_on_leave', () => ({ useStopSessionScansOnLeave: jest.fn() }));
 
 jest.mock('../../../components/entities/sandbox_connector/use_scan_feed', () => ({
   useSessionScanIds: jest.fn(() => []),

@@ -10,7 +10,18 @@ import type {
   AgenticInvestigationsPublicPluginSetup,
   TeamProvider,
 } from '@kbn/agentic-investigations-plugin/public';
+import { I18nProvider } from '@kbn/i18n-react';
+import { createElement } from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { registerNightshiftTeamProvider } from './team_provider';
+
+const mockOpenOwnershipObject = jest.fn();
+jest.mock('./pages/ownership/ownership_flyout_host', () => ({
+  openOwnershipObject: (...args: unknown[]) => mockOpenOwnershipObject(...args),
+}));
+jest.mock('@kbn/react-kibana-mount', () => ({ toMountPoint: (node: unknown) => node }));
+
+const addSuccess = jest.fn();
 
 const setup = (flyoutDeps?: () => Promise<never>, http: Record<string, unknown> = {}) => {
   let provider: TeamProvider | undefined;
@@ -25,7 +36,7 @@ const setup = (flyoutDeps?: () => Promise<never>, http: Record<string, unknown> 
   };
   registerNightshiftTeamProvider(
     agenticInvestigations,
-    { http, application } as unknown as CoreStart,
+    { http, application, notifications: { toasts: { addSuccess } } } as unknown as CoreStart,
     flyoutDeps
   );
   return { provider: provider!, application };
@@ -82,6 +93,37 @@ describe('registerNightshiftTeamProvider routing', () => {
     });
   });
 
+  it("lists services with their state and sets an investigation's services", async () => {
+    const http = {
+      get: jest.fn().mockResolvedValue({
+        services: [
+          { id: 'a', name: 'checkout', status: 'accepted' },
+          { id: 'b', name: 'cart', status: 'suggested', seen_in_data: { last_seen: 'x' } },
+          { id: 'c', name: 'search', status: 'suggested' },
+          { id: 'd', name: 'old', status: 'dismissed' },
+        ],
+      }),
+      post: jest.fn(),
+    };
+    const { provider } = setup(undefined, http);
+
+    await expect(provider.listServices!()).resolves.toEqual([
+      { name: 'checkout', state: 'confirmed' },
+      { name: 'cart', state: 'known' },
+      { name: 'search', state: 'suggested' },
+    ]);
+
+    await provider.setServices!('c1', { causal: ['checkout'], impacted: ['cart'] });
+    expect(http.post).toHaveBeenCalledWith('/internal/nightshift/investigations/c1/_services', {
+      body: JSON.stringify({ causal: ['checkout'], impacted: ['cart'] }),
+    });
+
+    await provider.addService!('new-one', { suggested: true });
+    expect(http.post).toHaveBeenCalledWith('/internal/ownership/services', {
+      body: JSON.stringify({ name: 'new-one', status: 'suggested' }),
+    });
+  });
+
   it('lists ownership suggestions from the records, without the search of the data', async () => {
     const http = {
       get: jest.fn(async (path: string) =>
@@ -113,5 +155,61 @@ describe('registerNightshiftTeamProvider routing', () => {
         initialMessage: 'Help me find the owner of frontend',
       })
     );
+  });
+});
+
+describe('registerNightshiftTeamProvider confirm', () => {
+  beforeEach(() => addSuccess.mockClear());
+
+  it('accepts a suggested team and says so with a short toast', async () => {
+    const http = { post: jest.fn().mockResolvedValue({}) };
+    const { provider } = setup(undefined, http);
+
+    await provider.confirmTeam!('control plane', 'Control Plane');
+
+    expect(http.post).toHaveBeenCalledWith('/internal/ownership/teams/control%20plane/_accept', {
+      body: '{}',
+    });
+    expect(addSuccess).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Confirmed Control Plane' })
+    );
+  });
+
+  it('opens the flyout in place from the toast link, without navigating', async () => {
+    const http = { post: jest.fn().mockResolvedValue({}) };
+    const { provider, application } = setup(async () => ({}) as never, http);
+
+    await provider.confirmTeam!('checkout', 'Checkout');
+    render(createElement(I18nProvider, null, addSuccess.mock.calls[0][0].text));
+    fireEvent.click(screen.getByTestId('nightshiftConfirmedToastLink'));
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mockOpenOwnershipObject).toHaveBeenCalledWith(
+      { kind: 'team', id: 'checkout' },
+      expect.anything()
+    );
+    expect(application.navigateToUrl).not.toHaveBeenCalled();
+  });
+
+  it('accepts a suggested service', async () => {
+    const http = { post: jest.fn().mockResolvedValue({}) };
+    const { provider } = setup(undefined, http);
+
+    await provider.confirmService!('payments-api');
+
+    expect(http.post).toHaveBeenCalledWith('/internal/ownership/services/payments-api/_accept', {
+      body: '{}',
+    });
+    expect(addSuccess).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Confirmed payments-api' })
+    );
+  });
+
+  it('does not toast when the call fails', async () => {
+    const http = { post: jest.fn().mockRejectedValue(new Error('no')) };
+    const { provider } = setup(undefined, http);
+
+    await expect(provider.confirmTeam!('a')).rejects.toThrow('no');
+    expect(addSuccess).not.toHaveBeenCalled();
   });
 });

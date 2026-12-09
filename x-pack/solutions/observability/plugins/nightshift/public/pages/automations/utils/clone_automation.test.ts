@@ -28,6 +28,7 @@ describe('toCloneRequestBody', () => {
     const automation = buildAutomation({
       name: 'Triage',
       tags: ['oncall'],
+      teams: ['payments'],
       description: 'Triage alerts',
       trigger: {
         rows: [
@@ -56,6 +57,7 @@ describe('toCloneRequestBody', () => {
     expect(toCloneRequestBody(automation, [])).toEqual({
       name: 'Triage (copy)',
       tags: ['oncall'],
+      teams: ['payments'],
       description: 'Triage alerts',
       isEnabled: false,
       automationType: 'custom',

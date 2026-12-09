@@ -10,7 +10,6 @@ import {
   EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiIcon,
   EuiLink,
   EuiLoadingSpinner,
   EuiPopover,
@@ -53,27 +52,23 @@ const stateText = (entry: ConnectorScans): string => {
 const nameOf = (entry: ConnectorScans) => entry.connector_name ?? sourceLabel(entry.source);
 
 /**
- * A small header indicator: a spinner while a scan runs, a warning when one needs attention, and
- * nothing when idle. It opens a list of each connector's latest scan.
+ * A small header indicator: a spinner while a scan runs, and nothing otherwise (a failed scan is
+ * shown, with Retry, on its connector card and in Settings). It opens a list of each connector's latest scan.
  */
 export function ScanIndicator(): React.ReactElement | null {
   const { application } = useKibana().services;
-  const { connectors, anyRunning, anyFailedRecently } = useScans();
+  const { connectors, anyRunning } = useScans();
   const { stop } = useStopScan();
   const { start } = useStartScan();
   const [isOpen, setIsOpen] = useState(false);
 
-  if (!anyRunning && !anyFailedRecently) return null;
+  if (!anyRunning) return null;
 
   const running = connectors.filter(({ latest }) => latest.state === 'running');
-  const label = anyRunning
-    ? i18n.translate('xpack.nightshift.scanIndicator.running', {
-        defaultMessage: '{count, plural, one {# scan running} other {# scans running}}',
-        values: { count: Math.max(running.length, 1) },
-      })
-    : i18n.translate('xpack.nightshift.scanIndicator.attention', {
-        defaultMessage: 'A scan needs attention',
-      });
+  const label = i18n.translate('xpack.nightshift.scanIndicator.running', {
+    defaultMessage: '{count, plural, one {# scan running} other {# scans running}}',
+    values: { count: Math.max(running.length, 1) },
+  });
   const tooltip = running.length
     ? running.map((entry) => `${nameOf(entry)}: ${stateText(entry)}`).join('\n')
     : label;
@@ -89,13 +84,13 @@ export function ScanIndicator(): React.ReactElement | null {
         <EuiToolTip content={<span style={{ whiteSpace: 'pre-line' }}>{tooltip}</span>}>
           <EuiButtonEmpty
             size="xs"
-            color={anyRunning ? 'text' : 'warning'}
+            color="text"
             onClick={() => setIsOpen((open) => !open)}
             data-test-subj="nightshiftScanIndicator"
           >
             <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
               <EuiFlexItem grow={false}>
-                {anyRunning ? <EuiLoadingSpinner size="s" /> : <EuiIcon type="warning" />}
+                <EuiLoadingSpinner size="s" />
               </EuiFlexItem>
               <EuiFlexItem grow={false}>{label}</EuiFlexItem>
             </EuiFlexGroup>

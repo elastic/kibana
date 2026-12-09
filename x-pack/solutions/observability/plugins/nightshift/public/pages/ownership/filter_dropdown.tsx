@@ -9,6 +9,8 @@ import {
   EuiButtonEmpty,
   EuiFilterButton,
   EuiFilterGroup,
+  EuiFlexGroup,
+  EuiFlexItem,
   EuiLink,
   EuiLoadingSpinner,
   EuiPopover,
@@ -22,6 +24,8 @@ import { css } from '@emotion/css';
 import { i18n } from '@kbn/i18n';
 import React, { useState } from 'react';
 import { groupFilterOptions } from '../../components/ui/grouped_filter';
+import { OptionActions } from './option_actions';
+import type { OwnershipRecordKind } from './use_confirm_ownership_record';
 import { StateMark } from './state_badge';
 
 /**
@@ -154,6 +158,7 @@ export const FilterDropdown = ({
   onSearchChange,
   isLoading = false,
   emptyState = DEFAULT_EMPTY_STATE,
+  optionActions,
 }: {
   label: string;
   anyLabel?: string;
@@ -182,6 +187,8 @@ export const FilterDropdown = ({
   isLoading?: boolean;
   /** Shown instead of the list when there are no options at all. */
   emptyState?: FilterEmptyState;
+  /** Options are teams or services: each known one gets View, each suggested one also Confirm. */
+  optionActions?: OwnershipRecordKind;
 }) => {
   const [isOpen, setIsOpenState] = useState(false);
   const [searchText, setSearchText] = useState('');
@@ -210,6 +217,11 @@ export const FilterDropdown = ({
           'data-test-subj': `${testSubject}Heading-${option.value}`,
         } as EuiSelectableOption)
       : toChoice(option);
+  // Only records have a state: "No team" and values nothing records have no actions.
+  const hasActions = (option: FilterDropdownOption) =>
+    optionActions !== undefined &&
+    !option.pinned &&
+    (option.group === 'confirmed' || option.group === 'known' || option.group === 'suggested');
   const toChoice = (option: FilterDropdownOption): EuiSelectableOption => ({
     key: option.value,
     label: option.label,
@@ -222,12 +234,29 @@ export const FilterDropdown = ({
         <StateMark state={option.group} testSubject={`${testSubject}Mark-${option.value}`} />
       ) : undefined),
     append:
-      option.count !== undefined || option.hint ? (
-        <EuiText size="xs" color="subdued">
-          {[option.hint, option.count]
-            .filter((part) => part !== undefined && part !== '')
-            .join(' · ')}
-        </EuiText>
+      option.count !== undefined || option.hint || hasActions(option) ? (
+        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
+          {option.count !== undefined || option.hint ? (
+            <EuiFlexItem grow={false}>
+              <EuiText size="xs" color="subdued">
+                {[option.hint, option.count]
+                  .filter((part) => part !== undefined && part !== '')
+                  .join(' · ')}
+              </EuiText>
+            </EuiFlexItem>
+          ) : null}
+          {optionActions && hasActions(option) ? (
+            <EuiFlexItem grow={false}>
+              <OptionActions
+                kind={optionActions}
+                id={option.value}
+                name={option.label}
+                suggested={option.group === 'suggested'}
+                testSubject={testSubject}
+              />
+            </EuiFlexItem>
+          ) : null}
+        </EuiFlexGroup>
       ) : undefined,
     checked: chosen.includes(option.value) ? 'on' : undefined,
     'data-test-subj': `${testSubject}Option-${option.value}`,

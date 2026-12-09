@@ -17,6 +17,8 @@ import type {
 } from '@kbn/nightshift-investigations-plugin/common';
 import { servicePath, teamPath } from './common/ownership_urls';
 import { pendingOwnershipSuggestions } from './ownership_suggestions';
+import { serviceState } from './pages/ownership/ownership_model';
+import { showConfirmedToast } from './pages/ownership/use_confirm_ownership_record';
 import type { OwnershipFlyoutHostDeps } from './pages/ownership/ownership_flyout_host';
 
 /**
@@ -31,10 +33,10 @@ export const registerNightshiftTeamProvider = (
   flyoutDeps?: () => Promise<OwnershipFlyoutHostDeps>
 ): void => {
   const { http, application } = coreStart;
-  agenticInvestigations.registerTeamProvider({
-    // The ownership flyout opens over the investigation; loaded on first click, as it brings the
-    // whole ownership UI.
-    openObject: flyoutDeps
+  // The ownership flyout opens over the investigation; loaded on first click, as it brings the
+  // whole ownership UI.
+  const openObject: ((ref: { kind: 'team' | 'service'; id: string }) => void) | undefined =
+    flyoutDeps
       ? (ref) => {
           void Promise.all([import('./pages/ownership/ownership_flyout_host'), flyoutDeps()]).then(
             ([{ openOwnershipObject }, deps]) => openOwnershipObject(ref, deps),
@@ -47,7 +49,38 @@ export const registerNightshiftTeamProvider = (
               )
           );
         }
-      : undefined,
+      : undefined;
+  agenticInvestigations.registerTeamProvider({
+    openObject,
+    // The same accept call the Teams and Services pages make, then the short "Confirmed" toast.
+    confirmTeam: async (slug, name) => {
+      await http.post(`/internal/ownership/teams/${encodeURIComponent(slug)}/_accept`, {
+        body: JSON.stringify({}),
+      });
+      showConfirmedToast({
+        kind: 'team',
+        id: slug,
+        name: name ?? slug,
+        application,
+        notifications: coreStart.notifications,
+        services: coreStart,
+        open: openObject,
+      });
+    },
+    confirmService: async (service) => {
+      await http.post(`/internal/ownership/services/${encodeURIComponent(service)}/_accept`, {
+        body: JSON.stringify({}),
+      });
+      showConfirmedToast({
+        kind: 'service',
+        id: service,
+        name: service,
+        application,
+        notifications: coreStart.notifications,
+        services: coreStart,
+        open: openObject,
+      });
+    },
     listOwnershipSuggestions: async (scope) => {
       const [{ teams }, { services }] = await Promise.all([
         http.get<{ teams: OwnershipTeam[] }>('/internal/ownership/teams'),
@@ -110,8 +143,28 @@ export const registerNightshiftTeamProvider = (
         { body: JSON.stringify({ accept }) }
       );
     },
-    addService: async (service) => {
-      await http.post('/internal/ownership/services', { body: JSON.stringify({ name: service }) });
+    listServices: async () => {
+      const { services } = await http.get<{ services: ServiceRecord[] }>(
+        '/internal/ownership/services'
+      );
+      return services.flatMap((record) => {
+        const state = serviceState(record);
+        return state === 'dismissed' ? [] : [{ name: record.name, state }];
+      });
+    },
+    setServices: async (conversationId, { causal, impacted }) => {
+      await http.post(
+        `/internal/nightshift/investigations/${encodeURIComponent(conversationId)}/_services`,
+        { body: JSON.stringify({ causal, impacted }) }
+      );
+    },
+    addService: async (service, options) => {
+      await http.post('/internal/ownership/services', {
+        body: JSON.stringify({
+          name: service,
+          ...(options?.suggested ? { status: 'suggested' } : {}),
+        }),
+      });
     },
     askAgent: flyoutDeps
       ? (message) => {

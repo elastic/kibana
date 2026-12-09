@@ -12,6 +12,7 @@ import {
   type InvestigationQuotasResponse,
 } from '@kbn/nightshift-investigations-plugin/common';
 import type { Automation } from '../../../data/automations/use_automations';
+import { NO_TEAM_VALUE } from '../../../components/ui/team_filter';
 import { getTriggerDisplay } from './trigger_display';
 
 export const statusLabels = {
@@ -35,6 +36,8 @@ const youLabel = i18n.translate('xpack.nightshift.automations.youAuthor', {
 export interface AutomationFacets {
   statuses: string[];
   tags: string[];
+  /** Team slugs. */
+  teams: string[];
   author: string;
   triggers: string[];
 }
@@ -43,6 +46,8 @@ export interface AutomationFilters {
   search: string;
   statuses: string[];
   tags: string[];
+  /** Team slugs, or `none` for automations without a team. */
+  teams: string[];
   authors: string[];
   triggers: string[];
 }
@@ -51,6 +56,7 @@ export const EMPTY_FILTERS: AutomationFilters = {
   search: '',
   statuses: [],
   tags: [],
+  teams: [],
   authors: [],
   triggers: [],
 };
@@ -94,6 +100,7 @@ export const getAutomationFacets = (
     ...(isRateLimited ? [statusLabels.rateLimited] : []),
   ],
   tags: automation.tags ?? [],
+  teams: automation.teams ?? [],
   author: automation.author === currentUsername ? youLabel : automation.author,
   triggers: automation.trigger.rows.map((row) => getTriggerDisplay(row).label),
 });
@@ -116,16 +123,29 @@ export const countFilterValues = (
 const matchesAny = (selected: string[], values: string[]) =>
   selected.length === 0 || values.some((value) => selected.includes(value));
 
-export const hasFilterSelections = ({ statuses, tags, authors, triggers }: AutomationFilters) =>
-  Boolean(statuses.length || tags.length || authors.length || triggers.length);
+export const hasFilterSelections = ({
+  statuses,
+  tags,
+  teams,
+  authors,
+  triggers,
+}: AutomationFilters) =>
+  Boolean(statuses.length || tags.length || teams.length || authors.length || triggers.length);
 
 export const hasActiveFilters = (filters: AutomationFilters) =>
   Boolean(filters.search || hasFilterSelections(filters));
 
-export const isOnlyRateLimitedFilter = ({ statuses, tags, authors, triggers }: AutomationFilters) =>
+export const isOnlyRateLimitedFilter = ({
+  statuses,
+  tags,
+  teams,
+  authors,
+  triggers,
+}: AutomationFilters) =>
   statuses.length === 1 &&
   statuses[0] === statusLabels.rateLimited &&
   !tags.length &&
+  !teams.length &&
   !authors.length &&
   !triggers.length;
 
@@ -144,6 +164,7 @@ export const matchesFilters = (
     matchesSearch &&
     matchesAny(filters.statuses, facets.statuses) &&
     matchesAny(filters.tags, facets.tags) &&
+    matchesAny(filters.teams, facets.teams.length ? facets.teams : [NO_TEAM_VALUE]) &&
     matchesAny(filters.authors, [facets.author]) &&
     matchesAny(filters.triggers, facets.triggers)
   );

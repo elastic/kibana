@@ -84,6 +84,7 @@ describe('automation form values', () => {
       name: 'Triage',
       description: 'Triage alerts',
       tags: ['oncall'],
+      teams: ['payments'],
       automationType: 'custom',
       isEnabled: true,
       trigger: {
@@ -109,6 +110,7 @@ describe('automation form values', () => {
     expect(toAutomationFormValues(automation)).toEqual({
       name: 'Triage',
       tags: ['oncall'],
+      teams: ['payments'],
       description: 'Triage alerts',
       trigger: {
         kind: 'slack_message',

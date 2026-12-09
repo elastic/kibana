@@ -113,6 +113,19 @@ export const setNightshiftTeamsParam = (params: URLSearchParams, teams: string[]
   }
 };
 
+/** Services the investigation concerns, repeatable (`service=checkout&service=cart`). */
+export const NIGHTSHIFT_SERVICE_QUERY_PARAM = 'service';
+
+export const getNightshiftServicesFromSearch = (search: string): string[] =>
+  new URLSearchParams(search).getAll(NIGHTSHIFT_SERVICE_QUERY_PARAM).filter(Boolean);
+
+export const setNightshiftServicesParam = (params: URLSearchParams, services: string[]): void => {
+  params.delete(NIGHTSHIFT_SERVICE_QUERY_PARAM);
+  for (const service of services) {
+    params.append(NIGHTSHIFT_SERVICE_QUERY_PARAM, service);
+  }
+};
+
 export const getNightshiftSearchQueryFromSearch = (search: string): string | undefined =>
   new URLSearchParams(search).get(NIGHTSHIFT_SEARCH_QUERY_PARAM) ?? undefined;
 

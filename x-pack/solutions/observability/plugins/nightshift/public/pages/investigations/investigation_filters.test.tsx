@@ -10,10 +10,9 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import {
-  InvestigationAffectedTeamFilter,
   InvestigationServiceFilter,
   InvestigationTeamFilter,
-  matchesTeamRoleFilters,
+  matchesTeamFilter,
 } from './investigation_filters';
 
 const mockTeamArgs = jest.fn();
@@ -26,6 +25,8 @@ jest.mock('../../data/investigations/use_fetch_investigation_teams', () => ({
         { team: 'payments', count: 4 },
         { team: 'search', count: 2 },
         { team: 'ghost', count: 1 },
+        // An investigation that spells the team by its name still counts under the slug.
+        { team: 'Payments', count: 1 },
       ],
       none: 3,
       isLoading: false,
@@ -71,6 +72,15 @@ jest.mock('../../data/ownership/use_ownership_api', () => ({
   }),
 }));
 
+const mockConfirm = jest.fn();
+const mockOpen = jest.fn();
+jest.mock('../ownership/use_confirm_ownership_record', () => ({
+  useConfirmOwnershipRecord: () => ({ confirm: mockConfirm, canManage: true }),
+}));
+jest.mock('../ownership/use_open_object_in_place', () => ({
+  useOpenObjectInPlace: () => mockOpen,
+}));
+
 const wrap = (ui: React.ReactElement) =>
   render(
     <EuiProvider>
@@ -84,17 +94,17 @@ const rows = (panel: string) =>
   );
 
 describe('InvestigationTeamFilter', () => {
-  it('reads Responsible team: Any and splits teams into Active, Suggested and Other', () => {
+  it('reads Team: Any and splits teams into Active, Suggested and Other', () => {
     wrap(<InvestigationTeamFilter selected={[]} onChange={jest.fn()} testSubject="team" />);
-    expect(screen.getByTestId('team')).toHaveTextContent('Responsible team: Any');
+    expect(screen.getByTestId('team')).toHaveTextContent('Team: Any');
     fireEvent.click(screen.getByTestId('team'));
 
     expect(rows('teamPanel')).toEqual([
       'No team3',
       'Active',
-      'Payments4',
+      'Payments5',
       'Suggested',
-      'Search2',
+      'Search2Confirm',
       'Other',
       'ghost1',
     ]);
@@ -107,49 +117,104 @@ describe('InvestigationTeamFilter', () => {
     wrap(
       <InvestigationTeamFilter selected={['payments']} onChange={onChange} testSubject="team" />
     );
-    expect(screen.getByTestId('team')).toHaveTextContent('Responsible team: Payments');
+    expect(screen.getByTestId('team')).toHaveTextContent('Team: Payments');
     fireEvent.click(screen.getByTestId('team'));
     fireEvent.click(screen.getByTestId('teamOption-search'));
     expect(onChange).toHaveBeenLastCalledWith(expect.arrayContaining(['payments', 'search']));
   });
 });
 
-describe('InvestigationAffectedTeamFilter', () => {
-  it('lists teams under Active and Suggested, counted from the affected teams listed', () => {
-    const onChange = jest.fn();
-    wrap(
-      <InvestigationAffectedTeamFilter
-        selected={[]}
-        onChange={onChange}
-        testSubject="affected"
-        investigations={[
-          { metadata: { affected_teams: ['payments', 'search'] } },
-          { metadata: { affected_teams: ['payments'] } },
-          { metadata: {} },
-        ]}
-      />
-    );
-    expect(screen.getByTestId('affected')).toHaveTextContent('Affected team: Any');
-    fireEvent.click(screen.getByTestId('affected'));
+describe('matchesTeamFilter', () => {
+  const meta = (metadata: Record<string, unknown>) =>
+    ({ status: 'open', ...metadata }) as Parameters<typeof matchesTeamFilter>[0];
 
-    expect(rows('affectedPanel')).toEqual(['Active', 'Payments2', 'Suggested', 'Search1']);
-    fireEvent.click(screen.getByTestId('affectedOption-search'));
-    expect(onChange).toHaveBeenLastCalledWith(['search']);
+  it('matches everything when no team is picked', () => {
+    expect(matchesTeamFilter(meta({}), undefined)).toBe(true);
+    expect(matchesTeamFilter(meta({ team: 'a' }), [])).toBe(true);
+  });
+
+  it('matches a team that is responsible or affected, whatever the role', () => {
+    expect(matchesTeamFilter(meta({ team: 'a' }), ['a'])).toBe(true);
+    expect(matchesTeamFilter(meta({ team: 'a', teams: ['a', 'b'] }), ['b'])).toBe(true);
+    expect(matchesTeamFilter(meta({ team: 'a', affected_teams: ['b'] }), ['b'])).toBe(true);
+    expect(matchesTeamFilter(meta({ team: 'a', affected_teams: ['b'] }), ['c'])).toBe(false);
+    expect(matchesTeamFilter(meta({ team: 'a' }), ['c', 'a'])).toBe(true);
+  });
+
+  it('matches by slug or normalised name through the ownership records', () => {
+    const records = [{ slug: 'control-plane-serverless', name: 'Control Plane Serverless' }];
+    // The investigation spells the team as a name; the filter holds the record's slug.
+    expect(
+      matchesTeamFilter(
+        meta({ team: 'Control Plane Serverless' }),
+        ['control-plane-serverless'],
+        records
+      )
+    ).toBe(true);
+    expect(
+      matchesTeamFilter(
+        meta({ affected_teams: ['control_plane serverless'] }),
+        ['control-plane-serverless'],
+        records
+      )
+    ).toBe(true);
+    expect(
+      matchesTeamFilter(
+        meta({ team: 'control-plane-serverless' }),
+        ['Control Plane Serverless'],
+        records
+      )
+    ).toBe(true);
+    expect(matchesTeamFilter(meta({ team: 'other' }), ['control-plane-serverless'], records)).toBe(
+      false
+    );
+  });
+
+  it('ignores a team a person removed', () => {
+    expect(
+      matchesTeamFilter(meta({ team: 'a', teams: ['a', 'b'], removed_teams: ['b'] }), ['b'])
+    ).toBe(false);
+  });
+
+  it('matches "no team" only when there is neither a responsible nor an affected team', () => {
+    expect(matchesTeamFilter(meta({}), ['none'])).toBe(true);
+    expect(matchesTeamFilter(meta({ affected_teams: ['b'] }), ['none'])).toBe(false);
+    expect(matchesTeamFilter(meta({ team: 'a' }), ['none'])).toBe(false);
   });
 });
 
-describe('matchesTeamRoleFilters', () => {
-  const meta = (metadata: Record<string, unknown>) =>
-    ({ status: 'open', ...metadata }) as Parameters<typeof matchesTeamRoleFilters>[0];
+describe('Confirm and View in the filters', () => {
+  beforeEach(() => jest.clearAllMocks());
 
-  it('matches any picked affected team', () => {
-    expect(matchesTeamRoleFilters(meta({ affected_teams: ['a', 'b'] }), { affected: ['b'] })).toBe(
-      true
-    );
-    expect(matchesTeamRoleFilters(meta({ affected_teams: ['a'] }), { affected: ['c'] })).toBe(
-      false
-    );
-    expect(matchesTeamRoleFilters(meta({}), {})).toBe(true);
+  it('confirms a suggested team from the Team filter without picking it', () => {
+    const onChange = jest.fn();
+    wrap(<InvestigationTeamFilter selected={[]} onChange={onChange} testSubject="team" />);
+    fireEvent.click(screen.getByTestId('team'));
+
+    expect(screen.queryByTestId('teamConfirm-payments')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('teamConfirm-search'));
+
+    expect(mockConfirm).toHaveBeenCalledWith('team', 'search', 'Search');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('views a team and a service in their flyouts without picking them', () => {
+    const onChange = jest.fn();
+    wrap(<InvestigationTeamFilter selected={[]} onChange={onChange} testSubject="team" />);
+    fireEvent.click(screen.getByTestId('team'));
+    fireEvent.click(screen.getByTestId('teamView-payments'));
+    expect(mockOpen).toHaveBeenCalledWith({ kind: 'team', id: 'payments' });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('confirms a suggested service from the Service filter', () => {
+    wrap(<InvestigationServiceFilter selected={[]} onChange={jest.fn()} testSubject="svc" />);
+    fireEvent.click(screen.getByTestId('svc'));
+
+    fireEvent.click(screen.getByTestId('svcConfirm-indexer'));
+    expect(mockConfirm).toHaveBeenCalledWith('service', 'indexer', 'indexer');
+    fireEvent.click(screen.getByTestId('svcView-checkout'));
+    expect(mockOpen).toHaveBeenCalledWith({ kind: 'service', id: 'checkout' });
   });
 });
 
@@ -164,7 +229,7 @@ describe('InvestigationServiceFilter', () => {
       'checkout5',
       'seen1',
       'Suggested',
-      'indexer2',
+      'indexer2Confirm',
       'Other',
       'orphan1',
     ]);

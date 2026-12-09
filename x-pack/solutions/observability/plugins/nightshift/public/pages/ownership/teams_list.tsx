@@ -19,12 +19,12 @@ import { useKibana } from '../../hooks/use_kibana';
 import { useConnectedSources } from './connected_sources';
 import { parseConfidence } from './confidence';
 import { ConfidenceFilter, RecordConfidenceIndicator } from './confidence_indicator';
+import { SuggestionStrip } from './suggestion_strip';
 import {
   SelectionBar,
   EmptyKnown,
   EmptySuggestions,
   SuggestionRowActions,
-  SuggestionsBanner,
   ViewSwitch,
 } from './known_suggestions';
 import {
@@ -325,16 +325,13 @@ export const TeamsList = ({ onAdd }: { onAdd?: () => void } = {}) => {
           <EuiSpacer size="l" />
         </>
       ) : null}
-      {view === 'known' && known.length > 0 && suggestions.length > 0 ? (
-        <>
-          <SuggestionsBanner
-            total={suggestions.length}
-            counts={sourceCounts}
-            onReview={() => switchView('suggestions')}
-          />
-          <EuiSpacer size="m" />
-        </>
-      ) : null}
+      <SuggestionStrip
+        suggestionCount={suggestions.length}
+        ownerCount={0}
+        onReview={
+          view === 'known' && known.length > 0 ? () => switchView('suggestions') : undefined
+        }
+      />
       {view === 'suggestions' && suggestions.length === 0 && !isLoading ? (
         <EmptySuggestions noun="team" />
       ) : view === 'known' && known.length === 0 && !isLoading ? (

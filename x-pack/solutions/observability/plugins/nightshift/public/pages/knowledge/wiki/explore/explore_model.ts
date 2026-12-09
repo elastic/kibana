@@ -264,6 +264,19 @@ export const bubbleRadius = (memberCount: number): number =>
     Math.sqrt(memberCount + 1) * MEMBER_SPACING * 0.62 + BUBBLE_PADDING + HUB_RADIUS
   );
 
+/**
+ * What a bubble is sized for: its member count rounded up to the next step of a ~1.4x series, so
+ * a bubble grows a few times as it fills rather than on every find, and the camera and neighbours
+ * stay still in between.
+ */
+export const sizeStepOf = (count: number): number => {
+  let step = 4;
+  while (step < count) {
+    step = Math.ceil(step * 1.4);
+  }
+  return step;
+};
+
 export interface PlacedBubble extends Bubble, Point {
   r: number;
 }
@@ -277,27 +290,112 @@ export interface ExploreLayout {
   bubbles: PlacedBubble[];
   positions: Map<string, NodePlace>;
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
+  /** Which spiral slot each member sits in, per bubble: kept so a new find never shifts the rest. */
+  slots: Map<string, Map<string, number>>;
 }
+
+/** A bubble's identity and contents as text: equal text means the same layout. */
+export const bubblesKey = (bubbles: readonly Bubble[]): string =>
+  bubbles
+    .map(
+      (b) =>
+        `${b.id}|${b.kind}|${b.label}|${b.hubId ?? ''}|${b.count}|${b.sources.join(',')}|${b.memberIds.join(',')}`
+    )
+    .join('\n');
+
+/** Existing members keep their slot; new ones take the lowest free slots, in order. */
+const assignSlots = (
+  bubble: Bubble,
+  previous?: ReadonlyMap<string, number>
+): Map<string, number> => {
+  const slots = new Map<string, number>();
+  const used = new Set<number>();
+  for (const id of bubble.memberIds) {
+    const slot = previous?.get(id);
+    if (slot !== undefined && !used.has(slot)) {
+      slots.set(id, slot);
+      used.add(slot);
+    }
+  }
+  let next = 0;
+  for (const id of bubble.memberIds) {
+    if (!slots.has(id)) {
+      while (used.has(next)) {
+        next++;
+      }
+      slots.set(id, next);
+      used.add(next);
+    }
+  }
+  return slots;
+};
 
 /**
  * Bubbles are packed outward from the centre, biggest first, each at the first spot on a spiral
  * where it touches nothing. Members sit on a sunflower spiral inside their bubble, hub at the
  * centre. Deterministic, and fast enough for hundreds of bubbles.
+ *
+ * Given the previous layout the result is stable: a bubble that was there keeps its centre (only
+ * nudged apart from a neighbour it has grown into), a member keeps its slot, and only bubbles
+ * that are new are packed, into the first free spot. So a live feed adds to the picture and never
+ * reshuffles it.
  */
-export const layoutBubbles = (bubbles: readonly Bubble[]): ExploreLayout => {
-  const placed: PlacedBubble[] = [];
-  const ordered = bubbles.map((bubble) => ({
-    bubble,
-    r: bubbleRadius(bubble.memberIds.length),
+export const layoutBubbles = (
+  bubbles: readonly Bubble[],
+  previous?: ExploreLayout
+): ExploreLayout => {
+  const before = new Map((previous?.bubbles ?? []).map((bubble) => [bubble.id, bubble]));
+  const ordered = bubbles.map((bubble) => {
+    const slots = assignSlots(bubble, previous?.slots.get(bubble.id));
+    const count = slots.size === 0 ? 0 : Math.max(...slots.values()) + 1;
+    return { bubble, slots, r: bubbleRadius(sizeStepOf(count)) };
+  });
+  const centres = new Map<string, Point>();
+  const kept = ordered.filter(({ bubble }) => before.has(bubble.id));
+  for (const { bubble } of kept) {
+    const old = before.get(bubble.id)!;
+    centres.set(bubble.id, { x: old.x, y: old.y });
+  }
+  // A bubble that grew may now touch a neighbour: both give way a little.
+  for (let pass = 0; pass < 12; pass++) {
+    let moved = false;
+    for (let i = 0; i < kept.length; i++) {
+      for (let j = i + 1; j < kept.length; j++) {
+        const a = centres.get(kept[i].bubble.id)!;
+        const b = centres.get(kept[j].bubble.id)!;
+        const need = kept[i].r + kept[j].r + BUBBLE_GAP;
+        const distance = Math.hypot(b.x - a.x, b.y - a.y);
+        if (distance < need - 0.5) {
+          const dx = distance === 0 ? 1 : (b.x - a.x) / distance;
+          const dy = distance === 0 ? 0 : (b.y - a.y) / distance;
+          const push = (need - distance) / 2;
+          a.x -= dx * push;
+          a.y -= dy * push;
+          b.x += dx * push;
+          b.y += dy * push;
+          moved = true;
+        }
+      }
+    }
+    if (!moved) {
+      break;
+    }
+  }
+  const taken: Array<Point & { r: number }> = kept.map(({ bubble, r }) => ({
+    ...centres.get(bubble.id)!,
+    r,
   }));
   for (const { bubble, r } of ordered) {
+    if (centres.has(bubble.id)) {
+      continue;
+    }
     let spot: Point = { x: 0, y: 0 };
-    if (placed.length > 0) {
+    if (taken.length > 0) {
       for (let step = 1; step < 20000; step++) {
         const angle = step * 0.3;
         const distance = 6 * angle;
         const candidate = { x: Math.cos(angle) * distance, y: Math.sin(angle) * distance * 0.8 };
-        const clear = placed.every(
+        const clear = taken.every(
           (other) =>
             Math.hypot(other.x - candidate.x, other.y - candidate.y) >= other.r + r + BUBBLE_GAP
         );
@@ -307,27 +405,37 @@ export const layoutBubbles = (bubbles: readonly Bubble[]): ExploreLayout => {
         }
       }
     }
-    placed.push({ ...bubble, ...spot, r });
+    centres.set(bubble.id, spot);
+    taken.push({ ...spot, r });
   }
+  const placed: PlacedBubble[] = ordered.map(({ bubble, r }) => ({
+    ...bubble,
+    ...centres.get(bubble.id)!,
+    r,
+  }));
 
   const positions = new Map<string, NodePlace>();
-  for (const bubble of placed) {
+  const slotsOut = new Map<string, Map<string, number>>();
+  placed.forEach((bubble, at) => {
+    const { slots } = ordered[at];
+    slotsOut.set(bubble.id, slots);
     if (bubble.hubId) {
       positions.set(bubble.hubId, { x: bubble.x, y: bubble.y, r: HUB_RADIUS, bubbleId: bubble.id });
     }
     // With a hub in the middle the spiral starts one ring out.
     const offset = bubble.hubId ? 1.6 : 0.5;
-    bubble.memberIds.forEach((id, index) => {
-      const distance = Math.sqrt(index + offset) * MEMBER_SPACING * 0.62;
-      const angle = index * GOLDEN_ANGLE;
+    for (const id of bubble.memberIds) {
+      const slot = slots.get(id) ?? 0;
+      const distance = Math.sqrt(slot + offset) * MEMBER_SPACING * 0.62;
+      const angle = slot * GOLDEN_ANGLE;
       positions.set(id, {
         x: bubble.x + Math.cos(angle) * distance,
         y: bubble.y + Math.sin(angle) * distance,
         r: MEMBER_RADIUS,
         bubbleId: bubble.id,
       });
-    });
-  }
+    }
+  });
   const bounds =
     placed.length === 0
       ? { minX: -100, minY: -100, maxX: 100, maxY: 100 }
@@ -337,7 +445,29 @@ export const layoutBubbles = (bubbles: readonly Bubble[]): ExploreLayout => {
           maxX: Math.max(...placed.map((b) => b.x + b.r)),
           maxY: Math.max(...placed.map((b) => b.y + b.r)),
         };
-  return { bubbles: placed, positions, bounds };
+  return { bubbles: placed, positions, bounds, slots: slotsOut };
+};
+
+/**
+ * Whether the auto camera should move at all: only when something is off screen, or the content
+ * has become much smaller than the view. Small growth leaves the camera still, so a live feed
+ * does not make it drift on every batch.
+ */
+export const shouldRefit = (
+  current: Transform,
+  fitted: Transform,
+  box: { minX: number; minY: number; maxX: number; maxY: number },
+  width: number,
+  height: number,
+  margin = 8
+): boolean => {
+  const left = box.minX * current.k + current.x;
+  const right = box.maxX * current.k + current.x;
+  const top = box.minY * current.k + current.y;
+  const bottom = box.maxY * current.k + current.y;
+  const contained =
+    left >= margin && top >= margin && right <= width - margin && bottom <= height - margin;
+  return !contained || fitted.k > current.k * 1.3;
 };
 
 /** The view that shows a box (world units) in a canvas, with a margin. */
@@ -570,6 +700,11 @@ export const packChips = (
 // ---------------------------------------------------------------------------------------------
 // Discovery: arrivals, sparkles and the Just found ticker
 
+/** At most this many nodes of one batch sparkle; the rest fade in quietly. */
+export const MAX_SPARKLES = 5;
+/** A node that only fades in takes this long, once. */
+export const FADE_MS = 900;
+
 /** New nodes of one batch arrive this far apart... */
 export const STAGGER_MS = 45;
 /** ...and a whole batch within this long, so 100 nodes ripple in rather than pop. */
@@ -660,26 +795,61 @@ export interface Arrival {
 export class ArrivalClock {
   private readonly starts = new Map<string, number>();
   private readonly order: Arrival[] = [];
+  private readonly fades = new Map<string, number>();
+  private lastFade = -Infinity;
   private lastActive = -Infinity;
 
   constructor(private readonly reducedMotion = false) {}
 
-  /** Schedules the new ids of a batch, staggered from `now`; returns how many were new. */
+  /**
+   * Schedules the new ids of a batch; returns how many were new. At most MAX_SPARKLES of a batch
+   * sparkle (the first ones, staggered from `now`): with hundreds arriving at once the rest only
+   * fade in, once, so the map never strobes. An id seen before is never scheduled again.
+   */
   add(ids: readonly string[], now: number): number {
     const fresh = ids.filter((id) => !this.starts.has(id));
-    const delays = staggerDelays(fresh.length);
-    fresh.forEach((id, index) => {
-      const start = this.reducedMotion ? -Infinity : now + delays[index];
+    const sparkling = this.reducedMotion ? [] : fresh.slice(0, MAX_SPARKLES);
+    const delays = staggerDelays(sparkling.length);
+    fresh.forEach((id) => {
+      if (this.reducedMotion) {
+        this.starts.set(id, -Infinity);
+        this.order.push({ id, start: now });
+        return;
+      }
+      const index = sparkling.indexOf(id);
+      if (index < 0) {
+        this.starts.set(id, -Infinity);
+        this.fades.set(id, now);
+        return;
+      }
+      const start = now + delays[index];
       this.starts.set(id, start);
-      this.order.push({ id, start: this.reducedMotion ? now : start });
+      this.order.push({ id, start });
     });
     if (fresh.length > 0 && !this.reducedMotion) {
-      this.lastActive = Math.max(
-        this.lastActive,
-        now + delays[delays.length - 1] + SPARKLE_MS + SHIMMER_MS
-      );
+      const sparkleEnd =
+        sparkling.length > 0
+          ? now + delays[delays.length - 1] + SPARKLE_MS + SHIMMER_MS
+          : -Infinity;
+      this.lastActive = Math.max(this.lastActive, sparkleEnd, now + FADE_MS);
+      this.lastFade = Math.max(this.lastFade, now + FADE_MS);
     }
     return fresh.length;
+  }
+
+  /** How visible a node is while it fades in (0 to 1); 1 once it has, or if it never fades. */
+  fade(id: string, now: number): number {
+    const born = this.fades.get(id);
+    if (born === undefined) {
+      return 1;
+    }
+    const progress = (now - born) / FADE_MS;
+    return progress >= 1 ? 1 : Math.max(0, progress);
+  }
+
+  /** Whether any node is still fading in. */
+  isFading(now: number): boolean {
+    return now < this.lastFade;
   }
 
   has(id: string): boolean {
@@ -773,6 +943,15 @@ export const driftOf = (index: number, time: number): Point => ({
   x: Math.sin(time / 2900 + index * 1.7) * AMBIENT_DRIFT,
   y: Math.cos(time / 3400 + index * 2.3) * AMBIENT_DRIFT,
 });
+
+/** A stable phase for a bubble from its id, so reordering bubbles never makes a drift jump. */
+export const driftPhaseOf = (id: string): number => {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) {
+    hash = (hash * 31 + id.charCodeAt(i)) % 1000;
+  }
+  return hash / 100;
+};
 
 /** The finish flourish: one wave of light from the centre outward, this long. */
 export const FLOURISH_MS = 1800;

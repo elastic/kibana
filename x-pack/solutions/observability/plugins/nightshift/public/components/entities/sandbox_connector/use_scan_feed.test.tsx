@@ -12,7 +12,13 @@ import {
   type ScanFeedResponse,
   type ScanState,
 } from '@kbn/nightshift-investigations-plugin/common';
-import { FEED_GRACE_MS, FEED_MAX_PAGES_PER_TICK, FEED_POLL_MS, useScanFeed } from './use_scan_feed';
+import {
+  FEED_GRACE_MS,
+  FEED_PUBLISH_MS,
+  FEED_MAX_PAGES_PER_TICK,
+  FEED_POLL_MS,
+  useScanFeed,
+} from './use_scan_feed';
 
 const mockFetch = jest.fn();
 let mockConnectors: ConnectorScans[] = [];
@@ -119,13 +125,64 @@ describe('useScanFeed', () => {
     await flush();
     await flush();
     await flush();
-    expect(mockFetch).toHaveBeenCalledTimes(3);
-    expect(mockFetch.mock.calls.map((call) => call[1].params.query.since)).toEqual([
+    await flush(FEED_PUBLISH_MS);
+    expect(mockFetch.mock.calls.slice(0, 3).map((call) => call[1].params.query.since)).toEqual([
       undefined,
       '2',
       '3',
     ]);
     expect([...result.current.feed.nodes.keys()]).toEqual(['service:a', 'service:b', 'service:c']);
+  });
+
+  it('tells the view at most every half second, folding what arrives in between', async () => {
+    mockConnectors = [connector('scan-1', 'running', '2020-01-01T00:00:00.000Z')];
+    let page = 0;
+    mockFetch.mockImplementation(async () => {
+      page += 1;
+      return feed('running', String(page), [`service:n${page}`]);
+    });
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders += 1;
+      return useScanFeed();
+    });
+    await flush();
+    await flush();
+    // The first find shows at once.
+    expect([...result.current.feed.nodes.keys()]).toEqual(['service:n1']);
+    // Quiet polls (no new node) never tell the view anything.
+    mockFetch.mockImplementation(async () => feed('running', '1', []));
+    const before = renders;
+    await flush(FEED_POLL_MS * 3);
+    expect(renders).toBe(before);
+  });
+
+  it('folds 20 batches in one second into about two view updates, and nothing re-enters', async () => {
+    mockConnectors = [connector('scan-1', 'running', '2020-01-01T00:00:00.000Z')];
+    let page = 0;
+    mockFetch.mockImplementation(async () => {
+      page += 1;
+      return { ...feed('running', String(page), [`service:n${page}`]), has_more: page < 20 };
+    });
+    const seen: ReadonlySet<string>[] = [];
+    const { result } = renderHook(() => useScanFeed());
+    const watch = () => {
+      if (seen[seen.length - 1] !== result.current.entering) {
+        seen.push(result.current.entering);
+      }
+    };
+    for (let i = 0; i < 25; i++) {
+      await flush(40);
+      watch();
+    }
+    await flush(FEED_PUBLISH_MS);
+    watch();
+    expect(page).toBeGreaterThanOrEqual(20);
+    // The first find at once, the rest folded into one more.
+    expect(seen.length).toBeLessThanOrEqual(3);
+    const entered = seen.flatMap((set) => [...set]);
+    expect(new Set(entered).size).toBe(entered.length);
+    expect(result.current.feed.nodes.size).toBeGreaterThanOrEqual(10);
   });
 
   it('stops paging at the cap, and at the page budget of a tick', async () => {

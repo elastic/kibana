@@ -32,6 +32,7 @@ const suggestionFor = (
     return {
       key: item.key,
       subject: item.id,
+      subjectKind: item.entity === 'team' ? 'team' : 'service',
       field: FIELD_LABELS[item.field] ?? item.field,
       current: item.current,
       suggested: item.suggestion.value,
@@ -45,6 +46,7 @@ const suggestionFor = (
     return {
       key: item.key,
       subject: item.service,
+      subjectKind: 'service',
       field:
         FIELD_LABELS.owner ??
         i18n.translate('xpack.nightshift.ownershipSuggestions.owner', {

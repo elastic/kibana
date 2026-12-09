@@ -29,6 +29,7 @@ import {
   formatChannelValue,
   type UseAllRelayAppBindings,
 } from '../../../data/relay_apps/use_relay_app_bindings';
+import { TeamCell } from '../../../components/ui/team_cell';
 import { useKibana } from '../../../hooks/use_kibana';
 import type { RunCounts, RunCountStatus } from '../hooks/use_automation_usage';
 import type { AutomationFacets } from '../utils/filter_automations';
@@ -134,6 +135,11 @@ export const AutomationsTable = ({
       render: (_author: string, automation: Automation) => (
         <AutomationAuthorCell name={getAuthorName(automation)} />
       ),
+    },
+    {
+      name: listLabels.team,
+      width: '110px',
+      render: ({ teams }: Automation) => <TeamCell metadata={{ teams }} />,
     },
     {
       name: listLabels.trigger,

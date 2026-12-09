@@ -11,6 +11,7 @@ import {
   EuiBadge,
   EuiBanner,
   EuiButton,
+  EuiButtonEmpty,
   EuiCallOut,
   EuiConfirmModal,
   EuiFlexGroup,
@@ -112,6 +113,7 @@ export function OnboardingAutomationStep({
   automations,
   automationsAvailable,
   onInvestigationClick,
+  candidates,
 }: {
   investigation: InvestigationSummary;
   /** True while the trial investigation flyout is open (in progress or done). */
@@ -120,6 +122,8 @@ export function OnboardingAutomationStep({
   /** False when automations are unavailable in this deployment. */
   automationsAvailable: boolean;
   onInvestigationClick: (investigation: InvestigationSummary) => void;
+  /** Things still to investigate, listed above the investigation that already ran. */
+  candidates?: React.ReactNode;
 }): React.ReactElement {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingId, setEditingId] = useState<string>();
@@ -145,6 +149,12 @@ export function OnboardingAutomationStep({
   return (
     <div data-test-subj="nightshiftOnboardingAutomationStep">
       {/* Section title lives above the onboarding grid so Get started lines up with this card. */}
+      {candidates && (
+        <>
+          {candidates}
+          <EuiSpacer size="l" />
+        </>
+      )}
       <TrialInvestigationCard
         investigation={investigation}
         isSelected={isInvestigationSelected}
@@ -399,6 +409,19 @@ function TrialInvestigationCard({
             )}
           </EuiText>
         </EuiFlexItem>
+        {!isSelected && (
+          <EuiFlexItem grow={false}>
+            <EuiButtonEmpty
+              size="xs"
+              onClick={() => onOpenInvestigation(investigation)}
+              data-test-subj="nightshiftOnboardingTrialInvestigationView"
+            >
+              {i18n.translate('xpack.nightshift.onboarding.automate.viewResults', {
+                defaultMessage: 'View',
+              })}
+            </EuiButtonEmpty>
+          </EuiFlexItem>
+        )}
       </EuiFlexGroup>
     </div>
   );

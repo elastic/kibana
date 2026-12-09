@@ -18,6 +18,7 @@ export const listLabels = {
     defaultMessage: 'Search automations',
   }),
   status: i18n.translate('xpack.nightshift.automations.statusFilter', { defaultMessage: 'Status' }),
+  team: i18n.translate('xpack.nightshift.automations.teamColumn', { defaultMessage: 'Team' }),
   tag: i18n.translate('xpack.nightshift.automations.tagFilter', { defaultMessage: 'Tag' }),
   author: i18n.translate('xpack.nightshift.automations.authorFilter', { defaultMessage: 'Author' }),
   trigger: i18n.translate('xpack.nightshift.automations.triggerFilter', {

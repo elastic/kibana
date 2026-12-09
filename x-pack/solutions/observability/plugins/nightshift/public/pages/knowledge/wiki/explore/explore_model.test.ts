@@ -12,6 +12,9 @@ import {
   FLOURISH_MS,
   cameraShouldFollow,
   driftOf,
+  driftPhaseOf,
+  MAX_SPARKLES,
+  sizeStepOf,
   easeView,
   flourishIntensity,
   shouldFlourish,
@@ -24,6 +27,9 @@ import {
   biggestBubbleFor,
   bubbleRadius,
   buildHitGrid,
+  bubblesKey,
+  shouldRefit,
+  frameBox,
   deriveBubbles,
   frameBubble,
   hitTest,
@@ -235,6 +241,59 @@ describe('layoutBubbles', () => {
     }
   });
 
+  it('is stable: one new node leaves every existing node where it was', () => {
+    const base = sampleGraph(8, 12, 5, 3);
+    const first = layoutBubbles(deriveBubbles(base));
+    const extra = node({
+      id: 'service:t3-new',
+      kind: 'service',
+      label: 'aaa-new',
+      cluster: 'team:t3',
+    });
+    const next = graphOf([...base.nodes, extra]);
+    const second = layoutBubbles(deriveBubbles(next), first);
+    let farthest = 0;
+    for (const [id, was] of first.positions) {
+      const now = second.positions.get(id)!;
+      farthest = Math.max(farthest, Math.hypot(now.x - was.x, now.y - was.y));
+    }
+    // The bubble that grew may nudge a neighbour a little; nothing is reshuffled.
+    expect(farthest).toBeLessThan(25);
+    expect(second.positions.has('service:t3-new')).toBe(true);
+    // Without the previous layout the alphabetical newcomer would shift its whole bubble.
+    for (const a of second.bubbles) {
+      for (const b of second.bubbles) {
+        if (a !== b) {
+          expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(a.r + b.r);
+        }
+      }
+    }
+  });
+
+  it('gives the same layout for the same bubbles, and a key that says so', () => {
+    const bubbles = deriveBubbles(sampleGraph(4, 6));
+    const first = layoutBubbles(bubbles);
+    const again = layoutBubbles(bubbles, first);
+    expect(again.bubbles.map(({ x, y }) => [x, y])).toEqual(
+      first.bubbles.map(({ x, y }) => [x, y])
+    );
+    expect([...again.positions]).toEqual([...first.positions]);
+    expect(bubblesKey(deriveBubbles(sampleGraph(4, 6)))).toBe(bubblesKey(bubbles));
+    expect(bubblesKey(deriveBubbles(sampleGraph(4, 7)))).not.toBe(bubblesKey(bubbles));
+  });
+
+  it('leaves the camera alone for small growth, moves it when content leaves the view', () => {
+    const box = { minX: -100, minY: -100, maxX: 100, maxY: 100 };
+    const fitted = frameBox(box, 800, 400, { maxK: 1.2 });
+    expect(
+      shouldRefit(fitted, frameBox({ ...box, maxX: 110 }, 800, 400, { maxK: 1.2 }), box, 800, 400)
+    ).toBe(false);
+    const bigger = { ...box, maxX: 600 };
+    expect(shouldRefit(fitted, frameBox(bigger, 800, 400, { maxK: 1.2 }), bigger, 800, 400)).toBe(
+      true
+    );
+  });
+
   it('sizes bubbles by what they hold and keeps members inside', () => {
     expect(bubbleRadius(40)).toBeGreaterThan(bubbleRadius(4));
     const layout = layoutBubbles(deriveBubbles(sampleGraph(5, 20)));
@@ -351,6 +410,34 @@ describe('arrivals', () => {
     expect(clock.sparkle('a', 5000)).toBeUndefined();
     expect(clock.sparkle('c', 5100)?.scale).toBeGreaterThan(0);
     expect(clock.arrivals().map(({ id }) => id)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('sparkles only a handful of a big batch; the rest fade in once and never replay', () => {
+    const clock = new ArrivalClock();
+    const ids = Array.from({ length: 300 }, (_, i) => `n${i}`);
+    expect(clock.add(ids, 1000)).toBe(300);
+    expect(clock.arrivals()).toHaveLength(MAX_SPARKLES);
+    expect(clock.fade('n100', 1000)).toBe(0);
+    expect(clock.fade('n100', 1450)).toBeGreaterThan(0.3);
+    expect(clock.isFading(1500)).toBe(true);
+    expect(clock.fade('n100', 5000)).toBe(1);
+    // Seen again later: nothing new, no new fade or sparkle.
+    expect(clock.add(ids, 9000)).toBe(0);
+    expect(clock.fade('n100', 9000)).toBe(1);
+    expect(clock.sparkle('n100', 9100)).toBeUndefined();
+    expect(clock.isFading(9100)).toBe(false);
+  });
+
+  it('keeps a bubble the same size until it fills to the next step', () => {
+    expect(sizeStepOf(5)).toBe(sizeStepOf(6));
+    expect(sizeStepOf(50)).toBeGreaterThanOrEqual(50);
+    const steps = new Set(Array.from({ length: 100 }, (_, i) => sizeStepOf(i + 1)));
+    expect(steps.size).toBeLessThan(12);
+  });
+
+  it('gives a bubble the same drift phase whatever its place in the list', () => {
+    expect(driftPhaseOf('team:a')).toBe(driftPhaseOf('team:a'));
+    expect(driftPhaseOf('team:a')).not.toBe(driftPhaseOf('team:b'));
   });
 
   it('takes a feed of 1500 nodes in one call, with no per-node work later', () => {

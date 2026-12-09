@@ -134,7 +134,11 @@ export const TitleChip = ({
           data-test-subj="nightshiftExploreDone"
         />
       ) : null}
-      <EuiText size="s" data-test-subj="nightshiftExploreTotal">
+      <EuiText
+        size="s"
+        data-test-subj="nightshiftExploreTotal"
+        css={{ fontVariantNumeric: 'tabular-nums' }}
+      >
         <strong>
           {i18n.translate('xpack.nightshift.knowledge.explore.found', {
             defaultMessage: '{count} found',

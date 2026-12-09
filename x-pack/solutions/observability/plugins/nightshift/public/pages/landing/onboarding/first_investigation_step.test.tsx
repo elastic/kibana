@@ -12,13 +12,20 @@ import type { OnboardingSuggestionsExecution } from '@kbn/nightshift-investigati
 import { OnboardingFirstInvestigationStep } from './first_investigation_step';
 
 const mockStartInvestigation = jest.fn();
-const mockRetry = jest.fn();
+const mockRegenerate = jest.fn();
+const mockRefetch = jest.fn();
+let mockIsRegenerating = false;
 
 jest.mock('../../../data/investigations/use_start_investigation', () => ({
   useStartInvestigation: () => ({ startInvestigation: mockStartInvestigation, isStarting: false }),
 }));
 jest.mock('./use_onboarding', () => ({
-  useStartOnboardingSuggestions: () => ({ start: mockRetry, isLoading: false }),
+  useOnboarding: () => ({ refetch: mockRefetch }),
+  useStartOnboardingSuggestions: () => ({
+    start: jest.fn(),
+    regenerate: mockRegenerate,
+    isLoading: mockIsRegenerating,
+  }),
 }));
 jest.mock('../../../components/entities/sandbox_connector/connect_sources_grid', () => ({
   ...jest.requireActual('../../../components/entities/sandbox_connector/connect_sources_grid'),
@@ -34,15 +41,30 @@ const suggestion = (title: string, index: number) => ({
   source: 'alert' as const,
 });
 
-const renderStep = (execution: OnboardingSuggestionsExecution) =>
-  render(
+const renderStep = (execution: OnboardingSuggestionsExecution) => {
+  const ui = (value: OnboardingSuggestionsExecution) => (
     <I18nProvider>
-      <OnboardingFirstInvestigationStep execution={execution} onInvestigationStarted={jest.fn()} />
+      <OnboardingFirstInvestigationStep
+        execution={value}
+        onInvestigationStarted={jest.fn()}
+        investigationsHref="/app/nightshift"
+      />
     </I18nProvider>
   );
+  const result = render(ui(execution));
+  return {
+    ...result,
+    rerenderWith: (value: OnboardingSuggestionsExecution) => result.rerender(ui(value)),
+  };
+};
+
+const fresh = () => new Date().toISOString();
 
 describe('OnboardingFirstInvestigationStep', () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockIsRegenerating = false;
+  });
 
   it('while the run is on, shows the analyzing banner and the additional knowledge sources', () => {
     renderStep({ execution_id: 'e1', status: 'running' });
@@ -103,19 +125,89 @@ describe('OnboardingFirstInvestigationStep', () => {
   it.each<[string, OnboardingSuggestionsExecution]>([
     ['the run failed', { execution_id: 'e1', status: 'failed', error: 'boom' }],
     ['the run found nothing', { execution_id: 'e1', status: 'succeeded', suggestions: [] }],
-  ])('shows an empty state with a retry, and no suggestions or warning, when %s', (_, run) => {
+  ])('shows a calm empty state with a link to investigations when %s', (_, run) => {
     renderStep(run);
 
-    expect(screen.getByTestId('nightshiftOnboardingSuggestionsEmpty')).toHaveTextContent(
-      'No investigation suggestions found'
+    const empty = screen.getByTestId('nightshiftOnboardingSuggestionsEmpty');
+    expect(empty).toHaveTextContent(
+      'Nothing new to investigate right now. Nightshift keeps watching.'
     );
+    expect(empty).not.toHaveTextContent('Nothing found yet');
     expect(screen.queryByTestId('nightshiftOnboardingSuggestions')).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByTestId('nightshiftOnboardingCompose')).toHaveTextContent(
-      'Ask your own question'
+    expect(within(empty).getByTestId('nightshiftOnboardingSeeAllInvestigations')).toHaveAttribute(
+      'href',
+      '/app/nightshift'
     );
+  });
 
-    fireEvent.click(screen.getByTestId('nightshiftOnboardingRetryButton'));
-    expect(mockRetry).toHaveBeenCalled();
+  describe('refreshing the candidates', () => {
+    const succeeded = (finishedAt = fresh()): OnboardingSuggestionsExecution => ({
+      execution_id: 'e1',
+      status: 'succeeded',
+      finished_at: finishedAt,
+      suggestions: [suggestion('Old one', 0), suggestion('Old two', 1)],
+    });
+
+    it('refetches on landing, without regenerating, when the list is recent', () => {
+      renderStep(succeeded());
+
+      expect(mockRefetch).toHaveBeenCalledTimes(1);
+      expect(mockRegenerate).not.toHaveBeenCalled();
+      expect(screen.getAllByTestId('nightshiftOnboardingSuggestion')).toHaveLength(2);
+      expect(screen.getByTestId('nightshiftOnboardingSeeAllInvestigations')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['empty', { execution_id: 'e1', status: 'succeeded' as const, suggestions: [] }],
+      ['older than an hour', succeeded(new Date(Date.now() - 2 * 3600_000).toISOString())],
+    ])('regenerates once on landing when the list is %s', (_, run) => {
+      const { rerenderWith } = renderStep(run);
+      rerenderWith({ ...run });
+
+      expect(mockRegenerate).toHaveBeenCalledTimes(1);
+      expect(mockRefetch).not.toHaveBeenCalled();
+    });
+
+    it('has a Check for new things button that regenerates once per click', () => {
+      renderStep(succeeded());
+      const button = screen.getByTestId('nightshiftOnboardingCheckForNewButton');
+      expect(button).toHaveTextContent('Check for new things to investigate');
+
+      fireEvent.click(button);
+      expect(mockRegenerate).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows Checking… and dims the kept list while a request is in flight', () => {
+      mockIsRegenerating = true;
+      renderStep(succeeded());
+
+      const button = screen.getByTestId('nightshiftOnboardingCheckForNewButton');
+      expect(button).toBeDisabled();
+      expect(button).toHaveTextContent('Checking…');
+      expect(screen.getByTestId('nightshiftOnboardingCandidatesLoading')).toBeInTheDocument();
+      expect(screen.getAllByTestId('nightshiftOnboardingSuggestion')).toHaveLength(2);
+    });
+
+    it('keeps the list while the new run is going, then replaces it with the results', () => {
+      const { rerenderWith } = renderStep(succeeded());
+
+      rerenderWith({ execution_id: 'e2', status: 'running' });
+      expect(screen.queryByTestId('nightshiftOnboardingAnalyzing')).not.toBeInTheDocument();
+      expect(screen.getByTestId('nightshiftOnboardingCheckForNewButton')).toBeDisabled();
+      expect(screen.getAllByTestId('nightshiftOnboardingSuggestion')).toHaveLength(2);
+
+      rerenderWith({
+        execution_id: 'e2',
+        status: 'succeeded',
+        finished_at: fresh(),
+        suggestions: [suggestion('Brand new', 5)],
+      });
+      const rows = screen.getAllByTestId('nightshiftOnboardingSuggestion');
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toHaveTextContent('Brand new');
+      expect(screen.getByTestId('nightshiftOnboardingCheckForNewButton')).toBeEnabled();
+      expect(mockRegenerate).not.toHaveBeenCalled();
+    });
   });
 });

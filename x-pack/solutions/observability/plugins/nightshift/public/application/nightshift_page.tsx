@@ -47,6 +47,7 @@ import {
   isDetectionTabId,
   isDeveloperModeTab,
 } from '../pages/detection/detection_tabs';
+import { useSuggestAutomationsAction } from '../pages/automations/hooks/use_suggest_automations_action';
 import { KNOWLEDGE_TAB_IDS } from '../pages/knowledge/knowledge_tabs';
 import { useOnboardingVisibility } from '../pages/landing/onboarding/use_onboarding_visibility';
 
@@ -231,6 +232,7 @@ export function NightshiftPage(): React.ReactElement | null {
   const { canShow, canManage, canManageAndConfigure } = getNightshiftCapabilities(
     application.capabilities.nightshift
   );
+  const suggestAutomationsAction = useSuggestAutomationsAction(canManage);
   const settingsHref = application.getUrlForApp(NIGHTSHIFT_APP_ID, {
     path: '/settings',
   });
@@ -544,6 +546,11 @@ export function NightshiftPage(): React.ReactElement | null {
                 : undefined
             }
             onStartInvestigationClick={canStartInvestigation ? toggleStartInvestigation : undefined}
+            actions={
+              canUseAutomationsPage && suggestAutomationsAction
+                ? [suggestAutomationsAction]
+                : undefined
+            }
           />
           <EuiPageTemplate.Section
             component="div"

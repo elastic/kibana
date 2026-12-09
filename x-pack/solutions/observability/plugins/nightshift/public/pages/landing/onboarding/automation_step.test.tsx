@@ -136,7 +136,8 @@ const mockServiceAccount = ({
 const renderStep = (
   automations: Automation[] = [],
   onInvestigationClick = jest.fn(),
-  isInvestigationSelected = false
+  isInvestigationSelected = false,
+  candidates?: React.ReactNode
 ) =>
   render(
     <I18nProvider>
@@ -146,6 +147,7 @@ const renderStep = (
         automationsAvailable
         isInvestigationSelected={isInvestigationSelected}
         onInvestigationClick={onInvestigationClick}
+        candidates={candidates}
       />
     </I18nProvider>
   );
@@ -167,11 +169,14 @@ describe('OnboardingAutomationStep', () => {
     expect(
       screen.queryByTestId('nightshiftOnboardingTrialCreateAutomation')
     ).not.toBeInTheDocument();
-    // Card is the only open control in the trial shell (no status-row button).
+    // The card and a View button open it.
     expect(
       within(screen.getByTestId('nightshiftOnboardingTrialInvestigation')).getAllByRole('button')
-    ).toHaveLength(1);
+    ).toHaveLength(2);
     fireEvent.click(screen.getByTestId('investigationCard'));
+    expect(onInvestigationClick).toHaveBeenCalledWith(investigation);
+    onInvestigationClick.mockClear();
+    fireEvent.click(screen.getByTestId('nightshiftOnboardingTrialInvestigationView'));
     expect(onInvestigationClick).toHaveBeenCalledWith(investigation);
 
     expect(screen.getByTestId('nightshiftOnboardingFirstAutomationIllustration')).toContainHTML(
@@ -202,6 +207,17 @@ describe('OnboardingAutomationStep', () => {
 
     fireEvent.click(screen.getByTestId('investigationCard'));
     expect(onInvestigationClick).toHaveBeenCalledWith(investigation);
+  });
+
+  it('lists the things to investigate above the investigation that already ran', () => {
+    renderStep([], jest.fn(), false, <div data-test-subj="candidatesStub" />);
+
+    const candidates = screen.getByTestId('candidatesStub');
+    const trial = screen.getByTestId('nightshiftOnboardingTrialInvestigation');
+    expect(
+      // eslint-disable-next-line no-bitwise
+      candidates.compareDocumentPosition(trial) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
 
   it('lists a saved automation beside a card to add another, and opens its overview', () => {

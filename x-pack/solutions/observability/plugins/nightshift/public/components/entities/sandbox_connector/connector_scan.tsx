@@ -57,7 +57,8 @@ export const scanSourceOf = (connector: SandboxConnector): ScanSource | undefine
 /** A readable type: GitHub, PagerDuty, Rootly, Elasticsearch, HTTP, else the registry's title. */
 export const connectorTypeLabel = (connector: SandboxConnector, registryTitle?: string): string => {
   const source = scanSourceOf(connector);
-  if (source) return sourceLabel(source);
+  // An Elasticsearch connector is the type "Elasticsearch", not the local scan's "Elasticsearch data".
+  if (source && connector.connector_type_id !== '.elasticsearch') return sourceLabel(source);
   return TYPE_LABELS[connector.connector_type_id] ?? registryTitle ?? connector.connector_type_id;
 };
 

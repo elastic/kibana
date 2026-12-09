@@ -30,6 +30,8 @@ import type { UseAllRelayAppBindings } from '../../data/relay_apps/use_relay_app
 import { useKibana } from '../../hooks/use_kibana';
 import type { Automation } from '../../data/automations/use_automations';
 
+// The option actions have their own tests; they need the ownership API these tests replace.
+jest.mock('../ownership/option_actions', () => ({ OptionActions: () => null }));
 jest.mock('../../data/automations/use_automations', () => ({
   AUTOMATIONS_LOAD_ERROR_TITLE: 'Failed to load automations',
   useAutomationRunsInRange: jest.fn(),
@@ -54,6 +56,15 @@ jest.mock('../../data/automations/use_automations', () => ({
   useUpdateAutomation: jest.fn(),
 }));
 jest.mock('../../hooks/use_kibana', () => ({ useKibana: jest.fn() }));
+let mockTeams: Array<{ slug: string; name: string; status: string }> = [];
+jest.mock('../../data/ownership/use_ownership_api', () => ({
+  useOwnershipTeams: () => ({ data: { teams: mockTeams } }),
+}));
+const mockAsk = jest.fn();
+let mockHasAgent = true;
+jest.mock('../knowledge/wiki/use_ask_nightshift', () => ({
+  useAskNightshiftMessage: () => (mockHasAgent ? mockAsk : undefined),
+}));
 let mockServiceAccount: { data?: Record<string, unknown> } = {};
 jest.mock('../../data/service_accounts/use_investigator_service_account', () => ({
   useInvestigatorServiceAccount: () => mockServiceAccount,
@@ -593,6 +604,129 @@ describe('AutomationsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear search and filters' }));
     expect(screen.getByText('Alert triage')).toBeInTheDocument();
     expect(screen.getByText('Weekly schedule')).toBeInTheDocument();
+  });
+
+  describe('teams', () => {
+    const teamAutomation = (id: string, name: string, teams?: string[]) => ({
+      id,
+      name,
+      isEnabled: true,
+      trigger: { rows: [{ kind: 'alert' }] },
+      runtime: { dailyDispatchLimit: 20 },
+      author: 'alice',
+      ...(teams ? { teams } : {}),
+    });
+    const mutateAsync = jest.fn();
+
+    beforeEach(() => {
+      mockHasAgent = true;
+      mockAsk.mockClear();
+      mutateAsync.mockReset().mockResolvedValue({});
+      (useUpdateAutomation as jest.Mock).mockReturnValue({
+        mutate: jest.fn(),
+        mutateAsync,
+        isLoading: false,
+      });
+      mockTeams = [
+        { slug: 'payments', name: 'Payments', status: 'confirmed' },
+        { slug: 'search', name: 'Search', status: 'suggested' },
+      ];
+      mockUseFetchAutomations.mockReturnValue({
+        data: {
+          automations: [
+            teamAutomation('a1', 'Alert triage', ['payments']),
+            teamAutomation('a2', 'Weekly schedule'),
+            teamAutomation('a3', 'Latency watch'),
+          ],
+        },
+        isInitialLoading: false,
+      });
+    });
+
+    it('shows the team of each automation in a column, and nothing when there is none', () => {
+      renderPage();
+
+      expect(screen.getAllByTestId('nightshiftTeamCell')).toHaveLength(1);
+      expect(screen.getByTestId('nightshiftTeamLink-payments')).toHaveTextContent('Payments');
+    });
+
+    it('filters by team from the URL, with a No team choice', async () => {
+      const { history } = renderPage('/automations?team=payments');
+
+      expect(screen.getByText('Alert triage')).toBeInTheDocument();
+      expect(screen.queryByText('Weekly schedule')).not.toBeInTheDocument();
+
+      history.push('/automations?team=none');
+      await waitFor(() => expect(screen.getByText('Weekly schedule')).toBeInTheDocument());
+      expect(screen.getByText('Latency watch')).toBeInTheDocument();
+      expect(screen.queryByText('Alert triage')).not.toBeInTheDocument();
+    });
+
+    it('writes the picked team to the URL', async () => {
+      const { history } = renderPage();
+
+      fireEvent.click(screen.getByTestId('automationTeamFilter'));
+      fireEvent.click(await screen.findByTestId('automationTeamFilterOption-payments'));
+
+      await waitFor(() => expect(history.location.search).toBe('?team=payments'));
+    });
+
+    it('offers to add existing automations or ask for help when the filtered team has none', () => {
+      renderPage('/automations?team=search');
+
+      expect(screen.getByTestId('automationsTeamEmptyState')).toBeInTheDocument();
+      expect(screen.getByText('Search has no automations yet')).toBeInTheDocument();
+      expect(screen.getByTestId('automationsTeamEmptyAddExisting')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('automationsTeamEmptyHelp'));
+      expect(mockAsk).toHaveBeenCalledWith(
+        'Help the Search team set up automations.'
+      );
+    });
+
+    it('assigns the picked un-teamed automations to the team', async () => {
+      renderPage('/automations?team=search');
+
+      fireEvent.click(screen.getByTestId('automationsTeamEmptyAddExisting'));
+      // Only automations without a team are listed.
+      expect(await screen.findByText('Weekly schedule')).toBeInTheDocument();
+      expect(screen.queryByText('Alert triage')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByText('Weekly schedule'));
+      fireEvent.click(screen.getByTestId('automationsTeamEmptySave'));
+
+      await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
+      expect(mutateAsync).toHaveBeenCalledWith({
+        id: 'a2',
+        body: { name: 'Weekly schedule', teams: ['search'] },
+      });
+    });
+
+    it('hides the agent action when there is no agent', () => {
+      mockHasAgent = false;
+      renderPage('/automations?team=search');
+
+      expect(screen.getByTestId('automationsTeamEmptyAddExisting')).toBeInTheDocument();
+      expect(screen.queryByTestId('automationsTeamEmptyHelp')).not.toBeInTheDocument();
+    });
+
+    it('keeps the generic empty state when other filters are applied too', () => {
+      renderPage('/automations?team=search');
+      fireEvent.change(screen.getByTestId('automationsSearch'), { target: { value: 'zzz' } });
+
+      expect(screen.queryByTestId('automationsTeamEmptyState')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Clear search and filters' })).toBeInTheDocument();
+    });
+
+    it('has no team prompt without a team filter', () => {
+      mockUseFetchAutomations.mockReturnValue({
+        data: { automations: [] },
+        isInitialLoading: false,
+      });
+      renderPage();
+
+      expect(screen.queryByTestId('automationsTeamEmptyState')).not.toBeInTheDocument();
+      expect(screen.getByTestId('automationsEmptyState')).toBeInTheDocument();
+    });
   });
 
   it('shows an error state and lets the user retry after loading fails', () => {

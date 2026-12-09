@@ -103,19 +103,22 @@ const toSectionState = ({
 export const useInvestigationSections = ({
   query,
   teams,
+  services,
   updatedAfter,
   updatedBefore,
 }: {
   query?: string;
   /** Owning team slugs; `none` matches investigations without a team. */
   teams?: string[];
+  /** Services the investigation concerns (any of them). */
+  services?: string[];
   /** Only investigations last modified within this window (ISO 8601). */
   updatedAfter?: string;
   updatedBefore?: string;
 } = {}): InvestigationSectionsResult => {
   const updatedWindow = { updatedAfter, updatedBefore };
   // Changing any filter starts a different list, so it is not a finished investigation.
-  const filterKey = JSON.stringify([query, teams, updatedAfter, updatedBefore]);
+  const filterKey = JSON.stringify([query, teams, services, updatedAfter, updatedBefore]);
   const { http, agenticInvestigations } = useKibana().services;
 
   // A running investigation's `updated_at` does not move with tool calls, so a window ending at
@@ -126,6 +129,7 @@ export const useInvestigationSections = ({
     inProgress: true,
     query,
     teams,
+    services,
     ...inProgressWindow,
     refetchInterval: IN_PROGRESS_REFETCH_INTERVAL_MS,
   });
@@ -138,24 +142,28 @@ export const useInvestigationSections = ({
     ...tierSection('critical'),
     query,
     teams,
+    services,
     ...updatedWindow,
   });
   const high = useFetchInvestigations({
     ...tierSection('high'),
     query,
     teams,
+    services,
     ...updatedWindow,
   });
   const medium = useFetchInvestigations({
     ...tierSection('medium'),
     query,
     teams,
+    services,
     ...updatedWindow,
   });
   const low = useFetchInvestigations({
     ...tierSection('low'),
     query,
     teams,
+    services,
     ...updatedWindow,
   });
   const notRated = useFetchInvestigations({
@@ -163,6 +171,7 @@ export const useInvestigationSections = ({
     severities: ['none'],
     query,
     teams,
+    services,
     ...updatedWindow,
   });
 
@@ -171,6 +180,7 @@ export const useInvestigationSections = ({
     status: 'closed',
     query,
     teams,
+    services,
     ...updatedWindow,
   });
 
@@ -189,6 +199,7 @@ export const useInvestigationSections = ({
       'severityCounts',
       query,
       teams,
+      services,
       updatedAfter,
       updatedBefore,
     ],
@@ -201,6 +212,7 @@ export const useInvestigationSections = ({
           status: 'open',
           ...(query ? { query } : {}),
           ...(teams?.length ? { team: teams } : {}),
+          ...(services?.length ? { service: services } : {}),
           ...severityCountsTimeQuery,
         },
         signal,

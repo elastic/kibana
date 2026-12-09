@@ -63,6 +63,7 @@ export const TeamFilter = ({ selected, onChange, testSubject }: TeamFilterProps)
     <FilterDropdown
       label={TEAM_LABEL}
       emptyState={empty.team}
+      optionActions="team"
       options={options}
       multiple
       grouped

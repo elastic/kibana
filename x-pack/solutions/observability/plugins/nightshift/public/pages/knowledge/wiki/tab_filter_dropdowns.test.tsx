@@ -34,6 +34,8 @@ const pages = [
     updated_at: '2026-12-01T00:00:00.000Z',
   },
 ];
+// The option actions have their own tests; they need the ownership API these tests replace.
+jest.mock('../../ownership/option_actions', () => ({ OptionActions: () => null }));
 jest.mock('./use_wiki', () => ({
   useWikiPages: () => ({ data: { pages }, isLoading: false, isError: false }),
 }));

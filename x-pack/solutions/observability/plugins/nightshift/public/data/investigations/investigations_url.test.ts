@@ -58,6 +58,14 @@ describe('investigations_url', () => {
     });
   });
 
+  it('merges an old affected parameter into team and stops writing it', () => {
+    const state = parseInvestigationsSearch('?team=a&affected=b&affected=a');
+
+    expect(state.team).toEqual(['a', 'b']);
+    expect(state).not.toHaveProperty('affected');
+    expect(buildInvestigationsSearch(state)).toBe('?team=a&team=b');
+  });
+
   it('ignores a leftover tag parameter and never writes one', () => {
     const state = parseInvestigationsSearch('?tag=team%3Asearch');
 

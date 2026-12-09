@@ -6,13 +6,11 @@
  */
 
 import { css } from '@emotion/react';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   EuiBadge,
-  EuiButton,
   EuiButtonEmpty,
-  EuiEmptyPrompt,
-  EuiIllustration,
+  EuiLink,
   EuiPanel,
   EuiProgress,
   EuiSpacer,
@@ -22,7 +20,6 @@ import {
   useEuiTheme,
   type IconType,
 } from '@elastic/eui';
-import { notFound } from '@elastic/eui-illustrations';
 import { i18n } from '@kbn/i18n';
 import { MAX_TEXT_LENGTH } from '@kbn/significant-events-schema';
 import type {
@@ -38,7 +35,7 @@ import {
 import { NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { IconMark } from '../../../components/ui/icon_mark';
 import { CONNECT_SOURCES_TITLE } from './connect_sources_step';
-import { useStartOnboardingSuggestions } from './use_onboarding';
+import { useOnboarding, useStartOnboardingSuggestions } from './use_onboarding';
 
 const SOURCE_LABELS: Record<OnboardingSuggestion['source'], string> = {
   alert: i18n.translate('xpack.nightshift.onboarding.source.alert', { defaultMessage: 'Alert' }),
@@ -79,9 +76,11 @@ const INVESTIGATE_LABEL = i18n.translate('xpack.nightshift.onboarding.investigat
 export function OnboardingFirstInvestigationStep({
   execution,
   onInvestigationStarted,
+  investigationsHref,
 }: {
   execution: OnboardingSuggestionsExecution;
   onInvestigationStarted: (investigationId: string) => void;
+  investigationsHref?: string;
 }): React.ReactElement {
   const { euiTheme } = useEuiTheme();
   const [message, setMessage] = useState('');
@@ -90,15 +89,12 @@ export function OnboardingFirstInvestigationStep({
   const { startInvestigation, isStarting } = useStartInvestigation({
     onStarted: onInvestigationStarted,
   });
-  const retry = useStartOnboardingSuggestions();
   const isRunning = execution.status === 'running';
 
-  // A failed run and a run with nothing to suggest look the same: an empty state with a retry.
-  const suggestions = useMemo(
-    () => (execution.status === 'failed' ? [] : (execution.suggestions ?? [])),
-    [execution.status, execution.suggestions]
-  );
-  const hasSuggestions = suggestions.length > 0;
+  // Kept here, not in the list, so they survive the switch to the analyzing view and back.
+  const candidates = useRetainedSuggestions(execution);
+  const refresh = useCandidateRefresh(execution);
+  const hasCandidates = candidates.length > 0;
 
   const start = useCallback(
     (prompt: string, title?: string) => {
@@ -126,7 +122,8 @@ export function OnboardingFirstInvestigationStep({
     />
   );
 
-  if (isRunning) {
+  // A refresh over an existing list keeps the list (dimmed) instead of the analyzing view.
+  if (isRunning && !hasCandidates) {
     return (
       <div
         data-test-subj="nightshiftOnboardingFirstInvestigationStep"
@@ -161,73 +158,200 @@ export function OnboardingFirstInvestigationStep({
         gap: ${euiTheme.size.base};
       `}
     >
-      {hasSuggestions ? (
-        <SuggestionList
-          suggestions={suggestions}
-          isStarting={isStarting}
-          startingPrompt={startingPrompt}
-          onInvestigate={(suggestion) => start(suggestion.prompt, suggestion.title)}
-        />
-      ) : (
-        <EuiPanel
-          hasBorder
-          paddingSize="none"
-          data-test-subj="nightshiftOnboardingSuggestionsEmpty"
-        >
-          <EuiEmptyPrompt
-            titleSize="xs"
-            paddingSize="none"
-            color="transparent"
-            css={css`
-              max-inline-size: none;
-              width: 100%;
-              padding-block: ${euiTheme.size.l};
-              padding-inline: ${euiTheme.size.m};
-            `}
-            icon={
-              <EuiIllustration
-                type={notFound}
-                alt=""
-                fullWidth={false}
-                css={css`
-                  max-inline-size: 80px;
-                  margin-inline: auto;
-                `}
-              />
-            }
-            title={
-              <h3>
-                {i18n.translate('xpack.nightshift.onboarding.investigate.emptyTitle', {
-                  defaultMessage: 'No investigation suggestions found',
-                })}
-              </h3>
-            }
-            body={
-              <p>
-                {i18n.translate('xpack.nightshift.onboarding.investigate.emptySuggestionsBody', {
-                  defaultMessage:
-                    "Elastic nightshift couldn't find anything worth investigating in your data. Try again later, or ask your own question below.",
-                })}
-              </p>
-            }
-            actions={
-              <EuiButton
-                size="s"
-                iconType="refresh"
-                isLoading={retry.isLoading}
-                onClick={() => retry.start()}
-                data-test-subj="nightshiftOnboardingRetryButton"
-              >
-                {i18n.translate('xpack.nightshift.onboarding.investigate.retryButton', {
-                  defaultMessage: 'Try again',
-                })}
-              </EuiButton>
-            }
-          />
-        </EuiPanel>
-      )}
+      <InvestigationCandidates
+        suggestions={candidates}
+        refresh={refresh}
+        isStarting={isStarting}
+        startingPrompt={startingPrompt}
+        onInvestigate={(suggestion) => start(suggestion.prompt, suggestion.title)}
+        investigationsHref={investigationsHref}
+      />
       {compose}
     </div>
+  );
+}
+
+const CANDIDATES_TITLE = i18n.translate('xpack.nightshift.onboarding.candidates.title', {
+  defaultMessage: 'Things to investigate',
+});
+const CHECK_LABEL = i18n.translate('xpack.nightshift.onboarding.candidates.checkButton', {
+  defaultMessage: 'Check for new things to investigate',
+});
+const CHECKING_LABEL = i18n.translate('xpack.nightshift.onboarding.candidates.checking', {
+  defaultMessage: 'Checking…',
+});
+
+/** A list older than this is regenerated on landing; a younger one is only refetched. */
+export const CANDIDATES_STALE_AFTER_MS = 60 * 60 * 1000;
+
+/**
+ * The last candidates seen. A regeneration starts a new execution without suggestions, and the
+ * list should stay on screen (dimmed) until the new results replace it.
+ */
+const useRetainedSuggestions = (execution: OnboardingSuggestionsExecution) => {
+  const retained = useRef<OnboardingSuggestion[]>([]);
+  if (execution.status === 'succeeded' && execution.suggestions) {
+    retained.current = execution.suggestions;
+  } else if (execution.status === 'failed') {
+    retained.current = [];
+  }
+  return retained.current;
+};
+
+/**
+ * Candidates are the onboarding agent's suggestions (the latest onboarding workflow execution).
+ * On landing: regenerate when the list is empty or old, otherwise just refetch it. Regenerating
+ * is one request at a time, so neither the button nor landing can start a duplicate.
+ */
+const useCandidateRefresh = (execution: OnboardingSuggestionsExecution) => {
+  const { refetch } = useOnboarding();
+  const { regenerate, isLoading } = useStartOnboardingSuggestions();
+  const hasLanded = useRef(false);
+
+  useEffect(() => {
+    if (hasLanded.current) return;
+    hasLanded.current = true;
+    if (execution.status === 'running') return;
+    const finishedAt = Date.parse(execution.finished_at ?? execution.started_at ?? '');
+    const isOld = !Number.isNaN(finishedAt) && Date.now() - finishedAt > CANDIDATES_STALE_AFTER_MS;
+    const isEmpty = execution.status === 'failed' || (execution.suggestions ?? []).length === 0;
+    if (isEmpty || isOld) {
+      regenerate();
+    } else {
+      void refetch();
+    }
+  }, [execution, refetch, regenerate]);
+
+  return { regenerate, isRefreshing: isLoading || execution.status === 'running' };
+};
+
+/**
+ * Up to five things to investigate, with a button to ask the agent for a fresh list, a calm empty
+ * state, and a link to all investigations.
+ */
+export function InvestigationCandidates({
+  suggestions,
+  refresh: { regenerate, isRefreshing },
+  isStarting,
+  startingPrompt,
+  onInvestigate,
+  investigationsHref,
+}: {
+  /** The candidates to list, kept by the caller while a refresh runs. */
+  suggestions: OnboardingSuggestion[];
+  refresh: ReturnType<typeof useCandidateRefresh>;
+  isStarting: boolean;
+  startingPrompt: string | undefined;
+  onInvestigate: (suggestion: OnboardingSuggestion) => void;
+  investigationsHref?: string;
+}): React.ReactElement {
+  const { euiTheme } = useEuiTheme();
+  const seeAll = investigationsHref ? (
+    <EuiLink href={investigationsHref} data-test-subj="nightshiftOnboardingSeeAllInvestigations">
+      {i18n.translate('xpack.nightshift.onboarding.candidates.seeAll', {
+        defaultMessage: 'See all investigations',
+      })}
+    </EuiLink>
+  ) : null;
+
+  return (
+    <section data-test-subj="nightshiftOnboardingCandidates" aria-busy={isRefreshing}>
+      <div
+        css={css`
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: ${euiTheme.size.s};
+          margin-bottom: ${euiTheme.size.s};
+        `}
+      >
+        <EuiTitle size="xs">
+          <h4>{CANDIDATES_TITLE}</h4>
+        </EuiTitle>
+        <EuiButtonEmpty
+          size="xs"
+          color="text"
+          iconType="sparkles"
+          isDisabled={isRefreshing}
+          isLoading={isRefreshing}
+          onClick={regenerate}
+          data-test-subj="nightshiftOnboardingCheckForNewButton"
+        >
+          {isRefreshing ? CHECKING_LABEL : CHECK_LABEL}
+        </EuiButtonEmpty>
+      </div>
+      {suggestions.length > 0 ? (
+        <div
+          css={css`
+            opacity: ${isRefreshing ? 0.6 : 1};
+            transition: opacity ${euiTheme.animation.normal};
+          `}
+          data-test-subj={isRefreshing ? 'nightshiftOnboardingCandidatesLoading' : undefined}
+        >
+          <SuggestionList
+            suggestions={suggestions}
+            isStarting={isStarting || isRefreshing}
+            startingPrompt={startingPrompt}
+            onInvestigate={onInvestigate}
+          />
+        </div>
+      ) : (
+        <EuiPanel hasBorder paddingSize="m" data-test-subj="nightshiftOnboardingSuggestionsEmpty">
+          <EuiText size="s" color="subdued">
+            <p>
+              {i18n.translate('xpack.nightshift.onboarding.candidates.empty', {
+                defaultMessage: 'Nothing new to investigate right now. Nightshift keeps watching.',
+              })}{' '}
+              {seeAll}
+            </p>
+          </EuiText>
+        </EuiPanel>
+      )}
+      {suggestions.length > 0 && seeAll && (
+        <>
+          <EuiSpacer size="s" />
+          {seeAll}
+        </>
+      )}
+    </section>
+  );
+}
+
+/** The candidates on the automation step, above the investigation that already ran. */
+export function AutomationStepCandidates({
+  execution,
+  excludeTitle,
+  investigationsHref,
+  onInvestigationStarted,
+}: {
+  execution: OnboardingSuggestionsExecution;
+  excludeTitle?: string;
+  investigationsHref?: string;
+  onInvestigationStarted: (investigationId: string) => void;
+}): React.ReactElement {
+  const [startingPrompt, setStartingPrompt] = useState<string | undefined>();
+  const { startInvestigation, isStarting } = useStartInvestigation({
+    onStarted: onInvestigationStarted,
+  });
+  const retained = useRetainedSuggestions(execution);
+  const refresh = useCandidateRefresh(execution);
+  const suggestions = useMemo(
+    () => retained.filter((suggestion) => suggestion.title !== excludeTitle),
+    [retained, excludeTitle]
+  );
+  return (
+    <InvestigationCandidates
+      suggestions={suggestions}
+      refresh={refresh}
+      isStarting={isStarting}
+      startingPrompt={startingPrompt}
+      investigationsHref={investigationsHref}
+      onInvestigate={(suggestion) => {
+        if (isStarting) return;
+        setStartingPrompt(suggestion.prompt);
+        startInvestigation(suggestion.prompt, suggestion.title);
+      }}
+    />
   );
 }
 

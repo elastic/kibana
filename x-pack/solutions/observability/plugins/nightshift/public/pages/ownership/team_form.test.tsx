@@ -13,6 +13,8 @@ import type { OwnershipTeam } from '@kbn/nightshift-investigations-plugin/common
 import { useOwnershipTeams } from '../../data/ownership/use_ownership_api';
 import { HELP_TEXT, PLACEHOLDERS, TeamFormFlyout, fieldError } from './team_form';
 
+// The option actions have their own tests; they need the ownership API these tests replace.
+jest.mock('./option_actions', () => ({ OptionActions: () => null }));
 jest.mock('../../data/ownership/use_ownership_api');
 
 const team = (slug: string, name: string): OwnershipTeam => ({

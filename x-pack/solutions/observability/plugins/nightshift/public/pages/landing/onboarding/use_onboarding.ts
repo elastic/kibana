@@ -43,11 +43,11 @@ export const useStartOnboardingSuggestions = () => {
 
   const { isLoading, mutate } = useMutation({
     mutationKey: START_SUGGESTIONS_MUTATION_KEY,
-    mutationFn: async (refetch?: RefetchOnboarding) => {
+    mutationFn: async ({ refetch, force }: { refetch?: RefetchOnboarding; force?: boolean }) => {
       if (!investigationsClient) {
         throw new Error('Nightshift investigations plugin is unavailable');
       }
-      if (refetch) {
+      if (refetch && !force) {
         const { data } = await refetch({ throwOnError: true });
         if (!data?.execution?.needs_refresh) return;
       }
@@ -72,11 +72,19 @@ export const useStartOnboardingSuggestions = () => {
     isLoading,
     start: (refetch?: RefetchOnboarding, onReuseSuggestions?: () => void) => {
       if (queryClient.isMutating({ mutationKey: START_SUGGESTIONS_MUTATION_KEY })) return;
-      mutate(refetch, {
-        onSuccess: (execution) => {
-          if (!execution) onReuseSuggestions?.();
-        },
-      });
+      mutate(
+        { refetch },
+        {
+          onSuccess: (execution) => {
+            if (!execution) onReuseSuggestions?.();
+          },
+        }
+      );
+    },
+    /** Asks the agent for a fresh candidate list now, even if the current one is still valid. */
+    regenerate: () => {
+      if (queryClient.isMutating({ mutationKey: START_SUGGESTIONS_MUTATION_KEY })) return;
+      mutate({ force: true });
     },
   };
 };

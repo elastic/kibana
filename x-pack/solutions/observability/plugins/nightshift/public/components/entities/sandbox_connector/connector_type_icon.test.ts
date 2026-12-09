@@ -5,10 +5,16 @@
  * 2.0.
  */
 
+import { SCAN_SOURCE_BY_CONNECTOR_TYPE } from '@kbn/nightshift-investigations-plugin/common';
 import { scanSourceIcon } from './connector_type_icon';
 
 describe('scanSourceIcon', () => {
   it('shows the Elasticsearch logo for the data scan, which has no connector type', () => {
+    expect(scanSourceIcon('elasticsearch')).toBe('logoElasticsearch');
+  });
+
+  it('keeps the Elasticsearch logo now that the connector type is a scan source too', () => {
+    expect(SCAN_SOURCE_BY_CONNECTOR_TYPE['.elasticsearch']).toBe('elasticsearch');
     expect(scanSourceIcon('elasticsearch')).toBe('logoElasticsearch');
   });
 

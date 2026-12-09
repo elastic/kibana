@@ -259,6 +259,7 @@ export const KnowledgeSection = ({ filter, name }: { filter: KnowledgeFilter; na
               <EuiFlexItem grow={false}>
                 <EuiButtonEmpty
                   size="s"
+                  flush="left"
                   iconType="sparkles"
                   onClick={() => askMessage(askFindKnowledge(team ? 'team' : 'service', name))}
                   data-test-subj="nightshiftKnowledgeFindKnowledge"
@@ -270,15 +271,17 @@ export const KnowledgeSection = ({ filter, name }: { filter: KnowledgeFilter; na
               </EuiFlexItem>
             ) : null}
             <EuiFlexItem grow={false}>
-              <EuiLink
-                href={href}
-                onClick={inAppClick(href)}
-                data-test-subj="nightshiftKnowledgeViewInWiki"
-              >
-                {i18n.translate('xpack.nightshift.ownershipPages.knowledge.openWiki', {
-                  defaultMessage: 'Open the wiki →',
-                })}
-              </EuiLink>
+              <EuiText size="s">
+                <EuiLink
+                  href={href}
+                  onClick={inAppClick(href)}
+                  data-test-subj="nightshiftKnowledgeViewInWiki"
+                >
+                  {i18n.translate('xpack.nightshift.ownershipPages.knowledge.openWiki', {
+                    defaultMessage: 'Open the wiki →',
+                  })}
+                </EuiLink>
+              </EuiText>
             </EuiFlexItem>
           </EuiFlexGroup>
         </div>
@@ -323,16 +326,18 @@ export const KnowledgeSection = ({ filter, name }: { filter: KnowledgeFilter; na
             <EntryRow key={node.id} node={node} />
           ))}
           <EuiSpacer size="s" />
-          <EuiLink
-            href={href}
-            onClick={inAppClick(href)}
-            data-test-subj="nightshiftKnowledgeViewInWiki"
-          >
-            {i18n.translate('xpack.nightshift.ownershipPages.knowledge.viewAll', {
-              defaultMessage: 'View all {count} in the wiki →',
-              values: { count: shown.length },
-            })}
-          </EuiLink>
+          <EuiText size="s">
+            <EuiLink
+              href={href}
+              onClick={inAppClick(href)}
+              data-test-subj="nightshiftKnowledgeViewInWiki"
+            >
+              {i18n.translate('xpack.nightshift.ownershipPages.knowledge.viewAll', {
+                defaultMessage: 'View all {count} in the wiki →',
+                values: { count: shown.length },
+              })}
+            </EuiLink>
+          </EuiText>
         </>
       )}
     </FlyoutSection>

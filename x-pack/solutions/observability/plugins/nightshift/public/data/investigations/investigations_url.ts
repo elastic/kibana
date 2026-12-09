@@ -16,12 +16,10 @@ export interface InvestigationsUrlState {
   query: string;
   severity: InvestigationsSeverityFilter[];
   state: InvestigationsStateFilter[];
-  /** Owning team slugs; `none` is investigations without a team. */
+  /** Team slugs, responsible or affected; `none` is investigations with neither. */
   team?: string[];
   /** Services the investigation concerns. */
   service?: string[];
-  /** Affected team slugs (any of them). */
-  affected?: string[];
   rangeFrom: string;
   rangeTo: string;
 }
@@ -106,7 +104,6 @@ export const buildInvestigationsSearch = ({
   state,
   team = [],
   service = [],
-  affected = [],
   rangeFrom,
   rangeTo,
 }: InvestigationsUrlState): string => {
@@ -126,9 +123,6 @@ export const buildInvestigationsSearch = ({
   }
   for (const value of service) {
     params.append('service', value);
-  }
-  for (const value of affected) {
-    params.append('affected', value);
   }
   if (rangeFrom !== DEFAULT_INVESTIGATIONS_TIME_RANGE.from) {
     params.set('rangeFrom', rangeFrom);
@@ -169,9 +163,11 @@ export const parseInvestigationsSearch = (search: string): InvestigationsUrlStat
   const rangeFrom = params.get('rangeFrom') ?? DEFAULT_INVESTIGATIONS_TIME_RANGE.from;
   const rangeTo = params.get('rangeTo') ?? DEFAULT_INVESTIGATIONS_TIME_RANGE.to;
 
-  const team = params.getAll('team').filter(Boolean);
+  // Older links had a separate `affected` filter; it is part of Team now.
+  const team = [
+    ...new Set([...params.getAll('team'), ...params.getAll('affected')].filter(Boolean)),
+  ];
   const service = params.getAll('service').filter(Boolean);
-  const affected = params.getAll('affected').filter(Boolean);
 
   return {
     query,
@@ -179,7 +175,6 @@ export const parseInvestigationsSearch = (search: string): InvestigationsUrlStat
     state,
     ...(team.length ? { team } : {}),
     ...(service.length ? { service } : {}),
-    ...(affected.length ? { affected } : {}),
     rangeFrom,
     rangeTo,
   };

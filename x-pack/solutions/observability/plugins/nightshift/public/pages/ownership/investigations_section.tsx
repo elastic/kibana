@@ -150,19 +150,19 @@ export const InvestigationsSection = ({
       ) : (
         rows.map((item) => <InvestigationLine key={item.id} item={item} />)
       )}
-      <EuiSpacer size="xs" />
-      <EuiLink
-        href={href}
-        onClick={inAppClick(href)}
-        data-test-subj="nightshiftFlyoutInvestigationsViewAll"
-      >
-        <EuiText size="xs">
+      <EuiSpacer size="s" />
+      <EuiText size="s">
+        <EuiLink
+          href={href}
+          onClick={inAppClick(href)}
+          data-test-subj="nightshiftFlyoutInvestigationsViewAll"
+        >
           {i18n.translate('xpack.nightshift.investigationsSection.viewAll', {
             defaultMessage: '{count, plural, =0 {View investigations} other {View all #}}',
             values: { count },
           })}
-        </EuiText>
-      </EuiLink>
+        </EuiLink>
+      </EuiText>
     </FlyoutSection>
   );
 };

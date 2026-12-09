@@ -73,6 +73,8 @@ export const SLACK_THREAD_ACTION: SlackActionFormValues = { target: 'thread', de
 export interface AutomationFormValues {
   name: string;
   tags: string[];
+  /** Team slugs. */
+  teams: string[];
   description: string;
   trigger?: TriggerFormValues;
   dailyDispatchLimit: string;
@@ -114,6 +116,7 @@ export const createTriggerFormValues = (kind: TriggerFormValues['kind']): Trigge
 export const createAutomationFormValues = (): AutomationFormValues => ({
   name: '',
   tags: [],
+  teams: [],
   description: '',
   trigger: undefined,
   dailyDispatchLimit: '20',
@@ -204,6 +207,7 @@ export const toAutomationFormValues = (automation: Automation): AutomationFormVa
   return {
     name: automation.name,
     tags: automation.tags ?? [],
+    teams: automation.teams ?? [],
     description: automation.description ?? '',
     trigger,
     dailyDispatchLimit:

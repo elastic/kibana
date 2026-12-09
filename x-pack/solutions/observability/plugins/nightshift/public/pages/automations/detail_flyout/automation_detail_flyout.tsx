@@ -38,6 +38,7 @@ import { useHistory, useLocation } from 'react-router-dom';
 import { cloneActionIcon, deleteActionIcon } from '../action_menu_icons';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { NIGHTSHIFT_APP_ROUTE } from '../../../../common/constants';
+import { TeamCell } from '../../../components/ui/team_cell';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useAllRelayAppBindings } from '../../../data/relay_apps/use_relay_app_bindings';
 import { useRuleCatalog } from '../../../data/rules/use_rule_catalog';
@@ -129,6 +130,15 @@ const labels = {
   }),
   description: i18n.translate('xpack.nightshift.automations.detail.description', {
     defaultMessage: 'Description',
+  }),
+  team: i18n.translate('xpack.nightshift.automations.detail.team', {
+    defaultMessage: 'Team',
+  }),
+  noTeam: i18n.translate('xpack.nightshift.automations.detail.noTeam', {
+    defaultMessage: 'None',
+  }),
+  changeTeam: i18n.translate('xpack.nightshift.automations.detail.changeTeam', {
+    defaultMessage: 'Change team',
   }),
   automationTags: i18n.translate('xpack.nightshift.automations.detail.automationTags', {
     defaultMessage: 'Automation tags',
@@ -643,6 +653,32 @@ export const AutomationDetailFlyout = ({
                         <EuiText size="s">{automation.description}</EuiText>
                       </FormSection>
                     )}
+                    <FormSection>
+                      <SectionHeader title={labels.team} />
+                      <EuiSpacer size="s" />
+                      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+                        <EuiFlexItem grow={false} data-test-subj="automationDetailTeams">
+                          {automation.teams?.length ? (
+                            <TeamCell metadata={{ teams: automation.teams }} />
+                          ) : (
+                            <EuiText size="s" color="subdued">
+                              {labels.noTeam}
+                            </EuiText>
+                          )}
+                        </EuiFlexItem>
+                        {canManage && !workflowRepairReason && (
+                          <EuiFlexItem grow={false}>
+                            <EuiButtonIcon
+                              iconType="pencil"
+                              size="xs"
+                              aria-label={labels.changeTeam}
+                              onClick={() => startEditing()}
+                              data-test-subj="automationDetailChangeTeam"
+                            />
+                          </EuiFlexItem>
+                        )}
+                      </EuiFlexGroup>
+                    </FormSection>
                     {Boolean(automation.tags?.length) && (
                       <FormSection>
                         <SectionHeader title={labels.automationTags} />

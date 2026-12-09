@@ -12,13 +12,15 @@ import { i18n } from '@kbn/i18n';
 import type { KnowledgeGraph, KnowledgeNode, KnowledgeNodeKind } from '../knowledge_graph';
 import { useKindColors } from '../kind_style';
 import { getKindLabel } from '../kind_labels';
+import { PopoverSelect } from '../../popover_select';
 import {
+  bubblesKey,
   deriveBubbles,
   layoutBubbles,
   prefersReducedMotion,
-  recencyOf,
   shouldFlourish,
   type ArrivalClock,
+  type ExploreLayout,
   type BubbleGrouping,
   type PlacedBubble,
   type Point,
@@ -75,7 +77,7 @@ export interface ExploreViewProps {
   onOpen?: (id: string) => void;
   /** onboarding: the small read-only card of a node. */
   renderCard?: (node: KnowledgeNode) => React.ReactNode;
-  /** Changes when the clock gains arrivals, so the order of bubbles is read again. */
+  /** Kept for callers: the layout no longer reorders by arrival, so nothing reads it. */
   arrivalsKey?: unknown;
   /** explore: full screen, held by the page (the URL) so it survives filter changes. */
   fullScreen?: boolean;
@@ -86,6 +88,69 @@ export interface ExploreViewProps {
 
 const KIND_ORDER: KnowledgeNodeKind[] = ['team', 'service', 'alert', 'postmortem', 'topic'];
 const NO_KINDS: ReadonlySet<KnowledgeNodeKind> = new Set();
+
+export type OnboardingGroup = 'team' | 'service' | 'type' | 'source';
+export const ONBOARDING_GROUPS: OnboardingGroup[] = ['team', 'service', 'type', 'source'];
+const ONBOARDING_GROUP_LABELS: Record<OnboardingGroup, string> = {
+  team: i18n.translate('xpack.nightshift.knowledge.explore.groupTeam', { defaultMessage: 'Team' }),
+  service: i18n.translate('xpack.nightshift.knowledge.explore.groupService', {
+    defaultMessage: 'Service',
+  }),
+  type: i18n.translate('xpack.nightshift.knowledge.explore.groupType', { defaultMessage: 'Type' }),
+  source: i18n.translate('xpack.nightshift.knowledge.explore.groupSource', {
+    defaultMessage: 'Source',
+  }),
+};
+const SEVERAL_SOURCES = 'several';
+
+/**
+ * How onboarding's four groupings sort a node into one group. Every node is one item, so a thing
+ * several sources found is placed once (under "Several sources" when grouped by source) and its
+ * bubble still shows every source's logo. Team is the map's own grouping (none here).
+ */
+export const onboardingGroupingOf = (
+  group: Exclude<OnboardingGroup, 'team'>,
+  graph: Pick<KnowledgeGraph, 'byId'> & Partial<Pick<KnowledgeGraph, 'neighbours'>>,
+  kindLabel: (kind: KnowledgeNodeKind) => string,
+  sourceLabel: (source: string) => string
+): BubbleGrouping => ({
+  assign: (node) => {
+    if (group === 'type') {
+      return node.kind;
+    }
+    if (group === 'source') {
+      const sources = node.sources ?? [];
+      return sources.length > 1 ? SEVERAL_SOURCES : (sources[0] ?? 'none');
+    }
+    // Service: a service is its own group, an entry sits with the service it is about.
+    if (node.kind === 'service') {
+      return node.id;
+    }
+    const about = [...(graph.neighbours?.get(node.id) ?? [])]
+      .map((id) => graph.byId.get(id))
+      .find((other) => other?.kind === 'service');
+    return about ? about.id : `kind:${node.kind}`;
+  },
+  labelOf: (value) => {
+    if (group === 'type') {
+      return kindLabel(value as KnowledgeNodeKind);
+    }
+    if (group === 'source') {
+      return value === SEVERAL_SOURCES
+        ? i18n.translate('xpack.nightshift.knowledge.explore.severalSources', {
+            defaultMessage: 'Several sources',
+          })
+        : value === 'none'
+          ? i18n.translate('xpack.nightshift.knowledge.explore.noSource', {
+              defaultMessage: 'No source',
+            })
+          : sourceLabel(value);
+    }
+    return value.startsWith('kind:')
+      ? kindLabel(value.slice('kind:'.length) as KnowledgeNodeKind)
+      : (graph.byId.get(value)?.label ?? value);
+  },
+});
 
 /** What a bubble's caption says under its name. */
 export const bubbleCountText = (bubble: Pick<PlacedBubble, 'count' | 'countOf'>): string =>
@@ -171,7 +236,6 @@ export const ExploreView = ({
   selectedId,
   onOpen,
   renderCard,
-  arrivalsKey,
   fullScreen = false,
   onFullScreenChange,
   toolbar,
@@ -203,24 +267,35 @@ export const ExploreView = ({
   const [selected, setSelected] = useState<ReadonlySet<KnowledgeNodeKind>>(NO_KINDS);
   const [card, setCard] = useState<{ id: string; at: Point }>();
 
-  const recency = useMemo(
-    () => (clock ? recencyOf(clock.arrivals()) : undefined),
-    // The clock is mutable: a new arrivals key means new arrivals.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [clock, arrivalsKey, graph]
-  );
-  // Picked kinds are all that is drawn; the bubbles pack again around them (and ease there).
-  const layout = useMemo(
+  // Onboarding's own Group by, in full screen only: four ways to regroup what the scans found.
+  const [groupKey, setGroupKey] = useState<OnboardingGroup>('team');
+  const onboardingGrouping = useMemo(
     () =>
-      layoutBubbles(
-        deriveBubbles(graph, {
-          grouping,
-          recency,
-          show: selected.size > 0 ? (node) => selected.has(node.kind) : undefined,
-        })
-      ),
-    [graph, grouping, recency, selected]
+      showcase && full.active && groupKey !== 'team'
+        ? onboardingGroupingOf(groupKey, graph, kindLabel, (source) => sourceInfo(source).label)
+        : undefined,
+    // The labels only name groups; a new source colour must not regroup.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [showcase, full.active, groupKey, graph, kindLabel]
   );
+  const effectiveGrouping = grouping ?? onboardingGrouping;
+  // Picked kinds are all that is drawn; the bubbles pack again around them (and ease there). The
+  // layout is stable: bubbles and members keep their places as things arrive, and when nothing
+  // about the bubbles changed the same layout object is kept, so nothing downstream recomputes.
+  const lastLayout = useRef<{ key: string; layout: ExploreLayout }>();
+  const layout = useMemo(() => {
+    const bubbles = deriveBubbles(graph, {
+      grouping: effectiveGrouping,
+      show: selected.size > 0 ? (node) => selected.has(node.kind) : undefined,
+    });
+    const key = bubblesKey(bubbles);
+    if (lastLayout.current?.key === key) {
+      return lastLayout.current.layout;
+    }
+    const next = layoutBubbles(bubbles, lastLayout.current?.layout);
+    lastLayout.current = { key, layout: next };
+    return next;
+  }, [graph, effectiveGrouping, selected]);
   const colorOf = useCallback(
     (node: KnowledgeNode) => colorOfProp?.(node) ?? kindColors[node.kind] ?? kindColors.topic,
     [colorOfProp, kindColors]
@@ -248,6 +323,15 @@ export const ExploreView = ({
       canvas.current?.fit();
     }
   }, [selected, layout]);
+
+  // Regrouping frames the new picture, easing there (the dots tween to their new places).
+  const lastGroupKey = useRef(groupKey);
+  useEffect(() => {
+    if (lastGroupKey.current !== groupKey) {
+      lastGroupKey.current = groupKey;
+      canvas.current?.fit();
+    }
+  }, [groupKey, layout]);
 
   const kinds = useMemo(
     () => kindRowsOf(graph.nodes, kindCounts, kindLabel, kindColors),
@@ -369,6 +453,22 @@ export const ExploreView = ({
             `}
           >
             <TitleChip total={total} busy={busy} done={done} />
+            {showcase && full.active ? (
+              <EuiPanel paddingSize="xs" hasShadow data-test-subj="nightshiftExploreControls">
+                <PopoverSelect<OnboardingGroup>
+                  label={i18n.translate('xpack.nightshift.knowledge.explore.groupBy', {
+                    defaultMessage: 'Group by',
+                  })}
+                  options={ONBOARDING_GROUPS.map((value) => ({
+                    value,
+                    label: ONBOARDING_GROUP_LABELS[value],
+                  }))}
+                  value={groupKey}
+                  onChange={setGroupKey}
+                  testSubject="nightshiftExploreOnboardingGroupBy"
+                />
+              </EuiPanel>
+            ) : null}
             {mode === 'explore' && controls ? (
               <EuiPanel paddingSize="xs" hasShadow data-test-subj="nightshiftExploreControls">
                 {controls}

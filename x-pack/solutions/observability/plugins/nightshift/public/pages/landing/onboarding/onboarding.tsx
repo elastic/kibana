@@ -28,6 +28,7 @@ import {
 } from '../../../common/url_params';
 import { useIsMobile } from '../../../hooks/use_is_mobile';
 import { useSuppressScanToasts } from '../../../data/source_scan/scan_toast';
+import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useStartDataScan } from '../../../data/source_scan/use_start_data_scan';
 import { useSessionScanIds } from '../../../components/entities/sandbox_connector/use_scan_feed';
@@ -47,7 +48,10 @@ import {
 } from '../../../data/service_accounts/use_investigator_service_account';
 import { ADD_DATA_TITLE, OnboardingAddDataStep } from './add_data_step';
 import { CONNECT_SOURCES_TITLE, OnboardingConnectSourcesStep } from './connect_sources_step';
-import { OnboardingFirstInvestigationStep } from './first_investigation_step';
+import {
+  AutomationStepCandidates,
+  OnboardingFirstInvestigationStep,
+} from './first_investigation_step';
 import { OnboardingAutomationStep } from './automation_step';
 import { useOnboarding, useStartOnboardingSuggestions } from './use_onboarding';
 import { useFetchAutomations } from '../../../data/automations/use_automations';
@@ -131,7 +135,8 @@ export function NightshiftOnboarding({
   const isMobile = useIsMobile();
   const isScanning = useSessionScanIds().length > 0;
   const { startDataScan } = useStartDataScan();
-  const { agentBuilder } = useKibana().services;
+  const { agentBuilder, application } = useKibana().services;
+  const investigationsHref = application?.getUrlForApp(NIGHTSHIFT_APP_ID);
   const history = useHistory();
   const { search } = useLocation();
   const { data, isInitialLoading, refetch } = useOnboarding();
@@ -265,8 +270,9 @@ export function NightshiftOnboarding({
   const linkTo = (id: 'addData' | 'connectSources' | 'investigate') =>
     isReachable[id] && step !== id ? () => setStepOverride(id) : undefined;
 
-  // Moving on from Add data starts the data scan so the Connect sources graph is already filling.
-  // Fire and forget: a failed start never blocks the step change.
+  // Moving on from Add data starts the data scan so the Connect sources graph is already filling
+  // (landing there starts it too; the dedupe makes the second call a no-op). Fire and forget: a
+  // failed start never blocks the step change.
   const proceedFromAddData = () => {
     try {
       startDataScan();
@@ -473,6 +479,7 @@ export function NightshiftOnboarding({
             <OnboardingFirstInvestigationStep
               execution={execution}
               onInvestigationStarted={() => setStepOverride(undefined)}
+              investigationsHref={investigationsHref}
             />
           ) : (
             <OnboardingAutomationStep
@@ -481,6 +488,14 @@ export function NightshiftOnboarding({
               automations={automations.data?.automations ?? []}
               automationsAvailable={automationsHref != null}
               onInvestigationClick={openInvestigation}
+              candidates={
+                <AutomationStepCandidates
+                  execution={execution}
+                  excludeTitle={investigation.title}
+                  investigationsHref={investigationsHref}
+                  onInvestigationStarted={() => setStepOverride(undefined)}
+                />
+              }
             />
           )}
         </div>

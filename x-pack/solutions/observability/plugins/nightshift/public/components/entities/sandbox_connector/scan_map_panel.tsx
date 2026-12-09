@@ -355,6 +355,7 @@ export const ScanMapPanel = ({
             color="subdued"
             data-test-subj="nightshiftScanMapSummary"
             role="status"
+            css={{ fontVariantNumeric: 'tabular-nums' }}
           >
             {exploring
               ? i18n.translate('xpack.nightshift.scanMap.exploring', {

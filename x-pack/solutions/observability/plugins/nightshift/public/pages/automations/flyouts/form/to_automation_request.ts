@@ -64,6 +64,7 @@ export const toAutomationRequestBody = (
     name: values.name.trim(),
     ...(description ? { description } : {}),
     ...(values.tags.length ? { tags: values.tags } : {}),
+    ...(values.teams.length ? { teams: values.teams } : {}),
     isEnabled: values.isEnabled,
     trigger: { rows: [toTriggerRow(values.trigger)] },
     execution: {
@@ -138,6 +139,7 @@ export const toAutomationUpdateBody = (
     name: request.name,
     description: request.description ?? null,
     tags: request.tags ?? [],
+    teams: request.teams ?? [],
     trigger: isEqual(originalValues.trigger, values.trigger)
       ? automation.trigger
       : toUpdatedTrigger(request.trigger.rows[0], automation.trigger.rows),

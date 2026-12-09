@@ -57,10 +57,12 @@ import {
   getNightshiftInvestigationIdFromSearch,
   getNightshiftSearchQueryFromSearch,
   getNightshiftSeverityFromSearch,
+  getNightshiftServicesFromSearch,
   getNightshiftTeamsFromSearch,
   setNightshiftInvestigationIdParam,
   setNightshiftSearchQueryParam,
   setNightshiftSeverityParam,
+  setNightshiftServicesParam,
   setNightshiftTeamsParam,
 } from '../../common/url_params';
 import { DetectionSetupBanner } from './detection_setup_banner';
@@ -69,7 +71,8 @@ import { teamPath } from '../../common/ownership_urls';
 import { NightshiftHeader } from './header';
 import { useDetectionSetupBanner } from './use_detection_setup_banner';
 import { useInvestigationsTimeRange } from './use_investigations_time_range';
-import { ScanLearnedCards } from './scan_learned_cards';
+import { HomeRecommendations } from './home_recommendations';
+import { InvestigationServiceFilter } from '../investigations/investigation_filters';
 
 function isSeverity(value: string | undefined): value is Severity {
   return SEVERITY_OPTIONS.some((severity) => severity === value);
@@ -140,6 +143,11 @@ export function NightshiftApp({
   const rawSeverity = useMemo(() => getNightshiftSeverityFromSearch(search), [search]);
   const teamsParam = useMemo(() => getNightshiftTeamsFromSearch(search).join('\n'), [search]);
   const selectedTeams = useMemo(() => (teamsParam ? teamsParam.split('\n') : []), [teamsParam]);
+  const servicesParam = useMemo(() => getNightshiftServicesFromSearch(search).join('\n'), [search]);
+  const selectedServices = useMemo(
+    () => (servicesParam ? servicesParam.split('\n') : []),
+    [servicesParam]
+  );
   // Home speaks about one team once a single team is picked.
   const selectedTeam =
     selectedTeams.length === 1 && selectedTeams[0] !== NO_TEAM_VALUE ? selectedTeams[0] : undefined;
@@ -174,6 +182,7 @@ export function NightshiftApp({
   } = useInvestigationSections({
     query: debouncedSearchQuery,
     teams: selectedTeams.length ? selectedTeams : undefined,
+    services: selectedServices.length ? selectedServices : undefined,
     updatedAfter: updatedWindow.updatedAfter,
     updatedBefore: updatedWindow.updatedBefore,
   });
@@ -306,6 +315,15 @@ export function NightshiftApp({
       }
       const params = new URLSearchParams(history.location.search);
       setNightshiftTeamsParam(params, teams);
+      history.replace({ search: params.toString() });
+    },
+    [history]
+  );
+
+  const handleServicesChange = useCallback(
+    (services: string[]) => {
+      const params = new URLSearchParams(history.location.search);
+      setNightshiftServicesParam(params, services);
       history.replace({ search: params.toString() });
     },
     [history]
@@ -531,8 +549,6 @@ export function NightshiftApp({
         severityCounts={severityCounts}
       />
 
-      <ScanLearnedCards />
-
       {selectedTeamName && thingsToConfirm > 0 && (
         <EuiFlexGroup
           alignItems="center"
@@ -602,6 +618,15 @@ export function NightshiftApp({
           </EuiFilterGroup>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
+          <EuiFilterGroup compressed>
+            <InvestigationServiceFilter
+              selected={selectedServices}
+              onChange={handleServicesChange}
+              testSubject="nightshiftHomeService"
+            />
+          </EuiFilterGroup>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
           <NightshiftTimeRangePicker
             start={timeRange.from}
             end={timeRange.to}
@@ -652,6 +677,9 @@ export function NightshiftApp({
           />
         </div>
       )}
+
+      <EuiSpacer size="xl" />
+      <HomeRecommendations />
     </EuiFlexGroup>
   );
 }

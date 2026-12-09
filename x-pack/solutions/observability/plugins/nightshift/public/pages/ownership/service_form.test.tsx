@@ -12,6 +12,8 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { useOwnershipServices, useOwnershipTeams } from '../../data/ownership/use_ownership_api';
 import { ServiceFormFlyout } from './service_form';
 
+// The option actions have their own tests; they need the ownership API these tests replace.
+jest.mock('./option_actions', () => ({ OptionActions: () => null }));
 jest.mock('../../data/ownership/use_ownership_api');
 
 const renderForm = (onSave = jest.fn().mockResolvedValue({})) => {

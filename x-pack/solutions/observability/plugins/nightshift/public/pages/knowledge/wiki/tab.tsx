@@ -1125,6 +1125,7 @@ export function WikiTab() {
             defaultMessage: 'Team',
           })}
           emptyState={filterEmpty.team}
+          optionActions="team"
           options={dropdownOptions(
             'team',
             teams.map((team) => team.slug)
@@ -1142,6 +1143,7 @@ export function WikiTab() {
             defaultMessage: 'Service',
           })}
           emptyState={filterEmpty.service}
+          optionActions="service"
           options={dropdownOptions('service', serviceOptions)}
           values={liveFilters.service ?? []}
           onChangeMany={(values) => setFilter('service', values)}
