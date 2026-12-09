@@ -26,7 +26,6 @@ import { scoreMemoryOnlineEvalsStepCommonDefinition } from '../../../common/work
 import { scoreOnlineEvalsRoundStepCommonDefinition } from '../../../common/workflows/steps/score_online_evals_round';
 import { sendNotificationsStepCommonDefinition } from '../../../common/workflows/steps/send_notifications';
 import { sweepInvestigationFailuresStepCommonDefinition } from '../../../common/workflows/steps/sweep_investigation_failures';
-import { trackAlertOutcomeStepCommonDefinition } from '../../../common/workflows/steps/track_alert_outcome';
 import { wikiHydrateStepCommonDefinition } from '../../../common/workflows/steps/wiki_hydrate';
 import { wikiOptimizeStepCommonDefinition } from '../../../common/workflows/steps/wiki_optimize';
 import { nightshiftIcon } from './nightshift_icon';
@@ -82,10 +81,6 @@ export const investigationsStepDefinitions: readonly PublicStepDefinition[] = [
   }),
   createPublicStepDefinition({
     ...scoreMemoryOnlineEvalsStepCommonDefinition,
-    icon: nightshiftIcon,
-  }),
-  createPublicStepDefinition({
-    ...trackAlertOutcomeStepCommonDefinition,
     icon: nightshiftIcon,
   }),
 ];

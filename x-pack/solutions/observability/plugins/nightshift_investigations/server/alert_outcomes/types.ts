@@ -54,6 +54,20 @@ export const TRACKING_STATES = [
 ] as const;
 export type TrackingState = (typeof TRACKING_STATES)[number];
 
+export const TRACK_SKIP_REASONS = [
+  'disabled',
+  'unauthorized',
+  'unsupported_agent',
+  'replay',
+  'follow_up',
+  'local_alert_subject',
+  'already_tracked',
+  'no_round',
+  'model_unavailable',
+  'failed',
+] as const;
+export type TrackSkipReason = (typeof TRACK_SKIP_REASONS)[number];
+
 export const CHECK_STATUSES = ['firing', 'recovered', 'stale', 'unknown', 'error'] as const;
 export type CheckStatus = (typeof CHECK_STATUSES)[number];
 

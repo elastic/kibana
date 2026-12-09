@@ -38,7 +38,6 @@ import { createGatedSandboxStart } from './sandbox_gate';
 import { NIGHTSHIFT_INVESTIGATIONS_MANAGED_WORKFLOW_OWNER } from './lib/managed_workflows/constants';
 import { createEnsureFailureSweep } from './lib/managed_workflows/ensure_failure_sweep';
 import { sweepInvestigationFailuresStepDefinition } from './step_definitions/sweep_investigation_failures';
-import { trackAlertOutcomeStepDefinition } from './step_definitions/track_alert_outcome';
 import { createAlertOutcomeServices, type AlertOutcomeServices } from './alert_outcomes/deps';
 import { createIsAlertOutcomesEnabled } from './alert_outcomes/is_alert_outcomes_enabled';
 import { installStaticWorkflows } from './lib/managed_workflows/install_static_workflows';
@@ -669,9 +668,6 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           })
         );
         plugins.workflowsExtensions.registerStepDefinition(
-          trackAlertOutcomeStepDefinition(() => alertOutcomeServices)
-        );
-        plugins.workflowsExtensions.registerStepDefinition(
           handleInvestigationFailureStepDefinition({
             investigationLocator,
             getInvestigationsClient: this.getInvestigationsClient,
@@ -869,6 +865,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             this.getTaskManager,
             this.logger.get('purge')
           ),
+          getAlertOutcomeServices: () => alertOutcomeServices,
         },
         core,
         logger: this.logger,

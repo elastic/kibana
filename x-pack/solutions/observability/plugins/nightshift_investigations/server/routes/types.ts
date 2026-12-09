@@ -25,6 +25,7 @@ import type { DecisionTreeStore } from '../decision_trees/store';
 import type { MemoryPageStore } from '../memory/page_store';
 import type { KnowledgePurgeClient } from '../purge/purge_client';
 import type { KnowledgePurgeTasks } from '../purge/purge_task';
+import type { AlertOutcomeServices } from '../alert_outcomes/deps';
 import type { GetTriggerEmitter, SlackChannelBindingChecker } from '../types';
 import type { InvestigatorServiceAccountService } from '../lib/service_account/investigator_service_account';
 
@@ -86,4 +87,5 @@ export interface NightshiftInvestigationsRouteHandlerResources extends DefaultRo
   getSpaceId: (request: KibanaRequest) => string;
   getKnowledgePurgeClient: GetKnowledgePurgeClient;
   knowledgePurgeTasks: KnowledgePurgeTasks;
+  getAlertOutcomeServices: () => AlertOutcomeServices;
 }

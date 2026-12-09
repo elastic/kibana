@@ -19,8 +19,8 @@ import {
   type IdentityProposal,
   type ResolveResult,
   type TrackingRecord,
+  type TrackSkipReason,
 } from './types';
-import type { TrackSkipReason } from '../../common/workflows/steps/track_alert_outcome';
 
 const MAX_CONNECTORS = 50;
 const LOCAL_SUBJECT_TYPES = new Set(['alert', 'significant_event']);

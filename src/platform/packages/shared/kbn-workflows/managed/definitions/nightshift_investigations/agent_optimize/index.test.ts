@@ -131,17 +131,13 @@ describe('nightshift agent optimize workflow', () => {
             steps: [
               expect.objectContaining({
                 name: 'track_alert_outcome',
-                type: 'nightshift.alertOutcomes.track',
+                type: 'kibana.request',
                 with: expect.objectContaining({
-                  prompt: '{{ inputs.prompt }}',
-                  conversation_id: '{{ inputs.conversation_id }}',
-                  round_id: '{{ inputs.round_id }}',
-                  agent_id: '{{ inputs.agent_id }}',
-                  connector_id: '{{ inputs.connector_id }}',
-                  round_connector_id: '{{ inputs.round_connector_id }}',
-                  tool_calls: '${{ inputs.tool_calls }}',
-                  tool_results: '${{ inputs.tool_results }}',
-                  replay: '${{ inputs.replay }}',
+                  method: 'POST',
+                  path: '/s/{{ workflow.spaceId }}/internal/nightshift/alert_outcomes/_track',
+                  body: {
+                    execution_id: '{{ execution.id }}',
+                  },
                 }),
               }),
             ],
@@ -298,12 +294,13 @@ describe('nightshift agent optimize workflow', () => {
     );
     expect(agent?.stepType).toBe('nightshift.decisionTreeReinforce');
 
-    // Every step in the workflow is a leaf atomic step, and the reinforcement phase sits
-    // after the two optimizers — the ordering that keeps it out of the 120s branch budget.
-    const atomicStepIds = nodes
-      .filter((node) => node.type === 'atomic')
+    // Every step in the workflow is a leaf step (`atomic` for custom steps, `kibana.request` for
+    // the alert-outcomes internal call), and the reinforcement phase sits after the parallel
+    // branches — the ordering that keeps it out of the 120s branch budget.
+    const leafStepIds = nodes
+      .filter((node) => node.type === 'atomic' || node.type === 'kibana.request')
       .map((node) => (node as { stepId: string }).stepId);
-    expect(atomicStepIds).toEqual([
+    expect(leafStepIds).toEqual([
       'obtain_sandbox',
       'optimize_wiki',
       'optimize_memory',

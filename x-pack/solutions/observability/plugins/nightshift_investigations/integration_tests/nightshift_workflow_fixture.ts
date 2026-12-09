@@ -69,7 +69,7 @@ import { memoryOptimizeStepDefinition } from '../server/step_definitions/memory_
 import { obtainSandboxStepDefinition } from '../server/step_definitions/obtain_sandbox';
 import { resolveModelStepDefinition } from '../server/step_definitions/resolve_model';
 import { scoreMemoryOnlineEvalsStepDefinition } from '../server/step_definitions/score_memory_online_evals';
-import { trackAlertOutcomeStepDefinition } from '../server/step_definitions/track_alert_outcome';
+import { trackAlertOutcomeRoute } from '../server/routes/track_alert_outcome';
 import { trackInvestigationAlertOutcome } from '../server/alert_outcomes/track_investigation';
 
 jest.mock('../server/alert_outcomes/track_investigation', () => ({
@@ -245,13 +245,53 @@ export const createNightshiftWorkflowFixture = ({
 
   // A 200 from the agents route is what `nightshift.ensureInvestigationAgent` polls for, so the
   // real handler runs end to end (install, then poll) instead of retrying a 404 nine times.
-  const selfFetch = jest.fn(async () => ({
-    request: { url: 'http://localhost:5601/api/agent_builder/agents/reinforcement' },
-    response: new Response(JSON.stringify({ id: 'reinforcement-agent' }), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    }),
-  }));
+  // Alert-outcome tracking calls its own internal route via `kibana.request`, which dispatches into
+  // the real route handler backed by the fixture's in-flight execution store.
+  const trackAlertOutcomeHandler =
+    trackAlertOutcomeRoute['POST /internal/nightshift/alert_outcomes/_track'].handler;
+  const selfFetch = jest.fn(
+    async (
+      path: string,
+      options?: { headers?: Record<string, string>; body?: Record<string, unknown> }
+    ) => {
+      if (path.endsWith('/internal/nightshift/alert_outcomes/_track')) {
+        const result = await trackAlertOutcomeHandler({
+          request: {
+            spaceId: NIGHTSHIFT_SUPPORTED_SPACE_ID,
+            isInternalApiRequest: true,
+            headers: options?.headers ?? {},
+          },
+          params: { body: options?.body },
+          logger,
+          getSpaceId: () => NIGHTSHIFT_SUPPORTED_SPACE_ID,
+          getWorkflowsManagement: () => ({
+            management: {
+              getWorkflowExecution: async (id: string) =>
+                engine.workflowExecutionRepositoryMock.workflowExecutions.get(id) ?? null,
+            },
+          }),
+          getAlertOutcomeServices: () => ({
+            isEnabled: () => alertOutcomesEnabled,
+            getTrackDeps: async () => ({}) as never,
+          }),
+        } as never);
+        return {
+          request: { url: `http://localhost:5601${path}` },
+          response: new Response(JSON.stringify(result), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        };
+      }
+      return {
+        request: { url: 'http://localhost:5601/api/agent_builder/agents/reinforcement' },
+        response: new Response(JSON.stringify({ id: 'reinforcement-agent' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      };
+    }
+  );
   Object.assign(engine.fakeKibanaRequest, {
     headers: { authorization: 'ApiKey workflow-execution-test' },
     isFakeRequest: true,
@@ -375,10 +415,6 @@ export const createNightshiftWorkflowFixture = ({
       logger,
       isEnabled: () => wikiEnabled || memoryEnabled || decisionTreesEnabled,
     }),
-    trackAlertOutcomeStepDefinition(() => ({
-      isEnabled: () => alertOutcomesEnabled,
-      getTrackDeps: async () => ({}) as never,
-    })),
   ];
   const byId = new Map(definitions.map((definition) => [definition.id, definition]));
   engine.dependencies.workflowsExtensions.hasStepDefinition = jest.fn((stepType: string) =>

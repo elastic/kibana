@@ -153,18 +153,12 @@ steps:
       - name: alert_outcomes
         steps:
           - name: track_alert_outcome
-            type: nightshift.alertOutcomes.track
+            type: kibana.request
             with:
-              prompt: '{{ inputs.prompt }}'
-              conversation_id: '{{ inputs.conversation_id }}'
-              round_id: '{{ inputs.round_id }}'
-              agent_id: '{{ inputs.agent_id }}'
-              connector_id: '{{ inputs.connector_id }}'
-              round_connector_id: '{{ inputs.round_connector_id }}'
-              tool_calls: '${{ inputs.tool_calls }}'
-              tool_results: '${{ inputs.tool_results }}'
-              # ${{ }} keeps the boolean. Liquid `{{ }}` would render it as the string "true".
-              replay: '${{ inputs.replay }}'
+              method: POST
+              path: '/s/{{ workflow.spaceId }}/internal/nightshift/alert_outcomes/_track'
+              body:
+                execution_id: '{{ execution.id }}'
 
   # Decision-tree reinforcement is a sequential phase, not a third branch: it runs an agent
   # for up to 900s, and a parallel branch has no per-branch timeout of its own — it inherits
