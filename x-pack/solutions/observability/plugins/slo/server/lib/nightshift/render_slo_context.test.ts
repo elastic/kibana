@@ -6,10 +6,20 @@
  */
 
 import { MAX_RULE_TYPE_CONTEXT_LENGTH } from '@kbn/nightshift-investigations-plugin/common';
+import type { Summary } from '../../domain/models';
 import { createKQLCustomIndicator, createSLO } from '../../services/fixtures/slo';
 import { thirtyDaysRolling } from '../../services/fixtures/time_window';
 import type { RenderSloContextParams } from './render_slo_context';
 import { renderSloContext } from './render_slo_context';
+
+const summary: Summary = {
+  sliValue: 0.98951,
+  status: 'HEALTHY',
+  errorBudget: { initial: 0.02, consumed: 0.524, remaining: 0.476, isEstimated: false },
+  fiveMinuteBurnRate: 0,
+  oneHourBurnRate: 0,
+  oneDayBurnRate: 0,
+};
 
 const createParams = (overrides: Partial<RenderSloContextParams> = {}): RenderSloContextParams => ({
   slo: createSLO({
@@ -48,14 +58,7 @@ const createParams = (overrides: Partial<RenderSloContextParams> = {}): RenderSl
       isCurrentActionGroup: false,
     },
   ],
-  summaryNow: {
-    sliValue: 0.98951,
-    status: 'HEALTHY',
-    errorBudget: { initial: 0.02, consumed: 0.524, remaining: 0.476, isEstimated: false },
-    fiveMinuteBurnRate: 0,
-    oneHourBurnRate: 0,
-    oneDayBurnRate: 0,
-  },
+  summaryNow: summary,
   evidence: {
     from: '2026-12-07T13:17:00.000Z',
     to: '2026-12-07T14:17:00.000Z',
@@ -155,9 +158,21 @@ describe('renderSloContext', () => {
     const params = createParams();
     const text = renderSloContext({
       ...params,
-      summaryNow: { ...params.summaryNow, sliValue: -1 },
+      summaryNow: { ...summary, sliValue: -1 },
     });
 
     expect(text).toContain('  SLI: no data');
+  });
+
+  it('marks the summary and burn rates unavailable when they are missing', () => {
+    const [firstWindow] = createParams().windows;
+    const text = renderSloContext({
+      ...createParams(),
+      summaryNow: undefined,
+      windows: [{ ...firstWindow, long: { name: '1h' }, short: { name: '5m' } }],
+    });
+
+    expect(text).toContain('summary now: unavailable\n');
+    expect(text).toContain('long 1h n/a, short 5m n/a, current action group');
   });
 });

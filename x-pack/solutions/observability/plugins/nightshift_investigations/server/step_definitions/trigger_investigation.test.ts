@@ -122,14 +122,17 @@ describe('triggerInvestigationStepDefinition', () => {
         registry.register({ ruleTypeIds, provide });
         return { registry, getInternalEsClient: () => esClient as never, provide };
       };
-      const run = async (alertContext: ReturnType<typeof createAlertContext>) => {
+      const run = async (
+        alertContext: ReturnType<typeof createAlertContext>,
+        suppliedContext: Record<string, unknown> = { alerts: [suppliedAlert] }
+      ) => {
         const start = jest.fn().mockResolvedValue({ investigation_id: 'investigation-1' });
         const { definition } = createDefinition(start, undefined, alertContext);
         await definition.handler(
           createContext({
             subject_type: 'alert',
             subject_id: 'alert-1',
-            context: { alerts: [suppliedAlert] },
+            context: suppliedContext,
           })
         );
         return start;
@@ -170,6 +173,32 @@ describe('triggerInvestigationStepDefinition', () => {
           expect.anything()
         );
         expect(fetchInvestigationAlertSnapshots).not.toHaveBeenCalled();
+      });
+
+      it('keeps the other supplied alerts and context keys when it enriches the first alert', async () => {
+        (fetchClassicAlertSourceAsInternalUser as jest.Mock).mockResolvedValue(alertSource);
+        const otherAlert = { ...suppliedAlert, id: 'alert-2' };
+
+        const start = await run(createAlertContext(['slo.rules.burnRate']), {
+          alerts: [suppliedAlert, otherAlert],
+          service: 'checkout',
+        });
+
+        expect(start).toHaveBeenCalledWith(
+          expect.objectContaining({
+            context: {
+              service: 'checkout',
+              alerts: [
+                expect.objectContaining({
+                  id: 'alert-1',
+                  rule_type_context: '<slo_context>…</slo_context>',
+                }),
+                otherAlert,
+              ],
+            },
+          }),
+          expect.anything()
+        );
       });
 
       it('keeps the supplied alerts of a rule type without a provider', async () => {

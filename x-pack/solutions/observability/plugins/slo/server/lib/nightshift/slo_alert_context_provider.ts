@@ -113,6 +113,23 @@ const getEvidenceWindow = (windows: RuleWindow[], actionGroup: string): Duration
     );
 };
 
+const settle = async <T>(
+  logger: Logger,
+  description: string,
+  run: () => Promise<T>
+): Promise<T | undefined> => {
+  try {
+    return await run();
+  } catch (error) {
+    logger.warn(
+      `Could not compute the ${description} for the SLO alert context: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+    return undefined;
+  }
+};
+
 const findSlo = async (
   repository: SLODefinitionRepository,
   sloId: string
@@ -159,14 +176,16 @@ export const createSloAlertContextProvider = ({
       { name: `${index}-long`, duration: toDuration(longWindow) },
       { name: `${index}-short`, duration: toDuration(shortWindow) },
     ]);
-    const [burnRates, { summary }] = await Promise.all([
+    const [burnRates, summaryResult] = await Promise.all([
       lookbackWindows.length > 0
-        ? burnRatesClient.calculate(slo, instanceId, lookbackWindows, undefined, alertStartDate)
+        ? settle(logger, 'burn rates', () =>
+            burnRatesClient.calculate(slo, instanceId, lookbackWindows, undefined, alertStartDate)
+          )
         : Promise.resolve([]),
-      summaryClient.computeSummary({ slo, instanceId }),
+      settle(logger, 'summary', () => summaryClient.computeSummary({ slo, instanceId })),
     ]);
-    const burnRateOf = (name: string): number =>
-      burnRates.find((burnRate) => burnRate.name === name)?.burnRate ?? 0;
+    const burnRateOf = (name: string): number | undefined =>
+      burnRates?.find((burnRate) => burnRate.name === name)?.burnRate;
 
     const evidenceWindow = getEvidenceWindow(ruleWindows, actionGroup);
     const from = evidenceWindow
@@ -202,7 +221,7 @@ export const createSloAlertContextProvider = ({
         },
         isCurrentActionGroup: window.actionGroup === actionGroup,
       })),
-      summaryNow: summary,
+      summaryNow: summaryResult?.summary,
       evidence:
         from && queries
           ? { from: from.toISOString(), to: alertStartDate.toISOString(), queries }
