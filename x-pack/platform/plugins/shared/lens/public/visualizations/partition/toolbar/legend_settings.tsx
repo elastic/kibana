@@ -90,7 +90,6 @@ export const PartitionLegendSettings = ({
 
   return (
     <LegendSettings<PartitionLegendValue>
-      groupPosition={'none'}
       legendOptions={legendOptions}
       mode={layer.legendDisplay}
       onDisplayChange={onLegendDisplayChange}

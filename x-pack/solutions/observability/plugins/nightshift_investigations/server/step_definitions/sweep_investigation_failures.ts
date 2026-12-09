@@ -5,24 +5,17 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
-import { StepCategory } from '@kbn/workflows';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import {
-  investigationFailureSweepOutputSchema,
   sweepInvestigationFailures,
   type InvestigationFailureSweepDeps,
 } from '../lib/investigation_failure_sweep';
+import { sweepInvestigationFailuresStepCommonDefinition } from '../../common/workflows/steps/sweep_investigation_failures';
 
 /** Adapts the authenticated workflow step context to the failure sweep. */
 export const sweepInvestigationFailuresStepDefinition = (deps: InvestigationFailureSweepDeps) =>
   createServerStepDefinition({
-    id: 'nightshift.sweepInvestigationFailures',
-    label: 'Reconcile nightshift investigation failures',
-    description: 'Reports persisted failed, timed-out and cancelled investigation executions.',
-    category: StepCategory.Ai,
-    inputSchema: z.object({}),
-    outputSchema: investigationFailureSweepOutputSchema,
+    ...sweepInvestigationFailuresStepCommonDefinition,
     handler: async (context) => {
       const { workflow, execution, kibanaUrl } = context.contextManager.getContext();
       if (execution.isTestRun) return { output: { checked: 0, errors: 0, checkpoint: {} } };

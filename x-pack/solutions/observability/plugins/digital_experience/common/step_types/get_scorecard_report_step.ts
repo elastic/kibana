@@ -17,6 +17,8 @@ import { environmentParam, serviceNameParam } from '../param_schemas';
 import {
   ASSESSED_CORE_WEB_VITALS,
   CORE_WEB_VITALS_ASSESSMENT_STATUSES,
+  MAX_WORST_PAGE_LENGTH,
+  MAX_WORST_PAGES,
   MEASURE_UNITS,
   SCORECARD_SECTION_IDS,
   SCORECARD_VERDICTS,
@@ -28,6 +30,13 @@ export const GetScorecardReportStepTypeId = 'digital-experience.getScorecardRepo
 export const MAX_LOOKBACK_DAYS = 90;
 export const DEFAULT_LOOKBACK_DAYS = 7;
 const MAX_TIME_ZONE_LENGTH = 64;
+/** Bounds for a report passed in by a workflow, which is not validated by the runner. */
+const MAX_SECTIONS = 10;
+const MAX_SECTION_MEASURES = 50;
+/** The longest label, title and measure id: what the scorecard writes is short, and a PDF draws what it is given. */
+const MAX_LABEL_LENGTH = 256;
+const MAX_MEASURE_ID_LENGTH = 64;
+const MAX_ENVIRONMENTS = 200;
 
 export const InputSchema = lazySchema(() =>
   z.object({
@@ -54,6 +63,12 @@ export const InputSchema = lazySchema(() =>
       .describe(
         'How many full days ending yesterday to report on, compared with the same number before.'
       ),
+    only_on_regression: z
+      .boolean()
+      .default(false)
+      .describe(
+        'When true, `should_send` is true only if something got worse than in the previous period, or the run was started by hand.'
+      ),
     time_zone: z
       .string()
       .min(1)
@@ -63,27 +78,47 @@ export const InputSchema = lazySchema(() =>
   })
 );
 
-const PeriodSchema = lazySchema(() => z.object({ start: z.number(), end: z.number() }));
+/** The latest moment a timestamp of a report can be, the year 2100: later is not a date of a report. */
+const MAX_TIMESTAMP = 4102444800000;
+
+const TimestampSchema = lazySchema(() => z.number().int().min(0).max(MAX_TIMESTAMP));
+
+const PeriodSchema = lazySchema(() => z.object({ start: TimestampSchema, end: TimestampSchema }));
+
+/** The share of the samples of a vital that are of one rating. */
+const ShareSchema = lazySchema(() => z.number().min(0).max(1));
 
 const VitalRatingsSchema = lazySchema(() =>
   z.object({
-    good: z.number(),
-    needsImprovement: z.number(),
-    poor: z.number(),
+    good: ShareSchema,
+    needsImprovement: ShareSchema,
+    poor: ShareSchema,
   })
 );
 
 const CoreWebVitalsAssessmentSchema = lazySchema(() =>
   z.object({
     status: z.enum(CORE_WEB_VITALS_ASSESSMENT_STATUSES),
-    failing: z.array(z.enum(ASSESSED_CORE_WEB_VITALS)),
+    failing: z.array(z.enum(ASSESSED_CORE_WEB_VITALS)).max(ASSESSED_CORE_WEB_VITALS.length),
+  })
+);
+
+const WorstPageSchema = lazySchema(() =>
+  z.object({
+    page: z.string().min(1).max(MAX_WORST_PAGE_LENGTH),
+    pageLoads: z.number().int().min(0),
+    lcpP75Ms: z.number().min(0).nullable(),
+    inpP75Ms: z.number().min(0).nullable(),
+    clsP75: z.number().min(0).nullable(),
+    failing: z.array(z.enum(ASSESSED_CORE_WEB_VITALS)).max(ASSESSED_CORE_WEB_VITALS.length),
+    jsErrors: z.number().int().min(0).nullable(),
   })
 );
 
 const MeasureSchema = lazySchema(() =>
   z.object({
-    id: z.string(),
-    label: z.string(),
+    id: z.string().max(MAX_MEASURE_ID_LENGTH),
+    label: z.string().max(MAX_LABEL_LENGTH),
     unit: z.enum(MEASURE_UNITS),
     value: z.number().nullable(),
     previous: z.number().nullable(),
@@ -92,35 +127,59 @@ const MeasureSchema = lazySchema(() =>
     direction: z.enum(SCORECARD_VERDICTS),
     baseline: z.number().nullable(),
     baselineChange: z.number().nullable(),
-    sampleCount: z.number().nullable(),
+    sampleCount: z.number().int().min(0).nullable(),
     rating: z.enum(VITAL_RATINGS).nullable(),
     ratings: VitalRatingsSchema.nullable(),
   })
 );
 
-export const OutputSchema = lazySchema(() =>
+/** The scorecard as data; the PDF step takes it as its input. */
+export const ScorecardReportSchema = lazySchema(() =>
   z.object({
-    report: z.object({
-      serviceName: z.string(),
-      environment: z.string().optional(),
-      environments: z.array(z.string()),
-      period: PeriodSchema,
-      previousPeriod: PeriodSchema,
-      baselinePeriod: PeriodSchema,
-      coreWebVitals: z.object({
-        current: CoreWebVitalsAssessmentSchema,
-        previous: CoreWebVitalsAssessmentSchema,
-      }),
-      generatedAt: z.number(),
-      sections: z.array(
+    serviceName: serviceNameParam(),
+    environment: environmentParam().optional(),
+    environments: z.array(environmentParam()).max(MAX_ENVIRONMENTS),
+    period: PeriodSchema,
+    previousPeriod: PeriodSchema,
+    baselinePeriod: PeriodSchema,
+    coreWebVitals: z.object({
+      current: CoreWebVitalsAssessmentSchema,
+      previous: CoreWebVitalsAssessmentSchema,
+    }),
+    generatedAt: TimestampSchema,
+    sections: z
+      .array(
         z.object({
           id: z.enum(SCORECARD_SECTION_IDS),
-          title: z.string(),
-          measures: z.array(MeasureSchema),
+          title: z.string().max(MAX_LABEL_LENGTH),
+          measures: z.array(MeasureSchema).max(MAX_SECTION_MEASURES),
         })
-      ),
-    }),
+      )
+      .max(MAX_SECTIONS),
+    worstPages: z.array(WorstPageSchema).max(MAX_WORST_PAGES),
+  })
+);
+
+export const OutputSchema = lazySchema(() =>
+  z.object({
+    report: ScorecardReportSchema,
     summary: z.string().describe('The key numbers and their change, as email Markdown.'),
+    slack_summary: z
+      .string()
+      .describe('The key numbers and their change, as a short Slack message (mrkdwn).'),
+    teams_summary: z
+      .string()
+      .describe('The key numbers and their change, as a short Microsoft Teams message (Markdown).'),
+    has_regression: z
+      .boolean()
+      .describe(
+        'Whether a measure got worse than in the previous period, or the Core Web Vitals assessment starts to fail.'
+      ),
+    should_send: z
+      .boolean()
+      .describe(
+        'Whether to deliver the report: always, unless `only_on_regression` is set and nothing got worse. A run started by hand always delivers. Use it as the `if` of the steps that deliver.'
+      ),
   })
 );
 
@@ -144,10 +203,12 @@ export const getScorecardReportStepCommonDefinition: CommonStepDefinition<
   documentation: {
     details: i18n.translate('xpack.digitalExperience.workflows.getScorecardReport.details', {
       defaultMessage:
-        'Returns the scorecard as data in {report} and as an email Markdown {summary}, for the last {lookbackDays} full days ending yesterday in {timeZone} compared with the same number of days before them. It reads the data as the user the workflow runs as.',
+        'Returns the scorecard as data in {report}, as an email Markdown {summary} and as the shorter messages {slackSummary} and {teamsSummary}, for the last {lookbackDays} full days ending yesterday in {timeZone} compared with the same number of days before them. It reads the data as the user the workflow runs as.',
       values: {
         report: '`report`',
         summary: '`summary`',
+        slackSummary: '`slack_summary`',
+        teamsSummary: '`teams_summary`',
         lookbackDays: '`lookback_days`',
         timeZone: '`time_zone`',
       },
@@ -163,7 +224,7 @@ export const getScorecardReportStepCommonDefinition: CommonStepDefinition<
     lookback_days: 7
     time_zone: "UTC"
 \`\`\`
-Use \`{{ steps.scorecard.output.summary }}\` as the message of an email step.`,
+Set \`only_on_regression: true\` and give the steps that deliver the report \`if: "\${{ steps.scorecard.output.should_send == true }}"\` to send it only when something got worse. Use \`{{ steps.scorecard.output.summary }}\` as the message of an email step, \`{{ steps.scorecard.output.slack_summary }}\` as the text of a Slack step and \`{{ steps.scorecard.output.teams_summary }}\` as the message of a Microsoft Teams step.`,
     ],
   },
   inputSchema: InputSchema,

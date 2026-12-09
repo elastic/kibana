@@ -1,0 +1,202 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { esql, type ComposerQuery } from '@elastic/esql';
+import { escapeStringValue } from '@kbn/esql-utils';
+import { isResponseError } from '@kbn/es-errors';
+import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
+import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
+import { PAGE_LIST_ROWS, TOP_ROWS } from '../../../../common/top_rows';
+import type { BreakdownItem, Breakdowns } from '../../../../common/types/usage';
+import { runEsql } from '../../../lib/esql';
+import {
+  crossingEdgesCondition,
+  withinEdgeShare,
+  type EdgeCount,
+} from '../../../services/sessions/summaries_cover';
+import { summariesScopeQuery, type SummariesScope } from '../../overview/otel/summary_filters';
+import { SESSION_FACET_FIELDS } from '../../sessions/list_sessions';
+import { USAGE_SESSIONS_BREAKDOWNS_SPAN_NAME } from '../constants';
+
+export type SessionsBreakdownsParams = SummariesScope;
+
+/** The summary field of each breakdown, and how many rows it lists, as the events' do. */
+const BREAKDOWN_FIELDS = {
+  browsers: [SESSION_FACET_FIELDS.browsers, TOP_ROWS],
+  operatingSystems: [SESSION_FACET_FIELDS.os, TOP_ROWS],
+  devices: ['user_agent.device', TOP_ROWS],
+  countries: [SESSION_FACET_FIELDS.countries, PAGE_LIST_ROWS],
+} as const;
+
+type BreakdownName = keyof typeof BREAKDOWN_FIELDS;
+
+const BREAKDOWN_NAMES = Object.keys(BREAKDOWN_FIELDS) as BreakdownName[];
+
+/** The row of the totals, in the `breakdown` column. */
+const TOTAL = 'total';
+
+/** The counts of a row the bound applies to: its page loads, JS errors and LCP and INP samples. */
+const ROW_COUNTS = [
+  ['page_loads', 'page_load_count'],
+  ['js_errors', 'js_error_count'],
+  ['lcp_samples', 'web_vital_samples.lcp.count'],
+  ['inp_samples', 'web_vital_samples.inp.count'],
+] as const;
+
+type RowCount = (typeof ROW_COUNTS)[number][0];
+
+/** A row of `sessionsBreakdownsQuery`: the totals, or one value of a breakdown. */
+type SessionsBreakdownsRow = Record<RowCount | `crossing_${RowCount}`, number | null> & {
+  breakdown: BreakdownName | typeof TOTAL;
+  name: string | null;
+  lcp: number | null;
+  inp: number | null;
+  recorded_sessions: number | null;
+  country_vitals: number | null;
+};
+
+const COLUMN_SEPARATOR = ',\n          ';
+
+/** The page loads and the bounded counts of rows, and what the crossing sessions hold of them. */
+const rowCountStats = (counts: ReadonlyArray<(typeof ROW_COUNTS)[number]>) =>
+  counts.flatMap(([name, field]) => [
+    `${name} = SUM(${field})`,
+    `crossing_${name} = SUM(${field}) WHERE is_crossing`,
+  ]);
+
+/**
+ * The breakdowns and their segments from the session summaries, of the sessions that overlap the
+ * period (the request's `filter`, `summariesScopeQuery`) with all their page loads, vitals and JS
+ * errors, as the KPI row reads them, in one query: a `FORK` branch for the totals and one per
+ * breakdown, each row tagged by its `breakdown`. A row's LCP and INP merge its sessions'
+ * histograms, cast to `tdigest` for ES|QL's `PERCENTILE`, so every row has them, not only the rows
+ * with the most vitals as on the events. A value whose sessions loaded no page is no row, as on
+ * the events, which count page loads. The `crossing_` columns are what the sessions crossing the
+ * period's edges hold, which bounds what the summaries count beyond the events.
+ */
+export const sessionsBreakdownsQuery = ({
+  start,
+  end,
+}: Pick<SessionsBreakdownsParams, 'start' | 'end'>): ComposerQuery => {
+  const totals = [
+    'recorded_sessions = COUNT(*)',
+    ...rowCountStats(ROW_COUNTS.slice(0, 1)),
+    // What the country map draws: a session with a country and an LCP or INP.
+    `country_vitals = COUNT(*) WHERE ${SESSION_FACET_FIELDS.countries} IS NOT NULL AND (web_vital_samples.lcp.count >= 1 OR web_vital_samples.inp.count >= 1)`,
+  ];
+  const rows = [
+    ...rowCountStats(ROW_COUNTS),
+    'lcp = PERCENTILE(web_vital_histograms.lcp::tdigest, 75)',
+    'inp = PERCENTILE(web_vital_histograms.inp::tdigest, 75)',
+  ];
+  const branch = (name: BreakdownName) => {
+    const [field, size] = BREAKDOWN_FIELDS[name];
+    // Every country, as the map shades each one and the bound has to hold for all of them; the list
+    // shows the first ones.
+    const limit = name === 'countries' ? '' : `\n        | LIMIT ${size}`;
+    return `(WHERE ${field} IS NOT NULL
+        | STATS ${rows.join(COLUMN_SEPARATOR)}
+          BY name = ${field}
+        | WHERE page_loads > 0
+        | SORT page_loads DESC, name ASC${limit}
+        | EVAL breakdown = ${escapeStringValue(name)})`;
+  };
+  return esql(
+    [
+      `FROM ${SESSIONS_INDEX_PATTERN}`,
+      `| EVAL is_crossing = ${crossingEdgesCondition(start, end)}`,
+      `| FORK (STATS ${totals.join(COLUMN_SEPARATOR)}
+        | EVAL breakdown = ${escapeStringValue(TOTAL)})
+       ${BREAKDOWN_NAMES.map(branch).join('\n       ')}`,
+    ].join('\n')
+  );
+};
+
+const valueOf = (value: number | null | undefined): number => value ?? 0;
+
+const toItem = ({
+  name,
+  page_loads: pageLoads,
+  lcp,
+  inp,
+  js_errors: jsErrors,
+}: SessionsBreakdownsRow): BreakdownItem => ({
+  name: String(name),
+  pageLoads: valueOf(pageLoads),
+  lcpP75Ms: lcp,
+  inpP75Ms: inp,
+  jsErrors: valueOf(jsErrors),
+});
+
+/** The total page loads and each count of every row, with what the crossing sessions hold. */
+const edgeCountsOf = (rows: readonly SessionsBreakdownsRow[]): EdgeCount[] =>
+  rows.flatMap((row) =>
+    (row.breakdown === TOTAL ? ROW_COUNTS.slice(0, 1) : ROW_COUNTS).map(([count]) => ({
+      total: valueOf(row[count]),
+      crossing: valueOf(row[`crossing_${count}`]),
+    }))
+  );
+
+/** The breakdowns of the Overview, and whether the country map has anything to draw. */
+export interface SessionsBreakdowns {
+  breakdowns: Breakdowns;
+  hasCountryVitals: boolean;
+}
+
+const toSessionsBreakdowns = (
+  total: SessionsBreakdownsRow,
+  rows: readonly SessionsBreakdownsRow[]
+): SessionsBreakdowns => {
+  // `FORK` keeps no order across its branches' rows, so each breakdown is sorted again, and cut to
+  // the rows it lists: the countries come whole, for the bound.
+  const itemsOf = (name: BreakdownName) =>
+    rows
+      .filter(({ breakdown }) => breakdown === name)
+      .map(toItem)
+      .sort((a, b) => b.pageLoads - a.pageLoads)
+      .slice(0, BREAKDOWN_FIELDS[name][1]);
+  return {
+    breakdowns: {
+      pageLoads: valueOf(total.page_loads),
+      browsers: itemsOf('browsers'),
+      operatingSystems: itemsOf('operatingSystems'),
+      devices: itemsOf('devices'),
+      countries: itemsOf('countries'),
+    },
+    hasCountryVitals: valueOf(total.country_vitals) > 0,
+  };
+};
+
+/**
+ * The breakdowns from the session summaries, or `undefined` when they can't answer: the user can't
+ * read them, the period has no session, as when sessions are not enabled (yet), or the sessions
+ * crossing its edges hold too much of the page loads or of a row's counts (`withinEdgeShare`), and
+ * the events have to.
+ */
+export const getSessionsBreakdowns = async (
+  esClient: TracedElasticsearchClient,
+  params: SessionsBreakdownsParams
+): Promise<SessionsBreakdowns | undefined> => {
+  try {
+    const rows = await runEsql<SessionsBreakdownsRow>(
+      esClient,
+      USAGE_SESSIONS_BREAKDOWNS_SPAN_NAME,
+      sessionsBreakdownsQuery(params),
+      summariesScopeQuery(params)
+    );
+    const total = rows.find(({ breakdown }) => breakdown === TOTAL);
+    return total && valueOf(total.recorded_sessions) > 0 && withinEdgeShare(edgeCountsOf(rows))
+      ? toSessionsBreakdowns(total, rows)
+      : undefined;
+  } catch (error) {
+    // The usage route asks for the Overview's privileges, not the read of the summaries.
+    if (isResponseError(error) && error.statusCode === 403) {
+      return undefined;
+    }
+    throw error;
+  }
+};

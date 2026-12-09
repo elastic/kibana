@@ -114,7 +114,6 @@
     "@kbn/core-chrome-browser-mocks",
     "@kbn/sort-predicates",
     "@kbn/presentation-publishing",
-    "@kbn/saved-objects-finder-plugin",
     "@kbn/unified-data-table",
     "@kbn/shared-ux-markdown",
     "@kbn/licensing-plugin",

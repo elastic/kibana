@@ -170,6 +170,7 @@ dependsOn:
   - '@kbn/code-editor'
   - '@kbn/code-editor-mock'
   - '@kbn/kibana-utils-browser'
+  - '@kbn/user-profile-components'
 tags:
   - plugin
   - prod

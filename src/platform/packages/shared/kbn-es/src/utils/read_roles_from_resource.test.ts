@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { parse as parseYaml } from 'yaml';
@@ -17,6 +17,7 @@ import {
   readRolesDescriptorsFromResource,
   readRolesFromResource,
 } from './read_roles_from_resource';
+import { PROJECT_ROLES_MAPPINGS } from './project_roles';
 
 // Local-only roles that have no counterpart among the customer-facing predefined roles.
 const TEST_ONLY_ROLES = ['system_indices_superuser'];
@@ -67,10 +68,7 @@ custom:
 });
 
 describe('serverless project roles', () => {
-  const roleFiles = readdirSync(SERVERLESS_ROLES_ROOT_PATH, {
-    recursive: true,
-    encoding: 'utf8',
-  }).filter((path) => path.endsWith('roles.yml'));
+  const roleFiles = PROJECT_ROLES_MAPPINGS.map(({ target }) => target);
 
   it.each(roleFiles)('%s can be read as role names and API-ready descriptors', (relativePath) => {
     const roleFile = resolve(SERVERLESS_ROLES_ROOT_PATH, relativePath);

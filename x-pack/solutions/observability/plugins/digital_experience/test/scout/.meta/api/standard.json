@@ -1,5 +1,5 @@
 {
-  "sha1": "4a512b8e711a126270aa2779c3503d9c3df4d04f",
+  "sha1": "35317fffffd7d5d0121d51a67b7656fbbe42902e",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -702,7 +702,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes.spec.ts",
-        "line": 58,
+        "line": 63,
         "column": 25
       }
     },
@@ -716,7 +716,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes.spec.ts",
-        "line": 100,
+        "line": 105,
         "column": 23
       }
     },
@@ -730,7 +730,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes.spec.ts",
-        "line": 125,
+        "line": 130,
         "column": 7
       }
     },
@@ -744,7 +744,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes.spec.ts",
-        "line": 142,
+        "line": 147,
         "column": 14
       }
     },
@@ -758,7 +758,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes.spec.ts",
-        "line": 147,
+        "line": 152,
         "column": 7
       }
     },
@@ -772,7 +772,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes.spec.ts",
-        "line": 158,
+        "line": 163,
         "column": 23
       }
     },
@@ -786,7 +786,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes.spec.ts",
-        "line": 166,
+        "line": 171,
         "column": 15
       }
     },
@@ -800,7 +800,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes.spec.ts",
-        "line": 217,
+        "line": 222,
         "column": 20
       }
     },
@@ -814,7 +814,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes.spec.ts",
-        "line": 229,
+        "line": 234,
         "column": 41
       }
     },
@@ -828,7 +828,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes.spec.ts",
-        "line": 302,
+        "line": 307,
         "column": 15
       }
     },
@@ -842,8 +842,36 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes.spec.ts",
-        "line": 312,
+        "line": 317,
         "column": 9
+      }
+    },
+    {
+      "id": "9e0a065ecbfbadc-0473063e84bb5bc",
+      "title": "Digital Experience mobile crashes API groups the ANRs and hangs when asked, with their pickers, and reads a group's latest freeze with its duration, threshold and fatal",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes.spec.ts",
+        "line": 318,
+        "column": 9
+      }
+    },
+    {
+      "id": "9e0a065ecbfbadc-ee5418458c24712",
+      "title": "Digital Experience mobile crashes API answers 400 for a kind other than crashes or freezes",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes.spec.ts",
+        "line": 346,
+        "column": 13
       }
     },
     {
@@ -856,8 +884,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes.spec.ts",
-        "line": 313,
-        "column": 9
+        "line": 354,
+        "column": 35
       }
     },
     {
@@ -870,8 +898,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes.spec.ts",
-        "line": 319,
-        "column": 4
+        "line": 425,
+        "column": 28
       }
     },
     {
@@ -884,8 +912,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes.spec.ts",
-        "line": 331,
-        "column": 46
+        "line": 363,
+        "column": 65
       }
     },
     {
@@ -898,8 +926,92 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_crashes.spec.ts",
-        "line": 333,
-        "column": 30
+        "line": 368,
+        "column": 14
+      }
+    },
+    {
+      "id": "c8901d6a3f93fc6-caf4102bb9a94a2",
+      "title": "Digital Experience mobile freeze rates API holds the user-perceived ANR rate of a range under two days back below the users it needs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_freeze_rates.spec.ts",
+        "line": 30,
+        "column": 13
+      }
+    },
+    {
+      "id": "c8901d6a3f93fc6-2f0ac19c832072f",
+      "title": "Digital Experience mobile freeze rates API counts the iOS users and sessions, sessions case-insensitive, holding the hang shares back below them",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_freeze_rates.spec.ts",
+        "line": 44,
+        "column": 27
+      }
+    },
+    {
+      "id": "c8901d6a3f93fc6-791cf36a56f461c",
+      "title": "Digital Experience mobile freeze rates API lists the Android device models, leaving out the ANR in the background, holding a rate back below the users it needs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_freeze_rates.spec.ts",
+        "line": 53,
+        "column": 21
+      }
+    },
+    {
+      "id": "c8901d6a3f93fc6-a395e0e1a6299a9",
+      "title": "Digital Experience mobile freeze rates API bins the hangs by duration, with the thresholds they were reported with",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_freeze_rates.spec.ts",
+        "line": 68,
+        "column": 17
+      }
+    },
+    {
+      "id": "c8901d6a3f93fc6-5725999e3ea62ff",
+      "title": "Digital Experience mobile freeze rates API respects the OS filter, each platform with its own rates",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_freeze_rates.spec.ts",
+        "line": 90,
+        "column": 6
+      }
+    },
+    {
+      "id": "c8901d6a3f93fc6-f6acb2ed3ef23e5",
+      "title": "Digital Experience mobile freeze rates API answers no ANR rate, rather than zero, for an application that never reported a freeze",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_freeze_rates.spec.ts",
+        "line": 111,
+        "column": 29
       }
     },
     {
@@ -1150,8 +1262,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_releases.spec.ts",
-        "line": 56,
-        "column": 27
+        "line": 58,
+        "column": 22
       }
     },
     {
@@ -1164,7 +1276,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_releases.spec.ts",
-        "line": 74,
+        "line": 76,
         "column": 4
       }
     },
@@ -1178,7 +1290,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_releases.spec.ts",
-        "line": 89,
+        "line": 91,
         "column": 7
       }
     },
@@ -1192,7 +1304,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_releases.spec.ts",
-        "line": 110,
+        "line": 112,
         "column": 4
       }
     },
@@ -1206,7 +1318,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_releases.spec.ts",
-        "line": 123,
+        "line": 125,
         "column": 76
       }
     },
@@ -1220,13 +1332,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_releases.spec.ts",
-        "line": 169,
-        "column": 25
+        "line": 174,
+        "column": 30
       }
     },
     {
-      "id": "6cb2d5f54f9f127-957e76a73fabec6",
-      "title": "Digital Experience mobile releases API computes the crash rate, error rate and cold start of a release, and the rates of its time bucket, above the floors",
+      "id": "6cb2d5f54f9f127-e8469e356d8a9ae",
+      "title": "Digital Experience mobile releases API computes the crash, error and freeze rates and cold start of a release, and the rates of its time bucket, above the floors",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1234,8 +1346,22 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_releases.spec.ts",
-        "line": 188,
-        "column": 14
+        "line": 194,
+        "column": 22
+      }
+    },
+    {
+      "id": "6cb2d5f54f9f127-54977bec392a765",
+      "title": "Digital Experience mobile releases API tells which releases run on a platform whose SDK reports freezes",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_releases.spec.ts",
+        "line": 225,
+        "column": 47
       }
     },
     {
@@ -1248,8 +1374,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_releases.spec.ts",
-        "line": 218,
-        "column": 40
+        "line": 237,
+        "column": 7
       }
     },
     {
@@ -1262,8 +1388,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_releases.spec.ts",
-        "line": 246,
-        "column": 23
+        "line": 266,
+        "column": 25
       }
     },
     {
@@ -1276,8 +1402,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_releases.spec.ts",
-        "line": 262,
-        "column": 18
+        "line": 292,
+        "column": 25
       }
     },
     {
@@ -1481,8 +1607,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_enable.spec.ts",
-        "line": 77,
-        "column": 79
+        "line": 85,
+        "column": 13
       }
     },
     {
@@ -1495,8 +1621,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_enable.spec.ts",
-        "line": 88,
-        "column": 12
+        "line": 99,
+        "column": 5
       }
     },
     {
@@ -1509,8 +1635,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_enable.spec.ts",
-        "line": 103,
-        "column": 9
+        "line": 112,
+        "column": 14
       }
     },
     {
@@ -1523,7 +1649,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_enable.spec.ts",
-        "line": 119,
+        "line": 128,
         "column": 14
       }
     },
@@ -1537,8 +1663,22 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_settings.spec.ts",
-        "line": 30,
+        "line": 31,
         "column": 42
+      }
+    },
+    {
+      "id": "174cbaee3887102-62a6d80f53fc0dd",
+      "title": "Digital Experience session summaries settings saves how long summaries are kept",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_settings.spec.ts",
+        "line": 60,
+        "column": 18
       }
     },
     {
@@ -1551,8 +1691,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_settings.spec.ts",
-        "line": 58,
-        "column": 29
+        "line": 76,
+        "column": 54
       }
     },
     {
@@ -1565,8 +1705,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_settings.spec.ts",
-        "line": 71,
-        "column": 40
+        "line": 93,
+        "column": 22
       }
     },
     {
@@ -1579,8 +1719,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_task.spec.ts",
-        "line": 297,
-        "column": 70
+        "line": 373,
+        "column": 7
       }
     },
     {
@@ -1663,7 +1803,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/usage.spec.ts",
-        "line": 41,
+        "line": 43,
         "column": 36
       }
     },
@@ -1677,7 +1817,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/usage.spec.ts",
-        "line": 60,
+        "line": 62,
         "column": 18
       }
     },
@@ -1691,7 +1831,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/usage.spec.ts",
-        "line": 81,
+        "line": 83,
         "column": 25
       }
     },
@@ -1705,7 +1845,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/usage.spec.ts",
-        "line": 93,
+        "line": 95,
         "column": 20
       }
     },
@@ -1719,7 +1859,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/usage.spec.ts",
-        "line": 119,
+        "line": 121,
         "column": 99
       }
     },
