@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import type { CamelCasedProperties } from 'type-fest';
 import { SOURCE_TYPES } from '../constants';
+import type { MaybeLegacyCamelCased } from './types';
 import type {
   AbstractESAggSourceDescriptor,
   AbstractESJoinSourceDescriptor,
@@ -28,13 +28,6 @@ import type {
   WMSSourceDescriptor,
   XYZTMSSourceDescriptor,
 } from '../../server';
-
-/**
- * Stored source state. Multi-word keys are snake_case, or camelCase in state saved before
- * source descriptors were snake_cased. Stored state is not validated, so every key is typed as
- * optional. Keys required by the schema are asserted with `!` but not verified.
- */
-type MaybeLegacyCamelCased<T> = Partial<T> & Partial<CamelCasedProperties<T>>;
 
 /**
  * Each key is read from its snake_case spelling first and its camelCase spelling second.

@@ -5,16 +5,13 @@
  * 2.0.
  */
 
-import { getMapClient } from './maps_client';
+import { mapsLibraryClient } from './maps_library_client';
 
 export const hasLibraryItemWithTitle = async (title: string) => {
-  const { hits } = await getMapClient().search(
-    {
-      text: `"${title}"`,
-      limit: 10,
-    },
-    { onlyTitle: true }
-  );
+  const { data } = await mapsLibraryClient.search({
+    query: `"${title}"`,
+    per_page: 10,
+  });
 
-  return hits.some((obj) => obj.attributes.title.toLowerCase() === title.toLowerCase());
+  return data.some((map) => map.data.title.toLowerCase() === title.toLowerCase());
 };

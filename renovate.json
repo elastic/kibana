@@ -130,8 +130,7 @@
         "table",
         "cache-manager",
         "cache-manager-fs-hash",
-        "keyv",
-        "@types/cache-manager-fs-hash"
+        "keyv"
       ],
       "reviewers": ["team:search-ml-ux"],
       "matchBaseBranches": ["main"],
@@ -1911,8 +1910,6 @@
     {
       "groupName": "ftr",
       "matchDepNames": [
-        "chromedriver",
-        "@types/chromedriver",
         "@types/selenium-webdriver",
         "geckodriver",
         "selenium-webdriver"

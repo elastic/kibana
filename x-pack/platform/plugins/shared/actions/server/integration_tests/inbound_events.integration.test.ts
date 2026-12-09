@@ -28,6 +28,8 @@ interface ConnectorHttpBody {
   id: string;
   connector_type_id: string;
   is_inbound_events_enabled?: boolean;
+  is_outbound_actions_enabled?: boolean;
+  config?: Record<string, unknown>;
   secrets?: { ingest_token?: string };
 }
 
@@ -173,7 +175,7 @@ describe('Inbound events HTTP API', () => {
         }
       });
 
-    const created = createRes.body as ConnectorHttpBody;
+    const created: ConnectorHttpBody = createRes.body;
     expect(created.id).toEqual(expect.any(String));
     expect(created.connector_type_id).toBe(INBOUND_WEBHOOK_CONNECTOR_TYPE_ID);
     expect(created.secrets).toBeUndefined();
@@ -259,7 +261,7 @@ describe('Inbound events HTTP API', () => {
         secrets: { authType: 'none' },
       })
       .expect(200);
-    const created = createRes.body as ConnectorHttpBody;
+    const created: ConnectorHttpBody = createRes.body;
 
     const mintRes = await getSupertest(
       kibanaServer.root,
@@ -302,7 +304,7 @@ describe('Inbound events HTTP API', () => {
         is_inbound_events_enabled: true,
       })
       .expect(200);
-    const created = createRes.body as ConnectorHttpBody;
+    const created: ConnectorHttpBody = createRes.body;
 
     const mintRes = await getSupertest(
       kibanaServer.root,
@@ -372,7 +374,7 @@ describe('Inbound events HTTP API', () => {
       })
       .expect(200);
 
-    const created = createRes.body as ConnectorHttpBody;
+    const created: ConnectorHttpBody = createRes.body;
     const stored = await readScopedAction(created.id);
     expect(stored.apiKey).toBeUndefined();
     expect(stored.uiamApiKey).toBeUndefined();
@@ -402,7 +404,7 @@ describe('Inbound events HTTP API', () => {
       })
       .expect(200);
 
-    const created = createRes.body as ConnectorHttpBody;
+    const created: ConnectorHttpBody = createRes.body;
     expect(created.is_inbound_events_enabled).toBeUndefined();
 
     const getRes = await getSupertest(
@@ -413,5 +415,101 @@ describe('Inbound events HTTP API', () => {
       .set('kbn-xsrf', 'kibana')
       .expect(200);
     expect((getRes.body as ConnectorHttpBody).is_inbound_events_enabled).toBeUndefined();
+  });
+
+  it('turns outbound actions off for a dual connector and keeps it off on update', async () => {
+    const createRes = await getSupertest(kibanaServer.root, 'post', '/api/actions/connector')
+      .set('kbn-xsrf', 'kibana')
+      .send({
+        name: 'slack-receive-only',
+        connector_type_id: '.slack2',
+        config: {},
+        secrets: {},
+        is_inbound_events_enabled: true,
+        is_outbound_actions_enabled: false,
+      })
+      .expect(200);
+    const created: ConnectorHttpBody = createRes.body;
+    expect(created.is_inbound_events_enabled).toBe(true);
+    expect(created.is_outbound_actions_enabled).toBe(false);
+    expect(created.config).not.toHaveProperty('outboundEnabled');
+    expect(created.config).toHaveProperty('selectedActions', []);
+
+    const getRes = await getSupertest(
+      kibanaServer.root,
+      'get',
+      `/api/actions/connector/${created.id}`
+    )
+      .set('kbn-xsrf', 'kibana')
+      .expect(200);
+    const fetched: ConnectorHttpBody = getRes.body;
+    expect(fetched.is_outbound_actions_enabled).toBe(false);
+    expect(fetched.config).not.toHaveProperty('outboundEnabled');
+    expect(fetched.config).toHaveProperty('selectedActions', []);
+
+    const updateRes = await getSupertest(
+      kibanaServer.root,
+      'put',
+      `/api/actions/connector/${created.id}`
+    )
+      .set('kbn-xsrf', 'kibana')
+      .send({ name: 'slack-receive-only-renamed', config: {}, secrets: {} })
+      .expect(200);
+    const updated: ConnectorHttpBody = updateRes.body;
+    expect(updated.is_outbound_actions_enabled).toBe(false);
+    expect(updated.is_inbound_events_enabled).toBe(true);
+
+    await getSupertest(kibanaServer.root, 'put', `/api/actions/connector/${created.id}`)
+      .set('kbn-xsrf', 'kibana')
+      .send({
+        name: 'slack-receive-only-renamed',
+        config: {},
+        secrets: {},
+        is_inbound_events_enabled: false,
+      })
+      .expect(400);
+  });
+
+  it('rejects a dual connector with both directions off', async () => {
+    await getSupertest(kibanaServer.root, 'post', '/api/actions/connector')
+      .set('kbn-xsrf', 'kibana')
+      .send({
+        name: 'slack-nothing',
+        connector_type_id: '.slack2',
+        config: {},
+        secrets: {},
+        is_outbound_actions_enabled: false,
+      })
+      .expect(400);
+  });
+
+  it('saves a ServiceNow Search connector with outbound off and no instance URL', async () => {
+    const createRes = await getSupertest(kibanaServer.root, 'post', '/api/actions/connector')
+      .set('kbn-xsrf', 'kibana')
+      .send({
+        name: 'servicenow-receive-only',
+        connector_type_id: '.servicenow_search',
+        config: {},
+        secrets: {},
+        is_inbound_events_enabled: true,
+        is_outbound_actions_enabled: false,
+      })
+      .expect(200);
+
+    const created: ConnectorHttpBody = createRes.body;
+    expect(created.is_outbound_actions_enabled).toBe(false);
+  });
+
+  it('rejects the outbound field on a connector that is not dual', async () => {
+    await getSupertest(kibanaServer.root, 'post', '/api/actions/connector')
+      .set('kbn-xsrf', 'kibana')
+      .send({
+        name: 'server-log-off',
+        connector_type_id: '.server-log',
+        config: {},
+        secrets: {},
+        is_outbound_actions_enabled: false,
+      })
+      .expect(400);
   });
 });

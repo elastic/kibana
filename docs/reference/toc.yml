@@ -1,4 +1,6 @@
 project: 'Kibana reference'
+suppress:
+  - DeepLinkingVirtualFile
 toc:
   - file: index.md
   - file: kibana-accessibility-statement.md
@@ -113,6 +115,7 @@ toc:
           - file: connectors-kibana/elasticsearch-action-type.md
           - file: connectors-kibana/figma-action-type.md
           - file: connectors-kibana/firecrawl-action-type.md
+          - file: connectors-kibana/forescout-eyesight-action-type.md
           - file: connectors-kibana/fortigate-action-type.md
           - file: connectors-kibana/gcp-iam-action-type.md
           - file: connectors-kibana/gcp-secret-manager-action-type.md

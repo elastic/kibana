@@ -690,7 +690,7 @@ export const EditOutputFlyout: React.FunctionComponent<EditOutputFlyoutProps> = 
 
           <EuiSpacer size="l" />
         </EuiForm>
-        {output?.id && output.type === 'remote_elasticsearch' ? (
+        {output?.id && output.type === 'remote_elasticsearch' && isRemoteESOutput ? (
           <OutputHealth output={output} />
         ) : null}
       </EuiFlyoutBody>
