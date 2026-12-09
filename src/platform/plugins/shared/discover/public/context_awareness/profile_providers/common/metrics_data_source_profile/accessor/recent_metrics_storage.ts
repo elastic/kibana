@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 
 const RECENT_METRICS_STORAGE_KEY = 'discover:metricsExperience:recentlyExplored';
 const RECENT_METRICS_MAX_LENGTH = 100;
@@ -25,7 +25,10 @@ const loadKeys = (storage: IStorageWrapper, storageKey: string): string[] => {
 export class RecentMetricsStorage {
   private readonly storageKey: string;
 
-  constructor(basePath: string, private readonly storage: IStorageWrapper) {
+  constructor(
+    basePath: string,
+    private readonly storage: IStorageWrapper
+  ) {
     this.storageKey = buildStorageKey(basePath);
   }
 

@@ -80,10 +80,6 @@ function getArgumentType(
   // leave for now other argument types
 }
 
-export function isParsingError(message: string) {
-  return message.includes('Failed to parse expression');
-}
-
 function findFunctionNodes(root: TinymathAST | string): TinymathFunction[] {
   function flattenFunctionNodes(node: TinymathAST | string): TinymathFunction[] {
     if (!isObject(node) || node.type !== 'function') {
@@ -895,8 +891,8 @@ function runFullASTValidation(
         // In general this should be handled down the Esaggs route rather than here
         const isFirstArgumentNotValid = Boolean(
           !isArgumentValidType(firstArg, 'function') ||
-            (isMathNode(firstArg) &&
-              validateMathNodes(firstArg, missingVariablesSet, operations).length)
+          (isMathNode(firstArg) &&
+            validateMathNodes(firstArg, missingVariablesSet, operations).length)
         );
         // First field has a special handling
         if (isFirstArgumentNotValid) {
@@ -984,17 +980,6 @@ export function canHaveParams(
     | OperationDefinition<GenericIndexPatternColumn, 'fullReference'>
 ) {
   return Boolean((operation.operationParams || []).length) || operation.filterable;
-}
-
-export function getInvalidParams(
-  operation:
-    | OperationDefinition<GenericIndexPatternColumn, 'field'>
-    | OperationDefinition<GenericIndexPatternColumn, 'fullReference'>,
-  params: TinymathNamedArgument[] = []
-) {
-  return validateParams(operation, params).filter(
-    ({ isMissing, isCorrectType, isRequired }) => (isMissing && isRequired) || !isCorrectType
-  );
 }
 
 export function getMissingParams(

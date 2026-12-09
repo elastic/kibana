@@ -9,9 +9,8 @@ import type { PrimitiveNode } from '@elastic/isomer-sdk';
 import { z } from '@elastic/isomer-sdk';
 import { fromTextChildren } from '@elastic/isomer-sdk/author';
 import { md } from '@elastic/isomer-sdk/markdown';
-import type { SlackRichTextBlock } from '@elastic/isomer-sdk/slack';
 
-import { componentIcon, definePrimitive, plainText } from '../../lib';
+import { componentIcon, definePrimitive, plainText, type SlackRichTextBlock } from '../../lib';
 import { codeReactRenderer } from './code_react';
 
 const codeSchema = z.object({

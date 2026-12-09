@@ -68,9 +68,9 @@ export const apiPublishesUnifiedSearch = (
 ): unknownApi is PublishesUnifiedSearch => {
   return Boolean(
     unknownApi &&
-      apiPublishesTimeRange(unknownApi) &&
-      apiPublishesFilters(unknownApi) &&
-      (unknownApi as PublishesUnifiedSearch)?.query$ !== undefined
+    apiPublishesTimeRange(unknownApi) &&
+    apiPublishesFilters(unknownApi) &&
+    (unknownApi as PublishesUnifiedSearch)?.query$ !== undefined
   );
 };
 
@@ -79,19 +79,8 @@ export const apiPublishesPartialUnifiedSearch = (
 ): unknownApi is Partial<PublishesUnifiedSearch> => {
   return Boolean(
     apiPublishesTimeRange(unknownApi) ||
-      apiPublishesFilters(unknownApi) ||
-      (unknownApi as PublishesUnifiedSearch)?.query$ !== undefined
-  );
-};
-
-export const apiPublishesWritableUnifiedSearch = (
-  unknownApi: null | unknown
-): unknownApi is PublishesWritableUnifiedSearch => {
-  return (
-    apiPublishesUnifiedSearch(unknownApi) &&
-    typeof (unknownApi as PublishesWritableUnifiedSearch).setTimeRange === 'function' &&
-    typeof (unknownApi as PublishesWritableUnifiedSearch).setFilters === 'function' &&
-    typeof (unknownApi as PublishesWritableUnifiedSearch).setQuery === 'function'
+    apiPublishesFilters(unknownApi) ||
+    (unknownApi as PublishesUnifiedSearch)?.query$ !== undefined
   );
 };
 

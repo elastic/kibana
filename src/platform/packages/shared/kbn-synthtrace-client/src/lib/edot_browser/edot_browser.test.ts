@@ -415,7 +415,7 @@ describe('edotBrowser', () => {
 
       expect(rage).toMatchObject({
         _index: LOGS_INDEX,
-        event_name: 'browser.frustration.rage_click',
+        event_name: 'elastic.frustration.rage_click',
         scope: { name: '@elastic/opentelemetry-browser' },
       });
       expect(rage).not.toHaveProperty('severity_number');
@@ -425,14 +425,14 @@ describe('edotBrowser', () => {
         'browser.page.x': 120,
         'browser.page.y': 480,
         'url.full': url,
-        'browser.frustration.click_count': 5,
+        'elastic.frustration.click_count': 5,
       });
       expect(error.attributes).toMatchObject({
         'exception.type': 'TypeError',
         'exception.message': 'x is undefined',
       });
-      expect(error.attributes).not.toHaveProperty(['browser.frustration.click_count']);
-      expect(dead.event_name).toBe('browser.frustration.dead_click');
+      expect(error.attributes).not.toHaveProperty(['elastic.frustration.click_count']);
+      expect(dead.event_name).toBe('elastic.frustration.dead_click');
       expect(dead.attributes).not.toHaveProperty(['browser.css_selector']);
     });
 
@@ -658,6 +658,52 @@ describe('edotBrowser', () => {
         )
       );
     });
+
+    it('stamps the location of the visitor on logs and spans, like the GeoIP processor', () => {
+      const geo = {
+        countryIsoCode: 'DE',
+        countryName: 'Germany',
+        continentCode: 'EU',
+        continentName: 'Europe',
+        regionName: 'Bavaria',
+        regionIsoCode: 'DE-BY',
+        cityName: 'Munich',
+        timezone: 'Europe/Berlin',
+        location: { lat: 48.2, lon: 11.5 },
+      };
+      const signals = (geoClient: ReturnType<typeof createClient>) => [
+        ...geoClient.exception({ type: 'Error', message: 'boom', stacktrace: '' }).serialize(),
+        ...geoClient
+          .httpRequest({ method: 'GET', url: 'https://api.example.com/', statusCode: 200 })
+          .serialize(),
+      ];
+      const located = edotBrowser
+        .app({ serviceName: 'storefront-web' })
+        .client(BROWSER_PROFILES.chromeMacos, { sessionId: 'session-1', geo });
+
+      signals(located).forEach(({ attributes }) =>
+        expect(attributes).toMatchObject({
+          'client.geo.country_iso_code': 'DE',
+          'client.geo.country_name': 'Germany',
+          'client.geo.continent_code': 'EU',
+          'client.geo.continent_name': 'Europe',
+          'client.geo.region_iso_code': 'DE-BY',
+          'client.geo.region_name': 'Bavaria',
+          'client.geo.city_name': 'Munich',
+          'client.geo.timezone': 'Europe/Berlin',
+          'client.geo.location': { lat: 48.2, lon: 11.5 },
+        })
+      );
+      // The location isn't tied to the user
+      signals(located.withUser({ id: 'usr_1' })).forEach(({ attributes }) =>
+        expect(attributes).toMatchObject({ 'client.geo.country_iso_code': 'DE' })
+      );
+      signals(createClient('session-1')).forEach(({ attributes }) =>
+        expect(Object.keys(attributes ?? {}).filter((key) => key.startsWith('client.geo'))).toEqual(
+          []
+        )
+      );
+    });
   });
 
   describe('planDocuments', () => {
@@ -677,6 +723,7 @@ describe('edotBrowser', () => {
           health,
           random: seededRandom(seed),
           slowdown: 1,
+          networkSlowdowns: [],
           reportExceptions: true,
           reportResourceTimings: true,
           reportPageRoutes: true,
@@ -1081,7 +1128,7 @@ describe('edotBrowser', () => {
     it('reports frustration signals only with a source of its own, leaving the rest as it is', () => {
       const frustrationOf = (docs: EdotBrowserDocument[]) =>
         docs.filter(
-          (doc) => 'event_name' in doc && String(doc.event_name).startsWith('browser.frustration.')
+          (doc) => 'event_name' in doc && String(doc.event_name).startsWith('elastic.frustration.')
         );
       const sessions = Array.from({ length: 50 }, (_, seed) => ({
         without: createSession({ seed, health: HEALTH_PROFILES.critical }),
@@ -1098,9 +1145,9 @@ describe('edotBrowser', () => {
       );
 
       expect([...kinds].sort()).toEqual([
-        'browser.frustration.dead_click',
-        'browser.frustration.error_click',
-        'browser.frustration.rage_click',
+        'elastic.frustration.dead_click',
+        'elastic.frustration.error_click',
+        'elastic.frustration.rage_click',
       ]);
       sessions.forEach((session) => {
         expect(frustrationOf(session.without)).toEqual([]);
@@ -1138,7 +1185,7 @@ describe('edotBrowser', () => {
         docs.filter(
           (doc) =>
             'event_name' in doc &&
-            doc.event_name === `browser.frustration.${kind}` &&
+            doc.event_name === `elastic.frustration.${kind}` &&
             (selector === undefined || doc.attributes?.['browser.css_selector'] === selector)
         );
       const clicksOn = (docs: EdotBrowserDocument[], selector: string) =>
@@ -1163,6 +1210,25 @@ describe('edotBrowser', () => {
         };
 
         expect(rageShare(20)).toBeGreaterThan(5 * rageShare(0.1));
+      });
+
+      it('does not retry a click whose slow response arrives', () => {
+        // Without rage bursts, every click is one attempt, so more clicks would be retries
+        const clicks = (latencyFactor: number) =>
+          Array.from({ length: 200 }, (_, seed) =>
+            clicksOn(
+              createSession({
+                seed,
+                site: pageWith([
+                  { ...addToCart, request: { ...addToCart.request, latencyFactor } },
+                ]),
+                pageViews: 3,
+              }),
+              '#add-to-cart'
+            )
+          ).reduce((sum, count) => sum + count, 0);
+
+        expect(clicks(20)).toBeLessThanOrEqual(clicks(0.1));
       });
 
       it('dead-clicks only elements that do not react, more on small screens', () => {
@@ -2055,6 +2121,96 @@ describe('edotBrowser', () => {
 
       expect(erroring.failedRequests).toBeGreaterThan(healthy.failedRequests * 3);
       expect(erroring.exceptions).toBeGreaterThan(healthy.exceptions * 3);
+    });
+  });
+  describe('network slowdowns', () => {
+    const END = TIMESTAMP + 3_600_000;
+    const run = (
+      networkSlowdowns: Array<{ start: number; end: number; networkFactor: number }>,
+      random = seededRandom(7)
+    ) =>
+      edotBrowser
+        .session({
+          end: END,
+          client: createClient('session-1'),
+          site: SITE,
+          health: HEALTH_PROFILES.healthy,
+          pageViews: 4,
+          hardNavigationRate: 1,
+          networkSlowdowns,
+          random,
+        })
+        .flatMap((event) => event.serialize());
+    const vitals = (docs: EdotBrowserDocument[], name: string) =>
+      docs
+        .filter(
+          (doc) =>
+            'event_name' in doc &&
+            doc.event_name === 'browser.web_vital' &&
+            doc.attributes?.['browser.web_vital.name'] === name
+        )
+        .map((doc) => Number(doc.attributes?.['browser.web_vital.value']));
+
+    it('leaves a session as it is when no slowdown reaches it', () => {
+      const plain = run([]);
+
+      expect(run([{ start: END + 60_000, end: END + 120_000, networkFactor: 3 }])).toEqual(plain);
+      expect(run([{ start: END - 7_200_000, end: END - 3_600_000, networkFactor: 3 }])).toEqual(
+        plain
+      );
+    });
+
+    it('slows the page loads and the requests of a session inside a slowdown', () => {
+      const plain = run([]);
+      const slow = run([{ start: END - 3_600_000, end: END + 60_000, networkFactor: 3 }]);
+
+      expect(slow).toHaveLength(plain.length);
+      vitals(plain, 'lcp').forEach((value, index) =>
+        expect(vitals(slow, 'lcp')[index]).toBeGreaterThan(value * 2)
+      );
+      const durations = (docs: EdotBrowserDocument[]) =>
+        docs
+          .filter((doc): doc is EdotBrowserSpanDocument => 'duration' in doc)
+          .map(({ duration }) => Number(duration));
+      expect(durations(plain).length).toBeGreaterThan(0);
+      expect(durations(slow).reduce((a, b) => a + b, 0)).toBeGreaterThan(
+        durations(plain).reduce((a, b) => a + b, 0) * 1.5
+      );
+    });
+
+    it('only slows what happens during the slowdown: the page loads of a long session one by one', () => {
+      // A window over the second half of a long session slows its later page loads only
+      const long = (
+        networkSlowdowns: Array<{ start: number; end: number; networkFactor: number }>
+      ) =>
+        edotBrowser
+          .session({
+            end: END,
+            client: createClient('session-1'),
+            site: SITE,
+            health: HEALTH_PROFILES.healthy,
+            pageViews: 12,
+            hardNavigationRate: 1,
+            dwell: { median: 120_000, sigma: 0.1 },
+            networkSlowdowns,
+            random: seededRandom(11),
+          })
+          .flatMap((event) => event.serialize());
+      const plain = long([]);
+      const starts = plain
+        .filter((doc) => 'event_name' in doc && doc.event_name === 'browser.navigation')
+        .map((doc) => Number(doc['@timestamp']));
+      const lcp = (docs: EdotBrowserDocument[]) => vitals(docs, 'lcp');
+      const middle = starts[Math.floor(starts.length / 2)];
+      const slow = long([{ start: middle - 1, end: END + 60_000, networkFactor: 4 }]);
+
+      const before = lcp(plain).slice(0, 3);
+      expect(lcp(slow).slice(0, 3)).toEqual(before);
+      expect(
+        lcp(slow)
+          .slice(-3)
+          .every((value, index) => value > lcp(plain).slice(-3)[index] * 2)
+      ).toBe(true);
     });
   });
 });
