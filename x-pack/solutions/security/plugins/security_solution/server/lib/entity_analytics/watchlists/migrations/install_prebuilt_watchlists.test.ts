@@ -707,7 +707,7 @@ describe('installPrebuiltWatchlists', function () {
       for (const space of ['default', 'custom-space']) {
         expect(mockWatchlistCreate).toHaveBeenCalledWith(
           expect.objectContaining({ name: 'AI policy findings', managed: true, riskModifier: 1 }),
-          { id: `ai-policy-findings-watchlist-id-${space}` }
+          { id: `ai-policy-findings-watchlist-id-${space}`, skipNameValidation: true }
         );
       }
     });

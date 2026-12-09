@@ -108,9 +108,9 @@ describe('score_base_entities', () => {
     it('pages the combined rows by entity ID, from the last ID of each page, and not the composite agg', async () => {
       (esClient.esql.query as jest.Mock)
         .mockResolvedValueOnce(idsPage(['host:a', 'host:b'])) // a full page of two
-        .mockResolvedValueOnce({ values: [esqlRow('host:a'), esqlRow('host:b')] })
+        .mockResolvedValueOnce({ values: [inStoreRow('host:a'), inStoreRow('host:b')] })
         .mockResolvedValueOnce(idsPage(['host:c'])) // a short page ends it
-        .mockResolvedValueOnce({ values: [esqlRow('host:c')] });
+        .mockResolvedValueOnce({ values: [inStoreRow('host:c')] });
 
       await collectPages(
         calculateBaseEntityScores({
@@ -118,7 +118,6 @@ describe('score_base_entities', () => {
           esClient,
           crudClient,
           logger,
-          createMissingEntities: false,
           ...baseParams,
           entityType: EntityType.host,
           pageSize: 2,
@@ -148,7 +147,6 @@ describe('score_base_entities', () => {
             esClient,
             crudClient,
             logger,
-            createMissingEntities: false,
             ...baseParams,
             entityType: EntityType.host,
             findingScope,

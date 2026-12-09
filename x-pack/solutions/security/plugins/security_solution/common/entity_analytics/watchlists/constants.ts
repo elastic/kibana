@@ -6,8 +6,8 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import { POLICY_WATCHLIST_ID_PREFIX } from '../ai_security/policies/policy_watchlist';
 import { v5 as uuidv5 } from 'uuid';
+import { POLICY_WATCHLIST_ID_PREFIX } from '../ai_security/policies/policy_watchlist';
 
 export const MAX_WATCHLIST_NAME_LENGTH = 256;
 export const MAX_WATCHLIST_DESCRIPTION_LENGTH = 1000;
