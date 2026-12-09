@@ -35,6 +35,18 @@ export class DigitalExperiencePlugin implements Plugin<
     // Also registered on the server, which creates the short URLs that name it.
     plugins.share.url.locators.create(new DigitalExperienceLocatorDefinition());
 
+    // The loader keeps the step, and zod with it, out of the plugin's main bundle.
+    plugins.workflowsExtensions?.registerStepDefinition(() =>
+      import('./step_types/get_scorecard_report_step').then(
+        ({ getScorecardReportStepDefinition }) => getScorecardReportStepDefinition
+      )
+    );
+    plugins.workflowsExtensions?.registerStepDefinition(() =>
+      import('./step_types/render_scorecard_pdf_step').then(
+        ({ renderScorecardPdfStepDefinition }) => renderScorecardPdfStepDefinition
+      )
+    );
+
     plugins.observabilityShared.navigation.registerSections(
       this.isVisible$.pipe(
         map((isVisible) =>
@@ -74,7 +86,12 @@ export class DigitalExperiencePlugin implements Plugin<
           core.getStartServices(),
         ]);
 
-        return renderApp({ core: coreStart, pluginsStart, appMountParameters });
+        return renderApp({
+          core: coreStart,
+          pluginsStart,
+          appMountParameters,
+          validateEmailAddresses: plugins.actions?.validateEmailAddresses,
+        });
       },
     });
   }

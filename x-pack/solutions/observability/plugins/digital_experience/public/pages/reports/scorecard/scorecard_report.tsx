@@ -5,11 +5,13 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import {
   EuiBadge,
   EuiBasicTable,
+  EuiFlexGroup,
+  EuiFlexItem,
   EuiHealth,
   EuiLoadingSpinner,
   EuiPanel,
@@ -20,20 +22,31 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
+import type { OverviewFilterOptions } from '../../../../common/overview_filters';
 import type {
   ScorecardMeasure,
   ScorecardReport as ScorecardReportData,
   ScorecardVerdict,
 } from '../../../../common/types/scorecard';
+import { canScheduleReports } from '../../../capabilities';
 import { VitalRatingShares } from '../../../components/vital_rating_shares';
 import type { Formatters } from '../../../hooks/use_formatters';
 import { RATING_COLORS, RATING_LABELS } from '../../../utils/web_vitals';
 import { CoreWebVitalsAssessment } from './core_web_vitals_assessment';
-import { ApplicationTabToolbar } from '../../../components/application_tab_toolbar';
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { REPORTS_EBT_ELEMENTS } from '../../../ebt_constants';
+import { useEnvironment } from '../../../hooks/use_environment';
 import { useFormatters } from '../../../hooks/use_formatters';
+import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { useLastEnvironments } from '../../../hooks/use_last_environments';
+import { useOverviewFilters } from '../../../hooks/use_overview_filters';
+import { useOverviewSearchParams } from '../../../hooks/use_overview_search';
+import { AllFiltersFlyout } from '../../application_details/otel_overview/components/all_filters_flyout';
+import { OverviewFilterPills } from '../../application_details/otel_overview/components/overview_filters';
+import { OverviewToolbar } from '../../application_details/otel_overview/components/overview_toolbar';
+import { ScheduleReportButton } from '../scheduled/schedule_report_button';
+import { useWorkflowsAvailable } from '../scheduled/use_workflows_available';
+import { DownloadScorecardPdfButton } from './download_scorecard_pdf_button';
 import { formatMeasureChange, formatMeasureValue } from './format_measure';
 import { useScorecardReport } from './use_scorecard_report';
 
@@ -240,18 +253,87 @@ const periodLabel = (
 
 /** The scorecard of one EDOT Browser application, each measure next to the previous period's. */
 export function ScorecardReport({ serviceName }: { serviceName: string }) {
+  const { application } = useKibanaServices();
   const { response, isLoading, error, refresh } = useScorecardReport(serviceName);
   const environments = useLastEnvironments(serviceName, response);
+  const [lastFilterOptions, setLastFilterOptions] = useState<{
+    serviceName: string;
+    options: OverviewFilterOptions;
+  }>();
+  const [isAllFiltersOpen, setIsAllFiltersOpen] = useState(false);
+  const { environment } = useEnvironment();
+  const { filters, setFilter, setFilters, clearFilters, hasActiveFilters } = useOverviewFilters();
+  const searchParams = useOverviewSearchParams();
+  const canSchedule = canScheduleReports(application.capabilities);
+  const isWorkflowsAvailable = useWorkflowsAvailable(canSchedule);
   const formatters = useFormatters();
+
+  useEffect(() => {
+    if (response?.filterOptions) {
+      setLastFilterOptions({ serviceName: response.serviceName, options: response.filterOptions });
+    }
+  }, [response]);
+
+  const filterOptions =
+    response?.serviceName === serviceName && response.filterOptions
+      ? response.filterOptions
+      : lastFilterOptions?.serviceName === serviceName
+        ? lastFilterOptions.options
+        : undefined;
 
   return (
     <div data-test-subj="digitalExperienceScorecardReport">
       <EuiSpacer size="m" />
-      <ApplicationTabToolbar
+      <OverviewToolbar
         environments={environments}
+        filterOptions={filterOptions}
+        filters={filters}
+        setFilter={setFilter}
+        onOpenAllFilters={() => setIsAllFiltersOpen(true)}
         isLoading={isLoading}
         onRefresh={refresh}
+        formatters={formatters}
+        actions={
+          <EuiFlexGroup gutterSize="s" responsive={false} wrap>
+            <EuiFlexItem grow={false}>
+              <DownloadScorecardPdfButton
+                serviceName={serviceName}
+                isDisabled={isLoading || Boolean(error) || !response}
+              />
+            </EuiFlexItem>
+            {canSchedule && isWorkflowsAvailable && (
+              <EuiFlexItem grow={false}>
+                <ScheduleReportButton
+                  serviceName={serviceName}
+                  reportType="scorecard"
+                  environment={environment}
+                  environments={environments}
+                  filters={searchParams.filters}
+                  kuery={searchParams.kuery}
+                  filterOptions={filterOptions}
+                  dataTestSubj="digitalExperienceScorecardSchedule"
+                  ebtElement={REPORTS_EBT_ELEMENTS.SCORECARD_SCHEDULE}
+                />
+              </EuiFlexItem>
+            )}
+          </EuiFlexGroup>
+        }
       />
+      {hasActiveFilters && (
+        <>
+          <EuiSpacer size="s" />
+          <OverviewFilterPills filters={filters} setFilter={setFilter} onClear={clearFilters} />
+        </>
+      )}
+      {isAllFiltersOpen && (
+        <AllFiltersFlyout
+          options={filterOptions}
+          filters={filters}
+          formatters={formatters}
+          onApply={setFilters}
+          onClose={() => setIsAllFiltersOpen(false)}
+        />
+      )}
       <EuiSpacer size="m" />
       {error ? (
         <LoadErrorPrompt

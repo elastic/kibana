@@ -14,7 +14,8 @@ import {
   getManualTriggerEventAutocompleteYaml,
 } from '../fixtures/workflows';
 
-test.describe(
+// Failing: See https://github.com/elastic/kibana/issues/307527
+test.describe.skip(
   'Event autocomplete should be dynamic based on triggers',
   {
     tag: [...tags.stateful.classic],

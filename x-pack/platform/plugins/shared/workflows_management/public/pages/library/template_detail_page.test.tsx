@@ -78,7 +78,7 @@ describe('LibraryTemplateDetailPage', () => {
     jest.clearAllMocks();
     mockOnLoaded = undefined;
     mockShowGraphPreview = undefined;
-    mockUseTemplate.mockReturnValue({ error: null });
+    mockUseTemplate.mockReturnValue({ error: null, isLoadingError: false });
   });
 
   it('resets breadcrumbs to Library when the route slug changes', () => {
@@ -116,7 +116,7 @@ describe('LibraryTemplateDetailPage', () => {
 
   it('renders the not-found page when the template does not exist', () => {
     const services = buildEnabledServices();
-    mockUseTemplate.mockReturnValue({ error: createHttpFetchError(404) });
+    mockUseTemplate.mockReturnValue({ error: createHttpFetchError(404), isLoadingError: true });
 
     render(<LibraryTemplateDetailPage {...routeProps('no-such-template')} />, {
       wrapper: getTestProvider({ services }),
@@ -127,11 +127,42 @@ describe('LibraryTemplateDetailPage', () => {
 
     fireEvent.click(screen.getByTestId('workflowLibraryTemplateNotFoundBackButton'));
     expect(services.application.navigateToUrl).toHaveBeenCalledWith('/app/workflows/library');
+    expect(services.analytics.reportEvent).toHaveBeenCalledWith('workflows_template_load_failed', {
+      errorType: 'template_not_found',
+    });
+  });
+
+  it('keeps the loaded template detail when a background refetch gets a 404', () => {
+    const services = buildEnabledServices();
+    const template = { metadata: { slug: 'first-template', name: 'First template' } };
+    mockUseTemplate.mockReturnValue({ data: template, error: null, isLoadingError: false });
+
+    const { rerender } = render(<LibraryTemplateDetailPage {...routeProps('first-template')} />, {
+      wrapper: getTestProvider({ services }),
+    });
+    const templateDetail = screen.getByTestId('mockTemplateDetail');
+
+    // React Query keeps the loaded template when the refetch fails.
+    mockUseTemplate.mockReturnValue({
+      data: template,
+      error: createHttpFetchError(404),
+      isLoadingError: false,
+      isRefetchError: true,
+    });
+    rerender(<LibraryTemplateDetailPage {...routeProps('first-template')} />);
+
+    expect(screen.queryByTestId('workflowLibraryTemplateNotFoundPage')).not.toBeInTheDocument();
+    // The same element: the template detail, and the install form inside it, didn't remount.
+    expect(screen.getByTestId('mockTemplateDetail')).toBe(templateDetail);
+    expect(services.analytics.reportEvent).not.toHaveBeenCalledWith(
+      'workflows_template_load_failed',
+      expect.anything()
+    );
   });
 
   it('keeps the template detail for errors other than not found', () => {
     const services = buildEnabledServices();
-    mockUseTemplate.mockReturnValue({ error: createHttpFetchError(500) });
+    mockUseTemplate.mockReturnValue({ error: createHttpFetchError(500), isLoadingError: true });
 
     render(<LibraryTemplateDetailPage {...routeProps('first-template')} />, {
       wrapper: getTestProvider({ services }),
@@ -139,5 +170,21 @@ describe('LibraryTemplateDetailPage', () => {
 
     expect(screen.queryByTestId('workflowLibraryTemplateNotFoundPage')).not.toBeInTheDocument();
     expect(screen.getByTestId('mockTemplateDetail')).toBeInTheDocument();
+    expect(services.analytics.reportEvent).toHaveBeenCalledWith('workflows_template_load_failed', {
+      errorType: 'fetch_failed',
+    });
+  });
+
+  it('reports no load failure while the template loads', () => {
+    const services = buildEnabledServices();
+
+    render(<LibraryTemplateDetailPage {...routeProps('first-template')} />, {
+      wrapper: getTestProvider({ services }),
+    });
+
+    expect(services.analytics.reportEvent).not.toHaveBeenCalledWith(
+      'workflows_template_load_failed',
+      expect.anything()
+    );
   });
 });

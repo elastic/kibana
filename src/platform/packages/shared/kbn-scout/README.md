@@ -438,6 +438,16 @@ When an attribute has no history, lane packing falls back to statistics measured
 
 The `test_run.target.attributes` mapping ships with the code. `scout initialize-report-datastream` applies it explicitly; failing that, the first event carrying the field creates it dynamically. Until either happens the column does not exist, and `update-test-config-stats` logs a warning and falls back to attribute-blind statistics rather than failing.
 
+#### Published runtime statistics
+
+`scout export-test-config-stats --outputDir <dir>` writes the runtime statistics of every pipeline that reported Scout runs in the past 7 days (`--lookbackDays`) to `<dir>/<pipeline slug>.json`, one `update-test-config-stats` result per pipeline. It fails rather than writing nothing when no pipeline reported runs.
+
+On CI, the 3-hourly `kibana-batch-testing` build publishes them to `gs://kibana-ci-scout-metadata/test_config_stats/` (`.buildkite/scripts/steps/test/scout/publish_test_config_stats.sh`), so they can be baked into the CI agent images. The upload mirrors the directory, so pipelines that stop reporting are removed. When the export fails, including on partial results from Elasticsearch, nothing is uploaded: the published stats stay as they were and the step soft-fails, so the batch build's test results are unaffected. Each file records when it was generated as `lastUpdated`, since copies lose their file modification time.
+
+#### Target branch in test events
+
+Every Scout test event records the branch its build targets as `buildkite.target_branch`: the pull request's or merge queue's target branch, or the build's own branch (`buildkite.branch`) otherwise. On pull request and merge queue builds `buildkite.branch` is the source or a temporary branch, so `target_branch` is the one to group runs by.
+
 #### Test run scope in test events
 
 Every Scout test event records why its run was started as `test_run.scope`, read from `SCOUT_TEST_RUN_SCOPE` (`unknown` when unset). On CI, each pipeline that reports test events sets it in its pipeline resource definition (`.buildkite/pipeline-resource-definitions/`), e.g. `pull-request`, `on-merge` or `batch-daily-ipv6`. It is reporting metadata only, used to filter test events after ingestion; it never affects which tests run or how.
@@ -574,6 +584,10 @@ When writing tests for your plugin, consider the following guidelines to ensure 
 - Cover both success and error scenarios (validation, authentication, authorization failures)
 
 ### How to Use
+
+Day to day, [`scout pick`](#picking-tests-interactively) is the shortest path to a running test: it
+asks what to run and takes care of the servers. The sections below cover the commands it builds on
+and the setup they need.
 
 Scout uses Playwright's [projects concept](https://playwright.dev/docs/test-projects) to define the environment where tests are executed. The following projects are supported:
 
@@ -722,6 +736,74 @@ node scripts/playwright test --config <plugin-path>/test/scout/ui/playwright.con
 
 Supported `--arch`/`--domain` combinations are the ones defined under `src/servers/configs/config_sets/http2/`.
 
+#### Picking Tests Interactively
+
+`scout pick` is the quickest way to run tests while you work on them. It asks what to run, finds
+or starts the servers for it, and stays open so you can rerun without retyping anything:
+
+```bash
+node scripts/scout pick
+```
+
+It opens with the entry points you are most likely to want:
+
+- **Run last** -- repeat the previous run, config, specs and target included.
+- **Changed tests** -- the Scout configs covering the specs you changed on your branch or haven't
+  committed yet. Only `*.spec.ts` counts: a page object, fixture or es_archive can be imported from
+  any module, so which specs a change to one affects can't be told from its path. Change one and
+  pick the config yourself.
+- **A pinned config** -- the configs you marked as yours on first use.
+- **Find another config** -- search all Scout configs by group, module and path.
+- **Remove pinned configs** -- unpin the ones you no longer use. Configs are pinned when you
+  pick them.
+
+Then it asks what to run from that config (changed specs, the whole config, or specs you pick), on
+which test target, and how to get the servers.
+
+Only targets the chosen specs actually declare are offered, so a run can't come back with
+`No tests found` -- a config's own targets are the union over all of its tests, and a single spec
+usually declares fewer. Targets that run some but not all of the chosen specs say so:
+
+```
+? Target  type to filter
+❯ stateful · classic
+  serverless · search      only 1 of 2 specs
+```
+
+Tags come from the committed test config manifests (`**/test/scout/.meta/*.json`), which a
+scheduled job keeps up to date. Editing a spec doesn't discard them, since tags change far less
+often than test bodies. A spec the manifests don't list at all, a new one for instance, can't be
+narrowed: every target of the config is offered with a warning, and configs with no manifest are
+marked `no manifest yet` in the lists.
+
+There are two ways to get the servers:
+
+- **Start them in another terminal** -- prints the matching `start-server` command and waits. The
+  servers stay up between runs, which makes reruns fast, and the tests run through Playwright
+  directly.
+- **Start them with the tests** -- one `run-tests` call, servers stopped afterwards. Server output
+  goes to `.scout/logs/scout_pick.log` so only test results are on screen.
+
+Servers already running for the chosen target are detected and reused, but only once Kibana
+answers and only when they were started from this checkout -- a stack that is still booting, or
+one belonging to another worktree, is reported rather than used. Servers running for a
+*different* target are offered for shutdown first, since they hold the ports the new ones need.
+
+After a run you can rerun the same tests, **rerun only the ones that failed** (with servers kept
+running), toggle headed mode and log verbosity, or pick something else. Headed mode and verbosity
+are settings there rather than questions, so a run starts with test results only and nothing to
+answer. `Esc` goes back a question at a time, `Ctrl+C` stops the tests without closing the session.
+
+In any list: type to filter, `↑`/`↓` to move, `Enter` to confirm, and in multi-select `Space` to
+toggle and `Ctrl+A` to select all. In the spec list, the specs you changed are marked `changed`
+and start selected, whichever way you got to the config; clearing the whole selection re-asks
+rather than quietly running the entire config. Questions with a single answer are skipped, and your settings
+carry over to the next run.
+
+Pins, the last run and your settings are stored in `KIBANA_REPO_ROOT/.scout/pick/pins.json`, so they are
+per checkout -- a separate git worktree starts with its own pins. The command needs an interactive
+terminal and relies on `ps` to find running servers, so it is macOS and Linux only.
+
 #### Running Servers and Tests Locally
 
 To start the servers locally and run tests in one step, use:
@@ -783,6 +865,12 @@ node scripts/scout run-tests \
 ```
 
 - **`--location cloud`**: Run tests against a Cloud deployment (ECH or MKI).
+
+Logging in to the Cloud console is a shared endpoint that starts responding with `429` when many test
+processes authenticate at once. The session token depends on the console hostname and the user
+credentials only, so it is cached in `data/cloud_sessions` and reused by every test process started
+from the same checkout. Set `TEST_CLOUD_SESSION_CACHE_TTL_MINS` to change the cache lifetime in
+minutes; the default is 30 minutes and `0` disables the cache.
 
 **Using Playwright CLI:**
 

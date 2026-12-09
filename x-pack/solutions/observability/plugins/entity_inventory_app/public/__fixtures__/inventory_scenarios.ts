@@ -25,6 +25,7 @@ export type FixtureScenario =
   | 'normal'
   | 'truncated'
   | 'withDiagnostics'
+  | 'withUnsupportedMetrics'
   | 'partialSources'
   | 'empty'
   | 'allSourcesFailed';
@@ -91,6 +92,16 @@ const UNAVAILABLE_COLUMNS = [
   },
 ];
 
+const UNSUPPORTED_METRICS = [
+  {
+    indexPattern: 'metrics-system.network-*',
+    engine: 'FROM' as const,
+    column: 'network_bytes',
+    field: 'host.network.bytes',
+    agg: 'sum_rate' as const,
+  },
+];
+
 /** Builds the list response of `type` for `scenario`, or `undefined` for an unknown type. */
 export const buildScenarioListResponse = (
   type: string,
@@ -115,6 +126,7 @@ export const buildScenarioListResponse = (
       totalMs: 0,
     },
     unavailableColumns: [],
+    unsupportedMetrics: [],
   };
 
   switch (scenario) {
@@ -129,6 +141,15 @@ export const buildScenarioListResponse = (
         probes: PROBES,
         queries: [query(SYSTEM_PATTERN, { isPartial: true })],
         unavailableColumns: UNAVAILABLE_COLUMNS,
+      };
+    }
+    case 'withUnsupportedMetrics': {
+      const rows = buildRows(NORMAL_ROW_COUNT);
+      return {
+        ...base,
+        rows,
+        truncated: false,
+        unsupportedMetrics: UNSUPPORTED_METRICS,
       };
     }
     case 'partialSources':

@@ -92,12 +92,14 @@ export interface CloudBasicUrls {
  */
 export interface CloudPrivilegedUrls {
   /**
-   * The full URL to the billing page on Elastic Cloud.
+   * The full URL to the billing page on Elastic Cloud. Undefined unless UIAM grants the user access to
+   * the organization's billing details. Without UIAM, users with the `superuser` or `admin` role get it.
    */
   billingUrl?: string;
   /**
    * The full URL to the users and roles page on Elastic Cloud. Undefined if not running on Cloud,
-   * or if the user does not have the `manage_security` cluster privilege.
+   * or if the user can't invite organization members: on UIAM the `organization-invitation:create`
+   * permission, otherwise the `manage_security` cluster privilege.
    */
   usersAndRolesUrl?: string;
   /**
@@ -217,6 +219,11 @@ export interface CloudSetup extends CloudBasicUrls {
    */
   region?: string;
   /**
+   * When the deployment or project was created.
+   * Undefined if the creation time is unknown or could not be parsed.
+   */
+  createdAt?: Date;
+  /**
    * Method to retrieve privileged URLs for the Cloud plugin.
    */
   getPrivilegedUrls: () => Promise<CloudPrivilegedUrls>;
@@ -246,6 +253,15 @@ export interface CloudSetup extends CloudBasicUrls {
    * be ECE. Self-managed and serverless deployments remain `undefined` unless explicitly set.
    */
   isEce?: boolean;
+  /**
+   * `true` when running on FedRAMP High (govcloud-high). Set by Cloud via kibana.yml.
+   */
+  isFedrampHigh?: boolean;
+  /**
+   * `true` when running on Elastic Cloud Hosted (ECH). Set by Cloud via kibana.yml.
+   * Unset or `false` on ECE and self-managed.
+   */
+  isElasticCloudHosted?: boolean;
   /**
    * The end date for the Elastic Cloud trial. Only available on Elastic Cloud.
    *

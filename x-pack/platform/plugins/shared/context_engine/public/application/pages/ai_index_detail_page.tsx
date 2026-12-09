@@ -39,6 +39,8 @@ import { SettingsTab } from '../components/ai_index_detail/settings';
 import { SETUP_WIZARD_STEPS, SetupWizard } from '../components/ai_index_detail/setup_wizard';
 import { ListKiPanel } from '../components/ki';
 import { useAiIndex } from '../hooks/use_ai_index';
+import { useAgentConnection } from '../hooks/use_agent_connection';
+import { useSetupPoll } from '../hooks/use_setup_poll';
 import { useAiIndexDestLinks } from '../hooks/use_ai_index_dest_links';
 import { useAiIndexOverviewSections } from '../hooks/use_ai_index_overview_sections';
 import { useContextEngineBreadcrumbs } from '../hooks/use_context_engine_breadcrumbs';
@@ -118,6 +120,7 @@ export const AiIndexDetailPage = () => {
     }) !== null;
   const isSettingsTab =
     useRouteMatch({ path: CONTEXT_ENGINE_PATHS.detailSettings, exact: true }) !== null;
+  const isOverviewTab = !isSourcesTab && !isKnowledgeIndicatorsTab && !isSettingsTab;
   const resolvedAiIndexId = aiIndex?.id ?? id ?? '';
 
   const [showCreatedCallout, setShowCreatedCallout] = useState(
@@ -144,6 +147,7 @@ export const AiIndexDetailPage = () => {
     isLoading: isKiSummaryLoading,
     isPreviousData: isKiSummaryPreviousData,
     error: kiSummaryError,
+    refetch: refetchKiSummary,
   } = useListKi({
     // The URL id, so the summary loads in parallel with the AI index instead of after it.
     aiIndexId: id,
@@ -158,7 +162,23 @@ export const AiIndexDetailPage = () => {
   const hasKnowledgeIndicators = hasLoadedKiSummary && !kiSummaryError && summary.total > 0;
   const showKnowledgeIndicatorsTabInHeader = isKnowledgeIndicatorsTab || hasKnowledgeIndicators;
 
-  const { hideEditControls, showOnboardingPanel, showAutomationsPanel } =
+  const agentConnection = useAgentConnection({ aiIndexId: id, aiIndex, isMemoryEnabled });
+
+  // The connect panel and the setup wizard live on the Overview, so it checks for progress there.
+  // Also after a failed check, so one network error doesn't stop the wait for good.
+  useSetupPoll({
+    isActive: isOverviewTab,
+    isWaitingForAgent:
+      aiIndex !== undefined &&
+      (agentConnection.status === 'not_connected' || agentConnection.status === 'unknown'),
+    refetchAgentConnection: agentConnection.refetch,
+    // Not after a failed count: each new try would show the error toast again.
+    isWaitingForDocuments:
+      hasLoadedKiSummary && !kiSummaryError && aiIndex?.managed !== true && summary.total === 0,
+    refetchDocumentCount: refetchKiSummary,
+  });
+
+  const { hideEditControls, showNoDocsOverview, showOnboardingPanel, showAutomationsPanel } =
     useAiIndexOverviewSections({
       aiIndex,
       isLoading,
@@ -191,7 +211,7 @@ export const AiIndexDetailPage = () => {
     progress: setupWizardProgress.progress,
     isProgressLoading: setupWizardProgress.isLoading,
     isProgressError: setupWizardProgress.isError,
-    isActive: !isSourcesTab && !isKnowledgeIndicatorsTab && !isSettingsTab,
+    isActive: isOverviewTab,
     isEnabled: isSetupWizardEnabled,
   });
   // The setup wizard replaces the "AI index created" callout.
@@ -204,31 +224,38 @@ export const AiIndexDetailPage = () => {
 
   const { kibanaUrl } = useKibanaUrl();
   const onboardingPrompt = useMemo(() => {
-    if (!showOnboardingPanel) {
+    if (!showNoDocsOverview && !showOnboardingPanel) {
       return '';
     }
     return buildAiIndexOnboardingPrompt({
       aiIndexId: resolvedAiIndexId,
       aiIndexDest: aiIndex?.dest.value ?? '',
       kibanaUrl,
+      isMemoryEnabled,
     });
-  }, [aiIndex?.dest.value, kibanaUrl, resolvedAiIndexId, showOnboardingPanel]);
+  }, [
+    aiIndex?.dest.value,
+    isMemoryEnabled,
+    kibanaUrl,
+    resolvedAiIndexId,
+    showNoDocsOverview,
+    showOnboardingPanel,
+  ]);
 
   useContextEngineBreadcrumbs(pageTitle ? [{ text: pageTitle }] : []);
 
-  const headerBadges = useMemo<AppHeaderBadge[] | undefined>(
-    () =>
-      aiIndex?.managed
-        ? [
-            {
-              label: managedBadgeLabel,
-              color: 'hollow',
-              'data-test-subj': 'contextAiIndexDetailManagedBadge',
-            },
-          ]
-        : undefined,
-    [aiIndex?.managed]
-  );
+  const headerBadges = useMemo<AppHeaderBadge[] | undefined>(() => {
+    if (!aiIndex?.managed) {
+      return undefined;
+    }
+    return [
+      {
+        label: managedBadgeLabel,
+        color: 'hollow',
+        'data-test-subj': 'contextAiIndexDetailManagedBadge',
+      },
+    ];
+  }, [aiIndex?.managed]);
 
   const headerMenu = useMemo<AppHeaderMenu | undefined>(() => {
     if (!isKnowledgeIndicatorsTab || !aiIndex) {
@@ -264,7 +291,7 @@ export const AiIndexDetailPage = () => {
     const overviewTab: AppHeaderTab = {
       id: 'overview',
       label: overviewTabLabel,
-      isSelected: !isSourcesTab && !isKnowledgeIndicatorsTab && !isSettingsTab,
+      isSelected: isOverviewTab,
       onClick: () => navigateToContextEngine(getAiIndexDetailPath(resolvedAiIndexId)),
       'data-test-subj': 'contextAiIndexDetailTab-overview',
     };
@@ -305,6 +332,7 @@ export const AiIndexDetailPage = () => {
     error,
     hasKnowledgeIndicators,
     isKnowledgeIndicatorsTab,
+    isOverviewTab,
     isSettingsTab,
     isSourcesTab,
     navigateToContextEngine,
@@ -323,15 +351,37 @@ export const AiIndexDetailPage = () => {
     />
   );
 
+  const createdCallout = showCreatedCallout && (
+    <AiIndexCreatedCallout
+      onDismiss={() => setShowCreatedCallout(false)}
+      showMemory={isMemoryEnabled}
+    />
+  );
+
+  const connectAgentPanel = (
+    <ConnectAgentPanel
+      prompt={onboardingPrompt}
+      hasMemory={
+        agentConnection.status === 'loading' ? undefined : agentConnection.status === 'connected'
+      }
+    />
+  );
+
+  // Shows the connect agent panel instead of empty widgets.
+  const noDocsOverviewTabContent = (
+    <>
+      {createdCallout}
+      {aiIndex && (
+        <FailedAutomationRunsCallout aiIndexId={aiIndex.id} workflowIds={visibleWorkflowIds} />
+      )}
+      {connectAgentPanel}
+    </>
+  );
+
   const overviewTabContent = (
     <>
-      {showCreatedCallout && (
-        <AiIndexCreatedCallout
-          onDismiss={() => setShowCreatedCallout(false)}
-          showMemory={isMemoryEnabled}
-        />
-      )}
-      {/* Sections render with skeletons right away, so nothing is pushed down while they load. */}
+      {createdCallout}
+      {/* The top sections render with skeletons right away, so nothing is pushed down while they load. */}
       <OverviewStatCards
         aiIndexId={resolvedAiIndexId}
         knowledgeDocumentsCount={kiSummaryError ? undefined : summary.total}
@@ -357,14 +407,15 @@ export const AiIndexDetailPage = () => {
         </EuiFlexItem>
       </EuiFlexGroup>
       <EuiSpacer size="l" />
-      {/* Below the sections that are always there, so it does not push them down when it shows. */}
       {showOnboardingPanel && (
         <>
-          <ConnectAgentPanel prompt={onboardingPrompt} />
+          {connectAgentPanel}
           <EuiSpacer size="l" />
         </>
       )}
-      {aiIndex && !isManaged && <FailedAutomationRunsCallout workflowIds={visibleWorkflowIds} />}
+      {aiIndex && !isManaged && (
+        <FailedAutomationRunsCallout aiIndexId={aiIndex.id} workflowIds={visibleWorkflowIds} />
+      )}
       <AutomationsSection
         isLoading={isLoading}
         aiIndex={aiIndex}
@@ -416,7 +467,7 @@ export const AiIndexDetailPage = () => {
         />
       );
     }
-    return overviewTabContent;
+    return showNoDocsOverview ? noDocsOverviewTabContent : overviewTabContent;
   })();
 
   const pageContent = error ? (

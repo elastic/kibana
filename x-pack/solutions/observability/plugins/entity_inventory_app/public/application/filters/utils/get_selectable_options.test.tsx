@@ -52,6 +52,16 @@ describe('getSelectableOptions', () => {
     ]);
   });
 
+  it('lists a selected option that is not among the options, without a warning', () => {
+    const options = getOptions({ options: toOptions(['aws']), selected: ['gcp'] });
+
+    expect(summary(options)).toEqual([
+      { key: 'gcp', label: 'gcp', checked: 'on' },
+      { key: 'aws', label: 'AWS', checked: undefined },
+    ]);
+    expect(options[0].prepend).toBeUndefined();
+  });
+
   it('does not list an invalid option that is no longer selected', () => {
     expect(
       summary(getOptions({ options: toOptions(['aws']), invalidOptions: ['gcp'], selected: [] }))

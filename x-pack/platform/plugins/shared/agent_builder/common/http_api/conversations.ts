@@ -14,6 +14,7 @@ import type {
   ConversationEvent,
   ConversationWithPermissions,
   ConversationWithoutRoundsWithPermissions,
+  Thread,
 } from '@kbn/agent-builder-common';
 
 export type {
@@ -84,4 +85,16 @@ export interface AddConversationEventsRequestBody {
 
 export interface AddConversationEventsResponse {
   events: ConversationEvent[];
+}
+
+export interface CreateThreadRequest {
+  conversation_id?: string;
+  cut_event_id?: string;
+  title?: string;
+}
+
+export type CreateThreadResponse = ConversationWithPermissions;
+
+export interface ListThreadsResponse {
+  results: Thread[];
 }
