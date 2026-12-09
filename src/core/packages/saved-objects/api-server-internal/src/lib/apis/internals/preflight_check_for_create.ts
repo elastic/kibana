@@ -78,6 +78,8 @@ export interface PreflightCheckForCreateResult {
       spacesWithConflictingAliases?: string[];
       isNotOverwritable?: boolean;
     };
+    /** The document occupying the ID, for a `conflict` error. Object-level security checks whether the caller can see it. */
+    conflictingDocument?: SavedObjectsRawDoc;
   };
 }
 
@@ -183,7 +185,10 @@ export async function preflightCheckForCreate(params: PreflightCheckForCreatePar
           results.push({ type, id, error });
           continue;
         } else if (!overwrite) {
-          const error = { type: 'conflict' as const };
+          const error = {
+            type: 'conflict' as const,
+            conflictingDocument: objectDoc as SavedObjectsRawDoc,
+          };
           results.push({ type, id, error });
           continue;
         }

@@ -27,6 +27,7 @@ import type { CreateRequest, IndexRequest } from '@elastic/elasticsearch/lib/api
 import { DEFAULT_REFRESH_SETTING, DEFAULT_RETRY_COUNT } from '../constants';
 import { isValidRequest } from '../utils';
 import { getCurrentTime, getSavedObjectFromSource, mergeForUpdate } from './utils';
+import type { RepositoryAuditScope } from './helpers';
 import type { ApiExecutionContext } from './types';
 import { setAccessControl } from './utils/internal_utils';
 
@@ -35,6 +36,8 @@ export interface PerformUpdateParams<T = unknown> {
   id: string;
   attributes: T;
   options: SavedObjectsUpdateOptions<T>;
+  /** The audit scope of the call. */
+  auditScope: RepositoryAuditScope;
 }
 
 export const performUpdate = async <T>(
@@ -75,7 +78,7 @@ export const performUpdate = async <T>(
 };
 
 export const executeUpdate = async <T>(
-  { id, type, attributes, options }: PerformUpdateParams<T>,
+  { id, type, attributes, options, auditScope }: PerformUpdateParams<T>,
   { registry, helpers, client, serializer, extensions = {}, logger }: ApiExecutionContext,
   { namespace }: { namespace: string | undefined }
 ): Promise<SavedObjectsUpdateResponse<T>> => {
@@ -87,6 +90,7 @@ export const executeUpdate = async <T>(
     validation: validationHelper,
     user: userHelper,
     serializer: serializerHelper,
+    ols: olsHelper,
   } = helpers;
   const { securityExtension } = extensions;
   const typeDefinition = registry.getType(type)!;
@@ -116,6 +120,7 @@ export const executeUpdate = async <T>(
   const accessControl = preflightDocNSResult.rawDocSource?._source.accessControl;
   const authorizationResult = await securityExtension?.authorizeUpdate({
     namespace,
+    auditScope,
     object: {
       type,
       id,
@@ -139,6 +144,19 @@ export const executeUpdate = async <T>(
   // doc not in namespace, or doc not found but we're not upserting => throw 404
   if (docOutsideNamespace || (docNotFound && !upsert)) {
     throw SavedObjectsErrorHelpers.createGenericNotFoundError(type, id);
+  }
+
+  if (!docNotFound) {
+    await olsHelper.enforce(
+      'edit',
+      namespace,
+      {
+        type,
+        id,
+        source: preflightDocResult.rawDocSource?._source,
+      },
+      auditScope
+    );
   }
 
   if (upsert && preflightDocNSResult?.checkResult === 'not_found') {
@@ -198,6 +216,9 @@ export const executeUpdate = async <T>(
       });
     }
 
+    // An upsert that creates the object follows the creation rules, with default access.
+    const aclToWrite = await olsHelper.getInitialAcl(type, id, namespace);
+
     // ignore attributes if creating a new doc: only use the upsert attributes
     // don't include upsert if the object already exists; ES doesn't allow upsert in combination with version properties
     const migratedUpsert = migrationHelper.migrateInputDocument({
@@ -213,6 +234,7 @@ export const executeUpdate = async <T>(
       ...(updatedBy && { created_by: updatedBy, updated_by: updatedBy }),
       ...(Array.isArray(references) && { references }),
       ...(accessControlToWrite && { accessControl: accessControlToWrite }),
+      ...(aclToWrite && { acl: aclToWrite }),
     }) as SavedObjectSanitizedDoc<T>;
     validationHelper.validateObjectForCreate(type, migratedUpsert);
     const rawUpsert = serializer.savedObjectToRaw(migratedUpsert);
