@@ -1,0 +1,196 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import {
+  CUSTOM_QUERY_RULE,
+  DATA_LOAD_TIMEOUT_MS,
+  FULL_KIBANA_SECURITY_ROLE,
+  spaceTest,
+  tags,
+  type KbnClient,
+  type KibanaRole,
+} from '@kbn/scout-security';
+import { expect } from '@kbn/scout-security/ui';
+
+const SOURCE_INDEX_PREFIX = 'scout-bulk-add-alert-note';
+const MAX_NOTES_PER_DOCUMENT = 100;
+const TEST_TIMEOUT_MS = 5 * 60_000;
+const ALERT_GENERATION_TIMEOUT_MS = 120_000;
+const FILLER_NOTE_BATCH_SIZE = 20;
+const NOTES_API_HEADERS = { 'elastic-api-version': '2023-10-31' };
+
+const NOTES_READ_ONLY_ROLE: KibanaRole = {
+  ...FULL_KIBANA_SECURITY_ROLE,
+  kibana: [
+    {
+      base: [],
+      feature: {
+        siemV5: ['all'],
+        securitySolutionAlertsV1: ['all'],
+        securitySolutionRulesV4: ['all'],
+        securitySolutionTimeline: ['all'],
+        securitySolutionNotes: ['read'],
+      },
+      spaces: ['*'],
+    },
+  ],
+};
+
+spaceTest.describe('Bulk add note to alerts', { tag: [...tags.stateful.classic] }, () => {
+  let ruleName: string;
+  let sourceIndex: string;
+  let alertIds: string[];
+
+  spaceTest.setTimeout(TEST_TIMEOUT_MS);
+
+  spaceTest.beforeEach(async ({ apiServices, scoutSpace, kbnClient, esClient }) => {
+    ruleName = `${CUSTOM_QUERY_RULE.name}_${scoutSpace.id}_${Date.now()}`;
+    sourceIndex = `${SOURCE_INDEX_PREFIX}-${scoutSpace.id}`;
+
+    await esClient.indices.delete({ index: sourceIndex, ignore_unavailable: true });
+    await esClient.bulk({
+      refresh: true,
+      operations: [1, 2].flatMap((position) => [
+        { index: { _index: sourceIndex } },
+        { '@timestamp': new Date().toISOString(), message: `bulk note event ${position}` },
+      ]),
+    });
+
+    const { id: ruleId } = await apiServices.detectionRule.createCustomQueryRule({
+      ...CUSTOM_QUERY_RULE,
+      index: [sourceIndex],
+      name: ruleName,
+    });
+    await kbnClient.request({
+      method: 'POST',
+      path: `/s/${scoutSpace.id}/internal/alerting/rule/${ruleId}/_run_soon`,
+    });
+    await apiServices.detectionAlerts.waitForAlerts(ruleName, 2, ALERT_GENERATION_TIMEOUT_MS);
+
+    const { hits } = await esClient.search({
+      index: `.alerts-security.alerts-${scoutSpace.id}`,
+      query: { match_phrase: { 'kibana.alert.rule.name': ruleName } },
+      _source: false,
+    });
+    alertIds = hits.hits.flatMap(({ _id }) => (_id ? [_id] : []));
+  });
+
+  const findNotes = async (kbnClient: KbnClient, spaceId: string) => {
+    const { data } = await kbnClient.request<{
+      totalCount: number;
+      notes: Array<{ noteId: string }>;
+    }>({
+      method: 'GET',
+      path: `/s/${spaceId}/api/note?perPage=${
+        2 * MAX_NOTES_PER_DOCUMENT
+      }&documentIds=${alertIds.join('&documentIds=')}`,
+      headers: NOTES_API_HEADERS,
+    });
+    return data;
+  };
+
+  spaceTest.afterEach(async ({ apiServices, esClient, kbnClient, scoutSpace }) => {
+    const { notes } = await findNotes(kbnClient, scoutSpace.id);
+    if (notes.length > 0) {
+      await kbnClient.request({
+        method: 'DELETE',
+        path: `/s/${scoutSpace.id}/api/note`,
+        headers: NOTES_API_HEADERS,
+        body: { noteIds: notes.map(({ noteId }) => noteId) },
+      });
+    }
+    await apiServices.detectionRule.deleteAll();
+    await apiServices.detectionAlerts.deleteAll();
+    await esClient.indices.delete({ index: sourceIndex, ignore_unavailable: true });
+  });
+
+  spaceTest(
+    'adds the note to every selected alert',
+    async ({ browserAuth, pageObjects, page, kbnClient, scoutSpace }) => {
+      const { alertsTablePage } = pageObjects;
+      await browserAuth.loginWithCustomRole(FULL_KIBANA_SECURITY_ROLE);
+      await alertsTablePage.navigate();
+      await expect(
+        alertsTablePage.alertsTable.getByTestId('ruleName').filter({ hasText: ruleName })
+      ).toHaveCount(2, { timeout: DATA_LOAD_TIMEOUT_MS });
+
+      await spaceTest.step('open Add note from Take action', async () => {
+        await alertsTablePage.bulkActionsHeaderCheckbox.check();
+        await alertsTablePage.selectedShowBulkActionsButton.click();
+        await page.testSubj.click('bulk-add-alert-note-action');
+        await expect(page.testSubj.locator('bulk-add-note-panel-content')).toBeVisible();
+        await expect(page.testSubj.locator('bulk-add-note-submit')).toBeDisabled();
+      });
+
+      await spaceTest.step('submit the note', async () => {
+        await page.testSubj
+          .locator('bulk-add-note-markdown')
+          .getByRole('textbox')
+          .fill('Seen on host');
+        await page.testSubj.click('bulk-add-note-submit');
+        await expect(page.getByText('Added the note to 2 alerts.')).toBeVisible();
+      });
+
+      const { totalCount } = await findNotes(kbnClient, scoutSpace.id);
+      expect(totalCount).toBe(2);
+    }
+  );
+
+  spaceTest(
+    'reports the alerts that could not take another note',
+    async ({ browserAuth, pageObjects, page, kbnClient, scoutSpace }) => {
+      const { alertsTablePage } = pageObjects;
+      const [fullAlertId] = alertIds;
+      const fillerIndexes = Array.from({ length: MAX_NOTES_PER_DOCUMENT }, (_, index) => index);
+      for (let start = 0; start < fillerIndexes.length; start += FILLER_NOTE_BATCH_SIZE) {
+        await Promise.all(
+          fillerIndexes.slice(start, start + FILLER_NOTE_BATCH_SIZE).map((index) =>
+            kbnClient.request({
+              method: 'PATCH',
+              path: `/s/${scoutSpace.id}/api/note`,
+              headers: NOTES_API_HEADERS,
+              body: { note: { eventId: fullAlertId, note: `filler ${index}`, timelineId: '' } },
+            })
+          )
+        );
+      }
+
+      await browserAuth.loginWithCustomRole(FULL_KIBANA_SECURITY_ROLE);
+      await alertsTablePage.navigate();
+      await expect(
+        alertsTablePage.alertsTable.getByTestId('ruleName').filter({ hasText: ruleName })
+      ).toHaveCount(2, { timeout: DATA_LOAD_TIMEOUT_MS });
+      await alertsTablePage.bulkActionsHeaderCheckbox.check();
+      await alertsTablePage.selectedShowBulkActionsButton.click();
+      await page.testSubj.click('bulk-add-alert-note-action');
+      await page.testSubj
+        .locator('bulk-add-note-markdown')
+        .getByRole('textbox')
+        .fill('Seen on host');
+      await page.testSubj.click('bulk-add-note-submit');
+
+      await expect(page.getByText('Added the note to 1 alert. 1 alert failed.')).toBeVisible();
+      await expect(page.getByText(`Failed alerts (1 of 1 shown): ${fullAlertId}`)).toBeVisible();
+    }
+  );
+
+  spaceTest(
+    'is not offered to users who cannot write notes',
+    async ({ browserAuth, pageObjects, page }) => {
+      const { alertsTablePage } = pageObjects;
+      await browserAuth.loginWithCustomRole(NOTES_READ_ONLY_ROLE);
+      await alertsTablePage.navigate();
+      await expect(
+        alertsTablePage.alertsTable.getByTestId('ruleName').filter({ hasText: ruleName })
+      ).toHaveCount(2, { timeout: DATA_LOAD_TIMEOUT_MS });
+      await alertsTablePage.bulkActionsHeaderCheckbox.check();
+      await alertsTablePage.selectedShowBulkActionsButton.click();
+
+      await expect(page.testSubj.locator('bulk-add-alert-note-action')).toBeHidden();
+    }
+  );
+});
