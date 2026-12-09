@@ -15,13 +15,14 @@ export const customHelpText = i18n.translate(
 );
 
 export const summaryLabel = i18n.translate('xpack.contextEngine.dreamingTemplate.summaryLabel', {
-  defaultMessage: 'Describe your company, your agent and the knowledge it needs',
+  defaultMessage:
+    'Describe your agent and the knowledge it needs. Edit the example below or write your own.',
 });
 
 export const summaryHelpText = i18n.translate(
   'xpack.contextEngine.dreamingTemplate.summaryHelpText',
   {
-    defaultMessage: 'Your description opens the instructions dreaming follows.',
+    defaultMessage: 'Your text is the start of the instructions dreaming follows.',
   }
 );
 
