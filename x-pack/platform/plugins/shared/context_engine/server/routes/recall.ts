@@ -5,54 +5,50 @@
  * 2.0.
  */
 
+import path from 'node:path';
 import { schema, type Type } from '@kbn/config-schema';
 import type { IRouter, KibanaRequest, Logger } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
 import { isResponseError } from '@kbn/es-errors';
 import {
-  AI_INDEX_API_VERSION,
+  DEFAULT_RECALL_TOKEN_BUDGET,
   MAX_MEMORY_ID_LENGTH,
-  MAX_MEMORY_USER_ID_LENGTH,
-  MAX_RECALL_INCLUDE_ENTRY_LENGTH,
-  MAX_RECALL_INCLUDE_ITEMS,
   MAX_RECALL_QUERY_LENGTH,
-  MAX_RECALL_SESSION_IDS,
   MAX_RECALL_TOKEN_BUDGET,
   MIN_RECALL_TOKEN_BUDGET,
   RECALL_AI_INDEX_PREFIX,
+  type RecallIncludeEntry,
+} from '@kbn/context-engine-common';
+import {
+  AI_INDEX_API_VERSION,
+  MAX_MEMORY_USER_ID_LENGTH,
+  MAX_RECALL_INCLUDE_ENTRY_LENGTH,
+  MAX_RECALL_INCLUDE_ITEMS,
+  MAX_RECALL_RESULTS,
+  MAX_RECALL_SESSION_IDS,
   RECALL_PATH,
 } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
-import type { RecallIncludeEntry } from '../../common/http_api/recall';
 import { validateNonBlank } from '../../common/validation';
-import type { AiIndexDataReadServiceApi } from '../ai_indices/data_read_service';
 import { AiIndexThrottledError } from '../ai_indices/errors';
-import { needsMemoryEnabled, validateRecallIncludeEntry } from '../recall/include';
-import type { RecallService } from '../recall/service';
+import { validateRecallIncludeEntry } from '../recall/include';
+import type { RecallClient } from '../recall_client/client';
 import {
-  MANAGE_MEMORY_REQUIRED_MESSAGE,
-  MEMORY_DISABLED_MESSAGE,
+  ContextEngineDisabledError,
+  MemoryDisabledError,
+  MemoryForbiddenError,
 } from '../session_memory_client/errors';
-import type { GetAiIndexDataReadServiceParams } from '../types';
 import { formatEsError } from '../utils/format_es_error';
 import { CONTEXT_ENGINE_DOCS_NOTE } from './constants';
 import { errorResponseSchema } from './schemas/ai_indices_schema';
-import { withContextEngineFeatureFlag } from './with_feature_flag';
 
+/** `manageMemory` is declared so the API docs list it; the recall client enforces it, along with the other checks. */
 const MEMORY_READ_SECURITY: RouteSecurity = {
   authz: {
     requiredPrivileges: [apiPrivileges.readContextEngine],
     extendedPrivileges: [apiPrivileges.manageMemory],
   },
 };
-
-const canRecallUser = async (
-  request: KibanaRequest,
-  userProfile: { getCurrentProfileId: () => Promise<string | null> },
-  requestedUserId: string
-): Promise<boolean> =>
-  request.authzResult?.[apiPrivileges.manageMemory] === true ||
-  (await userProfile.getCurrentProfileId()) === requestedUserId;
 
 const recallIncludeEntrySchema = schema.boundedString({
   minLength: 1,
@@ -73,7 +69,7 @@ const recallBodySchema = schema.object({
     validate: validateNonBlank,
     meta: {
       description:
-        "Filters results to one user's memories and user-scoped context. Naming another user requires `contextEngine:manage_memory`.",
+        "Filters results to one user's memories and user-scoped context, as a Kibana user profile UID, or `service_account:<id>` for a service account. Naming another user requires `contextEngine:manage_memory`.",
     },
   }),
   session_ids: schema.maybe(
@@ -106,7 +102,7 @@ const recallBodySchema = schema.object({
       max: MAX_RECALL_TOKEN_BUDGET,
       validate: (value) => (Number.isInteger(value) ? undefined : 'must be an integer'),
       meta: {
-        description: `Approximate token budget for the returned context (${MIN_RECALL_TOKEN_BUDGET} to ${MAX_RECALL_TOKEN_BUDGET}).`,
+        description: `Approximate token budget for the returned context (${MIN_RECALL_TOKEN_BUDGET} to ${MAX_RECALL_TOKEN_BUDGET}, defaults to ${DEFAULT_RECALL_TOKEN_BUDGET}). Token counts are estimates.`,
       },
     })
   ),
@@ -117,7 +113,7 @@ const recallBodySchema = schema.object({
   ),
 });
 
-const recallResultSchema = schema.object(
+const aiIndexRecallResultSchema = schema.object(
   {
     id: schema.string({ meta: { description: 'The result id.' } }),
     source: schema.string({
@@ -141,12 +137,66 @@ const recallResultSchema = schema.object(
   }
 );
 
+const sessionMemoryRecallResultSchema = schema.object(
+  {
+    id: schema.string({ meta: { description: 'The memory id.' } }),
+    session_id: schema.string({ meta: { description: 'The session the memory belongs to.' } }),
+    source: schema.oneOf([schema.literal('session_memory')], {
+      meta: { description: 'Always `session_memory`.' },
+    }),
+    date: schema.string({
+      meta: { description: 'When the memory was last revised, as an ISO 8601 timestamp.' },
+    }),
+    content: schema.string({ meta: { description: 'The remembered text.' } }),
+    attributes: schema.maybe(
+      schema.recordOf(schema.string(), schema.string(), {
+        meta: { description: 'The attributes stored with the memory.' },
+      })
+    ),
+  },
+  {
+    meta: {
+      id: 'context_engine_recall_session_memory_result',
+      description: 'A recalled session memory.',
+    },
+  }
+);
+
+const sessionEventRecallResultSchema = schema.object(
+  {
+    id: schema.string({ meta: { description: 'The event id.' } }),
+    session_id: schema.string({ meta: { description: 'The session the event belongs to.' } }),
+    source: schema.oneOf([schema.literal('session_events')], {
+      meta: { description: 'Always `session_events`.' },
+    }),
+    date: schema.string({ meta: { description: 'When the agent created the event.' } }),
+    role: schema.oneOf([schema.literal('user'), schema.literal('assistant')], {
+      meta: { description: 'Who spoke: `user` or `assistant`.' },
+    }),
+    content: schema.string({ meta: { description: 'The event text.' } }),
+  },
+  {
+    meta: {
+      id: 'context_engine_recall_session_event_result',
+      description: 'A recalled session event.',
+    },
+  }
+);
+
+const recallResultSchema = schema.oneOf([
+  aiIndexRecallResultSchema,
+  sessionMemoryRecallResultSchema,
+  sessionEventRecallResultSchema,
+]);
+
 const recallResponseSchema = () =>
   schema.object(
     {
-      // codeql[js/kibana/unbounded-array-in-schema] Response schema: validates server output, not request input
       results: schema.arrayOf(recallResultSchema, {
-        meta: { description: 'The recalled results, most relevant first.' },
+        maxSize: MAX_RECALL_RESULTS,
+        meta: {
+          description: 'The recalled results from all included stores, most relevant first.',
+        },
       }),
       took_ms: schema.number({
         meta: { description: 'How long the recall took, in milliseconds.' },
@@ -158,15 +208,11 @@ const recallResponseSchema = () =>
 export const registerRecallRoutes = ({
   router,
   logger,
-  getRecallService,
-  getAiIndexDataReadService,
-  isMemoryEnabled,
+  getRecallClient,
 }: {
   router: IRouter;
   logger: Logger;
-  getRecallService: () => Promise<RecallService>;
-  getAiIndexDataReadService: (params: GetAiIndexDataReadServiceParams) => AiIndexDataReadServiceApi;
-  isMemoryEnabled: (request: KibanaRequest) => Promise<boolean>;
+  getRecallClient: (request: KibanaRequest) => Promise<RecallClient>;
 }): void => {
   router.versioned
     .post({
@@ -175,8 +221,10 @@ export const registerRecallRoutes = ({
       access: 'public',
       summary: 'Recall context',
       description: [
-        'Searches the AI indices named in `include` (`ai_index:*` or `ai_index:<ai_index_id>`) for Knowledge Indicators relevant to `query`, most relevant first. `session_events` and `session_memory` are accepted but return no results yet.',
+        'Searches the stores named in `include` for context relevant to `query`: the AI indices named by `ai_index:*` or `ai_index:<ai_index_id>` for Knowledge Indicators, `session_memory` for the memories of `user_id` in this space, and `session_events` for the user and assistant events of `user_id` in this space, both session stores narrowed to `session_ids` when given. Results from all included stores are ranked together, most relevant first.',
+        `Whole results are packed in relevance order up to approximately \`token_budget\` (defaults to ${DEFAULT_RECALL_TOKEN_BUDGET}). Token counts are estimates, so the returned context may be smaller or larger than the requested budget. When any match exists, at least the top-ranked result is returned even if it exceeds \`token_budget\`.`,
         'The route needs the `contextEngine:read` privilege. Naming another user in `user_id` also needs `contextEngine:manage_memory`. AI indices are searched as the caller, who needs the Elasticsearch `read` privilege on their backing indices; an AI index the caller cannot read returns no results.',
+        'After route authorization (`contextEngine:read`), validation, and feature-flag checks pass, requests that read `session_events` or `session_memory` write one `memory_recall` audit event, including failures such as a forbidden `user_id`.',
         'Returns 429 when Elasticsearch rejects the request because it is overloaded; retry with backoff.',
         'Returns a 404 response when Context Engine is turned off in this space (`contextEngine:enabled`), or when memory is turned off (`contextEngine:memoryEnabled`) and `include` names `session_events` or `session_memory`.',
         CONTEXT_ENGINE_DOCS_NOTE,
@@ -213,26 +261,32 @@ export const registerRecallRoutes = ({
             },
           },
         },
+        options: {
+          oasOperationObject: () => path.join(__dirname, 'examples/recall.yaml'),
+        },
       },
-      withContextEngineFeatureFlag(async (ctx, request, response) => {
-        if (needsMemoryEnabled(request.body.include) && !(await isMemoryEnabled(request))) {
-          return response.notFound({ body: { message: MEMORY_DISABLED_MESSAGE } });
-        }
-
-        const { elasticsearch, userProfile } = await ctx.core;
+      async (_ctx, request, response) => {
+        const {
+          query,
+          user_id: userId,
+          include,
+          session_ids: sessionIds,
+          token_budget: tokenBudget,
+        } = request.body;
         try {
-          if (!(await canRecallUser(request, userProfile, request.body.user_id))) {
-            return response.forbidden({ body: { message: MANAGE_MEMORY_REQUIRED_MESSAGE } });
-          }
-
-          const aiIndexDataReadService = getAiIndexDataReadService({
-            esClient: elasticsearch.client.asCurrentUser,
-            request,
-          });
-          const recallService = await getRecallService();
-          const body = await recallService.recall({ aiIndexDataReadService }, request.body);
+          const client = await getRecallClient(request);
+          const body = await client.recall({ query, userId, include, sessionIds, tokenBudget });
           return response.ok({ body });
         } catch (error) {
+          if (error instanceof ContextEngineDisabledError) {
+            return response.notFound({ body: { message: 'Not Found' } });
+          }
+          if (error instanceof MemoryDisabledError) {
+            return response.notFound({ body: { message: error.message } });
+          }
+          if (error instanceof MemoryForbiddenError) {
+            return response.forbidden({ body: { message: error.message } });
+          }
           if (isResponseError(error) && error.statusCode === 429) {
             return response.customError({
               statusCode: 429,
@@ -248,6 +302,6 @@ export const registerRecallRoutes = ({
           logger.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
           throw error;
         }
-      })
+      }
     );
 };

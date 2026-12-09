@@ -12,6 +12,7 @@
 //
 // It would be available once https://github.com/facebook/jest/pull/9976 got merged.
 
+const Fs = require('fs');
 const Path = require('path');
 const resolve = require('resolve');
 const { REPO_ROOT } = require('@kbn/repo-info');
@@ -52,8 +53,8 @@ module.exports = (request, options) => {
     return module.exports(`@elastic/eui/test-env`, options);
   }
 
-  if (request.startsWith('@elastic/eui/lib/')) {
-    return module.exports(request.replace('@elastic/eui/lib/', '@elastic/eui/test-env/'), options);
+  if (request.startsWith('@elastic/eui/es/')) {
+    return module.exports(request.replace('@elastic/eui/es/', '@elastic/eui/test-env/'), options);
   }
 
   if (request === 'axios') {
@@ -82,6 +83,18 @@ module.exports = (request, options) => {
       basedir: options.basedir,
       extensions: options.extensions,
     });
+  }
+
+  // 'keyv' v5 only points its 'main' field at the ESM build, the CJS build is behind an export
+  // condition that the 'resolve' package does not read. Older copies installed next to their
+  // dependent, such as the v4 that 'flat-cache' ships, are CommonJS already and resolve as they are.
+  if (request === 'keyv') {
+    const resolved = resolve.sync(request, {
+      basedir: options.basedir,
+      extensions: options.extensions,
+    });
+    const cjs = Path.resolve(Path.dirname(resolved), 'index.cjs');
+    return resolved.endsWith('index.js') && Fs.existsSync(cjs) ? cjs : resolved;
   }
 
   if (request === 'just-bash') {

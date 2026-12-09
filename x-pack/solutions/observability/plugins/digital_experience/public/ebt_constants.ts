@@ -41,6 +41,16 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   DISABLE_SESSIONS: 'disableSessions',
   /** The user keeps sessions on after asking to turn them off. */
   CANCEL_DISABLE_SESSIONS: 'cancelDisableSessions',
+  /** The user opens the session summaries settings. */
+  OPEN_SESSIONS_SETTINGS: 'openSessionsSettings',
+  /** The user saves the session summaries settings. */
+  SAVE_SESSIONS_SETTINGS: 'saveSessionsSettings',
+  /** The user changes a session summaries setting before saving it. */
+  CHANGE_SESSIONS_SETTING: 'changeSessionsSetting',
+  /** The user picks the default session summaries settings, from the Kibana configuration. */
+  RESET_SESSIONS_SETTINGS: 'resetSessionsSettings',
+  /** The user closes the session summaries settings without saving. */
+  CANCEL_SESSIONS_SETTINGS: 'cancelSessionsSettings',
   /** The user opens the sessions list narrowed to what they clicked, e.g. a browser. */
   VIEW_SESSIONS: 'viewSessions',
   /** The user opens the full list behind a summary, e.g. every error from the Overview. */
@@ -51,8 +61,22 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   SAVE_AS_DASHBOARD: 'saveAsDashboard',
   /** The user opens a session's details. */
   VIEW_SESSION: 'viewSession',
+  /** The user opens a session's replay from the sessions list. */
+  PLAY_REPLAY: 'playReplay',
   /** The user jumps from the session timeline to one of its page visits. */
   SELECT_PAGE_VISIT: 'selectPageVisit',
+  /** The user opens or closes a page visit of a session's journey. */
+  TOGGLE_VISIT: 'toggleVisit',
+  /** The user opens every page visit of a session's journey. */
+  EXPAND_ALL_VISITS: 'expandAllVisits',
+  /** The user closes every page visit of a session's journey. */
+  COLLAPSE_ALL_VISITS: 'collapseAllVisits',
+  /** The user opens just the page visits of a session's journey that have issues. */
+  EXPAND_ISSUE_VISITS: 'expandIssueVisits',
+  /** The user moves to the next or previous page visit with an issue. */
+  STEP_ISSUE_VISIT: 'stepIssueVisit',
+  /** The user jumps to the start or the end of a session's journey. */
+  JUMP_IN_JOURNEY: 'jumpInJourney',
   /** The user leaves a session for the sessions list. */
   BACK_TO_SESSIONS: 'backToSessions',
   /** The user clears the list's search and filters. */
@@ -71,6 +95,20 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   TOGGLE_COMPARE: 'toggleCompare',
   /** The user moves to another page of a list. */
   CHANGE_PAGE: 'changePage',
+  /** The user opens the flyout to schedule a report. */
+  SCHEDULE_REPORT: 'scheduleReport',
+  /** The user downloads a report as a PDF. */
+  DOWNLOAD_REPORT_PDF: 'downloadReportPdf',
+  /** The user opens the flyout to edit a scheduled report. */
+  EDIT_SCHEDULED_REPORT: 'editScheduledReport',
+  /** The user submits the schedule report form. */
+  SAVE_SCHEDULED_REPORT: 'saveScheduledReport',
+  /** The user closes the schedule report form without saving. */
+  CANCEL_SCHEDULED_REPORT: 'cancelScheduledReport',
+  /** The user navigates to Stack Management Connectors to configure email delivery. */
+  OPEN_CONNECTORS: 'openConnectors',
+  /** The user starts creating a connector to deliver a scheduled report through. */
+  CREATE_CONNECTOR: 'createConnector',
 } as const;
 
 /*
@@ -96,6 +134,7 @@ export const MOBILE_CRASHES_EBT_ELEMENTS = {
   RETRY: 'mobileCrashesRetry',
   CRASH_GROUP: 'mobileCrashGroup',
   OPEN_SESSION: 'mobileCrashOpenSession',
+  KIND_TOGGLE: 'mobileCrashKindToggle',
 } as const;
 
 export const APPLICATIONS_LIST_EBT_ELEMENTS = {
@@ -104,7 +143,6 @@ export const APPLICATIONS_LIST_EBT_ELEMENTS = {
   CLASSIC_DATA_HINT: 'classicDataHint',
   SOURCE_FILTER: 'sourceFilter',
   PLATFORM_FILTER: 'platformFilter',
-  APPLICATION_TYPE_TAB: 'applicationTypeTab',
   COLUMN_SELECTOR: 'columnSelector',
   RETRY: 'applicationsRetry',
   SHOW_ALL_ENVIRONMENTS: 'showAllEnvironments',
@@ -117,6 +155,7 @@ export const APPLICATION_OVERVIEW_EBT_ELEMENTS = {
   USAGE_RETRY: 'overviewUsageRetry',
   BROWSER_SESSIONS_LINK: 'overviewBrowserSessionsLink',
   OS_SESSIONS_LINK: 'overviewOsSessionsLink',
+  COUNTRY_SESSIONS_LINK: 'overviewCountrySessionsLink',
   FRUSTRATION_SESSIONS_LINK: 'overviewFrustrationSessionsLink',
   ENTRY_PAGE_SESSIONS_LINK: 'overviewEntryPageSessionsLink',
   ENTRY_PAGES_SET_UP_LINK: 'overviewEntryPagesSetUpLink',
@@ -156,6 +195,18 @@ export const ERRORS_EBT_ELEMENTS = {
 
 export const REPORTS_EBT_ELEMENTS = {
   SCORECARD_RETRY: 'reportsScorecardRetry',
+  SCORECARD_SCHEDULE: 'reportsScorecardSchedule',
+  SCORECARD_DOWNLOAD_PDF: 'reportsScorecardDownloadPdf',
+  SCHEDULED_REPORT_CREATE: 'reportsScheduledReportCreate',
+  SCHEDULED_REPORT_EDIT: 'reportsScheduledReportEdit',
+  SCHEDULED_REPORTS_RETRY: 'reportsScheduledReportsRetry',
+  SCHEDULED_REPORTS_REFRESH: 'reportsScheduledReportsRefresh',
+  SCHEDULED_REPORT_CONNECTORS_RETRY: 'reportsScheduledReportConnectorsRetry',
+  SCHEDULED_REPORT_CONNECTORS_OPEN: 'reportsScheduledReportConnectorsOpen',
+  SCHEDULED_REPORT_CONNECTOR_CREATE: 'reportsScheduledReportConnectorCreate',
+  SCHEDULED_REPORT_CONNECTORS_REFRESH: 'reportsScheduledReportConnectorsRefresh',
+  SCHEDULED_REPORT_CANCEL: 'reportsScheduledReportCancel',
+  SCHEDULED_REPORT_SAVE: 'reportsScheduledReportSave',
 } as const;
 
 export const NETWORK_EBT_ELEMENTS = {
@@ -176,6 +227,10 @@ export const SESSIONS_EBT_ELEMENTS = {
   ERRORS_FILTER: 'sessionsErrorsFilter',
   FAILED_REQUESTS_FILTER: 'sessionsFailedRequestsFilter',
   FRUSTRATION_FILTER: 'sessionsFrustrationFilter',
+  REPLAY_FILTER: 'sessionsReplayFilter',
+  PLAY_REPLAY_BUTTON: 'sessionsPlayReplayButton',
+  RAIL_PLAY_REPLAY_BUTTON: 'sessionsRailPlayReplayButton',
+  WITHOUT_USER_FILTER: 'sessionsWithoutUserFilter',
   FRUSTRATION_TARGET_FILTER: 'sessionsFrustrationTargetFilter',
   FRUSTRATION_PAGE_FILTER: 'sessionsFrustrationPageFilter',
   DURATION_FILTER: 'sessionsDurationFilter',
@@ -185,6 +240,8 @@ export const SESSIONS_EBT_ELEMENTS = {
   ENTRY_PAGE_FILTER: 'sessionsEntryPageFilter',
   CLEAR_FILTERS: 'sessionsClearFilters',
   WATERFALL_PAGE: 'sessionWaterfallPage',
+  VISIT_TOGGLE: 'sessionVisitToggle',
+  JOURNEY_TOOLBAR: 'sessionJourneyToolbar',
   DOCS_LINK: 'sessionsDocsLink',
   COLUMN_SELECTOR: 'sessionsColumnSelector',
   SESSION_NOT_FOUND_BACK: 'sessionNotFoundBack',
@@ -197,4 +254,11 @@ export const SESSIONS_EBT_ELEMENTS = {
   RAIL_HIDE: 'sessionsRailHide',
   RAIL_EDIT_FILTERS: 'sessionsRailEditFilters',
   RAIL_PAGE: 'sessionsRailPage',
+  LAGGING_SETTINGS: 'sessionsLaggingSettings',
+  SETTINGS_SAVE: 'sessionsSettingsSave',
+  SETTINGS_CANCEL: 'sessionsSettingsCancel',
+  SETTINGS_DEFAULTS: 'sessionsSettingsDefaults',
+  SETTINGS_FREQUENCY: 'sessionsSettingsFrequency',
+  SETTINGS_CONCURRENCY: 'sessionsSettingsConcurrency',
+  SETTINGS_RETRY: 'sessionsSettingsRetry',
 } as const;

@@ -247,6 +247,101 @@ describe('getAxiosInstance()', () => {
     });
   });
 
+  describe('outbound actions off', () => {
+    const dualTypeId = '.slack2';
+    const message =
+      'Outbound actions are turned off for this connector. Turn them on to run or test actions.';
+
+    beforeEach(() => {
+      actionTypeRegistry.register(
+        getConnectorType({
+          id: dualTypeId,
+          supportedFeatureIds: ['workflows'],
+          validate: {
+            config: { schema: z.object({}) },
+            secrets: { schema: z.object({ foobar: z.boolean() }) },
+          },
+          executor: undefined,
+        })
+      );
+    });
+
+    const savedDualConnector = (config: Record<string, unknown>): SavedObject => ({
+      id: defaultConnectorId,
+      type: 'action',
+      references: [],
+      attributes: { actionTypeId: dualTypeId, config },
+    });
+
+    it('refuses a saved dual connector with outbound off and reads no secrets', async () => {
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(
+        savedDualConnector({ outboundEnabled: false })
+      );
+
+      await expect(actionsClient.getAxiosInstance(defaultConnectorId)).rejects.toThrow(message);
+
+      expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
+      expect(getAxiosInstanceWithAuth).not.toHaveBeenCalled();
+    });
+
+    it('still checks authorization first', async () => {
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(
+        savedDualConnector({ outboundEnabled: false })
+      );
+      authorization.ensureAuthorized.mockRejectedValue(new Error('Unauthorized to execute'));
+
+      await expect(actionsClient.getAxiosInstance(defaultConnectorId)).rejects.toThrow(
+        'Unauthorized to execute'
+      );
+    });
+
+    const decryptedDualConnectorOff = {
+      ...connectorSavedObject,
+      attributes: {
+        ...connectorSavedObject.attributes,
+        actionTypeId: dualTypeId,
+        config: { outboundEnabled: false },
+      },
+    };
+
+    it('refuses when outbound was turned off between the two reads', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockReset();
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        decryptedDualConnectorOff
+      );
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(savedDualConnector({}));
+
+      await expect(actionsClient.getAxiosInstance(defaultConnectorId)).rejects.toThrow(message);
+
+      expect(getAxiosInstanceWithAuth).not.toHaveBeenCalled();
+    });
+
+    it('checks the type of the decrypted connector when it changed between the two reads', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockReset();
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        decryptedDualConnectorOff
+      );
+      // The first read saw a connector that is not dual.
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(actionTypeIdFromSavedObjectMock());
+
+      await expect(actionsClient.getAxiosInstance(defaultConnectorId)).rejects.toThrow(message);
+
+      expect(getAxiosInstanceWithAuth).not.toHaveBeenCalled();
+    });
+
+    it('gives an instance for a dual connector that has no config key', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockReset();
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        connectorSavedObject
+      );
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(savedDualConnector({}));
+
+      await actionsClient.getAxiosInstance(defaultConnectorId);
+
+      expect(getAxiosInstanceWithAuth).toHaveBeenCalled();
+    });
+  });
+
   describe('authorization', () => {
     it('ensures user is authorised to get an axios instance for execution', async () => {
       unsecuredSavedObjectsClient.get.mockResolvedValueOnce(actionTypeIdFromSavedObjectMock());

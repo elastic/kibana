@@ -36,6 +36,8 @@ let capturedComponentProps:
       esqlVariables?: ESQLControlVariable[];
       isFetchContextReady?: boolean;
       generationVersion?: number;
+      searchSessionId?: string;
+      services?: { getNow?: () => Date };
       isGenerating?: boolean;
       requestAdapter?: unknown;
       onGenerateWithChat?: () => void;
@@ -139,12 +141,14 @@ jest.mock('@kbn/esql-utils', () => {
 });
 
 const mockHttpPost = jest.fn();
+const mockSessionStart = new Date('2026-03-01T09:00:00.000Z');
 
 jest.mock('./services', () => ({
   getServices: () => ({
     agentBuilder: mockAgentBuilder,
     core: { http: { post: (...args: unknown[]) => mockHttpPost(...args) } },
     search: jest.fn(),
+    nowProvider: { get: () => mockSessionStart },
   }),
 }));
 
@@ -553,6 +557,79 @@ describe('customContentEmbeddableFactory', () => {
         'data-time-range',
         `${dashboardRange.from}/${dashboardRange.to}`
       );
+    });
+
+    describe('dashboard time slice', () => {
+      const slice: [number, number] = [
+        Date.parse('2026-03-01T10:00:00.000Z'),
+        Date.parse('2026-03-01T11:00:00.000Z'),
+      ];
+      const parentWithSlice = { ...parentWithTime, timeslice$: new BehaviorSubject(slice) };
+
+      it('follows the slider as it moves, and the dashboard range once the slice is cleared', async () => {
+        const timeslice$ = new BehaviorSubject<[number, number] | undefined>(slice);
+        const { embeddable } = await buildEmbeddable(baseState, { ...parentWithTime, timeslice$ });
+        await act(async () => render(<embeddable.Component />));
+        const expectRange = (range: string) =>
+          waitFor(() =>
+            expect(screen.getByTestId('mockCustomContentComponent')).toHaveAttribute(
+              'data-time-range',
+              range
+            )
+          );
+
+        await expectRange('2026-03-01T10:00:00.000Z/2026-03-01T11:00:00.000Z');
+
+        await act(async () =>
+          timeslice$.next([
+            Date.parse('2026-03-01T12:00:00.000Z'),
+            Date.parse('2026-03-01T13:00:00.000Z'),
+          ])
+        );
+        await expectRange('2026-03-01T12:00:00.000Z/2026-03-01T13:00:00.000Z');
+
+        await act(async () => timeslice$.next(undefined));
+        await expectRange(`${dashboardRange.from}/${dashboardRange.to}`);
+      });
+
+      it('keeps its own time range over the time slice', async () => {
+        const { embeddable } = await buildEmbeddable(
+          { ...baseState, time_range: panelRange },
+          parentWithSlice
+        );
+        await act(async () => render(<embeddable.Component />));
+        await waitFor(() => expect(capturedComponentProps?.isFetchContextReady).toBe(true));
+
+        expect(screen.getByTestId('mockCustomContentComponent')).toHaveAttribute(
+          'data-time-range',
+          `${panelRange.from}/${panelRange.to}`
+        );
+      });
+    });
+  });
+
+  describe('search session', () => {
+    it("fetches in the dashboard's search session, a new one on each fetch, against the session's now", async () => {
+      const reload$ = new Subject<void>();
+      const requestSearchSessionId = jest
+        .fn()
+        .mockResolvedValueOnce('session-1')
+        .mockResolvedValueOnce('session-2');
+      const { embeddable } = await buildEmbeddable(baseState, {
+        searchSessionId$: new BehaviorSubject<string | undefined>(undefined),
+        requestSearchSessionId,
+        reload$,
+      });
+      await act(async () => render(<embeddable.Component />));
+
+      await waitFor(() => expect(capturedComponentProps?.searchSessionId).toBe('session-1'));
+      expect(requestSearchSessionId).toHaveBeenCalledTimes(1);
+      expect(capturedComponentProps?.services?.getNow?.()).toBe(mockSessionStart);
+
+      await act(async () => reload$.next());
+
+      await waitFor(() => expect(capturedComponentProps?.searchSessionId).toBe('session-2'));
+      expect(requestSearchSessionId).toHaveBeenCalledTimes(2);
     });
   });
 

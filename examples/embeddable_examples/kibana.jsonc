@@ -20,6 +20,6 @@
       "developerExamples",
       "dataViewFieldEditor"
     ],
-    "requiredBundles": ["presentationUtil", "kibanaUtils", "kibanaReact"]
+    "requiredBundles": ["presentationUtil", "kibanaReact"]
   }
 }
