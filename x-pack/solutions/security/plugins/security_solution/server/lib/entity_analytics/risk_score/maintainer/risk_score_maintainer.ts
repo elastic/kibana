@@ -249,17 +249,13 @@ export const createRiskScoreMaintainer = ({
                 status: phase0Status,
                 durationMs,
               });
-              phase0LookupStage.error({
-                status: phase0Status,
-                durationMs,
-                errorKind: 'unexpected',
-              });
+              const phase0Outcome =
+                phase0Status === 'error'
+                  ? ({ status: phase0Status, errorKind: 'unexpected' } as const)
+                  : { status: phase0Status };
+              phase0LookupStage.error({ ...phase0Outcome, durationMs });
               frameworkTelemetry.report(
-                buildRiskScorePhase0EntityMaintainerRunSummary({
-                  status: 'error',
-                  durationMs,
-                  errorKind: 'unexpected',
-                })
+                buildRiskScorePhase0EntityMaintainerRunSummary({ ...phase0Outcome, durationMs })
               );
             };
             let phase0Summary: Awaited<ReturnType<typeof buildLookupIndex>>;

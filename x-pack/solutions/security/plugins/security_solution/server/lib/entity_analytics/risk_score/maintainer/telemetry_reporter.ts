@@ -10,6 +10,7 @@ import type { RiskScoreDistribution } from '@kbn/entity-store/common';
 import {
   RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT,
   RISK_SCORE_MAINTAINER_STAGE_SUMMARY_EVENT,
+  type RiskScoreRunSummaryEvent,
   type RiskScoreMaintainerStageSummaryEvent,
 } from '../../../telemetry/event_based/events';
 import type { RiskScoreBandDistribution } from './risk_score_distribution';
@@ -85,6 +86,11 @@ type RunStageSummaryEvent = LocalStageSummaryEvent<
 >;
 
 type Phase0StageSummaryEvent = LocalStageSummaryEvent<'phase0_lookup_build'>;
+type Phase0Failure = { status: 'aborted' } | { status: 'error'; errorKind: MaintainerErrorKind };
+type RunSummaryFields = Omit<
+  RiskScoreRunSummaryEvent,
+  keyof MaintainerRunContext | 'durationMs' | 'phase0DurationMs' | 'totalWallTimeMs'
+>;
 
 export const createRiskScoreMaintainerTelemetryReporter = ({
   telemetry,
@@ -95,6 +101,10 @@ export const createRiskScoreMaintainerTelemetryReporter = ({
     telemetry?.reportEvent?.(eventType, properties);
   };
 
+  const reportRunSummary = (properties: RiskScoreRunSummaryEvent) => {
+    reportEvent(RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT.eventType, { ...properties });
+  };
+
   let lastGlobalSkipReason: GlobalSkipReason | undefined;
 
   const forRun = ({
@@ -103,12 +113,12 @@ export const createRiskScoreMaintainerTelemetryReporter = ({
     ...runContext
   }: MaintainerRunContext & { maintainerRunStartedAtMs: number; phase0DurationMs?: number }) => {
     const runStartedAtMs = Date.now();
-    const reportRunSummary = (input: Record<string, unknown>) => {
+    const reportSummary = (input: RunSummaryFields) => {
       const now = Date.now();
-      reportEvent(RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT.eventType, {
+      reportRunSummary({
         ...runContext,
         durationMs: now - runStartedAtMs,
-        phase0DurationMs,
+        ...(phase0DurationMs !== undefined ? { phase0DurationMs } : {}),
         totalWallTimeMs: now - maintainerRunStartedAtMs,
         ...input,
       });
@@ -214,7 +224,7 @@ export const createRiskScoreMaintainerTelemetryReporter = ({
       startResolutionStage,
       startResetStage,
       errorSummary: (input: { errorKind: MaintainerErrorKind }) => {
-        reportRunSummary({
+        reportSummary({
           status: 'error',
           errorKind: input.errorKind,
           ...EMPTY_RUN_COUNTERS,
@@ -232,7 +242,7 @@ export const createRiskScoreMaintainerTelemetryReporter = ({
         resolutionScoreDistribution?: RiskScoreBandDistribution;
         resolutionCounts?: ResolutionCounts;
       }) => {
-        reportRunSummary({
+        reportSummary({
           status: input.runStatus,
           errorKind: input.runErrorKind,
           scoresWrittenTotal:
@@ -289,21 +299,12 @@ export const createRiskScoreMaintainerTelemetryReporter = ({
             bulkBatches: input.bulkBatches,
             lookupRowsFailed: input.lookupRowsFailed,
           }),
-        error: ({
-          status,
-          errorKind,
-          durationMs,
-        }: {
-          status: 'aborted' | 'error';
-          errorKind: MaintainerErrorKind;
-          durationMs: number;
-        }) => {
-          reportPhase0({ stage: 'phase0_lookup_build', status, durationMs, errorKind });
-          reportEvent(RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT.eventType, {
+        error: ({ durationMs, ...outcome }: Phase0Failure & { durationMs: number }) => {
+          reportPhase0({ stage: 'phase0_lookup_build', durationMs, ...outcome });
+          reportRunSummary({
             ...phase0Context,
             ...EMPTY_RUN_COUNTERS,
-            status,
-            errorKind,
+            ...outcome,
             durationMs,
             phase0DurationMs: durationMs,
             totalWallTimeMs: Date.now() - maintainerRunStartedAtMs,
@@ -320,7 +321,7 @@ export const createRiskScoreMaintainerTelemetryReporter = ({
         return;
       }
 
-      reportEvent(RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT.eventType, {
+      reportRunSummary({
         namespace,
         entityType: 'all',
         status: 'skipped',

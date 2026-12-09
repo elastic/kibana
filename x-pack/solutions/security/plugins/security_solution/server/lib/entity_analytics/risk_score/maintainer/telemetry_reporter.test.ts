@@ -112,7 +112,7 @@ describe('createRiskScoreMaintainerTelemetryReporter', () => {
         totalWallTimeMs: 60,
       })
     );
-    expect(reportEvent.mock.calls[0][1].phase0DurationMs).toBeUndefined();
+    expect(reportEvent.mock.calls[0][1]).not.toHaveProperty('phase0DurationMs');
     expect(reportEvent.mock.calls[0][1]).not.toHaveProperty('resolutionTargetsCount');
   });
 

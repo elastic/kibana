@@ -595,7 +595,7 @@ const riskScoreDistributionSchema = (
   };
 };
 
-export const RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT: EventTypeOpts<{
+export interface RiskScoreRunSummaryEvent {
   calculationRunId?: string;
   phase0DurationMs?: number;
   totalWallTimeMs?: number;
@@ -616,7 +616,9 @@ export const RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT: EventTypeOpts<{
   idBasedRiskScoringEnabled: boolean;
   baseScoreDistribution?: RiskScoreDistribution;
   resolutionScoreDistribution?: RiskScoreDistribution;
-}> = {
+}
+
+export const RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT: EventTypeOpts<RiskScoreRunSummaryEvent> = {
   eventType: 'risk_score_maintainer_run_summary',
   schema: {
     calculationRunId: {

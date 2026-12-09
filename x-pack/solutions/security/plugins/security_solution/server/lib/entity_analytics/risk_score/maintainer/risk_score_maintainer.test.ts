@@ -44,6 +44,7 @@ describe('createRiskScoreMaintainer run', () => {
   const callOrder: string[] = [];
   let crudClient: { latestIndexName: jest.Mock };
   let abortController: AbortController;
+  const reportFrameworkSummary = jest.fn();
 
   const phase0Summary = {
     lookupRowsWritten: 0,
@@ -94,7 +95,7 @@ describe('createRiskScoreMaintainer run', () => {
       status: { metadata: { namespace: 'default' }, state: {} },
       crudClient,
       signal: abortController.signal,
-      telemetry: { report: jest.fn() },
+      telemetry: { report: reportFrameworkSummary },
       setCustomTaskRunEventFields: jest.fn(),
     } as unknown as Parameters<typeof maintainer.run>[0]);
   };
@@ -203,7 +204,6 @@ describe('createRiskScoreMaintainer run', () => {
             calculationRunId,
             entityType: 'all',
             status,
-            errorKind: 'unexpected',
             durationMs: expect.any(Number),
             phase0DurationMs: expect.any(Number),
             totalWallTimeMs: expect.any(Number),
@@ -213,15 +213,37 @@ describe('createRiskScoreMaintainer run', () => {
       const [, runSummary] = runSummaries[0];
       expect(runSummary.durationMs).toBe(runSummary.phase0DurationMs);
       expect(runSummary.totalWallTimeMs).toBeGreaterThanOrEqual(runSummary.phase0DurationMs);
-      expect(reportEvent).toHaveBeenCalledWith(
-        'risk_score_maintainer_stage_summary',
-        expect.objectContaining({
-          calculationRunId,
-          entityType: 'all',
-          stage: 'phase0_lookup_build',
-          status,
-        })
+      const stageSummaries = reportEvent.mock.calls.filter(
+        ([eventType]) => eventType === 'risk_score_maintainer_stage_summary'
       );
+      expect(stageSummaries).toEqual([
+        [
+          'risk_score_maintainer_stage_summary',
+          expect.objectContaining({
+            calculationRunId,
+            entityType: 'all',
+            stage: 'phase0_lookup_build',
+            status,
+          }),
+        ],
+      ]);
+      const [, stageSummary] = stageSummaries[0];
+      expect(reportFrameworkSummary).toHaveBeenCalledTimes(1);
+      const [frameworkStage] = reportFrameworkSummary.mock.calls[0][0].stages;
+      expect(frameworkStage).toMatchObject({
+        name: 'phase0_lookup_build',
+        durationMs: runSummary.phase0DurationMs,
+      });
+      if (aborted) {
+        expect(runSummary).not.toHaveProperty('errorKind');
+        expect(stageSummary).not.toHaveProperty('errorKind');
+        expect(frameworkStage).not.toHaveProperty('errorKind');
+        expect(frameworkStage).toMatchObject({ status: 'skipped', skipReason: 'aborted' });
+      } else {
+        expect(runSummary.errorKind).toBe('unexpected');
+        expect(stageSummary.errorKind).toBe('unexpected');
+        expect(frameworkStage).toMatchObject({ status: 'error', errorKind: 'unexpected' });
+      }
       expect(scoreBaseEntities).not.toHaveBeenCalled();
     }
   );
