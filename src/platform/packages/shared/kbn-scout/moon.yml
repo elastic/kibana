@@ -47,6 +47,7 @@ dependsOn:
   - '@kbn/as-code-dashboard-schema'
   - '@kbn/as-code-discover-schema'
   - '@kbn/monaco'
+  - '@kbn/moon'
 tags:
   - test-helper
   - package
