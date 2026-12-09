@@ -31,7 +31,7 @@ import { OutputNotFoundError, PackagePolicyNameExistsError } from '../errors';
 
 import { type AgentPolicyServiceInterface, appContextService, packagePolicyService } from '.';
 import { incrementPackageName } from './package_policies';
-import { bulkInstallPackages } from './epm/packages';
+import { bulkInstallPackages, isBulkInstallError } from './epm/packages';
 import { ensureDefaultEnrollmentAPIKeyForAgentPolicy } from './api_keys';
 import { getDataOutputForAgentPolicy } from './agent_policies/outputs_helpers';
 
@@ -240,7 +240,9 @@ export async function createAgentPolicyWithPackages({
     packagesToInstall.push(FLEET_SERVER_PACKAGE);
   }
   if (sysMonitoringPackage === FLEET_HOSTMETRICS_OTEL_PACKAGE) {
-    // only published as a prerelease (beta) version
+    // Only published as a prerelease (beta) version. `prerelease: true` also prefers a newer beta over
+    // a GA version; this interim choice is replaced by the OTel variant of `system` in
+    // TODO https://github.com/elastic/ingest-dev/issues/10945
     packagesToInstall.push({ name: FLEET_HOSTMETRICS_OTEL_PACKAGE, prerelease: true });
   } else if (sysMonitoringPackage) {
     packagesToInstall.push(sysMonitoringPackage);
@@ -256,7 +258,7 @@ export async function createAgentPolicyWithPackages({
           .join(', ')}]`
     );
 
-    await bulkInstallPackages({
+    const installResults = await bulkInstallPackages({
       savedObjectsClient: soClient,
       esClient,
       packagesToInstall,
@@ -264,6 +266,14 @@ export async function createAgentPolicyWithPackages({
       request,
       force,
     });
+
+    for (const result of installResults ?? []) {
+      if (isBulkInstallError(result)) {
+        logger.warn(
+          `Failed to install package [${result.name}] for agent policy [${newPolicy.name}], its package policy will not be added: ${result.error.message}`
+        );
+      }
+    }
   }
 
   const { id, monitoring_enabled: _, ...policy } = newPolicy; // omit id from create object

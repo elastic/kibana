@@ -20,10 +20,7 @@ import { HIDDEN_API_REFERENCE_PACKAGES } from '../../../../../../../../common/co
 import type { PackageInfo, NewAgentPolicy, NewPackagePolicy } from '../../../../../types';
 import { isAgentlessPoliciesUIEnabled } from '../../../../../services';
 import { SelectedPolicyTab } from '../../components';
-import {
-  getSysMonitoringPackageName,
-  useIsOtlpDataOutput,
-} from '../../../components/agent_policy_system_monitoring_field';
+import { getSysMonitoringPackageName, useIsOtlpDataOutput } from '../../../../../hooks';
 import {
   generateCreateAgentlessPolicyDevToolsRequest,
   generateUpdateAgentlessPolicyDevToolsRequest,
@@ -50,7 +47,7 @@ export function useDevToolsRequest({
 
   const varGroups = packageInfo?.var_groups;
   const agentlessUIEnabled = isAgentlessPoliciesUIEnabled();
-  const isOtlpDataOutput = useIsOtlpDataOutput(newAgentPolicy.data_output_id);
+  const { isOtlpDataOutput } = useIsOtlpDataOutput(newAgentPolicy.data_output_id);
 
   const [devtoolRequest, devtoolRequestDescription] = useMemo(() => {
     if (selectedPolicyTab === SelectedPolicyTab.NEW) {

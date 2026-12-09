@@ -7,14 +7,15 @@
 
 import React from 'react';
 
+import type { Output } from '../../../../../../common/types';
 import { createFleetTestRendererMock } from '../../../../../mock';
-import { useGetOutputs } from '../../../hooks';
+import { useGetOutputs } from '../../../../../hooks/use_request/outputs';
 
 import { AgentPolicyFormSystemMonitoringCheckbox } from './agent_policy_system_monitoring_field';
 
-jest.mock('../../../hooks', () => {
+jest.mock('../../../../../hooks/use_request/outputs', () => {
   return {
-    ...jest.requireActual('../../../hooks'),
+    ...jest.requireActual('../../../../../hooks/use_request/outputs'),
     useGetOutputs: jest.fn(),
   };
 });
@@ -22,16 +23,24 @@ jest.mock('../../../hooks', () => {
 const OTLP_HELP_TEXT =
   'This policy uses an OTLP output, so host metrics are collected with OpenTelemetry (beta). System logs are not collected.';
 
+const mockOutputs = (items: Array<Pick<Output, 'id' | 'type' | 'is_default'>>) => {
+  const outputs = items as Output[];
+  const result: ReturnType<typeof useGetOutputs> = {
+    data: { items: outputs, total: outputs.length, page: 1, perPage: outputs.length },
+    error: null,
+    isLoading: false,
+    isInitialRequest: false,
+    resendRequest: jest.fn(),
+  };
+  jest.mocked(useGetOutputs).mockReturnValue(result);
+};
+
 describe('AgentPolicyFormSystemMonitoringCheckbox', () => {
   beforeEach(() => {
-    jest.mocked(useGetOutputs).mockReturnValue({
-      data: {
-        items: [
-          { id: 'es-output', type: 'elasticsearch', is_default: true },
-          { id: 'otlp-output', type: 'otlp', is_default: false },
-        ],
-      },
-    } as any);
+    mockOutputs([
+      { id: 'es-output', type: 'elasticsearch', is_default: true },
+      { id: 'otlp-output', type: 'otlp', is_default: false },
+    ]);
   });
 
   const render = (dataOutputId?: string | null) =>
@@ -62,11 +71,7 @@ describe('AgentPolicyFormSystemMonitoringCheckbox', () => {
   });
 
   it('shows the OTLP hint when the default data output is OTLP', () => {
-    jest.mocked(useGetOutputs).mockReturnValue({
-      data: {
-        items: [{ id: 'otlp-output', type: 'otlp', is_default: true }],
-      },
-    } as any);
+    mockOutputs([{ id: 'otlp-output', type: 'otlp', is_default: true }]);
 
     const result = render(null);
 

@@ -21,7 +21,7 @@ import {
   useSetupTechnology,
 } from '../../create_package_policy_page/single_page_layout/hooks';
 import { agentPolicyFormValidation } from '../../components';
-import { useIsOtlpDataOutput } from '../../components/agent_policy_system_monitoring_field';
+import { useIsOtlpDataOutput } from '../../../../hooks';
 import { createAgentPolicyIfNeeded } from '../../create_package_policy_page/single_page_layout/hooks/form';
 import { StepEditHosts } from '../components/step_edit_hosts';
 
@@ -60,7 +60,7 @@ export function usePackagePolicySteps({
     })
   );
   const [withSysMonitoring, setWithSysMonitoring] = useState<boolean>(true);
-  const isOtlpDataOutput = useIsOtlpDataOutput(newAgentPolicy.data_output_id);
+  const { isOtlpDataOutput } = useIsOtlpDataOutput(newAgentPolicy.data_output_id);
 
   const [selectedPolicyTab, setSelectedPolicyTab] = useState<SelectedPolicyTab>(
     SelectedPolicyTab.EXISTING

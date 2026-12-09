@@ -34,6 +34,8 @@ const mockEnsureDefaultEnrollmentAPIKeyForAgentPolicy =
 jest.mock('./epm/packages', () => {
   return {
     bulkInstallPackages: jest.fn(),
+    isBulkInstallError: jest.requireActual('./epm/packages/bulk_install_packages')
+      .isBulkInstallError,
   };
 });
 
@@ -329,6 +331,25 @@ describe('createAgentPolicyWithPackages', () => {
         expect.anything(),
         undefined,
         undefined
+      );
+    });
+
+    it('should log a warning when hostmetrics_input_otel cannot be installed', async () => {
+      mockedBulkInstallPackages.mockResolvedValue([
+        { name: 'hostmetrics_input_otel', error: new Error('registry unavailable') },
+      ]);
+
+      await createAgentPolicyWithPackages({
+        esClient: esClientMock,
+        soClient: soClientMock,
+        agentPolicyService: mockedAgentPolicyService,
+        newPolicy: { name: 'Agent policy 1', namespace: 'default' },
+        withSysMonitoring: true,
+        spaceId: 'default',
+      });
+
+      expect(appContextService.getLogger().warn).toHaveBeenCalledWith(
+        'Failed to install package [hostmetrics_input_otel] for agent policy [Agent policy 1], its package policy will not be added: registry unavailable'
       );
     });
 

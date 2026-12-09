@@ -44,6 +44,8 @@ import {
   useMultipleAgentPolicies,
   useFleetStatus,
   sendCreatePackagePolicyForRq,
+  getSysMonitoringPackageName,
+  useIsOtlpDataOutput,
 } from '../../../../../hooks';
 import {
   getAgentVersionBlockFromError,
@@ -60,10 +62,6 @@ import type { AgentVersionBlock } from '../../../../../../../../common/types';
 import { getMaxPackageName } from '../../../../../../../../common/services';
 import { isInputAllowedForDeploymentMode } from '../../../../../../../../common/services/agentless_policy_helper';
 import { useConfirmForceInstall } from '../../../../../../integrations/hooks';
-import {
-  getSysMonitoringPackageName,
-  useIsOtlpDataOutput,
-} from '../../../components/agent_policy_system_monitoring_field';
 import { detectTargetCsp } from '../../../../../../../../common/services/cloud_connectors';
 import {
   validatePackagePolicy,
@@ -315,7 +313,9 @@ export function useOnSubmit({
   const confirmForceInstall = useConfirmForceInstall();
   const spaceSettings = useSpaceSettingsContext();
   const { canUseMultipleAgentPolicies } = useMultipleAgentPolicies();
-  const isOtlpDataOutput = useIsOtlpDataOutput(newAgentPolicy.data_output_id);
+  const { isOtlpDataOutput, isLoading: isDataOutputLoading } = useIsOtlpDataOutput(
+    newAgentPolicy.data_output_id
+  );
   const varGroups = packageInfo?.var_groups;
 
   // only used to store the resulting policy (package or agentless) once saved
@@ -679,6 +679,10 @@ export function useOnSubmit({
       skipConfirmModal?: boolean;
     } = {}) => {
       if (isIdentityFederationSaveBlocked) return;
+      // The system monitoring package of a new agent policy depends on its data output type
+      if (selectedPolicyTab === SelectedPolicyTab.NEW && withSysMonitoring && isDataOutputLoading) {
+        return;
+      }
 
       setSubmitAttempted(true);
       if (formState === 'VALID' && hasErrors) {
@@ -971,6 +975,7 @@ export function useOnSubmit({
       newAgentPolicy,
       withSysMonitoring,
       isOtlpDataOutput,
+      isDataOutputLoading,
       updatePackagePolicy,
       notifications.toasts,
       docLinks.links.fleet.agentlessIntegrations,

@@ -10,9 +10,8 @@ import { EuiFormRow, EuiIconTip, EuiCheckbox } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 
 import { FLEET_HOSTMETRICS_OTEL_PACKAGE, FLEET_SYSTEM_PACKAGE } from '../../../../../../common';
-import { outputType } from '../../../../../../common/constants';
 import { AgentPolicyPackageBadge } from '../../../components';
-import { useGetOutputs } from '../../../hooks';
+import { useIsOtlpDataOutput } from '../../../hooks';
 
 interface Props {
   isDisabled?: boolean;
@@ -22,33 +21,13 @@ interface Props {
   dataOutputId?: string | null;
 }
 
-/**
- * Whether the agent policy's data output is OTLP, in which case Fleet adds the OTel host metrics
- * input package instead of the `system` package for system monitoring.
- */
-export function useIsOtlpDataOutput(dataOutputId?: string | null): boolean {
-  const { data: outputsData } = useGetOutputs();
-  const dataOutput = outputsData?.items.find((output) =>
-    dataOutputId ? output.id === dataOutputId : output.is_default
-  );
-
-  return dataOutput?.type === outputType.Otlp;
-}
-
-/**
- * Package that Fleet adds to a new agent policy for system monitoring, depending on its data output.
- */
-export function getSysMonitoringPackageName(isOtlpDataOutput: boolean): string {
-  return isOtlpDataOutput ? FLEET_HOSTMETRICS_OTEL_PACKAGE : FLEET_SYSTEM_PACKAGE;
-}
-
 export const AgentPolicyFormSystemMonitoringCheckbox: React.FunctionComponent<Props> = ({
   isDisabled = false,
   withSysMonitoring,
   updateSysMonitoring,
   dataOutputId,
 }) => {
-  const isOtlpDataOutput = useIsOtlpDataOutput(dataOutputId);
+  const { isOtlpDataOutput } = useIsOtlpDataOutput(dataOutputId);
 
   return (
     <EuiFormRow

@@ -11,7 +11,7 @@ import { act, waitFor } from '@testing-library/react';
 
 import type { TestRenderer } from '../../../../../../../mock';
 import { createFleetTestRendererMock } from '../../../../../../../mock';
-import type { NewAgentPolicy, PackageInfo } from '../../../../../types';
+import type { AgentPolicy, NewAgentPolicy, PackageInfo } from '../../../../../types';
 import { SetupTechnology } from '../../../../../types';
 import { sendCreateAgentlessPolicy } from '../../../../../../../hooks/use_request/agentless_policy';
 import {
@@ -1874,10 +1874,11 @@ describe('createAgentPolicyIfNeeded', () => {
     const newAgentPolicy = { name: 'Agent policy 1', namespace: 'default' } as NewAgentPolicy;
 
     beforeEach(() => {
-      jest.mocked(sendCreateAgentPolicy).mockResolvedValue({
-        data: { item: { id: 'new-policy' } },
+      const response: Awaited<ReturnType<typeof sendCreateAgentPolicy>> = {
+        data: { item: { id: 'new-policy' } as AgentPolicy },
         error: null,
-      } as any);
+      };
+      jest.mocked(sendCreateAgentPolicy).mockResolvedValue(response);
     });
 
     it('pre-installs the system package', async () => {
