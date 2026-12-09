@@ -21,6 +21,8 @@ export interface InfoBlockItem extends DataAttributeProps {
   id?: string;
   /** Fixed-style text label rendered above the value. */
   title: string;
+  /** Short help for the label, shown from a small question icon right after it. */
+  titleTooltip?: string;
   /** Arbitrary content rendered as the block value. */
   value: ReactNode;
   /** Color for the value text, passed through to `EuiText` (e.g. `'success'`). */

@@ -28,6 +28,24 @@ describe('InfoBlocks', () => {
     expect(screen.getByText('1.2k tpm')).toBeInTheDocument();
   });
 
+  it('shows a question icon after the title only when the block has a title tooltip', () => {
+    render(
+      <InfoBlocks
+        items={[
+          { title: 'Responsible', titleTooltip: 'The team that acts on it.', value: 'Kibana' },
+          { title: 'Status', value: 'Open' },
+        ]}
+      />
+    );
+
+    const icons = screen.getAllByTestId('infoBlockTitleTooltip');
+    expect(icons).toHaveLength(1);
+  });
+
+  it('puts six blocks in three columns, two rows', () => {
+    expect(resolveMaxColumns(6)).toBe(3);
+  });
+
   it('renders one block element per item', () => {
     render(
       <InfoBlocks

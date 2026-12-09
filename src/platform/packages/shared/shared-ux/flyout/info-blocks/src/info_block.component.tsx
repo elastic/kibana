@@ -10,6 +10,7 @@
 import React, { type CSSProperties, type FunctionComponent } from 'react';
 import { css } from '@emotion/react';
 import {
+  EuiIconTip,
   EuiText,
   EuiTextTruncate,
   euiFontSize,
@@ -25,6 +26,12 @@ const styles = ({ euiTheme }: UseEuiTheme) => ({
   block: css`
     min-width: 0;
     padding: ${euiTheme.size.m};
+  `,
+  title: css`
+    display: flex;
+    align-items: center;
+    gap: ${euiTheme.size.xs};
+    min-width: 0;
   `,
   // Links in custom values track the value's own weight.
   value: css`
@@ -42,6 +49,7 @@ const styles = ({ euiTheme }: UseEuiTheme) => ({
  */
 export const InfoBlock: FunctionComponent<InfoBlockProps> = ({
   title,
+  titleTooltip,
   value,
   size,
   color,
@@ -67,10 +75,20 @@ export const InfoBlock: FunctionComponent<InfoBlockProps> = ({
 
   return (
     <div {...rest} data-test-subj={dataTestSubj ?? 'infoBlock'} css={memoizedStyles.block}>
-      <dt>
-        <EuiText size="xs" color="subdued">
+      <dt css={titleTooltip ? memoizedStyles.title : undefined}>
+        <EuiText size="xs" color="subdued" css={titleTooltip ? { minWidth: 0 } : undefined}>
           <EuiTextTruncate text={title} />
         </EuiText>
+        {titleTooltip ? (
+          <EuiIconTip
+            type="question"
+            size="s"
+            color="subdued"
+            content={titleTooltip}
+            aria-label={titleTooltip}
+            iconProps={{ 'data-test-subj': 'infoBlockTitleTooltip' }}
+          />
+        ) : null}
       </dt>
       <dd>
         <EuiText size="s" color={color} css={memoizedStyles.value} style={valueStyle}>
