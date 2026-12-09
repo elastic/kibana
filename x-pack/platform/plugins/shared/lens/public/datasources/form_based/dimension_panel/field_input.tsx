@@ -27,7 +27,6 @@ export function FieldInput({
   incompleteOperation,
   incompleteParams,
   currentFieldIsInvalid,
-  helpMessage,
   groupId,
   dimensionGroups,
   operationDefinitionMap,
@@ -59,7 +58,6 @@ export function FieldInput({
       fullWidth
       isInvalid={Boolean(incompleteOperation || currentFieldIsInvalid)}
       error={fieldErrorMessage}
-      labelAppend={!fieldErrorMessage && helpMessage}
     >
       <FieldSelect
         fieldIsInvalid={currentFieldIsInvalid}

@@ -13,9 +13,11 @@ import { useHomeServices, useTelemetryId } from '../context';
 import { useHomeAppHref } from '../hooks/use_home_app_href';
 import {
   GUIDED_API_WIZARD_TITLE,
+  SAMPLE_APP_CLUSTER_DESCRIPTION,
+  SAMPLE_APP_PROJECT_DESCRIPTION,
   SAMPLE_APP_WIZARD_TITLE,
   UPLOAD_FILE_WIZARD_TITLE,
-} from '../wizards/wizard_titles';
+} from '../wizards/translations';
 
 export const OnboardingWizardCards = () => {
   const { cloud } = useHomeServices();
@@ -28,12 +30,8 @@ export const OnboardingWizardCards = () => {
       path: HOME_PATHS.sampleApp,
       title: SAMPLE_APP_WIZARD_TITLE,
       description: cloud?.isServerlessEnabled
-        ? i18n.translate('xpack.elasticsearchHome.integratedHome.wizardCards.sampleAppProject', {
-            defaultMessage: 'Connect your project to a working app to explore search capabilities.',
-          })
-        : i18n.translate('xpack.elasticsearchHome.integratedHome.wizardCards.sampleAppCluster', {
-            defaultMessage: 'Connect your cluster to a working app to explore search capabilities.',
-          }),
+        ? SAMPLE_APP_PROJECT_DESCRIPTION
+        : SAMPLE_APP_CLUSTER_DESCRIPTION,
     },
     {
       key: 'guidedApi',

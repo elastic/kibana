@@ -25,6 +25,7 @@ import { requestOAuthAuthorizationCodeToken } from '../lib/request_oauth_authori
 import { requestEarsToken } from '../lib/ears/request_ears_token';
 import { EarsRequestError } from '../lib/ears/ears_request_error';
 import { asSpaceId } from '@kbn/core-spaces-common';
+import { SLACK_CONNECTOR_TYPE_ID } from '@kbn/connector-specs/src/specs/slack/constants';
 
 const KIBANA_URL = 'https://kibana.example.com';
 
@@ -758,6 +759,58 @@ describe('oauthCallbackRoute', () => {
         location:
           'https://kibana.example.com/app/connectors?oauth_authorization=error&connector_id=connector-1&status_code=500&error=OAuth+authorization+failed',
       },
+    });
+  });
+
+  describe.each([
+    ['the default space', undefined],
+    ['a space other than default', 'space-1'],
+  ])('when the connector has outbound off, in %s', (_label, namespace) => {
+    it('does not exchange the code and reads the connector in its own space', async () => {
+      mockOAuthStateClientInstance.get.mockResolvedValue({
+        id: 'state-id',
+        state: 'valid-state',
+        codeVerifier: 'test-verifier',
+        connectorId: 'connector-1',
+        kibanaReturnUrl: 'https://kibana.example.com/app/connectors',
+        spaceId: asSpaceId(namespace ?? 'default'),
+        createdAt: '2025-01-01T00:00:00.000Z',
+        expiresAt: '2025-01-01T00:10:00.000Z',
+        createdBy: 'test-profile-uid',
+      });
+      mockSpacesService.spaceIdToNamespace.mockReturnValue(namespace);
+      const getDecryptedAsInternalUser = jest.fn().mockResolvedValue({
+        attributes: {
+          // A real dual type id, because only dual types can have outbound turned off.
+          actionTypeId: SLACK_CONNECTOR_TYPE_ID,
+          config: { outboundEnabled: false },
+          secrets: {},
+        },
+      });
+      mockEncryptedSavedObjectsClient.getClient.mockReturnValue({ getDecryptedAsInternalUser });
+
+      const [, handler] = registerRoute();
+      const req = httpServerMock.createKibanaRequest({
+        query: { code: 'auth-code', state: 'valid-state' },
+      });
+      const res = httpServerMock.createResponseFactory();
+
+      await handler(createMockContext(), req, res);
+
+      expect(getDecryptedAsInternalUser).toHaveBeenCalledWith('action', 'connector-1', {
+        namespace,
+      });
+      expect(mockRequestOAuthAuthorizationCodeToken).not.toHaveBeenCalled();
+      expect(mockConnectorTokenClientInstance.createWithRefreshToken).not.toHaveBeenCalled();
+      expect(connectorAuthCounter.add).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ 'connector.type': SLACK_CONNECTOR_TYPE_ID, success: false })
+      );
+      expect(res.redirected).toHaveBeenCalledWith({
+        headers: {
+          location: expect.stringContaining('status_code=400'),
+        },
+      });
     });
   });
 

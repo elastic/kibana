@@ -50,7 +50,7 @@ const isMobileTab = (tab: ApplicationTabId): tab is MobileApplicationTabId =>
 /**
  * A mobile application's page, all its platforms: its header, with its platforms as badges and
  * Open in Discover as an action, as the Session page has it, and its Overview and Crashes tabs.
- * The page fetches the KPIs, whose filter options both tabs use.
+ * The page fetches the KPIs for its platform badges and the Overview, refreshed from either tab.
  */
 export function MobileApplicationPage({
   serviceName,
@@ -71,7 +71,6 @@ export function MobileApplicationPage({
   const shareAction = useShareAction({ serviceName, source: SOURCE, tab });
   const discoverHref = useMobileDiscoverHref(serviceName, tab);
   const kpisState = useMobileKpis(serviceName);
-
   const isUnsupportedTab = !isMobileTab(selectedTab);
   useEffect(() => {
     if (isUnsupportedTab) {

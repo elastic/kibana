@@ -9,6 +9,7 @@ import { errors } from '@elastic/elasticsearch';
 import type { DiagnosticResult } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { MAX_AI_INDEX_AUTOMATIONS } from '../../common/constants';
+import { encodeAfter } from '../dreaming/session_transcripts';
 import { createSpaceDslFilter } from '../utils/space_filter';
 import { AiIndexService } from './service';
 import {
@@ -313,6 +314,74 @@ describe('AiIndexService', () => {
       await expect(
         service.put('customer_support', DEFAULT_SPACE, properties)
       ).rejects.toBeInstanceOf(AiIndexConflictError);
+    });
+
+    it('surfaces the conflict, without overwriting, when the entry changed beyond its cursors', async () => {
+      mockSearchHitsOnce(
+        storedHit(aiIndexDocument, { id: 'auto-gen-1', seqNo: 7, primaryTerm: 2 })
+      );
+      mockSearchHitsOnce(
+        storedHit(
+          {
+            ...aiIndexDocument,
+            automations: [
+              ...aiIndexDocument.automations,
+              { type: 'workflow', value: 'wf-concurrent' },
+            ],
+          },
+          { id: 'auto-gen-1', seqNo: 8, primaryTerm: 2 }
+        )
+      );
+      storageClient.index.mockRejectedValueOnce(createConflictError());
+
+      await expect(
+        service.put('customer_support', DEFAULT_SPACE, properties)
+      ).rejects.toBeInstanceOf(AiIndexConflictError);
+      expect(storageClient.index).toHaveBeenCalledTimes(1);
+    });
+
+    it('surfaces the conflict, without recreating the entry, when it was deleted meanwhile', async () => {
+      mockSearchHitsOnce(
+        storedHit(aiIndexDocument, { id: 'auto-gen-1', seqNo: 7, primaryTerm: 2 })
+      );
+      mockSearchHitsOnce();
+      storageClient.index.mockRejectedValueOnce(createConflictError());
+
+      await expect(
+        service.put('customer_support', DEFAULT_SPACE, properties)
+      ).rejects.toBeInstanceOf(AiIndexConflictError);
+      expect(storageClient.index).toHaveBeenCalledTimes(1);
+    });
+
+    it('retries a conflicting update against the entry as it now is, keeping a cursor saved meanwhile', async () => {
+      const cursor = { from: '2026-11-03T00:00:00.000Z', date_saved: '2026-11-03T00:00:01.000Z' };
+      mockSearchHitsOnce(
+        storedHit(aiIndexDocument, { id: 'auto-gen-1', seqNo: 7, primaryTerm: 2 })
+      );
+      mockSearchHitsOnce(
+        storedHit(
+          { ...aiIndexDocument, dreaming_cursors: { memories: cursor } },
+          { id: 'auto-gen-1', seqNo: 8, primaryTerm: 2 }
+        )
+      );
+      storageClient.index.mockRejectedValueOnce(createConflictError()).mockResolvedValueOnce({
+        _id: 'auto-gen-1',
+        _index: AI_INDICES_INDEX,
+        _seq_no: 9,
+        _primary_term: 2,
+        _shards: { total: 1, successful: 1, failed: 0 },
+        _version: 3,
+        result: 'updated',
+      } as Awaited<ReturnType<AiIndexStorageClient['index']>>);
+
+      await expect(service.put('customer_support', DEFAULT_SPACE, properties)).resolves.toBe(
+        'updated'
+      );
+
+      expect(storageClient.index).toHaveBeenCalledTimes(2);
+      const [retryArgs] = storageClient.index.mock.calls[1];
+      expect(retryArgs.if_seq_no).toBe(8);
+      expect(retryArgs.document?.dreaming_cursors).toEqual({ memories: cursor });
     });
 
     it('throws AiIndexManagedError when the entry is managed', async () => {
@@ -924,6 +993,191 @@ describe('AiIndexService', () => {
         ).rejects.toBeInstanceOf(AiIndexConflictError);
       });
     });
+
+    describe('dreaming cursors', () => {
+      const cursor = {
+        from: '2026-07-09T10:00:00.000Z',
+        after: 'memory-9',
+        date_saved: '2026-07-09T10:05:00.000Z',
+      };
+
+      it('reads the cursor of a source, and nothing before one is saved', async () => {
+        mockSearchHits(
+          storedHit({ ...aiIndexDocument, dreaming_cursors: { transcripts: cursor } })
+        );
+
+        await expect(
+          service.getDreamingCursor('customer_support', DEFAULT_SPACE, 'transcripts')
+        ).resolves.toEqual(cursor);
+        await expect(
+          service.getDreamingCursor('customer_support', DEFAULT_SPACE, 'memories')
+        ).resolves.toBeUndefined();
+      });
+
+      it('saves a cursor beside the one of the other source, leaving the rest untouched', async () => {
+        mockSearchHits(
+          storedHit({ ...aiIndexDocument, dreaming_cursors: { transcripts: cursor } })
+        );
+
+        await service.setDreamingCursor('customer_support', DEFAULT_SPACE, 'memories', {
+          from: '2026-07-10T00:00:00.000Z',
+          after: 'memory-12',
+        });
+
+        const [indexArgs] = storageClient.index.mock.calls[0];
+        expect(indexArgs.document).toEqual(
+          expect.objectContaining({
+            dreaming_cursors: {
+              transcripts: cursor,
+              memories: {
+                from: '2026-07-10T00:00:00.000Z',
+                after: 'memory-12',
+                date_saved: expect.any(String),
+              },
+            },
+            description: aiIndexDocument.description,
+            dest: aiIndexDocument.dest,
+            date_created: aiIndexDocument.date_created,
+            date_modified: aiIndexDocument.date_modified,
+          })
+        );
+        expect(indexArgs.if_seq_no).toBe(7);
+      });
+
+      it('keeps a cursor that is ahead of the one it is given, and returns it', async () => {
+        mockSearchHits(storedHit({ ...aiIndexDocument, dreaming_cursors: { memories: cursor } }));
+
+        await expect(
+          service.setDreamingCursor('customer_support', DEFAULT_SPACE, 'memories', {
+            from: '2026-07-09T09:00:00.000Z',
+          })
+        ).resolves.toEqual({ from: cursor.from, after: cursor.after });
+        await expect(
+          service.setDreamingCursor('customer_support', DEFAULT_SPACE, 'memories', {
+            from: cursor.from,
+            after: 'memory-1',
+          })
+        ).resolves.toEqual({ from: cursor.from, after: cursor.after });
+
+        expect(storageClient.index).not.toHaveBeenCalled();
+      });
+
+      it('orders transcript tie-breakers by session id then event id, not by their JSON text', async () => {
+        const saved = {
+          from: cursor.from,
+          after: encodeAfter({ sessionId: 's', eventId: 'e-5' }),
+          date_saved: cursor.date_saved,
+        };
+        mockSearchHits(storedHit({ ...aiIndexDocument, dreaming_cursors: { transcripts: saved } }));
+
+        // Session 's!' sorts after 's', though its JSON text sorts before.
+        await service.setDreamingCursor('customer_support', DEFAULT_SPACE, 'transcripts', {
+          from: cursor.from,
+          after: encodeAfter({ sessionId: 's!', eventId: 'e-1' }),
+        });
+        expect(storageClient.index).toHaveBeenCalledTimes(1);
+
+        // The same session orders by event id.
+        await expect(
+          service.setDreamingCursor('customer_support', DEFAULT_SPACE, 'transcripts', {
+            from: cursor.from,
+            after: encodeAfter({ sessionId: 's', eventId: 'e-1' }),
+          })
+        ).resolves.toEqual({ from: cursor.from, after: saved.after });
+        expect(storageClient.index).toHaveBeenCalledTimes(1);
+      });
+
+      it('counts a cursor with no tie-breaker as ahead of any at the same time', async () => {
+        mockSearchHits(storedHit({ ...aiIndexDocument, dreaming_cursors: { memories: cursor } }));
+
+        await service.setDreamingCursor('customer_support', DEFAULT_SPACE, 'memories', {
+          from: cursor.from,
+        });
+        expect(storageClient.index).toHaveBeenCalledTimes(1);
+
+        mockSearchHits(
+          storedHit({
+            ...aiIndexDocument,
+            dreaming_cursors: { memories: { from: cursor.from, date_saved: cursor.date_saved } },
+          })
+        );
+        await expect(
+          service.setDreamingCursor('customer_support', DEFAULT_SPACE, 'memories', {
+            from: cursor.from,
+            after: 'memory-1',
+          })
+        ).resolves.toEqual({ from: cursor.from });
+        expect(storageClient.index).toHaveBeenCalledTimes(1);
+      });
+
+      it('orders ids by their UTF-8 bytes, as Elasticsearch orders keywords', async () => {
+        // U+FF5E sorts after U+1F600 in UTF-16 and before it in UTF-8.
+        mockSearchHits(
+          storedHit({
+            ...aiIndexDocument,
+            dreaming_cursors: { memories: { ...cursor, after: 'm-\u{1F600}' } },
+          })
+        );
+
+        await expect(
+          service.setDreamingCursor('customer_support', DEFAULT_SPACE, 'memories', {
+            from: cursor.from,
+            after: 'm-\uFF5E',
+          })
+        ).resolves.toEqual({ from: cursor.from, after: 'm-\u{1F600}' });
+        expect(storageClient.index).not.toHaveBeenCalled();
+      });
+
+      it('moves a cursor forward, within a time by tie-breaker', async () => {
+        mockSearchHits(storedHit({ ...aiIndexDocument, dreaming_cursors: { memories: cursor } }));
+
+        await service.setDreamingCursor('customer_support', DEFAULT_SPACE, 'memories', {
+          from: cursor.from,
+          after: 'memory-95',
+        });
+
+        expect(storageClient.index).toHaveBeenCalledTimes(1);
+      });
+
+      it('retries when a concurrent write wins', async () => {
+        mockSearchHits(storedHit(aiIndexDocument));
+        storageClient.index
+          .mockRejectedValueOnce(createConflictError())
+          .mockResolvedValueOnce({} as never);
+
+        await service.setDreamingCursor('customer_support', DEFAULT_SPACE, 'memories', {
+          from: '2026-07-10T00:00:00.000Z',
+        });
+
+        expect(storageClient.index).toHaveBeenCalledTimes(2);
+      });
+
+      it('survives a full replacement of the AI index', async () => {
+        mockSearchHits(storedHit({ ...aiIndexDocument, dreaming_cursors: { memories: cursor } }));
+
+        await service.put('customer_support', DEFAULT_SPACE, properties);
+
+        const [indexArgs] = storageClient.index.mock.calls[0];
+        expect(indexArgs.document?.dreaming_cursors).toEqual({ memories: cursor });
+      });
+
+      it('is not part of the AI index the API returns', async () => {
+        mockSearchHits(storedHit({ ...aiIndexDocument, dreaming_cursors: { memories: cursor } }));
+
+        await expect(service.get('customer_support', DEFAULT_SPACE)).resolves.not.toHaveProperty(
+          'dreaming_cursors'
+        );
+      });
+
+      it('throws AiIndexNotFoundError when the AI index does not exist', async () => {
+        await expect(
+          service.getDreamingCursor('missing', DEFAULT_SPACE, 'memories')
+        ).rejects.toBeInstanceOf(AiIndexNotFoundError);
+        await expect(
+          service.setDreamingCursor('missing', DEFAULT_SPACE, 'memories', { from: 'x' })
+        ).rejects.toBeInstanceOf(AiIndexNotFoundError);
+      });
+    });
   });
 
   describe('get', () => {
@@ -935,30 +1189,16 @@ describe('AiIndexService', () => {
       );
     });
 
-    it('ignores the deprecated memory_enabled from callers and managed registrations', async () => {
-      await service.create('customer_support', DEFAULT_SPACE, {
-        ...properties,
-        memory_enabled: true,
-      });
-      await service.put('customer_support', DEFAULT_SPACE, { ...properties, memory_enabled: true });
-      await service.putManaged('elastic', DEFAULT_SPACE, { ...properties, memory_enabled: false });
-
-      for (const [indexArgs] of storageClient.index.mock.calls) {
-        expect(indexArgs.document).not.toHaveProperty('memory_enabled');
-      }
-    });
-
-    it('keeps the memory_enabled a document was saved with, on read and through writes', async () => {
+    it('drops the memory_enabled a legacy document was saved with, on read and through writes', async () => {
       mockSearchHits(storedHit({ ...aiIndexDocument, memory_enabled: false }));
 
-      await expect(service.get('customer_support', DEFAULT_SPACE)).resolves.toEqual(
-        expect.objectContaining({ memory_enabled: false })
+      await expect(service.get('customer_support', DEFAULT_SPACE)).resolves.not.toHaveProperty(
+        'memory_enabled'
       );
 
       await service.setDreaming('customer_support', DEFAULT_SPACE, { enabled: false });
-      await service.put('customer_support', DEFAULT_SPACE, { ...properties, memory_enabled: true });
       for (const [indexArgs] of storageClient.index.mock.calls) {
-        expect(indexArgs.document?.memory_enabled).toBe(false);
+        expect(indexArgs.document).not.toHaveProperty('memory_enabled');
       }
     });
 
@@ -1113,29 +1353,6 @@ describe('AiIndexService', () => {
           ...staleDocument,
           dest: { type: 'index', value: '.ai-index-idx-elastic-index' },
         })
-      );
-    });
-
-    it('reads memory_enabled from the registration for a managed AI index', async () => {
-      mockSearchHits(
-        storedHit(
-          { ...aiIndexDocument, id: 'elastic', managed: true },
-          { id: buildManagedAiIndexDocId(DEFAULT_SPACE, 'elastic') }
-        )
-      );
-      service = new AiIndexService({
-        esClient,
-        logger: loggingSystemMock.createLogger(),
-        managedBootstrap: {
-          isManaged: (id) => id === 'elastic',
-          getManagedIds: () => ['elastic'],
-          getRegistration: () => ({ ...properties, memory_enabled: false }),
-          ensure: jest.fn(),
-        },
-      });
-
-      await expect(service.get('elastic', DEFAULT_SPACE)).resolves.toEqual(
-        expect.objectContaining({ managed: true, memory_enabled: false })
       );
     });
 

@@ -12,6 +12,7 @@ import { AppHeader } from '@kbn/app-header';
 import { BottomBar } from '@kbn/management-settings-components-form';
 import type { AppHeaderMenu } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
+import { DECISION_TASK_TYPE } from '@kbn/inference-common';
 import type { Location } from 'history';
 import { useHistory } from 'react-router-dom';
 import { NO_DEFAULT_MODEL } from '../../../common/constants';
@@ -44,7 +45,7 @@ export const ModelSettings: React.FC = () => {
     effectiveRecommendedEndpoints,
     effectiveRecommendedEfforts,
     sections,
-    invalidEndpointIds,
+    invalidEndpointIdsByTaskType,
     hasSavedObject,
     dirtyFeatureIds,
     updateEndpoints,
@@ -64,15 +65,23 @@ export const ModelSettings: React.FC = () => {
   const { enableAi, featureSpecificModels } = defaultModelState;
   const defaultModelValidation = useDefaultModelValidation(defaultModelState);
   const { data: connectors, isLoading: connectorsLoading } = useConnectors();
+  const { data: decisionConnectors } = useConnectors(DECISION_TASK_TYPE);
+  const invalidEndpointIds = useMemo(
+    () => [...new Set([...invalidEndpointIdsByTaskType.values()].flatMap((ids) => [...ids]))],
+    [invalidEndpointIdsByTaskType]
+  );
+  const allConnectors = useMemo(
+    () => [...(connectors ?? []), ...(decisionConnectors ?? [])],
+    [connectors, decisionConnectors]
+  );
   const {
     services: { application, http },
   } = useKibana();
   const { canManage } = useInferenceCapabilities();
   const usageTracker = useUsageTracker();
   const deprecatedEndpointsMap: Map<string, EndpointDeprecationInfo> = useMemo(() => {
-    if (connectorsLoading || !connectors) return new Map();
     return new Map(
-      connectors
+      allConnectors
         .filter((connector) => isModelDeprecated(connector.metadata))
         .map((connector) => [
           connector.connectorId,
@@ -83,7 +92,7 @@ export const ModelSettings: React.FC = () => {
           },
         ])
     );
-  }, [connectors, connectorsLoading]);
+  }, [allConnectors]);
   const [deprecatedAssignedModels, eolAssignedModels] = useMemo(() => {
     const eolModels = new Set<string>();
     const deprecatedModels = new Set<string>();
@@ -286,7 +295,7 @@ export const ModelSettings: React.FC = () => {
             <EuiSpacer size="l" />
           </>
         )}
-        {showFeatureSections && invalidEndpointIds.size > 0 && (
+        {showFeatureSections && invalidEndpointIds.length > 0 && (
           <>
             <KbnDangerCallout
               title={i18n.translate(
@@ -303,7 +312,7 @@ export const ModelSettings: React.FC = () => {
                   defaultMessage:
                     'The following endpoints could not be found: {endpointList}. Features using these endpoints may not work as expected.',
                   values: {
-                    endpointList: [...invalidEndpointIds].join(', '),
+                    endpointList: invalidEndpointIds.join(', '),
                   },
                 }
               )}
@@ -401,7 +410,7 @@ export const ModelSettings: React.FC = () => {
                     }))}
                     onEndpointsChange={updateEndpoints}
                     onEffortsChange={updateEfforts}
-                    invalidEndpointIds={invalidEndpointIds}
+                    invalidEndpointIdsByTaskType={invalidEndpointIdsByTaskType}
                     deprecatedEndpointsMap={deprecatedEndpointsMap}
                     isBeta={section.isBeta}
                     isTechPreview={section.isTechPreview}

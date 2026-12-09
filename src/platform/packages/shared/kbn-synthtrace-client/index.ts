@@ -57,12 +57,15 @@ export { otelLog, type OtelLogDocument } from './src/lib/otel_logs';
 export {
   edotBrowser,
   type BrowserProfileId,
+  type GeoAudience,
   type EdotBrowserClickTarget,
   type EdotBrowserClientOptions,
+  type EdotBrowserGeo,
   type EdotBrowserUser,
   type EdotBrowserDocument,
   type EdotBrowserEvent,
   type EdotBrowserExceptionTemplate,
+  type EdotBrowserNetworkSlowdown,
   type EdotBrowserOutage,
   type EdotBrowserPage,
   type EdotBrowserRatedException,
@@ -110,7 +113,11 @@ export {
 } from './src/lib/edot_shared/constants';
 export {
   ATTR_APP_START_DURATION,
+  ATTR_ERROR_DURATION,
+  ATTR_ERROR_FATAL,
   ATTR_ERROR_KIND,
+  ATTR_ERROR_THRESHOLD,
+  ATTR_ERROR_USER_PERCEIVED,
   ATTR_SCREEN_NAME,
   ATTR_SESSION_PREVIOUS_ID,
   ATTR_START_TYPE,

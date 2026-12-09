@@ -7,6 +7,7 @@
 
 import type { AuditEvent } from '@kbn/core-security-server';
 import type { EcsEvent } from '@kbn/core/server';
+import type { NonEmptyRecallSessionStores } from '../recall/include';
 
 export enum AiIndexAuditAction {
   CREATE = 'ai_index_create',
@@ -114,8 +115,8 @@ const auditEventBody = ({
   const message = error
     ? `Failed attempt to ${present} ${doc}`
     : outcome === 'unknown'
-    ? `User is ${progressive} ${doc}`
-    : `User has ${past} ${doc}`;
+      ? `User is ${progressive} ${doc}`
+      : `User has ${past} ${doc}`;
 
   return {
     message,
@@ -161,9 +162,79 @@ export const improvementAuditEvent = ({
 
 export enum MemoryAuditAction {
   FORGET = 'memory_forget',
+  LIST = 'memory_list',
+  RECALL = 'memory_recall',
   REMEMBER = 'memory_remember',
   SAVE_EVENT = 'memory_save_event',
 }
+
+export interface MemoryRecallAuditEventParams {
+  stores: NonEmptyRecallSessionStores;
+  targetUserId?: string;
+  error?: Error;
+}
+
+/** Audits one `_recall` request that reads short-term memory; core adds the caller, the space, and the request id. */
+export const memoryRecallAuditEvent = ({
+  stores,
+  targetUserId,
+  error,
+}: MemoryRecallAuditEventParams): AuditEvent => {
+  const storeList = stores.join(', ');
+
+  return {
+    message: error ? `Failed attempt to recall ${storeList}` : `User has recalled ${storeList}`,
+    event: {
+      action: MemoryAuditAction.RECALL,
+      category: ['database'],
+      type: ['access'],
+      outcome: error ? 'failure' : 'success',
+    },
+    tags: [...stores],
+    ...(targetUserId !== undefined && { user: { target: { id: targetUserId } } }),
+    ...(error !== undefined && {
+      error: {
+        code: error.name,
+        message: error.message,
+      },
+    }),
+  };
+};
+
+export interface SessionMemoryListAuditEventParams {
+  sessionId?: string;
+  targetUserId?: string;
+  error?: Error;
+}
+
+/** Audits one request that lists session memories; core adds the caller, the space and the request id. */
+export const sessionMemoryListAuditEvent = ({
+  sessionId,
+  targetUserId,
+  error,
+}: SessionMemoryListAuditEventParams): AuditEvent => {
+  const listed =
+    sessionId !== undefined
+      ? `the session memories of session [id=${sessionId}]`
+      : 'session memories';
+
+  return {
+    message: error ? `Failed attempt to list ${listed}` : `User has listed ${listed}`,
+    event: {
+      action: MemoryAuditAction.LIST,
+      category: ['database'],
+      type: ['access'],
+      outcome: error ? 'failure' : 'success',
+    },
+    ...(targetUserId !== undefined && { user: { target: { id: targetUserId } } }),
+    ...(error !== undefined && {
+      error: {
+        code: error.name,
+        message: error.message,
+      },
+    }),
+  };
+};
 
 export interface SessionMemoryForgetAuditEventParams {
   memoryId: string;
@@ -265,8 +336,8 @@ export const sessionEventsSaveAuditEvent = ({
     message: error
       ? `Failed attempt to save events of session [id=${sessionId}]`
       : failedAll
-      ? `Failed to save ${failed} event(s) of session [id=${sessionId}]`
-      : `User has saved ${saved} event(s) of session [id=${sessionId}], ${failed} failed`,
+        ? `Failed to save ${failed} event(s) of session [id=${sessionId}]`
+        : `User has saved ${saved} event(s) of session [id=${sessionId}], ${failed} failed`,
     event: {
       action: MemoryAuditAction.SAVE_EVENT,
       category: ['database'],

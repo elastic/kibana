@@ -145,11 +145,15 @@ describe('FrustrationPanel', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('has no dashboard link without signals', () => {
+  it('keeps the dashboard link without signals, as the dashboard ignores the Overview filters', () => {
     renderPanel({ frustration: NO_FRUSTRATION, elements: [], pages: [] });
 
+    expect(screen.getByTestId('digitalExperienceOverviewFrustrationDashboardLink')).toHaveAttribute(
+      'href',
+      '/frustration-dashboard'
+    );
     expect(
-      screen.queryByTestId('digitalExperienceOverviewFrustrationDashboardLink')
+      screen.queryByTestId('digitalExperienceOverviewFrustrationTabs')
     ).not.toBeInTheDocument();
   });
 
@@ -294,14 +298,14 @@ describe('FrustrationPanel', () => {
   });
 
   describe('pagination', () => {
-    const manyElements = Array.from(
-      { length: 7 },
-      (_, index): FrustratedElement => ({ ...ELEMENTS[0], cssSelector: `#button-${index}` })
-    );
-    const manyPages = Array.from(
-      { length: 6 },
-      (_, index): FrustratedPage => ({ ...PAGES[0], page: `/page-${index}` })
-    );
+    const manyElements = Array.from({ length: 7 }, (_, index): FrustratedElement => ({
+      ...ELEMENTS[0],
+      cssSelector: `#button-${index}`,
+    }));
+    const manyPages = Array.from({ length: 6 }, (_, index): FrustratedPage => ({
+      ...PAGES[0],
+      page: `/page-${index}`,
+    }));
     const rows = () =>
       within(screen.getByTestId('digitalExperienceOverviewFrustration'))
         .getAllByRole('listitem')
