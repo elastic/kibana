@@ -35,7 +35,7 @@ import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 import type { VegaByValueState } from '../../server';
 import {
   VegaEditorBody,
-  hasTooManyFilters,
+  useExceededLimits,
   vegaEditorFlyoutBodyCss,
 } from '../components/vega_editor_body';
 import { parseSpec } from '../lib/parse_spec';
@@ -145,6 +145,7 @@ export const VegaLibraryEditor = ({
   // Without permission to save the item, Save is shown disabled beside Save as new.
   const canSaveAnything = canSave || canSaveAsNew;
   const canPreview = draft.spec !== previewedSpec.spec;
+  const exceededLimits = useExceededLimits(draft.spec, draft.format, draft.filters);
 
   // The data views follow the previewed spec, so they don't resolve on every keystroke.
   useEffect(() => {
@@ -309,6 +310,7 @@ export const VegaLibraryEditor = ({
           initialFormat={initialDraft.format}
           onSpecChange={(spec) => setDraft((current) => ({ ...current, spec }))}
           onFormatChange={(format) => setDraft((current) => ({ ...current, format }))}
+          exceededLimits={exceededLimits}
         />
       </EuiFlyoutBody>
       <ManagedEditorFooter
@@ -331,7 +333,7 @@ export const VegaLibraryEditor = ({
         hideSave={!canSaveAnything}
         onSave={save}
         saveButtonLabel={saveLabel}
-        isSaveDisabled={!canSave || !isDirty || hasTooManyFilters(draft.filters)}
+        isSaveDisabled={!canSave || !isDirty || exceededLimits.length > 0}
         isSaving={isSaving}
         saveButtonDataTestSubj="vegaLibraryEditorSaveButton"
         saveMenuItems={
@@ -342,7 +344,7 @@ export const VegaLibraryEditor = ({
                     defaultMessage: 'Save as new…',
                   }),
                   onClick: saveAsNewItem,
-                  disabled: hasTooManyFilters(draft.filters),
+                  disabled: exceededLimits.length > 0,
                   'data-test-subj': 'vegaLibraryEditorSaveAsNewButton',
                 },
               ]

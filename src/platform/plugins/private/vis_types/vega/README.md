@@ -79,6 +79,9 @@ a legacy Vega visualization. Save writes the edit back through
   It keeps everything else, such as `uiStateJSON`, `savedSearchId` and tag references.
 - Last write wins, as in the legacy Visualize editor: there is no version check.
 - Content the editor drops on read (a DSL query, a filter that can't be converted) is removed.
+- Content over the `vega` limits opens and renders, but Save and Save as new stay disabled, and a
+  callout names the exceeded limit, until it is within the limits. Every Vega editor (library item,
+  by-value panel, legacy-referencing panel) checks the same limits, with the shared constants.
 - The panel stays legacy-referencing and shows the saved content. Its title, time range and
   drilldowns don't change, and every dashboard that references the visualization shows the edit.
 

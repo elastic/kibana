@@ -17,6 +17,7 @@ import type { TimeRange } from '@kbn/es-query';
 import { Subject } from 'rxjs';
 import type { StatefulSearchBarProps } from '@kbn/unified-search-plugin/public';
 import { unifiedSearchPluginMock } from '@kbn/unified-search-plugin/public/mocks';
+import { VEGA_MAX_SPEC_LENGTH } from '@kbn/vega-constants';
 import type { VegaReadResponseBody } from '../../server/api/read/types';
 import type { VegaEditableState } from '../lib/editable_state';
 import { setData } from '../services';
@@ -36,9 +37,21 @@ jest.mock('../components/vega_vis_editor', () => ({
     <div>
       <div data-test-subj="vegaSpecEditorValue">{editorValue}</div>
       <button onClick={() => onChange('{ mark: bar }')}>changeSpec</button>
+      <button onClick={() => onChange(mockOverLimitSpec)}>lengthenSpec</button>
     </div>
   ),
 }));
+
+// Read when the mocked editor renders, after the hoisted mock factory has run.
+const mockOverLimitSpec = `{ mark: "${'x'.repeat(VEGA_MAX_SPEC_LENGTH)}" }`;
+
+const createFilters = (count: number) =>
+  Array.from({ length: count }, () => ({ meta: {}, query: { match_all: {} } }));
+
+const openSaveMenu = async () => {
+  await userEvent.click(screen.getByTestId('vegaLibraryEditorSaveButtonMenu'));
+  return screen.findByTestId('vegaLibraryEditorSaveAsNewButton');
+};
 
 const mockPreview = jest.fn();
 jest.mock('@kbn/presentation-util-plugin/public', () => ({
@@ -233,25 +246,50 @@ describe('VegaLibraryEditor', () => {
       expect(closeFlyout).not.toHaveBeenCalled();
     });
 
-    it('cannot be saved with more than 100 filters', async () => {
+    it('cannot be saved or saved as new with more than 100 filters, until some are removed', async () => {
       const { getSearchBarProps } = renderEditor();
       await userEvent.click(await screen.findByText('changeSpec'));
 
       await act(async () => {
-        getSearchBarProps().onFiltersUpdated?.(
-          Array.from({ length: 101 }, () => ({ meta: {}, query: { match_all: {} } }))
-        );
+        getSearchBarProps().onFiltersUpdated?.(createFilters(101));
       });
 
-      expect(screen.getByTestId('vegaEditorTooManyFiltersCallout')).toBeInTheDocument();
+      expect(screen.getByTestId('vegaEditorTooManyFiltersCallout')).toHaveTextContent(
+        'A Vega visualization can have at most 100 filters. Remove some to save.'
+      );
       expect(screen.getByTestId('vegaLibraryEditorSaveButtonPrimary')).toBeDisabled();
-
-      await userEvent.click(screen.getByTestId('vegaLibraryEditorSaveButtonMenu'));
-      const saveAsNewButton = await screen.findByTestId('vegaLibraryEditorSaveAsNewButton');
+      const saveAsNewButton = await openSaveMenu();
       fireEvent.click(saveAsNewButton);
-
       expect(saveAsNewButton).toBeDisabled();
       expect(saveVegaToLibrary).not.toHaveBeenCalled();
+
+      await act(async () => {
+        getSearchBarProps().onFiltersUpdated?.(createFilters(100));
+      });
+
+      expect(screen.queryByTestId('vegaEditorTooManyFiltersCallout')).not.toBeInTheDocument();
+      expect(screen.getByTestId('vegaLibraryEditorSaveButtonPrimary')).toBeEnabled();
+      expect(screen.getByTestId('vegaLibraryEditorSaveAsNewButton')).toBeEnabled();
+    });
+
+    it('cannot be saved or saved as new with an HJSON spec over the length limit, until it is shortened', async () => {
+      renderEditor();
+      await userEvent.click(await screen.findByText('lengthenSpec'));
+
+      expect(screen.getByTestId('vegaEditorSpecTooLongCallout')).toHaveTextContent(
+        'A Vega visualization can have an HJSON spec of at most 1,000,000 characters. Shorten it to save.'
+      );
+      expect(screen.getByTestId('vegaLibraryEditorSaveButtonPrimary')).toBeDisabled();
+      const saveAsNewButton = await openSaveMenu();
+      fireEvent.click(saveAsNewButton);
+      expect(saveAsNewButton).toBeDisabled();
+      expect(saveVegaToLibrary).not.toHaveBeenCalled();
+
+      await userEvent.click(screen.getByText('changeSpec'));
+
+      expect(screen.queryByTestId('vegaEditorSpecTooLongCallout')).not.toBeInTheDocument();
+      expect(screen.getByTestId('vegaLibraryEditorSaveButtonPrimary')).toBeEnabled();
+      expect(screen.getByTestId('vegaLibraryEditorSaveAsNewButton')).toBeEnabled();
     });
 
     it('saves a copy with the current draft and the details of the item, and edits the copy', async () => {
@@ -333,6 +371,49 @@ describe('VegaLibraryEditor', () => {
       ).toBeInTheDocument();
       expect(screen.queryByText(/legacy/i)).not.toBeInTheDocument();
       expect(screen.getByTestId('vegaLibraryEditorSaveButtonPrimary')).toBeDisabled();
+    });
+
+    it('opens over-limit content, and saves it once it is within the limits', async () => {
+      const overLimitItem: EditorItem = {
+        ...legacyItem,
+        data: {
+          ...legacyItem.data,
+          spec: { format: 'hjson', value: mockOverLimitSpec },
+          filters: Array.from({ length: 101 }, () => ({
+            type: 'condition' as const,
+            condition: { field: 'status', operator: 'is' as const, value: 200 },
+          })),
+        },
+      };
+      const { core, getSearchBarProps } = renderEditor({
+        editorItem: overLimitItem,
+        allowSaveAsNew: true,
+      });
+
+      expect(await screen.findByTestId('vegaSpecEditorValue')).toHaveTextContent(mockOverLimitSpec);
+      expect(screen.getByTestId('vegaEditorSpecTooLongCallout')).toBeInTheDocument();
+      expect(screen.getByTestId('vegaEditorTooManyFiltersCallout')).toBeInTheDocument();
+      expect(await openSaveMenu()).toBeDisabled();
+
+      // Shortening the spec alone isn't enough.
+      await userEvent.click(screen.getByText('changeSpec'));
+      expect(screen.queryByTestId('vegaEditorSpecTooLongCallout')).not.toBeInTheDocument();
+      expect(screen.getByTestId('vegaLibraryEditorSaveButtonPrimary')).toBeDisabled();
+      expect(screen.getByTestId('vegaLibraryEditorSaveAsNewButton')).toBeDisabled();
+
+      await act(async () => {
+        getSearchBarProps().onFiltersUpdated?.([]);
+      });
+      expect(screen.getByTestId('vegaLibraryEditorSaveAsNewButton')).toBeEnabled();
+      await userEvent.click(screen.getByTestId('vegaLibraryEditorSaveButtonPrimary'));
+
+      await waitFor(() =>
+        expect(updateLegacyVegaVisualization).toHaveBeenCalledWith(
+          core.http,
+          'legacy-vis',
+          expect.objectContaining({ spec: { format: 'hjson', value: '{ mark: bar }' } })
+        )
+      );
     });
 
     it('saves the edits to the legacy Vega visualization', async () => {

@@ -19,7 +19,7 @@ import type { VegaByValueState } from '../../server';
 import type { VegaPluginStartDependencies } from '../plugin';
 import {
   VegaEditorBody,
-  hasTooManyFilters,
+  useExceededLimits,
   vegaEditorFlyoutBodyCss,
 } from '../components/vega_editor_body';
 import { isSameSearch } from '../lib/editable_state';
@@ -77,6 +77,7 @@ export const VegaEditorFlyout = ({
       filters: api.filters$.getValue(),
     };
   }, [api]);
+  const exceededLimits = useExceededLimits(spec, format, search.filters);
   const canPreview = spec !== previewedSpec;
   const canSave = isNewPanel || spec !== initialEditorValue || !isSameSearch(search, initialSearch);
 
@@ -123,6 +124,7 @@ export const VegaEditorFlyout = ({
           initialFormat={initialSpec.format}
           onSpecChange={setSpec}
           onFormatChange={setFormat}
+          exceededLimits={exceededLimits}
         />
       </EuiFlyoutBody>
       <ManagedEditorFooter
@@ -137,7 +139,7 @@ export const VegaEditorFlyout = ({
         saveButtonLabel={i18n.translate('visTypeVega.dashboard.applyAndCloseButtonLabel', {
           defaultMessage: 'Apply and close',
         })}
-        isSaveDisabled={!canSave || hasTooManyFilters(search.filters)}
+        isSaveDisabled={!canSave || exceededLimits.length > 0}
         saveButtonDataTestSubj="vegaEditorFlyoutSaveButton"
       />
     </>

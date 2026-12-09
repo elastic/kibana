@@ -20,6 +20,8 @@ import {
   type Query,
 } from '@kbn/es-query';
 import type { StatefulSearchBarProps } from '@kbn/unified-search-plugin/public';
+import { VEGA_MAX_SPEC_LENGTH } from '@kbn/vega-constants';
+import type { VegaByValueState } from '../../server';
 import type { VegaPluginStartDependencies } from '../plugin';
 import { setData } from '../services';
 import type { VegaEmbeddableApi } from './vega_embeddable';
@@ -46,6 +48,11 @@ jest.mock('../components/vega_vis_editor', () => ({
   ),
 }));
 
+const overLimitSpec = `{ mark: "${'x'.repeat(VEGA_MAX_SPEC_LENGTH)}" }`;
+
+const createFilters = (count: number): Filter[] =>
+  Array.from({ length: count }, () => ({ meta: {}, query: { match_all: {} } }));
+
 const createDataView = (id: string, persisted = true): DataView =>
   ({ id, isPersisted: () => persisted }) as DataView;
 
@@ -55,7 +62,9 @@ const renderFlyout = ({
   initialDataViews = [],
   defaultDataView,
   isNewPanel = false,
+  initialSpec = { format: 'hjson', value: '{ mark: point }' },
 }: {
+  initialSpec?: VegaByValueState['spec'];
   initialQuery?: Query;
   initialFilters?: Filter[];
   initialDataViews?: DataView[];
@@ -91,7 +100,7 @@ const renderFlyout = ({
       ariaLabelledBy="vegaEditorTitle"
       closeFlyout={closeFlyout}
       defaultDataView={defaultDataView}
-      initialSpec={{ format: 'hjson', value: '{ mark: point }' }}
+      initialSpec={initialSpec}
       SearchBar={SearchBar as VegaPluginStartDependencies['unifiedSearch']['ui']['SearchBar']}
       isNewPanel={isNewPanel}
       onPreview={onPreview}
@@ -188,18 +197,55 @@ describe('VegaEditorFlyout', () => {
     );
   });
 
-  it('cannot be saved with more than 100 filters', async () => {
-    renderFlyout({
-      initialFilters: Array.from({ length: 101 }, () => ({
-        meta: {},
-        query: { match_all: {} },
-      })),
-    });
+  it('cannot be saved with more than 100 filters, until some are removed', async () => {
+    const { getSearchBarProps } = renderFlyout({ initialFilters: createFilters(101) });
 
     fireEvent.click(await screen.findByText('changeSpec'));
 
-    expect(screen.getByTestId('vegaEditorTooManyFiltersCallout')).toBeInTheDocument();
+    expect(screen.getByTestId('vegaEditorTooManyFiltersCallout')).toHaveTextContent(
+      'A Vega visualization can have at most 100 filters. Remove some to save.'
+    );
     expect(screen.getByRole('button', { name: 'Apply and close' })).toBeDisabled();
+
+    act(() => {
+      getSearchBarProps().onFiltersUpdated?.(createFilters(100));
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Apply and close' })).toBeEnabled()
+    );
+    expect(screen.queryByTestId('vegaEditorTooManyFiltersCallout')).not.toBeInTheDocument();
+  });
+
+  it('opens an HJSON spec over the length limit, and cannot be saved until it is shortened', async () => {
+    const { onSave } = renderFlyout({
+      initialSpec: { format: 'hjson', value: overLimitSpec },
+      isNewPanel: true,
+    });
+
+    expect(await screen.findByTestId('vegaSpecEditorValue')).toHaveTextContent(overLimitSpec);
+    expect(screen.getByTestId('vegaEditorSpecTooLongCallout')).toHaveTextContent(
+      'A Vega visualization can have an HJSON spec of at most 1,000,000 characters. Shorten it to save.'
+    );
+    expect(screen.getByRole('button', { name: 'Apply and close' })).toBeDisabled();
+
+    fireEvent.click(screen.getByText('changeSpec'));
+
+    expect(screen.queryByTestId('vegaEditorSpecTooLongCallout')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply and close' }));
+    expect(onSave).toHaveBeenCalledWith({ format: 'hjson', value: '{ mark: bar }' });
+  });
+
+  it('does not limit the length of a JSON spec', async () => {
+    renderFlyout({
+      initialSpec: { format: 'json', value: { mark: 'x'.repeat(VEGA_MAX_SPEC_LENGTH) } },
+      isNewPanel: true,
+    });
+
+    await screen.findByText('changeSpec');
+
+    expect(screen.queryByTestId('vegaEditorSpecTooLongCallout')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Apply and close' })).toBeEnabled();
   });
 
   it('does not enable saving when filters only differ in display metadata', async () => {
