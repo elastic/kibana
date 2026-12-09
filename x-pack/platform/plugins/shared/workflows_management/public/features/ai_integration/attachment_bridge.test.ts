@@ -769,3 +769,58 @@ describe('AttachmentBridge: read-only editor', () => {
     expect(manager.applyAfterYaml).not.toHaveBeenCalled();
   });
 });
+
+describe('AttachmentBridge: beforeApply', () => {
+  const setup = () => {
+    const events = createChatEvents();
+    const editorRef = { current: createMockEditor('yaml: original') };
+    const { manager } = createMockProposalManager();
+    const bridge = new AttachmentBridge();
+    const readOnly = { current: false };
+    const order: string[] = [];
+    (manager.applyAfterYaml as jest.Mock).mockImplementation(() => order.push('apply'));
+    const beforeApply = jest.fn(() => order.push('before'));
+
+    bridge.start(manager, editorRef, new ProposalTracker(), {
+      ...events,
+      attachmentId: 'workflow-a',
+      workflowId: 'workflow-a',
+      isReadOnly: () => readOnly.current,
+      beforeApply,
+    });
+
+    return { bridge, events, readOnly, order, beforeApply };
+  };
+
+  const yamlChange = (proposalId: string) =>
+    makeYamlChangedEvent({
+      proposalId,
+      beforeYaml: 'yaml: original',
+      afterYaml: 'yaml: fixed',
+      attachmentId: 'workflow-a',
+    });
+
+  it('runs right before a proposal is shown in the editor', () => {
+    const { bridge, events, order } = setup();
+
+    events.emit(yamlChange('p-1'));
+
+    expect(order).toEqual(['before', 'apply']);
+
+    bridge.stop();
+  });
+
+  it('runs when a held proposal is shown, not while it is held', () => {
+    const { bridge, events, readOnly, order, beforeApply } = setup();
+    readOnly.current = true;
+
+    events.emit(yamlChange('p-1'));
+    expect(beforeApply).not.toHaveBeenCalled();
+
+    readOnly.current = false;
+    bridge.applyDeferred();
+    expect(order).toEqual(['before', 'apply']);
+
+    bridge.stop();
+  });
+});

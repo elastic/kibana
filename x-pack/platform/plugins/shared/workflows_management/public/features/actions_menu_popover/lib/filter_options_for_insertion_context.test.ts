@@ -69,6 +69,53 @@ describe('filterOptionsForInsertionContext', () => {
     expect(result.map((o) => o.id)).toEqual(['elasticsearch']);
     expect(result.every((o) => isActionGroup(o) && o.options.length > 0)).toBe(true);
   });
+
+  describe('Break and Continue, which only make sense in a loop body', () => {
+    const withLoopActions: ActionOptionData[] = options.map((option) =>
+      option.id === 'flowControl' && isActionGroup(option)
+        ? {
+            ...option,
+            options: [
+              ...option.options,
+              { id: 'loop.break', label: 'Break', iconType: 'controls' },
+              { id: 'loop.continue', label: 'Continue', iconType: 'controls' },
+            ],
+          }
+        : option
+    );
+    const flowControlIds = (result: ActionOptionData[]) => {
+      const group = result.find((o) => o.id === 'flowControl');
+      return group && isActionGroup(group) ? group.options.map((o) => o.id) : undefined;
+    };
+
+    it('leaves them out without a context, as the YAML editor menu has none', () => {
+      expect(flowControlIds(filterOptionsForInsertionContext(withLoopActions, undefined))).toEqual([
+        'if',
+      ]);
+    });
+
+    it.each([
+      ['no loop is named', { mode: 'step' } as const],
+      ['the insertion point is outside a loop', { mode: 'step', insideLoop: false } as const],
+    ])('leaves them out when %s', (_label, context) => {
+      expect(flowControlIds(filterOptionsForInsertionContext(withLoopActions, context))).toEqual([
+        'if',
+      ]);
+    });
+
+    it('offers them where the insertion point is inside a loop', () => {
+      expect(
+        flowControlIds(
+          filterOptionsForInsertionContext(withLoopActions, { mode: 'step', insideLoop: true })
+        )
+      ).toEqual(['if', 'loop.break', 'loop.continue']);
+    });
+
+    it('does not touch the other options', () => {
+      const result = filterOptionsForInsertionContext(withLoopActions, undefined);
+      expect(result.map((o) => o.id)).toEqual(['triggers', 'elasticsearch', 'flowControl']);
+    });
+  });
 });
 
 describe('getSearchTreeForInsertionContext', () => {

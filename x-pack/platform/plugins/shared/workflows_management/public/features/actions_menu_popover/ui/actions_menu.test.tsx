@@ -9,6 +9,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { ActionsMenu } from './actions_menu';
+import { useKibana } from '../../../hooks/use_kibana';
+import { createStartServicesMock, createUseKibanaMockValue } from '../../../mocks';
 import { triggerSchemas } from '../../../trigger_schemas';
 import { getActionOptions } from '../lib/get_action_options';
 import type { ActionGroup, ActionOption, ActionOptionData } from '../types';
@@ -508,4 +510,30 @@ describe('ActionsMenu — insertion context', () => {
     clickOption('Manual');
     expect(onActionSelected).toHaveBeenCalledWith(expect.objectContaining({ id: 'manual' }));
   });
+});
+
+describe('ActionsMenu — experimental features', () => {
+  const setExperimentalFeatures = (enabled: boolean) => {
+    const services = createStartServicesMock();
+    (services.settings.client.get as jest.Mock).mockReturnValue(enabled);
+    (useKibana as jest.Mock).mockReturnValue(createUseKibanaMockValue(services));
+  };
+
+  afterEach(() => {
+    (useKibana as jest.Mock).mockImplementation(() => createUseKibanaMockValue());
+  });
+
+  it.each([true, false])(
+    'asks for the catalog display names only while the experimental features are on (%s)',
+    (enabled) => {
+      setExperimentalFeatures(enabled);
+      renderComponent();
+
+      expect(getActionOptions).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.objectContaining({ useCatalogDisplayNames: enabled })
+      );
+    }
+  );
 });
