@@ -10,8 +10,11 @@ import type { StepExecutionRepository } from '../repositories/step_execution_rep
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 
-/** Finalizes an identity failure without overwriting a concurrent cancellation or terminal result. */
-export const finalizeWorkflowIdentityFailure = async ({
+/**
+ * Finalizes a failure that stops a task run before its steps, such as an identity or secrets failure,
+ * without overwriting a concurrent cancellation or terminal result.
+ */
+export const finalizeWorkflowStartFailure = async ({
   workflowRunId,
   spaceId,
   error,
@@ -35,7 +38,7 @@ export const finalizeWorkflowIdentityFailure = async ({
         .filter(
           (step) =>
             !isTerminalStatus(step.status) ||
-            // A stale identity-failure write may have landed after cancellation won.
+            // A stale start-failure write may have landed after cancellation won.
             (step.status === ExecutionStatus.FAILED && step.error?.type === error.type)
         )
         .map((step) => ({
@@ -95,6 +98,6 @@ export const finalizeWorkflowIdentityFailure = async ({
     }
   }
   throw new Error(
-    `Workflow execution ${workflowRunId} kept changing during identity-failure cleanup.`
+    `Workflow execution ${workflowRunId} kept changing during start-failure cleanup.`
   );
 };

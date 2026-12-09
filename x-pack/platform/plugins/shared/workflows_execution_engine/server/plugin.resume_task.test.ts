@@ -57,16 +57,14 @@ jest.mock('./execution_functions/handle_post_execution_loop', () => ({
   handlePostExecutionLoop: (...args: unknown[]) => mockHandlePostExecutionLoop(...args),
 }));
 
-const mockFinalizeWorkflowIdentityFailure = jest.fn();
-jest.mock('./execution_functions/finalize_workflow_identity_failure', () => ({
-  finalizeWorkflowIdentityFailure: (...args: unknown[]) =>
-    mockFinalizeWorkflowIdentityFailure(...args),
+const mockFinalizeWorkflowStartFailure = jest.fn();
+jest.mock('./execution_functions/finalize_workflow_start_failure', () => ({
+  finalizeWorkflowStartFailure: (...args: unknown[]) => mockFinalizeWorkflowStartFailure(...args),
 }));
 
-const mockCompleteIdentityFailureCleanup = jest.fn().mockResolvedValue(undefined);
-jest.mock('./execution_functions/complete_identity_failure_cleanup', () => ({
-  completeIdentityFailureCleanup: (...args: unknown[]) =>
-    mockCompleteIdentityFailureCleanup(...args),
+const mockCompleteStartFailureCleanup = jest.fn().mockResolvedValue(undefined);
+jest.mock('./execution_functions/complete_start_failure_cleanup', () => ({
+  completeStartFailureCleanup: (...args: unknown[]) => mockCompleteStartFailureCleanup(...args),
 }));
 
 const mockResumeWorkflow = jest.fn();
@@ -954,7 +952,7 @@ describe('workflow:resume task runner event fields', () => {
     beforeEach(() => {
       setupPlugin();
       mockGetWorkflowExecutionById.mockResolvedValue(execution);
-      mockFinalizeWorkflowIdentityFailure.mockResolvedValue(failedExecution);
+      mockFinalizeWorkflowStartFailure.mockResolvedValue(failedExecution);
     });
 
     it('fails the execution when the binding is gone', async () => {
@@ -964,14 +962,14 @@ describe('workflow:resume task runner event fields', () => {
 
       await expect(runner.run()).resolves.toBeUndefined();
 
-      expect(mockFinalizeWorkflowIdentityFailure).toHaveBeenCalledWith(
+      expect(mockFinalizeWorkflowStartFailure).toHaveBeenCalledWith(
         expect.objectContaining({
           workflowRunId,
           spaceId: 'default',
           error: { type: 'ServiceAccountExecutionError', message: 'binding removed' },
         })
       );
-      expect(mockCompleteIdentityFailureCleanup).toHaveBeenCalledWith(
+      expect(mockCompleteStartFailureCleanup).toHaveBeenCalledWith(
         failedExecution,
         expect.objectContaining({ workflowRunId, spaceId: 'default' })
       );
@@ -1003,7 +1001,7 @@ describe('workflow:resume task runner event fields', () => {
       expect(delayMs).toBeGreaterThanOrEqual(before);
       expect(delayMs).toBeLessThanOrEqual(after);
 
-      expect(mockFinalizeWorkflowIdentityFailure).not.toHaveBeenCalled();
+      expect(mockFinalizeWorkflowStartFailure).not.toHaveBeenCalled();
       expect(mockResumeWorkflow).not.toHaveBeenCalled();
       expect(setCustomTaskRunEventFields).not.toHaveBeenCalledWith(
         expect.objectContaining({ outcome: expect.anything() })
@@ -1023,7 +1021,7 @@ describe('workflow:resume task runner event fields', () => {
           state: { workflowMintRetries: 1, workflowMintDeferredAttempts: 0 },
         })
       );
-      expect(mockFinalizeWorkflowIdentityFailure).not.toHaveBeenCalled();
+      expect(mockFinalizeWorkflowStartFailure).not.toHaveBeenCalled();
     });
 
     it('still recovers an interrupted run after a deferred retry resets the attempts', async () => {
@@ -1074,7 +1072,7 @@ describe('workflow:resume task runner event fields', () => {
 
       await expect(runner.run()).resolves.toBeUndefined();
 
-      expect(mockFinalizeWorkflowIdentityFailure).toHaveBeenCalled();
+      expect(mockFinalizeWorkflowStartFailure).toHaveBeenCalled();
     });
   });
 
@@ -1149,7 +1147,7 @@ describe('workflow:resume task runner event fields', () => {
     );
 
     await expect(runner.run()).rejects.toThrow('run failed');
-    expect(mockFinalizeWorkflowIdentityFailure).not.toHaveBeenCalled();
+    expect(mockFinalizeWorkflowStartFailure).not.toHaveBeenCalled();
   });
 
   it('fails a runAs task whose execution is not bound to a service account', async () => {

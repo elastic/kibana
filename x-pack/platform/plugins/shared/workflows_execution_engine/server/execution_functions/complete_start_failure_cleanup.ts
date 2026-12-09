@@ -8,8 +8,8 @@
 import type { EsWorkflowExecution } from '@kbn/workflows';
 import { handlePostExecutionLoop } from './handle_post_execution_loop';
 
-/** Retries pending identity-failure cleanup without replaying cleanup for other terminal executions. */
-export const completeIdentityFailureCleanup = async (
+/** Retries pending start-failure cleanup without replaying cleanup for other terminal executions. */
+export const completeStartFailureCleanup = async (
   execution: EsWorkflowExecution,
   params: Parameters<typeof handlePostExecutionLoop>[0]
 ): Promise<void> => {

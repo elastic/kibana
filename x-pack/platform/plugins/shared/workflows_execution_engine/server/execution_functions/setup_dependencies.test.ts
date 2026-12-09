@@ -371,25 +371,80 @@ describe('setupDependencies', () => {
       jest.spyOn(WorkflowRepository.prototype, 'isGlobalWorkflowRealtime').mockResolvedValue(false);
     });
 
-    it('persists the execution as FAILED and throws WorkflowSecretsError when a secret is missing', async () => {
-      mockWorkflowExecutionRepository.getWorkflowExecutionById = jest
-        .fn()
-        .mockResolvedValue(executionWith('https://x/{{ secrets.token }}'));
+    describe('when a secret is missing', () => {
+      const execution = executionWith('https://x/{{ secrets.token }}');
+      const failMissingSecret = async (stored: Record<string, unknown>) => {
+        mockWorkflowExecutionRepository.getWorkflowExecutionById = jest
+          .fn()
+          .mockResolvedValue(execution);
+        mockWorkflowExecutionRepository.getWorkflowExecutionWithVersion = jest
+          .fn()
+          .mockResolvedValue({
+            execution: { ...execution, stepExecutionIds: ['wait-1'], ...stored },
+            seqNo: 1,
+            primaryTerm: 1,
+          });
+        mockWorkflowExecutionRepository.tryUpdateWorkflowExecutionWithVersion = jest
+          .fn()
+          .mockResolvedValue(true);
+        mockStepExecutionRepository.markNonTerminalStepsFailed = jest.fn();
+        mockStepExecutionRepository.getStepExecutionsByWorkflowExecution = jest
+          .fn()
+          .mockResolvedValue([{ id: 'wait-1', status: 'waiting' }]);
+        mockStepExecutionRepository.bulkUpsert = jest.fn();
 
-      await expect(setup(secretsStartOf({ missing: ['token'] }))).rejects.toBeInstanceOf(
-        WorkflowSecretsError
-      );
+        await expect(setup(secretsStartOf({ missing: ['token'] }))).rejects.toBeInstanceOf(
+          WorkflowSecretsError
+        );
+      };
 
-      expect(mockWorkflowExecutionRepository.updateWorkflowExecution).toHaveBeenCalledWith(
-        expect.objectContaining({
-          id: workflowRunId,
-          status: 'failed',
-          error: expect.objectContaining({
-            type: 'WorkflowSecretsError',
-            message: expect.stringContaining('"token"'),
+      it('fails the execution and the steps left open', async () => {
+        await failMissingSecret({});
+
+        expect(mockStepExecutionRepository.markNonTerminalStepsFailed).toHaveBeenCalledWith(
+          workflowRunId,
+          expect.objectContaining({ type: 'WorkflowSecretsError' }),
+          ['wait-1']
+        );
+        expect(
+          mockWorkflowExecutionRepository.tryUpdateWorkflowExecutionWithVersion
+        ).toHaveBeenCalledWith(
+          expect.objectContaining({
+            id: workflowRunId,
+            status: 'failed',
+            error: expect.objectContaining({
+              type: 'WorkflowSecretsError',
+              message: expect.stringContaining('"token"'),
+            }),
           }),
-        })
-      );
+          { seqNo: 1, primaryTerm: 1 }
+        );
+      });
+
+      it('cancels the run when a cancel was requested', async () => {
+        await failMissingSecret({ cancelRequested: true, cancellationReason: 'Cancelled by user' });
+
+        expect(mockStepExecutionRepository.markNonTerminalStepsFailed).not.toHaveBeenCalled();
+        expect(mockStepExecutionRepository.bulkUpsert).toHaveBeenCalledWith([
+          expect.objectContaining({ id: 'wait-1', status: 'cancelled' }),
+        ]);
+        expect(
+          mockWorkflowExecutionRepository.tryUpdateWorkflowExecutionWithVersion
+        ).toHaveBeenCalledWith(expect.objectContaining({ status: 'cancelled' }), {
+          seqNo: 1,
+          primaryTerm: 1,
+        });
+      });
+
+      it('leaves a finished run as it is', async () => {
+        await failMissingSecret({ status: 'completed' });
+
+        expect(
+          mockWorkflowExecutionRepository.tryUpdateWorkflowExecutionWithVersion
+        ).not.toHaveBeenCalled();
+        expect(mockStepExecutionRepository.markNonTerminalStepsFailed).not.toHaveBeenCalled();
+        expect(mockWorkflowExecutionRepository.updateWorkflowExecution).not.toHaveBeenCalled();
+      });
     });
 
     it('reads no secrets for a workflow that has none', async () => {

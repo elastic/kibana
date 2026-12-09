@@ -10,6 +10,7 @@ import type { EsWorkflowExecution } from '@kbn/workflows';
 import { ExecutionStatus, WorkflowRepository } from '@kbn/workflows';
 import { isGraphBuildError, WorkflowGraph } from '@kbn/workflows/graph';
 import { setWorkflowEventChainContext } from '@kbn/workflows-extensions/server';
+import { finalizeWorkflowStartFailure } from './finalize_workflow_start_failure';
 import { WorkflowGraphSetupError } from './workflow_graph_setup_error';
 import type { WorkflowsExecutionEngineConfig } from '../config';
 
@@ -94,29 +95,6 @@ export async function setupDependencies(
     ...(visitedWorkflowIds.length > 0 ? { visitedWorkflowIds } : {}),
   });
 
-  // A run that cannot start for a permanent reason is marked FAILED with it, and the caller then
-  // throws a typed error. A raw throw would be recovered into an opaque TaskRecoveryError.
-  const failExecutionDuringSetup = async (executionError: {
-    type: string;
-    message: string;
-  }): Promise<void> => {
-    const finishedAt = new Date();
-    const duration = finishedAt.getTime() - new Date(workflowExecution.startedAt).getTime();
-    await workflowExecutionRepository.updateWorkflowExecution({
-      id: workflowRunId,
-      status: ExecutionStatus.FAILED,
-      error: executionError,
-      finishedAt: finishedAt.toISOString(),
-      duration,
-    });
-    await publishFinishedWorkflowExecution(workflowExecution, {
-      status: ExecutionStatus.FAILED,
-      error: executionError,
-      finishedAt: finishedAt.toISOString(),
-      duration,
-    });
-  };
-
   // Compiling the definition into its execution graph can throw a GraphBuildError
   // for a structurally-unsupported workflow (currently only the parallel-branch
   // constraints: nested flow-control / unsupported step types inside a branch
@@ -137,7 +115,22 @@ export async function setupDependencies(
     );
   } catch (error) {
     if (isGraphBuildError(error)) {
-      await failExecutionDuringSetup({ type: 'GraphBuildError', message: error.message });
+      const finishedAt = new Date();
+      const executionError = { type: 'GraphBuildError', message: error.message };
+      const duration = finishedAt.getTime() - new Date(workflowExecution.startedAt).getTime();
+      await workflowExecutionRepository.updateWorkflowExecution({
+        id: workflowRunId,
+        status: ExecutionStatus.FAILED,
+        error: executionError,
+        finishedAt: finishedAt.toISOString(),
+        duration,
+      });
+      await publishFinishedWorkflowExecution(workflowExecution, {
+        status: ExecutionStatus.FAILED,
+        error: executionError,
+        finishedAt: finishedAt.toISOString(),
+        duration,
+      });
       logger.error(
         `Workflow execution ${workflowRunId} failed to build its execution graph: ${error.message}`
       );
@@ -166,9 +159,17 @@ export async function setupDependencies(
     if (!(error instanceof WorkflowSecretsError)) {
       throw error;
     }
-    await failExecutionDuringSetup({ type: error.name, message: error.message });
+    // A resumed run can fail here after its first steps, so a requested cancel or a run that has
+    // already finished must win, and the steps left open are closed.
+    await finalizeWorkflowStartFailure({
+      workflowRunId,
+      spaceId,
+      error: { type: error.name, message: error.message },
+      workflowExecutionRepository,
+      stepExecutionRepository,
+    });
     logger.error(`Workflow execution ${workflowRunId} could not get its secrets: ${error.message}`);
-    // The execution is persisted as FAILED. The caller runs the clean-up of a finished run.
+    // The caller runs the clean-up of a finished run.
     throw error;
   });
 

@@ -13,8 +13,8 @@ import {
   isTerminalStatus,
   WorkflowRepository,
 } from '@kbn/workflows';
-import { completeIdentityFailureCleanup } from './complete_identity_failure_cleanup';
-import { finalizeWorkflowIdentityFailure } from './finalize_workflow_identity_failure';
+import { completeStartFailureCleanup } from './complete_start_failure_cleanup';
+import { finalizeWorkflowStartFailure } from './finalize_workflow_start_failure';
 import { handlePostExecutionLoop } from './handle_post_execution_loop';
 import { setupDependencies } from './setup_dependencies';
 import { isWorkflowGraphSetupError } from './workflow_graph_setup_error';
@@ -99,9 +99,8 @@ async function runWorkflowWithRequest({
     if (isWorkflowGraphSetupError(error)) {
       return;
     }
-    // The workflow's secrets could not be read. `setupDependencies` has already persisted the
-    // execution as FAILED with the reason. Run the clean-up of a finished run, as for any other
-    // failure before the first step.
+    // The run cannot use its secrets. `setupDependencies` has already ended the execution (failed,
+    // or cancelled when a cancel was requested). Run the clean-up of a finished run.
     if (error instanceof WorkflowSecretsError) {
       await handlePostExecutionLoop({
         workflowRunId,
@@ -326,7 +325,7 @@ export const runWorkflow = async (
     throw new Error('Workflow execution not found.');
   }
   if (isTerminalStatus(execution.status)) {
-    await completeIdentityFailureCleanup(execution, {
+    await completeStartFailureCleanup(execution, {
       ...params,
       workflowTaskManager: new WorkflowTaskManager(params.dependencies.taskManager),
       cloudSetup: params.dependencies.cloudSetup,
@@ -350,7 +349,7 @@ export const runWorkflow = async (
         type: 'ServiceAccountExecutionError',
         message: error instanceof Error ? error.message : String(error),
       };
-      const failedExecution = await finalizeWorkflowIdentityFailure({
+      const failedExecution = await finalizeWorkflowStartFailure({
         ...params,
         error: executionError,
       });
@@ -364,7 +363,7 @@ export const runWorkflow = async (
           maxEventChainDepth: params.config.eventDriven.maxChainDepth,
         });
       }
-      await completeIdentityFailureCleanup(failedExecution, {
+      await completeStartFailureCleanup(failedExecution, {
         ...params,
         workflowTaskManager: new WorkflowTaskManager(params.dependencies.taskManager),
         cloudSetup: params.dependencies.cloudSetup,
