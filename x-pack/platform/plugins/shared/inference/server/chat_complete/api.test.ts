@@ -25,6 +25,7 @@ import {
   isChatCompletionChunkEvent,
   isChatCompletionTokenCountEvent,
   createInferenceProviderError,
+  createInferenceTokenBudgetExceededError,
   InferenceTaskErrorCode,
 } from '@kbn/inference-common';
 import {
@@ -1832,6 +1833,100 @@ describe('createChatCompleteApi', () => {
           context: expect.objectContaining({ spaceId: 'my-space' }),
         })
       );
+    });
+  });
+
+  describe('token budget', () => {
+    const budgetExceededError = createInferenceTokenBudgetExceededError({
+      spaceId: 'default',
+      budgetKey: 'alertzero_parent',
+      limit: 100,
+      used: 100,
+      resetsAt: '2026-12-09T00:00:00.000Z',
+    });
+
+    const createApiWithBudgetCheck = (checkTokenBudget: jest.Mock) =>
+      createChatCompleteApi({
+        callbackApi: createChatCompleteCallbackApi({
+          request,
+          namespace: 'default',
+          actions,
+          logger,
+          anonymizationRulesPromise: Promise.resolve([]),
+          regexWorker,
+          esClient: mockEsClient,
+          endpointIdCache,
+          checkTokenBudget,
+        }),
+      });
+
+    const attributedCall = {
+      connectorId: 'connectorId',
+      messages: [{ role: MessageRole.User as const, content: 'question' }],
+      metadata: {
+        connectorTelemetry: { pluginId: 'alertzero_alert_triage', aggregateBy: 'alertzero_parent' },
+      },
+    };
+
+    it('checks the budget of the calling feature and its parent feature', async () => {
+      const checkTokenBudget = jest.fn().mockResolvedValue(undefined);
+
+      await createApiWithBudgetCheck(checkTokenBudget)({ ...attributedCall, maxRetries: 0 });
+
+      expect(checkTokenBudget).toHaveBeenCalledWith({
+        featureId: 'alertzero_alert_triage',
+        parentFeatureId: 'alertzero_parent',
+      });
+      expect(inferenceAdapter.chatComplete).toHaveBeenCalledTimes(1);
+    });
+
+    it('fails without calling the LLM when the budget is exhausted', async () => {
+      const checkTokenBudget = jest.fn().mockRejectedValue(budgetExceededError);
+
+      await expect(
+        createApiWithBudgetCheck(checkTokenBudget)({ ...attributedCall, maxRetries: 0 })
+      ).rejects.toBe(budgetExceededError);
+      expect(inferenceAdapter.chatComplete).not.toHaveBeenCalled();
+    });
+
+    it('does not retry a call rejected by the budget', async () => {
+      const checkTokenBudget = jest.fn().mockRejectedValue(budgetExceededError);
+
+      await expect(
+        createApiWithBudgetCheck(checkTokenBudget)({ ...attributedCall, maxRetries: 3 })
+      ).rejects.toBe(budgetExceededError);
+      expect(checkTokenBudget).toHaveBeenCalledTimes(1);
+    });
+
+    it('blocks template completions too', async () => {
+      mockEsClient.inference.get.mockResolvedValue({
+        endpoints: [
+          { inference_id: 'my-endpoint', task_type: 'chat_completion', service: 'openai' },
+        ],
+      });
+      resolveInferenceEndpointMock.mockResolvedValue({
+        inferenceId: 'my-endpoint',
+        provider: 'openai',
+        modelId: 'gpt-4o',
+        taskType: 'chat_completion',
+      });
+      createInferenceEndpointExecutorMock.mockReturnValue({ invoke: jest.fn() });
+      const checkTokenBudget = jest.fn().mockRejectedValue(budgetExceededError);
+
+      await expect(
+        createApiWithBudgetCheck(checkTokenBudget)({
+          ...attributedCall,
+          connectorId: 'my-endpoint',
+          messages: [],
+          template: {
+            id: '.attack-discovery-fp-tp',
+            version: 1,
+            variables: { cited_alerts: 'no email here' },
+          },
+          maxRetries: 0,
+        })
+      ).rejects.toBe(budgetExceededError);
+      expect(inferenceEndpointAdapterMock.chatComplete).not.toHaveBeenCalled();
     });
   });
 

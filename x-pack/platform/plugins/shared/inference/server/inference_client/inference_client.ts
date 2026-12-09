@@ -30,6 +30,7 @@ import { createChatCompleteCallbackApi } from '../chat_complete/callback_api';
 import { createCallbackManager } from './callback_manager';
 import type { InferenceEndpointIdCache } from '../util/inference_endpoint_id_cache';
 import type { TokenUsageLogger } from '../token_usage';
+import type { TokenBudgetCheck } from '../token_budget';
 
 export function createInferenceClient({
   request,
@@ -45,6 +46,7 @@ export function createInferenceClient({
   anonymization,
   tokenUsageLogger,
   isTokenUsageTrackingEnabled,
+  checkTokenBudget,
   isDefaultConnectorOnly,
   getDefaultConnectorId,
   resolveConnectorId,
@@ -64,6 +66,7 @@ export function createInferenceClient({
   anonymization?: InferenceAnonymizationOptions;
   tokenUsageLogger?: TokenUsageLogger;
   isTokenUsageTrackingEnabled?: () => Promise<boolean>;
+  checkTokenBudget?: TokenBudgetCheck;
   isDefaultConnectorOnly?: () => Promise<boolean>;
   getDefaultConnectorId?: () => Promise<string | undefined>;
   resolveConnectorId?: (connectorId: string) => Promise<string>;
@@ -91,6 +94,7 @@ export function createInferenceClient({
     },
     tokenUsageLogger,
     isTokenUsageTrackingEnabled,
+    checkTokenBudget,
     isDefaultConnectorOnly,
     getDefaultConnectorId,
     resolveConnectorId,

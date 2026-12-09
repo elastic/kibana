@@ -9,6 +9,7 @@ import type { CoreSetup, CoreStart, Plugin, KibanaRequest } from '@kbn/core/serv
 import type { Logger, PluginInitializerContext } from '@kbn/core/server';
 import {
   AGENT_BUILDER_PRE_PROMPT_WORKFLOW_IDS,
+  GEN_AI_SETTINGS_DAILY_TOKEN_BUDGETS,
   GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR,
   GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR_DEFAULT_ONLY,
   GEN_AI_SETTINGS_INFERENCE_STREAMING,
@@ -23,6 +24,8 @@ import type {
 } from './types';
 import type { GenAiSettingsRouteHandlerResources } from './routes/types';
 import { NO_DEFAULT_CONNECTOR, FALLBACK_DEFAULT_CONNECTOR_ID } from '../common/constants';
+
+const MAX_DAILY_TOKEN_BUDGETS = 100;
 
 export type GenAiSettingsPluginSetup = Record<string, never>;
 export type GenAiSettingsPluginStart = Record<string, never>;
@@ -154,6 +157,32 @@ export class GenAiSettingsPlugin implements Plugin<
         readonly: true,
         schema: schema.boolean(),
         value: true,
+      },
+    });
+
+    core.uiSettings.register({
+      [GEN_AI_SETTINGS_DAILY_TOKEN_BUDGETS]: {
+        name: i18n.translate('xpack.genAiSettings.dailyTokenBudgets.name', {
+          defaultMessage: 'Daily token budgets',
+        }),
+        description: i18n.translate('xpack.genAiSettings.dailyTokenBudgets.description', {
+          defaultMessage:
+            'Daily token limits for AI features in this space, keyed by feature or parent feature ID. When a limit is reached, LLM calls from that feature fail until midnight UTC. Requires token usage tracking.',
+        }),
+        type: 'json',
+        readonlyMode: 'ui',
+        readonly: true,
+        schema: schema.recordOf(
+          schema.string({ minLength: 1, maxLength: 256 }),
+          schema.number({ min: 1 }),
+          {
+            validate: (budgets) =>
+              Object.keys(budgets).length > MAX_DAILY_TOKEN_BUDGETS
+                ? `must define at most ${MAX_DAILY_TOKEN_BUDGETS} budgets`
+                : undefined,
+          }
+        ),
+        value: '{}',
       },
     });
 

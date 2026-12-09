@@ -1084,6 +1084,10 @@ export const stackManagementSchema: MakeSchemaFrom<UsageStats> = {
         'Enables streaming of LLM interactions in Kibana. When disabled, forces Kibana to use non-streaming inference requests.',
     },
   },
+  'genAiSettings:dailyTokenBudgets': {
+    type: 'keyword',
+    _meta: { description: 'Non-default value of setting.' },
+  },
   'alerting:v1:showV1ObservabilityAlertsTable': {
     type: 'boolean',
     _meta: {
