@@ -41,7 +41,6 @@ import {
 
 import type { FinderAttributes, SavedObjectCommon } from '../../common';
 import { LISTING_LIMIT_SETTING } from '../../common';
-import { getFindItemsFromContentClient } from './get_find_items_from_content_client';
 
 const PAGE_SIZE_OPTIONS = [5, 10, 15, 25];
 
@@ -153,17 +152,20 @@ class SavedObjectFinderUiClass extends React.Component<
 > {
   private isComponentMounted: boolean = false;
 
-  private getFindItems(): SavedObjectFinderFindItems {
-    const props = this.props;
-    if (props.findItems) {
-      return props.findItems;
+  private findItems: SavedObjectFinderFindItems = async ({ types, search, tags, limit }) => {
+    const { findItems, services } = this.props;
+    if (findItems) {
+      return findItems({ types, search, tags, limit });
     }
-    return getFindItemsFromContentClient(props.services.contentClient);
-  }
+    const response = await services.contentClient.mSearch<SavedObjectCommon<FinderAttributes>>({
+      contentTypes: types.map((type) => ({ contentTypeId: type })),
+      query: { text: search, ...(tags ? { tags } : {}), limit },
+    });
+    return { hits: response.hits };
+  };
 
   private debouncedFetch = debounce(async (query: Query) => {
     const metaDataMap = this.getSavedObjectMetaDataMap();
-    const findItems = this.getFindItems();
     const { uiSettings } = this.props.services;
 
     const { queryText, visibleTypes, selectedTags } = parseQuery(
@@ -182,7 +184,7 @@ class SavedObjectFinderUiClass extends React.Component<
 
     const types = visibleTypes ?? Object.keys(metaDataMap);
 
-    const response = await findItems({
+    const response = await this.findItems({
       types,
       search: queryText ? `${queryText}*` : undefined,
       ...(includeTags?.length ? { tags: { included: includeTags } } : {}),
