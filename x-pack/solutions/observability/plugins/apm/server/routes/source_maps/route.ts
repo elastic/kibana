@@ -21,13 +21,16 @@ import {
   deleteFleetSourcemapArtifact,
   getCleanedBundleFilePath,
   listSourceMapArtifacts,
-  MAX_UNZIPPED_ARTIFACT_SIZE_BYTES,
   updateSourceMapsOnFleetPolicies,
 } from '../fleet/source_maps';
 import { createApmSourceMap } from './create_apm_source_map';
 import { deleteApmSourceMap } from './delete_apm_sourcemap';
 import { throwMappedSourceMapRouteError } from './map_source_map_route_error';
 import { runFleetSourcemapArtifactsMigration } from './schedule_source_map_migration';
+
+// Applied by the list route only. Internal callers (policy sync, index migration) must keep reading
+// every stored artifact, including ones stored under a raised `server.maxPayload`.
+const MAX_UNZIPPED_ARTIFACT_SIZE_BYTES = 20 * 1024 * 1024;
 
 function throwNotImplementedIfSourceMapNotAvailable(featureFlags: ApmFeatureFlags): void {
   if (!featureFlags.sourcemapApiAvailable) {

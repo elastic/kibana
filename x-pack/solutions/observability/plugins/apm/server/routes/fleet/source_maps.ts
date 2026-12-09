@@ -15,10 +15,6 @@ import { getPackagePolicyWithSourceMap } from './get_package_policy_decorators';
 
 const doUnzip = promisify(unzip);
 
-// Applied by the list route only. Internal callers (policy sync, index migration) must keep reading
-// every stored artifact, including ones stored under a raised `server.maxPayload`.
-export const MAX_UNZIPPED_ARTIFACT_SIZE_BYTES = 20 * 1024 * 1024;
-
 export type ArtifactSourceMap = Omit<Artifact, 'body'> & {
   body: ApmSourceMapArtifactBody;
 };
