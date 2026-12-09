@@ -1308,6 +1308,14 @@
       "approvedBy": "@elastic/kibana-dashboards",
       "oasdiffId": "response-property-min-length-decreased",
       "prUrl": "https://github.com/elastic/kibana/pull/298196"
+    },
+    {
+      "path": "/api/detection_engine/rules/_bulk_action",
+      "method": "post",
+      "reason": "False positive: to keep precise validation errors after the zod 4.6.7 upgrade, the bulk edit payload became a discriminated union on `type`, so the nested BulkActionEditPayloadAlertSuppression anyOf was inlined into BulkActionEditPayload. Its three alert suppression subschemas are still accepted unchanged, so every request that was valid before is still valid.",
+      "approvedBy": "@elastic/security-detection-engineering",
+      "oasdiffId": "request-property-any-of-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/300369"
     }
   ]
 }
