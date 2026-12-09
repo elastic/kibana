@@ -41,7 +41,9 @@ const UploadFileInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(REMOTE_PATH_MAX_LENGTH)
-      .describe('Absolute or relative path of the file to write on the remote host.'),
+      .describe(
+        'Absolute path of the file to write on the remote host. A relative path is rejected.'
+      ),
     content: z
       .string()
       .min(1)
@@ -57,7 +59,9 @@ const DownloadFileInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(REMOTE_PATH_MAX_LENGTH)
-      .describe('Absolute or relative path of the file to read on the remote host.'),
+      .describe(
+        'Absolute path of the file to read on the remote host. A relative path is rejected.'
+      ),
     maxBytes: z
       .number()
       .int()
@@ -102,7 +106,7 @@ export const SshHost: ConnectorSpec = {
       isTool: true,
       scope: 'destroy',
       description:
-        'Upload one file to remotePath. content is base64 and encoding must be "base64". ' +
+        'Upload one file to an absolute remotePath. A relative path is rejected. content is base64 and encoding must be "base64". ' +
         'Creates missing parent directories and overwrites an existing file. Throws if the transfer fails.',
       input: UploadFileInputSchema,
       handler: catalogOnly,
@@ -112,7 +116,7 @@ export const SshHost: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'Download one remote file and return it as base64. Optional maxBytes caps the size (default 10 MiB). ' +
+        'Download one file at an absolute remotePath and return it as base64. A relative path is rejected. Optional maxBytes caps the size (default 10 MiB). ' +
         'Throws if the file is missing or larger than the cap.',
       input: DownloadFileInputSchema,
       handler: catalogOnly,
@@ -123,8 +127,8 @@ export const SshHost: ConnectorSpec = {
     'SSH Host connector — usage guidance for LLMs.',
     '',
     '## Which action',
-    'downloadFile reads one remote file and returns it as base64. Use it to inspect a file.',
-    'uploadFile writes one file. content is base64 and encoding must be the literal "base64". ' +
+    'downloadFile reads one file at an absolute path and returns it as base64. A relative path is rejected. Use it to inspect a file.',
+    'uploadFile writes one file at an absolute path. A relative path is rejected. content is base64 and encoding must be the literal "base64". ' +
       'It creates missing parent directories and overwrites whatever is already at remotePath.',
     'exec runs one shell script and waits until that script exits. Use it for a short command. ' +
       'It is not a background job and it is not a persistent shell: the next call starts a new shell, ' +
