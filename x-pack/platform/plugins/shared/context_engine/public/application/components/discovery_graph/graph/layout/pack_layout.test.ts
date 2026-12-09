@@ -195,7 +195,7 @@ describe('packKiLayout', () => {
     expect(packKiLayout(typeNode, [])).toEqual([]);
   });
 
-  it('packs KIs inside the type circle with fixed dot radius and parent links', () => {
+  it('packs KIs inside the type diamond with fixed dot radius and parent links', () => {
     const kis = packKiLayout(typeNode, mockKis);
     expect(kis).toHaveLength(5);
 

@@ -41,7 +41,7 @@ export const ShapeNodeBase = ({
 
   const accessibleName =
     count !== undefined
-      ? i18n.translate('xpack.contextEngine.discoveryGraph.circleNodeAriaLabel', {
+      ? i18n.translate('xpack.contextEngine.discoveryGraph.shapeNodeAriaLabel', {
           defaultMessage: '{label}, {count, number}',
           values: { label, count },
         })

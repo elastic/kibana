@@ -48,7 +48,7 @@ const homeLabel = i18n.translate('xpack.contextEngine.discoveryGraph.homeLabel',
   defaultMessage: 'Reset view',
 });
 const canvasAriaLabel = i18n.translate('xpack.contextEngine.discoveryGraph.canvasAriaLabel', {
-  defaultMessage: 'Discovery graph. Select a circle to zoom in.',
+  defaultMessage: 'Discovery graph. Select a group or type to zoom in.',
 });
 
 interface ControlButtonProps {
@@ -68,7 +68,7 @@ const ControlButton = ({ label, ...props }: ControlButtonProps): React.ReactElem
 export interface DiscoveryGraphCanvasProps {
   renderedNodes: readonly RenderedNode[];
   isLoading: boolean;
-  /** Whether a circle is focused, so there is a level to go back to. */
+  /** Whether a node is focused, so there is a level to go back to. */
   canFocusUp: boolean;
   onFocusChange: (focus: DiscoveryFocus) => void;
   /** Zooms out one level. */
@@ -94,7 +94,7 @@ export const DiscoveryGraphCanvas = ({
 
   const handlePaneClick = useCallback(
     (event: React.MouseEvent) => {
-      // Clicks on a circle bubble up to the pane; only clicks on empty space go up a level.
+      // Clicks on a node bubble up to the pane; only clicks on empty space go up a level.
       if (event.target === event.currentTarget) {
         onFocusUp();
       }
@@ -104,7 +104,7 @@ export const DiscoveryGraphCanvas = ({
 
   const flowNodes = useMemo(() => renderedNodes.map((node) => toFlowNode(node)), [renderedNodes]);
 
-  // Zoom into a clicked circle; containers (already on the focus path) and KIs do nothing.
+  // Zoom into a clicked node; containers (already on the focus path) and KIs do nothing.
   const handleNodeClick = useCallback(
     (_event: React.MouseEvent, { id, data }: DiscoveryFlowNode) => {
       if (LEVELS[data.level].isFocusable && !data.isContainer) {

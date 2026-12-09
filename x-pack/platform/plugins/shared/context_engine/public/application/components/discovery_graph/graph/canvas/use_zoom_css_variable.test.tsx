@@ -33,6 +33,14 @@ const ZoomHost = (): React.ReactElement => {
   return <div ref={ref} data-test-subj="zoomHost" />;
 };
 
+const ZoomHostSwitch = ({ useSecondHost }: { useSecondHost: boolean }): React.ReactElement => {
+  const ref = useZoomCssVariable();
+  if (useSecondHost) {
+    return <div ref={ref} data-test-subj="zoomHostB" />;
+  }
+  return <div ref={ref} data-test-subj="zoomHost" />;
+};
+
 describe('useZoomCssVariable', () => {
   beforeEach(() => {
     mockGetState.mockReset();
@@ -65,5 +73,49 @@ describe('useZoomCssVariable', () => {
 
     listener?.({ transform: [0, 0, 0.5] });
     expect(host.style.getPropertyValue(ZOOM_CSS_VARIABLE)).toBe('0.5');
+  });
+
+  it('unsubscribes from the store when the ref callback is called with null', () => {
+    mockSubscribe.mockReturnValue(mockUnsubscribe);
+
+    const { unmount } = render(
+      <ReactFlowProvider>
+        <ZoomHost />
+      </ReactFlowProvider>
+    );
+
+    expect(mockSubscribe).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(mockUnsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('unsubscribes the previous subscription when attaching to a new element', () => {
+    mockSubscribe.mockReturnValue(mockUnsubscribe);
+
+    const { getByTestId, rerender } = render(
+      <ReactFlowProvider>
+        <ZoomHostSwitch useSecondHost={false} />
+      </ReactFlowProvider>
+    );
+
+    expect(mockSubscribe).toHaveBeenCalledTimes(1);
+    expect(getByTestId('zoomHost').style.getPropertyValue(ZOOM_CSS_VARIABLE)).toBe(
+      String(INITIAL_VIEWPORT.zoom)
+    );
+
+    rerender(
+      <ReactFlowProvider>
+        <ZoomHostSwitch useSecondHost={true} />
+      </ReactFlowProvider>
+    );
+
+    expect(mockUnsubscribe).toHaveBeenCalled();
+    expect(mockSubscribe).toHaveBeenCalledTimes(2);
+    expect(mockUnsubscribe.mock.invocationCallOrder[0]).toBeLessThan(
+      mockSubscribe.mock.invocationCallOrder[1]
+    );
+    expect(getByTestId('zoomHostB').style.getPropertyValue(ZOOM_CSS_VARIABLE)).toBe(
+      String(INITIAL_VIEWPORT.zoom)
+    );
   });
 });
