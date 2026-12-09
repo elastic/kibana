@@ -81,7 +81,7 @@ responses:
               took_ms: 31
           noResultsExample:
             summary: "No results"
-            description: "Nothing in the searched AI indices matched the question, or the caller cannot read their backing indices"
+            description: "Default `yaml` response when nothing in the searched AI indices matched the question, or the caller cannot read their backing indices"
             value:
               context: |
                 results: []

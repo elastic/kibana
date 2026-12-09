@@ -110,7 +110,7 @@ const recallBodySchema = schema.object({
     defaultValue: 'yaml',
     meta: {
       description:
-        'The response shape inside the `application/json` body: `yaml` (default) returns `{ context, took_ms }` with the results rendered as a YAML document, and `json` returns `{ results, took_ms }`.',
+        'How the recalled results are returned. `yaml` returns `{ context, took_ms }`, with the results as a YAML document in `context`. `json` returns `{ results, took_ms }`, with the results as structured objects.',
     },
   }),
 });
@@ -201,7 +201,12 @@ const recallYamlResponseSchema = schema.object(
       meta: { description: 'How long the recall took, in milliseconds.' },
     }),
   },
-  { meta: { id: 'context_engine_recall_yaml_response' } }
+  {
+    meta: {
+      id: 'context_engine_recall_yaml_response',
+      description: 'The response when `format` is `yaml`, the default.',
+    },
+  }
 );
 
 const recallJsonResponseSchema = schema.object(
@@ -216,7 +221,12 @@ const recallJsonResponseSchema = schema.object(
       meta: { description: 'How long the recall took, in milliseconds.' },
     }),
   },
-  { meta: { id: 'context_engine_recall_json_response' } }
+  {
+    meta: {
+      id: 'context_engine_recall_json_response',
+      description: 'The response when `format` is `json`.',
+    },
+  }
 );
 
 const recallResponseSchema = () =>
@@ -239,8 +249,8 @@ export const registerRecallRoutes = ({
       summary: 'Recall context',
       description: [
         'Searches the stores named in `include` for context relevant to `query`: the AI indices named by `ai_index:*` or `ai_index:<ai_index_id>` for Knowledge Indicators, `session_memory` for the memories of `user_id` in this space, and `session_events` for the user and assistant events of `user_id` in this space, both session stores narrowed to `session_ids` when given. Results from all included stores are ranked together, most relevant first.',
-        `Whole results are packed in relevance order up to approximately \`token_budget\` (defaults to ${DEFAULT_RECALL_TOKEN_BUDGET}), estimated against the requested \`format\`. Token counts are estimates, so the returned context may be smaller or larger than the requested budget. When any match exists, at least the top-ranked result is returned even if it exceeds \`token_budget\`.`,
-        'The HTTP response is always `application/json`. Set `format` to `yaml` (default) to receive `{ context, took_ms }`, where `context` is a YAML document listing the results under a top-level `results` key, or `json` to receive `{ results, took_ms }`.',
+        `Whole results are packed in relevance order up to approximately \`token_budget\` (defaults to ${DEFAULT_RECALL_TOKEN_BUDGET}), counting tokens on each result as serialized in the requested \`format\`. Token counts are estimates, so the returned context may be smaller or larger than the requested budget. When any match exists, at least the top-ranked result is returned even if it exceeds \`token_budget\`.`,
+        'The HTTP response is always `application/json`. By default (`format: yaml`), the body is `{ context, took_ms }`, where `context` is a YAML document that lists the results under a top-level `results` key. Set `format` to `json` to receive `{ results, took_ms }` instead.',
         'The route needs the `contextEngine:read` privilege. Naming another user in `user_id` also needs `contextEngine:manage_memory`. AI indices are searched as the caller, who needs the Elasticsearch `read` privilege on their backing indices; an AI index the caller cannot read returns no results.',
         'After route authorization (`contextEngine:read`), validation, and feature-flag checks pass, requests that read `session_events` or `session_memory` write one `memory_recall` audit event, including failures such as a forbidden `user_id`.',
         'Returns 429 when Elasticsearch rejects the request because it is overloaded; retry with backoff.',
