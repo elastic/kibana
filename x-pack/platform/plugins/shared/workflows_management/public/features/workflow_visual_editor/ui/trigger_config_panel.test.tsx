@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { TriggerConfigPanel } from './trigger_config_panel';
@@ -151,6 +151,64 @@ describe('TriggerConfigPanel', () => {
     });
 
     expect(onFragmentChange).not.toHaveBeenCalled();
+  });
+
+  describe('the default value of a manual input', () => {
+    const WITH_DEFAULT =
+      'type: manual\ninputs:\n  properties:\n    mode:\n      type: string\n      default: fast\n';
+    const tickBox = () => screen.getByRole('checkbox', { name: 'Default value' });
+    const defaultText = () => screen.queryByRole('textbox', { name: 'Default value' });
+
+    it('shows the text on the line below the checkbox, and nothing to type in while unticked', () => {
+      renderPanel({ initialFragment: WITH_DEFAULT });
+
+      expect(tickBox()).toBeChecked();
+      expect(defaultText()).toHaveValue('fast');
+      expect(tickBox().compareDocumentPosition(defaultText() as Node)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING
+      );
+
+      fireEvent.click(tickBox());
+
+      expect(tickBox()).not.toBeChecked();
+      expect(defaultText()).not.toBeInTheDocument();
+    });
+
+    it('leaves the text of an unticked default out of the YAML, and writes it once ticked', () => {
+      const { lastFragment } = renderPanel({ initialFragment: WITH_DEFAULT });
+      expect(lastFragment() ?? WITH_DEFAULT).toContain('default: fast');
+
+      fireEvent.click(tickBox());
+      expect(lastFragment()).not.toContain('default');
+      expect(lastFragment()).not.toContain('fast');
+
+      fireEvent.click(tickBox());
+      expect(lastFragment()).toContain('default: fast');
+    });
+
+    it('brings back what was typed when the box is ticked again', () => {
+      renderPanel({ initialFragment: WITH_DEFAULT });
+      fireEvent.change(defaultText() as HTMLElement, { target: { value: 'slower' } });
+
+      fireEvent.click(tickBox());
+      fireEvent.click(tickBox());
+
+      expect(defaultText()).toHaveValue('slower');
+    });
+
+    it('starts empty when the panel is opened again after the box was unticked', () => {
+      const { lastFragment } = renderPanel({ initialFragment: WITH_DEFAULT });
+      fireEvent.click(tickBox());
+      const closedWith = lastFragment() as string;
+      cleanup();
+
+      // A reopened panel is built from the workflow's YAML, which has no default any more.
+      renderPanel({ initialFragment: closedWith });
+      expect(tickBox()).not.toBeChecked();
+      fireEvent.click(tickBox());
+
+      expect(defaultText()).toHaveValue('');
+    });
   });
 
   describe('footer', () => {
