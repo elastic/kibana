@@ -91,6 +91,30 @@ export class ObservableGetter {
     });
   }
 
+  /** The ids of up to `size` objects of the cases in the request's space, in no particular order. */
+  public async findIdsForCases(caseIds: string[], size: number): Promise<string[]> {
+    if (caseIds.length === 0) {
+      return [];
+    }
+
+    return logged(
+      this.context.log,
+      `find the ids of up to ${size} observables of ${caseIds.length} cases`,
+      async () => {
+        const { saved_objects: observables } =
+          await this.context.unsecuredSavedObjectsClient.find<ObservablePersistedAttributes>({
+            type: CASE_OBSERVABLE_SAVED_OBJECT,
+            hasReference: caseIds.map((id) => ({ type: CASE_SAVED_OBJECT, id })),
+            hasReferenceOperator: 'OR',
+            perPage: size,
+            fields: ['type_key'],
+          });
+
+        return observables.map(({ id }) => id);
+      }
+    );
+  }
+
   /**
    * The observables of a case with any of the type keys and values, oldest first. A repeat of a
    * key added at the same moment can come back once instead of twice.
