@@ -65,7 +65,7 @@ jest.mock('../../services/sessions/enable_sessions', () => ({
 
 type Endpoint = keyof typeof sessionsRouteRepository;
 
-const settings = { frequency: '1m', concurrency: 2 };
+const settings = { frequency: '1m', concurrency: 2, retention: { enabled: false, periodDays: 30 } };
 
 const browserStatus: SessionsStatus = {
   installed: true,
@@ -80,6 +80,7 @@ const browserStatus: SessionsStatus = {
   lastRunAt: '2026-10-27T11:59:30.000Z',
   lastSuccessAt: '2026-10-27T11:59:30.000Z',
   lastError: null,
+  retentionError: null,
   enabledBy: 'ana',
   retentionDays: SESSIONS_LOOKBACK_DAYS,
   canEnable: false,
@@ -745,6 +746,7 @@ describe('sessions routes', () => {
           withJsErrors: true,
           withFailedRequests: false,
           withFrustration: true,
+          withoutUser: true,
           frustrationTarget: '#buy',
           frustrationPage: '/cart',
           minDurationMs: 10_000,
@@ -771,6 +773,7 @@ describe('sessions routes', () => {
         withJsErrors: true,
         withFailedRequests: false,
         withFrustration: true,
+        withoutUser: true,
         frustrationTarget: '#buy',
         frustrationPage: '/cart',
         minDurationMs: 10_000,
@@ -847,6 +850,13 @@ describe('sessions routes', () => {
         querySchemaOf().safeParse({ ...range, minDurationMs: '60000', maxDurationMs: '60000' })
           .success
       ).toBe(false);
+    });
+
+    it('parses the no-user filter as a boolean', () => {
+      expect(querySchemaOf().parse({ ...range, withoutUser: 'true' })).toMatchObject({
+        withoutUser: true,
+      });
+      expect(querySchemaOf().safeParse({ ...range, withoutUser: 'maybe' }).success).toBe(false);
     });
 
     it('parses the frustration filters and bounds the target and page', () => {

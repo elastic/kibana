@@ -486,6 +486,8 @@ export type {
   ISavedObjectsOlsExtension,
   OlsObject,
   OlsRepositoryOperation,
+  SavedObjectsAuditOutcome,
+  SavedObjectsAuditScope,
   SavedObjectsExtensions,
 } from '@kbn/core-saved-objects-server';
 export {

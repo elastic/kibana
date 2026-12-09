@@ -54,6 +54,7 @@ import {
   RuleChangesHistoryClientToken,
   type RuleChangesHistoryClientContract,
 } from '../rule_changes_history';
+import { validateReasonTemplate } from '../rule_executor/reason_template';
 import {
   bulkScheduleRuleExecutorTasks,
   ensureRuleExecutorTaskScheduled,
@@ -282,6 +283,25 @@ export class RulesClient {
   }
 
   /**
+   * Rejects a `reason.template` the executor could not parse, which would otherwise be saved and
+   * then silently produce events without a reason. Only runs on write, so rules stored with an
+   * invalid template stay readable and keep executing.
+   */
+  private assertReasonTemplate(reason: { template: string } | null | undefined): void {
+    if (!reason) {
+      return;
+    }
+
+    const validation = validateReasonTemplate(reason.template);
+    if (!validation.valid) {
+      throw Boom.badRequest(`Invalid reason template: ${validation.message}`, {
+        code: ALERTING_ERROR_CODES.INVALID_REASON_TEMPLATE,
+        details: { field: 'reason.template' },
+      });
+    }
+  }
+
+  /**
    * Validates rule schedules against the configured guardrails: no interval may
    * be shorter than `minimumScheduleInterval`, and the net added load of items
    * with `checkLimit` may not push the cluster past `maxScheduledPerMinute`.
@@ -449,6 +469,7 @@ export class RulesClient {
   }): PreparedRule {
     this.artifactTypeRegistry.validate(data.artifacts);
     this.assertScheduleIntervalAllowed(data.schedule.every);
+    this.assertReasonTemplate(data.reason);
 
     const attrs = transformCreateRuleBodyToRuleSoAttributes(data, {
       enabled,
@@ -831,6 +852,7 @@ export class RulesClient {
       this.artifactTypeRegistry.validate(parsed.artifacts ?? undefined);
     }
     this.assertBuilderType(parsed.metadata?.builder?.type);
+    this.assertReasonTemplate(parsed.reason);
 
     const actor = await this.userService.getCurrentActor();
     const nowIso = new Date().toISOString();
@@ -2003,6 +2025,7 @@ export class RulesClient {
     id: string;
     parsed: PutRuleData;
   }): Promise<RuleResponse> {
+    this.assertReasonTemplate(parsed.reason);
     const actor = await this.userService.getCurrentActor();
     const nowIso = new Date().toISOString();
 
