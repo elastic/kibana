@@ -363,9 +363,11 @@ connection drops, so an idle cluster reads as not connected in `_remote/info` un
   Kibana that built them (`server.publicBaseUrl`; left out when it is not set), so the header of a
   session of another cluster has an "Open in <cluster>" item. The field was added without a
   `SESSIONS_VERSION` bump, as sessions have not shipped, so a summary has it once its session gets
-  new events or the index is rebuilt, and it is mapped only in indices created after the change.
-  Older summaries have none, and their sessions have no such item until then. The session detail
-  and list read it from `_source`, so the missing mapping costs nothing.
+  new events or the index is rebuilt. Older summaries have none, and their sessions have no such
+  item until then. It is mapped only once the index template is put again, which the task does
+  when it rebuilds for a new version or finds the template missing, not when a new week's index is
+  created: until then it lives in `_source` alone. The session detail and list read it from
+  `_source`, so the missing mapping costs nothing, but an ES|QL read would find nothing.
 - **Overview and usage read the events while remote clusters are searched.** Their summaries fast
   path rests on how far this cluster's summaries task reaches, which says nothing of a remote
   cluster's progress or retention (a remote with one day of retention would make the combined
