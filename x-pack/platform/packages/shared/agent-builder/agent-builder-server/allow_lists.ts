@@ -337,6 +337,7 @@ export const AGENT_BUILDER_BUILTIN_SKILLS = [
   'nightshift-team-automations',
   'nightshift-onboard-team',
   'nightshift-team-detections',
+  'nightshift-update-wiki',
 ] as const;
 
 export type AgentBuilderBuiltinSkill = (typeof AGENT_BUILDER_BUILTIN_SKILLS)[number];

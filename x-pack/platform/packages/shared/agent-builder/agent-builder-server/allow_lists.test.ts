@@ -49,6 +49,7 @@ describe('isAllowedBuiltinSkill', () => {
     expect(isAllowedBuiltinSkill('nightshift-team-automations')).toBe(true);
     expect(isAllowedBuiltinSkill('nightshift-onboard-team')).toBe(true);
     expect(isAllowedBuiltinSkill('nightshift-team-detections')).toBe(true);
+    expect(isAllowedBuiltinSkill('nightshift-update-wiki')).toBe(true);
   });
 });
 

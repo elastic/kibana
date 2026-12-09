@@ -5,12 +5,48 @@
  * 2.0.
  */
 
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { i18n } from '@kbn/i18n';
-import { NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '@kbn/nightshift-investigations-plugin/common';
+import {
+  NIGHTSHIFT_ASSISTANT_AGENT_ID,
+  NIGHTSHIFT_INVESTIGATION_AGENT_ID,
+} from '@kbn/nightshift-investigations-plugin/common';
 import { useKibana } from '../../../hooks/use_kibana';
 import type { KnowledgeNode } from './knowledge_graph';
 import { getKindSingularLabel } from './kind_labels';
+
+// Whether the assistant is installed does not change in a session, so ask once per service.
+const assistantLookups = new WeakMap<object, Promise<boolean>>();
+
+/**
+ * The skills and automation tools live only on the assistant, which hides the investigator from
+ * users when it exists. Opens the assistant when it is installed, else the investigator.
+ */
+const useNightshiftAgentId = (): string => {
+  const agents = useKibana().services.agentBuilder?.agents;
+  const [hasAssistant, setHasAssistant] = useState(false);
+  useEffect(() => {
+    if (!agents?.get) return;
+    let lookup = assistantLookups.get(agents);
+    if (!lookup) {
+      lookup = Promise.resolve()
+        .then(() => agents.get(NIGHTSHIFT_ASSISTANT_AGENT_ID))
+        .then(
+          () => true,
+          () => false
+        );
+      assistantLookups.set(agents, lookup);
+    }
+    let cancelled = false;
+    void lookup.then((found) => {
+      if (!cancelled) setHasAssistant(found);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [agents]);
+  return hasAssistant ? NIGHTSHIFT_ASSISTANT_AGENT_ID : NIGHTSHIFT_INVESTIGATION_AGENT_ID;
+};
 
 export type AskIntent = 'update' | 'corroborate';
 
@@ -34,15 +70,16 @@ export const buildAskMessage = (node: KnowledgeNode, intent: AskIntent): string 
  */
 export const useAskNightshift = () => {
   const { agentBuilder } = useKibana().services;
+  const agentId = useNightshiftAgentId();
   const ask = useCallback(
     (node: KnowledgeNode, intent: AskIntent = 'update') =>
       agentBuilder?.openChat({
         newConversation: true,
-        agentId: NIGHTSHIFT_INVESTIGATION_AGENT_ID,
+        agentId,
         autoSendInitialMessage: false,
         initialMessage: buildAskMessage(node, intent),
       }),
-    [agentBuilder]
+    [agentBuilder, agentId]
   );
   return agentBuilder ? ask : undefined;
 };
@@ -50,15 +87,16 @@ export const useAskNightshift = () => {
 /** Opens the Nightshift agent with any drafted message, for suggestions that are not one entry. */
 export const useAskNightshiftMessage = () => {
   const { agentBuilder } = useKibana().services;
+  const agentId = useNightshiftAgentId();
   const ask = useCallback(
     (message: string) =>
       agentBuilder?.openChat({
         newConversation: true,
-        agentId: NIGHTSHIFT_INVESTIGATION_AGENT_ID,
+        agentId,
         autoSendInitialMessage: false,
         initialMessage: message,
       }),
-    [agentBuilder]
+    [agentBuilder, agentId]
   );
   return agentBuilder ? ask : undefined;
 };

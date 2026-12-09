@@ -15,6 +15,7 @@ import {
   ONBOARD_TEAM_SKILL_ID,
   TEAM_AUTOMATIONS_SKILL_ID,
   TEAM_DETECTIONS_SKILL_ID,
+  UPDATE_WIKI_SKILL_ID,
   registerNightshiftSkills,
 } from './register_skills';
 
@@ -34,6 +35,7 @@ describe('registerNightshiftSkills', () => {
       TEAM_AUTOMATIONS_SKILL_ID,
       ONBOARD_TEAM_SKILL_ID,
       TEAM_DETECTIONS_SKILL_ID,
+      UPDATE_WIKI_SKILL_ID,
     ]);
     for (const skill of skills) {
       expect(skill.availability).toBe(availability);

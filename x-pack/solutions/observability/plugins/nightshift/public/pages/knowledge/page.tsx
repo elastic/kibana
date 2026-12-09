@@ -9,9 +9,10 @@ import React from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiLoadingSpinner, EuiPageTemplate } from '@elastic/eui';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import { Redirect, useHistory, useParams } from 'react-router-dom';
-import { NightshiftAppHeader } from '../../components/app_header';
+import { NightshiftAppHeader, type NightshiftAppHeaderProps } from '../../components/app_header';
 import { usePageSectionPaddingSize } from '../../hooks/use_is_mobile';
 import { useKibana } from '../../hooks/use_kibana';
+import { useGiveContextAction } from './use_give_context_action';
 import { useKnowledgeTabsAvailability } from './hooks/use_knowledge_tabs_availability';
 import {
   getVisibleKnowledgeTabs,
@@ -36,7 +37,10 @@ const DecisionTreesTab = React.lazy(() =>
   import('./decision_trees/tab').then((module) => ({ default: module.DecisionTreesTab }))
 );
 
-export type KnowledgePageHeaderProps = Record<string, never>;
+export type KnowledgePageHeaderProps = Pick<
+  NightshiftAppHeaderProps,
+  'onSourcesClick' | 'sourcesHref'
+>;
 
 // Centred in the space the tab content will take, so the page doesn't jump when it loads.
 const KnowledgeLoadingSpinner = () => (
@@ -68,6 +72,7 @@ export function KnowledgePage({
   const history = useHistory();
   const availability = useKnowledgeTabsAvailability();
   const sectionPaddingSize = usePageSectionPaddingSize();
+  const giveContext = useGiveContextAction();
 
   if (tab === OLD_OWNERSHIP_TAB) {
     return <Redirect to={TEAMS_PATH} />;
@@ -105,7 +110,12 @@ export function KnowledgePage({
 
   return (
     <>
-      <NightshiftAppHeader {...headerProps} page="knowledge" tabs={tabs} />
+      <NightshiftAppHeader
+        {...headerProps}
+        page="knowledge"
+        tabs={tabs}
+        actions={giveContext ? [giveContext] : undefined}
+      />
       <EuiPageTemplate.Section
         component="div"
         color="transparent"

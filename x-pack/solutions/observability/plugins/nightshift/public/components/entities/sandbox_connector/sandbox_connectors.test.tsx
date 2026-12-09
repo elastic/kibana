@@ -316,7 +316,10 @@ describe('SandboxConnectorsTable', () => {
     fireEvent.click(screen.getByTestId('nightshiftSandboxConnectorsErrorRetry'));
 
     expect(await screen.findByText('Connector github')).toBeInTheDocument();
-    expect(agents.get).toHaveBeenCalledTimes(2);
+    // The assistant lookup of the ask hook also calls get; count the investigator's own loads.
+    expect(
+      agents.get.mock.calls.filter(([id]: [string]) => id === 'nightshift.investigation')
+    ).toHaveLength(2);
   });
 });
 

@@ -96,6 +96,7 @@ describe('Nightshift assistant agent type', () => {
       'nightshift-team-automations',
       'nightshift-onboard-team',
       'nightshift-team-detections',
+      'nightshift-update-wiki',
     ]);
     expect(investigator.skill_ids).toEqual([]);
   });
@@ -114,6 +115,7 @@ describe('Nightshift assistant agent type', () => {
       'platform.nightshift.automations.propose'
     );
     expect(ASSISTANT_INSTRUCTIONS).toContain('nightshift-team-automations');
+    expect(ASSISTANT_INSTRUCTIONS).toContain('nightshift-update-wiki');
   });
 
   it('inherits the investigator saved connectors, deduplicated', async () => {
