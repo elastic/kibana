@@ -18,9 +18,7 @@ import type { EntityInventoryApiClient } from '../../inventory_api/client';
 import { createFixtureEntityInventoryApiClient } from '../../__fixtures__/inventory_client';
 import { createAppServicesMock, MockEntityInventoryProvider } from '../../mocks';
 import { SPARKLINES_LOAD_ERROR_TOAST_TITLE } from '../translations';
-import { DEFAULT_TIME_RANGE } from '../constants';
 import * as searchContext from '../context/search_context';
-import { toAbsoluteTimeRange } from '../utils/to_absolute_time_range';
 import { INITIAL_LIST_RESPONSE } from './use_entity_list';
 import { useEntitySparklines } from './use_entity_sparklines';
 
@@ -45,8 +43,18 @@ const LIST: ListResponse = {
 const PAGE_1 = ROWS.slice(0, 10);
 const PAGE_2 = ROWS.slice(10, 20);
 
-const getExpectedEntities = (rows: InventoryRow[]) =>
-  rows.map((row) => ({ 'host.id': row['host.id'], 'host.name': row['host.name'] }));
+const PAGE_1_ENTITIES = [
+  { 'host.id': 'id-0', 'host.name': 'host-0' },
+  { 'host.id': 'id-1', 'host.name': 'host-1' },
+  { 'host.id': 'id-2', 'host.name': 'host-2' },
+  { 'host.id': 'id-3', 'host.name': 'host-3' },
+  { 'host.id': 'id-4', 'host.name': 'host-4' },
+  { 'host.id': 'id-5', 'host.name': 'host-5' },
+  { 'host.id': 'id-6', 'host.name': 'host-6' },
+  { 'host.id': 'id-7', 'host.name': 'host-7' },
+  { 'host.id': 'id-8', 'host.name': 'host-8' },
+  { 'host.id': 'id-9', 'host.name': 'host-9' },
+];
 
 const buildTimeseries = (rows: InventoryRow[]): MetricSeriesByEntityId =>
   Object.fromEntries(
@@ -83,11 +91,7 @@ const renderUseEntitySparklines = (
     {
       initialProps: { list, visibleRows },
       wrapper: ({ children }) => (
-        <MockEntityInventoryProvider
-          entityCategory="hosts"
-          services={services}
-          history={history}
-        >
+        <MockEntityInventoryProvider entityCategory="hosts" services={services} history={history}>
           {children}
         </MockEntityInventoryProvider>
       ),
@@ -116,8 +120,9 @@ describe('useEntitySparklines', () => {
     const [[type, request]] = inventoryApi.getEntityDetails.mock.calls;
     expect(type).toBe('host');
     expect(request).toEqual({
-      ...toAbsoluteTimeRange(DEFAULT_TIME_RANGE, now),
-      entities: getExpectedEntities(PAGE_1),
+      from: '2026-12-08T09:45:00.000Z',
+      to: '2026-12-08T10:00:00.000Z',
+      entities: PAGE_1_ENTITIES,
     });
   });
 
@@ -182,20 +187,35 @@ describe('useEntitySparklines', () => {
 
     expect(inventoryApi.getEntityDetails).toHaveBeenCalledTimes(3);
     const [, request] = inventoryApi.getEntityDetails.mock.calls[2];
-    expect(request.entities).toEqual(getExpectedEntities(PAGE_1));
+    expect(request.entities).toEqual(PAGE_1_ENTITIES);
   });
 
-  it('requests the page again when a new list arrives', async () => {
+  it('requests the page again with the new identity fields when the list columns change', async () => {
     const inventoryApi = createClientMock();
     const { rerender } = renderUseEntitySparklines(inventoryApi);
     await flushRequests();
 
-    rerender({ list: { ...LIST, columns: [...LIST.columns] }, visibleRows: PAGE_1 });
+    const listWithoutHostName = {
+      ...LIST,
+      columns: LIST.columns.filter(({ name }) => name !== 'host.name'),
+    };
+    rerender({ list: listWithoutHostName, visibleRows: PAGE_1 });
     await flushRequests();
 
     expect(inventoryApi.getEntityDetails).toHaveBeenCalledTimes(2);
     const [, request] = inventoryApi.getEntityDetails.mock.calls[1];
-    expect(request.entities).toEqual(getExpectedEntities(PAGE_1));
+    expect(request.entities).toEqual([
+      { 'host.id': 'id-0' },
+      { 'host.id': 'id-1' },
+      { 'host.id': 'id-2' },
+      { 'host.id': 'id-3' },
+      { 'host.id': 'id-4' },
+      { 'host.id': 'id-5' },
+      { 'host.id': 'id-6' },
+      { 'host.id': 'id-7' },
+      { 'host.id': 'id-8' },
+      { 'host.id': 'id-9' },
+    ]);
   });
 
   it('reports a failed request with an error toast, and clears the error when the next request succeeds', async () => {
@@ -218,7 +238,18 @@ describe('useEntitySparklines', () => {
 
     expect(inventoryApi.getEntityDetails).toHaveBeenCalledTimes(2);
     const [, request] = inventoryApi.getEntityDetails.mock.calls[1];
-    expect(request.entities).toEqual(getExpectedEntities(PAGE_2));
+    expect(request.entities).toEqual([
+      { 'host.id': 'id-10', 'host.name': 'host-10' },
+      { 'host.id': 'id-11', 'host.name': 'host-11' },
+      { 'host.id': 'id-12', 'host.name': 'host-12' },
+      { 'host.id': 'id-13', 'host.name': 'host-13' },
+      { 'host.id': 'id-14', 'host.name': 'host-14' },
+      { 'host.id': 'id-15', 'host.name': 'host-15' },
+      { 'host.id': 'id-16', 'host.name': 'host-16' },
+      { 'host.id': 'id-17', 'host.name': 'host-17' },
+      { 'host.id': 'id-18', 'host.name': 'host-18' },
+      { 'host.id': 'id-19', 'host.name': 'host-19' },
+    ]);
     expect(result.current).toMatchObject({
       data: buildTimeseries(PAGE_2),
       loading: false,
@@ -234,7 +265,7 @@ describe('useEntitySparklines', () => {
     renderUseEntitySparklines(inventoryApi, { visibleRows });
 
     const [[, request]] = inventoryApi.getEntityDetails.mock.calls;
-    expect(request.entities).toEqual(getExpectedEntities([PAGE_1[1]]));
+    expect(request.entities).toEqual([{ 'host.id': 'id-1', 'host.name': 'host-1' }]);
   });
 
   it('sends a null identity value as null', () => {
