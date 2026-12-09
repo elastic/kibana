@@ -9,10 +9,11 @@ import { useMemo } from 'react';
 import type { GetAiIndexResponse } from '../../../common/http_api/ai_indices';
 import type { SetupWizardProgress } from '../utils/setup_wizard_view';
 import { useAiIndexDreaming } from './use_ai_index_dreaming';
-import { useMemoryCount } from './use_memory_count';
+import { useCanWriteContextEngine } from './use_can_write_context_engine';
+import { useSessionMemoryExists } from './use_session_memory_exists';
 
 // The wizard waits for this data before it shows, so a failed request shouldn't retry for long.
-const PROGRESS_RETRY = 1;
+export const PROGRESS_RETRY = 1;
 
 export interface UseSetupWizardProgressResult {
   /** Missing until the AI index loads. */
@@ -32,10 +33,15 @@ export const useSetupWizardProgress = ({
   isMemoryEnabled: boolean;
   isSetupWizardEnabled: boolean;
 }): UseSetupWizardProgressResult => {
+  const canWrite = useCanWriteContextEngine();
   // A managed AI index never shows the wizard, and without memory no step reads this data.
   const enabled =
-    isSetupWizardEnabled && aiIndex !== undefined && !aiIndex.managed && isMemoryEnabled;
-  const memory = useMemoryCount(aiIndex?.id, { enabled, retry: PROGRESS_RETRY });
+    isSetupWizardEnabled &&
+    canWrite &&
+    aiIndex !== undefined &&
+    !aiIndex.managed &&
+    isMemoryEnabled;
+  const memory = useSessionMemoryExists(aiIndex?.id, { enabled, retry: PROGRESS_RETRY });
   const dreaming = useAiIndexDreaming(aiIndex?.id ?? '', { enabled, retry: PROGRESS_RETRY });
 
   const progress = useMemo(
@@ -44,11 +50,11 @@ export const useSetupWizardProgress = ({
         ? {
             aiIndex,
             dreaming: dreaming.dreaming,
-            memoryCount: memory.memoryCount,
+            hasSessionMemory: memory.exists,
             isMemoryEnabled,
           }
         : undefined,
-    [aiIndex, dreaming.dreaming, memory.memoryCount, isMemoryEnabled]
+    [aiIndex, dreaming.dreaming, memory.exists, isMemoryEnabled]
   );
 
   return {

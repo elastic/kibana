@@ -10,7 +10,12 @@ import type { ToastInput } from '@kbn/core/public';
 import { AttachmentType } from '@kbn/agent-builder-common/attachments';
 import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
 import type { MessageEditorController } from './message_editor/use_message_editor';
-import { processImageFile, getUniqueName, rejectIfTooManyImages } from './upload_image';
+import {
+  processImageFile,
+  getUniqueName,
+  rejectIfTooManyImages,
+  rejectNonImageFile,
+} from './upload_image';
 import { useAgentBuilderServices } from '../../../hooks/use_agent_builder_service';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
@@ -23,6 +28,7 @@ export interface UseImageUploadParams {
 export interface UseImageUploadResult {
   uploadingNames: Set<string>;
   handlePasteFile?: (file: File) => string | undefined;
+  handleNonImageFile: (file: File) => void;
   handleAfterInput: () => void;
   handleRemoveAttachment?: (attachment: ConversationAttachment) => void;
 }
@@ -64,8 +70,9 @@ export const useImageUpload = ({
             : []
         )
       );
-      // Also include in-flight names so two simultaneous pastes don't collide
-      for (const n of uploadingNames) existingImageNames.add(n);
+      // Also include in-flight names so several files added at once don't collide. The controllers
+      // are registered synchronously, unlike the state of uploadingNames.
+      for (const n of uploadControllers.current.keys()) existingImageNames.add(n);
 
       if (
         rejectIfTooManyImages({
@@ -108,14 +115,13 @@ export const useImageUpload = ({
         });
       return name;
     },
-    [
-      upsertAttachments,
-      filesClient,
-      addErrorToast,
-      services.analytics,
-      uploadingNames,
-      messageEditorController,
-    ]
+    [upsertAttachments, filesClient, addErrorToast, services.analytics, messageEditorController]
+  );
+
+  const handleNonImageFile = useCallback(
+    (file: File) =>
+      rejectNonImageFile({ file, addErrorToast, reportEvent: services.analytics.reportEvent }),
+    [addErrorToast, services.analytics]
   );
 
   const handleAfterInput = useCallback(() => {
@@ -178,6 +184,7 @@ export const useImageUpload = ({
   return {
     uploadingNames,
     handlePasteFile,
+    handleNonImageFile,
     handleAfterInput,
     handleRemoveAttachment,
   };
