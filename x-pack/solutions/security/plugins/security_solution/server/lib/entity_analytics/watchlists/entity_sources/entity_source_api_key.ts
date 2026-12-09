@@ -66,14 +66,34 @@ export const grantEntitySourceApiKey = async (
   return { apiKeyId: result.id, apiKey: result.api_key };
 };
 
+/**
+ * Elasticsearch treats a comma as a literal character in `security.hasPrivileges` index names,
+ * but search APIs split the same string into separate index expressions. Each entry of a
+ * comma-separated index pattern is therefore checked on its own.
+ */
+const splitIndexPattern = (indexPattern: string): string[] => [
+  ...new Set(
+    indexPattern
+      .split(',')
+      .map((name) => name.trim())
+      .filter((name) => name.length > 0)
+  ),
+];
+
 export const validateIndexPermissions = async (
   esClient: ElasticsearchClient,
   indexPattern: string
 ) => {
+  const names = splitIndexPattern(indexPattern);
+
+  if (names.length === 0) {
+    throw Boom.forbidden(INSUFFICIENT_INDEX_PRIVILEGES_ERROR);
+  }
+
   const response = await esClient.security.hasPrivileges({
-    index: [{ names: [indexPattern], privileges: ['read'] }],
+    index: [{ names, privileges: ['read'] }],
   });
-  const hasPrivilege = response.index[indexPattern]?.read ?? false;
+  const hasPrivilege = names.every((name) => response.index[name]?.read === true);
 
   if (!hasPrivilege) {
     throw Boom.forbidden(INSUFFICIENT_INDEX_PRIVILEGES_ERROR);

@@ -18,6 +18,10 @@ import { GCPReusableConnectorForm } from './gcp_reusable_connector_form';
 
 // Mock the useGetCloudConnectors hook
 jest.mock('../hooks/use_get_cloud_connectors');
+// A selected identity the list leaves out is read by id; these tests select listed ones.
+jest.mock('../hooks/use_get_cloud_connector', () => ({
+  useGetCloudConnector: () => ({ data: undefined }),
+}));
 
 interface UseGetCloudConnectorsReturn {
   data:

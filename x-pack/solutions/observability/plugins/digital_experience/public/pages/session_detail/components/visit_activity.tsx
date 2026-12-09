@@ -22,6 +22,7 @@ import type { SessionRequest, SessionTimelineEvent } from '../../../../common/se
 import { WebVitalBadge } from '../../../components/web_vital_badges';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useTraceHref } from '../../../hooks/use_trace_href';
+import { CLICK_LABEL } from '../../../labels';
 import {
   ACTIVITY_ROW_LIMIT,
   IDLE_GAP_MS,
@@ -112,9 +113,7 @@ const EVENT_LABELS: Partial<Record<SessionTimelineEvent['kind'], string>> = {
   page_view: i18n.translate('xpack.digitalExperience.sessionDetail.journey.pageViewLabel', {
     defaultMessage: 'Page view',
   }),
-  click: i18n.translate('xpack.digitalExperience.sessionDetail.journey.clickLabel', {
-    defaultMessage: 'Click',
-  }),
+  click: CLICK_LABEL,
 };
 
 const webVitalOf = ({ kind, name, detail }: SessionTimelineEvent) => {
@@ -261,8 +260,8 @@ function Row({
     tone === 'error'
       ? euiTheme.colors.backgroundBaseDanger
       : tone === 'click'
-      ? euiTheme.colors.backgroundBasePrimary
-      : undefined;
+        ? euiTheme.colors.backgroundBasePrimary
+        : undefined;
   const rowCss = [
     GRID_COLUMNS(euiTheme.size.s),
     css({

@@ -19,8 +19,22 @@ import { EuiButtonEmpty } from '@elastic/eui';
 import { render, screen, waitFor, renderHook } from '@testing-library/react';
 import type { ComponentProps, JSXElementConstructor, PropsWithChildren } from 'react';
 import React from 'react';
+import type { Alert } from '@kbn/alerting-types';
 import { makeAction } from '../../../common/components/cell_actions/mocks';
+import { useDataGridColumnsSecurityCellActions } from '../../../common/components/cell_actions';
 import { VIEW_SELECTION } from '../../../../common/constants';
+
+// Keeps the real implementation, but lets the tests read the `getCellValue` the hook is given
+jest.mock('../../../common/components/cell_actions', () => {
+  const actual = jest.requireActual('../../../common/components/cell_actions');
+  return {
+    ...actual,
+    useDataGridColumnsSecurityCellActions: jest.fn(actual.useDataGridColumnsSecurityCellActions),
+  };
+});
+
+const mockUseDataGridColumnsSecurityCellActions =
+  useDataGridColumnsSecurityCellActions as unknown as jest.Mock;
 
 const mockDataGridRef: {
   current: EuiDataGridRefProps;
@@ -124,5 +138,66 @@ describe('getUseCellActionsHook', () => {
     const cellAction = result.current.getCellActionsForColumn('host.name', 0);
 
     await waitFor(() => expect(cellAction).toHaveLength(0));
+  });
+
+  describe('getCellValue', () => {
+    const renderGetCellValue = (alerts: Alert[], { pageSize = 10, pageIndex = 0 } = {}) => {
+      mockUseDataGridColumnsSecurityCellActions.mockClear();
+      renderHook(
+        () =>
+          useCellActionsOptions(TableId.test, {
+            columns: mockColumns as unknown as EuiDataGridColumn[],
+            alerts,
+            dataGridRef: mockDataGridRef,
+            pageSize,
+            pageIndex,
+          }),
+        { wrapper: TestProviderWithActions }
+      );
+      const [{ getCellValue }] = mockUseDataGridColumnsSecurityCellActions.mock.calls.at(-1);
+      return getCellValue;
+    };
+
+    const alert = {
+      _id: 'alert-1',
+      _index: '.alerts-security.alerts-default',
+      'host.name': ['host-1'],
+      'kibana.alert.risk_score': 21,
+      'threat.enrichments': [
+        { 'matched.atomic': ['a'], 'matched.field': ['source.ip'] },
+        { 'matched.atomic': ['b'], 'matched.field': ['source.ip'] },
+      ],
+    } as unknown as Alert;
+
+    it('returns the values of a nested field leaf', () => {
+      const getCellValue = renderGetCellValue([alert]);
+
+      expect(getCellValue('threat.enrichments.matched.atomic', 0)).toEqual(['a', 'b']);
+    });
+
+    it('returns the values of the alert fields', () => {
+      const getCellValue = renderGetCellValue([alert]);
+
+      expect(getCellValue('host.name', 0)).toEqual(['host-1']);
+      expect(getCellValue('kibana.alert.risk_score', 0)).toEqual(['21']);
+      expect(getCellValue('_id', 0)).toEqual(['alert-1']);
+    });
+
+    it('returns no value for a missing field', () => {
+      const getCellValue = renderGetCellValue([alert]);
+
+      expect(getCellValue('threat.enrichments.matched.type', 0)).toEqual([]);
+      expect(getCellValue('user.name', 0)).toEqual([]);
+    });
+
+    it('reads the row of the current page', () => {
+      const getCellValue = renderGetCellValue([mockAlerts[0], alert], {
+        pageSize: 2,
+        pageIndex: 1,
+      });
+
+      expect(getCellValue('threat.enrichments.matched.atomic', 3)).toEqual(['a', 'b']);
+      expect(getCellValue('threat.enrichments.matched.atomic', 4)).toEqual([]);
+    });
   });
 });
