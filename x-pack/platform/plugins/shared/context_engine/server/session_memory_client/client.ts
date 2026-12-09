@@ -130,7 +130,7 @@ export interface SessionMemoryClientDeps {
   backgroundWrites: BackgroundWriteTracker;
   analyticsService: Pick<
     ContextEngineAnalyticsService,
-    'reportRemember' | 'reportSaveEvent' | 'reportForget'
+    'reportRemember' | 'reportSaveEvent' | 'reportForget' | 'reportListMemories'
   >;
   logger: Logger;
 }
@@ -474,8 +474,10 @@ export const createSessionMemoryClient = (
     },
 
     async listMemories({ userId: requestedUserId, sessionId } = {}) {
+      const startedAt = Date.now();
       await assertEnabled({ memory: true });
       let targetUserId = requestedUserId;
+      const sessionScoped = sessionId !== undefined;
       try {
         targetUserId = await resolveReadUser(requestedUserId);
         const memories = await sessionMemory.list(
@@ -483,11 +485,24 @@ export const createSessionMemoryClient = (
           { size: MAX_SESSION_MEMORY_LIST_SIZE, ...(sessionId !== undefined && { sessionId }) }
         );
         auditLogger.log(sessionMemoryListAuditEvent({ sessionId, targetUserId }));
+        analyticsService.reportListMemories({
+          outcome: 'success',
+          totalMs: Date.now() - startedAt,
+          sessionScoped,
+          memoriesReturned: memories.length,
+          limitReached: memories.length >= MAX_SESSION_MEMORY_LIST_SIZE,
+        });
         return memories;
       } catch (error) {
         auditLogger.log(
           sessionMemoryListAuditEvent({ sessionId, targetUserId, error: toSafeReadError(error) })
         );
+        analyticsService.reportListMemories({
+          outcome: 'failure',
+          totalMs: Date.now() - startedAt,
+          sessionScoped,
+          errorType: errorTypeForTelemetry(error),
+        });
         throw error;
       }
     },
