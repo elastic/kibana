@@ -24,6 +24,7 @@ import {
   MAX_MEMORY_USER_ID_LENGTH,
   MAX_RECALL_INCLUDE_ENTRY_LENGTH,
   MAX_RECALL_INCLUDE_ITEMS,
+  MAX_RECALL_RESULTS,
   MAX_RECALL_SESSION_IDS,
   RECALL_PATH,
 } from '../../common/constants';
@@ -205,8 +206,8 @@ const recallYamlResponseSchema = schema.object(
 
 const recallJsonResponseSchema = schema.object(
   {
-    // codeql[js/kibana/unbounded-array-in-schema] Response schema: validates server output, not request input
     results: schema.arrayOf(recallResultSchema, {
+      maxSize: MAX_RECALL_RESULTS,
       meta: {
         description: 'The recalled results from all included stores, most relevant first.',
       },
