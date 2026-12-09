@@ -259,6 +259,56 @@ describe('UserActions (redesign)', () => {
     });
   });
 
+  describe('filters', () => {
+    const filters: Array<[string, Partial<UserActivityParams>]> = [
+      ['a search', { search: 'foo' }],
+      ['an author filter', { authors: ['elastic'] }],
+      ['a source filter', { sources: ['none'] }],
+      ['a type filter', { type: 'user' }],
+    ];
+
+    it.each(filters)('asks for every match as one list with %s', (_, filter) => {
+      renderWithTestingProviders(
+        <UserActions
+          {...defaultProps}
+          userActivityQueryParams={{ ...userActivityQueryParams, ...filter }}
+        />
+      );
+
+      expect(useInfiniteFindCaseUserActionsMock).toHaveBeenLastCalledWith(
+        basicCase.id,
+        expect.objectContaining({ ...filter, showAll: true, perPage: 100 }),
+        true
+      );
+    });
+
+    it('does not fetch a separate last page with a type filter', () => {
+      renderWithTestingProviders(
+        <UserActions
+          {...defaultProps}
+          userActionsStats={{ ...userActionsStats, total: 50, totalCommentCreations: 30 }}
+          userActivityQueryParams={{ ...userActivityQueryParams, type: 'user' }}
+        />
+      );
+
+      expect(useFindCaseUserActionsMock).toHaveBeenLastCalledWith(
+        basicCase.id,
+        expect.objectContaining({ type: 'user' }),
+        false
+      );
+    });
+
+    it('keeps the default pages without a filter', () => {
+      renderWithTestingProviders(<UserActions {...defaultProps} />);
+
+      expect(useInfiniteFindCaseUserActionsMock).toHaveBeenLastCalledWith(
+        basicCase.id,
+        userActivityQueryParams,
+        true
+      );
+    });
+  });
+
   describe('collapse state', () => {
     const buildComment = (id: string, content: string) => ({
       userAction: getUserAction('comment', 'create', { id: `action-${id}`, commentId: id }),
