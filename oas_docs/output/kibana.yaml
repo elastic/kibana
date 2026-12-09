@@ -153654,7 +153654,7 @@ paths:
                     workflowId: workflow-a1b2c3d4-e5f6-7890-abcd-ef1234567890
                     workflowRunId: exec-a1b2c3d4-e5f6-7890
                 getWaitForInputStepExecutionResponseExample:
-                  description: Example response for a Human-In-The-Loop `wait_for_input` step. Once a responder submits via any client (Kibana Inbox UI, Slack, Agent Builder, raw API/MCP), the `hitl` envelope is populated synchronously — before Task Manager runs the resume — so every reader can detect the "responded but not yet resumed" state from this single doc.
+                  description: Example response for a Human-In-The-Loop `wait_for_input` step. Once a responder submits via any client (Kibana UI, Slack, Agent Builder, raw API/MCP), the `hitl` envelope is populated synchronously — before Task Manager runs the resume — so every reader can detect the "responded but not yet resumed" state from this single doc.
                   value:
                     error: null
                     executionTimeMs: 329000
@@ -155603,7 +155603,7 @@ paths:
             application/json:
               examples:
                 getWorkflowStepExecutionsResponseExample:
-                  description: 'Example response returning step execution records for a workflow. The second entry shows a Human-In-The-Loop `wait_for_input` step that has been responded to: the `hitl` envelope is populated synchronously by the inbox respond path so every reader (Kibana Inbox UI, Slack, Agent Builder, raw API/MCP) sees a single canonical responder for the step.'
+                  description: 'Example response returning step execution records for a workflow. The second entry shows a Human-In-The-Loop `wait_for_input` step that has been responded to: the `hitl` envelope is populated synchronously by the resume path so every reader (Kibana UI, Slack, Agent Builder, raw API/MCP) sees a single canonical responder for the step.'
                   value:
                     results:
                       - executionTimeMs: 1000

@@ -970,13 +970,13 @@ describe('WorkflowExecutionQueryService', () => {
   });
 
   describe('listWaitingForInputSteps', () => {
-    // Regression coverage for the Inbox <-> Workflows integration.
+    // Regression coverage for the cross-workflow waiting-step listing.
     //
     // The .workflows-step-executions index only indexes `spaceId` and
     // `status` as keyword fields; `stepType` lives in `_source` only. An
     // earlier draft included a `term: { stepType: 'waitForInput' }` filter
-    // here, which silently matched zero docs and caused the Inbox UI to
-    // appear empty even when workflows were paused on `waitForInput`. These
+    // here, which silently matched zero docs and made the listing come back
+    // empty even when workflows were paused on `waitForInput`. These
     // tests pin the wire-level query so a future refactor can't reintroduce
     // an unindexed filter without going red.
     const buildHit = (overrides: Record<string, unknown> = {}) => ({
@@ -1210,7 +1210,7 @@ describe('WorkflowExecutionQueryService', () => {
 
         const result = await service.listWaitingForInputSteps('default');
 
-        // Transient lookup failure must not empty the Inbox.
+        // Transient lookup failure must not empty the listing.
         expect(result.results).toHaveLength(1);
         expect(result.total).toBe(1);
         expect(mockLogger.warn).toHaveBeenCalledWith(

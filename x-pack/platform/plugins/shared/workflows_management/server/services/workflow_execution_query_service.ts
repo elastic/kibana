@@ -989,7 +989,7 @@ export class WorkflowExecutionQueryService {
    * Returns the HITL wait step currently blocking the run, whether or not it
    * has already been claimed, so the atomic `markStepAsResponded` write stays
    * the single first-writer-wins arbiter for concurrent resumes. Callers that
-   * already know the step id (inbox, Kibana UI, Scout) should pass it and skip
+   * already know the step id (Kibana UI, Scout) should pass it and skip
    * this lookup.
    */
   async getWaitingStepExecutionId(executionId: string, spaceId: string): Promise<string | null> {
