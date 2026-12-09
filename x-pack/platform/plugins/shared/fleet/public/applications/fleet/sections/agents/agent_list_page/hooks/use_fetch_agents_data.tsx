@@ -46,10 +46,11 @@ const REFRESH_INTERVAL_MS = 30000;
 const MAX_AGENT_ACTIONS = 100;
 const MAX_QUERY_RETRIES = 3;
 
-// A 4xx response is a user error (e.g. an invalid KQL query): repeating the same request cannot succeed
+// A 4xx response other than 429 (rate limited, transient) is a user error (e.g. an invalid KQL
+// query): repeating the same request cannot succeed
 const isUserRequestError = (error: unknown) => {
   const statusCode = (error as RequestError | null | undefined)?.statusCode;
-  return statusCode !== undefined && statusCode >= 400 && statusCode < 500;
+  return statusCode !== undefined && statusCode >= 400 && statusCode < 500 && statusCode !== 429;
 };
 
 // Do not retry user errors: retrying cannot succeed and toasts repeatedly
