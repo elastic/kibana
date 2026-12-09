@@ -244,6 +244,12 @@ export interface WorkflowValidationRules {
     defaultSeverity: 'warning';
     values: { stepName: string };
   };
+  /** The workflow `settings.timezone`, which never had an effect. */
+  ignoredTimezoneSetting: {
+    owner: 'deprecated-step-validation';
+    defaultSeverity: 'warning';
+    values: Record<string, never>;
+  };
 
   // -- step exposure ------------------------------------------------------------
   /** An `internal` step used in a workflow that isn't managed. */
@@ -356,6 +362,7 @@ export const WORKFLOW_VALIDATION_RULES: {
 
   deprecatedStepType: { owner: 'deprecated-step-validation', defaultSeverity: 'warning' },
   ignoredFetcherSetting: { owner: 'deprecated-step-validation', defaultSeverity: 'warning' },
+  ignoredTimezoneSetting: { owner: 'deprecated-step-validation', defaultSeverity: 'warning' },
 
   internalStepType: { owner: 'step-exposure-validation', defaultSeverity: 'warning' },
   managedOnlyStepType: { owner: 'step-exposure-validation', defaultSeverity: 'error' },
