@@ -140,7 +140,7 @@ describe('InvestigationOverview', () => {
     );
   });
 
-  it('shows what a subject came through as a "via" line under the trigger', () => {
+  it('marks an automated trigger and exposes the automation from a more menu', () => {
     mockUseInvestigation.mockReturnValue({
       data: {
         ...investigation,
@@ -158,18 +158,20 @@ describe('InvestigationOverview', () => {
     renderOverview();
 
     expect(screen.getByTestId('investigationSubjectList')).toContainElement(
-      screen.getByTestId('investigationSubjectVia')
+      screen.getByTestId('investigationSubjectMore')
     );
-    expect(screen.getByTestId('investigationSubjectVia')).toHaveTextContent('via Payments alerts');
+    expect(screen.getByTestId('investigationSubject-alert')).toHaveTextContent(
+      'Trigger (automated) · Alert'
+    );
     expect(screen.queryByText('Started by')).not.toBeInTheDocument();
   });
 
-  it('shows no "via" line for subjects without one', () => {
+  it('shows no more menu for subjects without an automation', () => {
     mockUseInvestigation.mockReturnValue({ data: investigation });
 
     renderOverview();
 
-    expect(screen.queryByTestId('investigationSubjectVia')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('investigationSubjectMore')).not.toBeInTheDocument();
   });
 
   it('leaves the hypothesis tree out without hypotheses', () => {

@@ -10,6 +10,7 @@ import { MAX_TEXT_LENGTH } from '@kbn/significant-events-schema';
 import type { Logger } from '@kbn/core/server';
 import type { KibanaIsomerRuntime } from '@kbn/isomer-plugin/server';
 import type { InvestigationNotificationDestination } from '../../../common';
+import { notificationPhaseSchema } from '../../../common';
 import { prepareNotificationDelivery } from './notification_delivery';
 import type {
   ExecuteConnector,
@@ -23,11 +24,7 @@ import type {
   NotificationRouting,
   NotificationDestination,
 } from './notification_routing';
-import {
-  MISSING_NOTIFICATION_THREAD,
-  notificationPhaseSchema,
-  repliesUnderCallerMessage,
-} from './notification_routing';
+import { MISSING_NOTIFICATION_THREAD, repliesUnderCallerMessage } from './notification_routing';
 
 export interface DeliverInvestigationNotificationsResult {
   sent: number;

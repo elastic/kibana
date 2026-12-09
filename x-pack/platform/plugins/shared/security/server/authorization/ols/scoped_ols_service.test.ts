@@ -31,6 +31,8 @@ import type {
 
 import { type AccessPolicyRegistry, OlsService } from './ols_service';
 import { Actions } from '..';
+import type { SecurityLicense } from '../../../common';
+import { licenseMock } from '../../../common/licensing/index.mock';
 import { userProfileMock } from '../../../common/model/user_profile.mock';
 import { auditLoggerMock, auditServiceMock } from '../../audit/mocks';
 import { userProfileServiceMock } from '../../user_profile/user_profile_service.mock';
@@ -123,11 +125,18 @@ describe('ScopedOlsService', () => {
 
   const createOlsService = ({
     enabled = true,
+    license = licenseMock.create(),
     spacesEnabled = true,
     getAuthenticatedPrincipal = jest.fn().mockReturnValue({ type: 'user', username: 'user' }),
-  }: { enabled?: boolean; spacesEnabled?: boolean; getAuthenticatedPrincipal?: jest.Mock } = {}) =>
+  }: {
+    enabled?: boolean;
+    license?: SecurityLicense;
+    spacesEnabled?: boolean;
+    getAuthenticatedPrincipal?: jest.Mock;
+  } = {}) =>
     new OlsService({
       enabled,
+      license,
       spacesEnabled,
       clusterClient: elasticsearchServiceMock.createClusterClient(),
       authz,
@@ -712,6 +721,20 @@ describe('ScopedOlsService', () => {
       const decision = await evaluate(PRIVATE_ACL, createOlsService({ enabled: false }));
 
       expect(decision.operations.size).toBe(0);
+    });
+
+    // There are no feature privileges to check, and a privilege request would fail.
+    it('allows every operation without a privilege check while security is disabled in Elasticsearch', async () => {
+      const license = licenseMock.create();
+      license.isEnabled.mockReturnValue(false);
+      const olsService = createOlsService({ license });
+
+      const decision = await evaluate(PRIVATE_ACL, olsService);
+
+      expect(checkPrivileges.atSpace).not.toHaveBeenCalled();
+      expect([...decision.operations].sort()).toEqual(Object.keys(POLICY.operations).sort());
+      expect(decision.isOwner).toBe(false);
+      expect(decision.restricted).toBe(false);
     });
 
     it('drops operations the caller lacks feature privileges for', async () => {

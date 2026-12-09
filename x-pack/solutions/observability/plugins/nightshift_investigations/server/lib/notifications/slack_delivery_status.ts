@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { MISSING_NOTIFICATION_THREAD, notificationPhaseSchema } from './notification_routing';
+import { notificationPhaseSchema } from '../../../common';
+import { MISSING_NOTIFICATION_THREAD } from './notification_routing';
 import type {
   NotificationAttempt,
   NotificationPhase,
