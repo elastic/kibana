@@ -49,10 +49,7 @@ const DataSourceNames = ({ names }: { readonly names: readonly string[] }) => {
 };
 
 /** The "Data not found" message shown when the data sources a panel expects do not exist. */
-export const getDataSourceNotFoundMessage = (
-  names: readonly string[],
-  onViewDetails?: () => void
-): PanelMessageProps => ({
+export const getDataSourceNotFoundMessage = (names: readonly string[]): PanelMessageProps => ({
   severity: 'warning',
   title: i18n.translate('presentationPanelMessage.dataSourceNotFound.title', {
     defaultMessage: 'Data not found',
@@ -64,6 +61,5 @@ export const getDataSourceNotFoundMessage = (
       values={{ count: names.length, names: <DataSourceNames names={names} /> }}
     />
   ),
-  onViewDetails,
   'data-test-subj': 'dataSourceNotFoundMessage',
 });
