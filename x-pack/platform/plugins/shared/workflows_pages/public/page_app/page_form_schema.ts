@@ -151,7 +151,8 @@ const withFieldWidgets = (field: JSONSchema7, fieldUi: UiSchema): UiSchema => {
     return { ...fieldUi, 'ui:widget': CheckboxesWidget };
   }
   const { properties } = field;
-  if (field.type === 'object' && !properties) {
+  // The validator keeps the keys of a map only when `additionalProperties` allows them.
+  if (field.type === 'object' && !properties && field.additionalProperties) {
     return { ...fieldUi, 'ui:field': JsonObjectField };
   }
   if (field.type === 'object' && properties) {

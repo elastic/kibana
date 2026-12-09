@@ -11,6 +11,7 @@ import {
   EuiDatePicker,
   EuiFieldNumber,
   EuiFieldText,
+  EuiFormErrorText,
   EuiRange,
   EuiRadioGroup,
   EuiSelect,
@@ -19,9 +20,9 @@ import {
 } from '@elastic/eui';
 import type { UseEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
-import type { FieldProps, RegistryWidgetsType, WidgetProps } from '@rjsf/utils';
+import type { ErrorSchema, FieldProps, RegistryWidgetsType, WidgetProps } from '@rjsf/utils';
 import moment from 'moment';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import { PageFormValidator } from './page_form_validator';
 
@@ -183,13 +184,28 @@ const parseJsonObject = (text: string): Record<string, unknown> | undefined => {
   }
 };
 
+const isJsonObjectText = (text: string): boolean =>
+  text.trim() === '' || parseJsonObject(text) !== undefined;
+
+/** The errors of the keys inside a map, such as `team: Expected string`. */
+const getEntryErrors = (errorSchema: ErrorSchema | undefined, prefix: string[] = []): string[] =>
+  Object.entries(errorSchema ?? {}).flatMap(([key, child]) => {
+    if (key === '__errors') {
+      return prefix.length && Array.isArray(child)
+        ? child.map((message) => `${prefix.join('.')}: ${message}`)
+        : [];
+    }
+    return getEntryErrors(child as ErrorSchema, [...prefix, key]);
+  });
+
 /**
- * An object without declared fields, such as a map of labels, is a JSON text area. Text that is
- * not a JSON object goes to the validator as an issue, so the form does not submit it.
+ * An object that is a map, such as labels, is a JSON text area. Text that is not a JSON object
+ * goes to the validator as an issue, so the form does not submit it.
  */
 export const JsonObjectField = ({
   fieldPathId,
   formData,
+  errorSchema,
   disabled,
   readonly,
   rawErrors,
@@ -201,33 +217,37 @@ export const JsonObjectField = ({
   );
   const validator = registry.schemaUtils.getValidator();
   const path = useMemo(() => fieldPathId.path.map(String), [fieldPathId.path]);
-  const setIssue = useCallback(
-    (message?: string) => {
-      if (validator instanceof PageFormValidator) {
-        validator.setFieldIssue(path, message);
-      }
-    },
-    [validator, path]
-  );
-  // A removed list item must not keep blocking the submit.
-  useEffect(() => () => setIssue(), [setIssue]);
+  const isTextValid = isJsonObjectText(text);
+  // Runs again when a list item moves, because its path changes. Cleanup frees the old path.
+  useEffect(() => {
+    if (!(validator instanceof PageFormValidator)) {
+      return;
+    }
+    validator.setFieldIssue(path, isTextValid ? undefined : invalidJsonMessage);
+    return () => validator.setFieldIssue(path);
+  }, [validator, path, isTextValid]);
+  // The form row shows only the errors of the object itself.
+  const entryErrors = getEntryErrors(errorSchema);
   return (
-    <EuiTextArea
-      id={fieldPathId.$id}
-      value={text}
-      placeholder="{}"
-      disabled={disabled || readonly}
-      isInvalid={isInvalid(rawErrors)}
-      rows={5}
-      fullWidth
-      onChange={(event) => {
-        const { value } = event.target;
-        const parsed = value.trim() === '' ? undefined : parseJsonObject(value);
-        setText(value);
-        setIssue(value.trim() !== '' && !parsed ? invalidJsonMessage : undefined);
-        onChange(parsed, fieldPathId.path);
-      }}
-    />
+    <>
+      <EuiTextArea
+        id={fieldPathId.$id}
+        value={text}
+        placeholder="{}"
+        disabled={disabled || readonly}
+        isInvalid={isInvalid(rawErrors) || entryErrors.length > 0}
+        rows={5}
+        fullWidth
+        onChange={(event) => {
+          const { value } = event.target;
+          setText(value);
+          onChange(value.trim() === '' ? undefined : parseJsonObject(value), fieldPathId.path);
+        }}
+      />
+      {entryErrors.map((message) => (
+        <EuiFormErrorText key={message}>{message}</EuiFormErrorText>
+      ))}
+    </>
   );
 };
 
