@@ -37,9 +37,7 @@ export type VisualizationSavedObjectAttributes = {
   typeName?: string;
 };
 
-export interface VisualizationSavedObject<
-  Attributes = VisualizationSavedObjectAttributes
-> {
+export interface VisualizationSavedObject<Attributes = VisualizationSavedObjectAttributes> {
   id: string;
   type: string;
   version?: string;
