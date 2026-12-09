@@ -18,9 +18,11 @@ project:
   sourceRoot: x-pack/platform/plugins/shared/workflows_pages
 dependsOn:
   - '@kbn/core'
+  - '@kbn/css-utils'
   - '@kbn/i18n'
   - '@kbn/ui-callout'
   - '@kbn/workflows'
+  - '@kbn/i18n-react'
 tags:
   - plugin
   - prod
