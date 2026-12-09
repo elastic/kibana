@@ -93,10 +93,9 @@ const setup = ({
 };
 
 const putBodies = (core: ReturnType<typeof setup>['core']) =>
-  core.http.put.mock.calls.map(([path, options]) => [
-    path,
-    JSON.parse(String((options as { body: string }).body)),
-  ]);
+  (core.http.put.mock.calls as unknown as Array<[string, { body: string }]>).map(
+    ([path, { body }]) => [path, JSON.parse(body)]
+  );
 
 describe('useChatAgents', () => {
   beforeEach(() => {
