@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { useHistory } from 'react-router-dom';
 import {
   EuiButton,
@@ -40,9 +40,9 @@ import {
   EnableSessionsPrompt,
   SessionsFreshness,
   SessionsRetentionCallout,
+  SessionsRetentionErrorCallout,
   SessionsStatusCallout,
 } from './components/sessions_status_prompts';
-import { TurnOffSessionsButton } from './components/turn_off_sessions_button';
 import {
   SESSIONS_HIDDEN_BY_DEFAULT,
   SESSIONS_OPTIONAL_COLUMNS,
@@ -52,6 +52,7 @@ import {
 import { useSessionsList } from './hooks/sessions_list_request';
 import { useSessionsListQuery } from './hooks/use_sessions_list_query';
 import { useSessionsStatus } from '../../application/sessions_status_provider';
+import type { SessionDetailFocus } from '../../utils/session_detail_focus';
 import { pickSessionsListQuery } from '../../utils/sessions_list_query';
 
 /** The attribute EDOT Browser stamps on every span and log of a session. */
@@ -172,14 +173,11 @@ function SessionsList({
   source,
   status,
   onRefreshStatus,
-  headerAction,
 }: {
   serviceName: string;
   source: ApplicationSource;
   status: SessionsStatus;
   onRefreshStatus: () => void;
-  /** Shown beside how fresh the sessions are. */
-  headerAction?: ReactNode;
 }) {
   const { rebuilding } = status;
   const formatters = useFormatters();
@@ -190,7 +188,8 @@ function SessionsList({
   const { sessionHref } = useApplicationLinks(serviceName, source);
   // The list's state goes along to the session, so its Sessions breadcrumb leads back to it.
   const sessionsQuery = pickSessionsListQuery(query);
-  const toSessionHref = (sessionId: string) => sessionHref(sessionId, sessionsQuery);
+  const toSessionHref = (sessionId: string, focus?: SessionDetailFocus) =>
+    sessionHref(sessionId, sessionsQuery, focus);
   const { visibleColumns, setVisibleColumns } = useVisibleColumns({
     storageKey: HIDDEN_COLUMNS_STORAGE_KEY,
     columnIds: SESSIONS_OPTIONAL_COLUMN_IDS,
@@ -260,20 +259,16 @@ function SessionsList({
     <>
       <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false}>
         <EuiFlexItem grow={false}>
-          <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false}>
-            <EuiFlexItem grow={false}>
-              <SessionsFreshness status={status} formatters={formatters} />
-            </EuiFlexItem>
-            {headerAction && <EuiFlexItem grow={false}>{headerAction}</EuiFlexItem>}
-          </EuiFlexGroup>
+          <SessionsFreshness status={status} formatters={formatters} />
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <TimeRangePicker onRefresh={refreshAll} />
         </EuiFlexItem>
       </EuiFlexGroup>
       <EuiSpacer size="m" />
+      <SessionsRetentionErrorCallout status={status} />
       <SessionsRetentionCallout
-        retentionDays={response?.retentionDays ?? status.retentionDays}
+        retentionDays={status.retentionDays}
         rangeStart={rangeStart}
         formatters={formatters}
       />
@@ -287,6 +282,8 @@ function SessionsList({
             sessionsWithJsErrors={response?.kpis.sessionsWithJsErrors}
             sessionsWithFailedRequests={response?.kpis.sessionsWithFailedRequests}
             sessionsWithFrustration={response?.kpis.sessionsWithFrustration}
+            sessionsWithReplay={response?.kpis.sessionsWithReplay}
+            sessionsWithoutUser={response?.kpis.sessionsWithoutUser}
             hasActiveFilters={hasActiveFilters}
             isLoading={loading}
             formatters={formatters}
@@ -327,21 +324,14 @@ function SessionsList({
 export function SessionsTab({
   serviceName,
   source,
+  onOpenSettings,
 }: {
   serviceName: string;
   source: ApplicationSource;
+  /** Opens the session summaries settings, for users who manage sessions in every space. */
+  onOpenSettings?: () => void;
 }) {
-  const {
-    status,
-    error,
-    refresh,
-    enable,
-    enabling,
-    enableError,
-    disable,
-    disabling,
-    disableError,
-  } = useSessionsStatus();
+  const { status, error, refresh, enable, enabling, enableError } = useSessionsStatus();
   const canManage = status?.canManage === true;
   const enableProps = {
     canEnable: status?.canEnable === true,
@@ -376,21 +366,12 @@ export function SessionsTab({
     <>
       {/* Clears the page header's tabs. */}
       <EuiSpacer size="m" />
-      <SessionsStatusCallout status={status} {...enableProps} />
+      <SessionsStatusCallout status={status} {...enableProps} onOpenSettings={onOpenSettings} />
       <SessionsList
         serviceName={serviceName}
         source={source}
         status={status}
         onRefreshStatus={refresh}
-        headerAction={
-          canManage && !status.disabled ? (
-            <TurnOffSessionsButton
-              onDisable={disable}
-              disabling={disabling}
-              disableError={disableError}
-            />
-          ) : undefined
-        }
       />
     </>
   );

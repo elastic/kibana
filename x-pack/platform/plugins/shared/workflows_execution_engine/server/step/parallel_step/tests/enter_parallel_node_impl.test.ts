@@ -69,6 +69,7 @@ describe('EnterParallelNodeImpl', () => {
       getCurrentNodeScope: jest.fn().mockReturnValue([]),
       setScopeStack: jest.fn(),
       setWorkflowError: jest.fn(),
+      getWorkflowExecutionStatus: jest.fn(() => ExecutionStatus.RUNNING),
     } as unknown as jest.Mocked<WorkflowExecutionRuntimeManager>;
 
     stepRuntime = {
@@ -194,6 +195,23 @@ describe('EnterParallelNodeImpl', () => {
     await expect(build().run()).rejects.toThrow(
       /foreach expression must evaluate to an array, but "not-an-array" did not/
     );
+  });
+
+  it('does not start the next branch node after the workflow has failed', async () => {
+    node = makeNode({ foreach: JSON.stringify(['a']) });
+    workflowGraph.getDirectSuccessors.mockImplementation((nodeId: string) => {
+      if (nodeId === 'branchStep') return [{ id: 'nextStep' }] as never;
+      if (nodeId === 'nextStep') return [{ id: 'exitParallel_fanOut' }] as never;
+      return [] as never;
+    });
+    workflowRuntime.getWorkflowExecutionStatus.mockImplementation(() =>
+      branchRunCalls.length > 0 ? ExecutionStatus.FAILED : ExecutionStatus.RUNNING
+    );
+
+    await build().run();
+
+    expect(branchRunCalls).toEqual([0]);
+    expect(nodesFactory.create).toHaveBeenCalledTimes(1);
   });
 
   it('finishes with index-aligned aggregate output when all branches complete', async () => {

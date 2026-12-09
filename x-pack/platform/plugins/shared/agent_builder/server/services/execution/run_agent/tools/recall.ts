@@ -13,7 +13,7 @@ import {
   type InternalBuiltinToolDefinition,
 } from '@kbn/agent-builder-server';
 import type { ContextEngineService } from '@kbn/agent-builder-server/runner';
-import { MAX_RECALL_QUERY_LENGTH } from '@kbn/context-engine-plugin/common/constants';
+import { MAX_RECALL_QUERY_LENGTH } from '@kbn/context-engine-common';
 import { validateNonBlank } from '@kbn/context-engine-plugin/common/validation';
 
 const schema = lazySchema(() =>
@@ -33,11 +33,11 @@ const schema = lazySchema(() =>
   })
 );
 
-const description = `Search the AI Indices assigned to this agent for knowledge that helps with the user's request.
+const description = `Search the AI Indices assigned to this agent, and the current user's saved memories, for knowledge that helps with the user's request.
 
-Call it when the request relates to what one of the AI Indices listed in the AI INDICES section of your instructions describes. Do not call it for requests unrelated to them.
+Call it when the request relates to what one of the AI Indices listed in the AI INDICES section of your instructions describes, or when the user refers to something saved or learned in an earlier conversation. Do not call it for other requests.
 
-Returns the matching Knowledge Indicators, most relevant first.`;
+Returns the matching Knowledge Indicators first, then the matching memories, each most relevant first. A memory has the source session_memory.`;
 
 export const createRecallTool = ({
   contextEngine,
