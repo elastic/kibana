@@ -54,8 +54,17 @@ jest.mock('../../../../application/components/job_suggestion/use_suggestion_hist
 
 const mockJobsExist = jest.fn();
 const mockJobsSummary = jest.fn();
+const mockJobs = jest.fn();
+const mockJobsForIndices = jest.fn();
 // The same api each render, as the real context gives.
-const mockMlApi = { jobs: { jobsExist: mockJobsExist, jobsSummary: mockJobsSummary } };
+const mockMlApi = {
+  jobs: {
+    jobsExist: mockJobsExist,
+    jobsSummary: mockJobsSummary,
+    jobs: mockJobs,
+    jobsForIndices: mockJobsForIndices,
+  },
+};
 const mockCalculateBounds = jest.fn();
 
 jest.mock('../../../../application/services/ml_api_service/jobs', () => ({
@@ -192,6 +201,9 @@ describe('DiscoverADManagementFlyout', () => {
     mockWatchProgress.mockReturnValue(mockProgress$.asObservable());
     mockJobsExist.mockResolvedValue({});
     mockJobsSummary.mockResolvedValue([]);
+    mockJobsForIndices.mockResolvedValue({ jobs: [] });
+    // The selected job is found
+    mockJobs.mockImplementation(async ([jobId]: string[]) => [{ job_id: jobId, description: '' }]);
     mockCalculateBounds.mockReturnValue({
       min: { valueOf: () => FULL_RANGE.start },
       max: { valueOf: () => FULL_RANGE.end },
@@ -308,26 +320,28 @@ describe('DiscoverADManagementFlyout', () => {
   });
 
   describe('the section to select a job', () => {
-    const jobFor = (datafeedIndices: string[]) => ({ id: 'job', description: '', datafeedIndices });
-
     it('is shown when there are jobs for the index', async () => {
-      mockJobsSummary.mockResolvedValue([jobFor(['logs-*'])]);
+      mockJobsForIndices.mockResolvedValue({
+        jobs: [{ jobId: 'job', description: '', datafeedIndices: ['logs-*'] }],
+      });
       renderFlyout({ openSuggestions: false });
 
       expect(await screen.findByTestId('mlDiscoverADManagementCurrentSection')).toBeInTheDocument();
+      expect(mockJobsForIndices).toHaveBeenCalledWith(['logs-*']);
+      expect(mockJobsSummary).not.toHaveBeenCalled();
     });
 
     it('is hidden when there are no jobs for the index', async () => {
-      mockJobsSummary.mockResolvedValue([jobFor(['metrics-*'])]);
+      mockJobsForIndices.mockResolvedValue({ jobs: [] });
       renderFlyout({ openSuggestions: false });
 
-      await waitFor(() => expect(mockJobsSummary).toHaveBeenCalled());
+      await waitFor(() => expect(mockJobsForIndices).toHaveBeenCalled());
       expect(screen.getByTestId('mlDiscoverADManagementSuggestSection')).toBeInTheDocument();
       expect(screen.queryByTestId('mlDiscoverADManagementCurrentSection')).not.toBeInTheDocument();
     });
 
     it('is shown when the jobs could not be loaded, so that it can say so', async () => {
-      mockJobsSummary.mockRejectedValue(new Error('boom'));
+      mockJobsForIndices.mockRejectedValue(new Error('boom'));
       renderFlyout({ openSuggestions: false });
 
       expect(await screen.findByTestId('mlDiscoverADManagementCurrentSection')).toBeInTheDocument();

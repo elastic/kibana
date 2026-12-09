@@ -96,6 +96,28 @@ describe('discover anomalies action', () => {
     await done;
   });
 
+  it('loads the anomalies once when a job is selected and shown together, and not when nothing changes', async () => {
+    setShowAnomalies(INDEX_PATTERN, false);
+    const abortController = new AbortController();
+    const onAnomalyRanges = jest.fn();
+    const done = execute(abortController, onAnomalyRanges);
+    await flushPromises();
+
+    // As selecting a job in the flyout does
+    setSelectedJobId(INDEX_PATTERN, 'a');
+    setShowAnomalies(INDEX_PATTERN, true);
+    await flushPromises();
+    expect(mockLoadAnomalyRanges).toHaveBeenCalledTimes(1);
+
+    setShowAnomalies(INDEX_PATTERN, true);
+    setSelectedJobId(INDEX_PATTERN, 'a');
+    await flushPromises();
+    expect(mockLoadAnomalyRanges).toHaveBeenCalledTimes(1);
+
+    abortController.abort();
+    await done;
+  });
+
   it('provides no anomalies while they are hidden, without deselecting the job', async () => {
     setSelectedJobId(INDEX_PATTERN, 'a');
     const abortController = new AbortController();

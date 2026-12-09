@@ -7,8 +7,7 @@
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
-import type { MlSummaryJob } from '@kbn/ml-common-types/anomaly_detection_jobs/summary_job';
-import { filterJobsByIndex } from '../../../../application/components/job_suggestion/filter_jobs_by_index';
+import type { JobForIndices } from '../../../../../common/types/jobs_for_indices';
 import {
   getSelectedJobId$,
   getShowAnomalies$,
@@ -17,35 +16,21 @@ import {
 } from '../../../../application/components/job_suggestion/selected_job';
 import { CurrentJobs } from './current_jobs';
 
-const mockJobsSummary = jest.fn();
+const mockJobsForIndices = jest.fn();
 
 // The same api each render, as the real context gives.
-const mockMlApi = { jobs: { jobsSummary: mockJobsSummary } };
+const mockMlApi = { jobs: { jobsForIndices: mockJobsForIndices } };
 
 jest.mock('../../../../application/contexts/kibana', () => ({
   useMlApi: () => mockMlApi,
 }));
 
-const job = (id: string, datafeedIndices: string[], description = ''): MlSummaryJob =>
-  ({ id, description, datafeedIndices } as MlSummaryJob);
-
-describe('filterJobsByIndex', () => {
-  const jobs = [
-    job('exact', ['logs-*']),
-    job('one-of', ['metrics-*', 'logs-*']),
-    job('joined', ['logs-a', 'logs-b']),
-    job('other', ['metrics-*']),
-    job('none', []),
-  ];
-
-  it('matches an index of the datafeed', () => {
-    expect(filterJobsByIndex(jobs, 'logs-*').map(({ id }) => id)).toEqual(['exact', 'one-of']);
-  });
-
-  it('matches the indices of the datafeed joined together', () => {
-    expect(filterJobsByIndex(jobs, 'logs-a,logs-b').map(({ id }) => id)).toEqual(['joined']);
-  });
+const job = (jobId: string, datafeedIndices: string[], description = ''): JobForIndices => ({
+  jobId,
+  description,
+  datafeedIndices,
 });
+const found = (...jobs: JobForIndices[]) => ({ jobs });
 
 describe('CurrentJobs', () => {
   const renderIt = () =>
@@ -55,27 +40,24 @@ describe('CurrentJobs', () => {
       </I18nProvider>
     );
 
-  it('lists the id and description of the matching jobs', async () => {
-    mockJobsSummary.mockResolvedValue([
-      job('mine', ['logs-*'], 'Watches the logs'),
-      job('theirs', ['metrics-*'], 'Not shown'),
-    ]);
+  it('lists the id and description of the jobs for the indices of the index pattern', async () => {
+    mockJobsForIndices.mockResolvedValue(found(job('mine', ['logs-*'], 'Watches the logs')));
     renderIt();
 
     expect(await screen.findByText('mine')).toBeInTheDocument();
     expect(screen.getByText('Watches the logs')).toBeInTheDocument();
-    expect(screen.queryByText('theirs')).not.toBeInTheDocument();
+    expect(mockJobsForIndices).toHaveBeenCalledWith(['logs-*']);
   });
 
   it('says when there are no jobs', async () => {
-    mockJobsSummary.mockResolvedValue([job('theirs', ['metrics-*'])]);
+    mockJobsForIndices.mockResolvedValue(found());
     renderIt();
 
     expect(await screen.findByTestId('mlDiscoverADManagementCurrentJobsEmpty')).toBeInTheDocument();
   });
 
   it('says when the jobs could not be loaded', async () => {
-    mockJobsSummary.mockRejectedValue(new Error('boom'));
+    mockJobsForIndices.mockRejectedValue(new Error('boom'));
     renderIt();
 
     expect(await screen.findByText('The jobs could not be loaded')).toBeInTheDocument();
@@ -88,7 +70,7 @@ describe('CurrentJobs', () => {
       window.localStorage.clear();
       setSelectedJobId('logs-*', undefined);
       setShowAnomalies('logs-*', true);
-      mockJobsSummary.mockResolvedValue([job('a', ['logs-*']), job('b', ['logs-*'])]);
+      mockJobsForIndices.mockResolvedValue(found(job('a', ['logs-*']), job('b', ['logs-*'])));
     });
 
     it('has no job selected by default', async () => {
@@ -133,7 +115,7 @@ describe('CurrentJobs', () => {
     });
 
     it('does not offer no job when there are no jobs', async () => {
-      mockJobsSummary.mockResolvedValue([]);
+      mockJobsForIndices.mockResolvedValue(found());
       renderIt();
       await screen.findByTestId('mlDiscoverADManagementCurrentJobsEmpty');
       expect(

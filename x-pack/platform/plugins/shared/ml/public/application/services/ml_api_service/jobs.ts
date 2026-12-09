@@ -33,6 +33,7 @@ import type {
   ResetJobsResponse,
 } from '@kbn/ml-common-types/job_service';
 import type { SuggestJobsResponse } from '../../../../common/types/job_suggestions';
+import type { JobsForIndicesResponse } from '../../../../common/types/jobs_for_indices';
 import type { ExistingJobsAndGroups } from '../job_service';
 import type { JobAction } from '../../../../common/constants/job_actions';
 import { useMlKibana } from '../../contexts/kibana';
@@ -223,6 +224,16 @@ export const jobsApiProvider = (httpService: HttpService) => ({
       path: `${ML_INTERNAL_BASE_PATH}/jobs/jobs_exist`,
       method: 'POST',
       body,
+      version: '1',
+    });
+  },
+
+  /** The jobs whose datafeed reads the indices, as one index pattern, or which together make them up. */
+  jobsForIndices(indices: string[]) {
+    return httpService.http<JobsForIndicesResponse>({
+      path: `${ML_INTERNAL_BASE_PATH}/jobs/jobs_for_indices`,
+      method: 'POST',
+      body: JSON.stringify({ indices }),
       version: '1',
     });
   },

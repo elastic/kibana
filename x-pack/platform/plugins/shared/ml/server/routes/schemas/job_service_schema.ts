@@ -157,6 +157,24 @@ export const jobsExistSchema = schema.object({
   allSpaces: schema.maybe(schema.boolean()),
 });
 
+export const jobsForIndicesSchema = schema.object({
+  indices: schema.arrayOf(
+    schema.string({
+      minLength: 1,
+      maxLength: 1000,
+      meta: { description: 'An index name or index pattern.' },
+    }),
+    {
+      minSize: 1,
+      maxSize: 100,
+      meta: {
+        description:
+          'The indices which, as one index pattern, the datafeeds of the jobs read, or which their indices together make up.',
+      },
+    }
+  ),
+});
+
 export const bulkCreateSchema = schema.oneOf([
   schema.arrayOf(
     schema.object({

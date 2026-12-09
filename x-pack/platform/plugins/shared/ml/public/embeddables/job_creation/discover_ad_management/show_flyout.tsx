@@ -23,11 +23,12 @@ export async function showDiscoverADManagementFlyout(
   data: DataPublicPluginStart,
   dashboardService: DashboardStart,
   cps: CPSPluginStart | undefined,
-  { indexPattern, onClose }: DiscoverADManagementContext
+  { indexPattern, dataViewId, onClose }: DiscoverADManagementContext
 ): Promise<void> {
   const Comp: FC<FlyoutComponentProps> = ({ onClose: closeFlyout }) => (
     <DiscoverADManagementFlyout
       indexPattern={indexPattern}
+      dataViewId={dataViewId}
       onClose={() => {
         closeFlyout();
         onClose?.();

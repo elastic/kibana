@@ -6,6 +6,8 @@
  */
 
 import type { DiscoverADAnomalyRange } from '@kbn/ml-ui-actions';
+import { parseInterval } from '@kbn/ml-parse-interval';
+import { extractErrorProperties } from '@kbn/ml-error-utils';
 import type { MlApi } from '../application/services/ml_api_service';
 
 const MIN_ANOMALY_SCORE = 3;
@@ -31,6 +33,19 @@ export const getAnomalyBucketSeconds = ({
   return Math.ceil(spanSeconds / maxBuckets / maxBucketSpan) * maxBucketSpan;
 };
 
+// The job, or undefined when it has been deleted
+const loadJob = async (mlApi: MlApi, jobId: string) => {
+  try {
+    const jobs = await mlApi.jobs.jobs([jobId]);
+    return jobs.find(({ job_id: id }) => id === jobId);
+  } catch (error) {
+    if (extractErrorProperties(error).statusCode === 404) {
+      return undefined;
+    }
+    throw error;
+  }
+};
+
 /**
  * Loads the time ranges, within the time range, in which the job found anomalies.
  */
@@ -45,20 +60,20 @@ export const loadAnomalyRanges = async ({
   timeRange: { from: number; to: number };
   chartWidth?: number;
 }): Promise<DiscoverADAnomalyRange[]> => {
-  // The summaries are not always limited to the job which was asked for
-  const job = (await mlApi.jobs.jobsSummary([jobId])).find(({ id }) => id === jobId);
-  if (!job) {
+  const job = await loadJob(mlApi, jobId);
+  const bucketSpanSeconds = parseInterval(job?.analysis_config.bucket_span ?? '')?.asSeconds();
+  if (!job || bucketSpanSeconds === undefined) {
     return [];
   }
 
   const bucketSeconds = getAnomalyBucketSeconds({
     timeRange,
     chartWidth,
-    bucketSpansSeconds: [job.bucketSpanSeconds],
+    bucketSpansSeconds: [bucketSpanSeconds],
   });
 
   const { overall_buckets: overallBuckets } = await mlApi.overallBuckets({
-    jobId: [job.id],
+    jobId: [jobId],
     topN: 1,
     bucketSpan: `${bucketSeconds}s`,
     start: timeRange.from,
@@ -69,7 +84,7 @@ export const loadAnomalyRanges = async ({
   return (overallBuckets ?? [])
     .filter(({ overall_score: score }) => score >= MIN_ANOMALY_SCORE)
     .map(({ timestamp, overall_score: score }) => ({
-      jobId: job.id,
+      jobId,
       start: timestamp,
       end: timestamp + bucketSeconds * 1000,
       score,

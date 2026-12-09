@@ -9,7 +9,7 @@ import React, { useEffect, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import {
-  EuiButton,
+  EuiButtonEmpty,
   EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
@@ -19,10 +19,13 @@ import {
   EuiText,
   EuiToolTip,
 } from '@elastic/eui';
+import type { Filter } from '@kbn/es-query';
 import { ML_APP_LOCATOR } from '@kbn/ml-common-types/locator_app_locator';
 import { ML_PAGES } from '@kbn/ml-common-types/locator_ml_pages';
+import { extractErrorProperties } from '@kbn/ml-error-utils';
 import { useMlApi, useMlKibana } from '../../../../application/contexts/kibana';
 import { MlManagementLocatorInternal } from '../../../../locator/ml_management_locator';
+import { getFiltersForDSLQuery } from '../../../../../common/util/job_utils';
 import {
   useSelectedJobId,
   useShowAnomalies,
@@ -41,16 +44,19 @@ const showAnomaliesLabel = i18n.translate(
 
 interface Props {
   indexPattern: string;
+  /** Discover's data view, which the filter of the job's query is for */
+  dataViewId?: string;
 }
 
 /** The job whose results are shown on the chart, which is nothing when there is no job selected. */
-export const SelectedJob: FC<Props> = ({ indexPattern }) => {
+export const SelectedJob: FC<Props> = ({ indexPattern, dataViewId }) => {
   const mlApi = useMlApi();
   const {
     services: {
       share,
       data: {
         query: {
+          filterManager,
           timefilter: { timefilter },
         },
       },
@@ -59,6 +65,8 @@ export const SelectedJob: FC<Props> = ({ indexPattern }) => {
   const [selectedJobId, selectJob] = useSelectedJobId(indexPattern);
   const [showAnomalies, setShowAnomalies] = useShowAnomalies(indexPattern);
   const [description, setDescription] = useState<{ jobId: string; text: string }>();
+  // The query of the job's datafeed, as filters for Discover, which are none when it does not filter the data
+  const [queryFilters, setQueryFilters] = useState<{ jobId: string; filters: Filter[] }>();
   const [explorerUrl, setExplorerUrl] = useState<{ jobId: string; url: string }>();
   const [manageUrl, setManageUrl] = useState<{ jobId: string; url: string }>();
 
@@ -68,23 +76,33 @@ export const SelectedJob: FC<Props> = ({ indexPattern }) => {
     }
     let isCurrent = true;
     mlApi.jobs
-      .jobsSummary([selectedJobId])
+      .jobs([selectedJobId])
       .then((jobs) => {
         if (!isCurrent) return;
-        const job = jobs.find(({ id }) => id === selectedJobId);
-        if (job) {
-          setDescription({ jobId: job.id, text: job.description });
+        const job = jobs.find(({ job_id: id }) => id === selectedJobId);
+        if (!job) {
+          // The job has been deleted since it was selected
+          selectJob(undefined);
           return;
         }
-        // The job has been deleted since it was selected
-        selectJob(undefined);
+        setDescription({ jobId: job.job_id, text: job.description ?? '' });
+        const query = job.datafeed_config?.query;
+        setQueryFilters({
+          jobId: job.job_id,
+          filters: query ? getFiltersForDSLQuery(query, dataViewId, job.job_id) : [],
+        });
       })
-      // The id is shown without a description, and stays selected
-      .catch(() => {});
+      .catch((error) => {
+        // A job which has been deleted is not found. Otherwise the id is shown without
+        // a description, and stays selected.
+        if (isCurrent && extractErrorProperties(error).statusCode === 404) {
+          selectJob(undefined);
+        }
+      });
     return () => {
       isCurrent = false;
     };
-  }, [mlApi, selectedJobId, selectJob]);
+  }, [mlApi, selectedJobId, selectJob, dataViewId]);
 
   // The page is for the time range of the chart, which is not known to the page which is opened in another tab
   useEffect(() => {
@@ -136,6 +154,7 @@ export const SelectedJob: FC<Props> = ({ indexPattern }) => {
   const text = description?.jobId === selectedJobId ? description.text : undefined;
   const url = explorerUrl?.jobId === selectedJobId ? explorerUrl.url : undefined;
   const jobsListUrl = manageUrl?.jobId === selectedJobId ? manageUrl.url : undefined;
+  const filters = queryFilters?.jobId === selectedJobId ? queryFilters.filters : [];
 
   return (
     <>
@@ -169,14 +188,14 @@ export const SelectedJob: FC<Props> = ({ indexPattern }) => {
                 {text}
               </EuiText>
             ) : null}
-            {url || jobsListUrl ? (
+            {url || jobsListUrl || filters.length > 0 ? (
               <>
                 <EuiSpacer size="s" />
                 <EuiFlexGroup gutterSize="s" wrap responsive={false}>
                   {jobsListUrl ? (
                     <EuiFlexItem grow={false}>
-                      <EuiButton
-                        size="s"
+                      <EuiButtonEmpty
+                        size="xs"
                         iconType="external"
                         iconSide="right"
                         href={jobsListUrl}
@@ -187,13 +206,13 @@ export const SelectedJob: FC<Props> = ({ indexPattern }) => {
                           id="xpack.ml.discoverADManagementFlyout.manageJobButton"
                           defaultMessage="Manage job"
                         />
-                      </EuiButton>
+                      </EuiButtonEmpty>
                     </EuiFlexItem>
                   ) : null}
                   {url ? (
                     <EuiFlexItem grow={false}>
-                      <EuiButton
-                        size="s"
+                      <EuiButtonEmpty
+                        size="xs"
                         iconType="external"
                         iconSide="right"
                         href={url}
@@ -204,7 +223,22 @@ export const SelectedJob: FC<Props> = ({ indexPattern }) => {
                           id="xpack.ml.discoverADManagementFlyout.viewInAnomalyExplorerButton"
                           defaultMessage="View in Anomaly Explorer"
                         />
-                      </EuiButton>
+                      </EuiButtonEmpty>
+                    </EuiFlexItem>
+                  ) : null}
+                  {filters.length > 0 ? (
+                    <EuiFlexItem grow={false}>
+                      <EuiButtonEmpty
+                        size="xs"
+                        iconType="filter"
+                        onClick={() => filterManager.addFilters(filters)}
+                        data-test-subj="mlDiscoverADManagementSelectedJobApplyQuery"
+                      >
+                        <FormattedMessage
+                          id="xpack.ml.discoverADManagementFlyout.applyJobQueryButton"
+                          defaultMessage="Apply job query"
+                        />
+                      </EuiButtonEmpty>
                     </EuiFlexItem>
                   ) : null}
                 </EuiFlexGroup>

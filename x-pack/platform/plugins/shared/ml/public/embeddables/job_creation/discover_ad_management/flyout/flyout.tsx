@@ -40,7 +40,6 @@ import { useSuggestionHistory } from '../../../../application/components/job_sug
 import { SuggestionBadges } from '../../../../application/components/job_suggestion/suggestion_badges';
 import { SuggestionStatus } from '../../../../application/components/job_suggestion/suggestion_status';
 import { CurrentJobs } from './current_jobs';
-import { filterJobsByIndex } from '../../../../application/components/job_suggestion/filter_jobs_by_index';
 import { SelectedJob } from './selected_job';
 import { JobConfigStep } from './job_config_step';
 import { SlidingPanels } from './sliding_panels';
@@ -61,6 +60,8 @@ const TEST_SUBJ_PREFIX = 'mlDiscoverADManagement';
 interface Props {
   onClose: () => void;
   indexPattern: string;
+  /** Discover's data view, when it shows one rather than an ES|QL query */
+  dataViewId?: string;
 }
 
 interface ListedSuggestion {
@@ -75,7 +76,7 @@ const toListed = (source: string, suggestions: JobSuggestion[]): ListedSuggestio
     suggestion,
   }));
 
-export const DiscoverADManagementFlyout: FC<Props> = ({ onClose, indexPattern }) => {
+export const DiscoverADManagementFlyout: FC<Props> = ({ onClose, indexPattern, dataViewId }) => {
   const {
     services: {
       data: {
@@ -104,10 +105,8 @@ export const DiscoverADManagementFlyout: FC<Props> = ({ onClose, indexPattern })
   useEffect(() => {
     let isCurrent = true;
     mlApi.jobs
-      .jobsSummary([])
-      .then(
-        (jobs) => isCurrent && setHasJobsToSelect(filterJobsByIndex(jobs, indexPattern).length > 0)
-      )
+      .jobsForIndices(indexPattern.split(','))
+      .then(({ jobs }) => isCurrent && setHasJobsToSelect(jobs.length > 0))
       .catch(() => isCurrent && setHasJobsToSelect(true));
     return () => {
       isCurrent = false;
@@ -356,7 +355,7 @@ export const DiscoverADManagementFlyout: FC<Props> = ({ onClose, indexPattern })
 
   const home = (
     <>
-      <SelectedJob indexPattern={indexPattern} />
+      <SelectedJob indexPattern={indexPattern} dataViewId={dataViewId} />
       {hasJobsToSelect ? (
         <>
           {renderSectionCard(

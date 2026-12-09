@@ -27,46 +27,51 @@ describe('getAnomalyBucketSeconds', () => {
 });
 
 describe('loadAnomalyRanges', () => {
-  const createMlApi = (
-    overallBuckets: unknown[] = [],
-    jobs: unknown[] = [{ id: 'mine', bucketSpanSeconds: 900 }]
-  ) =>
+  const job = (jobId: string, bucketSpan: string) => ({
+    job_id: jobId,
+    analysis_config: { bucket_span: bucketSpan },
+  });
+  const createMlApi = (overallBuckets: unknown[] = [], jobs: unknown[] = [job('mine', '15m')]) =>
     ({
-      jobs: { jobsSummary: jest.fn().mockResolvedValue(jobs) },
+      jobs: { jobs: jest.fn().mockResolvedValue(jobs) },
       overallBuckets: jest.fn().mockResolvedValue({ overall_buckets: overallBuckets }),
-    } as unknown as jest.Mocked<MlApi>);
+    }) as unknown as jest.Mocked<MlApi>;
 
-  it('returns no ranges, without loading scores, when there is no such job', async () => {
-    const mlApi = createMlApi([], []);
+  it('returns no ranges, without loading scores, when the job is not among those found', async () => {
+    const mlApi = createMlApi([], [job('other', '15m')]);
     expect(await loadAnomalyRanges({ mlApi, jobId: 'mine', timeRange })).toEqual([]);
     expect(mlApi.overallBuckets).not.toHaveBeenCalled();
   });
 
-  it('loads the scores of the job which was asked for, when the summaries are of other jobs too', async () => {
-    const mlApi = createMlApi(
-      [],
-      [
-        { id: 'first', bucketSpanSeconds: 3600 },
-        { id: 'mine', bucketSpanSeconds: 900 },
-        { id: 'last', bucketSpanSeconds: 7200 },
-      ]
-    );
+  it('returns no ranges, without loading scores, when the job has been deleted', async () => {
+    const mlApi = createMlApi();
+    (mlApi.jobs.jobs as jest.Mock).mockRejectedValue({
+      body: { statusCode: 404, message: 'No known job' },
+    });
+    expect(await loadAnomalyRanges({ mlApi, jobId: 'mine', timeRange })).toEqual([]);
+    expect(mlApi.overallBuckets).not.toHaveBeenCalled();
+  });
+
+  it('fails when the job could not be loaded for another reason', async () => {
+    const mlApi = createMlApi();
+    (mlApi.jobs.jobs as jest.Mock).mockRejectedValue(new Error('boom'));
+    await expect(loadAnomalyRanges({ mlApi, jobId: 'mine', timeRange })).rejects.toThrow('boom');
+  });
+
+  it("uses the job's bucket span, in seconds", async () => {
+    const mlApi = createMlApi([], [job('mine', '2h')]);
     await loadAnomalyRanges({ mlApi, jobId: 'mine', timeRange });
     expect(mlApi.overallBuckets).toHaveBeenCalledWith(
-      expect.objectContaining({ jobId: ['mine'], bucketSpan: '900s' })
+      expect.objectContaining({ bucketSpan: expect.stringMatching(/^\d+s$/) })
     );
-  });
-
-  it('returns no ranges when the summaries are only of other jobs', async () => {
-    const mlApi = createMlApi([], [{ id: 'other', bucketSpanSeconds: 900 }]);
-    expect(await loadAnomalyRanges({ mlApi, jobId: 'mine', timeRange })).toEqual([]);
-    expect(mlApi.overallBuckets).not.toHaveBeenCalled();
+    const [[{ bucketSpan }]] = (mlApi.overallBuckets as jest.Mock).mock.calls;
+    expect(parseInt(bucketSpan, 10) % 7200).toBe(0);
   });
 
   it('loads the scores of the job', async () => {
     const mlApi = createMlApi();
     await loadAnomalyRanges({ mlApi, jobId: 'mine', timeRange });
-    expect(mlApi.jobs.jobsSummary).toHaveBeenCalledWith(['mine']);
+    expect(mlApi.jobs.jobs).toHaveBeenCalledWith(['mine']);
     expect(mlApi.overallBuckets).toHaveBeenCalledWith(
       expect.objectContaining({
         jobId: ['mine'],

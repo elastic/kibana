@@ -9,11 +9,10 @@ import React, { useEffect, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { EuiCheckableCard, EuiLoadingSpinner, EuiSpacer, EuiText } from '@elastic/eui';
-import type { MlSummaryJob } from '@kbn/ml-common-types/anomaly_detection_jobs/summary_job';
 import { extractErrorMessage } from '@kbn/ml-error-utils';
 import { KbnDangerCallout } from '@kbn/ui-callout';
+import type { JobForIndices } from '../../../../../common/types/jobs_for_indices';
 import { useMlApi } from '../../../../application/contexts/kibana';
-import { filterJobsByIndex } from '../../../../application/components/job_suggestion/filter_jobs_by_index';
 import {
   useSelectedJobId,
   useShowAnomalies,
@@ -26,7 +25,7 @@ interface Props {
 type State =
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'loaded'; jobs: MlSummaryJob[] };
+  | { status: 'loaded'; jobs: JobForIndices[] };
 
 export const CurrentJobs: FC<Props> = ({ indexPattern }) => {
   const mlApi = useMlApi();
@@ -43,9 +42,9 @@ export const CurrentJobs: FC<Props> = ({ indexPattern }) => {
     let isCurrent = true;
     setState({ status: 'loading' });
     mlApi.jobs
-      .jobsSummary([])
-      .then((jobs) => {
-        if (isCurrent) setState({ status: 'loaded', jobs: filterJobsByIndex(jobs, indexPattern) });
+      .jobsForIndices(indexPattern.split(','))
+      .then(({ jobs }) => {
+        if (isCurrent) setState({ status: 'loaded', jobs });
       })
       .catch((error) => {
         if (isCurrent) setState({ status: 'error', message: extractErrorMessage(error) });
@@ -105,7 +104,7 @@ export const CurrentJobs: FC<Props> = ({ indexPattern }) => {
         </>
       )}
       {state.status === 'loaded' &&
-        state.jobs.map(({ id, description }) => (
+        state.jobs.map(({ jobId: id, description }) => (
           <React.Fragment key={id}>
             <EuiCheckableCard
               id={`mlDiscoverADManagementCurrentJob-${id}`}

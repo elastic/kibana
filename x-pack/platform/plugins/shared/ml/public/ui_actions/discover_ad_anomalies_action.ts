@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { combineLatest } from 'rxjs';
+import { asapScheduler, combineLatest, debounceTime, distinctUntilChanged } from 'rxjs';
 import { i18n } from '@kbn/i18n';
 import type {
   ActionExecutionContext,
@@ -59,10 +59,12 @@ export function createDiscoverADAnomaliesAction(
       };
 
       await new Promise<void>((resolve) => {
-        const subscription = combineLatest([
+        const selection$ = combineLatest([
           getSelectedJobId$(indexPattern),
           getShowAnomalies$(indexPattern),
-        ]).subscribe(([jobId, showAnomalies]) => {
+        ]);
+        // The chart is told of every change straight away, as it shows the selection
+        const selectionSubscription = selection$.subscribe(([jobId, showAnomalies]) => {
           if (!signal?.aborted) {
             onJobSelection?.({
               jobId,
@@ -70,10 +72,22 @@ export function createDiscoverADAnomaliesAction(
               setShowAnomalies: (show) => setShowAnomalies(indexPattern, show),
             });
           }
-          provideAnomalyRanges(jobId, showAnomalies).catch(() => {});
         });
+        // Selecting a job also shows its anomalies, which is one change rather than two, and
+        // setting either to what it already is changes nothing, so neither loads them twice
+        const loadSubscription = selection$
+          .pipe(
+            debounceTime(0, asapScheduler),
+            distinctUntilChanged(
+              ([prevJobId, prevShow], [jobId, show]) => prevJobId === jobId && prevShow === show
+            )
+          )
+          .subscribe(([jobId, showAnomalies]) => {
+            provideAnomalyRanges(jobId, showAnomalies).catch(() => {});
+          });
         const stop = () => {
-          subscription.unsubscribe();
+          selectionSubscription.unsubscribe();
+          loadSubscription.unsubscribe();
           resolve();
         };
         if (signal?.aborted) {

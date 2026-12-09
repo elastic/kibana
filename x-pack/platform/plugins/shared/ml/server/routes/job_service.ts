@@ -34,6 +34,7 @@ import {
   bulkUpdateProjectRoutingSchema,
   suggestJobsSchema,
   summarizeAnomalySchema,
+  jobsForIndicesSchema,
 } from './schemas/job_service_schema';
 
 import { jobForCloningSchema, jobIdSchema } from './schemas/anomaly_detectors_schema';
@@ -41,6 +42,7 @@ import { jobForCloningSchema, jobIdSchema } from './schemas/anomaly_detectors_sc
 import { jobServiceProvider } from '../models/job_service';
 import { suggestJobs } from '../models/job_service/job_suggestions';
 import { summarizeAnomaly } from '../models/job_service/anomaly_summary';
+import { jobsForIndices } from '../models/job_service/jobs_for_indices';
 import { dataRecognizerFactory } from '../models/data_recognizer';
 
 // Suggesting jobs makes several model calls, which takes longer than the default socket timeout.
@@ -372,6 +374,38 @@ export function jobServiceRoutes(
           }
         }
       )
+    );
+
+  router.versioned
+    .post({
+      path: `${ML_INTERNAL_BASE_PATH}/jobs/jobs_for_indices`,
+      access: 'internal',
+      security: {
+        authz: {
+          requiredPrivileges: ['ml:canGetJobs'],
+        },
+      },
+      summary: 'Jobs for indices',
+      description:
+        'Returns the anomaly detection jobs whose datafeed reads the specified indices, with their descriptions.',
+    })
+    .addVersion(
+      {
+        version: '1',
+        validate: {
+          request: {
+            body: jobsForIndicesSchema,
+          },
+        },
+      },
+      routeGuard.fullLicenseAPIGuard(async ({ mlClient, request, response }) => {
+        try {
+          const jobs = await jobsForIndices(mlClient, request.body.indices);
+          return response.ok({ body: { jobs } });
+        } catch (e) {
+          return response.customError(wrapError(e));
+        }
+      })
     );
 
   router.versioned
