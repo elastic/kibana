@@ -359,6 +359,13 @@ connection drops, so an idle cluster reads as not connected in `_remote/info` un
   selected clusters, the `_index` of the hit (`eu-west:digital-experience-sessions-browser-1-…`)
   names the cluster that owns it, and the session's events are read from that cluster only. The
   replay records are read across the selected clusters, as one session's sit on one of them.
+- **Links to the remote Kibana.** The summaries carry `kibana_url`, the public base URL of the
+  Kibana that built them (`server.publicBaseUrl`; left out when it is not set), so the header of a
+  session of another cluster has an "Open in <cluster>" item. The field was added without a
+  `SESSIONS_VERSION` bump, as sessions have not shipped, so a summary has it once its session gets
+  new events or the index is rebuilt, and it is mapped only in indices created after the change.
+  Older summaries have none, and their sessions have no such item until then. The session detail
+  and list read it from `_source`, so the missing mapping costs nothing.
 - **Left on this cluster:** the summaries task and its source checks, the ingest estimate, and
   scheduled scorecard reports, which have no request to read the space's settings from.
 - **Privileges.** Users need what the docs name for cross-cluster search on each remote cluster:
