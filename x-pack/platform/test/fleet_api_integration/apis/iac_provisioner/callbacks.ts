@@ -480,6 +480,72 @@ export default function (providerContext: FtrProviderContext) {
           .send({ provider: 'aws', cloud_connector_id: 'no-such-connector', ...TEMPLATE })
           .expect(404);
       });
+
+      it('refuses a record for an identity of another space', async () => {
+        const spaceId = 'iac-callback-other-space';
+        await supertest
+          .post('/api/spaces/space')
+          .set('kbn-xsrf', 'xxxx')
+          .send({ name: spaceId, id: spaceId, disabledFeatures: [] })
+          .expect(200);
+        try {
+          const { body } = await supertest
+            .post(`/s/${spaceId}/api/fleet/cloud_connectors`)
+            .set('kbn-xsrf', 'xxxx')
+            .send({
+              name: `arn:aws:iam::${ACCOUNT}:role/iac-test-role-other-space`,
+              cloudProvider: 'aws',
+              vars: {
+                role_arn: { value: UPDATE_PAYLOAD.role_arn, type: 'text' },
+                external_id: {
+                  type: 'password',
+                  value: { id: 'iacTestExternalId123', isSecretRef: true },
+                },
+              },
+              iac_deployment_id: UPDATE_PAYLOAD.stack_arn,
+            })
+            .expect(200);
+
+          // The record is made in the default space; the identity is not there.
+          await supertest
+            .post(CALLBACKS_PATH)
+            .set(INTERNAL_ROUTE_HEADERS)
+            .send({ provider: 'aws', cloud_connector_id: body.item.id, ...TEMPLATE })
+            .expect(404);
+        } finally {
+          await supertest.delete(`/api/spaces/space/${spaceId}`).set('kbn-xsrf', 'xxxx');
+        }
+      });
+
+      it('turns the report away once the identity has been deleted', async () => {
+        const connectorId = await createAwsCloudConnector(supertest, {
+          iac_deployment_id: UPDATE_PAYLOAD.stack_arn,
+        });
+        const { item, token } = await createCallback({
+          cloud_connector_id: connectorId,
+          ...TEMPLATE,
+        });
+        await supertest
+          .delete(`/api/fleet/cloud_connectors/${connectorId}`)
+          .set('kbn-xsrf', 'xxxx')
+          .expect(200);
+
+        await receive(item.id, token, UPDATE_PAYLOAD).expect(410);
+
+        // Nothing was claimed or created for it.
+        const { body } = await supertest
+          .get(`${CALLBACKS_PATH}/${item.id}`)
+          .set(INTERNAL_ROUTE_HEADERS)
+          .expect(200);
+        expect(body.item.status).to.be('pending');
+        const connectors = await supertest
+          .get('/api/fleet/cloud_connectors')
+          .set('kbn-xsrf', 'xxxx')
+          .expect(200);
+        expect(
+          connectors.body.items.filter((c: { id: string }) => c.id === item.id)
+        ).to.have.length(0);
+      });
     });
 
     it('cancels a pending record, so a late report is turned away', async () => {

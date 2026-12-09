@@ -908,15 +908,69 @@ describe('IacKeyCheck', () => {
       expect(getLaunchStackParams()).toBeUndefined();
     });
 
-    it('says it is waiting for the stack to report while the record is pending', async () => {
+    it('says it is waiting for the stack to report once the update is launched and its record is pending', async () => {
       mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
       setCallback({ status: 'pending' });
+      let capturedOnTemplateRendered: ((r: TemplateRendered) => void) | undefined;
+      mockUseCloudConnectorTemplate.mockImplementation(({ onTemplateRendered }) => {
+        capturedOnTemplateRendered = onTemplateRendered;
+        return {
+          launchButtonProps: { onClick: mockLaunchOnClick },
+          isDisabled: false,
+          isGeneratingTemplate: false,
+          clearIacConfirm: jest.fn(),
+          isIacProvisionerEnabled: true,
+        };
+      });
 
       renderWithIntl(<IacKeyCheck {...defaultProps} />);
+
+      // The record is made before the console opens; nothing is waiting until it has.
+      expect(
+        screen.queryByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.WAITING_FOR_REPORT)
+      ).not.toBeInTheDocument();
+
+      await act(async () => {
+        capturedOnTemplateRendered?.({
+          key: 'sha256:new',
+          integrations: [],
+          ...RENDERED_BLUEPRINT,
+        });
+      });
 
       expect(
         await screen.findByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.WAITING_FOR_REPORT)
       ).toHaveTextContent('Waiting for CloudFormation to report the updated stack');
+    });
+
+    it('retires the record when the launch failed after the record was made', async () => {
+      mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
+      const cancel = jest.fn().mockResolvedValue('cancelled');
+      setCallback({ status: 'pending', cancel });
+      // The console did not open (pop-up blocked), or the stack ARN made no update link: the
+      // record was created on the way, and the stack it waits for was never launched.
+      mockUseCloudConnectorTemplate.mockReturnValue({
+        launchButtonProps: { onClick: mockLaunchOnClick },
+        isDisabled: false,
+        isGeneratingTemplate: false,
+        clearIacConfirm: jest.fn(),
+        templateGenerationError: 'The console could not be opened',
+        isIacProvisionerEnabled: true,
+      });
+
+      renderWithIntl(<IacKeyCheck {...defaultProps} />);
+
+      await waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
+    });
+
+    it('keeps the record while the launch has not failed', () => {
+      mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
+      const cancel = jest.fn().mockResolvedValue('cancelled');
+      setCallback({ status: 'pending', cancel });
+
+      renderWithIntl(<IacKeyCheck {...defaultProps} />);
+
+      expect(cancel).not.toHaveBeenCalled();
     });
 
     it('does not claim to be waiting once the wait is over without a report', () => {
@@ -954,6 +1008,25 @@ describe('IacKeyCheck', () => {
 
       rerender(withProviders(<IacKeyCheck {...defaultProps} />));
       expect(mockToastSuccess).toHaveBeenCalledTimes(1);
+    });
+
+    it('handles the report of a relaunch for the same identity as a report of its own', async () => {
+      mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
+      const getLaunchStackParams = captureGetLaunchStackParams();
+      const reported = { id: 'connector-1', name: 'my-identity' };
+      setCallback({ status: 'received', created: reported });
+
+      const { rerender } = renderWithIntl(<IacKeyCheck {...defaultProps} />);
+      await waitFor(() => expect(mockToastSuccess).toHaveBeenCalledTimes(1));
+
+      // Update stays available after a report; a relaunch makes a new record for the identity.
+      await act(async () => {
+        await getLaunchStackParams()?.(RENDERED_IAC);
+      });
+      setCallback({ status: 'received', created: { ...reported } });
+      rerender(withProviders(<IacKeyCheck {...defaultProps} />));
+
+      await waitFor(() => expect(mockToastSuccess).toHaveBeenCalledTimes(2));
     });
   });
 
