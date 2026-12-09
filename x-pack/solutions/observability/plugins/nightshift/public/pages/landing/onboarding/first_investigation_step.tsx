@@ -171,9 +171,6 @@ export function OnboardingFirstInvestigationStep({
   );
 }
 
-const CANDIDATES_TITLE = i18n.translate('xpack.nightshift.onboarding.candidates.title', {
-  defaultMessage: 'Things to investigate',
-});
 const CHECK_LABEL = i18n.translate('xpack.nightshift.onboarding.candidates.checkButton', {
   defaultMessage: 'Check for new things to investigate',
 });
@@ -260,14 +257,11 @@ export function InvestigationCandidates({
         css={css`
           display: flex;
           align-items: center;
-          justify-content: space-between;
+          justify-content: flex-end;
           gap: ${euiTheme.size.s};
           margin-bottom: ${euiTheme.size.s};
         `}
       >
-        <EuiTitle size="xs">
-          <h4>{CANDIDATES_TITLE}</h4>
-        </EuiTitle>
         <EuiButtonEmpty
           size="xs"
           color="text"
