@@ -64,6 +64,41 @@ describe('getTimeGrid', () => {
     expect(grid.endMs).toBe(Date.parse(from) + 1);
   });
 
+  describe('with a resolution of the data', () => {
+    const MINUTE = 60_000;
+
+    it('is the same grid without one, or with one of a millisecond', () => {
+      expect(getTimeGrid(from, to, 70, 1)).toEqual(getTimeGrid(from, to, 70));
+    });
+
+    it('makes each column a whole number of it wide, with fewer columns than the target', () => {
+      // An hour in 70 columns would be 51,429 ms a column: a minute is the least it can tell.
+      const grid = getTimeGrid(from, to, 70, MINUTE);
+      expect(grid.binMs).toBe(MINUTE);
+      expect(grid.bins).toBe(60);
+      // A day in 70 columns: 20.57 minutes each, rounded up to 21 whole ones.
+      const day = getTimeGrid(from, '2026-10-27T10:00:00.000Z', 70, MINUTE);
+      expect(day.binMs).toBe(21 * MINUTE);
+      expect(day.bins).toBeLessThanOrEqual(70);
+    });
+
+    it('still aligns the columns and covers the range', () => {
+      const grid = getTimeGrid('2026-10-30T15:53:12.552Z', '2026-10-30T16:08:12.552Z', 120, MINUTE);
+      expect(grid.binMs).toBe(MINUTE);
+      expect(grid.fromMs % MINUTE).toBe(0);
+      expect(grid.fromMs).toBeLessThanOrEqual(grid.startMs);
+      expect(grid.fromMs + grid.bins * grid.binMs).toBeGreaterThanOrEqual(grid.endMs);
+      // 15:53 to 16:08 and 12 s: sixteen minutes hold a part of the range.
+      expect(grid.bins).toBe(16);
+    });
+
+    it('has one column for a range shorter than it', () => {
+      const grid = getTimeGrid(from, '2026-10-26T10:00:20.000Z', 60, MINUTE);
+      expect(grid.binMs).toBe(MINUTE);
+      expect(grid.bins).toBe(1);
+    });
+  });
+
   describe('timeToEdge', () => {
     it('is the plain position among the columns, while the columns are inside the range', () => {
       const grid = getTimeGrid(from, to, 60);

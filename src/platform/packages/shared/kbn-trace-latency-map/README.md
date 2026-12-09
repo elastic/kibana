@@ -5,8 +5,8 @@ Opacity is how many spans are in a cell, hue is how many of them failed. The use
 then moves or resizes it (pointer or keyboard), and the region becomes an ES|QL condition the host
 uses: filter a table, rewrite a query, hand it to another tool. The component never navigates.
 
-It is self-contained: data comes through an injected `runEsql`, and the package imports no APM,
-Discover or Lens code.
+It is self-contained: data comes through an injected `runEsql` (or a host's `loader`, see
+[Host-loaded data](#host-loaded-data)), and the package imports no APM, Discover or Lens code.
 
 ```tsx
 <LatencyMap
@@ -33,6 +33,43 @@ Duration and outcome are normalized across classic APM, legacy APM and OTel in
 **nanoseconds** everywhere (`minDuration`, `maxDuration`, `DurationStats`): OTel's own unit, with
 APM microseconds converted at the edge of the query.
 
+## Host-loaded data
+
+ES|QL cannot bin every kind of data: pre-aggregated duration histograms, such as APM's transaction
+metrics, have no duration per document to put in a row. A host with such data renders
+`HostLoadedLatencyMap`, the same map with a `loader` in place of `runEsql`, and loads the same two
+steps from its own API:
+
+```tsx
+<HostLoadedLatencyMap
+  source={{ timeRange: { from, to }, contextKey: JSON.stringify({ environment, kuery }) }}
+  loader={{
+    loadStats: (source, { signal }) => fetchStats(source.timeRange, signal),
+    loadCells: (source, { timeGrid, rowEdges }, { signal }) =>
+      fetchCells(source.timeRange, timeGrid, rowEdges, signal),
+  }}
+  timeResolutionMs={60_000}
+  unit="traces"
+  selection={selection}
+  onSelectionCommit={(next) => setSelection(next)}
+/>
+```
+
+- `loadStats` returns the `DurationStats` of the range, in nanoseconds. No spans means an empty map,
+  and the cells are not asked for.
+- `loadCells` is given the time columns (`fromMs`, `binMs`, `bins`, epoch-aligned) and the start of
+  each duration row in nanoseconds, and returns the counts of the cells that have spans. The first
+  row also takes anything faster than its start, the last anything slower.
+- What the host reads beyond the time range (its own filters, its environment) goes into
+  `source.contextKey`: the map loads again when the source changes, and caches by it.
+- `timeResolutionMs` is how finely the data tells time apart. Columns are a whole number of it
+  wide, so a map of per-minute metrics never has a column of half a minute.
+- Nothing is sampled, and there are no duration groups (`onFocusOperation`). Selections, the errors
+  filter, the keyboard and the ES|QL condition of a selection work as in `LatencyMap`; a host that
+  cannot run the condition uses the selection itself.
+
+`LatencyMap` and its props are unchanged by this: a host that runs ES|QL passes `runEsql` as before.
+
 ## Selections
 
 A committed selection is always a whole number of cells, so what is highlighted, what the tooltip
@@ -45,4 +82,4 @@ hosts that restore a selection from the URL.
 - `src/geometry`, `src/selection/{gesture,keyboard}.ts`: pure pixel, cell and interaction logic.
 - `src/hooks`, `src/components`: React.
 - `src/components/latency_map.stories.tsx`: Storybook with a fake `runEsql` producing bimodal, moving, burst and outlier
-  patterns. `node scripts/storybook trace_latency_map`.
+  patterns, and a fake `loader` for the host-loaded stories. `node scripts/storybook trace_latency_map`.
