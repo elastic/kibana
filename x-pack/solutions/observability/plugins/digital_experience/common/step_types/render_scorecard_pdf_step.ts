@@ -14,6 +14,7 @@ import {
   ReportLinksSchema,
   ScorecardReportSchema,
 } from './get_scorecard_report_step';
+import { MAX_PDF_BYTES } from '../report_link';
 import { PdfAttachmentSchema } from './pdf_attachment';
 
 export const RenderScorecardPdfStepTypeId = 'digital-experience.renderScorecardPdf';
@@ -75,12 +76,13 @@ export const renderScorecardPdfStepCommonDefinition: CommonStepDefinition<
   documentation: {
     details: i18n.translate('xpack.digitalExperience.workflows.renderScorecardPdf.details', {
       defaultMessage:
-        'Renders the {report} of the scorecard step as a PDF, with the {links} of the step as links back to Kibana. The {attachments} of the output are for an email step. A PDF over 3 MB is rendered in a compact version, and left out when that is over as well: {detail} says which, so the other deliveries can check it.',
+        'Renders the {report} of the scorecard step as a PDF, with the {links} of the step as links back to Kibana. The {attachments} of the output are for an email step. A PDF over {limit} is rendered in a compact version, and left out when that is over as well: {detail} says which, so the other deliveries can check it.',
       values: {
         report: '`report`',
         links: '`links`',
         attachments: '`attachments`',
         detail: '`detail`',
+        limit: `${MAX_PDF_BYTES / (1024 * 1024)} MB`,
       },
     }),
     examples: [

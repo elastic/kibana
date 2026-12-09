@@ -14,6 +14,7 @@ import { CHANGE_UNITS } from '../negligible_change';
 import { OVERVIEW_KUERY_MAX_LENGTH } from '../overview_filters';
 import { OVERVIEW_FILTERS_PARAM_MAX_LENGTH } from '../overview_filters_param';
 import { environmentParam, serviceNameParam } from '../param_schemas';
+import { MAX_REPORT_LINK_LENGTH, REPORT_LINK_PATTERN } from '../report_link';
 import {
   ASSESSED_CORE_WEB_VITALS,
   CORE_WEB_VITALS_ASSESSMENT_STATUSES,
@@ -133,15 +134,12 @@ const MeasureSchema = lazySchema(() =>
   })
 );
 
-/** The longest link: the scorecard's filters are in its URL. */
-const MAX_LINK_LENGTH = 4096;
-
 /** A link a report can carry: absolute, http(s) and plain ASCII, which a PDF link and an email both take as is. */
 export const ReportLinkSchema = lazySchema(() =>
   z
     .string()
-    .max(MAX_LINK_LENGTH)
-    .regex(/^https?:\/\/[\x21-\x7e]+$/, 'Must be an absolute http(s) URL of printable ASCII.')
+    .max(MAX_REPORT_LINK_LENGTH)
+    .regex(REPORT_LINK_PATTERN, 'Must be an absolute http(s) URL of printable ASCII.')
 );
 
 /** Where a report links to in Kibana: the live scorecard, and the scorecard of each worst page. */

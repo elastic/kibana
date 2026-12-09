@@ -7,6 +7,7 @@
 
 import type { PDFFont, PDFPage } from 'pdf-lib';
 import { PDFDocument, PDFHexString, StandardFonts, rgb } from 'pdf-lib';
+import { REPORT_LINK_PATTERN } from '../../../../common/report_link';
 
 /**
  * A report as a designed PDF, drawn from data with no screenshot: a header with the subject and
@@ -172,8 +173,9 @@ const fit = (font: PDFFont, size: number, text: string, maxWidth: number): strin
   return `${safe.slice(0, low)}${ELLIPSIS}`;
 };
 
-/** What a PDF link can safely open: a plain ASCII http(s) URL, which a PDF string holds as is. */
-const SAFE_LINK = /^https?:\/\/[\x21-\x7e]+$/;
+/** The link a PDF can open, or `undefined`, so a cell is not styled as a link that does nothing. */
+const safeLink = (link: string | undefined): string | undefined =>
+  link && REPORT_LINK_PATTERN.test(link) ? link : undefined;
 
 class Canvas {
   private page: PDFPage;
@@ -222,7 +224,7 @@ class Canvas {
     const width = font.widthOfTextAtSize(safe, size);
     const left = align === 'right' ? x - width : x;
     this.page.drawText(safe, { x: left, y, size, font, color });
-    if (link && SAFE_LINK.test(link)) {
+    if (link) {
       // Underlined, so it reads as a link in a print as well.
       this.rect(left, y - 1.5, width, 0.5, color);
       this.linkArea(link, left, y - 3, width, size + 3);
@@ -263,7 +265,8 @@ const drawHeader = (canvas: Canvas, { title, subject, scope }: PdfReport): void 
   canvas.text(subject, MARGIN, PAGE_HEIGHT - 66, { size: 22, bold: true, color: COLOR.white });
   canvas.y = PAGE_HEIGHT - HEADER_HEIGHT - 24;
 
-  scope.forEach(({ text, emphasis, link }, index) => {
+  scope.forEach(({ text, emphasis, link: scopeLink }, index) => {
+    const link = safeLink(scopeLink);
     canvas.text(
       text,
       MARGIN,
@@ -364,8 +367,9 @@ const drawTable = (canvas: Canvas, { title, columns, rows, keepTogether }: PdfTa
       canvas.rect(MARGIN, bottom, PDF_CONTENT_WIDTH, rowHeight, COLOR.stripe);
     }
     const baseline = row.shares ? top - 15 : top - rowHeight / 2 - 3;
-    row.cells.forEach(({ text, tone = 'text', bold = false, link }, column) => {
+    row.cells.forEach(({ text, tone = 'text', bold = false, link: cellLink }, column) => {
       const { align, offset, maxWidth } = columns[column];
+      const link = safeLink(cellLink);
       canvas.text(text, MARGIN + offset, baseline, {
         size: 10,
         bold,

@@ -5,17 +5,10 @@
  * 2.0.
  */
 
+import { MAX_PDF_BYTES } from '../../../common/report_link';
 import type { ScorecardReport } from '../../../common/types/scorecard';
 import type { ScorecardLinks } from './scorecard_pdf';
 import { renderScorecardPdf } from './scorecard_pdf';
-
-/**
- * The largest PDF a scheduled report attaches. Email is the tightest delivery: Microsoft Graph
- * sends an attachment of up to 3 MB inline and takes a larger one through an upload session, so 3
- * MB is the size every email connector handles alike. The workflow step output limit is 10 MB by
- * default (`max-step-size`) and holds the PDF base64 encoded, a third larger: 4 MB at this limit.
- */
-export const MAX_PDF_BYTES = 3 * 1024 * 1024;
 
 /**
  * What the PDF of a delivery holds: `full`, the `compact` one without the worst pages, baselines,

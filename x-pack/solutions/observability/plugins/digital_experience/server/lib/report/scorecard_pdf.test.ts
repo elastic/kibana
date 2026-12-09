@@ -282,6 +282,7 @@ describe('formatChange', () => {
 
       expect(await linksOfPage(bytes, 0)).toEqual([links.report, links.pages['/products/{slug}']]);
       expect(await contentOfPage(bytes, 0)).toContain(asDrawn('View in Kibana'));
+      expect(await contentOfPage(bytes, 0)).toContain('0 0.38 0.8 rg');
     });
 
     it('keeps a URL with parentheses and backslashes as one URL, whatever it holds', async () => {
@@ -302,6 +303,8 @@ describe('formatChange', () => {
       });
 
       expect(await linksOfPage(bytes, 0)).toEqual([]);
+      // Nor does it look like a link: no link blue, which the headings and verdicts do not use.
+      expect(await contentOfPage(bytes, 0)).not.toContain('0 0.38 0.8 rg');
     });
 
     it('is smaller as a compact PDF: no worst pages, baselines, samples or rating bars', async () => {

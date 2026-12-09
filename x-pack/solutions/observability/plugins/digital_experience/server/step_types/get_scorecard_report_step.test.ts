@@ -259,6 +259,22 @@ describe('digital-experience.getScorecardReport', () => {
     expect(result.output?.teams_summary).toContain(`[View full scorecard in Kibana](${url})`);
   });
 
+  it('keeps a link too long for the PDF in the summaries, and leaves it out of the PDF links', async () => {
+    const { result } = await run(
+      {
+        service_name: 'shop',
+        kuery: `user_agent.name : "${'%'.repeat(1900)}"`,
+        lookback_days: 3,
+      },
+      { kibanaUrl: 'https://kibana.example.com', spaceId: 'ops' }
+    );
+
+    expect(result.output?.summary).toContain('[View full scorecard in Kibana](https://');
+    expect(result.output?.slack_summary).toContain('View full scorecard in Kibana>');
+    expect(result.output?.teams_summary).toContain('[View full scorecard in Kibana](https://');
+    expect(result.output?.links).toEqual({ pages: {} });
+  });
+
   it('omits the space prefix in the Kibana link for the default space', async () => {
     const { result } = await run(
       { service_name: 'shop', lookback_days: 3 },

@@ -7,7 +7,8 @@
 
 import type { ScorecardReport } from '../../../common/types/scorecard';
 import { contentOfPage, asDrawn } from './pdf/pdf_test_helpers';
-import { MAX_PDF_BYTES, renderScorecardPdfWithinLimit } from './render_scorecard_pdf_within_limit';
+import { MAX_PDF_BYTES } from '../../../common/report_link';
+import { renderScorecardPdfWithinLimit } from './render_scorecard_pdf_within_limit';
 import { renderScorecardPdf } from './scorecard_pdf';
 
 const REPORT: ScorecardReport = {

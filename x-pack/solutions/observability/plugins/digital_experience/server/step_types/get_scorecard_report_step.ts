@@ -37,17 +37,20 @@ import { buildScorecardSummary } from '../lib/report/scorecard_summary';
 const scorecardLocator = new DigitalExperienceLocatorDefinition();
 
 /**
- * The link as the report carries it: percent-encoded, so it is plain ASCII whatever a page or a
- * filter is called, and left out when it is too long for the report to take.
+ * The link percent-encoded, so it is plain ASCII whatever a page or a filter is called. The
+ * summaries take it whatever its length; only the PDF has a limit, see `toPdfLink`.
  */
-const toReportLink = (url: string): string | undefined => {
+const toHref = (url: string): string | undefined => {
   try {
-    const { href } = new URL(url);
-    return ReportLinkSchema.safeParse(href).success ? href : undefined;
+    return new URL(url).href;
   } catch {
     return undefined;
   }
 };
+
+/** The link as the PDF carries it, or `undefined` when it is too long for the report to take. */
+const toPdfLink = (href: string | undefined): string | undefined =>
+  href !== undefined && ReportLinkSchema.safeParse(href).success ? href : undefined;
 
 const buildScorecardUrl = async (
   report: ScorecardReport,
@@ -72,7 +75,7 @@ const buildScorecardUrl = async (
     ...(scope?.filters ? { filters: scope.filters } : {}),
     ...(scope?.kuery ? { kuery: scope.kuery } : {}),
   });
-  return toReportLink(addSpaceIdToPath(kibanaUrl, spaceId, `/app/${app}${path}`));
+  return toHref(addSpaceIdToPath(kibanaUrl, spaceId, `/app/${app}${path}`));
 };
 
 /** The Reports tab of the application with the scheduled report open, to customize or stop it. */
@@ -235,6 +238,7 @@ export const getScorecardReportStepDefinition = (
             ? await buildManageUrl(report.serviceName, workflowId, kibanaUrl, spaceId)
             : undefined;
 
+        const pdfReportLink = toPdfLink(scorecardUrl);
         const regression = hasRegression(report);
         // Whoever runs a report by hand wants to see it, with or without a regression.
         const startedByHand = workflowContext?.execution?.triggeredBy === 'manual';
@@ -243,8 +247,8 @@ export const getScorecardReportStepDefinition = (
           output: {
             report,
             links: {
-              ...(scorecardUrl ? { report: scorecardUrl } : {}),
-              pages: Object.fromEntries(pageLinks),
+              ...(pdfReportLink ? { report: pdfReportLink } : {}),
+              pages: Object.fromEntries([...pageLinks].filter(([, url]) => toPdfLink(url))),
             },
             has_regression: regression,
             should_send: !onlyOnRegression || regression || startedByHand,
