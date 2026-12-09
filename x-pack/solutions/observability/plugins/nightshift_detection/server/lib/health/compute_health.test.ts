@@ -205,6 +205,35 @@ describe('computeHealth', () => {
     });
   });
 
+  it('is stalled when ticks are refused, and names the latest refusal instead of counting it as a run', () => {
+    const refused = (minutesAgo: number, error: string): RunSummary => ({
+      ...createSummary({ minutesAgo }),
+      status: 'refused',
+      error,
+      strategies: [],
+    });
+
+    expect(
+      computeHealth(
+        healthyInputs({
+          summaries: [
+            refused(1, 'the space has no detection service account'),
+            { ...createSummary({ minutesAgo: 2 }), status: 'busy', strategies: [] },
+            refused(3, 'the account is not the one bound to this space'),
+            createSummary({ minutesAgo: 8 }),
+            refused(9, 'a refusal from before the last run'),
+          ],
+        })
+      )
+    ).toMatchObject({
+      status: 'stalled',
+      reasons: [
+        'No run in the last 7 minutes; the last one ended at 2026-11-26T09:52:00.000Z. 1 tick(s) since found the space held by a run that has not ended. 2 tick(s) were refused; the latest: the space has no detection service account',
+      ],
+      last_run_at: '2026-11-26T09:52:00.000Z',
+    });
+  });
+
   it('is not set up, not stalled, in a space without a detection service account', () => {
     const health = computeHealth(
       healthyInputs({ summaries: [], processedUntil: new Map(), isSetUp: false })

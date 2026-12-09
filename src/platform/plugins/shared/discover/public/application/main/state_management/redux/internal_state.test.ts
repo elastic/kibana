@@ -10,7 +10,7 @@
 import { ExistenceFetchStatus } from '@kbn/unified-field-list';
 import { EsqlSource, registerEsqlSourceInDataViewsCache } from '@kbn/data-source';
 import { createMockDataViewsService } from '@kbn/data-source/src/__mocks__/data_views_service.mock';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { NL_TO_ESQL_ROUTE } from '@kbn/esql-types';
 import { MAX_DISCOVER_SESSION_TABS } from '@kbn/saved-search-plugin/common';
 import { getDiscoverInternalStateMock } from '../../../../__mocks__/discover_state.mock';

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { of } from '@kbn/kibana-utils-plugin/common';
+import { of } from '@kbn/kibana-utils-common';
 import type { KibanaLocation, LocatorGetUrlParams } from '../../../common/url_service';
 import { Locator, UrlService } from '../../../common/url_service';
 import type { LegacyShortUrlLocatorParams } from '../../../common/url_service/locators/legacy_short_url_locator';

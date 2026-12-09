@@ -51,7 +51,7 @@ export interface NetworkFlyoutApi {
 
 /**
  * Developer-facing API to open the new (EUI-based) network flyout, in the same mindset as
- * `useExpandableFlyoutApi`, `useAttackFlyoutApi`, `useRuleFlyoutApi`, etc. It encapsulates the
+ * `useDocumentFlyoutApi`, `useAttackFlyoutApi`, `useRuleFlyoutApi`, etc. It encapsulates the
  * provider wiring (`flyoutProviders` + `overlays.openSystemFlyout`) and the flyout properties so
  * call sites don't repeat them.
  *

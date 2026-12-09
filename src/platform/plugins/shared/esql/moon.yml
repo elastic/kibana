@@ -30,7 +30,6 @@ dependsOn:
   - '@kbn/es-query'
   - '@kbn/fields-metadata-plugin'
   - '@kbn/usage-collection-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/search-types'
   - '@kbn/react-kibana-context-render'
   - '@kbn/core-test-helpers-kbn-server'
@@ -45,10 +44,6 @@ dependsOn:
   - '@kbn/esql-language'
   - '@kbn/presentation-util'
   - '@kbn/content-management-plugin'
-  - '@kbn/index-editor'
-  - '@kbn/share-plugin'
-  - '@kbn/field-formats-plugin'
-  - '@kbn/file-upload-plugin'
   - '@kbn/discover-utils'
   - '@kbn/controls-schemas'
   - '@kbn/kql'
@@ -67,6 +62,7 @@ dependsOn:
   - '@kbn/es-errors'
   - '@kbn/es-types'
   - '@kbn/zod'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
