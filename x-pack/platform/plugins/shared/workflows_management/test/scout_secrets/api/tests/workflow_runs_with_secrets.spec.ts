@@ -133,9 +133,14 @@ const storedText = async (esClient: EsClient): Promise<string> => {
     ignore_unavailable: true,
     allow_no_indices: true,
     size: 10_000,
+    track_total_hits: true,
     query: { match_all: {} },
   });
-  return JSON.stringify(response.hits.hits.map(({ _index, _source }) => [_index, _source]));
+  const { hits, total } = response.hits;
+  // A search returns at most `size` documents: reading only some of them would hide a leak.
+  const storedCount = typeof total === 'number' ? total : total?.value;
+  expect(storedCount, 'every stored document was read').toBe(hits.length);
+  return JSON.stringify(hits.map(({ _index, _id, _source }) => [_index, _id, _source]));
 };
 
 apiTest.describe(
@@ -206,7 +211,7 @@ apiTest.describe(
         path: `/s/${spaceId}/api/workflows/executions/${workflowExecutionId}/logs`,
         headers: PUBLIC_API_HEADERS,
       });
-      return { execution, logs: logs.data };
+      return { workflowExecutionId, execution, logs: logs.data };
     };
 
     apiTest.beforeAll(async () => {
@@ -236,7 +241,7 @@ apiTest.describe(
         const value = unique('correct-horse-battery-staple');
         await createSecret({ kbnClient, spaceId: DEFAULT_SPACE, name: SECRET_NAME, value });
 
-        const { execution, logs } = await runWorkflow({
+        const { workflowExecutionId, execution, logs } = await runWorkflow({
           kbnClient,
           spaceId: DEFAULT_SPACE,
           label: 'mask',
@@ -251,6 +256,7 @@ apiTest.describe(
         const stored = await storedText(esClient);
         expect(leakedIn(stored, value)).toStrictEqual([]);
         // The documents of the run were searched, not only the indices around them.
+        expect(stored).toContain(workflowExecutionId);
         expect(stored).toContain(MASK);
       }
     );
@@ -278,6 +284,7 @@ apiTest.describe(
         expect(echo.receivedAt('/default')).toStrictEqual([`Bearer ${defaultValue}`]);
         expect(echo.receivedAt('/other')).toStrictEqual([`Bearer ${otherValue}`]);
         const stored = await storedText(esClient);
+        runs.forEach(({ workflowExecutionId }) => expect(stored).toContain(workflowExecutionId));
         expect([...leakedIn(stored, defaultValue), ...leakedIn(stored, otherValue)]).toStrictEqual(
           []
         );
@@ -291,7 +298,7 @@ apiTest.describe(
         const value = unique('value-read-after-a-wait');
         await createSecret({ kbnClient, spaceId: DEFAULT_SPACE, name, value });
 
-        const { execution } = await runWorkflow({
+        const { workflowExecutionId, execution } = await runWorkflow({
           kbnClient,
           spaceId: DEFAULT_SPACE,
           label: 'resumed',
@@ -304,7 +311,9 @@ apiTest.describe(
         const call = (execution.stepExecutions ?? []).find(({ stepId }) => stepId === 'call');
         expect(JSON.stringify(call?.input)).toContain(`Bearer [secrets.${name}]`);
         expect(leakedIn(JSON.stringify(execution), value)).toStrictEqual([]);
-        expect(leakedIn(await storedText(esClient), value)).toStrictEqual([]);
+        const stored = await storedText(esClient);
+        expect(stored).toContain(workflowExecutionId);
+        expect(leakedIn(stored, value)).toStrictEqual([]);
       }
     );
 
@@ -316,7 +325,7 @@ apiTest.describe(
         await createSecret({ kbnClient, spaceId: DEFAULT_SPACE, name, value });
 
         // Deleted after the workflow is saved, so the secret existed and only the run finds it missing.
-        const { execution } = await runWorkflow({
+        const { workflowExecutionId, execution } = await runWorkflow({
           kbnClient,
           spaceId: DEFAULT_SPACE,
           label: 'deleted',
@@ -329,7 +338,9 @@ apiTest.describe(
         expect(execution.status).toBe(ExecutionStatus.FAILED);
         expect(execution.error?.message).toContain(name);
         expect(echo.receivedAt('/deleted')).toStrictEqual([]);
-        expect(leakedIn(await storedText(esClient), value)).toStrictEqual([]);
+        const stored = await storedText(esClient);
+        expect(stored).toContain(workflowExecutionId);
+        expect(leakedIn(stored, value)).toStrictEqual([]);
       }
     );
   }
