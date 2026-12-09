@@ -122,6 +122,16 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
       );
     });
 
+    it('hashes a lone surrogate like Node does', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      expect(engine.evalValueSync('value | md5', { value: 'ab\uD83D' })).toBe(
+        '097137c7a0ce59239159d529b42a9a8f'
+      );
+      expect(() =>
+        engine.evalValueSync('value | hmac_md5: key', { value: 'ab\uD83D', key: '\uD83D' })
+      ).not.toThrow();
+    });
+
     it('joins array values before hashing, matching Liquid stringify', () => {
       const engine = createWorkflowLiquidEngine({ strictFilters: true });
       expect(engine.evalValueSync('value | md5', { value: ['Poly', 'juice'] })).toBe(

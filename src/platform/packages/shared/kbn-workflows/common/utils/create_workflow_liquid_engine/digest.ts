@@ -37,6 +37,10 @@ const asText = (value: unknown): string => {
   return String(resolved);
 };
 
+// forge's UTF-8 encoder throws on lone surrogates; TextEncoder replaces them like the built-in filters.
+const utf8Bytes = (text: string): string =>
+  forge.util.binary.raw.encode(new TextEncoder().encode(text));
+
 const encodeDigest = (digest: forge.util.ByteStringBuffer, encoding: unknown): string => {
   if (encoding == null || encoding === 'hex') {
     return digest.toHex();
@@ -54,7 +58,7 @@ export const registerDigestFilters = (engine: Liquid): void => {
       const text = asText(value);
       this.context.memoryLimit.use(text.length);
       const digest = createDigest(algorithm);
-      digest.update(text, 'utf8');
+      digest.update(utf8Bytes(text));
       return encodeDigest(digest.digest(), encoding);
     });
     engine.registerFilter(
@@ -64,8 +68,8 @@ export const registerDigestFilters = (engine: Liquid): void => {
         const keyText = asText(key);
         this.context.memoryLimit.use(text.length + keyText.length);
         const mac = forge.hmac.create();
-        mac.start(createDigest(algorithm), forge.util.encodeUtf8(keyText));
-        mac.update(forge.util.encodeUtf8(text));
+        mac.start(createDigest(algorithm), utf8Bytes(keyText));
+        mac.update(utf8Bytes(text));
         return encodeDigest(mac.digest(), encoding);
       }
     );
