@@ -45,9 +45,8 @@ const mergeReports = (target: MatchReport, source: MatchReport): void => {
 /**
  * CODE evaluator: subset-matches gold Config API against the generated
  * visualization and scores the fraction of gold leaf assertions that hold.
- * Leaves are `column` / `field` bindings (alias-tolerant), string / number /
- * boolean values (strict equality), and `null`, which holds when the key is
- * unset or `null` on an object that exists. The chart form (root `type`,
+ * Leaves are `column` / `field` bindings (alias-tolerant) and string / number /
+ * boolean / null values (strict equality). The chart form (root `type`,
  * `layers[].type`, `spec.mark`, `spec.layer[].mark`) is left to the Chart Type
  * vs Intent judge.
  * Keys absent from gold are never checked, so
@@ -173,8 +172,7 @@ function matchValue(
   path: string,
   goldQuery: string,
   actualQuery: string,
-  report: MatchReport,
-  parentMissing = false
+  report: MatchReport
 ): void {
   if (gold === undefined) {
     return;
@@ -185,14 +183,10 @@ function matchValue(
   }
   if (isPrimitiveLeaf(gold) || typeof gold === 'string') {
     report.checked += 1;
-    // Lens configs omit a setting they do not use, so a `null` gold leaf asserts the key is unset.
-    // That needs the object holding the key: a missing column is not an undecorated one.
-    const holds =
-      gold === null ? !parentMissing && (actual === undefined || actual === null) : actual === gold;
-    if (!holds) {
-      const got =
-        gold === null && parentMissing ? 'no object holding the key' : JSON.stringify(actual);
-      report.mismatches.push(`${path || 'value'}: expected ${JSON.stringify(gold)}, got ${got}`);
+    if (actual !== gold) {
+      report.mismatches.push(
+        `${path || 'value'}: expected ${JSON.stringify(gold)}, got ${JSON.stringify(actual)}`
+      );
     }
     return;
   }
@@ -217,8 +211,7 @@ function matchValue(
     }
   }
 
-  // A missing parent still recurses so every gold leaf below it is counted and reported,
-  // `null` leaves included.
+  // A missing parent still recurses so every gold leaf below it is counted and reported.
   const actualRecord = isRecord(actual) ? actual : {};
   for (const [key, goldChild] of Object.entries(gold)) {
     if (
@@ -234,8 +227,7 @@ function matchValue(
       path ? `${path}.${key}` : key,
       goldQuery,
       actualQuery,
-      report,
-      !isRecord(actual)
+      report
     );
   }
 }

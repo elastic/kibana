@@ -26,10 +26,6 @@ const INDEX = 'kibana_sample_data_logs';
 const REQUEST_COUNT = { alias: 'Request Count', expression: 'COUNT(*)' };
 const TOTAL_BYTES = { alias: 'Total Bytes', expression: 'SUM(bytes)' };
 const AVERAGE_BYTES = { alias: 'Average Bytes', expression: 'AVG(bytes)' };
-const ERROR_RATE_5XX = {
-  alias: '5xx Error Rate',
-  expression: '100.0 * SUM(CASE(response.keyword >= "500", 1, 0)) / COUNT(*)',
-};
 
 /** kibana_sample_data_logs: one example per core Lens chart type plus a multi-series line. */
 export const LOGS_EXAMPLES: VisualizationDatasetExample[] = withDataSource('logs', [
@@ -104,19 +100,6 @@ export const LOGS_EXAMPLES: VisualizationDatasetExample[] = withDataSource('logs
     }),
     rows: ['url.keyword'],
     metrics: [REQUEST_COUNT.alias, TOTAL_BYTES.alias],
-  }),
-  dataTableExample({
-    question:
-      'Create a data table of the request count, total bytes and 5xx error rate per operating system in kibana_sample_data_logs.',
-    query: categoricalQuery({
-      index: INDEX,
-      metrics: [REQUEST_COUNT, TOTAL_BYTES, ERROR_RATE_5XX],
-      groupBy: 'machine.os.keyword',
-    }),
-    rows: ['machine.os.keyword'],
-    metrics: [REQUEST_COUNT.alias, TOTAL_BYTES.alias],
-    // No threshold is given, so the error rate gets the Negative scale and the other columns stay plain.
-    badge: { type: 'distributed_palette', palette: 'negative' },
   }),
   heatmapExample({
     question:

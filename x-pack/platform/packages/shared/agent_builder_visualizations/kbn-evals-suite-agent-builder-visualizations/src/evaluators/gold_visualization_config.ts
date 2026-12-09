@@ -10,17 +10,14 @@ import { isRecord } from '../evaluator_utils';
 
 /**
  * Deep-partial of a Config API type. String `type` fields also accept
- * alternatives (`'bar'` or `['bar', 'bar_horizontal']`), and an optional key
- * accepts `null`, which asserts that it is unset.
+ * alternatives (`'bar'` or `['bar', 'bar_horizontal']`).
  */
 export type GoldPartial<T> =
   T extends ReadonlyArray<infer U>
     ? ReadonlyArray<GoldPartial<U>>
     : T extends object
       ? {
-          [K in keyof T]?:
-            | (K extends 'type' ? GoldTypeAlternatives<T[K]> : GoldPartial<T[K]>)
-            | (undefined extends T[K] ? null : never);
+          [K in keyof T]?: K extends 'type' ? GoldTypeAlternatives<T[K]> : GoldPartial<T[K]>;
         }
       : T;
 

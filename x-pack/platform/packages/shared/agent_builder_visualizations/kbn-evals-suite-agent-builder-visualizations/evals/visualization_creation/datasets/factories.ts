@@ -32,7 +32,7 @@ export type ChartFamily =
 
 export type DataSource = 'logs' | 'ecommerce' | 'flights' | 'host_metrics';
 
-export type ConfigFeature = 'breakdown_by' | 'secondary_metric' | 'multi_series' | 'color_badge';
+export type ConfigFeature = 'breakdown_by' | 'secondary_metric' | 'multi_series';
 
 const features = (list: Array<ConfigFeature | false>): { configFeatures?: ConfigFeature[] } => {
   const present = list.filter((feature): feature is ConfigFeature => feature !== false);
@@ -285,37 +285,25 @@ export const tagCloudExample = ({
   },
 });
 
-/** A column the gold requires to stay undecorated. */
-const plainColumn = (name: string) => ({ column: name, apply_color_to: null });
-
-/** Every column the gold names must stay undecorated, so a table is plain unless `badge` is set. */
 export const dataTableExample = ({
   question,
   query,
   rows,
   metrics,
-  badge,
 }: {
   question: string;
   query: string;
   rows: string[];
   metrics: string[];
-  /**
-   * Color of the table's one badge, on the metric `metrics` leaves out: a computed
-   * measure can be written many ways, so the gold does not name its column.
-   */
-  badge?: { type: 'distributed_palette'; palette: 'negative' | 'positive' };
 }): VisualizationDatasetExample => ({
   input: { question },
-  metadata: { chartFamily: 'data_table', ...features([badge !== undefined && 'color_badge']) },
+  metadata: { chartFamily: 'data_table' },
   output: {
     config: {
       type: 'data_table',
       data_source: esql(query),
-      rows: rows.map(plainColumn),
-      metrics: badge
-        ? [...metrics.map(plainColumn), { apply_color_to: 'badge', color: badge }]
-        : metrics.map(plainColumn),
+      rows: rows.map(column),
+      metrics: metrics.map(column),
     },
     goldenToolPath: GOLDEN_TOOL_PATH,
   },
