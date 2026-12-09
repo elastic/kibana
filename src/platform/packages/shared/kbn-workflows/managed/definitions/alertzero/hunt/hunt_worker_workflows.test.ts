@@ -1741,6 +1741,53 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
     });
   });
 
+  describe('when every gap is a match nothing ties to the report', () => {
+    const unlinked = [
+      { reason: 'unlinked_to_report', detail: 'matched 2 rows', technique_id: 'T1543.002' },
+      { reason: 'unlinked_to_report', detail: 'matched 1 row', technique_id: 'T1098.004' },
+    ];
+
+    it('says the matches could not be tied to the report, not that a search was left undone', () => {
+      expect(conclusion(retiredContext('retired_incomplete', unlinked))).toBe(
+        [
+          '### Hunt Watch run completed: some matches could not be tied to the report',
+          '- **Report:** `rpt-1`',
+          '- **Hunt:** No confirmed hits.',
+          '- **Packaging:** Closed this Investigation as benign.',
+          '- **What this means:** no confirmed hits. Every search ran, but some queries matched events that nothing ties to this report, so they are not counted as a hit and this run does not say whether they are benign. The report will not be swept again on its own; a manual run targeting this report replays it.',
+          '- **Run:** `exec-1` ([full per-stage detail](https://kibana/exec-1))',
+        ].join('\n')
+      );
+    });
+
+    it('names a confirmed hit when the run packaged one', () => {
+      const context = retiredContext('retired_incomplete', unlinked);
+      const message = conclusion({
+        steps: {
+          ...context.steps,
+          hunt: { output: { ...context.steps.hunt.output, hit: true, headline: 'Confirmed hit' } },
+        },
+      });
+
+      expect(message).toContain('confirmed hit(s) were packaged. Every search ran, but');
+      expect(message).not.toContain('retired without a full search');
+      expect(message).not.toContain('could not be searched');
+    });
+
+    it('keeps the retired wording when another gap is a search that did not run', () => {
+      const message = conclusion(
+        retiredContext('retired_incomplete', [
+          ...unlinked,
+          { reason: 'input_truncated', detail: 'x' },
+        ])
+      );
+
+      expect(message).toContain(
+        '### Hunt Watch run completed: the report is retired without a full search'
+      );
+    });
+  });
+
   it('keeps the generic completed heading for a successful hunt', () => {
     const message = conclusion(retiredContext('success'));
     expect(message).toContain('### Hunt Watch run completed\n');
@@ -1791,6 +1838,16 @@ describe('Hunt Watch packaging summary for a settled no-hit run', () => {
       'No confirmed hits, so packaging closed this Investigation as other rather than benign, because no search ran and the report is retired without one; recorded 3 coverage knowledge items for Detection Watch.'
     );
     expect(text).not.toContain('names what was not searched');
+  });
+
+  it('says the matches could not be tied to the report when every gap is one', () => {
+    const unlinked = { reason: 'unlinked_to_report', detail: 'x', technique_id: 'T1543.002' };
+    expect(summary('retired_incomplete', [unlinked])).toBe(
+      'No confirmed hits, so packaging closed this Investigation as other rather than benign, because some queries matched events that could not be tied to the report; the Investigation summary names them; recorded 3 coverage knowledge items for Detection Watch.'
+    );
+    expect(
+      summary('retired_incomplete', [unlinked, { reason: 'input_truncated', detail: 'x' }])
+    ).toContain('because part of the report could not be searched');
   });
 
   it('keeps the clean wording for a successful run', () => {
