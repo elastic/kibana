@@ -8,26 +8,17 @@
 import React, { useMemo } from 'react';
 import type { PartialTheme } from '@elastic/charts';
 import { Chart, LineSeries, ScaleType, Settings, Tooltip, TooltipType } from '@elastic/charts';
-import { EuiIcon, EuiLoadingChart } from '@elastic/eui';
+import { EuiIcon, EuiLoadingChart, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import type { MetricSeriesPoint } from '@kbn/entity-inventory-plugin/common';
 import { useKibana } from '../../../hooks/use_kibana';
-
-const CHART_SIZE = { width: 64, height: 24 } as const;
 
 const sparklineChartTheme: PartialTheme = {
   chartMargins: { left: 0, right: 0, top: 0, bottom: 0 },
   chartPaddings: { left: 0, right: 0, top: 0, bottom: 0 },
   background: { color: 'transparent' },
 };
-
-const placeholderStyle = css({
-  ...CHART_SIZE,
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-});
 
 export interface MetricSparklineProps {
   /** The metric's series; `undefined` when none has arrived. */
@@ -41,13 +32,17 @@ export const MetricSparkline = ({ series, isLoading }: MetricSparklineProps) => 
   const {
     services: { charts },
   } = useKibana();
+  const { euiTheme } = useEuiTheme();
   const baseTheme = charts.theme.useChartsBaseTheme();
   const sparklineOverrides = charts.theme.useSparklineOverrides();
   const points = useMemo(() => series?.map(({ x, y }) => ({ x: Date.parse(x), y })), [series]);
 
+  // The chart fills the width of its cell item, so it scales with the column instead of sitting at a fixed width.
+  const chartSize = { width: '100%', height: euiTheme.size.l };
+
   if (points && points.length > 0) {
     return (
-      <Chart size={CHART_SIZE}>
+      <Chart size={chartSize}>
         <Tooltip type={TooltipType.None} />
         <Settings
           theme={[sparklineOverrides, sparklineChartTheme]}
@@ -69,7 +64,14 @@ export const MetricSparkline = ({ series, isLoading }: MetricSparklineProps) => 
   }
 
   return (
-    <div css={placeholderStyle}>
+    <div
+      css={css({
+        ...chartSize,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      })}
+    >
       {isLoading && !points ? (
         <EuiLoadingChart />
       ) : (

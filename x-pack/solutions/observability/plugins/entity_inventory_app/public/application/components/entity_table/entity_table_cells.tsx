@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiScreenReaderOnly, EuiText } from '@elastic/eui';
+import { css } from '@emotion/react';
 import moment from 'moment';
 import type {
   DynamicMetricUnit,
@@ -63,12 +64,13 @@ const MetricCell = ({ value, unit, series, isSeriesLoading = false }: CellRender
   if (text === null) {
     return <MetricNotAvailable />;
   }
-  // The value fills the cell and the sparkline sits at its right edge, so the sparklines of all rows line up.
   return (
     <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
-      <EuiFlexItem className="eui-textTruncate">{text}</EuiFlexItem>
+      <EuiFlexItem grow={2} className="eui-textTruncate" css={css({ textAlign: 'right' })}>
+        {text}
+      </EuiFlexItem>
       {/* Decorative: the value beside it is what screen readers announce. */}
-      <EuiFlexItem grow={false} aria-hidden={true} data-test-subj="entityInventoryMetricSparkline">
+      <EuiFlexItem grow={3} aria-hidden={true} data-test-subj="entityInventoryMetricSparkline">
         <MetricSparkline series={series} isLoading={isSeriesLoading} />
       </EuiFlexItem>
     </EuiFlexGroup>
