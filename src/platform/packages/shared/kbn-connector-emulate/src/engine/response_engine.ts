@@ -18,6 +18,7 @@ import type { ContractOperation } from '../contract/operation';
 import { validateResponse } from '../contract/validate_response';
 import type { RequestMatcher } from './request_match';
 import { countConditions, matchesRequest } from './request_match';
+import { JSON_HEADERS } from '../contract/json_headers';
 
 /**
  * Identifies an operation by method and path template, e.g. `GET /repos/{owner}/{repo}`. With
@@ -173,7 +174,7 @@ const toContractResponse = ({ status, headers = {}, body }: StoredResponse): Con
     headers:
       hasContentType || body === undefined || typeof body === 'string'
         ? headers
-        : { ...headers, 'content-type': 'application/json' },
+        : { ...headers, ...JSON_HEADERS },
     body,
   };
 };

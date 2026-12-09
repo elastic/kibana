@@ -35,6 +35,7 @@ import type { RecordedCollection } from './recorded_pages';
 import { readRecordedCollections, selectCollection } from './recorded_pages';
 import type { ResponseEngine } from './response_engine';
 import { createOperationIndex } from './response_engine';
+import { JSON_HEADERS } from '../contract/json_headers';
 
 const DEFAULT_COLLECTION_SIZE = 3;
 
@@ -100,7 +101,7 @@ const withLastItemCursor = (
 
 const BAD_CURSOR: ContractResponse = {
   statusCode: 400,
-  headers: { 'content-type': 'application/json' },
+  headers: JSON_HEADERS,
   body: { title: 'Bad Request', detail: 'The cursor was not issued by this API' },
 };
 

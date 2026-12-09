@@ -15,6 +15,7 @@ import { checkFixtures } from './check_fixtures';
 import type { ControlledEmulator } from './controlled_emulator';
 import type { EmulatorMcpOptions } from './emulator_mcp';
 import { createEmulatorMcpHandler } from './emulator_mcp';
+import { JSON_HEADERS } from '../contract/json_headers';
 
 /** The path the control endpoints are served under, on the proxy's own origin. */
 export const CONTROL_PATH = '/_mock';
@@ -252,9 +253,7 @@ export const createEmulatorControlHandler = (
 const send = async (url: URL, method: string, body?: unknown): Promise<Response> => {
   const response = await fetch(url, {
     method,
-    ...(body === undefined
-      ? {}
-      : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
+    ...(body === undefined ? {} : { body: JSON.stringify(body), headers: JSON_HEADERS }),
   });
   if (!response.ok) {
     throw new Error(`${method} ${url} failed with ${response.status}: ${await response.text()}`);
@@ -302,7 +301,7 @@ export const createEmulatorControl = (
       const response = await fetch(endpoint('fixtures'), {
         method: 'PUT',
         body: JSON.stringify({ fixtures }),
-        headers: { 'content-type': 'application/json' },
+        headers: JSON_HEADERS,
       });
       const body = await response.json();
       if (response.ok) {

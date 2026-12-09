@@ -13,6 +13,7 @@ import { validateValue } from '../schema/schema_violations';
 import type { ContractOperation, MediaTypeContent, OperationResponse } from '../contract/operation';
 import type { SpecSchema } from '../schema/types';
 import { sampleSchema } from './sample_schema';
+import { JSON_HEADERS } from '../contract/json_headers';
 
 // Ranges such as `3XX` sort after the codes they contain.
 const statusOf = ({ code }: OperationResponse): number =>
@@ -244,7 +245,7 @@ const createSampleResponder =
         .join(', ')}`;
       return {
         statusCode: 406,
-        headers: { 'content-type': 'application/json' },
+        headers: JSON_HEADERS,
         body: { title: 'Not Acceptable', detail },
       };
     }

@@ -9,8 +9,18 @@
 
 import type { ContractRequest, ContractResponse } from '../contract/types';
 import { isJsonMediaType } from '../contract/validate_content';
+import { JSON_HEADERS } from '../contract/json_headers';
 
-export const JSON_HEADERS = { 'content-type': 'application/json' };
+/** `METHOD origin/path`, without the query string: how calls name the request that made them. */
+export const describeRequest = (method: string, url: URL): string =>
+  `${method.toUpperCase()} ${url.origin}${url.pathname}`;
+
+/** The answer to a request no operation matches, usually a 404, or a 405 for the wrong method. */
+export const noMatchingOperation = (statusCode: number, detail: string): ContractResponse => ({
+  statusCode,
+  headers: JSON_HEADERS,
+  body: { title: 'No matching operation', detail },
+});
 
 const toQuery = (params: URLSearchParams): Record<string, string | string[]> => {
   const query: Record<string, string | string[]> = {};

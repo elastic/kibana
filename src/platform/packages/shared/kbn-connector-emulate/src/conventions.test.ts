@@ -21,6 +21,9 @@ const sourceFiles = (directory: string): string[] =>
     return entry.name.endsWith('.ts') ? [file] : [];
   });
 
+const isTestCode = (file: string): boolean =>
+  file.endsWith('.test.ts') || file.split(path.sep).includes('__fixtures__');
+
 interface Convention {
   readonly rule: string;
   /** Matched against each whole file, so that it can span lines. */
@@ -41,6 +44,16 @@ const CONVENTIONS: readonly Convention[] = [
     rule: 'import from the module that defines it, as only an index re-exports',
     pattern: /^export (type )?(\{[^}]*\}|\*( as \w+)?) from /m,
     exempt: (file) => path.basename(file) === 'index.ts',
+  },
+  {
+    rule: 'use JSON_HEADERS from contract/json_headers',
+    pattern: /['"]content-type['"]: ['"]application\/json['"]/i,
+    exempt: (file) => file === path.join(SRC, 'contract/json_headers.ts') || isTestCode(file),
+  },
+  {
+    rule: 'use noMatchingOperation from fetch/http_messages',
+    pattern: /['"]No matching operation['"]/,
+    exempt: (file) => file === path.join(SRC, 'fetch/http_messages.ts') || isTestCode(file),
   },
   {
     rule: 'keep a doc comment next to what it documents',
@@ -95,12 +108,7 @@ describe('connector emulator conventions', () => {
 
   it('imports only from its own folder and the layers below it', () => {
     const violations = sourceFiles(SRC)
-      .filter(
-        (file) =>
-          !file.endsWith('.test.ts') &&
-          !file.split(path.sep).includes('__fixtures__') &&
-          path.dirname(file) !== SRC
-      )
+      .filter((file) => !isTestCode(file) && path.dirname(file) !== SRC)
       .flatMap((file) => {
         const from = layerOf(path.relative(SRC, file));
         const source = fs.readFileSync(file, 'utf8');

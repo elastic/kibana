@@ -36,6 +36,7 @@ import { checkGraphQLValue, resolveStoredType } from './check_graphql_value';
 import { sampleGraphQLValue } from './sample_graphql_value';
 import { isRecord } from '../../schema/schema_walk';
 import { toEndpoint } from '../endpoint';
+import { JSON_HEADERS } from '../../contract/json_headers';
 
 /** A vendor's GraphQL schema and the endpoints that serve it. */
 export interface GraphQLSpec {
@@ -195,7 +196,7 @@ const rejected = (
 ): ProtocolExchange => ({
   response: {
     statusCode: 400,
-    headers: { 'content-type': 'application/json' },
+    headers: JSON_HEADERS,
     body: { errors: requestViolations.map(({ message }) => ({ message })) },
   },
   operations,
@@ -356,7 +357,7 @@ export const createGraphQLProtocol = (
         return {
           response: {
             statusCode: 501,
-            headers: { 'content-type': 'application/json' },
+            headers: JSON_HEADERS,
             body: { errors: [{ message: 'The contract mock does not stream @defer or @stream' }] },
           },
           operations,
@@ -379,7 +380,7 @@ export const createGraphQLProtocol = (
       return {
         response: {
           statusCode: 200,
-          headers: { 'content-type': 'application/json' },
+          headers: JSON_HEADERS,
           body:
             errors.length > 0
               ? {

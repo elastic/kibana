@@ -9,6 +9,7 @@
 
 import type { ContractResponse } from '../contract/types';
 import type { Violation } from '../schema/types';
+import { JSON_HEADERS } from '../contract/json_headers';
 
 /** A token URL's response, with the OAuth error of a rejected request as a violation. */
 export interface TokenExchange {
@@ -24,7 +25,7 @@ export const oauthError = (
 ): TokenExchange => ({
   response: {
     statusCode,
-    headers: { 'content-type': 'application/json' },
+    headers: JSON_HEADERS,
     body: { error, error_description: description },
   },
   violations: [{ path, code: error, message: description }],
@@ -33,7 +34,7 @@ export const oauthError = (
 export const issued = (body: Record<string, unknown>): TokenExchange => ({
   response: {
     statusCode: 200,
-    headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+    headers: { ...JSON_HEADERS, 'cache-control': 'no-store' },
     body,
   },
   violations: [],

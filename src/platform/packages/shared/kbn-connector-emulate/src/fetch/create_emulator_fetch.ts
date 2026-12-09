@@ -47,7 +47,14 @@ import {
   toCredentialNames,
 } from './capture_call';
 import type { ContractCall, Emulator, EmulatorOptions, RecordCall } from './emulator_types';
-import { JSON_HEADERS, toContractRequest, toResponse, withoutNullBody } from './http_messages';
+import { JSON_HEADERS } from '../contract/json_headers';
+import {
+  describeRequest,
+  noMatchingOperation,
+  toContractRequest,
+  toResponse,
+  withoutNullBody,
+} from './http_messages';
 import {
   loadAwsJsonServices,
   loadProtocols,
@@ -269,12 +276,10 @@ export const createEmulatorFetch = ({
         requestViolations: [],
         responseViolations: [],
       });
-      const detail = `${description}: ${target.operation}: ${routed.message}`;
-      return {
-        statusCode: routed.status,
-        headers: JSON_HEADERS,
-        body: { title: 'No matching operation', detail },
-      };
+      return noMatchingOperation(
+        routed.status,
+        `${description}: ${target.operation}: ${routed.message}`
+      );
     }
     return service.toResponse(
       await serveOperation(
@@ -291,9 +296,7 @@ export const createEmulatorFetch = ({
     request: ContractRequest,
     record: RecordCall
   ): Promise<ContractResponse> => {
-    const description = `${request.method.toUpperCase()} ${request.url.origin}${
-      request.url.pathname
-    }`;
+    const description = describeRequest(request.method, request.url);
     const awsJson = awsJsonServices.find((service) => service.matches(request.url));
     if (awsJson) {
       return serveAwsJson(awsJson, request, description, record);
@@ -353,8 +356,7 @@ export const createEmulatorFetch = ({
         requestViolations: [],
         responseViolations: [],
       });
-      const body = { title: 'No matching operation', detail: `${description}: ${routed.message}` };
-      return { statusCode: routed.status, headers: JSON_HEADERS, body };
+      return noMatchingOperation(routed.status, `${description}: ${routed.message}`);
     }
 
     return serveOperation(routed, request, description, rejectAsJson, record);

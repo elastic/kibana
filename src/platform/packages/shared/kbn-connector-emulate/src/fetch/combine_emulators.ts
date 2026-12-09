@@ -18,6 +18,7 @@ import { isRecord } from '../schema/schema_walk';
 import type { ContractCall, Emulator } from './emulator_types';
 import { createCaptureWindow } from './capture_call';
 import type { OperationDescription } from './describe_operation';
+import { describeRequest, noMatchingOperation, toResponse } from './http_messages';
 
 /** Several connectors' emulators behind one `fetch`, e.g. for one Kibana running all of them. */
 export interface CombinedEmulator extends Emulator {
@@ -64,8 +65,6 @@ const TOKEN_FIELDS: ReadonlySet<string> = new Set(['access_token', 'refresh_toke
 // Bodies are scanned for tags; larger ones, such as file uploads, only by their start.
 const MAX_SCANNED_BODY = 1024 * 1024;
 const JWT = /\b[\w-]{8,}\.([\w-]{8,})\.[\w-]*/g;
-const JSON_HEADERS = { 'content-type': 'application/json' };
-
 /**
  * The credential that routes a connector's requests to its emulator in `combineEmulators`, e.g.
  * `emulate-outlook`. Use it as (or in) any secret or config value the connector sends: an API
@@ -282,7 +281,7 @@ export const combineEmulators = (
   const combinedFetch: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
-    const description = `${request.method} ${url.origin}${url.pathname}`;
+    const description = describeRequest(request.method, url);
     const tagged = await findTagged(request.clone());
     // Specs that match any host, as self-hosted products' do, would otherwise take requests for
     // unrelated hosts, such as a browser's or Kibana's own, so only their credential routes there.
@@ -301,22 +300,17 @@ export const combineEmulators = (
       calls.push(call);
       onCall?.(call);
       const anyHost = connectors.filter((name) => emulators[name].answers(request.method, url));
-      return new Response(
-        JSON.stringify({
-          title: 'No matching operation',
-          detail:
-            anyHost.length > 0
-              ? `${description}: no connector's specs name the host; ${anyHost.join(
-                  ', '
-                )} match it on any host, so send the credential of the connector it's for: ${anyHost
-                  .map(emulatorCredential)
-                  .join(', ')}`
-              : `${description}: no connector's specs match the URL (connectors: ${connectors.join(
-                  ', '
-                )})`,
-        }),
-        { status: 404, headers: JSON_HEADERS }
-      );
+      const detail =
+        anyHost.length > 0
+          ? `${description}: no connector's specs name the host; ${anyHost.join(
+              ', '
+            )} match it on any host, so send the credential of the connector it's for: ${anyHost
+              .map(emulatorCredential)
+              .join(', ')}`
+          : `${description}: no connector's specs match the URL (connectors: ${connectors.join(
+              ', '
+            )})`;
+      return toResponse(noMatchingOperation(404, detail));
     }
 
     const emulator = emulators[connector];

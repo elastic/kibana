@@ -35,6 +35,7 @@ import { toEndpoint } from '../endpoint';
 import { validateValue } from '../../schema/schema_violations';
 import { createExchangeTransport } from './exchange_transport';
 import { isRecord } from '../../schema/schema_walk';
+import { JSON_HEADERS } from '../../contract/json_headers';
 
 /** A tool as an MCP server's `tools/list` describes it. */
 export interface McpTool {
@@ -58,8 +59,6 @@ export const isMcpSpec = (spec: unknown): spec is McpSpec =>
   spec !== null &&
   (spec as Partial<McpSpec>).format === 'mcp' &&
   Array.isArray((spec as Partial<McpSpec>).tools);
-
-const JSON_HEADERS = { 'content-type': 'application/json' };
 
 const toolCallName = (message: JSONRPCMessage): string => {
   const params = 'params' in message ? message.params : undefined;
