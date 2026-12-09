@@ -23,7 +23,7 @@ const AUTH_MESSAGE =
   /\b40[13]\b|unauthori[sz]ed|forbidden|bad credentials|invalid (api )?(key|token)/i;
 
 const PAGERDUTY_NATIVE_HINT =
-  'PagerDuty rejected this key. For PagerDuty (MCP) enter the whole value: Token token=<your key>.';
+  'PagerDuty rejected this key. Paste the API token only; the Token token= prefix is added for you.';
 const PAGERDUTY_HTTP_HINT = 'PagerDuty rejected this key. Check the API key.';
 const ROOTLY_HINT =
   'Rootly rejected this token. Paste the API token only, Bearer is added for you.';

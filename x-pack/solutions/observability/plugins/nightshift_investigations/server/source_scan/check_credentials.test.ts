@@ -44,7 +44,7 @@ describe('checkCredentials', () => {
     expect(result).toEqual({
       result: 'auth_failed',
       status,
-      hint: 'PagerDuty rejected this key. For PagerDuty (MCP) enter the whole value: Token token=<your key>.',
+      hint: 'PagerDuty rejected this key. Paste the API token only; the Token token= prefix is added for you.',
     });
   });
 

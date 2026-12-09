@@ -8,7 +8,7 @@ creating incidents, or editing anything. PagerDuty is read-only for investigatio
 Check `/workspace/connectors.md` for a connector of type `.pagerduty_mcp`, or else an HTTP connector
 whose base URL is `https://api.pagerduty.com` (its name usually says PagerDuty). Pass its id as `connector_id`. For that single command only the
 environment contains `CONNECTOR_HEADER_AUTHORIZATION` (the full `Authorization` header value,
-`Token token=<key>`). Run `env | grep ^CONNECTOR_ | cut -d= -f1` to see every name. Always send the
+`Token token=<key>`; users paste only the token and the connector adds the prefix, so send the variable as is and never add `Token token=` yourself). Run `env | grep ^CONNECTOR_ | cut -d= -f1` to see every name. Always send the
 version header:
 
 ```bash

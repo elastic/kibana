@@ -81,7 +81,7 @@ describe('useAddConnectorFlyout: checking the credentials before the first scan'
     [
       '.pagerduty_mcp',
       'PagerDuty',
-      'PagerDuty rejected this key. For PagerDuty (MCP) enter the whole value: Token token=<your key>.',
+      'PagerDuty rejected this key. Paste the API token only; the Token token= prefix is added for you.',
     ],
     [
       '.rootly',
