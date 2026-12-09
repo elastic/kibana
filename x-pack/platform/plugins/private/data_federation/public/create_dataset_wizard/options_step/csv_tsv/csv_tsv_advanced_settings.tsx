@@ -26,11 +26,12 @@ import {
   getCsvTsvFieldDefinition,
   TRIM_SPACES_FIELD_ID,
 } from './csv_tsv_field_definitions';
-import { FieldDefinitionBooleanRow } from './fields/field_definition_boolean_row';
-import { FieldDefinitionStringRow } from './fields/field_definition_string_row';
+import { FieldDefinitions } from './fields/field_definitions';
 
-const columnPrefixDefinition = getCsvTsvFieldDefinition(COLUMN_PREFIX_FIELD_ID);
-const trimSpacesDefinition = getCsvTsvFieldDefinition(TRIM_SPACES_FIELD_ID);
+const advancedFieldDefinitions = [
+  getCsvTsvFieldDefinition(COLUMN_PREFIX_FIELD_ID),
+  getCsvTsvFieldDefinition(TRIM_SPACES_FIELD_ID),
+];
 
 export function CsvTsvAdvancedSettings({ control }: { control: Control<CreateDatasetFormValues> }) {
   const format: DatasetFormatFormValue = useWatch({ control, name: 'settings.format' });
@@ -155,8 +156,7 @@ export function CsvTsvAdvancedSettings({ control }: { control: Control<CreateDat
           inputRef={escapeField.ref}
         />
       </EuiFormRow>
-      <FieldDefinitionStringRow definition={columnPrefixDefinition} />
-      <FieldDefinitionBooleanRow definition={trimSpacesDefinition} />
+      <FieldDefinitions definitions={advancedFieldDefinitions} />
     </div>
   );
 }

@@ -11,6 +11,7 @@ export * from './field_definition_boolean_row';
 export * from './field_definition_combo_box_row';
 export * from './field_definition_form_row';
 export * from './field_definition_string_row';
+export * from './field_definitions';
 export * from './header_row';
 export * from './quote_mode';
 export * from './skip_rows_field';
