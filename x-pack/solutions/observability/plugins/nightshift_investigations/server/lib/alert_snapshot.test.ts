@@ -11,6 +11,7 @@ import Boom from '@hapi/boom';
 import { MAX_V2_ALERT_DATA_LENGTH } from '../../common';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import {
+  ALERT_ENRICHMENT_CONCURRENCY,
   fetchClassicAlertSourceAsInternalUser,
   fetchInvestigationAlertSnapshots,
   parseAlertSnapshot,
@@ -155,6 +156,35 @@ describe('fetchInvestigationAlertSnapshots', () => {
         rule_type_context: 'context for Threshold exceeded',
       }),
     ]);
+  });
+
+  it('enriches a bounded number of classic alerts at a time', async () => {
+    const alerts = Array.from({ length: 12 }, (_, index) => ({
+      ...alert,
+      'kibana.alert.uuid': `alert-${index}`,
+    }));
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const enrich = jest.fn(async (snapshot) => {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((resolve) => setImmediate(resolve));
+      inFlight--;
+      return snapshot;
+    });
+
+    const snapshots = await fetchInvestigationAlertSnapshots({
+      alertsClient: makeAlertsClient({ alerts }) as unknown as AlertsClient,
+      alertIds: alerts.map((source) => source['kibana.alert.uuid']),
+      enrich,
+      ...makeLookup(),
+    } as never);
+
+    expect(snapshots.map(({ id }) => id)).toEqual(
+      alerts.map((source) => source['kibana.alert.uuid'])
+    );
+    expect(enrich).toHaveBeenCalledTimes(12);
+    expect(maxInFlight).toBe(ALERT_ENRICHMENT_CONCURRENCY);
   });
 
   it('resolves ids the alerts index misses as v2 episodes, keeping the requested order', async () => {

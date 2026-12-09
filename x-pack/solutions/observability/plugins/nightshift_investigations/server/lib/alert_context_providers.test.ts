@@ -7,7 +7,10 @@
 
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { MAX_RULE_TYPE_CONTEXT_LENGTH, type AlertSnapshot } from '../../common';
-import { createAlertContextProviderRegistry } from './alert_context_providers';
+import {
+  ALERT_CONTEXT_PROVIDER_TIMEOUT_MS,
+  createAlertContextProviderRegistry,
+} from './alert_context_providers';
 
 const snapshot: AlertSnapshot = {
   id: 'alert-1',
@@ -69,6 +72,27 @@ describe('createAlertContextProviderRegistry', () => {
     expect(logger.warn).toHaveBeenCalledWith(
       'Alert context provider for rule type slo.rules.burnRate failed: SLO not found'
     );
+  });
+
+  it('keeps the snapshot unchanged and logs when the provider does not answer in time', async () => {
+    jest.useFakeTimers();
+    try {
+      const registry = createAlertContextProviderRegistry(logger);
+      registry.register({
+        ruleTypeIds: ['slo.rules.burnRate'],
+        provide: () => new Promise<string>(() => {}),
+      });
+
+      const enriched = registry.enrich({ snapshot, alert, spaceId: 'space-1' });
+      await jest.advanceTimersByTimeAsync(ALERT_CONTEXT_PROVIDER_TIMEOUT_MS);
+
+      await expect(enriched).resolves.toBe(snapshot);
+      expect(logger.warn).toHaveBeenCalledWith(
+        `Alert context provider for rule type slo.rules.burnRate failed: timed out after ${ALERT_CONTEXT_PROVIDER_TIMEOUT_MS} ms`
+      );
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('truncates a context longer than the snapshot allows', async () => {
