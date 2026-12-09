@@ -136,6 +136,8 @@ export class WatchlistEntitySourceClient {
     entitySource: Partial<MonitoringEntitySource> & { id: string },
     request?: KibanaRequest
   ): Promise<MonitoringEntitySource> {
+    const { esClient, getStartServices, logger } = this.dependencies;
+    const [coreStart] = await getStartServices();
     const currentSource = await this.get(entitySource.id);
 
     if (currentSource.managed === true) {
@@ -149,28 +151,7 @@ export class WatchlistEntitySourceClient {
       );
     }
 
-    return this.applyUpdate(currentSource, entitySource, request);
-  }
-
-  /**
-   * Sets the index an integration source reads its full sync markers from. Only for the prebuilt
-   * watchlists installer: unlike `update`, it also writes to managed sources.
-   */
-  async setSyncMarkerIndex(id: string, syncMarkerIndex: string): Promise<void> {
-    const currentSource = await this.get(id);
-    await this.applyUpdate(currentSource, { id, integrations: { syncMarkerIndex } });
-  }
-
-  private async applyUpdate(
-    currentSource: MonitoringEntitySource,
-    entitySource: Partial<MonitoringEntitySource> & { id: string },
-    request?: KibanaRequest
-  ): Promise<MonitoringEntitySource> {
-    const { esClient, getStartServices, logger } = this.dependencies;
-    const [coreStart] = await getStartServices();
-
     // Step 1: Validate index permissions
-    const newType = entitySource.type ?? currentSource?.type;
     const indexPatternToCheck =
       newType === 'index' ? (entitySource.indexPattern ?? currentSource?.indexPattern) : undefined;
     if (indexPatternToCheck) {
@@ -222,6 +203,27 @@ export class WatchlistEntitySourceClient {
       );
 
     return { ...attributes, id: entitySource.id };
+  }
+
+  /**
+   * Sets the index an integration source reads its full sync markers from. Only for the prebuilt
+   * watchlists installer: unlike `update`, it also writes to managed sources.
+   */
+  async setSyncMarkerIndex(id: string, syncMarkerIndex: string): Promise<void> {
+    await this.patchIntegrations(id, { syncMarkerIndex });
+  }
+
+  /** Writes the system-owned `integrations` state directly: `update` rejects the sources that hold it. */
+  private async patchIntegrations(
+    id: string,
+    integrations: MonitoringEntitySourceAttributes['integrations']
+  ): Promise<void> {
+    await this.dependencies.soClient.update<MonitoringEntitySourceAttributes>(
+      watchlistEntitySourceTypeName,
+      id,
+      { integrations },
+      { refresh: 'wait_for' }
+    );
   }
 
   /**
@@ -441,15 +443,8 @@ export class WatchlistEntitySourceClient {
     if (!moment(lastProcessedMarker).isValid()) {
       throw new Error(`Invalid timestamp: ${lastProcessedMarker}`);
     }
-    // Not `update`: the markers are written to managed integration sources
-    const currentSource = await this.get(source.id);
-    await this.applyUpdate(currentSource, {
-      ...source,
-      integrations: {
-        syncData: {
-          lastUpdateProcessed: lastProcessedMarker,
-        },
-      },
+    await this.patchIntegrations(source.id, {
+      syncData: { lastUpdateProcessed: lastProcessedMarker },
     });
   }
 
@@ -468,15 +463,6 @@ export class WatchlistEntitySourceClient {
     if (!moment(lastFullSyncMarker).isValid()) {
       throw new Error(`Invalid timestamp: ${lastFullSyncMarker}`);
     }
-    // Not `update`: the markers are written to managed integration sources
-    const currentSource = await this.get(source.id);
-    await this.applyUpdate(currentSource, {
-      ...source,
-      integrations: {
-        syncData: {
-          lastFullSync: lastFullSyncMarker,
-        },
-      },
-    });
+    await this.patchIntegrations(source.id, { syncData: { lastFullSync: lastFullSyncMarker } });
   }
 }

@@ -827,7 +827,6 @@ describe('WatchlistEntitySourceClient', () => {
           integrations: { syncData: { lastUpdateProcessed: '2024-01-01T00:00:00Z' } },
         },
       } as never);
-      soClient.find.mockResolvedValue({ saved_objects: [], total: 0 } as never);
       soClient.update.mockResolvedValue({ id: 'source-id', attributes: {} } as never);
 
       await client.setSyncMarkerIndex('source-id', 'logs-entityanalytics_okta.entity-default');
@@ -1087,8 +1086,7 @@ describe('WatchlistEntitySourceClient', () => {
       expect(result).toBe('2024-01-10T00:00:00Z');
     });
 
-    it('updateLastProcessedMarker calls update with sync data', async () => {
-      soClient.find.mockResolvedValue({ saved_objects: [], total: 0 } as never);
+    it('updateLastProcessedMarker writes only the marker', async () => {
       soClient.update.mockResolvedValue({ id: 'source-id', attributes: {} } as never);
 
       await client.updateLastProcessedMarker(source, '2024-02-01T00:00:00Z');
@@ -1096,15 +1094,12 @@ describe('WatchlistEntitySourceClient', () => {
       expect(soClient.update).toHaveBeenCalledWith(
         watchlistEntitySourceTypeName,
         'source-id',
-        expect.objectContaining({
-          integrations: { syncData: { lastUpdateProcessed: '2024-02-01T00:00:00Z' } },
-        }),
+        { integrations: { syncData: { lastUpdateProcessed: '2024-02-01T00:00:00Z' } } },
         { refresh: 'wait_for' }
       );
     });
 
-    it('updateLastFullSyncMarker calls update with sync data', async () => {
-      soClient.find.mockResolvedValue({ saved_objects: [], total: 0 } as never);
+    it('updateLastFullSyncMarker writes only the marker', async () => {
       soClient.update.mockResolvedValue({ id: 'source-id', attributes: {} } as never);
 
       await client.updateLastFullSyncMarker(source, '2024-02-01T00:00:00Z');
@@ -1112,9 +1107,7 @@ describe('WatchlistEntitySourceClient', () => {
       expect(soClient.update).toHaveBeenCalledWith(
         watchlistEntitySourceTypeName,
         'source-id',
-        expect.objectContaining({
-          integrations: { syncData: { lastFullSync: '2024-02-01T00:00:00Z' } },
-        }),
+        { integrations: { syncData: { lastFullSync: '2024-02-01T00:00:00Z' } } },
         { refresh: 'wait_for' }
       );
     });
