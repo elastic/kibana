@@ -36,7 +36,7 @@ import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_p
 import { useDigitalExperienceRouter } from '../../hooks/use_digital_experience_router';
 import { digitalExperienceLinkRouter as digitalExperienceRouter } from '../../route_definitions';
 import { createUiSettingsMock } from '../../test_utils/ui_settings_mock';
-import { SessionDetailPage } from './session_detail_page';
+import { remoteSessionHref, SessionDetailPage } from './session_detail_page';
 import {
   AUTO_OPEN_ISSUE_VISITS,
   AUTO_OPEN_ISSUES_UP_TO_VISITS,
@@ -1961,5 +1961,45 @@ describe('SessionDetailPage', () => {
     fireEvent.click(screen.getByTestId('digitalExperienceSessionRetry'));
 
     expect(await screen.findByTestId('digitalExperienceSessionSummary')).toBeInTheDocument();
+  });
+});
+
+describe('remoteSessionHref', () => {
+  const remote = (kibanaUrl: string | null) => ({
+    ...detail().session,
+    cluster: 'eu-west',
+    kibanaUrl,
+  });
+  const SESSION_PAGE = 'app/digital_experience/shop/sessions/abcdef123456?source=otel';
+
+  it('opens the session at the Kibana of its cluster, whatever slashes close the address', () => {
+    expect(remoteSessionHref(remote('https://kibana.eu.example.com'))).toBe(
+      `https://kibana.eu.example.com/${SESSION_PAGE}`
+    );
+    expect(remoteSessionHref(remote('https://kibana.eu.example.com///'))).toBe(
+      `https://kibana.eu.example.com/${SESSION_PAGE}`
+    );
+  });
+
+  it('keeps the base path of a Kibana served under one', () => {
+    expect(remoteSessionHref(remote('https://example.com/kibana/'))).toBe(
+      `https://example.com/kibana/${SESSION_PAGE}`
+    );
+  });
+
+  it('has no link for a session of this cluster, or one whose Kibana is not a web address', () => {
+    expect(remoteSessionHref(undefined)).toBeUndefined();
+    expect(remoteSessionHref({ ...detail().session, kibanaUrl: 'https://a.example.com' })).toBe(
+      undefined
+    );
+    expect(remoteSessionHref(remote(null))).toBeUndefined();
+    expect(remoteSessionHref(remote('not a url'))).toBeUndefined();
+    expect(remoteSessionHref(remote('ftp://kibana.eu.example.com'))).toBeUndefined();
+  });
+
+  it('is not slow on an address with many slashes', () => {
+    const started = Date.now();
+    remoteSessionHref(remote(`https://example.com/${'/'.repeat(50_000)}x`));
+    expect(Date.now() - started).toBeLessThan(1000);
   });
 });

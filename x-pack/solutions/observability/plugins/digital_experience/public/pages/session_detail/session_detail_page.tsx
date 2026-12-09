@@ -177,6 +177,14 @@ const sessionBadges = (session: Session): AppHeaderBadge[] => [
     : []),
 ];
 
+const parseUrl = (value: string): URL | undefined => {
+  try {
+    return new URL(value);
+  } catch {
+    return undefined;
+  }
+};
+
 /**
  * Where the session opens in the Kibana of the cluster it lives on: its page there, for a session
  * found through a remote cluster whose summary names its Kibana. None for this cluster's own.
@@ -185,10 +193,22 @@ export const remoteSessionHref = (session: Session | undefined): string | undefi
   if (!session?.cluster || !session.kibanaUrl) {
     return undefined;
   }
-  const base = session.kibanaUrl.replace(/\/+$/, '');
-  return `${base}/app/${DIGITAL_EXPERIENCE_FEATURE_ID}/${encodeURIComponent(
-    session.serviceName
-  )}/sessions/${encodeURIComponent(session.sessionId)}?source=otel`;
+  // The URL comes from a summary another cluster wrote: only a web address is linked to.
+  const base = parseUrl(session.kibanaUrl);
+  if (!base || (base.protocol !== 'https:' && base.protocol !== 'http:')) {
+    return undefined;
+  }
+  // Keep the base path of a Kibana served under one, whatever slashes close it.
+  const basePath = base.pathname.split('/').filter(Boolean);
+  const path = [
+    ...basePath,
+    'app',
+    DIGITAL_EXPERIENCE_FEATURE_ID,
+    encodeURIComponent(session.serviceName),
+    'sessions',
+    encodeURIComponent(session.sessionId),
+  ];
+  return `${base.origin}/${path.join('/')}?source=otel`;
 };
 
 const ID_COPIED_LABEL = i18n.translate('xpack.digitalExperience.sessionDetail.idCopiedToast', {
