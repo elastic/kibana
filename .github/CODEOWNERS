@@ -1369,6 +1369,7 @@ x-pack/platform/test
 x-pack/platform/test_plugins/agent_builder_sml_test_types @elastic/workchat-eng
 x-pack/platform/test_plugins/cloud_integration/saml_provider @elastic/kibana-core
 x-pack/platform/test_plugins/encrypted_saved_objects_api_integration/plugins/api_consumer_plugin @elastic/kibana-security
+x-pack/platform/test_plugins/fleet_add_integration_modal_host @elastic/streams-ui
 x-pack/platform/test_plugins/functional_cors/plugins/kibana_cors_test @elastic/kibana-security
 x-pack/platform/test_plugins/functional_embedded/iframe_embedded @elastic/kibana-core
 x-pack/platform/test_plugins/functional_execution_context/alerts @elastic/kibana-core
@@ -1508,7 +1509,7 @@ x-pack/solutions/security/packages/kbn-evals-suite-security-esql-generation-regr
 x-pack/solutions/security/packages/kbn-evals-suite-security-persona-matrix @elastic/security-generative-ai
 x-pack/solutions/security/packages/kbn-evals-suite-siem-readiness @elastic/contextual-security-apps
 x-pack/solutions/security/packages/kbn-evals-suite-threat-intel-enrichment @elastic/security-investigations
-x-pack/solutions/security/packages/kbn-scout-security @elastic/appex-qa @elastic/security-engineering-productivity
+x-pack/solutions/security/packages/kbn-scout-security @elastic/security-engineering-productivity
 x-pack/solutions/security/packages/kbn-security-evals-alerts-snapshot @elastic/security-generative-ai
 x-pack/solutions/security/packages/kbn-security-evals-matrix @elastic/security-generative-ai
 x-pack/solutions/security/packages/kbn-security-evals-workflow-traces @elastic/security-generative-ai
@@ -2723,6 +2724,7 @@ src/platform/packages/shared/kbn-connector-specs/src/lib/oracle_sql* @elastic/wo
 src/platform/packages/shared/kbn-connector-specs/src/lib/mcp/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/**
 src/platform/packages/shared/kbn-connector-specs/src/specs/abuseipdb/** @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/active_directory/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/alienvault_otx/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/amazon_s3/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/atlassian/** @elastic/workchat-eng
@@ -2744,6 +2746,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/bitdefender_gravityzo
 src/platform/packages/shared/kbn-connector-specs/src/specs/box/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/brave_search/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/buildkite/** @elastic/nightshift
+src/platform/packages/shared/kbn-connector-specs/src/specs/cato/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/censys/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_duo/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_ise/** @elastic/workflows-eng
@@ -2753,6 +2756,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/dropbox/** @elastic/w
 src/platform/packages/shared/kbn-connector-specs/src/specs/elasticsearch/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/figma/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/firecrawl/** @elastic/workchat-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/forescout_dex/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/forescout_eyesight/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/fortigate/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/gcp_cloud_functions/** @elastic/workflows-eng
@@ -3700,6 +3704,7 @@ x-pack/solutions/security/plugins/security_solution/public/flyout_v2/document/to
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/osquery_workflows @elastic/security-defend-workflows
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/evals_entity_analytics @elastic/security-entity-analytics
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/ebt_helpers @elastic/security-entity-analytics
+/src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/fleet_add_integration_modal @elastic/streams-ui
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/evals_security_persona_matrix @elastic/security-generative-ai
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/evals_attack_discovery_agent_builder @elastic/security-generative-ai
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/evals_nightshift_investigations @elastic/nightshift

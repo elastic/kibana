@@ -18,6 +18,9 @@ import type { UIExtensionsStorage } from '../../types';
 
 import { AppRoutes, IntegrationsAppContext } from './app';
 
+// Loaded by Fleet's start contract from this chunk, so the modal shares the Integrations app chunk.
+export { AddIntegrationModalBody } from './add_integration_modal';
+
 export interface ProtectedRouteProps extends RouteProps {
   isAllowed?: boolean;
   restrictedPath?: string;
