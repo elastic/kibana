@@ -1,11 +1,11 @@
 {
-  "sha1": "ec4519251b8dee82c330964b8e32e1418b891dae",
+  "sha1": "9352306e92f98ec445f8f9bd03ba66b4dc686333",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
     {
-      "id": "401bd03a358628e-0db1cd0c1cebc8f",
+      "id": "a7c6c5b3aa35dc2-0db1cd0c1cebc8f",
       "title": "Automated response actions shows isolate, kill-process, and failed suspend-process on the alert flyout",
       "expectedStatus": "passed",
       "tags": [
@@ -16,6 +16,20 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/ui/tests/automated_response_actions.spec.ts",
         "line": 38,
         "column": 9
+      }
+    },
+    {
+      "id": "e787ab6bc9f85f5-c99eb3e33ef63ae",
+      "title": "Endpoint list policy a policy saved from the endpoint list is applied by the host and shown on its row",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/ui/tests/endpoint_list_policy.spec.ts",
+        "line": 34,
+        "column": 14
       }
     }
   ]

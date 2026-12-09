@@ -5,6 +5,10 @@
  * 2.0.
  */
 
+import type { GetOnePackagePolicyResponse } from '@kbn/fleet-plugin/common';
+import { API_VERSIONS, packagePolicyRouteService } from '@kbn/fleet-plugin/common';
+import type { KbnClient } from '@kbn/scout-security';
+
 /**
  * `edr_real_fleet` sets `packagerTaskInterval` to 5s. The host then has to
  * check in and report the applied revision.
@@ -36,4 +40,18 @@ export const waitForStablePackagePolicyRevision = async (
   }
 
   throw new Error(`endpoint package policy revision did not settle at ${current}`);
+};
+
+/** Reads the current revision of the package policy `packagePolicyId` through Fleet. */
+export const readPackagePolicyRevision = async (
+  kbnClient: KbnClient,
+  packagePolicyId: string
+): Promise<number> => {
+  const { data } = await kbnClient.request<GetOnePackagePolicyResponse>({
+    method: 'GET',
+    path: packagePolicyRouteService.getInfoPath(packagePolicyId),
+    headers: { 'elastic-api-version': API_VERSIONS.public.v1 },
+    retries: 0,
+  });
+  return data.item.revision;
 };

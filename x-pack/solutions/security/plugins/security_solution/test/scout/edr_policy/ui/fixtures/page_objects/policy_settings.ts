@@ -31,6 +31,8 @@ export class PolicySettingsPage {
   readonly confirmModal: Locator;
   readonly confirmModalConfirmButton: Locator;
   readonly successToast: Locator;
+  /** The header back link; it returns to the page the policy was opened from. */
+  readonly backLink: Locator;
 
   constructor(private readonly page: ScoutPage) {
     this.saveButton = this.page.testSubj.locator('policyDetailsSaveButton');
@@ -44,6 +46,7 @@ export class PolicySettingsPage {
     this.confirmModal = this.page.testSubj.locator('policyDetailsConfirmModal');
     this.confirmModalConfirmButton = this.confirmModal.getByTestId('confirmModalConfirmButton');
     this.successToast = this.page.testSubj.locator('policyDetailsSuccessMessage');
+    this.backLink = this.page.testSubj.locator('appHeaderBack');
   }
 
   /** Opens the tab of `policyId` and waits until the policy form has rendered. */
@@ -62,6 +65,12 @@ export class PolicySettingsPage {
   customYaraSignaturesSwitch(os: PolicyOs): Locator {
     return this.page.testSubj.locator(
       `endpointPolicyForm-memory-${os}-customYaraSignatures-enableDisableSwitch`
+    );
+  }
+
+  blocklistSwitch(os: PolicyOs): Locator {
+    return this.page.testSubj.locator(
+      `endpointPolicyForm-malware-${os}-blocklist-enableDisableSwitch`
     );
   }
 

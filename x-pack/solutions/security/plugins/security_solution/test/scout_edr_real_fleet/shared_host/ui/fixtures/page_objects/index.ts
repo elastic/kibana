@@ -7,10 +7,14 @@
 
 import type { ScoutPage, SecurityPageObjects } from '@kbn/scout-security';
 import { createLazyPageObject } from '@kbn/scout-security';
+import { EndpointListPage } from '../../../../../scout/edr_response_actions/ui/fixtures/page_objects/endpoint_list_page';
+import { PolicySettingsPage } from '../../../../../scout/edr_policy/ui/fixtures/page_objects/policy_settings';
 import { AlertResponsePage } from './alert_response';
 
 export interface EdrRealFleetPageObjects extends SecurityPageObjects {
   alertResponse: AlertResponsePage;
+  endpointList: EndpointListPage;
+  policySettings: PolicySettingsPage;
 }
 
 export const extendPageObjects = (
@@ -19,4 +23,6 @@ export const extendPageObjects = (
 ): EdrRealFleetPageObjects => ({
   ...pageObjects,
   alertResponse: createLazyPageObject(AlertResponsePage, page),
+  endpointList: createLazyPageObject(EndpointListPage, page),
+  policySettings: createLazyPageObject(PolicySettingsPage, page),
 });
