@@ -45,8 +45,6 @@ describe('RuleSettingsModal', () => {
   const upsertMutateAsync = jest.fn();
   const patchMutateAsync = jest.fn();
   const refetchScheduler = jest.fn();
-  // The query settled after the modal opened: the state it shows is current
-  const SETTLED_AFTER_OPEN = Number.MAX_SAFE_INTEGER;
   const uiSettingsGet = jest.fn();
   const uiSettingsSet = jest.fn();
 
@@ -67,12 +65,31 @@ describe('RuleSettingsModal', () => {
     updatedAt: '2025-01-01T00:00:00.000Z',
   };
 
+  // The modal captures `schedulerSettledAt` at mount and treats the scheduler as stale until it
+  // changes, so the mount render gets one stamp and every later render another, as a refetch
+  // that settled after the open would give; `settledAfterOpen: false` keeps the stamp as is.
+  // A re-mock after the mount (a rerender) only gets the later stamp.
+  const mockSchedulerContext = (
+    context: Record<string, unknown>,
+    { settledAfterOpen = true }: { settledAfterOpen?: boolean } = {}
+  ) => {
+    const isMounted = mockUseGapAutoFillSchedulerContext.mock.calls.length > 0;
+    mockUseGapAutoFillSchedulerContext.mockReset();
+    if (settledAfterOpen && !isMounted) {
+      mockUseGapAutoFillSchedulerContext.mockReturnValueOnce({ ...context, schedulerSettledAt: 1 });
+    }
+    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+      ...context,
+      schedulerSettledAt: settledAfterOpen ? 2 : 1,
+    });
+  };
+
   beforeEach(() => {
     jest.clearAllMocks();
 
     mockUseAppToasts.mockReturnValue({ addSuccess, addError });
     mockUseIsExperimentalFeatureEnabled.mockReturnValue(true);
-    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+    mockSchedulerContext({
       canAccessGapAutoFill: true,
       canEditGapAutoFill: true,
       hasEnterpriseLicense: true,
@@ -80,7 +97,6 @@ describe('RuleSettingsModal', () => {
       isSchedulerLoading: false,
       isSchedulerFetching: false,
       refetchScheduler,
-      schedulerSettledAt: SETTLED_AFTER_OPEN,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -135,7 +151,7 @@ describe('RuleSettingsModal', () => {
   });
 
   it('preserves excluded reasons the modal does not edit when saving', async () => {
-    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+    mockSchedulerContext({
       canAccessGapAutoFill: true,
       canEditGapAutoFill: true,
       hasEnterpriseLicense: true,
@@ -150,7 +166,6 @@ describe('RuleSettingsModal', () => {
       isSchedulerLoading: false,
       isSchedulerFetching: false,
       refetchScheduler,
-      schedulerSettledAt: SETTLED_AFTER_OPEN,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -175,7 +190,7 @@ describe('RuleSettingsModal', () => {
   });
 
   it('initialises the checkbox from the scheduler, not the advanced setting, so an unchanged save keeps what the API set', async () => {
-    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+    mockSchedulerContext({
       canAccessGapAutoFill: true,
       canEditGapAutoFill: true,
       hasEnterpriseLicense: true,
@@ -183,7 +198,6 @@ describe('RuleSettingsModal', () => {
       isSchedulerLoading: false,
       isSchedulerFetching: false,
       refetchScheduler,
-      schedulerSettledAt: SETTLED_AFTER_OPEN,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -204,7 +218,7 @@ describe('RuleSettingsModal', () => {
   });
 
   it('falls back to the advanced setting for the checkbox when no scheduler exists', () => {
-    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+    mockSchedulerContext({
       canAccessGapAutoFill: true,
       canEditGapAutoFill: true,
       hasEnterpriseLicense: true,
@@ -212,7 +226,6 @@ describe('RuleSettingsModal', () => {
       isSchedulerLoading: false,
       isSchedulerFetching: false,
       refetchScheduler,
-      schedulerSettledAt: SETTLED_AFTER_OPEN,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -226,7 +239,7 @@ describe('RuleSettingsModal', () => {
   });
 
   it('does not write the scheduler when it could not be fetched', async () => {
-    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+    mockSchedulerContext({
       canAccessGapAutoFill: true,
       canEditGapAutoFill: true,
       hasEnterpriseLicense: true,
@@ -234,7 +247,6 @@ describe('RuleSettingsModal', () => {
       isSchedulerLoading: false,
       isSchedulerFetching: false,
       refetchScheduler,
-      schedulerSettledAt: SETTLED_AFTER_OPEN,
       hasSchedulerFetchError: true,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -258,7 +270,7 @@ describe('RuleSettingsModal', () => {
   });
 
   it('does not ask read-only users to save again when the scheduler could not be fetched', () => {
-    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+    mockSchedulerContext({
       canAccessGapAutoFill: true,
       canEditGapAutoFill: false,
       hasEnterpriseLicense: true,
@@ -266,7 +278,6 @@ describe('RuleSettingsModal', () => {
       isSchedulerLoading: false,
       isSchedulerFetching: false,
       refetchScheduler,
-      schedulerSettledAt: SETTLED_AFTER_OPEN,
       hasSchedulerFetchError: true,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -281,7 +292,7 @@ describe('RuleSettingsModal', () => {
   });
 
   it('shows only the unavailable title to users who can save nothing in the modal', () => {
-    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+    mockSchedulerContext({
       canAccessGapAutoFill: true,
       canEditGapAutoFill: false,
       hasEnterpriseLicense: true,
@@ -289,7 +300,6 @@ describe('RuleSettingsModal', () => {
       isSchedulerLoading: false,
       isSchedulerFetching: false,
       refetchScheduler,
-      schedulerSettledAt: SETTLED_AFTER_OPEN,
       hasSchedulerFetchError: true,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -311,7 +321,7 @@ describe('RuleSettingsModal', () => {
   });
 
   it('creates scheduler when enabled is turned on and no scheduler exists', async () => {
-    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+    mockSchedulerContext({
       canAccessGapAutoFill: true,
       canEditGapAutoFill: true,
       hasEnterpriseLicense: true,
@@ -319,7 +329,6 @@ describe('RuleSettingsModal', () => {
       isSchedulerLoading: false,
       isSchedulerFetching: false,
       refetchScheduler,
-      schedulerSettledAt: SETTLED_AFTER_OPEN,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -367,7 +376,7 @@ describe('RuleSettingsModal', () => {
   });
 
   it('does not replace a scheduler created through the API since the modal last saw none', async () => {
-    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+    mockSchedulerContext({
       canAccessGapAutoFill: true,
       canEditGapAutoFill: true,
       hasEnterpriseLicense: true,
@@ -375,7 +384,6 @@ describe('RuleSettingsModal', () => {
       isSchedulerLoading: false,
       isSchedulerFetching: false,
       refetchScheduler,
-      schedulerSettledAt: SETTLED_AFTER_OPEN,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -399,7 +407,7 @@ describe('RuleSettingsModal', () => {
   });
 
   it('fetches the scheduler again on open and keeps Save disabled until that fetch returns', () => {
-    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+    mockSchedulerContext({
       canAccessGapAutoFill: true,
       canEditGapAutoFill: true,
       hasEnterpriseLicense: true,
@@ -407,12 +415,11 @@ describe('RuleSettingsModal', () => {
       isSchedulerLoading: false,
       isSchedulerFetching: true,
       refetchScheduler,
-      schedulerSettledAt: 0,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
       totalErrors: 0,
-    });
+    }, { settledAfterOpen: false });
     const { rerender } = render(<RuleSettingsModal isOpen={true} onClose={onClose} />, {
       wrapper: TestProviders,
     });
@@ -422,7 +429,7 @@ describe('RuleSettingsModal', () => {
     expect(screen.getByTestId('rule-settings-enable-switch')).toBeDisabled();
     expect(screen.getByTestId('rule-settings-save')).toBeDisabled();
 
-    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+    mockSchedulerContext({
       canAccessGapAutoFill: true,
       canEditGapAutoFill: true,
       hasEnterpriseLicense: true,
@@ -430,7 +437,6 @@ describe('RuleSettingsModal', () => {
       isSchedulerLoading: false,
       isSchedulerFetching: false,
       refetchScheduler,
-      schedulerSettledAt: SETTLED_AFTER_OPEN,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -443,7 +449,7 @@ describe('RuleSettingsModal', () => {
   });
 
   it('keeps the switch and Save disabled while the state shown settled before the open, even when nothing is fetching', () => {
-    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+    mockSchedulerContext({
       canAccessGapAutoFill: true,
       canEditGapAutoFill: true,
       hasEnterpriseLicense: true,
@@ -451,12 +457,11 @@ describe('RuleSettingsModal', () => {
       isSchedulerLoading: false,
       isSchedulerFetching: false,
       refetchScheduler,
-      schedulerSettledAt: Date.now() - 1,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
       totalErrors: 0,
-    });
+    }, { settledAfterOpen: false });
     render(<RuleSettingsModal isOpen={true} onClose={onClose} />, { wrapper: TestProviders });
 
     expect(screen.getByTestId('rule-settings-enable-switch')).toBeDisabled();
@@ -464,7 +469,7 @@ describe('RuleSettingsModal', () => {
   });
 
   it('shows the switch off and writes no scheduler once the scheduler was deleted through the API', async () => {
-    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+    mockSchedulerContext({
       canAccessGapAutoFill: true,
       canEditGapAutoFill: true,
       hasEnterpriseLicense: true,
@@ -472,7 +477,6 @@ describe('RuleSettingsModal', () => {
       isSchedulerLoading: false,
       isSchedulerFetching: false,
       refetchScheduler,
-      schedulerSettledAt: SETTLED_AFTER_OPEN,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -484,7 +488,7 @@ describe('RuleSettingsModal', () => {
     expect(screen.getByTestId('rule-settings-enable-switch')).toBeChecked();
 
     // The refetch on open finds it deleted: the context drops it and the switch must follow
-    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+    mockSchedulerContext({
       canAccessGapAutoFill: true,
       canEditGapAutoFill: true,
       hasEnterpriseLicense: true,
@@ -492,7 +496,6 @@ describe('RuleSettingsModal', () => {
       isSchedulerLoading: false,
       isSchedulerFetching: false,
       refetchScheduler,
-      schedulerSettledAt: SETTLED_AFTER_OPEN,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -511,7 +514,7 @@ describe('RuleSettingsModal', () => {
   });
 
   it('does not create scheduler when no scheduler exists and auto-fill stays disabled', async () => {
-    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+    mockSchedulerContext({
       canAccessGapAutoFill: true,
       canEditGapAutoFill: true,
       hasEnterpriseLicense: true,
@@ -519,7 +522,6 @@ describe('RuleSettingsModal', () => {
       isSchedulerLoading: false,
       isSchedulerFetching: false,
       refetchScheduler,
-      schedulerSettledAt: SETTLED_AFTER_OPEN,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -551,7 +553,7 @@ describe('RuleSettingsModal', () => {
   });
 
   it('recreates the scheduler when the save finds it deleted since it was fetched and the switch is on', async () => {
-    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+    mockSchedulerContext({
       canAccessGapAutoFill: true,
       canEditGapAutoFill: true,
       hasEnterpriseLicense: true,
@@ -559,7 +561,6 @@ describe('RuleSettingsModal', () => {
       isSchedulerLoading: false,
       isSchedulerFetching: false,
       refetchScheduler,
-      schedulerSettledAt: SETTLED_AFTER_OPEN,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -608,6 +609,31 @@ describe('RuleSettingsModal', () => {
     expect(addError).not.toHaveBeenCalled();
   });
 
+  it('saves once when Save is clicked again while the save is in flight', async () => {
+    let finishPatch: () => void = () => {};
+    patchMutateAsync.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finishPatch = resolve;
+      })
+    );
+
+    render(<RuleSettingsModal isOpen={true} onClose={onClose} />, { wrapper: TestProviders });
+
+    fireEvent.click(screen.getByTestId('rule-settings-save'));
+    await waitFor(() => {
+      expect(screen.getByTestId('rule-settings-save')).toBeDisabled();
+    });
+    fireEvent.click(screen.getByTestId('rule-settings-save'));
+    finishPatch();
+
+    await waitFor(() => {
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+    expect(patchMutateAsync).toHaveBeenCalledTimes(1);
+    expect(uiSettingsSet).toHaveBeenCalledTimes(1);
+    expect(addSuccess).toHaveBeenCalledTimes(1);
+  });
+
   it('shows error toast and does not close when scheduler update fails', async () => {
     patchMutateAsync.mockRejectedValueOnce(new Error('update failed'));
 
@@ -626,7 +652,7 @@ describe('RuleSettingsModal', () => {
   });
 
   it('disables switch and save when user cannot edit auto-fill', () => {
-    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+    mockSchedulerContext({
       canAccessGapAutoFill: true,
       canEditGapAutoFill: false,
       hasEnterpriseLicense: true,
@@ -634,7 +660,6 @@ describe('RuleSettingsModal', () => {
       isSchedulerLoading: false,
       isSchedulerFetching: false,
       refetchScheduler,
-      schedulerSettledAt: SETTLED_AFTER_OPEN,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -658,7 +683,7 @@ describe('RuleSettingsModal', () => {
   });
 
   it('renders modal with gap scope section when only gapReasonDetectionEnabled is true', () => {
-    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+    mockSchedulerContext({
       canAccessGapAutoFill: false,
       canEditGapAutoFill: false,
       hasEnterpriseLicense: false,
@@ -666,7 +691,6 @@ describe('RuleSettingsModal', () => {
       isSchedulerLoading: false,
       isSchedulerFetching: false,
       refetchScheduler,
-      schedulerSettledAt: SETTLED_AFTER_OPEN,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -682,7 +706,7 @@ describe('RuleSettingsModal', () => {
   });
 
   it('shows description without auto-fill text when canAccessGapAutoFill is false', () => {
-    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+    mockSchedulerContext({
       canAccessGapAutoFill: false,
       canEditGapAutoFill: false,
       hasEnterpriseLicense: false,
@@ -690,7 +714,6 @@ describe('RuleSettingsModal', () => {
       isSchedulerLoading: false,
       isSchedulerFetching: false,
       refetchScheduler,
-      schedulerSettledAt: SETTLED_AFTER_OPEN,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
@@ -717,7 +740,7 @@ describe('RuleSettingsModal', () => {
   });
 
   it('disables gap-scope checkbox when advanced settings save is not allowed', () => {
-    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+    mockSchedulerContext({
       canAccessGapAutoFill: false,
       canEditGapAutoFill: false,
       hasEnterpriseLicense: true,
@@ -725,7 +748,6 @@ describe('RuleSettingsModal', () => {
       isSchedulerLoading: false,
       isSchedulerFetching: false,
       refetchScheduler,
-      schedulerSettledAt: SETTLED_AFTER_OPEN,
       hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,

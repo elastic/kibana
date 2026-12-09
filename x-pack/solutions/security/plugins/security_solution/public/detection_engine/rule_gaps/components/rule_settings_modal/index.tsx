@@ -92,17 +92,18 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
 
   // The scheduler query never refetches on its own (no interval, no refetch on focus), so a
   // scheduler deleted or changed through the API since the page loaded would be saved over.
-  // Until the query has settled after the open, the state shown is from before it.
-  const [openedAt, setOpenedAt] = useState(() => (isOpen ? Date.now() : 0));
+  // Until the query has settled again after the open, the state shown is from before it: the
+  // stamp captured at mount must change (compared by value, not against the clock).
+  const [settledAtOpen] = useState(schedulerSettledAt);
+  const [hasRequestedRefetch, setHasRequestedRefetch] = useState(false);
   useEffect(() => {
-    if (isOpen) {
-      setOpenedAt(Date.now());
-      if (canAccessGapAutoFill) {
-        refetchScheduler();
-      }
+    if (isOpen && canAccessGapAutoFill) {
+      refetchScheduler();
+      setHasRequestedRefetch(true);
     }
   }, [isOpen, canAccessGapAutoFill, refetchScheduler]);
-  const isSchedulerStale = canAccessGapAutoFill && schedulerSettledAt < openedAt;
+  const isSchedulerStale =
+    canAccessGapAutoFill && (!hasRequestedRefetch || schedulerSettledAt === settledAtOpen);
 
   // A layout effect so that no render after a refetch shows (or saves) the previous state
   useLayoutEffect(() => {
@@ -121,7 +122,10 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
     setIncludeDisabledGaps(!excludedReasons.includes(gapReasonType.RULE_DISABLED));
   }, [isOpen, gapAutoFillScheduler, services.uiSettings]);
 
-  const isSaving = upsertMutation.isLoading || patchMutation.isLoading;
+  // Covers the advanced setting write too, which is not a mutation, so a second click while a
+  // save is in flight cannot save (and toast) again
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSaving = isSubmitting || upsertMutation.isLoading || patchMutation.isLoading;
 
   // While the refetch on open has not settled the switch shows the previous state, so neither
   // it nor Save may act on it
@@ -142,6 +146,7 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
     (!canSaveAutoFill && !canSaveGapScope);
 
   const onSave = async () => {
+    setIsSubmitting(true);
     try {
       // Only write the scheduler when its current state is known: after a failed fetch a
       // create would silently replace an existing scheduler with defaults.
@@ -187,6 +192,8 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
       onClose();
     } catch (err) {
       addError(err, { title: i18n.RULE_SETTINGS_TOAST_TITLE });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
