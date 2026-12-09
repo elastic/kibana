@@ -262,6 +262,39 @@ describe('registerWriteHuntEvidenceRoute', () => {
       );
     });
 
+    it('ignores a hit and technique ids sent with gaveUp, so a give-up cannot overwrite a result', async () => {
+      const { handler, context, asInternalUser } = makeDeps();
+
+      await handler(
+        context,
+        requestFor({
+          ...gaveUpBody,
+          hasConfirmedHit: true,
+          completeness: 'complete',
+          totalHits: 3,
+          searchedTechniqueIds: ['T1001'],
+          replayedWholeReport: true,
+        }),
+        httpServerMock.createResponseFactory()
+      );
+
+      expect(asInternalUser.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          script: expect.objectContaining({
+            params: expect.objectContaining({
+              stamp: false,
+              coverage_pending: true,
+              last_hunt_status: 'incomplete',
+              last_hunt_event_hit_count: 0,
+              searched_technique_ids: [],
+              replayed_whole_report: false,
+              gave_up: true,
+            }),
+          }),
+        })
+      );
+    });
+
     it('reports settledByCap when the attempt retired the report', async () => {
       const { handler, context, asInternalUser } = makeDeps();
       asInternalUser.update.mockResolvedValue({

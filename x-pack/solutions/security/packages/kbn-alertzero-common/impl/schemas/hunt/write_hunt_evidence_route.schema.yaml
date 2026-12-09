@@ -9,16 +9,18 @@ paths:
       x-labels: [ess, serverless]
       operationId: WriteHuntEvidence
       description: >-
-        Records a finished hunt on a report, called after
-        `run_hunt_coordinator` returns a result. A confirmed hit is stamped on
-        the space's evidence (`last_hunted_at` and siblings) whatever the
-        completeness; a run that found nothing is stamped only when repeating
-        it could not cover more, so a retryable run leaves the report
-        eligible. The techniques the run searched are recorded either way.
-        Kept as its own route rather than folded into the coordinator's
-        response path, so a coordinator call the engine times out or
-        truncates never reaches this write -- a failed hunt must never consume
-        the hunt-once gate.
+        Records a hunt on a report: the result `run_hunt_coordinator`
+        returned, or, with `gaveUp`, an attempt the hunt child stopped polling
+        for. A confirmed hit is stamped on the space's evidence
+        (`last_hunted_at` and siblings) whatever the completeness; a run that
+        found nothing is stamped only when repeating it could not cover more,
+        so a retryable run leaves the report eligible. The techniques the run
+        searched are recorded either way. A give-up records only the attempt,
+        which counts toward the retry bound, so a report whose hunt keeps not
+        finishing is retired as incomplete. Kept as its own route rather than
+        folded into the coordinator's response path, so the hunt child writes
+        only what it read: a result the coordinator finishes after the child
+        stopped polling never reaches this write.
       summary: Write the hunt-once evidence stamp for a report
       tags:
         - AlertZero API
@@ -98,14 +100,14 @@ paths:
                 gaveUp:
                   type: boolean
                   description: >-
-                    True when the hunt child has no result to record: it
-                    stopped polling before the coordinator finished, or the
-                    coordinator reported a failure. Sent with
-                    `incomplete_retryable`, no hit and no technique ids. The
-                    run still counts toward the retry bound, so a report whose
-                    hunt keeps not finishing is retired as incomplete instead
-                    of being hunted again on every sweep. A report that is
-                    already settled is left as it was.
+                    True when the hunt child stopped polling before the
+                    coordinator finished, so it has no result to record. The
+                    other result fields are then ignored and the attempt is
+                    recorded as `incomplete_retryable` with no hit and no
+                    technique ids. It still counts toward the retry bound, so
+                    a report whose hunt keeps not finishing is retired as
+                    incomplete instead of being hunted again on every sweep. A
+                    report that is already settled is left as it was.
             examples:
               WriteHuntEvidenceRequestExample:
                 summary: Stamp a clean run as hunted.

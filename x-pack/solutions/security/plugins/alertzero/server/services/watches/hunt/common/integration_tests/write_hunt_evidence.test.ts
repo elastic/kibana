@@ -504,6 +504,33 @@ describe('writeHuntEvidence against Elasticsearch', () => {
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('retired as incomplete'));
     });
 
+    it('keeps a pending hit when a give-up sends a finished result anyway', async () => {
+      const pendingHit: StoredElement = {
+        space_id: SPACE,
+        last_hunted_at: '2026-01-01T00:00:00.000Z',
+        last_hunt_status: 'hit',
+        last_hunt_run_id: 'run-hit',
+        last_hunt_event_hit_count: 4,
+        hunted_technique_ids: ['T1001'],
+        pending_technique_ids: ['T1002'],
+        coverage_pending: true,
+      };
+      const reportId = await newReport([pendingHit]);
+
+      const result = await write(reportId, {
+        ...gaveUp('run-gave-up'),
+        completeness: 'complete',
+        replayedWholeReport: true,
+        searchedTechniqueIds: ['T1002'],
+      });
+
+      expect(result).toEqual({ settledByCap: false, keptHit: true, recorded: true });
+      expect(await element(reportId)).toEqual({
+        ...pendingHit,
+        hunt_retry_count: 1,
+      });
+    });
+
     it('never downgrades a hit the report already carries', async () => {
       const reportId = await newReport([
         {

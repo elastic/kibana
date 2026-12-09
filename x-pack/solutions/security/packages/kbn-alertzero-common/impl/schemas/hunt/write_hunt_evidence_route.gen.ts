@@ -72,13 +72,13 @@ export const WriteHuntEvidenceRequestBody = lazySchema(() =>
           "From the coordinator's `retryable_reasons`: the reasons of the gaps that kept the run retryable. A retryable run whose reasons all came from the environment (an unavailable index or catalog, a partial search, enrichment not finished) leaves the retry count as it was, even when it searched something new. Omit or send none to count every retryable run."
         ),
       /**
-       * True when the hunt child has no result to record: it stopped polling before the coordinator finished, or the coordinator reported a failure. Sent with `incomplete_retryable`, no hit and no technique ids. The run still counts toward the retry bound, so a report whose hunt keeps not finishing is retired as incomplete instead of being hunted again on every sweep. A report that is already settled is left as it was.
+       * True when the hunt child stopped polling before the coordinator finished, so it has no result to record. The other result fields are then ignored and the attempt is recorded as `incomplete_retryable` with no hit and no technique ids. It still counts toward the retry bound, so a report whose hunt keeps not finishing is retired as incomplete instead of being hunted again on every sweep. A report that is already settled is left as it was.
        */
       gaveUp: z
         .boolean()
         .optional()
         .describe(
-          'True when the hunt child has no result to record: it stopped polling before the coordinator finished, or the coordinator reported a failure. Sent with `incomplete_retryable`, no hit and no technique ids. The run still counts toward the retry bound, so a report whose hunt keeps not finishing is retired as incomplete instead of being hunted again on every sweep. A report that is already settled is left as it was.'
+          'True when the hunt child stopped polling before the coordinator finished, so it has no result to record. The other result fields are then ignored and the attempt is recorded as `incomplete_retryable` with no hit and no technique ids. It still counts toward the retry bound, so a report whose hunt keeps not finishing is retired as incomplete instead of being hunted again on every sweep. A report that is already settled is left as it was.'
         ),
     })
     .strict()

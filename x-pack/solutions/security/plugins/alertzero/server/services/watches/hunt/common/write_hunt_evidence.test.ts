@@ -643,6 +643,38 @@ describe('writeHuntEvidence', () => {
       });
     });
 
+    it('ignores the result fields a give-up sends, and records only the attempt', async () => {
+      const esClient = makeEsClient([
+        { space_id: 'default', coverage_pending: true, last_hunt_status: 'hit' },
+      ]);
+
+      const result = await write(esClient, {
+        ...gaveUp,
+        hasConfirmedHit: true,
+        completeness: 'complete',
+        totalHits: 5,
+        searchedTechniqueIds: ['T1001'],
+        pendingTechniqueIds: ['T1002'],
+        replayedWholeReport: true,
+        retryableReasons: ['index_unavailable'],
+      });
+
+      expect(esClient.update.mock.calls[0][0].script.params).toEqual(
+        expect.objectContaining({
+          stamp: false,
+          coverage_pending: true,
+          count_run: true,
+          gave_up: true,
+          last_hunt_status: 'incomplete',
+          last_hunt_event_hit_count: 0,
+          searched_technique_ids: [],
+          pending_technique_ids: null,
+          replayed_whole_report: false,
+        })
+      );
+      expect(result).toEqual({ settledByCap: false, keptHit: true, recorded: true });
+    });
+
     it('tells the script it is a give-up, and only for a give-up', async () => {
       const gaveUpClient = makeEsClient();
       await write(gaveUpClient, gaveUp);

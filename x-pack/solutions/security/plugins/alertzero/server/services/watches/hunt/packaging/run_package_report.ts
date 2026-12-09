@@ -264,7 +264,10 @@ export const runPackageReport = async ({
     // which the report kept, whether or not this attempt retired it. That run's coverage KI,
     // Proposals and open Investigation stand: overwriting the KI or closing as unknown would
     // downgrade the hit.
-    if (hasConfirmedHit && isHuntUnfinished(dedupeCoverageGaps(coordinator.coverageGaps))) {
+    if (
+      hasConfirmedHit &&
+      coordinator.coverageGaps?.some(({ reason }) => reason === 'hunt_unfinished')
+    ) {
       return {
         status: 'packaged',
         coverage: { written: [], skipped: [] },

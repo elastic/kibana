@@ -61,10 +61,6 @@ outputs:
       type: string
     hit:
       type: boolean
-    # True when the hunt did not finish on a report an earlier run already settled: the evidence
-    # write recorded nothing, so the report is as it was rather than one attempt closer to retiring.
-    report_unchanged:
-      type: boolean
     sse_count:
       type: number
     # The coordinator result a clean run cannot leave on an attachment (it attaches an SSE
@@ -304,9 +300,9 @@ steps:
 
   # `.kibana-threat-reports` is plugin-owned and hidden, so this runs as an internal route
   # (asInternalUser) rather than a plain `elasticsearch.update`, which would run as whichever
-  # identity enabled the workflow and 403 for every non-superuser. Kept after a successful
-  # poll (not inside the detached coordinator job): a child that gives up must not leave a
-  # background write on a run it reports as failed.
+  # identity enabled the workflow and 403 for every non-superuser. Kept in the child after the
+  # poll rather than in the detached coordinator job, so only what the child read is written: a
+  # result the coordinator finishes after the child stopped polling never lands.
   #
   # Runs for every finished coordinator result, not only `completed_successfully`: the route
   # decides what the run settles. A confirmed hit is stamped whatever the completeness, and the
@@ -340,14 +336,15 @@ steps:
     on-failure:
       continue: true
 
-  # A started coordinator whose last read was not `completed` (the poll gave up, every read failed,
-  # or the envelope says `failed`) has no result to record, but the attempt still counts toward the
-  # route's retry bound. Without this a report whose hunt never finishes in time is never stamped
-  # and is hunted again on every sweep. A late result still lands nowhere: the attachment it would
-  # write to is deleted below.
+  # A poll that gave up while its last read still showed the coordinator running has no result to
+  # record, but the attempt counts toward the route's retry bound. Without this a report whose hunt
+  # never finishes in time is never stamped and is hunted again on every sweep. A `failed` envelope
+  # or a poll whose reads all failed writes nothing and does not count: either can be an outage
+  # rather than the report. A late result still lands nowhere: the attachment it would write to is
+  # deleted below.
   - name: write_evidence_gave_up
     type: kibana.request
-    if: "${{ steps.run_hunt_coordinator.output.result_attachment_id != nil and steps.read_hunt_result.output.data.state != 'completed' }}"
+    if: "${{ steps.read_hunt_result.output != nil and steps.read_hunt_result.output.data.state == 'running' }}"
     with:
       method: POST
       path: '/s/{{ workflow.spaceId }}/internal/alertzero/hunt/write_hunt_evidence'
@@ -370,7 +367,7 @@ steps:
   # report has a hit is for packaging to say: it may keep one an earlier run recorded.
   - name: resolve_unfinished_gap
     type: data.set
-    if: "${{ steps.run_hunt_coordinator.output.result_attachment_id != nil and steps.read_hunt_result.output.data.state != 'completed' }}"
+    if: "${{ steps.read_hunt_result.output != nil and steps.read_hunt_result.output.data.state == 'running' }}"
     with:
       gaps:
         - reason: hunt_unfinished
@@ -398,8 +395,9 @@ steps:
       #   pending ledger did not retire the report, so a later sweep hunts it again. An
       #   `incomplete_final` run whose evidence write failed stays `partial` too: the gate was not
       #   stamped, the report will be hunted again, and its Investigation must stay open.
-      # `failed`: start failed/skipped, or a failed envelope or poll give-up under the retry bound
-      # or on a report an earlier run already settled (`recorded: false`, nothing written).
+      # `failed`: start failed/skipped, a failed envelope, a poll whose reads all failed, or a poll
+      # give-up under the retry bound or on a report an earlier run already settled (`recorded:
+      # false`, nothing written).
       result_status: |-
         {%- if steps.read_hunt_result.output.data.result.completeness == "complete" -%}
         success
@@ -425,16 +423,13 @@ steps:
       # bound is the route's MAX_HUNT_RETRY_ATTEMPTS; the alertzero contract test pins the number.
       result_reason: |-
         {%- capture gave_up_note -%}
-        {%- if steps.write_evidence_gave_up.output.settledByCap == true and steps.write_evidence_gave_up.output.keptHit == true -%}
-        This attempt did not finish and recorded no new result. The report is retired and keeps the confirmed hit an earlier run recorded: 3 attempts in a row ended unfinished or incomplete, so no later sweep selects it, and a manual run targeting it replays it.
-        {%- elsif steps.write_evidence_gave_up.output.settledByCap == true -%}
-        This report is retired as incomplete: 3 attempts in a row ended unfinished or incomplete, so no later sweep selects it, and a manual run targeting it replays it.
+        {%- assign kept_hit = steps.write_evidence_gave_up.output.keptHit -%}
+        {%- if steps.write_evidence_gave_up.output.settledByCap == true -%}
+        {% if kept_hit == true %}This attempt did not finish and recorded no new result. The report is retired and keeps the confirmed hit an earlier run recorded{% else %}This report is retired as incomplete{% endif %}: 3 attempts in a row ended unfinished or incomplete, so no later sweep selects it, and a manual run targeting it replays it.
         {%- elsif steps.write_evidence_gave_up.output.recorded == false -%}
-        This attempt did not finish and nothing was recorded: the report was already settled by an earlier run, so it is unchanged{% if steps.write_evidence_gave_up.output.keptHit == true %} and keeps the confirmed hit an earlier run recorded{% endif %}. No later sweep selects it, and a manual run targeting it replays it.
-        {%- elsif steps.write_evidence_gave_up.output.keptHit == true -%}
-        This attempt did not finish and recorded no new result, and the report keeps the confirmed hit an earlier run recorded. The attempt counts toward retiring the report: it stays eligible for a later sweep and is retired, keeping that hit, after 3 attempts in a row end unfinished or incomplete.
+        This attempt did not finish and nothing was recorded: the report was already settled by an earlier run, so it is unchanged{% if kept_hit == true %} and keeps the confirmed hit an earlier run recorded{% endif %}. No later sweep selects it, and a manual run targeting it replays it.
         {%- elsif steps.write_evidence_gave_up.output != nil -%}
-        This attempt did not finish and counts toward retiring the report: it stays eligible for a later sweep and is retired as incomplete after 3 attempts in a row end unfinished or incomplete.
+        This attempt did not finish {% if kept_hit == true %}and recorded no new result, and the report keeps the confirmed hit an earlier run recorded. The attempt counts{% else %}and counts{% endif %} toward retiring the report: it stays eligible for a later sweep and is retired{% if kept_hit == true %}, keeping that hit,{% else %} as incomplete{% endif %} after 3 attempts in a row end unfinished or incomplete.
         {%- elsif steps.write_evidence_gave_up.error != nil -%}
         This attempt did not finish and could not be recorded on the report ({{ steps.write_evidence_gave_up.error.message }}), so the report stays eligible for a later sweep.
         {%- endif -%}
@@ -444,7 +439,7 @@ steps:
         {%- elsif steps.run_hunt_coordinator.output == nil -%}
         {{ steps.run_hunt_coordinator.error.message }}
         {%- elsif steps.read_hunt_result.output.data.state == 'failed' -%}
-        {% if gave_up_note != empty %}{{ gave_up_note }} {% endif %}{{ steps.read_hunt_result.output.data.error.message }}
+        {{ steps.read_hunt_result.output.data.error.message }}
         {%- elsif steps.read_hunt_result.output.data.state != 'completed' -%}
         {% if gave_up_note != empty %}{{ gave_up_note }} {% endif %}Hunt coordinator did not finish before the hunt child stopped polling after about 20 minutes (108 reads, 10s apart); see hunt execution {{ execution.id }}.
         {%- elsif steps.read_hunt_result.output.data.result.completeness == "complete" -%}
@@ -466,7 +461,7 @@ steps:
       result_headline: |-
         {%- if steps.read_hunt_result.output.data.result.headline != nil -%}
         {{ steps.read_hunt_result.output.data.result.headline }}
-        {%- elsif steps.run_hunt_coordinator.output.result_attachment_id != nil -%}
+        {%- elsif steps.run_hunt_coordinator.output.result_attachment_id != nil and steps.read_hunt_result.output.data.state != 'completed' -%}
         hunt did not finish
         {%- else -%}
         hunt did not run
@@ -474,8 +469,6 @@ steps:
       # A give-up keeps the hit an earlier run recorded on the report, whether or not it retires it,
       # so packaging must not overwrite that hit's coverage KI or close its Investigation as unknown.
       result_hit: '${{ steps.read_hunt_result.output.data.result.has_confirmed_hit == true or steps.write_evidence_gave_up.output.keptHit == true }}'
-      # An older route returns no `recorded`, which reads as a counted attempt.
-      result_report_unchanged: '${{ steps.write_evidence_gave_up.output.recorded == false }}'
       # `size` of a nil `sse` is 0 in this engine, and the `${{ }}` form keeps the
       # native number; a `{% if %}` text block would render it as a string and
       # fail the `sse_count: number` output validation.
@@ -520,7 +513,6 @@ steps:
       reason: '{{ variables.result_reason }}'
       headline: '{{ variables.result_headline }}'
       hit: '${{ variables.result_hit }}'
-      report_unchanged: '${{ variables.result_report_unchanged }}'
       sse_count: '${{ variables.result_sse_count }}'
       report_intent_targets: '${{ variables.result_report_intent_targets }}'
       behaviors: '${{ variables.result_behaviors }}'

@@ -14,9 +14,8 @@ export type LastHuntStatus = 'hit' | 'clean' | 'incomplete';
 
 /**
  * Consecutive retryable runs after which a report that never settled is retired as `incomplete`.
- * A poll give-up or a failed hunt child counts toward it even when a slow environment caused it:
- * a hunt that outlives the poll loses its result either way, and a manual run replays a retired
- * report.
+ * A poll give-up counts toward it even when a slow environment caused it: a hunt that outlives the
+ * poll loses its result either way, and a manual run replays a retired report.
  */
 export const MAX_HUNT_RETRY_ATTEMPTS = 3;
 
@@ -211,13 +210,24 @@ export interface WriteHuntEvidenceParams {
    */
   retryableReasons?: HuntIncompleteReason[];
   /**
-   * The hunt child has no result to record: it stopped polling before the coordinator finished,
-   * or the coordinator reported a failure. Sent with `incomplete_retryable`, no hit and no ids, and
-   * still written, so the attempt counts toward {@link MAX_HUNT_RETRY_ATTEMPTS}. A report that is
-   * already settled is left as it was.
+   * The hunt child stopped polling before the coordinator finished, so it has no result to record.
+   * The other result fields are ignored: the attempt is written as `incomplete_retryable` with no
+   * hit and no ids, so it counts toward {@link MAX_HUNT_RETRY_ATTEMPTS}. A report that is already
+   * settled is left as it was.
    */
   gaveUp?: boolean;
 }
+
+/** What a give-up records whatever else the caller sent: an attempt, with no result. */
+const GAVE_UP_RUN = {
+  hasConfirmedHit: false,
+  completeness: 'incomplete_retryable',
+  totalHits: 0,
+  searchedTechniqueIds: undefined,
+  pendingTechniqueIds: undefined,
+  replayedWholeReport: undefined,
+  retryableReasons: undefined,
+} as const satisfies Partial<WriteHuntEvidenceParams>;
 
 /**
  * Whether a run settles the report's hunt-once gate. A confirmed hit always does, whatever the
@@ -259,7 +269,10 @@ export interface WriteHuntEvidenceResult {
  */
 export const writeHuntEvidence = async (
   esClient: ElasticsearchClient,
-  {
+  params: WriteHuntEvidenceParams,
+  logger: Logger
+): Promise<WriteHuntEvidenceResult> => {
+  const {
     spaceId,
     reportId,
     runId,
@@ -271,9 +284,7 @@ export const writeHuntEvidence = async (
     replayedWholeReport = false,
     retryableReasons,
     gaveUp = false,
-  }: WriteHuntEvidenceParams,
-  logger: Logger
-): Promise<WriteHuntEvidenceResult> => {
+  }: WriteHuntEvidenceParams = params.gaveUp ? { ...params, ...GAVE_UP_RUN } : params;
   const stamp = shouldStampHunt({ hasConfirmedHit, completeness });
   // A retryable run that found nothing, searched nothing and left nothing pending (a blocked
   // scope, no model) has nothing to record: no stamp, and a ledger with no ids says nothing a

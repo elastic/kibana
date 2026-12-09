@@ -83,11 +83,9 @@ export const dedupeCoverageGaps = (
   return { gaps: deduped, atLeast: input.length >= MAX_HUNT_TECHNIQUE_IDS };
 };
 
-const UNFINISHED: HuntIncompleteReason = 'hunt_unfinished';
-
 /** Whether the hunt did not finish, so no result was recorded and its outcome is unknown. */
 export const isHuntUnfinished = (deduped: DedupedCoverageGaps | undefined): boolean =>
-  deduped?.gaps.some(({ reason }) => reason === UNFINISHED) ?? false;
+  deduped?.gaps.some(({ reason }) => reason === 'hunt_unfinished') ?? false;
 
 /** `3 gaps`, `1 gap`, or `at least 100 gaps`. Counts gaps, not techniques. */
 export const gapCountPhrase = ({ gaps, atLeast }: DedupedCoverageGaps): string =>

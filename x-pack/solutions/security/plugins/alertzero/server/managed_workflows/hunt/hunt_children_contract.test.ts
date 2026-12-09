@@ -294,13 +294,11 @@ describe('system-security-hunt-execute', () => {
   });
 
   describe('a hunt that did not finish', () => {
-    it('records the attempt when the coordinator started but its last read was not completed', () => {
+    // When it runs is evaluated in kbn-workflows' hunt_worker_workflows test.
+    it('records the attempt through the evidence route, and continues if that fails', () => {
       const step = stepNamed(workflow, 'write_evidence_gave_up');
 
       expect(step.type).toBe('kibana.request');
-      expect(step.if).toBe(
-        "${{ steps.run_hunt_coordinator.output.result_attachment_id != nil and steps.read_hunt_result.output.data.state != 'completed' }}"
-      );
       expect(step.with?.path).toBe(`/s/{{ workflow.spaceId }}${WRITE_HUNT_EVIDENCE_URL}`);
       expect(step['on-failure']).toEqual({ continue: true });
     });
@@ -392,11 +390,10 @@ describe('system-security-hunt-execute', () => {
     expect(expression).toContain(`slice: 0, ${MAX_HUNT_TECHNIQUE_IDS}`);
   });
 
-  it('exposes the headline, hit, sse_count, and report_unchanged the Worker conclusion quotes', () => {
-    const quoted = ['headline', 'hit', 'sse_count', 'report_unchanged'];
+  it('exposes the headline, hit, and sse_count the Worker conclusion quotes', () => {
     const emitted = stepNamed(workflow, 'emit_result').with as Record<string, unknown>;
-    expect(Object.keys(emitted)).toEqual(expect.arrayContaining(quoted));
-    expect(outputNames(workflow)).toEqual(expect.arrayContaining(quoted));
+    expect(Object.keys(emitted)).toEqual(expect.arrayContaining(['headline', 'hit', 'sse_count']));
+    expect(outputNames(workflow)).toEqual(expect.arrayContaining(['headline', 'hit', 'sse_count']));
   });
 });
 
