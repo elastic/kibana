@@ -21,6 +21,7 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
+import { useHistory } from 'react-router-dom';
 import { useSourceResolver } from '../knowledge/wiki/sources';
 import { RowDecisions, oneLine } from './flyout_section';
 import type { ListView } from './ownership_model';
@@ -133,6 +134,52 @@ export const SuggestionsBanner = ({
   );
 };
 
+/** "Connect a source" to the Sources page; no link without a router. */
+const ConnectSourceLink = () => {
+  const history = useHistory() as ReturnType<typeof useHistory> | undefined;
+  return history ? (
+    <EuiLink onClick={() => history.push('/sources')} data-test-subj="nightshiftEmptyConnectSource">
+      {i18n.translate('xpack.nightshift.ownershipPages.connectSource', {
+        defaultMessage: 'Connect a source',
+      })}
+    </EuiLink>
+  ) : null;
+};
+
+const SPARKLES = <EuiIcon type="sparkles" size="xl" color="accent" aria-hidden />;
+
+/** The Suggestions tab with no suggestions at all (not a filter that narrowed some to none). */
+export const EmptySuggestions = ({ noun }: { noun: 'team' | 'service' }) => (
+  <EuiEmptyPrompt
+    paddingSize="m"
+    icon={SPARKLES}
+    title={
+      <h3>
+        {i18n.translate('xpack.nightshift.ownershipPages.noSuggestionsYet', {
+          defaultMessage: 'No suggestions yet',
+        })}
+      </h3>
+    }
+    body={
+      <EuiText size="s">
+        <p>
+          {noun === 'team'
+            ? i18n.translate('xpack.nightshift.ownershipPages.noSuggestionsTeamsBody', {
+                defaultMessage:
+                  'Nightshift will suggest teams as it explores your system: connected sources, your telemetry and investigations. Anything it finds appears here for you to confirm.',
+              })
+            : i18n.translate('xpack.nightshift.ownershipPages.noSuggestionsServicesBody', {
+                defaultMessage:
+                  'Nightshift will suggest services as it explores your system: connected sources, your telemetry and investigations. Anything it finds appears here for you to confirm.',
+              })}
+        </p>
+      </EuiText>
+    }
+    actions={[<ConnectSourceLink key="connect" />]}
+    data-test-subj="nightshiftSuggestionsEmpty"
+  />
+);
+
 /** Known is empty: say so, and point at what was found elsewhere. */
 export const EmptyKnown = ({
   noun,
@@ -153,10 +200,10 @@ export const EmptyKnown = ({
       <h3>
         {noun === 'team'
           ? i18n.translate('xpack.nightshift.ownershipPages.noTeamsYet', {
-              defaultMessage: 'No confirmed teams yet',
+              defaultMessage: 'No teams yet',
             })
           : i18n.translate('xpack.nightshift.ownershipPages.noServicesYet', {
-              defaultMessage: 'No known services yet',
+              defaultMessage: 'No services yet',
             })}
       </h3>
     }
@@ -178,7 +225,15 @@ export const EmptyKnown = ({
             <SourceCounts counts={counts} />
           </div>
         </EuiText>
-      ) : undefined
+      ) : (
+        <EuiText size="s">
+          <p>
+            {i18n.translate('xpack.nightshift.ownershipPages.emptyKnownBody', {
+              defaultMessage: 'Confirm suggestions or connect a source to get started.',
+            })}
+          </p>
+        </EuiText>
+      )
     }
     actions={[
       ...(total > 0
@@ -208,6 +263,7 @@ export const EmptyKnown = ({
             </EuiButton>,
           ]
         : []),
+      ...(total === 0 ? [<ConnectSourceLink key="connect" />] : []),
     ]}
     data-test-subj="nightshiftKnownEmpty"
   />

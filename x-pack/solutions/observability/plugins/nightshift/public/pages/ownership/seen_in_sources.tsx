@@ -12,6 +12,7 @@ import React from 'react';
 import type { SeenInSource } from '@kbn/nightshift-investigations-plugin/common';
 import type { ResolvedSource } from '../knowledge/wiki/sources';
 import { FilterDropdown } from './filter_dropdown';
+import { useFilterEmptyStates } from './filter_empty_states';
 import { shortAgo } from './seen_in_data';
 
 /** How many logos a row shows before "+N". */
@@ -139,10 +140,12 @@ export const SourceMultiFilter = ({
 }) => {
   const apply = (next: string[]) =>
     onChange({ source: next.length > 0 ? next.join(',') : undefined });
+  const empty = useFilterEmptyStates();
   return (
     <FilterDropdown
       multiple
       bare={bare}
+      emptyState={empty.source}
       label={i18n.translate('xpack.nightshift.seenInSources.source', {
         defaultMessage: 'Source',
       })}

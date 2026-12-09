@@ -115,7 +115,7 @@ describe('ConnectSourcesGrid', () => {
     expect(getAddConnectorFlyout).not.toHaveBeenCalled();
   });
 
-  describe('Sync now on a PagerDuty card', () => {
+  describe('Scan status on a PagerDuty card', () => {
     const scanStatus = (overrides: Record<string, unknown> = {}) => ({
       scan_id: 's1',
       source: 'pagerduty',
@@ -152,29 +152,17 @@ describe('ConnectSourcesGrid', () => {
       return services;
     };
 
-    it('starts the scan with the connector the agent uses and returns without waiting for it', async () => {
-      const { fetch } = setupSync(() => scanStatus());
-
-      fireEvent.click(await screen.findByTestId('nightshift-http-pagerduty-sync'));
-
-      await waitFor(() =>
-        expect(fetch).toHaveBeenCalledWith('POST /internal/nightshift/sources/{source}/_scan', {
-          params: { path: { source: 'pagerduty' }, body: { connector_id: 'pd1' } },
-          signal: null,
-        })
-      );
-      expect(
-        fetch.mock.calls.filter(
-          ([endpoint]) => endpoint.startsWith('POST') && endpoint.includes('_scan')
-        )
-      ).toHaveLength(1);
-    });
-
-    it('shows Scanning with the counts so far, and no scan line before one has run', async () => {
+    it('has no Sync now button, and no scan line before one has run', async () => {
       const { fetchScan } = setupSync();
-      await screen.findByTestId('nightshift-http-pagerduty-sync');
+      await screen.findByTestId('nightshift-http-pagerduty-card');
+      await waitFor(() => expect(fetchScan).toHaveBeenCalled());
+
+      expect(screen.queryByTestId('nightshift-http-pagerduty-sync')).not.toBeInTheDocument();
+      expect(screen.queryByText('Sync now')).not.toBeInTheDocument();
       expect(screen.queryByTestId('nightshift-http-pagerduty-scanRunning')).not.toBeInTheDocument();
-      expect(fetchScan).toHaveBeenCalled();
+      expect(
+        fetchScan.mock.calls.filter(([endpoint]) => (endpoint as string).startsWith('POST'))
+      ).toHaveLength(0);
     });
 
     it('shows the running scan with what it has found so far', async () => {
@@ -183,7 +171,8 @@ describe('ConnectSourcesGrid', () => {
       expect(await screen.findByTestId('nightshift-http-pagerduty-scanRunning')).toHaveTextContent(
         'Scanning… 12 teams, 40 services so far'
       );
-      expect(screen.getByTestId('nightshift-http-pagerduty-sync')).toBeDisabled();
+      expect(screen.getByTestId('nightshift-http-pagerduty-scanTrack')).toBeInTheDocument();
+      expect(screen.queryByTestId('nightshift-http-pagerduty-sync')).not.toBeInTheDocument();
     });
 
     it('shows what a finished scan found with a link to review it', async () => {
@@ -213,7 +202,7 @@ describe('ConnectSourcesGrid', () => {
   });
 
   it('uses the PagerDuty connector type, not the HTTP preset, once it is offered', async () => {
-    const services = mockKibanaServices({
+    mockKibanaServices({
       types: [
         actionType('.http'),
         actionType('.pagerduty_mcp', { source: 'spec', name: 'PagerDuty', description: 'On call' }),
@@ -225,21 +214,9 @@ describe('ConnectSourcesGrid', () => {
 
     await screen.findByTestId('nightshiftConnectSourcesGrid');
     expect(cardIds()).toEqual(['.pagerduty_mcp-card', 'nightshift-http-rootly-card']);
-
-    fireEvent.click(screen.getByTestId('.pagerduty_mcp-sync'));
-
-    await waitFor(() =>
-      expect(services.fetch).toHaveBeenCalledWith(
-        'POST /internal/nightshift/sources/{source}/_scan',
-        {
-          params: { path: { source: 'pagerduty' }, body: { connector_id: 'pd-native' } },
-          signal: null,
-        }
-      )
-    );
   });
 
-  it('shows no Sync now before a PagerDuty connector exists', async () => {
+  it('shows no Sync now on a PagerDuty card, with or without a connector', async () => {
     setup({ types: [actionType('.http')] });
 
     expect(await screen.findByTestId('nightshift-http-pagerduty-connect')).toBeInTheDocument();
@@ -301,27 +278,85 @@ describe('ConnectSourcesGrid', () => {
     );
   });
 
-  it('starts the first GitHub scan once, right after the connector is created', async () => {
-    const { getAddConnectorFlyout, fetch } = setup({ types: [actionType('.github')] });
+  const scanPosts = (fetch: jest.Mock) =>
+    fetch.mock.calls.filter(
+      ([endpoint]: [string]) => endpoint.startsWith('POST') && endpoint.includes('_scan')
+    );
 
-    fireEvent.click(await githubCard());
+  const createThroughFlyout = async (typeId: string, name: string, connectorId: string) => {
+    const services = setup({
+      types: [actionType(typeId, { source: 'spec', name })],
+      filter: () => true,
+    });
+    fireEvent.click(await screen.findByTestId(`${typeId}-connect`));
     await screen.findByTestId('addConnectorFlyoutStub');
-    const props = (getAddConnectorFlyout.mock.calls as unknown as Array<[unknown]>)[0][0] as {
+    const props = (
+      services.getAddConnectorFlyout.mock.calls as unknown as Array<[unknown]>
+    )[0][0] as {
+      onConnectorCreated: (connector: { id: string; name: string }) => void;
+    };
+    act(() => props.onConnectorCreated({ id: connectorId, name }));
+    return services;
+  };
+
+  it.each([
+    ['.github', 'github', 'GitHub'],
+    ['.rootly', 'rootly', 'Rootly'],
+    ['.pagerduty_mcp', 'pagerduty', 'PagerDuty'],
+  ])(
+    'starts the first scan of the native %s form once, right after the connector is created',
+    async (typeId, source, name) => {
+      const { fetch } = await createThroughFlyout(typeId, name, 'new-id');
+
+      await waitFor(() =>
+        expect(fetch).toHaveBeenCalledWith('POST /internal/nightshift/sources/{source}/_scan', {
+          params: { path: { source }, body: { connector_id: 'new-id' } },
+          signal: null,
+        })
+      );
+      expect(scanPosts(fetch)).toHaveLength(1);
+    }
+  );
+
+  it('assigns the new connector to the agent and shows Starting scan until a status arrives', async () => {
+    const services = mockKibanaServices({ types: [actionType('.github')] });
+    services.fetchScan.mockImplementation((endpoint: string) =>
+      endpoint.startsWith('POST') ? new Promise(() => {}) : Promise.resolve({ status: null })
+    );
+    renderWithProviders(<ConnectSourcesGrid filter={isAdditionalType} ebtElement="test" />);
+    fireEvent.click(await screen.findByTestId('.github-connect'));
+    await screen.findByTestId('addConnectorFlyoutStub');
+    const props = (
+      services.getAddConnectorFlyout.mock.calls as unknown as Array<[unknown]>
+    )[0][0] as {
       onConnectorCreated: (connector: { id: string; name: string }) => void;
     };
     act(() => props.onConnectorCreated({ id: 'gh', name: 'gh' }));
 
+    expect(await screen.findByTestId('.github-scanStarting')).toHaveTextContent('Starting scan…');
     await waitFor(() =>
-      expect(fetch).toHaveBeenCalledWith('POST /internal/nightshift/sources/{source}/_scan', {
-        params: { path: { source: 'github' }, body: { connector_id: 'gh' } },
-        signal: null,
+      expect(services.agents.addConnectorToAgent).toHaveBeenCalledWith({
+        agentId: 'nightshift.investigation',
+        connectorId: 'gh',
       })
     );
-    expect(
-      fetch.mock.calls.filter(
-        ([endpoint]) => endpoint.startsWith('POST') && endpoint.includes('_scan')
-      )
-    ).toHaveLength(1);
+  });
+
+  it('does not start a scan for a connector type that has none', async () => {
+    const { fetch } = await createThroughFlyout('.new_relic', 'New Relic', 'nr');
+    expect(scanPosts(fetch)).toHaveLength(0);
+  });
+
+  it('starts no scan, and has no Sync now, for a GitHub card that already has a connector', async () => {
+    const { fetch, fetchConnectors } = setup({
+      types: [actionType('.github')],
+      connectors: [sandboxConnector('gh', { connector_type_id: '.github' })],
+    });
+
+    await screen.findByTestId('.github-card');
+    await waitFor(() => expect(fetchConnectors).toHaveBeenCalled());
+    expect(scanPosts(fetch)).toHaveLength(0);
+    expect(screen.queryByTestId('.github-sync')).not.toBeInTheDocument();
   });
 
   it('disables the card when the license does not allow the type', async () => {

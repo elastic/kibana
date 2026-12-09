@@ -29,22 +29,60 @@ const setup = () => {
 };
 
 describe('useHttpPresetFlyout', () => {
-  const Harness = () => {
+  const Harness = ({ presetId }: { presetId: string }) => {
     const { openPreset, presetFlyout } = useHttpPresetFlyout();
     return (
       <>
-        <button type="button" onClick={() => openPreset(rootly)} data-test-subj="open" />
+        <button
+          type="button"
+          onClick={() => openPreset(getHttpPreset(presetId)!)}
+          data-test-subj="open"
+        />
         {presetFlyout}
       </>
     );
   };
 
-  it('starts the first scan of the source once, after the connector is created', async () => {
+  it.each([
+    ['nightshift-http-rootly', 'rootly', 'Rootly'],
+    ['nightshift-http-pagerduty', 'pagerduty', 'PagerDuty'],
+  ])(
+    'starts the first scan of the %s preset once, after the connector is created',
+    async (presetId, source, name) => {
+      const services = mockKibanaServices();
+      Object.assign(services.http, {
+        post: jest.fn().mockResolvedValue({ id: 'new-id', name }),
+      });
+      renderWithProviders(<Harness presetId={presetId} />);
+
+      fireEvent.click(screen.getByTestId('open'));
+      fireEvent.change(await screen.findByTestId(`${presetId}-apiKey`), {
+        target: { value: 'secret-key' },
+      });
+      fireEvent.click(screen.getByTestId(`${presetId}-save`));
+
+      await waitFor(() =>
+        expect(services.fetch).toHaveBeenCalledWith(
+          'POST /internal/nightshift/sources/{source}/_scan',
+          {
+            params: { path: { source }, body: { connector_id: 'new-id' } },
+            signal: null,
+          }
+        )
+      );
+      expect(
+        services.fetch.mock.calls.filter(
+          ([endpoint]) => endpoint.includes('_scan') && endpoint.startsWith('POST')
+        )
+      ).toHaveLength(1);
+    }
+  );
+
+  it('starts no scan when the connector could not be created', async () => {
     const services = mockKibanaServices();
-    Object.assign(services.http, {
-      post: jest.fn().mockResolvedValue({ id: 'new-id', name: 'Rootly' }),
-    });
-    renderWithProviders(<Harness />);
+    const post = jest.fn().mockRejectedValue(new Error('nope'));
+    Object.assign(services.http, { post });
+    renderWithProviders(<Harness presetId="nightshift-http-rootly" />);
 
     fireEvent.click(screen.getByTestId('open'));
     fireEvent.change(await screen.findByTestId('nightshift-http-rootly-apiKey'), {
@@ -52,20 +90,10 @@ describe('useHttpPresetFlyout', () => {
     });
     fireEvent.click(screen.getByTestId('nightshift-http-rootly-save'));
 
-    await waitFor(() =>
-      expect(services.fetch).toHaveBeenCalledWith(
-        'POST /internal/nightshift/sources/{source}/_scan',
-        {
-          params: { path: { source: 'rootly' }, body: { connector_id: 'new-id' } },
-          signal: null,
-        }
-      )
-    );
+    await waitFor(() => expect(post).toHaveBeenCalled());
     expect(
-      services.fetch.mock.calls.filter(
-        ([endpoint]) => endpoint.includes('_scan') && endpoint.startsWith('POST')
-      )
-    ).toHaveLength(1);
+      services.fetch.mock.calls.filter(([endpoint]) => endpoint.startsWith('POST'))
+    ).toHaveLength(0);
   });
 });
 

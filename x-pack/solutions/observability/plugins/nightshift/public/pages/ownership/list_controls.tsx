@@ -25,7 +25,11 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
 import { useElementWidth } from '../knowledge/wiki/use_element_width';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
-import { FilterDropdown, type FilterDropdownOption } from './filter_dropdown';
+import {
+  FilterDropdown,
+  type FilterDropdownOption,
+  type FilterEmptyState,
+} from './filter_dropdown';
 import { oneLine } from './flyout_section';
 
 /** Shared by the Teams and Services lists: filters live in the URL, so a view can be shared. */
@@ -184,6 +188,7 @@ export interface DropdownFilter {
   options: FilterDropdownOption[];
   /** List the options under Confirmed and Suggested headings (Team). */
   grouped?: boolean;
+  emptyState?: FilterEmptyState;
 }
 
 export const NEEDS_REVIEW_LABEL = i18n.translate('xpack.nightshift.ownershipPages.needsReview', {
@@ -256,6 +261,7 @@ export const ListFilterBar = ({
             label={dropdown.label}
             options={dropdown.options}
             grouped={dropdown.grouped}
+            emptyState={dropdown.emptyState}
             value={dropdown.value}
             onChange={(value) => onChange({ [dropdown.key]: value })}
             testSubject={`${testSubject}Filter-${dropdown.key}`}

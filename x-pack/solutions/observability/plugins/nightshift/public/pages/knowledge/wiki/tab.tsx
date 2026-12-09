@@ -71,6 +71,7 @@ import { StateMark } from '../../ownership/state_badge';
 import type { KnownState } from '../../ownership/ownership_model';
 import { entryStateLabel, isEntryState } from './entry_state';
 import { FilterDropdown } from '../../ownership/filter_dropdown';
+import { useFilterEmptyStates } from '../../ownership/filter_empty_states';
 import { EntryFlyout } from './entry_flyout';
 import { ObjectFlyoutContext } from '../../ownership/object_flyout';
 import type { ObjectNavigation } from '../../ownership/object_navigation';
@@ -257,6 +258,7 @@ const filterChanges = (filters: FilterValues): UrlChanges => ({
 
 export function WikiTab() {
   const history = useHistory();
+  const filterEmpty = useFilterEmptyStates();
   const { search } = useLocation();
   const params = useMemo(() => new URLSearchParams(search), [search]);
   const serviceParam = params.get('service') ?? undefined;
@@ -1071,6 +1073,7 @@ export function WikiTab() {
           label={i18n.translate('xpack.nightshift.knowledge.filters.team', {
             defaultMessage: 'Team',
           })}
+          emptyState={filterEmpty.team}
           options={dropdownOptions(
             'team',
             teams.map((team) => team.slug)
@@ -1087,6 +1090,7 @@ export function WikiTab() {
           label={i18n.translate('xpack.nightshift.knowledge.filters.service', {
             defaultMessage: 'Service',
           })}
+          emptyState={filterEmpty.service}
           options={dropdownOptions('service', serviceOptions)}
           values={liveFilters.service ?? []}
           onChangeMany={(values) => setFilter('service', values)}
@@ -1099,6 +1103,7 @@ export function WikiTab() {
           label={i18n.translate('xpack.nightshift.knowledge.filters.source', {
             defaultMessage: 'Source',
           })}
+          emptyState={filterEmpty.source}
           options={sourceDropdownOptions}
           values={liveFilters.source ?? []}
           onChangeMany={(values) => setFilter('source', values)}

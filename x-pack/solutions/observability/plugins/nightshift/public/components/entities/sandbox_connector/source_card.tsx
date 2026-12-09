@@ -36,6 +36,7 @@ export function SourceCard({
   badge,
   action,
   actionNode,
+  status,
   'data-test-subj': dataTestSubj,
 }: {
   icon?: IconType;
@@ -45,6 +46,8 @@ export function SourceCard({
   badge?: React.ReactNode;
   action?: SourceCardAction;
   actionNode?: React.ReactNode;
+  /** A line under the action, e.g. how the source's scan is going. */
+  status?: React.ReactNode;
   'data-test-subj'?: string;
 }): React.ReactElement {
   const { euiTheme } = useEuiTheme();
@@ -153,6 +156,7 @@ export function SourceCard({
         ) : null}
       </div>
       {(action || actionNode) && <div css={actionStyles}>{renderAction()}</div>}
+      {status}
     </EuiPanel>
   );
 }

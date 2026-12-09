@@ -9,10 +9,13 @@ import {
   EuiButtonEmpty,
   EuiFilterButton,
   EuiFilterGroup,
+  EuiLink,
+  EuiLoadingSpinner,
   EuiPopover,
   EuiPopoverFooter,
   EuiSelectable,
   EuiText,
+  useEuiTheme,
   type EuiSelectableOption,
 } from '@elastic/eui';
 import { css } from '@emotion/css';
@@ -41,6 +44,81 @@ export const ANY_LABEL = i18n.translate('xpack.nightshift.filterDropdown.any', {
 const OTHER_LABEL = i18n.translate('xpack.nightshift.filterDropdown.other', {
   defaultMessage: 'Other',
 });
+
+/** What the dropdown says when there is nothing to pick from yet. */
+export interface FilterEmptyState {
+  title: string;
+  description?: string;
+  /** A link under the text; give `href` (a real link) or `onClick` (in-app navigation). */
+  action?: { label: string; href?: string; onClick?: () => void };
+}
+
+export const DEFAULT_EMPTY_STATE: FilterEmptyState = {
+  title: i18n.translate('xpack.nightshift.filterDropdown.emptyTitle', {
+    defaultMessage: 'Nothing to filter by yet',
+  }),
+};
+
+const EmptyBlock = ({
+  testSubject,
+  emptyState,
+}: {
+  testSubject: string;
+  emptyState: FilterEmptyState;
+}) => {
+  const { euiTheme } = useEuiTheme();
+  const { title, description, action } = emptyState;
+  return (
+    <div
+      data-test-subj={`${testSubject}Empty`}
+      css={{ padding: euiTheme.size.base, textAlign: 'left' }}
+    >
+      <EuiText size="s">
+        <strong data-test-subj={`${testSubject}EmptyTitle`}>{title}</strong>
+        {description ? (
+          <p>
+            <EuiText size="s" color="subdued" component="span">
+              {description}
+            </EuiText>
+          </p>
+        ) : null}
+      </EuiText>
+      {action ? (
+        <EuiText size="s">
+          <EuiLink
+            href={action.href}
+            onClick={action.onClick}
+            data-test-subj={`${testSubject}EmptyAction`}
+          >
+            {action.label}
+          </EuiLink>
+        </EuiText>
+      ) : null}
+    </div>
+  );
+};
+
+const LoadingBlock = ({ testSubject }: { testSubject: string }) => {
+  const { euiTheme } = useEuiTheme();
+  return (
+    <div
+      data-test-subj={`${testSubject}Loading`}
+      css={{
+        padding: euiTheme.size.base,
+        display: 'flex',
+        alignItems: 'center',
+        gap: euiTheme.size.s,
+      }}
+    >
+      <EuiLoadingSpinner size="m" />
+      <EuiText size="s" color="subdued">
+        {i18n.translate('xpack.nightshift.filterDropdown.loading', {
+          defaultMessage: 'Loading…',
+        })}
+      </EuiText>
+    </div>
+  );
+};
 
 export interface FilterDropdownOption {
   value: string;
@@ -75,6 +153,7 @@ export const FilterDropdown = ({
   wide = false,
   onSearchChange,
   isLoading = false,
+  emptyState = DEFAULT_EMPTY_STATE,
 }: {
   label: string;
   anyLabel?: string;
@@ -101,11 +180,21 @@ export const FilterDropdown = ({
   /** The search text changed; the caller replaces `options` with what matches (async search). */
   onSearchChange?: (search: string) => void;
   isLoading?: boolean;
+  /** Shown instead of the list when there are no options at all. */
+  emptyState?: FilterEmptyState;
 }) => {
   const [isOpen, setIsOpenState] = useState(false);
+  const [searchText, setSearchText] = useState('');
+  const changeSearch = (text: string) => {
+    setSearchText(text);
+    onSearchChange?.(text);
+  };
   const setIsOpen = (next: boolean | ((open: boolean) => boolean)) => {
     const value = typeof next === 'function' ? next(isOpen) : next;
     setIsOpenState(value);
+    if (!value) {
+      setSearchText('');
+    }
     onOpenChange?.(value);
   };
   const chosen = multiple ? (values ?? []) : value !== undefined ? [value] : [];
@@ -226,6 +315,27 @@ export const FilterDropdown = ({
       );
   };
   const searchable = forceSearchable || options.length > FILTER_SEARCH_MIN;
+  const searching = searchText.trim().length > 0;
+  // Nothing exists at all (not "the search found nothing"): no list, search row or footer.
+  const noOptions = options.length === 0 && !searching;
+  const noMatches = (
+    <EuiText
+      size="s"
+      color="subdued"
+      css={{ padding: 12 }}
+      data-test-subj={`${testSubject}NoMatches`}
+    >
+      {i18n.translate('xpack.nightshift.filterDropdown.noMatches', {
+        defaultMessage: "No matches for ''{search}''",
+        values: { search: searchText.trim() },
+      })}{' '}
+      <EuiLink onClick={() => changeSearch('')} data-test-subj={`${testSubject}ClearSearch`}>
+        {i18n.translate('xpack.nightshift.filterDropdown.clearSearch', {
+          defaultMessage: 'Clear search',
+        })}
+      </EuiLink>
+    </EuiText>
+  );
   const popover = (
     <EuiPopover
       isOpen={isOpen}
@@ -255,70 +365,89 @@ export const FilterDropdown = ({
         </EuiFilterButton>
       }
     >
-      <EuiSelectable
-        aria-label={label}
-        {...(searchable
-          ? {
-              searchable: true as const,
-              searchProps: {
-                compressed: true,
-                placeholder: i18n.translate('xpack.nightshift.filterDropdown.search', {
-                  defaultMessage: 'Search {label}',
-                  values: { label: label.toLowerCase() },
-                }),
-                'data-test-subj': `${testSubject}Search`,
-                ...(onSearchChange ? { onChange: (value: string) => onSearchChange(value) } : {}),
-              },
+      {noOptions ? (
+        <div
+          style={{ width: WIDTH }}
+          className={css`
+            max-width: 90vw;
+          `}
+          data-test-subj={`${testSubject}Panel`}
+        >
+          {isLoading ? (
+            <LoadingBlock testSubject={testSubject} />
+          ) : (
+            <EmptyBlock testSubject={testSubject} emptyState={emptyState} />
+          )}
+        </div>
+      ) : (
+        <EuiSelectable
+          aria-label={label}
+          emptyMessage={noMatches}
+          noMatchesMessage={noMatches}
+          {...(searchable
+            ? {
+                searchable: true as const,
+                searchProps: {
+                  compressed: true,
+                  placeholder: i18n.translate('xpack.nightshift.filterDropdown.search', {
+                    defaultMessage: 'Search {label}',
+                    values: { label: label.toLowerCase() },
+                  }),
+                  'data-test-subj': `${testSubject}Search`,
+                  value: searchText,
+                  onChange: changeSearch,
+                },
+              }
+            : {})}
+          options={items}
+          isLoading={isLoading}
+          optionMatcher={optionMatcher}
+          singleSelection={multiple ? false : 'always'}
+          listProps={{ isVirtualized: false, bordered: false, rowHeight: 32 }}
+          onChange={(next) => {
+            if (multiple) {
+              onChangeMany?.(
+                next
+                  .filter(({ checked, isGroupLabel }) => checked === 'on' && !isGroupLabel)
+                  .map(({ key }) => key as string)
+              );
+              return;
             }
-          : {})}
-        options={items}
-        isLoading={isLoading}
-        optionMatcher={optionMatcher}
-        singleSelection={multiple ? false : 'always'}
-        listProps={{ isVirtualized: false, bordered: false, rowHeight: 32 }}
-        onChange={(next) => {
-          if (multiple) {
-            onChangeMany?.(
-              next
-                .filter(({ checked, isGroupLabel }) => checked === 'on' && !isGroupLabel)
-                .map(({ key }) => key as string)
-            );
-            return;
-          }
-          const choice = next.find(({ checked }) => checked === 'on');
-          onChange?.(choice && choice.key !== FILTER_ANY ? choice.key : undefined);
-          setIsOpen(false);
-        }}
-      >
-        {(list, search) => (
-          <div
-            data-test-subj={`${testSubject}Panel`}
-            style={{ width: grouped || wide ? WIDE : WIDTH }}
-            className={css`
-              max-width: 90vw;
-            `}
-          >
-            {search ? (
-              <div
-                className={css`
-                  padding: 8px;
-                `}
-              >
-                {search}
-              </div>
-            ) : null}
+            const choice = next.find(({ checked }) => checked === 'on');
+            onChange?.(choice && choice.key !== FILTER_ANY ? choice.key : undefined);
+            setIsOpen(false);
+          }}
+        >
+          {(list, search) => (
             <div
+              data-test-subj={`${testSubject}Panel`}
+              style={{ width: grouped || wide ? WIDE : WIDTH }}
               className={css`
-                max-block-size: 320px;
-                overflow-y: auto;
+                max-width: 90vw;
               `}
             >
-              {list}
+              {search ? (
+                <div
+                  className={css`
+                    padding: 8px;
+                  `}
+                >
+                  {search}
+                </div>
+              ) : null}
+              <div
+                className={css`
+                  max-block-size: 320px;
+                  overflow-y: auto;
+                `}
+              >
+                {list}
+              </div>
             </div>
-          </div>
-        )}
-      </EuiSelectable>
-      {multiple && onClear ? (
+          )}
+        </EuiSelectable>
+      )}
+      {multiple && onClear && !noOptions && chosen.length > 0 ? (
         <EuiPopoverFooter paddingSize="s" data-test-subj={`${testSubject}Footer`}>
           <div
             className={css`
@@ -328,18 +457,16 @@ export const FilterDropdown = ({
               gap: 12px;
             `}
           >
-            {chosen.length > 0 ? (
-              <EuiButtonEmpty
-                size="xs"
-                flush="right"
-                onClick={onClear}
-                data-test-subj={`${testSubject}Clear`}
-              >
-                {i18n.translate('xpack.nightshift.filterDropdown.clear', {
-                  defaultMessage: 'Clear',
-                })}
-              </EuiButtonEmpty>
-            ) : null}
+            <EuiButtonEmpty
+              size="xs"
+              flush="right"
+              onClick={onClear}
+              data-test-subj={`${testSubject}Clear`}
+            >
+              {i18n.translate('xpack.nightshift.filterDropdown.clear', {
+                defaultMessage: 'Clear',
+              })}
+            </EuiButtonEmpty>
           </div>
         </EuiPopoverFooter>
       ) : null}

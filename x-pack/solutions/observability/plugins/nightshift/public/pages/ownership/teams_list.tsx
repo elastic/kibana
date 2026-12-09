@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EuiBasicTable, EuiSpacer, type EuiBasicTableColumn } from '@elastic/eui';
+import { EuiBasicTable, EuiLink, EuiSpacer, type EuiBasicTableColumn } from '@elastic/eui';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import { i18n } from '@kbn/i18n';
 import React, { useMemo, useState } from 'react';
@@ -22,6 +22,7 @@ import { ConfidenceFilter, RecordConfidenceIndicator } from './confidence_indica
 import {
   SelectionBar,
   EmptyKnown,
+  EmptySuggestions,
   SuggestionRowActions,
   SuggestionsBanner,
   ViewSwitch,
@@ -104,6 +105,15 @@ export const TeamsList = ({ onAdd }: { onAdd?: () => void } = {}) => {
     query: params.get('q') ?? '',
   };
 
+  const clearFilters = () =>
+    set({
+      q: undefined,
+      source: undefined,
+      confidence: undefined,
+      review: undefined,
+      learned_in: undefined,
+      learned_in_kind: undefined,
+    });
   const rows = useMemo(() => buildTeamRows(data?.teams ?? [], toConnector), [data, toConnector]);
   const known = inView(rows, 'known');
   const suggestions = inView(rows, 'suggestions');
@@ -272,9 +282,23 @@ export const TeamsList = ({ onAdd }: { onAdd?: () => void } = {}) => {
               }
             : undefined
         }
-        noItemsMessage={i18n.translate('xpack.nightshift.teamsList.empty', {
-          defaultMessage: 'No teams match',
-        })}
+        noItemsMessage={
+          <>
+            {i18n.translate('xpack.nightshift.teamsList.empty', {
+              defaultMessage: 'No teams match',
+            })}
+            {inThisView.length > 0 ? (
+              <>
+                {' '}
+                <EuiLink onClick={clearFilters} data-test-subj="nightshiftTeamsClearFilters">
+                  {i18n.translate('xpack.nightshift.teamsList.clearFilters', {
+                    defaultMessage: 'Clear filters',
+                  })}
+                </EuiLink>
+              </>
+            ) : null}
+          </>
+        }
         data-test-subj={testSubject}
         data-compact={compact}
       />
@@ -302,7 +326,9 @@ export const TeamsList = ({ onAdd }: { onAdd?: () => void } = {}) => {
           <EuiSpacer size="m" />
         </>
       ) : null}
-      {view === 'known' && known.length === 0 && !isLoading ? (
+      {view === 'suggestions' && suggestions.length === 0 && !isLoading ? (
+        <EmptySuggestions noun="team" />
+      ) : view === 'known' && known.length === 0 && !isLoading ? (
         <EmptyKnown
           noun="team"
           total={suggestions.length}

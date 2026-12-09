@@ -429,6 +429,39 @@ describe('TeamsList', () => {
     await waitFor(() => expect(actions.dismissTeam.mutateAsync).toHaveBeenCalledWith({ id: 'b' }));
   });
 
+  it('Suggestions with no suggestions at all shows a prompt, not the table', () => {
+    (useOwnershipTeams as jest.Mock).mockReturnValue({ data: { teams: [] }, isLoading: false });
+    const history = renderAt('/teams?view=suggestions', '/teams', TeamsList);
+    expect(screen.getByTestId('nightshiftSuggestionsEmpty')).toHaveTextContent(
+      'No suggestions yet'
+    );
+    expect(screen.getByTestId('nightshiftSuggestionsEmpty')).toHaveTextContent(
+      'suggest teams as it explores'
+    );
+    expect(screen.queryByTestId('nightshiftTeamsTable')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Showing/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('nightshiftEmptyConnectSource'));
+    expect(history.location.pathname).toBe('/sources');
+  });
+
+  it('Active with no teams at all says what to do, with a connect link', () => {
+    (useOwnershipTeams as jest.Mock).mockReturnValue({ data: { teams: [] }, isLoading: false });
+    renderAt('/teams', '/teams', TeamsList);
+    expect(screen.getByTestId('nightshiftKnownEmpty')).toHaveTextContent(
+      'Confirm suggestions or connect a source to get started.'
+    );
+    expect(screen.getByTestId('nightshiftEmptyConnectSource')).toBeInTheDocument();
+  });
+
+  it('a filter that narrows suggestions to none keeps the table with a Clear filters link', () => {
+    (useOwnershipTeams as jest.Mock).mockReturnValue({ data: { teams: [opex] }, isLoading: false });
+    renderAt('/teams?view=suggestions&q=zzzz', '/teams', TeamsList);
+    expect(screen.queryByTestId('nightshiftSuggestionsEmpty')).not.toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftTeamsTable')).toHaveTextContent('No teams match');
+    fireEvent.click(screen.getByTestId('nightshiftTeamsClearFilters'));
+    expect(screen.getByTestId('nightshiftTeamsTable')).toHaveTextContent(opex.name);
+  });
+
   it('with nothing confirmed, Known says so with per-source counts and a way forward', () => {
     (useOwnershipTeams as jest.Mock).mockReturnValue({
       data: {
@@ -442,7 +475,7 @@ describe('TeamsList', () => {
     });
     const history = renderAt('/teams', '/teams', () => <TeamsList onAdd={jest.fn()} />);
     const empty = screen.getByTestId('nightshiftKnownEmpty');
-    expect(empty).toHaveTextContent('No confirmed teams yet');
+    expect(empty).toHaveTextContent('No teams yet');
     expect(empty).toHaveTextContent('We found 3 possible teams in');
     expect(screen.getByTestId('nightshiftSuggestionCount-c-rootly')).toHaveTextContent('Rootly 2');
     expect(screen.getByTestId('nightshiftSuggestionCount-c-pd')).toHaveTextContent('PagerDuty 1');
@@ -1205,7 +1238,7 @@ describe('ServicesList', () => {
       });
       renderAt('/services', '/services', ServicesList);
       const empty = screen.getByTestId('nightshiftKnownEmpty');
-      expect(empty).toHaveTextContent('No known services yet');
+      expect(empty).toHaveTextContent('No services yet');
       expect(empty).toHaveTextContent('We found 2 possible services in');
       expect(screen.getByTestId('nightshiftSuggestionCount-c-rootly')).toHaveTextContent(
         'Rootly 1'

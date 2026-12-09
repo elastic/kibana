@@ -13,6 +13,7 @@ import { useFetchInvestigationTeams } from '../../data/investigations/use_fetch_
 import { useOwnershipServices, useOwnershipTeams } from '../../data/ownership/use_ownership_api';
 import { NO_TEAM_VALUE } from '../../components/ui/team_filter';
 import { FilterDropdown, type FilterDropdownOption } from '../ownership/filter_dropdown';
+import { useFilterEmptyStates } from '../ownership/filter_empty_states';
 import { serviceState, teamState } from '../ownership/ownership_model';
 
 const TEAM_LABEL = i18n.translate('xpack.nightshift.investigationFilters.responsibleTeam', {
@@ -44,6 +45,7 @@ export const InvestigationTeamFilter = ({ selected, onChange, testSubject }: Pro
   const enabled = opened || selected.length > 0;
   const { counts, none } = useFetchInvestigationTeams({ enabled });
   const { data } = useOwnershipTeams({ enabled });
+  const empty = useFilterEmptyStates();
 
   const options = useMemo<FilterDropdownOption[]>(() => {
     const countOf = new Map(counts.map(({ team, count }) => [team, count]));
@@ -78,6 +80,7 @@ export const InvestigationTeamFilter = ({ selected, onChange, testSubject }: Pro
   return (
     <FilterDropdown
       label={TEAM_LABEL}
+      emptyState={empty.team}
       options={options}
       multiple
       grouped
@@ -103,6 +106,7 @@ export const InvestigationAffectedTeamFilter = ({
   const [opened, setOpened] = useState(false);
   const enabled = opened || selected.length > 0;
   const { data } = useOwnershipTeams({ enabled });
+  const empty = useFilterEmptyStates();
 
   const options = useMemo<FilterDropdownOption[]>(() => {
     const countOf = new Map<string, number>();
@@ -140,6 +144,7 @@ export const InvestigationAffectedTeamFilter = ({
   return (
     <FilterDropdown
       label={AFFECTED_LABEL}
+      emptyState={empty.team}
       options={options}
       multiple
       grouped
@@ -168,6 +173,7 @@ export const InvestigationServiceFilter = ({ selected, onChange, testSubject }: 
   const enabled = opened || selected.length > 0;
   const { services } = useFetchInvestigationServices({ enabled });
   const { data } = useOwnershipServices({ enabled });
+  const empty = useFilterEmptyStates();
 
   const options = useMemo<FilterDropdownOption[]>(() => {
     const countOf = new Map(services.map(({ service, count }) => [service, count]));
@@ -202,6 +208,7 @@ export const InvestigationServiceFilter = ({ selected, onChange, testSubject }: 
   return (
     <FilterDropdown
       label={SERVICE_LABEL}
+      emptyState={empty.service}
       options={options}
       multiple
       grouped

@@ -6,7 +6,6 @@
  */
 
 import React from 'react';
-import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { checkActionTypeEnabled } from '@kbn/alerts-ui-shared/src/check_action_type_enabled';
 import { NIGHTSHIFT_EBT_ACTIONS } from '../../../common/ebt_constants';
@@ -15,7 +14,7 @@ import type { ConnectorTypeGroup } from '../../../data/sandbox_connectors/use_co
 import { useAgentConnectors } from '../../../data/sandbox_connectors/use_agent_connectors';
 import { useAddConnectorFlyout } from './use_add_connector_flyout';
 import { useHttpPresetFlyout } from './http_preset_flyout';
-import { ImportSyncButton } from './http_preset_sync';
+import { ConnectorScanLine } from './connector_scan_line';
 import { getImportSource } from './http_presets';
 import { useEditConnector } from './use_edit_connector';
 import { useDeleteConnector } from './use_delete_connector';
@@ -41,7 +40,7 @@ export function ConnectTypeCard({
 }): React.ReactElement | null {
   const { application, triggersActionsUi } = useKibana().services;
   const { actionType, connectors, assignedCount, preset } = group;
-  const { canEditAgent, assignedIds } = useAgentConnectors();
+  const { canEditAgent } = useAgentConnectors();
   const { openAdd, addFlyout } = useAddConnectorFlyout();
   const { openPreset, presetFlyout } = useHttpPresetFlyout();
   const { canEdit, openEdit, editFlyout } = useEditConnector();
@@ -53,23 +52,8 @@ export function ConnectTypeCard({
     actionTypeRegistry: triggersActionsUi.actionTypeRegistry,
     preset,
   });
-  // PagerDuty and Rootly cards also run their ownership import through the connector (demo).
+  // GitHub, PagerDuty and Rootly scan as soon as they are connected; the card shows how it goes.
   const importer = getImportSource(group);
-  const withSync = (popover: React.ReactElement) =>
-    importer ? (
-      <EuiFlexGroup gutterSize="s" wrap responsive={false} alignItems="center">
-        <EuiFlexItem grow={false}>{popover}</EuiFlexItem>
-        <ImportSyncButton
-          importer={importer}
-          service={item.name}
-          typeId={actionType.id}
-          connectors={connectors}
-          assignedIds={assignedIds}
-        />
-      </EuiFlexGroup>
-    ) : (
-      popover
-    );
   const startCreate = () => (preset ? openPreset(preset) : openAdd(actionType));
   const enabledCheck = checkActionTypeEnabled(actionType);
   const canCreate = application.capabilities.actions?.save === true && canEditAgent;
@@ -110,23 +94,22 @@ export function ConnectTypeCard({
               }
         }
         actionNode={
-          hasConnectors
-            ? withSync(
-                <ConnectPopover
-                  typeId={actionType.id}
-                  typeName={item.name}
-                  connectors={connectors}
-                  canOpenDetails={canEdit}
-                  onOpenDetails={openEdit}
-                  canDelete={application.capabilities.actions?.delete === true}
-                  onDelete={requestDelete}
-                  createDisabledReason={createDisabledReason}
-                  onCreate={startCreate}
-                  ebtElement={ebtElement}
-                />
-              )
-            : undefined
+          hasConnectors ? (
+            <ConnectPopover
+              typeId={actionType.id}
+              typeName={item.name}
+              connectors={connectors}
+              canOpenDetails={canEdit}
+              onOpenDetails={openEdit}
+              canDelete={application.capabilities.actions?.delete === true}
+              onDelete={requestDelete}
+              createDisabledReason={createDisabledReason}
+              onCreate={startCreate}
+              ebtElement={ebtElement}
+            />
+          ) : undefined
         }
+        status={importer && <ConnectorScanLine importer={importer} typeId={actionType.id} />}
       />
       {addFlyout}
       {presetFlyout}

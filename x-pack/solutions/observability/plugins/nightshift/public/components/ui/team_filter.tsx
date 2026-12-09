@@ -10,6 +10,7 @@ import React, { useMemo } from 'react';
 import { useFetchInvestigationTeams } from '../../data/investigations/use_fetch_investigation_teams';
 import { useTeams } from '../../data/ownership/use_ownership';
 import { FilterDropdown, type FilterDropdownOption } from '../../pages/ownership/filter_dropdown';
+import { useFilterEmptyStates } from '../../pages/ownership/filter_empty_states';
 
 const TEAM_LABEL = i18n.translate('xpack.nightshift.teamFilter.label', { defaultMessage: 'Team' });
 const NO_TEAM = i18n.translate('xpack.nightshift.teamFilter.noTeam', {
@@ -32,6 +33,7 @@ interface TeamFilterProps {
 export const TeamFilter = ({ selected, onChange, testSubject }: TeamFilterProps) => {
   const { counts, none } = useFetchInvestigationTeams();
   const { data } = useTeams();
+  const empty = useFilterEmptyStates();
 
   const options = useMemo<FilterDropdownOption[]>(() => {
     const records = new Map(
@@ -60,6 +62,7 @@ export const TeamFilter = ({ selected, onChange, testSubject }: TeamFilterProps)
   return (
     <FilterDropdown
       label={TEAM_LABEL}
+      emptyState={empty.team}
       options={options}
       multiple
       grouped

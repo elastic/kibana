@@ -7,7 +7,7 @@
 
 import { useCallback } from 'react';
 import { i18n } from '@kbn/i18n';
-import { useMutation, useQuery, useQueryClient } from '@kbn/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@kbn/react-query';
 import type { ScanSource, SourceScanStatus } from '@kbn/nightshift-investigations-plugin/common';
 import { getFormattedError } from '../../common/errors';
 import { useKibana } from '../../hooks/use_kibana';
@@ -17,6 +17,8 @@ import { SCANS_KEY } from './use_scans';
 export const SCAN_POLL_MS = 2000;
 
 export const scanKey = (source: ScanSource) => ['nightshift.sourceScan', source] as const;
+
+const START_SCAN_MUTATION_KEY = ['nightshift.startSourceScan'] as const;
 
 const useClient = () => useKibana().services.nightshiftInvestigations?.investigationsClient;
 
@@ -44,6 +46,7 @@ export const useStartSourceScan = () => {
   const queryClient = useQueryClient();
   const { notifications } = useKibana().services;
   const mutation = useMutation({
+    mutationKey: START_SCAN_MUTATION_KEY,
     mutationFn: ({ source, connectorId }: { source: ScanSource; connectorId: string }) =>
       client!.fetch('POST /internal/nightshift/sources/{source}/_scan', {
         params: { path: { source }, body: { connector_id: connectorId } },
@@ -71,6 +74,17 @@ export const useStartSourceScan = () => {
   );
   return { startScan, isStarting: mutation.isLoading };
 };
+
+/**
+ * True from the moment a scan of the source is requested until the server answers, whichever
+ * component asked. Cards show "Starting scan…" for it, before the first status exists.
+ */
+export const useIsStartingSourceScan = (source: ScanSource): boolean =>
+  useIsMutating({
+    predicate: (mutation) =>
+      mutation.options.mutationKey?.[0] === START_SCAN_MUTATION_KEY[0] &&
+      (mutation.state.variables as { source?: ScanSource } | undefined)?.source === source,
+  }) > 0;
 
 /**
  * Status of one source's scan. The finished toast lives in the app shell (scan_toast.tsx), so it

@@ -10,6 +10,7 @@ import {
   EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiLink,
   EuiSpacer,
   EuiText,
   type EuiBasicTableColumn,
@@ -35,6 +36,7 @@ import { FreshnessDot } from './freshness';
 import {
   SelectionBar,
   EmptyKnown,
+  EmptySuggestions,
   SuggestionRowActions,
   SuggestionsBanner,
   ViewSwitch,
@@ -74,6 +76,7 @@ import {
 } from './grouping';
 import { TELEMETRY_LABEL, TelemetryChips } from './telemetry_cell';
 import { SetOwnerFlyout } from './set_owner_flyout';
+import { useFilterEmptyStates } from './filter_empty_states';
 import { SeenInLogos, SourceMultiFilter, sourceOptionsFor } from './seen_in_sources';
 import { STATE_LABELS, StateColumnHeader, StateMark, stateMarkLabel } from './state_badge';
 import { oneLine } from './flyout_section';
@@ -158,6 +161,22 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
     confidence: parseConfidence(params.get('confidence')),
     query: params.get('q') ?? '',
   };
+  const filterEmpty = useFilterEmptyStates();
+  const clearFilters = () =>
+    set({
+      q: undefined,
+      team: undefined,
+      owner: undefined,
+      unowned: undefined,
+      state: undefined,
+      source: undefined,
+      telemetry: undefined,
+      data: undefined,
+      confidence: undefined,
+      review: undefined,
+      learned_in: undefined,
+      learned_in_kind: undefined,
+    });
   const rows = useMemo(
     () => buildServiceRows(data?.services ?? [], toConnector),
     [data, toConnector]
@@ -507,9 +526,23 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
               }
             : undefined
         }
-        noItemsMessage={i18n.translate('xpack.nightshift.servicesList.empty', {
-          defaultMessage: 'No services match',
-        })}
+        noItemsMessage={
+          <>
+            {i18n.translate('xpack.nightshift.servicesList.empty', {
+              defaultMessage: 'No services match',
+            })}
+            {inThisView.length > 0 ? (
+              <>
+                {' '}
+                <EuiLink onClick={clearFilters} data-test-subj="nightshiftServicesClearFilters">
+                  {i18n.translate('xpack.nightshift.servicesList.clearFilters', {
+                    defaultMessage: 'Clear filters',
+                  })}
+                </EuiLink>
+              </>
+            ) : null}
+          </>
+        }
         data-test-subj={testSubject}
         data-compact={compact}
       />
@@ -543,7 +576,9 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
           <EuiSpacer size="m" />
         </>
       ) : null}
-      {view === 'known' && known.length === 0 && !isLoading ? (
+      {view === 'suggestions' && suggestions.length === 0 && !isLoading ? (
+        <EmptySuggestions noun="service" />
+      ) : view === 'known' && known.length === 0 && !isLoading ? (
         <EmptyKnown
           noun="service"
           total={suggestions.length}
@@ -567,6 +602,7 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
                 value: filters.team,
                 options: teamOptions,
                 grouped: true,
+                emptyState: filterEmpty.team,
               },
               {
                 key: 'owner',

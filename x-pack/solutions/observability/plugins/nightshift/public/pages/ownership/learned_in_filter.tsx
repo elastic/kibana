@@ -9,6 +9,7 @@ import React, { useMemo, useState } from 'react';
 import { EuiIcon } from '@elastic/eui';
 import type { LearnedInKind } from '@kbn/nightshift-investigations-plugin/common';
 import { FilterDropdown, type FilterDropdownOption } from './filter_dropdown';
+import { useFilterEmptyStates } from './filter_empty_states';
 import {
   KIND_LABELS,
   KIND_ROW,
@@ -54,6 +55,7 @@ export const LearnedInFilter = ({
   testSubject: string;
 }) => {
   const [open, setOpen] = useState(false);
+  const empty = useFilterEmptyStates();
   const [search, setSearch] = useState('');
   const debounced = useDebounced(search);
   const { data, isFetching } = useLearnedInRuns({ query: debounced, enabled: open });
@@ -109,6 +111,7 @@ export const LearnedInFilter = ({
       multiple
       wide
       searchable
+      emptyState={empty.learnedIn}
       label={LEARNED_IN_LABEL}
       options={options}
       values={toRows(runIds, kinds)}
