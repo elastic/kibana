@@ -159,7 +159,7 @@ describe('FlyoutFormattedValue', () => {
 
   describe('blocked', () => {
     it('should render the fallback for a blocked formatter', () => {
-      renderValue({ kind: 'blocked', formatId: 'ip' }, 'open');
+      renderValue({ kind: 'blocked', formatId: 'custom' }, 'open');
 
       expect(screen.getByTestId(FALLBACK_TEST_ID)).toBeInTheDocument();
     });
