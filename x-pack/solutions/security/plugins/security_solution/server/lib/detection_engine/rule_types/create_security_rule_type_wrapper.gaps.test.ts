@@ -244,7 +244,10 @@ describe('createSecurityRuleTypeWrapper gaps', () => {
     });
 
     it('records no gap and does not run the executor when no index matches', async () => {
-      mockGetIndexPatternMatches.mockResolvedValue({ matchedIndexPatterns: [], matchedIndices: [] });
+      mockGetIndexPatternMatches.mockResolvedValue({
+        matchedIndexPatterns: [],
+        matchedIndices: [],
+      });
       services.scopedClusterClient.asCurrentUser.indices.resolveIndex.mockResolvedValue({
         indices: [],
         aliases: [],
@@ -280,7 +283,9 @@ describe('createSecurityRuleTypeWrapper gaps', () => {
 
       expect(typeExecutor.mock.calls.length).toBeGreaterThan(1);
       expect(mockedStatusLogger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('were not queried between this rule execution and the last execution')
+        expect.stringContaining(
+          'were not queried between this rule execution and the last execution'
+        )
       );
       expect(mockedStatusLogger.error).not.toHaveBeenCalled();
       const [gap] = getLoggedGaps();
@@ -290,9 +295,10 @@ describe('createSecurityRuleTypeWrapper gaps', () => {
 
     it('merges the slices of failed catch-up tuples into the drift gap, one gap per run', async () => {
       // Second tuple fails, the others succeed.
-      typeExecutor.mockResolvedValue(success()).mockResolvedValueOnce(success()).mockResolvedValueOnce(
-        searchFailed('cluster_block_exception')
-      );
+      typeExecutor
+        .mockResolvedValue(success())
+        .mockResolvedValueOnce(success())
+        .mockResolvedValueOnce(searchFailed('cluster_block_exception'));
       const previous = previousStartedAt();
 
       await run({ previousStartedAt: previous });

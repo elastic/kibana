@@ -71,9 +71,7 @@ const indexNamesResolve = async ({
       })
     );
     return (
-      resolved.indices.length > 0 ||
-      resolved.aliases.length > 0 ||
-      resolved.data_streams.length > 0
+      resolved.indices.length > 0 || resolved.aliases.length > 0 || resolved.data_streams.length > 0
     );
   } catch (exc) {
     ruleExecutionLogger.debug(`Resolving index names ${JSON.stringify(names)} failed: ${exc}`);

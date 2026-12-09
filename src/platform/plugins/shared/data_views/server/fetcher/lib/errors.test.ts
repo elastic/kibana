@@ -115,7 +115,10 @@ describe('index_patterns/* error handler', () => {
         body: {
           error: {
             root_cause: [
-              { type: 'no_shard_available_action_exception', reason: 'index [red] has no active shard copy' },
+              {
+                type: 'no_shard_available_action_exception',
+                reason: 'index [red] has no active shard copy',
+              },
             ],
             type: 'no_shard_available_action_exception',
             reason: 'index [red] has no active shard copy',

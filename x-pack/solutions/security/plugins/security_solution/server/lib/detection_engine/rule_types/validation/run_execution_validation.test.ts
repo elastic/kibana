@@ -63,8 +63,15 @@ describe('runExecutionValidation', () => {
 
   describe('skipExecution', () => {
     const noMatch = () =>
-      mockGetIndexPatternMatches.mockResolvedValue({ matchedIndexPatterns: [], matchedIndices: [] });
-    const resolvesTo = (resolved: { indices?: unknown[]; aliases?: unknown[]; data_streams?: unknown[] }) =>
+      mockGetIndexPatternMatches.mockResolvedValue({
+        matchedIndexPatterns: [],
+        matchedIndices: [],
+      });
+    const resolvesTo = (resolved: {
+      indices?: unknown[];
+      aliases?: unknown[];
+      data_streams?: unknown[];
+    }) =>
       scopedClusterClient.asCurrentUser.indices.resolveIndex.mockResolvedValue({
         indices: [],
         aliases: [],
@@ -162,7 +169,9 @@ describe('runExecutionValidation', () => {
 
         expect(result.skipExecution).toEqual(true);
         expect(result.warnings).toEqual([
-          expect.stringContaining('Unable to find matching threat indicator indices for rule test-rule'),
+          expect.stringContaining(
+            'Unable to find matching threat indicator indices for rule test-rule'
+          ),
         ]);
       });
     });
