@@ -141,6 +141,13 @@ export const RolesGridPage: FC<Props> = ({
   const [hasCompletedLoad, setHasCompletedLoad] = useState<boolean>(false);
 
   const [tableState, setTableState] = useState<RolesTableState>(DEFAULT_TABLE_STATE);
+  // A pending delete can finish after the table state has changed, so it reads the latest state.
+  const tableStateRef = useRef<RolesTableState>(DEFAULT_TABLE_STATE);
+
+  const updateTableState = (newState: RolesTableState) => {
+    tableStateRef.current = newState;
+    setTableState(newState);
+  };
 
   const latestRequest = useRef<symbol>();
 
@@ -199,7 +206,7 @@ export const RolesGridPage: FC<Props> = ({
         showReservedRoles: checked,
       },
     };
-    setTableState(newTableStateArgs);
+    updateTableState(newTableStateArgs);
     loadRoles(newTableStateArgs);
   };
 
@@ -248,7 +255,7 @@ export const RolesGridPage: FC<Props> = ({
   const handleDelete = () => {
     setSelection([]);
     setShowDeleteConfirmation(false);
-    loadRoles(tableState);
+    loadRoles(tableStateRef.current);
   };
 
   const deleteOneRole = (roleToDelete: Role) => {
@@ -285,7 +292,7 @@ export const RolesGridPage: FC<Props> = ({
       size: page?.size!,
       sort: sort ?? tableState.sort,
     };
-    setTableState(newState);
+    updateTableState(newState);
     loadRoles(newState);
   };
 
@@ -296,7 +303,7 @@ export const RolesGridPage: FC<Props> = ({
         query: args.query,
         from: 0,
       };
-      setTableState(newState);
+      updateTableState(newState);
       loadRoles(newState);
     }
   };
