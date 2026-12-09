@@ -46,6 +46,7 @@ import { BuildkiteAccountFlyout } from '../../components/run_in_ci_flyout/buildk
 import { formStateFromRun } from '../../components/run_in_ci_flyout/form_state';
 import {
   formatDuration,
+  hasFailures,
   toStateBadgeColor,
   toStateColor,
   toStateLabel,
@@ -66,6 +67,8 @@ import {
   readPipeline,
   toPipelineSearch,
 } from '../on_demand_runs/pipelines';
+
+const OTHER_STEPS_MAX_HEIGHT = 360;
 
 const MAX_EXPERIMENTS = 100;
 
@@ -247,6 +250,9 @@ const OnDemandRunDetail: React.FC = () => {
     failed: countCells(['failed']),
   };
   const activeStep = run.other_jobs.find(({ state }) => state === 'running');
+  // Failed, then running steps first, so they aren't buried among a scheduled run's many steps.
+  const stepRank = ({ state }: CiRunJob) => (hasFailures(state) ? 0 : state === 'running' ? 1 : 2);
+  const otherJobs = [...run.other_jobs].sort((a, b) => stepRank(a) - stepRank(b));
 
   const headerFields = [
     {
@@ -420,16 +426,34 @@ const OnDemandRunDetail: React.FC = () => {
         <EuiFlexGroup gutterSize="l" alignItems="flexStart">
           <EuiFlexItem grow={3}>
             <EuiPanel hasBorder paddingSize="m">
-              <EuiTitle size="xs">
-                <h3>{runDetailStrings.otherStepsTitle}</h3>
-              </EuiTitle>
+              <EuiFlexGroup gutterSize="s" alignItems="baseline" responsive={false}>
+                <EuiFlexItem grow={false}>
+                  <EuiTitle size="xs">
+                    <h3>{runDetailStrings.otherStepsTitle}</h3>
+                  </EuiTitle>
+                </EuiFlexItem>
+                <EuiFlexItem grow={false}>
+                  <EuiText size="xs" color="subdued">
+                    {runDetailStrings.getOtherStepsSummary(
+                      otherJobs.length,
+                      otherJobs.filter(({ state }) => hasFailures(state)).length
+                    )}
+                  </EuiText>
+                </EuiFlexItem>
+              </EuiFlexGroup>
               <EuiSpacer size="s" />
-              <EuiBasicTable<CiRunJob>
-                tableCaption={runDetailStrings.otherStepsTitle}
-                items={run.other_jobs}
-                columns={otherJobColumns}
-                compressed
-              />
+              <div
+                css={{ maxHeight: OTHER_STEPS_MAX_HEIGHT, overflowY: 'auto' }}
+                tabIndex={0}
+                data-test-subj="evalsOnDemandRunOtherSteps"
+              >
+                <EuiBasicTable<CiRunJob>
+                  tableCaption={runDetailStrings.otherStepsTitle}
+                  items={otherJobs}
+                  columns={otherJobColumns}
+                  compressed
+                />
+              </div>
             </EuiPanel>
           </EuiFlexItem>
           <EuiFlexItem grow={2}>
