@@ -616,6 +616,12 @@ export interface SessionDetailResponse {
   /** The errors and frustration signals of the session, in time order. */
   markers: SessionTimelineEvent[];
   markersTruncated: boolean;
+  /**
+   * The clicks of a session with a replay, in time order, for the markers of its timeline; empty
+   * for a session without one. Apart from `markers`, which the waterfall draws.
+   */
+  clickMarkers: SessionTimelineEvent[];
+  clickMarkersTruncated: boolean;
   counts: SessionActivityCounts;
 }
 

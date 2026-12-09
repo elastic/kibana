@@ -8,6 +8,7 @@
  */
 
 export * from './specs/abuseipdb/abuseipdb';
+export * from './specs/active_directory/active_directory';
 export * from './specs/alienvault_otx/alienvault_otx';
 export * from './specs/atlassian/jira-cloud/jira';
 export * from './specs/atlassian/confluence_cloud/confluence';
@@ -40,6 +41,7 @@ export * from './specs/azure_blob/azure_blob';
 export * from './specs/gmail/gmail';
 export * from './specs/one_password/one_password';
 export * from './specs/firecrawl/firecrawl';
+export * from './specs/forescout_eyesight/forescout_eyesight';
 export * from './specs/zoom/zoom';
 export * from './specs/zendesk/zendesk';
 export * from './specs/amazon_s3/amazon_s3';
