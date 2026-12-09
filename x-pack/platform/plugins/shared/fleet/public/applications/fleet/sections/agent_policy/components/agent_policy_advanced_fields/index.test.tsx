@@ -153,6 +153,7 @@ describe('Agent policy advanced options content', () => {
     it('disables the token actions while tamper protection is switched off but not yet saved', () => {
       usePlatinumLicense();
       render({ isProtected: false, isSavedPolicyProtected: true });
+      expect(renderResult.getByTestId('uninstallCommandLink')).toBeDisabled();
       expect(renderResult.getByTestId('rotateUninstallTokenButton')).toBeDisabled();
     });
     it('when there is no policy id, the uninstall command link is not displayed', async () => {

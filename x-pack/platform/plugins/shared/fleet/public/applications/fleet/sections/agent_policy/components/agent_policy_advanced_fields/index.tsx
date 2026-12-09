@@ -24,6 +24,7 @@ import {
   EuiSwitch,
   EuiButtonEmpty,
   EuiConfirmModal,
+  EuiToolTip,
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
@@ -72,6 +73,23 @@ interface Props {
   /** Tamper protection state of the saved policy, as opposed to unsaved form edits. */
   isSavedPolicyProtected?: boolean;
 }
+
+const PendingSaveToolTip: React.FC<{ show: boolean; children: React.ReactElement }> = ({
+  show,
+  children,
+}) =>
+  show ? (
+    <EuiToolTip
+      content={i18n.translate('xpack.fleet.agentPolicyForm.tamperingPendingSaveTooltip', {
+        defaultMessage: 'Save changes to enable',
+      })}
+      position="left"
+    >
+      {children}
+    </EuiToolTip>
+  ) : (
+    children
+  );
 
 export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> = ({
   agentPolicy,
@@ -141,9 +159,10 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
   const policyHasElasticDefend = useMemo(() => hasElasticDefend(agentPolicy), [agentPolicy]);
   // Uninstall tokens only exist once tamper protection is saved, so the token actions
   // must not follow the unsaved switch state.
-  const isProtected =
-    (isSavedPolicyProtected ?? agentPolicy.is_protected ?? false) &&
-    (agentPolicy.is_protected ?? false);
+  const canUseUninstallTokenActions =
+    agentPolicy.is_protected === true && (isSavedPolicyProtected ?? true);
+  const isTamperProtectionPendingSave =
+    agentPolicy.is_protected === true && isSavedPolicyProtected === false;
   const isManagedPolicy = agentPolicy.is_managed === true;
   const isManagedOrAgentlessPolicy = isManagedPolicy || agentPolicy?.supports_agentless === true;
 
@@ -209,52 +228,68 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
             <EuiSpacer size="s" />
             <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false} wrap>
               <EuiFlexItem grow={false}>
-                <MissingPrivilegesToolTip
-                  missingPrivilege={
-                    policyHasElasticDefend && isProtected && !authz.fleet.allAgents
-                      ? 'Agents All'
-                      : undefined
-                  }
-                  position="left"
-                >
-                  <EuiButtonEmpty
-                    size="s"
-                    iconType="commandLine"
-                    onClick={() => {
-                      setIsUninstallCommandFlyoutOpen(true);
-                    }}
-                    disabled={!isProtected || !policyHasElasticDefend || !authz.fleet.allAgents}
-                    data-test-subj="uninstallCommandLink"
+                <PendingSaveToolTip show={isTamperProtectionPendingSave}>
+                  <MissingPrivilegesToolTip
+                    missingPrivilege={
+                      policyHasElasticDefend &&
+                      canUseUninstallTokenActions &&
+                      !authz.fleet.allAgents
+                        ? 'Agents All'
+                        : undefined
+                    }
+                    position="left"
                   >
-                    {i18n.translate('xpack.fleet.agentPolicyForm.tamperingUninstallLink', {
-                      defaultMessage: 'Get uninstall command',
-                    })}
-                  </EuiButtonEmpty>
-                </MissingPrivilegesToolTip>
+                    <EuiButtonEmpty
+                      size="s"
+                      iconType="commandLine"
+                      onClick={() => {
+                        setIsUninstallCommandFlyoutOpen(true);
+                      }}
+                      disabled={
+                        !canUseUninstallTokenActions ||
+                        !policyHasElasticDefend ||
+                        !authz.fleet.allAgents
+                      }
+                      data-test-subj="uninstallCommandLink"
+                    >
+                      {i18n.translate('xpack.fleet.agentPolicyForm.tamperingUninstallLink', {
+                        defaultMessage: 'Get uninstall command',
+                      })}
+                    </EuiButtonEmpty>
+                  </MissingPrivilegesToolTip>
+                </PendingSaveToolTip>
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
-                <MissingPrivilegesToolTip
-                  missingPrivilege={
-                    policyHasElasticDefend && isProtected && !authz.fleet.allAgents
-                      ? 'Agents All'
-                      : undefined
-                  }
-                  position="left"
-                >
-                  <EuiButtonEmpty
-                    size="s"
-                    color="danger"
-                    iconType="refresh"
-                    isLoading={isRotating}
-                    onClick={() => setIsRotateConfirmOpen(true)}
-                    disabled={!isProtected || !policyHasElasticDefend || !authz.fleet.allAgents}
-                    data-test-subj="rotateUninstallTokenButton"
+                <PendingSaveToolTip show={isTamperProtectionPendingSave}>
+                  <MissingPrivilegesToolTip
+                    missingPrivilege={
+                      policyHasElasticDefend &&
+                      canUseUninstallTokenActions &&
+                      !authz.fleet.allAgents
+                        ? 'Agents All'
+                        : undefined
+                    }
+                    position="left"
                   >
-                    {i18n.translate('xpack.fleet.agentPolicyForm.rotateUninstallTokenButton', {
-                      defaultMessage: 'Rotate uninstall token',
-                    })}
-                  </EuiButtonEmpty>
-                </MissingPrivilegesToolTip>
+                    <EuiButtonEmpty
+                      size="s"
+                      color="danger"
+                      iconType="refresh"
+                      isLoading={isRotating}
+                      onClick={() => setIsRotateConfirmOpen(true)}
+                      disabled={
+                        !canUseUninstallTokenActions ||
+                        !policyHasElasticDefend ||
+                        !authz.fleet.allAgents
+                      }
+                      data-test-subj="rotateUninstallTokenButton"
+                    >
+                      {i18n.translate('xpack.fleet.agentPolicyForm.rotateUninstallTokenButton', {
+                        defaultMessage: 'Rotate uninstall token',
+                      })}
+                    </EuiButtonEmpty>
+                  </MissingPrivilegesToolTip>
+                </PendingSaveToolTip>
               </EuiFlexItem>
             </EuiFlexGroup>
             {isRotateConfirmOpen && (
@@ -292,7 +327,8 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
     [
       agentPolicy.id,
       agentPolicy.is_protected,
-      isProtected,
+      canUseUninstallTokenActions,
+      isTamperProtectionPendingSave,
       policyHasElasticDefend,
       updateAgentPolicy,
       disabled,
