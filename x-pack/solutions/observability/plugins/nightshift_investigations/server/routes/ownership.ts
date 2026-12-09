@@ -14,11 +14,13 @@ import {
   OWNERSHIP_STATUSES,
   type LegacyTeam,
   type ListTeamsResponse,
+  type OwnershipPurgeCounts,
   type ServiceOwnerResponse,
 } from '../../common/ownership';
 import { toLegacyOwners, toLegacyTeam } from '../ownership/legacy';
 import { OwnershipNotFoundError, OwnershipValidationError } from '../ownership/ownership_client';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
+import { purgePrivileges } from './purge_knowledge';
 
 export const rethrow = (error: unknown): never => {
   if (error instanceof OwnershipNotFoundError) {
@@ -248,7 +250,37 @@ const applyRoute = createNightshiftInvestigationsServerRoute({
     reapplyOwnership(request, params?.body?.services),
 });
 
+const previewOwnershipPurgeRoute = createNightshiftInvestigationsServerRoute({
+  endpoint: 'GET /internal/nightshift/ownership/_purge/preview',
+  options: {
+    access: 'internal',
+    summary: 'Count the teams and services a purge would delete',
+    description: 'Reads only. Used by the settings dialog that confirms the purge.',
+  },
+  security: { authz: { requiredPrivileges: purgePrivileges } },
+  params: z.object({}),
+  handler: async ({ request, ownershipClient }): Promise<OwnershipPurgeCounts> =>
+    ownershipClient.countAll(request),
+});
+
+const purgeOwnershipRoute = createNightshiftInvestigationsServerRoute({
+  endpoint: 'POST /internal/nightshift/ownership/_purge',
+  options: {
+    access: 'internal',
+    summary: 'Delete every team and service of this space',
+    description:
+      'Permanently deletes all ownership records of the current space: teams, services, their suggestions, evidence and who accepted what. Wiki pages, connectors and scan history are not touched. Irreversible.',
+  },
+  // Irreversible and space-wide, so it needs the same privileges as the knowledge purge.
+  security: { authz: { requiredPrivileges: purgePrivileges } },
+  params: z.object({}),
+  handler: async ({ request, ownershipClient }): Promise<OwnershipPurgeCounts> =>
+    ownershipClient.purge(request),
+});
+
 export const ownershipRoutes = {
+  ...previewOwnershipPurgeRoute,
+  ...purgeOwnershipRoute,
   ...applyRoute,
   ...importTeamsRoute,
   ...listTeamsRoute,

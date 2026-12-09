@@ -14,7 +14,7 @@ import { createNightshiftInvestigationsServerRoute } from './create_server_route
 import { getPurgeNotFoundMessage } from '../purge/purge_messages';
 
 /** Irreversible and space-wide, so it needs configure as well as manage. */
-const purgePrivileges = [
+export const purgePrivileges = [
   NIGHTSHIFT_API_PRIVILEGES.configure,
   NIGHTSHIFT_API_PRIVILEGES.manage,
   'agentBuilder:read',

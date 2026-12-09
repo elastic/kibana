@@ -12,6 +12,7 @@ import { applyOwnership } from './apply_ownership';
 import {
   decideHandover,
   getRoutingView,
+  setAffectedTeams,
   setResponsibleTeam,
   type RoutingDeps,
 } from './investigation_routing';
@@ -287,5 +288,86 @@ describe('hand-off to the team that owns the cause', () => {
     await decideHandover(deps, 'c1', false);
 
     expect(metadata()).toMatchObject({ team: 'web', handover_team: '', handover_service: '' });
+  });
+});
+
+describe('affected teams a person adds or removes', () => {
+  const roles = serializeTeamRoles([
+    {
+      team_id: 'web',
+      name: 'WEB',
+      role: 'responsible',
+      reason: 'alerted_on',
+      set_by: 'rule',
+      set_at: '2026-12-09T09:00:00.000Z',
+      service: 'frontend',
+    },
+    {
+      team_id: 'db',
+      name: 'DB',
+      role: 'affected',
+      reason: 'impact',
+      set_by: 'rule',
+      set_at: '2026-12-09T09:00:00.000Z',
+      service: 'postgres',
+    },
+  ]);
+
+  it('adds a team as affected by a person, never one that is responsible', async () => {
+    const { deps, metadata } = setup([{ slug: 'web' }, { slug: 'db' }, { slug: 'pay' }], {
+      team: 'web',
+      teams: ['web'],
+      team_roles: roles,
+      affected_teams: ['db'],
+      removed_teams: ['pay'],
+    });
+
+    await setAffectedTeams(deps, 'c1', { add: ['pay', 'web'] });
+
+    expect(metadata()).toMatchObject({
+      team: 'web',
+      affected_teams: ['db', 'pay'],
+      removed_teams: [],
+    });
+    expect(parseTeamRoles(metadata().team_roles as string[])).toEqual([
+      expect.objectContaining({ team_id: 'web', role: 'responsible' }),
+      expect.objectContaining({ team_id: 'db', role: 'affected' }),
+      expect.objectContaining({
+        team_id: 'pay',
+        name: 'PAY',
+        role: 'affected',
+        reason: 'person',
+        set_by: 'person',
+        set_at: NOW.toISOString(),
+      }),
+    ]);
+  });
+
+  it('removes an affected team and remembers it, so the findings do not add it back', async () => {
+    const { deps, metadata } = setup([{ slug: 'web' }, { slug: 'db' }], {
+      team: 'web',
+      teams: ['web'],
+      team_roles: roles,
+      affected_teams: ['db'],
+    });
+
+    await setAffectedTeams(deps, 'c1', { remove: ['db'] });
+
+    expect(metadata()).toMatchObject({ team: 'web', affected_teams: [], removed_teams: ['db'] });
+    expect(parseTeamRoles(metadata().team_roles as string[]).map(({ team_id: id }) => id)).toEqual([
+      'web',
+    ]);
+  });
+
+  it('writes nothing when nothing changes', async () => {
+    const { deps, conversations } = setup([{ slug: 'web' }, { slug: 'db' }], {
+      team: 'web',
+      teams: ['web'],
+      team_roles: roles,
+    });
+
+    await setAffectedTeams(deps, 'c1', { add: ['db', 'web'], remove: ['other'] });
+
+    expect(conversations.patchMetadata).not.toHaveBeenCalled();
   });
 });

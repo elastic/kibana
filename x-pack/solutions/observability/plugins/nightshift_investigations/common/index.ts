@@ -395,6 +395,8 @@ export {
   type ServiceRecord,
   type TeamField,
   type ListTeamsResponse,
+  type OwnershipPurgeCounts,
+  OWNERSHIP_PURGE_CONFIRMATION,
   type LegacyOwnedService as OwnedService,
   type LegacyOwnershipStatus,
   type LegacyTeam as Team,

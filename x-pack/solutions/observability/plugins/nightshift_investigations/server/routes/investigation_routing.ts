@@ -12,6 +12,7 @@ import { MAX_NAME_LENGTH } from '../../common/ownership';
 import {
   decideHandover,
   getRoutingView,
+  setAffectedTeams,
   setResponsibleTeam,
   type RoutingDeps,
 } from '../ownership/investigation_routing';
@@ -103,8 +104,44 @@ export const decideHandoverRoute = createNightshiftInvestigationsServerRoute({
   },
 });
 
+const teamSlug = z.string().min(1).max(200);
+
+export const setAffectedTeamsRoute = createNightshiftInvestigationsServerRoute({
+  endpoint: 'POST /internal/nightshift/investigations/{id}/_affected',
+  options: {
+    access: 'internal',
+    summary: 'Add or remove the teams an investigation affects',
+    description:
+      'Affected teams are told for their information and never route the investigation. A removed team is not added back by the findings.',
+  },
+  security: manageSecurity,
+  params: z.object({
+    path: idParam,
+    body: z
+      .object({
+        add: z.array(teamSlug).max(50).optional(),
+        remove: z.array(teamSlug).max(50).optional(),
+      })
+      .refine(({ add, remove }) => (add?.length ?? 0) + (remove?.length ?? 0) > 0, {
+        message: 'Say which teams to add or remove.',
+      }),
+  }),
+  handler: async ({ request, params, getRoutingDeps }) => {
+    try {
+      await setAffectedTeams(await withDeps(getRoutingDeps, request), params.path.id, {
+        add: params.body.add,
+        remove: params.body.remove,
+      });
+      return { acknowledged: true };
+    } catch (error) {
+      return rethrow(error);
+    }
+  },
+});
+
 export const investigationRoutingRoutes = {
   ...getInvestigationRoutingRoute,
   ...setResponsibleTeamRoute,
   ...decideHandoverRoute,
+  ...setAffectedTeamsRoute,
 };

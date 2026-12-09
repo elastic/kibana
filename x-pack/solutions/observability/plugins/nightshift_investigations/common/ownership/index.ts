@@ -204,6 +204,15 @@ export interface ServiceOwners {
   owners: Array<{ team: string; name: string; status: OwnershipStatus; source?: string }>;
 }
 
+/** What a purge of teams and services removes (or would remove) in one space. */
+export interface OwnershipPurgeCounts {
+  teams: number;
+  services: number;
+}
+
+/** Typed into the confirmation field before the purge runs. */
+export const OWNERSHIP_PURGE_CONFIRMATION = 'PURGE';
+
 export interface ListTeamsResponse {
   teams: LegacyTeam[];
 }

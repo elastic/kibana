@@ -19,6 +19,7 @@ import {
   splitServices,
   teamSlug,
   type OwnedService,
+  type OwnershipPurgeCounts,
   type OwnershipStatus,
   type ServiceOwners,
   type ServiceRecord,
@@ -183,6 +184,13 @@ export interface OwnershipClient {
   getFallbackTeam(request: KibanaRequest): Promise<string | undefined>;
   /** Who is calling, as a write records it: a person's name or an API key's name. */
   whoAmI(request: KibanaRequest): string;
+  /** How many teams and distinct services a purge would delete in this space. */
+  countAll(request: KibanaRequest): Promise<OwnershipPurgeCounts>;
+  /**
+   * Deletes every team and service record of this space (with their suggestions, evidence and
+   * who accepted what). Nothing stored is a success with zero counts.
+   */
+  purge(request: KibanaRequest): Promise<OwnershipPurgeCounts>;
 }
 
 /** How long a read of the records is reused. Every list and page asks for them again and again. */
@@ -273,6 +281,11 @@ export const createOwnershipClient = ({
     states.delete(spaceId);
     invalidateWikiLinks(spaceId);
   };
+
+  const countOf = (state: OwnershipState): OwnershipPurgeCounts => ({
+    teams: state.teams.length,
+    services: allServiceNames(state).length,
+  });
 
   /** Who is writing: a person by name, or an API key by its name. */
   const writer = (request: KibanaRequest, source?: string) => {
@@ -594,6 +607,30 @@ export const createOwnershipClient = ({
       }),
 
     whoAmI: (request) => writer(request).by,
+
+    // Read fresh (not from the cache): the dialog's numbers must match what the purge removes.
+    countAll: async (request) => countOf(normalizeState((await read(request))?.attributes ?? {})),
+
+    purge: async (request) => {
+      const existing = await read(request);
+      const counts = countOf(normalizeState(existing?.attributes ?? {}));
+      forget(request);
+      if (!existing) {
+        return counts;
+      }
+      try {
+        await getClient(request).delete(NIGHTSHIFT_OWNERSHIP_SO_TYPE, NIGHTSHIFT_OWNERSHIP_SO_ID, {
+          refresh: 'wait_for',
+        });
+      } catch (error) {
+        // Deleted by someone else between the read and the delete: the goal is met.
+        if (!SavedObjectsErrorHelpers.isNotFoundError(error)) {
+          throw error;
+        }
+      }
+      forget(request);
+      return counts;
+    },
 
     getFallbackTeam: async (request) => {
       const { savedObjects, uiSettings } = getDeps();

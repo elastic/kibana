@@ -479,6 +479,27 @@ describe('GET /internal/ownership/services with the data', () => {
     ]);
     expect((await call({ status: 'accepted' })).services.map(({ name }) => name)).toEqual(['cart']);
   });
+
+  it('skips the search of the data with seen_in_data=false, returning the records only', async () => {
+    const ownership = setupOwnership();
+    await ownership.client.createService({ spaceId: 'default' } as never, { name: 'cart' });
+    const getSeenServices = jest.fn();
+    const { services } = await (
+      ownershipApiRoutes['GET /internal/ownership/services'] as unknown as {
+        handler: (r: unknown) => Promise<{ services: Array<{ name: string; seen_in_data?: {} }> }>;
+      }
+    ).handler({
+      request: { spaceId: 'default' },
+      params: { query: { seen_in_data: 'false' } },
+      ownershipClient: ownership.client,
+      isWikiEnabled: () => false,
+      getSeenServices,
+    });
+
+    expect(getSeenServices).not.toHaveBeenCalled();
+    expect(services.map(({ name }) => name)).toEqual(['cart']);
+    expect(services[0].seen_in_data).toBeUndefined();
+  });
 });
 
 describe('POST /internal/ownership/observations for a name seen in the data', () => {

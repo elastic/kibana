@@ -36,6 +36,10 @@ export const setupOwnership = (
       version += 1;
       return { attributes };
     }),
+    delete: jest.fn(async () => {
+      attributes = undefined;
+      return {};
+    }),
   };
   const client = createOwnershipClient({
     // Tests seed the stored object directly, so nothing may be remembered between calls.

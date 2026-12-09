@@ -206,19 +206,27 @@ export const listServices = createNightshiftInvestigationsServerRoute({
   },
   security: readSecurity,
   params: z.object({
-    query: z.object({ status: status.optional(), team: idParam.optional() }).optional(),
+    query: z
+      .object({
+        status: status.optional(),
+        team: idParam.optional(),
+        // `false` skips the search of the data, for callers that only need the records.
+        seen_in_data: z.enum(['true', 'false']).optional(),
+      })
+      .optional(),
   }),
   handler: async (resources): Promise<{ services: ServiceRecord[] }> => {
     const { request, params, ownershipClient, getSeenServices } = resources;
     const status = params?.query?.status;
     const team = params?.query?.team;
-    const [records, observed] = await Promise.all([
-      ownershipClient.listServices(request, { status, team }),
-      getSeenServices(request),
-    ]);
+    const records = ownershipClient.listServices(request, { status, team });
+    if (params?.query?.seen_in_data === 'false') {
+      return { services: await records };
+    }
+    const [listed, observed] = await Promise.all([records, getSeenServices(request)]);
     // A filtered list asked about records, so names with no record would not belong in it.
     return {
-      services: mergeSeenInData(records, observed).filter(
+      services: mergeSeenInData(listed, observed).filter(
         (service) => !(status || team) || !service.no_record
       ),
     };

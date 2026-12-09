@@ -237,6 +237,57 @@ export const setResponsibleTeam = async (
 };
 
 /**
+ * A person adds or removes affected teams: told for their information, never routing. An added
+ * team is kept by later routing passes (it is set by a person); a removed one is remembered so the
+ * findings do not add it back. A responsible team cannot be added as affected.
+ */
+export const setAffectedTeams = async (
+  deps: RoutingDeps,
+  conversationId: string,
+  { add = [], remove = [] }: { add?: string[]; remove?: string[] }
+): Promise<void> => {
+  const { conversations, ownership, request } = deps;
+  const { metadata = {} } = await conversations.get(conversationId);
+  const roles = readMetadata(metadata);
+  const responsible = new Set(responsibleRoles(roles).map(({ team_id: id }) => id));
+  const toAdd = [...new Set(add)].filter(
+    (slug) => !responsible.has(slug) && !remove.includes(slug)
+  );
+  const toRemove = new Set(remove);
+  const current = affectedRoles(roles);
+  const fresh = toAdd.filter((slug) => !current.some(({ team_id: id }) => id === slug));
+  if (fresh.length === 0 && !current.some(({ team_id: id }) => toRemove.has(id))) {
+    return;
+  }
+  const now = (deps.now?.() ?? new Date()).toISOString();
+  const teams = fresh.length > 0 ? await ownership.listTeams(request) : [];
+  const user = ownership.whoAmI?.(request);
+  const added = fresh.map((slug): InvestigationTeamRole => ({
+    team_id: slug,
+    name: nameOf(teams, slug),
+    role: 'affected',
+    reason: 'person',
+    set_by: 'person',
+    set_at: now,
+    ...(user ? { set_by_user: user } : {}),
+  }));
+  const kept = roles.team_roles.filter(
+    ({ role, team_id: id }) => !(role === 'affected' && toRemove.has(id))
+  );
+  const nextRoles = [...kept, ...added];
+  await conversations.patchMetadata(conversationId, {
+    team_roles: serializeTeamRoles(nextRoles),
+    affected_teams: affectedRoles({ ...roles, team_roles: nextRoles }).map(({ team_id: id }) => id),
+    removed_teams: [
+      ...new Set([
+        ...roles.removed_teams.filter((slug) => !toAdd.includes(slug)),
+        ...[...toRemove].filter((slug) => !responsible.has(slug)),
+      ]),
+    ],
+  });
+};
+
+/**
  * A person answers the hand-off. Accepted: the team that owns the cause becomes responsible (a
  * likely cause), and the teams responsible until now stay as affected, with when they stopped.
  * Declined: the offer is dropped. Never done without a person.
