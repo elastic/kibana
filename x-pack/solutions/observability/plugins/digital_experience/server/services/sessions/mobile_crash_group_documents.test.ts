@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { toMobileCrashGroupDocuments } from './mobile_crash_group_documents';
+import { crashGroupDocumentId, toMobileCrashGroupDocuments } from './mobile_crash_group_documents';
 
 const ROW = {
   service: 'rides',
@@ -67,6 +67,12 @@ describe('toMobileCrashGroupDocuments', () => {
     });
   });
 
+  it('reads the platform of a group without an OS by its SDK name', () => {
+    const [document] = toMobileCrashGroupDocuments([{ ...ROW, os_name: null, sdk_name: 'android' }]);
+
+    expect(document.platform).toBe('android');
+  });
+
   it('keeps hangs and ANRs by their kind', () => {
     const kinds = toMobileCrashGroupDocuments([
       { ...ROW, kind: 'anr' },
@@ -86,5 +92,22 @@ describe('toMobileCrashGroupDocuments', () => {
         { ...ROW, last_time: null },
       ])
     ).toEqual([]);
+  });
+});
+
+describe('crashGroupDocumentId', () => {
+  const GROUP = {
+    service: { name: 'rides' },
+    session: { id: 'abc-1' },
+    kind: 'crash',
+    fingerprint: 'f1',
+  } as const;
+
+  it('stays short however long the stored grouping key is', () => {
+    expect(crashGroupDocumentId({ ...GROUP, fingerprint: 'x'.repeat(2_000) })).toHaveLength(43);
+  });
+
+  it('tells apart a crash and a freeze that share a grouping key', () => {
+    expect(crashGroupDocumentId(GROUP)).not.toEqual(crashGroupDocumentId({ ...GROUP, kind: 'anr' }));
   });
 });

@@ -9,7 +9,7 @@ import {
   createTracedEsClientMock,
   esqlResponse,
 } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
-import { MOBILE_SESSIONS_INDEX_PATTERN } from '../../../common/sessions';
+import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import { mobileSummariesScopeQuery } from '../../lib/mobile/summary_queries';
 import { getMobileCrashRate } from './get_mobile_crash_rate';
 
@@ -111,7 +111,7 @@ describe('getMobileCrashRate', () => {
     await run();
 
     const [[request]] = client.esql.query.mock.calls;
-    expect(request.query).toMatch(new RegExp(`^FROM ${MOBILE_SESSIONS_INDEX_PATTERN}\\b`));
+    expect(request.query).toMatch(new RegExp(`^FROM ${MOBILE_SESSIONS_READ_PATTERN}\\b`));
     expect(request.query).toContain('EVAL @timestamp = start_time');
     expect(request.query).toContain(
       'crashed_sessions = COUNT(*) WHERE native_crash_count > 0 BY bucket = TBUCKET('

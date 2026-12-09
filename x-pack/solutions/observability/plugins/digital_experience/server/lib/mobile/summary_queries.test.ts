@@ -9,7 +9,7 @@ import type { estypes } from '@elastic/elasticsearch';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
 import { FREEZE_REPORTS_LOOKBACK_MS } from '../../../common/mobile/freezes';
-import { MOBILE_SESSIONS_INDEX_PATTERN } from '../../../common/sessions';
+import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import {
   MAX_RELEASE_ROWS,
   getMobileFreezeReports,
@@ -184,9 +184,7 @@ describe('mobile summaries queries', () => {
     ['environments', mobileEnvironmentsQuery()],
     ['crash rate series', mobileCrashRateSeriesQuery({ value: 300, unit: 's' })],
   ])('reads the %s from the session summaries', (_name, query) => {
-    expect(query.toRequest().query).toMatch(
-      new RegExp(`^FROM ${MOBILE_SESSIONS_INDEX_PATTERN}\\b`)
-    );
+    expect(query.toRequest().query).toMatch(new RegExp(`^FROM ${MOBILE_SESSIONS_READ_PATTERN}\\b`));
   });
 
   it('counts the sessions per release, most first, up to MAX_RELEASE_ROWS', () => {
@@ -243,7 +241,7 @@ describe('getMobileFreezeReports', () => {
 
     expect(reports).toEqual({ anr: true, hang: false });
     const [, request] = esql.mock.calls[0];
-    expect(request.query).toContain(`FROM ${MOBILE_SESSIONS_INDEX_PATTERN}`);
+    expect(request.query).toContain(`FROM ${MOBILE_SESSIONS_READ_PATTERN}`);
     expect(request.query).toContain('anr_count > 0');
     expect(request.query).toContain('hang_count > 0');
     expect(JSON.stringify(request.filter)).toContain(

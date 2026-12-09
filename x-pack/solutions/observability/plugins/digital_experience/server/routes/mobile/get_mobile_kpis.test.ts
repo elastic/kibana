@@ -6,7 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import { MOBILE_SESSIONS_INDEX_PATTERN } from '../../../common/sessions';
+import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import {
   createTracedEsClientMock,
   esqlResponse,
@@ -74,7 +74,7 @@ describe('getMobileKpis', () => {
 
     expect(requests).toHaveLength(5);
     requests.forEach(({ query }) => {
-      expect(query).toMatch(new RegExp(`^FROM ${MOBILE_SESSIONS_INDEX_PATTERN}\\b`));
+      expect(query).toMatch(new RegExp(`^FROM ${MOBILE_SESSIONS_READ_PATTERN}\\b`));
     });
   });
 
@@ -222,7 +222,7 @@ describe('getMobileKpis', () => {
     ]);
 
     expect(requests).toHaveLength(4);
-    requests.forEach(({ query }) => expect(query).toContain(MOBILE_SESSIONS_INDEX_PATTERN));
+    requests.forEach(({ query }) => expect(query).toContain(MOBILE_SESSIONS_READ_PATTERN));
     expect(kpis.sessions).toEqual({ value: 9, previous: null, delta: null });
   });
 });

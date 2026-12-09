@@ -283,23 +283,18 @@ describe('runSessionsTask', () => {
       const mobileState: SessionsTaskState = { ...caughtUpState, version: MOBILE_SESSIONS_VERSION };
       const runMobile = (state: SessionsTaskState) =>
         run(state, { platform: MOBILE_SESSIONS_PLATFORM });
-      /** The oldest week of the sessions, and `crashGroupsWeek` of the crash groups. */
-      const withWeeks = (crashGroupsWeek: number | null) =>
+
+      // Retention empties the crash groups of an app that stopped crashing, while its sessions stay.
+      it('leaves a companion’s weeks out of whether summaries went missing', async () => {
         jest
           .mocked(oldestSessionsWeek)
           .mockImplementation((_, indexBase) =>
-            indexBase === MOBILE_CRASH_GROUPS_INDEX_BASE ? crashGroupsWeek : Date.parse(WEEK_START)
+            indexBase === MOBILE_CRASH_GROUPS_INDEX_BASE ? null : Date.parse(WEEK_START)
           );
 
-      it('records when each one’s oldest week starts, by its name, and carries on while it is there', async () => {
-        withWeeks(Date.parse(WEEK_START));
+        const { state } = await runMobile(mobileState);
 
-        const { state } = await runMobile({
-          ...mobileState,
-          companionsFrom: { crash_groups: WEEK_START },
-        });
-
-        expect(getSessionsIndices).toHaveBeenCalledWith(
+        expect(getSessionsIndices).not.toHaveBeenCalledWith(
           esClient,
           MOBILE_CRASH_GROUPS_COMPANION,
           signal
@@ -307,57 +302,10 @@ describe('runSessionsTask', () => {
         expect(summarizeSessions).toHaveBeenCalledWith(
           expect.objectContaining({ checkpoint: caughtUpState.checkpoint })
         );
-        expect(state.companionsFrom).toEqual({ crash_groups: WEEK_START });
-      });
-
-      it('rebuilds every session when every week of a companion was deleted', async () => {
-        withWeeks(null);
-
-        await runMobile({ ...mobileState, companionsFrom: { crash_groups: WEEK_START } });
-
-        expect(summarizeSessions).toHaveBeenCalledWith(
-          expect.objectContaining({ checkpoint: null, windowMs: INITIAL_WINDOW_MS })
-        );
-      });
-
-      // Sessions without crashes write no crash groups, and a new companion has none yet.
-      it('carries on without a week of a companion that never had one', async () => {
-        withWeeks(null);
-
-        const { state } = await runMobile({ ...mobileState, companionsFrom: {} });
-
-        expect(summarizeSessions).toHaveBeenCalledWith(
-          expect.objectContaining({ checkpoint: caughtUpState.checkpoint })
-        );
-        expect(state.companionsFrom).toEqual({ crash_groups: null });
-      });
-
-      it('checks every companion of the platform', async () => {
-        const other = { ...MOBILE_CRASH_GROUPS_COMPANION, name: 'other', indexBase: 'other-2' };
-        jest
-          .mocked(oldestSessionsWeek)
-          .mockImplementation((_, indexBase) =>
-            indexBase === 'other-2' ? null : Date.parse(WEEK_START)
-          );
-
-        const { state } = await run(
-          { ...mobileState, companionsFrom: { crash_groups: WEEK_START, other: WEEK_START } },
-          {
-            platform: {
-              ...MOBILE_SESSIONS_PLATFORM,
-              companions: [MOBILE_CRASH_GROUPS_COMPANION, other],
-            },
-          }
-        );
-
-        expect(summarizeSessions).toHaveBeenCalledWith(
-          expect.objectContaining({ checkpoint: null })
-        );
-        expect(state.companionsFrom).toEqual({ crash_groups: WEEK_START, other: null });
+        expect(state).not.toHaveProperty('companionsFrom');
       });
 
       it('puts a companion’s template when it is missing', async () => {
-        withWeeks(Date.parse(WEEK_START));
         jest.mocked(sessionsIndexTemplateExists).mockResolvedValue(false);
 
         await runMobile(mobileState);
@@ -367,12 +315,6 @@ describe('runSessionsTask', () => {
           MOBILE_CRASH_GROUPS_COMPANION,
           signal
         );
-      });
-
-      it('records nothing of the kind for a platform without companions', async () => {
-        const { state } = await run(caughtUpState);
-
-        expect(state).not.toHaveProperty('companionsFrom');
       });
     });
 
@@ -762,15 +704,10 @@ describe('registerSessionsTask', () => {
     expect(Object.keys(definition.stateSchemaByVersion ?? {})).toEqual(['1']);
   });
 
-  it('gives a task with companions a second state version, with where each one starts', () => {
+  it('keeps a single state version for a task with companions', () => {
     const { definition } = setup(MOBILE_SESSIONS_PLATFORM);
-    const versions = definition.stateSchemaByVersion ?? {};
 
-    expect(Object.keys(versions)).toEqual(['1', '2']);
-    expect(versions[2].up({ checkpoint: null })).toEqual({ checkpoint: null, companionsFrom: {} });
-    expect(
-      versions[2].schema.validate({ companionsFrom: { crash_groups: WEEK_START, other: null } })
-    ).toEqual({ companionsFrom: { crash_groups: WEEK_START, other: null } });
+    expect(Object.keys(definition.stateSchemaByVersion ?? {})).toEqual(['1']);
   });
 
   it('counts each companion’s summary query in the task’s cost', () => {

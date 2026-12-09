@@ -222,10 +222,16 @@ const statusRoute = createDigitalExperienceServerRoute({
     if (platformsToSetUp(status).length === 0) {
       return withMobileEvents(status);
     }
+    // Mirrored on the mobile status when it is one of the platforms being set up.
+    const mobileNeedsSetUp = platformsToSetUp(status).some(
+      ({ name }) => name === MOBILE_SESSIONS_PLATFORM.name
+    );
     if (!taskManager || !canEncrypt) {
+      const setUpBlocker = taskManager ? 'encryptionKey' : 'taskManager';
       return withMobileEvents({
         ...status,
-        setUpBlocker: taskManager ? 'encryptionKey' : 'taskManager',
+        setUpBlocker,
+        mobile: mobileNeedsSetUp ? { ...mobile, setUpBlocker } : mobile,
       });
     }
     const canEnable = await canEnableSessions({ client, canEncrypt, isServerless, logger });
@@ -234,10 +240,6 @@ const statusRoute = createDigitalExperienceServerRoute({
       canEnable &&
       !sessionsSetUpBackoff.isBackingOff() &&
       (await hasSessionsSourceData(client, logger));
-    // Mirrored on the mobile status when it is one of the platforms being set up.
-    const mobileNeedsSetUp = platformsToSetUp(status).some(
-      ({ name }) => name === MOBILE_SESSIONS_PLATFORM.name
-    );
     return withMobileEvents({
       ...status,
       canEnable,

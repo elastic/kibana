@@ -37,13 +37,15 @@ describe('mobileCrashGroupSummaryQuery', () => {
     );
   });
 
-  it('fingerprints the records and groups them by service, lowercased session and fingerprint', () => {
+  it('fingerprints the records and groups them by service, lowercased session, fingerprint and kind', () => {
     expect(query).toContain(
       'EVAL fingerprint = COALESCE(`attributes.elastic.error.grouping_key`, SHA256('
     );
     expect(query).toContain(
-      'BY service = `resource.attributes.service.name`, session = TO_LOWER(`attributes.session.id`), fingerprint'
+      'BY service = `resource.attributes.service.name`, session = TO_LOWER(`attributes.session.id`), fingerprint, kind'
     );
+    expect(query).toMatch(/fingerprint, kind\s*\|\s*LIMIT 500$/);
+    expect(query).not.toContain('kind = LAST(');
   });
 
   it('summarizes each group by its latest crash, with the release and OS that crashed', () => {
@@ -51,6 +53,7 @@ describe('mobileCrashGroupSummaryQuery', () => {
     expect(query).toContain('first_time = MIN(crash_time), last_time = MAX(crash_time)');
     expect(query).toContain('release = LAST(crash_release, crash_time)');
     expect(query).toContain('os_version = LAST(crash_os_version, crash_time)');
+    expect(query).toContain('sdk_name = LAST(`resource.attributes.telemetry.sdk.name`, crash_time)');
     expect(query).toContain('device_model = LAST(COALESCE(');
     expect(query).toContain('ios_reports = COUNT(*) WHERE');
     expect(query).toContain('javascript_crashes = COUNT(*) WHERE');

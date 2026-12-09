@@ -23,7 +23,7 @@ import {
   type ReleaseStatsRow,
 } from '../../../common/mobile/releases';
 import { shareOf } from '../../../common/mobile/series';
-import { MOBILE_SESSIONS_INDEX_PATTERN } from '../../../common/sessions';
+import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import type {
   MobileReleaseMarker,
   MobileReleasePoint,
@@ -43,6 +43,7 @@ import {
   getMobileFreezeReports,
   mobileOtherReleaseStatsQuery,
   mobileReleaseFirstSeenQuery,
+  mobileReleaseHistoryScopeQuery,
   mobileReleaseSeriesQuery,
   mobileReleaseStatsQuery,
   mobileSummariesScopeQuery,
@@ -167,7 +168,7 @@ export const getMobileReleases = async ({
         esClient,
         'get_mobile_release_first_seen',
         mobileReleaseFirstSeenQuery(),
-        { term: { 'service.name': filters.serviceName } }
+        mobileReleaseHistoryScopeQuery({ ...filters, environment })
       ),
       getBucketTimestamps({
         esClient,
@@ -176,7 +177,7 @@ export const getMobileReleases = async ({
         end,
         interval: histogram.interval,
         timeZone,
-        indices: [MOBILE_SESSIONS_INDEX_PATTERN],
+        indices: [MOBILE_SESSIONS_READ_PATTERN],
       }),
     ]);
     return { otherRows, seriesRows, firstSeenRows, bucketTimestamps };

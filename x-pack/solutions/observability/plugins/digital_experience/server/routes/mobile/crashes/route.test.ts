@@ -8,8 +8,8 @@
 import { NEVER } from 'rxjs';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import {
-  MOBILE_CRASH_GROUPS_INDEX_PATTERN,
-  MOBILE_SESSIONS_INDEX_PATTERN,
+  MOBILE_CRASH_GROUPS_READ_PATTERN,
+  MOBILE_SESSIONS_READ_PATTERN,
 } from '../../../../common/sessions';
 import type {
   MobileCrashGroup,
@@ -159,10 +159,7 @@ describe('mobile crash groups route', () => {
     expect(response.isPartial).toBe(true);
     await expect(
       jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
-    ).resolves.toStrictEqual([
-      MOBILE_SESSIONS_INDEX_PATTERN,
-      MOBILE_CRASH_GROUPS_INDEX_PATTERN,
-    ]);
+    ).resolves.toStrictEqual([MOBILE_SESSIONS_READ_PATTERN, MOBILE_CRASH_GROUPS_READ_PATTERN]);
   });
 });
 
@@ -212,7 +209,7 @@ describe('mobile crash group route', () => {
     await expect(
       jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
     ).resolves.toStrictEqual([
-      MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+      MOBILE_CRASH_GROUPS_READ_PATTERN,
       'logs-*.otel-*',
       'traces-*.otel-*',
     ]);

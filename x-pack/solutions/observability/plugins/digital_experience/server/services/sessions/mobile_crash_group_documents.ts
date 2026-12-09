@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { createHash } from 'crypto';
 import { numberOr, stringOrNull } from '../../lib/helpers/values';
 import type { MobileCrashGroupDocument, MobileCrashGroupKind } from './mobile_crash_groups_index';
 import { platformOf } from './mobile_summary_documents';
@@ -14,6 +15,20 @@ const KINDS: readonly MobileCrashGroupKind[] = ['crash', 'anr', 'hang'];
 
 const kindOf = (value: unknown): MobileCrashGroupKind =>
   KINDS.find((kind) => kind === value) ?? 'crash';
+
+/**
+ * A crash group summary's id: a hash of what identifies it, as a stored grouping key can be long
+ * enough to take an id past Elasticsearch's 512 bytes.
+ */
+export const crashGroupDocumentId = ({
+  service,
+  session,
+  kind,
+  fingerprint,
+}: Pick<MobileCrashGroupDocument, 'service' | 'session' | 'kind' | 'fingerprint'>): string =>
+  createHash('sha256')
+    .update(JSON.stringify([service.name, session.id, kind, fingerprint]))
+    .digest('base64url');
 
 /** One crash group summary per row of the mobile crash group query. */
 export const toMobileCrashGroupDocuments = (rows: EsqlRow[]): MobileCrashGroupDocument[] =>
@@ -47,7 +62,7 @@ export const toMobileCrashGroupDocuments = (rows: EsqlRow[]): MobileCrashGroupDo
         device: { model: stringOrNull(row.device_model) },
         app: { installation_id: stringOrNull(row.installation_id) },
         environment: stringOrNull(row.environment),
-        platform: platformOf(osName),
+        platform: platformOf(osName, stringOrNull(row.sdk_name)),
       },
     ];
   });

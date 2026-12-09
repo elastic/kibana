@@ -35,6 +35,7 @@ import {
   summarizeSessions,
   windowTooLargeMessage,
 } from './summarize_sessions';
+import { crashGroupDocumentId } from './mobile_crash_group_documents';
 import { sessionDocumentId, toEsqlRows, toSessionDocuments } from './summary_documents';
 
 const { toSessionDocuments: buildDocuments } = jest.requireActual('./summary_documents');
@@ -70,6 +71,13 @@ const crashGroupRow = (session: string, fingerprint: string) => [
   '2026-11-11T11:51:00.000Z',
   '2026-11-11T11:52:00.000Z',
 ];
+const crashGroupIdOf = (session: string, fingerprint: string) =>
+  crashGroupDocumentId({
+    service: { name: 'app' },
+    session: { id: session },
+    kind: 'crash',
+    fingerprint,
+  });
 const CRASH_GROUPS_WEEK = sessionsIndexFor(
   MOBILE_CRASH_GROUPS_INDEX_BASE,
   '2026-11-11T11:51:00.000Z'
@@ -964,11 +972,10 @@ describe('summarizeSessions', () => {
     await run(esClient, { platform: MOBILE_SESSIONS_PLATFORM });
 
     const [, groups] = bulksOf(esClient);
-    const sessionId = sessionDocumentId('app', 'a');
     expect(groups).toEqual([
-      { index: { _index: CRASH_GROUPS_WEEK, _id: `${sessionId}|one` } },
+      { index: { _index: CRASH_GROUPS_WEEK, _id: crashGroupIdOf('a', 'one') } },
       expect.objectContaining({ session: { id: 'a' }, fingerprint: 'one', count: 2 }),
-      { index: { _index: CRASH_GROUPS_WEEK, _id: `${sessionId}|two` } },
+      { index: { _index: CRASH_GROUPS_WEEK, _id: crashGroupIdOf('a', 'two') } },
       expect.objectContaining({ session: { id: 'a' }, fingerprint: 'two', count: 2 }),
     ]);
   });
@@ -983,7 +990,7 @@ describe('summarizeSessions', () => {
     await run(esClient, { platform: MOBILE_SESSIONS_PLATFORM });
 
     const [, groups] = bulksOf(esClient);
-    const _id = `${sessionDocumentId('app', 'a')}|one`;
+    const _id = crashGroupIdOf('a', 'one');
     expect(groups.slice(0, 2)).toEqual([
       { delete: { _index: `${MOBILE_CRASH_GROUPS_INDEX_BASE}-2026.11.09`, _id } },
       { index: { _index: `${MOBILE_CRASH_GROUPS_INDEX_BASE}-2026.11.02`, _id } },

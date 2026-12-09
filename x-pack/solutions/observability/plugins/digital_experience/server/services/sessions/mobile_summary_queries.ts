@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { BasicPrettyPrinter, type ESQLAstExpression } from '@elastic/esql';
 import { OTEL_EVENT_NAME, TELEMETRY_SDK_LANGUAGE, TELEMETRY_SDK_NAME } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
 import {
@@ -26,8 +27,10 @@ import { CRASH_TIME, SENT_LATE } from '../../../common/mobile/crash_time';
 import {
   JAVASCRIPT_EXCEPTION_SOURCE,
   JAVASCRIPT_EXCEPTION_SUFFIX,
+  reportOsVersion,
+  reportRelease,
 } from '../../../common/mobile/crash_fingerprint';
-import { FREEZE_KINDS, MOBILE_FIELDS } from '../../../common/mobile/fields';
+import { FREEZE_KINDS, MOBILE_FIELDS, nonEmpty } from '../../../common/mobile/fields';
 import {
   BOUNDED_HANG_BINS,
   HANG_DURATION_BINS,
@@ -157,6 +160,16 @@ const START_EVALS = START_TYPE_LIST.map(
          null)`
 );
 
+const fromIosReport = (field: string, value: ESQLAstExpression): string =>
+  `${field} = COALESCE(${BasicPrettyPrinter.expression(nonEmpty(value))}, ${field})`;
+
+// An EDOT iOS report carries the release and OS that crashed, which the launch sending it may have
+// updated: a session with nothing but the report must not take the next launch's.
+const IOS_REPORT_EVALS = [
+  fromIosReport(MOBILE_SESSION_ATTRIBUTE_FIELDS.appVersion[0], reportRelease()),
+  fromIosReport(MOBILE_SESSION_ATTRIBUTE_FIELDS.osVersion[0], reportOsVersion()),
+];
+
 const MOBILE_SESSION_STATS: Stat[] = [
   ['start_time', 'MIN(event_time)'],
   ['end_time', 'MAX(event_time)'],
@@ -177,6 +190,8 @@ const MOBILE_SESSION_STATS: Stat[] = [
     [`start_${type}_count`, `COUNT(start_${type}_ms)`],
   ]),
   ['screen_view_count', 'COUNT(*) WHERE is_screen_view'],
+  // Older EDOT Android sends no `os.name`, only its SDK name.
+  ['sdk_name', `LAST(${resourceAttributeField(TELEMETRY_SDK_NAME)}, @timestamp)`],
   ['tap_count', `COUNT(*) WHERE event == ${escapeStringValue(EVENT_WIDGET_CLICK)}`],
   // EDOT Android and EDOT iOS export from a disk buffer at least once, so a retried export can
   // store the same span twice.
@@ -207,6 +222,7 @@ export const mobileSessionSummaryQuery: SummaryQueryOf = (
   query: `${NULLIFY_UNMAPPED_FIELDS}
 ${mobileSessionEvents('rebuild_from', 'changed_to')}
   AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIdVariants(sessionIds))})
+| EVAL ${IOS_REPORT_EVALS.join(',\n       ')}
 | EVAL event = COALESCE(${OTEL_EVENT_NAME}, "")
 | EVAL is_crash = event IN (${texts(CRASH_EVENTS)}),
        is_screen_view = COALESCE(${OTEL_SCOPE_NAME} == ${escapeStringValue(

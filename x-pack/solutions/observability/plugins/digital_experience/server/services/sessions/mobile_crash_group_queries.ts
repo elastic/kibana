@@ -6,7 +6,8 @@
  */
 
 import { esql } from '@elastic/esql';
-import { CRASH_EVENTS } from '../../../common/otel_data';
+import { TELEMETRY_SDK_NAME } from '@kbn/apm-types';
+import { CRASH_EVENTS, resourceAttributeField } from '../../../common/otel_data';
 import { withCrashFingerprint } from '../../../common/mobile/crash_groups';
 import {
   isIosReport,
@@ -72,8 +73,8 @@ export const mobileCrashGroupSummaryQuery: SummaryQueryOf = (
   const environment = esql.exp`COALESCE(${MOBILE_SESSION_ATTRIBUTE_FIELDS.environment.map((field) =>
     nonEmpty(esql.col(field))
   )})`;
+  // By kind too, so a crash and a freeze that share a stored grouping key stay two groups.
   const groups = withCrashFingerprint(records).pipe`STATS
-      kind = LAST(${kind}, ${crashTime}),
       type = LAST(${mobileColumn('exceptionType')}, ${crashTime}),
       message = LAST(${mobileColumn('exceptionMessage')}, ${crashTime}),
       top_frame = LAST(${topFrame()}, ${crashTime}),
@@ -82,6 +83,7 @@ export const mobileCrashGroupSummaryQuery: SummaryQueryOf = (
       last_time = MAX(${crashTime}),
       release = LAST(${crashRelease}, ${crashTime}),
       os_name = LAST(${mobileColumn('osName')}, ${crashTime}),
+      sdk_name = LAST(${esql.col(resourceAttributeField(TELEMETRY_SDK_NAME))}, ${crashTime}),
       os_version = LAST(${crashOsVersion}, ${crashTime}),
       device_model = LAST(${deviceModelOf()}, ${crashTime}),
       installation_id = LAST(${nonEmpty(mobileColumn('installationId'))}, ${crashTime}),
@@ -90,7 +92,8 @@ export const mobileCrashGroupSummaryQuery: SummaryQueryOf = (
       javascript_crashes = COUNT(*) WHERE ${isJavascriptCrash()}
     BY service = ${esql.col(SOURCE_SERVICE_NAME_FIELD)},
       session = TO_LOWER(${esql.col(SOURCE_SESSION_ID_FIELD)}),
-      ${resultColumn('fingerprint')}`.pipe`LIMIT ${maxRows}`;
+      ${resultColumn('fingerprint')},
+      ${kind}`.pipe`LIMIT ${maxRows}`;
   return {
     query: groups.addSetCommand('unmapped_fields', 'nullify').print('pipe-multiline'),
     params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],

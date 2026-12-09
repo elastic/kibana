@@ -1164,8 +1164,10 @@ them.
 #### Reading mobile summaries
 
 Mobile views read the summaries only, through the shared queries in `server/lib/mobile/summary_queries.ts`:
-`FROM digital-experience-sessions-mobile-*` for sessions and
-`FROM digital-experience-sessions-crashes-mobile-*` for crash and freeze groups. They never fall
+`FROM digital-experience-sessions-mobile-<version>-*` for sessions and
+`FROM digital-experience-sessions-crashes-mobile-<version>-*` for crash and freeze groups, of the
+current `MOBILE_SESSIONS_VERSION` only, so the older version's weeks, until retention drops them,
+never count a session twice. They never fall
 back to raw events; the two exceptions are a group's latest crash record and its session's events
 before the crash, each read for one session located through the summaries.
 
@@ -1173,7 +1175,11 @@ before the crash, each read for one session located through the summaries.
   `app.version` (the session's latest non-crash release) and the environment.
   `mobileCrashGroupsScopeQuery` filters the crash's own `release` and `os.name`, `kind` (`crashes`
   are `crash`, `freezes` are `anr` and `hang`) and groups with a crash in range (`last_time >= start`
-  and `first_time < end`).
+  and `first_time < end`). A group is one session's crashes, so a range between two of them still
+  matches it with every crash counted: the error is bounded by one session (at most
+  `SESSIONS_MAX_SESSION_HOURS`), which only ranges shorter than a session notice.
+  The latest crash record is the newest at or before the group's `last_time`, never a newer one
+  no summary has yet.
 - **Crash groups:** the Crashes tab's list groups the crash group summaries by `fingerprint`
   (`users` count distinct `app.installation_id`, `sessions` the summaries, `events` sum `count`,
   the latest `type`, `message` and `top_frame`). "New in" and the first crash come from the same

@@ -152,6 +152,19 @@ describe('mobileSessionSummaryQuery', () => {
     );
   });
 
+  it('reads the release and OS version of an EDOT iOS report from the report, before ranking', () => {
+    expect(query).toMatch(
+      /\| EVAL resource\.attributes\.service\.version = COALESCE\(CASE\([^\n]*Incident Identifier:[^\n]*, resource\.attributes\.service\.version\),/
+    );
+    expect(query).toMatch(
+      /resource\.attributes\.os\.version = COALESCE\(CASE\([^\n]*OS Version:[^\n]*, resource\.attributes\.os\.version\)\n\| EVAL event = /
+    );
+  });
+
+  it('reads the SDK name, which tells the platform of an older EDOT Android without an OS', () => {
+    expect(query).toContain('sdk_name = LAST(resource.attributes.telemetry.sdk.name, @timestamp)');
+  });
+
   it('caps the rows at a lower cluster limit', () => {
     expect(mobileSessionSummaryQuery(REBUILD, ['a'], 1_000).query).toContain('LIMIT 1000');
   });

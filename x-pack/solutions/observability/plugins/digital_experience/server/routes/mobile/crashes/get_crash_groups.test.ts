@@ -7,8 +7,8 @@
 
 import { MOBILE_FIELDS } from '../../../../common/mobile/fields';
 import {
-  MOBILE_CRASH_GROUPS_INDEX_PATTERN,
-  MOBILE_SESSIONS_INDEX_PATTERN,
+  MOBILE_CRASH_GROUPS_READ_PATTERN,
+  MOBILE_SESSIONS_READ_PATTERN,
 } from '../../../../common/sessions';
 import {
   createTracedEsClientMock,
@@ -45,7 +45,8 @@ const historyRow = (fingerprint: string, overrides: Record<string, unknown> = {}
 const filtersOf = (request: { filter?: unknown }): unknown[] =>
   (request.filter as { bool: { filter: unknown[] } }).bool.filter;
 
-const fromOf = ({ query }: { query: string }): string | undefined => query.match(/^FROM (\S+)/)?.[1];
+const fromOf = ({ query }: { query: string }): string | undefined =>
+  query.match(/^FROM (\S+)/)?.[1];
 
 describe('getCrashGroups', () => {
   it('has no groups, and runs no other query, without crash group summaries', async () => {
@@ -78,9 +79,9 @@ describe('getCrashGroups', () => {
     });
 
     expect(client.esql.query.mock.calls.map(([request]) => fromOf(request))).toEqual([
-      MOBILE_CRASH_GROUPS_INDEX_PATTERN,
-      MOBILE_CRASH_GROUPS_INDEX_PATTERN,
-      MOBILE_SESSIONS_INDEX_PATTERN,
+      MOBILE_CRASH_GROUPS_READ_PATTERN,
+      MOBILE_CRASH_GROUPS_READ_PATTERN,
+      MOBILE_SESSIONS_READ_PATTERN,
     ]);
   });
 
@@ -440,7 +441,7 @@ describe('getCrashReleases', () => {
       { key: '8.4.0', count: 1 },
     ]);
     const [[request]] = client.esql.query.mock.calls;
-    expect(fromOf(request)).toBe(MOBILE_CRASH_GROUPS_INDEX_PATTERN);
+    expect(fromOf(request)).toBe(MOBILE_CRASH_GROUPS_READ_PATTERN);
     expect(request.query).toContain('STATS events = SUM(count) BY release = release');
     expect(request.query).toContain('SORT events DESC, release DESC');
     expect(filtersOf(request)).toContainEqual({ term: { 'os.name': 'iOS' } });
@@ -480,7 +481,7 @@ describe('getCrashFilterOptions', () => {
     const [[osRequest], [environmentsRequest]] = client.esql.query.mock.calls;
     expect(osRequest.query).toContain('STATS events = SUM(count) BY os_name = os.name');
     [osRequest, environmentsRequest].forEach((request) => {
-      expect(fromOf(request)).toBe(MOBILE_CRASH_GROUPS_INDEX_PATTERN);
+      expect(fromOf(request)).toBe(MOBILE_CRASH_GROUPS_READ_PATTERN);
       // On any OS and release
       expect(filtersOf(request)).not.toContainEqual({ term: { 'os.name': 'iPadOS' } });
       expect(filtersOf(request)).not.toContainEqual({ term: { release: '8.4.0' } });

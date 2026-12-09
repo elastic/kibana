@@ -64,10 +64,10 @@ const setup = ({
   client.search.mockResolvedValue({
     aggregations: { buckets: { buckets: buckets.map((key) => ({ key, doc_count: 0 })) } },
   } as never);
-  const run = (release?: string) =>
+  const run = (release?: string, osName?: string) =>
     getMobileReleases({
       esClient,
-      filters: { serviceName: 'shop-mobile', release },
+      filters: { serviceName: 'shop-mobile', release, osName },
       ...range,
       environment: 'production',
       timeZone: 'America/New_York',
@@ -123,7 +123,7 @@ describe('getMobileReleases', () => {
     await run();
 
     client.esql.query.mock.calls.forEach(([{ query }]) =>
-      expect(String(query)).toContain('FROM digital-experience-sessions-mobile-*')
+      expect(String(query)).toContain('FROM digital-experience-sessions-mobile-2-*')
     );
     const [{ query, filter }] = requests('stats');
     expect(query).toContain('WHERE app.version IS NOT NULL AND app.version != ""');
@@ -490,7 +490,7 @@ describe('getMobileReleases', () => {
     );
     expect(client.search).toHaveBeenCalledWith(
       expect.objectContaining({
-        index: ['digital-experience-sessions-mobile-*'],
+        index: ['digital-experience-sessions-mobile-2-*'],
         aggs: {
           buckets: {
             date_histogram: expect.objectContaining({
@@ -551,13 +551,24 @@ describe('getMobileReleases', () => {
       return { markers, requests };
     };
 
-    it("reads the application's summaries without a time filter", async () => {
-      const { requests } = await markersOf([['1.0', appFirst]]);
+    it("reads the application's summaries in the environment and OS, without a time filter or the release", async () => {
+      const { run, requests } = setup({
+        range: { start: rangeStart, end: rangeEnd },
+        stats: [stats('1.0', 200)],
+        firstSeen: [firstSeen('1.0', appFirst, appFirst)],
+      });
+
+      await run('1.0', 'iOS');
 
       const [{ query, filter }] = requests('firstSeen');
       expect(query).toContain('INLINE STATS app_first_seen = MIN(start_time)');
       expect(query).toContain('first_seen = MIN(start_time)');
-      expect(filter).toEqual({ term: { 'service.name': 'shop-mobile' } });
+      const filters = JSON.stringify(filter);
+      expect(filters).toContain('"service.name":"shop-mobile"');
+      expect(filters).toContain('"os.name":"iOS"');
+      expect(filters).toContain('production');
+      expect(filters).not.toContain('app.version');
+      expect(filters).not.toContain('start_time');
     });
 
     it('marks a release 10 days after the first summary above every earlier one', async () => {

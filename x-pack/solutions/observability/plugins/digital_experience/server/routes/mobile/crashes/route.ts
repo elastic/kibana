@@ -8,8 +8,8 @@
 import { lazySchema } from '@kbn/zod/v4';
 import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from '../../../../common/otel_data';
 import {
-  MOBILE_CRASH_GROUPS_INDEX_PATTERN,
-  MOBILE_SESSIONS_INDEX_PATTERN,
+  MOBILE_CRASH_GROUPS_READ_PATTERN,
+  MOBILE_SESSIONS_READ_PATTERN,
 } from '../../../../common/sessions';
 import type {
   MobileCrashGroupDetailResponse,
@@ -60,7 +60,7 @@ const listRoute = createDigitalExperienceServerRoute({
         context,
         request,
         logger,
-        indices: [MOBILE_SESSIONS_INDEX_PATTERN, MOBILE_CRASH_GROUPS_INDEX_PATTERN],
+        indices: [MOBILE_SESSIONS_READ_PATTERN, MOBILE_CRASH_GROUPS_READ_PATTERN],
       }),
     ]);
     return { crashGroups, releases, osNames, environments, isPartial };
@@ -99,7 +99,7 @@ const detailRoute = createDigitalExperienceServerRoute({
         context,
         request,
         logger,
-        indices: [MOBILE_CRASH_GROUPS_INDEX_PATTERN, OTEL_LOGS_INDEX, OTEL_TRACES_INDEX],
+        indices: [MOBILE_CRASH_GROUPS_READ_PATTERN, OTEL_LOGS_INDEX, OTEL_TRACES_INDEX],
       }),
     ]);
     return { ...detail, isPartial };

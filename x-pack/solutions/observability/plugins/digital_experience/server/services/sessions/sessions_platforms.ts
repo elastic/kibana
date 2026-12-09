@@ -17,7 +17,10 @@ import {
   SESSIONS_TASK_TYPE,
   SESSIONS_VERSION,
 } from '../../../common/sessions';
-import { toMobileCrashGroupDocuments } from './mobile_crash_group_documents';
+import {
+  crashGroupDocumentId,
+  toMobileCrashGroupDocuments,
+} from './mobile_crash_group_documents';
 import { mobileCrashGroupSummaryQuery } from './mobile_crash_group_queries';
 import { mobileCrashGroupsIndexTemplate } from './mobile_crash_groups_index';
 import { mobileSessionsIndexTemplate } from './mobile_sessions_index';
@@ -28,7 +31,7 @@ import {
   mobileSessionSummaryQuery,
 } from './mobile_summary_queries';
 import { sessionsIndexTemplate, type SessionsIndex } from './sessions_index';
-import { sessionDocumentId, toSessionDocuments, type EsqlRow } from './summary_documents';
+import { toSessionDocuments, type EsqlRow } from './summary_documents';
 import {
   browserSessionEvents,
   sessionSummaryQuery,
@@ -100,10 +103,10 @@ export const MOBILE_CRASH_GROUPS_COMPANION = sessionsCompanion({
   indexTemplate: mobileCrashGroupsIndexTemplate,
   summaryQuery: mobileCrashGroupSummaryQuery,
   toDocuments: toMobileCrashGroupDocuments,
-  placementOf: ({ service, session, fingerprint, first_time: start, last_time: end }) => ({
-    _id: `${sessionDocumentId(service.name, session.id)}|${fingerprint}`,
-    start,
-    end,
+  placementOf: (document) => ({
+    _id: crashGroupDocumentId(document),
+    start: document.first_time,
+    end: document.last_time,
   }),
 });
 

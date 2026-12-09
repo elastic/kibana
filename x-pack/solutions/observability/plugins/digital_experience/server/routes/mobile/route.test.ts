@@ -7,7 +7,7 @@
 
 import { NEVER } from 'rxjs';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { MOBILE_SESSIONS_INDEX_PATTERN } from '../../../common/sessions';
+import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import type { MobileKpisResponse } from '../../../common/types/mobile';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
@@ -127,7 +127,7 @@ describe('mobile KPIs route', () => {
     );
     await expect(
       jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
-    ).resolves.toStrictEqual([MOBILE_SESSIONS_INDEX_PATTERN]);
+    ).resolves.toStrictEqual([MOBILE_SESSIONS_READ_PATTERN]);
   });
 
   describe('params', () => {

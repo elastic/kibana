@@ -65,8 +65,8 @@ export function MobileSummariesCallout({
           </>
         );
       }
-      // Set up by itself when the app can, so there is nothing to ask for.
-      return autoEnable ? null : (
+      // Set up by itself when the app can, unless that failed: then the error and a retry show.
+      return autoEnable && !enableError ? null : (
         <>
           <EnableSessionsPrompt
             canEnable={canEnable}

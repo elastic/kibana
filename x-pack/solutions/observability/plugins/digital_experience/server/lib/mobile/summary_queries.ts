@@ -36,8 +36,8 @@ import { getPreviousPeriod } from '../../../common/mobile/kpis';
 import { OTHER_RELEASE_KEY } from '../../../common/mobile/releases';
 import { MAX_SERIES_ROWS, toEsqlDuration } from '../../../common/mobile/series';
 import {
-  MOBILE_CRASH_GROUPS_INDEX_PATTERN,
-  MOBILE_SESSIONS_INDEX_PATTERN,
+  MOBILE_CRASH_GROUPS_READ_PATTERN,
+  MOBILE_SESSIONS_READ_PATTERN,
 } from '../../../common/sessions';
 import { ERROR_GROUPS_ROWS, OS_NAME_ROWS } from '../../../common/top_rows';
 import type { HistogramInterval } from '../../../common/types/applications';
@@ -89,6 +89,24 @@ export const mobileSummariesScopeQuery = ({
             end: new Date(end).toISOString(),
           })
         : [rangeMs('start_time', { gte: start, lt: end, format: 'epoch_millis' })]),
+    ],
+  },
+});
+
+/** The app's sessions of every time, for the release history: filtered as the views, but not by release. */
+export const mobileReleaseHistoryScopeQuery = ({
+  serviceName,
+  osName,
+  environment,
+}: { serviceName: string } & Pick<
+  MobileSummariesScope,
+  'osName' | 'environment'
+>): estypes.QueryDslQueryContainer => ({
+  bool: {
+    filter: [
+      { term: { 'service.name': serviceName } },
+      ...(osName ? [{ term: { 'os.name': osName } }] : []),
+      environmentFilter([ENVIRONMENT_FIELD], environment),
     ],
   },
 });
@@ -176,7 +194,7 @@ export const mobileSummaryKpiStats = (): string[] => [
 export const MAX_RELEASE_ROWS = 1000;
 
 /** The mobile session summaries, to pipe a query onto. */
-export const mobileSessionSummaries = (): ComposerQuery => esql.from(MOBILE_SESSIONS_INDEX_PATTERN);
+export const mobileSessionSummaries = (): ComposerQuery => esql.from(MOBILE_SESSIONS_READ_PATTERN);
 
 /** The KPI row of the session summaries, with their count of sessions. */
 export const mobileKpiQuery = (): ComposerQuery =>
@@ -220,7 +238,7 @@ export const mobileLatestReleasesQuery = (limit: number): ComposerQuery =>
 
 /** The crash group summaries, to pipe a query onto. */
 export const mobileCrashGroupSummaries = (): ComposerQuery =>
-  esql.from(MOBILE_CRASH_GROUPS_INDEX_PATTERN);
+  esql.from(MOBILE_CRASH_GROUPS_READ_PATTERN);
 
 /**
  * One row per crash group, the most affected users first: a device stuck in a crash loop inflates
@@ -571,7 +589,7 @@ export const getMobileFreezeReports = async ({
   end: number;
   environment?: string;
 }): Promise<FreezeReports> => {
-  const query = esql.from(MOBILE_SESSIONS_INDEX_PATTERN).pipe`STATS ${[
+  const query = esql.from(MOBILE_SESSIONS_READ_PATTERN).pipe`STATS ${[
     Builder.expression.where([
       esql.exp`${resultColumn('anrs')} = COUNT(*)`,
       esql.exp`anr_count > 0`,

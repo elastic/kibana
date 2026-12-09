@@ -412,7 +412,12 @@ describe('sessions routes', () => {
           jest.mocked(getSessionsStatusResponse).mockResolvedValue(notSetUp);
           const { result } = runHandler(SESSIONS_STATUS_ENDPOINT, { services });
 
-          expect(await result).toEqual({ ...notSetUp, setUpBlocker: blocker });
+          // On the mobile status too, which the mobile pages explain it from.
+          expect(await result).toEqual({
+            ...notSetUp,
+            setUpBlocker: blocker,
+            mobile: { ...notSetUp.mobile, setUpBlocker: blocker },
+          });
           expect(canEnableSessions).not.toHaveBeenCalled();
         }
       );

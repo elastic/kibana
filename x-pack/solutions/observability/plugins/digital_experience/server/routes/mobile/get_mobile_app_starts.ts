@@ -7,7 +7,7 @@
 
 import { toAppStart, type AppStartSeriesRow } from '../../../common/mobile/app_starts';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
-import { MOBILE_SESSIONS_INDEX_PATTERN } from '../../../common/sessions';
+import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import type { MobileAppStartPoint, MobileAppStartsResponse } from '../../../common/types/mobile';
 import { runEsql } from '../../lib/esql';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
@@ -41,7 +41,7 @@ export const getMobileAppStarts = async ({
     end,
     interval: histogram.interval,
     timeZone,
-    indices: [MOBILE_SESSIONS_INDEX_PATTERN],
+    indices: [MOBILE_SESSIONS_READ_PATTERN],
   });
   bucketTimestamps.catch(() => {});
   const rows = await runEsql<AppStartSeriesRow>(

@@ -9,7 +9,7 @@ import {
   createTracedEsClientMock,
   esqlResponse,
 } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
-import { MOBILE_SESSIONS_INDEX_PATTERN } from '../../../common/sessions';
+import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import { mobileSummariesScopeQuery } from '../../lib/mobile/summary_queries';
 import { getMobileFreezes } from './get_mobile_freezes';
 
@@ -110,7 +110,7 @@ describe('getMobileFreezes', () => {
     await run();
 
     const [[request]] = client.esql.query.mock.calls;
-    expect(request.query).toMatch(new RegExp(`^FROM ${MOBILE_SESSIONS_INDEX_PATTERN}\\b`));
+    expect(request.query).toMatch(new RegExp(`^FROM ${MOBILE_SESSIONS_READ_PATTERN}\\b`));
     expect(request.query).toContain('anrs = SUM(anr_count), hangs = SUM(hang_count)');
     expect(request.query).toContain('TBUCKET(');
     expect(request.time_zone).toBe('Europe/Madrid');
@@ -128,7 +128,7 @@ describe('getMobileFreezes', () => {
     // The empty buckets come from a date histogram over the summaries, in the same time zone
     expect(client.search).toHaveBeenCalledWith(
       expect.objectContaining({
-        index: [MOBILE_SESSIONS_INDEX_PATTERN],
+        index: [MOBILE_SESSIONS_READ_PATTERN],
         aggs: {
           buckets: {
             date_histogram: expect.objectContaining({ time_zone: 'Europe/Madrid' }),

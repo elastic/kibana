@@ -7,7 +7,7 @@
 
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
 import type { FreezeSeriesRow } from '../../../common/mobile/freezes';
-import { MOBILE_SESSIONS_INDEX_PATTERN } from '../../../common/sessions';
+import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import type { MobileFreezesPoint, MobileFreezesResponse } from '../../../common/types/mobile';
 import { runEsql } from '../../lib/esql';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
@@ -43,7 +43,7 @@ export const getMobileFreezes = async ({
     end,
     interval: histogram.interval,
     timeZone,
-    indices: [MOBILE_SESSIONS_INDEX_PATTERN],
+    indices: [MOBILE_SESSIONS_READ_PATTERN],
   });
   bucketTimestamps.catch(() => {});
   const rows = await runEsql<FreezeSeriesRow>(
@@ -54,13 +54,11 @@ export const getMobileFreezes = async ({
     timeZone
   );
   const points = rows
-    .map(
-      (row): MobileFreezesPoint => ({
-        timestamp: Date.parse(row[RESULT_COLUMNS.bucket]),
-        anr: row[RESULT_COLUMNS.anrs] ?? 0,
-        hang: row[RESULT_COLUMNS.hangs] ?? 0,
-      })
-    )
+    .map((row): MobileFreezesPoint => ({
+      timestamp: Date.parse(row[RESULT_COLUMNS.bucket]),
+      anr: row[RESULT_COLUMNS.anrs] ?? 0,
+      hang: row[RESULT_COLUMNS.hangs] ?? 0,
+    }))
     .filter(({ anr, hang }) => anr > 0 || hang > 0);
   const totals = points.reduce(
     (sum, { anr, hang }) => ({ anr: sum.anr + anr, hang: sum.hang + hang }),

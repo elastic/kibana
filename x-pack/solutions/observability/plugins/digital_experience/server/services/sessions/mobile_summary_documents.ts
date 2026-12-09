@@ -7,7 +7,11 @@
 
 import type { StartType } from '../../../common/mobile/app_starts';
 import { HANG_DURATION_BINS, type HangDurationBin } from '../../../common/mobile/freezes';
-import { MOBILE_OS_NAMES, type MobilePlatform } from '../../../common/otel_data';
+import {
+  MOBILE_OS_NAMES,
+  MOBILE_SDK_NAME_BY_PLATFORM,
+  type MobilePlatform,
+} from '../../../common/otel_data';
 import { numberOr, stringOrNull } from '../../lib/helpers/values';
 import type { MobileSessionDocument } from './mobile_sessions_index';
 import type { MobileSessionAttribute } from './mobile_summary_queries';
@@ -17,11 +21,18 @@ import { attributeColumn } from './summary_queries';
 const attributeOf = (row: EsqlRow, attribute: MobileSessionAttribute): string | null =>
   stringOrNull(row[attributeColumn(attribute)]);
 
-export const platformOf = (os: string | null): MobilePlatform | null => {
+/** The platform by `os.name`, or by the SDK name of an older EDOT SDK, which sends no OS. */
+export const platformOf = (os: string | null, sdkName: string | null): MobilePlatform | null => {
   if (MOBILE_OS_NAMES.android.some((name) => name === os)) {
     return 'android';
   }
   if (MOBILE_OS_NAMES.ios.some((name) => name === os)) {
+    return 'ios';
+  }
+  if (sdkName === MOBILE_SDK_NAME_BY_PLATFORM.android) {
+    return 'android';
+  }
+  if (sdkName === MOBILE_SDK_NAME_BY_PLATFORM.ios) {
     return 'ios';
   }
   return null;
@@ -87,7 +98,7 @@ export const toMobileSessionDocuments = (rows: EsqlRow[]): MobileSessionDocument
         tap_count: numberOr(row.tap_count, 0),
         http_request_count: numberOr(row.http_request_count, 0),
         http_failed_request_count: numberOr(row.http_failed_request_count, 0),
-        platform: platformOf(os),
+        platform: platformOf(os, stringOrNull(row.sdk_name)),
         environment: attributeOf(row, 'environment'),
         user: { key: user },
         app: {

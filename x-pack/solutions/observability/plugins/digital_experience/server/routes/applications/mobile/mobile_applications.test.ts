@@ -228,7 +228,7 @@ describe('getMobileApplications', () => {
     });
   });
 
-  it('has no previous crash-free share before the summaries retention, without querying it', async () => {
+  it('has no previous crash-free share when the summaries start after the previous period does, without querying it', async () => {
     const { client, esClient } = createTracedEsClientMock();
     client.esql.query
       .mockResolvedValueOnce(
@@ -250,7 +250,8 @@ describe('getMobileApplications', () => {
       esClient,
       start: Date.parse('2021-01-18T00:00:00.000Z'),
       end: Date.parse('2021-01-19T00:00:00.000Z'),
-      summariesFrom: Date.parse('2021-01-01T00:00:00.000Z'),
+      // The previous period starts on January 17, before the summaries do.
+      summariesFrom: Date.parse('2021-01-17T12:00:00.000Z'),
     });
 
     expect(client.esql.query).toHaveBeenCalledTimes(3);

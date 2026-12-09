@@ -22,7 +22,7 @@ import {
   type LatestCrashRow,
 } from '../../../../common/mobile/crash_groups';
 import { canBeComputedFingerprint } from '../../../../common/mobile/crash_fingerprint';
-import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../../common/mobile/fields';
+import { MOBILE_FIELDS, RESULT_COLUMNS, resultColumn } from '../../../../common/mobile/fields';
 import type { MobilePanelFilters } from '../../../../common/mobile/filters';
 import {
   SESSION_EVENTS_BEFORE_CRASH,
@@ -62,13 +62,18 @@ interface LatestSummaryRow {
 const latestCrashQuery = (
   session: { serviceName: string; sessionId: string },
   fingerprint: string,
-  kind: CrashGroupKind
+  kind: CrashGroupKind,
+  lastTime: number
 ): ComposerQuery => {
   const crashes = sessionCrashEvents(session, kind);
+  const group = canBeComputedFingerprint(fingerprint)
+    ? withCrashGroup(withCrashFingerprint(crashes), fingerprint)
+    : withStoredCrashGroup(crashes, fingerprint);
+  // Not a newer crash of the session that no summary has yet
   return withLatestCrash(
-    canBeComputedFingerprint(fingerprint)
-      ? withCrashGroup(withCrashFingerprint(crashes), fingerprint)
-      : withStoredCrashGroup(crashes, fingerprint)
+    group.pipe`WHERE ${resultColumn('crashTime')} <= TO_DATETIME(${{
+      lastCrashTime: new Date(lastTime).toISOString(),
+    }})`
   );
 };
 
@@ -194,7 +199,12 @@ export const getCrashGroup = async ({
   const [row] = await runEsql<LatestCrashRow>(
     esClient,
     'get_mobile_crash_group_latest',
-    latestCrashQuery({ serviceName, sessionId: latest[RESULT_COLUMNS.sessionId] }, fingerprint, kind),
+    latestCrashQuery(
+      { serviceName, sessionId: latest[RESULT_COLUMNS.sessionId] },
+      fingerprint,
+      kind,
+      lastTime
+    ),
     timeFilter(lastTime, lastTime + CRASH_DELAY_MS + 1, undefined)
   );
   if (!row) {

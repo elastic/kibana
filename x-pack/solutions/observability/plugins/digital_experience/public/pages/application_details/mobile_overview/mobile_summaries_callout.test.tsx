@@ -114,6 +114,20 @@ describe('MobileSummariesCallout', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('offers to set the summaries up again, with why, when setting them up by itself failed', () => {
+    jest.mocked(useSessionsStatus).mockReturnValue({
+      enable,
+      enabling: false,
+      enableError: new Error('Could not create the API key'),
+    } as unknown as SessionsStatusState);
+    renderCallout({ ...NOT_SET_UP, canEnable: true, autoEnable: true });
+
+    expect(screen.getByTestId('digitalExperienceSessionsNotEnabled')).toBeVisible();
+    expect(screen.getByTestId('digitalExperienceSessionsEnableError')).toHaveTextContent(
+      'Could not create the API key'
+    );
+  });
+
   it('says the summaries are being built, whatever else is wrong', () => {
     renderCallout({ ...HEALTHY, rebuilding: true, health: 'lagging', lagSeconds: 900 });
 

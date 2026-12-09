@@ -10,7 +10,7 @@ import { getRequestAbortedSignal } from '../get_request_aborted_signal';
 import type { ApplicationsResponse } from '../../../common/types/applications';
 import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from '../../../common/otel_data';
-import { MOBILE_SESSIONS_INDEX_PATTERN, SESSIONS_INDEX_PATTERN } from '../../../common/sessions';
+import { MOBILE_SESSIONS_READ_PATTERN, SESSIONS_INDEX_PATTERN } from '../../../common/sessions';
 import { getApplications } from './get_applications';
 import { hasPartialReadAccess } from './get_partial_access';
 import type { ApmIndices } from './classic/create_apm_event_client';
@@ -148,7 +148,7 @@ export const applicationsRouteRepository = createDigitalExperienceServerRoute({
         hasPartialReadAccess({
           esClient,
           internalEsClient,
-          getIndices: async () => [MOBILE_SESSIONS_INDEX_PATTERN],
+          getIndices: async () => [MOBILE_SESSIONS_READ_PATTERN],
           signal,
           logger,
         }),

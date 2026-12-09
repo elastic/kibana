@@ -7,7 +7,7 @@
 
 import { CRASH_FINGERPRINT_CASES } from '../../../../common/mobile/crash_fingerprint.test_helpers';
 import { CRASH_DELAY_MS } from '../../../../common/mobile/crash_groups';
-import { MOBILE_CRASH_GROUPS_INDEX_PATTERN } from '../../../../common/sessions';
+import { MOBILE_CRASH_GROUPS_READ_PATTERN } from '../../../../common/sessions';
 import {
   createTracedEsClientMock,
   esqlResponse,
@@ -35,7 +35,7 @@ const LATEST = {
   session_id: 'DF831C22-A367',
 };
 
-const isSummaryQuery = (query: string) => query.includes(MOBILE_CRASH_GROUPS_INDEX_PATTERN);
+const isSummaryQuery = (query: string) => query.includes(MOBILE_CRASH_GROUPS_READ_PATTERN);
 const isLatestSummary = (query: string) =>
   isSummaryQuery(query) && query.includes('last_time DESC');
 const isBreakdown = (query: string) => isSummaryQuery(query) && query.includes('BY value =');
@@ -177,7 +177,7 @@ describe('getCrashGroup', () => {
     ]);
   });
 
-  it('reads the latest crash with the session of the latest summary in a window of the crash delay', async () => {
+  it('reads the latest crash with the session of the latest summary in a window of the crash delay, not after the crash summarized', async () => {
     const { esClient, requests } = setup();
 
     await getDetail(esClient);
@@ -197,8 +197,10 @@ describe('getCrashGroup', () => {
         { session_id_lower: 'df831c22-a367' },
         { session_id_upper: 'DF831C22-A367' },
         { fingerprint: FINGERPRINT },
+        { lastCrashTime: new Date(lastMs).toISOString() },
       ])
     );
+    expect(latestRequest.query).toContain('WHERE crash_time <= TO_DATETIME(?lastCrashTime)');
   });
 
   it("reads the session's events before the crash as before, from the crash's own session id", async () => {
