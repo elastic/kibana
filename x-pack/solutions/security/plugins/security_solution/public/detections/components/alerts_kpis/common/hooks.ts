@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
+import { useSelector } from 'react-redux-v7';
 import { useLocation } from 'react-router-dom';
 import type { EuiComboBoxOptionOption } from '@elastic/eui';
 import type { IFieldSubTypeNested } from '@kbn/es-query';
@@ -20,6 +21,8 @@ import { isLensSupportedType } from '../../../../common/utils/lens';
 import { useBrowserFields } from '../../../../data_view_manager/hooks/use_browser_fields';
 import type { UseDataViewReturnValue } from '../../../../data_view_manager/hooks/use_data_view';
 import { useDataView } from '../../../../data_view_manager/hooks/use_data_view';
+import { useDataViewManagerStatus } from '../../../../data_view_manager/hooks/use_data_view_manager_status';
+import { scopedDataViewSelector } from '../../../../data_view_manager/redux/selectors';
 
 export interface UseInspectButtonParams extends Pick<GlobalTimeArgs, 'setQuery' | 'deleteQuery'> {
   response: string;
@@ -101,7 +104,18 @@ export function getAggregatableFields(
 /** Returns the data view of the page the KPI panel is rendered on, and its load status. */
 export const usePageDataView = (): UseDataViewReturnValue => {
   const { pathname } = useLocation();
-  return useDataView(getScopeFromPath(pathname));
+  const scope = getScopeFromPath(pathname);
+  const pageDataView = useDataView(scope);
+  const selectScopedDataView = useMemo(() => scopedDataViewSelector(scope), [scope]);
+  const { status: selectionStatus } = useSelector(selectScopedDataView);
+  const sharedStatus = useDataViewManagerStatus();
+  // `useDataView` only loads a data view once one is selected, so it stays `pristine` when the selection itself fails.
+  const hasSelectionFailed = selectionStatus === 'error' || sharedStatus === 'error';
+
+  return useMemo(
+    () => (hasSelectionFailed ? { ...pageDataView, status: 'error' } : pageDataView),
+    [hasSelectionFailed, pageDataView]
+  );
 };
 
 export const useStackByFields = (useLensCompatibleFields?: boolean) => {
