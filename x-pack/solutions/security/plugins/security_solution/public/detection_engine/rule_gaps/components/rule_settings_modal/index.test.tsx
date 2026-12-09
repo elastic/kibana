@@ -76,7 +76,10 @@ describe('RuleSettingsModal', () => {
     const isMounted = mockUseGapAutoFillSchedulerContext.mock.calls.length > 0;
     mockUseGapAutoFillSchedulerContext.mockReset();
     if (settledAfterOpen && !isMounted) {
-      mockUseGapAutoFillSchedulerContext.mockReturnValueOnce({ ...context, schedulerSettleCount: 1 });
+      mockUseGapAutoFillSchedulerContext.mockReturnValueOnce({
+        ...context,
+        schedulerSettleCount: 1,
+      });
     }
     mockUseGapAutoFillSchedulerContext.mockReturnValue({
       ...context,
@@ -650,6 +653,29 @@ describe('RuleSettingsModal', () => {
     });
     fireEvent.click(screen.getByTestId('rule-settings-cancel'));
     expect(onClose).not.toHaveBeenCalled();
+    finishPatch();
+
+    await waitFor(() => {
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('ignores the logs link while the save is in flight', async () => {
+    let finishPatch: () => void = () => {};
+    patchMutateAsync.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finishPatch = resolve;
+      })
+    );
+
+    render(<RuleSettingsModal isOpen={true} onClose={onClose} />, { wrapper: TestProviders });
+
+    fireEvent.click(screen.getByTestId('rule-settings-save'));
+    await waitFor(() => {
+      expect(screen.getByTestId('rule-settings-cancel')).toBeDisabled();
+    });
+    fireEvent.click(screen.getByTestId('gap-fill-scheduler-logs-link'));
+    expect(screen.getByTestId('rule-settings-modal')).toBeInTheDocument();
     finishPatch();
 
     await waitFor(() => {

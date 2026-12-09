@@ -114,6 +114,19 @@ describe('GapAutoFillSchedulerProvider', () => {
     expect(result.current.hasSchedulerFetchError).toBe(true);
   });
 
+  it('does not flag the error while the next fetch is in flight', () => {
+    mockUseGetGapAutoFillScheduler.mockReturnValue({
+      data: scheduler,
+      isLoading: false,
+      isFetching: true,
+      error: fetchError(500),
+    });
+
+    const { result } = renderContext();
+
+    expect(result.current.hasSchedulerFetchError).toBe(false);
+  });
+
   it('counts every settled fetch, whether it succeeded or failed', () => {
     const query = { data: scheduler, isLoading: false, isFetching: false, error: null };
     mockUseGetGapAutoFillScheduler.mockReturnValue(query);

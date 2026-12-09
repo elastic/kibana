@@ -84,7 +84,8 @@ export const GapAutoFillSchedulerProvider = ({ children }: { children: React.Rea
     const latestErrorTimestamp = errorLogsData?.data?.[0]?.timestamp;
     const totalErrors = errorLogsData?.total ?? 0;
     const hasErrors = totalErrors > 0;
-    const hasSchedulerFetchError = schedulerError != null;
+    // react-query keeps the error while the retry is in flight; the state is then "loading"
+    const hasSchedulerFetchError = schedulerError != null && !isSchedulerFetching;
 
     return {
       canAccessGapAutoFill,

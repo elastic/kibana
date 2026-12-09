@@ -292,6 +292,10 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
                         logsLink: (
                           <EuiLink
                             onClick={() => {
+                              // Leaving for the logs during a save would hide its outcome
+                              if (isSaving) {
+                                return;
+                              }
                               setIsLogsFlyoutOpen(true);
                               setIsModalOpen(false);
                             }}
@@ -312,7 +316,11 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
             )}
           </EuiModalBody>
           <EuiModalFooter>
-            <EuiButtonEmpty onClick={onClose} isDisabled={isSaving} data-test-subj="rule-settings-cancel">
+            <EuiButtonEmpty
+              onClick={onClose}
+              isDisabled={isSaving}
+              data-test-subj="rule-settings-cancel"
+            >
               {i18n.RULE_SETTINGS_MODAL_CANCEL}
             </EuiButtonEmpty>
             <EuiButton
