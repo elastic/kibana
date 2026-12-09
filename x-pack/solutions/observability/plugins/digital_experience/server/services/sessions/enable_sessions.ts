@@ -12,13 +12,14 @@ import type {
   Logger,
 } from '@kbn/core/server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
-import type { SessionsSettings } from '../../../common/sessions';
+import { SESSIONS_RETENTION_TASK_ID, type SessionsSettings } from '../../../common/sessions';
 import { describeError } from '../../lib/helpers/errors';
 import { checkSessionsPrivileges } from './sessions_privileges';
 import { SessionsPrivilegesError } from './sessions_privileges_error';
 import { SessionsRestrictedReadError } from './sessions_restricted_read_error';
 import { createSessionsIndex, putSessionsIndexTemplate } from './sessions_index';
 import { SESSIONS_PLATFORMS, type SessionsPlatform } from './sessions_platforms';
+import { scheduleSessionsRetentionTask } from './sessions_retention_task';
 import { scheduleSessionsTask } from './sessions_task';
 
 const forEachPlatform = async (
@@ -137,11 +138,13 @@ export const enableSessions = async ({
     await forEachPlatform(platforms, (platform) =>
       scheduleSessionsTask({ platform, taskManager, request, settings })
     );
+    // One task deletes for every platform, so it is granted a key whichever is being set up.
+    await scheduleSessionsRetentionTask({ taskManager, request });
     // A task that was turned off keeps its checkpoint, so it carries on from where it stopped.
     const {
       errors: [failure],
     } = await taskManager.bulkEnable(
-      platforms.map(({ taskId }) => taskId),
+      [...platforms.map(({ taskId }) => taskId), SESSIONS_RETENTION_TASK_ID],
       false,
       { request }
     );

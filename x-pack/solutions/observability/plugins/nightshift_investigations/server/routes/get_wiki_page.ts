@@ -7,6 +7,7 @@
 
 import { notFound } from '@hapi/boom';
 import { z } from '@kbn/zod/v4';
+import { getWikiNotEnabledMessage, getWikiPageNotFoundMessage } from './error_messages';
 import { MAX_KEYWORD_LENGTH } from '../../common';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
 
@@ -26,11 +27,11 @@ export const getWikiPageRoute = createNightshiftInvestigationsServerRoute({
     }),
   }),
   handler: async ({ request, params, getWikiPageStore, isWikiEnabled }) => {
-    if (!isWikiEnabled()) throw notFound('Wiki is not enabled');
+    if (!isWikiEnabled()) throw notFound(getWikiNotEnabledMessage());
 
     const page = await getWikiPageStore(request).get(params.path.id);
     if (!page) {
-      throw notFound(`Wiki page ${params.path.id} was not found`);
+      throw notFound(getWikiPageNotFoundMessage(params.path.id));
     }
     return { page };
   },

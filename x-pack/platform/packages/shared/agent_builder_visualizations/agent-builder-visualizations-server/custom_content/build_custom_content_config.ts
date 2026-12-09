@@ -117,6 +117,8 @@ export const buildCustomContentConfig = async ({
     queries: esqlQueries,
     changed: changedQueries,
     hasChanges,
+    removed: removedQueries,
+    moved: movedQueries,
   } = await resolveDataQueries({
     dataQueries,
     removeAllQueries,
@@ -133,8 +135,11 @@ export const buildCustomContentConfig = async ({
     prompt: nlQuery ?? '',
     esqlQueries,
     changedQueries,
+    removedQueries,
+    movedQueries,
     existingTemplate: existing?.template || undefined,
     esqlVariables: queriesToSample.length ? await getEsqlVariables(queriesToSample) : undefined,
+    timeRange,
   });
 
   return { esqlQueries, template, height };

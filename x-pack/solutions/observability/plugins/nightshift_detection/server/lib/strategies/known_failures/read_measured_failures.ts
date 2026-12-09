@@ -30,7 +30,7 @@ export async function readMeasuredFailures(context: GeneratorContext): Promise<{
   notes: string[];
   truncated: boolean;
 }> {
-  const { spaceId, window, rules, abortSignal } = context;
+  const { window, rules, abortSignal } = context;
 
   // 1. Joins the strategy's enabled rules with the knowledge indicators they watch.
   const { knowledgeIndicatorByRuleId, createdAtByRuleId, unwatched } =
@@ -47,7 +47,6 @@ export async function readMeasuredFailures(context: GeneratorContext): Promise<{
 
   // 2. Reads the rows those rules wrote in the window, grouped by rule.
   const rows = await rules.readRows({
-    spaceId,
     ruleIds: [...knowledgeIndicatorByRuleId.keys()],
     from: window.from,
     to: window.to,

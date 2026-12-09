@@ -9,11 +9,11 @@ import path from 'node:path';
 import { schema } from '@kbn/config-schema';
 import type { IRouter, KibanaRequest } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
+import { MAX_MEMORY_ID_LENGTH } from '@kbn/context-engine-common';
 import {
   AI_INDEX_API_VERSION,
   MAX_AI_INDEX_ID_LENGTH,
   MAX_MEMORY_AI_INDEX_IDS,
-  MAX_MEMORY_ID_LENGTH,
   MAX_MEMORY_USER_ID_LENGTH,
   MAX_SESSION_EVENTS_BODY_BYTES,
   MAX_SESSION_EVENTS_PER_REQUEST,
@@ -27,7 +27,7 @@ import { validateAiIndexId, validateDate, validateNonBlank } from '../../common/
 import type { SessionMemoryClient } from '../session_memory_client/client';
 import { formatEsError } from '../utils/format_es_error';
 import { CONTEXT_ENGINE_DOCS_NOTE } from './constants';
-import { MEMORY_WRITE_SECURITY, toMemoryWriteErrorResponse } from './memory_write';
+import { MEMORY_WRITE_SECURITY, toMemoryErrorResponse } from './memory_write';
 import { errorResponseSchema } from './schemas/ai_indices_schema';
 
 const idSchema = (description: string) =>
@@ -308,7 +308,7 @@ export const registerSessionEventsRoutes = ({
               body: { message: formatEsError(error) },
             });
           }
-          return toMemoryWriteErrorResponse(error, response);
+          return toMemoryErrorResponse(error, response);
         }
       }
     );

@@ -405,15 +405,16 @@ const assertTokenExpiration = (
     : 0;
   if (!Number.isFinite(seconds) || seconds < TOKEN_EXPIRATION_MIN_SECONDS || seconds > maxSeconds) {
     const expected =
-      tokenType === 'ephemeral' ? 'from PT1M to PT5M, such as PT1M or PT90S' : 'of at least PT1M';
+      tokenType === 'ephemeral' ? 'from PT1M to PT72H, such as PT1M or PT90S' : 'of at least PT1M';
     throw new Error(
       `Invalid UIAM ${tokenType} token expiration [${expiration}]: expected an ISO-8601 duration ${expected}.`
     );
   }
 };
 
+// UIAM caps ephemeral token lifetimes at three days.
 const assertEphemeralTokenExpiration = (expiration: string) =>
-  assertTokenExpiration(expiration, 'ephemeral', 300);
+  assertTokenExpiration(expiration, 'ephemeral', 3 * 24 * 3600);
 
 const assertAccessTokenExpiration = (expiration: string) =>
   assertTokenExpiration(expiration, 'access');
@@ -423,7 +424,9 @@ export interface GetUiamContainersOptions {
   includeOAuth?: boolean;
   /**
    * ISO-8601 lifetime of the ephemeral tokens UIAM issues, such as service account exchange
-   * tokens. UIAM accepts PT1M to PT5M and defaults to PT5M.
+   * tokens. UIAM accepts PT1M to three days (PT72H) and defaults to three days, but rejects a token
+   * that local Elasticsearch presents with its shared secret 5 minutes after issue
+   * (`0xBF708D`). Lifetimes under PT5M make the token expire first (`0x7E0116`).
    */
   ephemeralTokenExpiration?: string;
   /** ISO-8601 session access-token lifetime, at least PT1M. UIAM defaults to PT1H. */

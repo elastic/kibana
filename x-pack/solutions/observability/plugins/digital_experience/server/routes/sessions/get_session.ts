@@ -28,6 +28,7 @@ import {
   BROWSER_CSS_SELECTOR,
   BROWSER_NAVIGATION_SAME_DOCUMENT,
   BROWSER_SDK_LANGUAGE,
+  BROWSER_TAB_ID,
   CLICK_EVENTS,
   EVENT_DOCUMENT_LOAD,
   EVENT_EXCEPTION,
@@ -77,6 +78,7 @@ import {
 } from './event_fields';
 import { toSessionSummary, type StoredSessionDocument } from './list_sessions';
 import { REQUEST_FIELDS, buildRequests, requestsQuery } from './session_requests';
+import { getReplayTabId } from './session_replay';
 
 export type { OtelEventFields } from './event_fields';
 
@@ -91,6 +93,8 @@ export const SESSION_MAX_VISITS = 5_000;
 export const SESSION_PAGE_LOADS_SIZE = 5_000;
 /** Max errors and frustration signals loaded for the markers of the waterfall. */
 export const SESSION_MARKERS_SIZE = 2_000;
+/** Max clicks loaded for the markers of the replay's timeline. */
+export const SESSION_CLICK_MARKERS_SIZE = 1_000;
 /** Max clicks, errors and frustration signals loaded for one page visit. */
 export const SESSION_VISIT_EVENTS_SIZE = 1_000;
 /** Max requests loaded for one page visit: resource and navigation timings, and fetch/XHR spans. */
@@ -141,6 +145,17 @@ const TIMELINE_FIELDS = [
   'trace_id',
   'span_id',
   ...TIMELINE_ATTRIBUTES.flatMap((name) => [attributeField(name), resourceAttributeField(name)]),
+];
+
+/** What a click marker needs: when it happened and what was clicked. */
+const CLICK_MARKER_FIELDS = [
+  '@timestamp',
+  OTEL_SPAN_NAME,
+  OTEL_EVENT_NAME,
+  ...[BROWSER_CSS_SELECTOR, TARGET_XPATH].flatMap((name) => [
+    attributeField(name),
+    resourceAttributeField(name),
+  ]),
 ];
 
 const eventNameOf = (event: OtelEventFields): string =>
@@ -753,6 +768,31 @@ const countsOf = (response: SearchResponse): SessionActivityCounts => {
 };
 
 /**
+ * The clicks to draw on the replay: those of the browser tab whose recording the player plays, as
+ * the other tabs' clicks did not happen on the page it shows. `undefined` when there is no
+ * recording to place them on.
+ */
+const loadClickMarkers = async (
+  client: ElasticsearchClient,
+  params: SessionParams,
+  filter: QueryDslQueryContainer[]
+): Promise<SearchResponse | undefined> => {
+  const tabId = await getReplayTabId(client, params);
+  if (!tabId) {
+    return undefined;
+  }
+  return client.search({
+    ...SOURCE_SEARCH,
+    ...eventsSearch({
+      filter,
+      query: [namedQuery([...CLICK_EVENTS]), ...termQuery(attributeField(BROWSER_TAB_ID), tabId)],
+      size: SESSION_CLICK_MARKERS_SIZE,
+      fields: CLICK_MARKER_FIELDS,
+    }),
+  });
+};
+
+/**
  * Loads a session summary and its page visits as the given (current) user: each visit with what it
  * did in numbers, and the errors and frustration signals for the waterfall. What happened in a
  * visit is loaded when it is opened, by `getSessionVisits`.
@@ -766,7 +806,7 @@ export const getSession = async (
     return null;
   }
   const { session, filter } = summary;
-  const [skeleton, markersResponse] = await Promise.all([
+  const [skeleton, markersResponse, clickMarkersResponse] = await Promise.all([
     loadSkeleton(client, summary),
     client.search({
       ...SOURCE_SEARCH,
@@ -777,6 +817,8 @@ export const getSession = async (
         fields: TIMELINE_FIELDS,
       }),
     }),
+    // Only the replay draws the clicks.
+    session.hasReplay === true ? loadClickMarkers(client, params, filter) : undefined,
   ]);
   const { visits, sessionStartMs } = skeleton;
   const [pageLoadsResponse, rollupsResponse] = await Promise.all([
@@ -805,6 +847,10 @@ export const getSession = async (
     pageVisitsTruncated: skeleton.truncated,
     markers: buildTimeline(fieldsOf(markersResponse), sessionStartMs),
     markersTruncated: isCutOff(markersResponse),
+    clickMarkers: clickMarkersResponse
+      ? buildTimeline(fieldsOf(clickMarkersResponse), sessionStartMs)
+      : [],
+    clickMarkersTruncated: clickMarkersResponse ? isCutOff(clickMarkersResponse) : false,
     counts: countsOf(rollupsResponse),
   };
 };

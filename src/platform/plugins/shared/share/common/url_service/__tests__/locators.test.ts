@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { of } from '@kbn/kibana-utils-plugin/common';
+import { of } from '@kbn/kibana-utils-common';
 import type { TestLocatorState } from './setup';
 import { testLocator, urlServiceTestSetup } from './setup';
 

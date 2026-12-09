@@ -14,10 +14,12 @@ import type { RouteProps } from 'react-router-dom';
 import type { CoreStart, AppMountParameters } from '@kbn/core/public';
 
 import type { FleetConfigType, FleetStartServices } from '../../plugin';
-import { licenseService } from '../../hooks';
 import type { UIExtensionsStorage } from '../../types';
 
 import { AppRoutes, IntegrationsAppContext } from './app';
+
+// Loaded by Fleet's start contract from this chunk, so the modal shares the Integrations app chunk.
+export { AddIntegrationModalBody } from './add_integration_modal';
 
 export interface ProtectedRouteProps extends RouteProps {
   isAllowed?: boolean;
@@ -96,5 +98,4 @@ export function renderApp(
 export const teardownIntegrations = (coreStart: CoreStart) => {
   coreStart.chrome.docTitle.reset();
   coreStart.chrome.setBreadcrumbs([]);
-  licenseService.stop();
 };
