@@ -199,6 +199,20 @@ describe('Field Builder', () => {
       expect(typeof result.message).toBe('string');
     });
 
+    it('uses a plain required message for an empty required string', () => {
+      const path = 'apiKey';
+      const labelled = addMeta(z.string().min(1), { label: 'API Key' });
+      const withLabel = getFieldFromSchema({ schema: labelled, path, formConfig, meta });
+      expect((withLabel.validate(createValidationArg('', path)) as ValidationError).message).toBe(
+        'API Key is required'
+      );
+
+      const bare = getFieldFromSchema({ schema: z.string().min(1), path, formConfig, meta });
+      expect((bare.validate(createValidationArg('', path)) as ValidationError).message).toBe(
+        'This field is required'
+      );
+    });
+
     it('should include path in error object', () => {
       const schema = z.string().min(5);
       const path = 'username';

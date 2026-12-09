@@ -239,4 +239,39 @@ describe('PasswordWidget', () => {
     expect(input).toBeDefined();
     expect(input.type).toBe('password');
   });
+
+  it('hides an empty-field error until the field is touched, then shows it', async () => {
+    const user = userEvent.setup();
+    const TestForm = () => {
+      const { form } = useForm();
+      return (
+        <Form form={form}>
+          <button type="button" onClick={() => form.validate()}>
+            validate
+          </button>
+          <PasswordWidget
+            meta={meta}
+            formConfig={{}}
+            path="password"
+            schema={z.string().min(1)}
+            fieldProps={{ label: 'Password', euiFieldProps: {} }}
+            fieldConfig={{
+              validations: [
+                { validator: ({ value }) => (value ? undefined : { message: 'Required!' }) },
+              ],
+            }}
+          />
+        </Form>
+      );
+    };
+
+    render(<TestForm />, { wrapper });
+    await user.click(screen.getByText('validate'));
+    expect(screen.queryByText('Required!')).toBeNull();
+
+    const input = screen.getByLabelText('Password', { selector: 'input' });
+    await user.click(input);
+    await user.tab();
+    await screen.findByText('Required!');
+  });
 });

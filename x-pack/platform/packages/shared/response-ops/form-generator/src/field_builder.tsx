@@ -22,6 +22,16 @@ const OPTIONAL_LABEL = i18n.translate(
   }
 );
 
+const getRequiredMessage = (label?: string) =>
+  label
+    ? i18n.translate('responseOpsFormGenerator.formGenerator.fieldBuilder.requiredWithLabel', {
+        defaultMessage: '{label} is required',
+        values: { label },
+      })
+    : i18n.translate('responseOpsFormGenerator.formGenerator.fieldBuilder.required', {
+        defaultMessage: 'This field is required',
+      });
+
 export type FieldValidationFunc = (
   ...args: Parameters<ValidationFunc>
 ) => ReturnType<ValidationFunc<any>>;
@@ -90,6 +100,16 @@ export const getFieldFromSchema = ({
         }
 
         const errors = error.issues.map((issue) => {
+          // An empty required string would otherwise show zod's "Too small: expected string to
+          // have >=1 characters".
+          if (
+            issue.code === 'too_small' &&
+            issue.origin === 'string' &&
+            issue.minimum === 1 &&
+            issue.message.startsWith('Too small')
+          ) {
+            return getRequiredMessage(meta.getMeta(schema).label);
+          }
           return issue.message;
         });
 
