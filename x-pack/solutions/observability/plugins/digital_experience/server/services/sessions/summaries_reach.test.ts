@@ -69,6 +69,22 @@ describe('getSummariesReach', () => {
     });
   });
 
+  it('allows the lag of a wait raised for late events', async () => {
+    withTask({
+      version: SESSIONS_VERSION,
+      checkpoint: CHECKPOINT,
+      summariesFrom: OLDEST_WEEK,
+      syncDelaySeconds: 900,
+    });
+
+    // Three missed runs plus the 15 minutes the task waits.
+    expect(await getSummariesReach(taskManager, logger)).toEqual({
+      until: Date.parse(CHECKPOINT),
+      lagThresholdMs: 18 * MINUTE,
+      from: LOOKBACK_FROM,
+    });
+  });
+
   // Retention drops the weeks behind it, so a range starting before the oldest one left, which
   // holds no summaries any more, goes to the events. A session's length after it starts, as a
   // session that long could have started in the week that has gone and ended in this one.

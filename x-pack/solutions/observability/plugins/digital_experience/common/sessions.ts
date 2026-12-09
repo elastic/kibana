@@ -80,6 +80,17 @@ export const SESSIONS_DEFAULT_CONCURRENCY = 2;
 export const SESSIONS_MAX_CONCURRENCY = 4;
 /** Events this recent are left for the next run, as they may still be arriving. */
 export const SESSIONS_SYNC_DELAY_SECONDS = 60;
+/**
+ * The waits the browser summaries step through while their events keep arriving late, from the
+ * usual sync delay up: waiting for late events summarizes each session once, where catching them
+ * afterwards summarizes it twice and leaves it short in between.
+ */
+export const SESSIONS_SYNC_DELAY_STEPS_SECONDS = [
+  SESSIONS_SYNC_DELAY_SECONDS,
+  300,
+  900,
+  1800,
+] as const;
 /** Sessions are built from, and kept for, this many days of events. */
 export const SESSIONS_LOOKBACK_DAYS = 30;
 
@@ -390,11 +401,13 @@ export const validateSessionsConcurrency = (value: number): string | undefined =
     : `must be a whole number between 1 and ${SESSIONS_MAX_CONCURRENCY}`;
 
 /**
- * Lag after which the summaries count as lagging: three missed runs plus the sync delay, and never
- * less than five minutes.
+ * Lag after which the summaries count as lagging: three missed runs plus the sync delay the task
+ * waits for, and never less than five minutes.
  */
-export const sessionsLagThresholdSeconds = (frequency: string | null | undefined): number =>
-  Math.max(300, 3 * (timeValueSeconds(frequency) ?? 60) + SESSIONS_SYNC_DELAY_SECONDS);
+export const sessionsLagThresholdSeconds = (
+  frequency: string | null | undefined,
+  syncDelaySeconds: number = SESSIONS_SYNC_DELAY_SECONDS
+): number => Math.max(300, 3 * (timeValueSeconds(frequency) ?? 60) + syncDelaySeconds);
 
 export interface SessionUserAgent {
   browser: string | null;

@@ -875,6 +875,20 @@ describe('summarizeSessions', () => {
     expect(progress.windowMs).toBeLessThanOrEqual(MAX_WINDOW_MS);
   });
 
+  it('waits the sync delay it is given for events still arriving', async () => {
+    const esClient = setUp({ changed: () => 0 });
+
+    const progress = await run(esClient, {
+      checkpoint: new Date(NOW - 60 * MINUTE).toISOString(),
+      syncDelaySeconds: 15 * 60,
+    });
+
+    expect(progress).toMatchObject({
+      checkpoint: new Date(NOW - 15 * MINUTE).toISOString(),
+      caughtUp: true,
+    });
+  });
+
   it('stops at `until` when it is before the sync delay, and is caught up there', async () => {
     const esClient = setUp({ changed: () => 0 });
     const until = UNTIL - 10 * MINUTE;

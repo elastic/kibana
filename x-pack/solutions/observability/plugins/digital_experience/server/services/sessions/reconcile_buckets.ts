@@ -10,6 +10,7 @@ import { OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { chunk } from 'lodash';
 import { EVENT_REPLAY_START } from '../../../common/otel_data';
+import { SESSIONS_SYNC_DELAY_STEPS_SECONDS } from '../../../common/sessions';
 import {
   NULLIFY_UNMAPPED_FIELDS,
   SOURCE_SERVICE_NAME_FIELD,
@@ -411,6 +412,8 @@ export const filterStaleSessionIds = async ({
 
 export interface ReconcileDirtyBucketsResult {
   state: BucketReconcileState;
+  /** Buckets the probe counted that hold any event; 0 when no probe ran. */
+  activeBuckets: number;
   dirtyBuckets: number;
   rebuiltSessions: number;
   finished: boolean;
@@ -461,7 +464,7 @@ export const reconcileDirtyBuckets = async ({
       signal,
       maxRows,
     });
-    return { state: seeded, dirtyBuckets: 0, rebuiltSessions: 0, finished: true };
+    return { state: seeded, activeBuckets: 0, dirtyBuckets: 0, rebuiltSessions: 0, finished: true };
   }
 
   const earliestMs = lookbackStart(now);
@@ -484,6 +487,7 @@ export const reconcileDirtyBuckets = async ({
         bucketTrackedFrom: iso(trackedFromMs),
         lastReconcileProbeAt: state.lastReconcileProbeAt ?? null,
       },
+      activeBuckets: 0,
       dirtyBuckets: 0,
       rebuiltSessions: 0,
       finished: true,
@@ -609,8 +613,57 @@ export const reconcileDirtyBuckets = async ({
       // Leave probe time unchanged when budget cut us off so the next run resumes immediately.
       lastReconcileProbeAt: allFinished ? iso(now) : (state.lastReconcileProbeAt ?? null),
     },
+    activeBuckets: Object.values(actual).filter((count) => count > 0).length,
     dirtyBuckets: dirty.length,
     rebuiltSessions,
     finished: allFinished,
   };
+};
+
+/** Probes in a row that find most buckets late before the summaries wait longer. */
+export const LATE_PROBES_TO_WAIT_LONGER = 2;
+/**
+ * Probes in a row that find nothing late before the summaries wait less. A wait long enough hides
+ * the lateness it waits for, so only a long clean run says a shorter one would do; with hourly
+ * probes, a day. Should it not, the wait goes back up two probes later.
+ */
+export const CLEAN_PROBES_TO_WAIT_LESS = 24;
+
+export interface SyncDelayState {
+  /** How recent an event may be and still wait for the next run. */
+  syncDelaySeconds: number;
+  /** Probes in a row that found most buckets late (positive) or none (negative). */
+  lateProbeStreak: number;
+}
+
+/**
+ * The wait after a probe: one step of `SESSIONS_SYNC_DELAY_STEPS_SECONDS` longer once events keep
+ * arriving late in most buckets that have any, one shorter after a long run without any. A few late
+ * buckets are what the probe itself fixes, so they change nothing.
+ */
+export const nextSyncDelay = (
+  { syncDelaySeconds, lateProbeStreak }: SyncDelayState,
+  {
+    activeBuckets,
+    dirtyBuckets,
+  }: Pick<ReconcileDirtyBucketsResult, 'activeBuckets' | 'dirtyBuckets'>
+): SyncDelayState => {
+  if (activeBuckets === 0) {
+    return { syncDelaySeconds, lateProbeStreak };
+  }
+  const steps: readonly number[] = SESSIONS_SYNC_DELAY_STEPS_SECONDS;
+  const step = Math.max(0, steps.indexOf(syncDelaySeconds));
+  if (dirtyBuckets * 2 >= activeBuckets) {
+    const streak = Math.max(0, lateProbeStreak) + 1;
+    return streak >= LATE_PROBES_TO_WAIT_LONGER && step < steps.length - 1
+      ? { syncDelaySeconds: steps[step + 1], lateProbeStreak: 0 }
+      : { syncDelaySeconds: steps[step], lateProbeStreak: streak };
+  }
+  if (dirtyBuckets === 0) {
+    const streak = Math.min(0, lateProbeStreak) - 1;
+    return -streak >= CLEAN_PROBES_TO_WAIT_LESS && step > 0
+      ? { syncDelaySeconds: steps[step - 1], lateProbeStreak: 0 }
+      : { syncDelaySeconds: steps[step], lateProbeStreak: streak };
+  }
+  return { syncDelaySeconds: steps[step], lateProbeStreak: 0 };
 };

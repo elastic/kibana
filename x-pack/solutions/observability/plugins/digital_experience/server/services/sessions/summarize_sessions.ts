@@ -103,6 +103,8 @@ export interface SummarizeSessionsParams {
    * `event.ingested`.
    */
   bucketTracking?: { bucketMs: number; horizonMs: number };
+  /** How recent an event may be and still wait for the next run; the sync delay by default. */
+  syncDelaySeconds?: number;
 }
 
 export interface WrittenSessionSummary {
@@ -536,8 +538,9 @@ export const summarizeSessions = async ({
   logger,
   maxRows = ESQL_MAX_ROWS,
   bucketTracking,
+  syncDelaySeconds = SESSIONS_SYNC_DELAY_SECONDS,
 }: SummarizeSessionsParams): Promise<SummarizeSessionsResult> => {
-  const until = Math.min(untilParam, now - SESSIONS_SYNC_DELAY_SECONDS * 1000);
+  const until = Math.min(untilParam, now - syncDelaySeconds * 1000);
   const earliest = Math.max(lookbackStart(now), earliestParam ?? 0);
   const started = Date.now();
   const deadline = started + budgetMs;

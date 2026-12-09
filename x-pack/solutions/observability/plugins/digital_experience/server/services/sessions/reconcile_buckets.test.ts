@@ -16,6 +16,7 @@ import {
   findDirtyBuckets,
   floorToBucket,
   mergeBucketCounts,
+  nextSyncDelay,
   pruneBucketCounts,
   rawSessionCountsQuery,
   reconcileDirtyBuckets,
@@ -243,6 +244,7 @@ describe('reconcileDirtyBuckets', () => {
 
     expect(esqlQuery).not.toHaveBeenCalled();
     expect(res.dirtyBuckets).toBe(0);
+    expect(res.activeBuckets).toBe(0);
     expect(res.finished).toBe(true);
   });
 
@@ -338,6 +340,8 @@ describe('reconcileDirtyBuckets', () => {
     });
 
     expect(res.dirtyBuckets).toBe(1);
+    // Both buckets the probe counted hold events, and one of them grew.
+    expect(res.activeBuckets).toBe(2);
     expect(res.rebuiltSessions).toBe(2);
     expect(res.finished).toBe(true);
     expect(res.state.bucketCounts?.[String(dirtyBucketMs)]).toBe(150);
@@ -656,5 +660,72 @@ describe('reconcileDirtyBuckets', () => {
     // Each range is diffed before the next one is queried.
     expect(calls).toEqual(['ids 1', 'existing', 'ids 2', 'existing']);
     expect(res.state.bucketCounts).toEqual({ [String(bucketMs)]: 150 });
+  });
+});
+
+describe('nextSyncDelay', () => {
+  const late = { activeBuckets: 30, dirtyBuckets: 20 };
+  const clean = { activeBuckets: 30, dirtyBuckets: 0 };
+
+  it('waits one step longer after two probes in a row find most buckets late', () => {
+    const first = nextSyncDelay({ syncDelaySeconds: 60, lateProbeStreak: 0 }, late);
+    expect(first).toEqual({ syncDelaySeconds: 60, lateProbeStreak: 1 });
+    expect(nextSyncDelay(first, late)).toEqual({ syncDelaySeconds: 300, lateProbeStreak: 0 });
+  });
+
+  it('counts most of the buckets that hold events, so a quiet application can wait longer too', () => {
+    expect(
+      nextSyncDelay(
+        { syncDelaySeconds: 60, lateProbeStreak: 1 },
+        { activeBuckets: 4, dirtyBuckets: 2 }
+      )
+    ).toEqual({ syncDelaySeconds: 300, lateProbeStreak: 0 });
+  });
+
+  it('waits no longer than the last step', () => {
+    expect(nextSyncDelay({ syncDelaySeconds: 1800, lateProbeStreak: 1 }, late)).toEqual({
+      syncDelaySeconds: 1800,
+      lateProbeStreak: 2,
+    });
+  });
+
+  it('waits one step less after a day of probes without a late bucket, and never below the first', () => {
+    expect(nextSyncDelay({ syncDelaySeconds: 300, lateProbeStreak: -22 }, clean)).toEqual({
+      syncDelaySeconds: 300,
+      lateProbeStreak: -23,
+    });
+    expect(nextSyncDelay({ syncDelaySeconds: 300, lateProbeStreak: -23 }, clean)).toEqual({
+      syncDelaySeconds: 60,
+      lateProbeStreak: 0,
+    });
+    expect(nextSyncDelay({ syncDelaySeconds: 60, lateProbeStreak: -23 }, clean)).toEqual({
+      syncDelaySeconds: 60,
+      lateProbeStreak: -24,
+    });
+  });
+
+  it('starts over when a probe finds a few late buckets, which it fixes itself', () => {
+    expect(
+      nextSyncDelay(
+        { syncDelaySeconds: 300, lateProbeStreak: 1 },
+        { activeBuckets: 30, dirtyBuckets: 3 }
+      )
+    ).toEqual({ syncDelaySeconds: 300, lateProbeStreak: 0 });
+  });
+
+  it('keeps everything when no probe ran', () => {
+    expect(
+      nextSyncDelay(
+        { syncDelaySeconds: 900, lateProbeStreak: -5 },
+        { activeBuckets: 0, dirtyBuckets: 0 }
+      )
+    ).toEqual({ syncDelaySeconds: 900, lateProbeStreak: -5 });
+  });
+
+  it('takes a wait that is no step for the first one', () => {
+    expect(nextSyncDelay({ syncDelaySeconds: 123, lateProbeStreak: 0 }, clean)).toEqual({
+      syncDelaySeconds: 60,
+      lateProbeStreak: -1,
+    });
   });
 });

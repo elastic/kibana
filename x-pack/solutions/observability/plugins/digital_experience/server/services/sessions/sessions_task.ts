@@ -17,6 +17,7 @@ import type {
 import {
   MOBILE_SESSIONS_RECONCILE_HOURS,
   MOBILE_SESSIONS_RECONCILE_INTERVAL_MINUTES,
+  SESSIONS_SYNC_DELAY_SECONDS,
   sessionsSummariesEarliest,
   type SessionsRetention,
   type SessionsSettings,
@@ -33,9 +34,11 @@ import type { SessionsPlatform } from './sessions_platforms';
 import {
   floorToBucket,
   mergeBucketCounts,
+  nextSyncDelay,
   pruneBucketCounts,
   reconcileDirtyBuckets,
   type BucketReconcileState,
+  type SyncDelayState,
 } from './reconcile_buckets';
 import {
   INITIAL_WINDOW_MS,
@@ -106,6 +109,10 @@ const bucketReconcileFields = {
   /** Oldest bucket boundary from which regular-pass counts have been accumulated. */
   bucketTrackedFrom: schema.maybe(schema.nullable(schema.string())),
   lastReconcileProbeAt: schema.maybe(schema.nullable(schema.string())),
+  /** How recent an event may be and still wait for the next run; longer while events arrive late. */
+  syncDelaySeconds: schema.maybe(schema.number()),
+  /** Probes in a row that found most buckets late (positive) or none (negative). */
+  lateProbeStreak: schema.maybe(schema.number()),
 };
 
 /** The state of a platform's task that probes bucket event counts for late arrivals. */
@@ -150,6 +157,33 @@ export const apiKeyIdOf = (request: KibanaRequest): string | null => {
   }
   const { id, secret } = decodeStoredApiKey(header.credentials);
   return secret && API_KEY_ID.test(id) ? id : null;
+};
+
+const minutesOf = (seconds: number): string => {
+  const minutes = Math.round(seconds / 60);
+  return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+};
+
+/** Says when the summaries start waiting longer, or less, for events that arrive late. */
+const logSyncDelayChange = (
+  logger: Logger,
+  platform: SessionsPlatform,
+  { syncDelaySeconds: before }: SyncDelayState,
+  { syncDelaySeconds: after }: SyncDelayState
+): void => {
+  if (after > before) {
+    logger.info(
+      `${platform.label}: events keep arriving late, so the summaries now wait ${minutesOf(
+        after
+      )} for them, up from ${minutesOf(before)}.`
+    );
+  } else if (after < before) {
+    logger.info(
+      `${platform.label}: events no longer arrive late, so the summaries now wait ${minutesOf(
+        after
+      )} for them, down from ${minutesOf(before)}.`
+    );
+  }
 };
 
 const logErrorChange = (
@@ -299,6 +333,14 @@ export const runSessionsTask = async ({
     const maxRows = await esqlMaxRows(internalClient, signal);
     const bucketConfig = platform.bucketReconcile;
     const trackBuckets = Boolean(bucketConfig && !rebuild && state.bucketTrackedFrom);
+    // Only a platform that probes for late events can tell whether waiting longer for them helps.
+    const syncDelay: SyncDelayState | null = bucketConfig
+      ? {
+          syncDelaySeconds: state.syncDelaySeconds ?? SESSIONS_SYNC_DELAY_SECONDS,
+          lateProbeStreak: state.lateProbeStreak ?? 0,
+        }
+      : null;
+    let nextDelay = syncDelay;
     const result = await summarizeSessions({
       platform,
       esClient,
@@ -315,6 +357,7 @@ export const runSessionsTask = async ({
       ...(trackBuckets && bucketConfig
         ? { bucketTracking: { bucketMs: bucketConfig.bucketMs, horizonMs: bucketConfig.horizonMs } }
         : {}),
+      ...(syncDelay ? { syncDelaySeconds: syncDelay.syncDelaySeconds } : {}),
     });
 
     const caughtUp = (!rebuild && state.caughtUp === true) || result.caughtUp;
@@ -418,6 +461,10 @@ export const runSessionsTask = async ({
               } sessions${reconciled.finished ? '' : ', the rest are left for the next run'}.`
             );
           }
+          if (syncDelay) {
+            nextDelay = nextSyncDelay(syncDelay, reconciled);
+            logSyncDelayChange(logger, platform, syncDelay, nextDelay);
+          }
         } catch (error) {
           reconcileError = describeError(error);
           logErrorChange(logger, platform, state, reconcileError);
@@ -441,6 +488,7 @@ export const runSessionsTask = async ({
         failedApiKeyId: null,
         ...reconcileState,
         ...bucketState,
+        ...(nextDelay ?? {}),
       },
       // Behind: run again right away instead of waiting for the interval.
       ...(result.caughtUp ? {} : { runAt: new Date() }),

@@ -418,7 +418,8 @@ list did before:
   higher for CLS. The sample counts and the good, needs improvement and poor shares are sums over the
   sessions, so they only differ by the events below. The Overview, whose figures need samples, still
   reads the raw events.
-- **Freshness:** the sessions are about `frequency` and the sync delay (a minute) behind the events.
+- **Freshness:** the sessions are about `frequency` and the sync delay (a minute, longer while
+  events keep arriving late) behind the events.
   While they are first built, or rebuilt for a new `SESSIONS_VERSION`, older sessions are missing.
 - **Lookback:** sessions are kept for 30 days, so a range that starts earlier has no EDOT Browser
   data before then.
@@ -789,6 +790,13 @@ last 3 hours as it summarizes them, and once an hour, when caught up, counts tho
 bucket with more events than before had some arrive late, so the task rebuilds its sessions whose
 summary is missing or has fewer events than their raw events, or that gained a replay, and logs how
 many buckets and sessions it found. Events more than about two hours late are not caught.
+
+When events keep arriving late, catching them afterwards summarizes each session twice and leaves
+it short in between, so the browser task waits for them instead. Two probes in a row that find
+late events in at least half of the buckets holding any raise the sync delay a step, from 1 minute
+to 5, 15 and at most 30, and log it; a day of probes without a late bucket lowers it a step. A
+probe that finds only a few late buckets fixes them and changes nothing. The wait is kept in the
+task's state (`syncDelaySeconds`), and status and readers allow the summaries that much more lag.
 
 ### Where summaries are stored, and how they are deleted
 
@@ -1315,7 +1323,7 @@ audit events name them. The tasks and the status, which every reader of sessions
 as the internal user; when it can't be read, they warn and use kibana.yml's settings.
 
 Status reports the summaries as lagging when their checkpoint is more than three runs plus the sync
-delay behind, and at least 5 minutes, once they have caught up; the task logs when a run starts
+delay the task waits behind, and at least 5 minutes, once they have caught up; the task logs when a run starts
 failing, with its error, and when runs work again. If the task falls behind under peak traffic, it
 lags and then catches up; no data is lost.
 
