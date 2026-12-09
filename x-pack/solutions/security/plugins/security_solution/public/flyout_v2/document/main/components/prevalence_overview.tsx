@@ -75,6 +75,11 @@ export interface PrevalenceOverviewProps {
    */
   investigationFields: string[];
   /**
+   * Whether the investigation fields (defined on the rule) are still being loaded.
+   * The prevalence query waits for them, otherwise it would run a second time once they are resolved.
+   */
+  isLoadingInvestigationFields?: boolean;
+  /**
    * Whether to show the navigation icon
    */
   showIcon?: boolean;
@@ -91,6 +96,7 @@ export interface PrevalenceOverviewProps {
 export const PrevalenceOverview: FC<PrevalenceOverviewProps> = ({
   hit,
   investigationFields,
+  isLoadingInvestigationFields = false,
   showIcon = true,
   onShowPrevalenceDetails,
 }) => {
@@ -108,6 +114,7 @@ export const PrevalenceOverview: FC<PrevalenceOverviewProps> = ({
       from: timeSavedInLocalStorage?.start || DEFAULT_FROM,
       to: timeSavedInLocalStorage?.end || DEFAULT_TO,
     },
+    enabled: !isLoadingInvestigationFields,
   });
 
   // only show data if the host prevalence is below 10%

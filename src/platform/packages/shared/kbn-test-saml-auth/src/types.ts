@@ -8,6 +8,7 @@
  */
 
 import type { ToolingLog } from '@kbn/tooling-log';
+import type { CloudSessionCache } from './cloud_session_cache';
 
 export interface CloudSamlSessionParams {
   hostname: string;
@@ -16,6 +17,8 @@ export interface CloudSamlSessionParams {
   email: string;
   password: string;
   log: ToolingLog;
+  /** Disk cache for the Cloud session, the session is not reused when it is not set. */
+  sessionCache?: CloudSessionCache;
 }
 
 export interface LocalSamlSessionParams {

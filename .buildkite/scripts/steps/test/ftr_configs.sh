@@ -70,7 +70,8 @@ while read -r config; do
   FULL_COMMAND="node scripts/functional_tests $BAIL_ARG --config $config $EXTRA_ARGS"
 
   # see if this config has already been executed successfully
-  CONFIG_EXECUTION_KEY="${config}_executed"
+  # Buildkite metadata keys must be shorter than 255 bytes, even for deeply nested config paths.
+  CONFIG_EXECUTION_KEY="ftr_config_$(printf '%s' "$config" | sha256sum | cut -d' ' -f1)_executed"
 
   if grep -Fxq -- "$CONFIG_EXECUTION_KEY" <<< "$executedConfigKeys"; then
     echo "--- [ already-tested ] $FULL_COMMAND"
@@ -85,17 +86,12 @@ while read -r config; do
     echo "USE_CHROME_BETA was set - using google-chrome-beta"
     export TEST_BROWSER_BINARY_PATH="$(which google-chrome-beta)"
 
-    # download the beta version of chromedriver
-    export CHROMEDRIVER_VERSION=$(curl https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json -s | jq -r '.channels.Beta.version')
-    export DETECT_CHROMEDRIVER_VERSION=false
-    node node_modules/chromedriver/install.js --chromedriver-force-download
-
     # set annotation on the build
     buildkite-agent annotate --style info --context chrome-beta """
   ⚠️This build uses Google Chrome Beta
   Path: ${TEST_BROWSER_BINARY_PATH}
   Version: $($TEST_BROWSER_BINARY_PATH --version)
-  Chromedriver version: ${CHROMEDRIVER_VERSION} / $(node node_modules/chromedriver/bin/chromedriver --version)
+  Chromedriver is resolved by Selenium Manager to match this browser.
   """
   fi
 

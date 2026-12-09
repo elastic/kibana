@@ -65,7 +65,7 @@ describe('ensureAgentPoliciesFleetServerKeysAndPolicies', () => {
     mockedAgentPolicyService.getLatestFleetPolicyRevisions.mockReset();
     mockedAgentPolicyService.getLatestFleetPolicyRevisions.mockResolvedValue(new Map());
     mockedAgentPolicyService.deployPolicies.mockReset();
-    mockedAgentPolicyService.deployPolicies.mockImplementation(async () => {});
+    mockedAgentPolicyService.deployPolicies.mockImplementation(async () => []);
     jest.mocked(scheduleDeployAgentPoliciesTask).mockReset();
     mockedAgentPolicyService.list.mockResolvedValue({
       items: [

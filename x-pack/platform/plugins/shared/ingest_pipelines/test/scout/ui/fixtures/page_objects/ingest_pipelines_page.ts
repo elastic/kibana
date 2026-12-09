@@ -19,7 +19,6 @@ export class IngestPipelinesPage {
   public readonly detailsFlyout: Locator;
   public readonly pipelineTreePanel: Locator;
   public readonly navigationBlockConfirmModal: Locator;
-  public readonly geoipEmptyListPrompt: Locator;
   public readonly deleteManagedAssetsCallout: Locator;
   private readonly createPipelineDropdown: Locator;
   private readonly createNewPipelineButton: Locator;
@@ -60,7 +59,6 @@ export class IngestPipelinesPage {
     this.detailsFlyout = this.page.testSubj.locator('pipelineDetails');
     this.pipelineTreePanel = this.page.testSubj.locator('pipelineTreePanel');
     this.navigationBlockConfirmModal = this.page.testSubj.locator('navigationBlockConfirmModal');
-    this.geoipEmptyListPrompt = this.page.testSubj.locator('geoipEmptyListPrompt');
     this.deleteManagedAssetsCallout = this.page.testSubj.locator('deleteManagedAssetsCallout');
     this.createPipelineDropdown = this.page.testSubj.locator('createPipelineDropdown');
     this.createNewPipelineButton = this.page.testSubj.locator('createNewPipeline');

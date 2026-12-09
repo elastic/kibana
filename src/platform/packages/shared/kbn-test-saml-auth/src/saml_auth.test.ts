@@ -11,7 +11,9 @@ import { ToolingLog } from '@kbn/tooling-log';
 import { createSAMLResponse as createMockedSAMLResponse } from '@kbn/mock-idp-utils';
 import zlib from 'zlib';
 
+import type { CloudSessionCache, CloudSessionKey } from './cloud_session_cache';
 import {
+  createCloudSAMLSession,
   createCloudSession,
   createCustomRealmSAMLSession,
   createSAMLRequest,
@@ -405,6 +407,144 @@ Login to ${
         new URL(location).hostname
       } with the user from '.ftr/role_users.json' file and try to load
 https://kbn.test.co in the same window.`);
+    });
+  });
+
+  describe('createCloudSAMLSession', () => {
+    const kbnHost = 'https://kbn.test.co';
+    const location = 'https://cloud.test/saml?SAMLRequest=mocked_request';
+    const params = {
+      hostname: 'console.qa.cld.elstc.co',
+      kbnHost,
+      kbnVersion: '9.3.0',
+      email: 'viewer@elastic.co',
+      password: 'changeme',
+      log,
+    };
+
+    let cachedTokens: Map<string, string>;
+    let sessionCache: CloudSessionCache;
+
+    const mockLoginResponse = (token: string) => {
+      fetchMock.mockResolvedValueOnce(jsonResponse({ token }, 200));
+    };
+
+    const mockSAMLRequestResponse = () => {
+      fetchMock.mockResolvedValueOnce(
+        responseWithSetCookie({ location }, [`sid=intermediate_sid; Path=/`], 200)
+      );
+    };
+
+    // 'createSAMLRequest' -> 'createSAMLResponse' -> 'finishSAMLHandshake'
+    const mockHandshakeResponses = () => {
+      mockSAMLRequestResponse();
+      fetchMock
+        .mockResolvedValueOnce(
+          new Response(
+            `<!DOCTYPE html><html lang="en"><body><input type="hidden" name="SAMLResponse" value="PD94bWluc2U+"></body></html>`,
+            { status: 200 }
+          )
+        )
+        .mockResolvedValueOnce(responseWithSetCookie({}, [`sid=session_sid; Path=/`], 302));
+    };
+
+    const getLoginCallsCount = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/api/v1/saas/auth/_login'))
+        .length;
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      cachedTokens = new Map<string, string>();
+      const toKey = ({ hostname, email }: CloudSessionKey) => `${hostname}|${email}`;
+      sessionCache = {
+        get: async (key) => cachedTokens.get(toKey(key)),
+        set: async (key, token) => {
+          cachedTokens.set(toKey(key), token);
+        },
+        delete: async (key) => {
+          cachedTokens.delete(toKey(key));
+        },
+      };
+    });
+
+    test('logs in once and reuses the cached session for the next call', async () => {
+      mockLoginResponse('mocked_token');
+      mockHandshakeResponses();
+      mockHandshakeResponses();
+
+      const firstSession = await createCloudSAMLSession({ ...params, sessionCache });
+      const secondSession = await createCloudSAMLSession({ ...params, sessionCache });
+
+      expect(firstSession.getCookieValue()).toBe('session_sid');
+      expect(secondSession.getCookieValue()).toBe('session_sid');
+      expect(getLoginCallsCount()).toBe(1);
+      // the cached session is sent to Cloud on both SAML response requests
+      expect(fetchMock.mock.calls[2][1]!.headers).toMatchObject({
+        Cookie: 'ec_session=mocked_token',
+      });
+      expect(fetchMock.mock.calls[5][1]!.headers).toMatchObject({
+        Cookie: 'ec_session=mocked_token',
+      });
+    });
+
+    test('logs in for every call when the session cache is not set', async () => {
+      mockLoginResponse('mocked_token');
+      mockHandshakeResponses();
+      mockLoginResponse('other_token');
+      mockHandshakeResponses();
+
+      await createCloudSAMLSession(params);
+      await createCloudSAMLSession(params);
+
+      expect(getLoginCallsCount()).toBe(2);
+    });
+
+    test('logs in again when the cached session is rejected by Cloud', async () => {
+      mockLoginResponse('expired_token');
+      mockHandshakeResponses();
+      await createCloudSAMLSession({ ...params, sessionCache });
+      jest.clearAllMocks();
+
+      // the cached session no longer returns a SAML response, the new one must be created
+      mockSAMLRequestResponse();
+      fetchMock.mockResolvedValueOnce(
+        new Response(`<!DOCTYPE html><html lang="en"><body></body></html>`, { status: 200 })
+      );
+      mockLoginResponse('new_token');
+      mockHandshakeResponses();
+
+      const session = await createCloudSAMLSession({ ...params, sessionCache });
+
+      expect(session.getCookieValue()).toBe('session_sid');
+      expect(getLoginCallsCount()).toBe(1);
+      expect(fetchMock.mock.calls[4][1]!.headers).toMatchObject({
+        Cookie: 'ec_session=new_token',
+      });
+      expect([...cachedTokens.values()]).toEqual(['new_token']);
+    });
+
+    test('keeps the cached session when a Kibana request fails', async () => {
+      mockLoginResponse('mocked_token');
+      mockHandshakeResponses();
+      await createCloudSAMLSession({ ...params, sessionCache });
+      jest.clearAllMocks();
+
+      // only the Cloud request that sends the session can invalidate it
+      mockSAMLRequestResponse();
+      fetchMock
+        .mockResolvedValueOnce(
+          new Response(
+            `<!DOCTYPE html><html lang="en"><body><input value="PD94bWluc2U+"></body></html>`,
+            { status: 200 }
+          )
+        )
+        .mockResolvedValueOnce(new Response(null, { status: 401 }));
+
+      await expect(createCloudSAMLSession({ ...params, sessionCache })).rejects.toThrow(
+        'SAML callback failed: expected 302, got 401'
+      );
+      expect(getLoginCallsCount()).toBe(0);
+      expect([...cachedTokens.values()]).toEqual(['mocked_token']);
     });
   });
 

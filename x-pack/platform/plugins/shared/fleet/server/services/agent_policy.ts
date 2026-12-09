@@ -167,6 +167,7 @@ import {
   getFullAgentPolicy,
   validateOutputForPolicy,
   validateRequiredVersions,
+  isAutomaticAgentUpgradesAvailable,
 } from './agent_policies';
 import { auditLoggingService } from './audit_logging';
 import { licenseService } from './license';
@@ -889,7 +890,7 @@ class AgentPolicyService {
 
     const agentPolicies = await pMap(
       bulkGetResponse.saved_objects,
-      async (agentPolicySO) => {
+      async (agentPolicySO, index) => {
         if (isSavedObjectErrorResult(agentPolicySO)) {
           if (options.ignoreMissing && agentPolicySO.error.statusCode === 404) {
             logger.debug(
@@ -915,8 +916,16 @@ class AgentPolicyService {
         if (options.withPackagePolicies) {
           logger.debug(`Retrieving package policies for agent policies [${agentPolicySO.id}]`);
 
+          // Load package policies from the same space(s) as the agent policy, otherwise a cross-space
+          // caller (`spaceId: '*'`) silently gets the package policies of the client's own space.
+          // https://github.com/elastic/kibana/issues/307864
+          const { namespaces: spaceIds } = objects[index];
           agentPolicy.package_policies =
-            (await packagePolicyService.findAllForAgentPolicy(soClient, agentPolicySO.id)) || [];
+            (await packagePolicyService.findAllForAgentPolicy(
+              soClient,
+              agentPolicySO.id,
+              spaceIds ? { spaceIds } : {}
+            )) || [];
         }
 
         return agentPolicy;
@@ -993,7 +1002,7 @@ class AgentPolicyService {
     const filter =
       hideAgentlessFilter && userFilter
         ? `(${hideAgentlessFilter}) AND (${userFilter})`
-        : hideAgentlessFilter ?? userFilter;
+        : (hideAgentlessFilter ?? userFilter);
     let agentPoliciesSO;
     try {
       agentPoliciesSO = await soClient.find<AgentPolicySOAttributes>({
@@ -1223,6 +1232,9 @@ class AgentPolicyService {
       'monitoring_pprof_enabled',
       'monitoring_http',
       'monitoring_diagnostics',
+      'advanced_settings',
+      'keep_monitoring_alive',
+      'required_versions',
     ]);
     // Policies saved before the OpenTelemetry collector keys were denied may still hold them in
     // `overrides`: do not carry them into the new policy.
@@ -1234,6 +1246,14 @@ class AgentPolicyService {
         );
       }
       copiedAttributes.overrides = overrides;
+    }
+    // `create` rejects required_versions without the feature flag or an Enterprise license: drop
+    // them rather than failing the copy.
+    if (copiedAttributes.required_versions && !isAutomaticAgentUpgradesAvailable()) {
+      logger.warn(
+        `Not copying required_versions of agent policy [${id}]: automatic agent upgrades are not available`
+      );
+      delete copiedAttributes.required_versions;
     }
 
     const newAgentPolicy = await this.create(
@@ -1269,6 +1289,8 @@ class AgentPolicyService {
           {
             ...options,
             bumpRevision: false,
+            // The new agent policy has no agents yet, so none can stop collecting data
+            acknowledgeAgentVersionIncompatibility: true,
           }
         );
       }
@@ -1281,7 +1303,10 @@ class AgentPolicyService {
           ...packagePolicy,
           policy_ids: [...packagePolicy.policy_ids, newAgentPolicy.id],
         }));
-        await packagePolicyService.bulkUpdate(soClient, esClient, updatedSharedPackagePolicies);
+        await packagePolicyService.bulkUpdate(soClient, esClient, updatedSharedPackagePolicies, {
+          // The new agent policy has no agents yet, so none can stop collecting data
+          acknowledgeAgentVersionIncompatibility: true,
+        });
       }
     }
 
@@ -1387,28 +1412,34 @@ class AgentPolicyService {
    */
   public async removeOutputFromAll(
     esClient: ElasticsearchClient,
-    outputId: string,
-    options?: { force?: boolean }
+    outputId: string | string[],
+    options?: { force?: boolean; validateOnly?: boolean }
   ) {
+    const outputIds = [outputId].flat();
     const savedObjectType = await getAgentPolicySavedObjectType();
-    const agentPolicies = (
-      await appContextService
-        .getInternalUserSOClientWithoutSpaceExtension()
-        .find<AgentPolicySOAttributes>({
-          type: savedObjectType,
-          fields: ['revision', 'data_output_id', 'monitoring_output_id'],
-          searchFields: ['data_output_id', 'monitoring_output_id'],
-          search: escapeSearchQueryPhrase(outputId),
-          perPage: SO_SEARCH_LIMIT,
-          namespaces: ['*'],
-        })
-    ).saved_objects.map(mapAgentPolicySavedObjectToAgentPolicy);
+    const internalSoClient = appContextService.getInternalUserSOClientWithoutSpaceExtension();
+    const found = await pMap(outputIds, (id) =>
+      internalSoClient.find<AgentPolicySOAttributes>({
+        type: savedObjectType,
+        fields: ['revision', 'data_output_id', 'monitoring_output_id'],
+        searchFields: ['data_output_id', 'monitoring_output_id'],
+        search: escapeSearchQueryPhrase(id),
+        perPage: SO_SEARCH_LIMIT,
+        namespaces: ['*'],
+      })
+    );
+    const agentPolicies = [
+      ...new Map(found.flatMap((r) => r.saved_objects).map((so) => [so.id, so])).values(),
+    ].map(mapAgentPolicySavedObjectToAgentPolicy);
 
     if (agentPolicies.length > 0) {
       const getAgentPolicy = (agentPolicy: AgentPolicy) => ({
-        data_output_id: agentPolicy.data_output_id === outputId ? null : agentPolicy.data_output_id,
-        monitoring_output_id:
-          agentPolicy.monitoring_output_id === outputId ? null : agentPolicy.monitoring_output_id,
+        data_output_id: outputIds.includes(agentPolicy.data_output_id ?? '')
+          ? null
+          : agentPolicy.data_output_id,
+        monitoring_output_id: outputIds.includes(agentPolicy.monitoring_output_id ?? '')
+          ? null
+          : agentPolicy.monitoring_output_id,
       });
       // Validate that the output is not used by any agent policy before updating any policy
       await pMap(
@@ -1434,6 +1465,14 @@ class AgentPolicyService {
           concurrency: MAX_CONCURRENT_AGENT_POLICIES_OPERATIONS,
         }
       );
+      if (options?.validateOnly) {
+        this.getLogger('removeOutputFromAll').debug(
+          `Validated removal of output(s) ${JSON.stringify(outputIds)} from ${
+            agentPolicies.length
+          } agent policies, skipping update (validate only)`
+        );
+        return;
+      }
       await pMap(
         agentPolicies,
         (agentPolicy) => {
@@ -1853,7 +1892,7 @@ class AgentPolicyService {
       agentVersions?: string[];
       spaceId?: string;
     }
-  ) {
+  ): Promise<string[]> {
     return withActiveSpan(
       'deploy-policies',
       { attributes: { 'transaction.type': 'fleet' } },
@@ -1877,7 +1916,7 @@ class AgentPolicyService {
           if (options?.throwOnAnyError) {
             throw new Error(message);
           }
-          return;
+          return [];
         }
 
         for (const policyId of agentPolicyIds) {
@@ -2017,6 +2056,8 @@ class AgentPolicyService {
           fleetServerPolicy,
         ]);
 
+        const failedPolicyIds = new Set<string>();
+
         // Skip the bulk write if there is nothing to index — an empty bulk request
         // is rejected by Elasticsearch with a 400. Agentless handling below still runs.
         if (fleetServerPoliciesBulkBody.length > 0) {
@@ -2033,20 +2074,27 @@ class AgentPolicyService {
           );
 
           if (bulkResponse.errors) {
-            const erroredDocuments = bulkResponse.items.reduce((acc, item, idx) => {
-              const value: estypes.BulkResponseItem | undefined = item.index;
-              if (!value || !value.error) {
-                return acc;
-              }
+            const erroredDocuments = bulkResponse.items.reduce(
+              (acc, item, idx) => {
+                const value: estypes.BulkResponseItem | undefined = item.index;
+                if (!value || !value.error) {
+                  return acc;
+                }
 
-              const policy = fleetServerPolicies[idx];
-              acc.push({
-                bulkItem: value,
-                policyId: policy?.policy_id,
-                revisionIdx: policy?.revision_idx,
-              });
-              return acc;
-            }, [] as Array<{ bulkItem: estypes.BulkResponseItem; policyId?: string; revisionIdx?: number }>);
+                const policy = fleetServerPolicies[idx];
+                acc.push({
+                  bulkItem: value,
+                  policyId: policy?.policy_id,
+                  revisionIdx: policy?.revision_idx,
+                });
+                return acc;
+              },
+              [] as Array<{
+                bulkItem: estypes.BulkResponseItem;
+                policyId?: string;
+                revisionIdx?: number;
+              }>
+            );
 
             const errorMessage = `Failed to deploy ${
               erroredDocuments.length
@@ -2061,6 +2109,12 @@ class AgentPolicyService {
 
             if (options?.throwOnAnyError) {
               throw new Error(errorMessage);
+            }
+
+            for (const { policyId } of erroredDocuments) {
+              if (policyId) {
+                failedPolicyIds.add(policyId);
+              }
             }
           }
         }
@@ -2141,15 +2195,24 @@ class AgentPolicyService {
         );
         t.end();
 
+        // Policy ids written to `.fleet-policies`, so callers only reassign agents to policies that exist
+        const writtenPolicyIds = [
+          ...new Set(
+            fleetServerPolicies.map((fsp) => fsp.policy_id).filter((id) => !failedPolicyIds.has(id))
+          ),
+        ];
+
         if (appContextService.getExperimentalFeatures().enableVersionSpecificPolicies) {
-          const versionSpecificAgentPolicyIds = fleetServerPolicies
-            .map((fsp) => fsp.policy_id)
-            .filter((id) => hasVersionSuffix(id));
+          const versionSpecificAgentPolicyIds = writtenPolicyIds.filter((id) =>
+            hasVersionSuffix(id)
+          );
           await scheduleReassignAgentsToVersionSpecificPoliciesTask(
             appContextService.getTaskManagerStart()!,
             versionSpecificAgentPolicyIds
           );
         }
+
+        return writtenPolicyIds;
       }
     );
   }
@@ -2285,7 +2348,7 @@ class AgentPolicyService {
     soClient: SavedObjectsClientContract,
     id: string,
     agentVersion: string,
-    options?: { standalone: boolean; redactProxySecrets?: boolean }
+    options?: { standalone: boolean; redactSecrets?: boolean }
   ): Promise<string | null> {
     const fullAgentPolicy = await getFullAgentPolicy(soClient, id, options);
     if (fullAgentPolicy) {
@@ -2337,7 +2400,7 @@ class AgentPolicyService {
       standalone?: boolean;
       agentPolicy?: AgentPolicy;
       agentVersion?: string;
-      redactProxySecrets?: boolean;
+      redactSecrets?: boolean;
       spaceId?: string;
     }
   ): Promise<FullAgentPolicy | null> {
@@ -2804,9 +2867,8 @@ class AgentPolicyService {
     if (agentPolicy?.is_protected) {
       const uninstallTokenService = appContextService.getUninstallTokenService();
 
-      const uninstallTokenError = await uninstallTokenService?.checkTokenValidityForPolicy(
-        policyId
-      );
+      const uninstallTokenError =
+        await uninstallTokenService?.checkTokenValidityForPolicy(policyId);
 
       if (uninstallTokenError) {
         throw new FleetError(

@@ -234,6 +234,15 @@ class AppContextService {
     });
   }
 
+  /** Internal client that can list the hidden `space` saved object type. */
+  public getInternalUserSOClientForSpaces() {
+    // soClient as kibana internal users, be careful on how you use it, security is not enabled
+    return appContextService.getSavedObjects().getUnsafeInternalClient({
+      excludedExtensions: [SPACES_EXTENSION_ID],
+      includedHiddenTypes: ['space'],
+    });
+  }
+
   public getInternalUserESClient() {
     if (!this.esClient) {
       throw new Error('Elasticsearch start service not set.');
@@ -291,16 +300,16 @@ class AppContextService {
         T extends 'agentPolicyCreate'
           ? PostAgentPolicyCreateCallback
           : T extends 'agentPolicyUpdate'
-          ? PostAgentPolicyUpdateCallback
-          : T extends 'packagePolicyCreate'
-          ? PostPackagePolicyCreateCallback
-          : T extends 'packagePolicyDelete'
-          ? PostPackagePolicyDeleteCallback
-          : T extends 'packagePolicyPostDelete'
-          ? PostPackagePolicyPostDeleteCallback
-          : T extends 'packagePolicyPostCreate'
-          ? PostPackagePolicyPostCreateCallback
-          : PutPackagePolicyUpdateCallback
+            ? PostAgentPolicyUpdateCallback
+            : T extends 'packagePolicyCreate'
+              ? PostPackagePolicyCreateCallback
+              : T extends 'packagePolicyDelete'
+                ? PostPackagePolicyDeleteCallback
+                : T extends 'packagePolicyPostDelete'
+                  ? PostPackagePolicyPostDeleteCallback
+                  : T extends 'packagePolicyPostCreate'
+                    ? PostPackagePolicyPostCreateCallback
+                    : PutPackagePolicyUpdateCallback
       >
     | undefined {
     if (this.externalCallbacks) {
@@ -308,16 +317,16 @@ class AppContextService {
         T extends 'agentPolicyCreate'
           ? PostAgentPolicyCreateCallback
           : T extends 'agentPolicyUpdate'
-          ? PostAgentPolicyUpdateCallback
-          : T extends 'packagePolicyCreate'
-          ? PostPackagePolicyCreateCallback
-          : T extends 'packagePolicyDelete'
-          ? PostPackagePolicyDeleteCallback
-          : T extends 'packagePolicyPostDelete'
-          ? PostPackagePolicyPostDeleteCallback
-          : T extends 'packagePolicyPostCreate'
-          ? PostPackagePolicyPostCreateCallback
-          : PutPackagePolicyUpdateCallback
+            ? PostAgentPolicyUpdateCallback
+            : T extends 'packagePolicyCreate'
+              ? PostPackagePolicyCreateCallback
+              : T extends 'packagePolicyDelete'
+                ? PostPackagePolicyDeleteCallback
+                : T extends 'packagePolicyPostDelete'
+                  ? PostPackagePolicyPostDeleteCallback
+                  : T extends 'packagePolicyPostCreate'
+                    ? PostPackagePolicyPostCreateCallback
+                    : PutPackagePolicyUpdateCallback
       >;
     }
   }
