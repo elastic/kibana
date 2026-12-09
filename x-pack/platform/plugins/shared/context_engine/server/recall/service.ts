@@ -48,7 +48,6 @@ export interface CreateRecallServiceParams {
   readonly getNow?: () => number;
 }
 
-/** A recall request whose target user is already resolved. */
 export type ResolvedRecallRequest = RecallRequest & { user_id: string };
 
 export interface RecallService {

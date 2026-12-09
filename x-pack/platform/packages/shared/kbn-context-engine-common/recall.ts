@@ -15,7 +15,6 @@ export type RecallIncludeEntry = RecallSessionStore | `ai_index:${string}`;
 
 export interface RecallRequest {
   query: string;
-  /** The user to recall for. Defaults to the caller. */
   user_id?: string;
   include: RecallIncludeEntry[];
   session_ids?: string[];
