@@ -264,7 +264,7 @@ const SshHostConnectorFieldsComponent: React.FunctionComponent<ActionConnectorFi
             'xpack.stackConnectors.components.sshHost.skipHostKeyVerificationHelp',
             {
               defaultMessage:
-                'Insecure. Disables SSH host key checks. Use only for lab hosts that change keys often.',
+                'Insecure. Kibana then trusts any server. Use only for lab hosts that change keys often. You cannot turn this on with password authentication.',
             }
           ),
           validations: [

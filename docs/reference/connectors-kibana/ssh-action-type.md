@@ -41,7 +41,10 @@ Authentication
 :   Select **Private key** and paste the key in **SSH private key**, or select **Password** and enter the password. Password authentication requires a host key, so you can't skip host key verification with it.
 
 Host key
-:   The server public key, as an OpenSSH line (`ssh-ed25519 AAAA...`) or the base64 key from that line. {{kib}} compares the key the server presents with this pin before login. Skip verification is off unless you turn it on. Skipping verification does not authenticate the server.
+:   The server public key, as an OpenSSH line (`ssh-ed25519 AAAA...`) or the base64 key from that line. Before login, {{kib}} compares the key the server presents with this one and refuses the connection when they differ.
+
+Skip host key verification
+:   Turn this on to connect without checking the server key. This is insecure because {{kib}} then trusts any server, so use it only for lab hosts that change keys often. You can't turn it on with password authentication.
 
 ## Connector networking [ssh-connector-networking]
 
