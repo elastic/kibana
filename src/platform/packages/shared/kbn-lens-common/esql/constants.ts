@@ -9,3 +9,6 @@
 
 /** Default value used for static value columns when none is configured. */
 export const DEFAULT_STATIC_VALUE = 100;
+
+/** Most rows an ES|QL query can return: the default of `esql.query.result_truncation_max_size`. */
+export const ESQL_MAX_RESULT_ROWS = 10_000;
