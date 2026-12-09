@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { defineChangeAccessRoutes } from './change_access';
+import { defineGetAccessRoute } from './get_access';
 import { defineGetAccessPolicyRoute } from './get_policy';
 import { defineSuggestPrincipalsRoute } from './suggest_principals';
 import type { RouteDefinitionParams } from '../..';
@@ -18,4 +20,6 @@ import type { RouteDefinitionParams } from '../..';
 export function defineOlsRoutes(params: RouteDefinitionParams) {
   defineGetAccessPolicyRoute(params);
   defineSuggestPrincipalsRoute(params);
+  defineGetAccessRoute(params);
+  defineChangeAccessRoutes(params);
 }
