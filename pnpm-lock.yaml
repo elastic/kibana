@@ -4449,8 +4449,8 @@ importers:
         specifier: 2.12.0
         version: 2.12.0(react-redux@9.2.0(@types/react@18.2.79)(react@18.2.0)(redux@5.0.1))(react@18.2.0)
       '@rrweb/types':
-        specifier: 2.1.7
-        version: 2.1.7
+        specifier: 2.2.2
+        version: 2.2.2
       '@slack/webhook':
         specifier: 7.0.6
         version: 7.0.6(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
@@ -5055,11 +5055,11 @@ importers:
         specifier: 2.1.1
         version: 2.1.1
       rrweb:
-        specifier: 2.1.7
-        version: 2.1.7
+        specifier: 2.2.2
+        version: 2.2.2
       rrweb-snapshot:
-        specifier: 2.1.7
-        version: 2.1.7
+        specifier: 2.2.2
+        version: 2.2.2
       rxjs:
         specifier: 7.8.2
         version: 7.8.2
@@ -14074,8 +14074,8 @@ packages:
       react-redux:
         optional: true
 
-  '@rrweb/types@2.1.7':
-    resolution: {integrity: sha512-fNua4du3xvMlC5iK8lYU1CEg+9wsA7FXUzahVBBVGBKqVPSifROLVh3mfV90hhsfAcs4jAvLbl23v28hXrxZWg==}
+  '@rrweb/types@2.2.2':
+    resolution: {integrity: sha512-b9BNYEBcQF9dGQ5JJOoqBEFM7HlLmOdKgCfS2qkQj3gevF1wyuJIGPDGpaAYpl0H24fFOHGw6IdbYH6qrZNk1w==}
 
   '@rrweb/utils@2.2.2':
     resolution: {integrity: sha512-C078kPGG4iJ6uuSPELy/RkXZ6Ge3rUsSrX0KYzbtSjoCwMErrqF0RMbWjxpUROI0Hx7ewKeiDTp+Og9AYzYzjg==}
@@ -23054,14 +23054,11 @@ packages:
   rrweb-cssom@0.8.0:
     resolution: {integrity: sha512-guoltQEx+9aMf2gDZ0s62EcV8lsXR+0w8915TC3ITdn2YueuNjdAYh/levpU9nFaoChh9RUS5ZdQMrKfVEN9tw==}
 
-  rrweb-snapshot@2.1.7:
-    resolution: {integrity: sha512-exIZ4dxX498CZszs4ji0KKn8lhX9sBPBdD431t0RQOqCTStAHrmdWKK2s8tWSL32iRS+AOafbMuf6TOIZxW6ug==}
-
   rrweb-snapshot@2.2.2:
     resolution: {integrity: sha512-/0w4Xzd/Tw5a80dmEmv8/YkFitJYoMOnbtmt0jCAEdZ1w0nDSw5hvf59E/oDLy+z+x+vCcT0ibI+IYWeuCHegQ==}
 
-  rrweb@2.1.7:
-    resolution: {integrity: sha512-UZzK43vVmbtBt5WyEVO/CO8q9hKi38LRZDQS5C+X+FYgpVLK4vhWyUzzi1K0iXzHFb3MOVaTak5TAsdK5K6V6Q==}
+  rrweb@2.2.2:
+    resolution: {integrity: sha512-LUvR1mbcTTaNkn5OiR0r2neuH86quaQsmucT07N4Yd7YFdxPtr9qMQ2e//1FkbWKa1L3JGmPIQtgv83VPJe3mQ==}
 
   rslog@2.3.0:
     resolution: {integrity: sha512-g2wW/ermwzGTLlzGdJBDRc4YKz2/yPBjf57w9g5CvhtpZ91Xq95OaWku0oNHYi+XsuV6v8QrCo2oJJR/pCUR8g==}
@@ -29865,7 +29862,7 @@ snapshots:
       react: 18.2.0
       react-redux: 9.2.0(@types/react@18.2.79)(react@18.2.0)(redux@5.0.1)
 
-  '@rrweb/types@2.1.7': {}
+  '@rrweb/types@2.2.2': {}
 
   '@rrweb/utils@2.2.2': {}
 
@@ -40686,24 +40683,20 @@ snapshots:
 
   rrweb-cssom@0.8.0: {}
 
-  rrweb-snapshot@2.1.7:
-    dependencies:
-      postcss: 8.5.32
-
   rrweb-snapshot@2.2.2:
     dependencies:
       postcss: 8.5.32
 
-  rrweb@2.1.7:
+  rrweb@2.2.2:
     dependencies:
-      '@rrweb/types': 2.1.7
+      '@rrweb/types': 2.2.2
       '@rrweb/utils': 2.2.2
       '@types/css-font-loading-module': 0.0.7
       '@xstate/fsm': 1.6.5
       base64-arraybuffer: 1.0.2
       mitt: 3.0.1
       rrdom: 2.2.2
-      rrweb-snapshot: 2.1.7
+      rrweb-snapshot: 2.2.2
 
   rslog@2.3.0: {}
 
