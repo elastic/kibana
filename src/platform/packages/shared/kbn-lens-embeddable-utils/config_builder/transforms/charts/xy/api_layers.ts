@@ -492,6 +492,18 @@ function buildAPIQueryAnnotation(
   };
 }
 
+/**
+ * Whether a layer holds its own annotations and has none left, as after its last one is removed in
+ * the editor. It draws nothing, and the API needs at least one event per annotation layer.
+ */
+export const isEmptyByValueAnnotationsLayer = (
+  layer: XYPersistedAnnotationLayerConfig | XYAnnotationLayerConfig
+): boolean =>
+  !isRuntimeByReferenceAnnotationsLayer(layer) &&
+  !isPersistedByReferenceAnnotationsLayer(layer) &&
+  !isPersistedLinkedByValueAnnotationsLayer(layer) &&
+  layer.annotations.length === 0;
+
 export function buildAPIAnnotationsLayer(
   layer: XYPersistedAnnotationLayerConfig | XYAnnotationLayerConfig,
   adHocDataViews: Record<string, unknown>,

@@ -25,6 +25,7 @@ import { nonNullable, isFormBasedLayer, isTextBasedLayer } from '../../utils';
 import { getReversibleMappings, getScaleTypeFromColumnType } from '../utils';
 import {
   buildAPIAnnotationsLayer,
+  isEmptyByValueAnnotationsLayer,
   buildAPIDataLayer,
   buildAPIReferenceLinesLayer,
 } from './api_layers';
@@ -516,7 +517,8 @@ function buildXYLayerAPI(
         );
       }
     }
-    if (visLayer.layerType === 'annotations') {
+    // An annotation layer left without annotations draws nothing: it is dropped, not saved
+    if (visLayer.layerType === 'annotations' && !isEmptyByValueAnnotationsLayer(visLayer)) {
       apiLayers.push(
         buildAPIAnnotationsLayer(visLayer, adHocDataViews, references, adhocReferences)
       );
