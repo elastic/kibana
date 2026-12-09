@@ -500,6 +500,9 @@ describe('SamlSessionManager', () => {
       );
       expect(createLocalSAMLSessionMock.mock.calls).toHaveLength(0);
       expect(createCloudSAMLSessionMock.mock.calls).toHaveLength(2);
+      expect(createCloudSAMLSessionMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ forceNewSession: true })
+      );
       expect(cookieStr1).not.toEqual(cookieStr2);
     });
 

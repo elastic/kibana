@@ -10,6 +10,7 @@
 import { ToolingLog } from '@kbn/tooling-log';
 import { createSAMLResponse as createMockedSAMLResponse } from '@kbn/mock-idp-utils';
 import zlib from 'zlib';
+import { setTimeout as delay } from 'timers/promises';
 
 import type { CloudSessionCache, CloudSessionKey } from './cloud_session_cache';
 import {
@@ -52,7 +53,23 @@ describe('saml_auth', () => {
   const log = new ToolingLog();
 
   describe('createCloudSession', () => {
+    let nowMs: number;
+    let nowSpy: jest.SpyInstance;
+    let randomSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      nowMs = 0;
+      nowSpy = jest.spyOn(Date, 'now').mockImplementation(() => nowMs);
+      randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0);
+      (delay as jest.Mock).mockImplementation(async (ms: number) => {
+        nowMs += ms;
+      });
+    });
+
     afterEach(() => {
+      nowSpy.mockRestore();
+      randomSpy.mockRestore();
+      (delay as jest.Mock).mockImplementation(() => Promise.resolve());
       jest.clearAllMocks();
     });
 
@@ -75,18 +92,13 @@ describe('saml_auth', () => {
         .mockResolvedValueOnce(jsonResponse({ message: 'no token' }, 503))
         .mockResolvedValueOnce(jsonResponse({ token: 'mocked_token' }, 200));
 
-      const sessionToken = await createCloudSession(
-        {
-          hostname: 'cloud',
-          email: 'viewer@elastic.co',
-          password: 'changeme',
-          log,
-        },
-        {
-          attemptsCount: 3,
-          attemptDelay: 100,
-        }
-      );
+      const sessionToken = await createCloudSession({
+        hostname: 'cloud',
+        email: 'viewer@elastic.co',
+        password: 'changeme',
+        log,
+        retryBudgetMs: 10_000,
+      });
 
       expect(sessionToken).toBe('mocked_token');
       expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -97,68 +109,50 @@ describe('saml_auth', () => {
       fetchMock.mockImplementation(async () => jsonResponse({ message: 'no token' }, 503));
 
       await expect(
-        createCloudSession(
-          {
-            hostname: 'cloud',
-            email: 'viewer@elastic.co',
-            password: 'changeme',
-            log,
-          },
-          {
-            attemptsCount: 2,
-            attemptDelay: 100,
-          }
-        )
+        createCloudSession({
+          hostname: 'cloud',
+          email: 'viewer@elastic.co',
+          password: 'changeme',
+          log,
+          retryBudgetMs: 3_000,
+        })
       ).rejects.toThrow(
         `Failed to create the new cloud session: 'POST https://cloud/api/v1/saas/auth/_login' returned 503`
       );
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
-    test('retries and throws error when response has no token value', async () => {
+    test('fails without retry when response has no token value', async () => {
       // Each retry consumes the body, so we need a fresh Response per call.
       fetchMock.mockImplementation(async () =>
         jsonResponse({ user_id: 1234, okta_session_id: 5678, authenticated: false }, 200)
       );
 
       await expect(
-        createCloudSession(
-          {
-            hostname: 'cloud',
-            email: 'viewer@elastic.co',
-            password: 'changeme',
-            log,
-          },
-          {
-            attemptsCount: 3,
-            attemptDelay: 100,
-          }
-        )
+        createCloudSession({
+          hostname: 'cloud',
+          email: 'viewer@elastic.co',
+          password: 'changeme',
+          log,
+        })
       ).rejects.toThrow(
         `Failed to create the new cloud session: token is missing in response data\n{"user_id":"REDACTED","okta_session_id":"REDACTED","authenticated":false}`
       );
-      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
-    test(`throws error when retry 'attemptsCount' is below 1`, async () => {
+    test('throws on an invalid retry budget', async () => {
       fetchMock.mockResolvedValue(jsonResponse({ message: 'no token' }, 503));
 
       await expect(
-        createCloudSession(
-          {
-            hostname: 'cloud',
-            email: 'viewer@elastic.co',
-            password: 'changeme',
-            log,
-          },
-          {
-            attemptsCount: 0,
-            attemptDelay: 100,
-          }
-        )
-      ).rejects.toThrow(
-        'Failed to create the new cloud session, check retry arguments: {"attemptsCount":0,"attemptDelay":100}'
-      );
+        createCloudSession({
+          hostname: 'cloud',
+          email: 'viewer@elastic.co',
+          password: 'changeme',
+          log,
+          retryBudgetMs: 0,
+        })
+      ).rejects.toThrow('Invalid Cloud login retry budget: 0');
     });
 
     test(`should fail without retry when response has 'mfa_required: true'`, async () => {
@@ -167,22 +161,110 @@ describe('saml_auth', () => {
       );
 
       await expect(
-        createCloudSession(
-          {
-            hostname: 'cloud',
-            email: 'viewer@elastic.co',
-            password: 'changeme',
-            log,
-          },
-          {
-            attemptsCount: 3,
-            attemptDelay: 100,
-          }
-        )
+        createCloudSession({
+          hostname: 'cloud',
+          email: 'viewer@elastic.co',
+          password: 'changeme',
+          log,
+        })
       ).rejects.toThrow(
         'Failed to create the new cloud session: MFA must be disabled for the test account'
       );
       expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    test('honors Retry-After on 429 and spreads the next attempt', async () => {
+      fetchMock
+        .mockResolvedValueOnce(
+          new Response(null, { status: 429, headers: { 'retry-after': '45' } })
+        )
+        .mockResolvedValueOnce(jsonResponse({ token: 'recovered' }));
+
+      await expect(
+        createCloudSession({
+          hostname: 'cloud',
+          email: 'viewer@elastic.co',
+          password: 'changeme',
+          log,
+          retryBudgetMs: 120_000,
+        })
+      ).resolves.toBe('recovered');
+      expect((delay as jest.Mock).mock.calls[0][0]).toBeGreaterThanOrEqual(45_000);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    test('honors HTTP-date Retry-After on 503', async () => {
+      nowMs = Date.UTC(2026, 11, 8, 6, 47, 0);
+      fetchMock
+        .mockResolvedValueOnce(
+          new Response(null, {
+            status: 503,
+            headers: { 'retry-after': new Date(nowMs + 40_000).toUTCString() },
+          })
+        )
+        .mockResolvedValueOnce(jsonResponse({ token: 'recovered' }));
+
+      await expect(
+        createCloudSession({
+          hostname: 'cloud',
+          email: 'viewer@elastic.co',
+          password: 'changeme',
+          log,
+          retryBudgetMs: 120_000,
+        })
+      ).resolves.toBe('recovered');
+      expect((delay as jest.Mock).mock.calls[0][0]).toBeGreaterThanOrEqual(40_000);
+    });
+
+    test('does not wait beyond its retry deadline', async () => {
+      fetchMock.mockResolvedValueOnce(
+        new Response(null, {
+          status: 429,
+          headers: { 'retry-after': '180' },
+        })
+      );
+
+      await expect(
+        createCloudSession({
+          hostname: 'cloud',
+          email: 'viewer@elastic.co',
+          password: 'changeme',
+          log,
+          retryBudgetMs: 120_000,
+        })
+      ).rejects.toThrow('returned 429');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(delay).not.toHaveBeenCalled();
+    });
+
+    test('fails fast on credential errors', async () => {
+      fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
+      await expect(
+        createCloudSession({
+          hostname: 'cloud',
+          email: 'viewer@elastic.co',
+          password: 'changeme',
+          log,
+        })
+      ).rejects.toThrow('returned 401');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    test('retries a transient network error', async () => {
+      fetchMock
+        .mockRejectedValueOnce(new TypeError('network unavailable'))
+        .mockResolvedValueOnce(jsonResponse({ token: 'recovered' }));
+
+      await expect(
+        createCloudSession({
+          hostname: 'cloud',
+          email: 'viewer@elastic.co',
+          password: 'changeme',
+          log,
+          retryBudgetMs: 10_000,
+        })
+      ).resolves.toBe('recovered');
+      expect(fetchMock).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -487,6 +569,37 @@ https://kbn.test.co in the same window.`);
       });
     });
 
+    test('forces a new Cloud login and replaces the cached token after a successful login', async () => {
+      cachedTokens.set(`${params.hostname}|${params.email}`, 'old_token');
+      mockLoginResponse('fresh_token');
+      mockHandshakeResponses();
+      mockHandshakeResponses();
+
+      await createCloudSAMLSession({ ...params, sessionCache, forceNewSession: true });
+      await createCloudSAMLSession({ ...params, sessionCache });
+
+      expect(getLoginCallsCount()).toBe(1);
+      expect([...cachedTokens.values()]).toEqual(['fresh_token']);
+      expect(fetchMock.mock.calls[2][1]!.headers).toMatchObject({
+        Cookie: 'ec_session=fresh_token',
+      });
+      expect(fetchMock.mock.calls[5][1]!.headers).toMatchObject({
+        Cookie: 'ec_session=fresh_token',
+      });
+    });
+
+    test('keeps the cached token when a forced Cloud login fails', async () => {
+      cachedTokens.set(`${params.hostname}|${params.email}`, 'old_token');
+      fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
+
+      await expect(
+        createCloudSAMLSession({ ...params, sessionCache, forceNewSession: true })
+      ).rejects.toThrow('401');
+
+      expect(getLoginCallsCount()).toBe(1);
+      expect([...cachedTokens.values()]).toEqual(['old_token']);
+    });
+
     test('logs in for every call when the session cache is not set', async () => {
       mockLoginResponse('mocked_token');
       mockHandshakeResponses();
@@ -545,6 +658,59 @@ https://kbn.test.co in the same window.`);
       );
       expect(getLoginCallsCount()).toBe(0);
       expect([...cachedTokens.values()]).toEqual(['mocked_token']);
+    });
+
+    test('keeps the cached token when Cloud has a temporary failure', async () => {
+      cachedTokens.set(`${params.hostname}|${params.email}`, 'working_token');
+      mockSAMLRequestResponse();
+      fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }));
+
+      await expect(createCloudSAMLSession({ ...params, sessionCache })).rejects.toThrow(
+        'failed with status code 503'
+      );
+      expect(getLoginCallsCount()).toBe(0);
+      expect([...cachedTokens.values()]).toEqual(['working_token']);
+    });
+
+    test('refreshes the cached token after Cloud redirects to login', async () => {
+      cachedTokens.set(`${params.hostname}|${params.email}`, 'expired_token');
+      mockSAMLRequestResponse();
+      fetchMock.mockResolvedValueOnce(
+        new Response(null, {
+          status: 302,
+          headers: { location: 'https://cloud.test/login' },
+        })
+      );
+      mockLoginResponse('fresh_token');
+      mockHandshakeResponses();
+
+      const session = await createCloudSAMLSession({ ...params, sessionCache });
+
+      expect(session.getCookieValue()).toBe('session_sid');
+      expect(getLoginCallsCount()).toBe(1);
+      expect([...cachedTokens.values()]).toEqual(['fresh_token']);
+    });
+
+    test('uses a token refreshed by another worker after the cached one is rejected', async () => {
+      cachedTokens.set(`${params.hostname}|${params.email}`, 'expired_token');
+      mockSAMLRequestResponse();
+      fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
+      mockHandshakeResponses();
+      const realGet = sessionCache.get;
+      let reads = 0;
+      sessionCache.get = async (key) => {
+        reads++;
+        if (reads === 2) cachedTokens.set(`${params.hostname}|${params.email}`, 'fresh_token');
+        return realGet(key);
+      };
+
+      const session = await createCloudSAMLSession({ ...params, sessionCache });
+
+      expect(session.getCookieValue()).toBe('session_sid');
+      expect(getLoginCallsCount()).toBe(0);
+      expect(fetchMock.mock.calls[3][1]!.headers).toMatchObject({
+        Cookie: 'ec_session=fresh_token',
+      });
     });
   });
 

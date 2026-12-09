@@ -21,6 +21,9 @@ import type { ScoutTestConfig } from '../../types';
 import type { Protocol } from '../../playwright/types';
 import type { ScoutLogger } from './logger';
 
+/** Cloud login can be rate limited for about a minute, so Scout retries for longer than the default. */
+const CLOUD_LOGIN_RETRY_BUDGET_MS = 120_000;
+
 // TODO: Add support for serverless projects with different tiers
 // ref https://github.com/elastic/kibana/pull/229919
 const getResourceDirPath = (config: ScoutTestConfig) => {
@@ -62,6 +65,7 @@ export const createSamlSessionManager = (
     hostOptions: createKibanaHostOptions(config),
     log,
     isCloud: config.isCloud,
+    cloudLoginRetryBudgetMs: config.isCloud ? CLOUD_LOGIN_RETRY_BUDGET_MS : undefined,
     cloudHostName: config.cloudHostName,
     supportedRoles: {
       roles: supportedRoles,

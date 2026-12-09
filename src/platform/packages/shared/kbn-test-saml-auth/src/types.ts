@@ -19,6 +19,9 @@ export interface CloudSamlSessionParams {
   log: ToolingLog;
   /** Disk cache for the Cloud session, the session is not reused when it is not set. */
   sessionCache?: CloudSessionCache;
+  /** Bypass the cached Cloud token to force a fresh Cloud login. */
+  forceNewSession?: boolean;
+  cloudLoginRetryBudgetMs?: number;
 }
 
 export interface LocalSamlSessionParams {
@@ -55,6 +58,7 @@ export interface CreateSamlSessionParams {
   email: string;
   password: string;
   log: ToolingLog;
+  retryBudgetMs?: number;
 }
 
 export interface SAMLResponseValueParams {
@@ -87,11 +91,6 @@ export interface UserProfile {
   email: string;
   enabled: boolean;
   elastic_cloud_user: boolean;
-}
-
-export interface RetryParams {
-  attemptsCount: number;
-  attemptDelay: number;
 }
 
 export interface GetSessionByRole {

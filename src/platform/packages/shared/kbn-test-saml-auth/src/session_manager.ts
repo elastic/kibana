@@ -41,6 +41,7 @@ export interface SamlSessionManagerOptions {
   serverless?: SamlSessionManagerServerlessOptions;
   customSamlRealm?: CustomSamlRealmOptions;
   log: ToolingLog;
+  cloudLoginRetryBudgetMs?: number;
 }
 
 /**
@@ -96,6 +97,7 @@ export class SamlSessionManager {
   private readonly cloudHostName?: string;
   private readonly cloudUsersFilePath: string;
   private readonly cloudSessionCache?: CloudSessionCache;
+  private readonly cloudLoginRetryBudgetMs?: number;
   private readonly serverless?: SamlSessionManagerServerlessOptions;
   private readonly customSamlRealm?: CustomSamlRealmOptions;
 
@@ -120,6 +122,7 @@ export class SamlSessionManager {
     this.cloudSessionCache = options.isCloud
       ? createCloudSessionCache({ log: options.log })
       : undefined;
+    this.cloudLoginRetryBudgetMs = options.cloudLoginRetryBudgetMs;
     this.sessionCache = new Map<Role, Session>();
     this.roleToUserMap = new Map<Role, User>();
     this.supportedRoles = options.supportedRoles;
@@ -216,7 +219,12 @@ Set env variable 'TEST_CLOUD=1' to run FTR against your Cloud deployment`
       return this.sessionCache.get(cacheKey)!;
     }
 
-    const session = await this.createSessionForRole(role, organizationRoles, projectRoles);
+    const session = await this.createSessionForRole(
+      role,
+      organizationRoles,
+      projectRoles,
+      forceNewSession
+    );
     this.sessionCache.set(cacheKey, session);
 
     if (forceNewSession) {
@@ -229,7 +237,8 @@ Set env variable 'TEST_CLOUD=1' to run FTR against your Cloud deployment`
   private createSessionForRole = async (
     role: string,
     organizationRoles: string[] = [],
-    projectRoles: string[] = []
+    projectRoles: string[] = [],
+    forceNewSession = false
   ): Promise<Session> => {
     if (this.isCloud) {
       const kbnVersion = await this.getKibanaVersionForCloudSaml();
@@ -261,6 +270,8 @@ Set env variable 'TEST_CLOUD=1' to run FTR against your Cloud deployment`
         kbnVersion,
         log: this.log,
         sessionCache: this.cloudSessionCache,
+        forceNewSession,
+        cloudLoginRetryBudgetMs: this.cloudLoginRetryBudgetMs,
       });
     }
 
