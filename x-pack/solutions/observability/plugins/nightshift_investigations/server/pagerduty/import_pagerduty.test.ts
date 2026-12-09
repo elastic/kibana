@@ -363,6 +363,9 @@ describe('importFromPagerDuty: escalation policies and on-call (first scan)', ()
         source: 'PagerDuty',
         evidence_source: 'pagerduty',
         summary: 'On call through Checkout primary',
+        evidence: expect.stringMatching(
+          /schedule Checkout primary https:\/\/acme\.pagerduty\.com\//
+        ),
       }),
     ]);
     const page = pages.get(toWikiPageId('team', 'checkout'))!;

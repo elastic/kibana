@@ -136,7 +136,10 @@ describe('writeConnectorManifest', () => {
         .find(({ path }) => path === '/workspace/.connector-docs/ownership.md')!
         .content.toString('utf8');
 
-      expect(guide).toContain('# Teams and services (ownership.report)');
+      expect(guide).toContain('# Teams and services (ownership.lookup, ownership.report)');
+      expect(guide).toContain('## Reading (ownership.lookup)');
+      expect(guide).toContain('`where_to_look`');
+      expect(guide).toContain('`impacted`');
       expect(guide).toContain('`evidence_source`: the system you actually read it in');
       expect(guide).toContain('`url`: the exact link you read it on');
       expect(guide).toContain('quoting what the source showed');

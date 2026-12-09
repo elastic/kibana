@@ -204,6 +204,8 @@ export const scanGithub = async ({
 
   const known = knownTeams(await ownership.listTeams(request));
   const ownerOf = new Map<string, string>();
+  // The exact CODEOWNERS file that was read, kept as a link so an agent knows where to look.
+  const codeownersUrlOf = new Map<string, string>();
   let unreadable = 0;
   await mapWithConcurrency(repos, READ_CONCURRENCY, async (repo) => {
     if (progress.signal.aborted) {
@@ -224,6 +226,7 @@ export const scanGithub = async ({
         if (!file) {
           continue;
         }
+        codeownersUrlOf.set(repo.name, file.url ?? `${repo.url}/blob/HEAD/${path}`);
         const [owner] = parseDefaultOwnerTeams(file.text);
         if (owner) {
           ownerOf.set(repo.name, known.get(teamSlug(owner.slug))?.name ?? owner.slug);
@@ -255,7 +258,13 @@ export const scanGithub = async ({
       entity: 'service',
       name: repo.name,
       source: SOURCE,
-      evidence: `GitHub repository ${repo.url}`,
+      evidence: [
+        `GitHub repository ${repo.url}`,
+        codeownersUrlOf.has(repo.name) ? `CODEOWNERS ${codeownersUrlOf.get(repo.name)}` : undefined,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .slice(0, 500),
       evidence_source: 'github',
       ...(owner
         ? { field: 'owner', value: owner, summary: 'Owner from the CODEOWNERS file' }

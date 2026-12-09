@@ -135,6 +135,11 @@ describe('scanGithub', () => {
     expect(orphan).toMatchObject({ status: 'suggested', source: 'GitHub' });
     expect(orphan.owner).toBeUndefined();
     expect(JSON.stringify(orphan)).toContain('https://github.com/elastic/orphan');
+    // The CODEOWNERS file that was read is kept as a link next to the repository.
+    const autoops = services.find(({ name }) => name === 'autoops')!;
+    expect(JSON.stringify(autoops)).toMatch(
+      /CODEOWNERS https:\/\/github\.com\/elastic\/autoops\/blob\//
+    );
     expect(services.map(({ name }) => name)).not.toContain('legacy');
   });
 

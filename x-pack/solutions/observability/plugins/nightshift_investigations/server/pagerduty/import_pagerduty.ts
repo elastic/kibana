@@ -134,7 +134,13 @@ const recordEscalation = async ({
   for (const { name, entries } of byTeam.values()) {
     entries.sort((a, b) => a.policy.name.localeCompare(b.policy.name));
     const [first] = entries;
-    const schedules = [...first.schedules.values()].map(({ name: schedule }) => schedule);
+    const scheduleEntries = [...first.schedules.values()];
+    const schedules = scheduleEntries.map(({ name: schedule }) => schedule);
+    // Schedule names and page links only, never who is on call.
+    const scheduleLinks = scheduleEntries
+      .filter(({ url: scheduleUrl }) => scheduleUrl)
+      .slice(0, 3)
+      .map(({ name: schedule, url: scheduleUrl }) => `schedule ${schedule} ${scheduleUrl}`);
     const url = asHttps(first.policy.html_url);
     observations.push({
       entity: 'team',
@@ -142,10 +148,12 @@ const recordEscalation = async ({
       field: 'pagerduty',
       value: first.policy.name,
       source: 'PagerDuty',
-      evidence: `PagerDuty escalation policy: ${first.policy.name}${url ? ` ${url}` : ''}`.slice(
-        0,
-        500
-      ),
+      evidence: [
+        `PagerDuty escalation policy: ${first.policy.name}${url ? ` ${url}` : ''}`,
+        ...scheduleLinks,
+      ]
+        .join('; ')
+        .slice(0, 500),
       evidence_source: 'pagerduty',
       summary:
         schedules.length > 0

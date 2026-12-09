@@ -24,6 +24,11 @@ describe('isAllowedBuiltinTool', () => {
     expect(isAllowedBuiltinTool('agentic_investigations.set_hypotheses')).toBe(true);
   });
 
+  it('allows the Nightshift ownership tools', () => {
+    expect(isAllowedBuiltinTool('platform.nightshift.ownership.report')).toBe(true);
+    expect(isAllowedBuiltinTool('platform.nightshift.ownership.lookup')).toBe(true);
+  });
+
   it('allows the proposals tools', () => {
     expect(isAllowedBuiltinTool('proposals.create')).toBe(true);
   });

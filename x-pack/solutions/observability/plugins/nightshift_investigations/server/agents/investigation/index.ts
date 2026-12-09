@@ -30,6 +30,7 @@ import decisionTreesSection from './instructions/decision_trees.text';
 // The reply rules live in their own file so a change to them runs the writeup eval on the PR.
 import responseStyleSection from './instructions/response_style.md.text';
 import { OWNERSHIP_REPORT_TOOL_ID } from '../../tools/ownership_report/tool';
+import { OWNERSHIP_LOOKUP_TOOL_ID } from '../../tools/ownership_lookup/tool';
 import { TIME_CONVERTER_TOOL_ID } from '../../tools/time_converter/tool';
 import { SLACK_READ_TOOL_ID } from '../../tools/slack_read/tool';
 import knowledgeWikiSection from './instructions/knowledge_wiki.text';
@@ -235,6 +236,8 @@ export const buildNightshiftAgentConfiguration = ({
             SLACK_READ_TOOL_ID,
             // Reports what the agent saw about teams and services. It can only suggest.
             OWNERSHIP_REPORT_TOOL_ID,
+            // Where to look for a service or team: its owner, contacts and links. Read-only.
+            OWNERSHIP_LOOKUP_TOOL_ID,
           ],
         },
       ],

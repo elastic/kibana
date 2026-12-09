@@ -1,4 +1,4 @@
-# Teams and services (ownership.report)
+# Teams and services (ownership.lookup, ownership.report)
 
 Use for: telling Nightshift what you read about who owns a service, or how to reach a team. Not for:
 accepting, editing or dismissing anything. `ownership.report` is a tool you call directly, not a
@@ -50,3 +50,21 @@ source, or reports a guess.
 
 Say what you found, quoting the evidence and both values (recorded and seen). Say a person decides,
 and that it is on the investigation's overview with Accept and Keep current. Do not repeat it.
+
+## Reading (ownership.lookup)
+
+`ownership.lookup` is a tool you call directly. It only reads. Call it before you search blindly
+for who owns a service, where its code or runbook is, or how to reach its team.
+
+- No input: it covers this investigation's services and teams. Each has a `role`: `subject` (what the
+  investigation is about) or `impacted` (what it affects), subject first. `include` narrows it
+  (`subject`, `impacted` or `all`). Name `services` or `teams` to look up others (`requested`).
+- `state` is `confirmed` (a person accepted it), `known`, `suggested` or `not recorded`. A suggested
+  record is a hint, not a fact: check it where you read it. `not recorded` means Nightshift has
+  nothing: do not invent an owner.
+- `owner_team` and `contacts` (`slack_channel`, `email`, `pagerduty`, `reached_via`) say where each
+  was seen and how fresh it is. Schedule names and links only: never who is on call.
+- `where_to_look` is an ordered list of pointers: `label`, `url`, `source`, `kind` (`repo`,
+  `codeowners`, `docs`, `runbook`, `alerts`, `dashboard`, `incidents`, `page`) and `last_seen_at`.
+  They are links, not copies: open them through the connected sources (GitHub, PagerDuty, Rootly)
+  and read the current content there. A link can be stale: say so if it fails.

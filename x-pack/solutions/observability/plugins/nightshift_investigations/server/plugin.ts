@@ -114,6 +114,7 @@ import { registerAssistantAgentType } from './agents/assistant';
 import { getInvestigatorConnectorIds } from './agents/assistant/inherited_connectors';
 import { createDecisionTreeTools } from './tools/decision_tree';
 import { createOwnershipReportTool } from './tools/ownership_report/tool';
+import { createOwnershipLookupTool } from './tools/ownership_lookup/tool';
 import { createTimeConverterTool } from './tools/time_converter/tool';
 import { createSlackReadTool } from './tools/slack_read/tool';
 import { createSandboxBashTool } from './tools/sandbox_bash/tool';
@@ -506,6 +507,14 @@ export class NightshiftInvestigationsPlugin implements Plugin<
       plugins.agentBuilder.tools.register(createTimeConverterTool());
       plugins.agentBuilder.tools.register(
         createOwnershipReportTool({ getOwnership: () => this.ownershipClient })
+      );
+      plugins.agentBuilder.tools.register(
+        createOwnershipLookupTool({
+          getOwnership: () => this.ownershipClient,
+          getConversations: async (request) =>
+            this.agentBuilder?.conversations.getScopedClient({ request }),
+          getAgenticInvestigations: () => this.agenticInvestigations,
+        })
       );
       const sandboxToolAvailability = createSandboxToolAvailability({
         getDeps: () => ({ featureFlags: this.featureFlags, security: this.securityStart }),
