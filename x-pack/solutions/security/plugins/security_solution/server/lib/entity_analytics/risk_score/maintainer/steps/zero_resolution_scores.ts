@@ -25,6 +25,10 @@ const ZERO_SCORE: Omit<ParsedResolutionScore, 'resolution_target_id'> = {
   related_entities: [],
 };
 
+/**
+ * Zeroing of resolution scores is needed for single-entity recalculation only. A full run does it
+ * in its reset-to-zero stage.
+ */
 export async function zeroResolutionScores(
   scoring: ResolutionScoring,
   targetIds: string[]

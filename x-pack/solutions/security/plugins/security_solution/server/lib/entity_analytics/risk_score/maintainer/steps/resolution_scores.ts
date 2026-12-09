@@ -97,6 +97,12 @@ export function resolutionPageLimit(pageSize: number): number {
   return Math.min(pageSize, MAX_RESOLUTION_TARGETS_PER_PAGE);
 }
 
+/**
+ * Yields the alias rows of one page at a time. A page holds whole resolution groups, because the
+ * score of a target needs all its aliases and a split group would be scored twice, each time from
+ * part of its aliases. The last group of a fetch may continue in the next fetch, so it waits for
+ * the next page.
+ */
 export async function* resolutionPages(
   scoring: ResolutionScoring,
   aliasFilter: QueryDslQueryContainer,
@@ -153,7 +159,7 @@ async function fetchUntilFullGroup(
   return fetchUntilFullGroup(fetchNextAliases, {
     rows: [...cursor.rows, ...batch.entities.flatMap(aliasWithTarget)],
     searchAfter: batch.nextSearchAfter,
-    storeDone: batch.nextSearchAfter === undefined,
+    storeDone: !batch.nextSearchAfter,
   });
 }
 
