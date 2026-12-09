@@ -44,8 +44,8 @@ const chatTab: ConnectAgentTab = {
     defaultMessage: 'Chat',
   }),
   description: i18n.translate(
-    'xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.chatDescription',
-    { defaultMessage: 'Let Agent Builder agents use this index in chat.' }
+    'xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.chatTabDescription',
+    { defaultMessage: 'Let Chat agents use this index.' }
   ),
 };
 

@@ -92,7 +92,7 @@ describe('ChatAgentsField', () => {
 
   it.each([
     ['memoryOff' as const, 'Memory is off'],
-    ['experimentalFeaturesOff' as const, 'Agent Builder experimental features are off'],
+    ['experimentalFeaturesOff' as const, 'Chat experimental features are off'],
   ])('warns and turns the field off with %s', (disabledReason, title) => {
     renderField(createChatAgents({ disabledReason, hasChanges: true }));
 

@@ -33,8 +33,8 @@ const saveLabel = i18n.translate('xpack.contextEngine.chatAgents.save', {
   defaultMessage: 'Save',
 });
 
-const loadErrorText = i18n.translate('xpack.contextEngine.chatAgents.loadError', {
-  defaultMessage: 'Unable to load Agent Builder agents.',
+const loadErrorText = i18n.translate('xpack.contextEngine.chatAgents.loadChatAgentsError', {
+  defaultMessage: 'Unable to load Chat agents.',
 });
 
 const noEditableAgentsText = i18n.translate('xpack.contextEngine.chatAgents.noEditableAgents', {
@@ -52,12 +52,12 @@ const disabledTexts: Record<ChatAgentsDisabledReason, { title: string; text: str
     }),
   },
   experimentalFeaturesOff: {
-    title: i18n.translate('xpack.contextEngine.chatAgents.experimentalFeaturesOffTitle', {
-      defaultMessage: 'Agent Builder experimental features are off',
+    title: i18n.translate('xpack.contextEngine.chatAgents.chatExperimentalFeaturesOffTitle', {
+      defaultMessage: 'Chat experimental features are off',
     }),
-    text: i18n.translate('xpack.contextEngine.chatAgents.experimentalFeaturesOffText', {
+    text: i18n.translate('xpack.contextEngine.chatAgents.chatExperimentalFeaturesOffText', {
       defaultMessage:
-        'Agents use this index in chat only when Agent Builder experimental features are on. Turn them on in Advanced Settings.',
+        'Agents use this index only when Chat experimental features are on. Turn on "Elastic Agent Builder: Experimental Features" in Advanced Settings.',
     }),
   },
 };

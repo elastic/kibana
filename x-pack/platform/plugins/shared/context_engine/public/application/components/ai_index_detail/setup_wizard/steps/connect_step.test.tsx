@@ -87,19 +87,19 @@ describe('connectStep content', () => {
     renderStep();
 
     expect(screen.getByTestId('contextSetupWizardPanel-connect')).toHaveTextContent(
-      'Pick Agent Builder agents, or connect the agent you build or a coding agent.'
+      'Pick Chat agents, or connect the agent you build or a coding agent.'
     );
     expect(connectStep.texts.description).not.toMatch(/Claude Code|Cursor|Codex/);
   });
 
-  it('does not offer Agent Builder agents in the description without the Chat tab', () => {
+  it('does not offer Chat agents in the description without the Chat tab', () => {
     useChatAgents.mockReturnValue(createChatAgents({ isAvailable: false }));
     renderStep();
 
     expect(screen.queryByTestId('contextOnboardingAgentTab-chat')).not.toBeInTheDocument();
     const panel = screen.getByTestId('contextSetupWizardPanel-connect');
     expect(panel).toHaveTextContent('Connect the agent you build, or a coding agent.');
-    expect(panel).not.toHaveTextContent('Pick Agent Builder agents');
+    expect(panel).not.toHaveTextContent('Pick Chat agents');
   });
 
   it('offers Skip, not Continue, before the first memory', () => {

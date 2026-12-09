@@ -96,10 +96,13 @@ export const connectStep: SetupWizardStep = {
     title: i18n.translate('xpack.contextEngine.setupWizard.connect.title', {
       defaultMessage: 'Connect your agent',
     }),
-    description: i18n.translate('xpack.contextEngine.setupWizard.connect.descriptionWithChat', {
-      defaultMessage:
-        'Your agent saves what it learns to this index and looks up what the index knows. Pick Agent Builder agents, or connect the agent you build or a coding agent.',
-    }),
+    description: i18n.translate(
+      'xpack.contextEngine.setupWizard.connect.descriptionWithChatAgents',
+      {
+        defaultMessage:
+          'Your agent saves what it learns to this index and looks up what the index knows. Pick Chat agents, or connect the agent you build or a coding agent.',
+      }
+    ),
     docsLinkLabel: i18n.translate('xpack.contextEngine.setupWizard.connect.docsLink', {
       defaultMessage: 'Connect an agent',
     }),

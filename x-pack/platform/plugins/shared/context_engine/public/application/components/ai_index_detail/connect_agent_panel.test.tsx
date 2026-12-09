@@ -273,9 +273,7 @@ describe('ConnectAgentPanel', () => {
       const chatTab = screen.getByTestId('contextOnboardingAgentTab-chat');
       expect(chatTab).toHaveTextContent('Chat');
       expect(chatTab).toHaveAttribute('aria-selected', 'true');
-      expect(
-        screen.getByText('Let Agent Builder agents use this index in chat.')
-      ).toBeInTheDocument();
+      expect(screen.getByText('Let Chat agents use this index.')).toBeInTheDocument();
       expect(screen.getByTestId('contextChatAgentsField')).toBeInTheDocument();
       expect(screen.getByTestId('contextChatAgentsSave')).toBeInTheDocument();
       expect(screen.queryByTestId('contextOnboardingPromptCodeBlock')).not.toBeInTheDocument();
