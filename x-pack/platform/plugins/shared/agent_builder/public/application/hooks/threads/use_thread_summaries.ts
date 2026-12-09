@@ -13,6 +13,7 @@ import { useAgentBuilderServices } from '../use_agent_builder_service';
 import { useIsThreadsEnabled } from './use_is_threads_enabled';
 
 const POLL_INTERVAL_MS = 5_000;
+const PENDING_TITLE_POLL_WINDOW_MS = 5 * 60 * 1000;
 
 const isAccessOrNotFoundError = (httpError: IHttpFetchError | null): boolean => {
   const status = httpError?.response?.status;
@@ -28,9 +29,13 @@ const hasPendingTitle = (summaries?: ReadonlyMap<string, ThreadSummary>): boolea
   if (!summaries) {
     return false;
   }
+  const now = Date.now();
   for (const summary of summaries.values()) {
     if (summary.message_count > 0 && !summary.title.trim()) {
-      return true;
+      const updatedAt = Date.parse(summary.updated_at);
+      if (!Number.isNaN(updatedAt) && now - updatedAt < PENDING_TITLE_POLL_WINDOW_MS) {
+        return true;
+      }
     }
   }
   return false;

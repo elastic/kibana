@@ -105,13 +105,20 @@ describe('useThreadSummaries', () => {
     expect(listThreads).toHaveBeenCalledTimes(1);
   });
 
-  it('polls every 5 seconds while a thread with messages awaits a title, then stops', async () => {
+  it('polls every 5 seconds while a recent thread with messages awaits a title, then stops', async () => {
     jest.useFakeTimers();
-    const untitled = createThreadSummary({ id: 'thread-1', title: '   ', message_count: 1 });
+    jest.setSystemTime(new Date('2026-12-08T12:00:00.000Z'));
+    const untitled = createThreadSummary({
+      id: 'thread-1',
+      title: '   ',
+      message_count: 1,
+      updated_at: '2026-12-08T11:59:30.000Z',
+    });
     const titled = createThreadSummary({
       id: 'thread-1',
       title: 'Generated title',
       message_count: 2,
+      updated_at: '2026-12-08T12:00:05.000Z',
     });
     listThreads.mockResolvedValueOnce({ results: [untitled] }).mockResolvedValue({
       results: [titled],
@@ -136,6 +143,67 @@ describe('useThreadSummaries', () => {
     });
 
     expect(listThreads).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops polling for a missing title once the poll window expires', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-08T12:00:00.000Z'));
+    const untitled = createThreadSummary({
+      id: 'thread-1',
+      title: '',
+      message_count: 1,
+      updated_at: '2026-12-08T11:55:08.000Z',
+    });
+    listThreads.mockResolvedValue({ results: [untitled] });
+
+    const { result } = renderHook(() => useThreadSummaries({ parentConversationId: 'parent-1' }), {
+      wrapper,
+    });
+
+    await waitFor(() => expect(result.current.summariesById?.get('thread-1')).toEqual(untitled));
+    expect(listThreads).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      jest.advanceTimersByTime(5_000);
+    });
+    await waitFor(() => expect(listThreads).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      jest.advanceTimersByTime(5_000);
+    });
+    await waitFor(() => expect(listThreads).toHaveBeenCalledTimes(3));
+
+    await act(async () => {
+      jest.advanceTimersByTime(15_000);
+    });
+    expect(listThreads).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not poll for a missing title when the thread is already older than the poll window', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-08T12:00:00.000Z'));
+    const staleUntitled = createThreadSummary({
+      id: 'thread-1',
+      title: '',
+      message_count: 1,
+      updated_at: '2026-12-08T11:55:00.000Z',
+    });
+    listThreads.mockResolvedValue({ results: [staleUntitled] });
+
+    const { result } = renderHook(() => useThreadSummaries({ parentConversationId: 'parent-1' }), {
+      wrapper,
+    });
+
+    await waitFor(() =>
+      expect(result.current.summariesById?.get('thread-1')).toEqual(staleUntitled)
+    );
+    expect(listThreads).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      jest.advanceTimersByTime(15_000);
+    });
+
+    expect(listThreads).toHaveBeenCalledTimes(1);
   });
 
   it('polls every 5 seconds for a shared conversation even when threads have titles', async () => {
