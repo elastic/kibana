@@ -111,5 +111,6 @@ fileGroups:
     - server/**/*.json
     - scripts/**/*
     - test/scout_agent_builder/**/*
+    - test/scout_ebt_helpers/**/*
     - '!target/**/*'
 tasks: {}
