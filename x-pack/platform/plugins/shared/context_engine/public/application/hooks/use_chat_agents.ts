@@ -48,8 +48,12 @@ export interface ChatAgents {
   save: () => Promise<boolean>;
 }
 
-const isEditable = ({ readonly, permissions }: AgentBuilderAgent): boolean =>
-  !readonly && permissions.update_agent;
+// `update_agent` follows only the agent's access mode, so a public agent says true even for a
+// user without the "manage agents" privilege, whose update would fail.
+const isEditable =
+  (canManageAgents: boolean) =>
+  ({ readonly, permissions }: AgentBuilderAgent): boolean =>
+    canManageAgents && !readonly && permissions.update_agent;
 
 const hasAiIndex = ({ configuration }: AgentBuilderAgent, aiIndexId: string): boolean =>
   configuration.ai_indices?.includes(aiIndexId) ?? false;
@@ -78,6 +82,7 @@ export const useChatAgents = (
   const isMemoryEnabled = useMemoryEnabled();
   const isExperimentalEnabled = useAgentBuilderExperimentalFeatures();
   const isAvailable = application.capabilities.agentBuilder?.show === true;
+  const canManageAgents = application.capabilities.agentBuilder?.manageAgents === true;
   const queryKey = contextEngineQueryKeys.agentBuilder.agents();
 
   const { data, isLoading, error } = useQuery<ListAgentBuilderAgentsResponse, Error>({
@@ -93,15 +98,16 @@ export const useChatAgents = (
 
   const { editableAgents, savedIds, lockedAgentNames, hasConnectedAgent } = useMemo(() => {
     const agents = data?.results ?? [];
-    const editable = agents.filter(isEditable);
+    const canEdit = isEditable(canManageAgents);
+    const editable = agents.filter(canEdit);
     const connected = agents.filter((agent) => hasAiIndex(agent, aiIndexId));
     return {
       editableAgents: editable,
       savedIds: editable.filter((agent) => hasAiIndex(agent, aiIndexId)).map(({ id }) => id),
-      lockedAgentNames: connected.filter((agent) => !isEditable(agent)).map(getAgentName),
+      lockedAgentNames: connected.filter((agent) => !canEdit(agent)).map(getAgentName),
       hasConnectedAgent: connected.length > 0,
     };
-  }, [data, aiIndexId]);
+  }, [data, aiIndexId, canManageAgents]);
 
   const selectedIds = draftIds ?? savedIds;
   const selectedIdSet = new Set(selectedIds);

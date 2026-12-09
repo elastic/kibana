@@ -52,6 +52,7 @@ const setup = ({
   agents = AGENTS,
   serverAgents = agents,
   canReadAgentBuilder = true,
+  canManageAgents = true,
   isExperimentalEnabled = true,
 }: Partial<{
   /** What the agent list returns. */
@@ -59,12 +60,13 @@ const setup = ({
   /** What reading one agent returns, when it changed after the list loaded. */
   serverAgents: AgentBuilderAgent[];
   canReadAgentBuilder: boolean;
+  canManageAgents: boolean;
   isExperimentalEnabled: boolean;
 }> = {}) => {
   const core = coreMock.createStart();
   core.application.capabilities = {
     ...core.application.capabilities,
-    agentBuilder: { show: canReadAgentBuilder },
+    agentBuilder: { show: canReadAgentBuilder, manageAgents: canManageAgents },
   };
   core.settings.client.get.mockReturnValue(isExperimentalEnabled);
   core.settings.client.get$.mockReturnValue(of(isExperimentalEnabled));
@@ -205,6 +207,18 @@ describe('useChatAgents', () => {
     });
     expect(result.current.selectedIds).toEqual(['connected', 'free']);
     expect(result.current.hasChanges).toBe(true);
+  });
+
+  it('offers no agents without the manage agents privilege, and names the ones with this AI index', async () => {
+    const { result } = setup({ canManageAgents: false });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.isAvailable).toBe(true);
+    expect(result.current.options).toEqual([]);
+    expect(result.current.selectedIds).toEqual([]);
+    expect(result.current.lockedAgentNames).toEqual(['Agent connected', 'Agent shared']);
+    expect(result.current.hasConnectedAgent).toBe(true);
   });
 
   it('is not available without Agent Builder access, and loads no agents', () => {
