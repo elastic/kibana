@@ -1,5 +1,5 @@
 ---
-navigation_title: "SSH"
+navigation_title: "SSH Host"
 type: reference
 description: "Use the SSH connector to run a shell command or transfer a file on a remote host as a saved SSH account."
 applies_to:
@@ -7,7 +7,7 @@ applies_to:
   serverless: preview
 ---
 
-# SSH connector [ssh-action-type]
+# SSH Host connector [ssh-action-type]
 
 The SSH connector opens an SSH session from {{kib}} to a remote host. A workflow or an agent can run a shell command or transfer a file as the account saved on the connector.
 
