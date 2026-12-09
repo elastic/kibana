@@ -55,11 +55,7 @@ import type {
   SearchEmbeddableStateManager,
 } from './types';
 import type { StoredTableSettings } from '../../common/session/search_and_table_mapping';
-import {
-  toPanelTabAttributes,
-  withSearchSource,
-  withTableSettings,
-} from './utils/panel_tab';
+import { toPanelTabAttributes, withSearchSource, withTableSettings } from './utils/panel_tab';
 
 const initializeSearchSource = async (
   discoverServices: DiscoverServices,
