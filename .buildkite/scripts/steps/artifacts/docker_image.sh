@@ -7,10 +7,16 @@ set -euo pipefail
 source .buildkite/scripts/steps/artifacts/env.sh
 source .buildkite/scripts/common/util.sh
 
-GCS_SA_CDN_EMAIL="$(vault_get gcs-sa-cdn-prod email)"
-GCS_SA_CDN_BUCKET="$(vault_get gcs-sa-cdn-prod bucket)"
-GCS_SA_CDN_URL="$(vault_get gcs-sa-cdn-prod cdn)"
-GCS_SA_CDN_AUDIENCE="$(vault_get gcs-sa-cdn-prod audience)"
+# Only publish-tier pipelines may upload to the production CDN; PR builds use a separate bucket
+if [[ "$(docker_registry_tier)" == "publish" ]]; then
+  CDN_VAULT_PATH="kv/ci-shared/kibana/publish/cdn"
+else
+  CDN_VAULT_PATH="kv/ci-shared/kibana/pr/cdn"
+fi
+GCS_SA_CDN_EMAIL="$(retry 5 5 vault kv get -field=email "$CDN_VAULT_PATH")"
+GCS_SA_CDN_BUCKET="$(retry 5 5 vault kv get -field=bucket "$CDN_VAULT_PATH")"
+GCS_SA_CDN_URL="$(retry 5 5 vault kv get -field=cdn "$CDN_VAULT_PATH")"
+GCS_SA_CDN_AUDIENCE="$(retry 5 5 vault kv get -field=audience "$CDN_VAULT_PATH")"
 
 GIT_ABBREV_COMMIT=${BUILDKITE_COMMIT:0:12}
 if [[ "${BUILDKITE_PULL_REQUEST:-false}" == "false" ]]; then
