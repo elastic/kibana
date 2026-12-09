@@ -319,8 +319,6 @@ export const initUiSettings = (
     // position: the Advanced Settings UI displays settings in server registration order,
     // not by the `order` field.
     [ENABLE_ATTACK_DISCOVERY_WORKFLOWS_SETTING]: attackDiscoveryWorkflowsSetting,
-    [AI_AGENT_SESSIONS_STORE_SETTING]: aiAgentSessionsStoreSetting,
-    [AI_POLICY_RISK_SETTING]: aiPolicyRiskSetting,
     [ENABLE_ASSET_INVENTORY_SETTING]: {
       name: i18n.translate('xpack.securitySolution.uiSettings.enableAssetInventoryLabel', {
         defaultMessage: 'Enable Security Asset Inventory',
@@ -339,6 +337,8 @@ export const initUiSettings = (
       solutionViews: ['classic', 'security'],
       technicalPreview: true,
     },
+    [AI_AGENT_SESSIONS_STORE_SETTING]: aiAgentSessionsStoreSetting,
+    [AI_POLICY_RISK_SETTING]: aiPolicyRiskSetting,
     [ENABLE_SIEM_READINESS_SETTING]: {
       name: i18n.translate('xpack.securitySolution.uiSettings.enableSiemReadinessLabel', {
         defaultMessage: 'Enable SIEM Readiness',
