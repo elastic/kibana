@@ -137,6 +137,7 @@ type GlobalStateLogExtractionOverrides = Partial<{
   excludedIndexPatterns: string[];
   additionalIndexPatterns: string[];
   docsLimit: number;
+  ingestConcurrency: number;
 }>;
 
 function createMockGlobalStateClient(
@@ -149,6 +150,7 @@ function createMockGlobalStateClient(
 > {
   const logsExtraction = LogExtractionConfig.parse({
     docsLimit: logExtractionOverrides?.docsLimit ?? 10000,
+    ingestConcurrency: logExtractionOverrides?.ingestConcurrency,
     additionalIndexPatterns: logExtractionOverrides?.additionalIndexPatterns ?? [],
     excludedIndexPatterns: logExtractionOverrides?.excludedIndexPatterns ?? [],
     lookbackPeriod: logExtractionOverrides?.lookbackPeriod ?? '3h',
@@ -917,6 +919,39 @@ describe('LogsExtractionClient', () => {
         error: { message: testError.message, action: 'extractLogs' },
       });
     });
+
+    it.each([
+      ['by default', undefined, 2],
+      ['as set in the store-wide config', 1, 1],
+    ])(
+      'writes entity pages with the ingest concurrency %s',
+      async (_label, ingestConcurrency, expected) => {
+        ({ client, mockDataViewsService, mockEngineDescriptorClient } = createTestContext({
+          ingestConcurrency,
+        }));
+        mockEngineDescriptorClient.findOrThrow.mockResolvedValue(
+          createMockEngineDescriptor('user') as Awaited<
+            ReturnType<EngineDescriptorClient['findOrThrow']>
+          >
+        );
+        mockDataViewsService.get.mockResolvedValue({
+          getIndexPattern: jest.fn().mockReturnValue('logs-*'),
+        } as any);
+        mockExtractSuccessSequence({
+          columns: [
+            { name: '@timestamp', type: 'date' },
+            { name: HASHED_ID_FIELD, type: 'keyword' },
+          ],
+          values: [['2024-01-02T10:00:00.000Z', 'hash1']],
+        });
+
+        await client.extractLogs('user');
+
+        expect(mockIngestEntities).toHaveBeenCalledWith(
+          expect.objectContaining({ concurrency: expected })
+        );
+      }
+    );
 
     it('should handle errors from ingestEntities', async () => {
       const mockEsqlResponse: ESQLSearchResponse = {

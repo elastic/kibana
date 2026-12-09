@@ -80,6 +80,21 @@ describe('LogExtractionTypeOverride', () => {
   });
 });
 
+describe('ingestConcurrency', () => {
+  it('is settable store-wide, between 1 and 8', () => {
+    expect(LogExtractionOverride.safeParse({ ingestConcurrency: 1 }).success).toBe(true);
+    expect(LogExtractionOverride.safeParse({ ingestConcurrency: 8 }).success).toBe(true);
+    expect(LogExtractionOverride.safeParse({ ingestConcurrency: 0 }).success).toBe(false);
+    expect(LogExtractionOverride.safeParse({ ingestConcurrency: 9 }).success).toBe(false);
+    expect(LogExtractionOverride.safeParse({ ingestConcurrency: 1.5 }).success).toBe(false);
+  });
+
+  it('is not settable per entity type: the write is shared by all of them', () => {
+    const result = LogExtractionTypeOverride.safeParse({ ingestConcurrency: 4 });
+    expect(result.success && result.data).not.toHaveProperty('ingestConcurrency');
+  });
+});
+
 describe('LogExtractionOverride', () => {
   it('accepts fieldHistoryLength, unlike LogExtractionTypeOverride', () => {
     expect(LogExtractionOverride.safeParse({ fieldHistoryLength: 10 }).success).toBe(true);

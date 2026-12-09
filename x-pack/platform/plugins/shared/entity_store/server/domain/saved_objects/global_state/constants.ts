@@ -23,6 +23,10 @@ export const LOG_EXTRACTION_MAX_TIME_WINDOW_SIZE_DEFAULT = '15m';
 // Max total raw log documents to process per task run; 0 = no cap
 export const LOG_EXTRACTION_MAX_LOGS_PER_WINDOW_DEFAULT = 100_000;
 export const LOG_EXTRACTION_CAP_BEHAVIOR_DEFAULT = 'drop' as const;
+// Bulk requests one write sends at the same time. 1 sends them one after another. Store-wide only,
+// as a safety valve: set it back to 1 if the cluster shows write rejections or dropped documents.
+export const LOG_EXTRACTION_INGEST_CONCURRENCY_DEFAULT = 2;
+export const LOG_EXTRACTION_INGEST_CONCURRENCY_MAX = 8;
 
 export const MAX_EXCLUDED_USER_NAMES = 200;
 
@@ -58,6 +62,7 @@ export const LogExtractionObj = lazySchema(() =>
     maxTimeWindowSize: durationString,
     maxLogsPerWindow: z.number().int().min(0),
     maxLogsPerWindowCapBehavior: z.enum(['defer', 'drop']),
+    ingestConcurrency: z.number().int().min(1).max(LOG_EXTRACTION_INGEST_CONCURRENCY_MAX),
   })
 );
 
@@ -84,7 +89,12 @@ export const LogExtractionOverride = lazySchema(() =>
 export type LogExtractionTypeOverride = z.infer<typeof LogExtractionTypeOverride>;
 /** Per entity-type override layer, stored on the engine descriptor. Drops the two fields that are never read at runtime. */
 export const LogExtractionTypeOverride = lazySchema(() =>
-  z.object(nullishFields(LogExtractionObj.omit({ timeout: true, fieldHistoryLength: true }).shape))
+  z.object(
+    nullishFields(
+      LogExtractionObj.omit({ timeout: true, fieldHistoryLength: true, ingestConcurrency: true })
+        .shape
+    )
+  )
 );
 
 /** Minimum allowed sampling rate: 10 % of documents. Zero is excluded to prevent accidentally
@@ -112,6 +122,7 @@ export const NonPriorityLogExtractionTypeOverride = lazySchema(() =>
         fieldHistoryLength: true,
         additionalIndexPatterns: true,
         excludedIndexPatterns: true,
+        ingestConcurrency: true,
       }).shape
     ),
     samplingRate: z.number().min(MIN_SAMPLING_RATE).max(1).nullable().optional(),
@@ -138,6 +149,7 @@ export const LATEST_LOG_EXTRACTION_DEFAULTS = {
   maxTimeWindowSize: LOG_EXTRACTION_MAX_TIME_WINDOW_SIZE_DEFAULT,
   maxLogsPerWindow: LOG_EXTRACTION_MAX_LOGS_PER_WINDOW_DEFAULT,
   maxLogsPerWindowCapBehavior: LOG_EXTRACTION_CAP_BEHAVIOR_DEFAULT,
+  ingestConcurrency: LOG_EXTRACTION_INGEST_CONCURRENCY_DEFAULT,
 } satisfies z.infer<typeof LogExtractionObj>;
 
 // schema for defaults
@@ -162,6 +174,7 @@ export const LogExtractionConfig = lazySchema(() => {
     maxLogsPerWindowCapBehavior: base.maxLogsPerWindowCapBehavior.default(
       defaults.maxLogsPerWindowCapBehavior
     ),
+    ingestConcurrency: base.ingestConcurrency.default(defaults.ingestConcurrency),
   });
 });
 

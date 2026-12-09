@@ -24,6 +24,8 @@ export const LEGACY_LOG_EXTRACTION_DEFAULTS = {
   maxTimeWindowSize: '15m',
   maxLogsPerWindow: 100_000,
   maxLogsPerWindowCapBehavior: 'drop',
+  // Not a stored default: documents of that era never held it. The old write sent one bulk at a time.
+  ingestConcurrency: 1,
 } as const satisfies LogExtractionConfig;
 
 const omitEqualToBaseline = (

@@ -541,7 +541,13 @@ export class LogsExtractionClient {
     logsCapApplied: boolean;
     logsProcessed: number;
   }> {
-    const { docsLimit, maxLogsPerPage, maxLogsPerWindow, maxLogsPerWindowCapBehavior } = config;
+    const {
+      docsLimit,
+      maxLogsPerPage,
+      maxLogsPerWindow,
+      maxLogsPerWindowCapBehavior,
+      ingestConcurrency,
+    } = config;
     const samplingRateOverride = config.samplingRate;
 
     if (opts?.specificWindow) {
@@ -556,6 +562,7 @@ export class LogsExtractionClient {
         fromDateISO,
         toDateISO,
         docsLimit,
+        ingestConcurrency,
         maxLogsPerPage,
         maxLogsPerWindow,
         entityDefinition,
@@ -643,6 +650,7 @@ export class LogsExtractionClient {
         fromDateISO: currentFromDateISO,
         toDateISO,
         docsLimit,
+        ingestConcurrency,
         maxLogsPerPage,
         maxLogsPerWindow: remainingCap,
         entityDefinition,
@@ -758,6 +766,7 @@ export class LogsExtractionClient {
     fromDateISO,
     toDateISO,
     docsLimit,
+    ingestConcurrency,
     maxLogsPerPage,
     maxLogsPerWindow,
     entityDefinition,
@@ -775,6 +784,7 @@ export class LogsExtractionClient {
     fromDateISO: string;
     toDateISO: string;
     docsLimit: number;
+    ingestConcurrency: number;
     maxLogsPerPage: number;
     maxLogsPerWindow: number;
     entityDefinition: GatedEntityDefinition<ManagedEntityDefinition>;
@@ -1004,6 +1014,7 @@ export class LogsExtractionClient {
             latestIndex,
             entityDefinition,
             docsLimit: effectiveDocsLimit,
+            ingestConcurrency,
             fromDateISO,
             toDateISO,
             logsPageCursorStart,
@@ -1144,6 +1155,7 @@ export class LogsExtractionClient {
     latestIndex,
     entityDefinition,
     docsLimit,
+    ingestConcurrency,
     fromDateISO,
     toDateISO,
     logsPageCursorStart,
@@ -1160,6 +1172,7 @@ export class LogsExtractionClient {
     latestIndex: string;
     entityDefinition: GatedEntityDefinition<ManagedEntityDefinition>;
     docsLimit: number;
+    ingestConcurrency: number;
     fromDateISO: string;
     toDateISO: string;
     logsPageCursorStart: LogSlicePaginationParams | undefined;
@@ -1242,6 +1255,9 @@ export class LogsExtractionClient {
         logger: this.logger,
         signal: opts?.signal,
         refresh: true,
+        // Bulk chunks of one page sent at the same time. A page is two or three 5 MB chunks, so the
+        // value only matters up to that. It is a store-wide setting so it can be set back to 1.
+        concurrency: ingestConcurrency,
         onDropped: () => entityStoreMetrics.extractionBulkDropped.add(1, metricAttributes),
       });
       entityStoreMetrics.extractionIngestDurationMs.record(

@@ -16,7 +16,10 @@ import { waitForTaskToComplete } from './wait_for_task';
 import type { WaitForTaskOptions } from './wait_for_task';
 import { BulkDropAggregator } from './bulk_drop_aggregator';
 
-const BATCH_SIZE = 5 * 1024 * 1024; // 5MB
+/** Size at which the bulk helper sends a chunk. A page of 10,000 entities is two or three chunks. */
+export const DEFAULT_INGEST_FLUSH_BYTES = 5 * 1024 * 1024; // 5MB
+/** Bulk chunks in flight at the same time for one call. 1 sends the chunks one after another. */
+export const DEFAULT_INGEST_CONCURRENCY = 1;
 const RETRY_ON_CONFLICT = 3;
 
 export interface UpdateByQueryWithScriptOptions {
@@ -85,6 +88,14 @@ interface IngestEntitiesParams {
   refresh: boolean | 'wait_for';
   /** Called once per document rejected by the ES bulk API. Use to increment an external dropped-docs counter. */
   onDropped?: () => void;
+  /**
+   * Bulk chunks sent at the same time. Defaults to 1 (one after another). More helps only when a
+   * page is split into several chunks (see `flushBytes`), and a high value can fill the write
+   * queue of a small cluster.
+   */
+  concurrency?: number;
+  /** Bytes at which the bulk helper closes a chunk and sends it. Defaults to 5 MB. */
+  flushBytes?: number;
 }
 
 /**
@@ -109,7 +120,7 @@ export interface IngestEntitiesOutcome {
  *
  * Uses helpers.bulk with a generator datasource:
  * - Processes one row at a time (minimal memory footprint)
- * - Automatic batching via flushBytes (default 5MB)
+ * - Automatic batching via flushBytes (default 5MB), sent `concurrency` chunks at a time (default 1)
  * - No intermediate arrays or full document collections in memory
  *
  * When esIdField is provided: uses update with doc_as_upsert (upsert by _id).
@@ -128,7 +139,16 @@ export async function ingestEntities({
   transformDocument,
   refresh,
   onDropped,
+  concurrency = DEFAULT_INGEST_CONCURRENCY,
+  flushBytes = DEFAULT_INGEST_FLUSH_BYTES,
 }: IngestEntitiesParams): Promise<IngestEntitiesOutcome> {
+  if (!Number.isInteger(concurrency) || concurrency < 1) {
+    throw new Error(`ingest concurrency must be a positive integer, got ${concurrency}`);
+  }
+  if (!Number.isFinite(flushBytes) || flushBytes < 1) {
+    throw new Error(`ingest flushBytes must be a positive number, got ${flushBytes}`);
+  }
+
   const options: TransportRequestOptions = {};
   if (signal) {
     options.signal = signal;
@@ -191,8 +211,8 @@ export async function ingestEntities({
       index: targetIndex,
       // Single refresh after all batches complete
       refreshOnCompletion: refresh ? targetIndex : false,
-      flushBytes: BATCH_SIZE,
-      concurrency: 1,
+      flushBytes,
+      concurrency,
       retries: 3,
       onDocument: (doc) => {
         if (useUpsertById) {

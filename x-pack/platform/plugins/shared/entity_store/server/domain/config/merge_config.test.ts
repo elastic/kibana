@@ -193,6 +193,21 @@ describe('getMergedConfig', () => {
     });
   });
 
+  describe('ingestConcurrency', () => {
+    it('is 2 when nothing sets it', () => {
+      expect(getMergedConfig('user', {}, undefined).ingestConcurrency).toBe(2);
+    });
+
+    it.each(['single', 'priority', 'nonPriority'] as const)(
+      'lets the store-wide override set it for the %s process',
+      (mode) => {
+        const merged = getMergedConfig('user', { ingestConcurrency: 1 }, undefined, mode);
+
+        expect(merged.ingestConcurrency).toBe(1);
+      }
+    );
+  });
+
   describe('validation of the merged result', () => {
     it('throws when a layer supplies a value that is not a valid duration string', () => {
       expect(() => getMergedConfig('user', { frequency: 'nonsense' }, undefined)).toThrow();

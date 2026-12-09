@@ -12,6 +12,7 @@ import {
   LOG_EXTRACTION_MAX_TIME_WINDOW_SIZE_DEFAULT,
   LOG_EXTRACTION_MAX_LOGS_PER_WINDOW_DEFAULT,
   LOG_EXTRACTION_CAP_BEHAVIOR_DEFAULT,
+  LOG_EXTRACTION_INGEST_CONCURRENCY_MAX,
   DEFAULT_HISTORY_SNAPSHOT_RETENTION_DAYS,
   MAX_HISTORY_SNAPSHOT_RETENTION_DAYS,
   MAX_EXCLUDED_USER_NAMES,
@@ -199,11 +200,39 @@ const version6: SavedObjectsFullModelVersion = {
   },
 };
 
+const logExtractionSchemaV7 = logExtractionSchemaV3.extends({
+  ingestConcurrency: schema.maybe(
+    schema.number({ min: 1, max: LOG_EXTRACTION_INGEST_CONCURRENCY_MAX })
+  ),
+});
+
+const globalStateSchemaV7 = globalStateSchemaV6.extends({
+  logsExtraction: logExtractionSchemaV7,
+});
+
+// Adds logsExtraction.ingestConcurrency. Optional, so older documents stay valid with no backfill.
+// Not queried, so no mappings addition.
+const version7: SavedObjectsFullModelVersion = {
+  changes: [],
+  schemas: {
+    create: globalStateSchemaV7,
+    forwardCompatibility: globalStateSchemaV7.extends({}, { unknowns: 'ignore' }),
+  },
+};
+
 export const EntityStoreGlobalStateType: SavedObjectsType = {
   name: EntityStoreGlobalStateTypeName,
   hidden: false,
   namespaceType: 'multiple-isolated',
   mappings: EntityStoreGlobalStateTypeMappings,
-  modelVersions: { 1: version1, 2: version2, 3: version3, 4: version4, 5: version5, 6: version6 },
+  modelVersions: {
+    1: version1,
+    2: version2,
+    3: version3,
+    4: version4,
+    5: version5,
+    6: version6,
+    7: version7,
+  },
   hiddenFromHttpApis: true,
 };
