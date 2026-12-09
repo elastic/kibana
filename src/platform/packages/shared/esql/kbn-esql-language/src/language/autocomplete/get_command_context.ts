@@ -72,6 +72,9 @@ export const getCommandContext = async (
       };
       break;
     }
+    case 'into':
+      context = { sources: await getSources() };
+      break;
     case 'join':
       const joinSources = await callbacks?.getJoinIndices?.();
       context = {

@@ -130,8 +130,7 @@
         "table",
         "cache-manager",
         "cache-manager-fs-hash",
-        "keyv",
-        "@types/cache-manager-fs-hash"
+        "keyv"
       ],
       "reviewers": ["team:search-ml-ux"],
       "matchBaseBranches": ["main"],
@@ -1911,8 +1910,6 @@
     {
       "groupName": "ftr",
       "matchDepNames": [
-        "chromedriver",
-        "@types/chromedriver",
         "@types/selenium-webdriver",
         "geckodriver",
         "selenium-webdriver"
@@ -2048,6 +2045,15 @@
       "reviewers": ["team:nightshift-sre-agent-team"],
       "matchBaseBranches": ["main"],
       "addLabels": ["ci:all-cypress-suites", "Team:obs-signals-logs"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
+      "groupName": "rrweb",
+      "matchDepNames": ["rrweb", "rrweb-snapshot", "@rrweb/types"],
+      "reviewers": ["team:obs-signals-rum-team"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:obs-signals-rum"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -2564,6 +2570,15 @@
     {
       "groupName": "mssql",
       "matchDepNames": ["mssql", "@types/mssql"],
+      "reviewers": ["team:response-ops"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:ResponseOps"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
+      "groupName": "oracledb",
+      "matchDepNames": ["oracledb", "@types/oracledb"],
       "reviewers": ["team:response-ops"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:ResponseOps"],

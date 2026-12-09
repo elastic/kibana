@@ -176,6 +176,16 @@ export const testUsers: {
     username: 'fleet_agent_policies_all_and_agents_allonly',
     password: 'changeme',
   },
+  fleet_agent_policies_all_and_settings_all_only: {
+    permissions: {
+      feature: {
+        fleetv2: ['agent_policies_all', 'settings_all'],
+      },
+      spaces: ['*'],
+    },
+    username: 'fleet_agent_policies_all_and_settings_all_only',
+    password: 'changeme',
+  },
   setup: {
     permissions: {
       feature: {

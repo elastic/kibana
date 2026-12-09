@@ -89,6 +89,7 @@ import {
 } from './feature_privileges';
 import { registerEncryptedSavedObjects, registerSavedObjects } from './saved_objects';
 import { registerRoutes } from './routes';
+import { registerRoutes as registerIngestHubRoutes } from './ingest_hub/core/register_routes';
 
 import type { ExternalCallback, FleetRequestHandlerContext } from './types';
 import type {
@@ -694,6 +695,12 @@ export class FleetPlugin implements Plugin<
 
     const isServerless = this.initializerContext.env.packageInfo.buildFlavor === 'serverless';
     registerRoutes(fleetAuthzRouter, config, isServerless, router);
+
+    // Ingest Hub routes keep their own unscoped router, as they had in the standalone plugin.
+    registerIngestHubRoutes(
+      core.http.createRouter(),
+      this.initializerContext.logger.get('ingest_hub')
+    );
 
     this.telemetryEventsSender.setup(deps.telemetry);
     // Register tasks

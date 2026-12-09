@@ -39,7 +39,21 @@ export interface SessionMemoryRecallResult {
   attributes?: Record<string, string>;
 }
 
-export type RecallResult = AiIndexRecallResult | SessionMemoryRecallResult;
+export type SessionEventRole = 'user' | 'assistant';
+
+export interface SessionEventRecallResult {
+  id: string;
+  session_id: string;
+  source: 'session_events';
+  date: string;
+  role: SessionEventRole;
+  content: string;
+}
+
+export type RecallResult =
+  | AiIndexRecallResult
+  | SessionMemoryRecallResult
+  | SessionEventRecallResult;
 
 export interface RecallJsonResponse {
   results: RecallResult[];

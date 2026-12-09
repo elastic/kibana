@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { StyleHandle } from '@elastic/isomer-sdk';
 import { createDomSink } from '@elastic/distillate';
 import { isomerDistillery } from './distillery';
 import { createIsomerStyleContext } from './style_context';
@@ -24,7 +23,7 @@ describe('createIsomerStyleContext', () => {
       sink: createDomSink({ document, parent }),
     });
 
-    const className = resolveClassName(noteStyles.handles.root as unknown as StyleHandle);
+    const className = resolveClassName(noteStyles.handles.root);
     await Promise.resolve();
     const css = parent.querySelector('style')?.textContent ?? '';
 
@@ -41,7 +40,7 @@ describe('createIsomerStyleContext', () => {
       sink: createDomSink({ document, parent }),
     });
 
-    resolveClassName(noteStyles.handles.root as unknown as StyleHandle);
+    resolveClassName(noteStyles.handles.root);
     await Promise.resolve();
     const css = parent.querySelector('style')?.textContent ?? '';
 
@@ -55,7 +54,7 @@ describe('createIsomerStyleContext', () => {
       render: { scheme: 'light' },
     });
 
-    resolveClassName(noteStyles.handles.root as unknown as StyleHandle);
+    resolveClassName(noteStyles.handles.root);
     await Promise.resolve();
     const css = parent.querySelector('style')?.textContent ?? '';
 
@@ -65,7 +64,7 @@ describe('createIsomerStyleContext', () => {
   });
 
   it('writes one stylesheet to the document head by default, however often it is asked for', async () => {
-    const handle = noteStyles.handles.root as unknown as StyleHandle;
+    const handle = noteStyles.handles.root;
     createIsomerStyleContext().resolveClassName(handle);
     createIsomerStyleContext().resolveClassName(handle);
     await Promise.resolve();
@@ -79,9 +78,7 @@ describe('createIsomerStyleContext', () => {
 
   it('writes to a shadow root on its own stylesheet', async () => {
     const root = document.createElement('div').attachShadow({ mode: 'open' });
-    createIsomerStyleContext({ root }).resolveClassName(
-      noteStyles.handles.root as unknown as StyleHandle
-    );
+    createIsomerStyleContext({ root }).resolveClassName(noteStyles.handles.root);
     await Promise.resolve();
 
     expect(root.querySelector('style')?.textContent).toContain('.testLiveNote-root{');

@@ -25,7 +25,6 @@ dependsOn:
   - '@kbn/data-plugin'
   - '@kbn/es-query'
   - '@kbn/data-views-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/i18n'
   - '@kbn/i18n-react'
   - '@kbn/datemath'
@@ -34,6 +33,7 @@ dependsOn:
   - '@kbn/presentation-publishing'
   - '@kbn/content-management-utils'
   - '@kbn/field-formats-plugin'
+  - '@kbn/field-types'
   - '@kbn/std'
   - '@kbn/esql-types'
   - '@kbn/css-utils'
@@ -53,18 +53,22 @@ dependsOn:
   - '@kbn/presentation-publishing-schemas'
   - '@kbn/controls-renderer'
   - '@kbn/ui-callout'
+  - '@kbn/kibana-utils-server'
+  - '@kbn/scout'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*
     - public/**/*
     - public/**/*.json
     - server/**/*
+    - test/scout/**/*
     - ./jest_setup.ts
     - '!target/**/*'
 tasks: {}

@@ -83,7 +83,7 @@ const kpiPanels = ({
     title: SESSIONS_LABEL,
     tooltip: i18n.translate('xpack.digitalExperience.overview.kpis.sessionsTooltip', {
       defaultMessage:
-        'Distinct session.id values of the events in the time range. Counts above a few thousand are approximate.',
+        'Sessions with activity in the time range. Counts read from single events, as with a query or a page filter, are approximate above a few thousand.',
     }),
     formatValue: formatNumber,
     changeUnit: 'relative',
