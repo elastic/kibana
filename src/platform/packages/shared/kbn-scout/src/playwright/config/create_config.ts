@@ -23,7 +23,11 @@ import { getBrowserEnvWithoutProxy } from '../utils/browser_env';
 
 const DEFAULT_CI_RETRIES = 1;
 
-/** The 60 s test body, like local, plus the Cloud login retry budget for a login waiting out a rate limit. */
+/**
+ * Cloud SAML auth hits a real service and is slower than the local mock. The test body keeps its
+ * default 60 s and the Cloud login gets its own retry budget on top, so a login waiting out a rate
+ * limit does not use up the time of the test or hook that triggered it.
+ */
 const CLOUD_TEST_TIMEOUT_MS = 60_000 + CLOUD_LOGIN_RETRY_BUDGET_MS;
 
 /** Kept below the 60 s test body, so a stalled navigation fails as one instead of as a test timeout. */
@@ -72,9 +76,6 @@ export function createPlaywrightConfig(options: ScoutPlaywrightOptions): Playwri
     },
     {
       name: 'ech',
-      // Cloud SAML auth hits a real service and is slower than the local mock. The test body keeps
-      // its default 60 s and the Cloud login gets its own retry budget on top, so a login waiting
-      // out a rate limit does not use up the time of the test or hook that triggered it.
       timeout: CLOUD_TEST_TIMEOUT_MS,
       testIgnore: [
         // TODO: remove when AI suggestions are supported on ECH or when the new tagging system is in place
@@ -92,9 +93,6 @@ export function createPlaywrightConfig(options: ScoutPlaywrightOptions): Playwri
     },
     {
       name: 'mki',
-      // Cloud SAML auth hits a real service and is slower than the local mock. The test body keeps
-      // its default 60 s and the Cloud login gets its own retry budget on top, so a login waiting
-      // out a rate limit does not use up the time of the test or hook that triggered it.
       timeout: CLOUD_TEST_TIMEOUT_MS,
       testIgnore: [
         // TODO: remove when we find a way to run "no data" tests without being affected by others

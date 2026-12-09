@@ -25,10 +25,11 @@ import type { ToolingLog } from '@kbn/tooling-log';
 export const CLOUD_SESSION_CACHE_TTL_ENV_VAR = 'TEST_CLOUD_SESSION_CACHE_TTL_MINS';
 
 /**
- * Safety limit only: a cached session normally ends when Cloud rejects it. A lifetime this long
- * keeps entries from expiring together in the middle of a test run and causing a burst of logins.
+ * Safety limit only: a cached session normally ends when Cloud rejects it. It is longer than a
+ * test run (about 100 minutes at most), so entries do not expire together in the middle of one and
+ * cause a burst of logins.
  */
-const DEFAULT_TTL_MINUTES = 24 * 60;
+const DEFAULT_TTL_MINUTES = 3 * 60;
 const MINUTE_MS = 60_000;
 const DEFAULT_CACHE_DIR = 'cloud_sessions';
 
