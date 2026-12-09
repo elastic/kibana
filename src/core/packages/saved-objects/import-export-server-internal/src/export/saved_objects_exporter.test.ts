@@ -1410,6 +1410,8 @@ describe('getSortedObjectsForExport()', () => {
           expect.objectContaining({ exportedCount: 2 }),
         ]);
         expect(response[0]).not.toHaveProperty('acl');
+        // `toEqual` ignores undefined keys, so check that an object without namespaces gets no key.
+        expect(response[1]).not.toHaveProperty('namespaces');
       }
     );
 

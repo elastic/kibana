@@ -127,7 +127,7 @@ export class SavedObjectsExporter implements ISavedObjectsExporter {
     // never holds an access control list, even if a client or an export transform returns one.
     const redactedObjects = exportedObjects.map<SavedObject<unknown>>(
       ({ acl, namespaces, ...object }: SavedObject<unknown> & { acl?: unknown }) =>
-        includeNamespaces ? { ...object, namespaces } : object
+        includeNamespaces && namespaces ? { ...object, namespaces } : object
     );
 
     const exportDetails: SavedObjectsExportResultDetails = {
