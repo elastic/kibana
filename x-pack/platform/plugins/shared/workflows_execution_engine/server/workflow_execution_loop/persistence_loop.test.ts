@@ -217,7 +217,7 @@ describe('persistenceLoop', () => {
         type: 'ExecutionIoPersistError',
         message: 'Failed to store step input or output',
         retryable: false,
-        details: { cause: { type: 'Error', message: 'store failed' } },
+        details: { cause: {} },
       },
     });
     expect(params.workflowExecutionCursor.stop).toHaveBeenCalled();
@@ -226,7 +226,7 @@ describe('persistenceLoop', () => {
         type: 'ExecutionIoPersistError',
         message: 'Failed to store step input or output',
         retryable: false,
-        details: { cause: { type: 'Error', message: 'store failed' } },
+        details: { cause: {} },
       })
     );
   });
@@ -246,7 +246,7 @@ describe('persistenceLoop', () => {
         type: 'ExecutionIoPersistError',
         message: 'Failed to store step input or output',
         retryable: false,
-        details: { cause: { type: 'Error', message: 'store failed' } },
+        details: { cause: {} },
       },
     });
     expect(params.workflowExecutionState.flushWorkflowAndSteps).toHaveBeenCalled();
@@ -256,8 +256,26 @@ describe('persistenceLoop', () => {
         type: 'ExecutionIoPersistError',
         message: 'Failed to store step input or output',
         retryable: false,
-        details: { cause: { type: 'Error', message: 'store failed' } },
+        details: { cause: {} },
       })
     );
+  });
+
+  it('records only the HTTP status when an IO write fails', async () => {
+    const params = makeParams({ isExecuting: true });
+    (params.workflowExecutionState.getWorkflowExecutionStatus as jest.Mock).mockReturnValue(
+      ExecutionStatus.RUNNING
+    );
+    const failure = Object.assign(new Error('rejected document {"token":"secret"}'), {
+      statusCode: 429,
+    });
+    (params.stepIoService.flush as jest.Mock).mockRejectedValue(failure);
+
+    await flushState(params);
+
+    const error = (params.workflowExecutionState.updateWorkflowExecution as jest.Mock).mock
+      .calls[0][0].error;
+    expect(error.details).toEqual({ cause: { status: 429 } });
+    expect(JSON.stringify(error)).not.toContain('secret');
   });
 });
