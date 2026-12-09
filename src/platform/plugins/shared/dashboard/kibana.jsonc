@@ -11,13 +11,11 @@
     "server": true,
     "requiredPlugins": [
       "data",
-      "dataViews",
       "dataViewEditor",
       "embeddable",
       "fieldFormats",
       "inspector",
       "navigation",
-      "savedObjectsFinder",
       "savedObjectsManagement",
       "contentManagement",
       "share",
