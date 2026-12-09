@@ -20,12 +20,22 @@ import { tmpdir } from 'os';
 import { getJestConfigs } from './configs/get_jest_configs';
 import { isInBuildkite, markConfigCompleted, isConfigCompleted } from './buildkite_checkpoint';
 import { parseShardAnnotation, annotateConfigWithShard } from './shard_config';
+import type { BatchProjectsMap, BatchResultsFile } from './batch_projects';
+import {
+  BATCH_PROJECTS_MAP_ENV,
+  SKIP_CHECKPOINT_ENV,
+  createProjectsBatchConfig,
+  parseBatchOptions,
+  partitionBatchableConfigs,
+  resolveConfigForTestFile,
+} from './batch_projects';
 
 interface JestConfigResult {
   config: string;
   code: number;
   durationMs: number;
   slowTestsFile?: string;
+  slowTestCount?: number;
   failedTests?: FailedTest[];
 }
 
@@ -41,12 +51,29 @@ interface FailedTest {
   failureMessage: string;
 }
 
-// Run multiple Jest configs in parallel using separate Jest processes (one per config).
-// We explicitly disable Jest's own worker pool for each process using --runInBand.
+const CHECKPOINT_CONCURRENCY = 8;
+
+async function markCheckpointsWithConcurrency(relConfigs: string[]): Promise<void> {
+  let index = 0;
+  const runners = Array.from(
+    { length: Math.min(CHECKPOINT_CONCURRENCY, relConfigs.length) },
+    async () => {
+      while (index < relConfigs.length) {
+        const relConfig = relConfigs[index++];
+        await markConfigCompleted(relConfig);
+      }
+    }
+  );
+  await Promise.all(runners);
+}
+
+// Run multiple Jest configs in parallel, batching eligible unit configs into Jest `--projects`
+// processes to amortize per-process startup overhead while keeping sharded/integration/nested-
+// project configs standalone.
 //
 // Flags:
 //   --configs       Comma-separated list of jest config file paths (optional, if not passed, all configs in the repo will be run)
-//   --maxParallel   Maximum concurrent Jest config processes (optional, defaults to env JEST_MAX_PARALLEL or 3)
+//   --maxParallel   Maximum concurrent Jest worker slots (optional, defaults to env JEST_MAX_PARALLEL or 3)
 export async function runJestAll() {
   const argv = getopts(process.argv.slice(2), {
     string: ['configs', 'maxParallel'],
@@ -62,6 +89,7 @@ export async function runJestAll() {
   const maxParallelRaw: string | undefined = argv.maxParallel || process.env.JEST_MAX_PARALLEL;
   const maxParallel = Math.max(1, parseInt(maxParallelRaw || '3', 10));
   let configs: string[] = [];
+  const testFilesByConfig = new Map<string, string[]>();
 
   let hasAnyConfigs = false;
 
@@ -97,7 +125,8 @@ export async function runJestAll() {
     // Re-expand configs with their shard annotations from CI.
     // On CI, annotations are pre-embedded by pick_test_group_run_order.ts.
     // Locally (no annotations), configs run without sharding.
-    for (const { config: absPath } of configsWithTests) {
+    for (const { config: absPath, testFiles } of configsWithTests) {
+      testFilesByConfig.set(absPath, testFiles);
       const relPath = relative(REPO_ROOT, absPath);
       const shards = shardAnnotations.get(relPath);
       if (shards && shards.length > 0) {
@@ -113,6 +142,10 @@ export async function runJestAll() {
     log.info('--configs flag is not passed. Finding and running all configs in the repo.');
 
     const { configsWithTests, emptyConfigs } = await getJestConfigs();
+
+    for (const { config: absPath, testFiles } of configsWithTests) {
+      testFilesByConfig.set(absPath, testFiles);
+    }
 
     const rawConfigs = configsWithTests.map((c) => c.config);
 
@@ -136,7 +169,9 @@ export async function runJestAll() {
     process.exit(1);
   }
 
-  const results = configs.length ? await runConfigs(configs, maxParallel, log) : [];
+  const results = configs.length
+    ? await runConfigs(configs, maxParallel, log, testFilesByConfig)
+    : [];
 
   const hasFailures = results.some((r) => r.code !== 0);
   const globalExit = hasFailures ? 10 : 0;
@@ -164,7 +199,8 @@ export async function runJestAll() {
 async function runConfigs(
   allConfigs: string[],
   maxParallel: number,
-  log: ToolingLog
+  log: ToolingLog,
+  testFilesByConfig: Map<string, string[]>
 ): Promise<JestConfigResult[]> {
   const skippedResults: JestConfigResult[] = [];
   let configs = allConfigs;
@@ -211,9 +247,26 @@ async function runConfigs(
     return skippedResults;
   }
 
+  const { standalone, batches } = await partitionBatchableConfigs(
+    configs,
+    maxParallel,
+    parseBatchOptions()
+  );
+
+  if (batches.length > 0) {
+    const batchedCount = batches.reduce((sum, b) => sum + b.length, 0);
+    log.info(
+      `Batching ${batchedCount} unit configs into ${batches.length} Jest --projects batch${
+        batches.length > 1 ? 'es' : ''
+      } (${standalone.length} standalone).`
+    );
+  }
+
   const results: JestConfigResult[] = [];
-  let active = 0;
-  let index = 0;
+  let activeSlots = 0;
+  let activeBatches = 0;
+  let standaloneIndex = 0;
+  let batchIndex = 0;
 
   // Staggered warmup: start 1 process to populate the shared Jest transform
   // cache (data/jest-cache) with common imports (EUI, React, etc.) before
@@ -222,7 +275,7 @@ async function runConfigs(
   // Off unless JEST_WARMUP_DELAY_MS is set: SWC fills a cold cache in seconds, so the idle
   // processes cost more than the duplicate compilations they avoid.
   const warmupDelayMs = parseInt(process.env.JEST_WARMUP_DELAY_MS || '0', 10);
-  const useWarmup = maxParallel > 1 && configs.length > 1 && warmupDelayMs > 0;
+  const useWarmup = maxParallel > 1 && standalone.length > 1 && warmupDelayMs > 0;
   let warmupComplete = !useWarmup;
 
   const slowTestsDir = `${tmpdir()}/kibana-jest-slow-tests`;
@@ -230,26 +283,229 @@ async function runConfigs(
 
   await new Promise<void>((resolveAll) => {
     const wallStart = Date.now();
+    const minBatchWorkers = Math.ceil(maxParallel / 2);
 
     // Periodic heartbeat so CI logs show progress even when no config has finished yet
     const heartbeat = setInterval(() => {
       const elapsedSec = Math.round((Date.now() - wallStart) / 1000);
       const min = Math.floor(elapsedSec / 60);
       const sec = elapsedSec % 60;
-      const queued = configs.length - index;
+      const queuedConfigs =
+        standalone.length -
+        standaloneIndex +
+        batches.slice(batchIndex).reduce((sum, b) => sum + b.length, 0);
       log.info(
-        `[jest-progress] ${active} running, ${results.length} completed, ${queued} queued (elapsed ${min}m ${sec}s)`
+        `[jest-progress] ${activeSlots} active slot(s), ${results.length} completed, ${queuedConfigs} queued (elapsed ${min}m ${sec}s)`
       );
     }, 60_000);
     heartbeat.unref(); // don't keep the process alive just for the timer
 
     let warmupTimer: ReturnType<typeof setTimeout> | undefined;
 
+    const checkDoneOrLaunch = () => {
+      if (
+        standaloneIndex >= standalone.length &&
+        batchIndex >= batches.length &&
+        activeSlots === 0
+      ) {
+        clearInterval(heartbeat);
+        resolveAll();
+        return;
+      }
+      launchNext();
+    };
+
+    const launchBatch = (batchConfigs: string[], currentBatchNumber: number, workers: number) => {
+      const start = Date.now();
+      const slowTestsFile = `${slowTestsDir}/slow-tests-batch-${currentBatchNumber}-${Date.now()}.json`;
+
+      log.info(
+        `Starting Jest --projects batch ${currentBatchNumber}/${batches.length} (${batchConfigs.length} configs, --maxWorkers=${workers})`
+      );
+
+      createProjectsBatchConfig(batchConfigs, testFilesByConfig, currentBatchNumber)
+        .then((batchConfig) => {
+          const args = [
+            'scripts/jest',
+            '--config',
+            batchConfig.configPath,
+            `--maxWorkers=${workers}`,
+            '--coverage=false',
+            '--passWithNoTests',
+          ];
+
+          const proc = spawn(process.execPath, args, {
+            env: {
+              ...process.env,
+              SLOW_TESTS_OUTPUT_PATH: slowTestsFile,
+              [BATCH_PROJECTS_MAP_ENV]: batchConfig.mapPath,
+              [SKIP_CHECKPOINT_ENV]: 'true',
+            },
+            stdio: ['ignore', 'pipe', 'pipe'],
+          });
+
+          let buffer = '';
+          let stdoutEnded = false;
+          let stderrEnded = false;
+
+          proc.stdout.on('data', (d) => {
+            buffer += d.toString();
+          });
+          proc.stderr.on('data', (d) => {
+            buffer += d.toString();
+          });
+          proc.stdout.on('end', () => {
+            stdoutEnded = true;
+          });
+          proc.stderr.on('end', () => {
+            stderrEnded = true;
+          });
+
+          proc.on('exit', (c) => {
+            const DRAIN_TIMEOUT_MS = 3_000;
+            let settled = false;
+
+            const onReady = async () => {
+              if (settled) return;
+              settled = true;
+
+              const exitCode = c == null ? 1 : c;
+              const wallDurationMs = Date.now() - start;
+              const cleanBuffer = buffer.replace(/\x1b\[[0-9;]*m/g, '');
+
+              let batchResults: BatchResultsFile | undefined;
+              try {
+                const raw = await fs.readFile(batchConfig.resultsPath, 'utf8');
+                batchResults = JSON.parse(raw) as BatchResultsFile;
+              } catch {
+                // Batch process exited before writing per-config outcomes.
+              }
+
+              const slowCountByRelConfig = new Map<string, number>();
+              try {
+                const [rawSlow, rawMap] = await Promise.all([
+                  fs.readFile(slowTestsFile, 'utf8'),
+                  fs.readFile(batchConfig.mapPath, 'utf8'),
+                ]);
+                const slowTests = JSON.parse(rawSlow) as SlowTest[];
+                const batchMap = JSON.parse(rawMap) as BatchProjectsMap;
+                for (const st of slowTests) {
+                  const relCfg = resolveConfigForTestFile(st.filePath, batchMap);
+                  if (relCfg) {
+                    slowCountByRelConfig.set(relCfg, (slowCountByRelConfig.get(relCfg) ?? 0) + 1);
+                  }
+                }
+              } catch {
+                // Slow tests file is optional (only written when slow tests exist).
+              }
+
+              const outcomeByRelConfig = new Map(
+                (batchResults?.outcomes ?? []).map((o) => [o.config, o])
+              );
+              const anyReportedFailure = (batchResults?.outcomes ?? []).some((o) => o.code !== 0);
+              const fallbackFailedTests =
+                exitCode !== 0 && !anyReportedFailure ? parseFailedTests(cleanBuffer) : [];
+
+              const batchConfigResults: JestConfigResult[] = [];
+              const passedRelConfigs: string[] = [];
+
+              for (const absConfig of batchConfigs) {
+                const relConfig = relative(REPO_ROOT, absConfig);
+                const outcome = outcomeByRelConfig.get(relConfig);
+                if (outcome && (exitCode === 0 || anyReportedFailure)) {
+                  batchConfigResults.push({
+                    config: absConfig,
+                    code: outcome.code,
+                    durationMs: outcome.durationMs,
+                    slowTestCount: slowCountByRelConfig.get(relConfig) ?? 0,
+                    failedTests: outcome.failedTests,
+                  });
+                  if (outcome.code === 0) {
+                    passedRelConfigs.push(relConfig);
+                  }
+                } else {
+                  batchConfigResults.push({
+                    config: absConfig,
+                    code: exitCode === 0 ? 0 : exitCode,
+                    durationMs:
+                      outcome?.durationMs ?? Math.round(wallDurationMs / batchConfigs.length),
+                    slowTestCount: slowCountByRelConfig.get(relConfig) ?? 0,
+                    failedTests: outcome?.failedTests?.length
+                      ? outcome.failedTests
+                      : fallbackFailedTests,
+                  });
+                  if (exitCode === 0) {
+                    passedRelConfigs.push(relConfig);
+                  }
+                }
+              }
+
+              results.push(...batchConfigResults);
+
+              const failedCount = batchConfigResults.filter((r) => r.code !== 0).length;
+              const sec = Math.round(wallDurationMs / 1000);
+              if (failedCount === 0 && exitCode === 0) {
+                log.write(
+                  `--- ✅ Jest --projects batch ${currentBatchNumber}/${batches.length} (${batchConfigs.length} configs, ${sec}s)\n`
+                );
+              } else {
+                log.write(
+                  `+++ ❌ Jest --projects batch ${currentBatchNumber}/${batches.length} (${failedCount}/${batchConfigs.length} failed, ${sec}s) - FAILED\n`
+                );
+              }
+              log.write(buffer + '\n');
+
+              if (isInBuildkite() && passedRelConfigs.length > 0) {
+                log.info(
+                  `[jest-checkpoint] Marking ${passedRelConfigs.length} completed configs from batch ${currentBatchNumber}`
+                );
+                await markCheckpointsWithConcurrency(passedRelConfigs);
+              }
+
+              await batchConfig.cleanup();
+
+              const remaining = configs.length - results.length;
+              log.info(`Configs left: ${remaining}`);
+
+              activeSlots -= workers;
+              activeBatches -= 1;
+              checkDoneOrLaunch();
+            };
+
+            if (stdoutEnded && stderrEnded) {
+              void onReady();
+            } else {
+              const timer = setTimeout(() => void onReady(), DRAIN_TIMEOUT_MS);
+              const checkStreams = () => {
+                if (stdoutEnded && stderrEnded) {
+                  clearTimeout(timer);
+                  void onReady();
+                }
+              };
+              proc.stdout!.on('end', checkStreams);
+              proc.stderr!.on('end', checkStreams);
+            }
+          });
+        })
+        .catch((err) => {
+          log.error(`Failed to launch Jest --projects batch ${currentBatchNumber}: ${err}`);
+          for (const absConfig of batchConfigs) {
+            results.push({ config: absConfig, code: 1, durationMs: Date.now() - start });
+          }
+          activeSlots -= workers;
+          activeBatches -= 1;
+          checkDoneOrLaunch();
+        });
+    };
+
     const launchNext = () => {
-      while (active < (warmupComplete ? maxParallel : 1) && index < configs.length) {
-        const config = configs[index++];
+      while (
+        activeSlots < (warmupComplete ? maxParallel : 1) &&
+        standaloneIndex < standalone.length
+      ) {
+        const config = standalone[standaloneIndex++];
         const start = Date.now();
-        active += 1;
+        activeSlots += 1;
 
         // Parse shard annotation if present (e.g., "/abs/path/config.js||shard=1/2")
         const { config: cleanConfig, shard } = parseShardAnnotation(config);
@@ -276,6 +532,7 @@ async function runConfigs(
           env: {
             ...process.env,
             SLOW_TESTS_OUTPUT_PATH: slowTestsFile,
+            [SKIP_CHECKPOINT_ENV]: 'true',
           },
           stdio: ['ignore', 'pipe', 'pipe'],
         });
@@ -337,7 +594,7 @@ async function runConfigs(
               const remaining = configs.length - results.length;
               log.info(`Configs left: ${remaining}`);
 
-              active -= 1;
+              activeSlots -= 1;
 
               // If warmup is still active and a config just completed, the shared
               // transform cache is warm — ramp to full parallelism immediately.
@@ -349,12 +606,7 @@ async function runConfigs(
                 );
               }
 
-              if (index < configs.length) {
-                launchNext();
-              } else if (active === 0) {
-                clearInterval(heartbeat);
-                resolveAll();
-              }
+              checkDoneOrLaunch();
             };
 
             // Write checkpoint for successful configs before proceeding
@@ -383,6 +635,22 @@ async function runConfigs(
             proc.stderr!.on('end', checkStreams);
           }
         });
+      }
+
+      if (
+        standaloneIndex >= standalone.length &&
+        activeBatches === 0 &&
+        batchIndex < batches.length
+      ) {
+        const freeSlots = maxParallel - activeSlots;
+        if (activeSlots === 0 || freeSlots >= minBatchWorkers) {
+          const workers = Math.max(1, freeSlots);
+          const batchConfigs = batches[batchIndex++];
+          const currentBatchNumber = batchIndex;
+          activeSlots += workers;
+          activeBatches += 1;
+          launchBatch(batchConfigs, currentBatchNumber, workers);
+        }
       }
     };
 
@@ -516,9 +784,9 @@ async function writeSummary(results: JestConfigResult[], log: ToolingLog, totalM
     const sec = Math.round(r.durationMs / 1000);
     const statusIcon = r.code === 0 ? '✅' : '❌';
 
-    let slowTestCount = '0';
+    let slowTestCount = r.slowTestCount !== undefined ? r.slowTestCount.toString() : '0';
 
-    if (r.slowTestsFile) {
+    if (r.slowTestCount === undefined && r.slowTestsFile) {
       try {
         const fileExists = await fs
           .stat(r.slowTestsFile)

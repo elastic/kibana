@@ -32,6 +32,7 @@ import type { Config } from '@jest/types';
 
 import jestFlags from './jest_flags.json';
 import { isInBuildkite, isConfigCompleted, markConfigCompletedSync } from './buildkite_checkpoint';
+import { SKIP_CHECKPOINT_ENV } from './batch_projects';
 import { parseShardAnnotation, annotateConfigWithShard } from './shard_config';
 
 const JEST_CACHE_DIR = 'data/jest-cache';
@@ -95,10 +96,13 @@ export async function runJest(configName = 'jest.config.js'): Promise<void> {
   let testFiles: string[] = [];
   let resolvedConfigPath: string = parsedArguments.config ?? '';
 
+  const manageCheckpoint =
+    isInBuildkite() && Boolean(resolvedConfigPath) && process.env[SKIP_CHECKPOINT_ENV] !== 'true';
+
   // Buildkite checkpoint resume: skip this config if it already passed on a previous attempt.
   // Use relative path for checkpoint key so it's stable across different CI agents.
   // Include shard annotation when sharding is active so each shard has its own checkpoint.
-  if (isInBuildkite() && resolvedConfigPath) {
+  if (manageCheckpoint) {
     const relConfig = relative(REPO_ROOT, resolvedConfigPath);
     const relConfigForCheckpoint = parsedArguments.shard
       ? annotateConfigWithShard(relConfig, parsedArguments.shard)
@@ -184,7 +188,7 @@ export async function runJest(configName = 'jest.config.js'): Promise<void> {
     // reflects the value at emit time, before any handler has run.
     //
     // Uses synchronous markConfigCompletedSync because async is not supported in 'exit' handlers.
-    if (isInBuildkite() && resolvedConfigPath) {
+    if (manageCheckpoint) {
       const relCfg = relative(REPO_ROOT, resolvedConfigPath);
       const checkpointKey = parsedArguments.shard
         ? annotateConfigWithShard(relCfg, parsedArguments.shard)
