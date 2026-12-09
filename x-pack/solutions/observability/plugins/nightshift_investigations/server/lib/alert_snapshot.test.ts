@@ -9,10 +9,8 @@ import type { AlertsClient } from '@kbn/rule-registry-plugin/server';
 import { errors } from '@elastic/elasticsearch';
 import Boom from '@hapi/boom';
 import { MAX_V2_ALERT_DATA_LENGTH } from '../../common';
-import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import {
   ALERT_ENRICHMENT_CONCURRENCY,
-  fetchClassicAlertSourceAsInternalUser,
   fetchInvestigationAlertSnapshots,
   parseAlertSnapshot,
   truncateV2AlertData,
@@ -516,60 +514,5 @@ describe('truncateV2AlertData', () => {
     expect(jsonLength(result)).toBeLessThanOrEqual(MAX_V2_ALERT_DATA_LENGTH);
     expect(result).toMatchObject({ event_id: 'evt-1', signals_truncated: 50 });
     expect(result).not.toHaveProperty('summary');
-  });
-});
-
-describe('fetchClassicAlertSourceAsInternalUser', () => {
-  it('reads the alert document by uuid within the space and rule type', async () => {
-    const esClient = elasticsearchServiceMock.createElasticsearchClient();
-    esClient.search.mockResponseOnce({
-      took: 1,
-      timed_out: false,
-      _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
-      hits: { hits: [{ _index: '.alerts-observability.slo.alerts-default', _source: alert }] },
-    });
-
-    await expect(
-      fetchClassicAlertSourceAsInternalUser({
-        esClient,
-        spaceId: 'space-1',
-        alertId: 'alert-1',
-        ruleTypeId: 'test.rule',
-      })
-    ).resolves.toEqual(alert);
-    expect(esClient.search).toHaveBeenCalledWith(
-      expect.objectContaining({
-        index: '.alerts-*',
-        size: 1,
-        query: {
-          bool: {
-            filter: [
-              { term: { 'kibana.alert.uuid': 'alert-1' } },
-              { term: { 'kibana.space_ids': 'space-1' } },
-              { term: { 'kibana.alert.rule.rule_type_id': 'test.rule' } },
-            ],
-          },
-        },
-      })
-    );
-  });
-
-  it('returns undefined when the space holds no such alert', async () => {
-    const esClient = elasticsearchServiceMock.createElasticsearchClient();
-    esClient.search.mockResponseOnce({
-      took: 1,
-      timed_out: false,
-      _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
-      hits: { hits: [] },
-    });
-
-    await expect(
-      fetchClassicAlertSourceAsInternalUser({
-        esClient,
-        spaceId: 'space-1',
-        alertId: 'alert-1',
-        ruleTypeId: 'test.rule',
-      })
-    ).resolves.toBeUndefined();
   });
 });

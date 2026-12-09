@@ -13,8 +13,9 @@ import { MAX_TEXT_LENGTH } from '@kbn/significant-events-schema';
 import { InvestigationQuotaDeniedError } from '../client/errors';
 import type { GetInvestigationsClient } from '../routes/types';
 import {
-  fetchClassicAlertSourceAsInternalUser,
   fetchInvestigationAlertSnapshots,
+  parseAlertSnapshot,
+  type EnrichAlertSnapshot,
 } from '../lib/alert_snapshot';
 import { createAlertContextProviderRegistry } from '../lib/alert_context_providers';
 import { notifyInvestigationNotStarted } from '../lib/notifications/notify_investigation_not_started';
@@ -27,7 +28,6 @@ jest.mock('../lib/notifications/notify_investigation_not_started', () => ({
 
 jest.mock('../lib/alert_snapshot', () => ({
   fetchInvestigationAlertSnapshots: jest.fn(),
-  fetchClassicAlertSourceAsInternalUser: jest.fn(),
   parseAlertSnapshot: jest.requireActual('../lib/alert_snapshot').parseAlertSnapshot,
 }));
 
@@ -36,6 +36,7 @@ jest.mock('@kbn/workflows-extensions/server', () => ({
 }));
 
 const request = {} as KibanaRequest;
+const alertsClient = {};
 const logger = loggingSystemMock.createLogger();
 const createContext = (
   input: Record<string, unknown>,
@@ -61,13 +62,13 @@ const createContext = (
 const createDefinition = (
   start: jest.Mock,
   soClient = savedObjectsClientMock.create(),
-  alertContext?: Parameters<typeof triggerInvestigationStepDefinition>[7]
+  alertContextProviders?: Parameters<typeof triggerInvestigationStepDefinition>[7]
 ) => {
   const getInvestigationsClient = jest
     .fn()
     .mockReturnValue({ start }) as unknown as GetInvestigationsClient;
   const getAutomationsSoClient = jest.fn().mockReturnValue(soClient);
-  const getAlertsClient = jest.fn().mockResolvedValue({});
+  const getAlertsClient = jest.fn().mockResolvedValue(alertsClient);
   const getEpisodeLookup = jest.fn().mockReturnValue({ spaceId: 'test-space' });
   const getActions = jest.fn().mockReturnValue(undefined);
   const settingsLocator = { getRedirectUrl: jest.fn() } as never;
@@ -85,7 +86,7 @@ const createDefinition = (
       getActions,
       settingsLocator,
       telemetry as never,
-      alertContext
+      alertContextProviders
     ),
     getActions,
     getInvestigationsClient,
@@ -115,19 +116,29 @@ describe('triggerInvestigationStepDefinition', () => {
         'kibana.alert.start': '2026-12-07T14:17:00.000Z',
         'slo.id': 'checkout-availability',
       };
-      const esClient = {};
       const createAlertContext = (ruleTypeIds: string[]) => {
         const registry = createAlertContextProviderRegistry(logger);
         const provide = jest.fn().mockResolvedValue('<slo_context>…</slo_context>');
         registry.register({ ruleTypeIds, provide });
-        return { registry, getInternalEsClient: () => esClient as never, provide };
+        return { registry, provide };
       };
+      const readAlertDocument = () =>
+        (fetchInvestigationAlertSnapshots as jest.Mock).mockImplementation(
+          async ({ enrich }: { enrich: EnrichAlertSnapshot }) => {
+            const snapshot = parseAlertSnapshot(alertSource);
+            return snapshot ? [await enrich(snapshot, alertSource)] : [];
+          }
+        );
       const run = async (
         alertContext: ReturnType<typeof createAlertContext>,
         suppliedContext: Record<string, unknown> = { alerts: [suppliedAlert] }
       ) => {
         const start = jest.fn().mockResolvedValue({ investigation_id: 'investigation-1' });
-        const { definition } = createDefinition(start, undefined, alertContext);
+        const { definition, getAlertsClient } = createDefinition(
+          start,
+          undefined,
+          alertContext.registry
+        );
         await definition.handler(
           createContext({
             subject_type: 'alert',
@@ -135,25 +146,23 @@ describe('triggerInvestigationStepDefinition', () => {
             context: suppliedContext,
           })
         );
-        return start;
+        return { start, getAlertsClient };
       };
 
       beforeEach(() => {
         jest.clearAllMocks();
       });
 
-      it('reads the alert document of a rule type with a provider and adds its context', async () => {
-        (fetchClassicAlertSourceAsInternalUser as jest.Mock).mockResolvedValue(alertSource);
+      it('reads the alert document with the workflow request and adds its context', async () => {
+        readAlertDocument();
         const alertContext = createAlertContext(['slo.rules.burnRate']);
 
-        const start = await run(alertContext);
+        const { start, getAlertsClient } = await run(alertContext);
 
-        expect(fetchClassicAlertSourceAsInternalUser).toHaveBeenCalledWith({
-          esClient,
-          spaceId: 'test-space',
-          alertId: 'alert-1',
-          ruleTypeId: 'slo.rules.burnRate',
-        });
+        expect(getAlertsClient).toHaveBeenCalledWith(request);
+        expect(fetchInvestigationAlertSnapshots).toHaveBeenCalledWith(
+          expect.objectContaining({ alertsClient, alertIds: ['alert-1'] })
+        );
         expect(alertContext.provide).toHaveBeenCalledWith({
           alert: alertSource,
           spaceId: 'test-space',
@@ -172,14 +181,13 @@ describe('triggerInvestigationStepDefinition', () => {
           }),
           expect.anything()
         );
-        expect(fetchInvestigationAlertSnapshots).not.toHaveBeenCalled();
       });
 
       it('keeps the other supplied alerts and context keys when it enriches the first alert', async () => {
-        (fetchClassicAlertSourceAsInternalUser as jest.Mock).mockResolvedValue(alertSource);
+        readAlertDocument();
         const otherAlert = { ...suppliedAlert, id: 'alert-2' };
 
-        const start = await run(createAlertContext(['slo.rules.burnRate']), {
+        const { start } = await run(createAlertContext(['slo.rules.burnRate']), {
           alerts: [suppliedAlert, otherAlert],
           service: 'checkout',
         });
@@ -202,9 +210,9 @@ describe('triggerInvestigationStepDefinition', () => {
       });
 
       it('keeps the supplied alerts of a rule type without a provider', async () => {
-        const start = await run(createAlertContext(['other.rule']));
+        const { start } = await run(createAlertContext(['other.rule']));
 
-        expect(fetchClassicAlertSourceAsInternalUser).not.toHaveBeenCalled();
+        expect(fetchInvestigationAlertSnapshots).not.toHaveBeenCalled();
         expect(start).toHaveBeenCalledWith(
           expect.objectContaining({ context: { alerts: [suppliedAlert] } }),
           expect.anything()
@@ -212,11 +220,11 @@ describe('triggerInvestigationStepDefinition', () => {
       });
 
       it('keeps the supplied alerts when the alert document cannot be read', async () => {
-        (fetchClassicAlertSourceAsInternalUser as jest.Mock).mockRejectedValue(
+        (fetchInvestigationAlertSnapshots as jest.Mock).mockRejectedValue(
           new Error('index_not_found')
         );
 
-        const start = await run(createAlertContext(['slo.rules.burnRate']));
+        const { start } = await run(createAlertContext(['slo.rules.burnRate']));
 
         expect(start).toHaveBeenCalledWith(
           expect.objectContaining({ context: { alerts: [suppliedAlert] } }),
