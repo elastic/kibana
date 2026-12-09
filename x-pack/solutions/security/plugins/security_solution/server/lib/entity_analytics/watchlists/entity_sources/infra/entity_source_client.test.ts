@@ -507,6 +507,27 @@ describe('WatchlistEntitySourceClient', () => {
         const [, , savedAttrs] = (soClient.update as jest.Mock).mock.calls[0];
         expect(savedAttrs).toMatchObject({ apiKeyId: null, apiKey: null });
       });
+
+      it('keeps the old key valid when the source cannot be saved', async () => {
+        const sourceId = 'source-id';
+        soClient.get.mockResolvedValue({
+          id: sourceId,
+          type: watchlistEntitySourceTypeName,
+          references: [],
+          attributes: {
+            type: 'index' as const,
+            name: 'My Source',
+            indexPattern: 'logs-*',
+            apiKeyId: 'old-kid',
+          },
+        } as never);
+        soClient.find.mockResolvedValue({ saved_objects: [], total: 0 } as never);
+        soClient.update.mockRejectedValue(new Error('Forbidden'));
+
+        await expect(client.update({ id: sourceId, type: 'store' })).rejects.toThrow('Forbidden');
+
+        expect(mockInvalidateEntitySourceApiKey).not.toHaveBeenCalled();
+      });
     });
 
     describe('non-index → index transition', () => {
