@@ -12,19 +12,16 @@ import { defineSkillType } from '@kbn/agent-builder-server/skills/type_definitio
 import { SECURITY_ALERTS_TOOL_ID } from '../../tools';
 import type { SecuritySolutionPluginStartDependencies } from '../../../plugin_contract';
 import { createFindRulesInlineTool } from './find_rules_tool';
-import type { RuleAiSearchService } from '../../../lib/detection_engine/rule_management/logic/search/ai_search';
 import { createDiscoverRuleTagsInlineTool } from './discover_rule_tags_tool';
 
 interface FindRulesSkillDeps {
   getStartServices: StartServicesAccessor<SecuritySolutionPluginStartDependencies>;
   logger: Logger;
-  ruleAiSearch?: RuleAiSearchService;
 }
 
 export const createFindRulesSkill = ({
   getStartServices,
   logger,
-  ruleAiSearch,
 }: FindRulesSkillDeps): SkillDefinition<'find-security-rules', 'skills/security/rules'> =>
   defineSkillType({
     id: 'find-security-rules',
@@ -169,7 +166,7 @@ This skill is read-only. Never suggest or offer to enable, disable, edit, delete
 (On the next turn, the \`investigate-rule\` skill will handle the investigation.)`,
     getRegistryTools: () => [SECURITY_ALERTS_TOOL_ID],
     getInlineTools: () => [
-      createFindRulesInlineTool({ getStartServices, logger, ruleAiSearch }),
+      createFindRulesInlineTool({ getStartServices, logger }),
       createDiscoverRuleTagsInlineTool({ getStartServices, logger }),
     ],
   });

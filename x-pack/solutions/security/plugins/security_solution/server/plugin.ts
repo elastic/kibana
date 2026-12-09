@@ -371,12 +371,7 @@ export class Plugin implements ISecuritySolutionPlugin {
       getStartServices: core.getStartServices,
       logger,
       ml: plugins.ml,
-      options: {
-        endpointAppContextService,
-        ...(experimentalFeatures.installedRulesAiSearchEnabled
-          ? { ruleAiSearch: this.ruleAiSearch }
-          : {}),
-      },
+      options: { endpointAppContextService },
     }).catch((error) => {
       this.logger.error(`Error registering security skills: ${error}`);
     });

@@ -20,7 +20,6 @@ import {
   discoverRuleTagsSchema,
 } from './discover_rule_tags_tool';
 import { createFindRulesSkill } from './find_rules_skill';
-import type { RuleAiSearchService } from '../../../lib/detection_engine/rule_management/logic/search/ai_search';
 
 const createMockDeps = () => {
   const { mockCore, mockLogger, mockEsClient, mockRequest } = createToolTestMocks();
@@ -552,43 +551,6 @@ describe('findRules inline tool handler', () => {
     const message = (result.results[0].data as { message: string }).message;
     expect(message).toContain('No detection rules matched');
     expect(message).toContain('broadening the filter');
-  });
-
-  describe('with AI search', () => {
-    const setupWithAiSearch = async () => {
-      const deps = createMockDeps();
-      const ruleAiSearch = { search: jest.fn().mockResolvedValue([]) };
-      const skill = createFindRulesSkill({
-        getStartServices: deps.getStartServices,
-        logger: deps.mockLogger,
-        ruleAiSearch: ruleAiSearch as unknown as RuleAiSearchService,
-      });
-      const inlineTools = await skill.getInlineTools!();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const toolDef = inlineTools.find((t) => t.id === FIND_RULES_INLINE_TOOL_ID) as any;
-      const ctx = createToolHandlerContext(deps.mockRequest, deps.mockEsClient, deps.mockLogger);
-      return { ...deps, toolDef, ctx, ruleAiSearch };
-    };
-
-    it('searches with the trimmed query', async () => {
-      const { toolDef, ctx, ruleAiSearch } = await setupWithAiSearch();
-
-      await toolDef.handler({ query: '  credential theft  ' }, ctx);
-
-      expect(ruleAiSearch.search).toHaveBeenCalledWith(
-        expect.objectContaining({ term: 'credential theft' })
-      );
-    });
-
-    it('uses the structured filters when the query has only spaces', async () => {
-      const { toolDef, ctx, ruleAiSearch, findMock } = await setupWithAiSearch();
-      findMock.mockResolvedValue({ total: 0, data: [] });
-
-      await toolDef.handler({ query: '   ', enabled: true }, ctx);
-
-      expect(ruleAiSearch.search).not.toHaveBeenCalled();
-      expect(findMock).toHaveBeenCalledTimes(1);
-    });
   });
 });
 
