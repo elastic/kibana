@@ -10,7 +10,7 @@ import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiToolTip } from '@elastic/eui';
 import { onDemandRunsStrings } from './translations';
 
 const EIS_PREFIX = 'eis/';
-const MAX_MODELS = 2;
+const MAX_MODELS = 3;
 const MAX_SUITES = 4;
 
 /** Model group as shown in a compact list: EIS models without the `eis/` prefix. */
