@@ -110,6 +110,8 @@ export {
   type ESQLStatsQueryMeta,
   type ESQLStatsQueryMetaExclusionReason,
   type NodeAggregatedValues,
+  type SkippedAggregateFilter,
+  type SkippedAggregateFilterReason,
   type ESQLColumnsWithHighlights,
   type ESQLHighlightTags,
   type ESQLIndexPatterns,

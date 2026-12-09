@@ -47,6 +47,7 @@ import type { DataTableRecord } from '@kbn/discover-utils';
 import { getFieldTerminals } from '@kbn/esql-utils/src/utils/esql_fields_utils';
 import { SparklineRenderer } from '../../../../../../context_awareness/profile_providers/common/sparkline_data_source_profile/sparkline_cell_renderer';
 import { type UpdateESQLQueryFn } from '../../../../../../context_awareness';
+import { MAX_AGGREGATE_FILTER_VALUES } from '../cascaded_documents_provider';
 import { getPatternCellRenderer } from '../../../../../../context_awareness/profile_providers/common/patterns_data_source_profile/pattern_cell_renderer';
 import type { ESQLDataGroupNode } from './types';
 import type { internalStateActions } from '../../../../state_management/redux';
@@ -165,6 +166,9 @@ const contextRowActions: Array<
             nodePath: [this.rowContext.groupId],
             nodePathMap: { [this.rowContext.groupId]: this.rowContext.groupValue },
             nodeAggregatedValues: this.rowContext.aggregatedValues,
+            operationConfiguration: {
+              maxAggregateFilterValues: MAX_AGGREGATE_FILTER_VALUES,
+            },
           }),
         },
       });

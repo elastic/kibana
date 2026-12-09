@@ -417,6 +417,59 @@ const buildAggregateValueLiteral = (value: string | number) => {
   return Builder.expression.literal.string(value);
 };
 
+/**
+ * Why the values an aggregate displayed did not become a predicate on the documents behind the row.
+ */
+export type SkippedAggregateFilterReason =
+  /** the row displays more values than the caller allows a single predicate to carry */
+  | 'over_cap'
+  /** a command ahead of the STATS writes this column, so the type the data view reports is not its type */
+  | 'column_defined_by_query'
+  /** the field is not searchable, has no type we can cast the values to, or is mapped differently across the indices queried */
+  | 'unsupported_field'
+  /** the aggregate collects the result of an expression, which has no per document equivalent */
+  | 'aggregate_over_expression';
+
+interface BaseSkippedAggregateFilter {
+  /**
+   * the aggregate as the row displays it, e.g. its alias
+   */
+  aggregate: string;
+  /**
+   * how many distinct values the aggregate displayed
+   */
+  valueCount: number;
+}
+
+/**
+ * Describes a predicate we could have built for the values an aggregate displays but left out,
+ * which means the documents behind the row are not narrowed to those values.
+ */
+export type SkippedAggregateFilter =
+  | (BaseSkippedAggregateFilter & {
+      reason: 'over_cap';
+      /**
+       * the maximum number of values the caller allowed a single predicate to carry
+       */
+      maxValues: number;
+    })
+  | (BaseSkippedAggregateFilter & {
+      reason: Exclude<SkippedAggregateFilterReason, 'over_cap'>;
+    });
+
+/**
+ * The values a row displays for one aggregate, as a list without repetition: the values of several
+ * result rows are collected into a single cascade node, so the same value can be present more than once.
+ */
+const distinctDisplayedValues = (displayedValues: NodeAggregatedValues[string]) =>
+  Array.from(
+    new Set(
+      (Array.isArray(displayedValues) ? displayedValues : [displayedValues]).filter(
+        (value): value is string | number => value !== undefined && value !== null
+      )
+    )
+  );
+
 export interface ValuesAggregateFilterArgs {
   /**
    * the query the cascade experience is driven from, consulted to tell whether an aggregate still
@@ -437,6 +490,15 @@ export interface ValuesAggregateFilterArgs {
   nodeAggregatedValues: NodeAggregatedValues | undefined;
   dataViewFields: DataView['fields'];
   esqlVariables: ESQLControlVariable[] | undefined;
+  /**
+   * invoked for every aggregate whose predicate was left out, so the caller can tell the user or track it
+   */
+  onAggregateFilterSkipped?: (skipped: SkippedAggregateFilter) => void;
+  /**
+   * The maximum number of aggregate filter values that will be used to constrain the documents fetched for the node
+   * if the number of values is greater than this number, the documents of the node stay unconstrained by the aggregate
+   */
+  maxAggregateFilterValues?: number;
 }
 
 /**
@@ -450,6 +512,8 @@ export const buildValuesAggregateFilterExpressions = ({
   nodeAggregatedValues,
   dataViewFields,
   esqlVariables,
+  onAggregateFilterSkipped,
+  maxAggregateFilterValues,
 }: ValuesAggregateFilterArgs): ESQLAstExpression[] => {
   if (!nodeAggregatedValues || !Object.keys(nodeAggregatedValues).length) {
     return [];
@@ -467,18 +531,40 @@ export const buildValuesAggregateFilterExpressions = ({
         return filters;
       }
 
+      if (isColumnStrippedFromOutput(editorQuery, operatingStatsCommandIndex, aggregate.field)) {
+        // the query projects this aggregate away, so the row never displayed it. Its absence says
+        // nothing about the documents behind the row, which is the opposite of what an aggregate
+        // the query kept says when it holds no value, so these documents stay unconstrained.
+        return filters;
+      }
+
+      const displayedValues = nodeAggregatedValues[removeBackticks(aggregate.field)];
+      const aggregateValues = distinctDisplayedValues(displayedValues);
+
+      /**
+       * Reports that the documents behind the row are not narrowed to the values this aggregate
+       * displayed. A row displaying no value for it is narrowing nothing to begin with, so it is silent.
+       */
+      const reportSkipped = (
+        details:
+          | { reason: 'over_cap'; maxValues: number }
+          | { reason: Exclude<SkippedAggregateFilterReason, 'over_cap'> }
+      ) => {
+        if (aggregateValues.length) {
+          onAggregateFilterSkipped?.({
+            ...details,
+            aggregate: removeBackticks(aggregate.field),
+            valueCount: aggregateValues.length,
+          });
+        }
+      };
+
       const [valuesArgument] = aggregateDefinition.args;
 
       if (!isColumn(valuesArgument)) {
         // we only support field values passed as arguments to the aggregate function,
         // filtering on the result of an expression would require evaluating the expression per document
-        return filters;
-      }
-
-      if (isColumnStrippedFromOutput(editorQuery, operatingStatsCommandIndex, aggregate.field)) {
-        // the query projects this aggregate away, so the row never displayed it. Its absence says
-        // nothing about the documents behind the row, which is the opposite of what an aggregate
-        // the query kept says when it holds no value, so these documents stay unconstrained.
+        reportSkipped({ reason: 'aggregate_over_expression' });
         return filters;
       }
 
@@ -495,18 +581,6 @@ export const buildValuesAggregateFilterExpressions = ({
       }
 
       aggregatedColumnName = removeBackticks(aggregatedColumnName);
-
-      const displayedValues = nodeAggregatedValues[removeBackticks(aggregate.field)];
-
-      const aggregateValues = Array.from(
-        // the values of several rows can be collected into a single cascade node,
-        // so the same value can be present more than once
-        new Set(
-          (Array.isArray(displayedValues) ? displayedValues : [displayedValues]).filter(
-            (value): value is string | number => value !== undefined && value !== null
-          )
-        )
-      );
 
       if (!aggregateValues.length) {
         // A row that displays no value at all for an aggregate is only telling us something when
@@ -525,14 +599,24 @@ export const buildValuesAggregateFilterExpressions = ({
       }
 
       if (isColumnDefinedByQuery(editorQuery, operatingStatsCommandIndex, aggregatedColumnName)) {
-        // the dataview object we have only defines the fields of the index, 
+        // the dataview object we have only defines the fields of the index,
         // given that we are unable to resolve this field type, hence we opt to not filter on the field.
+        reportSkipped({ reason: 'column_defined_by_query' });
         return filters;
       }
 
       const valueFilterCast = getAggregateValueFilterCast(aggregatedColumnName, dataViewFields);
 
       if (!valueFilterCast) {
+        reportSkipped({ reason: 'unsupported_field' });
+        return filters;
+      }
+
+      if (
+        maxAggregateFilterValues !== undefined &&
+        aggregateValues.length > maxAggregateFilterValues
+      ) {
+        reportSkipped({ reason: 'over_cap', maxValues: maxAggregateFilterValues });
         return filters;
       }
 

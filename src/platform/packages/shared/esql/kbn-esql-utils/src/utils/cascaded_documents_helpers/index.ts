@@ -47,6 +47,7 @@ import {
   type FieldValue,
   type NodeAggregatedValues,
   type StatsCommandSummary,
+  type ValuesAggregateFilterArgs,
   buildValuesAggregateFilterExpressions,
   combineFilterExpressionsWithAnd,
   getESQLQueryDataSourceCommand,
@@ -322,6 +323,11 @@ const computeESQLStatsQueryMeta = (queryString: string): ESQLStatsQueryMeta => {
   return { groupByFields, appliedFunctions };
 };
 
+type OperationConfiguration = Pick<
+  ValuesAggregateFilterArgs,
+  'onAggregateFilterSkipped' | 'maxAggregateFilterValues'
+>;
+
 export interface CascadeQueryArgs {
   /**
    * data view for the query
@@ -352,11 +358,15 @@ export interface CascadeQueryArgs {
    * used to constrain the documents fetched for cascade queries that omit the STATS command
    */
   nodeAggregatedValues?: NodeAggregatedValues;
+  /**
+   * Configuration for the operation, used to provide additional context for the operation
+   */
+  operationConfiguration?: OperationConfiguration;
 }
 
 interface LeafOperationArgs extends Pick<
   CascadeQueryArgs,
-  'esqlVariables' | 'nodeAggregatedValues'
+  'esqlVariables' | 'nodeAggregatedValues' | 'operationConfiguration'
 > {
   editorQuery: EsqlQuery;
   dataViewFields: DataView['fields'];
@@ -373,7 +383,9 @@ interface StatsByColumnLeafOperationArgs extends LeafOperationArgs {
 }
 
 interface StatsByCategorizeLeafOperationArgs
-  extends Omit<LeafOperationArgs, 'nodeAggregatedValues'>, Pick<CascadeQueryArgs, 'nodePathMap'> {
+  extends
+    Omit<LeafOperationArgs, 'nodeAggregatedValues' | 'operationConfiguration'>,
+    Pick<CascadeQueryArgs, 'nodePathMap'> {
   categorizeCommandNode: FieldSummary;
 }
 
@@ -388,6 +400,7 @@ export const constructCascadeQuery = ({
   nodePath,
   nodePathMap,
   nodeAggregatedValues,
+  operationConfiguration,
 }: CascadeQueryArgs): AggregateQuery | undefined => {
   const EditorESQLQuery = EsqlQuery.fromSrc(query.esql);
 
@@ -477,6 +490,7 @@ export const constructCascadeQuery = ({
         esqlVariables,
         operationValue: nodePathMap[pathSegment],
         nodeAggregatedValues,
+        operationConfiguration,
       });
     } else if (isFunctionExpression(groupValueDefinition)) {
       switch (groupValueDefinition.name) {
@@ -516,6 +530,7 @@ function handleStatsByColumnLeafOperation({
   esqlVariables,
   operationValue,
   nodeAggregatedValues,
+  operationConfiguration,
 }: StatsByColumnLeafOperationArgs): AggregateQuery {
   // create a new query to populate with the cascade operation query
   const cascadeOperationQuery = EsqlQuery.fromSrc('');
@@ -540,12 +555,13 @@ function handleStatsByColumnLeafOperation({
   }
 
   const shouldUseMatchPhrase = requiresMatchPhrase(operationColumnName, dataViewFields);
+  const isQueryTimeseriesSource = isTimeseriesSourceQuery(editorQuery);
 
   const supportsInlineStatsCommand = !(
     // INLINE STATS is not supported for TS queries, and computing the aggregates of a TS query
     // with FROM semantics yields values that contradict what the cascade row displays,
     // so for such queries we omit the STATS command entirely, the same way we do when a match phrase is required
-    shouldUseMatchPhrase || isTimeseriesSourceQuery(editorQuery)
+    shouldUseMatchPhrase || isQueryTimeseriesSource
   );
 
   let omittedStatsCommand = false;
@@ -618,7 +634,7 @@ function handleStatsByColumnLeafOperation({
         columnFilterExpression,
         // when the inline stats treatment is not applied we remove the stats command pre-existing on the command,
         // hence we need to compensate by ensuring aggregates derived from functions that act as filters are accounted for
-        ...(omittedStatsCommand
+        ...(omittedStatsCommand && isQueryTimeseriesSource
           ? buildValuesAggregateFilterExpressions({
               editorQuery,
               operatingStatsCommandIndex,
@@ -626,6 +642,7 @@ function handleStatsByColumnLeafOperation({
               nodeAggregatedValues,
               dataViewFields,
               esqlVariables,
+              ...operationConfiguration,
             })
           : []),
       ]),

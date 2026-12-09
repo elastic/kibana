@@ -23,6 +23,7 @@ import {
   useEsqlDataCascadeRowHeaderComponents,
   useEsqlDataCascadeRowActionHelpers,
 } from './use_row_header_components';
+import { MAX_AGGREGATE_FILTER_VALUES } from '../cascaded_documents_provider';
 
 jest.mock('@elastic/eui', () => ({
   ...jest.requireActual('@elastic/eui'),
@@ -313,7 +314,7 @@ describe('useEsqlDataCascadeRowActionHelpers', () => {
       );
     };
 
-    const openInNewTabForTsQuery = async () => {
+    const openInNewTabForTsQuery = async (displayedValues: string[] = ['info']) => {
       const openInNewTab = jest.fn();
 
       render(
@@ -321,7 +322,7 @@ describe('useEsqlDataCascadeRowActionHelpers', () => {
           editorQuery={{ esql: 'TS logstash-* | STATS values(tags) BY clientip' }}
           openInNewTab={openInNewTab}
           updateESQLQuery={jest.fn()}
-          aggregatedValues={{ 'values(tags)': ['info'] }}
+          aggregatedValues={{ 'values(tags)': displayedValues }}
         />,
         { wrapper: TestProvider }
       );
@@ -344,6 +345,20 @@ describe('useEsqlDataCascadeRowActionHelpers', () => {
           query: {
             esql: 'FROM logstash-* | WHERE clientip == "192.168.1.1" AND MV_INTERSECTS(tags, ["info"])',
           },
+        },
+      });
+    });
+
+    it('opens a new tab on the group alone when the row displays more values than the cap, matching what the cascade fetched', async () => {
+      mockDataViewFields({});
+
+      const openInNewTab = await openInNewTabForTsQuery(
+        Array.from({ length: MAX_AGGREGATE_FILTER_VALUES + 1 }, (_, idx) => `tag-${idx}`)
+      );
+
+      expect(openInNewTab).toHaveBeenCalledWith({
+        appState: {
+          query: { esql: 'FROM logstash-* | WHERE clientip == "192.168.1.1"' },
         },
       });
     });

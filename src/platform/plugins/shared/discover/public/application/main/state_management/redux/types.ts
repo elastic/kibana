@@ -39,7 +39,7 @@ import type { DocViewerRestorableState, DocViewerShareableState } from '@kbn/uni
 import type { SerializedError } from '@reduxjs/toolkit';
 import type { OptionsListESQLControlState } from '@kbn/controls-schemas';
 import type { DataCascadeRestorableState } from '@kbn/shared-ux-document-data-cascade';
-import type { NodeAggregatedValues } from '@kbn/esql-utils';
+import type { NodeAggregatedValues, SkippedAggregateFilter } from '@kbn/esql-utils';
 import type { DiscoverDataSource } from '../../../../../common/data_sources';
 import type { ExpandedDocRef } from '../../utils/expanded_doc';
 import type { DiscoverLayoutRestorableState } from '../../components/layout/discover_layout_restorable_state';
@@ -173,10 +173,19 @@ export interface DiscoverAppState {
   docViewerState?: DocViewerShareableState;
 }
 
+export interface CascadedDocumentsEntry {
+  records: DataTableRecord[];
+  /**
+   * The aggregates whose displayed values did not constrain the documents fetched for this node,
+   * stored alongside the records so both clear together when the query changes.
+   */
+  skippedAggregateFilters: SkippedAggregateFilter[];
+}
+
 export interface CascadedDocumentsState {
   availableCascadeGroups: string[];
   selectedCascadeGroups: string[];
-  cascadedDocumentsMap: Record<string, DataTableRecord[] | undefined>;
+  cascadedDocumentsMap: Record<string, CascadedDocumentsEntry | undefined>;
 }
 
 export enum TabInitializationStatus {

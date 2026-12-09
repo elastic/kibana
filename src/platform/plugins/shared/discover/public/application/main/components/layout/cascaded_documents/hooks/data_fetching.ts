@@ -25,7 +25,10 @@ import type { DataView } from '@kbn/data-views-plugin/common';
 import useLatest from 'react-use/lib/useLatest';
 import { type ESQLDataGroupNode } from '../blocks';
 import type { CascadedDocumentsContext } from '../cascaded_documents_provider';
-import { useCascadedDocumentsContext } from '../cascaded_documents_provider';
+import {
+  MAX_AGGREGATE_FILTER_VALUES,
+  useCascadedDocumentsContext,
+} from '../cascaded_documents_provider';
 import { useCascadedDocumentsTelemetry } from '../telemetry';
 
 interface UseGroupedCascadeDataProps
@@ -176,8 +179,10 @@ const useStableHandler = <T extends (...args: Parameters<T>) => ReturnType<T>>(h
 
 export function useDataCascadeRowExpansionHandlers({
   dataView,
+  maxAggregateFilterValues = MAX_AGGREGATE_FILTER_VALUES,
 }: {
   dataView: DataView;
+  maxAggregateFilterValues?: number;
 }): Pick<
   DataCascadeRowProps<ESQLDataGroupNode, DataTableRecord>,
   'onCascadeGroupNodeExpanded' | 'onCascadeGroupNodeCollapsed'
@@ -188,7 +193,9 @@ export function useDataCascadeRowExpansionHandlers({
   > {
   const { cascadedDocumentsFetcher, esqlQuery, esqlVariables, timeRange, esqlApproximation } =
     useCascadedDocumentsContext();
-  const { trackCascadeExpanded, trackCascadeCollapsed } = useCascadedDocumentsTelemetry();
+
+  const { trackCascadeExpanded, trackCascadeCollapsed, trackCascadeAggregateFilterSkipped } =
+    useCascadedDocumentsTelemetry();
 
   /**
    * Callback invoked when a group node gets expanded, used to fetch data for group nodes.
@@ -234,6 +241,10 @@ export function useDataCascadeRowExpansionHandlers({
       timeRange,
       dataView,
       esqlApproximation,
+      operationConfiguration: {
+        onAggregateFilterSkipped: (skipped) => trackCascadeAggregateFilterSkipped(row.id, skipped),
+        maxAggregateFilterValues,
+      },
     });
   });
 

@@ -16,11 +16,16 @@ import { dataViewWithTimefieldMock } from '../../../../../../__mocks__/data_view
 import { useGroupedCascadeData, useDataCascadeRowExpansionHandlers } from './data_fetching';
 import type { ESQLStatsQueryMeta } from '@kbn/esql-utils/src/utils/cascaded_documents_helpers';
 import type { ESQLDataGroupNode } from '../blocks';
-import { CascadedDocumentsProvider } from '../cascaded_documents_provider';
+import {
+  CascadedDocumentsProvider,
+  MAX_AGGREGATE_FILTER_VALUES,
+} from '../cascaded_documents_provider';
 import type { CascadedDocumentsContext } from '../cascaded_documents_provider';
 import { createElement, type ReactNode } from 'react';
 import { BehaviorSubject } from 'rxjs';
 import type { CascadedDocumentsFetcher } from '../../../../data_fetching/cascaded_documents_fetcher';
+
+const mockTrackCascadeAggregateFilterSkipped = jest.fn();
 
 jest.mock('../telemetry', () => ({
   useCascadedDocumentsTelemetry: () => ({
@@ -28,6 +33,7 @@ jest.mock('../telemetry', () => ({
     trackCascadeCollapsed: jest.fn(),
     trackCascadeOptOut: jest.fn(),
     trackCascadeOpenInNewTab: jest.fn(),
+    trackCascadeAggregateFilterSkipped: mockTrackCascadeAggregateFilterSkipped,
   }),
 }));
 
@@ -478,6 +484,49 @@ describe('data_fetching related hooks', () => {
           timeRange: contextValue.timeRange,
           dataView,
           esqlApproximation: contextValue.esqlApproximation,
+          operationConfiguration: {
+            onAggregateFilterSkipped: expect.any(Function),
+            maxAggregateFilterValues: MAX_AGGREGATE_FILTER_VALUES,
+          },
+        });
+      });
+
+      it('reports an aggregate whose displayed values did not constrain the documents, with why and how many', async () => {
+        const mockRow = createMockRowData();
+        const { Wrapper, contextValue } = createWrapper();
+
+        // the fetcher reports an aggregate it could not constrain the documents with while building the query
+        jest
+          .mocked(contextValue.cascadedDocumentsFetcher.fetchCascadedDocuments)
+          .mockImplementationOnce(async ({ operationConfiguration }) => {
+            operationConfiguration?.onAggregateFilterSkipped?.({
+              reason: 'over_cap',
+              aggregate: 'vals',
+              valueCount: 312,
+              maxValues: MAX_AGGREGATE_FILTER_VALUES,
+            });
+            return [];
+          });
+
+        const { result } = renderHook(
+          () => useDataCascadeRowExpansionHandlers({ dataView: dataViewWithTimefieldMock }),
+          { wrapper: Wrapper }
+        );
+
+        await act(async () => {
+          await result.current.onCascadeLeafNodeExpanded({
+            row: mockRow,
+            nodePath: ['category'],
+            nodePathMap: { category: 'A' },
+          });
+        });
+
+        expect(mockTrackCascadeAggregateFilterSkipped).toHaveBeenCalledTimes(1);
+        expect(mockTrackCascadeAggregateFilterSkipped).toHaveBeenCalledWith(mockRow.id, {
+          reason: 'over_cap',
+          aggregate: 'vals',
+          valueCount: 312,
+          maxValues: MAX_AGGREGATE_FILTER_VALUES,
         });
       });
 

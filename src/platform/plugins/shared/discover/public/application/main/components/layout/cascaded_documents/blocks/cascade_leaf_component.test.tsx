@@ -13,6 +13,7 @@ import { BehaviorSubject } from 'rxjs';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { act, render, screen, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { I18nProvider } from '@kbn/i18n-react';
 import { createMockEsqlSource } from '@kbn/data-source/src/__mocks__/esql_source.mock';
 import { buildDataTableRecord } from '@kbn/discover-utils';
@@ -26,10 +27,13 @@ import {
   createChildVirtualizerController,
   type DataCascadeRowCellProps,
 } from '@kbn/shared-ux-document-data-cascade';
+import type { SkippedAggregateFilter } from '@kbn/esql-utils';
 import { createDiscoverServicesMock } from '../../../../../../__mocks__/services';
+import { getDiscoverInternalStateMock } from '../../../../../../__mocks__/discover_state.mock';
 import { DiscoverTestProvider } from '../../../../../../__mocks__/test_provider';
 import { dataViewWithTimefieldMock } from '../../../../../../__mocks__/data_view_with_timefield';
 import { EMPTY_CONTEXT_AWARENESS_TOOLKIT } from '../../../../../../context_awareness';
+import { DEFAULT_TAB_STATE, internalStateActions } from '../../../../state_management/redux';
 import {
   CascadedDocumentsProvider,
   type CascadedDocumentsContext,
@@ -131,19 +135,60 @@ const createStickyHeaderExtensionPoint = (): StickyHeaderExtensionPoint & {
   extensionPointElement: document.createElement('div'),
 });
 
+const TEST_TAB_ID = 'tab-1';
+
+const createTestStore = (
+  services: DiscoverServices,
+  skippedAggregateFilters: SkippedAggregateFilter[] = []
+) => {
+  const { internalState, runtimeStateManager } = getDiscoverInternalStateMock({ services });
+
+  internalState.dispatch(
+    internalStateActions.setTabs({
+      allTabs: [
+        {
+          ...DEFAULT_TAB_STATE,
+          id: TEST_TAB_ID,
+          label: 'Tab 1',
+          cascadedDocumentsState: {
+            availableCascadeGroups: ['category'],
+            selectedCascadeGroups: ['category'],
+            cascadedDocumentsMap: {
+              [groupNode.id]: { records: cellData, skippedAggregateFilters },
+            },
+          },
+        },
+      ],
+      selectedTabId: TEST_TAB_ID,
+      recentlyClosedTabs: [],
+    })
+  );
+
+  return { internalState, runtimeStateManager };
+};
+
 const renderLeafCellWithContext = ({
   contextValue,
   services,
+  store,
   stickyHeaderExtensionPoint = createStickyHeaderExtensionPoint(),
   virtualizerController = createVirtualizerController(),
 }: {
   contextValue: CascadedDocumentsContext;
   services: DiscoverServices;
+  store?: ReturnType<typeof createTestStore>;
   stickyHeaderExtensionPoint?: StickyHeaderExtensionPoint;
   virtualizerController?: ReturnType<typeof createVirtualizerController>;
 }) => {
+  const { internalState, runtimeStateManager } = store ?? createTestStore(services);
+
   return (
-    <DiscoverTestProvider services={services}>
+    <DiscoverTestProvider
+      services={services}
+      internalState={internalState}
+      runtimeStateManager={runtimeStateManager}
+      currentTabId={TEST_TAB_ID}
+    >
       <CascadedDocumentsProvider value={contextValue}>
         <ESQLDataCascadeLeafCell
           cellData={cellData}
@@ -348,8 +393,12 @@ describe('ESQLDataCascadeLeafCell', () => {
       );
     };
 
-    const renderLeafAndGridParts = (stickyHeaderExtensionPoint: StickyHeaderExtensionPoint) => {
+    const renderLeafAndGridParts = (
+      stickyHeaderExtensionPoint: StickyHeaderExtensionPoint,
+      skippedAggregateFilters: SkippedAggregateFilter[] = []
+    ) => {
       const services = createDiscoverServicesMock();
+      const store = createTestStore(services, skippedAggregateFilters);
       const { contextValue } = createContextValue({
         currentOwner: cellId,
         ownerBoundSetExpandedDoc: jest.fn(),
@@ -363,15 +412,133 @@ describe('ESQLDataCascadeLeafCell', () => {
         renderLeafCellWithContext({
           contextValue,
           services,
+          store,
           stickyHeaderExtensionPoint: extensionPoint,
           virtualizerController,
         });
       const view = render(renderLeaf(stickyHeaderExtensionPoint), { wrapper: I18nProvider });
       return {
+        store,
         rerender: (extensionPoint: StickyHeaderExtensionPoint) =>
           view.rerender(renderLeaf(extensionPoint)),
       };
     };
+
+    // the toolbar renders into the extension point element, which has to be part of the document
+    const renderWithSkippedAggregateFilters = (
+      skippedAggregateFilters: SkippedAggregateFilter[]
+    ) => {
+      const extensionPointElement = document.createElement('div');
+      document.body.appendChild(extensionPointElement);
+
+      const { store } = renderLeafAndGridParts(
+        { ...createStickyHeaderExtensionPoint(), extensionPointElement },
+        skippedAggregateFilters
+      );
+
+      return { extensionPointElement, store };
+    };
+
+    it('does not warn when the documents were narrowed by every aggregate the row displays', () => {
+      const { extensionPointElement } = renderWithSkippedAggregateFilters([]);
+
+      try {
+        expect(screen.queryByTestId('cascadeLeafUnconstrainedAggregatesWarning')).toBeNull();
+      } finally {
+        extensionPointElement.remove();
+      }
+    });
+
+    it.each<[SkippedAggregateFilter, string]>([
+      [
+        { reason: 'over_cap', aggregate: 'vals', valueCount: 312, maxValues: 20 },
+        'vals displays 312 values, more than the 20 a single filter carries.',
+      ],
+      [
+        { reason: 'over_cap', aggregate: 'vals', valueCount: 312, maxValues: 50 },
+        'vals displays 312 values, more than the 50 a single filter carries.',
+      ],
+      [
+        { reason: 'column_defined_by_query', aggregate: 'vals', valueCount: 312 },
+        'The query creates the column vals collects, so its values cannot be matched against the documents.',
+      ],
+      [
+        { reason: 'aggregate_over_expression', aggregate: 'vals', valueCount: 312 },
+        'vals collects the result of an expression, which the documents do not hold.',
+      ],
+      [
+        { reason: 'unsupported_field', aggregate: 'vals', valueCount: 312 },
+        'The field vals collects cannot be filtered on.',
+      ],
+    ])('explains an aggregate left out because of %o', async (skipped, explanation) => {
+      const { extensionPointElement } = renderWithSkippedAggregateFilters([skipped]);
+
+      try {
+        const warning = screen.getByTestId('cascadeLeafUnconstrainedAggregatesWarning');
+        expect(extensionPointElement).toContainElement(warning);
+        // the icon is named for assistive technology, the explanation is the tooltip it opens
+        expect(warning).toHaveTextContent(
+          'Results are not narrowed by every value the row displays'
+        );
+
+        await userEvent.hover(warning);
+
+        const tooltip = await screen.findByRole('tooltip');
+        expect(tooltip).toHaveTextContent(explanation);
+        expect(tooltip).toHaveTextContent(
+          'These results include every document of the group, whether or not it holds one of the values displayed.'
+        );
+      } finally {
+        extensionPointElement.remove();
+      }
+    });
+
+    it('names every aggregate the documents were not narrowed by', async () => {
+      const { extensionPointElement } = renderWithSkippedAggregateFilters([
+        { reason: 'over_cap', aggregate: 'vals', valueCount: 312, maxValues: 20 },
+        { reason: 'unsupported_field', aggregate: 'tags_seen', valueCount: 4 },
+      ]);
+
+      try {
+        const warning = screen.getByTestId('cascadeLeafUnconstrainedAggregatesWarning');
+
+        await userEvent.hover(warning);
+
+        const tooltip = await screen.findByRole('tooltip');
+        expect(tooltip).toHaveTextContent('Not narrowed by vals, tags_seen');
+        expect(tooltip).toHaveTextContent('vals displays 312 values');
+        expect(tooltip).toHaveTextContent('The field tags_seen collects cannot be filtered on.');
+      } finally {
+        extensionPointElement.remove();
+      }
+    });
+
+    it('clears the warning reactively when cached cascaded documents are reset', () => {
+      const { extensionPointElement, store } = renderWithSkippedAggregateFilters([
+        { reason: 'over_cap', aggregate: 'vals', valueCount: 312, maxValues: 20 },
+      ]);
+
+      try {
+        expect(screen.getByTestId('cascadeLeafUnconstrainedAggregatesWarning')).toBeInTheDocument();
+
+        act(() => {
+          store.internalState.dispatch(
+            internalStateActions.setCascadedDocumentsState({
+              tabId: TEST_TAB_ID,
+              cascadedDocumentsState: {
+                availableCascadeGroups: ['category'],
+                selectedCascadeGroups: ['category'],
+                cascadedDocumentsMap: {},
+              },
+            })
+          );
+        });
+
+        expect(screen.queryByTestId('cascadeLeafUnconstrainedAggregatesWarning')).toBeNull();
+      } finally {
+        extensionPointElement.remove();
+      }
+    });
 
     it('renders the toolbar and column headers in the persistent inline host', () => {
       const extensionPointElement = document.createElement('div');
