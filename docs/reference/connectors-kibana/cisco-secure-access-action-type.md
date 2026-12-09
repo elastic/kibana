@@ -22,7 +22,7 @@ Six actions change data in Secure Access, so they aren't available to agents: `a
 Before you create a Cisco Secure Access connector:
 
 - You need an Elastic subscription with Enterprise or higher (or an Elastic serverless project).
-- You need a Cisco Secure Access organization and a dashboard account that can add API keys under **Admin** → **API Keys**.
+- You need a Cisco Secure Access organization and a dashboard account with the **Full Admin** role, which can add API keys under **Admin** → **API Keys**.
 - You need a Cisco Secure Access API key. The connector accepts only the Secure Access token URLs, so API keys of a Cisco Umbrella-only subscription aren't supported.
 
 ## Create connectors in {{kib}} [define-cisco-secure-access-ui]
