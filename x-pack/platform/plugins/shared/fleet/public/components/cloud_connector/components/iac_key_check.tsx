@@ -170,6 +170,7 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
       if (!key || !cloudConnectorId) {
         return;
       }
+      launchHoldsRecordRef.current = false;
       setLaunchedFor({ connectorId: cloudConnectorId, integrationsKey });
 
       if (!writeOnRender) {
@@ -211,19 +212,25 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   // The identity whose report was last handled: every record of this check names the same
   // identity, so the ref is cleared at each launch for the new record's report to count.
   const handledReportIdRef = useRef<string | undefined>(undefined);
+  // True from the moment the launch in progress has made its record until the console opened on
+  // it. A launch that fails in between is the only one whose record has to be retired: a failure
+  // before the record exists (the render failed) must leave an earlier launch's record alone.
+  const launchHoldsRecordRef = useRef(false);
 
   // The record carries the rendered template details, which the report writes to the identity.
   // Hosts that defer the click-time write (`writeOnRender` false) are not bypassed: the record is
   // only written once the stack has really been updated, which is what they wait for.
   const getLaunchStackParams = useCallback(
-    (iac: CloudConnectorIacState | undefined) => {
+    async (iac: CloudConnectorIacState | undefined) => {
       handledReportIdRef.current = undefined;
-      return startCallback({
+      const stackParams = await startCallback({
         cloudConnectorId: cloudConnectorId!,
         iacKey: iac?.iac_key,
         iacBlueprintId: iac?.iac_blueprint_id,
         iacBlueprintVersion: iac?.iac_blueprint_version,
       });
+      launchHoldsRecordRef.current = stackParams !== undefined;
+      return stackParams;
     },
     [cloudConnectorId, startCallback]
   );
@@ -247,9 +254,12 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   // The record is made once the template has rendered, before the console opens on it. A launch
   // that fails after that (the console tab was blocked, or the stack ARN makes no update link)
   // never reaches the stack, so nothing will report to the record: retire it, as the New Identity
-  // form does. Best effort: a record that cannot be retired expires on its own.
+  // form does. Only the failing launch's own record: a click that failed to render made none, and
+  // the record of the launch before it may still be reported to. Best effort: a record that
+  // cannot be retired expires on its own.
   useEffect(() => {
-    if (callbackStatus === 'pending' && templateGenerationError) {
+    if (callbackStatus === 'pending' && templateGenerationError && launchHoldsRecordRef.current) {
+      launchHoldsRecordRef.current = false;
       cancelCallback();
     }
   }, [callbackStatus, templateGenerationError, cancelCallback]);

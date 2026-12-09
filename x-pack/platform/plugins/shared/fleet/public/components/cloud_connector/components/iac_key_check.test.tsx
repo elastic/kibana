@@ -943,34 +943,88 @@ describe('IacKeyCheck', () => {
       ).toHaveTextContent('Waiting for CloudFormation to report the updated stack');
     });
 
-    it('retires the record when the launch failed after the record was made', async () => {
-      mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
-      const cancel = jest.fn().mockResolvedValue('cancelled');
-      setCallback({ status: 'pending', cancel });
-      // The console did not open (pop-up blocked), or the stack ARN made no update link: the
-      // record was created on the way, and the stack it waits for was never launched.
-      mockUseCloudConnectorTemplate.mockReturnValue({
-        launchButtonProps: { onClick: mockLaunchOnClick },
-        isDisabled: false,
-        isGeneratingTemplate: false,
-        clearIacConfirm: jest.fn(),
-        templateGenerationError: 'The console could not be opened',
-        isIacProvisionerEnabled: true,
+    describe('a launch that fails', () => {
+      /**
+       * The template hook as the launch drives it: `getLaunchStackParams` is what makes the
+       * record during the click, `onTemplateRendered` says the console opened, and the error is
+       * what the hook reports once the launch has failed.
+       */
+      const captureLaunch = () => {
+        const captured: {
+          getLaunchStackParams?: Parameters<
+            typeof useCloudConnectorTemplate
+          >[0]['getLaunchStackParams'];
+          onTemplateRendered?: (r: TemplateRendered) => void;
+          error?: string;
+        } = {};
+        mockUseCloudConnectorTemplate.mockImplementation(
+          ({ getLaunchStackParams, onTemplateRendered }) => {
+            captured.getLaunchStackParams = getLaunchStackParams;
+            captured.onTemplateRendered = onTemplateRendered;
+            return {
+              launchButtonProps: { onClick: mockLaunchOnClick },
+              isDisabled: false,
+              isGeneratingTemplate: false,
+              clearIacConfirm: jest.fn(),
+              templateGenerationError: captured.error,
+              isIacProvisionerEnabled: true,
+            };
+          }
+        );
+        return captured;
+      };
+
+      it('retires the record the launch made when it fails after that', async () => {
+        mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
+        const cancel = jest.fn().mockResolvedValue('cancelled');
+        setCallback({ status: 'pending', cancel });
+        const launch = captureLaunch();
+        const { rerender } = renderWithIntl(<IacKeyCheck {...defaultProps} />);
+
+        // The record is made once the template has rendered. Then the console did not open
+        // (pop-up blocked), or the stack ARN made no update link: nothing will report to it.
+        await act(async () => {
+          await launch.getLaunchStackParams?.(RENDERED_IAC);
+        });
+        launch.error = 'The console could not be opened';
+        rerender(withProviders(<IacKeyCheck {...defaultProps} />));
+
+        await waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
       });
 
-      renderWithIntl(<IacKeyCheck {...defaultProps} />);
+      it('keeps the record of an earlier launch when a later one fails before making its own', async () => {
+        mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
+        const cancel = jest.fn().mockResolvedValue('cancelled');
+        setCallback({ status: 'pending', cancel });
+        const launch = captureLaunch();
+        const { rerender } = renderWithIntl(<IacKeyCheck {...defaultProps} />);
 
-      await waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
-    });
+        // The first launch opened the console on its record; the stack may report any time.
+        await act(async () => {
+          await launch.getLaunchStackParams?.(RENDERED_IAC);
+          launch.onTemplateRendered?.({
+            key: 'sha256:new',
+            integrations: [],
+            ...RENDERED_BLUEPRINT,
+          });
+        });
+        // A second click fails to render, before any record of its own.
+        launch.error = 'Could not generate the template';
+        rerender(withProviders(<IacKeyCheck {...defaultProps} />));
 
-    it('keeps the record while the launch has not failed', () => {
-      mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
-      const cancel = jest.fn().mockResolvedValue('cancelled');
-      setCallback({ status: 'pending', cancel });
+        await act(async () => {});
+        expect(cancel).not.toHaveBeenCalled();
+      });
 
-      renderWithIntl(<IacKeyCheck {...defaultProps} />);
+      it('keeps the record while the launch has not failed', () => {
+        mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
+        const cancel = jest.fn().mockResolvedValue('cancelled');
+        setCallback({ status: 'pending', cancel });
 
-      expect(cancel).not.toHaveBeenCalled();
+        renderWithIntl(<IacKeyCheck {...defaultProps} />);
+
+        expect(cancel).not.toHaveBeenCalled();
+      });
     });
 
     it('does not claim to be waiting once the wait is over without a report', () => {
