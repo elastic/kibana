@@ -28,8 +28,8 @@ const asList = (value: unknown): string[] =>
   Array.isArray(value)
     ? value.filter((item): item is string => typeof item === 'string')
     : typeof value === 'string'
-    ? [value]
-    : [];
+      ? [value]
+      : [];
 
 const asSteps = (value: unknown): Step[] =>
   Array.isArray(value) ? value.filter((item): item is Step => typeof item === 'object') : [];
@@ -67,8 +67,12 @@ describe('model coverage', () => {
 
   const workerWorkflows = [GENERATION_WORKFLOW_ID, REVIEW_ANALYSIS_WORKFLOW_ID].map((id) => {
     const definition = getManagedWorkflowDefinition(id) as { yaml?: string } | undefined;
-    if (!definition?.yaml) throw new Error(`${id} is not a static workflow in the managed registry`);
-    const parsed = parse(definition.yaml) as { steps?: unknown; 'on-failure'?: { fallback?: unknown } };
+    if (!definition?.yaml)
+      throw new Error(`${id} is not a static workflow in the managed registry`);
+    const parsed = parse(definition.yaml) as {
+      steps?: unknown;
+      'on-failure'?: { fallback?: unknown };
+    };
     return {
       id,
       steps: flattenSteps([...asSteps(parsed.steps), ...asSteps(parsed['on-failure']?.fallback)]),

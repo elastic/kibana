@@ -808,7 +808,11 @@ describe('seedScenario world documents', () => {
       it('keeps deleting it for the whole window when it lands after the first delete', async () => {
         const harness = lateLandingDiscovery(1);
         const error = await seedDiscoveryFailing(
-          esWith({ bulk: unsettledBulk(), count: harness.count, deleteByQuery: harness.deleteByQuery })
+          esWith({
+            bulk: unsettledBulk(),
+            count: harness.count,
+            deleteByQuery: harness.deleteByQuery,
+          })
         );
         expect(harness.deletes()).toBe(8);
         // Gone by the last read-back, so only the seed failure is reported.
@@ -819,7 +823,11 @@ describe('seedScenario world documents', () => {
       it('fails loudly when it is still there when the window expires', async () => {
         const harness = lateLandingDiscovery(8);
         const error = await seedDiscoveryFailing(
-          esWith({ bulk: unsettledBulk(), count: harness.count, deleteByQuery: harness.deleteByQuery })
+          esWith({
+            bulk: unsettledBulk(),
+            count: harness.count,
+            deleteByQuery: harness.deleteByQuery,
+          })
         );
         expect(error).toBeInstanceOf(AggregateError);
         expect((error as Error).message).toMatch(
