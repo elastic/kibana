@@ -106,8 +106,13 @@ const createStartContractMock = () => {
               strictTransportSecurity: 'NULL', // `null` values are coalesced to `"NULL"` strings
               xContentTypeOptions: 'nosniff',
               referrerPolicy: 'no-referrer-when-downgrade',
-              permissionsPolicyConfigured: false,
-              permissionsPolicyDisabled: false,
+              permissionsPolicy: {
+                configured: false,
+                disabled: false,
+                stricterThanBaseline: false,
+                unsupportedDirectives: [],
+                multipleReportTo: false,
+              },
               disableEmbedding: false,
               crossOriginOpenerPolicy: 'same-origin',
             },

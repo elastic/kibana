@@ -16,3 +16,9 @@ export type { PermissionsPolicyConfigType, PermissionsPolicyDirectiveSetting } f
 export { PermissionsPolicyDirectives, defaultRules } from './permissions_policy_directives';
 export type { PermissionsPolicyDirectiveName } from './permissions_policy_directives';
 export { addReportToParameter } from './report_to_parameter';
+export {
+  analyzeLegacyPolicy,
+  describeLegacyPolicyMigration,
+  KNOWN_PERMISSIONS_POLICY_DIRECTIVES,
+} from './legacy_policy';
+export type { LegacyPolicyAnalysis, LegacyPolicyMigration } from './legacy_policy';

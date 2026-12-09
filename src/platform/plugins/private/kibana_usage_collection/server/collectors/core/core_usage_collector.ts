@@ -262,18 +262,44 @@ export function getCoreUsageCollector(
               type: 'keyword',
               _meta: { description: 'The referrerPolicy response header, "NULL" if disabled.' },
             },
-            permissionsPolicyConfigured: {
-              type: 'boolean',
-              _meta: {
-                description:
-                  'Indicates if the deprecated server.securityResponseHeaders.permissionsPolicy setting is set, either to a policy string or to null.',
+            permissionsPolicy: {
+              configured: {
+                type: 'boolean',
+                _meta: {
+                  description:
+                    'Indicates if the deprecated server.securityResponseHeaders.permissionsPolicy setting is set, either to a policy string or to null. Replaces permissionsPolicyConfigured from 9.7.0, which was true on every deployment from 8.9.0 to 9.6.',
+                },
               },
-            },
-            permissionsPolicyDisabled: {
-              type: 'boolean',
-              _meta: {
-                description:
-                  'Indicates if the Permissions-Policy response header is disabled, either by setting the deprecated server.securityResponseHeaders.permissionsPolicy to null or by setting permissionsPolicy.enabled to false.',
+              disabled: {
+                type: 'boolean',
+                _meta: {
+                  description:
+                    'Indicates if the Permissions-Policy response header is disabled, either by setting the deprecated server.securityResponseHeaders.permissionsPolicy to null or by setting permissionsPolicy.enabled to false.',
+                },
+              },
+              stricterThanBaseline: {
+                type: 'boolean',
+                _meta: {
+                  description:
+                    "Indicates if the deprecated server.securityResponseHeaders.permissionsPolicy setting blocks a source that Kibana's built-in policy allows. The permissionsPolicy.<directive> settings that replace it cannot express this.",
+                },
+              },
+              unsupportedDirectives: {
+                type: 'array',
+                items: {
+                  type: 'keyword',
+                  _meta: {
+                    description:
+                      'A directive in the deprecated server.securityResponseHeaders.permissionsPolicy or permissionsPolicyReportOnly setting that the permissionsPolicy.<directive> settings do not support. Unknown names are reported as "other".',
+                  },
+                },
+              },
+              multipleReportTo: {
+                type: 'boolean',
+                _meta: {
+                  description:
+                    'Indicates if the deprecated server.securityResponseHeaders.permissionsPolicy or permissionsPolicyReportOnly setting sends reports to more than one endpoint. The permissionsPolicy.report_to setting that replaces it accepts one endpoint.',
+                },
               },
             },
             disableEmbedding: {

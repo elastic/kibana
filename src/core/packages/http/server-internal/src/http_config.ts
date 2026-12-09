@@ -30,6 +30,7 @@ import {
 } from './security_response_headers_config';
 import { CdnConfig } from './cdn_config';
 import type { PermissionsPolicyConfigType } from './permissions_policy';
+import { describeLegacyPolicyMigration, getReportingEndpoint } from './permissions_policy';
 import { type RateLimiterConfig, rateLimiterConfigSchema } from './rate_limiter';
 
 const SECOND = 1000;
@@ -391,9 +392,13 @@ export const config: ServiceConfigDescriptor<HttpConfigType> = {
         });
       }
     },
-    (settings, fromPath, addDeprecation) => {
+    (settings, fromPath, addDeprecation, { docLinks }) => {
       const cfg = get(settings, fromPath);
       const permissionsPolicy = cfg?.securityResponseHeaders?.permissionsPolicy;
+      const rawReportTo = get(settings, 'permissionsPolicy.report_to');
+      const configuredReportTo = Array.isArray(rawReportTo)
+        ? getReportingEndpoint({ report_to: rawReportTo })
+        : undefined;
       // Only fires when the setting is present. A deprecation that fires on default configuration
       // would break the "one warning by default" assertion in config_deprecation.test.ts.
       if (permissionsPolicy === null) {
@@ -405,6 +410,7 @@ export const config: ServiceConfigDescriptor<HttpConfigType> = {
           configPath: `${fromPath}.securityResponseHeaders.permissionsPolicy`,
           title: `Setting "${fromPath}.securityResponseHeaders.permissionsPolicy" is deprecated`,
           message: `"${fromPath}.securityResponseHeaders.permissionsPolicy" is set to null, which disables the Permissions-Policy header. The setting is deprecated and will be removed in 10.0.0. Use "permissionsPolicy.enabled: false" instead.`,
+          documentationUrl: docLinks.server.permissionsPolicy,
           correctiveActions: {
             manualSteps: [
               `Remove "${fromPath}.securityResponseHeaders.permissionsPolicy" from your Kibana configuration file.`,
@@ -412,39 +418,71 @@ export const config: ServiceConfigDescriptor<HttpConfigType> = {
             ],
           },
         });
-      } else if (permissionsPolicy !== undefined) {
+      } else if (typeof permissionsPolicy === 'string') {
+        const settingPath = `${fromPath}.securityResponseHeaders.permissionsPolicy`;
+        // The copy-paste lines go in the message, because the log shows only the message.
+        const migration = describeLegacyPolicyMigration(
+          permissionsPolicy,
+          'enforce',
+          settingPath,
+          configuredReportTo
+        );
         addDeprecation({
           level: 'warning',
-          configPath: `${fromPath}.securityResponseHeaders.permissionsPolicy`,
-          title: `Setting "${fromPath}.securityResponseHeaders.permissionsPolicy" is deprecated`,
-          message: `"${fromPath}.securityResponseHeaders.permissionsPolicy" replaces Kibana's entire permissions policy, so later changes to the built-in policy are lost. It is deprecated and will be removed in 10.0.0. The "permissionsPolicy.<directive>" settings that replace it can only add sources to the built-in policy, not remove them, so a policy stricter than the built-in policy is not supported after this setting is removed.`,
+          configPath: settingPath,
+          title: `Setting "${settingPath}" is deprecated`,
+          message: `"${settingPath}" replaces Kibana's entire permissions policy, so later changes to the built-in policy are lost. It is deprecated and will be removed in 10.0.0. ${
+            migration?.message ??
+            `The "permissionsPolicy.<directive>" settings that replace it can only add sources to the built-in policy, not remove them, so a policy stricter than the built-in policy is not supported after this setting is removed. Kibana could not read this policy, so it cannot list the settings to add.`
+          }`,
+          documentationUrl: docLinks.server.permissionsPolicy,
           correctiveActions: {
-            manualSteps: [
-              `Remove "${fromPath}.securityResponseHeaders.permissionsPolicy" from your Kibana configuration file.`,
+            manualSteps: migration?.manualSteps ?? [
+              `Remove "${settingPath}" from your Kibana configuration file.`,
               `Add only the sources you need to the matching "permissionsPolicy.<directive>" setting, for example "permissionsPolicy.camera: ['self']". These are added to Kibana's built-in policy rather than replacing it, and cannot remove its sources.`,
             ],
           },
         });
       }
       const permissionsPolicyReportOnly = cfg?.securityResponseHeaders?.permissionsPolicyReportOnly;
-      if (permissionsPolicyReportOnly !== undefined) {
+      const reportOnlyPath = `${fromPath}.securityResponseHeaders.permissionsPolicyReportOnly`;
+      const reportOnlyDeprecated = `"${reportOnlyPath}" sets the whole report-only permissions policy as one string. It is deprecated and will be removed in 10.0.0, and the "permissionsPolicy.report_only.<directive>" settings replace it.`;
+      if (permissionsPolicyReportOnly === null) {
         addDeprecation({
           level: 'warning',
-          configPath: `${fromPath}.securityResponseHeaders.permissionsPolicyReportOnly`,
-          title: `Setting "${fromPath}.securityResponseHeaders.permissionsPolicyReportOnly" is deprecated`,
-          message: `"${fromPath}.securityResponseHeaders.permissionsPolicyReportOnly" is deprecated and will be removed in 10.0.0.`,
+          configPath: reportOnlyPath,
+          title: `Setting "${reportOnlyPath}" is deprecated`,
+          message: `${reportOnlyDeprecated} It is set to null. Remove it. No new settings are needed.`,
+          documentationUrl: docLinks.server.permissionsPolicy,
           correctiveActions: {
             // The report-only header is only sent when report-only directives are configured, so
             // removing a `null` value is all it takes to keep it off.
-            manualSteps:
-              permissionsPolicyReportOnly === null
-                ? [
-                    `Remove "${fromPath}.securityResponseHeaders.permissionsPolicyReportOnly" from your Kibana configuration file. The Permissions-Policy-Report-Only header is not sent unless "permissionsPolicy.report_only.<directive>" settings are configured.`,
-                  ]
-                : [
-                    `Remove "${fromPath}.securityResponseHeaders.permissionsPolicyReportOnly" from your Kibana configuration file.`,
-                    `Add the sources you want to report on to the matching "permissionsPolicy.report_only.<directive>" setting, for example "permissionsPolicy.report_only.camera: ['self']".`,
-                  ],
+            manualSteps: [
+              `Remove "${reportOnlyPath}" from your Kibana configuration file. The Permissions-Policy-Report-Only header is not sent unless "permissionsPolicy.report_only.<directive>" settings are configured.`,
+            ],
+          },
+        });
+      } else if (typeof permissionsPolicyReportOnly === 'string') {
+        const migration = describeLegacyPolicyMigration(
+          permissionsPolicyReportOnly,
+          'report_only',
+          reportOnlyPath,
+          configuredReportTo
+        );
+        addDeprecation({
+          level: 'warning',
+          configPath: reportOnlyPath,
+          title: `Setting "${reportOnlyPath}" is deprecated`,
+          message: `${reportOnlyDeprecated} ${
+            migration?.message ??
+            `Kibana could not read this policy, so it cannot list the settings to add.`
+          }`,
+          documentationUrl: docLinks.server.permissionsPolicy,
+          correctiveActions: {
+            manualSteps: migration?.manualSteps ?? [
+              `Remove "${reportOnlyPath}" from your Kibana configuration file.`,
+              `Add the sources you want to report on to the matching "permissionsPolicy.report_only.<directive>" setting, for example "permissionsPolicy.report_only.camera: ['self']".`,
+            ],
           },
         });
       }

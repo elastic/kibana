@@ -27,7 +27,12 @@ import type {
   InternalHttpServiceSetup,
   PermissionsPolicyConfigType,
 } from '@kbn/core-http-server-internal';
-import { createProvenanceTelemetryPostAuthHandler } from '@kbn/core-http-server-internal';
+import {
+  analyzeLegacyPolicy,
+  createProvenanceTelemetryPostAuthHandler,
+  getReportingEndpoint,
+  KNOWN_PERMISSIONS_POLICY_DIRECTIVES,
+} from '@kbn/core-http-server-internal';
 import type { ElasticsearchServiceStart } from '@kbn/core-elasticsearch-server';
 import type { ElasticsearchConfigType } from '@kbn/core-elasticsearch-server-internal';
 import type { MetricsServiceSetup, OpsMetrics } from '@kbn/core-metrics-server';
@@ -105,6 +110,50 @@ export class CoreUsageDataService implements CoreService<
     this.logger = core.logger.get('core-usage-stats-service');
     this.configService = core.configService;
     this.stop$ = new Subject<void>();
+  }
+
+  /**
+   * Describes how the deprecated permissions policy settings are used, so that the 10.0.0 removal can
+   * be checked against the deployments that cannot move to the per-directive settings.
+   */
+  private getPermissionsPolicyUsage(
+    http: HttpConfigType
+  ): CoreConfigUsageData['http']['securityResponseHeaders']['permissionsPolicy'] {
+    const { permissionsPolicy, permissionsPolicyReportOnly } = http.securityResponseHeaders;
+    const reportTo = this.permissionsPolicyConfig
+      ? getReportingEndpoint(this.permissionsPolicyConfig)
+      : undefined;
+    const enforced =
+      typeof permissionsPolicy === 'string'
+        ? analyzeLegacyPolicy(permissionsPolicy, 'enforce', reportTo)
+        : undefined;
+    const reportOnly =
+      typeof permissionsPolicyReportOnly === 'string'
+        ? analyzeLegacyPolicy(permissionsPolicyReportOnly, 'report_only', reportTo)
+        : undefined;
+    // A policy that cannot be read is already a broken header, so it is not counted.
+    const analyses = [enforced, reportOnly].flatMap((analysis) =>
+      analysis?.parsed ? [analysis] : []
+    );
+
+    return {
+      // Counts `null` as well as a policy string, because `null` is how the header is disabled, and
+      // the setting that allows it is removed in 10.0.0.
+      configured: permissionsPolicy !== undefined,
+      disabled: permissionsPolicy === null || this.permissionsPolicyConfig?.enabled === false,
+      stricterThanBaseline: enforced?.parsed === true && enforced.stricter.length > 0,
+      // Only known directive names are reported, so nothing an administrator typed reaches telemetry.
+      unsupportedDirectives: [
+        ...new Set(
+          analyses.flatMap(({ unsupported }) =>
+            unsupported.map((name) =>
+              KNOWN_PERMISSIONS_POLICY_DIRECTIVES.includes(name) ? name : 'other'
+            )
+          )
+        ),
+      ],
+      multipleReportTo: analyses.some(({ reportToEndpoints }) => reportToEndpoints.length > 1),
+    };
   }
 
   private async getSavedObjectUsageData(
@@ -320,13 +369,7 @@ export class CoreUsageDataService implements CoreService<
             strictTransportSecurity: http.securityResponseHeaders.strictTransportSecurity ?? 'NULL',
             xContentTypeOptions: http.securityResponseHeaders.xContentTypeOptions ?? 'NULL',
             referrerPolicy: http.securityResponseHeaders.referrerPolicy ?? 'NULL',
-            // Counts `null` as well as a policy string, because `null` is how the header is
-            // disabled, and the setting that allows it is removed in 10.0.0.
-            permissionsPolicyConfigured:
-              http.securityResponseHeaders.permissionsPolicy !== undefined,
-            permissionsPolicyDisabled:
-              http.securityResponseHeaders.permissionsPolicy === null ||
-              this.permissionsPolicyConfig?.enabled === false,
+            permissionsPolicy: this.getPermissionsPolicyUsage(http),
             disableEmbedding: http.securityResponseHeaders.disableEmbedding,
             crossOriginOpenerPolicy: http.securityResponseHeaders.crossOriginOpenerPolicy ?? 'NULL',
           },

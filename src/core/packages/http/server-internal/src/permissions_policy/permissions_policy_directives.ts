@@ -33,7 +33,7 @@ export const defaultRules: Record<PermissionsPolicyDirectiveName, string[]> = {
 };
 
 /** Maps a `permissionsPolicy.*` configuration key to its Permissions-Policy directive name. */
-const settingToDirective: Record<
+export const settingToDirective: Record<
   PermissionsPolicyDirectiveSetting,
   PermissionsPolicyDirectiveName
 > = {

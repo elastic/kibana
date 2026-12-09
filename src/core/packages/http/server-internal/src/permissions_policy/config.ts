@@ -29,7 +29,8 @@ const ILLEGAL_CHARACTERS = /["(),;\s]/;
 const MAX_DIRECTIVE_VALUE_LENGTH = 1000;
 const MAX_DIRECTIVE_VALUES = 100;
 
-const validateDirectiveValue = (value: string) => {
+/** Returns why a `permissionsPolicy.<directive>` value is rejected, or `undefined` when it is valid. */
+export const validateDirectiveValue = (value: string) => {
   if (value.length === 0) {
     return `an empty value is not allowed`;
   }

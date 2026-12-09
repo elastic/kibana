@@ -117,8 +117,13 @@ export interface CoreConfigUsageData {
       strictTransportSecurity: string;
       xContentTypeOptions: string;
       referrerPolicy: string;
-      permissionsPolicyConfigured: boolean;
-      permissionsPolicyDisabled: boolean;
+      permissionsPolicy: {
+        configured: boolean;
+        disabled: boolean;
+        stricterThanBaseline: boolean;
+        unsupportedDirectives: string[];
+        multipleReportTo: boolean;
+      };
       disableEmbedding: boolean;
       crossOriginOpenerPolicy: string;
     };

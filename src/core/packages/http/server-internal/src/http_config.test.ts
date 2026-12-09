@@ -1088,22 +1088,35 @@ describe('HttpConfig', () => {
 });
 
 describe('config deprecations', () => {
-  const collect = (server: Record<string, unknown>) => {
+  const collect = (
+    server: Record<string, unknown>,
+    permissionsPolicy?: Record<string, unknown>
+  ) => {
     const deprecations = config.deprecations!(configDeprecationFactory);
     const collected: DeprecatedConfigDetails[] = [];
     for (const deprecation of deprecations) {
-      deprecation({ server }, 'server', (details) => collected.push(details), {
+      deprecation({ server, permissionsPolicy }, 'server', (details) => collected.push(details), {
         branch: 'main',
         version: '9.6.0',
         // The TLS deprecation reads `docLinks.server.protocol`, so an empty object throws.
-        docLinks: { server: { protocol: 'https://example.com/protocol' } } as never,
+        docLinks: {
+          server: {
+            protocol: 'https://example.com/protocol',
+            permissionsPolicy: 'https://example.com/permissions-policy',
+          },
+        } as never,
       });
     }
     return collected;
   };
 
-  const permissionsPolicyDeprecations = (server: Record<string, unknown>) =>
-    collect(server).filter(({ configPath }) => configPath?.includes('permissionsPolicy'));
+  const permissionsPolicyDeprecations = (
+    server: Record<string, unknown>,
+    permissionsPolicy?: Record<string, unknown>
+  ) =>
+    collect(server, permissionsPolicy).filter(({ configPath }) =>
+      configPath?.includes('permissionsPolicy')
+    );
 
   it('emits only the TLS warning for the default configuration', () => {
     // `config_deprecation.test.ts` asserts a single warning on a default install, so a new
@@ -1119,15 +1132,48 @@ describe('config deprecations', () => {
     });
     expect(deprecation.level).toEqual('warning');
     expect(deprecation.configPath).toEqual('server.securityResponseHeaders.permissionsPolicy');
+    expect(deprecation.documentationUrl).toEqual('https://example.com/permissions-policy');
     expect(deprecation.message).toContain("replaces Kibana's entire permissions policy");
+    expect(deprecation.message).toContain('will be removed in 10.0.0');
+  });
+
+  // The log shows only the message, so the lines to copy must be in it, not only in the steps.
+  it('puts the settings to copy in the message for a policy string', () => {
+    const [deprecation] = permissionsPolicyDeprecations({
+      securityResponseHeaders: {
+        permissionsPolicy: 'camera=(self "https://meet.example.com"), fullscreen=(self), usb=()',
+      },
+    });
+    expect(deprecation.message).toContain(
+      `\npermissionsPolicy.camera: ['self', 'https://meet.example.com']`
+    );
+    expect(deprecation.message).toContain(
+      `"fullscreen" will also allow "https://play.vidyard.com"`
+    );
+    expect(deprecation.message).toContain(`"usb" is not supported`);
+    expect(deprecation.correctiveActions?.manualSteps).toContain(
+      `Add "permissionsPolicy.camera: ['self', 'https://meet.example.com']" to kibana.yml.`
+    );
+  });
+
+  it('compares the reports with the configured permissionsPolicy.report_to', () => {
+    const [deprecation] = permissionsPolicyDeprecations(
+      { securityResponseHeaders: { permissionsPolicy: 'camera=();report-to=a' } },
+      { report_to: ['violations'] }
+    );
+    expect(deprecation.message).toContain(`Reports sent to "a" will go to "violations" instead`);
+  });
+
+  it('falls back to general guidance when the policy cannot be read', () => {
+    const [deprecation] = permissionsPolicyDeprecations({
+      securityResponseHeaders: { permissionsPolicy: 'camera=(self' },
+    });
     // The built-in policy is a baseline the new settings can only add to, so a stricter legacy
     // policy has no replacement, and administrators must be told before they remove it.
     expect(deprecation.message).toContain(
       'a policy stricter than the built-in policy is not supported after this setting is removed'
     );
-    expect(deprecation.correctiveActions?.manualSteps?.join(' ')).toContain(
-      'permissionsPolicy.<directive>'
-    );
+    expect(deprecation.message).toContain('Kibana could not read this policy');
     expect(deprecation.correctiveActions?.manualSteps?.join(' ')).toContain(
       'cannot remove its sources'
     );
@@ -1146,13 +1192,17 @@ describe('config deprecations', () => {
   });
 
   it('warns when the wholesale report-only policy is set', () => {
-    const [deprecation] = permissionsPolicyDeprecations({
-      securityResponseHeaders: { permissionsPolicyReportOnly: 'camera=()' },
-    });
+    const [deprecation] = permissionsPolicyDeprecations(
+      { securityResponseHeaders: { permissionsPolicyReportOnly: 'camera=()' } },
+      { report_to: ['violations'] }
+    );
     expect(deprecation.level).toEqual('warning');
     expect(deprecation.configPath).toEqual(
       'server.securityResponseHeaders.permissionsPolicyReportOnly'
     );
+    expect(deprecation.documentationUrl).toEqual('https://example.com/permissions-policy');
+    expect(deprecation.message).toContain('will be removed in 10.0.0');
+    expect(deprecation.message).toContain('\npermissionsPolicy.report_only.camera: []');
   });
 
   it('tells an administrator who disabled the report-only header that removing it is enough', () => {

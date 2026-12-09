@@ -349,8 +349,13 @@ describe('CoreUsageDataService', () => {
                 "securityResponseHeaders": Object {
                   "crossOriginOpenerPolicy": "same-origin",
                   "disableEmbedding": false,
-                  "permissionsPolicyConfigured": false,
-                  "permissionsPolicyDisabled": false,
+                  "permissionsPolicy": Object {
+                    "configured": false,
+                    "disabled": false,
+                    "multipleReportTo": false,
+                    "stricterThanBaseline": false,
+                    "unsupportedDirectives": Array [],
+                  },
                   "referrerPolicy": "strict-origin-when-cross-origin",
                   "strictTransportSecurity": "NULL",
                   "xContentTypeOptions": "nosniff",
@@ -713,22 +718,30 @@ describe('CoreUsageDataService', () => {
       describe('securityResponseHeaders.permissionsPolicy', () => {
         async function doTest({
           permissionsPolicy,
+          permissionsPolicyReportOnly,
           enabled,
+          reportTo,
           expected,
         }: {
           permissionsPolicy?: string | null;
+          permissionsPolicyReportOnly?: string | null;
           enabled?: boolean;
-          expected: { permissionsPolicyConfigured: boolean; permissionsPolicyDisabled: boolean };
+          reportTo?: string[];
+          expected: Record<string, unknown>;
         }) {
           const defaultMockImplementation = getConfigServiceAtPathMockImplementation();
           configService.atPath.mockImplementation((path) => {
             if (path === 'server') {
               return new BehaviorSubject(
-                RawHttpConfig.schema.validate({ securityResponseHeaders: { permissionsPolicy } })
+                RawHttpConfig.schema.validate({
+                  securityResponseHeaders: { permissionsPolicy, permissionsPolicyReportOnly },
+                })
               );
             }
             if (path === 'permissionsPolicy') {
-              return new BehaviorSubject(RawPermissionsPolicyConfig.schema.validate({ enabled }));
+              return new BehaviorSubject(
+                RawPermissionsPolicyConfig.schema.validate({ enabled, report_to: reportTo })
+              );
             }
             return defaultMockImplementation(path);
           });
@@ -737,7 +750,9 @@ describe('CoreUsageDataService', () => {
             expect.objectContaining({
               config: expect.objectContaining({
                 http: expect.objectContaining({
-                  securityResponseHeaders: expect.objectContaining(expected),
+                  securityResponseHeaders: expect.objectContaining({
+                    permissionsPolicy: expect.objectContaining(expected),
+                  }),
                 }),
               }),
             })
@@ -746,14 +761,14 @@ describe('CoreUsageDataService', () => {
 
         it('reports neither when nothing is configured', async () => {
           return doTest({
-            expected: { permissionsPolicyConfigured: false, permissionsPolicyDisabled: false },
+            expected: { configured: false, disabled: false },
           });
         });
 
         it('reports a deprecated policy string as configured but not disabled', async () => {
           return doTest({
             permissionsPolicy: 'camera=()',
-            expected: { permissionsPolicyConfigured: true, permissionsPolicyDisabled: false },
+            expected: { configured: true, disabled: false },
           });
         });
 
@@ -761,14 +776,65 @@ describe('CoreUsageDataService', () => {
         it('reports a deprecated null as configured and disabled', async () => {
           return doTest({
             permissionsPolicy: null,
-            expected: { permissionsPolicyConfigured: true, permissionsPolicyDisabled: true },
+            expected: { configured: true, disabled: true },
           });
         });
 
         it('reports permissionsPolicy.enabled: false as disabled but not configured', async () => {
           return doTest({
             enabled: false,
-            expected: { permissionsPolicyConfigured: false, permissionsPolicyDisabled: true },
+            expected: { configured: false, disabled: true },
+          });
+        });
+
+        it('reports a policy that blocks a built-in source as stricter than the baseline', async () => {
+          return doTest({
+            permissionsPolicy: 'fullscreen=(self), camera=(self)',
+            expected: { stricterThanBaseline: true },
+          });
+        });
+
+        it('does not report a policy that only adds sources as stricter', async () => {
+          return doTest({
+            permissionsPolicy: 'camera=(self "https://meet.example.com")',
+            expected: { stricterThanBaseline: false, unsupportedDirectives: [] },
+          });
+        });
+
+        it('reports unsupported directives from both policies, with unknown names as other', async () => {
+          return doTest({
+            permissionsPolicy: 'usb=(), payment=(), my-secret-name=()',
+            permissionsPolicyReportOnly: 'usb=(), serial=()',
+            reportTo: ['violations'],
+            expected: { unsupportedDirectives: ['usb', 'payment', 'other', 'serial'] },
+          });
+        });
+
+        it('reports a policy that sends reports to more than one endpoint', async () => {
+          return doTest({
+            permissionsPolicy: 'camera=();report-to=a, microphone=()',
+            reportTo: ['violations'],
+            expected: { multipleReportTo: true },
+          });
+        });
+
+        it('reports one endpoint as a single endpoint', async () => {
+          return doTest({
+            permissionsPolicy: 'camera=();report-to=violations, microphone=()',
+            reportTo: ['violations'],
+            expected: { multipleReportTo: false },
+          });
+        });
+
+        it('counts nothing for a policy it cannot read', async () => {
+          return doTest({
+            permissionsPolicy: 'usb=(self',
+            expected: {
+              configured: true,
+              stricterThanBaseline: false,
+              unsupportedDirectives: [],
+              multipleReportTo: false,
+            },
           });
         });
       });
