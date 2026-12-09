@@ -7,7 +7,9 @@
 
 import type { Logger, StartServicesAccessor } from '@kbn/core/server';
 import type { EntityStoreSetupContract } from '@kbn/entity-store/server';
+import type { IEventLogService } from '@kbn/event-log-plugin/server';
 import { BLAST_RADIUS_MAINTAINER_ID } from '../../../../../common/entity_analytics/blast_radius/constants';
+import { registerBlastRadiusEventLog } from '../run_events';
 import { createBlastRadiusMaintainer, type BlastRadiusConfig } from './blast_radius_maintainer';
 
 /** Registers the blast radius daily job with the Entity Store, in every space it's installed in. */
@@ -15,11 +17,13 @@ export const registerBlastRadiusMaintainer = ({
   entityStore,
   config,
   getStartServices,
+  eventLog,
   logger,
 }: {
   entityStore: EntityStoreSetupContract | undefined;
   config: BlastRadiusConfig;
   getStartServices: StartServicesAccessor;
+  eventLog: IEventLogService;
   logger: Logger;
 }): void => {
   if (!entityStore) {
@@ -34,6 +38,10 @@ export const registerBlastRadiusMaintainer = ({
     timeout: '90m',
     minLicense: 'enterprise',
     initialState: {},
-    run: createBlastRadiusMaintainer(config, getStartServices),
+    run: createBlastRadiusMaintainer(
+      config,
+      getStartServices,
+      registerBlastRadiusEventLog(eventLog)
+    ),
   });
 };

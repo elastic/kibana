@@ -7,6 +7,7 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import type { StartServicesAccessor } from '@kbn/core/server';
+import type { IEventLogger } from '@kbn/event-log-plugin/server';
 import type {
   RegisterEntityMaintainerConfig,
   RelationshipsFormat,
@@ -18,6 +19,7 @@ import { BLAST_RADIUS_RELATIONSHIPS_SETTING } from '../../../../../common/entity
 import type { ConfigType } from '../../../../config';
 import { buildNamespacedInternalSavedObjectsClientUnsafe } from '../../utils/internal_saved_objects_client';
 import { listCrownJewels } from '../crown_jewels';
+import { startRunEvents, WRITE_STEP_PHASES } from '../run_events';
 import { startRunRecord, type RunRecord } from '../run_record';
 import { WALKED_KINDS } from '../walked_kinds';
 import { writeBlastRadius } from '../write_blast_radius';
@@ -25,6 +27,7 @@ import { writeBlastRadius } from '../write_blast_radius';
 export type BlastRadiusConfig = ConfigType['entityAnalytics']['blastRadius'];
 type MaintainerRun = RegisterEntityMaintainerConfig['run'];
 type MaintainerState = Awaited<ReturnType<MaintainerRun>>;
+type RunResult = { readonly outcome: string } & Readonly<Record<string, number | string>>;
 
 const toEdgeReader = (relationships: RelationshipsReader, record?: RunRecord): EdgeReader => ({
   async *edgesInto(nodeIds) {
@@ -57,7 +60,11 @@ const readRelationshipsFormat = async (
  * maxRelationshipsRead writes nothing.
  */
 export const createBlastRadiusMaintainer =
-  (config: BlastRadiusConfig, getStartServices: StartServicesAccessor): MaintainerRun =>
+  (
+    config: BlastRadiusConfig,
+    getStartServices: StartServicesAccessor,
+    eventLogger: IEventLogger
+  ): MaintainerRun =>
   async ({ status, signal, logger, esClient, crudClient, relationshipsClient }) => {
     const { namespace } = status.metadata;
     const { requestsInFlight, maxRelationshipsRead, runRecord } = config;
@@ -72,18 +79,20 @@ export const createBlastRadiusMaintainer =
           settings: { requestsInFlight, maxRelationshipsRead, relationships: relationshipsFormat },
         })
       : undefined;
+    const events = startRunEvents({ eventLogger, logger, runId, namespace });
     logger.info(
       `Blast radius run ${runId} started, reading relationships from ${relationshipsFormat}`
     );
 
     const finish = async (
-      lastRun: MaintainerState,
+      lastRun: RunResult,
       seeds?: Parameters<RunRecord['finish']>[1]
     ): Promise<MaintainerState> => {
       const durationSeconds = Math.round((Date.now() - startedAt) / 1000);
       logger.info(
         `Blast radius run ${runId} ended: ${JSON.stringify({ ...lastRun, durationSeconds })}`
       );
+      events.endRun(lastRun);
       if (record) logger.info(`Blast radius run record: ${await record.finish(lastRun, seeds)}`);
       return {
         lastRun: {
@@ -96,9 +105,12 @@ export const createBlastRadiusMaintainer =
       };
     };
 
+    // The walk ends at its last hop: what follows it, until the walk returns, is the choke points.
+    let walkEndedAt: number | undefined;
     try {
       const crownJewelIds = await listCrownJewels(crudClient);
       record?.endPhase('crownJewels');
+      events.endPhase('crown-jewels', { crownJewels: crownJewelIds.length });
       if (crownJewelIds.length === 0) return await finish({ outcome: 'no_crown_jewels' });
 
       const result = await relationshipsClient.withReader(
@@ -119,23 +131,26 @@ export const createBlastRadiusMaintainer =
                 `Hop ${hop.hop}: ${hop.frontierSize} entities, ${hop.edgesRead} relationships read`
               );
               record?.hop(hop);
+              walkEndedAt = Date.now();
             },
           })
       );
       record?.endWalk();
       record?.endPhase('compute');
-      const totals = {
-        crownJewels: crownJewelIds.length,
-        relationshipsRead: result.edgesRead,
-        hops: result.hops,
-      };
+      const walked = { hops: result.hops, relationshipsRead: result.edgesRead };
+      events.endPhase('walk', walked, result.outcome === 'cap' ? undefined : walkEndedAt);
+      const totals = { crownJewels: crownJewelIds.length, ...walked };
       if (result.outcome === 'cap') return await finish({ outcome: 'cap', ...totals });
+      events.endPhase('choke-points', { entitiesReached: result.nodesReached });
 
       const written = await writeBlastRadius(
         { crudClient, esClient, namespace, requestsInFlight, signal },
         result,
         { runId, timestamp },
-        record?.endWriteStep
+        (step) => {
+          record?.endWriteStep(step);
+          events.endPhase(WRITE_STEP_PHASES[step]);
+        }
       );
       record?.endPhase('writeBack');
       if (written.summaryErrors > 0) {
@@ -160,6 +175,7 @@ export const createBlastRadiusMaintainer =
       );
     } catch (error) {
       logger.error(`Blast radius run ${runId} failed: ${error.message}`);
+      events.endRun({ outcome: 'failed' }, error.message);
       if (record) await record.finish({ outcome: 'failed', error: error.message });
       throw error;
     }

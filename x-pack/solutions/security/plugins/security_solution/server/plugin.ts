@@ -423,6 +423,7 @@ export class Plugin implements ISecuritySolutionPlugin {
         entityStore: plugins.entityStore,
         config: config.entityAnalytics.blastRadius,
         getStartServices: core.getStartServices,
+        eventLog: plugins.eventLog,
         logger: this.logger,
       });
     }
