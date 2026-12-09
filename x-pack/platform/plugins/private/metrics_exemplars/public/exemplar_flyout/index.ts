@@ -5,5 +5,4 @@
  * 2.0.
  */
 
-export { ChartSwitch } from './chart_switch';
-export type { ChartSwitchProps } from './chart_switch';
+export { openExemplarFlyout } from './exemplar_flyout';
