@@ -29,7 +29,7 @@ const settings = (periodDays: number): GetSLOGlobalSettingsResponse => ({
     updatedAt: '2026-12-01T10:00:00.000Z',
     effective: { enabled: true, periodDays, source: 'settings' },
   },
-  sliIndexRounding: { rounding: 'automatic', updatedAt: null },
+  sliIndexRounding: { rounding: 'monthly', source: 'default', updatedAt: null },
 });
 
 describe('usePutGlobalSettings', () => {

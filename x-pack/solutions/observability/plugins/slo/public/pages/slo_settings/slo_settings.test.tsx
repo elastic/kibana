@@ -44,7 +44,7 @@ const globalSettings: GetSLOGlobalSettingsResponse = {
     updatedAt: null,
     effective: { enabled: false, periodDays: 365, source: 'default' },
   },
-  sliIndexRounding: { rounding: 'automatic', updatedAt: null },
+  sliIndexRounding: { rounding: 'monthly', source: 'default', updatedAt: null },
 };
 
 const mockGlobalSettings = ({

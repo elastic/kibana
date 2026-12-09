@@ -18,7 +18,7 @@ apiTest.describe(
   () => {
     let headers: Record<string, string>;
     let original: { enabled: boolean; periodDays: number };
-    let originalRounding: string;
+    let originalRounding: { rounding: string } | null;
 
     apiTest.beforeAll(async ({ requestAuth, apiClient, kbnClient }) => {
       await kbnClient.spaces.create({ id: OTHER_SPACE_ID, name: OTHER_SPACE_ID });
@@ -31,15 +31,16 @@ apiTest.describe(
       const response = await apiClient.get(GLOBAL_SETTINGS_PATH, { headers, responseType: 'json' });
       const { enabled, periodDays } = response.body.sliRetention;
       original = { enabled, periodDays };
-      originalRounding = response.body.sliIndexRounding.rounding;
+      const { rounding, source } = response.body.sliIndexRounding;
+      originalRounding = source === 'settings' ? { rounding } : null;
     });
 
-    // The API cannot delete the settings: restore the values found, saved if they were defaults.
+    // The API cannot delete the settings: restore the values found, the retention saved even if it was the default.
     apiTest.afterAll(async ({ apiClient, kbnClient }) => {
       await kbnClient.spaces.delete(OTHER_SPACE_ID);
       await apiClient.put(GLOBAL_SETTINGS_PATH, {
         headers,
-        body: { sliRetention: original, sliIndexRounding: { rounding: originalRounding } },
+        body: { sliRetention: original, sliIndexRounding: originalRounding },
         responseType: 'json',
       });
     });
@@ -85,7 +86,7 @@ apiTest.describe(
 
         expect(updateResponse).toHaveStatusCode(200);
         const { updatedAt, ...sliIndexRounding } = updateResponse.body.sliIndexRounding;
-        expect(sliIndexRounding).toStrictEqual({ rounding: 'weekly' });
+        expect(sliIndexRounding).toStrictEqual({ rounding: 'weekly', source: 'settings' });
         expect(Number.isNaN(Date.parse(updatedAt))).toBe(false);
         expect(updateResponse.body.sliRetention).toStrictEqual(before.body.sliRetention);
 
@@ -95,6 +96,38 @@ apiTest.describe(
         });
 
         expect(getResponse).toHaveStatusCode(200);
+        expect(getResponse.body).toStrictEqual(updateResponse.body);
+      }
+    );
+
+    apiTest(
+      'PUT of a null SLI index rounding resets it to the default and keeps the SLI retention',
+      async ({ apiClient }) => {
+        await apiClient.put(GLOBAL_SETTINGS_PATH, {
+          headers,
+          body: { sliIndexRounding: { rounding: 'daily' } },
+          responseType: 'json',
+        });
+        const before = await apiClient.get(GLOBAL_SETTINGS_PATH, { headers, responseType: 'json' });
+
+        const updateResponse = await apiClient.put(GLOBAL_SETTINGS_PATH, {
+          headers,
+          body: { sliIndexRounding: null },
+          responseType: 'json',
+        });
+
+        expect(updateResponse).toHaveStatusCode(200);
+        expect(updateResponse.body.sliIndexRounding).toStrictEqual({
+          rounding: 'monthly',
+          source: 'default',
+          updatedAt: null,
+        });
+        expect(updateResponse.body.sliRetention).toStrictEqual(before.body.sliRetention);
+
+        const getResponse = await apiClient.get(GLOBAL_SETTINGS_PATH, {
+          headers,
+          responseType: 'json',
+        });
         expect(getResponse.body).toStrictEqual(updateResponse.body);
       }
     );
@@ -112,18 +145,23 @@ apiTest.describe(
       ]);
     });
 
-    apiTest('PUT rejects an unknown SLI index rounding', async ({ apiClient }) => {
-      const response = await apiClient.put(GLOBAL_SETTINGS_PATH, {
-        headers,
-        body: { sliIndexRounding: { rounding: 'hourly' } },
-        responseType: 'json',
-      });
+    for (const rounding of ['hourly', 'automatic']) {
+      apiTest(`PUT rejects the SLI index rounding ${rounding}`, async ({ apiClient }) => {
+        const response = await apiClient.put(GLOBAL_SETTINGS_PATH, {
+          headers,
+          body: { sliIndexRounding: { rounding } },
+          responseType: 'json',
+        });
 
-      expect(response).toHaveStatusCode(400);
-      expect(JSON.parse(response.body.message)).toStrictEqual([
-        expect.objectContaining({ code: 'invalid_value', path: ['sliIndexRounding', 'rounding'] }),
-      ]);
-    });
+        expect(response).toHaveStatusCode(400);
+        expect(JSON.parse(response.body.message)).toStrictEqual([
+          expect.objectContaining({
+            code: 'invalid_value',
+            path: ['sliIndexRounding', 'rounding'],
+          }),
+        ]);
+      });
+    }
 
     for (const [name, sliRetention, field, code] of [
       ['a period below the minimum', { enabled: true, periodDays: 179 }, 'periodDays', 'too_small'],

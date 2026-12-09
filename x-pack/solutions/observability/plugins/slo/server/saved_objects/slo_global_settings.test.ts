@@ -110,6 +110,16 @@ describe('slo-global-settings saved object type', () => {
         ).toThrow();
       });
 
+      it('accepts a null rounding that was reset to the default', () => {
+        expect(() => validate({ sliIndexRounding: null })).not.toThrow();
+      });
+
+      it('rejects the removed automatic rounding', () => {
+        expect(() =>
+          validate({ sliIndexRounding: { ...sliIndexRounding, rounding: 'automatic' } })
+        ).toThrow();
+      });
+
       it('rejects a rounding block without updatedAt', () => {
         expect(() => validate({ sliIndexRounding: { rounding: 'weekly' } })).toThrow();
       });

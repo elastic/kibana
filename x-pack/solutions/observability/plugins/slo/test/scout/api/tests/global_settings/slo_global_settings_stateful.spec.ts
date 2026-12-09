@@ -41,7 +41,7 @@ apiTest.describe('SLO global settings API (stateful)', { tag: ['@local-stateful-
         updatedAt: null,
         effective: { enabled: false, periodDays: 365, source: 'default' },
       },
-      sliIndexRounding: { rounding: 'automatic', updatedAt: null },
+      sliIndexRounding: { rounding: 'monthly', source: 'default', updatedAt: null },
     });
   });
 });

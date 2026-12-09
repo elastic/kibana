@@ -17,8 +17,9 @@ const putSLOGlobalSettingsParamsSchema = lazySchema(() =>
           .describe('The SLI retention settings. The request replaces the whole block.')
           .optional(),
         sliIndexRounding: sliIndexRoundingSchema
+          .nullable()
           .describe(
-            'The SLI index rounding settings. The request replaces the whole block. A change applies from the next UTC day.'
+            'The SLI index rounding settings. The request replaces the whole block. A change applies from the next UTC day. Send `null` to remove the saved value and return to the default.'
           )
           .optional(),
       })
@@ -69,12 +70,20 @@ const sloGlobalSettingsResponseSchema = lazySchema(() =>
         }),
       sliIndexRounding: sliIndexRoundingSchema
         .extend({
+          source: z
+            .enum(['default', 'settings'])
+            .describe(
+              'Where the rounding comes from: `default` is the value Elastic chooses when nothing is saved, and `settings` is the saved value'
+            ),
           updatedAt: dateType
-            .describe('When the SLI index rounding was last saved, or null when it was never saved')
+            .describe(
+              'When the SLI index rounding was last saved, or null when it was never saved or was reset to the default'
+            )
             .nullable(),
         })
         .meta({
-          description: '`rounding` holds the saved value, or `automatic` when nothing was saved.',
+          description:
+            '`rounding` holds the saved value, or the default when nothing is saved or it was reset.',
           additionalProperties: true,
         }),
     })

@@ -23,15 +23,11 @@ const sliRetentionSchema = lazySchema(() =>
   })
 );
 
-const SLI_INDEX_ROUNDINGS = ['automatic', 'monthly', 'weekly', 'daily'] as const;
+const SLI_INDEX_ROUNDINGS = ['monthly', 'weekly', 'daily'] as const;
 
 const sliIndexRoundingSchema = lazySchema(() =>
   z.object({
-    rounding: z
-      .enum(SLI_INDEX_ROUNDINGS)
-      .describe(
-        'The period covered by each dated SLI index. `automatic` picks monthly, weekly or daily from the SLI data volume.'
-      ),
+    rounding: z.enum(SLI_INDEX_ROUNDINGS).describe('The period covered by each dated SLI index'),
   })
 );
 
@@ -39,7 +35,7 @@ const sliIndexRoundingSchema = lazySchema(() =>
 const sloGlobalSettingsUpdateSchema = lazySchema(() =>
   z.object({
     sliRetention: sliRetentionSchema.optional(),
-    sliIndexRounding: sliIndexRoundingSchema.optional(),
+    sliIndexRounding: sliIndexRoundingSchema.nullable().optional(),
   })
 );
 
@@ -50,7 +46,8 @@ const sloGlobalSettingsSchema = lazySchema(() =>
     sliRetention: sliRetentionSchema
       .extend({ periodDays: z.number().int().positive(), updatedAt: dateType })
       .optional(),
-    sliIndexRounding: sliIndexRoundingSchema.extend({ updatedAt: dateType }).optional(),
+    // `null` marks a rounding that was reset to the default.
+    sliIndexRounding: sliIndexRoundingSchema.extend({ updatedAt: dateType }).nullable().optional(),
   })
 );
 

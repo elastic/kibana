@@ -26,7 +26,7 @@ const neverSaved: GetSLOGlobalSettingsResponse = {
     updatedAt: null,
     effective: { enabled: false, periodDays: 365, source: 'default' },
   },
-  sliIndexRounding: { rounding: 'automatic', updatedAt: null },
+  sliIndexRounding: { rounding: 'monthly', source: 'default', updatedAt: null },
 };
 
 const savedEnabled: GetSLOGlobalSettingsResponse = {
@@ -36,7 +36,7 @@ const savedEnabled: GetSLOGlobalSettingsResponse = {
     updatedAt: UPDATED_AT,
     effective: { enabled: true, periodDays: 400, source: 'settings' },
   },
-  sliIndexRounding: { rounding: 'automatic', updatedAt: null },
+  sliIndexRounding: { rounding: 'monthly', source: 'default', updatedAt: null },
 };
 
 const overriddenNeverSaved: GetSLOGlobalSettingsResponse = {
@@ -46,7 +46,7 @@ const overriddenNeverSaved: GetSLOGlobalSettingsResponse = {
     updatedAt: null,
     effective: { enabled: true, periodDays: 200, source: 'config' },
   },
-  sliIndexRounding: { rounding: 'automatic', updatedAt: null },
+  sliIndexRounding: { rounding: 'monthly', source: 'default', updatedAt: null },
 };
 
 const getSwitch = () => screen.getByTestId('sloGlobalSettingsRetentionSwitch');

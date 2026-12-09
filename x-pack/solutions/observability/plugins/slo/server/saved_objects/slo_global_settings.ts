@@ -29,16 +29,18 @@ const internalRoundings = [schema.literal('M'), schema.literal('w'), schema.lite
 
 const sloGlobalSettingsAttributesSchemaV2 = {
   ...sloGlobalSettingsAttributesSchema,
+  // `null` marks a rounding that was reset to the default.
   sliIndexRounding: schema.maybe(
-    schema.object({
-      rounding: schema.oneOf([
-        schema.literal('automatic'),
-        schema.literal('monthly'),
-        schema.literal('weekly'),
-        schema.literal('daily'),
-      ]),
-      updatedAt: schema.string({ maxLength: 64 }),
-    })
+    schema.nullable(
+      schema.object({
+        rounding: schema.oneOf([
+          schema.literal('monthly'),
+          schema.literal('weekly'),
+          schema.literal('daily'),
+        ]),
+        updatedAt: schema.string({ maxLength: 64 }),
+      })
+    )
   ),
   internal: schema.maybe(
     schema.object({

@@ -13,6 +13,10 @@ requestBody:
           value:
             sliIndexRounding:
               rounding: weekly
+        resetSliIndexRounding:
+          summary: Remove the saved SLI index rounding and return to the default
+          value:
+            sliIndexRounding: null
 responses:
   '200':
     content:
@@ -30,7 +34,8 @@ responses:
                   periodDays: 365
                   source: settings
               sliIndexRounding:
-                rounding: automatic
+                rounding: monthly
+                source: default
                 updatedAt: null
   '400':
     description: Bad request

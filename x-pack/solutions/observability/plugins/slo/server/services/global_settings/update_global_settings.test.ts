@@ -39,7 +39,7 @@ describe('updateGlobalSettings', () => {
         updatedAt: SAVED_AT.toISOString(),
         effective: { enabled: true, periodDays: 200, source: 'settings' },
       },
-      sliIndexRounding: { rounding: 'automatic', updatedAt: null },
+      sliIndexRounding: { rounding: 'monthly', source: 'default', updatedAt: null },
     });
   });
 
@@ -65,7 +65,7 @@ describe('updateGlobalSettings', () => {
         updatedAt: SAVED_AT.toISOString(),
         effective: { enabled: true, periodDays: 200, source: 'config' },
       },
-      sliIndexRounding: { rounding: 'automatic', updatedAt: null },
+      sliIndexRounding: { rounding: 'monthly', source: 'default', updatedAt: null },
     });
   });
 
@@ -91,7 +91,31 @@ describe('updateGlobalSettings', () => {
         updatedAt: SAVED_AT.toISOString(),
         effective: { enabled: true, periodDays: 200, source: 'settings' },
       },
-      sliIndexRounding: { rounding: 'weekly', updatedAt: SAVED_AT.toISOString() },
+      sliIndexRounding: {
+        rounding: 'weekly',
+        source: 'settings',
+        updatedAt: SAVED_AT.toISOString(),
+      },
+    });
+  });
+
+  it('resets the SLI index rounding to the default when given null', async () => {
+    repository.save.mockResolvedValue({ sliIndexRounding: null });
+    repository.get.mockResolvedValue({
+      sliIndexRounding: { rounding: 'daily', updatedAt: SAVED_AT },
+    });
+
+    const response = await updateGlobalSettings({
+      repository,
+      override: undefined,
+      settings: { sliIndexRounding: null },
+    });
+
+    expect(repository.save).toHaveBeenCalledWith({ sliIndexRounding: null });
+    expect(response.sliIndexRounding).toEqual({
+      rounding: 'monthly',
+      source: 'default',
+      updatedAt: null,
     });
   });
 
