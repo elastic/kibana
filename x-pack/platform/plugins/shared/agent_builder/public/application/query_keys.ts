@@ -23,6 +23,14 @@ export const queryKeys = {
       ['conversations', 'search', { query, agentId: opts.agentId ?? null }] as const,
     byId: (conversationId: string) => ['conversations', conversationId],
   },
+  templatedConversations: {
+    all: ['templatedConversations'] as const,
+    status: ['templatedConversations', 'status'] as const,
+    table: (
+      templateId: string,
+      view: { search: string; filter: string; page: number; perPage: number }
+    ) => ['templatedConversations', 'table', templateId, view] as const,
+  },
   agentProfiles: {
     all: ['agentProfiles'] as const,
     allLists: ['agentProfiles', 'list'] as const,

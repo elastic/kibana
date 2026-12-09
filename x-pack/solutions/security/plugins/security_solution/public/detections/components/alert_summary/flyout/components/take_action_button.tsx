@@ -75,20 +75,22 @@ export const TakeActionButton = memo(() => {
   });
 
   return (
-    <EuiPopover
-      aria-label={TAKE_ACTION_BUTTON}
-      button={button}
-      closePopover={togglePopover}
-      isOpen={isPopoverOpen}
-      panelPaddingSize="none"
-      panelStyle={{ maxHeight: 'calc(100vh - 80px)', overflowY: 'auto' }}
-    >
-      <AlertSummaryActionMenu
-        addToCaseItems={addToCaseActionItems}
-        alertTagsItems={alertTagsItems}
-        panels={alertTagsPanels}
-      />
-    </EuiPopover>
+    <>
+      <EuiPopover
+        aria-label={TAKE_ACTION_BUTTON}
+        button={button}
+        closePopover={togglePopover}
+        isOpen={isPopoverOpen}
+        panelPaddingSize="none"
+        panelStyle={{ maxHeight: 'calc(100vh - 80px)', overflowY: 'auto' }}
+      >
+        <AlertSummaryActionMenu
+          addToCaseItems={addToCaseActionItems}
+          alertTagsItems={alertTagsItems}
+          panels={alertTagsPanels}
+        />
+      </EuiPopover>
+    </>
   );
 });
 

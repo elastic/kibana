@@ -159,6 +159,7 @@ describe('PluginsService', () => {
       config: {
         enabled: true,
         githubBaseUrl: 'https://github.com',
+        templatedConversations: { enabled: false },
         topSnippets: { numSnippets: 2, numWords: 750 },
         tracing: {
           exporters: [],
@@ -560,6 +561,7 @@ describe('PluginsService', () => {
             config: {
               enabled: true,
               githubBaseUrl: 'https://github.com',
+              templatedConversations: { enabled: false },
               topSnippets: { numSnippets: 2, numWords: 750 },
               tracing: {
                 exporters: [],

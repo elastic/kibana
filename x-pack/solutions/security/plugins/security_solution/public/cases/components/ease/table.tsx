@@ -117,7 +117,8 @@ export const Table = memo((props: TableProps) => {
   const browserFields = useBrowserFields(dataView);
 
   const { isAgentBuilderEnabled } = useAgentBuilderAvailability();
-  const bulkAddToChatConfig = useBulkAddToChatConfig('bulk_alerts_cases');
+  const { config: bulkAddToChatConfig, modal: bulkAddToChatModal } =
+    useBulkAddToChatConfig('bulk_alerts_cases');
   const maybeBulkAddToChatConfig = isAgentBuilderEnabled ? bulkAddToChatConfig : undefined;
 
   const additionalContext: AdditionalTableContext = useMemo(
@@ -138,31 +139,34 @@ export const Table = memo((props: TableProps) => {
   const runtimeMappings = useMemo(() => dataView.getRuntimeMappings(), [dataView]);
 
   return (
-    <EuiDataGridStyleWrapper>
-      <AlertsTable
-        actionsColumnWidth={ACTION_COLUMN_WIDTH}
-        additionalBulkActions={bulkActions}
-        additionalContext={additionalContext}
-        browserFields={browserFields}
-        casesConfiguration={CASES_CONFIGURATION}
-        columns={columns}
-        consumers={ALERT_TABLE_CONSUMERS}
-        gridStyle={GRID_STYLE}
-        id={id}
-        isMutedAlertsEnabled={false}
-        onLoaded={onLoaded}
-        query={query}
-        ref={refetchRef}
-        renderActionsCell={ActionsCell}
-        renderCellValue={CellValue}
-        rowHeightsOptions={ROW_HEIGHTS_OPTIONS}
-        ruleTypeIds={RULE_TYPE_IDS}
-        runtimeMappings={runtimeMappings}
-        services={services}
-        toolbarVisibility={TOOLBAR_VISIBILITY}
-        bulkAddToChatConfig={maybeBulkAddToChatConfig}
-      />
-    </EuiDataGridStyleWrapper>
+    <>
+      <EuiDataGridStyleWrapper>
+        <AlertsTable
+          actionsColumnWidth={ACTION_COLUMN_WIDTH}
+          additionalBulkActions={bulkActions}
+          additionalContext={additionalContext}
+          browserFields={browserFields}
+          casesConfiguration={CASES_CONFIGURATION}
+          columns={columns}
+          consumers={ALERT_TABLE_CONSUMERS}
+          gridStyle={GRID_STYLE}
+          id={id}
+          isMutedAlertsEnabled={false}
+          onLoaded={onLoaded}
+          query={query}
+          ref={refetchRef}
+          renderActionsCell={ActionsCell}
+          renderCellValue={CellValue}
+          rowHeightsOptions={ROW_HEIGHTS_OPTIONS}
+          ruleTypeIds={RULE_TYPE_IDS}
+          runtimeMappings={runtimeMappings}
+          services={services}
+          toolbarVisibility={TOOLBAR_VISIBILITY}
+          bulkAddToChatConfig={maybeBulkAddToChatConfig}
+        />
+      </EuiDataGridStyleWrapper>
+      {bulkAddToChatModal}
+    </>
   );
 });
 

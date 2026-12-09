@@ -17,6 +17,15 @@ import userEvent from '@testing-library/user-event';
 jest.mock('../../../../../common/lib/kibana');
 jest.mock('../../../../containers/detection_engine/alerts/use_alerts_privileges');
 jest.mock('../context');
+jest.mock(
+  '../../../../../agent_builder/add_to_conversation/use_add_to_conversation_actions',
+  () => ({
+    useAddToConversationActions: () => ({
+      addToConversationActionItems: [],
+      addToConversationModal: null,
+    }),
+  })
+);
 
 describe('TakeActionButton', () => {
   it('should render component with all options', async () => {

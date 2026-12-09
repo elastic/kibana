@@ -422,12 +422,17 @@ export const useBulkAddToChatActions = ({
   agentBuilderService?: OpenChatService;
   bulkAddToChatConfig?: BulkAddToChatConfig;
 }) => {
-  const { convertAlertToAttachment, initialMessage, onAddedToChat } = bulkAddToChatConfig ?? {};
+  const { convertAlertToAttachment, initialMessage, onAddedToChat, onAddToChat } =
+    bulkAddToChatConfig ?? {};
 
   const onAddToChatClick = useCallback(
     (alerts?: TimelineItem[]) => {
-      if (!agentBuilderService || !convertAlertToAttachment) return;
       const items = alerts ?? [];
+      if (onAddToChat) {
+        onAddToChat(items);
+        return;
+      }
+      if (!agentBuilderService || !convertAlertToAttachment) return;
       agentBuilderService.openChat({
         autoSendInitialMessage: false,
         newConversation: true,
@@ -436,7 +441,7 @@ export const useBulkAddToChatActions = ({
       });
       onAddedToChat?.(items.length);
     },
-    [agentBuilderService, convertAlertToAttachment, initialMessage, onAddedToChat]
+    [agentBuilderService, convertAlertToAttachment, initialMessage, onAddedToChat, onAddToChat]
   );
 
   return useMemo(() => {

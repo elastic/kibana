@@ -36,6 +36,10 @@ jest.mock('../../../context/active_space_context', () => ({
   useActiveSpaceId: () => 'default',
 }));
 
+jest.mock('../../../hooks/use_templated_conversations', () => ({
+  useTemplatedConversations: () => ({ data: { enabled: false, templates: [] }, isLoading: false }),
+}));
+
 jest.mock('../../../hooks/use_conversation_list', () => ({
   useConversationList: () => ({ conversations: [], isLoading: false, refresh: jest.fn() }),
 }));

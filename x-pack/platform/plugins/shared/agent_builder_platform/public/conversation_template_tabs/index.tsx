@@ -6,30 +6,39 @@
  */
 
 import React from 'react';
-import { EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { ConversationTemplateServiceStartContract } from '@kbn/agent-builder-browser';
-import { TIMELINE_TAB_ID } from '@kbn/agent-builder-browser';
+import { ATTACHMENTS_TAB_ID, TIMELINE_TAB_ID } from '@kbn/agent-builder-browser';
+import { AttachmentsTab, type AttachmentsTabServices } from './attachments_tab';
+import { TimelineTab } from './timeline_tab';
 
-const TimelinePlaceholder: React.FC = () => (
-  <EuiText size="s" color="subdued">
-    <p>
-      {i18n.translate('xpack.agentBuilderPlatform.conversationTemplateTabs.timelinePlaceholder', {
-        defaultMessage: 'Timeline coming soon.',
-      })}
-    </p>
-  </EuiText>
-);
-
+/**
+ * Registers the attachments and timeline tabs. The flyout appends them for a templated
+ * conversation while templated-conversation management is enabled.
+ */
 export const registerConversationTemplateTabs = ({
   conversationTemplates,
+  services,
 }: {
   conversationTemplates: ConversationTemplateServiceStartContract;
+  services: AttachmentsTabServices;
 }): void => {
+  conversationTemplates.registerTab(ATTACHMENTS_TAB_ID, () => ({
+    label: i18n.translate(
+      'xpack.agentBuilderPlatform.conversationTemplateTabs.attachmentsTabLabel',
+      {
+        defaultMessage: 'Attachments',
+      }
+    ),
+    content: function AttachmentsTabContent(props) {
+      return <AttachmentsTab {...props} services={services} />;
+    },
+  }));
+
   conversationTemplates.registerTab(TIMELINE_TAB_ID, () => ({
     label: i18n.translate('xpack.agentBuilderPlatform.conversationTemplateTabs.timelineTabLabel', {
       defaultMessage: 'Timeline',
     }),
-    content: TimelinePlaceholder,
+    content: TimelineTab,
   }));
 };

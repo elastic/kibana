@@ -372,6 +372,8 @@ export const AGENT_BUILDER_BUILTIN_ATTACHMENTS = [
   'connector_setup',
   'skill',
   'image',
+  'conversation.file',
+  'conversation.connector',
 
   // Platform – Visualizations
   'visualization',
@@ -407,6 +409,7 @@ export const AGENT_BUILDER_BUILTIN_ATTACHMENTS = [
   // Security Solution
   'security.alert',
   'security.alerts',
+  'security.event',
   'security.entity',
   'security.entity_analytics_dashboard',
   'security.entity_analytics_ai_brief',
