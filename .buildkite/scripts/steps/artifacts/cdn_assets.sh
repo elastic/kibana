@@ -18,7 +18,8 @@ load_cdn_config() {
   GCS_SA_CDN_URL="$(vault_get gcs-sa-cdn-prod cdn)"
   GCS_SA_CDN_AUDIENCE="$(vault_get gcs-sa-cdn-prod audience)"
 
-  GIT_ABBREV_COMMIT=${BUILDKITE_COMMIT:0:12}
+  # Must match the build sha embedded by `node scripts/build` (src/dev/build/lib/version_info.ts)
+  GIT_ABBREV_COMMIT="$(git rev-parse HEAD | cut -c1-12)"
   CDN_READINESS_FILE="$GIT_ABBREV_COMMIT/.ready"
   CDN_READINESS_URL="$GCS_SA_CDN_URL/$CDN_READINESS_FILE"
 }
