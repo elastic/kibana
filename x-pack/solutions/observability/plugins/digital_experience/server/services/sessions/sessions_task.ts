@@ -13,6 +13,7 @@ import { TaskCost, decodeStoredApiKey } from '@kbn/task-manager-plugin/server';
 import type {
   TaskManagerSetupContract,
   TaskManagerStartContract,
+  TaskRegisterDefinition,
 } from '@kbn/task-manager-plugin/server';
 import {
   MOBILE_SESSIONS_RECONCILE_HOURS,
@@ -93,8 +94,18 @@ const reconcilingStateSchemaV1 = stateSchemaV1.extends({
   lastReconcileStartedAt: schema.maybe(schema.nullable(schema.string())),
 });
 
+/**
+ * The state of a platform's task with companions: when each one's oldest week starts, by its
+ * name, as `summariesFrom` holds the sessions'; `null` before it has a week.
+ */
+const companionsStateSchemaV2 = reconcilingStateSchemaV1.extends({
+  companionsFrom: schema.maybe(
+    schema.recordOf(schema.string({ maxLength: 64 }), schema.nullable(schema.string()))
+  ),
+});
+
 /** A task's state; the browser task's has none of the reconcile fields. */
-export type SessionsTaskState = TypeOf<typeof reconcilingStateSchemaV1>;
+export type SessionsTaskState = TypeOf<typeof companionsStateSchemaV2>;
 type ReconcileState = Pick<
   SessionsTaskState,
   'reconcileFrom' | 'reconcileUntil' | 'reconcileWindowMs' | 'lastReconcileStartedAt'
@@ -253,6 +264,7 @@ export const runSessionsTask = async ({
   let outcome: { state: SessionsTaskState; runAt?: Date };
   let summarizingFailed = false;
   let oldestWeek: number | null = null;
+  const companionsFrom: Record<string, string | null> = {};
   try {
     // Elasticsearch creates a week's index on the first write to it, so the template has to be
     // in place before any of them, or that index takes dynamic mappings and nothing repairs them
@@ -260,6 +272,11 @@ export const runSessionsTask = async ({
     // one deleted by hand.
     if (rebuild || !(await sessionsIndexTemplateExists(internalClient, platform, signal))) {
       await putSessionsIndexTemplate(internalClient, platform, signal);
+    }
+    for (const companion of platform.companions) {
+      if (rebuild || !(await sessionsIndexTemplateExists(internalClient, companion, signal))) {
+        await putSessionsIndexTemplate(internalClient, companion, signal);
+      }
     }
     const indices = await getSessionsIndices(esClient, platform, signal);
     // The weeks of this version are the only ones holding its summaries, so the oldest of them
@@ -271,6 +288,18 @@ export const runSessionsTask = async ({
     // the checkpoint then stands for summaries that are no longer there. A single week going
     // missing is not a drop either, as retention takes weeks away by design.
     rebuild = rebuild || (oldestWeek === null && state.summariesFrom != null);
+    // A companion's weeks go missing the same way, and its summaries come back only by
+    // summarizing every session again. One that never had a week, as a new one, has lost nothing.
+    for (const companion of platform.companions) {
+      const { name, indexBase } = companion;
+      const companionOldestWeek = oldestSessionsWeek(
+        await getSessionsIndices(esClient, companion, signal),
+        indexBase
+      );
+      companionsFrom[name] =
+        companionOldestWeek === null ? null : new Date(companionOldestWeek).toISOString();
+      rebuild = rebuild || (companionOldestWeek === null && state.companionsFrom?.[name] != null);
+    }
     // Summarizing an event that retention would delete as soon as it was written only makes work
     // for both tasks, and the week holding it would come straight back after every drop.
     const earliest = sessionsSummariesEarliest(retention, platform.rebuildHours * HOUR_MS, now);
@@ -396,6 +425,7 @@ export const runSessionsTask = async ({
     state: {
       ...outcome.state,
       summariesFrom: oldestWeek === null ? null : new Date(oldestWeek).toISOString(),
+      ...(platform.companions.length > 0 ? { companionsFrom } : {}),
     },
   };
 };
@@ -433,12 +463,13 @@ const TASK_COST_MB: ReadonlyArray<[TaskCost, number]> = [
 
 /**
  * What a run costs Task Manager, which budgets a node's capacity by it: the cheapest cost whose
- * memory covers a window's ids and the summary queries in flight, so one or the default of two is
- * an ordinary task, and three or the maximum of four a large one. A task type's cost is fixed at
- * registration, so it follows kibana.yml's concurrency rather than one saved in the app.
+ * memory covers a window's ids and the summary queries in flight, `queriesPerBatch` per batch (the
+ * sessions' and each companion's). With one query a batch, a concurrency of one or the default of
+ * two is an ordinary task, and three or the maximum of four a large one. A task type's cost is
+ * fixed at registration, so it follows kibana.yml's concurrency rather than one saved in the app.
  */
-export const taskCostOf = (concurrency: number): TaskCost => {
-  const mb = MB_FOR_SESSION_IDS + concurrency * MB_PER_SUMMARY_QUERY;
+export const taskCostOf = (concurrency: number, queriesPerBatch: number = 1): TaskCost => {
+  const mb = MB_FOR_SESSION_IDS + concurrency * queriesPerBatch * MB_PER_SUMMARY_QUERY;
   return TASK_COST_MB.find(([, budget]) => mb <= budget)?.[0] ?? TaskCost.ExtraLarge;
 };
 
@@ -467,6 +498,15 @@ export const registerSessionsTask = ({
   getSettings: () => Promise<SessionsSettings>;
 }): void => {
   const stateSchema = platform.reconcile ? reconcilingStateSchemaV1 : stateSchemaV1;
+  const stateSchemaByVersion: TaskRegisterDefinition['stateSchemaByVersion'] = {
+    1: { schema: stateSchema, up: (state) => state },
+  };
+  if (platform.companions.length > 0) {
+    stateSchemaByVersion[2] = {
+      schema: companionsStateSchemaV2,
+      up: (state) => ({ ...state, companionsFrom: state.companionsFrom ?? {} }),
+    };
+  }
   taskManager.registerTaskDefinitions({
     [platform.taskType]: {
       title: platform.taskTitle,
@@ -474,8 +514,8 @@ export const registerSessionsTask = ({
       // A run starts no window after 45s and stops one after 4m; this only stops one stuck on a
       // query.
       timeout: '5m',
-      cost: taskCostOf(configuredConcurrency),
-      stateSchemaByVersion: { 1: { schema: stateSchema, up: (state) => state } },
+      cost: taskCostOf(configuredConcurrency, 1 + platform.companions.length),
+      stateSchemaByVersion,
       createTaskRunner: ({ taskInstance, signal, fakeRequest }) => ({
         run: async () => {
           const [coreStart] = await core.getStartServices();

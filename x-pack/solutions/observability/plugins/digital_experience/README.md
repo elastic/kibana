@@ -1131,6 +1131,50 @@ uppercase ids), and the query filters each id as sent, lowercased and uppercased
 `elastic.error.duration`), `hang_thresholds_ms` (the distinct `elastic.error.threshold` of its hangs)
 and `app_start.cold` / `app_start.warm` (`sum_ms` and `count` of starts within `MAX_APP_START_MS`).
 
+#### Companions
+
+A platform can write more per-session summaries than its sessions', each into weekly indices of its
+own: a **companion** (`SessionsPlatform.companions`, made with `sessionsCompanion()`). A companion
+has a `name`, an `indexBase` and template, a summary query over the same window and ids as the
+sessions', and a `placementOf` that gives each document its `_id` and the start and end whose weeks
+name its index and a stranded copy's. For each batch the task runs every companion's query beside
+the sessions', splits the batch when any of them fills its response, and writes each to its weeks.
+Enabling puts each template and creates its current week; retention and a new version drop its
+weeks with the sessions'. A new companion starts empty on a deployment that is already summarizing:
+for its 30 days of history, bump the platform's version, which rebuilds the sessions and every
+companion.
+
+#### Crash group summaries
+
+The same task also writes `digital-experience-sessions-crashes-mobile-<MOBILE_SESSIONS_VERSION>-<week>`
+(`MOBILE_CRASH_GROUPS_INDEX_BASE`; template `digital-experience-sessions-crashes-mobile`): one
+document per crash or freeze group of each session. It is the mobile platform's one companion
+(`MOBILE_CRASH_GROUPS_COMPANION`, named `crash_groups`); the browser platform has none. For each batch it runs a second query (`mobileCrashGroupSummaryQuery`) over
+the same window, ids and `TO_LOWER` key, on the on-time crash and freeze records, fingerprinted with
+`withCrashFingerprint` and grouped `BY service, session, fingerprint`. Either query filling the row
+limit splits the batch. The indices match `digital-experience-sessions-*` (so the documented
+privileges cover them) but not `digital-experience-sessions-mobile-*`, so session readers never read
+them.
+
+- **`_id`:** `sessionDocumentId(service, session) + '|' + fingerprint`, so a rebuild overwrites a group.
+- **Weeks:** a group goes in the week of its `first_time`, and one whose crashes straddle a Monday
+  clears its copy under the week of its `last_time`, as a session does with its start and end.
+  Retention drops these weeks with the mobile sessions', by the same dates and margin, and a new
+  version's cleanup drops the older version's.
+- **Fields:** `session.id` (lowercased), `service.name`, `fingerprint`, `kind` (`crash`, `anr` or
+  `hang`), `ios_report` and `javascript` (some crash of the group is an EDOT iOS report or a React
+  Native JavaScript error), the latest crash's `type`, `message` and `top_frame`, `count`,
+  `first_time` and `last_time` (when the crashes happened, as `CRASH_TIME` dates them), `release`
+  (`crash_release`), `os.name`, `os.version` (`crash_os_version`), `device.model` (`deviceModelOf()`),
+  `app.installation_id`, `environment` and `platform`.
+- **Fingerprint rules:** the fingerprint is stored in the documents, so a change to the rules in
+  `common/mobile/crash_fingerprint.ts` leaves the old groups under the old fingerprints until
+  `MOBILE_SESSIONS_VERSION` is bumped, which rebuilds both.
+- **Rebuilding:** the task's state (version 2) records each companion's oldest week in
+  `companionsFrom`, by name, as `summariesFrom` does the sessions'. Having had weeks and having none
+  now rebuilds every session; never having had one doesn't, as sessions without crashes write none.
+- **Enabling:** the `template` and `index` steps also put this template and create its current week.
+
 Mobile events arrive late more often than browser ones: both SDKs buffer them on disk while the
 device is offline, and send a crash on the next launch, with that launch's resource. A crash so
 ranks below every other event for the attributes. EDOT iOS gives it the send time as its
@@ -1208,9 +1252,10 @@ After the checks, enabling runs these steps, and a failure answers 500 naming th
 (`attributes.data.step`) with its details in the server log:
 
 1. `credentials`: Kibana can store an API key, so `xpack.encryptedSavedObjects.encryptionKey` is set.
-2. `template`: puts the `digital-experience-sessions-browser` and `digital-experience-sessions-mobile`
-   index templates, as Kibana's internal user.
-3. `index`: creates the browser and mobile sessions indices, as the user.
+2. `template`: puts the `digital-experience-sessions-browser`, `digital-experience-sessions-mobile`
+   and `digital-experience-sessions-crashes-mobile` index templates, as Kibana's internal user.
+3. `index`: creates the browser and mobile sessions indices and the mobile crash groups index, as
+   the user.
 4. `task`: schedules the browser and mobile summaries tasks with API keys that Task Manager grants on
    the user's behalf, turns them back on if they were turned off, and runs them right away.
 
@@ -1290,7 +1335,9 @@ xpack.digital_experience.sessions:
   and a worst Kibana event loop delay of 223 ms. It applies from the task's next run. Task Manager
   budgets a node's capacity by a task type's cost, set from kibana.yml's concurrency when Kibana
   starts: `Normal` for one or the default two and `Large` for three or four, which Task Manager
-  budgets about 50 and 100 MB for. A value saved in the app leaves the cost as it is, so one higher
+  budgets about 50 and 100 MB for. A platform with companions runs one query more per companion in
+  each batch, and its cost counts them: the mobile task, with its crash groups, is `Large` at the
+  default two and `ExtraLarge` (about 250 MB) at four. A value saved in the app leaves the cost as it is, so one higher
   than kibana.yml's runs over the task's budget. Four is the maximum.
 
 #### Session summaries settings

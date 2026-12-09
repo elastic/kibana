@@ -7,6 +7,8 @@
 
 import type { EsClient, KbnClient } from '@kbn/scout-oblt';
 import {
+  MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+  MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME,
   MOBILE_SESSIONS_INDEX_PATTERN,
   MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
   MOBILE_SESSIONS_TASK_ID,
@@ -295,7 +297,11 @@ export const resetSessionsSettings = async (kbnClient: KbnClient) => {
 
 const deleteSessionsIndices = async (
   esClient: EsClient,
-  patterns: string[] = [SESSIONS_INDEX_PATTERN, MOBILE_SESSIONS_INDEX_PATTERN]
+  patterns: string[] = [
+    SESSIONS_INDEX_PATTERN,
+    MOBILE_SESSIONS_INDEX_PATTERN,
+    MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+  ]
 ) => {
   // Test clusters refuse wildcard deletes (`action.destructive_requires_name`), so by name.
   const indices = Object.keys(
@@ -311,7 +317,11 @@ const deleteSessionsIndices = async (
 };
 
 const deleteSessionsTemplate = async (esClient: EsClient) => {
-  for (const name of [SESSIONS_INDEX_TEMPLATE_NAME, MOBILE_SESSIONS_INDEX_TEMPLATE_NAME]) {
+  for (const name of [
+    SESSIONS_INDEX_TEMPLATE_NAME,
+    MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
+    MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME,
+  ]) {
     await esClient.indices.deleteIndexTemplate({ name }, { ignore: [404] });
   }
 };

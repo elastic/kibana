@@ -17,7 +17,7 @@ import { attributeColumn } from './summary_queries';
 const attributeOf = (row: EsqlRow, attribute: MobileSessionAttribute): string | null =>
   stringOrNull(row[attributeColumn(attribute)]);
 
-const platformOf = (os: string | null): MobilePlatform | null => {
+export const platformOf = (os: string | null): MobilePlatform | null => {
   if (MOBILE_OS_NAMES.android.some((name) => name === os)) {
     return 'android';
   }

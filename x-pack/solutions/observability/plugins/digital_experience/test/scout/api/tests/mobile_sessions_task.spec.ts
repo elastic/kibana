@@ -8,6 +8,7 @@
 import { apiTest, type ApiClientFixture, type EsClient, type KbnClient } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import {
+  MOBILE_CRASH_GROUPS_INDEX_PATTERN,
   MOBILE_SESSIONS_INDEX_PATTERN,
   MOBILE_SESSIONS_TASK_ID,
   type SessionsStatusResponse,
@@ -34,6 +35,7 @@ const ENVIRONMENT = 'dx-mobile-contract-env';
 const IOS_SESSION = 'DX-MOBILE-IOS-SESSION-1';
 const ANDROID_SESSION = 'dx-mobile-android-session-1';
 const UPSTREAM_ANDROID_SESSION = 'dx-mobile-android-upstream-session-1';
+const CRASHING_SESSION = 'dx-mobile-android-crashing-session-1';
 const BACKEND_SESSION = 'dx-mobile-backend-session-1';
 const BROWSER_SESSION = 'dx-mobile-browser-session-1';
 
@@ -118,6 +120,14 @@ const browserResource = {
     'os.name': 'iOS',
     'deployment.environment.name': ENVIRONMENT,
   },
+};
+
+/** The crashes of one group: the same type and frames. */
+const CRASH_ATTRIBUTES = {
+  'exception.type': 'java.lang.IllegalStateException',
+  'exception.message': 'boom',
+  'exception.stacktrace':
+    'java.lang.IllegalStateException: boom\n\tat com.example.Feed.load(Feed.java:42)',
 };
 
 /**
@@ -206,6 +216,15 @@ const buildEvents = (startMs: number) => {
         {},
         30 * SECOND_MS - 2 * DAY_MS
       ),
+      log(androidResource, CRASHING_SESSION, 0, 'app.widget.click'),
+      log(androidResource, CRASHING_SESSION, 10 * SECOND_MS, 'app.crash', CRASH_ATTRIBUTES),
+      log(androidResource, CRASHING_SESSION, 20 * SECOND_MS, 'app.crash', CRASH_ATTRIBUTES),
+      log(androidResource, CRASHING_SESSION, 30 * SECOND_MS, 'elastic.error', {
+        'elastic.error.kind': 'hang',
+        'elastic.error.duration': 3000,
+        'exception.type': 'Hang',
+        'exception.stacktrace': 'Hang\n0 App 0x1 Feed.load + 12',
+      }),
       log(upstreamAndroidResource, UPSTREAM_ANDROID_SESSION, 0, 'app.widget.click'),
       log(backendResource, BACKEND_SESSION, 0, 'app.widget.click'),
       log(browserResource, BROWSER_SESSION, 0, 'app.widget.click'),
@@ -256,6 +275,16 @@ const getSummary = async (esClient: EsClient, sessionId: string) => {
     query: { term: { 'session.id': sessionId.toLowerCase() } },
   });
   return hits.hits[0]?._source;
+};
+
+const getCrashGroups = async (esClient: EsClient, sessionId: string) => {
+  const { hits } = await esClient.search({
+    index: MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+    ignore_unavailable: true,
+    query: { term: { 'session.id': sessionId.toLowerCase() } },
+    sort: [{ count: 'desc' }],
+  });
+  return hits.hits.map(({ _source }) => _source);
 };
 
 apiTest.describe(
@@ -322,7 +351,9 @@ apiTest.describe(
             { timeout: SUMMARIZE_TIMEOUT_MS, intervals: [POLL_MS] }
           )
           .toBe(true);
-        await esClient.indices.refresh({ index: MOBILE_SESSIONS_INDEX_PATTERN });
+        await esClient.indices.refresh({
+          index: [MOBILE_SESSIONS_INDEX_PATTERN, MOBILE_CRASH_GROUPS_INDEX_PATTERN],
+        });
 
         expect(await getSummary(esClient, IOS_SESSION)).toStrictEqual({
           session: { id: IOS_SESSION.toLowerCase() },
@@ -388,6 +419,48 @@ apiTest.describe(
           tap_count: 1,
           platform: 'android',
         });
+        // Two crashes of one group and a hang: two groups, with counts 2 and 1.
+        expect(await getSummary(esClient, CRASHING_SESSION)).toMatchObject({
+          event_count: 4,
+          crash_count: 2,
+          hang_count: 1,
+        });
+        expect(await getCrashGroups(esClient, CRASHING_SESSION)).toMatchObject([
+          {
+            session: { id: CRASHING_SESSION },
+            service: { name: ANDROID_APP },
+            kind: 'crash',
+            type: 'java.lang.IllegalStateException',
+            message: 'boom',
+            top_frame: 'com.example.Feed.load(Feed.java)',
+            count: 2,
+            first_time: at(10 * SECOND_MS),
+            last_time: at(20 * SECOND_MS),
+            release: '5.0.1',
+            os: { name: 'Android', version: '15' },
+            device: { model: 'Pixel 8' },
+            app: { installation_id: 'dx-mobile-android-install-1' },
+            environment: ENVIRONMENT,
+            platform: 'android',
+            ios_report: false,
+            javascript: false,
+          },
+          { kind: 'hang', type: 'Hang', count: 1, first_time: at(30 * SECOND_MS) },
+        ]);
+        // The iOS session's one crash, under the lowercased id of its uppercase one.
+        expect(await getCrashGroups(esClient, IOS_SESSION)).toMatchObject([
+          {
+            session: { id: IOS_SESSION.toLowerCase() },
+            kind: 'crash',
+            count: 1,
+            first_time: at(40 * SECOND_MS),
+            platform: 'ios',
+          },
+        ]);
+        // The ANR is a group; the crash sent two days late is left out.
+        expect(await getCrashGroups(esClient, ANDROID_SESSION)).toMatchObject([
+          { kind: 'anr', count: 1 },
+        ]);
         expect(await getSummary(esClient, BACKEND_SESSION)).toBeUndefined();
         expect(await getSummary(esClient, BROWSER_SESSION)).toBeUndefined();
 

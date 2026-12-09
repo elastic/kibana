@@ -1,0 +1,90 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { toMobileCrashGroupDocuments } from './mobile_crash_group_documents';
+
+const ROW = {
+  service: 'rides',
+  session: 'ABC-1',
+  fingerprint: 'f1',
+  kind: 'crash',
+  type: 'java.lang.IllegalStateException',
+  message: 'boom',
+  top_frame: 'com.example.Feed.load(Feed.java)',
+  count: 2,
+  first_time: '2026-11-10T10:00:00.000Z',
+  last_time: '2026-11-10T10:05:00.000Z',
+  release: '8.4.0',
+  os_name: 'iOS',
+  os_version: '17.6.1',
+  device_model: 'iPhone15,2',
+  installation_id: 'install-1',
+  environment: 'production',
+  ios_reports: 2,
+  javascript_crashes: 0,
+};
+
+describe('toMobileCrashGroupDocuments', () => {
+  it('maps a row to a crash group summary of the lowercased session', () => {
+    expect(toMobileCrashGroupDocuments([ROW])).toEqual([
+      {
+        session: { id: 'abc-1' },
+        service: { name: 'rides' },
+        fingerprint: 'f1',
+        kind: 'crash',
+        ios_report: true,
+        javascript: false,
+        type: 'java.lang.IllegalStateException',
+        message: 'boom',
+        top_frame: 'com.example.Feed.load(Feed.java)',
+        count: 2,
+        first_time: '2026-11-10T10:00:00.000Z',
+        last_time: '2026-11-10T10:05:00.000Z',
+        release: '8.4.0',
+        os: { name: 'iOS', version: '17.6.1' },
+        device: { model: 'iPhone15,2' },
+        app: { installation_id: 'install-1' },
+        environment: 'production',
+        platform: 'ios',
+      },
+    ]);
+  });
+
+  it('flags a group with a JavaScript crash, and reads an unknown kind as a crash', () => {
+    const [document] = toMobileCrashGroupDocuments([
+      { ...ROW, ios_reports: 0, javascript_crashes: 1, kind: 'other', os_name: 'Android' },
+    ]);
+
+    expect(document).toMatchObject({
+      ios_report: false,
+      javascript: true,
+      kind: 'crash',
+      platform: 'android',
+    });
+  });
+
+  it('keeps hangs and ANRs by their kind', () => {
+    const kinds = toMobileCrashGroupDocuments([
+      { ...ROW, kind: 'anr' },
+      { ...ROW, kind: 'hang', fingerprint: 'f2' },
+    ]).map(({ kind }) => kind);
+
+    expect(kinds).toEqual(['anr', 'hang']);
+  });
+
+  it('leaves out rows without a service, session, fingerprint or times', () => {
+    expect(
+      toMobileCrashGroupDocuments([
+        { ...ROW, service: null },
+        { ...ROW, session: null },
+        { ...ROW, fingerprint: null },
+        { ...ROW, first_time: null },
+        { ...ROW, last_time: null },
+      ])
+    ).toEqual([]);
+  });
+});

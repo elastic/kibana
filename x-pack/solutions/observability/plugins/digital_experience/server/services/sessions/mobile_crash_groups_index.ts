@@ -1,0 +1,83 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { IndicesPutIndexTemplateRequest } from '@elastic/elasticsearch/lib/api/types';
+import type { MobilePlatform } from '../../../common/otel_data';
+import {
+  MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+  MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME,
+  MOBILE_SESSIONS_VERSION,
+} from '../../../common/sessions';
+import { count, keyword, sessionsMetaOf } from './sessions_index';
+
+export type MobileCrashGroupKind = 'crash' | 'anr' | 'hang';
+
+/** One crash or freeze group of one mobile session, as the mobile summaries task writes it. */
+export interface MobileCrashGroupDocument {
+  session: { id: string };
+  service: { name: string };
+  fingerprint: string;
+  kind: MobileCrashGroupKind;
+  /** Some crash of the group is an EDOT iOS report, whose fingerprint changes with every build. */
+  ios_report: boolean;
+  /** Some crash of the group is a React Native JavaScript error. */
+  javascript: boolean;
+  /** The latest crash's. */
+  type: string | null;
+  message: string | null;
+  top_frame: string | null;
+  /** The session's crashes of the group; the times are when they happened. */
+  count: number;
+  first_time: string;
+  last_time: string;
+  /** The latest crash's release and OS version: the ones that crashed. */
+  release: string | null;
+  os: { name: string | null; version: string | null };
+  device: { model: string | null };
+  /** A random id per install, so it counts installs, a proxy for users. */
+  app: { installation_id: string | null };
+  environment: string | null;
+  platform: MobilePlatform | null;
+}
+
+export const mobileCrashGroupsIndexMappings = {
+  dynamic: false,
+  properties: {
+    session: { properties: { id: keyword } },
+    service: { properties: { name: keyword } },
+    fingerprint: keyword,
+    kind: keyword,
+    ios_report: { type: 'boolean' },
+    javascript: { type: 'boolean' },
+    type: keyword,
+    message: keyword,
+    top_frame: keyword,
+    count,
+    first_time: { type: 'date' },
+    last_time: { type: 'date' },
+    release: keyword,
+    os: { properties: { name: keyword, version: keyword } },
+    device: { properties: { model: keyword } },
+    app: { properties: { installation_id: keyword } },
+    environment: keyword,
+    platform: keyword,
+  },
+} as const;
+
+export const mobileCrashGroupsIndexTemplate: IndicesPutIndexTemplateRequest = {
+  name: MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME,
+  index_patterns: [MOBILE_CRASH_GROUPS_INDEX_PATTERN],
+  priority: 200,
+  _meta: sessionsMetaOf(MOBILE_SESSIONS_VERSION),
+  template: {
+    settings: {
+      'index.sort.field': ['last_time', 'session.id'],
+      'index.sort.order': ['desc', 'asc'],
+    },
+    mappings: mobileCrashGroupsIndexMappings,
+  },
+};

@@ -15,6 +15,7 @@ import {
 import { TaskCost, type TaskDefinitionRegistry } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import {
+  MOBILE_CRASH_GROUPS_INDEX_BASE,
   MOBILE_SESSIONS_TASK_ID,
   MOBILE_SESSIONS_TASK_TYPE,
   MOBILE_SESSIONS_VERSION,
@@ -31,7 +32,11 @@ import {
   putSessionsIndexTemplate,
   sessionsIndexTemplateExists,
 } from './sessions_index';
-import { BROWSER_SESSIONS_PLATFORM, MOBILE_SESSIONS_PLATFORM } from './sessions_platforms';
+import {
+  BROWSER_SESSIONS_PLATFORM,
+  MOBILE_CRASH_GROUPS_COMPANION,
+  MOBILE_SESSIONS_PLATFORM,
+} from './sessions_platforms';
 import {
   NO_API_KEY_MESSAGE,
   RECONCILE_INTERVAL_MS,
@@ -272,6 +277,103 @@ describe('runSessionsTask', () => {
       expect(summarizeSessions).toHaveBeenCalledWith(
         expect.objectContaining({ checkpoint: caughtUpState.checkpoint })
       );
+    });
+
+    describe('with companions', () => {
+      const mobileState: SessionsTaskState = { ...caughtUpState, version: MOBILE_SESSIONS_VERSION };
+      const runMobile = (state: SessionsTaskState) =>
+        run(state, { platform: MOBILE_SESSIONS_PLATFORM });
+      /** The oldest week of the sessions, and `crashGroupsWeek` of the crash groups. */
+      const withWeeks = (crashGroupsWeek: number | null) =>
+        jest
+          .mocked(oldestSessionsWeek)
+          .mockImplementation((_, indexBase) =>
+            indexBase === MOBILE_CRASH_GROUPS_INDEX_BASE ? crashGroupsWeek : Date.parse(WEEK_START)
+          );
+
+      it('records when each one’s oldest week starts, by its name, and carries on while it is there', async () => {
+        withWeeks(Date.parse(WEEK_START));
+
+        const { state } = await runMobile({
+          ...mobileState,
+          companionsFrom: { crash_groups: WEEK_START },
+        });
+
+        expect(getSessionsIndices).toHaveBeenCalledWith(
+          esClient,
+          MOBILE_CRASH_GROUPS_COMPANION,
+          signal
+        );
+        expect(summarizeSessions).toHaveBeenCalledWith(
+          expect.objectContaining({ checkpoint: caughtUpState.checkpoint })
+        );
+        expect(state.companionsFrom).toEqual({ crash_groups: WEEK_START });
+      });
+
+      it('rebuilds every session when every week of a companion was deleted', async () => {
+        withWeeks(null);
+
+        await runMobile({ ...mobileState, companionsFrom: { crash_groups: WEEK_START } });
+
+        expect(summarizeSessions).toHaveBeenCalledWith(
+          expect.objectContaining({ checkpoint: null, windowMs: INITIAL_WINDOW_MS })
+        );
+      });
+
+      // Sessions without crashes write no crash groups, and a new companion has none yet.
+      it('carries on without a week of a companion that never had one', async () => {
+        withWeeks(null);
+
+        const { state } = await runMobile({ ...mobileState, companionsFrom: {} });
+
+        expect(summarizeSessions).toHaveBeenCalledWith(
+          expect.objectContaining({ checkpoint: caughtUpState.checkpoint })
+        );
+        expect(state.companionsFrom).toEqual({ crash_groups: null });
+      });
+
+      it('checks every companion of the platform', async () => {
+        const other = { ...MOBILE_CRASH_GROUPS_COMPANION, name: 'other', indexBase: 'other-2' };
+        jest
+          .mocked(oldestSessionsWeek)
+          .mockImplementation((_, indexBase) =>
+            indexBase === 'other-2' ? null : Date.parse(WEEK_START)
+          );
+
+        const { state } = await run(
+          { ...mobileState, companionsFrom: { crash_groups: WEEK_START, other: WEEK_START } },
+          {
+            platform: {
+              ...MOBILE_SESSIONS_PLATFORM,
+              companions: [MOBILE_CRASH_GROUPS_COMPANION, other],
+            },
+          }
+        );
+
+        expect(summarizeSessions).toHaveBeenCalledWith(
+          expect.objectContaining({ checkpoint: null })
+        );
+        expect(state.companionsFrom).toEqual({ crash_groups: WEEK_START, other: null });
+      });
+
+      it('puts a companion’s template when it is missing', async () => {
+        withWeeks(Date.parse(WEEK_START));
+        jest.mocked(sessionsIndexTemplateExists).mockResolvedValue(false);
+
+        await runMobile(mobileState);
+
+        expect(putSessionsIndexTemplate).toHaveBeenCalledWith(
+          internalClient,
+          MOBILE_CRASH_GROUPS_COMPANION,
+          signal
+        );
+      });
+
+      it('records nothing of the kind for a platform without companions', async () => {
+        const { state } = await run(caughtUpState);
+
+        expect(state).not.toHaveProperty('companionsFrom');
+      });
     });
 
     it('summarizes no event that retention would delete as soon as it was written', async () => {
@@ -660,6 +762,23 @@ describe('registerSessionsTask', () => {
     expect(Object.keys(definition.stateSchemaByVersion ?? {})).toEqual(['1']);
   });
 
+  it('gives a task with companions a second state version, with where each one starts', () => {
+    const { definition } = setup(MOBILE_SESSIONS_PLATFORM);
+    const versions = definition.stateSchemaByVersion ?? {};
+
+    expect(Object.keys(versions)).toEqual(['1', '2']);
+    expect(versions[2].up({ checkpoint: null })).toEqual({ checkpoint: null, companionsFrom: {} });
+    expect(
+      versions[2].schema.validate({ companionsFrom: { crash_groups: WEEK_START, other: null } })
+    ).toEqual({ companionsFrom: { crash_groups: WEEK_START, other: null } });
+  });
+
+  it('counts each companion’s summary query in the task’s cost', () => {
+    // Two batches at once, each with the sessions' query and the crash groups'.
+    expect(setup(MOBILE_SESSIONS_PLATFORM).definition.cost).toBe(TaskCost.Large);
+    expect(setup().definition.cost).toBe(TaskCost.Normal);
+  });
+
   it.each([
     [1, TaskCost.Normal],
     [2, TaskCost.Normal],
@@ -667,6 +786,14 @@ describe('registerSessionsTask', () => {
     [4, TaskCost.Large],
   ])('costs Task Manager more as the summary queries run %s at a time', (concurrency, cost) => {
     expect(taskCostOf(concurrency)).toBe(cost);
+  });
+
+  it.each([
+    [1, TaskCost.Normal],
+    [2, TaskCost.Large],
+    [4, TaskCost.ExtraLarge],
+  ])('costs a batch with two queries as twice the queries at %s at a time', (concurrency, cost) => {
+    expect(taskCostOf(concurrency, 2)).toBe(cost);
   });
 
   it('validates the state of version 1 and keeps it as it is', () => {

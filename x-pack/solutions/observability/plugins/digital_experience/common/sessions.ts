@@ -40,6 +40,16 @@ export const MOBILE_SESSIONS_INDEX_BASE = `${MOBILE_SESSIONS_BASE_NAME}-${MOBILE
 export const MOBILE_SESSIONS_INDEX_PATTERN = `${MOBILE_SESSIONS_BASE_NAME}-*`;
 export const MOBILE_SESSIONS_INDEX_TEMPLATE_NAME = MOBILE_SESSIONS_BASE_NAME;
 
+const MOBILE_CRASH_GROUPS_BASE_NAME = `${SESSIONS_INDEX_PREFIX}crashes-mobile`;
+/**
+ * The crash and freeze groups of each mobile session, one index per week as the sessions'. They
+ * match `ALL_SESSIONS_INDEX_PATTERN` but not `MOBILE_SESSIONS_INDEX_PATTERN`, so session readers
+ * never read them.
+ */
+export const MOBILE_CRASH_GROUPS_INDEX_BASE = `${MOBILE_CRASH_GROUPS_BASE_NAME}-${MOBILE_SESSIONS_VERSION}`;
+export const MOBILE_CRASH_GROUPS_INDEX_PATTERN = `${MOBILE_CRASH_GROUPS_BASE_NAME}-*`;
+export const MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME = MOBILE_CRASH_GROUPS_BASE_NAME;
+
 export const MOBILE_SESSIONS_TASK_TYPE = 'digital_experience:mobile-sessions-summaries';
 export const MOBILE_SESSIONS_TASK_ID = 'digital_experience:mobile-sessions-summaries';
 
