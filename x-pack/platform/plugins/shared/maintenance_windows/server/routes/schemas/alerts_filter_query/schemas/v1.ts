@@ -9,9 +9,6 @@ import { schema } from '@kbn/config-schema';
 import { FilterStateStore } from '@kbn/es-query';
 import { MAX_KQL_LENGTH } from '@kbn/alerting-v2-schemas';
 
-// Filter query and meta keys are short property names
-const FILTER_KEY_MAX_LENGTH = 256;
-
 export const alertingV2ScopeSchema = schema.object(
   {
     enabled: schema.boolean({
@@ -49,7 +46,7 @@ export const alertsFilterQuerySchema = schema.object(
         schema.object({
           query: schema.maybe(
             schema.recordOf(
-              schema.string({ maxLength: FILTER_KEY_MAX_LENGTH }),
+              schema.string(),
               schema.any({
                 meta: {
                   description: 'A query for the filter.',
@@ -58,7 +55,7 @@ export const alertsFilterQuerySchema = schema.object(
             )
           ),
           meta: schema.recordOf(
-            schema.string({ maxLength: FILTER_KEY_MAX_LENGTH }),
+            schema.string(),
             schema.any({
               meta: {
                 description:
