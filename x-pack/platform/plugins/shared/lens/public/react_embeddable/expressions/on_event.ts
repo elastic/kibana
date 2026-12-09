@@ -7,6 +7,7 @@
 
 import type { ExpressionRendererEvent } from '@kbn/expressions-plugin/public';
 import { VIS_EVENT_TO_TRIGGER } from '@kbn/visualizations-plugin/public';
+import type { AnnotationClickDatum } from '@kbn/charts-plugin/public';
 import type { GetStateType, LensPublicCallbacks } from '@kbn/lens-common';
 import type { LensApi } from '@kbn/lens-common-2';
 import {
@@ -28,6 +29,34 @@ import {
 
 import { addLog } from '../logger';
 import type { LensEmbeddableStartServices } from '../types';
+
+interface LayerWithGroupRef {
+  layerId: string;
+  annotationGroupRef: string;
+}
+
+const isLayerWithGroupRef = (layer: unknown): layer is LayerWithGroupRef =>
+  typeof layer === 'object' &&
+  layer !== null &&
+  'layerId' in layer &&
+  'annotationGroupRef' in layer &&
+  typeof layer.annotationGroupRef === 'string';
+
+/** Resolves the library group a clicked annotation belongs to from the panel's persisted state. */
+const withGroupIds = (
+  clicked: AnnotationClickDatum[],
+  { state, references }: ReturnType<GetStateType>['attributes']
+): AnnotationClickDatum[] => {
+  const { layers } = state.visualization as { layers?: unknown[] };
+  const groupLayers = (layers ?? []).filter(isLayerWithGroupRef);
+  return clicked.map((datum) => {
+    const layer = groupLayers.find(({ layerId }) => layerId === datum.layerId);
+    const groupId = layer
+      ? references?.find(({ name }) => name === layer.annotationGroupRef)?.id
+      : undefined;
+    return groupId ? { ...datum, groupId } : datum;
+  });
+};
 
 export const prepareEventHandler =
   (
@@ -96,6 +125,23 @@ export const prepareEventHandler =
       }
     }
     const currentState = getState();
+
+    if (isLensAnnotationClickEvent(event)) {
+      const annotations = withGroupIds(event.data.annotations, currentState.attributes);
+      eventHandler?.({
+        ...event.data,
+        preventDefault: () => {
+          shouldExecuteDefaultTriggers = false;
+        },
+      });
+      if (shouldExecuteDefaultTriggers) {
+        uiActions.executeTriggerActions(VIS_EVENT_TO_TRIGGER[event.name], {
+          data: { annotations },
+          embeddable: api,
+        });
+      }
+      return;
+    }
 
     eventHandler?.({
       ...event.data,

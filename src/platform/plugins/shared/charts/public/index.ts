@@ -62,6 +62,13 @@ export interface AnnotationClickDatum {
   endTime?: string;
   label?: string;
   isGrouped?: boolean;
+  /** Icon and colour the chart draws the annotation with. */
+  icon?: string;
+  color?: string;
+  /** ID of the Lens layer the annotation belongs to. */
+  layerId?: string;
+  /** ID of the library annotation group backing that layer, when there is one. */
+  groupId?: string;
   /** Query-driven extra fields (keys are the source field names, without a `field:` prefix). */
   extras?: Record<string, unknown>;
 }

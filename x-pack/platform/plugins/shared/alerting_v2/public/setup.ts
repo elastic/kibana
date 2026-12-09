@@ -17,8 +17,9 @@ import type { LensPublicSetup, LensPublicStart } from '@kbn/lens-plugin/public';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
 import { DEFAULT_SPACE_ID } from '@kbn/spaces-plugin/common';
 import type { FindRulesResponse } from '@kbn/alerting-v2-schemas';
-import { ALERTING_V2_EPISODES_LOCATOR } from '@kbn/alerting-v2-constants';
-import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
+import { ALERTING_V2_EPISODES_LOCATOR, ALERTING_V2_RULES_LOCATOR } from '@kbn/alerting-v2-constants';
+import type { UiActionsSetup, UiActionsStart } from '@kbn/ui-actions-plugin/public';
+import { ANNOTATION_CLICK_TRIGGER } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import type { DashboardStart } from '@kbn/dashboard-plugin/public';
 import type { CPSPluginStart } from '@kbn/cps/public';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-plugin/public';
@@ -30,6 +31,12 @@ import {
   isAlertingV2Enabled,
 } from '@kbn/alerting-v2-utils';
 import { ALERTING_V2_RULE_API_PATH } from './constants';
+import { isPocSettingEnabled } from './lib/poc_settings';
+import {
+  openAnnotationClickPopover,
+  trackPointer,
+} from './lib/alert_episodes_overlay/annotation_click_popover';
+import { createAlertEpisodesAnnotationClickAction } from './lib/alert_episodes_overlay/annotation_click_action';
 import { createAlertEpisodesOverlayProvider } from './lib/alert_episodes_overlay/alert_episodes_overlay_provider';
 import { registerTriggerDefinitions } from './lib/workflow_extensions/register_trigger_definitions';
 import { registerCreateAlertEventStep } from './lib/workflow_extensions/register_create_alert_event_step';
@@ -44,6 +51,7 @@ import {
   AlertingV2ExecutionHistoryLocatorDefinition,
   OBSERVABILITY_ALERTING_HOST,
   type AlertingV2EpisodesLocatorParams,
+  type AlertingV2RulesLocatorParams,
 } from '../common/locators';
 
 /** KQL for the episodes list, in its field vocabulary: `alert.id` is the episode id. */
@@ -72,6 +80,7 @@ const registerAlertEpisodesOverlay = (
   lens.registerXYOverlayProvider(
     createAlertEpisodesOverlayProvider({
       isEnabled: () =>
+        isPocSettingEnabled('overlay') &&
         coreStart !== undefined &&
         canAccessAlertingV2Rules(coreStart) &&
         isAlertingV2AvailableInSolution(coreStart.chrome.getActiveSolutionNavId()),
@@ -99,6 +108,50 @@ const registerAlertEpisodesOverlay = (
         );
       },
     })
+  );
+};
+
+/**
+ * Shows a popover with the clicked alert episodes from a library annotation group marker or
+ * range, with links to each episode and, for a grouped marker, to the filtered episodes list.
+ */
+const registerAlertEpisodesAnnotationClick = (
+  uiActions: UiActionsSetup,
+  share: SharePluginSetup,
+  getStartServices: StartServicesAccessor
+): void => {
+  trackPointer();
+  const navigate = (params: AlertingV2EpisodesLocatorParams): void => {
+    void share.url.locators.get<AlertingV2EpisodesLocatorParams>(ALERTING_V2_EPISODES_LOCATOR)
+      ?.navigate(params);
+  };
+  const host = OBSERVABILITY_ALERTING_HOST.alerts;
+
+  uiActions.addTriggerActionAsync(
+    ANNOTATION_CLICK_TRIGGER,
+    'alertingV2.annotationClick.openEpisodes',
+    async () =>
+      createAlertEpisodesAnnotationClickAction((click) => {
+        void getStartServices().then(([coreStart]) =>
+          openAnnotationClickPopover(coreStart, click, {
+            onOpenEpisode: (episodeId) => navigate({ host, episodeId }),
+            onOpenRule: (ruleId) =>
+              void share.url.locators
+                .get<AlertingV2RulesLocatorParams>(ALERTING_V2_RULES_LOCATOR)
+                ?.navigate({
+                  host: OBSERVABILITY_ALERTING_HOST.rules,
+                  ruleId,
+                  page: 'details',
+                }),
+            onOpenList: () =>
+              navigate({
+                host,
+                timeRange: click.timeRange,
+                filters: { queryString: getEpisodesQueryString(click.episodeIds) },
+              }),
+          })
+        );
+      })
   );
 };
 
@@ -205,10 +258,12 @@ export const registerOnSetup =
     workflowsExtensions: WorkflowsExtensionsPublicPluginSetup,
     analytics: AnalyticsServiceSetup,
     share: SharePluginSetup,
-    lens: LensPublicSetup
+    lens: LensPublicSetup,
+    uiActions: UiActionsSetup
   ) =>
   (): void => {
     registerAlertEpisodesOverlay(lens, share, getStartServices);
+    registerAlertEpisodesAnnotationClick(uiActions, share, getStartServices);
     registerTriggerDefinitions(workflowsExtensions);
     registerCreateAlertEventStep(workflowsExtensions);
     registerCreateSignalEventStep(workflowsExtensions);
@@ -226,6 +281,11 @@ export const registerOnSetup =
     registerLocators(share);
 
     getStartServices().then(([coreStart]) => {
+      // POC: header switches for the overlay and the annotation click action.
+      void import('./lib/poc_settings_header_control').then(({ registerPocSettingsHeaderControl }) =>
+        registerPocSettingsHeaderControl(coreStart)
+      );
+
       const diContainer = coreStart.injection.getContainer();
 
       wireKibanaServices(coreStart, diContainer);

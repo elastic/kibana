@@ -28,7 +28,8 @@ export interface AnnotationGroup {
 const STARTED_AT = 'started_at';
 const RECOVERED_AT = 'recovered_at';
 const ENDED_AT = 'ended_at';
-const EXTRA_COLUMNS = ['episode.id', 'episode_state'];
+const REASON = 'reason';
+const EXTRA_COLUMNS = ['episode.id', 'episode_state', REASON];
 
 /**
  * The episodes of the space's alerts: each episode's first active event, its recovery, and an end
@@ -40,7 +41,9 @@ export const buildEpisodesQuery = (spaceId: string): string =>
     `FROM ${ALERT_EVENTS_DATA_STREAM}`,
     `| WHERE type == "alert" AND space_id == ${JSON.stringify(spaceId)}`,
     `| STATS ${STARTED_AT} = MIN(@timestamp) WHERE episode.status == "active",` +
-      ` ${RECOVERED_AT} = MIN(@timestamp) WHERE episode.status == "inactive" BY episode.id, rule.id`,
+      ` ${RECOVERED_AT} = MIN(@timestamp) WHERE episode.status == "inactive",` +
+      // The last non-null reason, so a recovered episode keeps the reason of its last breach.
+      ` ${REASON} = LAST(${REASON}, @timestamp) WHERE ${REASON} IS NOT NULL BY episode.id, rule.id`,
     `| WHERE ${STARTED_AT} IS NOT NULL`,
     `| EVAL ${ENDED_AT} = COALESCE(${RECOVERED_AT}, NOW()),` +
       ` episode_state = CASE(${RECOVERED_AT} IS NULL, "ongoing", "recovered")`,

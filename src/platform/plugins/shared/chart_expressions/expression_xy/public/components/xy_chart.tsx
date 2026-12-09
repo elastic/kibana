@@ -108,6 +108,7 @@ import {
   getOriginalAxisPosition,
   getMaximumFractionDigits,
   mapAnnotationClickEvents,
+  withLayerIds,
 } from '../helpers';
 import { getXDomain, getXValues, XyEndzones } from './x_domain';
 import { getLegendAction } from './legend_action';
@@ -798,12 +799,15 @@ export function XYChart({
       onOverlayAnnotationClick?.(data)
     );
 
-    const clickedAnnotations = mapAnnotationClickEvents({
-      lines,
-      rects,
-      groupedLineAnnotations,
-      rangeAnnotations: rangeAnnotations as ManualRangeEventAnnotationRow[],
-    });
+    const clickedAnnotations = withLayerIds(
+      mapAnnotationClickEvents({
+        lines,
+        rects,
+        groupedLineAnnotations,
+        rangeAnnotations: rangeAnnotations as ManualRangeEventAnnotationRow[],
+      }),
+      annotations?.layers
+    );
     if (clickedAnnotations.length === 0) {
       return;
     }
