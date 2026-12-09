@@ -1509,7 +1509,7 @@ describe('AiIndexDetailPage', () => {
     expect(screen.getByTestId('contextAiIndexAutomationRow')).toHaveTextContent('Enabled');
     expect(mockMgetWorkflows).toHaveBeenCalledWith({
       ids: ['wf-1'],
-      source: ['id', 'name', 'enabled', 'definition'],
+      source: ['id', 'name', 'enabled', 'managed', 'definition'],
     });
   });
 
