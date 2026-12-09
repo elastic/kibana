@@ -280,6 +280,30 @@ export const SECTIONED_LOGS_DASHBOARD_DSL_VEGA: DashboardAttachmentData = {
   ),
 };
 
+/** The same dashboard with its Vega chart borderless and showing its own time range. */
+export const SECTIONED_LOGS_DASHBOARD_VEGA_PANEL_SETTINGS: DashboardAttachmentData = {
+  ...SECTIONED_LOGS_DASHBOARD,
+  panels: SECTIONED_LOGS_DASHBOARD.panels.map((widget) =>
+    isSection(widget) && widget.id === 'other-sources'
+      ? {
+          ...widget,
+          panels: widget.panels.map((panel) =>
+            panel.type === VEGA_EMBEDDABLE_TYPE
+              ? {
+                  ...panel,
+                  config: {
+                    ...panel.config,
+                    hide_border: true,
+                    time_range: { from: 'now-30d', to: 'now' },
+                  },
+                }
+              : panel
+          ),
+        }
+      : widget
+  ),
+};
+
 /** The same dashboard with the Visitors section collapsed. */
 export const SECTIONED_LOGS_DASHBOARD_VISITORS_COLLAPSED: DashboardAttachmentData = {
   ...SECTIONED_LOGS_DASHBOARD,

@@ -343,6 +343,65 @@ describe('getSignalIdToMatchedQueriesMap', () => {
     );
   });
 
+  it('should read the threat value for termsQuery when a shorter nested branch exists without the leaf', async () => {
+    // `threat` holds only `feed`, the matched leaf lives under a dotted `threat.indicator` key
+    const threatHit = {
+      ...termsThreatMock,
+      _source: {
+        threat: { feed: { name: 'feed-a' } },
+        'threat.indicator': { domain: 'zeta.example' },
+      },
+    };
+    getThreatListMock.mockReturnValueOnce({
+      hits: {
+        hits: [threatHit],
+      },
+    });
+
+    const sharedParams = getSharedParamsMock({
+      ruleParams: getThreatRuleParams({
+        threatMapping: [
+          {
+            entries: [
+              { field: 'destination.domain', type: 'mapping', value: 'threat.indicator.domain' },
+            ],
+          },
+        ],
+      }),
+    });
+
+    const signalIdToMatchedQueriesMap = await getSignalIdToMatchedQueriesMap({
+      allowedFieldsForTermsQuery: {
+        source: { 'destination.domain': true },
+        threat: { 'threat.indicator.domain': true },
+      },
+      pitId: 'pitId',
+      reassignThreatPitId: reassignPitIdMock,
+      services: ruleServices,
+      sharedParams,
+      signals: [
+        {
+          _index: 'test-index',
+          _id: 'signalId1',
+          _source: { 'destination.domain': ['zeta.example'] },
+          fields: { 'destination.domain': ['zeta.example'] },
+        },
+      ],
+      threatFilters: [],
+      threatIndexFields: [],
+      threatIndicatorPath: DEFAULT_INDICATOR_SOURCE_PATH,
+    });
+
+    expect(signalIdToMatchedQueriesMap).toEqual(
+      new Map([
+        [
+          'signalId1',
+          [{ threatHit, query: { threatMappingIndex: 0, queryType: ThreatMatchQueryType.term } }],
+        ],
+      ])
+    );
+  });
+
   it('should return signalIdToMatchedQueriesMap from threat indicators which has array values for termsQuery', async () => {
     const threatHit = {
       ...termsThreatMock,

@@ -121,6 +121,24 @@ export interface SaveErrorAttributes {
   tiedRuleName?: string;
 }
 
+export interface BoostPeriodSizes {
+  recent: number;
+  standard: number;
+  background: number;
+}
+
+type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;
+
+export type SimulateBoostRequest =
+  | { rule: Omit<BoostRule, 'is_builtin'> }
+  | { profile: DistributiveOmit<BoostProfile, 'is_builtin'> };
+
+export interface SimulateBoostResponse {
+  /** Left out if any data stream couldn't be sized. */
+  periodSizes?: BoostPeriodSizes;
+  storageSizes: Record<string, number>;
+}
+
 export interface AffectedTarget {
   name: string;
 }

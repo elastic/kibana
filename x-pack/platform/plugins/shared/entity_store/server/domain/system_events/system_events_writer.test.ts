@@ -8,9 +8,9 @@
 import { errors as esErrors } from '@elastic/elasticsearch';
 import { loggerMock, type MockedLogger } from '@kbn/logging-mocks';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { SystemEventsWriter, buildRunDoc } from './system_events_writer';
+import { SystemEventsWriter, buildLifecycleDoc, buildRunDoc } from './system_events_writer';
 import { resetEnsuredSystemEventsNamespaces } from './ensure_system_events_streams';
-import { SYSTEM_EVENT_ACTION } from './types';
+import { LIFECYCLE_ACTION, SYSTEM_EVENT_ACTION } from './types';
 
 const EXTRACTION_RUNS = '.entities.v2.system.extraction_runs.default';
 const EVENTS = '.entities.v2.system.events.default';
@@ -91,6 +91,25 @@ describe('SystemEventsWriter', () => {
     expect(esClient.index).not.toHaveBeenCalled();
   });
 
+  it('records an install failure before the latest index exists', async () => {
+    esClient.indices.exists.mockResolvedValue(false);
+
+    await writer.writeLifecycle(
+      {
+        action: LIFECYCLE_ACTION.install,
+        outcome: 'failure',
+        trigger: 'user',
+        entityType: 'host',
+        error: new Error('pipeline failed'),
+      },
+      { duringInstall: true }
+    );
+
+    expect(esClient.index).toHaveBeenCalledWith(
+      expect.objectContaining({ index: '.entities.v2.system.events.default' })
+    );
+  });
+
   it('ensures the streams once per namespace', async () => {
     await writer.writeRun(runInput());
     await writer.writeRun(runInput());
@@ -138,4 +157,33 @@ const runInput = () => ({
   startedAt: Date.now(),
   outcome: 'success' as const,
   trigger: 'task' as const,
+});
+
+describe('buildLifecycleDoc', () => {
+  it('records the action, target and error of a lifecycle change', () => {
+    const doc = buildLifecycleDoc(
+      'default',
+      {
+        action: 'start_process',
+        outcome: 'failure',
+        trigger: 'user',
+        entityType: 'user',
+        mode: 'nonPriority',
+        error: new Error('forbidden'),
+      },
+      new Date('2026-11-17T00:00:00.000Z')
+    );
+
+    expect(doc).toEqual({
+      '@timestamp': '2026-11-17T00:00:00.000Z',
+      event: { kind: 'lifecycle', action: 'start_process', outcome: 'failure' },
+      error: { message: 'forbidden' },
+      entity_store: {
+        namespace: 'default',
+        trigger: 'user',
+        entity_type: 'user',
+        mode: 'nonPriority',
+      },
+    });
+  });
 });
