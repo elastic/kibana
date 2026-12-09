@@ -13,6 +13,7 @@ import {
   type RiskScoreMaintainerStageSummaryEvent,
 } from '../../../telemetry/event_based/events';
 import type { RiskScoreBandDistribution } from './risk_score_distribution';
+import type { ResolutionCounts } from './steps/pipeline_types';
 
 const toLowercaseDistribution = ({
   Critical,
@@ -38,6 +39,14 @@ const toTelemetryDistributionField = (
 ) => (distribution === undefined ? {} : { [key]: toLowercaseDistribution(distribution) });
 
 const ERROR_MESSAGE_MAX_LENGTH = 500;
+const EMPTY_RUN_COUNTERS = {
+  scoresWrittenTotal: 0,
+  scoresWrittenBase: 0,
+  scoresWrittenResolution: 0,
+  scoresWrittenResetToZero: 0,
+  pagesProcessed: 0,
+  lookupPrunedDocs: 0,
+};
 
 type GlobalSkipReason = 'feature_disabled' | 'license_insufficient';
 type StageSkipReason = 'reset_to_zero_disabled' | 'lookup_empty' | 'resolution_disabled';
@@ -48,7 +57,8 @@ export type MaintainerErrorKind =
   | 'entity_fetch_failed'
   | 'unexpected';
 
-export interface MaintainerRunContext {
+interface MaintainerRunContext {
+  calculationRunId: string;
   namespace: string;
   entityType: string;
   idBasedRiskScoringEnabled: boolean;
@@ -60,7 +70,7 @@ interface GlobalSkipInput {
   idBasedRiskScoringEnabled: boolean;
 }
 
-type StageContextFields = 'namespace' | 'entityType' | 'idBasedRiskScoringEnabled';
+type StageContextFields = keyof MaintainerRunContext;
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
@@ -87,15 +97,26 @@ export const createRiskScoreMaintainerTelemetryReporter = ({
 
   let lastGlobalSkipReason: GlobalSkipReason | undefined;
 
-  const forRun = (runContext: MaintainerRunContext) => {
+  const forRun = ({
+    maintainerRunStartedAtMs,
+    phase0DurationMs,
+    ...runContext
+  }: MaintainerRunContext & { maintainerRunStartedAtMs: number; phase0DurationMs?: number }) => {
     const runStartedAtMs = Date.now();
-    const getRunDurationMs = () => Date.now() - runStartedAtMs;
+    const reportRunSummary = (input: Record<string, unknown>) => {
+      const now = Date.now();
+      reportEvent(RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT.eventType, {
+        ...runContext,
+        durationMs: now - runStartedAtMs,
+        phase0DurationMs,
+        totalWallTimeMs: now - maintainerRunStartedAtMs,
+        ...input,
+      });
+    };
 
     const reportRunStageSummary = (input: RunStageSummaryEvent) => {
       reportEvent(RISK_SCORE_MAINTAINER_STAGE_SUMMARY_EVENT.eventType, {
-        namespace: runContext.namespace,
-        entityType: runContext.entityType,
-        idBasedRiskScoringEnabled: runContext.idBasedRiskScoringEnabled,
+        ...runContext,
         ...input,
       });
     };
@@ -193,19 +214,10 @@ export const createRiskScoreMaintainerTelemetryReporter = ({
       startResolutionStage,
       startResetStage,
       errorSummary: (input: { errorKind: MaintainerErrorKind }) => {
-        reportEvent(RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT.eventType, {
-          namespace: runContext.namespace,
-          entityType: runContext.entityType,
+        reportRunSummary({
           status: 'error',
           errorKind: input.errorKind,
-          durationMs: getRunDurationMs(),
-          scoresWrittenTotal: 0,
-          scoresWrittenBase: 0,
-          scoresWrittenResolution: 0,
-          scoresWrittenResetToZero: 0,
-          pagesProcessed: 0,
-          lookupPrunedDocs: 0,
-          idBasedRiskScoringEnabled: runContext.idBasedRiskScoringEnabled,
+          ...EMPTY_RUN_COUNTERS,
         });
       },
       completionSummary: (input: {
@@ -218,13 +230,11 @@ export const createRiskScoreMaintainerTelemetryReporter = ({
         lookupPrunedDocs: number;
         baseScoreDistribution?: RiskScoreBandDistribution;
         resolutionScoreDistribution?: RiskScoreBandDistribution;
+        resolutionCounts?: ResolutionCounts;
       }) => {
-        reportEvent(RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT.eventType, {
-          namespace: runContext.namespace,
-          entityType: runContext.entityType,
+        reportRunSummary({
           status: input.runStatus,
           errorKind: input.runErrorKind,
-          durationMs: getRunDurationMs(),
           scoresWrittenTotal:
             input.scoresWrittenBase +
             input.scoresWrittenResolution +
@@ -234,7 +244,7 @@ export const createRiskScoreMaintainerTelemetryReporter = ({
           scoresWrittenResetToZero: input.scoresWrittenResetToZero,
           pagesProcessed: input.pagesProcessed,
           lookupPrunedDocs: input.lookupPrunedDocs,
-          idBasedRiskScoringEnabled: runContext.idBasedRiskScoringEnabled,
+          ...input.resolutionCounts,
           ...toTelemetryDistributionField('baseScoreDistribution', input.baseScoreDistribution),
           ...toTelemetryDistributionField(
             'resolutionScoreDistribution',
@@ -247,18 +257,15 @@ export const createRiskScoreMaintainerTelemetryReporter = ({
 
   return {
     startPhase0LookupBuildStage: ({
-      namespace,
-      idBasedRiskScoringEnabled,
-    }: {
-      namespace: string;
-      idBasedRiskScoringEnabled: boolean;
+      maintainerRunStartedAtMs,
+      ...runContext
+    }: Omit<MaintainerRunContext, 'entityType'> & {
+      maintainerRunStartedAtMs: number;
     }) => {
-      const stageStartedAtMs = Date.now();
+      const phase0Context = { ...runContext, entityType: 'all' };
       const reportPhase0 = (input: Phase0StageSummaryEvent) => {
         reportEvent(RISK_SCORE_MAINTAINER_STAGE_SUMMARY_EVENT.eventType, {
-          namespace,
-          entityType: 'all',
-          idBasedRiskScoringEnabled,
+          ...phase0Context,
           ...input,
         });
       };
@@ -270,24 +277,38 @@ export const createRiskScoreMaintainerTelemetryReporter = ({
           pagesProcessed?: number;
           bulkBatches?: number;
           lookupRowsFailed?: number;
+          durationMs: number;
         }) =>
           reportPhase0({
             stage: 'phase0_lookup_build',
             status: 'success',
-            durationMs: Date.now() - stageStartedAtMs,
+            durationMs: input.durationMs,
             entitiesIterated: input.entitiesIterated,
             lookupRowsWritten: input.lookupRowsWritten,
             pagesProcessed: input.pagesProcessed,
             bulkBatches: input.bulkBatches,
             lookupRowsFailed: input.lookupRowsFailed,
           }),
-        error: (input: { errorKind: MaintainerErrorKind }) =>
-          reportPhase0({
-            stage: 'phase0_lookup_build',
-            status: 'error',
-            durationMs: Date.now() - stageStartedAtMs,
-            errorKind: input.errorKind,
-          }),
+        error: ({
+          status,
+          errorKind,
+          durationMs,
+        }: {
+          status: 'aborted' | 'error';
+          errorKind: MaintainerErrorKind;
+          durationMs: number;
+        }) => {
+          reportPhase0({ stage: 'phase0_lookup_build', status, durationMs, errorKind });
+          reportEvent(RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT.eventType, {
+            ...phase0Context,
+            ...EMPTY_RUN_COUNTERS,
+            status,
+            errorKind,
+            durationMs,
+            phase0DurationMs: durationMs,
+            totalWallTimeMs: Date.now() - maintainerRunStartedAtMs,
+          });
+        },
       };
     },
     reportGlobalSkipIfChanged: ({
@@ -305,12 +326,7 @@ export const createRiskScoreMaintainerTelemetryReporter = ({
         status: 'skipped',
         skipReason,
         durationMs: 0,
-        scoresWrittenTotal: 0,
-        scoresWrittenBase: 0,
-        scoresWrittenResolution: 0,
-        scoresWrittenResetToZero: 0,
-        pagesProcessed: 0,
-        lookupPrunedDocs: 0,
+        ...EMPTY_RUN_COUNTERS,
         idBasedRiskScoringEnabled,
       });
       lastGlobalSkipReason = skipReason;

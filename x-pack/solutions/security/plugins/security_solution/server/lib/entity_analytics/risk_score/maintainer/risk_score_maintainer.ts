@@ -51,6 +51,7 @@ import { withLogContext } from './utils/with_log_context';
 import { ensureLookupIndex, getLookupIndexName } from './lookup/lookup_index';
 import { pruneLookupIndex } from './lookup/prune_lookup_index';
 import { runResolutionScoringStep } from './steps/run_resolution_scoring_step';
+import type { ResolutionCounts } from './steps/pipeline_types';
 import { createRunMetricsTracker } from './instrumentation/run_metrics_tracker';
 import { createRunHealthTracker } from './instrumentation/run_health';
 import { createRunInstrumentation } from './instrumentation/reporting';
@@ -233,15 +234,37 @@ export const createRiskScoreMaintainer = ({
             })
           );
           try {
-            let stage0Ms: number | undefined;
             telemetryReporter.clearGlobalSkipReason();
             const phase0LookupStage = telemetryReporter.startPhase0LookupBuildStage({
+              calculationRunId,
+              maintainerRunStartedAtMs,
               namespace: runContext.namespace,
               idBasedRiskScoringEnabled: runConfig.idBasedRiskScoringEnabled,
             });
             const phase0StartedAtMs = Date.now();
+            const reportPhase0Failure = (phase0Status: 'error' | 'aborted') => {
+              const durationMs = Date.now() - phase0StartedAtMs;
+              instrumentation.reportStage({
+                stage: 'phase0_lookup_build',
+                status: phase0Status,
+                durationMs,
+              });
+              phase0LookupStage.error({
+                status: phase0Status,
+                durationMs,
+                errorKind: 'unexpected',
+              });
+              frameworkTelemetry.report(
+                buildRiskScorePhase0EntityMaintainerRunSummary({
+                  status: 'error',
+                  durationMs,
+                  errorKind: 'unexpected',
+                })
+              );
+            };
+            let phase0Summary: Awaited<ReturnType<typeof buildLookupIndex>>;
             try {
-              const phase0Summary = await runWithSpan({
+              phase0Summary = await runWithSpan({
                 name: ENTITY_ANALYTICS_SPAN_NAMES.phase0LookupBuild,
                 namespace: runContext.namespace,
                 cb: () =>
@@ -256,44 +279,37 @@ export const createRiskScoreMaintainer = ({
                     abortSignal: signal,
                   }),
               });
-              stage0Ms = Date.now() - phase0StartedAtMs;
-              runHealth.mark('stage0');
-              instrumentation.reportStage({
-                stage: 'phase0_lookup_build',
-                status: 'success',
-                durationMs: stage0Ms,
-              });
-              phase0LookupStage.success({
-                lookupRowsWritten: phase0Summary.lookupRowsWritten,
-                entitiesIterated: phase0Summary.entitiesIterated,
-                pagesProcessed: phase0Summary.pagesProcessed,
-                bulkBatches: phase0Summary.bulkBatches,
-                lookupRowsFailed: phase0Summary.lookupRowsFailed,
-              });
-              frameworkTelemetry.report(
-                buildRiskScorePhase0EntityMaintainerRunSummary({
-                  status: 'success',
-                  durationMs: stage0Ms,
-                  summary: phase0Summary,
-                })
-              );
             } catch (error) {
-              instrumentation.reportStage({
-                stage: 'phase0_lookup_build',
-                status: 'error',
-                durationMs: Date.now() - phase0StartedAtMs,
-              });
-              phase0LookupStage.error({ errorKind: 'unexpected' });
-              frameworkTelemetry.report(
-                buildRiskScorePhase0EntityMaintainerRunSummary({
-                  status: 'error',
-                  durationMs: Date.now() - phase0StartedAtMs,
-                  errorKind: 'unexpected',
-                })
-              );
+              reportPhase0Failure(signal.aborted ? 'aborted' : 'error');
               outcome = 'error';
               throw error;
             }
+            if (signal.aborted) {
+              reportPhase0Failure('aborted');
+              return status.state;
+            }
+            const stage0Ms = Date.now() - phase0StartedAtMs;
+            runHealth.mark('stage0');
+            instrumentation.reportStage({
+              stage: 'phase0_lookup_build',
+              status: 'success',
+              durationMs: stage0Ms,
+            });
+            phase0LookupStage.success({
+              durationMs: stage0Ms,
+              lookupRowsWritten: phase0Summary.lookupRowsWritten,
+              entitiesIterated: phase0Summary.entitiesIterated,
+              pagesProcessed: phase0Summary.pagesProcessed,
+              bulkBatches: phase0Summary.bulkBatches,
+              lookupRowsFailed: phase0Summary.lookupRowsFailed,
+            });
+            frameworkTelemetry.report(
+              buildRiskScorePhase0EntityMaintainerRunSummary({
+                status: 'success',
+                durationMs: stage0Ms,
+                summary: phase0Summary,
+              })
+            );
             // Entity types are scored in parallel: each run reads alerts independently
             // and writes to the same risk-score data stream and entity store, with no
             // shared per-run state in this maintainer. A failure in one entity type
@@ -323,6 +339,8 @@ export const createRiskScoreMaintainer = ({
                         runContext,
                         runConfig,
                         calculationRunId,
+                        maintainerRunStartedAtMs,
+                        phase0DurationMs: stage0Ms,
                         runNow,
                         instrumentation,
                         markStage: (stage) => runHealth.mark(`${entityType}.${stage}`),
@@ -556,6 +574,8 @@ const executeEntityTypeRun = async ({
   runContext,
   runConfig,
   calculationRunId,
+  maintainerRunStartedAtMs,
+  phase0DurationMs,
   runNow,
   markStage,
   instrumentation,
@@ -573,6 +593,8 @@ const executeEntityTypeRun = async ({
   runContext: InitializedRunContext;
   runConfig: LoadedRunConfig;
   calculationRunId: string;
+  maintainerRunStartedAtMs: number;
+  phase0DurationMs?: number;
   runNow: string;
   markStage: (stage: RiskScoreFrameworkStageSummary['name']) => void;
   instrumentation: RunInstrumentation;
@@ -591,10 +613,14 @@ const executeEntityTypeRun = async ({
   const runMetrics = metricsTracker.newRun();
   const frameworkTelemetryStages: RiskScoreFrameworkStageSummary[] = [];
   const runTelemetry = telemetryReporter.forRun({
+    calculationRunId,
+    maintainerRunStartedAtMs,
+    phase0DurationMs,
     namespace: runContext.namespace,
     entityType,
     idBasedRiskScoringEnabled: runConfig.idBasedRiskScoringEnabled,
   });
+  let resolutionCounts: ResolutionCounts | undefined;
   let skipRemainingStages = false;
   const checkAbortBetweenStages = () => {
     if (abortSignal?.aborted) {
@@ -748,6 +774,7 @@ const executeEntityTypeRun = async ({
           }),
       });
       metricsTracker.recordResolution(runMetrics, resolutionResult);
+      resolutionCounts = resolutionResult.resolutionCounts;
       if (resolutionResult.skippedReason) {
         resolutionStatus = 'skipped';
         resolutionStage.skipped(resolutionResult.skippedReason);
@@ -978,6 +1005,7 @@ const executeEntityTypeRun = async ({
     scoresWrittenResetToZero: runMetrics.scoresWrittenRiskIndexResetToZero,
     pagesProcessed: runMetrics.pagesProcessed,
     lookupPrunedDocs: runMetrics.lookupPrunedDocs,
+    resolutionCounts,
     baseScoreDistribution,
     resolutionScoreDistribution,
   });

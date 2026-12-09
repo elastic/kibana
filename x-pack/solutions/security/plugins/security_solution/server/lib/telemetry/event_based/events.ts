@@ -478,6 +478,7 @@ export type RiskScoreMaintainerStage =
   | 'reset_to_zero';
 
 interface StageSummaryBase {
+  calculationRunId?: string;
   namespace: string;
   entityType: string;
   status: RiskScoreMaintainerStatus;
@@ -595,6 +596,11 @@ const riskScoreDistributionSchema = (
 };
 
 export const RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT: EventTypeOpts<{
+  calculationRunId?: string;
+  phase0DurationMs?: number;
+  totalWallTimeMs?: number;
+  resolutionTargetsCount?: number;
+  resolutionAliasesCount?: number;
   namespace: string;
   entityType: string;
   status: RiskScoreMaintainerStatus;
@@ -613,6 +619,44 @@ export const RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT: EventTypeOpts<{
 }> = {
   eventType: 'risk_score_maintainer_run_summary',
   schema: {
+    calculationRunId: {
+      type: 'keyword',
+      _meta: {
+        optional: true,
+        description: 'Calculation ID shared by the maintainer run, stage and performance events',
+      },
+    },
+    phase0DurationMs: {
+      type: 'long',
+      _meta: {
+        optional: true,
+        description: 'Elapsed milliseconds in the shared Phase 0 lookup build',
+      },
+    },
+    totalWallTimeMs: {
+      type: 'long',
+      _meta: {
+        optional: true,
+        description:
+          'Elapsed milliseconds from maintainer run start before Phase 0 until this summary',
+      },
+    },
+    resolutionTargetsCount: {
+      type: 'long',
+      _meta: {
+        optional: true,
+        description:
+          'Distinct targets of this entity type discovered by resolution scoring, including groups without matching alerts. Omitted when resolution discovery does not complete.',
+      },
+    },
+    resolutionAliasesCount: {
+      type: 'long',
+      _meta: {
+        optional: true,
+        description:
+          'Alias entities discovered for those targets, including aliases without matching alerts, excluding target self rows. Omitted when resolution discovery does not complete.',
+      },
+    },
     namespace: { type: 'keyword', _meta: { description: 'Kibana space where scoring ran' } },
     entityType: { type: 'keyword', _meta: { description: 'Entity type scored (e.g. host, user)' } },
     status: { type: 'keyword', _meta: { description: 'Run outcome status' } },
@@ -659,6 +703,13 @@ export const RISK_SCORE_MAINTAINER_STAGE_SUMMARY_EVENT: EventTypeOpts<RiskScoreM
   {
     eventType: 'risk_score_maintainer_stage_summary',
     schema: {
+      calculationRunId: {
+        type: 'keyword',
+        _meta: {
+          optional: true,
+          description: 'Calculation ID shared by the maintainer run, stage and performance events',
+        },
+      },
       namespace: { type: 'keyword', _meta: { description: 'Kibana space where scoring ran' } },
       entityType: {
         type: 'keyword',

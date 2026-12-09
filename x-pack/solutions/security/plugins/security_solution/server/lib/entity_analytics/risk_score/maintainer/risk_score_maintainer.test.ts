@@ -45,6 +45,14 @@ describe('createRiskScoreMaintainer run', () => {
   let crudClient: { latestIndexName: jest.Mock };
   let abortController: AbortController;
 
+  const phase0Summary = {
+    lookupRowsWritten: 0,
+    entitiesIterated: 0,
+    pagesProcessed: 0,
+    bulkBatches: 0,
+    lookupRowsFailed: 0,
+  };
+
   const summary = {
     pagesProcessed: 2,
     scoresWrittenRiskIndex: 2,
@@ -113,17 +121,12 @@ describe('createRiskScoreMaintainer run', () => {
     jest.mocked(fetchWatchlistConfigs).mockResolvedValue(new Map());
     jest.mocked(ensureLookupIndex).mockResolvedValue('lookup-index');
     jest.mocked(pruneLookupIndex).mockResolvedValue(0);
-    jest.mocked(buildLookupIndex).mockResolvedValue({
-      lookupRowsWritten: 0,
-      entitiesIterated: 0,
-      pagesProcessed: 0,
-      bulkBatches: 0,
-      lookupRowsFailed: 0,
-    } as Awaited<ReturnType<typeof buildLookupIndex>>);
+    jest.mocked(buildLookupIndex).mockResolvedValue(phase0Summary);
     jest.mocked(scoreBaseEntities).mockResolvedValue(summary);
     jest.mocked(runResolutionScoringStep).mockResolvedValue({
       ...summary,
       skippedReason: undefined,
+      resolutionCounts: { resolutionTargetsCount: 5, resolutionAliasesCount: 12 },
     } as Awaited<ReturnType<typeof runResolutionScoringStep>>);
     jest.mocked(resetToZero).mockImplementation(async () => {
       callOrder.push('resetToZero');
@@ -141,6 +144,87 @@ describe('createRiskScoreMaintainer run', () => {
       return {};
     }) as unknown as typeof esClient.indices.refresh);
   });
+
+  it('correlates Phase 0, entity runs and performance reports', async () => {
+    await runMaintainer();
+
+    const { calculationRunId } = jest.mocked(buildLookupIndex).mock.calls[0][0];
+    expect(reportEvent).toHaveBeenCalledWith(
+      'risk_score_maintainer_stage_summary',
+      expect.objectContaining({ calculationRunId, entityType: 'all', stage: 'phase0_lookup_build' })
+    );
+    expect(reportEvent).toHaveBeenCalledWith(
+      'risk_score_maintainer_performance',
+      expect.objectContaining({ calculationRunId, stage: 'phase0_lookup_build' })
+    );
+    expect(reportEvent).toHaveBeenCalledWith(
+      'risk_score_maintainer_run_summary',
+      expect.objectContaining({
+        calculationRunId,
+        entityType: 'host',
+        status: 'success',
+        phase0DurationMs: expect.any(Number),
+        totalWallTimeMs: expect.any(Number),
+        resolutionTargetsCount: 5,
+        resolutionAliasesCount: 12,
+      })
+    );
+  });
+
+  it.each([
+    { aborted: false, rejected: true, status: 'error' },
+    { aborted: true, rejected: true, status: 'aborted' },
+    { aborted: true, rejected: false, status: 'aborted' },
+  ])(
+    'reports a global Phase 0 run summary on $status (rejected: $rejected)',
+    async ({ aborted, rejected, status }) => {
+      const error = new Error('lookup build failed');
+      jest.mocked(buildLookupIndex).mockImplementationOnce(async () => {
+        if (aborted) abortController.abort();
+        if (rejected) throw error;
+        return phase0Summary;
+      });
+
+      const run = runMaintainer();
+      if (rejected) {
+        await expect(run).rejects.toThrow(error);
+      } else {
+        await run;
+      }
+
+      const { calculationRunId } = jest.mocked(buildLookupIndex).mock.calls[0][0];
+      const runSummaries = reportEvent.mock.calls.filter(
+        ([eventType]) => eventType === 'risk_score_maintainer_run_summary'
+      );
+      expect(runSummaries).toEqual([
+        [
+          'risk_score_maintainer_run_summary',
+          expect.objectContaining({
+            calculationRunId,
+            entityType: 'all',
+            status,
+            errorKind: 'unexpected',
+            durationMs: expect.any(Number),
+            phase0DurationMs: expect.any(Number),
+            totalWallTimeMs: expect.any(Number),
+          }),
+        ],
+      ]);
+      const [, runSummary] = runSummaries[0];
+      expect(runSummary.durationMs).toBe(runSummary.phase0DurationMs);
+      expect(runSummary.totalWallTimeMs).toBeGreaterThanOrEqual(runSummary.phase0DurationMs);
+      expect(reportEvent).toHaveBeenCalledWith(
+        'risk_score_maintainer_stage_summary',
+        expect.objectContaining({
+          calculationRunId,
+          entityType: 'all',
+          stage: 'phase0_lookup_build',
+          status,
+        })
+      );
+      expect(scoreBaseEntities).not.toHaveBeenCalled();
+    }
+  );
 
   it('does not wait for entity store refreshes on base and resolution writes', async () => {
     await runMaintainer();
