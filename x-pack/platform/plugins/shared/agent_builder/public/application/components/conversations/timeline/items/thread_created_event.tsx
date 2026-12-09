@@ -319,6 +319,5 @@ const ThreadCreatedEventComponent = ({
   );
 };
 
-/** A thread started from this conversation: who started it, its live summary, and a link to it. */
 export const ThreadCreatedEvent = React.memo(ThreadCreatedEventComponent);
 ThreadCreatedEvent.displayName = 'ThreadCreatedEvent';

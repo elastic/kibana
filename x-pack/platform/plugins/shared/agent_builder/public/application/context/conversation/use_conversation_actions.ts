@@ -27,6 +27,16 @@ interface UseConversationActionsParams {
   onDeleteConversation?: (params: { id: string; isCurrentConversation: boolean }) => void;
 }
 
+export const invalidateParentThreads = (
+  queryClient: QueryClient,
+  conversation?: Pick<Conversation, 'parent_conversation'>
+): void => {
+  const parentId = isThread(conversation) ? conversation?.parent_conversation?.id : undefined;
+  if (parentId) {
+    queryClient.invalidateQueries({ queryKey: queryKeys.conversations.threads(parentId) });
+  }
+};
+
 export const createConversationActions = ({
   conversationId,
   queryClient,
@@ -50,11 +60,7 @@ export const createConversationActions = ({
     queryClient.invalidateQueries({ queryKey: queryKeys.conversations.list });
   };
   const refreshParentThreads = () => {
-    const conversation = queryClient.getQueryData<Conversation>(queryKey);
-    const parentId = isThread(conversation) ? conversation?.parent_conversation?.id : undefined;
-    if (parentId) {
-      queryClient.invalidateQueries({ queryKey: queryKeys.conversations.threads(parentId) });
-    }
+    invalidateParentThreads(queryClient, queryClient.getQueryData<Conversation>(queryKey));
   };
 
   return {
