@@ -580,6 +580,9 @@ export class ContextEnginePlugin implements Plugin<
 
     const sessionEvents = createSessionEventsService(this.esClient);
     const sessionMemory = createSessionMemoryService(this.esClient);
+    if (!this.analyticsService) {
+      throw new Error('Analytics service not available — plugin has not been set up');
+    }
     const sessionMemoryClientDeps: SessionMemoryClientDeps = {
       core: coreStart,
       authz: startDeps.security.authz,
@@ -588,6 +591,7 @@ export class ContextEnginePlugin implements Plugin<
       sessionEvents,
       sessionMemory,
       backgroundWrites: this.rememberWriteTracker,
+      analyticsService: this.analyticsService,
       logger: this.logger.get('session_memory'),
     };
 
