@@ -335,9 +335,11 @@ describe('createAgentPolicyWithPackages', () => {
     });
 
     it('should log a warning when hostmetrics_input_otel cannot be installed', async () => {
-      jest.mocked(mockedBulkInstallPackages).mockResolvedValue([
-        { name: 'hostmetrics_input_otel', error: new Error('registry unavailable') },
-      ]);
+      jest
+        .mocked(mockedBulkInstallPackages)
+        .mockResolvedValue([
+          { name: 'hostmetrics_input_otel', error: new Error('registry unavailable') },
+        ]);
 
       await createAgentPolicyWithPackages({
         esClient: esClientMock,
