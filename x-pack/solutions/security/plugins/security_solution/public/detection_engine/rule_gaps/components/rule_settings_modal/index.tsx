@@ -255,7 +255,8 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
                   <h3>{i18n.GAP_AUTO_FILL_HEADER}</h3>
                 </EuiTitle>
                 <EuiSpacer size="s" />
-                {hasSchedulerFetchError && (
+                {/* An error from before the open is not shown until the refetch confirms it */}
+                {hasSchedulerFetchError && !isSchedulerStale && (
                   <>
                     <EuiCallOut
                       announceOnMount

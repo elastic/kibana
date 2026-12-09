@@ -272,6 +272,30 @@ describe('RuleSettingsModal', () => {
     expect(uiSettingsSet).toHaveBeenCalledTimes(1);
   });
 
+  it('does not show an error from before the open until the refetch on open has settled', () => {
+    mockSchedulerContext(
+      {
+        canAccessGapAutoFill: true,
+        canEditGapAutoFill: true,
+        hasEnterpriseLicense: true,
+        scheduler: undefined,
+        isSchedulerLoading: false,
+        isSchedulerFetching: false,
+        refetchScheduler,
+        hasSchedulerFetchError: true,
+        hasErrors: false,
+        latestErrorTimestamp: undefined,
+        totalErrors: 0,
+      },
+      { settledAfterOpen: false }
+    );
+
+    render(<RuleSettingsModal isOpen={true} onClose={onClose} />, { wrapper: TestProviders });
+
+    expect(screen.queryByTestId('rule-settings-scheduler-unavailable')).not.toBeInTheDocument();
+    expect(screen.getByTestId('rule-settings-enable-switch')).toBeDisabled();
+  });
+
   it('does not ask read-only users to save again when the scheduler could not be fetched', () => {
     mockSchedulerContext({
       canAccessGapAutoFill: true,
