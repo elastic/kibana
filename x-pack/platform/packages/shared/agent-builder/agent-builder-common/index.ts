@@ -295,6 +295,8 @@ export {
   type ConversationWithPermissions,
   type ConversationWithoutRoundsWithPermissions,
   type ConversationListResult,
+  type Thread,
+  type ThreadListResult,
   type ToolCallStep,
   type ConversationRoundStep,
   type ReasoningStepData,

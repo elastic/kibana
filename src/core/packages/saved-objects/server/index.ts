@@ -134,6 +134,10 @@ export type {
   SetAccessControlToWriteParams,
 } from './src/extensions/security';
 export type { ISavedObjectsSpacesExtension } from './src/extensions/spaces';
+export type {
+  SavedObjectsAuditOutcome,
+  SavedObjectsAuditScope,
+} from './src/extensions/audit_scope';
 export {
   getOlsObjectKey,
   type OlsObject,

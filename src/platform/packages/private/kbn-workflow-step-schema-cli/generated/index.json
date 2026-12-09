@@ -2,6 +2,7 @@
   "connectorTypes": [
     ".1password",
     ".abuseipdb",
+    ".active_directory",
     ".alienvault-otx",
     ".amazon_s3",
     ".ansible_controller",
@@ -38,6 +39,7 @@
     ".email",
     ".figma",
     ".firecrawl",
+    ".forescout_eyesight",
     ".fortigate",
     ".gcp_cloud_functions",
     ".gcp_iam",
@@ -54,6 +56,7 @@
     ".google_drive",
     ".google_gke",
     ".google_threat_intelligence",
+    ".google_workspace_admin",
     ".grafana",
     ".graphql",
     ".greynoise",
@@ -129,7 +132,8 @@
     ".xsoar",
     ".zabbix",
     ".zendesk",
-    ".zoom"
+    ".zoom",
+    ".zscaler"
   ],
   "profile": "superset",
   "stepTypes": [
@@ -142,6 +146,16 @@
     "abuseipdb.getBlacklist",
     "abuseipdb.getIpInfo",
     "abuseipdb.reportIp",
+    "active_directory.addToGroup",
+    "active_directory.disableUser",
+    "active_directory.enableUser",
+    "active_directory.forcePasswordChange",
+    "active_directory.getEntry",
+    "active_directory.getUserGroups",
+    "active_directory.removeFromGroup",
+    "active_directory.resetPassword",
+    "active_directory.searchEntries",
+    "active_directory.unlockAccount",
     "ai.agent",
     "ai.attachment.add",
     "ai.attachment.delete",
@@ -656,6 +670,10 @@
     "firecrawl.scrape",
     "firecrawl.search",
     "foreach",
+    "forescout_eyesight.getHost",
+    "forescout_eyesight.listHostFields",
+    "forescout_eyesight.listHosts",
+    "forescout_eyesight.listPolicies",
     "fortigate.banIp",
     "fortigate.blockDomain",
     "fortigate.blockIp",
@@ -880,6 +898,27 @@
     "google_threat_intelligence.scanUrl",
     "google_threat_intelligence.searchCollectionIocs",
     "google_threat_intelligence.searchCollections",
+    "google_workspace_admin.actionMobileDevice",
+    "google_workspace_admin.addGroupMember",
+    "google_workspace_admin.getUser",
+    "google_workspace_admin.invalidateVerificationCodes",
+    "google_workspace_admin.listActivities",
+    "google_workspace_admin.listAppPasswords",
+    "google_workspace_admin.listGroupMembers",
+    "google_workspace_admin.listGroups",
+    "google_workspace_admin.listMobileDevices",
+    "google_workspace_admin.listRoleAssignments",
+    "google_workspace_admin.listRoles",
+    "google_workspace_admin.listUserTokens",
+    "google_workspace_admin.listUsers",
+    "google_workspace_admin.listVerificationCodes",
+    "google_workspace_admin.removeGroupMember",
+    "google_workspace_admin.revokeAppPasswords",
+    "google_workspace_admin.revokeUserToken",
+    "google_workspace_admin.signOutUser",
+    "google_workspace_admin.suspendUser",
+    "google_workspace_admin.unsuspendUser",
+    "google_workspace_admin.updateUser",
     "grafana.createAnnotation",
     "grafana.createSilence",
     "grafana.deleteAnnotation",
@@ -1742,7 +1781,23 @@
     "zoom.getPastMeetingDetails",
     "zoom.listMeetings",
     "zoom.listUserRecordings",
-    "zoom.whoAmI"
+    "zoom.whoAmI",
+    "zscaler.activateChanges",
+    "zscaler.addUrlToCategory",
+    "zscaler.allowUrl",
+    "zscaler.blockIp",
+    "zscaler.blockUrl",
+    "zscaler.getActivationStatus",
+    "zscaler.getAllowlist",
+    "zscaler.getDenylist",
+    "zscaler.getSandboxReport",
+    "zscaler.getUrlCategory",
+    "zscaler.listUrlCategories",
+    "zscaler.lookupUrlClassification",
+    "zscaler.removeAllowedUrl",
+    "zscaler.removeUrlFromCategory",
+    "zscaler.unblockIp",
+    "zscaler.unblockUrl"
   ],
   "triggerTypes": [
     "ai.attachmentAdded",
@@ -1830,11 +1885,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "b323bb814c6833076e9a51376cc4486a181e0389c3785f4587ff924dd3053dcd"
+      "sha256": "77155fd9f6110c62764bb96fc7d5f40d57de8703e2f9cb18fccf8ab18d336d21"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "b0045406f2f9dc0d72cfaf2a27a3d0cdb49fd9093994f281a0f752e3ce3e9f36"
+      "sha256": "b4d236c02f5098150bf5c6a7f489018a34bf024bb81cb7396062bdc3a58f3a82"
     }
   }
 }

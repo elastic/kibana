@@ -51,6 +51,7 @@ import { createRound } from '../../../test_utils';
 import { completedRoundTimeline, pausedRoundTimeline } from '../../../test_utils/timeline';
 import { buildPinnedFilter } from '../access_control/query';
 import { createClient, type ConversationClient } from './client';
+import { threadStartedEvent } from './threads';
 import type { Document } from './converters';
 import type { ActiveExecutionUpdate } from './types';
 import type { AgentExecutionClient } from '../../execution/persistence';
@@ -356,8 +357,9 @@ describe('ConversationClient', () => {
 
     let stored: Map<string, { source: Document['_source']; seqNo: number }>;
 
-    const serveParentAndIndexed = (parent: Document) => {
+    const serveParentAndIndexed = (parent: Document, threadCount = 0) => {
       stored = new Map([[PARENT_ID, { source: parent._source, seqNo: 1 }]]);
+      mockEsClient.search.mockResolvedValue({ hits: { hits: [], total: threadCount } });
 
       mockEsClient.index.mockImplementation(
         async ({
@@ -404,7 +406,11 @@ describe('ConversationClient', () => {
       serveParentAndIndexed(parentDocument());
 
       const thread = await client.createThread(
-        { parentId: PARENT_ID, threadId: THREAD_ID, cutEventId: 'r1::execution_terminated' },
+        {
+          parentConversationId: PARENT_ID,
+          threadId: THREAD_ID,
+          cutEventId: 'r1::execution_terminated',
+        },
         { source: 'http_api' }
       );
 
@@ -449,7 +455,7 @@ describe('ConversationClient', () => {
       );
 
       await client.createThread(
-        { parentId: PARENT_ID, threadId: THREAD_ID },
+        { parentConversationId: PARENT_ID, threadId: THREAD_ID },
         { source: 'http_api' }
       );
 
@@ -463,7 +469,7 @@ describe('ConversationClient', () => {
 
       await client.createThread(
         {
-          parentId: PARENT_ID,
+          parentConversationId: PARENT_ID,
           threadId: THREAD_ID,
         },
         { source: 'http_api' }
@@ -488,7 +494,11 @@ describe('ConversationClient', () => {
       serveParentAndIndexed(parentDocument());
 
       await client.createThread(
-        { parentId: PARENT_ID, threadId: THREAD_ID, cutEventId: 'r1::execution_terminated' },
+        {
+          parentConversationId: PARENT_ID,
+          threadId: THREAD_ID,
+          cutEventId: 'r1::execution_terminated',
+        },
         { source: 'http_api' }
       );
 
@@ -504,7 +514,7 @@ describe('ConversationClient', () => {
       serveParentAndIndexed(parentDocument());
 
       const thread = await client.createThread(
-        { parentId: PARENT_ID, title: 'Side question' },
+        { parentConversationId: PARENT_ID, title: 'Side question' },
         { source: 'http_api' }
       );
 
@@ -522,11 +532,48 @@ describe('ConversationClient', () => {
       );
 
       await client.createThread(
-        { parentId: PARENT_ID, threadId: THREAD_ID },
+        { parentConversationId: PARENT_ID, threadId: THREAD_ID },
         { source: 'http_api' }
       );
 
       expect(indexedDocument(PARENT_ID)?.read_by).toEqual([{ userId: 'user-1' }]);
+    });
+
+    it('counts the threads of the parent in the space', async () => {
+      serveParentAndIndexed(parentDocument());
+
+      await client.createThread(
+        { parentConversationId: PARENT_ID, threadId: THREAD_ID },
+        { source: 'http_api' }
+      );
+
+      expect(mockEsClient.search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          size: 0,
+          track_total_hits: 100,
+          query: {
+            bool: {
+              filter: [
+                expect.anything(),
+                { terms: { 'parent_conversation.id': [PARENT_ID] } },
+                { term: { 'parent_conversation.relation': ConversationParentRelation.thread } },
+              ],
+            },
+          },
+        })
+      );
+    });
+
+    it('refuses a thread past the most a parent lists', async () => {
+      serveParentAndIndexed(parentDocument(), 100);
+
+      await expect(
+        client.createThread(
+          { parentConversationId: PARENT_ID, threadId: THREAD_ID },
+          { source: 'http_api' }
+        )
+      ).rejects.toThrow(/already has 100 threads/);
+      expect(mockEsClient.index).not.toHaveBeenCalled();
     });
 
     it('refuses to start a thread from a thread', async () => {
@@ -537,7 +584,10 @@ describe('ConversationClient', () => {
       );
 
       await expect(
-        client.createThread({ parentId: PARENT_ID, threadId: THREAD_ID }, { source: 'http_api' })
+        client.createThread(
+          { parentConversationId: PARENT_ID, threadId: THREAD_ID },
+          { source: 'http_api' }
+        )
       ).rejects.toThrow(/is a thread/);
       expect(mockEsClient.index).not.toHaveBeenCalled();
     });
@@ -546,7 +596,10 @@ describe('ConversationClient', () => {
       mockGetDocumentNotFound();
 
       await expect(
-        client.createThread({ parentId: PARENT_ID, threadId: THREAD_ID }, { source: 'http_api' })
+        client.createThread(
+          { parentConversationId: PARENT_ID, threadId: THREAD_ID },
+          { source: 'http_api' }
+        )
       ).rejects.toThrow(/not found/i);
     });
 
@@ -554,12 +607,15 @@ describe('ConversationClient', () => {
       serveParentAndIndexed(parentDocument());
 
       await client.createThread(
-        { parentId: PARENT_ID, threadId: THREAD_ID },
+        { parentConversationId: PARENT_ID, threadId: THREAD_ID },
         { source: 'http_api' }
       );
 
       await expect(
-        client.createThread({ parentId: PARENT_ID, threadId: THREAD_ID }, { source: 'http_api' })
+        client.createThread(
+          { parentConversationId: PARENT_ID, threadId: THREAD_ID },
+          { source: 'http_api' }
+        )
       ).rejects.toThrow(/already exists/);
 
       const threadCreatedEvents = indexedDocument(PARENT_ID)?.events?.filter(
@@ -586,10 +642,225 @@ describe('ConversationClient', () => {
       mockEsClient.delete.mockResolvedValue({ result: 'deleted' });
 
       await expect(
-        client.createThread({ parentId: PARENT_ID, threadId: THREAD_ID }, { source: 'http_api' })
+        client.createThread(
+          { parentConversationId: PARENT_ID, threadId: THREAD_ID },
+          { source: 'http_api' }
+        )
       ).rejects.toThrow(parentWriteError);
 
       expect(mockEsClient.delete).toHaveBeenCalledWith(expect.objectContaining({ id: THREAD_ID }));
+    });
+  });
+
+  describe('listThreads', () => {
+    const PARENT_ID = 'parent-1';
+
+    it('searches the threads of the parent in the space, without an access clause', async () => {
+      mockGetDocumentResponse(createConversationDocument({ id: PARENT_ID }));
+      mockEsClient.search.mockResolvedValue({ hits: { hits: [] } });
+
+      await client.listThreads(PARENT_ID);
+
+      const [{ query, size }] = mockEsClient.search.mock.calls[0];
+
+      expect(query).toEqual({
+        bool: {
+          filter: [
+            expect.anything(),
+            { terms: { 'parent_conversation.id': [PARENT_ID] } },
+            { term: { 'parent_conversation.relation': ConversationParentRelation.thread } },
+          ],
+        },
+      });
+      expect(JSON.stringify(query)).not.toContain('access_control');
+      expect(size).toBe(100);
+    });
+
+    it('refuses to list the threads of a thread without searching', async () => {
+      mockGetDocumentResponse(
+        createConversationDocument({
+          id: PARENT_ID,
+          parentConversation: { id: 'grand-parent', relation: ConversationParentRelation.thread },
+        })
+      );
+
+      await expect(client.listThreads(PARENT_ID)).rejects.toThrow(/is a thread/);
+      expect(mockEsClient.search).not.toHaveBeenCalled();
+    });
+
+    it('answers not found without searching when the parent is not accessible', async () => {
+      mockGetDocumentNotFound();
+
+      await expect(client.listThreads(PARENT_ID)).rejects.toThrow(/not found/i);
+      expect(mockEsClient.search).not.toHaveBeenCalled();
+    });
+
+    it('maps each thread to its summary', async () => {
+      mockGetDocumentResponse(createConversationDocument({ id: PARENT_ID }));
+
+      const thread = createConversationDocument({
+        id: 'thread-1',
+        title: 'Side question',
+        events: [
+          ...completedRoundTimeline('r1'),
+          threadStartedEvent('thread-1', {
+            created_at: '2026-01-01T00:02:00.000Z',
+            actor: { type: EventActorType.user, id: 'user-1' },
+          }),
+          ...completedRoundTimeline('r2'),
+        ],
+      });
+
+      mockEsClient.search.mockResolvedValue({ hits: { hits: [thread] } });
+
+      const { results } = await client.listThreads(PARENT_ID);
+
+      expect(results).toEqual([
+        expect.objectContaining({
+          id: 'thread-1',
+          title: 'Side question',
+          user_message: expect.objectContaining({ id: 'r2::user_message' }),
+          message_count: 2,
+          participant_count: 1,
+        }),
+      ]);
+    });
+  });
+
+  describe('list with threads', () => {
+    const PARENT_CONVERSATION_ID = 'parent-1';
+
+    const threadDocument = (id: string) =>
+      createConversationDocument({
+        id,
+        userId: 'other-user-id',
+        username: 'other-user',
+        parentConversation: {
+          id: PARENT_CONVERSATION_ID,
+          relation: ConversationParentRelation.thread,
+        },
+      });
+
+    const mockParentConversationsThenThreads = (
+      parentConversations: Document[],
+      buckets: Array<{ key: string; doc_count: number; threads: Document[] }>
+    ) => {
+      mockEsClient.search
+        .mockResolvedValueOnce({ hits: { hits: parentConversations } })
+        .mockResolvedValueOnce({
+          hits: { hits: [] },
+          aggregations: {
+            by_parent_conversation: {
+              buckets: buckets.map(({ threads, ...bucket }) => ({
+                ...bucket,
+                threads: { hits: { total: { value: bucket.doc_count }, hits: threads } },
+              })),
+            },
+          },
+        });
+    };
+
+    it('returns the threads other users created on a parent conversation the caller can read', async () => {
+      mockParentConversationsThenThreads(
+        [createConversationDocument({ id: PARENT_CONVERSATION_ID })],
+        [
+          {
+            key: PARENT_CONVERSATION_ID,
+            doc_count: 2,
+            threads: [threadDocument('thread-2'), threadDocument('thread-1')],
+          },
+        ]
+      );
+
+      const { results } = await client.list({ includeThreads: true });
+
+      expect(results).toHaveLength(1);
+      expect(results[0].threads?.results.map(({ id }) => id)).toEqual(['thread-2', 'thread-1']);
+      expect(Object.keys(results[0].threads?.results[0] ?? {}).sort()).toEqual([
+        'created_at',
+        'id',
+        'read',
+        'title',
+        'updated_at',
+        'user',
+      ]);
+      expect(results[0].threads?.total).toBe(2);
+    });
+
+    it('fetches threads by the parent conversation ids of the page only, without an access clause', async () => {
+      mockParentConversationsThenThreads(
+        [
+          createConversationDocument({ id: PARENT_CONVERSATION_ID }),
+          createConversationDocument({ id: 'p2' }),
+        ],
+        []
+      );
+
+      await client.list({ includeThreads: true });
+
+      const [{ query, size, aggs }] = mockEsClient.search.mock.calls[1];
+
+      expect(query).toEqual({
+        bool: {
+          filter: [
+            expect.anything(),
+            { terms: { 'parent_conversation.id': [PARENT_CONVERSATION_ID, 'p2'] } },
+            { term: { 'parent_conversation.relation': ConversationParentRelation.thread } },
+          ],
+        },
+      });
+      expect(JSON.stringify(query)).not.toContain('access_control');
+      expect(size).toBe(0);
+      expect(aggs.by_parent_conversation.terms).toEqual({
+        field: 'parent_conversation.id',
+        size: 2,
+      });
+      expect(aggs.by_parent_conversation.aggs.threads.top_hits).toEqual(
+        expect.objectContaining({ size: 5, sort: [{ created_at: { order: 'desc' } }] })
+      );
+    });
+
+    it('takes the total from the bucket when a parent conversation has more threads than it lists', async () => {
+      mockParentConversationsThenThreads(
+        [createConversationDocument({ id: PARENT_CONVERSATION_ID })],
+        [{ key: PARENT_CONVERSATION_ID, doc_count: 12, threads: [threadDocument('thread-1')] }]
+      );
+
+      const { results } = await client.list({ includeThreads: true });
+
+      expect(results[0].threads?.results).toHaveLength(1);
+      expect(results[0].threads?.total).toBe(12);
+    });
+
+    it('gives a parent conversation without threads an empty list', async () => {
+      mockParentConversationsThenThreads(
+        [createConversationDocument({ id: PARENT_CONVERSATION_ID })],
+        []
+      );
+
+      const { results } = await client.list({ includeThreads: true });
+
+      expect(results[0].threads).toEqual({ results: [], total: 0 });
+    });
+
+    it('never queries threads when no parent conversation is listed', async () => {
+      mockEsClient.search.mockResolvedValueOnce({ hits: { hits: [] } });
+
+      const { results } = await client.list({ includeThreads: true });
+
+      expect(results).toEqual([]);
+      expect(mockEsClient.search).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves rows as they are without includeThreads', async () => {
+      mockEsClient.search.mockResolvedValueOnce({
+        hits: { hits: [createConversationDocument({ id: PARENT_CONVERSATION_ID })] },
+      });
+
+      const { results } = await client.list();
+
+      expect(mockEsClient.search).toHaveBeenCalledTimes(1);
+      expect(results[0]).not.toHaveProperty('threads');
     });
   });
 
