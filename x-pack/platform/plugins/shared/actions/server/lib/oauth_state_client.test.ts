@@ -124,7 +124,7 @@ describe('OAuthStateClient', () => {
 
     it('throws and logs error on creation failure', async () => {
       const client = createClient();
-      mockUnsecuredSavedObjectsClient.create.mockRejectedValue(new Error('SO create failed'));
+      mockUnsecuredSavedObjectsClient.create.mockRejectedValue(new Error('secret state'));
 
       await expect(
         client.create({
@@ -132,7 +132,7 @@ describe('OAuthStateClient', () => {
           kibanaReturnUrl: 'https://kibana.example.com/app/connectors',
           spaceId: 'default',
         })
-      ).rejects.toThrow('SO create failed');
+      ).rejects.toThrow('Failed to create OAuth state.');
 
       expect(mockLogger.error).toHaveBeenCalledWith(
         expect.stringContaining('Failed to create OAuth state for connectorId "connector-1"')
@@ -201,9 +201,7 @@ describe('OAuthStateClient', () => {
       const result = await client.get('nonexistent-state');
 
       expect(result).toBeNull();
-      expect(mockLogger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('OAuth state not found for state parameter: nonexistent-state')
-      );
+      expect(mockLogger.warn).toHaveBeenCalledWith('OAuth state not found.');
     });
 
     it('returns null and deletes when state is expired', async () => {
@@ -225,9 +223,7 @@ describe('OAuthStateClient', () => {
       const result = await client.get('expired-state');
 
       expect(result).toBeNull();
-      expect(mockLogger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('OAuth state expired for state parameter: expired-state')
-      );
+      expect(mockLogger.warn).toHaveBeenCalledWith('OAuth state expired.');
       expect(mockUnsecuredSavedObjectsClient.delete).toHaveBeenCalledWith(
         OAUTH_STATE_SAVED_OBJECT_TYPE,
         'expired-state-id'
@@ -241,9 +237,17 @@ describe('OAuthStateClient', () => {
       const result = await client.get('some-state');
 
       expect(result).toBeNull();
-      expect(mockLogger.error).toHaveBeenCalledWith(
-        expect.stringContaining('Failed to fetch OAuth state for state parameter "some-state"')
-      );
+      expect(mockLogger.error).toHaveBeenCalledWith('Failed to fetch OAuth state.');
+    });
+
+    it('never logs the state even when a storage error includes it', async () => {
+      const client = createClient();
+      const state = 'live-state';
+      mockUnsecuredSavedObjectsClient.find.mockRejectedValue(new Error(`failed for ${state}`));
+
+      await client.get(state);
+
+      expect(JSON.stringify((mockLogger.error as jest.Mock).mock.calls)).not.toContain(state);
     });
   });
 
