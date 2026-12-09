@@ -272,6 +272,28 @@ describe('PageApp', () => {
     expect(http.post).not.toHaveBeenCalled();
   });
 
+  it('masks a password field and sends its value', async () => {
+    const http = setup({
+      title: 'Token',
+      inputs: {
+        type: 'object',
+        properties: { token: { type: 'string', title: 'Token', format: 'password' } },
+      },
+    });
+
+    const token = await screen.findByLabelText('Token');
+    expect(token).toHaveAttribute('type', 'password');
+    expect(token).toHaveAttribute('autocomplete', 'new-password');
+    fireEvent.change(token, { target: { value: 'hunter2' } });
+    await userEvent.click(screen.getByTestId('workflowPageSubmit'));
+
+    await waitFor(() =>
+      expect(http.post).toHaveBeenCalledWith(apiPath, {
+        body: JSON.stringify({ token: 'hunter2' }),
+      })
+    );
+  });
+
   it('offers no JSON editor for an object that keeps no keys', async () => {
     setup({
       title: 'Bare',

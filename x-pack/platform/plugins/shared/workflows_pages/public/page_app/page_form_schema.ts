@@ -21,6 +21,7 @@ import {
   EmailWidget,
   HiddenWidget,
   JsonObjectField,
+  PasswordWidget,
   RadioWidget,
   RangeWidget,
   SelectWidget,
@@ -80,7 +81,14 @@ const isChoiceList = (schema: JSONSchema7): boolean =>
   isSchemaObject(schema.items as JSONSchema7Definition) &&
   isChoice(schema.items as JSONSchema7);
 
+const isPassword = (schema: JSONSchema7): boolean =>
+  schema.type === 'string' && schema.format === 'password';
+
 const defaultWidgetFor = (schema: JSONSchema7): Widget | undefined => {
+  // A password stays masked, also when it lists its allowed values.
+  if (isPassword(schema)) {
+    return PasswordWidget;
+  }
   if (isChoice(schema)) {
     return SelectWidget;
   }
@@ -111,9 +119,11 @@ export const toSentenceCase = (name: string): string => {
 
 /** Titles the fields inside a field: an object's properties and a list's item fields. */
 const toFormField = (field: JSONSchema7): JSONSchema7 => {
-  const { items, properties } = field;
+  const { items, properties, default: defaultValue, ...rest } = field;
   return {
-    ...field,
+    ...rest,
+    // The form does not show a password default. The run still applies it.
+    ...(defaultValue !== undefined && !isPassword(field) ? { default: defaultValue } : {}),
     ...(properties ? { properties: toFormFields(properties) } : {}),
     ...(isSchemaObject(items as JSONSchema7Definition) && !Array.isArray(items)
       ? { items: toFormField(items as JSONSchema7) }
