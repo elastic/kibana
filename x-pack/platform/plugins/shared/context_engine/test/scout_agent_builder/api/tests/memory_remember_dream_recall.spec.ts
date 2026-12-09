@@ -7,6 +7,8 @@
 
 import { randomUUID } from 'crypto';
 import { Client } from '@elastic/elasticsearch';
+import { parse } from 'yaml';
+import type { RecallResult } from '@kbn/context-engine-common';
 import { createLlmProxy, createToolCallMessage, type LlmProxy } from '@kbn/ftr-llm-proxy';
 import { CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID } from '@kbn/management-settings-ids';
 import type { ApiClientFixture, RoleApiCredentials } from '@kbn/scout';
@@ -472,6 +474,28 @@ apiTest.describe(
             ({ uri, relation }) => `${relation} ${uri}`
           );
           expect(citations).toContain(`derived_from session-memory://${rememberId}`);
+
+          const defaultFormatRecall = await flow.recall({
+            query: scenario.recallQuery,
+            userId: profileUid,
+            aiIndexId: scenario.aiIndexId,
+          });
+          expect(defaultFormatRecall.status).toBe(200);
+          expect(Object.keys(defaultFormatRecall.body).sort()).toStrictEqual([
+            'context',
+            'took_ms',
+          ]);
+          expect(typeof defaultFormatRecall.body.context).toBe('string');
+          expect(typeof defaultFormatRecall.body.took_ms).toBe('number');
+          expect(defaultFormatRecall.body.took_ms).toBeGreaterThanOrEqual(0);
+
+          const parsedYaml = parse(defaultFormatRecall.body.context) as {
+            results: RecallResult[];
+          };
+          const yamlResult = parsedYaml.results.find(({ id }) => id === result.id);
+          expect(yamlResult).toBeDefined();
+          expect(yamlResult?.source).toBe(`ai_index:${scenario.aiIndexId}`);
+          expect(yamlResult?.content).toContain(scenario.fact);
         });
       }
     );
