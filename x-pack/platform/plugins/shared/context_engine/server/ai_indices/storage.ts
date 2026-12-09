@@ -17,6 +17,7 @@ import type {
 } from '../../common/http_api/ai_indices';
 import type { AiIndexDreamingConfig, DreamingEntities } from '../../common/dreaming';
 import type { AiIndexBudget } from '../../common/dreaming_budget';
+import type { AiIndexAutomationInterval } from './automation_history';
 import type { DreamingCursorSource } from '../../common/step_types/dreaming_cursor';
 
 export const aiIndicesIndexName = '.contextengine-ai-indices';
@@ -43,6 +44,8 @@ export const storageSettings = {
       automations: types.object({
         properties: { type: types.keyword({}), value: types.keyword({}) },
       }),
+      // Read back by spend attribution and never queried.
+      automation_history: types.object({ enabled: false }),
       sources: types.object({
         properties: { type: types.keyword({}), value: types.keyword({}) },
       }),
@@ -94,6 +97,8 @@ interface AiIndexDocumentFields {
   date_modified: string;
   dest: AiIndexDest;
   automations: AiIndexAutomation[];
+  // Optional for documents written before the history existed; derived on every write.
+  automation_history?: AiIndexAutomationInterval[];
   sources: AiIndexSource[];
   // Optional for documents written before traces existed; absence is `[]` on read.
   traces?: AiIndexTrace[];

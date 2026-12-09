@@ -32,16 +32,16 @@ import {
   RECENT_KNOWLEDGE_DOCUMENTS_QUERY,
   RecentKnowledgeDocumentsPanel,
   SourcesPanel,
-  SpendPanel,
 } from '../components/ai_index_detail';
 import { buildAiIndexOnboardingPrompt } from '../components/ai_index_detail/onboarding_prompt';
 import { SettingsTab } from '../components/ai_index_detail/settings';
 import { SETUP_WIZARD_STEPS, SetupWizard } from '../components/ai_index_detail/setup_wizard';
-import { ListKiPanel } from '../components/ki';
+import { KnowledgeDocumentsPanel } from '../components/ki';
 import { useAiIndex } from '../hooks/use_ai_index';
 import { useAgentConnection } from '../hooks/use_agent_connection';
 import { useSetupPoll } from '../hooks/use_setup_poll';
 import { useAiIndexDestLinks } from '../hooks/use_ai_index_dest_links';
+import { useAiIndexSpend } from '../hooks/use_ai_index_spend';
 import { useAiIndexOverviewSections } from '../hooks/use_ai_index_overview_sections';
 import { useContextEngineBreadcrumbs } from '../hooks/use_context_engine_breadcrumbs';
 import { useKibanaUrl } from '../hooks/use_kibana_url';
@@ -119,7 +119,10 @@ export const AiIndexDetailPage = () => {
       exact: true,
     }) !== null;
   const isSettingsTab =
-    useRouteMatch({ path: CONTEXT_ENGINE_PATHS.detailSettings, exact: true }) !== null;
+    useRouteMatch({
+      path: CONTEXT_ENGINE_PATHS.detailSettings,
+      exact: true,
+    }) !== null;
   const isOverviewTab = !isSourcesTab && !isKnowledgeIndicatorsTab && !isSettingsTab;
   const resolvedAiIndexId = aiIndex?.id ?? id ?? '';
 
@@ -162,7 +165,23 @@ export const AiIndexDetailPage = () => {
   const hasKnowledgeIndicators = hasLoadedKiSummary && !kiSummaryError && summary.total > 0;
   const showKnowledgeIndicatorsTabInHeader = isKnowledgeIndicatorsTab || hasKnowledgeIndicators;
 
-  const agentConnection = useAgentConnection({ aiIndexId: id, aiIndex, isMemoryEnabled });
+  // Only the Settings tab shows the spend panel, so no other tab keeps the spend query polling.
+  const { spend, error: spendError } = useAiIndexSpend(aiIndex?.id, { enabled: isSettingsTab });
+  const hasRetainedSpend =
+    (spend?.workflows.length ?? 0) > 0 || spend?.other_workflows !== undefined;
+  // Latched per AI index: the mounted panel retries the query, which clears the error again and
+  // would otherwise unmount the panel that shows it.
+  const [spendFailedForId, setSpendFailedForId] = useState<string>();
+  if (spendError !== undefined && aiIndex?.id !== undefined && spendFailedForId !== aiIndex.id) {
+    setSpendFailedForId(aiIndex.id);
+  }
+  const hasSpendFailed = spendFailedForId !== undefined && spendFailedForId === aiIndex?.id;
+
+  const agentConnection = useAgentConnection({
+    aiIndexId: id,
+    aiIndex,
+    isMemoryEnabled,
+  });
 
   // The connect panel and the setup wizard live on the Overview, so it checks for progress there.
   // Also after a failed check, so one network error doesn't stop the wait for good.
@@ -178,14 +197,21 @@ export const AiIndexDetailPage = () => {
     refetchDocumentCount: refetchKiSummary,
   });
 
-  const { hideEditControls, showNoDocsOverview, showOnboardingPanel, showAutomationsPanel } =
-    useAiIndexOverviewSections({
-      aiIndex,
-      isLoading,
-      hasKnowledgeIndicators,
-      // A failed count does not mean the AI index is empty.
-      isKnowledgeIndicatorsLoading: isKiSummaryPending || kiSummaryError !== undefined,
-    });
+  const {
+    hideEditControls,
+    showNoDocsOverview,
+    showOnboardingPanel,
+    showAutomationsPanel,
+    showSpendPanel,
+  } = useAiIndexOverviewSections({
+    // A failed lookup still mounts the panel, so its error callout is not lost.
+    hasRetainedSpend: hasRetainedSpend || hasSpendFailed,
+    aiIndex,
+    isLoading,
+    hasKnowledgeIndicators,
+    // A failed count does not mean the AI index is empty.
+    isKnowledgeIndicatorsLoading: isKiSummaryPending || kiSummaryError !== undefined,
+  });
   const pageTitle = aiIndex?.id ?? id ?? '';
   const backHref = createContextEngineUrl(CONTEXT_ENGINE_PATHS.landing);
   const sources = useMemo(() => aiIndex?.sources ?? [], [aiIndex?.sources]);
@@ -426,12 +452,6 @@ export const AiIndexDetailPage = () => {
           hideEditControls ? undefined : <ManageAutomationsLink aiIndexId={resolvedAiIndexId} />
         }
       />
-      {showAutomationsPanel && (
-        <>
-          <EuiSpacer size="l" />
-          <SpendPanel aiIndexId={aiIndex?.id} />
-        </>
-      )}
       {aiIndex && !isManaged && (
         <>
           <EuiSpacer size="l" />
@@ -497,7 +517,7 @@ export const AiIndexDetailPage = () => {
         ]}
         exact
       >
-        {aiIndex ? <ListKiPanel aiIndex={aiIndex} discoverHref={discoverHref} /> : null}
+        {aiIndex ? <KnowledgeDocumentsPanel aiIndex={aiIndex} discoverHref={discoverHref} /> : null}
       </Route>
       <Route path={CONTEXT_ENGINE_PATHS.detailSettings} exact>
         <SettingsTab
@@ -506,6 +526,7 @@ export const AiIndexDetailPage = () => {
           aiIndexId={resolvedAiIndexId}
           onSaved={refetch}
           isAutomationsUnlocked={showAutomationsPanel}
+          showSpendPanel={showSpendPanel}
           indexManagementHref={indexManagementHref}
         />
       </Route>

@@ -75,7 +75,6 @@ dependsOn:
   - '@kbn/core-capabilities-common'
   - '@kbn/es-ui-shared-plugin'
   - '@kbn/i18n'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/lens-plugin'
   - '@kbn/dashboard-plugin'
   - '@kbn/saved-objects-tagging-oss-plugin'
@@ -326,6 +325,9 @@ dependsOn:
   - '@kbn/custom-content-common'
   - '@kbn/custom-content-renderer'
   - '@kbn/securitysolution-timeline-search-strategy'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-common'
+  - '@kbn/kibana-utils-server'
 tags:
   - plugin
   - prod
