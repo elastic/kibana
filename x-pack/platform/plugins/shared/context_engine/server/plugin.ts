@@ -35,6 +35,7 @@ import type {
 import type { KiVerifierWorkflowRunner } from './ki_verification';
 import { registerFeatures } from './features';
 import { registerAiIndexRoutes } from './routes/ai_indices';
+import { registerAiIndexExportRoute } from './routes/ai_index_export';
 import { registerAutomationSuggestionRoutes } from './routes/automation_suggestions';
 import { registerSessionEventsRoutes } from './routes/session_events';
 import { registerRecallRoutes } from './routes/recall';
@@ -476,6 +477,16 @@ export class ContextEnginePlugin implements Plugin<
     registerSessionEventsRoutes({ router, getSessionMemoryClient });
     registerSessionMemoryRoutes({ router, getSessionMemoryClient });
     registerSessionMemoryListRoute({ router, getSessionMemoryClient });
+    registerAiIndexExportRoute({
+      router,
+      logger: this.logger.get('routes'),
+      getAiIndexDataReadService: (params) => {
+        if (!this.createAiIndexDataReadService) {
+          throw new Error('AI index read service not available — plugin has not started');
+        }
+        return this.createAiIndexDataReadService(params);
+      },
+    });
 
     const getRecallClient = async (request: KibanaRequest) => {
       const [, , contextEngineStart] = await coreSetup.getStartServices();
