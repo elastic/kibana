@@ -1,0 +1,65 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { useEffect, useRef } from 'react';
+import { useAbortableAsync } from '@kbn/react-hooks';
+import type { RemoteClusterStatus } from '../../common/indices';
+import { useApiClient } from './use_api_client';
+import { useIndices } from './use_indices';
+
+/** How often the status is read again while a page is open and in view. */
+export const REMOTE_CLUSTERS_STATUS_REFRESH_MS = 60_000;
+
+/**
+ * The status of the remote clusters the views search: which are down and which have session
+ * summaries. It is read when the page opens and again when the selection changes, every minute
+ * while the page is in view, and when it comes back into view, so a cluster that goes down or
+ * recovers after the page opened shows within a minute. Empty while only this cluster is
+ * searched, and when the status can't be read.
+ */
+export const useRemoteClustersStatus = (): RemoteClusterStatus[] => {
+  const apiClient = useApiClient();
+  const {
+    indices: { remoteClusters },
+  } = useIndices();
+  const clustersKey = remoteClusters.join(',');
+  const { value, refresh } = useAbortableAsync(
+    ({ signal }) =>
+      apiClient.fetch('GET /internal/digital_experience/settings/clusters', { signal }),
+    [apiClient]
+  );
+
+  // The selection changed: read again, as the first read of the page is the one above.
+  const isFirstRead = useRef(true);
+  useEffect(() => {
+    if (isFirstRead.current) {
+      isFirstRead.current = false;
+      return;
+    }
+    refresh();
+  }, [clustersKey, refresh]);
+
+  // Nothing to watch while only this cluster is searched.
+  useEffect(() => {
+    if (clustersKey === '') {
+      return;
+    }
+    const refreshInView = () => {
+      if (document.visibilityState === 'visible') {
+        refresh();
+      }
+    };
+    const interval = setInterval(refreshInView, REMOTE_CLUSTERS_STATUS_REFRESH_MS);
+    document.addEventListener('visibilitychange', refreshInView);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', refreshInView);
+    };
+  }, [clustersKey, refresh]);
+
+  return value?.clusters ?? [];
+};

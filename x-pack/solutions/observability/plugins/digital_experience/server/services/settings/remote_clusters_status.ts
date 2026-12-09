@@ -108,7 +108,9 @@ export const getRemoteClustersStatus = async ({
       name,
       // A failed probe says nothing about the connection, so a cluster this cluster has stays up.
       isConnected: isKnown && (probeFailed || result?.searched === true),
-      hasSessionSummaries: result?.hasSessionSummaries === true,
+      // A cluster that was removed has none; one that was not searched, or whose probe failed, is
+      // not known to have none, which the UI must not tell users to fix by turning sessions on.
+      hasSessionSummaries: !isKnown ? false : result?.searched ? result.hasSessionSummaries : null,
     };
   });
 };

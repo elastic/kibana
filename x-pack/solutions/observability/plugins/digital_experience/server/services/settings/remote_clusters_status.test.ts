@@ -111,7 +111,7 @@ describe('getRemoteClustersStatus', () => {
     ).toEqual([{ name: 'eu-west', isConnected: true, hasSessionSummaries: false }]);
   });
 
-  it('reports a cluster the search skips twice as not connected', async () => {
+  it('reports a cluster the search skips twice as not connected, with its summaries unknown', async () => {
     const esClient = elasticsearchServiceMock.createElasticsearchClient();
     esClient.search.mockResolvedValue(
       searchResponse({ 'eu-west': { status: 'skipped', shards: 0 } })
@@ -119,7 +119,7 @@ describe('getRemoteClustersStatus', () => {
 
     expect(
       await getRemoteClustersStatus({ esClient, clusters: [cluster('eu-west')], logger })
-    ).toEqual([{ name: 'eu-west', isConnected: false, hasSessionSummaries: false }]);
+    ).toEqual([{ name: 'eu-west', isConnected: false, hasSessionSummaries: null }]);
     expect(esClient.search).toHaveBeenCalledTimes(2);
   });
 
@@ -159,13 +159,13 @@ describe('getRemoteClustersStatus', () => {
     expect(esClient.search).not.toHaveBeenCalled();
   });
 
-  it('keeps a cluster up when the probe fails, with no summaries known', async () => {
+  it('keeps a cluster up when the probe fails, with its summaries unknown rather than none', async () => {
     const esClient = elasticsearchServiceMock.createElasticsearchClient();
     esClient.search.mockRejectedValue(new Error('boom'));
 
     expect(
       await getRemoteClustersStatus({ esClient, clusters: [cluster('eu-west')], logger })
-    ).toEqual([{ name: 'eu-west', isConnected: true, hasSessionSummaries: false }]);
+    ).toEqual([{ name: 'eu-west', isConnected: true, hasSessionSummaries: null }]);
     expect(logger.warn).toHaveBeenCalled();
   });
 });

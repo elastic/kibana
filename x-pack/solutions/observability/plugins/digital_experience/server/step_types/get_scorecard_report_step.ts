@@ -7,7 +7,7 @@
 
 import moment from 'moment-timezone';
 import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
-import type { KibanaRequest, Logger } from '@kbn/core/server';
+import type { ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
 import { addSpaceIdToPath } from '@kbn/core-spaces-common';
 import type { AuthorizationServiceSetup } from '@kbn/security-plugin-types-server';
 import { DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID } from '@kbn/workflows/managed';
@@ -81,11 +81,22 @@ const buildManageUrl = async (
   return addSpaceIdToPath(kibanaUrl, spaceId, `/app/${app}${path}`);
 };
 
+/** The indices a scheduled scorecard reads, and the client to read them with when it is routed. */
+export interface ScorecardSearchContext {
+  indices: DigitalExperienceIndices;
+  /** Set under cross-project search: a client of the user routed to the space's projects. */
+  esClient?: ElasticsearchClient;
+}
+
 export const getScorecardReportStepDefinition = (
   coreLogger: Logger,
   getAuthz: () => Promise<AuthorizationServiceSetup | undefined>,
-  /** The index expressions of the space the workflow runs in, as the workflow's user reads them. */
-  getIndices: (request: KibanaRequest) => Promise<DigitalExperienceIndices>
+  /**
+   * What the workflow's searches read, as its user, in the space it runs in: the index expressions,
+   * and under cross-project search a client routed to the space's projects, which the step uses in
+   * place of its origin-only one.
+   */
+  getSearchContext: (request: KibanaRequest) => Promise<ScorecardSearchContext>
 ) =>
   createServerStepDefinition({
     ...getScorecardReportStepCommonDefinition,
@@ -178,14 +189,16 @@ export const getScorecardReportStepDefinition = (
         const normalizedEnvironment =
           environment === ENVIRONMENT_ALL_VALUE ? undefined : environment;
 
+        // The remote clusters the space's settings select, as the views of the space read them, or
+        // under cross-project search the projects it routes to.
+        const { indices, esClient: routedEsClient } = await getSearchContext(request);
         const report = await getScorecardReport({
           esClient: createDigitalExperienceTracedEsClient({
-            client: contextManager.getScopedEsClient(),
+            client: routedEsClient ?? contextManager.getScopedEsClient(),
             logger: coreLogger,
             abortSignal,
           }),
-          // The remote clusters the space's settings select, as the views of the space read them.
-          indices: await getIndices(request),
+          indices,
           serviceName,
           start,
           end,

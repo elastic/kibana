@@ -366,8 +366,15 @@ connection drops, so an idle cluster reads as not connected in `_remote/info` un
   new events or the index is rebuilt, and it is mapped only in indices created after the change.
   Older summaries have none, and their sessions have no such item until then. The session detail
   and list read it from `_source`, so the missing mapping costs nothing.
-- **Left on this cluster:** the summaries task and its source checks, the ingest estimate, and
-  scheduled scorecard reports, which have no request to read the space's settings from.
+- **Overview and usage read the events while remote clusters are searched.** Their summaries fast
+  path rests on how far this cluster's summaries task reaches, which says nothing of a remote
+  cluster's progress or retention (a remote with one day of retention would make the combined
+  summaries query count only what every cluster holds), so the events of every cluster are read
+  instead. The Applications and Sessions lists read the summaries of every cluster.
+- **Scheduled scorecard reports follow the space's selection.** The workflow step reads the
+  settings of the space it runs in as the workflow's user, so an emailed report covers the same
+  remote clusters as that space's Reports tab, and under CPS the projects the space routes to.
+- **Left on this cluster:** the summaries task and its source checks, and the ingest estimate.
 - **Privileges.** Users need what the docs name for cross-cluster search on each remote cluster:
   `read` on `logs-*.otel-*`, `traces-*.otel-*` and `digital-experience-sessions-*` as a remote index
   privilege (`remote_indices`) of their role.

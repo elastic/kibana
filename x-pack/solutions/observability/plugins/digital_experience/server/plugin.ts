@@ -117,15 +117,26 @@ export class Plugin implements PluginType<
         },
         async (request) => {
           const [coreStart] = await core.getStartServices();
-          return getIndices(
+          const isCrossProjectSearch = plugins.cps?.getCpsEnabled() === true;
+          const indices = await getIndices(
             Promise.resolve({
               savedObjects: { client: coreStart.savedObjects.getScopedClient(request) },
               elasticsearch: {
                 client: { asInternalUser: coreStart.elasticsearch.client.asInternalUser },
               },
+              isCrossProjectSearch,
             }),
             this.logger
           );
+          // As the routes do under cross-project search: the user's client routed by the space.
+          return isCrossProjectSearch
+            ? {
+                indices,
+                esClient: coreStart.elasticsearch.client.asScoped(request, {
+                  projectRouting: 'space',
+                }).asCurrentUser,
+              }
+            : { indices };
         }
       )
     );

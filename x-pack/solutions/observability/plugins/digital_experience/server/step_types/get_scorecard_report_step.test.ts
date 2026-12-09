@@ -22,7 +22,7 @@ import { getScorecardReportStepDefinition } from './get_scorecard_report_step';
 jest.mock('../lib/create_digital_experience_traced_es_client');
 jest.mock('../lib/report/get_scorecard_report');
 
-const getIndicesMock = jest.fn();
+const getSearchContextMock = jest.fn();
 const createTracedEsClientMock = jest.mocked(createDigitalExperienceTracedEsClient);
 const getScorecardReportMock = jest.mocked(getScorecardReport);
 
@@ -78,7 +78,7 @@ const run = async (
   const definition = getScorecardReportStepDefinition(
     coreLogger,
     async () => authz as unknown as AuthorizationServiceSetup,
-    getIndicesMock
+    getSearchContextMock
   );
   const result = await definition.handler({
     input,
@@ -108,7 +108,7 @@ describe('digital-experience.getScorecardReport', () => {
       tracedEsClient as unknown as ReturnType<typeof createDigitalExperienceTracedEsClient>
     );
     getScorecardReportMock.mockResolvedValue(REPORT);
-    getIndicesMock.mockResolvedValue(LOCAL_INDICES);
+    getSearchContextMock.mockResolvedValue({ indices: LOCAL_INDICES });
     authz.mode.useRbacForRequest.mockReturnValue(true);
     checkPrivileges.mockResolvedValue({ hasAllRequested: true });
   });
@@ -151,12 +151,29 @@ describe('digital-experience.getScorecardReport', () => {
 
   it("reads the indices of the workflow's space, remote clusters included", async () => {
     const indices = resolveIndices(['eu-west']);
-    getIndicesMock.mockResolvedValue(indices);
+    getSearchContextMock.mockResolvedValue({ indices });
 
     await run({ service_name: 'shop', lookback_days: 3 }, { spaceId: 'eu' });
 
-    expect(getIndicesMock).toHaveBeenCalledWith({ spaceId: 'eu' });
+    expect(getSearchContextMock).toHaveBeenCalledWith({ spaceId: 'eu' });
     expect(getScorecardReportMock).toHaveBeenCalledWith(expect.objectContaining({ indices }));
+    expect(createTracedEsClientMock).toHaveBeenCalledWith(
+      expect.objectContaining({ client: scopedEsClient })
+    );
+  });
+
+  it("searches with the client routed to the space's projects under cross-project search", async () => {
+    const routedClient = { id: 'routed' };
+    getSearchContextMock.mockResolvedValue({ indices: LOCAL_INDICES, esClient: routedClient });
+
+    await run({ service_name: 'shop', lookback_days: 3 }, { spaceId: 'eu' });
+
+    expect(createTracedEsClientMock).toHaveBeenCalledWith(
+      expect.objectContaining({ client: routedClient })
+    );
+    expect(createTracedEsClientMock).not.toHaveBeenCalledWith(
+      expect.objectContaining({ client: scopedEsClient })
+    );
   });
 
   it('snaps day boundaries in the requested time zone', async () => {

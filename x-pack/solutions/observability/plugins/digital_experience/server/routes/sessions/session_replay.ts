@@ -135,10 +135,22 @@ const searchReplay = async (
     query: { bool: { filter: query } },
   });
   // An incomplete answer would look like the end of the recording or skip events, so it fails
-  // the page and the player retries it.
-  if (response._shards.failed > 0 || response.timed_out) {
+  // the page and the player retries it. A cluster the search skipped (`skip_unavailable`) is one:
+  // it answers with no hit and no failed shard, which the player would take for the end.
+  const unreachableClusters = Object.entries(response._clusters?.details ?? {})
+    .filter(([, { status }]) => status === 'skipped' || status === 'failed')
+    .map(([name]) => name);
+  if (
+    response._shards.failed > 0 ||
+    response.timed_out ||
+    (response._clusters?.skipped ?? 0) > 0 ||
+    (response._clusters?.failed ?? 0) > 0 ||
+    unreachableClusters.length > 0
+  ) {
     throw new Error(
-      `The replay search was incomplete: ${response._shards.failed} shard failure(s), timed out: ${response.timed_out}`
+      `The replay search was incomplete: ${response._shards.failed} shard failure(s), timed out: ${
+        response.timed_out
+      }, skipped or failed clusters: ${unreachableClusters.join(', ') || 'none'}`
     );
   }
   return response;

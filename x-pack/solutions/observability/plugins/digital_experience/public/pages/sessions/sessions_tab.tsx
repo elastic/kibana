@@ -19,6 +19,7 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { KbnInfoCallout } from '@kbn/ui-callout';
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
 import { getDateISORange } from '@kbn/timerange';
 import { SESSIONS_LOOKBACK_DAYS, type SessionsStatus } from '../../../common/sessions';
@@ -32,6 +33,7 @@ import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_p
 import { useEnvironment } from '../../hooks/use_environment';
 import { useFormatters } from '../../hooks/use_formatters';
 import { useTimeRange } from '../../hooks/use_time_range';
+import { useRemoteClustersStatus } from '../../hooks/use_remote_clusters_status';
 import { useVisibleColumns } from '../../hooks/use_visible_columns';
 import { EDOT_BROWSER_DOCS_URL } from '../../utils/doc_links';
 import { SessionsFilters } from './components/sessions_filters';
@@ -332,6 +334,10 @@ export function SessionsTab({
   onOpenSettings?: () => void;
 }) {
   const { status, error, refresh, enable, enabling, enableError } = useSessionsStatus();
+  // Sessions this cluster doesn't build can still be read from the remote clusters that do.
+  const clustersWithSummaries = useRemoteClustersStatus()
+    .filter(({ isConnected, hasSessionSummaries }) => isConnected && hasSessionSummaries === true)
+    .map(({ name }) => name);
   const canManage = status?.canManage === true;
   const enableProps = {
     canEnable: status?.canEnable === true,
@@ -359,14 +365,50 @@ export function SessionsTab({
   if (!status) {
     return statusLoadingPrompt;
   }
-  if (!status.installed) {
+  if (!status.installed && clustersWithSummaries.length === 0) {
     return <EnableSessionsPrompt {...enableProps} setUpBlocker={status.setUpBlocker} />;
   }
   return (
     <>
       {/* Clears the page header's tabs. */}
       <EuiSpacer size="m" />
-      <SessionsStatusCallout status={status} {...enableProps} onOpenSettings={onOpenSettings} />
+      {status.installed ? (
+        <SessionsStatusCallout status={status} {...enableProps} onOpenSettings={onOpenSettings} />
+      ) : (
+        <KbnInfoCallout
+          data-test-subj="digitalExperienceSessionsRemoteOnly"
+          size="s"
+          title={i18n.translate('xpack.digitalExperience.sessions.remoteOnlyTitle', {
+            defaultMessage: 'This cluster builds no sessions of its own',
+          })}
+          text={i18n.translate('xpack.digitalExperience.sessions.remoteOnlyText', {
+            defaultMessage:
+              'Showing the sessions of {count, plural, one {the remote cluster} other {the remote clusters}} {clusters}.',
+            values: {
+              count: clustersWithSummaries.length,
+              clusters: clustersWithSummaries.join(', '),
+            },
+          })}
+          actionProps={
+            enableProps.canEnable
+              ? {
+                  primary: {
+                    children: i18n.translate('xpack.digitalExperience.sessions.remoteOnlyEnable', {
+                      defaultMessage: 'Turn on sessions here',
+                    }),
+                    isLoading: enabling,
+                    onClick: enable,
+                    'data-test-subj': 'digitalExperienceSessionsRemoteOnlyEnable',
+                    ...getEbtProps({
+                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.ENABLE_SESSIONS,
+                      element: SESSIONS_EBT_ELEMENTS.ENABLE,
+                    }),
+                  },
+                }
+              : undefined
+          }
+        />
+      )}
       <SessionsList
         serviceName={serviceName}
         source={source}

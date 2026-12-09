@@ -5,13 +5,11 @@
  * 2.0.
  */
 
-import React, { useEffect, useRef } from 'react';
+import React from 'react';
 import { EuiPageSection, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { useAbortableAsync } from '@kbn/react-hooks';
 import { KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
-import { useApiClient } from '../../hooks/use_api_client';
-import { useIndices } from '../../hooks/use_indices';
+import { useRemoteClustersStatus } from '../../hooks/use_remote_clusters_status';
 
 /**
  * Says which of the remote clusters the views search can't be used: the ones that are down, whose
@@ -22,30 +20,10 @@ import { useIndices } from '../../hooks/use_indices';
  * page whose sections are padded each.
  */
 export function RemoteClustersCallout({ inPageSection = false }: { inPageSection?: boolean }) {
-  const apiClient = useApiClient();
-  const {
-    indices: { remoteClusters },
-  } = useIndices();
-  // Read again when the settings change, which changes the clusters the indices name.
-  const clustersKey = remoteClusters.join(',');
-  const { value, refresh } = useAbortableAsync(
-    ({ signal }) =>
-      apiClient.fetch('GET /internal/digital_experience/settings/clusters', { signal }),
-    [apiClient]
-  );
-  const isFirstRead = useRef(true);
-  useEffect(() => {
-    if (isFirstRead.current) {
-      isFirstRead.current = false;
-      return;
-    }
-    refresh();
-  }, [clustersKey, refresh]);
-
-  const clusters = value?.clusters ?? [];
+  const clusters = useRemoteClustersStatus();
   const down = clusters.filter(({ isConnected }) => !isConnected).map(({ name }) => name);
   const withoutSummaries = clusters
-    .filter(({ isConnected, hasSessionSummaries }) => isConnected && !hasSessionSummaries)
+    .filter(({ isConnected, hasSessionSummaries }) => isConnected && hasSessionSummaries === false)
     .map(({ name }) => name);
   if (down.length === 0 && withoutSummaries.length === 0) {
     return null;

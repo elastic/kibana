@@ -364,6 +364,47 @@ describe('getSessionReplayEvents', () => {
     );
   });
 
+  const clusters = (status: 'successful' | 'skipped' | 'failed') => ({
+    total: 1,
+    successful: status === 'successful' ? 1 : 0,
+    skipped: status === 'skipped' ? 1 : 0,
+    running: 0,
+    partial: 0,
+    failed: status === 'failed' ? 1 : 0,
+    details: {
+      'eu-west': {
+        status,
+        indices: 'logs-rum.replay.otel-*',
+        timed_out: false,
+        _shards: { total: 0, successful: 0, skipped: 0, failed: 0 },
+      },
+    },
+  });
+
+  it.each(['skipped', 'failed'] as const)(
+    'fails the page when the cluster the session lives on was %s, not ending the recording',
+    async (status) => {
+      const { client, read } = setup();
+      read([tabResponse(TAB), { ...response([]), _clusters: clusters(status) }]);
+
+      await expect(getSessionReplayEvents(client, params)).rejects.toThrow(
+        'The replay search was incomplete: 0 shard failure(s), timed out: false, skipped or failed clusters: eu-west'
+      );
+    }
+  );
+
+  it('reads a page of a search every cluster answered', async () => {
+    const { client, read } = setup();
+    read([
+      tabResponse(TAB),
+      { ...response([record({ sequence: 0, event: meta })]), _clusters: clusters('successful') },
+    ]);
+
+    await expect(getSessionReplayEvents(client, params)).resolves.toEqual(
+      expect.objectContaining({ events: [meta] })
+    );
+  });
+
   it('ends a page that has read its share of bytes and carries on from the next event', async () => {
     const { client, read } = setup();
     const largeEvent = (sequence: number) => ({

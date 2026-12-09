@@ -41,6 +41,7 @@ jest.mock('@kbn/server-route-repository-client', () => ({
 const STATUS_ENDPOINT = 'GET /internal/digital_experience/sessions/status';
 const ENABLE_ENDPOINT = 'POST /internal/digital_experience/sessions/enable';
 const LIST_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/sessions';
+const CLUSTERS_ENDPOINT = 'GET /internal/digital_experience/settings/clusters';
 
 const status = (overrides: Partial<SessionsStatus> = {}): SessionsStatus => ({
   installed: true,
@@ -135,10 +136,19 @@ const listResponse = (overrides: Partial<SessionListResponse> = {}): SessionList
 const respondWith = ({
   sessionsStatus = status(),
   list = listResponse(),
-}: { sessionsStatus?: SessionsStatus; list?: SessionListResponse | Error } = {}) =>
+  clusters = [],
+}: {
+  sessionsStatus?: SessionsStatus;
+  list?: SessionListResponse | Error;
+  /** The remote clusters the views search, with whether each is up and has session summaries. */
+  clusters?: Array<{ name: string; isConnected: boolean; hasSessionSummaries: boolean | null }>;
+} = {}) =>
   mockFetch.mockImplementation(async (endpoint: string) => {
     if (endpoint === STATUS_ENDPOINT) {
       return sessionsStatus;
+    }
+    if (endpoint === CLUSTERS_ENDPOINT) {
+      return { clusters };
     }
     if (endpoint === ENABLE_ENDPOINT) {
       return status();
@@ -223,12 +233,9 @@ beforeEach(() => {
 describe('SessionsTab', () => {
   describe('when sessions are not set up', () => {
     it('sets sessions up by itself for a user who can, once, then lists the sessions', async () => {
-      respondWith({ sessionsStatus: notSetUp() });
-      mockFetch.mockImplementationOnce(async () => ({
-        ...notSetUp(),
-        canEnable: true,
-        autoEnable: true,
-      }));
+      respondWith({
+        sessionsStatus: { ...notSetUp(), canEnable: true, autoEnable: true },
+      });
       renderTab();
 
       expect(
@@ -236,6 +243,53 @@ describe('SessionsTab', () => {
       ).toBeInTheDocument();
       expect(fetchesOf(ENABLE_ENDPOINT)).toEqual([[ENABLE_ENDPOINT, {}]]);
       expect(screen.queryByTestId('digitalExperienceSessionsNotEnabled')).not.toBeInTheDocument();
+    });
+
+    it('lists the sessions of a remote cluster that builds them, with this cluster building none', async () => {
+      respondWith({
+        sessionsStatus: notSetUp(),
+        clusters: [
+          { name: 'eu-west', isConnected: true, hasSessionSummaries: true },
+          { name: 'us-east', isConnected: false, hasSessionSummaries: false },
+        ],
+      });
+      renderTab();
+
+      expect(
+        await screen.findByTestId('digitalExperienceSessionRow-session-1')
+      ).toBeInTheDocument();
+      const callout = screen.getByTestId('digitalExperienceSessionsRemoteOnly');
+      expect(callout).toHaveTextContent('eu-west');
+      expect(callout).not.toHaveTextContent('us-east');
+      expect(screen.queryByTestId('digitalExperienceSessionsNotEnabled')).not.toBeInTheDocument();
+      expect(fetchesOf(ENABLE_ENDPOINT)).toEqual([]);
+    });
+
+    it('offers turning sessions on here next to the remote ones, to a user who can', async () => {
+      respondWith({
+        sessionsStatus: { ...notSetUp(), canEnable: true, autoEnable: false },
+        clusters: [{ name: 'eu-west', isConnected: true, hasSessionSummaries: true }],
+      });
+      renderTab();
+
+      fireEvent.click(await screen.findByTestId('digitalExperienceSessionsRemoteOnlyEnable'));
+
+      await waitFor(() => expect(fetchesOf(ENABLE_ENDPOINT)).toHaveLength(1));
+    });
+
+    it('asks for sessions to be set up when no remote cluster is known to have them', async () => {
+      respondWith({
+        sessionsStatus: notSetUp(),
+        clusters: [
+          { name: 'eu-west', isConnected: true, hasSessionSummaries: false },
+          { name: 'us-east', isConnected: true, hasSessionSummaries: null },
+          { name: 'ap-south', isConnected: false, hasSessionSummaries: true },
+        ],
+      });
+      renderTab();
+
+      expect(await screen.findByTestId('digitalExperienceSessionsNotEnabled')).toBeInTheDocument();
+      expect(screen.queryByTestId('digitalExperienceSessionsRemoteOnly')).not.toBeInTheDocument();
     });
 
     it('shows why setting them up failed, with a button to try again', async () => {
@@ -509,7 +563,14 @@ describe('SessionsTab', () => {
   });
 
   it('retries a failed status check', async () => {
-    mockFetch.mockRejectedValueOnce(new Error('Gateway timeout'));
+    // Only the sessions status fails: the other requests of the tab answer as usual.
+    respondWith();
+    mockFetch.mockImplementation(async (endpoint: string) => {
+      if (endpoint === STATUS_ENDPOINT) {
+        throw new Error('Gateway timeout');
+      }
+      return { clusters: [] };
+    });
     renderTab();
 
     expect(await screen.findByTestId('digitalExperienceSessionsStatusError')).toHaveTextContent(

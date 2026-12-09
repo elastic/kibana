@@ -132,8 +132,12 @@ export interface RemoteClusterStatus {
   name: string;
   /** Whether this cluster is connected to it; a selected cluster that was removed is not. */
   isConnected: boolean;
-  /** Whether it has session summaries, which only a cluster running the summaries task has. */
-  hasSessionSummaries: boolean;
+  /**
+   * Whether it has session summaries, which only a cluster running the summaries task has. `null`
+   * when that is not known: the cluster was not searched, or the probe failed, e.g. for lack of a
+   * privilege, which says nothing of whether the summaries are there.
+   */
+  hasSessionSummaries: boolean | null;
 }
 
 /** What the status route answers: the remote clusters the views search, each with its status. */
