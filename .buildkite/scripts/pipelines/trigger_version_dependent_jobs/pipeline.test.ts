@@ -14,6 +14,7 @@ import {
   getArtifactSnapshotPipelineTriggers,
   getESForwardPipelineTriggers,
   getArtifactStagingPipelineTriggers,
+  getESForwardTestRunScope,
 } from './pipeline.ts';
 
 const versionsFile = getVersionsFile();
@@ -34,6 +35,11 @@ describe('pipeline trigger combinations', () => {
         `https://storage.googleapis.com/kibana-ci-es-snapshots-daily/${t.version}/manifest-latest-verified.json`
       )
     );
+  });
+
+  it('should name the test run scope after the ES minor, not the patch version', () => {
+    expect(getESForwardTestRunScope('9.4.10')).toBe('es-forward-compatibility-9.4');
+    expect(getESForwardTestRunScope('9.7.0')).toBe('es-forward-compatibility-9.7');
   });
 
   it('should trigger the correct pipelines for "artifacts-snapshot"', () => {
