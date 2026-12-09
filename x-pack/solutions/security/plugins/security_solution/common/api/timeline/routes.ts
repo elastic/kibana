@@ -12,6 +12,11 @@ export {
   PersistNoteRouteResponse,
   ResponseNote,
 } from './persist_note/persist_note_route.gen';
+export {
+  BulkCreateAlertNotesRequestBody,
+  BulkCreateAlertNotesResponse,
+  BulkCreateAlertNotesResult,
+} from './bulk_create_alert_notes/bulk_create_alert_notes_route.gen';
 export { DeleteNoteRequestBody } from './delete_note/delete_note_route.gen';
 
 export {

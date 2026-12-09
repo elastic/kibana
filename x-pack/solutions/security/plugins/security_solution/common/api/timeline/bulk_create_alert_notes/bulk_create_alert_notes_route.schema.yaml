@@ -1,0 +1,71 @@
+openapi: 3.0.0
+info:
+  title: Elastic Security - Timeline - Bulk create alert notes API
+  version: '1'
+paths:
+  /internal/notes/alerts/_bulk_create:
+    post:
+      x-labels: [serverless, ess]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: BulkCreateAlertNotes
+      summary: Add the same note to many alerts
+      description: |
+        Creates one independent note on each listed alert. A failure on one alert does not fail the request.
+
+        Requires the **Timeline and Notes** write privilege (`notes_write`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [alert_ids, note]
+              properties:
+                alert_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 2000
+                  items:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                    format: nonempty
+                  description: Elasticsearch `_id`s of the alerts to add the note to.
+                note:
+                  type: string
+                  minLength: 1
+                  maxLength: 60000
+                  format: nonempty
+                  description: The text of the note.
+      responses:
+        '200':
+          description: The created notes and the alerts that failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkCreateAlertNotesResult'
+components:
+  schemas:
+    BulkCreateAlertNotesResult:
+      type: object
+      required: [created, errors]
+      properties:
+        created:
+          type: array
+          items:
+            $ref: '../model/components.schema.yaml#/components/schemas/Note'
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/BulkCreateAlertNoteError'
+    BulkCreateAlertNoteError:
+      type: object
+      required: [alert_id, message, status_code]
+      properties:
+        alert_id:
+          type: string
+        message:
+          type: string
+        status_code:
+          type: integer
