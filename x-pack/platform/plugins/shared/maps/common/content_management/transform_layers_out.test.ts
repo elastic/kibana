@@ -15,6 +15,7 @@ describe('transformLayersOut', () => {
         {
           sourceDescriptor: {
             type: SOURCE_TYPES.ESQL,
+            id: '1234',
             columns: [],
             dataViewId: '1234',
             esql: 'from kibana_sample_data_logs | keep geo.coordinates',
@@ -26,6 +27,7 @@ describe('transformLayersOut', () => {
         Object {
           "sourceDescriptor": Object {
             "esql": "from kibana_sample_data_logs | keep geo.coordinates",
+            "id": "1234",
             "type": "ESQL",
           },
         },
@@ -37,6 +39,7 @@ describe('transformLayersOut', () => {
     expect(
       transformLayersOut([
         {
+          type: 'HEATMAP',
           style: {
             type: 'HEATMAP',
             colorRampName: 'Greens',
@@ -45,6 +48,7 @@ describe('transformLayersOut', () => {
       ])
     ).toEqual([
       {
+        type: 'HEATMAP',
         style: {
           type: 'HEATMAP',
           color_ramp_name: 'Greens',
@@ -54,7 +58,7 @@ describe('transformLayersOut', () => {
   });
 
   describe('sourceDescriptor', () => {
-    test('should convert maps owned sources to snake_case and skip query contents', () => {
+    test('should convert maps owned sources to snake_case and drop keys not in schema', () => {
       expect(
         transformLayersOut([
           {
@@ -62,7 +66,7 @@ describe('transformLayersOut', () => {
               type: SOURCE_TYPES.ES_SEARCH,
               indexPatternId: 'abc',
               scalingType: 'LIMIT',
-              query: { bool: { minimumShouldMatch: 1 } },
+              legacyKey: { bool: { minimumShouldMatch: 1 } },
             } as any,
           } as any,
         ])
@@ -72,19 +76,10 @@ describe('transformLayersOut', () => {
             type: SOURCE_TYPES.ES_SEARCH,
             index_pattern_id: 'abc',
             scaling_type: 'LIMIT',
-            query: { bool: { minimumShouldMatch: 1 } },
           },
         },
       ]);
     });
-
-    test.each([SOURCE_TYPES.ES_ML_ANOMALIES, SOURCE_TYPES.TABLE_SOURCE, SOURCE_TYPES.GEOJSON_FILE])(
-      'should pass %s source through unchanged',
-      (type) => {
-        const sourceDescriptor = { type, someKey: 'value', nestedKey: { innerKey: 1 } };
-        expect(transformLayersOut([{ sourceDescriptor } as any])).toEqual([{ sourceDescriptor }]);
-      }
-    );
   });
 
   describe('joins', () => {
@@ -117,7 +112,10 @@ describe('transformLayersOut', () => {
 
     test('should pass non maps owned join right descriptors through unchanged', () => {
       const joins = [
-        { leftField: 'iso2', right: { type: SOURCE_TYPES.TABLE_SOURCE, someKey: 'value' } },
+        {
+          leftField: 'iso2',
+          right: { type: SOURCE_TYPES.TABLE_SOURCE, someKey: 'value' },
+        },
       ];
       expect((transformLayersOut([{ joins } as any])[0] as any).joins).toEqual(joins);
     });

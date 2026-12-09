@@ -23,6 +23,18 @@ describe('parseHistorySnapshotIndexDate', () => {
     ).toBe('2026-01-02');
   });
 
+  it('parses v1 history index names', () => {
+    expect(
+      parseHistorySnapshotIndexDate('.entities.v1.history.2025-04-01.security_host_default')
+    ).toBe('2025-04-01');
+    expect(
+      parseHistorySnapshotIndexDate('.entities.v1.history.security_host_default')
+    ).toBeUndefined();
+    expect(
+      parseHistorySnapshotIndexDate('.entities.v1.history.2025-02-30.security_host_default')
+    ).toBeUndefined();
+  });
+
   it('returns undefined for names without a date-hour suffix', () => {
     expect(parseHistorySnapshotIndexDate('.entities.v2.history.default')).toBeUndefined();
     expect(parseHistorySnapshotIndexDate('.entities.v2.latest.default-00001')).toBeUndefined();
