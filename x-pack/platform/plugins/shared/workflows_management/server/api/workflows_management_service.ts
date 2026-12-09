@@ -329,6 +329,7 @@ export class WorkflowsService {
       workflowStorage: this.workflowStorage,
       esClient: this.esClient,
       workflowExecutionsDataClient: this.workflowExecutionsDataClient,
+      userProfile: coreStart.userProfile,
     });
 
     await this.initializeChangeHistoryService(coreStart);
