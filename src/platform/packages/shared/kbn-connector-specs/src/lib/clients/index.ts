@@ -13,6 +13,7 @@ import { ldapClientType } from './ldap/ldap_client_type';
 import { mongodbClientType } from './mongodb_client_type';
 import { mssqlClientType } from './mssql';
 import { mysqlClientType } from './mysql';
+import { oracleClientType } from './oracle';
 import { redisClientType } from './redis';
 
 export type {
@@ -34,5 +35,6 @@ export const clientTypes: ClientTypeSpecs = {
   mongodb: mongodbClientType,
   mssql: mssqlClientType,
   mysql: mysqlClientType,
+  oracle: oracleClientType,
   redis: redisClientType,
 };

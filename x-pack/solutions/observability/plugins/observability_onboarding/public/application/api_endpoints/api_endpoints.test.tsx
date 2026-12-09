@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { waitForEuiPopoverOpen } from '@elastic/eui/lib/test/rtl';
+import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import { I18nProvider } from '@kbn/i18n-react';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { ApiEndpointId } from '../../../common/api_endpoints';
@@ -288,7 +288,7 @@ describe('ApiEndpoints', () => {
               cardTitle: 'Supabase',
               fieldLabel: 'Supabase logs endpoint',
               logo: 'supabase' as const,
-              url: 'https://otlp.example.com:443/inputs/supabase/_default_/v1/logs',
+              url: 'https://otlp.example.com:443/sources/supabase/_default_/v1/logs',
             },
           ],
         },
@@ -330,14 +330,14 @@ describe('ApiEndpoints', () => {
               cardTitle: 'Supabase',
               fieldLabel: 'Supabase logs endpoint',
               logo: 'supabase' as const,
-              url: 'https://otlp.example.com:443/inputs/supabase/_default_/v1/logs',
+              url: 'https://otlp.example.com:443/sources/supabase/_default_/v1/logs',
             },
             {
               id: ApiEndpointId.Vercel,
               cardTitle: 'Vercel',
               fieldLabel: 'Vercel endpoint',
               logo: 'vercel_black' as const,
-              url: 'https://otlp.example.com:443/inputs/vercel/_default_',
+              url: 'https://otlp.example.com:443/sources/vercel/_default_',
             },
           ],
         },
@@ -345,7 +345,7 @@ describe('ApiEndpoints', () => {
           id: ApiEndpointId.Prometheus,
           label: 'Prometheus',
           logo: 'prometheus',
-          url: 'https://otlp.example.com:443/inputs/prometheus-remote-write/_default_/api/v1/write',
+          url: 'https://otlp.example.com:443/sources/prometheus-remote-write/_default_/api/v1/write',
           usesManagedInput: true,
           additionalEndpoints: [],
         },
@@ -391,14 +391,14 @@ describe('ApiEndpoints', () => {
           cardTitle: 'Supabase',
           fieldLabel: 'Supabase logs endpoint',
           logo: 'supabase' as const,
-          url: 'https://otlp.example.com:443/inputs/supabase/_default_/v1/logs',
+          url: 'https://otlp.example.com:443/sources/supabase/_default_/v1/logs',
         },
         {
           id: ApiEndpointId.Vercel,
           cardTitle: 'Vercel',
           fieldLabel: 'Vercel endpoint',
           logo: 'vercel_black' as const,
-          url: 'https://otlp.example.com:443/inputs/vercel/_default_',
+          url: 'https://otlp.example.com:443/sources/vercel/_default_',
         },
       ],
       isLoading: false,

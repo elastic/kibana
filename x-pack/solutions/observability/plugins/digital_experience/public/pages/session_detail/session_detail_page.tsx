@@ -41,6 +41,7 @@ import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { ANONYMOUS_USER, OPEN_IN_DISCOVER_LABEL, SESSIONS_LABEL } from '../../labels';
 import { sessionSignals, shortSessionId, type SessionSignal } from '../../utils/describe_session';
 import { formatSessionDuration } from '../../utils/format_session_duration';
+import type { SessionDetailFocus } from '../../utils/session_detail_focus';
 import { pickSessionsListQuery } from '../../utils/sessions_list_query';
 import {
   HEADER_HEIGHT_VAR,
@@ -51,10 +52,12 @@ import {
 import { SessionsFlyout } from './components/sessions_flyout';
 import { SessionsRail } from './components/sessions_rail';
 import { PageJourney } from './components/page_journey';
+import { SessionReplay } from './components/session_replay';
 import { SessionSummary } from './components/session_summary';
 import { SessionWaterfall } from './components/session_waterfall';
 import { TimelineLegend, pageColors } from './components/timeline_legend';
 import { sessionEsqlQuery, sessionTimeRange } from './utils/session_discover';
+import { toReplayMarkers } from './utils/replay_markers';
 import { useElementHeight } from './hooks/use_element_height';
 import { useIsStuck } from './hooks/use_is_stuck';
 import { useStickyHeaderHeight } from './hooks/use_sticky_header_height';
@@ -182,12 +185,24 @@ function SessionDetail({
   detail,
   formatters,
   serviceName,
+  focus,
 }: {
   detail: SessionDetailResponse;
   formatters: ReturnType<typeof useFormatters>;
   serviceName: string;
+  /** The part of the page the link to it asked to bring into view. */
+  focus?: SessionDetailFocus;
 }) {
-  const { session, pageVisits, pageVisitsTruncated, markers, markersTruncated, counts } = detail;
+  const {
+    session,
+    pageVisits,
+    pageVisitsTruncated,
+    markers,
+    markersTruncated,
+    clickMarkers,
+    clickMarkersTruncated,
+    counts,
+  } = detail;
   const { euiTheme } = useEuiTheme();
   const [filters, setFilters] = useState<ActivityFilters>(() => ({
     kinds: new Set(ACTIVITY_KINDS),
@@ -206,6 +221,30 @@ function SessionDetail({
     align?: 'start' | 'end';
   } | null>(null);
   const journeyRef = useRef<HTMLDivElement>(null);
+  const replaySectionRef = useRef<HTMLDivElement>(null);
+  const hasReplay = session.hasReplay === true;
+  const headerHeight = useStickyHeaderHeight();
+  // The section's top clears the layout's headers and the page's own sticky header, whose height
+  // is measured after the first paint. The page scrolls on arrival and again when that height
+  // settles, and no later: `focus` stays in the URL, so a later resize must not take the user back.
+  const arrivedAtReplay = useRef(false);
+  const settledHeaderHeight = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (focus !== 'replay' || !hasReplay) {
+      return;
+    }
+    const firstArrival = !arrivedAtReplay.current;
+    const headerSettled = settledHeaderHeight.current === undefined && headerHeight > 0;
+    if (!firstArrival && !headerSettled) {
+      return;
+    }
+    arrivedAtReplay.current = true;
+    if (headerHeight > 0) {
+      settledHeaderHeight.current = headerHeight;
+    }
+    replaySectionRef.current?.scrollIntoView?.({ block: 'start' });
+    replaySectionRef.current?.focus({ preventScroll: true });
+  }, [focus, hasReplay, headerHeight]);
   const {
     states: detailStates,
     request: requestDetails,
@@ -214,7 +253,6 @@ function SessionDetail({
     serviceName,
     sessionId: session.sessionId,
   });
-  const headerHeight = useStickyHeaderHeight();
   const timelineRef = useRef<HTMLDivElement>(null);
   const timelineHeight = useElementHeight(timelineRef);
   // Where the timeline would sit if it did not stick, to tell when it does.
@@ -250,6 +288,11 @@ function SessionDetail({
             pageVisits.flatMap(({ startTime }, index) => (matching.has(startTime) ? [index] : []))
           ),
     [matching, pageVisits]
+  );
+  // The session-level markers hold errors; the clicks come apart, as the replay alone marks them.
+  const replayMarkers = useMemo(
+    () => toReplayMarkers(pageVisits, [...markers, ...clickMarkers], colors),
+    [pageVisits, markers, clickMarkers, colors]
   );
   const visibleIssues = useMemo(
     () => (visibleVisits === null ? issues : issues.filter((index) => visibleVisits.has(index))),
@@ -354,6 +397,49 @@ function SessionDetail({
           />
           <EuiSpacer size="m" />
         </>
+      )}
+      {session.hasReplay === true && (
+        <div
+          ref={replaySectionRef}
+          tabIndex={-1}
+          data-test-subj="digitalExperienceSessionReplaySection"
+          css={{
+            scrollMarginTop: `calc(${LAYOUT_HEADERS} + ${headerHeight}px + ${euiTheme.size.s})`,
+            outline: 'none',
+          }}
+        >
+          <EuiTitle size="xs">
+            <h2>
+              {i18n.translate('xpack.digitalExperience.sessionDetail.replayTitle', {
+                defaultMessage: 'Replay',
+              })}
+            </h2>
+          </EuiTitle>
+          <EuiSpacer size="m" />
+          {clickMarkersTruncated && (
+            <>
+              <KbnWarningCallout
+                data-test-subj="digitalExperienceSessionClickMarkersTruncated"
+                size="s"
+                title={i18n.translate(
+                  'xpack.digitalExperience.sessionDetail.clickMarkersTruncatedTitle',
+                  {
+                    defaultMessage:
+                      'This session has more clicks than the replay can mark, so it marks only the first {shown}.',
+                    values: { shown: clickMarkers.length },
+                  }
+                )}
+              />
+              <EuiSpacer size="m" />
+            </>
+          )}
+          <SessionReplay
+            serviceName={session.serviceName}
+            sessionId={session.sessionId}
+            markers={replayMarkers}
+          />
+          <EuiSpacer size="l" />
+        </div>
       )}
       {pageVisits.length === 0 ? (
         <EuiEmptyPrompt
@@ -539,9 +625,12 @@ export function SessionDetailPage({
   useEffect(() => {
     if (shownSessionId.current !== sessionId) {
       shownSessionId.current = sessionId;
-      pageRef.current?.scrollIntoView?.({ block: 'start' });
+      // A session opened at its replay scrolls there once it has loaded.
+      if (query.focus !== 'replay') {
+        pageRef.current?.scrollIntoView?.({ block: 'start' });
+      }
     }
-  }, [sessionId]);
+  }, [sessionId, query.focus]);
 
   useRouteBreadcrumb([
     { text: serviceName, href: overviewHref },
@@ -626,6 +715,8 @@ export function SessionDetailPage({
         detail={detail}
         formatters={formatters}
         serviceName={serviceName}
+        // Not the session on its way out, which stays on screen while the next one loads.
+        focus={detail.session.sessionId === sessionId ? query.focus : undefined}
       />
     );
   };

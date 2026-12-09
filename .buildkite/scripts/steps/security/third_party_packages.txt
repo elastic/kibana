@@ -49,6 +49,7 @@ mysql2
 ioredis
 ldapts
 mssql
+oracledb
 jszip
 @rsdoctor/rspack-plugin
 @rspack/core
@@ -78,6 +79,7 @@ oxlint-tsgolint
 bump-cli
 @oxlint/plugins
 @types/mssql
+@types/oracledb
 monaco-marker-data-provider
 @opentelemetry/core
 @opentelemetry/resources
@@ -85,3 +87,6 @@ monaco-marker-data-provider
 @opentelemetry/sdk-trace
 tabbable
 @opentelemetry/otlp-grpc-exporter-base
+@rrweb/types
+rrweb
+rrweb-snapshot

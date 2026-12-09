@@ -13,8 +13,13 @@ import type { AuditServiceSetup } from '@kbn/security-plugin-types-server';
 import type { RecipientLookups } from './recipients';
 import { getRecoveryAction, getSavedObjectActionPrefix } from './recovery';
 import { createRequestState, type RequestState } from './request_state';
-import { ScopedOlsService, type ScopedOlsServiceContract } from './scoped_ols_service';
+import {
+  isSecurityDisabledInElasticsearch,
+  ScopedOlsService,
+  type ScopedOlsServiceContract,
+} from './scoped_ols_service';
 import type { AuthorizationServiceSetupInternal } from '..';
+import type { SecurityLicense } from '../../../common';
 import type { UserProfileServiceStartInternal } from '../../user_profile';
 
 /**
@@ -39,6 +44,12 @@ export interface AccessPolicyRegistry {
 export interface OlsServiceStartParams extends RecipientLookups {
   /** Whether platform object-level security is enforced. Trusted deployment configuration. */
   enabled: boolean;
+  /**
+   * The Security license. While it says that security is disabled in Elasticsearch, there are no
+   * users and no feature privileges, so OLS is disabled, as Saved Objects RBAC is. Before Kibana
+   * has a license, OLS stays enforced: only a license can say that security is disabled.
+   */
+  license: SecurityLicense;
   /**
    * Whether the Spaces plugin is enabled. Without it, a privilege check that ran globally answers
    * for the default space, the only space there is.
@@ -79,13 +90,14 @@ export class OlsService {
   constructor(private readonly params: OlsServiceStartParams) {}
 
   /**
-   * Whether OLS is enforced. While it is disabled, the service allows every object and adds no
+   * Whether OLS is enforced: it is enabled in configuration, and no license says that security is
+   * disabled in Elasticsearch. While it is disabled, the service allows every object and adds no
    * filters, and stored ACLs stay as they are.
    *
    * @returns `true` when OLS is enforced.
    */
   public isEnabled() {
-    return this.params.enabled;
+    return this.params.enabled && !isSecurityDisabledInElasticsearch(this.params.license);
   }
 
   /**
@@ -123,7 +135,7 @@ export class OlsService {
    */
   public getRecoveryActions(kibanaPrivileges: readonly string[]): Map<string, string> {
     const recoveryActions = new Map<string, string>();
-    if (!this.params.enabled) {
+    if (!this.isEnabled()) {
       return recoveryActions;
     }
 

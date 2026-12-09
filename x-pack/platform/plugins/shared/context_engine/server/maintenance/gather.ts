@@ -9,6 +9,7 @@ import {
   ABOUT_RELATIONSHIP_TYPE,
   DREAMING_MEMORY_KI_TYPES,
   LAST_SEEN_AT_ATTRIBUTE,
+  MAX_DREAMING_ACCESS_PATTERNS,
   RELATIONSHIP_KEY_ATTRIBUTE,
   RELATIONSHIP_KI_TYPE,
 } from '../../common/dreaming';
@@ -27,18 +28,21 @@ import {
   type MaintenanceReviewItem,
   type MaintenanceReviewReason,
 } from '../../common/step_types/gather_maintenance';
+import { accessPatternsSchema } from '../../common/step_types/apply_dream_changes';
 import { kiUri } from '../../common/ki_uri';
 import { isKiDeleted } from '../ai_indices/ki_revision';
 import { isPersonEdited } from '../ai_indices/ki_write';
+import { accessPatternsOf, withoutPatternsSection } from '../dreaming/access_patterns';
 import { kindOf, occurrencesOf, type DreamedKi } from '../dreaming/dreamed_ki';
+import { isMemoryKiId, memoryUri } from '../dreaming/ids';
 import {
   audienceKeyOf,
   derivedPermissions,
   isVisibleInSpace,
   samePermissions,
 } from '../dreaming/permissions';
-import type { MaintenanceReader } from './reader';
-import { citedMemoryKiIds, sourceVerdictOf } from './sources';
+import type { ChangeCursor, MaintenanceReader } from './reader';
+import { citedReadableMemoryIds, sourceVerdictOf } from './sources';
 
 const OPEN_AUDIENCE = 'open';
 
@@ -76,13 +80,16 @@ export const parseRelationship = (ki: DreamedKi): ParsedRelationship | undefined
 
 export const toMaintenanceItem = (ki: DreamedKi): MaintenanceItem => {
   const lastSeenAt = ki.attributes?.[LAST_SEEN_AT_ATTRIBUTE];
+  const stored = accessPatternsOf(ki);
+  const patterns = accessPatternsSchema.safeParse(stored.slice(0, MAX_DREAMING_ACCESS_PATTERNS));
   return {
     id: ki.id,
     kind: kindOf(ki) ?? 'fact',
     type: ki.type,
     title: ki.title,
     ...(ki.description !== undefined && { description: ki.description }),
-    ...(ki.content !== undefined && { content: ki.content }),
+    ...(ki.content !== undefined && { content: withoutPatternsSection(ki.content, stored) }),
+    ...(patterns.success && patterns.data.length > 0 && { access_patterns: patterns.data }),
     occurrences: occurrencesOf(ki),
     ...(typeof lastSeenAt === 'string' && { last_seen_at: lastSeenAt }),
     ...(isPersonEdited(ki) && { person_edited: true }),
@@ -100,6 +107,21 @@ const isMemory = (ki: DreamedKi): boolean => DREAMING_MEMORY_KI_TYPES.includes(k
 
 const newestFirst = (a: DreamedKi, b: DreamedKi): number =>
   Date.parse(String(b.updated_at ?? '')) - Date.parse(String(a.updated_at ?? ''));
+
+const pairOf = (id: string, otherId: string): string => JSON.stringify([id, otherId].sort());
+
+const compareCursors = (cursor: ChangeCursor, other: ChangeCursor): number =>
+  Date.parse(cursor.from) - Date.parse(other.from) ||
+  (cursor.afterId < other.afterId ? -1 : cursor.afterId > other.afterId ? 1 : 0);
+
+/** The earliest cursor: changes and forgets are both read on from the one a run resumes at. */
+const earliestOf = (...cursors: Array<ChangeCursor | undefined>): ChangeCursor | undefined =>
+  cursors
+    .filter((cursor): cursor is ChangeCursor => cursor !== undefined)
+    .reduce<ChangeCursor | undefined>(
+      (earliest, cursor) => (earliest && compareCursors(earliest, cursor) <= 0 ? earliest : cursor),
+      undefined
+    );
 
 /** Collects what memory maintenance reviews in one run, as batches for the model and fixes. */
 export const gatherMaintenance = async (
@@ -126,25 +148,31 @@ export const gatherMaintenance = async (
   };
 
   const changed = await reader.changedSince(since, afterId);
-  const positionOf = new Map(changed.kis.map(({ id }, position) => [id, position]));
-  changed.kis.forEach((ki, position) => {
+  const forgotten = await reader.forgottenSessionMemories(since, afterId);
+  const timeline = [
+    ...changed.kis.map(({ id }, index) => ({ id, cursor: changed.cursors[index] })),
+    ...forgotten.memoryIds.map((id, index) => ({ id, cursor: forgotten.cursors[index] })),
+  ].sort((a, b) => compareCursors(a.cursor, b.cursor));
+  const positionOf = new Map(timeline.map(({ id }, position) => [id, position]));
+  changed.kis.forEach((ki) => {
     if (isReviewable(ki) && ki.governance?.provenance?.updated_by?.uri !== writerUri) {
-      add(ki, 'changed', position);
+      add(ki, 'changed', positionOf.get(ki.id));
     }
   });
 
-  const deletedMemoryIds = changed.kis
-    .filter((ki) => isMemory(ki) && isKiDeleted(ki))
-    .map(({ id }) => id);
+  const deletedMemoryIds = [
+    ...changed.kis.filter((ki) => isMemory(ki) && isKiDeleted(ki)).map(({ id }) => id),
+    ...forgotten.memoryIds,
+  ];
   const citingDeleted = deletedMemoryIds.length
-    ? await reader.citing(deletedMemoryIds.map(kiUri), 'items')
+    ? await reader.citing(deletedMemoryIds.map(memoryUri), 'items')
     : [];
   for (const ki of citingDeleted.filter(isReviewable)) {
-    const cited = new Set(citedMemoryKiIds(ki));
+    const cited = new Set(citedReadableMemoryIds(ki));
     const causes = deletedMemoryIds
       .filter((id) => cited.has(id))
-      .map((id) => positionOf.get(id) ?? 0);
-    add(ki, 'lost_sources', Math.min(...causes, changed.kis.length));
+      .map((id) => positionOf.get(id) ?? timeline.length);
+    add(ki, 'lost_sources', Math.min(...causes, timeline.length));
   }
 
   const changedFacts = new Map(
@@ -198,9 +226,11 @@ export const gatherMaintenance = async (
 
   const fixes: MaintenanceChange[] = [];
   const needsReview: MaintenanceChange[] = [];
-  const memories = await reader.latestByIds(
-    [...review.values()].flatMap(({ ki }) => citedMemoryKiIds(ki))
-  );
+  const citedIds = [...review.values()].flatMap(({ ki }) => citedReadableMemoryIds(ki));
+  const memories = new Map([
+    ...(await reader.latestByIds(citedIds.filter(isMemoryKiId))),
+    ...(await reader.sessionMemories(citedIds.filter((id) => !isMemoryKiId(id)))),
+  ]);
   const visibleMemoryOf = (memoryId: string): DreamedKi | undefined => {
     const memory = memories.get(memoryId);
     return memory &&
@@ -278,8 +308,9 @@ export const gatherMaintenance = async (
   }
   const reviewed = [...chunksOf.values()].flat(2);
   const fixedIds = new Set(fixes.map(({ id }) => id));
-  const similar = reviewed.length
-    ? await reader.similar(reviewed, neighbors)
+  const comparable = reviewed.filter(({ id }) => !rewrites.has(id));
+  const similar = comparable.length
+    ? await reader.similar(comparable, neighbors)
     : new Map<string, DreamedKi[]>();
   const neighborsOf = new Map<string, DreamedKi[]>(
     reviewed.map((ki) => [
@@ -289,6 +320,7 @@ export const gatherMaintenance = async (
           (neighbor) =>
             neighbor.id !== ki.id &&
             !fixedIds.has(neighbor.id) &&
+            !rewrites.has(neighbor.id) &&
             isReviewable(neighbor) &&
             kindOf(neighbor) === kindOf(ki) &&
             samePermissions(neighbor.permissions, ki.permissions)
@@ -296,7 +328,6 @@ export const gatherMaintenance = async (
         .slice(0, neighbors),
     ])
   );
-
   const known = new Map<string, DreamedKi>();
   for (const ki of [...reviewed, ...[...neighborsOf.values()].flat()]) {
     known.set(ki.id, ki);
@@ -406,16 +437,28 @@ export const gatherMaintenance = async (
       ] as const
   );
 
+  const shownPairs = new Set<string>();
   const batches: MaintenanceBatch[] = batchedChunksOf.flatMap(([audience, chunks]) =>
     chunks.map((part) => {
       const ids = new Set(part.map(({ id }) => id));
+      const unshownNeighborIdsOf = new Map(
+        part.map((ki) => [
+          ki.id,
+          (neighborsOf.get(ki.id) ?? [])
+            .map(({ id }) => id)
+            .filter((id) => !shownPairs.has(pairOf(ki.id, id))),
+        ])
+      );
       const neighborIds = new Set(
-        part
-          .flatMap((ki) => (neighborsOf.get(ki.id) ?? []).map(({ id }) => id))
+        [...unshownNeighborIdsOf.values()]
+          .flat()
           .filter((id) => !ids.has(id) && !unsummarizable.has(id))
           .slice(0, MAX_BATCH_RELATED)
       );
       const shownItems = new Set([...ids, ...neighborIds]);
+      for (const id of ids) {
+        shownItems.forEach((shownId) => shownPairs.add(pairOf(id, shownId)));
+      }
       const aboutFactIds = new Set(
         [...new Set(part.flatMap((ki) => aboutFactIdsOf.get(ki.id) ?? []))]
           .filter((id) => !shownItems.has(id))
@@ -430,9 +473,9 @@ export const gatherMaintenance = async (
       return {
         audience,
         items: part.map((ki) => {
-          const itemNeighborIds = (neighborsOf.get(ki.id) ?? [])
-            .map(({ id }) => id)
-            .filter((id) => shownItems.has(id));
+          const itemNeighborIds = (unshownNeighborIdsOf.get(ki.id) ?? []).filter((id) =>
+            shownItems.has(id)
+          );
           const itemAboutFactIds = (aboutFactIdsOf.get(ki.id) ?? []).filter((id) => shown.has(id));
           return {
             ...toMaintenanceItem(ki),
@@ -461,10 +504,13 @@ export const gatherMaintenance = async (
     return cause === undefined ? [] : [cause];
   });
   // Resumes before the first change whose items did not fit, but always past the first change.
-  const resume =
+  const resume = earliestOf(
     droppedCauses.length > 0
-      ? changed.cursors[Math.max(Math.min(...droppedCauses), 1) - 1]
-      : changed.resume;
+      ? timeline[Math.max(Math.min(...droppedCauses), 1) - 1]?.cursor
+      : undefined,
+    changed.resume,
+    forgotten.resume
+  );
   const firstDroppedSweep = swept.findIndex(({ id }) => dropped.has(id));
   const lastSwept = swept.at(-1)?.id;
   const sweepAfter =

@@ -50,6 +50,8 @@ export interface OverviewSearchParams {
   kuery?: estypes.QueryDslQueryContainer;
   /** The buckets of the trend. */
   histogram: HistogramParams;
+  /** Whether to aggregate the web vitals, which the session summaries can give instead. */
+  withWebVitals?: boolean;
 }
 
 /**
@@ -72,6 +74,7 @@ export const logsSearch = ({
   percentile = DEFAULT_OVERVIEW_PERCENTILE,
   kuery,
   histogram,
+  withWebVitals = true,
 }: OverviewSearchParams): estypes.SearchRequest => ({
   ...otelSearchDefaults(OTEL_LOGS_INDEX),
   runtime_mappings: { ...filterRuntimeMappings(), ...sessionWeightRuntimeMappings() },
@@ -116,11 +119,15 @@ export const logsSearch = ({
             },
           },
         },
-        lcp: webVital(CORE_WEB_VITAL.lcp),
-        inp: webVital(CORE_WEB_VITAL.inp),
-        cls: webVital(CORE_WEB_VITAL.cls),
-        fcp: webVital(CORE_WEB_VITAL.fcp),
-        ttfb: webVital(CORE_WEB_VITAL.ttfb),
+        ...(withWebVitals
+          ? {
+              lcp: webVital(CORE_WEB_VITAL.lcp),
+              inp: webVital(CORE_WEB_VITAL.inp),
+              cls: webVital(CORE_WEB_VITAL.cls),
+              fcp: webVital(CORE_WEB_VITAL.fcp),
+              ttfb: webVital(CORE_WEB_VITAL.ttfb),
+            }
+          : {}),
       },
       documentFilters(filters)
     ),

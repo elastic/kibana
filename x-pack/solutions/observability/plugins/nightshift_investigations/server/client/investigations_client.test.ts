@@ -46,7 +46,7 @@ import {
   InvestigationQuotaDeniedError,
   InvestigationUnavailableError,
 } from './errors';
-import { NightshiftInvestigationsClient } from './investigations_client';
+import { ALERT_RECOVERED_FOLLOW_UP, NightshiftInvestigationsClient } from './investigations_client';
 jest.mock('../lib/install_investigation_agent', () => ({
   installInvestigationAgent: jest.fn().mockResolvedValue(undefined),
 }));
@@ -2439,6 +2439,113 @@ describe('NightshiftInvestigationsClient.ensureOrCreate()', () => {
       });
     }
   );
+
+  describe('getNotCreatedNoticeContext', () => {
+    const notificationDestinations = [
+      { type: 'slack', connector_id: 'slack-1', params: { channel: '#alerts' } },
+    ];
+
+    it('returns the validated destinations when no conversation exists or existed', async () => {
+      withExecution({
+        status: ExecutionStatus.FAILED,
+        inputs: {
+          investigation_id: 'inv-1',
+          subjects,
+          notificationDestinations,
+        },
+      });
+      withConversations();
+
+      await expect(makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')).resolves.toEqual({
+        workflowId: NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID,
+        notificationDestinations,
+      });
+    });
+
+    it('treats a failed conversation lookup as no conversation', async () => {
+      withExecution({ inputs: { investigation_id: 'inv-1', notificationDestinations } });
+      conversations.bulkGet.mockRejectedValueOnce(new Error('Conversations unavailable'));
+
+      await expect(
+        makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')
+      ).resolves.toMatchObject({ notificationDestinations });
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Conversations unavailable')
+      );
+    });
+
+    it('returns undefined when the conversation exists', async () => {
+      withExecution();
+      withConversations(makeConversation({ id: 'inv-1' }));
+
+      await expect(
+        makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')
+      ).resolves.toBeUndefined();
+    });
+
+    it('returns the context for a started run whose conversation was never created', async () => {
+      // A start records `is_follow_up: false` before it tries to create the conversation.
+      withExecution({
+        inputs: {
+          investigation_id: 'inv-1',
+          subjects,
+          notificationDestinations,
+          context: { is_follow_up: false },
+        },
+      });
+      withConversations();
+
+      await expect(
+        makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')
+      ).resolves.toMatchObject({ notificationDestinations });
+    });
+
+    it('returns undefined for an alert recovery round', async () => {
+      withExecution({
+        inputs: {
+          investigation_id: 'inv-1',
+          notificationDestinations,
+          context: { follow_up: ALERT_RECOVERED_FOLLOW_UP },
+        },
+      });
+      withConversations();
+
+      await expect(
+        makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')
+      ).resolves.toBeUndefined();
+      expect(conversations.bulkGet).not.toHaveBeenCalled();
+    });
+
+    it('returns undefined for a follow-up round whose conversation is gone', async () => {
+      withExecution({
+        inputs: {
+          investigation_id: 'inv-1',
+          notificationDestinations: [
+            {
+              type: 'slack',
+              connector_id: 'slack-1',
+              params: { channel: '#alerts', thread_ts: '1700000000.000100' },
+            },
+          ],
+          context: { is_follow_up: true },
+        },
+      });
+      withConversations();
+
+      await expect(
+        makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')
+      ).resolves.toBeUndefined();
+      expect(conversations.bulkGet).not.toHaveBeenCalled();
+    });
+
+    it('rejects a run that does not name the investigation', async () => {
+      withExecution({ inputs: { investigation_id: 'inv-other', notificationDestinations } });
+
+      await expect(makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')).rejects.toThrow(
+        InvestigationNotFoundError
+      );
+    });
+  });
 
   it('materializes an early failure and allows failed-run replay', async () => {
     withExecution({ status: ExecutionStatus.FAILED });
