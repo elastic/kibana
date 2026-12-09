@@ -212,7 +212,8 @@ describe('object-level security in repository reads', () => {
       const result = await createRepository().get(ACL_TYPE, 'visible');
 
       expect(result.id).toBe('visible');
-      expect(result).not.toHaveProperty('acl');
+      // PoC: a type with an access policy returns its ACL by default (roadmap question 12).
+      expect(result).toHaveProperty('acl');
       expect(olsExtension.authorizeObjects).toHaveBeenCalledWith({
         operation: 'view',
         namespace: undefined,
@@ -351,7 +352,8 @@ describe('object-level security in repository reads', () => {
       const sources = client.mget.mock.calls[0][0]?.docs?.map((doc) => doc._source);
       expect(sources?.[0]).toEqual({ includes: expect.arrayContaining(['acl']) });
       expect(sources?.[1]).toEqual({ includes: expect.not.arrayContaining(['acl']) });
-      expect(savedObjects[0]).not.toHaveProperty('acl');
+      // PoC: a type with an access policy returns its ACL by default (roadmap question 12).
+      expect(savedObjects[0]).toHaveProperty('acl');
     });
   });
 

@@ -126,6 +126,9 @@ const createOlsHelperMock = (): OlsHelperMock => ({
   rejectUnsupported: jest.fn(),
   authorize: jest.fn().mockResolvedValue(new Map()),
   getError: jest.fn().mockReturnValue(undefined),
+  enforce: jest.fn().mockResolvedValue(undefined),
+  getInitialAcl: jest.fn().mockResolvedValue(undefined),
+  authorizeChange: jest.fn(),
   getReadFilters: jest.fn().mockResolvedValue(new Map()),
 });
 

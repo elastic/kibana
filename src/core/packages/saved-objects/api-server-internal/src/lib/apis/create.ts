@@ -26,7 +26,14 @@ import type { CreateRequest } from '@elastic/elasticsearch/lib/api/types';
 import { type IndexRequest } from '@elastic/elasticsearch/lib/api/types';
 import { DEFAULT_REFRESH_SETTING } from '../constants';
 import type { PreflightCheckForCreateResult } from './internals/preflight_check_for_create';
-import { getSavedObjectNamespaces, getCurrentTime, normalizeNamespace, setManaged } from './utils';
+import {
+  getSavedObjectNamespaces,
+  getCurrentTime,
+  getExpectedVersionProperties,
+  normalizeNamespace,
+  setManaged,
+} from './utils';
+import type { RepositoryAuditScope } from './helpers';
 import type { ApiExecutionContext } from './types';
 import { setAccessControl } from './utils/internal_utils';
 
@@ -34,10 +41,12 @@ export interface PerformCreateParams<T = unknown> {
   type: string;
   attributes: T;
   options: SavedObjectsCreateOptions;
+  /** The audit scope of the call. */
+  auditScope: RepositoryAuditScope;
 }
 
 export const performCreate = async <T>(
-  { type, attributes, options }: PerformCreateParams<T>,
+  { type, attributes, options, auditScope }: PerformCreateParams<T>,
   {
     registry,
     helpers,
@@ -56,6 +65,7 @@ export const performCreate = async <T>(
     serializer: serializerHelper,
     migration: migrationHelper,
     user: userHelper,
+    ols: olsHelper,
   } = helpers;
   const { securityExtension } = extensions;
 
@@ -70,6 +80,7 @@ export const performCreate = async <T>(
     refresh = DEFAULT_REFRESH_SETTING,
     initialNamespaces,
     version,
+    initialAcl,
   } = options;
   const { migrationVersionCompatibility } = options;
   if (!allowedTypes.includes(type)) {
@@ -132,10 +143,14 @@ export const performCreate = async <T>(
         createdBy,
         accessMode,
       });
+  } else {
+    // Overwrites keep the legacy access control even when the client skips the security extension.
+    accessControlToWrite = preflightResult?.existingDocument?._source?.accessControl;
   }
 
   const authorizationResult = await securityExtension?.authorizeCreate({
     namespace,
+    auditScope,
     object: {
       type,
       id,
@@ -151,18 +166,43 @@ export const performCreate = async <T>(
     },
   });
 
+  // An occupied ID the caller cannot view is reported as missing, with or without overwrite, and
+  // overwriting a visible object needs edit. This runs before the conflict below, so the caller
+  // learns only that a hidden ID is unavailable.
+  const occupyingDocument =
+    preflightResult?.existingDocument ?? preflightResult?.error?.conflictingDocument;
+  if (occupyingDocument) {
+    await olsHelper.enforce(
+      overwrite ? 'edit' : 'view',
+      namespace,
+      {
+        type,
+        id,
+        source: occupyingDocument._source,
+      },
+      auditScope
+    );
+  }
+
   if (preflightResult?.error) {
     // This intentionally occurs _after_ the authZ enforcement (which may throw a 403 error earlier)
     throw SavedObjectsErrorHelpers.createConflictError(type, id);
   }
 
+  // An overwrite always keeps the stored access, and only access changes can replace it.
+  const existingAcl = readAclFromRawSource(preflightResult?.existingDocument?._source);
+  if (preflightResult?.existingDocument && initialAcl) {
+    throw SavedObjectsErrorHelpers.createBadRequestError(
+      'Cannot set the initial access of an object that already exists'
+    );
+  }
+  const aclToWrite = preflightResult?.existingDocument
+    ? existingAcl
+    : await olsHelper.getInitialAcl(type, id, namespace, initialAcl);
+
   // 1. If the originId has been *explicitly set* in the options (defined or undefined), respect that.
   // 2. Otherwise, preserve the originId of the existing object that is being overwritten, if any.
   const originId = Object.keys(options).includes('originId') ? options.originId : existingOriginId;
-  // An overwrite keeps the stored ACL. Callers cannot set an ACL through create. The preflight
-  // reads only multi-namespace objects, so an overwrite of any other object carries no ACL: a type
-  // that stores ACLs has to be multi-namespace until those overwrites read the existing document.
-  const existingAcl = readAclFromRawSource(preflightResult?.existingDocument?._source);
   const migrated = migrationHelper.migrateInputDocument({
     id,
     type,
@@ -185,7 +225,7 @@ export const performCreate = async <T>(
     ...(updatedBy && { updated_by: updatedBy }),
     ...(Array.isArray(references) && { references }),
     ...(accessControlToWrite && { accessControl: accessControlToWrite }),
-    ...(existingAcl && { acl: existingAcl }),
+    ...(aclToWrite && { acl: aclToWrite }),
   });
 
   /**
@@ -198,17 +238,25 @@ export const performCreate = async <T>(
 
   const raw = serializer.savedObjectToRaw(migrated as SavedObjectSanitizedDoc<T>);
 
+  // With object-level security, the write must hit the document that was authorized: an overwrite
+  // is bound to it, and a create that found no document must not replace one created concurrently.
+  const isAclEnforced = olsHelper.isEnforced(type);
+  const existingDocument = preflightResult?.existingDocument;
   const requestParams: IndexRequest | CreateRequest = {
     id: raw._id,
     index: commonHelper.getIndexForType(type),
     refresh,
     document: raw._source,
-    ...(overwrite && version ? decodeRequestVersion(version) : {}),
+    ...(overwrite && version
+      ? decodeRequestVersion(version)
+      : isAclEnforced && existingDocument
+        ? getExpectedVersionProperties(undefined, existingDocument)
+        : {}),
     require_alias: true,
   };
 
   const { body, statusCode, headers } =
-    id && overwrite
+    id && overwrite && (!isAclEnforced || existingDocument || version)
       ? await client.index(requestParams as IndexRequest, { meta: true })
       : await client.create(requestParams as CreateRequest, { meta: true });
 

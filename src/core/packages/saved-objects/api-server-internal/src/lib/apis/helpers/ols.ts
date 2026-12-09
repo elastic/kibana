@@ -8,7 +8,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import type { AclObjectDecision } from '@kbn/ols';
+import { ACL_FIELD, type AclChange, type AclObjectDecision, type InitialAccess } from '@kbn/ols';
 import { readAclFromRawSource } from '@kbn/core-saved-objects-base-server-internal';
 import {
   SavedObjectsErrorHelpers,
@@ -156,6 +156,89 @@ export class OlsHelper {
         new Error(`Unable to ${decision.operation} ${type}: missing "${decision.operation}" access`)
       );
     }
+  }
+
+  /**
+   * Decides an operation on one object, and throws the error for a denial (PoC, roadmap X9b).
+   *
+   * @param operation The operation to decide.
+   * @param namespace The namespace of the call.
+   * @param object The object to decide.
+   * @param auditScope The audit scope of the call.
+   * @throws The error from {@link getError} when the operation is denied.
+   */
+  public async enforce(
+    operation: OlsRepositoryOperation,
+    namespace: string | undefined,
+    object: OlsHelperObject,
+    auditScope: RepositoryAuditScope
+  ) {
+    const decisions = await this.authorize(operation, namespace, [object], auditScope);
+    const error = this.getError(decisions, object);
+    if (error) {
+      throw error;
+    }
+  }
+
+  /**
+   * Returns the ACL to store with a new object (PoC, roadmap X10). Only enforced types accept
+   * requested access.
+   *
+   * @param type The object type.
+   * @param id The object ID.
+   * @param namespace The namespace the object is created in.
+   * @param requested The initial access the caller requested.
+   * @returns The stored ACL, or `undefined` for a type without an access policy.
+   * @throws A bad request error when a type without an access policy gets requested access.
+   */
+  public async getInitialAcl(
+    type: string,
+    id: string,
+    namespace: string | undefined,
+    requested?: InitialAccess
+  ) {
+    if (!this.olsExtension || !this.registry.getAccessPolicy(type)) {
+      if (requested) {
+        throw SavedObjectsErrorHelpers.createBadRequestError(
+          `Type ${type} does not support object-level security (OLS)`
+        );
+      }
+      return;
+    }
+
+    // Documents always carry the stored ACL shape, the same as documents read from Elasticsearch.
+    const acl = await this.olsExtension.getInitialAcl({ type, id, namespace, requested });
+    return readAclFromRawSource({ [ACL_FIELD]: acl });
+  }
+
+  /**
+   * Authorizes an access change on a visible object and returns the ACL to store (PoC, roadmap
+   * X10). The caller calls `commitAudit` once the change is stored.
+   *
+   * @param namespace The namespace of the call.
+   * @param object The object, with the raw source its current ACL is read from.
+   * @param change The requested change.
+   * @returns The next ACL, its warnings, and the callback that writes the change's audit events.
+   * @throws A bad request error for a type without an access policy.
+   */
+  public async authorizeChange(
+    namespace: string | undefined,
+    { type, id, source }: OlsHelperObject,
+    change: AclChange
+  ) {
+    if (!this.olsExtension || !this.registry.getAccessPolicy(type)) {
+      throw SavedObjectsErrorHelpers.createBadRequestError(
+        `Type ${type} does not support object-level security (OLS)`
+      );
+    }
+
+    return await this.olsExtension.authorizeAclChange({
+      type,
+      id,
+      namespace,
+      current: readAclFromRawSource(source),
+      change,
+    });
   }
 
   /**

@@ -432,6 +432,7 @@ describe('#delete', () => {
         await repository.delete(type, id, { namespace });
 
         expect(securityExtension.authorizeDelete).toHaveBeenLastCalledWith({
+          auditScope: expect.anything(),
           namespace,
           object: { type: 'index-pattern', id, name: 'foo_name' },
         });
@@ -449,6 +450,7 @@ describe('#delete', () => {
         expect(client.get).toHaveBeenCalledTimes(1);
 
         expect(securityExtension.authorizeDelete).toHaveBeenLastCalledWith({
+          auditScope: expect.anything(),
           namespace,
           object: { type: 'index-pattern', id, name: undefined },
         });

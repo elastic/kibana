@@ -16,17 +16,19 @@ import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
 import { DEFAULT_REFRESH_SETTING } from '../constants';
 import { deleteLegacyUrlAliases } from './internals/delete_legacy_url_aliases';
 import { getExpectedVersionProperties } from './utils';
-import type { PreflightCheckNamespacesResult } from './helpers';
+import type { PreflightCheckNamespacesResult, RepositoryAuditScope } from './helpers';
 import type { ApiExecutionContext } from './types';
 
 export interface PerformDeleteParams<T = unknown> {
   type: string;
   id: string;
   options: SavedObjectsDeleteOptions;
+  /** The audit scope of the call. */
+  auditScope: RepositoryAuditScope;
 }
 
 export const performDelete = async <T>(
-  { type, id, options }: PerformDeleteParams<T>,
+  { type, id, options, auditScope }: PerformDeleteParams<T>,
   {
     registry,
     helpers,
@@ -38,7 +40,7 @@ export const performDelete = async <T>(
     mappings,
   }: ApiExecutionContext
 ): Promise<{}> => {
-  const { common: commonHelper, preflight: preflightHelper } = helpers;
+  const { common: commonHelper, preflight: preflightHelper, ols: olsHelper } = helpers;
   const { securityExtension } = extensions;
   const namespace = commonHelper.getCurrentNamespace(options.namespace);
 
@@ -72,6 +74,7 @@ export const performDelete = async <T>(
     // the current space. This saves us from performing the preflight check if we're unauthorized
     await securityExtension?.authorizeDelete({
       namespace,
+      auditScope,
       object: { type, id, name, accessControl },
     });
   }
@@ -92,6 +95,19 @@ export const performDelete = async <T>(
     ) {
       throw SavedObjectsErrorHelpers.createGenericNotFoundError(type, id);
     }
+
+    // Checked before the multiple-spaces error below, which would otherwise reveal a hidden object.
+    await olsHelper.enforce(
+      'delete',
+      namespace,
+      {
+        type,
+        id,
+        source: preflightResult.rawDocSource?._source,
+      },
+      auditScope
+    );
+
     const existingNamespaces = preflightResult.savedObjectNamespaces ?? [];
     if (
       !force &&
@@ -107,7 +123,12 @@ export const performDelete = async <T>(
     {
       id: rawId,
       index: commonHelper.getIndexForType(type),
-      ...getExpectedVersionProperties(undefined),
+      // With object-level security, the delete is bound to the document that was authorized, so a
+      // concurrent access change returns a conflict instead of deleting with revoked access.
+      ...getExpectedVersionProperties(
+        undefined,
+        olsHelper.isEnforced(type) ? preflightResult?.rawDocSource : undefined
+      ),
       refresh,
     },
     { ignore: [404], meta: true }
