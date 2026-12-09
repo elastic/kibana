@@ -43,6 +43,21 @@ describe('findReferencedSecretNames', () => {
   it('searches the text when the template cannot be analyzed', () => {
     expect(findNames({ a: '{{ secrets.token | }}' })).toEqual(['token']);
   });
+
+  it('searches only the strings that cannot be analyzed', () => {
+    expect(
+      findNames({
+        a: '{{ steps[inputs.which].output }}',
+        b: '{{ inputs.secrets.token }} see secrets.yaml',
+      })
+    ).toEqual([]);
+  });
+
+  it('does not take another variable for a secret in a text that cannot be analyzed', () => {
+    expect(
+      findNames({ a: '{{ steps[inputs.which].output }} {{ inputs.secrets.a }} {{ my_secrets.b }}' })
+    ).toEqual([]);
+  });
 });
 
 describe('usesSecretsAsTheyAre', () => {
@@ -76,6 +91,9 @@ describe('usesSecretsAsTheyAre', () => {
     'before {{ secrets.token }} {{ secrets.token | upcase }}',
     '{% capture x %}{{ secrets.token }}{% endcapture %}{{ x | split: "" | reverse | join: "" }}',
     '{% capture x %}{{ secrets.token }}{% endcapture %}{% if x contains "a" %}yes{% endif %}',
+    '{{ "}}" | append: secrets.token | split: "" | reverse | join: "" }}',
+    '{{ "}}" | append: secrets.token | slice: 2, 4 }}',
+    '{{ "}}{{ secrets.token }}" | append: secrets.token | upcase }}',
   ])('refuses %s', (template) => {
     expect(usesAsTheyAre({ a: template })).toBe(false);
   });

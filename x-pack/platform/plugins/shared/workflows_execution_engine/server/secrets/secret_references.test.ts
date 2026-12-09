@@ -77,6 +77,19 @@ describe('findSecretReferences', () => {
     });
   });
 
+  it('does not refuse a step that only mentions secrets next to a template it cannot analyze', () => {
+    const step = {
+      name: 'log',
+      type: 'console',
+      with: {
+        message: '{{ steps[inputs.which].output }}',
+        note: '{{ inputs.secrets.token }} see secrets.yaml',
+      },
+    };
+
+    expect(find([step])).toEqual({ names: [], misplaced: [], transformed: [] });
+  });
+
   it('refuses a field of an allowed step other than its inputs', () => {
     expect(
       find([http({ url: 'https://x' }, { if: '${{ secrets.token == "a" }}' })]).misplaced

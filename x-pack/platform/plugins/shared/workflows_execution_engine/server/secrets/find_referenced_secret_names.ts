@@ -8,11 +8,11 @@
 import type { WorkflowTemplatingEngine } from '../templating_engine';
 
 const SECRETS_ROOT = 'secrets';
-const SECRET_REFERENCE = /\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)/g;
-const TEMPLATE_PARTS = /\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}/g;
+// Not after a `.` or a word character: `inputs.secrets.token` and `my_secrets.token` are not secrets.
+const SECRET_REFERENCE = /(?<![\w.])secrets\.([A-Za-z_][A-Za-z0-9_]*)/g;
 const TAG_START = '{%';
 const SECRETS_WORD = /\bsecrets\b/;
-const WHOLE_SECRET_OUTPUT = /^\{\{-?\s*secrets\.[A-Za-z_][A-Za-z0-9_]*\s*-?\}\}$/;
+const WHOLE_SECRET_OUTPUTS = /\{\{-?\s*secrets\.[A-Za-z_][A-Za-z0-9_]*\s*-?\}\}/g;
 
 const collectStrings = (value: unknown): string[] => {
   if (typeof value === 'string') {
@@ -32,16 +32,18 @@ const findNamesInVariables = (variables: ReadonlyArray<ReadonlyArray<string | nu
     root === SECRETS_ROOT && typeof name === 'string' ? [name] : []
   );
 
-/** Searches every string for the pattern. It finds the names of any template, and more. */
-const findNamesInText = (template: unknown): string[] =>
-  collectStrings(template).flatMap((text) =>
-    [...text.matchAll(SECRET_REFERENCE)].map(([, name]) => name)
-  );
+/** When the templating engine cannot analyze a text, it is searched for the pattern instead. */
+const findNamesInString = (text: string, templatingEngine: WorkflowTemplatingEngine): string[] => {
+  const variables = templatingEngine.extractGlobalVariableSegments(text);
+  return variables
+    ? findNamesInVariables(variables)
+    : [...text.matchAll(SECRET_REFERENCE)].map(([, name]) => name);
+};
 
 /**
  * Returns the names written as `secrets.<name>` in the templates of a value. A computed name,
- * `secrets[step.item]`, or the whole `secrets` names none, and renders as nothing. When the
- * templating engine cannot analyze a template, the strings are searched for the pattern instead.
+ * `secrets[step.item]`, or the whole `secrets` names none, and renders as nothing. A string the
+ * templating engine cannot analyze is searched for the pattern instead, which can find more.
  */
 export const findReferencedSecretNames = ({
   template,
@@ -49,15 +51,14 @@ export const findReferencedSecretNames = ({
 }: {
   template: unknown;
   templatingEngine: WorkflowTemplatingEngine;
-}): string[] => {
-  const variables = templatingEngine.extractGlobalVariableSegments(template);
-  return [...new Set(variables ? findNamesInVariables(variables) : findNamesInText(template))];
-};
+}): string[] => [
+  ...new Set(collectStrings(template).flatMap((text) => findNamesInString(text, templatingEngine))),
+];
 
-/** When the templating engine cannot analyze a part, any mention of the word counts as a use. */
-const usesSecrets = (part: string, templatingEngine: WorkflowTemplatingEngine): boolean => {
-  const variables = templatingEngine.extractGlobalVariableSegments(part);
-  return variables ? variables.some(([root]) => root === SECRETS_ROOT) : SECRETS_WORD.test(part);
+/** When the templating engine cannot analyze a text, any mention of the word counts as a use. */
+const usesSecrets = (text: string, templatingEngine: WorkflowTemplatingEngine): boolean => {
+  const variables = templatingEngine.extractGlobalVariableSegments(text);
+  return variables ? variables.some(([root]) => root === SECRETS_ROOT) : SECRETS_WORD.test(text);
 };
 
 /**
@@ -66,6 +67,9 @@ const usesSecrets = (part: string, templatingEngine: WorkflowTemplatingEngine): 
  * with no tag. A secret that is transformed is not found where a service sends it back, and a
  * condition on it can reveal it. A tag such as `capture` can keep the value and transform it in a
  * part that names no secret, so a string that uses a secret may have none.
+ *
+ * The whole expressions are removed and the rest must use no secret. Splitting the text into
+ * expressions instead would be wrong: a quoted string such as `"}}"` ends an expression early.
  */
 export const usesSecretsAsTheyAre = ({
   template,
@@ -75,11 +79,9 @@ export const usesSecretsAsTheyAre = ({
   templatingEngine: WorkflowTemplatingEngine;
 }): boolean =>
   collectStrings(template).every((text) => {
-    const parts = text.match(TEMPLATE_PARTS) ?? [];
-    const secretParts = parts.filter((part) => usesSecrets(part, templatingEngine));
-    return (
-      secretParts.length === 0 ||
-      (secretParts.every((part) => WHOLE_SECRET_OUTPUT.test(part)) &&
-        !parts.some((part) => part.startsWith(TAG_START)))
-    );
+    const rest = text.replace(WHOLE_SECRET_OUTPUTS, '');
+    if (usesSecrets(rest, templatingEngine)) {
+      return false;
+    }
+    return rest === text || !rest.includes(TAG_START);
   });
