@@ -46,6 +46,7 @@ describe('snapshot restore completeness', () => {
   const makeSourceDocument = async (yaml: string): Promise<WorkflowProperties> => {
     const applied = await applyYamlUpdate({
       isManaged: false,
+      checkSecrets: false,
       workflowYaml: yaml,
       zodSchema,
       triggerDefinitions,
@@ -76,7 +77,13 @@ describe('snapshot restore completeness', () => {
   const snapshotYamlFromDocument = (document: WorkflowProperties): string => document.yaml;
 
   const restoreFromSnapshotYaml = (yaml: string) =>
-    applyYamlUpdate({ isManaged: false, workflowYaml: yaml, zodSchema, triggerDefinitions });
+    applyYamlUpdate({
+      isManaged: false,
+      checkSecrets: false,
+      workflowYaml: yaml,
+      zodSchema,
+      triggerDefinitions,
+    });
 
   const stepMessage = (definition: WorkflowYaml | null | undefined): string | undefined => {
     const step = definition?.steps?.[0];

@@ -113,6 +113,8 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
   workflowUid?: string;
   /** Whether the document is a managed workflow: `managed_only` steps make other workflows invalid. */
   isManaged: boolean;
+  /** Whether the secret rules check the YAML: set while secrets are enabled. */
+  checkSecrets: boolean;
 }): Promise<{ id: string; workflowData: WorkflowProperties; definition?: WorkflowYaml }> => {
   const {
     id: providedId,
@@ -126,6 +128,7 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
     logger,
     workflowUid,
     isManaged,
+    checkSecrets,
   } = params;
 
   const looseMetadata = extractLooseMetadataFields(yaml);
@@ -145,6 +148,7 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
   const validation = await validateWorkflowYaml(yaml, zodSchema, {
     triggerDefinitions,
     isManaged,
+    checkSecrets,
   });
   if (validation.valid && validation.parsedWorkflow) {
     workflowToCreate = transformWorkflowYamlJsontoEsWorkflow(validation.parsedWorkflow);
@@ -205,15 +209,26 @@ export const applyYamlUpdate = async (params: {
   workflowId?: string;
   /** Whether the updated workflow is managed: `managed_only` steps make other workflows invalid. */
   isManaged: boolean;
+  /** Whether the secret rules check the YAML: set while secrets are enabled. */
+  checkSecrets: boolean;
 }): Promise<{
   updatedDataPatch: Partial<WorkflowProperties>;
   validationErrors: string[];
   shouldUpdateScheduler: boolean;
 }> => {
-  const { workflowYaml, zodSchema, triggerDefinitions, logger, workflowId, isManaged } = params;
+  const {
+    workflowYaml,
+    zodSchema,
+    triggerDefinitions,
+    logger,
+    workflowId,
+    isManaged,
+    checkSecrets,
+  } = params;
   const validation = await validateWorkflowYaml(workflowYaml, zodSchema, {
     triggerDefinitions,
     isManaged,
+    checkSecrets,
   });
   logIgnoredKibanaFetcherOnPersist({
     logger,

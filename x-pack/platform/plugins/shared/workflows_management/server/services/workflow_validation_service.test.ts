@@ -79,6 +79,7 @@ const makeDeps = (
         workflows.filter(({ id }) => ids.includes(id))
       ),
       pagesEnabled,
+      secretsEnabled: false,
     },
     actionsClient,
     actionsClientWithRequest,

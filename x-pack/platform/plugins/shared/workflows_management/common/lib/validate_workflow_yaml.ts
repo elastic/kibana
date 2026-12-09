@@ -29,6 +29,7 @@ import { collectStepExposureDiagnostics } from './collect_step_exposure_diagnost
 import { collectVariableDiagnostics } from './collect_variable_diagnostics';
 import { connectorParamsSchemaResolver } from './connector_params_schema_resolver';
 import { collectEsqlDiagnostics } from './esql_validation/collect_esql_diagnostics';
+import { findSecretProblems } from './find_secret_problems';
 import type { TriggerDefinitionForValidateTriggers } from './validate_triggers';
 import { validateTriggers } from './validate_triggers';
 
@@ -81,6 +82,11 @@ export interface ValidateWorkflowYamlOptions {
    * in `notChecked`. Unlimited when omitted.
    */
   esqlMaxSteps?: number;
+  /**
+   * Runs the `secret-validation` rule group: where and how the workflow uses secrets, their names,
+   * and how many it uses. Set while secrets are enabled, where a run reads the secrets it uses.
+   */
+  checkSecrets?: boolean;
 }
 
 // Ids of the workflows `workflow.execute` steps run, when written out rather than templated.
@@ -317,11 +323,26 @@ export async function validateWorkflowYaml(
     ruleId: 'liquidSyntaxError',
   }));
 
+  const secretDiagnostics: WorkflowDiagnostic[] = options.checkSecrets
+    ? findSecretProblems(parseResult.document).map(({ ruleId, message, use }) => ({
+        severity: 'error',
+        message,
+        source: 'secrets',
+        path: use ? [...use.path] : undefined,
+        ruleId,
+      }))
+    : [];
+
   const esqlValidation = options.esqlCallbacks
     ? await collectEsqlDiagnostics(yaml, options.esqlCallbacks, options.esqlMaxSteps)
     : { diagnostics: [], notChecked: [] };
 
-  const diagnostics = [...parsed.diagnostics, ...liquidDiagnostics, ...esqlValidation.diagnostics];
+  const diagnostics = [
+    ...parsed.diagnostics,
+    ...liquidDiagnostics,
+    ...secretDiagnostics,
+    ...esqlValidation.diagnostics,
+  ];
   const notChecked = [...parsed.notChecked, ...esqlValidation.notChecked];
 
   return {

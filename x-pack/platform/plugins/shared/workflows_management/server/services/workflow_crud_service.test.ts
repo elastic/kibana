@@ -149,6 +149,7 @@ const makeDeps = (
     } as any,
     workflowExecutionsDataClient,
     stepExecutionsDataClient,
+    secretsEnabled: false,
     ...depsOverrides,
   };
   return { deps, client };

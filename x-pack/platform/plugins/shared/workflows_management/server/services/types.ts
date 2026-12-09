@@ -54,6 +54,8 @@ export interface WorkflowCrudDeps extends WorkflowStorageDeps {
   stepExecutionsDataClient: StepExecutionsDataClient;
   /** Keeps the `workflow-page` saved objects in step with the page triggers. */
   pagesSystemClient?: WorkflowPagesSystemClient;
+  /** Whether the secrets plugin is enabled. With it, the `secret-validation` rules check the YAML. */
+  secretsEnabled: boolean;
 }
 
 /** Deps for WorkflowSearchService. */
@@ -89,4 +91,6 @@ export interface WorkflowValidationDeps {
   ) => Promise<Array<{ id: string; name?: string; definition?: unknown }>>;
   /** `workflowsManagement.pages.enabled`. Without it, `type: page` fails like an unknown trigger. */
   pagesEnabled: boolean;
+  /** Whether the secrets plugin is enabled. With it, the `secret-validation` rules check the YAML. */
+  secretsEnabled: boolean;
 }

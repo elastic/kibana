@@ -227,6 +227,7 @@ describe('applyYamlUpdate', () => {
   it('coerces definition to null (not undefined) on the invalid branch so full-replace index does not drop the field', async () => {
     const result = await applyYamlUpdate({
       isManaged: false,
+      checkSecrets: false,
       workflowYaml: 'not: valid: yaml:',
       zodSchema: failingSchema,
       triggerDefinitions: [],
@@ -255,6 +256,7 @@ describe('applyYamlUpdate', () => {
 
     const result = await applyYamlUpdate({
       isManaged: false,
+      checkSecrets: false,
       workflowYaml: invalidYamlWithName,
       zodSchema,
       triggerDefinitions: [],
@@ -282,6 +284,7 @@ describe('applyYamlUpdate', () => {
 
     const result = await applyYamlUpdate({
       isManaged: false,
+      checkSecrets: false,
       workflowYaml: invalidYamlWithTags,
       zodSchema,
       triggerDefinitions: [],
@@ -308,6 +311,7 @@ describe('applyYamlUpdate', () => {
 
     const result = await applyYamlUpdate({
       isManaged: false,
+      checkSecrets: false,
       workflowYaml: invalidYamlWithName,
       zodSchema,
       triggerDefinitions: [],
@@ -336,6 +340,7 @@ describe('applyYamlUpdate', () => {
 
     const result = await applyYamlUpdate({
       isManaged: false,
+      checkSecrets: false,
       workflowYaml: invalidYamlWithoutName,
       zodSchema,
       triggerDefinitions: [],
@@ -367,6 +372,7 @@ describe('applyYamlUpdate', () => {
 
     await applyYamlUpdate({
       isManaged: false,
+      checkSecrets: false,
       workflowYaml: yaml,
       zodSchema,
       triggerDefinitions: [],
@@ -403,6 +409,7 @@ describe('keepEnabledUnlessDeclared', () => {
       yaml,
       await applyYamlUpdate({
         isManaged: false,
+        checkSecrets: false,
         workflowYaml: yaml,
         zodSchema,
         triggerDefinitions: [],
@@ -451,6 +458,7 @@ describe('prepareWorkflowDocumentFromYaml', () => {
 
     const result = await prepareWorkflowDocumentFromYaml({
       isManaged: false,
+      checkSecrets: false,
       yaml: invalidYamlWithName,
       zodSchema,
       authenticatedUser: 'user1',
@@ -481,6 +489,7 @@ describe('prepareWorkflowDocumentFromYaml', () => {
 
     const result = await prepareWorkflowDocumentFromYaml({
       isManaged: false,
+      checkSecrets: false,
       yaml: invalidYamlWithoutName,
       zodSchema,
       authenticatedUser: 'user1',
@@ -512,6 +521,7 @@ describe('prepareWorkflowDocumentFromYaml', () => {
 
     const result = await prepareWorkflowDocumentFromYaml({
       isManaged: false,
+      checkSecrets: false,
       yaml: invalidYamlWithTags,
       zodSchema,
       authenticatedUser: 'user1',
@@ -530,6 +540,7 @@ describe('prepareWorkflowDocumentFromYaml', () => {
     // collapse to "Untitled workflow".
     const result = await prepareWorkflowDocumentFromYaml({
       isManaged: false,
+      checkSecrets: false,
       yaml: 'not-a-workflow',
       zodSchema,
       authenticatedUser: 'user1',
@@ -547,6 +558,7 @@ describe('prepareWorkflowDocumentFromYaml', () => {
 
     const result = await prepareWorkflowDocumentFromYaml({
       isManaged: false,
+      checkSecrets: false,
       yaml: 'name: From YAML\ndescription: still broken',
       zodSchema,
       authenticatedUser: 'user1',
@@ -563,6 +575,7 @@ describe('prepareWorkflowDocumentFromYaml', () => {
 
     const result = await prepareWorkflowDocumentFromYaml({
       isManaged: false,
+      checkSecrets: false,
       yaml: 'name: New document\nenabled: true',
       zodSchema,
       authenticatedUser: 'user1',
@@ -580,6 +593,7 @@ describe('prepareWorkflowDocumentFromYaml', () => {
 
     const result = await prepareWorkflowDocumentFromYaml({
       isManaged: false,
+      checkSecrets: false,
       yaml: 'name: Existing document\nenabled: true',
       zodSchema,
       authenticatedUser: 'user1',
@@ -612,6 +626,7 @@ describe('prepareWorkflowDocumentFromYaml', () => {
 
     await prepareWorkflowDocumentFromYaml({
       isManaged: false,
+      checkSecrets: false,
       yaml,
       zodSchema,
       authenticatedUser: 'user1',
@@ -650,6 +665,7 @@ describe('prepareWorkflowDocumentFromYaml', () => {
 
     await prepareWorkflowDocumentFromYaml({
       isManaged: false,
+      checkSecrets: false,
       yaml,
       zodSchema,
       authenticatedUser: 'user1',
@@ -700,6 +716,7 @@ describe('managed-only steps on save', () => {
       now,
       spaceId: 'default',
       isManaged: false,
+      checkSecrets: false,
     });
 
     expect(workflowData.valid).toBe(false);
@@ -715,6 +732,7 @@ describe('managed-only steps on save', () => {
       now,
       spaceId: 'default',
       isManaged: true,
+      checkSecrets: false,
     });
 
     expect(workflowData.valid).toBe(true);
@@ -728,6 +746,7 @@ describe('managed-only steps on save', () => {
       zodSchema,
       triggerDefinitions: [],
       isManaged: false,
+      checkSecrets: false,
     });
 
     expect(updatedDataPatch).toMatchObject({ valid: false, enabled: false, definition: null });
@@ -742,6 +761,7 @@ describe('managed-only steps on save', () => {
       zodSchema,
       triggerDefinitions: [],
       isManaged: true,
+      checkSecrets: false,
     });
 
     expect(updatedDataPatch).toMatchObject({ valid: true, enabled: true });

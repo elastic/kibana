@@ -53,32 +53,6 @@ export interface SecretUse {
   readonly problem?: SecretUseProblem;
 }
 
-/** What each problem means, for the user. */
-export const SECRET_USE_PROBLEM_MESSAGES: Readonly<Record<SecretUseProblem, string>> = {
-  misplaced: `Secrets can only be used in the inputs of ${new Intl.ListFormat('en').format(
-    STEP_TYPES_THAT_CAN_USE_SECRETS
-  )} steps.`,
-  anchored:
-    'Secrets cannot be used in a value marked with a YAML anchor (&name), which an alias can repeat anywhere.',
-  transformed:
-    'Secrets can only be used as they are, without filters or other expressions, in a text with no {% %} tag.',
-};
-
-const describePlace = (place: SecretUsePlace): string => {
-  switch (place.kind) {
-    case 'step-input':
-      return `step "${place.stepName}" (${place.stepType})`;
-    case 'step-field':
-      return `step "${place.stepName}", outside its inputs`;
-    case 'section':
-      return `"${place.section}"`;
-  }
-};
-
-/** The problem of a use and where it is, for a message that is not shown at the use itself. */
-export const describeSecretUseProblem = ({ problem, place }: SecretUse): string | undefined =>
-  problem && `${SECRET_USE_PROBLEM_MESSAGES[problem]} Found in ${describePlace(place)}.`;
-
 type StepsByPath = ReadonlyMap<string, StepInfo>;
 
 const toKey = (path: WorkflowValuePath): string => JSON.stringify(path);

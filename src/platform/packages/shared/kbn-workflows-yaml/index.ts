@@ -115,9 +115,7 @@ export { validateLiquidForLoopCollections } from './common/validation/variables/
 // Secret references: where and how a workflow may use `{{ secrets.name }}`
 export {
   STEP_TYPES_THAT_CAN_USE_SECRETS,
-  SECRET_USE_PROBLEM_MESSAGES,
   canStepUseSecrets,
-  describeSecretUseProblem,
   findSecretUses,
 } from './common/validation/secrets/secret_uses';
 export type {

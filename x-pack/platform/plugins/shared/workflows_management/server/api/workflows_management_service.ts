@@ -310,6 +310,7 @@ export class WorkflowsService {
         });
       },
       pagesEnabled: this.pagesService !== undefined,
+      secretsEnabled: this.plugins.secrets !== undefined,
     });
 
     const { workflowExecutionsDataClient, stepExecutionsDataClient, executionsIoDataClient } =
@@ -364,6 +365,7 @@ export class WorkflowsService {
       workflowExecutionsDataClient: this.workflowExecutionsDataClient,
       stepExecutionsDataClient,
       pagesSystemClient: this.pages?.getSystemClient(),
+      secretsEnabled: this.plugins.secrets !== undefined,
     });
 
     this.managedWorkflowsService = new ManagedWorkflowsService({

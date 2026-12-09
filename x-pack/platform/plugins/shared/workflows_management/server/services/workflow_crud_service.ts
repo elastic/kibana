@@ -98,6 +98,7 @@ import {
   prepareWorkflowDocumentFromYaml,
 } from '../api/lib/workflow_prepare';
 import type { DeleteWorkflowsResponse } from '../api/workflows_management_api';
+import { assertGlobalWorkflowUsesNoSecrets } from '../lib/assert_global_workflow_uses_no_secrets';
 import type { BulkFailureEntry, BulkWorkflowEntry } from '../lib/bulk_id_helpers';
 import {
   deduplicateUserIds,
@@ -706,6 +707,7 @@ export class WorkflowCrudService {
     yaml: string;
     isManaged: boolean;
   }): Promise<{ id: string; workflowData: WorkflowProperties; definition?: WorkflowYaml }> {
+    assertGlobalWorkflowUsesNoSecrets({ yaml: params.yaml, spaceId: params.spaceId });
     const allTriggerDefinitions = this.deps.workflowsExtensions?.getAllTriggerDefinitions() ?? [];
     const registeredTriggers = toCustomTriggerSchemaConfigs(allTriggerDefinitions);
     let zodSchema: z.ZodType;
@@ -732,6 +734,7 @@ export class WorkflowCrudService {
       triggerDefinitions,
       logger: this.deps.logger,
       isManaged: params.isManaged,
+      checkSecrets: this.deps.secretsEnabled,
     });
     const profileId = params.request
       ? ((await this.deps
@@ -925,6 +928,7 @@ export class WorkflowCrudService {
       logger: this.deps.logger,
       // Only the managed workflows service creates managed workflows, through prepareWorkflowDocumentForStorage.
       isManaged: false,
+      checkSecrets: this.deps.secretsEnabled,
     });
     Object.assign(workflowData, pickTemplateOriginFields(options?.templateOrigin));
 
@@ -1029,6 +1033,7 @@ export class WorkflowCrudService {
           triggerDefinitions,
           logger: this.deps.logger,
           isManaged: false,
+          checkSecrets: this.deps.secretsEnabled,
         });
 
         if (profileId) {
@@ -1247,6 +1252,10 @@ export class WorkflowCrudService {
           workflow.enabled !== undefined && workflow.enabled !== existingSource.enabled;
 
         if (yamlResult) {
+          assertGlobalWorkflowUsesNoSecrets({
+            yaml: yamlResult.workflowYaml,
+            spaceId: existingSource.spaceId,
+          });
           updatedData = {
             ...updatedData,
             yaml: yamlResult.workflowYaml,
@@ -1336,6 +1345,7 @@ export class WorkflowCrudService {
       triggerDefinitions: this.deps.workflowsExtensions?.getAllTriggerDefinitions() ?? [],
       workflowId,
       isManaged,
+      checkSecrets: this.deps.secretsEnabled,
       logger,
     });
   }

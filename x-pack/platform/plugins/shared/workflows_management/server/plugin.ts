@@ -41,6 +41,7 @@ import type {
   WorkflowsServerPluginStartDeps,
 } from './types';
 import { registerUISettings } from './ui_settings';
+import { SECRETS_CAPABILITIES_ID } from '../common';
 import { stepSchemas } from '../common/step_schemas';
 
 export class WorkflowsPlugin implements Plugin<
@@ -88,6 +89,10 @@ export class WorkflowsPlugin implements Plugin<
         secrets: plugins.secrets !== undefined,
       })
     );
+    // Not a privilege: tells the editor of every user whether secrets are enabled, to suggest and check them.
+    core.capabilities.registerProvider(() => ({
+      [SECRETS_CAPABILITIES_ID]: { enabled: plugins.secrets !== undefined },
+    }));
 
     // `workflow-page` is a work-in-progress saved object type: it is registered only with
     // `workflowsManagement.pages.enabled`, so its shape can change until pages graduate.
