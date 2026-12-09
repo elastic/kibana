@@ -176,6 +176,13 @@ export {
   createToolCallsEvaluator,
   createEstimatedCostEvaluator,
   ESTIMATED_COST_EVALUATOR_NAME,
+  estimateCostUsd,
+  getModelPrice,
+  getTokenRates,
+  PRICE_TABLE_VERSION,
+  type ModelPrice,
+  type TokenRates,
+  type TokenUsage,
 } from './src/evaluators/trace_based';
 export { getGitMetadata, type GitMetadata } from './src/utils/git_metadata';
 

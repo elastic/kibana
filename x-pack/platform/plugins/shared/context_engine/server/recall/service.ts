@@ -109,11 +109,13 @@ const toSessionMemoryRecallResult = ({
   revisedAt,
   content,
   attributes,
+  occurredAt,
 }: SessionMemory): SessionMemoryRecallResult => ({
   id,
   session_id: sessionId,
   source: 'session_memory',
-  date: revisedAt,
+  // When the memory happened, if it was saved with that, else when it was saved.
+  date: occurredAt ?? revisedAt,
   content,
   ...(Object.keys(attributes).length > 0 ? { attributes: { ...attributes } } : {}),
 });

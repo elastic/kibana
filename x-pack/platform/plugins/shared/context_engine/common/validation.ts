@@ -107,6 +107,12 @@ export const validateRelativeSignalWindow = (value: string): string | undefined 
 export const validateNonBlank = (value: string): string | undefined =>
   value.trim().length > 0 ? undefined : 'must not be blank';
 
+/** Normalizes a date and time `Date.parse` can read to UTC ISO 8601, or returns `undefined` when it cannot. */
+export const toIsoDate = (value: string): string | undefined => {
+  const time = Date.parse(value);
+  return Number.isNaN(time) ? undefined : new Date(time).toISOString();
+};
+
 /** Returns a translated error message for a value `Date.parse` cannot read, or `undefined` when valid. */
 export const validateDate = (value: string): string | undefined =>
   Number.isNaN(Date.parse(value))

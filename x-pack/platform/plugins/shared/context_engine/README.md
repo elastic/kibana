@@ -458,10 +458,14 @@ POST /api/context_engine/memory/_remember
 ```
 
 `session_id` and `content` are required. Pass `id` to revise an existing memory. The revision
-replaces the memory in full, and the route returns 404 if the memory does not exist, was
+replaces the memory in full, except that it keeps the memory's `occurred_at` unless it sends a new
+one, and the route returns 404 if the memory does not exist, was
 forgotten, or belongs to another user or space. Without `id`, the route generates a new UUID.
 `ai_index_ids` lists the AI indices that dreaming promotes the memory into. `attributes` is a
-map of string hints for dreaming.
+map of string hints for dreaming. `occurred_at` is an optional ISO 8601 date and time for when
+the memory happened, for a memory you import from the past. Dreaming works relative dates in
+the memory ("yesterday") out from it instead of from when the memory was saved. Without it, the
+save time stands in.
 
 The route returns `202` with `{ "id": "..." }` and writes the memory in the background, because
 `semantic_text` inference runs inside the index request. The memory becomes searchable after
