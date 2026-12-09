@@ -69,6 +69,7 @@ import { teamPath } from '../../common/ownership_urls';
 import { NightshiftHeader } from './header';
 import { useDetectionSetupBanner } from './use_detection_setup_banner';
 import { useInvestigationsTimeRange } from './use_investigations_time_range';
+import { ScanLearnedCards } from './scan_learned_cards';
 
 function isSeverity(value: string | undefined): value is Severity {
   return SEVERITY_OPTIONS.some((severity) => severity === value);
@@ -529,6 +530,8 @@ export function NightshiftApp({
         needsYouCount={needsYouCount}
         severityCounts={severityCounts}
       />
+
+      <ScanLearnedCards />
 
       {selectedTeamName && thingsToConfirm > 0 && (
         <EuiFlexGroup

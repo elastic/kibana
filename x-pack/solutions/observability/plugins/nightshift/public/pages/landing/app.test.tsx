@@ -33,6 +33,9 @@ jest.mock('../../components/entities/investigation/use_investigation_assignees',
   useInvestigationAssignees: () => () => null,
 }));
 jest.mock('./use_detection_setup_banner');
+jest.mock('../../data/source_scan/use_scans', () => ({
+  useScans: () => ({ connectors: [], anyRunning: false, anyFailedRecently: false }),
+}));
 jest.mock('../../components/ui/time_range_picker', () => ({
   NightshiftTimeRangePicker: ({
     start,

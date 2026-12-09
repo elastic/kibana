@@ -102,6 +102,12 @@ jest.mock('../components/start_investigation_panel', () => ({
   ),
 }));
 jest.mock('../hooks/use_kibana', () => ({ useKibana: jest.fn() }));
+jest.mock('../data/source_scan/use_scans', () => ({
+  useScans: () => ({ connectors: [], anyRunning: false, anyFailedRecently: false }),
+  useStartScan: () => ({ start: jest.fn() }),
+  useStopScan: () => ({ stop: jest.fn() }),
+}));
+jest.mock('../data/source_scan/scan_toast', () => ({ useScanFinishedToasts: jest.fn() }));
 jest.mock('../hooks/use_developer_mode', () => ({
   useDeveloperMode: () => ({
     isDeveloperMode: false,

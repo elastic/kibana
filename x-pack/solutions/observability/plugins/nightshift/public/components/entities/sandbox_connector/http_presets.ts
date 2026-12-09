@@ -148,7 +148,7 @@ export const buildHttpPresetConnector = (
 export const getHttpPreset = (id: string): HttpPreset | undefined =>
   HTTP_PRESETS.find((preset) => preset.id === id);
 
-const presetOf = (connector: SandboxConnector): HttpPreset | undefined =>
+export const presetOf = (connector: SandboxConnector): HttpPreset | undefined =>
   connector.connector_type_id === HTTP_CONNECTOR_TYPE_ID
     ? HTTP_PRESETS.find(({ matches }) => matches.test(connector.name) || matches.test(connector.id))
     : undefined;

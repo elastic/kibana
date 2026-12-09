@@ -39,6 +39,16 @@ import {
   noAgentPermissionReason,
   useAgentConnectors,
 } from '../../../data/sandbox_connectors/use_agent_connectors';
+import { useScans, useStartScan, useStopScan } from '../../../data/source_scan/use_scans';
+import { useAskNightshiftMessage } from '../../../pages/knowledge/wiki/use_ask_nightshift';
+import { sourceLabel } from '../../../data/source_scan/scan_summary';
+import {
+  askAboutSource,
+  ConnectorScanActions,
+  ConnectorScanLine,
+  connectorTypeLabel,
+  scanSourceOf,
+} from './connector_scan';
 import { useEditConnector } from './use_edit_connector';
 import { getConnectorTypeIcon } from './connector_type_icon';
 import { SandboxConnectorsError } from './sandbox_connectors_error';
@@ -120,6 +130,10 @@ export function SandboxConnectorsTable(): React.ReactElement | null {
   const agent = useAgentConnectors();
   const { canEdit, openEdit, editFlyout } = useEditConnector();
   const { canEditAgent, unassign, updatingId } = agent;
+  const { connectors: scans } = useScans();
+  const { start, isStarting } = useStartScan();
+  const { stop } = useStopScan();
+  const ask = useAskNightshiftMessage();
 
   const columns = useMemo((): Array<EuiBasicTableColumn<SandboxConnector>> => {
     const modelOf = (typeId: string) => (registry?.has(typeId) ? registry.get(typeId) : undefined);
@@ -129,42 +143,52 @@ export function SandboxConnectorsTable(): React.ReactElement | null {
         name: i18n.translate('xpack.nightshift.sandboxConnectors.nameColumn', {
           defaultMessage: 'Name',
         }),
-        width: '54%',
+        width: '46%',
         render: (name: string, connector) => (
-          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-            <EuiFlexItem grow={false}>
-              <EuiIcon
-                type={getConnectorTypeIcon(connector.connector_type_id, registry)}
-                size="m"
-                aria-hidden={true}
-              />
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              {canEdit ? (
-                <EuiLink
-                  onClick={() => openEdit(connector)}
-                  data-test-subj={`nightshiftConnectorName-${connector.id}`}
-                  {...getEbtProps({
-                    action: NIGHTSHIFT_EBT_ACTIONS.EDIT_CONNECTOR,
-                    element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
-                  })}
-                >
-                  {name}
-                </EuiLink>
-              ) : (
-                name
-              )}
-            </EuiFlexItem>
-            {connector.is_preconfigured && (
+          <>
+            <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
               <EuiFlexItem grow={false}>
-                <EuiBadge color="hollow">
-                  {i18n.translate('xpack.nightshift.sandboxConnectors.preconfiguredBadge', {
-                    defaultMessage: 'Preconfigured',
-                  })}
-                </EuiBadge>
+                <EuiIcon
+                  type={getConnectorTypeIcon(connector.connector_type_id, registry)}
+                  size="m"
+                  aria-hidden={true}
+                />
               </EuiFlexItem>
-            )}
-          </EuiFlexGroup>
+              <EuiFlexItem grow={false}>
+                {canEdit ? (
+                  <EuiLink
+                    onClick={() => openEdit(connector)}
+                    data-test-subj={`nightshiftConnectorName-${connector.id}`}
+                    {...getEbtProps({
+                      action: NIGHTSHIFT_EBT_ACTIONS.EDIT_CONNECTOR,
+                      element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+                    })}
+                  >
+                    {name}
+                  </EuiLink>
+                ) : (
+                  name
+                )}
+              </EuiFlexItem>
+              {connector.is_preconfigured && (
+                <EuiFlexItem grow={false}>
+                  <EuiBadge color="hollow">
+                    {i18n.translate('xpack.nightshift.sandboxConnectors.preconfiguredBadge', {
+                      defaultMessage: 'Preconfigured',
+                    })}
+                  </EuiBadge>
+                </EuiFlexItem>
+              )}
+            </EuiFlexGroup>
+            <ConnectorScanLine
+              connector={connector}
+              scan={scans.find((entry) => entry.connector_id === connector.id)}
+              onRescan={() => {
+                const source = scanSourceOf(connector);
+                if (source) start(source, connector.id);
+              }}
+            />
+          </>
         ),
       },
       {
@@ -172,51 +196,85 @@ export function SandboxConnectorsTable(): React.ReactElement | null {
         name: i18n.translate('xpack.nightshift.sandboxConnectors.typeColumn', {
           defaultMessage: 'Type',
         }),
-        width: '36%',
-        render: (typeId: string) => modelOf(typeId)?.actionTypeTitle ?? typeId,
+        width: '24%',
+        render: (typeId: string, connector: SandboxConnector) =>
+          connectorTypeLabel(connector, modelOf(typeId)?.actionTypeTitle),
       },
       {
         name: i18n.translate('xpack.nightshift.sandboxConnectors.actionsColumn', {
           defaultMessage: 'Actions',
         }),
-        width: '10%',
+        width: '30%',
         align: 'right',
         render: (connector: SandboxConnector) => {
           const disableLabel = i18n.translate('xpack.nightshift.sandboxConnectors.disableAction', {
             defaultMessage: 'Disable {name} for Elastic nightshift',
             values: { name: connector.name },
           });
+          const source = scanSourceOf(connector);
+          const scan = scans.find((entry) => entry.connector_id === connector.id);
           return (
-            <EuiToolTip
-              content={
-                canEditAgent
-                  ? i18n.translate('xpack.nightshift.sandboxConnectors.disableTooltip', {
-                      defaultMessage: 'Disable for Elastic nightshift',
-                    })
-                  : noAgentPermissionReason
-              }
-              disableScreenReaderOutput
-            >
-              <EuiButtonIcon
-                iconType="trash"
-                color="danger"
-                aria-label={disableLabel}
-                isLoading={updatingId === connector.id}
-                isDisabled={!canEditAgent}
-                onClick={() => unassign(connector)}
-                data-test-subj={`nightshiftConnectorRemove-${connector.id}`}
-                {...getEbtProps({
-                  action: NIGHTSHIFT_EBT_ACTIONS.TOGGLE_SANDBOX_CONNECTOR,
-                  element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
-                  detail: NIGHTSHIFT_EBT_DETAILS.DISABLE,
-                })}
-              />
-            </EuiToolTip>
+            <EuiFlexGroup gutterSize="none" responsive={false} justifyContent="flexEnd">
+              <EuiFlexItem grow={false}>
+                <ConnectorScanActions
+                  connector={connector}
+                  source={source}
+                  scan={scan}
+                  isBusy={isStarting}
+                  onAsk={
+                    ask
+                      ? () => ask(askAboutSource(source ? sourceLabel(source) : connector.name))
+                      : undefined
+                  }
+                  onRescan={() => source && start(source, connector.id)}
+                  onStop={() => scan && stop(scan.latest)}
+                />
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiToolTip
+                  content={
+                    canEditAgent
+                      ? i18n.translate('xpack.nightshift.sandboxConnectors.disableTooltip', {
+                          defaultMessage: 'Disable for Elastic nightshift',
+                        })
+                      : noAgentPermissionReason
+                  }
+                  disableScreenReaderOutput
+                >
+                  <EuiButtonIcon
+                    iconType="trash"
+                    color="danger"
+                    aria-label={disableLabel}
+                    isLoading={updatingId === connector.id}
+                    isDisabled={!canEditAgent}
+                    onClick={() => unassign(connector)}
+                    data-test-subj={`nightshiftConnectorRemove-${connector.id}`}
+                    {...getEbtProps({
+                      action: NIGHTSHIFT_EBT_ACTIONS.TOGGLE_SANDBOX_CONNECTOR,
+                      element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+                      detail: NIGHTSHIFT_EBT_DETAILS.DISABLE,
+                    })}
+                  />
+                </EuiToolTip>
+              </EuiFlexItem>
+            </EuiFlexGroup>
           );
         },
       },
     ];
-  }, [canEdit, canEditAgent, updatingId, openEdit, registry, unassign]);
+  }, [
+    canEdit,
+    canEditAgent,
+    updatingId,
+    openEdit,
+    registry,
+    unassign,
+    scans,
+    start,
+    stop,
+    isStarting,
+    ask,
+  ]);
 
   if (isLoading || agent.isLoading) return <EuiLoadingSpinner size="m" />;
   if (agent.error && isHttpNotFoundError(agent.error)) {

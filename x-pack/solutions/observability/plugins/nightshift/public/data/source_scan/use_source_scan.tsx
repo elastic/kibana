@@ -5,15 +5,13 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useRef } from 'react';
-import { EuiButton } from '@elastic/eui';
+import { useCallback } from 'react';
 import { i18n } from '@kbn/i18n';
-import { toMountPoint } from '@kbn/react-kibana-mount';
 import { useMutation, useQuery, useQueryClient } from '@kbn/react-query';
 import type { ScanSource, SourceScanStatus } from '@kbn/nightshift-investigations-plugin/common';
 import { getFormattedError } from '../../common/errors';
 import { useKibana } from '../../hooks/use_kibana';
-import { describeDone, reviewPath } from './scan_summary';
+import { SCANS_KEY } from './use_scans';
 
 /** How often a running scan is asked how far it got. */
 export const SCAN_POLL_MS = 2000;
@@ -53,6 +51,7 @@ export const useStartSourceScan = () => {
       }),
     onSuccess: ({ status }, { source }) => {
       queryClient.setQueryData(scanKey(source), { status });
+      void queryClient.invalidateQueries({ queryKey: SCANS_KEY });
     },
     onError: (error, { source }) => {
       notifications.toasts.addError(getFormattedError(error), {
@@ -74,56 +73,11 @@ export const useStartSourceScan = () => {
 };
 
 /**
- * Status of one source's scan, and a toast with a Review action when a scan this page watched
- * finishes. A scan that was already finished when the page opened does not toast again.
+ * Status of one source's scan. The finished toast lives in the app shell (scan_toast.tsx), so it
+ * fires on any page, once.
  */
 export const useSourceScan = (source: ScanSource) => {
-  const services = useKibana().services;
-  const { notifications, appParams } = services;
   const query = useSourceScanStatus(source);
   const status: SourceScanStatus | undefined = query.data?.status ?? undefined;
-  const watchedRunning = useRef<string | undefined>();
-
-  useEffect(() => {
-    if (!status) return;
-    if (status.state === 'running') {
-      watchedRunning.current = status.scan_id;
-      return;
-    }
-    if (watchedRunning.current !== status.scan_id) return;
-    watchedRunning.current = undefined;
-    if (status.state === 'failed') {
-      notifications.toasts.addDanger({
-        title: i18n.translate('xpack.nightshift.sourceScan.failedToast', {
-          defaultMessage: 'The {source} scan failed',
-          values: { source },
-        }),
-        text: status.error,
-      });
-      return;
-    }
-    notifications.toasts.addSuccess({
-      title: i18n.translate('xpack.nightshift.sourceScan.doneToast', {
-        defaultMessage: '{source} scan finished',
-        values: { source },
-      }),
-      text: toMountPoint(
-        <>
-          <p>{describeDone(status)}</p>
-          <EuiButton
-            size="s"
-            onClick={() => appParams?.history.push(reviewPath(status))}
-            data-test-subj="nightshiftScanToastReview"
-          >
-            {i18n.translate('xpack.nightshift.sourceScan.review', {
-              defaultMessage: 'Review suggestions',
-            })}
-          </EuiButton>
-        </>,
-        services
-      ),
-    });
-  }, [status, source, notifications.toasts, appParams, services]);
-
   return { status, isLoading: query.isLoading };
 };

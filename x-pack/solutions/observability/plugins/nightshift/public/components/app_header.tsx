@@ -13,6 +13,15 @@ import type { AppMenuConfig, AppMenuRunActionParams } from '@kbn/core-chrome-app
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../common/ebt_constants';
+import { ScanIndicator } from './scan_indicator';
+
+// The indicator renders nothing when idle, so the badge is always safe to pass.
+const scanBadges = [
+  {
+    label: 'scans',
+    renderCustomBadge: () => <ScanIndicator />,
+  },
+];
 
 const nightshiftPageTitle = i18n.translate('xpack.nightshift.pageTitle', {
   defaultMessage: 'Elastic nightshift',
@@ -269,6 +278,7 @@ export function NightshiftAppHeader({
       }
       back={back}
       tabs={tabs}
+      badges={scanBadges}
       menu={hideMenu ? undefined : menu}
       docLink={hideMenu ? '' : undefined}
       spacing="compact"

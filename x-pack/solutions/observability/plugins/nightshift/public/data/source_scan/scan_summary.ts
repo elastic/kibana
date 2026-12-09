@@ -106,3 +106,36 @@ export const wikiPath = (status: SourceScanStatus): string | undefined =>
   status.counts.wiki_pages > 0
     ? `/knowledge/wiki?${new URLSearchParams({ source: status.connector_id }).toString()}`
     : undefined;
+
+const SOURCE_LABELS: Readonly<Record<ScanSource, string>> = {
+  github: 'GitHub',
+  rootly: 'Rootly',
+  pagerduty: 'PagerDuty',
+};
+
+/** "GitHub", "Rootly", "PagerDuty". */
+export const sourceLabel = (source: ScanSource): string => SOURCE_LABELS[source];
+
+/** "53 teams, 417 services": what a scan found, without a lead-in. Empty when nothing. */
+export const countsSummary = (status: SourceScanStatus): string =>
+  found(status.source, status.counts).join(', ');
+
+/** "140 services, 23 need an owner" for the finished toast and the Home card. */
+export const describeFinishedBrief = (status: SourceScanStatus): string => {
+  const needOwner = status.counts.services_needing_owner;
+  return [
+    countsSummary(status),
+    needOwner > 0
+      ? i18n.translate('xpack.nightshift.sourceScan.needOwnerBrief', {
+          defaultMessage: '{count} need an owner',
+          values: { count: needOwner },
+        })
+      : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+};
+
+/** The wiki list narrowed to the entries one scan wrote (Learned in). */
+export const learnedInPath = (scanId: string): string =>
+  `/knowledge/wiki?${new URLSearchParams({ learned_in: scanId }).toString()}`;

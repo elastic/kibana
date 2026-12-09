@@ -34,6 +34,7 @@ import {
 } from '../components/app_header';
 import { useIntroBannerDismissal } from '../components/use_intro_banner_dismissal';
 import { useSignificantEventsAvailability } from '../data/availability/use_significant_events_availability';
+import { useScanFinishedToasts } from '../data/source_scan/scan_toast';
 import {
   isNightshiftSetUp,
   useInvestigatorServiceAccount,
@@ -379,6 +380,9 @@ export function NightshiftPage(): React.ReactElement | null {
     ],
     { serverless }
   );
+
+  // A scan finishing is announced on whichever page is open.
+  useScanFinishedToasts();
 
   useExecutionContext(executionContext, {
     type: 'application',

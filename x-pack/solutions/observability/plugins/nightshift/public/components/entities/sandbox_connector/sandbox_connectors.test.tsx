@@ -12,6 +12,7 @@ import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { SandboxConnector } from '@kbn/nightshift-investigations-plugin/common';
 import { fetchConnector } from '@kbn/alerts-ui-shared/src/common/apis/fetch_connector';
 import { useKibana } from '../../../hooks/use_kibana';
+import { makeConnectorScans, makeScan } from '../../../data/source_scan/test_utils';
 import { ManageConnectorsMenu, SandboxConnectorsTable } from './sandbox_connectors';
 
 jest.mock('../../../hooks/use_kibana', () => ({ useKibana: jest.fn() }));
@@ -53,6 +54,8 @@ const setup = ({
   canManageAgents = true,
   withTriggersActionsUi = true,
   ui = <SandboxConnectorsTable />,
+  scans = [],
+  anyRunning = false,
 }: {
   connectors: SandboxConnector[];
   assigned?: string[];
@@ -63,8 +66,14 @@ const setup = ({
   canManageAgents?: boolean;
   withTriggersActionsUi?: boolean;
   ui?: React.ReactElement;
+  scans?: ReturnType<typeof makeConnectorScans>[];
+  anyRunning?: boolean;
 }) => {
-  const fetch = jest.fn().mockResolvedValue({ connectors });
+  const fetch = jest.fn(async (route: string) =>
+    route === 'GET /internal/nightshift/scans'
+      ? { connectors: scans, any_running: anyRunning, any_failed_recently: false }
+      : { connectors }
+  );
   if (fetchError) fetch.mockRejectedValueOnce(fetchError);
   const agent = () => ({
     configuration: { connector_ids: assigned },
@@ -137,6 +146,59 @@ const expectRemoved = (agents: { removeConnectorFromAgent: jest.Mock }, connecto
       connectorId,
     })
   );
+
+describe('SandboxConnectorsTable scans', () => {
+  const githubConnector = (): SandboxConnector => ({
+    id: 'gh',
+    name: 'elastic read all .github',
+    connector_type_id: '.github',
+    is_preconfigured: false,
+  });
+
+  it('shows a readable type and a quiet status line under a scanned connector', async () => {
+    setup({
+      connectors: [githubConnector(), connector('plain')],
+      scans: [makeConnectorScans(makeScan())],
+    });
+    const table = await screen.findByTestId('nightshiftSandboxConnectorsTable');
+    expect(table).toHaveTextContent('GitHub');
+    expect(await screen.findByTestId('nightshiftConnectorScan-gh')).toHaveTextContent(
+      'Scanned 2 hours ago · 53 teams, 417 services'
+    );
+    expect(screen.queryByTestId('nightshiftConnectorScan-plain')).not.toBeInTheDocument();
+  });
+
+  it('rescans and stops through the scan routes', async () => {
+    const { fetch } = setup({
+      connectors: [githubConnector()],
+      scans: [makeConnectorScans(makeScan({ state: 'running', counts: { repos: 120 } }))],
+      anyRunning: true,
+    });
+    fireEvent.click(await screen.findByTestId('nightshiftConnectorStop-gh'));
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        'POST /internal/nightshift/sources/{source}/_scan/{scan_id}/_stop',
+        expect.objectContaining({ params: { path: { source: 'github', scan_id: 'scan-1' } } })
+      )
+    );
+  });
+
+  it('starts a rescan for a finished scan', async () => {
+    const { fetch } = setup({
+      connectors: [githubConnector()],
+      scans: [makeConnectorScans(makeScan())],
+    });
+    fireEvent.click(await screen.findByTestId('nightshiftConnectorRescan-gh'));
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        'POST /internal/nightshift/sources/{source}/_scan',
+        expect.objectContaining({
+          params: { path: { source: 'github' }, body: { connector_id: 'gh' } },
+        })
+      )
+    );
+  });
+});
 
 describe('SandboxConnectorsTable', () => {
   it('lists the connectors assigned to the agent with their type and preconfigured badge', async () => {
@@ -228,7 +290,9 @@ describe('SandboxConnectorsTable', () => {
     fireEvent.click(screen.getByTestId('nightshiftSandboxConnectorsErrorRetry'));
 
     expect(await screen.findByText('Connector github')).toBeInTheDocument();
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(
+      fetch.mock.calls.filter(([route]) => route === 'GET /internal/nightshift/sandbox_connectors')
+    ).toHaveLength(2);
   });
 
   it('points to onboarding when Nightshift is not enabled in the space', async () => {
