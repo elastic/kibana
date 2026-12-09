@@ -23,6 +23,7 @@ const DEFAULT_ATTACKS_PAGE_FILTERS: FilterControlConfig[] = [
     title: 'Status',
     field_name: 'kibana.alert.workflow_status',
     selected_options: ['open'],
+    ignore_validations: false,
     persist: true,
     display_settings: {
       hide_action_bar: true,

@@ -25,6 +25,7 @@ export const DEFAULT_DETECTION_PAGE_FILTERS: FilterControlConfig[] = [
     title: 'Status',
     field_name: 'kibana.alert.workflow_status',
     selected_options: ['open'],
+    ignore_validations: false,
     display_settings: {
       hide_action_bar: true,
       hide_exists: true,

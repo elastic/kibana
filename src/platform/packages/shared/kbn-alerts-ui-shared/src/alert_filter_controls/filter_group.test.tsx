@@ -10,8 +10,11 @@
 import { FilterGroup } from './filter_group';
 import type { FC } from 'react';
 import React from 'react';
-import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, fireEvent, waitFor } from '@testing-library/react';
+import { BehaviorSubject } from 'rxjs';
 import { OPTIONS_LIST_CONTROL } from '@kbn/controls-constants';
+import { ControlGroupRenderer } from '@kbn/control-group-renderer';
+import { useInitialControlGroupState } from '@kbn/control-group-renderer/src/use_initial_control_group_state';
 import type {
   ControlGroupRendererApi,
   ControlGroupRuntimeState,
@@ -752,5 +755,58 @@ describe(' Filter Group Component ', () => {
         );
       });
     });
+  });
+});
+
+describe('Filter Group validation settings', () => {
+  const getEffectiveIgnoreValidations = (defaultControls: FilterGroupProps['defaultControls']) => {
+    render(<TestComponent defaultControls={defaultControls} />);
+
+    const { getCreationOptions } = (ControlGroupRenderer as unknown as jest.Mock).mock.calls[0][0];
+    // run the creation options through the renderer hook, which turns group level settings into
+    // the per control settings that the options list controls are created with
+    const { result } = renderHook(() =>
+      useInitialControlGroupState(getCreationOptions, {
+        current: new BehaviorSubject({}),
+      })
+    );
+
+    return waitFor(() => {
+      expect(result.current.initialState).toBeDefined();
+    }).then(() =>
+      Object.values(result.current.initialState?.initialChildControlState ?? {}).reduce<
+        Record<string, boolean | undefined>
+      >((acc, panel) => {
+        const { field_name: fieldName, ignore_validations: ignoreValidations } = panel as {
+          field_name: string;
+          ignore_validations?: boolean;
+        };
+        acc[fieldName] = ignoreValidations;
+        return acc;
+      }, {})
+    );
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    global.localStorage.clear();
+  });
+
+  it('lets a default control keep validating its selections, so a selection without data can be removed', async () => {
+    const ignoreValidations = await getEffectiveIgnoreValidations([
+      { field_name: 'kibana.alert.workflow_status', ignore_validations: false, persist: true },
+      { field_name: 'host.name' },
+    ]);
+
+    expect(ignoreValidations['kibana.alert.workflow_status']).toBe(false);
+  });
+
+  it('keeps ignoring validations for controls that do not ask for them', async () => {
+    const ignoreValidations = await getEffectiveIgnoreValidations([
+      { field_name: 'kibana.alert.workflow_status', ignore_validations: false, persist: true },
+      { field_name: 'host.name' },
+    ]);
+
+    expect(ignoreValidations['host.name']).toBe(true);
   });
 });
