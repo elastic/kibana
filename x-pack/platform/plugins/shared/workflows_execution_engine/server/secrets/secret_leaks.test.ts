@@ -18,10 +18,10 @@ import {
   createMockWorkflowExecutionEngineConfig,
 } from '../execution_functions/execution_functions_test_utils';
 import { runWorkflow } from '../execution_functions/run_workflow';
-import { workflowsExecutionEngineMock } from '../mocks';
 import { createMockWorkflowDataClient } from '../repositories/data_access_layer/mocks';
 import { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import { publishWorkflowExecutionFinished } from '../topics/publish_workflow_execution_finished';
+import type { WorkflowsExecutionEnginePluginStart } from '../types';
 
 jest.mock('@kbn/workflows', () => ({
   ...jest.requireActual('@kbn/workflows'),
@@ -118,7 +118,19 @@ const runWorkflowWith = async ({
   jest.mocked(workflowExecutionRepository.getWorkflowExecutionById).mockResolvedValue(execution);
   const stepExecutionRepository = createMockStepExecutionRepository();
 
-  const engine = workflowsExecutionEngineMock.createStart();
+  const executionsIoDataClient = {
+    getByIds: jest.fn().mockResolvedValue({ items: [], missing: [] }),
+    bulkCreate: jest.fn().mockResolvedValue({ items: [], errors: false }),
+  };
+  const engine = {
+    __internalStorage: { executionsIoDataClient },
+    triggerEvents: {
+      emitEvent: jest.fn().mockResolvedValue(undefined),
+      isEnabled: true,
+      isLogEventsEnabled: true,
+      maxEventChainDepth: 10,
+    },
+  } as unknown as WorkflowsExecutionEnginePluginStart;
 
   await runWorkflow({
     workflowRunId: RUN_ID,
@@ -165,6 +177,7 @@ const runWorkflowWith = async ({
     ...Object.values(dependencies.taskManager),
     dependencies.coreStart.analytics.reportEvent,
     engine.triggerEvents.emitEvent,
+    executionsIoDataClient.bulkCreate,
   ].flatMap((fn) => (jest.isMockFunction(fn) ? fn.mock.calls : []));
   const sinks = inspect(
     [
