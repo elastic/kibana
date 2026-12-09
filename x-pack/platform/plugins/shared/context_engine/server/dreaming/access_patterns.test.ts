@@ -10,6 +10,7 @@ import {
   baseContent,
   keepVerifiedPatterns,
   renderContent,
+  withoutPatternsSection,
 } from './access_patterns';
 import type { DreamingOperation } from './resolve_change_set';
 
@@ -29,6 +30,18 @@ describe('access patterns', () => {
     );
     expect(baseContent(rendered)).toBe('Bob is an SRE.');
     expect(renderContent('Plain.', [])).toBe('Plain.');
+  });
+
+  it('leaves out of content only the section rendered from the given patterns', () => {
+    const patterns = [pattern('FROM a | LIMIT 1')];
+    const rendered = renderContent('Bob is an SRE.', patterns) ?? '';
+
+    expect(withoutPatternsSection(rendered, patterns)).toBe('Bob is an SRE.');
+    expect(withoutPatternsSection(renderContent(undefined, patterns) ?? '', patterns)).toBe('');
+    expect(withoutPatternsSection('Bob.\n\n## Access patterns\nAsk Bob first.', patterns)).toBe(
+      'Bob.\n\n## Access patterns\nAsk Bob first.'
+    );
+    expect(withoutPatternsSection(rendered, [])).toBe(rendered);
   });
 
   it('reads the patterns a KI carries, skipping malformed ones', () => {
