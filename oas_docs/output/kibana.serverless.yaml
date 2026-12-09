@@ -2701,13 +2701,14 @@ paths:
           required: false
           schema:
             type: boolean
-        - description: 'Adds `threads` to each conversation: its most recently created threads, newest first, and its total thread count.'
+        - description: Adds a `threads` object to each conversation. `threads.results` holds up to 5 of its most recently created threads, newest first, and `threads.total` is the number of threads the conversation has.
           in: query
           name: include_threads
           required: false
           schema:
             default: false
             type: boolean
+            x-state: Experimental; added in 9.7.0
       responses:
         '200':
           content:
@@ -2756,7 +2757,7 @@ paths:
                         user:
                           username: elastic
                 listConversationsWithThreadsExample:
-                  description: 'Example response with include_threads: each conversation carries its newest threads, newest first, and how many it has'
+                  description: "Example response with include_threads: `threads.results` holds up to 5 of each conversation's most recently created threads, newest first, and `threads.total` is how many it has"
                   value:
                     pagination:
                       page: 1
