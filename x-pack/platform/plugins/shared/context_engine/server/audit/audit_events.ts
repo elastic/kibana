@@ -162,6 +162,7 @@ export const improvementAuditEvent = ({
 
 export enum MemoryAuditAction {
   FORGET = 'memory_forget',
+  LIST = 'memory_list',
   RECALL = 'memory_recall',
   REMEMBER = 'memory_remember',
   SAVE_EVENT = 'memory_save_event',
@@ -190,6 +191,41 @@ export const memoryRecallAuditEvent = ({
       outcome: error ? 'failure' : 'success',
     },
     tags: [...stores],
+    ...(targetUserId !== undefined && { user: { target: { id: targetUserId } } }),
+    ...(error !== undefined && {
+      error: {
+        code: error.name,
+        message: error.message,
+      },
+    }),
+  };
+};
+
+export interface SessionMemoryListAuditEventParams {
+  sessionId?: string;
+  targetUserId?: string;
+  error?: Error;
+}
+
+/** Audits one request that lists session memories; core adds the caller, the space and the request id. */
+export const sessionMemoryListAuditEvent = ({
+  sessionId,
+  targetUserId,
+  error,
+}: SessionMemoryListAuditEventParams): AuditEvent => {
+  const listed =
+    sessionId !== undefined
+      ? `the session memories of session [id=${sessionId}]`
+      : 'session memories';
+
+  return {
+    message: error ? `Failed attempt to list ${listed}` : `User has listed ${listed}`,
+    event: {
+      action: MemoryAuditAction.LIST,
+      category: ['database'],
+      type: ['access'],
+      outcome: error ? 'failure' : 'success',
+    },
     ...(targetUserId !== undefined && { user: { target: { id: targetUserId } } }),
     ...(error !== undefined && {
       error: {
