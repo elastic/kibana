@@ -73,7 +73,12 @@ export const MetricSparkline = ({ series, isLoading }: MetricSparklineProps) => 
       {isLoading && !points ? (
         <EuiLoadingChart />
       ) : (
-        <EuiIcon type="chartLine" color="subdued" aria-hidden={true} />
+        <EuiIcon
+          type="chartLine"
+          color="subdued"
+          aria-hidden={true}
+          data-test-subj="entityInventoryMetricSparklineNoData"
+        />
       )}
     </div>
   );
