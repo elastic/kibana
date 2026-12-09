@@ -126,6 +126,35 @@ describe('getPageDefinition', () => {
 });
 
 describe('toPageDefinition', () => {
+  it('never sends a password default, at any depth', () => {
+    const definition = toPageDefinition({
+      type: 'page',
+      id: 'default',
+      title: 'Token',
+      inputs: {
+        type: 'object',
+        properties: {
+          token: { type: 'string', format: 'password', default: 'server-secret' },
+          default: { type: 'string', format: 'password', default: 'named-default' },
+          name: { type: 'string', default: 'Ada' },
+          creds: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { pin: { type: 'string', format: 'password', default: '1234' } },
+            },
+          },
+        },
+      },
+    } as PageTrigger);
+
+    const json = JSON.stringify(definition);
+    expect(json).not.toContain('server-secret');
+    expect(json).not.toContain('named-default');
+    expect(json).not.toContain('1234');
+    expect(definition.inputs?.properties?.name).toEqual({ type: 'string', default: 'Ada' });
+  });
+
   it('leaves out the optional keys the trigger does not set', () => {
     expect(toPageDefinition({ type: 'page', id: 'default', title: 'Only a title' })).toEqual({
       title: 'Only a title',

@@ -6,6 +6,7 @@
  */
 
 import {
+  EuiButton,
   EuiEmptyPrompt,
   EuiFlexGroup,
   EuiFlexItem,
@@ -46,6 +47,8 @@ import { pageWidgets } from './page_widgets';
 type LoadState =
   | { status: 'loading' }
   | { status: 'not_found' }
+  // A limit or a network error: the link can still work.
+  | { status: 'failed' }
   | { status: 'ready'; definition: WorkflowPageDefinition };
 
 // Two sentences, so each one starts its own line.
@@ -71,6 +74,8 @@ const getSubmitIssues = (
   const { body } = error as IHttpFetchError<{ attributes?: WorkflowPageSubmitErrorAttributes }>;
   return body?.attributes?.issues;
 };
+
+const isNotFound = (error: unknown): boolean => (error as IHttpFetchError).response?.status === 404;
 
 const ignoreValidationErrors = (): void => {};
 
@@ -106,6 +111,7 @@ export const PageApp = ({ http, page }: { http: HttpSetup; page: WorkflowPageRef
   const [submitError, setSubmitError] = useState<string>();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
     if (!page) {
@@ -116,11 +122,13 @@ export const PageApp = ({ http, page }: { http: HttpSetup; page: WorkflowPageRef
     http
       .get<WorkflowPageDefinition>(getWorkflowPageApiPath(page))
       .then((definition) => isMounted && setLoadState({ status: 'ready', definition }))
-      .catch(() => isMounted && setLoadState({ status: 'not_found' }));
+      .catch(
+        (error) => isMounted && setLoadState({ status: isNotFound(error) ? 'not_found' : 'failed' })
+      );
     return () => {
       isMounted = false;
     };
-  }, [http, page]);
+  }, [http, page, loadAttempt]);
 
   const definition = loadState.status === 'ready' ? loadState.definition : undefined;
   const inputs = definition?.inputs;
@@ -176,6 +184,37 @@ export const PageApp = ({ http, page }: { http: HttpSetup; page: WorkflowPageRef
                 'This page does not exist or is offline. Ask the person who shared the link for a new one.',
             })}
           </p>
+        }
+      />
+    );
+  } else if (loadState.status === 'failed') {
+    content = (
+      <EuiEmptyPrompt
+        iconType="warning"
+        data-test-subj="workflowPageLoadFailed"
+        title={
+          <h1>
+            {i18n.translate('workflowsPages.loadFailedTitle', {
+              defaultMessage: 'The page could not load',
+            })}
+          </h1>
+        }
+        body={
+          <p>
+            {i18n.translate('workflowsPages.loadFailedBody', {
+              defaultMessage: 'Wait a moment, then try again.',
+            })}
+          </p>
+        }
+        actions={
+          <EuiButton
+            onClick={() => {
+              setLoadState({ status: 'loading' });
+              setLoadAttempt((attempt) => attempt + 1);
+            }}
+          >
+            {i18n.translate('workflowsPages.loadFailedRetry', { defaultMessage: 'Try again' })}
+          </EuiButton>
         }
       />
     );
