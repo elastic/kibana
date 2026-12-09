@@ -42,6 +42,19 @@ describe('InfoBlocks', () => {
     expect(icons).toHaveLength(1);
   });
 
+  it('keeps the title text visible beside the question icon', () => {
+    render(
+      <InfoBlocks
+        items={[
+          { title: 'Responsible', titleTooltip: 'The team that acts on it.', value: 'Kibana' },
+        ]}
+      />
+    );
+
+    // The label must be real text in the DOM, not a truncation placeholder that measures to zero.
+    expect(screen.getByText('Responsible')).toBeInTheDocument();
+  });
+
   it('puts six blocks in three columns, two rows', () => {
     expect(resolveMaxColumns(6)).toBe(3);
   });

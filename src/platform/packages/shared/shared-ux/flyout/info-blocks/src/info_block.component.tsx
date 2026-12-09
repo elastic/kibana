@@ -76,9 +76,26 @@ export const InfoBlock: FunctionComponent<InfoBlockProps> = ({
   return (
     <div {...rest} data-test-subj={dataTestSubj ?? 'infoBlock'} css={memoizedStyles.block}>
       <dt css={titleTooltip ? memoizedStyles.title : undefined}>
-        <EuiText size="xs" color="subdued" css={titleTooltip ? { minWidth: 0 } : undefined}>
-          <EuiTextTruncate text={title} />
-        </EuiText>
+        {titleTooltip ? (
+          // EuiTextTruncate measures its container, which has no width beside the icon in a flex
+          // row, so it collapses to nothing. Plain CSS ellipsis keeps the label visible.
+          <EuiText
+            size="xs"
+            color="subdued"
+            css={{
+              minWidth: 0,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {title}
+          </EuiText>
+        ) : (
+          <EuiText size="xs" color="subdued">
+            <EuiTextTruncate text={title} />
+          </EuiText>
+        )}
         {titleTooltip ? (
           <EuiIconTip
             type="question"
