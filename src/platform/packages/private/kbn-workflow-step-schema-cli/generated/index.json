@@ -2,6 +2,7 @@
   "connectorTypes": [
     ".1password",
     ".abuseipdb",
+    ".active_directory",
     ".alienvault-otx",
     ".amazon_s3",
     ".ansible_controller",
@@ -145,6 +146,16 @@
     "abuseipdb.getBlacklist",
     "abuseipdb.getIpInfo",
     "abuseipdb.reportIp",
+    "active_directory.addToGroup",
+    "active_directory.disableUser",
+    "active_directory.enableUser",
+    "active_directory.forcePasswordChange",
+    "active_directory.getEntry",
+    "active_directory.getUserGroups",
+    "active_directory.removeFromGroup",
+    "active_directory.resetPassword",
+    "active_directory.searchEntries",
+    "active_directory.unlockAccount",
     "ai.agent",
     "ai.attachment.add",
     "ai.attachment.delete",
@@ -1874,11 +1885,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "204920f9bf048f18547d886614221edae545814f22bf9fcecc0dc29ec1b825fb"
+      "sha256": "77155fd9f6110c62764bb96fc7d5f40d57de8703e2f9cb18fccf8ab18d336d21"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "036599232a5305d5a13c83d2ba71ee2c3d21dc69f4a1ea301c97f14ffe0dc635"
+      "sha256": "b4d236c02f5098150bf5c6a7f489018a34bf024bb81cb7396062bdc3a58f3a82"
     }
   }
 }
