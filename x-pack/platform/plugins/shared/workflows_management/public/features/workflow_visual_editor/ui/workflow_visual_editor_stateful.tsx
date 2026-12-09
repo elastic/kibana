@@ -85,6 +85,7 @@ import {
 } from '../../actions_menu_popover';
 import { collectStepsByName } from '../lib/collect_steps';
 import { getStepScope } from '../lib/get_step_scope';
+import { isInLoopBody } from '../lib/is_in_loop_body';
 import { isStructuralFragmentChange } from '../lib/is_structural_fragment_change';
 import { resolveExternalStepFragment } from '../lib/resolve_external_step_fragment';
 import { rewriteStepReferences } from '../lib/rewrite_step_references';
@@ -260,10 +261,19 @@ const triggerFragmentFor = (triggerType: string): string => {
 
 /** Maps a graph insertion context to the simplified menu context mode. */
 const toMenuInsertionContext = (
-  ctx: WorkflowGraphInsertionContext
+  ctx: WorkflowGraphInsertionContext,
+  steps: unknown
 ): ActionsMenuInsertionContext => {
   if (ctx.mode === 'trigger') return { mode: 'trigger' };
   if (ctx.mode === 'fallback') return { mode: 'error' };
+  // Break and Continue are only valid inside a loop body.
+  if (ctx.mode === 'after') return { mode: 'step', insideLoop: isInLoopBody(steps, ctx.stepName) };
+  if (ctx.mode === 'branch') {
+    return {
+      mode: 'step',
+      insideLoop: isInLoopBody(steps, ctx.stepName, { includeOwnBody: true }),
+    };
+  }
   return { mode: 'step' };
 };
 
@@ -1187,7 +1197,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
         <ActionsMenuPopover
           isOpen
           closePopover={closeInsertion}
-          insertionContext={toMenuInsertionContext(insertion.context)}
+          insertionContext={toMenuInsertionContext(insertion.context, workflow?.steps)}
           disabledTriggerIds={disabledTriggerIds}
           onActionSelected={handleInsertAction}
         />
@@ -1219,6 +1229,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
                 connectors={connectors}
                 workflowDefinition={workflow}
                 resolveStepScope={resolveStepScope}
+                registry={contextRegistry}
                 onClose={handleStepClose}
                 onRevert={handleStepRevert}
                 isFallbackStep={panelIsFallbackStep}

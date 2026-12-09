@@ -115,12 +115,19 @@ jest.mock('./trigger_config_panel', () => ({
   },
 }));
 /** The insert menu's props, so a test can pick an action the way a click on a row would. */
-const mockMenu: { props: { onActionSelected: (action: ActionOption) => void } | undefined } = {
+const mockMenu: {
+  props:
+    | { onActionSelected: (action: ActionOption) => void; insertionContext?: unknown }
+    | undefined;
+} = {
   props: undefined,
 };
 jest.mock('../../actions_menu_popover', () => ({
   useWarmActionsMenu: jest.fn(),
-  ActionsMenuPopover: (props: { onActionSelected: (action: ActionOption) => void }) => {
+  ActionsMenuPopover: (props: {
+    onActionSelected: (action: ActionOption) => void;
+    insertionContext?: unknown;
+  }) => {
     mockMenu.props = props;
     return null;
   },
@@ -292,6 +299,59 @@ describe('WorkflowVisualEditorStateful', () => {
       // The default step is named `console_step`; its node id replaces `_` with `-`.
       expect(selectYamlString(store.getState())).toContain('name: console_step');
       expect(mockCanvas.props?.flashNodeId).toBe('console-step');
+    });
+  });
+
+  describe('the insert menu context', () => {
+    const yamlWithLoop = `version: "1"
+name: Test
+enabled: false
+triggers:
+  - type: manual
+steps:
+  - name: first
+    type: console
+    with:
+      message: one
+  - name: each
+    type: foreach
+    foreach: "{{ consts.items }}"
+    steps:
+      - name: inner
+        type: console
+        with:
+          message: two
+`;
+
+    it('offers Break and Continue after a step inside a loop body', () => {
+      renderEditor(yamlWithLoop);
+
+      act(() => mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'inner' }, anchor));
+
+      expect(mockMenu.props?.insertionContext).toEqual({ mode: 'step', insideLoop: true });
+    });
+
+    it('offers them at the start of the loop body itself', () => {
+      renderEditor(yamlWithLoop);
+
+      act(() =>
+        mockCanvas.props?.edit?.onInsert(
+          { mode: 'branch', stepName: 'each', branch: { kind: 'steps' } },
+          anchor
+        )
+      );
+
+      expect(mockMenu.props?.insertionContext).toEqual({ mode: 'step', insideLoop: true });
+    });
+
+    it('does not offer them after a step outside any loop, or after the loop itself', () => {
+      renderEditor(yamlWithLoop);
+
+      act(() => mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'first' }, anchor));
+      expect(mockMenu.props?.insertionContext).toEqual({ mode: 'step', insideLoop: false });
+
+      act(() => mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'each' }, anchor));
+      expect(mockMenu.props?.insertionContext).toEqual({ mode: 'step', insideLoop: false });
     });
   });
 
