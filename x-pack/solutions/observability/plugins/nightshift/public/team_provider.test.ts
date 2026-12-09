@@ -71,9 +71,29 @@ describe('registerNightshiftTeamProvider routing', () => {
       body: JSON.stringify({ accept: false }),
     });
 
+    await provider.setAffected!('c1', { add: ['pay'], remove: [] });
+    expect(http.post).toHaveBeenCalledWith('/internal/nightshift/investigations/c1/_affected', {
+      body: JSON.stringify({ add: ['pay'] }),
+    });
+
     await provider.addService!('frontend');
     expect(http.post).toHaveBeenCalledWith('/internal/ownership/services', {
       body: JSON.stringify({ name: 'frontend' }),
+    });
+  });
+
+  it('lists ownership suggestions from the records, without the search of the data', async () => {
+    const http = {
+      get: jest.fn(async (path: string) =>
+        path === '/internal/ownership/teams' ? { teams: [] } : { services: [] }
+      ),
+    };
+    const { provider } = setup(undefined, http);
+
+    await provider.listOwnershipSuggestions!({ teams: ['web'], services: ['frontend'] });
+
+    expect(http.get).toHaveBeenCalledWith('/internal/ownership/services', {
+      query: { seen_in_data: 'false' },
     });
   });
 

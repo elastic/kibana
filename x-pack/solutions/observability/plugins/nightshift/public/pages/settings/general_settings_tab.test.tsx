@@ -45,6 +45,12 @@ jest.mock('./components/knowledge_purge_section', () => ({
   ),
 }));
 
+jest.mock('./components/ownership_purge_section', () => ({
+  OwnershipPurgeSection: ({ canManage }: { canManage: boolean }) => (
+    <div data-test-subj="ownership-purge-section" data-can-manage={canManage ? 'true' : 'false'} />
+  ),
+}));
+
 const mockUseDeveloperMode = useDeveloperMode as jest.MockedFunction<typeof useDeveloperMode>;
 const setDeveloperMode = jest.fn();
 
@@ -180,6 +186,10 @@ describe('GeneralSettingsTab', () => {
     });
 
     expect(screen.getByTestId('nightshiftKnowledgeSettingsSection')).toHaveTextContent('Knowledge');
+    expect(screen.getByTestId('ownership-purge-section')).toHaveAttribute(
+      'data-can-manage',
+      'true'
+    );
     expect(screen.getByTestId('knowledge-purge-section')).toHaveAttribute(
       'data-can-manage',
       'true'

@@ -51,7 +51,10 @@ export const registerNightshiftTeamProvider = (
     listOwnershipSuggestions: async (scope) => {
       const [{ teams }, { services }] = await Promise.all([
         http.get<{ teams: OwnershipTeam[] }>('/internal/ownership/teams'),
-        http.get<{ services: ServiceRecord[] }>('/internal/ownership/services'),
+        // Only the records: the search of the data for seen services is slow and not needed here.
+        http.get<{ services: ServiceRecord[] }>('/internal/ownership/services', {
+          query: { seen_in_data: 'false' },
+        }),
       ]);
       return pendingOwnershipSuggestions({
         teams,
@@ -86,6 +89,17 @@ export const registerNightshiftTeamProvider = (
             team,
             ...(service ? { service } : {}),
             ...(confirmLink ? { confirm_link: true } : {}),
+          }),
+        }
+      );
+    },
+    setAffected: async (conversationId, { add, remove }) => {
+      await http.post(
+        `/internal/nightshift/investigations/${encodeURIComponent(conversationId)}/_affected`,
+        {
+          body: JSON.stringify({
+            ...(add?.length ? { add } : {}),
+            ...(remove?.length ? { remove } : {}),
           }),
         }
       );

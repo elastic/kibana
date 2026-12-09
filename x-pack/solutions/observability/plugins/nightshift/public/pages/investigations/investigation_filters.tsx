@@ -6,7 +6,7 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import { isUnrouted, type InvestigationMetadata } from '@kbn/agentic-investigations-plugin/common';
+import type { InvestigationMetadata } from '@kbn/agentic-investigations-plugin/common';
 import React, { useMemo, useState } from 'react';
 import { useFetchInvestigationServices } from '../../data/investigations/use_fetch_investigation_services';
 import { useFetchInvestigationTeams } from '../../data/investigations/use_fetch_investigation_teams';
@@ -152,13 +152,12 @@ export const InvestigationAffectedTeamFilter = ({
   );
 };
 
-/** Affected filter: any of the teams. Unrouted: no responsible team, or only the fallback one. */
+/** Affected filter: any of the teams. */
 export const matchesTeamRoleFilters = (
   metadata: InvestigationMetadata,
-  { affected, unrouted }: { affected?: string[]; unrouted?: boolean }
+  { affected }: { affected?: string[] }
 ): boolean =>
-  (!affected?.length || (metadata.affected_teams ?? []).some((slug) => affected.includes(slug))) &&
-  (!unrouted || isUnrouted(metadata));
+  !affected?.length || (metadata.affected_teams ?? []).some((slug) => affected.includes(slug));
 
 /**
  * Service filter for Investigations: Confirmed, Known (seen in the data) and Suggested from

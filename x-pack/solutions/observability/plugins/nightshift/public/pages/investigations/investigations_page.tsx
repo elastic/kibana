@@ -12,7 +12,6 @@ import {
   EuiBadge,
   EuiBasicTable,
   EuiFieldSearch,
-  EuiFilterButton,
   EuiFilterGroup,
   EuiButtonEmpty,
   EuiFlexGroup,
@@ -205,13 +204,12 @@ export function InvestigationsPage(): React.ReactElement {
         (investigation) =>
           matchesSeverity(investigation, urlState.severity) &&
           matchesState(investigation, urlState.state) &&
-          // Affected teams and Unrouted are read from the listed investigations' roles.
+          // Affected teams are read from the listed investigations' roles.
           matchesTeamRoleFilters(investigation.metadata, {
             affected: urlState.affected,
-            unrouted: urlState.unrouted,
           })
       ),
-    [allListed, urlState.severity, urlState.state, urlState.affected, urlState.unrouted]
+    [allListed, urlState.severity, urlState.state, urlState.affected]
   );
 
   const heatmapSeries = useMemo(
@@ -517,21 +515,6 @@ export function InvestigationsPage(): React.ReactElement {
             investigations={allListed}
             testSubject="nightshiftInvestigationsPageAffectedTeam"
           />
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFilterGroup compressed>
-            <EuiFilterButton
-              hasActiveFilters={urlState.unrouted === true}
-              isSelected={urlState.unrouted === true}
-              isToggle
-              onClick={() => replaceUrl({ ...urlState, unrouted: !urlState.unrouted })}
-              data-test-subj="nightshiftInvestigationsPageUnrouted"
-            >
-              {i18n.translate('xpack.nightshift.investigationsPage.unroutedFilter', {
-                defaultMessage: 'Unrouted',
-              })}
-            </EuiFilterButton>
-          </EuiFilterGroup>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <InvestigationServiceFilter

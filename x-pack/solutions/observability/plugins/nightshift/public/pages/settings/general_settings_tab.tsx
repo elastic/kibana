@@ -15,6 +15,7 @@ import { SlackChannelsSection } from './components/apps_section';
 import { ConnectorsSection } from './components/connectors_section';
 import { DeveloperModeSection } from './components/developer_mode_section';
 import { KnowledgePurgeSection } from './components/knowledge_purge_section';
+import { OwnershipPurgeSection } from './components/ownership_purge_section';
 import { SettingsSection } from './components/settings_section';
 import { useDeveloperMode } from '../../hooks/use_developer_mode';
 import { useFallbackTeam } from '../../hooks/use_fallback_team';
@@ -54,12 +55,13 @@ export const GeneralSettingsTab = () => {
 
           <SettingsSection
             title={i18n.translate('xpack.nightshift.settings.knowledgeTitle', {
-              defaultMessage: 'Knowledge',
+              defaultMessage: 'Knowledge, teams and services',
             })}
             titleAdornment={<DeveloperModeBadge />}
             data-test-subj="nightshiftKnowledgeSettingsSection"
           >
             <KnowledgePurgeSection canManage={canManageAndConfigure} />
+            <OwnershipPurgeSection canManage={canManageAndConfigure} />
           </SettingsSection>
         </>
       )}

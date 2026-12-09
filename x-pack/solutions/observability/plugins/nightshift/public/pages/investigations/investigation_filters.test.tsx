@@ -151,20 +151,6 @@ describe('matchesTeamRoleFilters', () => {
     );
     expect(matchesTeamRoleFilters(meta({}), {})).toBe(true);
   });
-
-  it('Unrouted keeps investigations with no responsible team or only the fallback team', () => {
-    expect(matchesTeamRoleFilters(meta({}), { unrouted: true })).toBe(true);
-    expect(
-      matchesTeamRoleFilters(meta({ team: 'sre', teams: ['sre'], routing: 'fallback' }), {
-        unrouted: true,
-      })
-    ).toBe(true);
-    expect(
-      matchesTeamRoleFilters(meta({ team: 'billing', teams: ['billing'], routing: 'routed' }), {
-        unrouted: true,
-      })
-    ).toBe(false);
-  });
 });
 
 describe('InvestigationServiceFilter', () => {
