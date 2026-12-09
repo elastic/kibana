@@ -42,7 +42,6 @@ apiTest.describe('Entity Store Status API tests', { tag: ENTITY_STORE_TAGS }, ()
       'feature_flags.overrides': { [FF_DUAL_PROCESS_ENABLED]: false },
     });
 
-
     // waitForDualProcessFlag check requires entity store to be installed.
     const install = await installAllEntityTypes(apiClient, defaultHeaders);
     expect([200, 201]).toContain(install.statusCode);
