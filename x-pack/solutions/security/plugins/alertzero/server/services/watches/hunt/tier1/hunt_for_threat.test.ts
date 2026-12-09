@@ -40,6 +40,7 @@ describe('huntForThreat', () => {
 
     expect(result.status).toBe('no_searchable_terms');
     expect(result.has_confirmed_hit).toBe(false);
+    expect(result.searched_ioc_count).toBe(0);
     expect(esClient.search).not.toHaveBeenCalled();
   });
 
@@ -232,6 +233,49 @@ describe('huntForThreat', () => {
     expect(result.status).toBe('environment_hits_found');
     expect(result.has_confirmed_hit).toBe(true);
     expect(result.hits).toHaveLength(1);
+  });
+
+  it('reports a hit for a techniques-only search that matches a document in a searched index', async () => {
+    const esClient = buildEsClient({
+      hits: {
+        total: { value: 1 },
+        hits: [
+          {
+            _index: 'logs-forwarded-alerts',
+            _id: 'abc',
+            _score: 1,
+            _source: {
+              '@timestamp': '2026-09-01T00:00:00.000Z',
+              'kibana.alert.rule.threat.technique.id': ['T1078'],
+            },
+          },
+        ],
+      },
+      aggregations: {
+        per_index: { buckets: [{ key: 'logs-forwarded-alerts', doc_count: 1 }] },
+        affected_hosts: { buckets: [] },
+        affected_users: { buckets: [] },
+      },
+    });
+
+    const result = await huntForThreat(esClient, { scope, techniques: ['T1078'] });
+
+    expect(result.status).toBe('environment_hits_found');
+    expect(result.has_confirmed_hit).toBe(true);
+    expect(result.searched_ioc_count).toBe(0);
+  });
+
+  it('counts no searched indicator when the only indicator is an unknown-length hash', async () => {
+    const esClient = buildEsClient(emptySearchResponse);
+
+    const result = await huntForThreat(esClient, {
+      scope,
+      iocs: [{ type: 'hash', value: 'odd-length-hash' }],
+      techniques: ['T1078.004'],
+    });
+
+    expect(result.status).toBe('no_environment_hits');
+    expect(result.searched_ioc_count).toBe(0);
   });
 
   it('returns a slim hit with matched attribution and no source fields', async () => {
@@ -440,6 +484,7 @@ describe('huntForThreat', () => {
 
     expect(result.status).toBe('scope_blocked');
     expect(result.has_confirmed_hit).toBe(false);
+    expect(result.searched_ioc_count).toBe(0);
     expect(esClient.search).not.toHaveBeenCalled();
   });
 
@@ -456,6 +501,16 @@ describe('huntForThreat', () => {
 
     expect(result.time_range).toEqual(timeRange);
     expect(esClient.search).toHaveBeenCalledWith(expect.objectContaining({ size: 100 }));
+  });
+
+  it('counts no searched indicator for a techniques-only search', async () => {
+    const esClient = buildEsClient(emptySearchResponse);
+
+    const result = await huntForThreat(esClient, { scope, techniques: ['T1078.004'] });
+
+    expect(result.status).toBe('no_environment_hits');
+    expect(result.searched_techniques).toBe(1);
+    expect(result.searched_ioc_count).toBe(0);
   });
 
   it('maps technique IDs to both the technique.id and subtechnique.id terms clauses', async () => {

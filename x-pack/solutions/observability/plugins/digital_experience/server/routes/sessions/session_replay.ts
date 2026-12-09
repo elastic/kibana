@@ -167,6 +167,20 @@ const firstTabId = async (
   return hit?.fields ? (attributeString(hit.fields, BROWSER_TAB_ID) ?? undefined) : undefined;
 };
 
+const sessionFilterOf = (serviceName: string, sessionId: string): QueryDslQueryContainer[] => [
+  ...termQuery(SOURCE_SESSION_ID_FIELD, sessionId),
+  ...termQuery(SOURCE_SERVICE_NAME_FIELD, serviceName),
+];
+
+/**
+ * The browser tab whose recording the player plays for a session, or `undefined` when the session
+ * has no recording to play. Anything drawn on the replay belongs to this tab.
+ */
+export const getReplayTabId = (
+  client: ElasticsearchClient,
+  { serviceName, sessionId }: { serviceName: string; sessionId: string }
+): Promise<string | undefined> => firstTabId(client, sessionFilterOf(serviceName, sessionId));
+
 /**
  * One page of the recording of a session: its rrweb events in recording order, of the first
  * browser tab that recorded. A page is a number of records, so it ends where a record does: an
@@ -182,10 +196,7 @@ export const getSessionReplayEvents = async (
     logger,
   }: { serviceName: string; sessionId: string; cursor?: string; logger?: Logger }
 ): Promise<SessionReplayEventsResponse> => {
-  const sessionFilter = [
-    ...termQuery(SOURCE_SESSION_ID_FIELD, sessionId),
-    ...termQuery(SOURCE_SERVICE_NAME_FIELD, serviceName),
-  ];
+  const sessionFilter = sessionFilterOf(serviceName, sessionId);
   const position = cursor ? decodeCursor(cursor) : undefined;
   const tabId = position ? position.tabId : await firstTabId(client, sessionFilter);
 
