@@ -159,7 +159,7 @@ describe('createDreamingScheduleService', () => {
         relationshipTypes: dreaming.relationships,
         maintenanceIntervalMinutes: 1440,
         maintenanceMode: 'report',
-        maintenanceConflictResolution: 'balanced',
+        maintenanceConflictResolution: 'auto',
       },
     });
   });

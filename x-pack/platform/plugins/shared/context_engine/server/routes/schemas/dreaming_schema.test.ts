@@ -180,14 +180,8 @@ describe('dreamingConfigSchema', () => {
       ).toThrow('Maintenance needs at least one fact or entity type to maintain.');
     });
 
-    it('accepts conflict resolution slider presets and advanced tuning knobs', () => {
-      const tuned = {
-        ...maintenance,
-        conflict_resolution: 'conservative',
-        conflict_policy: 'none',
-        min_confidence: 'medium',
-        on_tie: 'needs_review',
-      };
+    it('accepts a conflict resolution slider preset', () => {
+      const tuned = { ...maintenance, conflict_resolution: 'conservative' };
       expect(dreamingConfigSchema.validate({ ...config, maintenance: tuned })).toEqual({
         ...config,
         maintenance: tuned,
@@ -196,10 +190,11 @@ describe('dreamingConfigSchema', () => {
 
     it.each([
       ['conflict_resolution', 'aggressive'],
-      ['conflict_policy', 'review_all'],
-      ['min_confidence', 'certain'],
-      ['on_tie', 'flip_coin'],
-    ])('rejects invalid %s value %s', (field, value) => {
+      ['conflict_policy', 'both'],
+      ['min_confidence', 'medium'],
+      ['on_tie', 'auto'],
+      ['person_edited_wins_conflict', true],
+    ])('rejects %s set to %s', (field, value) => {
       expect(() =>
         dreamingConfigSchema.validate({
           ...config,

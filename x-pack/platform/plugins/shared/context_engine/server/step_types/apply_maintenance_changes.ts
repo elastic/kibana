@@ -83,6 +83,7 @@ export const getApplyMaintenanceChangesStepDefinition = ({
         conflict_policy: conflictPolicy,
         min_confidence: minConfidence,
         on_tie: onTie,
+        person_edited_wins_conflict: personEditedWinsConflict,
       } = context.input;
       const plannedIds = new Set(plannedIdList);
       if (batch && context.input.changes === undefined) {
@@ -142,12 +143,16 @@ export const getApplyMaintenanceChangesStepDefinition = ({
         kis.set(endId, ki);
       }
 
-      const conflictSettings = conflictSettingsOf(aiIndex.dreaming.maintenance, {
-        conflict_resolution: conflictResolution,
-        conflict_policy: conflictPolicy,
-        min_confidence: minConfidence,
-        on_tie: onTie,
-      });
+      const conflictSettings = conflictSettingsOf(
+        aiIndex.dreaming.maintenance?.conflict_resolution,
+        {
+          conflict_resolution: conflictResolution,
+          conflict_policy: conflictPolicy,
+          min_confidence: minConfidence,
+          on_tie: onTie,
+          person_edited_wins_conflict: personEditedWinsConflict,
+        }
+      );
       const audienceKi = batch?.items
         .map(({ id }) => kis.get(id))
         .find(

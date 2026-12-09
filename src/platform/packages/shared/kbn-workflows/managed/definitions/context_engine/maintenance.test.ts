@@ -127,7 +127,7 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
       connector_id: 'my-connector',
       instructions: values.instructions,
       mode: 'apply',
-      conflict_resolution: 'balanced',
+      conflict_resolution: 'auto',
       max_listed_changes: 1000,
     });
     expect(
@@ -277,6 +277,7 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
       conflict_policy: '${{ inputs.conflict_policy }}',
       min_confidence: '${{ inputs.min_confidence }}',
       on_tie: '${{ inputs.on_tie }}',
+      person_edited_wins_conflict: '${{ inputs.person_edited_wins_conflict }}',
     });
     expect(
       renderWith(
@@ -459,6 +460,7 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
       conflict_policy: '${{ inputs.conflict_policy }}',
       min_confidence: '${{ inputs.min_confidence }}',
       on_tie: '${{ inputs.on_tie }}',
+      person_edited_wins_conflict: '${{ inputs.person_edited_wins_conflict }}',
     });
     const planRejection = { item: 'merge into fact-1', reason: 'fact-2 is already changed' };
     const applyRejection = { item: 'summary of entity-1', reason: 'entity-1 changed' };

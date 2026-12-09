@@ -71,7 +71,7 @@ export interface ResolveMaintenanceContext {
   spaceId: string;
   /** Items earlier batches of the run already change. */
   plannedIds?: ReadonlySet<string>;
-  /** Resolved conflict resolution settings for this run. Defaults to `balanced`. */
+  /** Resolved conflict resolution settings for this run. Defaults to `auto`. */
   conflictSettings?: ResolvedMaintenanceConflictSettings;
 }
 

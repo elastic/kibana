@@ -271,7 +271,7 @@ export interface ContextEngineMaintenanceWorkflowTemplateValues
   maintenanceIntervalMinutes: number;
   /** `report` plans changes and writes nothing; `apply` writes them. */
   maintenanceMode: 'report' | 'apply';
-  /** Slider preset for settling contradictions vs. routing them to review. Defaults to `balanced`. */
+  /** Slider preset for settling contradictions vs. routing them to review. Defaults to `auto`. */
   maintenanceConflictResolution?: 'review_all' | 'conservative' | 'balanced' | 'auto';
 }
 
@@ -294,7 +294,7 @@ export const CONTEXT_ENGINE_MAINTENANCE_WORKFLOW = {
       __CONNECTOR_ID__: values.connectorId,
       __INSTRUCTIONS__: values.instructions,
       __MODE__: values.maintenanceMode,
-      __CONFLICT_RESOLUTION__: values.maintenanceConflictResolution ?? 'balanced',
+      __CONFLICT_RESOLUTION__: values.maintenanceConflictResolution ?? 'auto',
       __MAX_LISTED_CHANGES__: MAX_MAINTENANCE_LISTED_CHANGES,
     }),
   management: CONTEXT_ENGINE_WORKFLOW_MANAGEMENT,

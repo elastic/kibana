@@ -110,7 +110,9 @@ const resolve = (
     links: new Map(Object.entries(links)),
     spaceId: 'default',
     plannedIds,
-    ...(conflictOverrides && { conflictSettings: conflictSettingsOf({}, conflictOverrides) }),
+    ...(conflictOverrides && {
+      conflictSettings: conflictSettingsOf(undefined, conflictOverrides),
+    }),
   });
 };
 
@@ -699,7 +701,7 @@ describe('resolveMaintenanceChanges', () => {
       expect(autoReverse.groups[0].writes[0].id).toBe('f-tie-a');
     });
 
-    it('lets a person-edited older fact win a conflict at auto without rewriting its text, unless both are person-edited', () => {
+    it('lets a person-edited older fact win a conflict when a run asks for it, without rewriting its text, unless both are person-edited', () => {
       const editedOlder = { ...older, attributes: { ...older.attributes, ...personEdited } };
 
       const singleEdited = resolve(
@@ -709,7 +711,7 @@ describe('resolveMaintenanceChanges', () => {
             { ids: ['f-old', 'f-new'], label: 'conflict', confidence: 'low', reason: 'Differs' },
           ],
         },
-        { conflictOverrides: { conflict_resolution: 'auto' } }
+        { conflictOverrides: { person_edited_wins_conflict: true } }
       );
       expect(singleEdited.groups[0].tombstones).toEqual(['f-new']);
       expect(build(singleEdited, [editedOlder, newer])).toEqual(
@@ -728,7 +730,7 @@ describe('resolveMaintenanceChanges', () => {
             { ids: ['f-old', 'f-new'], label: 'conflict', confidence: 'high', reason: 'Differs' },
           ],
         },
-        { conflictOverrides: { conflict_resolution: 'auto' } }
+        { conflictOverrides: { person_edited_wins_conflict: true } }
       );
       expect(bothEdited.groups).toEqual([]);
       expect(bothEdited.reviewItems[0]).toMatchObject({ trigger: 'person_edited' });

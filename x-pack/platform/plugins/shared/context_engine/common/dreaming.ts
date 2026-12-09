@@ -114,7 +114,7 @@ export const MAINTENANCE_CONFLICT_RESOLUTIONS = [
 /** Preset positions on the maintenance conflict resolution slider, from manual review to full auto. */
 export type MaintenanceConflictResolution = (typeof MAINTENANCE_CONFLICT_RESOLUTIONS)[number];
 
-export const DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION: MaintenanceConflictResolution = 'balanced';
+export const DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION: MaintenanceConflictResolution = 'auto';
 
 export const MAINTENANCE_CONFLICT_POLICIES = ['none', 'changed_only', 'both'] as const;
 /** Which contradiction labels maintenance may settle without human review. */
@@ -128,24 +128,22 @@ export const MAINTENANCE_TIE_POLICIES = ['needs_review', 'auto'] as const;
 /** What maintenance does when two contradicting facts tie on sightings and recency. */
 export type MaintenanceTiePolicy = (typeof MAINTENANCE_TIE_POLICIES)[number];
 
-/**
- * Preset and per-dimension overrides for how maintenance handles contradictions. Overrides adjust
- * individual dimensions without changing `conflict_resolution`; letting person-edited facts win
- * conflicts is exclusive to the `auto` preset.
- */
+/** What one maintenance run may override: the preset, or single dimensions of it. */
 export interface MaintenanceConflictOverrides {
   /** Slider preset from `review_all` (all conflicts go to review) to `auto` (settle all). */
   conflict_resolution?: MaintenanceConflictResolution;
-  /** Advanced override for which contradiction labels auto-settle. */
+  /** Which contradiction labels auto-settle. */
   conflict_policy?: MaintenanceConflictPolicy;
-  /** Advanced override for the minimum model confidence required to auto-settle. */
+  /** The minimum model confidence required to auto-settle. */
   min_confidence?: MaintenanceConfidence;
-  /** Advanced override for how exact ties are handled. */
+  /** How exact ties are handled. */
   on_tie?: MaintenanceTiePolicy;
+  /** Lets a person-edited fact win a `conflict` instead of holding the pair for review. */
+  person_edited_wins_conflict?: boolean;
 }
 
 /** How an AI index's memory is kept tidy: duplicates merged, contradictions and stale items fixed. */
-export interface DreamingMaintenanceConfig extends MaintenanceConflictOverrides {
+export interface DreamingMaintenanceConfig {
   /** Whether maintenance runs on its schedule. */
   enabled: boolean;
   /** Defaults to `report`. */
@@ -156,13 +154,15 @@ export interface DreamingMaintenanceConfig extends MaintenanceConflictOverrides 
   neighbors?: number;
   /** How many unchanged items each run also reviews, so every item is reviewed in time. */
   sweep_size?: number;
+  /** Slider preset. Defaults to {@link DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION}. */
+  conflict_resolution?: MaintenanceConflictResolution;
 }
 
 export type ResolvedMaintenanceConfig = Required<
   Pick<DreamingMaintenanceConfig, 'enabled' | 'mode' | 'neighbors' | 'sweep_size'>
 > & {
   schedule: { interval: string };
-} & MaintenanceConflictOverrides;
+} & Pick<DreamingMaintenanceConfig, 'conflict_resolution'>;
 
 /** The maintenance config with its defaults filled in. */
 export const maintenanceConfigOf = (
@@ -176,13 +176,6 @@ export const maintenanceConfigOf = (
   ...(maintenance?.conflict_resolution !== undefined && {
     conflict_resolution: maintenance.conflict_resolution,
   }),
-  ...(maintenance?.conflict_policy !== undefined && {
-    conflict_policy: maintenance.conflict_policy,
-  }),
-  ...(maintenance?.min_confidence !== undefined && {
-    min_confidence: maintenance.min_confidence,
-  }),
-  ...(maintenance?.on_tie !== undefined && { on_tie: maintenance.on_tie }),
 });
 
 export interface ResolvedMaintenanceConflictSettings {
@@ -193,51 +186,47 @@ export interface ResolvedMaintenanceConflictSettings {
 }
 
 const CONFLICT_PRESETS: Readonly<
-  Record<MaintenanceConflictResolution, ResolvedMaintenanceConflictSettings>
+  Record<
+    MaintenanceConflictResolution,
+    Omit<ResolvedMaintenanceConflictSettings, 'person_edited_wins_conflict'>
+  >
 > = {
   review_all: {
     conflict_policy: 'none',
     min_confidence: 'high',
     on_tie: 'needs_review',
-    person_edited_wins_conflict: false,
   },
   conservative: {
     conflict_policy: 'changed_only',
     min_confidence: 'high',
     on_tie: 'needs_review',
-    person_edited_wins_conflict: false,
   },
   balanced: {
     conflict_policy: 'both',
     min_confidence: 'high',
     on_tie: 'needs_review',
-    person_edited_wins_conflict: false,
   },
   auto: {
     conflict_policy: 'both',
     min_confidence: 'low',
     on_tie: 'auto',
-    person_edited_wins_conflict: true,
   },
 };
 
-/** Expands the conflict resolution preset and applies any explicit knob overrides. */
+/** Expands the saved preset, or the one a run overrides it with, and applies the run's other overrides. */
 export const conflictSettingsOf = (
-  maintenance?: MaintenanceConflictOverrides,
-  overrides?: MaintenanceConflictOverrides
+  saved?: MaintenanceConflictResolution,
+  overrides: MaintenanceConflictOverrides = {}
 ): ResolvedMaintenanceConflictSettings => {
-  const presetOverridden = overrides?.conflict_resolution !== undefined;
-  const resolution =
-    overrides?.conflict_resolution ??
-    maintenance?.conflict_resolution ??
-    DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION;
-  const base = CONFLICT_PRESETS[resolution];
-  const saved = presetOverridden ? undefined : maintenance;
+  const preset =
+    CONFLICT_PRESETS[
+      overrides.conflict_resolution ?? saved ?? DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION
+    ];
   return {
-    conflict_policy: overrides?.conflict_policy ?? saved?.conflict_policy ?? base.conflict_policy,
-    min_confidence: overrides?.min_confidence ?? saved?.min_confidence ?? base.min_confidence,
-    on_tie: overrides?.on_tie ?? saved?.on_tie ?? base.on_tie,
-    person_edited_wins_conflict: base.person_edited_wins_conflict,
+    conflict_policy: overrides.conflict_policy ?? preset.conflict_policy,
+    min_confidence: overrides.min_confidence ?? preset.min_confidence,
+    on_tie: overrides.on_tie ?? preset.on_tie,
+    person_edited_wins_conflict: overrides.person_edited_wins_conflict ?? false,
   };
 };
 

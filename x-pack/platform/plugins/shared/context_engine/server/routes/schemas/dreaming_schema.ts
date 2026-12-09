@@ -12,11 +12,8 @@ import {
   DEFAULT_MAINTENANCE_NEIGHBORS,
   DEFAULT_MAINTENANCE_SWEEP_SIZE,
   DREAMING_TYPE_PATTERN,
-  MAINTENANCE_CONFIDENCE_LEVELS,
-  MAINTENANCE_CONFLICT_POLICIES,
   MAINTENANCE_CONFLICT_RESOLUTIONS,
   MAINTENANCE_MODES,
-  MAINTENANCE_TIE_POLICIES,
   MAX_MAINTENANCE_NEIGHBORS,
   MAX_MAINTENANCE_SWEEP_SIZE,
   MAX_DREAMING_CONNECTOR_ID_LENGTH,
@@ -130,47 +127,6 @@ const maintenanceSchema = schema.object(
         {
           meta: {
             description: `How aggressively maintenance resolves contradicting facts on its own, from \`review_all\` (every contradiction goes to \`needs_review\`) to \`auto\` (settle all contradictions). Defaults to \`${DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION}\`.`,
-          },
-        }
-      )
-    ),
-    conflict_policy: schema.maybe(
-      schema.oneOf(
-        [
-          schema.literal(MAINTENANCE_CONFLICT_POLICIES[0]),
-          schema.literal(MAINTENANCE_CONFLICT_POLICIES[1]),
-          schema.literal(MAINTENANCE_CONFLICT_POLICIES[2]),
-        ],
-        {
-          meta: {
-            description:
-              'Advanced override for which contradiction labels (`changed`, `conflict`) maintenance may settle automatically.',
-          },
-        }
-      )
-    ),
-    min_confidence: schema.maybe(
-      schema.oneOf(
-        [
-          schema.literal(MAINTENANCE_CONFIDENCE_LEVELS[0]),
-          schema.literal(MAINTENANCE_CONFIDENCE_LEVELS[1]),
-          schema.literal(MAINTENANCE_CONFIDENCE_LEVELS[2]),
-        ],
-        {
-          meta: {
-            description:
-              'Advanced override for the minimum model confidence (`low`, `medium`, `high`) required to auto-settle a contradiction.',
-          },
-        }
-      )
-    ),
-    on_tie: schema.maybe(
-      schema.oneOf(
-        [schema.literal(MAINTENANCE_TIE_POLICIES[0]), schema.literal(MAINTENANCE_TIE_POLICIES[1])],
-        {
-          meta: {
-            description:
-              'Advanced override for whether tied contradictions go to `needs_review` or break ties deterministically (`auto`).',
           },
         }
       )

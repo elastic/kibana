@@ -43,7 +43,6 @@ describe('maintenanceConfigOf', () => {
         mode: 'apply',
         neighbors: 3,
         conflict_resolution: 'review_all',
-        min_confidence: 'medium',
       })
     ).toEqual(
       expect.objectContaining({
@@ -51,62 +50,56 @@ describe('maintenanceConfigOf', () => {
         mode: 'apply',
         neighbors: 3,
         conflict_resolution: 'review_all',
-        min_confidence: 'medium',
       })
     );
   });
 });
 
 describe('conflictSettingsOf', () => {
-  it('defaults to balanced and expands each slider preset monotonically', () => {
+  it('defaults to auto and expands each slider preset monotonically', () => {
     expect(conflictSettingsOf()).toEqual({
       conflict_policy: 'both',
-      min_confidence: 'high',
-      on_tie: 'needs_review',
+      min_confidence: 'low',
+      on_tie: 'auto',
       person_edited_wins_conflict: false,
     });
-    expect(conflictSettingsOf({ conflict_resolution: 'review_all' })).toEqual({
+    expect(conflictSettingsOf('review_all')).toEqual({
       conflict_policy: 'none',
       min_confidence: 'high',
       on_tie: 'needs_review',
       person_edited_wins_conflict: false,
     });
-    expect(conflictSettingsOf({ conflict_resolution: 'conservative' })).toEqual({
+    expect(conflictSettingsOf('conservative')).toEqual({
       conflict_policy: 'changed_only',
       min_confidence: 'high',
       on_tie: 'needs_review',
       person_edited_wins_conflict: false,
     });
-    expect(conflictSettingsOf({ conflict_resolution: 'auto' })).toEqual({
+    expect(conflictSettingsOf('balanced')).toEqual({
       conflict_policy: 'both',
-      min_confidence: 'low',
-      on_tie: 'auto',
-      person_edited_wins_conflict: true,
+      min_confidence: 'high',
+      on_tie: 'needs_review',
+      person_edited_wins_conflict: false,
     });
   });
 
-  it('applies advanced knob overrides and lets a per-run preset override start fresh', () => {
-    const saved = {
-      conflict_resolution: 'conservative' as const,
-      min_confidence: 'medium' as const,
-    };
-
-    expect(conflictSettingsOf(saved)).toEqual(
-      expect.objectContaining({
-        conflict_policy: 'changed_only',
-        min_confidence: 'medium',
-      })
-    );
-    expect(conflictSettingsOf(saved, { on_tie: 'auto' })).toEqual(
-      expect.objectContaining({
-        min_confidence: 'medium',
-        on_tie: 'auto',
-      })
-    );
-    expect(conflictSettingsOf(saved, { conflict_resolution: 'auto' })).toEqual({
-      conflict_policy: 'both',
-      min_confidence: 'low',
+  it('lets a run override the saved preset, or single dimensions of it', () => {
+    expect(conflictSettingsOf('conservative', { on_tie: 'auto' })).toEqual({
+      conflict_policy: 'changed_only',
+      min_confidence: 'high',
       on_tie: 'auto',
+      person_edited_wins_conflict: false,
+    });
+    expect(
+      conflictSettingsOf('conservative', {
+        conflict_resolution: 'balanced',
+        min_confidence: 'medium',
+        person_edited_wins_conflict: true,
+      })
+    ).toEqual({
+      conflict_policy: 'both',
+      min_confidence: 'medium',
+      on_tie: 'needs_review',
       person_edited_wins_conflict: true,
     });
   });
