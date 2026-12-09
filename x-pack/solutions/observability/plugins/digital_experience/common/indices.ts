@@ -153,12 +153,6 @@ export const addRemoteClusters = (
   ].join(',');
 };
 
-/** The patterns of an index expression that name no cluster: the ones that read this cluster. */
-export const withoutRemotePatterns = (indexExpression: string): string =>
-  patternsOf(indexExpression)
-    .filter((pattern) => !isQualifiedPattern(pattern))
-    .join(',');
-
 /** The sources of an index expression, one per comma-separated entry, for a query composer. */
 export const toSources = (indexExpression: string): string[] => indexExpression.split(',');
 

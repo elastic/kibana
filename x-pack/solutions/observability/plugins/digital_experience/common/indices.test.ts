@@ -12,7 +12,6 @@ import {
   getRemoteClusterAliases,
   resolveIndices,
   searchesCluster,
-  withoutRemotePatterns,
 } from './indices';
 import {
   OTEL_LOGS_INDEX,
@@ -145,17 +144,5 @@ describe('addRemoteClusters with patterns that name a cluster already', () => {
     expect(
       addRemoteClusters('traces-apm*,eu-west:traces-apm*,-us-east:traces-old*', ['eu-west'])
     ).toBe('traces-apm*,eu-west:traces-apm*,-us-east:traces-old*');
-  });
-});
-
-describe('withoutRemotePatterns', () => {
-  it('keeps the patterns that read this cluster, exclusions of them too', () => {
-    expect(
-      withoutRemotePatterns('traces-apm*,-traces-old*,eu-west:traces-apm*,-eu-west:traces-old*')
-    ).toBe('traces-apm*,-traces-old*');
-  });
-
-  it('is empty when every pattern names a cluster', () => {
-    expect(withoutRemotePatterns('eu-west:traces-apm*,*:traces-*')).toBe('');
   });
 });

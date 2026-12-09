@@ -29,17 +29,21 @@ export const networkRouteRepository = createDigitalExperienceServerRoute({
   handler: async (resources): Promise<ApplicationNetworkResponse> => {
     const { context, logger, plugins } = resources;
     const search = await toApplicationSearch(resources);
+    // What APM is configured to read, once: it decides whether APM can open a trace.
+    let apmIndices: Promise<string> | undefined;
+    const getApmIndices = () => {
+      apmIndices ??= context.core.then(({ savedObjects }) =>
+        getBackendTraceIndices(plugins.apmDataAccess, savedObjects.client)
+      );
+      return apmIndices;
+    };
     return getOtelNetwork({
       ...search,
       logger,
       // The backend spans of a request found on a remote cluster are on that cluster.
-      getBackendIndices: async () => {
-        const { savedObjects } = await context.core;
-        return addRemoteClusters(
-          await getBackendTraceIndices(plugins.apmDataAccess, savedObjects.client),
-          search.indices.remoteClusters
-        );
-      },
+      getBackendIndices: async () =>
+        addRemoteClusters(await getApmIndices(), search.indices.remoteClusters),
+      getApmIndices,
     });
   },
 });

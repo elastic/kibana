@@ -11,7 +11,6 @@ import { ProcessorEvent } from '@kbn/apm-types-shared';
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import { dateRangeQuery, termQuery, termsQuery } from '@kbn/es-query';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
-import { withoutRemotePatterns } from '../../../common/indices';
 import { BROWSER_SDK_LANGUAGE, OTEL_TRACES_INDEX } from '../../../common/otel_data';
 import { TRACE_TIME_MARGIN_MS } from '../../../common/trace_time_margin';
 import { describeError } from '../helpers/errors';
@@ -159,6 +158,7 @@ export interface TracedRequest {
 export const getBackendTracesOfRequests = async ({
   esClient,
   getBackendIndices,
+  getApmIndices,
   logger,
   requests,
   maxTraces = Infinity,
@@ -167,6 +167,11 @@ export const getBackendTracesOfRequests = async ({
   esClient: TracedElasticsearchClient;
   /** The indices backend spans are in; read only when there is a trace to look for. */
   getBackendIndices: () => Promise<string>;
+  /**
+   * The indices APM is configured to read, which decide whether it can open a trace: they are the
+   * ones of `getBackendIndices` alone unless that adds remote clusters APM was not configured for.
+   */
+  getApmIndices?: () => Promise<string>;
   logger: Logger;
   requests: TracedRequest[];
   /** The most traces to look for; the requests of the others are not counted. */
@@ -194,24 +199,22 @@ export const getBackendTracesOfRequests = async ({
     };
     const found = await getBackendTraces({ esClient, indices, traceIds, ...range });
 
-    // APM opens a trace through a transaction it can read: this Kibana's APM reads this cluster's
-    // indices alone, so a transaction that is only on a remote cluster does not make the trace
-    // openable there, and its spans are read where they are, with the indices they were counted in.
-    const localIndices = withoutRemotePatterns(indices);
+    // APM opens a trace through a transaction in the indices it is configured with, remote
+    // clusters of its own included. The count also reads the remote clusters of this space, which
+    // APM may not: a transaction found only there does not make the trace openable, and its spans
+    // are read where they were counted, with the indices they were counted in.
+    const apmIndices = getApmIndices ? await getApmIndices() : indices;
     let openable = new Set(
       traceIds.filter((traceId) => found.get(traceId)?.openableInApm === true)
     );
-    if (localIndices !== indices && openable.size > 0) {
-      const local =
-        localIndices.length > 0
-          ? await getBackendTraces({
-              esClient,
-              indices: localIndices,
-              traceIds: [...openable],
-              ...range,
-            })
-          : new Map<string, BackendTrace>();
-      openable = new Set([...openable].filter((traceId) => local.get(traceId)?.openableInApm));
+    if (apmIndices !== indices && openable.size > 0) {
+      const inApm = await getBackendTraces({
+        esClient,
+        indices: apmIndices,
+        traceIds: [...openable],
+        ...range,
+      });
+      openable = new Set([...openable].filter((traceId) => inApm.get(traceId)?.openableInApm));
     }
 
     return new Map(

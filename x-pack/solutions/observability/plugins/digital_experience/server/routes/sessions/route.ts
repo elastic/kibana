@@ -536,19 +536,23 @@ const visitsRoute = createDigitalExperienceServerRoute({
     if (!visits) {
       throw notFound(sessionNotFoundMessage(params.path.sessionId));
     }
+    let apmIndices: Promise<string> | undefined;
+    const getApmIndices = () => {
+      apmIndices ??= context.core.then(({ savedObjects }) =>
+        getBackendTraceIndices(plugins.apmDataAccess, savedObjects.client)
+      );
+      return apmIndices;
+    };
     return withBackendSpans(visits, {
       esClient: createDigitalExperienceTracedEsClient({
         client: elasticsearch.client.asCurrentUser,
         logger,
       }),
       // The backend spans of a session found on a remote cluster are on that cluster.
-      getBackendIndices: async () => {
-        const { savedObjects } = await context.core;
-        return addRemoteClusters(
-          await getBackendTraceIndices(plugins.apmDataAccess, savedObjects.client),
-          indices.remoteClusters
-        );
-      },
+      getBackendIndices: async () =>
+        addRemoteClusters(await getApmIndices(), indices.remoteClusters),
+      // What APM is configured to read decides whether it can open a trace.
+      getApmIndices,
       logger,
     });
   },

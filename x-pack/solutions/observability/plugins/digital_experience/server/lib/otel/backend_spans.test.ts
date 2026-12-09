@@ -181,11 +181,15 @@ describe('getBackendTracesOfRequests', () => {
     const getBackendIndices = jest.fn().mockResolvedValue('traces-apm*,traces-*.otel-*');
     const run = (
       requests: ReturnType<typeof request>[],
-      { maxTraces }: { maxTraces?: number } = {}
+      {
+        maxTraces,
+        getApmIndices,
+      }: { maxTraces?: number; getApmIndices?: () => Promise<string> } = {}
     ) =>
       getBackendTracesOfRequests({
         esClient,
         getBackendIndices,
+        getApmIndices,
         logger,
         requests,
         maxTraces,
@@ -256,10 +260,15 @@ describe('getBackendTracesOfRequests', () => {
   describe('with remote clusters in the indices', () => {
     const WITH_REMOTE = 'traces-apm*,eu-west:traces-apm*';
 
-    const withRemote = () => {
+    /** The count reads `WITH_REMOTE`; APM is configured to read `apm`. */
+    const withRemote = (apm: string) => {
       const context = setup();
       context.getBackendIndices.mockResolvedValue(WITH_REMOTE);
-      return context;
+      const getApmIndices = jest.fn().mockResolvedValue(apm);
+      return {
+        ...context,
+        run: (requests: ReturnType<typeof request>[]) => context.run(requests, { getApmIndices }),
+      };
     };
 
     const buckets = (...entries: Array<[string, number, number]>) =>
@@ -275,9 +284,9 @@ describe('getBackendTracesOfRequests', () => {
         },
       }) as never;
 
-    it('does not take a transaction of a remote cluster for one this APM can open', async () => {
-      const { client, run } = withRemote();
-      // Both clusters hold a transaction of the trace, but this cluster holds none.
+    it('does not take a transaction APM cannot read for one it can open', async () => {
+      // APM reads this cluster alone, and only the remote cluster holds the transaction.
+      const { client, run } = withRemote('traces-apm*');
       client.search
         .mockResolvedValueOnce(buckets(['a', 3, 1]))
         .mockResolvedValueOnce(buckets(['a', 1, 0]));
@@ -286,7 +295,7 @@ describe('getBackendTracesOfRequests', () => {
 
       expect(client.search).toHaveBeenCalledTimes(2);
       expect(client.search.mock.calls[0][0]).toMatchObject({ index: WITH_REMOTE });
-      // The second search reads this cluster alone, and only the traces that had a transaction.
+      // The second search reads what APM reads, and only the traces that had a transaction.
       expect(client.search.mock.calls[1][0]).toMatchObject({ index: 'traces-apm*' });
       expect(JSON.stringify(client.search.mock.calls[1][0]?.query)).toContain('"trace.id":["a"]');
       expect(traces).toEqual(
@@ -294,8 +303,8 @@ describe('getBackendTracesOfRequests', () => {
       );
     });
 
-    it('opens a trace in APM when this cluster holds a transaction of it', async () => {
-      const { client, run } = withRemote();
+    it('opens a trace in APM when a transaction is in the indices APM is configured with', async () => {
+      const { client, run } = withRemote('traces-apm*');
       client.search
         .mockResolvedValueOnce(buckets(['a', 3, 2], ['b', 2, 1]))
         .mockResolvedValueOnce(buckets(['a', 1, 1]));
@@ -313,8 +322,31 @@ describe('getBackendTracesOfRequests', () => {
       );
     });
 
-    it('does not search this cluster again when no trace has a transaction', async () => {
-      const { client, run } = withRemote();
+    it('opens a trace whose transaction is on a remote cluster APM is configured for itself', async () => {
+      // APM reads the same remote cluster, so the count's indices are APM's: one search.
+      const { client, run } = withRemote(WITH_REMOTE);
+      client.search.mockResolvedValueOnce(buckets(['a', 3, 1]));
+
+      const traces = await run([request('a', '2021-01-18T12:30:00.000Z')]);
+
+      expect(client.search).toHaveBeenCalledTimes(1);
+      expect(traces?.get('a')).toEqual({ spanCount: 3, openableInApm: true, traceIndices: null });
+    });
+
+    it('opens a trace through an APM that is configured for remote clusters alone', async () => {
+      const { client, run } = withRemote('eu-west:traces-apm*');
+      client.search
+        .mockResolvedValueOnce(buckets(['a', 3, 1]))
+        .mockResolvedValueOnce(buckets(['a', 1, 1]));
+
+      const traces = await run([request('a', '2021-01-18T12:30:00.000Z')]);
+
+      expect(client.search.mock.calls[1][0]).toMatchObject({ index: 'eu-west:traces-apm*' });
+      expect(traces?.get('a')?.openableInApm).toBe(true);
+    });
+
+    it('does not search again when no trace has a transaction', async () => {
+      const { client, run } = withRemote('traces-apm*');
       client.search.mockResolvedValueOnce(buckets(['a', 3, 0]));
 
       const traces = await run([request('a', '2021-01-18T12:30:00.000Z')]);
@@ -325,17 +357,6 @@ describe('getBackendTracesOfRequests', () => {
         openableInApm: false,
         traceIndices: WITH_REMOTE,
       });
-    });
-
-    it('opens nothing in APM when every index names a cluster, as it reads none of them', async () => {
-      const { client, getBackendIndices, run } = withRemote();
-      getBackendIndices.mockResolvedValue('eu-west:traces-apm*,us-east:traces-apm*');
-      client.search.mockResolvedValueOnce(buckets(['a', 3, 1]));
-
-      const traces = await run([request('a', '2021-01-18T12:30:00.000Z')]);
-
-      expect(client.search).toHaveBeenCalledTimes(1);
-      expect(traces?.get('a')?.openableInApm).toBe(false);
     });
   });
 
