@@ -28,6 +28,8 @@ export interface LearnedIn {
   label: string;
   /** When the work wrote it (ISO). */
   at: string;
+  /** For a scan: the source it read (github, pagerduty, rootly...). Older records have none. */
+  source?: string;
 }
 
 /** Whether a learned_in run created the record or page, or changed one that was already there. */
@@ -67,7 +69,7 @@ export const toLearnedIn = (value: unknown): LearnedIn | undefined => {
   if (typeof value !== 'object' || value === null) {
     return undefined;
   }
-  const { kind, id, label, at } = value as Record<string, unknown>;
+  const { kind, id, label, at, source } = value as Record<string, unknown>;
   if (!isKind(kind) || typeof id !== 'string' || !id || typeof at !== 'string') {
     return undefined;
   }
@@ -76,6 +78,7 @@ export const toLearnedIn = (value: unknown): LearnedIn | undefined => {
     id,
     label: typeof label === 'string' && label ? label : LEARNED_IN_DEFAULT_LABELS[kind],
     at,
+    ...(typeof source === 'string' && source ? { source } : {}),
   };
 };
 

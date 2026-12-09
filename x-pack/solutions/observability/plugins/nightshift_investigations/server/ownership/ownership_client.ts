@@ -24,6 +24,7 @@ import {
   type ServiceOwners,
   type ServiceRecord,
   type Team,
+  type WeaveCounts,
   normalizeEvidenceSource,
 } from '../../common/ownership';
 import type { LearnedIn } from '../../common/learned_in';
@@ -33,6 +34,17 @@ import {
   type NightshiftOwnershipAttributes,
 } from '../saved_objects/ownership_saved_object';
 import { invalidateWikiLinks } from './wiki_links';
+import {
+  EMPTY_WEAVE_COUNTS,
+  acceptSameAsState,
+  dismissSameAsState,
+  mergeServiceInto,
+  mergeTeamInto,
+  weaveState,
+  type SameAsKind,
+  type SameAsResult,
+  type WeaveOptions,
+} from '../weave/weave';
 import { observe, observeOwner, type ObservationInput, type ObservationResult } from './observe';
 import {
   OwnershipNotFoundError,
@@ -176,6 +188,37 @@ export interface OwnershipClient {
     inputs: ObservationInput[],
     options?: ObservationOptions
   ): Promise<ObservationResult[]>;
+
+  /**
+   * Links the same team or service found by different sources, in one write: exact matches become
+   * one record, likely ones "Same as?" suggestions, and gaps are suggested from linked records.
+   * Running it again changes nothing. See server/weave/weave.ts.
+   */
+  weave(
+    request: KibanaRequest,
+    options?: WeaveOptions & { learnedIn?: LearnedIn }
+  ): Promise<WeaveCounts>;
+  /** Links `fromId` into `intoId` as a person's decision; an accepted `fromId` is refused. */
+  mergeRecords(
+    request: KibanaRequest,
+    kind: SameAsKind,
+    intoId: string,
+    fromId: string
+  ): Promise<SameAsResult>;
+  /** Accepts a "Same as?": the two become one, the accepted one kept; who and when are kept. */
+  acceptSameAs(
+    request: KibanaRequest,
+    kind: SameAsKind,
+    id: string,
+    otherId: string
+  ): Promise<SameAsResult>;
+  /** "Not the same": the pair is never suggested again. */
+  dismissSameAs(
+    request: KibanaRequest,
+    kind: SameAsKind,
+    id: string,
+    otherId: string
+  ): Promise<void>;
 
   /**
    * The space's fallback team (a slug): it takes an investigation whose alerted service has no
@@ -649,6 +692,56 @@ export const createOwnershipClient = ({
 
     observe: async (request, input, options = {}) =>
       update(request, (state, ctx) => observe(state, ctx, input), options),
+
+    weave: async (request, { learnedIn, ...options } = {}) =>
+      update(request, (state, ctx) => weaveState(state, ctx, options), { learnedIn }),
+
+    mergeRecords: async (request, kind, intoId, fromId) =>
+      update(request, (state, ctx) => {
+        const linker = { by: ctx.by, via: ctx.via };
+        const reason = 'A person linked them';
+        if (kind === 'teams') {
+          const into = findTeam(state, intoId);
+          const from = findTeam(state, fromId);
+          if (isAccepted(from.status) && !isAccepted(into.status)) {
+            throw new OwnershipValidationError(
+              `${from.name} is accepted: link ${into.name} into it instead.`
+            );
+          }
+          mergeTeamInto(
+            state,
+            ctx,
+            into.slug,
+            from.slug,
+            reason,
+            { ...EMPTY_WEAVE_COUNTS },
+            linker
+          );
+          return {
+            kept: into.slug,
+            kept_name: into.name,
+            linked: from.slug,
+            linked_name: from.name,
+          };
+        }
+        const [into] = splitServices(intoId);
+        const [from] = splitServices(fromId);
+        const accepted = (record: ServiceRecord) =>
+          isAccepted(record.owner?.status ?? record.status);
+        const intoRecord = serviceOrThrow(state, into ?? intoId);
+        const fromRecord = serviceOrThrow(state, from ?? fromId);
+        if (accepted(fromRecord) && !accepted(intoRecord)) {
+          throw new OwnershipValidationError(`${from} is accepted: link ${into} into it instead.`);
+        }
+        mergeServiceInto(state, ctx, into, from, reason, { ...EMPTY_WEAVE_COUNTS }, linker);
+        return { kept: into, kept_name: into, linked: from, linked_name: from };
+      }),
+
+    acceptSameAs: async (request, kind, id, otherId) =>
+      update(request, (state, ctx) => acceptSameAsState(state, ctx, kind, id, otherId)),
+
+    dismissSameAs: async (request, kind, id, otherId) =>
+      update(request, (state, ctx) => dismissSameAsState(state, ctx, kind, id, otherId)),
 
     observeMany: async (request, inputs, options = {}) =>
       update(

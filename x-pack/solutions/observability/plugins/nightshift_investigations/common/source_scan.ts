@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { WikiEntityType } from './wiki';
+
 /**
  * The first pass over a newly connected source: it lists what the source knows (teams, services,
  * repositories, incidents) and records it as suggestions and wiki entries for a person to review.
@@ -35,8 +37,17 @@
  * `label` as on the status (e.g. "GitHub scan · 9 Dec").
  */
 
-export const SCAN_SOURCES = ['github', 'rootly', 'pagerduty'] as const;
+export const SCAN_SOURCES = ['github', 'rootly', 'pagerduty', 'elasticsearch'] as const;
 export type ScanSource = (typeof SCAN_SOURCES)[number];
+
+/**
+ * The data scan (source `elasticsearch`): learns services, where they run and what they call from
+ * the cluster's own telemetry, as the person who starts it. It has no connector: there is one per
+ * space, saved under this connector id, and `connector_id` in a start request is ignored.
+ */
+export const DATA_SCAN_SOURCE = 'elasticsearch' as const satisfies ScanSource;
+export const DATA_SCAN_CONNECTOR_ID = 'data';
+export const DATA_SCAN_CONNECTOR_NAME = 'Elasticsearch data';
 
 export const isScanSource = (value: unknown): value is ScanSource =>
   typeof value === 'string' && (SCAN_SOURCES as readonly string[]).includes(value);
@@ -81,6 +92,22 @@ export interface ScanCounts {
   wiki_entries_new: number;
   /** Wiki entries that were there and this scan changed. */
   wiki_entries_updated: number;
+  /** After the scan: records linked into one found by another source (see the weave). */
+  linked?: number;
+  /** After the scan: new "Same as?" suggestions waiting for a person. */
+  same_as_suggested?: number;
+  /** After the scan: owners and contacts suggested from a linked record. */
+  owners_filled?: number;
+  /** After the scan: teams and services of the space found in more than one source. */
+  multi_source?: number;
+  /** Data scan: distinct `service.environment` values. */
+  environments?: number;
+  /** Data scan: distinct hosts the services run on (summed per service, an upper bound). */
+  hosts?: number;
+  /** Data scan: distinct destinations the services call (databases, queues, external APIs). */
+  dependencies?: number;
+  /** Data scan: owner hints read from team labels, as owner suggestions. */
+  owner_hints?: number;
 }
 
 export const EMPTY_SCAN_COUNTS: ScanCounts = {
@@ -192,6 +219,13 @@ export interface ScanFeedNode {
   service_ids?: string[];
   /** Teams linked to it, as node ids. */
   team_ids?: string[];
+  /** A wiki page's own type (runbook, postmortem, alert...): what the map shows it as. */
+  entity_type?: WikiEntityType;
+  /**
+   * What a service calls (from traces): `service:<name>` for a service in the data, otherwise
+   * `dependency:<destination>` (a database, queue or external API, with no record of its own).
+   */
+  depends_on?: string[];
 }
 
 export interface ScanFeedResponse {

@@ -6,6 +6,7 @@
  */
 
 import type { KibanaRequest, Logger } from '@kbn/core/server';
+import { scanData, type DataScanEsClient } from '../data_scan/scan_data';
 import type { OwnershipClient } from '../ownership/ownership_client';
 import type { WikiPageStore } from '../wiki/page_store';
 import type { CallGithubTool } from '../github/import_github';
@@ -14,6 +15,7 @@ import { importFromPagerDuty } from '../pagerduty/import_pagerduty';
 import type { PagerDutyClient } from '../pagerduty/pagerduty_client';
 import { importFromRootly } from '../rootly/import_rootly';
 import type { RootlyClient } from '../rootly/rootly_client';
+import { runWeave } from '../weave/weave';
 import type { ScanRunner } from './scan_jobs';
 import { scanOwnership, scanWikiStore } from './scan_writes';
 
@@ -22,41 +24,117 @@ interface Shared {
   request: KibanaRequest;
   connectorId: string;
   logger: Logger;
+  /** The `service.name` values in the data, for the weave after the scan. Optional. */
+  getObservedNames?: () => Promise<string[]>;
+  /** The longest the weave after the scan may take. */
+  weaveTimeoutMs?: number;
 }
 
-/** GitHub: the repositories, as owner-suggested or owner-less services. */
-export const githubScanRunner =
-  ({
-    callTool,
-    options,
-    ...shared
-  }: Shared & {
-    callTool: CallGithubTool;
-    options?: Omit<GithubScanOptions, 'connectorId'>;
-  }): ScanRunner =>
-  (progress) =>
-    scanGithub({
-      callTool,
-      ownership: scanOwnership(shared.ownership, progress),
-      request: shared.request,
-      options: { ...options, connectorId: shared.connectorId },
-      progress,
-      logger: shared.logger,
+/**
+ * Runs the scan, then the weave: the records this scan wrote are linked with what other sources
+ * found. Only after a scan that finished (not stopped); bounded in time, and a weave that fails is
+ * logged and never fails the scan. Its counts and a note land in the scan's status.
+ */
+export const withWeave =
+  (
+    run: ScanRunner,
+    { ownership, request, logger, getObservedNames, weaveTimeoutMs }: Omit<Shared, 'connectorId'>
+  ): ScanRunner =>
+  async (progress) => {
+    await run(progress);
+    if (progress.signal.aborted) {
+      return;
+    }
+    const counts = await runWeave({
+      ownership,
+      request,
+      learnedIn: progress.learnedIn,
+      getObservedNames,
+      logger,
+      timeoutMs: weaveTimeoutMs,
     });
+    if (!counts) {
+      return;
+    }
+    progress.update({
+      linked: counts.linked,
+      same_as_suggested: counts.same_as_suggested,
+      owners_filled: counts.owners_filled,
+      multi_source: counts.multi_source,
+    });
+    if (counts.linked > 0 || counts.same_as_suggested > 0) {
+      progress.note(
+        [
+          counts.linked > 0
+            ? `Linked ${counts.linked} ${counts.linked === 1 ? 'record' : 'records'} found by more than one source`
+            : undefined,
+          counts.same_as_suggested > 0
+            ? `${counts.same_as_suggested} "Same as?" ${counts.same_as_suggested === 1 ? 'suggestion' : 'suggestions'} to review`
+            : undefined,
+        ]
+          .filter(Boolean)
+          .join('; ') + '.'
+      );
+    }
+    if (counts.truncated) {
+      progress.note('Only the closest name matches were suggested.');
+    }
+  };
+
+/**
+ * The data scan: services, where they run and what they call, from the cluster's own telemetry,
+ * read as the person who started it. Then the weave, as after any scan.
+ */
+export const dataScanRunner = ({
+  esClient,
+  ...shared
+}: Omit<Shared, 'connectorId'> & { esClient: DataScanEsClient }): ScanRunner =>
+  withWeave(
+    (progress) =>
+      scanData({
+        esClient,
+        ownership: scanOwnership(shared.ownership, progress),
+        request: shared.request,
+        progress,
+        logger: shared.logger,
+      }),
+    shared
+  );
+
+/** GitHub: the repositories, as owner-suggested or owner-less services. */
+export const githubScanRunner = ({
+  callTool,
+  options,
+  ...shared
+}: Shared & {
+  callTool: CallGithubTool;
+  options?: Omit<GithubScanOptions, 'connectorId'>;
+}): ScanRunner =>
+  withWeave(
+    (progress) =>
+      scanGithub({
+        callTool,
+        ownership: scanOwnership(shared.ownership, progress),
+        request: shared.request,
+        options: { ...options, connectorId: shared.connectorId },
+        progress,
+        logger: shared.logger,
+      }),
+    shared
+  );
 
 /** Rootly: teams, services and the most recent incidents as wiki entries. */
-export const rootlyScanRunner =
-  ({
-    client,
-    getWikiStore,
-    maxIncidents,
-    ...shared
-  }: Shared & {
-    client: RootlyClient;
-    getWikiStore: () => WikiPageStore;
-    maxIncidents?: number;
-  }): ScanRunner =>
-  async (progress) => {
+export const rootlyScanRunner = ({
+  client,
+  getWikiStore,
+  maxIncidents,
+  ...shared
+}: Shared & {
+  client: RootlyClient;
+  getWikiStore: () => WikiPageStore;
+  maxIncidents?: number;
+}): ScanRunner =>
+  withWeave(async (progress) => {
     const summary = await importFromRootly({
       client,
       ownership: scanOwnership(shared.ownership, progress),
@@ -85,16 +163,15 @@ export const rootlyScanRunner =
     if (summary.errors > 0) {
       progress.note(`${summary.errors} entries could not be written.`);
     }
-  };
+  }, shared);
 
 /** PagerDuty: teams, services, and each team's escalation policy and on-call schedules. */
-export const pagerDutyScanRunner =
-  ({
-    client,
-    getWikiStore,
-    ...shared
-  }: Shared & { client: PagerDutyClient; getWikiStore: () => WikiPageStore }): ScanRunner =>
-  async (progress) => {
+export const pagerDutyScanRunner = ({
+  client,
+  getWikiStore,
+  ...shared
+}: Shared & { client: PagerDutyClient; getWikiStore: () => WikiPageStore }): ScanRunner =>
+  withWeave(async (progress) => {
     const summary = await importFromPagerDuty({
       client,
       ownership: scanOwnership(shared.ownership, progress),
@@ -126,4 +203,4 @@ export const pagerDutyScanRunner =
     if (summary.errors > 0) {
       progress.note(`${summary.errors} entries could not be written.`);
     }
-  };
+  }, shared);

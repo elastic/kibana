@@ -161,7 +161,14 @@ describe('scan writes: wiki', () => {
     expect(page?.learned_in).toEqual(scanOf('scan-1'));
     expect(page?.learned_in_changes).toEqual([{ ...scanOf('scan-1'), change: 'created' }]);
     expect(scan.wiki).toEqual([[page!.id, 'created']]);
-    expect(scan.fed).toEqual([{ id: `incident:${page!.id}`, kind: 'incident', name: 'Outage 10' }]);
+    expect(scan.fed).toEqual([
+      {
+        id: `incident:${page!.id}`,
+        kind: 'incident',
+        name: 'Outage 10',
+        entity_type: 'postmortem',
+      },
+    ]);
   });
 
   it('updates a page an investigation wrote, keeping that investigation in its history', async () => {
@@ -204,7 +211,14 @@ describe('scan writes: wiki', () => {
     ]);
     expect(scan.wiki).toEqual([[id, 'updated']]);
     expect(scan.fed).toEqual([
-      { id: `wiki:${id}`, kind: 'wiki_entry', name: 'Checkout', service_ids: ['service:checkout'] },
+      {
+        id: `wiki:${id}`,
+        kind: 'wiki_entry',
+        name: 'Checkout',
+        // The page's own type, so the map shows it as that type.
+        entity_type: 'service',
+        service_ids: ['service:checkout'],
+      },
     ]);
   });
 });

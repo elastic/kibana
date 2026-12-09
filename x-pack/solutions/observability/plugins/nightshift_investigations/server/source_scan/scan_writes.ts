@@ -110,6 +110,7 @@ const feedPage = (progress: ScanProgress, page: WikiPage) => {
     id: `${incident ? 'incident' : 'wiki'}:${page.id}`,
     kind: incident ? 'incident' : 'wiki_entry',
     name: page.title,
+    entity_type: page.entity_type,
     ...(page.entity_type === 'team' ? { team_ids: [`team:${teamSlug(page.slug)}`] } : {}),
     ...(page.entity_type === 'service' ? { service_ids: [serviceNode(page.slug)] } : {}),
   });

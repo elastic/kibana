@@ -584,3 +584,80 @@ describe('wiki links', () => {
     expect(store.list).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('weave and "Same as?" routes', () => {
+  it('weaves on demand and returns the counts, with the names in the data', async () => {
+    const { call } = setup();
+    await call('POST /internal/ownership/observations', {
+      body: { entity: 'service', name: 'checkout-api', source: 'GitHub' },
+    });
+    await call('POST /internal/ownership/observations', {
+      body: { entity: 'service', name: 'Checkout API (prod)', source: 'PagerDuty' },
+    });
+
+    const counts = await call('POST /internal/nightshift/ownership/_weave');
+
+    expect(counts).toEqual({
+      linked: 1,
+      same_as_suggested: 0,
+      owners_filled: 0,
+      multi_source: 1,
+      truncated: false,
+    });
+    const { services } = (await call('GET /internal/ownership/services')) as {
+      services: Array<{ name: string }>;
+    };
+    expect(services.map(({ name }) => name)).toEqual(['checkout-api']);
+  });
+
+  it('accepts and dismisses a "Same as?", and answers 404 for records it does not know', async () => {
+    const { call, statusOf } = setup();
+    // Teams only match by the strict rules: the same words reordered, or one letter apart.
+    await call('POST /internal/ownership/teams', { body: { name: 'Inventory Planning' } });
+    await call('POST /internal/ownership/teams', {
+      body: { name: 'Planning Inventory', status: 'suggested' },
+    });
+    await call('POST /internal/ownership/teams', {
+      body: { name: 'Inventory Plannin', status: 'suggested' },
+    });
+    expect(
+      ((await call('POST /internal/nightshift/ownership/_weave')) as { same_as_suggested: number })
+        .same_as_suggested
+    ).toBe(2);
+
+    expect(
+      await call('POST /internal/ownership/{kind}/{id}/_same_as/{other_id}/_accept', {
+        path: { kind: 'teams', id: 'inventory-planning', other_id: 'planning-inventory' },
+      })
+    ).toEqual({
+      kept: 'inventory-planning',
+      kept_name: 'Inventory Planning',
+      linked: 'planning-inventory',
+      linked_name: 'Planning Inventory',
+    });
+    expect(
+      await call('POST /internal/ownership/{kind}/{id}/_same_as/{other_id}/_dismiss', {
+        path: { kind: 'teams', id: 'inventory-planning', other_id: 'inventory-plannin' },
+      })
+    ).toEqual({ dismissed: true });
+
+    const { teams } = (await call('GET /internal/ownership/teams')) as {
+      teams: Array<{ slug: string; same_as_suggestions?: unknown[]; dismissed_same_as?: string[] }>;
+    };
+    expect(teams.map(({ slug }) => slug).sort()).toEqual([
+      'inventory-plannin',
+      'inventory-planning',
+    ]);
+    const kept = teams.find(({ slug }) => slug === 'inventory-planning')!;
+    expect(kept.same_as_suggestions).toBeUndefined();
+    expect(kept.dismissed_same_as).toEqual(['inventory-plannin']);
+
+    expect(
+      await statusOf(
+        call('POST /internal/ownership/{kind}/{id}/_same_as/{other_id}/_accept', {
+          path: { kind: 'teams', id: 'inventory-planning', other_id: 'nope' },
+        })
+      )
+    ).toBe(404);
+  });
+});

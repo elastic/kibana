@@ -9,6 +9,7 @@ import { randomUUID } from 'crypto';
 import type { Logger } from '@kbn/core/server';
 import { scanLearnedInLabel, type LearnedIn } from '../../common/learned_in';
 import {
+  DATA_SCAN_SOURCE,
   EMPTY_SCAN_COUNTS,
   SCAN_HEARTBEAT_MS,
   SCAN_RECENT_FAILURE_MS,
@@ -57,7 +58,8 @@ export type ScanRunner = (progress: ScanProgress) => Promise<void>;
 /** Credentials never belong in a status, even by accident in an upstream error message. */
 const scrub = (text: string) =>
   text
-    .replace(/(Bearer|Token token=|Basic)\s*\S+/gi, '$1 [hidden]')
+    .replace(/(Bearer|Token token=|Basic|ApiKey)\s*\S+/gi, '$1 [hidden]')
+    .replace(/\/\/[^\s/:@]+:[^\s/@]+@/g, '//[hidden]@')
     .replace(/\b(gh[pousr]_|github_pat_|glpat-|xox[abp]-)[A-Za-z0-9_-]+/g, '[hidden]');
 
 /** A short reason a person can act on. */
@@ -219,7 +221,8 @@ export const createScanJobManager = ({
       source,
       connector_id: connectorId,
       ...(name ? { connector_name: name } : {}),
-      label: scanLearnedInLabel(name ?? source, startedAt),
+      // The data scan reads no connector: "Data scan · 9 Dec".
+      label: scanLearnedInLabel(source === DATA_SCAN_SOURCE ? 'Data' : (name ?? source), startedAt),
       state: 'running',
       counts: { ...EMPTY_SCAN_COUNTS },
       truncated: false,
@@ -284,6 +287,8 @@ export const createScanJobManager = ({
       id: status.scan_id,
       label: status.label!,
       at: status.started_at,
+      // Which kind of scan wrote it, so the wiki can group by how knowledge was learned.
+      source,
     };
     const progress: ScanProgress = {
       scanId: status.scan_id,

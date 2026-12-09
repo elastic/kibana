@@ -312,6 +312,8 @@ const serviceOutput = (
       ...(detail ? { detail } : {}),
       ...(last_seen ? { last_seen } : {}),
     })),
+    // Where it runs, as the data scan read it (cluster, namespace, region): where to look first.
+    ...(record.locations?.length ? { where_it_runs: record.locations.slice(0, 5) } : {}),
     where_to_look: rankPointers([
       ...metaPointers(record.meta, record.suggestions, `Service ${record.name}`),
       ...metaPointers(owned?.meta, owned?.suggestions, `Service ${record.name}`),

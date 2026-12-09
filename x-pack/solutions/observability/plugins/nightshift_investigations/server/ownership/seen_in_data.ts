@@ -8,6 +8,7 @@
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import {
   SEEN_IN_ELASTICSEARCH,
+  aliasName,
   splitServices,
   type SeenInSource,
   type SeenSignal,
@@ -186,7 +187,7 @@ export const mergeSeenInData = (
       ...new Set([
         ...splitServices(record.name),
         ...splitServices(record.telemetry_names),
-        ...splitServices((record as { aliases?: string[] }).aliases),
+        ...splitServices((record.aliases ?? []).map(aliasName)),
       ]),
     ].filter((name) => byName.has(name));
     names.forEach((name) => matched.add(name));

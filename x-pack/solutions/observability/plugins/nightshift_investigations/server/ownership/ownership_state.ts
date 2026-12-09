@@ -14,6 +14,7 @@ import {
   MAX_NAME_LENGTH,
   MAX_SERVICES_PER_TEAM,
   SERVICE_FIELDS,
+  aliasName,
   TEAM_FIELDS,
   isAccepted,
   splitServices,
@@ -136,6 +137,22 @@ export const entriesOf = (state: OwnershipState, service: string) =>
 
 export const findStandalone = (state: OwnershipState, service: string) =>
   state.services.find((s) => sameService(s.name, service));
+
+/**
+ * The name a service is recorded under: its own, or the service that lists it as another name
+ * ("GitHub: checkout-api" on "checkout api (prod)" after the two were linked), so a source seeing
+ * the old name again adds to the linked record rather than making a new one.
+ */
+export const resolveServiceName = (state: OwnershipState, service: string): string => {
+  if (entriesOf(state, service).length > 0 || findStandalone(state, service)) {
+    return service;
+  }
+  const wanted = service.trim().toLowerCase();
+  const holder = [...state.teams.flatMap((t) => t.services), ...state.services].find((s) =>
+    (s.aliases ?? []).some((alias) => aliasName(alias).toLowerCase() === wanted)
+  );
+  return holder?.name ?? service;
+};
 
 /** The record that carries a service's own fields: its accepted owner's entry, else any entry. */
 export const serviceRecord = (

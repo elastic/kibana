@@ -115,7 +115,83 @@ export interface LearnedInFields {
   learned_in_changes?: LearnedInChange[];
 }
 
-export interface OwnedService extends LearnedInFields {
+/** Another record that may be the same team or service, found by names that nearly match. */
+export interface SameAsSuggestion {
+  /** The other record's id: a team's slug, a service's name, or a name seen in `service.name`. */
+  id: string;
+  name: string;
+  /** `telemetry`: a name only seen in the data; accepting adds it as a telemetry name. */
+  kind: 'team' | 'service' | 'telemetry';
+  /** The systems the other record was found in (`github`, `pagerduty`...). */
+  sources: string[];
+  /** In plain words, e.g. "Names match after ignoring prod and dash differences". */
+  reason: string;
+  /** 0 to 1: how close the names are. */
+  score: number;
+  suggested_at: string;
+  learned_in?: LearnedIn;
+}
+
+/**
+ * What another record said before it was linked into this one (by Nightshift or a person), kept
+ * with its own source and Learned in, plus the link itself (`field: 'same_as'`).
+ */
+export interface LinkedObservation extends Observation {
+  field: string;
+  /** The name of the record it came from. */
+  from?: string;
+  /** A person who linked it (accepting a "Same as?"), and how. */
+  by?: string;
+  via?: 'ui' | 'api';
+}
+
+/** The most linked observations a record keeps; the oldest are dropped first. */
+export const MAX_LINKED_OBSERVATIONS = 100;
+/** The evidence source of what Nightshift itself did, such as linking two records. */
+export const NIGHTSHIFT_EVIDENCE_SOURCE = 'nightshift';
+
+/** What weaving adds to a team or service. */
+export interface WeaveFields {
+  /** Other records that may be this one, waiting for a person. */
+  same_as_suggestions?: SameAsSuggestion[];
+  /** Ids a person said are not this one: never suggested again. */
+  dismissed_same_as?: string[];
+  linked_observations?: LinkedObservation[];
+}
+
+/** What a weave did. */
+export interface WeaveCounts {
+  /** Records linked into another (or names seen in the data linked to a service). */
+  linked: number;
+  /** New "Same as?" suggestions. */
+  same_as_suggested: number;
+  /** Owners and contacts suggested from a linked record. */
+  owners_filled: number;
+  /** Teams and services found in more than one source. */
+  multi_source: number;
+  /** More matches than a run suggests: the closest were kept. */
+  truncated: boolean;
+  /** "Same as?" suggestions from earlier runs that the current rules no longer allow. */
+  same_as_dropped?: number;
+}
+
+/**
+ * Where a service runs, as the data scan read it from its telemetry (`k8s.cluster.name`,
+ * `kubernetes.namespace`, `cloud.region`...). Facts from the data, not values a person sets.
+ */
+export interface ServiceLocation {
+  cluster?: string;
+  namespace?: string;
+  region?: string;
+  provider?: string;
+  /** Distinct `host.name` values seen there. */
+  host_count?: number;
+}
+
+/** The most locations a service keeps, the busiest first. */
+export const MAX_SERVICE_LOCATIONS = 10;
+
+export interface OwnedService extends LearnedInFields, WeaveFields {
   /** Lower-case, one name (see splitServices). */
   name: string;
   /** Ownership by this team: suggested, accepted, or dismissed ("not ours"). */
@@ -125,6 +201,8 @@ export interface OwnedService extends LearnedInFields {
   kind?: ServiceKind;
   /** The `service.name` values telemetry uses for it. */
   telemetry_names?: string[];
+  /** What other sources call it, e.g. "GitHub: checkout-api" (added when records are linked). */
+  aliases?: string[];
   meta?: Record<string, FieldMeta>;
   suggestions?: FieldSuggestion[];
   created?: RecordMark;
@@ -134,6 +212,8 @@ export interface OwnedService extends LearnedInFields {
   /** A source that saw this record again after it was dismissed. */
   previously_dismissed?: boolean;
   dismissed_sources?: string[];
+  /** Where it runs, from the data scan (at most MAX_SERVICE_LOCATIONS). Older records have none. */
+  locations?: ServiceLocation[];
 }
 
 /** One line of a team's activity log. */
@@ -155,7 +235,7 @@ export interface TeamDestinations {
   pagerduty_routing_key?: string;
 }
 
-export interface Team extends WikiLinks, LearnedInFields {
+export interface Team extends WikiLinks, LearnedInFields, WeaveFields {
   /** Stable id, also the team tag value (`team:<slug>`). */
   slug: string;
   name: string;
@@ -309,6 +389,19 @@ export interface ServiceRecord extends OwnedService, WikiLinks {
   /** A name seen in the data that has no record yet, so there is nothing to accept or dismiss. */
   no_record?: boolean;
 }
+
+export {
+  ENVIRONMENT_MARKERS,
+  GENERIC_NAMES,
+  NOISE_WORDS,
+  MIN_MATCH_TOKEN_LENGTH,
+  aliasName,
+  exactMatchReason,
+  isGenericName,
+  isSignificantToken,
+  normalizeEntityName,
+  type NormalizedEntityName,
+} from './entity_name';
 
 export const teamSlug = (name: string): string =>
   name

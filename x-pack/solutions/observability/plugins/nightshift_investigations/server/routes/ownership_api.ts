@@ -14,7 +14,9 @@ import {
   isAccepted,
   type ServiceRecord,
   type Team,
+  type WeaveCounts,
 } from '../../common/ownership';
+import type { SameAsResult } from '../weave/weave';
 import type { ObservationResult } from '../ownership/observe';
 import { mergeSeenInData } from '../ownership/seen_in_data';
 import { getWikiLinks } from '../ownership/wiki_links';
@@ -374,6 +376,74 @@ export const postObservation = createNightshiftInvestigationsServerRoute({
   },
 });
 
+const sameAsKind = z.enum(['teams', 'services']);
+const sameAsPath = z.object({ kind: sameAsKind, id: idParam, other_id: idParam });
+
+export const weaveOwnership = createNightshiftInvestigationsServerRoute({
+  endpoint: 'POST /internal/nightshift/ownership/_weave',
+  options: {
+    access: 'internal',
+    summary: 'Link the same team or service found by different sources',
+    description:
+      'Runs the weave that also runs after every scan: records whose names match after normalising (case, separators, org prefix, prod/staging markers) become one, keeping every observation and why; names that nearly match become "Same as?" suggestions; owners and contacts of linked records are suggested where missing. Accepted records are never merged away. Running it again changes nothing. Returns the counts.',
+  },
+  security: manageSecurity,
+  params: z.object({}),
+  handler: async ({ request, ownershipClient, getSeenServices }): Promise<WeaveCounts> => {
+    let observedNames: string[] | undefined;
+    try {
+      observedNames = (await getSeenServices(request)).map(({ name }) => name);
+    } catch {
+      // The data's names are extra: the records are woven without them.
+    }
+    try {
+      return await ownershipClient.weave(request, observedNames ? { observedNames } : {});
+    } catch (error) {
+      return rethrow(error);
+    }
+  },
+});
+
+export const acceptSameAs = createNightshiftInvestigationsServerRoute({
+  endpoint: 'POST /internal/ownership/{kind}/{id}/_same_as/{other_id}/_accept',
+  options: {
+    access: 'internal',
+    summary: 'Accept that two teams or services are the same',
+    description:
+      "The two become one record: an accepted one is kept, otherwise {id}. The other is linked into it with its observations, names and owners, and who accepted it and when is kept on the record. For a name only seen in the data, it becomes one of the service's telemetry names.",
+  },
+  security: manageSecurity,
+  params: z.object({ path: sameAsPath }),
+  handler: async ({ request, params, ownershipClient }): Promise<SameAsResult> => {
+    try {
+      const { kind, id, other_id: otherId } = params.path;
+      return await ownershipClient.acceptSameAs(request, kind, id, otherId);
+    } catch (error) {
+      return rethrow(error);
+    }
+  },
+});
+
+export const dismissSameAs = createNightshiftInvestigationsServerRoute({
+  endpoint: 'POST /internal/ownership/{kind}/{id}/_same_as/{other_id}/_dismiss',
+  options: {
+    access: 'internal',
+    summary: 'Say two teams or services are not the same',
+    description: 'Drops the "Same as?" suggestion; the pair is never suggested again.',
+  },
+  security: manageSecurity,
+  params: z.object({ path: sameAsPath }),
+  handler: async ({ request, params, ownershipClient }): Promise<{ dismissed: true }> => {
+    try {
+      const { kind, id, other_id: otherId } = params.path;
+      await ownershipClient.dismissSameAs(request, kind, id, otherId);
+      return { dismissed: true };
+    } catch (error) {
+      return rethrow(error);
+    }
+  },
+});
+
 export const ownershipApiRoutes = {
   ...listTeams,
   ...createTeam,
@@ -388,4 +458,7 @@ export const ownershipApiRoutes = {
   ...acceptService,
   ...dismissService,
   ...postObservation,
+  ...weaveOwnership,
+  ...acceptSameAs,
+  ...dismissSameAs,
 };

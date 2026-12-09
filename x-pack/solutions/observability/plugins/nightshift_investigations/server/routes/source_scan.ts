@@ -9,6 +9,9 @@ import { badRequest, conflict, notFound } from '@hapi/boom';
 import { z } from '@kbn/zod/v4';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import {
+  DATA_SCAN_CONNECTOR_ID,
+  DATA_SCAN_CONNECTOR_NAME,
+  DATA_SCAN_SOURCE,
   SCAN_FEED_PAGE_SIZE,
   SCAN_SOURCES,
   type CheckSourceResponse,
@@ -28,7 +31,12 @@ import {
   CHECK_TIMEOUT_MS,
   checkCredentials,
 } from '../source_scan/check_credentials';
-import { githubScanRunner, pagerDutyScanRunner, rootlyScanRunner } from '../source_scan/run_scan';
+import {
+  dataScanRunner,
+  githubScanRunner,
+  pagerDutyScanRunner,
+  rootlyScanRunner,
+} from '../source_scan/run_scan';
 
 const SOURCE_SERVICES = {
   rootly: {
@@ -53,7 +61,7 @@ export const startSourceScanRoute = createNightshiftInvestigationsServerRoute({
     access: 'internal',
     summary: 'Start the first scan of a connected source',
     description:
-      'Starts the first pass over GitHub, Rootly or PagerDuty in the background and returns at once with a scan id. One scan runs per source at a time: while one is running its status is returned instead. Read its progress with GET on the same path.',
+      'Starts the first pass over GitHub, Rootly or PagerDuty in the background and returns at once with a scan id. One scan runs per source at a time: while one is running its status is returned instead. Read its progress with GET on the same path. The source elasticsearch is the data scan: it reads services, where they run and what they call from the telemetry in this cluster, as the caller, over the last 7 days; it has no connector (connector_id is ignored) and runs once per space at a time.',
   },
   security: { authz: { requiredPrivileges: wikiWritePrivileges } },
   params: z.object({
@@ -70,6 +78,7 @@ export const startSourceScanRoute = createNightshiftInvestigationsServerRoute({
   }),
   handler: async ({
     request,
+    context,
     params,
     logger,
     getWikiPageStore,
@@ -81,14 +90,34 @@ export const startSourceScanRoute = createNightshiftInvestigationsServerRoute({
     getSpaceId,
     scanJobs,
     getScanStatusStore,
+    getSeenServices,
   }): Promise<{ started: boolean; status: SourceScanStatus }> => {
     if (!isWikiEnabled()) throw notFound(getWikiNotEnabledMessage());
     const { source } = params.path;
     const requested = params.body?.connector_id;
     const scanLogger = logger.get('source_scan');
     const store = getScanStatusStore(request);
-    const shared = { ownership: ownershipClient, request, logger: scanLogger };
+    const shared = {
+      ownership: ownershipClient,
+      request,
+      logger: scanLogger,
+      // The weave after the scan links names seen in the data too (cached, a few seconds at most).
+      getObservedNames: async () => (await getSeenServices(request)).map(({ name }) => name),
+    };
     const getWikiStore = () => getWikiPageStore(request);
+
+    if (source === DATA_SCAN_SOURCE) {
+      // No connector and no credentials: the caller's own access to the data is the limit.
+      const esClient = (await context.core).elasticsearch.client.asCurrentUser;
+      return scanJobs.start({
+        spaceId: getSpaceId(request),
+        source,
+        connectorId: DATA_SCAN_CONNECTOR_ID,
+        connectorName: DATA_SCAN_CONNECTOR_NAME,
+        store,
+        run: dataScanRunner({ ...shared, esClient }),
+      });
+    }
 
     // The caller's own connector, so Actions decides what they may use. Checked before anything
     // starts, so a missing connector is an error to the caller and not a failed scan.
@@ -179,6 +208,10 @@ export const checkSourceRoute = createNightshiftInvestigationsServerRoute({
     if (!isWikiEnabled()) throw notFound(getWikiNotEnabledMessage());
     const { source } = params.path;
     const connectorId = params.body.connector_id;
+    if (source === DATA_SCAN_SOURCE) {
+      // Nothing to sign in to: the data scan runs as the caller.
+      return { result: 'ok' };
+    }
 
     if (source === 'github') {
       const connectors = await listSandboxConnectors(request);

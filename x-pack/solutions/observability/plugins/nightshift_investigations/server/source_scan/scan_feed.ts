@@ -55,12 +55,14 @@ const union = (a: string[] | undefined, b: string[] | undefined) =>
 const mergeInput = (into: ScanFeedInput, from: ScanFeedInput): ScanFeedInput => {
   const serviceIds = union(into.service_ids, from.service_ids);
   const teamIds = union(into.team_ids, from.team_ids);
+  const dependsOn = union(into.depends_on, from.depends_on);
   const owner = from.owner_team_id ?? into.owner_team_id;
   return {
     ...into,
     ...(owner ? { owner_team_id: owner } : {}),
     ...(serviceIds ? { service_ids: serviceIds } : {}),
     ...(teamIds ? { team_ids: teamIds } : {}),
+    ...(dependsOn ? { depends_on: dependsOn } : {}),
   };
 };
 

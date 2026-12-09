@@ -56,6 +56,8 @@ describe('createScanJobManager', () => {
         id: 'scan-1',
         label: 'GitHub scan · 9 Dec',
         at: '2026-12-09T10:00:00.000Z',
+        // The kind of scan, so the wiki can group by Learn method.
+        source: 'github',
       });
       progress.update({ repos: 2, services: 2 });
       await gate.promise;

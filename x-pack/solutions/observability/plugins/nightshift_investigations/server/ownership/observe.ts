@@ -7,6 +7,7 @@
 
 import {
   SERVICE_FIELDS,
+  MAX_SERVICE_LOCATIONS,
   MAX_SUMMARY_LENGTH,
   TEAM_FIELDS,
   isAccepted,
@@ -14,6 +15,7 @@ import {
   splitServices,
   teamSlug,
   type OwnedService,
+  type ServiceLocation,
   type Team,
 } from '../../common/ownership';
 import {
@@ -24,6 +26,7 @@ import {
   findStandalone,
   matchTeam,
   record,
+  resolveServiceName,
   serviceRecord,
   upsertSuggestion,
   upsertTeam,
@@ -43,6 +46,19 @@ export interface ObservationInput {
   evidence_source?: string;
   /** A short line saying what was seen, under 120 characters. */
   summary?: string;
+  /**
+   * Facts read from the data about a service (the data scan): where it runs, and observations of
+   * other things it was seen with (environments, version, what it calls). Kept as observations
+   * with this input's source and evidence; never suggestions, never a change a person made.
+   */
+  facts?: ServiceFacts;
+}
+
+export interface ServiceFacts {
+  /** Replaces what an earlier data scan saw; capped at MAX_SERVICE_LOCATIONS. */
+  locations?: ServiceLocation[];
+  /** One observation per field, e.g. `{ field: 'runs_in', value: 'namespace payments' }`. */
+  observations?: Array<{ field: string; value: string; summary?: string; evidence?: string }>;
 }
 
 /** What the record keeps beside the evidence text: the system it came from and a short line. */
@@ -172,13 +188,14 @@ const observeTeam = (state: OwnershipState, ctx: WriteContext, input: Observatio
 export const observeOwner = (
   state: OwnershipState,
   ctx: WriteContext,
-  service: string,
+  seenAs: string,
   teamName: string,
   source: string,
   evidence?: string,
   extra: Pick<ObservationInput, 'evidence_source' | 'summary'> = {}
 ): ObservationResult & { linked?: boolean } => {
   const details = sourceDetails(extra);
+  const service = resolveServiceName(state, seenAs);
   let team = matchTeam(state, teamName);
   let created: 'team' | undefined;
   if (!team) {
@@ -231,12 +248,46 @@ export const observeOwner = (
   return { status: 'suggested', suggestion_id: `${team.slug}/${service}`, linked: true };
 };
 
+/** Names of fact fields: never one of the fields a person sets or a source suggests. */
+const FACT_FIELD = /^[a-z][a-z0-9_]{0,39}$/;
+
+const applyFacts = (owned: OwnedService, ctx: WriteContext, input: ObservationInput) => {
+  const { locations, observations } = input.facts!;
+  if (locations) {
+    const kept = locations.slice(0, MAX_SERVICE_LOCATIONS);
+    if (kept.length > 0) {
+      owned.locations = kept;
+    } else {
+      delete owned.locations;
+    }
+  }
+  const details = sourceDetails(input);
+  for (const fact of observations ?? []) {
+    const factValue = fact.value.trim();
+    if (
+      !factValue ||
+      !FACT_FIELD.test(fact.field) ||
+      (SERVICE_FIELDS as readonly string[]).includes(fact.field)
+    ) {
+      continue;
+    }
+    addObservation(owned, ctx, fact.field, {
+      value: factValue.slice(0, 500),
+      source: input.source,
+      evidence: fact.evidence ?? input.evidence,
+      ...details,
+      ...(fact.summary ? { summary: fact.summary.slice(0, MAX_SUMMARY_LENGTH) } : {}),
+    });
+  }
+};
+
 const observeService = (state: OwnershipState, ctx: WriteContext, input: ObservationInput) => {
   requireField(input.field, SERVICE_FIELDS, 'Service');
-  const [name] = splitServices(input.name);
-  if (!name) {
+  const [seenAs] = splitServices(input.name);
+  if (!seenAs) {
     throw new OwnershipValidationError('A service needs a name.');
   }
+  const name = resolveServiceName(state, seenAs);
   const value = input.value?.trim();
   if (input.field === 'owner') {
     if (!value) {
@@ -261,6 +312,9 @@ const observeService = (state: OwnershipState, ctx: WriteContext, input: Observa
     return { status: 'ignored' } as ObservationResult;
   }
   found.owned.last_seen_at = ctx.now.toISOString();
+  if (input.facts) {
+    applyFacts(found.owned, ctx, input);
+  }
   if (input.field === undefined || value === undefined) {
     if (created && input.evidence) {
       // Where it was seen, kept with the record (a name seen with no field to suggest).
