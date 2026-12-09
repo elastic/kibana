@@ -107,8 +107,7 @@ type WriteVersion = Pick<StoredProposal, 'seqNo' | 'primaryTerm'>;
 
 /**
  * How the audit event of an action that a write started or ended is attributed:
- * which kind of write it was, and whose request it ran under. A settle with no
- * user acting is recorded against nobody.
+ * which kind of write it was, and whose request it ran under.
  */
 interface ProposalActionAuditAttribution {
   endedBy: ProposalActionEndedBy;
@@ -1231,10 +1230,7 @@ export class ProposalsService {
 
   /**
    * `update` against a record already loaded, written under that load's sequence number.
-   *
-   * `auditAs` attributes the audit event of an action that starts or ends here:
-   * which kind of write it was, and whose request it ran under. A write with
-   * none is recorded against no user.
+   * `auditAs` attributes the event of an action that starts or ends here.
    */
   private async applyUpdate(
     stored: StoredProposal,
@@ -1361,9 +1357,9 @@ export class ProposalsService {
         endedBy: auditAs.endedBy,
       });
       if (event) {
-        // With a request the write is a user's: a workflow runs as whoever
-        // triggered it. Without one it is a settle a read triggered, and the
-        // reader did not end this action, so it is recorded against nobody.
+        // A workflow runs as whoever triggered it, so a step's write is theirs. A
+        // settle that a read triggered is nobody's act: the reader did not end
+        // this action, so it is recorded against no user.
         const auditLogger = auditAs.request ? audit.asScoped(auditAs.request) : audit.withoutRequest;
         auditLogger.log(event);
       }
@@ -2650,8 +2646,7 @@ export class ProposalsService {
             ? resolveEndedError(status)
             : gateEndedError(status),
         },
-        // Nobody ended this action: a read found its gate gone. Recorded against
-        // no user, never against whoever's read triggered the settle.
+        // Nobody ended this action: a read found its gate gone.
         { auditAs: { endedBy: ProposalActionEndedBy.ORPHAN_SETTLE } }
       );
     } catch (error) {
