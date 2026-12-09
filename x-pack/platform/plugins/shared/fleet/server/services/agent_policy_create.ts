@@ -270,7 +270,7 @@ export async function createAgentPolicyWithPackages({
     for (const result of installResults ?? []) {
       if (isBulkInstallError(result)) {
         logger.warn(
-          `Failed to install package [${result.name}] for agent policy [${newPolicy.name}], its package policy will not be added: ${result.error.message}`
+          `Failed to install package [${result.name}] for agent policy [${newPolicy.name}]: ${result.error.message}`
         );
       }
     }

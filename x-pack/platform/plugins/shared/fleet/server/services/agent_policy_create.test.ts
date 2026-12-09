@@ -335,7 +335,7 @@ describe('createAgentPolicyWithPackages', () => {
     });
 
     it('should log a warning when hostmetrics_input_otel cannot be installed', async () => {
-      mockedBulkInstallPackages.mockResolvedValue([
+      jest.mocked(mockedBulkInstallPackages).mockResolvedValue([
         { name: 'hostmetrics_input_otel', error: new Error('registry unavailable') },
       ]);
 
@@ -349,7 +349,7 @@ describe('createAgentPolicyWithPackages', () => {
       });
 
       expect(appContextService.getLogger().warn).toHaveBeenCalledWith(
-        'Failed to install package [hostmetrics_input_otel] for agent policy [Agent policy 1], its package policy will not be added: registry unavailable'
+        'Failed to install package [hostmetrics_input_otel] for agent policy [Agent policy 1]: registry unavailable'
       );
     });
 
