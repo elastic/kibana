@@ -65,10 +65,10 @@ describe('RuleSettingsModal', () => {
     updatedAt: '2025-01-01T00:00:00.000Z',
   };
 
-  // The modal captures `schedulerSettledAt` at mount and treats the scheduler as stale until it
-  // changes, so the mount render gets one stamp and every later render another, as a refetch
-  // that settled after the open would give; `settledAfterOpen: false` keeps the stamp as is.
-  // A re-mock after the mount (a rerender) only gets the later stamp.
+  // The modal captures `schedulerSettleCount` at mount and treats the scheduler as stale until
+  // it grows, so the mount render gets one count and every later render the next, as a refetch
+  // that settled after the open would give; `settledAfterOpen: false` keeps the count as is.
+  // A re-mock after the mount (a rerender) only gets the later count.
   const mockSchedulerContext = (
     context: Record<string, unknown>,
     { settledAfterOpen = true }: { settledAfterOpen?: boolean } = {}
@@ -76,11 +76,11 @@ describe('RuleSettingsModal', () => {
     const isMounted = mockUseGapAutoFillSchedulerContext.mock.calls.length > 0;
     mockUseGapAutoFillSchedulerContext.mockReset();
     if (settledAfterOpen && !isMounted) {
-      mockUseGapAutoFillSchedulerContext.mockReturnValueOnce({ ...context, schedulerSettledAt: 1 });
+      mockUseGapAutoFillSchedulerContext.mockReturnValueOnce({ ...context, schedulerSettleCount: 1 });
     }
     mockUseGapAutoFillSchedulerContext.mockReturnValue({
       ...context,
-      schedulerSettledAt: settledAfterOpen ? 2 : 1,
+      schedulerSettleCount: settledAfterOpen ? 2 : 1,
     });
   };
 
@@ -632,6 +632,29 @@ describe('RuleSettingsModal', () => {
     expect(patchMutateAsync).toHaveBeenCalledTimes(1);
     expect(uiSettingsSet).toHaveBeenCalledTimes(1);
     expect(addSuccess).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables Cancel while the save is in flight', async () => {
+    let finishPatch: () => void = () => {};
+    patchMutateAsync.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finishPatch = resolve;
+      })
+    );
+
+    render(<RuleSettingsModal isOpen={true} onClose={onClose} />, { wrapper: TestProviders });
+
+    fireEvent.click(screen.getByTestId('rule-settings-save'));
+    await waitFor(() => {
+      expect(screen.getByTestId('rule-settings-cancel')).toBeDisabled();
+    });
+    fireEvent.click(screen.getByTestId('rule-settings-cancel'));
+    expect(onClose).not.toHaveBeenCalled();
+    finishPatch();
+
+    await waitFor(() => {
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('shows error toast and does not close when scheduler update fails', async () => {

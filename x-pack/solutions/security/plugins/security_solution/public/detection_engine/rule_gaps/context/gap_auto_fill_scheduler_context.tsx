@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { createContext, useContext, useMemo } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { GAP_AUTO_FILL_STATUS } from '@kbn/alerting-plugin/common';
 import { invariant } from '../../../../common/utils/invariant';
 import {
@@ -26,11 +26,11 @@ interface GapAutoFillSchedulerContextValue {
   /** Fetches the scheduler again, e.g. when a dialog that writes it opens */
   refetchScheduler: () => void;
   /**
-   * When the scheduler query last settled (fetched the scheduler, found none, or failed), as
-   * `Date.now()`; 0 before the first result. Lets a dialog tell whether the state it shows is
-   * from before or after it opened.
+   * Grows by one each time the scheduler query settles (fetched the scheduler, found none, or
+   * failed). Lets a dialog tell whether the state it shows is from before or after it opened,
+   * without depending on the clock.
    */
-  schedulerSettledAt: number;
+  schedulerSettleCount: number;
   /**
    * True when the scheduler could not be fetched (not existing yet is not an error).
    * While this is set the scheduler's state is unknown, so it must not be overwritten.
@@ -55,11 +55,17 @@ export const GapAutoFillSchedulerProvider = ({ children }: { children: React.Rea
     isFetching: isSchedulerFetching,
     error: schedulerError,
     refetch: refetchScheduler,
-    dataUpdatedAt,
-    errorUpdatedAt,
   } = useGetGapAutoFillScheduler({
     enabled: canAccessGapAutoFill,
   });
+
+  // Counts the fetches that ended, whatever their outcome
+  const [schedulerSettleCount, setSchedulerSettleCount] = useState(0);
+  useEffect(() => {
+    if (!isSchedulerFetching) {
+      setSchedulerSettleCount((count) => count + 1);
+    }
+  }, [isSchedulerFetching]);
 
   // Fetch error logs - only if scheduler is enabled
   // We only need to know if there are ANY errors, so perPage: 1 is sufficient
@@ -89,7 +95,7 @@ export const GapAutoFillSchedulerProvider = ({ children }: { children: React.Rea
       isSchedulerLoading,
       isSchedulerFetching,
       refetchScheduler,
-      schedulerSettledAt: Math.max(dataUpdatedAt, errorUpdatedAt),
+      schedulerSettleCount,
       hasSchedulerFetchError,
 
       hasErrors,
@@ -104,8 +110,7 @@ export const GapAutoFillSchedulerProvider = ({ children }: { children: React.Rea
     isSchedulerLoading,
     isSchedulerFetching,
     refetchScheduler,
-    dataUpdatedAt,
-    errorUpdatedAt,
+    schedulerSettleCount,
     schedulerError,
     errorLogsData,
   ]);

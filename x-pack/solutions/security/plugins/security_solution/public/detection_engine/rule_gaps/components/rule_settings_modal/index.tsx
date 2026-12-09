@@ -73,7 +73,7 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
     isSchedulerLoading: isLoadingGapAutoFillScheduler,
     isSchedulerFetching,
     refetchScheduler,
-    schedulerSettledAt,
+    schedulerSettleCount,
     hasSchedulerFetchError,
   } = useGapAutoFillSchedulerContext();
 
@@ -93,8 +93,8 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
   // The scheduler query never refetches on its own (no interval, no refetch on focus), so a
   // scheduler deleted or changed through the API since the page loaded would be saved over.
   // Until the query has settled again after the open, the state shown is from before it: the
-  // stamp captured at mount must change (compared by value, not against the clock).
-  const [settledAtOpen] = useState(schedulerSettledAt);
+  // settle count captured at mount must have grown.
+  const [settleCountAtOpen] = useState(schedulerSettleCount);
   const [hasRequestedRefetch, setHasRequestedRefetch] = useState(false);
   useEffect(() => {
     if (isOpen && canAccessGapAutoFill) {
@@ -103,7 +103,7 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
     }
   }, [isOpen, canAccessGapAutoFill, refetchScheduler]);
   const isSchedulerStale =
-    canAccessGapAutoFill && (!hasRequestedRefetch || schedulerSettledAt === settledAtOpen);
+    canAccessGapAutoFill && (!hasRequestedRefetch || schedulerSettleCount === settleCountAtOpen);
 
   // A layout effect so that no render after a refetch shows (or saves) the previous state
   useLayoutEffect(() => {
@@ -206,7 +206,10 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
         <EuiModal
           style={{ width: 600 }}
           onClose={() => {
-            onClose();
+            // Closing while a save is in flight would hide its outcome
+            if (!isSaving) {
+              onClose();
+            }
           }}
           aria-labelledby={i18n.RULE_SETTINGS_TITLE}
           data-test-subj="rule-settings-modal"
@@ -309,7 +312,9 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
             )}
           </EuiModalBody>
           <EuiModalFooter>
-            <EuiButtonEmpty onClick={onClose}>{i18n.RULE_SETTINGS_MODAL_CANCEL}</EuiButtonEmpty>
+            <EuiButtonEmpty onClick={onClose} isDisabled={isSaving} data-test-subj="rule-settings-cancel">
+              {i18n.RULE_SETTINGS_MODAL_CANCEL}
+            </EuiButtonEmpty>
             <EuiButton
               onClick={onSave}
               fill

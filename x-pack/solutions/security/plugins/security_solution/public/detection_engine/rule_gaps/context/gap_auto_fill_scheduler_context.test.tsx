@@ -67,7 +67,7 @@ describe('GapAutoFillSchedulerProvider', () => {
     mockUseFindGapAutoFillSchedulerLogs.mockReturnValue({ data: undefined });
   });
 
-  it('exposes the fetched scheduler, its refetch and when the query settled', () => {
+  it('exposes the fetched scheduler and its refetch', () => {
     const refetch = jest.fn();
     mockUseGetGapAutoFillScheduler.mockReturnValue({
       data: scheduler,
@@ -75,15 +75,12 @@ describe('GapAutoFillSchedulerProvider', () => {
       isFetching: false,
       error: null,
       refetch,
-      dataUpdatedAt: 1000,
-      errorUpdatedAt: 500,
     });
 
     const { result } = renderContext();
 
     expect(result.current.scheduler).toEqual(scheduler);
     expect(result.current.hasSchedulerFetchError).toBe(false);
-    expect(result.current.schedulerSettledAt).toBe(1000);
     result.current.refetchScheduler();
     expect(refetch).toHaveBeenCalledTimes(1);
   });
@@ -95,15 +92,12 @@ describe('GapAutoFillSchedulerProvider', () => {
       isLoading: false,
       isFetching: false,
       error: null,
-      dataUpdatedAt: 2000,
-      errorUpdatedAt: 0,
     });
 
     const { result } = renderContext();
 
     expect(result.current.scheduler).toBeUndefined();
     expect(result.current.hasSchedulerFetchError).toBe(false);
-    expect(result.current.schedulerSettledAt).toBe(2000);
   });
 
   it('keeps the previously fetched scheduler but flags the error when a refetch fails for another reason', () => {
@@ -112,14 +106,33 @@ describe('GapAutoFillSchedulerProvider', () => {
       isLoading: false,
       isFetching: false,
       error: fetchError(500),
-      dataUpdatedAt: 1000,
-      errorUpdatedAt: 3000,
     });
 
     const { result } = renderContext();
 
     expect(result.current.scheduler).toEqual(scheduler);
     expect(result.current.hasSchedulerFetchError).toBe(true);
-    expect(result.current.schedulerSettledAt).toBe(3000);
+  });
+
+  it('counts every settled fetch, whether it succeeded or failed', () => {
+    const query = { data: scheduler, isLoading: false, isFetching: false, error: null };
+    mockUseGetGapAutoFillScheduler.mockReturnValue(query);
+    const { result, rerender } = renderContext();
+    const countAtStart = result.current.schedulerSettleCount;
+
+    mockUseGetGapAutoFillScheduler.mockReturnValue({ ...query, isFetching: true });
+    rerender();
+    expect(result.current.schedulerSettleCount).toBe(countAtStart);
+
+    mockUseGetGapAutoFillScheduler.mockReturnValue({ ...query, isFetching: false });
+    rerender();
+    expect(result.current.schedulerSettleCount).toBe(countAtStart + 1);
+
+    mockUseGetGapAutoFillScheduler.mockReturnValue({ ...query, isFetching: true });
+    rerender();
+    // A failure settles the query too
+    mockUseGetGapAutoFillScheduler.mockReturnValue({ ...query, isFetching: false, error: fetchError(500) });
+    rerender();
+    expect(result.current.schedulerSettleCount).toBe(countAtStart + 2);
   });
 });
