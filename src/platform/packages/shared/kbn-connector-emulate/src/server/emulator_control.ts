@@ -8,7 +8,7 @@
  */
 
 import type { RejectedResponse, ResponseFixture } from '../engine/response_engine';
-import type { ContractCall } from '../fetch/create_emulator_fetch';
+import type { ContractCall } from '../fetch/emulator_types';
 import type { OperationDescription } from '../fetch/describe_operation';
 import type { EmulatorOperation } from '../fetch/list_operations';
 import { checkFixtures } from './check_fixtures';

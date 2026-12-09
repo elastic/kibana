@@ -10,7 +10,7 @@
 import { omit } from 'lodash';
 import type { ContractRequest, ContractResponse } from '../contract/types';
 import type { ContractOperation } from '../contract/operation';
-import type { ContractCall } from './create_emulator_fetch';
+import type { ContractCall } from './emulator_types';
 
 /** What replaces the value of a key that may hold a secret. */
 export const REDACTED = '[redacted]';

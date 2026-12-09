@@ -14,9 +14,9 @@ export {
   GOOGLE_AUTHORIZATION_URL,
   JWT_BEARER,
   resolveTokenUrlAgainstServers,
-} from './src/auth/token_endpoints';
+} from './src/auth/token_urls';
 export { issueAccessToken } from './src/contract/access_tokens';
-export type { OAuthEndpoints, TokenGrant, TokenUrl } from './src/auth/token_endpoints';
+export type { OAuthEndpoints, TokenGrant, TokenUrl } from './src/auth/token_urls';
 export { createCertificateAuthority } from './src/server/certificate_authority';
 export type { CertificateAuthority, CertificateKeyPair } from './src/server/certificate_authority';
 export { createEmulatorProxy } from './src/server/create_emulator_proxy';
@@ -42,7 +42,7 @@ export type {
   Emulator,
   EmulatorOptions,
   EmulatorSpec,
-} from './src/fetch/create_emulator_fetch';
+} from './src/fetch/emulator_types';
 export { REDACTED } from './src/fetch/capture_call';
 export type {
   CaptureOptions,
@@ -70,7 +70,7 @@ export type {
   PaginationEnd,
   PaginationOptions,
   PaginationParameterLocation,
-} from './src/engine/paginate';
+} from './src/engine/pagination_descriptor';
 export type {
   OperationRef,
   RecordedExchange,

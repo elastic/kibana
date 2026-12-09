@@ -95,7 +95,12 @@ describe('connector emulator conventions', () => {
 
   it('imports only from its own folder and the layers below it', () => {
     const violations = sourceFiles(SRC)
-      .filter((file) => !file.endsWith('.test.ts') && path.dirname(file) !== SRC)
+      .filter(
+        (file) =>
+          !file.endsWith('.test.ts') &&
+          !file.split(path.sep).includes('__fixtures__') &&
+          path.dirname(file) !== SRC
+      )
       .flatMap((file) => {
         const from = layerOf(path.relative(SRC, file));
         const source = fs.readFileSync(file, 'utf8');

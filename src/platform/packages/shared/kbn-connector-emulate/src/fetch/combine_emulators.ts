@@ -15,7 +15,7 @@ import type {
 } from '../engine/response_engine';
 import { isNamedOperationRef, toOperationKey } from '../engine/response_engine';
 import { isRecord } from '../schema/schema_walk';
-import type { ContractCall, Emulator } from './create_emulator_fetch';
+import type { ContractCall, Emulator } from './emulator_types';
 import { createCaptureWindow } from './capture_call';
 import type { OperationDescription } from './describe_operation';
 
