@@ -7,6 +7,7 @@
 
 import type {
   GranularRulesFilter,
+  GranularRulesSearch,
   SearchRulesSearch,
 } from '../../../../../../common/api/detection_engine/rule_management';
 import { convertRuleSearchTermToKQL } from '../../../../../../common/detection_engine/rule_management/rule_filtering';
@@ -20,7 +21,7 @@ export const buildGranularRulesKql = ({
   search,
 }: {
   filter: GranularRulesFilter | undefined;
-  search: SearchRulesSearch | undefined;
+  search: GranularRulesSearch | SearchRulesSearch | undefined;
 }): string | undefined => {
   const parts: string[] = [];
   const trimmedFilter = filter?.term?.trim();
