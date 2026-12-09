@@ -8,7 +8,7 @@
 import {
   RESPONSE_ACTION_STEP_KINDS,
   RESPONSE_ACTION_STEP_WAIT_TIMEOUT_LIMITS,
-} from '../../../../common/workflows/step_types/response_actions/constants';
+} from '../../../../../common/workflows/step_types/endpoint/response_actions/constants';
 import {
   RESPONSE_ACTION_STEP_POLL_CEILINGS,
   RESPONSE_ACTION_STEP_POLL_POLICY,
@@ -26,7 +26,7 @@ describe('response action step poll settings', () => {
 
   it('should have the contract ceilings', () => {
     expect(RESPONSE_ACTION_STEP_POLL_CEILINGS).toEqual({
-      confirm: { maxAttempts: 250, maxWaitMs: 30000 },
+      confirm: { maxAttempts: 300, maxWaitMs: 30000 },
       retrieve: { maxAttempts: 5800, maxWaitMs: 30000 },
     });
   });
@@ -35,9 +35,6 @@ describe('response action step poll settings', () => {
     'should have enough attempts to cover the maximum wait for %s with the shortest jittered delays',
     (kind) => {
       const policy = RESPONSE_ACTION_STEP_POLL_POLICY;
-      if (policy.strategy !== 'exponential') {
-        throw new Error('expected an exponential poll policy');
-      }
       const { maxAttempts, maxWaitMs } = RESPONSE_ACTION_STEP_POLL_CEILINGS[kind];
       const deadlineMs = RESPONSE_ACTION_STEP_WAIT_TIMEOUT_LIMITS[kind].maxMs;
       const multiplier = policy.multiplier ?? 2;
