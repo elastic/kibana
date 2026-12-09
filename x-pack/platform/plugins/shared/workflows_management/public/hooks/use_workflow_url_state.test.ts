@@ -583,6 +583,40 @@ describe('useWorkflowUrlState', () => {
     });
   });
 
+  describe('the view in the URL', () => {
+    const renderWithSearch = (experimentalFeatures: boolean) =>
+      renderHook(() => ({ urlState: useWorkflowUrlState(), history: useHistory() }), {
+        wrapper: createWrapper(['/'], { experimentalFeatures }),
+      });
+
+    it.each(['yaml', 'graph'] as const)(
+      'writes the %s view with the experimental features off, as it always did',
+      (view) => {
+        const { result } = renderWithSearch(false);
+
+        act(() => {
+          result.current.urlState.setEditorView(view);
+        });
+
+        expect(result.current.history.location.search).toBe(`?view=${view}`);
+      }
+    );
+
+    it('leaves the default view out with the experimental features on', () => {
+      const { result } = renderWithSearch(true);
+
+      act(() => {
+        result.current.urlState.setEditorView('yaml');
+      });
+      expect(result.current.history.location.search).toBe('?view=yaml');
+
+      act(() => {
+        result.current.urlState.setEditorView('graph');
+      });
+      expect(result.current.history.location.search).toBe('');
+    });
+  });
+
   describe('browser history', () => {
     const renderWithHistory = (initialEntries: InitialEntries) =>
       renderHook(() => ({ urlState: useWorkflowUrlState(), history: useHistory() }), {

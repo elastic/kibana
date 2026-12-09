@@ -163,6 +163,43 @@ describe('yaml_mutations', () => {
       expect(r.yaml).toContain('x-custom: 1 # unknown');
       expect(r.yaml).toContain('"{{ a | json }}"');
     });
+
+    it('returns undefined, as for a missing step, when the step aliases an anchor defined elsewhere', () => {
+      const workflow = [
+        'name: demo',
+        'consts:',
+        '  headers: &hdr',
+        '    accept: json',
+        'steps:',
+        '  - name: call',
+        '    type: http',
+        '    with:',
+        '      headers: *hdr',
+        '',
+      ].join('\n');
+
+      expect(() => getStepFragment(workflow, 'call')).not.toThrow();
+      expect(getStepFragment(workflow, 'call')).toBeUndefined();
+    });
+
+    it('still extracts a step whose anchor and alias are both inside it', () => {
+      const workflow = [
+        'name: demo',
+        'steps:',
+        '  - name: call',
+        '    type: http',
+        '    with:',
+        '      headers: &hdr',
+        '        accept: json',
+        '      other: *hdr',
+        '',
+      ].join('\n');
+
+      const fragment = getStepFragment(workflow, 'call');
+
+      expect(fragment).toContain('&hdr');
+      expect(fragment).toContain('*hdr');
+    });
   });
 
   describe('getTriggerSourceRange', () => {

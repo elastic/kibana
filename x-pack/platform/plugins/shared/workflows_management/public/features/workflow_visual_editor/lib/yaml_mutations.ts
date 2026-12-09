@@ -495,14 +495,22 @@ export const getStepSourceRange = (
   return [location.node.range[0], location.node.range[1]];
 };
 
-/** Extracts a step's YAML fragment (a mapping, comments included). */
+/**
+ * Extracts a step's YAML fragment (a mapping, comments included). Returns `undefined` when there
+ * is no such step, or when it uses an alias to an anchor outside it: the fragment is a document of
+ * its own, which cannot be written with a reference it cannot resolve.
+ */
 export const getStepFragment = (yaml: string, stepName: string): string | undefined => {
   const doc = parseDocument(yaml);
   const location = locateStep(doc, stepName);
   if (!location) return undefined;
   const fragment = new Document();
   fragment.contents = location.node.clone() as Node;
-  return fragment.toString({ indent: detectIndent(yaml), lineWidth: 0 });
+  try {
+    return fragment.toString({ indent: detectIndent(yaml), lineWidth: 0 });
+  } catch {
+    return undefined;
+  }
 };
 
 /**
