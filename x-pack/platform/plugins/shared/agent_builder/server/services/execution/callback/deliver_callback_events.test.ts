@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { defer, of, throwError, concat } from 'rxjs';
+import { Subject, defer, of, throwError, concat } from 'rxjs';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import type { IBasePath } from '@kbn/core/server';
 import { isomerPluginMock } from '@kbn/isomer-plugin/server/mocks';
@@ -374,7 +374,7 @@ describe('deliverCallbackEvents', () => {
     expect(service.makeCallbackRequest).toHaveBeenCalledTimes(2);
   });
 
-  it('defers execution_terminated until the stream completes, delivering it after later events', async () => {
+  it('delivers execution_terminated as it arrives, before later events', async () => {
     const { service } = createCallbackDeliveryServiceMock();
     const roundCompleteEvent = createRoundCompleteEvent();
     const executionTerminatedEvent = createExecutionTerminatedEvent();
@@ -392,7 +392,7 @@ describe('deliverCallbackEvents', () => {
       ([{ payload }]) => (payload as { event: ChatEvent }).event
     );
 
-    expect(deliveredEvents).toEqual([laterEvent, { ...executionTerminatedEvent, tool_calls: [] }]);
+    expect(deliveredEvents).toEqual([{ ...executionTerminatedEvent, tool_calls: [] }, laterEvent]);
   });
 
   it('never delivers round_complete, even without execution_terminated', async () => {
@@ -657,15 +657,79 @@ describe('deliverCallbackEvents', () => {
     );
   });
 
-  it('does not deliver execution_terminated when the stream errors after it, sending a failure instead', async () => {
+  it('delivers execution_terminated and sends no failure when the stream errors after it', async () => {
     const { service } = createCallbackDeliveryServiceMock();
-    const roundCompleteEvent = createRoundCompleteEvent();
+    const logger = loggerMock.create();
     const executionTerminatedEvent = createExecutionTerminatedEvent();
 
     await deliverCallbackEvents({
       execution: createConversationExecution(),
       events$: concat(
-        of(createReasoningEvent('progress'), roundCompleteEvent, executionTerminatedEvent),
+        of(createReasoningEvent('progress'), createRoundCompleteEvent(), executionTerminatedEvent),
+        throwError(() => new Error('late boom'))
+      ),
+      callbackDeliveryService: service,
+      ...surfacesDeps,
+      logger,
+    });
+
+    expect(getDeliveredEvents(service)).toEqual([
+      createReasoningEvent('progress'),
+      { ...executionTerminatedEvent, tool_calls: [] },
+    ]);
+    expect(service.makeCallbackRequest).not.toHaveBeenCalledWith(
+      expect.objectContaining({ payload: expect.objectContaining({ error: expect.anything() }) })
+    );
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Execution execution-1 errored after its terminal callback event; not sending a failure callback: late boom'
+    );
+  });
+
+  it('still delivers execution_terminated when the stream errors while its payload renders', async () => {
+    const { service } = createCallbackDeliveryServiceMock();
+    let finishAttachmentsRead = () => {};
+    conversationClient.get.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishAttachmentsRead = () => resolve({ id: 'conversation-1' });
+        })
+    );
+    const executionTerminatedEvent = createExecutionTerminatedEvent({
+      type: 'responded',
+      response: { message: 'Done.' },
+    });
+    const events$ = new Subject<ChatEvent>();
+
+    const delivery = deliverCallbackEvents({
+      execution: createSlackExecution(),
+      events$,
+      callbackDeliveryService: service,
+      ...surfacesDeps,
+      logger: loggerMock.create(),
+    });
+
+    events$.next(executionTerminatedEvent);
+    await new Promise((resolve) => setImmediate(resolve));
+    events$.error(new Error('late boom'));
+    finishAttachmentsRead();
+    await delivery;
+
+    const [delivered] = getDeliveredEvents(service);
+    expect(service.makeCallbackRequest).toHaveBeenCalledTimes(1);
+    expect(delivered).toEqual(
+      expect.objectContaining({ type: executionTerminatedEvent.type, tool_calls: [] })
+    );
+    expect(delivered).toHaveProperty('surface_payload');
+  });
+
+  it('sends a failure instead of execution_terminated when the stream errors before it', async () => {
+    const { service } = createCallbackDeliveryServiceMock();
+    const progressEvent = createReasoningEvent('progress');
+
+    await deliverCallbackEvents({
+      execution: createConversationExecution(),
+      events$: concat(
+        of(progressEvent, createRoundCompleteEvent()),
         throwError(() => new Error('persistence boom'))
       ),
       callbackDeliveryService: service,
@@ -673,12 +737,7 @@ describe('deliverCallbackEvents', () => {
       logger: loggerMock.create(),
     });
 
-    const deliveredEvents = service.makeCallbackRequest.mock.calls.map(
-      ([{ payload }]) => (payload as { event?: ChatEvent }).event
-    );
-
-    expect(deliveredEvents).not.toContain(roundCompleteEvent);
-    expect(deliveredEvents).not.toContain(executionTerminatedEvent);
+    expect(getDeliveredEvents(service)).toEqual([progressEvent]);
     expect(service.makeCallbackRequest).toHaveBeenLastCalledWith({
       payload: {
         execution_id: 'execution-1',
