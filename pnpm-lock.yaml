@@ -4951,9 +4951,6 @@ importers:
       '@types/byte-size':
         specifier: 8.1.2
         version: 8.1.2
-      '@types/cache-manager-fs-hash':
-        specifier: 0.0.5
-        version: 0.0.5
       '@types/chance':
         specifier: 1.1.8
         version: 1.1.8
@@ -5363,8 +5360,8 @@ importers:
         specifier: 7.0.0
         version: 7.0.0
       cache-manager-fs-hash:
-        specifier: 2.0.0
-        version: 2.0.0
+        specifier: 3.0.0
+        version: 3.0.0
       callsites:
         specifier: 3.1.0
         version: 3.1.0
@@ -12704,12 +12701,6 @@ packages:
   '@types/byte-size@8.1.2':
     resolution: {integrity: sha512-jGyVzYu6avI8yuqQCNTZd65tzI8HZrLjKX9sdMqZrGWVlNChu0rf6p368oVEDCYJe5BMx2Ov04tD1wqtgTwGSA==}
 
-  '@types/cache-manager-fs-hash@0.0.5':
-    resolution: {integrity: sha512-mSqk9YisfK/NkB/R5SzGeuSIVtwHhM5m6MLB0VrrFteTphKiQ2Fyz88IRtiX+SYEX6Nw2H3kB9qtpfnVSE/mSQ==}
-
-  '@types/cache-manager@3.4.3':
-    resolution: {integrity: sha512-71aBXoFYXZW4TnDHHH8gExw2lS28BZaWeKefgsiJI7QYZeJfUEbMKw6CQtzGjlYQcGIWwB76hcCrkVA3YHSvsw==}
-
   '@types/chance@1.1.8':
     resolution: {integrity: sha512-isycXjm4a88/zl3n9lfgMcEClR9wUi+m72lkE9MvEbkgZDQrKzolWbonBiUqDNAJFIwO9GKjzmJFq79qtKVTAQ==}
 
@@ -14506,8 +14497,8 @@ packages:
     resolution: {integrity: sha512-U1Z/ob71V/bXfVABvNr/Kumf5VyeQRBEm6Txb0PQ6S7V5GpBM3w4Cbqz/xPDicR5tN0uvDifng8C+5qECeGwyQ==}
     engines: {node: '>=6.0.0'}
 
-  cache-manager-fs-hash@2.0.0:
-    resolution: {integrity: sha512-w03tp8mvfglRUFtItCdC114rFyzk0umu5LnnRM5spnu2+Mj8/2PrDHCnaoPltto/2fK94fC/Kw2rHqBXqIEgTQ==}
+  cache-manager-fs-hash@3.0.0:
+    resolution: {integrity: sha512-uFl2EOuIdz5bLIjcRbR5cAxt9JdKQ5jQ6r7w5LXs1V+ls9I232nLVfaEHwK5h+isbV7j2z7ceaMe8lvr17BMVA==}
     engines: {node: '>=18.0.0'}
 
   cache-manager@7.0.0:
@@ -29112,12 +29103,6 @@ snapshots:
 
   '@types/byte-size@8.1.2': {}
 
-  '@types/cache-manager-fs-hash@0.0.5':
-    dependencies:
-      '@types/cache-manager': 3.4.3
-
-  '@types/cache-manager@3.4.3': {}
-
   '@types/chance@1.1.8': {}
 
   '@types/cheerio@0.22.35':
@@ -31150,7 +31135,7 @@ snapshots:
 
   bytestreamjs@2.0.1: {}
 
-  cache-manager-fs-hash@2.0.0:
+  cache-manager-fs-hash@3.0.0:
     dependencies:
       lockfile: 1.0.4
 
