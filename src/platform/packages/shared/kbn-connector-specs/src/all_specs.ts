@@ -119,3 +119,4 @@ export * from './specs/pingone/pingone';
 export * from './specs/fortigate/fortigate';
 export * from './specs/onelogin/onelogin';
 export * from './specs/microsoft_entra_id/microsoft_entra_id';
+export * from './specs/cato/cato';
