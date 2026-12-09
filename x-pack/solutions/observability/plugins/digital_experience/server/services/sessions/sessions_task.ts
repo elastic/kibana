@@ -38,6 +38,7 @@ import {
   pruneBucketCounts,
   reconcileDirtyBuckets,
   type BucketReconcileState,
+  type SyncDelayChange,
   type SyncDelayState,
 } from './reconcile_buckets';
 import {
@@ -111,8 +112,15 @@ const bucketReconcileFields = {
   lastReconcileProbeAt: schema.maybe(schema.nullable(schema.string())),
   /** How recent an event may be and still wait for the next run; longer while events arrive late. */
   syncDelaySeconds: schema.maybe(schema.number()),
-  /** Probes in a row that found most buckets late (positive) or none (negative). */
+  /** Late probes in a row (positive), or probes in a row with nothing late (negative). */
   lateProbeStreak: schema.maybe(schema.number()),
+  /** The checkpoint when the wait last changed: the buckets after it show how well it works. */
+  syncDelaySince: schema.maybe(schema.nullable(schema.string())),
+  /** The late share that last raised the wait, until a probe shows whether waiting helped. */
+  lateShareBeforeStep: schema.maybe(schema.nullable(schema.number())),
+  /** A wait that did not help, which the wait stays below until `syncDelayCeilingUntil`. */
+  syncDelayCeilingSeconds: schema.maybe(schema.nullable(schema.number())),
+  syncDelayCeilingUntil: schema.maybe(schema.nullable(schema.string())),
 };
 
 /** The state of a platform's task that probes bucket event counts for late arrivals. */
@@ -164,20 +172,32 @@ const minutesOf = (seconds: number): string => {
   return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
 };
 
+const percentOf = (part: number, whole: number): string =>
+  `${whole > 0 ? Math.round((part / whole) * 1000) / 10 : 0}%`;
+
 /** Says when the summaries start waiting longer, or less, for events that arrive late. */
 const logSyncDelayChange = (
   logger: Logger,
   platform: SessionsPlatform,
+  change: SyncDelayChange,
   { syncDelaySeconds: before }: SyncDelayState,
-  { syncDelaySeconds: after }: SyncDelayState
+  { syncDelaySeconds: after }: SyncDelayState,
+  { lateEvents, probedEvents }: { lateEvents: number; probedEvents: number }
 ): void => {
-  if (after > before) {
+  const late = percentOf(lateEvents, probedEvents);
+  if (change === 'longer') {
     logger.info(
-      `${platform.label}: events keep arriving late, so the summaries now wait ${minutesOf(
+      `${platform.label}: ${late} of events keep arriving late, so the summaries now wait ${minutesOf(
         after
       )} for them, up from ${minutesOf(before)}.`
     );
-  } else if (after < before) {
+  } else if (change === 'reverted') {
+    logger.info(
+      `${platform.label}: waiting ${minutesOf(before)} still left ${late} of events late, so the summaries wait ${minutesOf(
+        after
+      )} again and won't try ${minutesOf(before)} for a day.`
+    );
+  } else if (change === 'shorter') {
     logger.info(
       `${platform.label}: events no longer arrive late, so the summaries now wait ${minutesOf(
         after
@@ -338,6 +358,10 @@ export const runSessionsTask = async ({
       ? {
           syncDelaySeconds: state.syncDelaySeconds ?? SESSIONS_SYNC_DELAY_SECONDS,
           lateProbeStreak: state.lateProbeStreak ?? 0,
+          syncDelaySince: state.syncDelaySince ?? null,
+          lateShareBeforeStep: state.lateShareBeforeStep ?? null,
+          syncDelayCeilingSeconds: state.syncDelayCeilingSeconds ?? null,
+          syncDelayCeilingUntil: state.syncDelayCeilingUntil ?? null,
         }
       : null;
     let nextDelay = syncDelay;
@@ -450,6 +474,9 @@ export const runSessionsTask = async ({
             logger,
             maxRows,
             recentlyWritten: result.writtenSummaries,
+            ...(syncDelay?.syncDelaySince
+              ? { measureFromMs: Date.parse(syncDelay.syncDelaySince) }
+              : {}),
             signal,
           });
           bucketState = reconciled.state;
@@ -462,8 +489,12 @@ export const runSessionsTask = async ({
             );
           }
           if (syncDelay) {
-            nextDelay = nextSyncDelay(syncDelay, reconciled);
-            logSyncDelayChange(logger, platform, syncDelay, nextDelay);
+            const { state: delayed, change } = nextSyncDelay(syncDelay, reconciled, {
+              now,
+              checkpoint: result.checkpoint,
+            });
+            nextDelay = delayed;
+            logSyncDelayChange(logger, platform, change, syncDelay, delayed, reconciled);
           }
         } catch (error) {
           reconcileError = describeError(error);

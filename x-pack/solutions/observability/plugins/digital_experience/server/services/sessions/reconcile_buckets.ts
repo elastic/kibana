@@ -412,8 +412,10 @@ export const filterStaleSessionIds = async ({
 
 export interface ReconcileDirtyBucketsResult {
   state: BucketReconcileState;
-  /** Buckets the probe counted that hold any event; 0 when no probe ran. */
-  activeBuckets: number;
+  /** Events the probe counted in the buckets it measures, from `measureFromMs`; 0 without a probe. */
+  probedEvents: number;
+  /** How many of those arrived after their bucket was counted. */
+  lateEvents: number;
   dirtyBuckets: number;
   rebuiltSessions: number;
   finished: boolean;
@@ -437,6 +439,7 @@ export const reconcileDirtyBuckets = async ({
   logger,
   maxRows = ESQL_MAX_ROWS,
   recentlyWritten,
+  measureFromMs,
   signal,
 }: {
   platform: SessionsPlatform;
@@ -452,6 +455,8 @@ export const reconcileDirtyBuckets = async ({
   maxRows?: number;
   /** Summaries written earlier in the same task run (avoid re-diffing stale pre-refresh reads). */
   recentlyWritten?: readonly ExistingSessionCount[];
+  /** The buckets from here on are the ones `probedEvents` and `lateEvents` measure. */
+  measureFromMs?: number;
   signal: AbortSignal;
 }): Promise<ReconcileDirtyBucketsResult> => {
   if (!state.bucketTrackedFrom) {
@@ -464,7 +469,14 @@ export const reconcileDirtyBuckets = async ({
       signal,
       maxRows,
     });
-    return { state: seeded, activeBuckets: 0, dirtyBuckets: 0, rebuiltSessions: 0, finished: true };
+    return {
+      state: seeded,
+      probedEvents: 0,
+      lateEvents: 0,
+      dirtyBuckets: 0,
+      rebuiltSessions: 0,
+      finished: true,
+    };
   }
 
   const earliestMs = lookbackStart(now);
@@ -487,7 +499,8 @@ export const reconcileDirtyBuckets = async ({
         bucketTrackedFrom: iso(trackedFromMs),
         lastReconcileProbeAt: state.lastReconcileProbeAt ?? null,
       },
-      activeBuckets: 0,
+      probedEvents: 0,
+      lateEvents: 0,
       dirtyBuckets: 0,
       rebuiltSessions: 0,
       finished: true,
@@ -509,6 +522,19 @@ export const reconcileDirtyBuckets = async ({
     baseline: counts,
     actual,
   });
+
+  // How much of what the buckets hold came late, over the ones counted since `measureFromMs`:
+  // those show how well the wait they were counted with works.
+  let probedEvents = 0;
+  let lateEvents = 0;
+  for (let startMs = trackedFromMs; startMs < sealedToMs; startMs += config.bucketMs) {
+    if (startMs >= (measureFromMs ?? trackedFromMs)) {
+      const key = String(startMs);
+      const actualCount = actual[key] ?? 0;
+      probedEvents += actualCount;
+      lateEvents += Math.max(0, actualCount - (counts[key] ?? 0));
+    }
+  }
 
   // Lower baselines for buckets whose docs aged out / were deleted so future late arrivals still trigger.
   for (const [key, count] of Object.entries(decayed)) {
@@ -613,14 +639,17 @@ export const reconcileDirtyBuckets = async ({
       // Leave probe time unchanged when budget cut us off so the next run resumes immediately.
       lastReconcileProbeAt: allFinished ? iso(now) : (state.lastReconcileProbeAt ?? null),
     },
-    activeBuckets: Object.values(actual).filter((count) => count > 0).length,
+    probedEvents,
+    lateEvents,
     dirtyBuckets: dirty.length,
     rebuiltSessions,
     finished: allFinished,
   };
 };
 
-/** Probes in a row that find most buckets late before the summaries wait longer. */
+/** The share of events arriving late that makes a probe count as late. */
+export const LATE_SHARE = 0.01;
+/** Late probes in a row before the summaries wait longer. */
 export const LATE_PROBES_TO_WAIT_LONGER = 2;
 /**
  * Probes in a row that find nothing late before the summaries wait less. A wait long enough hides
@@ -628,42 +657,93 @@ export const LATE_PROBES_TO_WAIT_LONGER = 2;
  * probes, a day. Should it not, the wait goes back up two probes later.
  */
 export const CLEAN_PROBES_TO_WAIT_LESS = 24;
+/** How long a wait that did not help stays out of reach. */
+export const SYNC_DELAY_CEILING_MS = 24 * HOUR_MS;
 
 export interface SyncDelayState {
   /** How recent an event may be and still wait for the next run. */
   syncDelaySeconds: number;
-  /** Probes in a row that found most buckets late (positive) or none (negative). */
+  /** Late probes in a row (positive), or probes in a row with nothing late (negative). */
   lateProbeStreak: number;
+  /** The checkpoint when the wait last changed: the buckets after it show how well it works. */
+  syncDelaySince: string | null;
+  /** The late share that last raised the wait, until a probe shows whether waiting helped. */
+  lateShareBeforeStep: number | null;
+  /** A wait that did not help, which the wait stays below until `syncDelayCeilingUntil`. */
+  syncDelayCeilingSeconds: number | null;
+  syncDelayCeilingUntil: string | null;
 }
 
+/** How a probe changed the wait: `reverted` when the last raise did not help. */
+export type SyncDelayChange = 'longer' | 'shorter' | 'reverted' | null;
+
 /**
- * The wait after a probe: one step of `SESSIONS_SYNC_DELAY_STEPS_SECONDS` longer once events keep
- * arriving late in most buckets that have any, one shorter after a long run without any. A few late
- * buckets are what the probe itself fixes, so they change nothing.
+ * The wait after a probe. It goes one step of `SESSIONS_SYNC_DELAY_STEPS_SECONDS` longer once at
+ * least `LATE_SHARE` of events arrives late in two probes in a row, and one step shorter after a long
+ * run of probes with none late. A few late events are what the probe itself fixes, so they change
+ * nothing; a share, unlike a count of late buckets, doesn't grow with traffic.
+ *
+ * Events late by more than any wait, from clients that were offline or whose clocks are wrong, keep
+ * arriving late however long the summaries wait. So the first probe after a raise checks it: unless
+ * the late share has at least halved, the wait goes back, and stays below that step for a day.
  */
 export const nextSyncDelay = (
-  { syncDelaySeconds, lateProbeStreak }: SyncDelayState,
-  {
-    activeBuckets,
-    dirtyBuckets,
-  }: Pick<ReconcileDirtyBucketsResult, 'activeBuckets' | 'dirtyBuckets'>
-): SyncDelayState => {
-  if (activeBuckets === 0) {
-    return { syncDelaySeconds, lateProbeStreak };
-  }
+  state: SyncDelayState,
+  { probedEvents, lateEvents }: Pick<ReconcileDirtyBucketsResult, 'probedEvents' | 'lateEvents'>,
+  { now, checkpoint }: { now: number; checkpoint: string }
+): { state: SyncDelayState; change: SyncDelayChange } => {
   const steps: readonly number[] = SESSIONS_SYNC_DELAY_STEPS_SECONDS;
-  const step = Math.max(0, steps.indexOf(syncDelaySeconds));
-  if (dirtyBuckets * 2 >= activeBuckets) {
-    const streak = Math.max(0, lateProbeStreak) + 1;
-    return streak >= LATE_PROBES_TO_WAIT_LONGER && step < steps.length - 1
-      ? { syncDelaySeconds: steps[step + 1], lateProbeStreak: 0 }
-      : { syncDelaySeconds: steps[step], lateProbeStreak: streak };
+  const step = Math.max(0, steps.indexOf(state.syncDelaySeconds));
+  const ceilingHolds =
+    state.syncDelayCeilingSeconds !== null &&
+    state.syncDelayCeilingUntil !== null &&
+    Date.parse(state.syncDelayCeilingUntil) > now;
+  let current: SyncDelayState = {
+    ...state,
+    syncDelaySeconds: steps[step],
+    ...(ceilingHolds ? {} : { syncDelayCeilingSeconds: null, syncDelayCeilingUntil: null }),
+  };
+  if (probedEvents === 0) {
+    return { state: current, change: null };
   }
-  if (dirtyBuckets === 0) {
-    const streak = Math.min(0, lateProbeStreak) - 1;
+  const moveTo = (to: number, changes: Partial<SyncDelayState> = {}): SyncDelayState => ({
+    ...current,
+    syncDelaySeconds: steps[to],
+    lateProbeStreak: 0,
+    syncDelaySince: checkpoint,
+    lateShareBeforeStep: null,
+    ...changes,
+  });
+  const share = lateEvents / probedEvents;
+
+  if (current.lateShareBeforeStep !== null) {
+    if (share > current.lateShareBeforeStep / 2 && step > 0) {
+      return {
+        state: moveTo(step - 1, {
+          syncDelayCeilingSeconds: steps[step],
+          syncDelayCeilingUntil: new Date(now + SYNC_DELAY_CEILING_MS).toISOString(),
+        }),
+        change: 'reverted',
+      };
+    }
+    current = { ...current, lateShareBeforeStep: null };
+  }
+
+  if (share >= LATE_SHARE) {
+    const streak = Math.max(0, current.lateProbeStreak) + 1;
+    const longer = step + 1;
+    const allowed =
+      longer < steps.length &&
+      (current.syncDelayCeilingSeconds === null || steps[longer] < current.syncDelayCeilingSeconds);
+    return streak >= LATE_PROBES_TO_WAIT_LONGER && allowed
+      ? { state: moveTo(longer, { lateShareBeforeStep: share }), change: 'longer' }
+      : { state: { ...current, lateProbeStreak: streak }, change: null };
+  }
+  if (lateEvents === 0) {
+    const streak = Math.min(0, current.lateProbeStreak) - 1;
     return -streak >= CLEAN_PROBES_TO_WAIT_LESS && step > 0
-      ? { syncDelaySeconds: steps[step - 1], lateProbeStreak: 0 }
-      : { syncDelaySeconds: steps[step], lateProbeStreak: streak };
+      ? { state: moveTo(step - 1), change: 'shorter' }
+      : { state: { ...current, lateProbeStreak: streak }, change: null };
   }
-  return { syncDelaySeconds: steps[step], lateProbeStreak: 0 };
+  return { state: { ...current, lateProbeStreak: 0 }, change: null };
 };

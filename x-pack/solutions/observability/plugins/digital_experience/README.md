@@ -792,11 +792,15 @@ summary is missing or has fewer events than their raw events, or that gained a r
 many buckets and sessions it found. Events more than about two hours late are not caught.
 
 When events keep arriving late, catching them afterwards summarizes each session twice and leaves
-it short in between, so the browser task waits for them instead. Two probes in a row that find
-late events in at least half of the buckets holding any raise the sync delay a step, from 1 minute
-to 5, 15 and at most 30, and log it; a day of probes without a late bucket lowers it a step. A
-probe that finds only a few late buckets fixes them and changes nothing. The wait is kept in the
-task's state (`syncDelaySeconds`), and status and readers allow the summaries that much more lag.
+it short in between, so the browser task waits for them instead. Two probes in a row in which at
+least 1% of the events came late raise the sync delay a step, from 1 minute to 5, 15 and at most
+30, and log it; a day of probes without a late event lowers it a step. Fewer late events are what
+the probe fixes itself, and a share, unlike a count of late buckets, doesn't grow with traffic.
+Events late by more than any wait, from clients that were offline or whose clocks are wrong, keep
+coming however long the task waits, so the first probe after a raise checks it on the buckets
+counted since: unless the late share has at least halved, the wait goes back, and won't try that
+step again for a day. The wait is kept in the task's state (`syncDelaySeconds`), and status and
+readers allow the summaries that much more lag.
 
 ### Where summaries are stored, and how they are deleted
 

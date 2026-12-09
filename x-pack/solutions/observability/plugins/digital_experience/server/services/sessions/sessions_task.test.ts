@@ -124,7 +124,8 @@ describe('runSessionsTask', () => {
     jest.mocked(summarizeSessions).mockResolvedValue(summarized);
     jest.mocked(reconcileDirtyBuckets).mockImplementation(async ({ state }) => ({
       state,
-      activeBuckets: 0,
+      probedEvents: 0,
+      lateEvents: 0,
       dirtyBuckets: 0,
       rebuiltSessions: 0,
       finished: true,
@@ -254,6 +255,10 @@ describe('runSessionsTask', () => {
           lastReconcileProbeAt: null,
           syncDelaySeconds: SESSIONS_SYNC_DELAY_SECONDS,
           lateProbeStreak: 0,
+          syncDelaySince: null,
+          lateShareBeforeStep: null,
+          syncDelayCeilingSeconds: null,
+          syncDelayCeilingUntil: null,
           summariesFrom: WEEK_START,
         },
       });
@@ -652,25 +657,30 @@ describe('runSessionsTask', () => {
 
     describe('waiting longer for events that keep arriving late', () => {
       const lateState = { ...caughtUpState, bucketTrackedFrom: trackedFrom };
-      const probeFinds = (activeBuckets: number, dirtyBuckets: number) =>
+      const probeFinds = (probedEvents: number, lateEvents: number) =>
         jest.mocked(reconcileDirtyBuckets).mockImplementation(async ({ state }) => ({
           state,
-          activeBuckets,
-          dirtyBuckets,
-          rebuiltSessions: dirtyBuckets,
+          probedEvents,
+          lateEvents,
+          dirtyBuckets: lateEvents > 0 ? 1 : 0,
+          rebuiltSessions: 0,
           finished: true,
         }));
 
-      it('summarizes up to the wait it recorded', async () => {
-        await run({ ...lateState, syncDelaySeconds: 300 });
+      it('summarizes up to the wait it recorded, and measures from when it began', async () => {
+        const since = minutesAgo(50);
+        await run({ ...lateState, syncDelaySeconds: 300, syncDelaySince: since });
 
         expect(summarizeSessions).toHaveBeenCalledWith(
           expect.objectContaining({ syncDelaySeconds: 300 })
         );
+        expect(reconcileDirtyBuckets).toHaveBeenCalledWith(
+          expect.objectContaining({ measureFromMs: Date.parse(since) })
+        );
       });
 
-      it('waits longer after two probes in a row find most buckets late, and says so', async () => {
-        probeFinds(30, 20);
+      it('waits longer after two probes in a row with events late, and says so', async () => {
+        probeFinds(10_000, 400);
 
         const { state: first } = await run(lateState);
         expect(first).toEqual(
@@ -680,31 +690,38 @@ describe('runSessionsTask', () => {
           })
         );
 
-        const { state: second } = await run({
-          ...lateState,
-          syncDelaySeconds: first.syncDelaySeconds,
-          lateProbeStreak: first.lateProbeStreak,
-        });
+        const { state: second } = await run({ ...lateState, ...first });
         expect(second).toEqual(
-          expect.objectContaining({ syncDelaySeconds: 300, lateProbeStreak: 0 })
+          expect.objectContaining({
+            syncDelaySeconds: 300,
+            syncDelaySince: summarized.checkpoint,
+            lateShareBeforeStep: 0.04,
+          })
         );
         expect(logger.info).toHaveBeenCalledWith(
-          'Digital Experience sessions: events keep arriving late, so the summaries now wait 5 minutes for them, up from 1 minute.'
+          'Digital Experience sessions: 4% of events keep arriving late, so the summaries now wait 5 minutes for them, up from 1 minute.'
         );
       });
 
-      it('leaves the wait alone when a few buckets are late, as the probe fixes those', async () => {
-        probeFinds(30, 3);
+      it('goes back when waiting longer did not help, and says so', async () => {
+        probeFinds(10_000, 400);
 
-        const { state } = await run({ ...lateState, syncDelaySeconds: 300, lateProbeStreak: 1 });
+        const { state } = await run({
+          ...lateState,
+          syncDelaySeconds: 300,
+          lateShareBeforeStep: 0.04,
+        });
 
         expect(state).toEqual(
-          expect.objectContaining({ syncDelaySeconds: 300, lateProbeStreak: 0 })
+          expect.objectContaining({ syncDelaySeconds: 60, syncDelayCeilingSeconds: 300 })
+        );
+        expect(logger.info).toHaveBeenCalledWith(
+          "Digital Experience sessions: waiting 5 minutes still left 4% of events late, so the summaries wait 1 minute again and won't try 5 minutes for a day."
         );
       });
 
       it('waits less after a day of probes that find nothing late', async () => {
-        probeFinds(30, 0);
+        probeFinds(10_000, 0);
 
         const { state } = await run({ ...lateState, syncDelaySeconds: 900, lateProbeStreak: -23 });
 
@@ -737,7 +754,8 @@ describe('runSessionsTask', () => {
       const lateState = { ...caughtUpState, bucketTrackedFrom: trackedFrom };
       jest.mocked(reconcileDirtyBuckets).mockImplementationOnce(async ({ state }) => ({
         state,
-        activeBuckets: 30,
+        probedEvents: 10_000,
+        lateEvents: 20,
         dirtyBuckets: 2,
         rebuiltSessions: 3,
         finished: true,
@@ -854,7 +872,8 @@ describe('registerSessionsTask', () => {
     jest.mocked(summarizeSessions).mockResolvedValue(summarized);
     jest.mocked(reconcileDirtyBuckets).mockImplementation(async ({ state }) => ({
       state,
-      activeBuckets: 0,
+      probedEvents: 0,
+      lateEvents: 0,
       dirtyBuckets: 0,
       rebuiltSessions: 0,
       finished: true,

@@ -22,6 +22,7 @@ import {
   reconcileDirtyBuckets,
   type BucketCounts,
   type BucketReconcileState,
+  type SyncDelayState,
 } from './reconcile_buckets';
 import { BROWSER_SESSIONS_PLATFORM, type BucketReconcileConfig } from './sessions_platforms';
 import { bucketEventCountsQuery } from './summary_queries';
@@ -244,7 +245,7 @@ describe('reconcileDirtyBuckets', () => {
 
     expect(esqlQuery).not.toHaveBeenCalled();
     expect(res.dirtyBuckets).toBe(0);
-    expect(res.activeBuckets).toBe(0);
+    expect(res.probedEvents).toBe(0);
     expect(res.finished).toBe(true);
   });
 
@@ -340,8 +341,8 @@ describe('reconcileDirtyBuckets', () => {
     });
 
     expect(res.dirtyBuckets).toBe(1);
-    // Both buckets the probe counted hold events, and one of them grew.
-    expect(res.activeBuckets).toBe(2);
+    // The probe counted 150 + 80 events, of which the 50 the first bucket grew by came late.
+    expect(res).toEqual(expect.objectContaining({ probedEvents: 230, lateEvents: 50 }));
     expect(res.rebuiltSessions).toBe(2);
     expect(res.finished).toBe(true);
     expect(res.state.bucketCounts?.[String(dirtyBucketMs)]).toBe(150);
@@ -610,6 +611,50 @@ describe('reconcileDirtyBuckets', () => {
     expect(res.state.bucketCounts).toEqual({ [String(b1)]: 20, [String(b2)]: 20 });
   });
 
+  it('measures the late share over the buckets from measureFromMs only', async () => {
+    const before = Date.parse('2026-12-02T09:10:00.000Z');
+    const after = Date.parse('2026-12-02T09:15:00.000Z');
+    const { esClient } = createEsClient((query) => {
+      if (query.includes('BUCKET(@timestamp')) {
+        return esqlResponse(
+          ['events', 'bucket'],
+          [
+            [150, new Date(before).toISOString()],
+            [90, new Date(after).toISOString()],
+          ]
+        );
+      }
+      if (query.includes('COUNT_DISTINCT')) {
+        return esqlResponse(['sessions'], [[0]]);
+      }
+      return esqlResponse(['service', 'session'], []);
+    });
+
+    const res = await reconcileDirtyBuckets({
+      platform: BROWSER_SESSIONS_PLATFORM,
+      config: CONFIG,
+      state: {
+        bucketCounts: { [String(before)]: 100, [String(after)]: 80 },
+        bucketTrackedFrom: new Date(before).toISOString(),
+        lastReconcileProbeAt: new Date(NOW - 10 * MINUTE).toISOString(),
+      },
+      esClient,
+      checkpointMs: CHECKPOINT,
+      now: NOW,
+      budgetMs: 45_000,
+      timeLimitMs: 240_000,
+      concurrency: 2,
+      logger,
+      measureFromMs: after,
+      signal,
+    });
+
+    // Both buckets are dirty, but only the one counted since the wait changed is measured.
+    expect(res).toEqual(
+      expect.objectContaining({ dirtyBuckets: 2, probedEvents: 90, lateEvents: 10 })
+    );
+  });
+
   it('diffs a busy bucket one id range at a time instead of holding all of its ids', async () => {
     const bucketMs = Date.parse('2026-12-02T09:10:00.000Z');
     const calls: string[] = [];
@@ -664,67 +709,111 @@ describe('reconcileDirtyBuckets', () => {
 });
 
 describe('nextSyncDelay', () => {
-  const late = { activeBuckets: 30, dirtyBuckets: 20 };
-  const clean = { activeBuckets: 30, dirtyBuckets: 0 };
+  const at = { now: NOW, checkpoint: new Date(CHECKPOINT).toISOString() };
+  const base: SyncDelayState = {
+    syncDelaySeconds: 60,
+    lateProbeStreak: 0,
+    syncDelaySince: null,
+    lateShareBeforeStep: null,
+    syncDelayCeilingSeconds: null,
+    syncDelayCeilingUntil: null,
+  };
+  // 4% of events late, 1% late, and none.
+  const late = { probedEvents: 10_000, lateEvents: 400 };
+  const halved = { probedEvents: 10_000, lateEvents: 200 };
+  const clean = { probedEvents: 10_000, lateEvents: 0 };
 
-  it('waits one step longer after two probes in a row find most buckets late', () => {
-    const first = nextSyncDelay({ syncDelaySeconds: 60, lateProbeStreak: 0 }, late);
-    expect(first).toEqual({ syncDelaySeconds: 60, lateProbeStreak: 1 });
-    expect(nextSyncDelay(first, late)).toEqual({ syncDelaySeconds: 300, lateProbeStreak: 0 });
+  it('waits one step longer after two probes in a row with at least 1% of events late', () => {
+    const first = nextSyncDelay(base, late, at);
+    expect(first).toEqual({ state: { ...base, lateProbeStreak: 1 }, change: null });
+
+    expect(nextSyncDelay(first.state, late, at)).toEqual({
+      state: {
+        ...base,
+        syncDelaySeconds: 300,
+        syncDelaySince: at.checkpoint,
+        lateShareBeforeStep: 0.04,
+      },
+      change: 'longer',
+    });
   });
 
-  it('counts most of the buckets that hold events, so a quiet application can wait longer too', () => {
+  it('leaves a share below 1% to the probe, however many buckets it touches', () => {
     expect(
       nextSyncDelay(
-        { syncDelaySeconds: 60, lateProbeStreak: 1 },
-        { activeBuckets: 4, dirtyBuckets: 2 }
+        { ...base, lateProbeStreak: 1 },
+        { probedEvents: 1_000_000, lateEvents: 500 },
+        at
       )
-    ).toEqual({ syncDelaySeconds: 300, lateProbeStreak: 0 });
+    ).toEqual({ state: base, change: null });
+  });
+
+  it('keeps a raised wait once the late share has at least halved', () => {
+    const raised = { ...base, syncDelaySeconds: 300, lateShareBeforeStep: 0.04 };
+
+    expect(nextSyncDelay(raised, halved, at)).toEqual({
+      state: { ...raised, lateShareBeforeStep: null, lateProbeStreak: 1 },
+      change: null,
+    });
+  });
+
+  it('goes back when waiting longer did not make fewer events late, and stays below that for a day', () => {
+    const raised = { ...base, syncDelaySeconds: 300, lateShareBeforeStep: 0.04 };
+    const reverted = nextSyncDelay(raised, late, at);
+
+    expect(reverted).toEqual({
+      state: {
+        ...base,
+        syncDelaySince: at.checkpoint,
+        syncDelayCeilingSeconds: 300,
+        syncDelayCeilingUntil: new Date(NOW + 24 * HOUR).toISOString(),
+      },
+      change: 'reverted',
+    });
+    // Still late, but 5 minutes did not help, so it stays at 1 minute.
+    const again = nextSyncDelay({ ...reverted.state, lateProbeStreak: 1 }, late, at);
+    expect(again.state.syncDelaySeconds).toBe(60);
+    // A day later it may try again.
+    const dayLater = { now: NOW + 24 * HOUR, checkpoint: at.checkpoint };
+    expect(nextSyncDelay({ ...reverted.state, lateProbeStreak: 1 }, late, dayLater).change).toBe(
+      'longer'
+    );
   });
 
   it('waits no longer than the last step', () => {
-    expect(nextSyncDelay({ syncDelaySeconds: 1800, lateProbeStreak: 1 }, late)).toEqual({
-      syncDelaySeconds: 1800,
-      lateProbeStreak: 2,
-    });
-  });
-
-  it('waits one step less after a day of probes without a late bucket, and never below the first', () => {
-    expect(nextSyncDelay({ syncDelaySeconds: 300, lateProbeStreak: -22 }, clean)).toEqual({
-      syncDelaySeconds: 300,
-      lateProbeStreak: -23,
-    });
-    expect(nextSyncDelay({ syncDelaySeconds: 300, lateProbeStreak: -23 }, clean)).toEqual({
-      syncDelaySeconds: 60,
-      lateProbeStreak: 0,
-    });
-    expect(nextSyncDelay({ syncDelaySeconds: 60, lateProbeStreak: -23 }, clean)).toEqual({
-      syncDelaySeconds: 60,
-      lateProbeStreak: -24,
-    });
-  });
-
-  it('starts over when a probe finds a few late buckets, which it fixes itself', () => {
     expect(
-      nextSyncDelay(
-        { syncDelaySeconds: 300, lateProbeStreak: 1 },
-        { activeBuckets: 30, dirtyBuckets: 3 }
-      )
-    ).toEqual({ syncDelaySeconds: 300, lateProbeStreak: 0 });
+      nextSyncDelay({ ...base, syncDelaySeconds: 1800, lateProbeStreak: 1 }, late, at)
+    ).toEqual({ state: { ...base, syncDelaySeconds: 1800, lateProbeStreak: 2 }, change: null });
   });
 
-  it('keeps everything when no probe ran', () => {
+  it('waits one step less after a day of probes without a late event, and never below the first', () => {
     expect(
-      nextSyncDelay(
-        { syncDelaySeconds: 900, lateProbeStreak: -5 },
-        { activeBuckets: 0, dirtyBuckets: 0 }
-      )
-    ).toEqual({ syncDelaySeconds: 900, lateProbeStreak: -5 });
+      nextSyncDelay({ ...base, syncDelaySeconds: 300, lateProbeStreak: -22 }, clean, at).state
+    ).toEqual({ ...base, syncDelaySeconds: 300, lateProbeStreak: -23 });
+    expect(
+      nextSyncDelay({ ...base, syncDelaySeconds: 300, lateProbeStreak: -23 }, clean, at)
+    ).toEqual({
+      state: { ...base, syncDelaySeconds: 60, syncDelaySince: at.checkpoint },
+      change: 'shorter',
+    });
+    expect(nextSyncDelay({ ...base, lateProbeStreak: -23 }, clean, at)).toEqual({
+      state: { ...base, lateProbeStreak: -24 },
+      change: null,
+    });
+  });
+
+  it('keeps everything when no probe measured any event', () => {
+    const waiting = { ...base, syncDelaySeconds: 900, lateProbeStreak: -5 };
+
+    expect(nextSyncDelay(waiting, { probedEvents: 0, lateEvents: 0 }, at)).toEqual({
+      state: waiting,
+      change: null,
+    });
   });
 
   it('takes a wait that is no step for the first one', () => {
-    expect(nextSyncDelay({ syncDelaySeconds: 123, lateProbeStreak: 0 }, clean)).toEqual({
-      syncDelaySeconds: 60,
+    expect(nextSyncDelay({ ...base, syncDelaySeconds: 123 }, clean, at).state).toEqual({
+      ...base,
       lateProbeStreak: -1,
     });
   });
