@@ -48,10 +48,7 @@ import {
   pickSampleProbability,
   scaleMaxLogsPerPageForRate,
 } from './effective_page_limits';
-import {
-  detectRowChanges,
-  CHANGE_DETECTION_STORED_COLUMNS,
-} from './change_detection';
+import { detectRowChanges, CHANGE_DETECTION_STORED_COLUMNS } from './change_detection';
 import { getMergedConfig, type MergedLogExtractionConfig } from '../config';
 import { resolveLatestEntitiesIndexName } from '../asset_manager/resolve_entity_store_indices';
 import { executeEsqlQuery } from '../../infra/elasticsearch/esql';
