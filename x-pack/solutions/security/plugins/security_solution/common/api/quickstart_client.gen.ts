@@ -2762,8 +2762,8 @@ only that parameter. At least one parameter must be sent. The scheduler must alr
 exist: create it with `PUT`.
 
 An enabled scheduler schedules backfills for every Security Solution detection rule with
-execution gaps in the gap fill range, so enabling it runs those rules again over the time
-they missed. This requires the `Manage rule settings` privilege of the Security Rules
+execution gaps in the gap fill range. Writing the scheduler requires the `Manage rule
+settings` privilege, under `Rule management settings` of the Security `Rules and Exceptions`
 feature; the `Trigger manual rule runs` privilege is not required.
 
 The scheduler's id, name, scope, rule types, maximum number of outstanding backfills and
@@ -4012,8 +4012,8 @@ To change some settings of an existing scheduler and keep the rest, use `PATCH`.
 `enabled` is required.
 
 An enabled scheduler schedules backfills for every Security Solution detection rule with
-execution gaps in the gap fill range, so enabling it runs those rules again over the time
-they missed. This requires the `Manage rule settings` privilege of the Security Rules
+execution gaps in the gap fill range. Writing the scheduler requires the `Manage rule
+settings` privilege, under `Rule management settings` of the Security `Rules and Exceptions`
 feature; the `Trigger manual rule runs` privilege is not required.
 
 The scheduler's id, name, scope, rule types, maximum number of outstanding backfills and

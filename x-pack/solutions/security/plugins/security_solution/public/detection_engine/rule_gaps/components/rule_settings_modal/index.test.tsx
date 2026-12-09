@@ -377,6 +377,51 @@ describe('RuleSettingsModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the switch off and writes no scheduler once the scheduler was deleted through the API', async () => {
+    const { rerender } = render(<RuleSettingsModal isOpen={true} onClose={onClose} />, {
+      wrapper: TestProviders,
+    });
+    // Rendered with the enabled fixture: the switch is on
+    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+      canAccessGapAutoFill: true,
+      canEditGapAutoFill: true,
+      hasEnterpriseLicense: true,
+      scheduler: { ...scheduler, enabled: true },
+      isSchedulerLoading: false,
+      isSchedulerFetching: false,
+      hasSchedulerFetchError: false,
+      hasErrors: false,
+      latestErrorTimestamp: undefined,
+      totalErrors: 0,
+    });
+    rerender(<RuleSettingsModal isOpen={true} onClose={onClose} />);
+    expect(screen.getByTestId('rule-settings-enable-switch')).toBeChecked();
+
+    // A refetch finds it deleted: the context drops it and the switch must follow
+    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+      canAccessGapAutoFill: true,
+      canEditGapAutoFill: true,
+      hasEnterpriseLicense: true,
+      scheduler: undefined,
+      isSchedulerLoading: false,
+      isSchedulerFetching: false,
+      hasSchedulerFetchError: false,
+      hasErrors: false,
+      latestErrorTimestamp: undefined,
+      totalErrors: 0,
+    });
+    rerender(<RuleSettingsModal isOpen={true} onClose={onClose} />);
+    expect(screen.getByTestId('rule-settings-enable-switch')).not.toBeChecked();
+
+    // An unchanged Save must not recreate the deleted scheduler
+    fireEvent.click(screen.getByTestId('rule-settings-save'));
+    await waitFor(() => {
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+    expect(patchMutateAsync).not.toHaveBeenCalled();
+    expect(upsertMutateAsync).not.toHaveBeenCalled();
+  });
+
   it('does not create scheduler when no scheduler exists and auto-fill stays disabled', async () => {
     mockUseGapAutoFillSchedulerContext.mockReturnValue({
       canAccessGapAutoFill: true,

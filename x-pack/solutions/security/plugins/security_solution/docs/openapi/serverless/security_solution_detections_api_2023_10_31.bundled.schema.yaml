@@ -615,11 +615,11 @@ paths:
         An enabled scheduler schedules backfills for every Security Solution
         detection rule with
 
-        execution gaps in the gap fill range, so enabling it runs those rules
-        again over the time
+        execution gaps in the gap fill range. Writing the scheduler requires the
+        `Manage rule
 
-        they missed. This requires the `Manage rule settings` privilege of the
-        Security Rules
+        settings` privilege, under `Rule management settings` of the Security
+        `Rules and Exceptions`
 
         feature; the `Trigger manual rule runs` privilege is not required.
 
@@ -676,7 +676,6 @@ paths:
                     Duplicates are removed.
                   items:
                     $ref: '#/components/schemas/GapReason'
-                  maxItems: 2
                   type: array
                 gap_fill_range:
                   description: Date math expression for how far back gaps are filled, relative to
@@ -790,11 +789,11 @@ paths:
         An enabled scheduler schedules backfills for every Security Solution
         detection rule with
 
-        execution gaps in the gap fill range, so enabling it runs those rules
-        again over the time
+        execution gaps in the gap fill range. Writing the scheduler requires the
+        `Manage rule
 
-        they missed. This requires the `Manage rule settings` privilege of the
-        Security Rules
+        settings` privilege, under `Rule management settings` of the Security
+        `Rules and Exceptions`
 
         feature; the `Trigger manual rule runs` privilege is not required.
 
@@ -857,7 +856,6 @@ paths:
                     Duplicates are removed. `[rule_disabled]` when omitted.
                   items:
                     $ref: '#/components/schemas/GapReason'
-                  maxItems: 2
                   type: array
                 gap_fill_range:
                   description: Date math expression for how far back gaps are filled, relative to
@@ -6815,16 +6813,18 @@ components:
           type: string
         max_backfills:
           description: Maximum number of backfills the scheduler can have outstanding at a
-            time, set by the Security Solution. Unfinished backfills from
-            earlier runs count against this limit, so a run may schedule fewer
-            backfills or skip scheduling entirely until they complete.
+            time, as stored. Every `PUT` or `PATCH` sets it back to the Security
+            Solution value of `100`. Unfinished backfills from earlier runs
+            count against this limit, so a run may schedule fewer backfills or
+            skip scheduling entirely until they complete.
           type: integer
         name:
           description: Scheduler name, set by the Security Solution.
           type: string
         num_retries:
-          description: How many times a gap is retried before it is skipped, set by the
-            Security Solution.
+          description: How many times a gap is retried before it is skipped, as stored.
+            Every `PUT` or `PATCH` sets it back to the Security Solution value
+            of `3`.
           type: integer
         rule_types:
           description: Rule types whose gaps the scheduler fills, set by the Security

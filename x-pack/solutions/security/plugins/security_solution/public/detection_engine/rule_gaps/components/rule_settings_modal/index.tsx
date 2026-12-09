@@ -91,9 +91,9 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
     if (!isOpen) {
       return;
     }
-    if (gapAutoFillScheduler) {
-      setEnabled(gapAutoFillScheduler.enabled ?? false);
-    }
+    // No scheduler (never created, or deleted through the API since the modal last showed one)
+    // means the switch is off; keeping a stale "on" would recreate it on an unchanged Save
+    setEnabled(gapAutoFillScheduler?.enabled ?? false);
 
     // The scheduler's own exclusions win over the advanced setting: the two can differ once the
     // scheduler is written through the API, and a Save must not overwrite what the API set

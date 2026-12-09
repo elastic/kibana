@@ -47,13 +47,13 @@ describe('UpsertGapAutoFillSchedulerRequestBody', () => {
     ).toBe(false);
   });
 
-  it('bounds the number of excluded reasons', () => {
+  it('accepts repeated excluded reasons, which the server deduplicates', () => {
     expect(
       UpsertGapAutoFillSchedulerRequestBody.safeParse({
         enabled: true,
-        excluded_reasons: ['rule_disabled', 'rule_disabled', 'rule_disabled'],
+        excluded_reasons: ['rule_disabled', 'rule_disabled', 'rule_did_not_run'],
       }).success
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it('rejects unknown gap reasons', () => {

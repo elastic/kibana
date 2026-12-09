@@ -56,22 +56,22 @@ export const GapAutoFillScheduler = lazySchema(() =>
       .string()
       .describe('Date math expression for how far back gaps are filled, relative to now.'),
     /**
-     * Maximum number of backfills the scheduler can have outstanding at a time, set by the Security Solution. Unfinished backfills from earlier runs count against this limit, so a run may schedule fewer backfills or skip scheduling entirely until they complete.
+     * Maximum number of backfills the scheduler can have outstanding at a time, as stored. Every `PUT` or `PATCH` sets it back to the Security Solution value of `100`. Unfinished backfills from earlier runs count against this limit, so a run may schedule fewer backfills or skip scheduling entirely until they complete.
      */
     max_backfills: z
       .number()
       .int()
       .describe(
-        'Maximum number of backfills the scheduler can have outstanding at a time, set by the Security Solution. Unfinished backfills from earlier runs count against this limit, so a run may schedule fewer backfills or skip scheduling entirely until they complete.'
+        'Maximum number of backfills the scheduler can have outstanding at a time, as stored. Every `PUT` or `PATCH` sets it back to the Security Solution value of `100`. Unfinished backfills from earlier runs count against this limit, so a run may schedule fewer backfills or skip scheduling entirely until they complete.'
       ),
     /**
-     * How many times a gap is retried before it is skipped, set by the Security Solution.
+     * How many times a gap is retried before it is skipped, as stored. Every `PUT` or `PATCH` sets it back to the Security Solution value of `3`.
      */
     num_retries: z
       .number()
       .int()
       .describe(
-        'How many times a gap is retried before it is skipped, set by the Security Solution.'
+        'How many times a gap is retried before it is skipped, as stored. Every `PUT` or `PATCH` sets it back to the Security Solution value of `3`.'
       ),
     /**
      * Rule types whose gaps the scheduler fills, set by the Security Solution.
@@ -172,7 +172,6 @@ export const PatchGapAutoFillSchedulerRequestBody = lazySchema(() =>
      */
     excluded_reasons: z
       .array(GapReason)
-      .max(2)
       .optional()
       .describe(
         'Gaps detected for these reasons are not filled automatically. Duplicates are removed.'
@@ -228,7 +227,6 @@ export const UpsertGapAutoFillSchedulerRequestBody = lazySchema(() =>
      */
     excluded_reasons: z
       .array(GapReason)
-      .max(2)
       .optional()
       .describe(
         'Gaps detected for these reasons are not filled automatically. Duplicates are removed. `[rule_disabled]` when omitted.'
