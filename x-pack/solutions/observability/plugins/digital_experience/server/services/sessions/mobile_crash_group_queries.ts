@@ -90,6 +90,7 @@ export const mobileCrashGroupSummaryQuery: CompanionQueryOf = (
       count = COUNT(*),
       first_time = MIN(${crashTime}),
       last_time = MAX(${crashTime}),
+      times = VALUES(${crashTime}),
       release = LAST(${crashRelease}, ${crashTime}),
       os_name = LAST(${mobileColumn('osName')}, ${crashTime}),
       sdk_name = LAST(${esql.col(resourceAttributeField(TELEMETRY_SDK_NAME))}, ${crashTime}),

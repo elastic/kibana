@@ -50,6 +50,8 @@ describe('mobileCrashGroupSummaryQuery', () => {
   it('summarizes each group by its latest crash, with the release and OS that crashed', () => {
     expect(query).toContain('count = COUNT(*)');
     expect(query).toContain('first_time = MIN(crash_time), last_time = MAX(crash_time)');
+    // Every crash's time, so a range counts only the crashes in it
+    expect(query).toContain('times = VALUES(crash_time)');
     expect(query).toContain('release = LAST(crash_release, crash_time)');
     expect(query).toContain('os_version = LAST(crash_os_version, crash_time)');
     expect(query).toContain(

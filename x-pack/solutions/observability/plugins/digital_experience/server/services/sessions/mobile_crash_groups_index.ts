@@ -34,6 +34,8 @@ export interface MobileCrashGroupDocument {
   count: number;
   first_time: string;
   last_time: string;
+  /** When each crash happened, so a range counts only its own; one per millisecond. */
+  times: string[];
   /** The latest crash's release and OS version: the ones that crashed. */
   release: string | null;
   os: { name: string | null; version: string | null };
@@ -59,6 +61,7 @@ export const mobileCrashGroupsIndexMappings = {
     count,
     first_time: { type: 'date' },
     last_time: { type: 'date' },
+    times: { type: 'date' },
     release: keyword,
     os: { properties: { name: keyword, version: keyword } },
     device: { properties: { model: keyword } },

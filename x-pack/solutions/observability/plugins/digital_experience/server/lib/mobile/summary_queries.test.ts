@@ -164,15 +164,12 @@ describe('mobileCrashGroupsScopeQuery', () => {
     });
   });
 
-  it('keeps the groups with a crash in the range', () => {
+  it('keeps the groups with a crash in the range, not those whose crashes only span it', () => {
     const filters = filtersOf(mobileCrashGroupsScopeQuery({ ...base, kind: 'crashes' }));
 
-    expect(filters).toEqual(
-      expect.arrayContaining([
-        { range: { last_time: { gte: start, format: 'epoch_millis' } } },
-        { range: { first_time: { lt: end, format: 'epoch_millis' } } },
-      ])
-    );
+    expect(filters).toContainEqual({
+      range: { times: { gte: start, lt: end, format: 'epoch_millis' } },
+    });
   });
 });
 

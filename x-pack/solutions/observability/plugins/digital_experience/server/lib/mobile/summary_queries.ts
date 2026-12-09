@@ -145,8 +145,7 @@ export const mobileCrashGroupsScopeQuery = ({
       ...(osName ? [{ term: { 'os.name': osName } }] : []),
       ...(release ? [{ term: { release } }] : []),
       environmentFilter([ENVIRONMENT_FIELD], environment),
-      rangeMs('last_time', { gte: start, format: 'epoch_millis' }),
-      rangeMs('first_time', { lt: end, format: 'epoch_millis' }),
+      rangeMs('times', { gte: start, lt: end, format: 'epoch_millis' }),
     ],
   },
 });
@@ -240,13 +239,49 @@ export const mobileLatestReleasesQuery = (limit: number): ComposerQuery =>
 export const mobileCrashGroupSummaries = (): ComposerQuery =>
   esql.from(MOBILE_CRASH_GROUPS_READ_PATTERN);
 
+/** When the crashes a crash group query counts happened: `[start, end)`, in milliseconds. */
+export interface CrashRange {
+  start: number;
+  end: number;
+}
+
+/** The crash group summary fields the queries read, but those that identify a summary. */
+const CARRIED_FIELDS = [
+  '`app.installation_id`',
+  'type',
+  'message',
+  'top_frame',
+  'release',
+  'ios_report',
+  '`os.version`',
+  '`device.model`',
+  '`os.name`',
+  'environment',
+] as const;
+
+/**
+ * Each crash group summary of `source` with its crashes in `range` only: its `count`, `first_time`
+ * and `last_time` are theirs, so a range that ends between two crashes of a session counts one.
+ */
+const withCrashesIn = (source: ComposerQuery, { start, end }: CrashRange): ComposerQuery =>
+  source.pipe('MV_EXPAND times').pipe`WHERE times >= TO_DATETIME(${{
+    crashes_from: new Date(start).toISOString(),
+  }}) AND times < TO_DATETIME(${{ crashes_to: new Date(end).toISOString() }})`.pipe(
+    `STATS ${[
+      'count = COUNT(*)',
+      'first_time = MIN(times)',
+      'last_time = MAX(times)',
+      ...CARRIED_FIELDS.map((field) => `${field} = LAST(${field}, times)`),
+    ].join(', ')} BY \`session.id\`, \`service.name\`, fingerprint, kind`
+  );
+
 /**
  * One row per crash group, the most affected users first: a device stuck in a crash loop inflates
  * the events, not the users. Each summary is a session's crashes of the group; the type, message and
  * top frame are the latest crash's.
  */
-export const mobileCrashGroupsQuery = (): ComposerQuery =>
-  mobileCrashGroupSummaries()
+export const mobileCrashGroupsQuery = (range: CrashRange): ComposerQuery =>
+  withCrashesIn(mobileCrashGroupSummaries(), range)
     .pipe(
       `STATS ${[
         `${col('users')} = COUNT_DISTINCT(app.installation_id)`,
@@ -266,14 +301,17 @@ export const mobileCrashGroupsQuery = (): ComposerQuery =>
     .pipe(`LIMIT ${ERROR_GROUPS_ROWS}`);
 
 /** The releases each of `fingerprints` crashed on, and its first crash. */
-export const mobileCrashGroupHistoryQuery = (fingerprints: readonly string[]): ComposerQuery => {
+export const mobileCrashGroupHistoryQuery = (
+  fingerprints: readonly string[],
+  range: CrashRange
+): ComposerQuery => {
   const isListed = Builder.expression.func.binary('in', [
     esql.col(col('fingerprint')),
     Builder.expression.list.tuple({
       values: fingerprints.map((value) => Builder.expression.literal.string(value)),
     }),
   ]);
-  return mobileCrashGroupSummaries().pipe`WHERE ${isListed}`
+  return withCrashesIn(mobileCrashGroupSummaries().pipe`WHERE ${isListed}`, range)
     .pipe(
       `STATS ${[
         `${col('releases')} = VALUES(release)`,
@@ -293,8 +331,11 @@ const BREAKDOWN_FIELDS: Readonly<Record<CrashBreakdownName, string>> = {
   deviceModels: '`device.model`',
 };
 
-const withFingerprint = (fingerprint: string): ComposerQuery =>
-  mobileCrashGroupSummaries().pipe`WHERE ${resultColumn('fingerprint')} == ${{ fingerprint }}`;
+const withFingerprint = (fingerprint: string, range: CrashRange): ComposerQuery =>
+  withCrashesIn(
+    mobileCrashGroupSummaries().pipe`WHERE ${resultColumn('fingerprint')} == ${{ fingerprint }}`,
+    range
+  );
 
 /**
  * A group's crashes per value of a breakdown, most first, each row with the group's crashes in all,
@@ -303,9 +344,10 @@ const withFingerprint = (fingerprint: string): ComposerQuery =>
  */
 export const mobileCrashGroupBreakdownQuery = (
   fingerprint: string,
-  name: CrashBreakdownName
+  name: CrashBreakdownName,
+  range: CrashRange
 ): ComposerQuery =>
-  withFingerprint(fingerprint)
+  withFingerprint(fingerprint, range)
     .pipe(`INLINE STATS ${col('total')} = SUM(count)`)
     .pipe(
       `STATS ${col('count')} = SUM(count), ${col('total')} = MAX(${col('total')}) BY ${col(
@@ -316,23 +358,26 @@ export const mobileCrashGroupBreakdownQuery = (
     .pipe(`LIMIT ${CRASH_BREAKDOWN_TOP + 1}`);
 
 /** The session and time of a group's latest crash, from its crash group summaries. */
-export const mobileLatestCrashGroupSummaryQuery = (fingerprint: string): ComposerQuery =>
-  withFingerprint(fingerprint)
+export const mobileLatestCrashGroupSummaryQuery = (
+  fingerprint: string,
+  range: CrashRange
+): ComposerQuery =>
+  withFingerprint(fingerprint, range)
     .pipe('SORT last_time DESC')
     .pipe('LIMIT 1')
     .pipe(`EVAL ${col('sessionId')} = \`session.id\`, ${col('lastSeen')} = last_time`)
     .pipe(`KEEP ${col('sessionId')}, ${col('lastSeen')}`);
 
 /** The crashes per release that crashed, most first (then the higher release). */
-export const mobileCrashReleasesQuery = (): ComposerQuery =>
-  mobileCrashGroupSummaries()
+export const mobileCrashReleasesQuery = (range: CrashRange): ComposerQuery =>
+  withCrashesIn(mobileCrashGroupSummaries(), range)
     .pipe(`STATS ${col('events')} = SUM(count) BY ${col('release')} = release`)
     .pipe(`SORT ${col('events')} DESC, ${col('release')} DESC`)
     .pipe(`LIMIT ${MAX_RELEASE_ROWS}`);
 
 /** The crashes per OS name that crashed, most first. */
-export const mobileCrashOsNamesQuery = (): ComposerQuery =>
-  mobileCrashGroupSummaries()
+export const mobileCrashOsNamesQuery = (range: CrashRange): ComposerQuery =>
+  withCrashesIn(mobileCrashGroupSummaries(), range)
     .pipe(`STATS ${col('events')} = SUM(count) BY ${col('osName')} = os.name`)
     .pipe(`SORT ${col('events')} DESC, ${col('osName')}`)
     .pipe(`LIMIT ${OS_NAME_ROWS}`);

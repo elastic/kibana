@@ -18,6 +18,7 @@ const ROW = {
   count: 2,
   first_time: '2026-11-10T10:00:00.000Z',
   last_time: '2026-11-10T10:05:00.000Z',
+  times: ['2026-11-10T10:00:00.000Z', '2026-11-10T10:05:00.000Z'],
   release: '8.4.0',
   os_name: 'iOS',
   os_version: '17.6.1',
@@ -44,6 +45,7 @@ describe('toMobileCrashGroupDocuments', () => {
         count: 2,
         first_time: '2026-11-10T10:00:00.000Z',
         last_time: '2026-11-10T10:05:00.000Z',
+        times: ['2026-11-10T10:00:00.000Z', '2026-11-10T10:05:00.000Z'],
         release: '8.4.0',
         os: { name: 'iOS', version: '17.6.1' },
         device: { model: 'iPhone15,2' },
@@ -65,6 +67,14 @@ describe('toMobileCrashGroupDocuments', () => {
       kind: 'crash',
       platform: 'android',
     });
+  });
+
+  it('keeps the time of a group with one crash as a list', () => {
+    const [document] = toMobileCrashGroupDocuments([
+      { ...ROW, count: 1, times: '2026-11-10T10:00:00.000Z' },
+    ]);
+
+    expect(document.times).toEqual(['2026-11-10T10:00:00.000Z']);
   });
 
   it('reads the platform of a group without an OS by its SDK name', () => {

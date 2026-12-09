@@ -174,7 +174,7 @@ export const getCrashGroup = async ({
     runEsql<CrashBreakdownRow>(
       esClient,
       `get_mobile_crash_group_${name}`,
-      mobileCrashGroupBreakdownQuery(fingerprint, name),
+      mobileCrashGroupBreakdownQuery(fingerprint, name, { start, end }),
       scope
     ).then(toBreakdown);
 
@@ -182,7 +182,7 @@ export const getCrashGroup = async ({
     runEsql<LatestSummaryRow>(
       esClient,
       'get_mobile_crash_group_latest_summary',
-      mobileLatestCrashGroupSummaryQuery(fingerprint),
+      mobileLatestCrashGroupSummaryQuery(fingerprint, { start, end }),
       scope
     ),
     breakdown('releases'),

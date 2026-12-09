@@ -96,7 +96,19 @@ describe('getCrashGroups', () => {
       end: END,
     });
 
-    const [[{ query }]] = client.esql.query.mock.calls;
+    const [[{ query, params }]] = client.esql.query.mock.calls;
+    // Each summary counts its crashes in the range only, not those a range ending between them leaves out
+    expect(query).toContain('MV_EXPAND times');
+    expect(query).toContain(
+      'WHERE times >= TO_DATETIME(?crashes_from) AND times < TO_DATETIME(?crashes_to)'
+    );
+    expect(query).toContain('count = COUNT(*), first_time = MIN(times), last_time = MAX(times)');
+    expect(params).toEqual(
+      expect.arrayContaining([
+        { crashes_from: new Date(START).toISOString() },
+        { crashes_to: new Date(END).toISOString() },
+      ])
+    );
     expect(query).toContain('users = COUNT_DISTINCT(app.installation_id)');
     expect(query).toContain('sessions = COUNT(*)');
     expect(query).toContain('events = SUM(count)');
@@ -191,8 +203,7 @@ describe('getCrashGroups', () => {
         { terms: { kind: ['crash'] } },
         { term: { 'os.name': 'Android' } },
         { term: { release: '4.2.0' } },
-        { range: { last_time: { gte: START, format: 'epoch_millis' } } },
-        { range: { first_time: { lt: END, format: 'epoch_millis' } } },
+        { range: { times: { gte: START, lt: END, format: 'epoch_millis' } } },
       ])
     );
     // The first crash and the new check look 30 days back on every release, whatever the filter.
@@ -200,7 +211,7 @@ describe('getCrashGroups', () => {
     expect(filtersOf(historyRequest)).toEqual(
       expect.arrayContaining([
         { term: { 'os.name': 'Android' } },
-        { range: { last_time: { gte: END - 30 * DAY, format: 'epoch_millis' } } },
+        { range: { times: { gte: END - 30 * DAY, lt: END, format: 'epoch_millis' } } },
       ])
     );
     expect(filtersOf(historyRequest)).not.toContainEqual({ term: { release: '4.2.0' } });
@@ -252,7 +263,7 @@ describe('getCrashGroups', () => {
 
     const [, [historyRequest]] = client.esql.query.mock.calls;
     expect(filtersOf(historyRequest)).toContainEqual({
-      range: { last_time: { gte: start, format: 'epoch_millis' } },
+      range: { times: { gte: start, lt: END, format: 'epoch_millis' } },
     });
   });
 

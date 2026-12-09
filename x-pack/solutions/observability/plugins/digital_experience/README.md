@@ -1161,7 +1161,8 @@ them.
 - **Fields:** `session.id` (lowercased), `service.name`, `fingerprint`, `kind` (`crash`, `anr` or
   `hang`), `ios_report` and `javascript` (some crash of the group is an EDOT iOS report or a React
   Native JavaScript error), the latest crash's `type`, `message` and `top_frame`, `count`,
-  `first_time` and `last_time` (when the crashes happened, as `CRASH_TIME` dates them), `release`
+  `first_time` and `last_time` (when the crashes happened, as `CRASH_TIME` dates them), `times`
+  (each crash's, one per millisecond, so a range counts only its own), `release`
   (`crash_release`), `os.name`, `os.version` (`crash_os_version`), `device.model` (`deviceModelOf()`),
   `app.installation_id`, `environment` and `platform`.
 - **Fingerprint rules:** the fingerprint is stored in the documents, so a change to the rules in
@@ -1184,12 +1185,12 @@ before the crash, each read for one session located through the summaries.
 - **Scope:** `mobileSummariesScopeQuery` filters `service.name`, `os.name` (the session's OS),
   `app.version` (the session's latest non-crash release) and the environment.
   `mobileCrashGroupsScopeQuery` filters the crash's own `release` and `os.name`, `kind` (`crashes`
-  are `crash`, `freezes` are `anr` and `hang`) and groups with a crash in range (`last_time >= start`
-  and `first_time < end`). A group is one session's crashes, so a range between two of them still
-  matches it with every crash counted: the error is bounded by one session (at most
-  `SESSIONS_MAX_SESSION_HOURS`), which only ranges shorter than a session notice.
-  The latest crash record is the newest at or before the group's `last_time`, never a newer one
-  no summary has yet.
+  are `crash`, `freezes` are `anr` and `hang`) and groups with a crash in range (`times` in
+  `[start, end)`). The queries then keep each group's crashes in the range only (`withCrashesIn`:
+  `MV_EXPAND times`, filtered, and summed back per summary), so a range that ends between two
+  crashes of a session counts, dates and breaks down only the one in it. The latest crash record
+  is the newest at or before the group's last crash in the range, never a newer one no summary
+  has yet.
 - **Crash groups:** the Crashes tab's list groups the crash group summaries by `fingerprint`
   (`users` count distinct `app.installation_id`, `sessions` the summaries, `events` sum `count`,
   the latest `type`, `message` and `top_frame`). "New in" and the first crash come from the same

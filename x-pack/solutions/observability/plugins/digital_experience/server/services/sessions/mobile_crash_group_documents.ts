@@ -6,6 +6,7 @@
  */
 
 import { createHash } from 'crypto';
+import { castArray } from 'lodash';
 import { numberOr, stringOrNull } from '../../lib/helpers/values';
 import type { MobileCrashGroupDocument, MobileCrashGroupKind } from './mobile_crash_groups_index';
 import { platformOf } from './mobile_summary_documents';
@@ -57,6 +58,9 @@ export const toMobileCrashGroupDocuments = (rows: EsqlRow[]): MobileCrashGroupDo
         count: numberOr(row.count, 0),
         first_time: firstTime,
         last_time: lastTime,
+        times: castArray(row.times ?? []).filter(
+          (time): time is string => typeof time === 'string'
+        ),
         release: stringOrNull(row.release),
         os: { name: osName, version: stringOrNull(row.os_version) },
         device: { model: stringOrNull(row.device_model) },

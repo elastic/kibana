@@ -95,7 +95,7 @@ export const getCrashGroups = async ({
   const rows = await runEsql<CrashGroupRow>(
     esClient,
     'get_mobile_crash_groups',
-    mobileCrashGroupsQuery(),
+    mobileCrashGroupsQuery({ start, end }),
     mobileCrashGroupsScopeQuery({ serviceName, osName, release, environment, start, end, kind })
   );
   if (rows.length === 0) {
@@ -108,7 +108,10 @@ export const getCrashGroups = async ({
   const historyRows = await runEsql<CrashGroupHistoryRow>(
     esClient,
     'get_mobile_crash_group_history',
-    mobileCrashGroupHistoryQuery(rows.map((row) => row[RESULT_COLUMNS.fingerprint])),
+    mobileCrashGroupHistoryQuery(
+      rows.map((row) => row[RESULT_COLUMNS.fingerprint]),
+      { start: lookbackStart, end }
+    ),
     mobileCrashGroupsScopeQuery({
       serviceName,
       osName,
@@ -179,7 +182,7 @@ export const getCrashReleases = async ({
   const rows = await runEsql<CrashReleaseRow>(
     esClient,
     'get_mobile_crash_releases',
-    mobileCrashReleasesQuery(),
+    mobileCrashReleasesQuery({ start, end }),
     mobileCrashGroupsScopeQuery({ serviceName, osName, environment, start, end, kind })
   );
   return rows.flatMap((row) => {
@@ -206,7 +209,7 @@ export const getCrashFilterOptions = async ({
     runEsql<CrashOsRow>(
       esClient,
       'get_mobile_crash_os_names',
-      mobileCrashOsNamesQuery(),
+      mobileCrashOsNamesQuery({ start, end }),
       mobileCrashGroupsScopeQuery({ ...scope, environment })
     ),
     runEsql<EnvironmentRow>(
