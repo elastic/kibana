@@ -23,6 +23,14 @@ jest.mock('../../hooks/use_kibana', () => ({
   useKibana: () => ({ services: { application: mockApplication } }),
 }));
 jest.mock('../../hooks/use_developer_mode');
+jest.mock('../../hooks/use_fallback_team', () => ({
+  useFallbackTeam: () => ({ fallbackTeam: '', isSaving: false, setFallbackTeam: jest.fn() }),
+}));
+jest.mock('./components/fallback_team_section', () => ({
+  FallbackTeamSection: ({ canEdit }: { canEdit: boolean }) => (
+    <div data-test-subj="fallback-team-section" data-can-edit={canEdit ? 'true' : 'false'} />
+  ),
+}));
 jest.mock('./components/connectors_section', () => ({
   ConnectorsSection: () => <div data-test-subj="connectorsSectionStub" />,
 }));
@@ -49,6 +57,27 @@ const renderTab = (capabilities: {
 
   return render(<GeneralSettingsTab />);
 };
+
+describe('GeneralSettingsTab fallback team', () => {
+  beforeEach(() => {
+    (useDeveloperMode as jest.Mock).mockReturnValue({
+      isDeveloperMode: false,
+      isSaving: false,
+      setDeveloperMode: jest.fn(),
+    });
+  });
+
+  it('shows the fallback team setting, editable with Nightshift all and advanced settings save', () => {
+    renderTab({
+      nightshift: {
+        [NIGHTSHIFT_UI_PRIVILEGES.manage]: true,
+        [NIGHTSHIFT_UI_PRIVILEGES.configure]: true,
+      },
+      advancedSettings: { save: true },
+    });
+    expect(screen.getByTestId('fallback-team-section')).toHaveAttribute('data-can-edit', 'true');
+  });
+});
 
 describe('GeneralSettingsTab', () => {
   beforeEach(() => {

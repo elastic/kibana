@@ -6,6 +6,7 @@
  */
 
 import { i18n } from '@kbn/i18n';
+import { isUnrouted, type InvestigationMetadata } from '@kbn/agentic-investigations-plugin/common';
 import React, { useMemo, useState } from 'react';
 import { useFetchInvestigationServices } from '../../data/investigations/use_fetch_investigation_services';
 import { useFetchInvestigationTeams } from '../../data/investigations/use_fetch_investigation_teams';
@@ -14,8 +15,11 @@ import { NO_TEAM_VALUE } from '../../components/ui/team_filter';
 import { FilterDropdown, type FilterDropdownOption } from '../ownership/filter_dropdown';
 import { serviceState, teamState } from '../ownership/ownership_model';
 
-const TEAM_LABEL = i18n.translate('xpack.nightshift.investigationFilters.team', {
-  defaultMessage: 'Team',
+const TEAM_LABEL = i18n.translate('xpack.nightshift.investigationFilters.responsibleTeam', {
+  defaultMessage: 'Responsible team',
+});
+const AFFECTED_LABEL = i18n.translate('xpack.nightshift.investigationFilters.affectedTeam', {
+  defaultMessage: 'Affected team',
 });
 const SERVICE_LABEL = i18n.translate('xpack.nightshift.investigationFilters.service', {
   defaultMessage: 'Service',
@@ -85,6 +89,76 @@ export const InvestigationTeamFilter = ({ selected, onChange, testSubject }: Pro
     />
   );
 };
+
+/**
+ * Affected team filter: the teams told about an investigation for their information (owners of
+ * impacted services), under Active and Suggested. Counted from the investigations listed.
+ */
+export const InvestigationAffectedTeamFilter = ({
+  selected,
+  onChange,
+  testSubject,
+  investigations,
+}: Props & { investigations: ReadonlyArray<{ metadata: { affected_teams?: string[] } }> }) => {
+  const [opened, setOpened] = useState(false);
+  const enabled = opened || selected.length > 0;
+  const { data } = useOwnershipTeams({ enabled });
+
+  const options = useMemo<FilterDropdownOption[]>(() => {
+    const countOf = new Map<string, number>();
+    for (const { metadata } of investigations) {
+      for (const slug of new Set(metadata.affected_teams ?? [])) {
+        countOf.set(slug, (countOf.get(slug) ?? 0) + 1);
+      }
+    }
+    const records = new Map<string, FilterDropdownOption>();
+    for (const team of data?.teams ?? []) {
+      const state = teamState(team);
+      if (state !== 'dismissed') {
+        records.set(team.slug, {
+          value: team.slug,
+          label: team.name,
+          group: state,
+          count: countOf.get(team.slug) ?? 0,
+        });
+      }
+    }
+    const extra = [...new Set([...countOf.keys(), ...selected])].filter(
+      (slug) => !records.has(slug)
+    );
+    return [
+      ...records.values(),
+      ...extra.map((slug) => ({
+        value: slug,
+        label: slug,
+        group: 'other' as const,
+        count: countOf.get(slug) ?? 0,
+      })),
+    ];
+  }, [data?.teams, investigations, selected]);
+
+  return (
+    <FilterDropdown
+      label={AFFECTED_LABEL}
+      options={options}
+      multiple
+      grouped
+      onOpenChange={(isOpen) => isOpen && setOpened(true)}
+      values={selected}
+      onChangeMany={onChange}
+      onClear={() => onChange([])}
+      testSubject={testSubject}
+    />
+  );
+};
+
+/** Affected filter: any of the teams. Unrouted: no responsible team, or only the fallback one. */
+export const matchesTeamRoleFilters = (
+  metadata: InvestigationMetadata,
+  { affected, unrouted }: { affected?: string[]; unrouted?: boolean }
+): boolean =>
+  (!affected?.length || (metadata.affected_teams ?? []).some((slug) => affected.includes(slug))) &&
+  (!unrouted || isUnrouted(metadata));
 
 /**
  * Service filter for Investigations: Confirmed, Known (seen in the data) and Suggested from

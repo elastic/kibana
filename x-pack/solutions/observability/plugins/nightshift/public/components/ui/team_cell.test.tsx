@@ -91,6 +91,27 @@ describe('TeamCell on one line', () => {
     expect(screen.queryByTestId('nightshiftTeamCellSuggested')).not.toBeInTheDocument();
   });
 
+  it('shows the responsible team as a solid chip', () => {
+    wrap(<TeamCell metadata={{ team: 'cloud', teams: ['cloud'], routing: 'routed' }} />);
+
+    expect(screen.getByTestId('nightshiftTeamCellChip')).toHaveTextContent('Cloud');
+  });
+
+  it('shows a dashed "Name?" when the owner of the alerted service is not confirmed', () => {
+    wrap(
+      <TeamCell metadata={{ routing: 'owner_not_confirmed', suggested_owners: ['platform'] }} />
+    );
+
+    expect(screen.getByTestId('nightshiftTeamCellSuggested')).toHaveTextContent('Platform?');
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('shows nothing for an unrouted investigation with no suggested owner', () => {
+    const { container } = wrap(<TeamCell metadata={{ routing: 'no_owner' }} />);
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it('skips a removed team', () => {
     const { container } = wrap(
       <TeamCell metadata={{ team: 'platform', removed_teams: ['platform'] }} />

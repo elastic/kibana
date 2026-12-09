@@ -10,6 +10,22 @@ import { buildEvidenceRows } from './evidence_rows';
 const now = new Date('2026-12-08T12:00:00Z');
 const at = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
 
+describe('owner confirmed on a service', () => {
+  it('reads "Owner confirmed by <user>" with when, for a service whose owner link was accepted', () => {
+    const [mark] = buildEvidenceRows({
+      record: {
+        created: { by: 'import', via: 'api', source: 'PagerDuty', at: at(600) },
+        accepted: { by: 'Roshan', via: 'ui', at: at(60) },
+      },
+      meta: { owner: { last_set: { by: 'Roshan', via: 'ui', at: at(60) } } },
+      service: 'frontend',
+      now,
+    });
+
+    expect(mark).toMatchObject({ key: 'mark', title: 'Owner confirmed by Roshan', at: at(60) });
+  });
+});
+
 describe('buildEvidenceRows', () => {
   const rows = buildEvidenceRows({
     record: { created: { by: 'import', via: 'api', source: 'PagerDuty', at: at(4320) } },

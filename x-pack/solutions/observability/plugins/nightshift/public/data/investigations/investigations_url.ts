@@ -20,6 +20,10 @@ export interface InvestigationsUrlState {
   team?: string[];
   /** Services the investigation concerns. */
   service?: string[];
+  /** Affected team slugs (any of them). */
+  affected?: string[];
+  /** Only investigations with no responsible team, or only the fallback team. */
+  unrouted?: boolean;
   rangeFrom: string;
   rangeTo: string;
 }
@@ -104,6 +108,8 @@ export const buildInvestigationsSearch = ({
   state,
   team = [],
   service = [],
+  affected = [],
+  unrouted,
   rangeFrom,
   rangeTo,
 }: InvestigationsUrlState): string => {
@@ -123,6 +129,12 @@ export const buildInvestigationsSearch = ({
   }
   for (const value of service) {
     params.append('service', value);
+  }
+  for (const value of affected) {
+    params.append('affected', value);
+  }
+  if (unrouted) {
+    params.set('unrouted', 'true');
   }
   if (rangeFrom !== DEFAULT_INVESTIGATIONS_TIME_RANGE.from) {
     params.set('rangeFrom', rangeFrom);
@@ -165,6 +177,8 @@ export const parseInvestigationsSearch = (search: string): InvestigationsUrlStat
 
   const team = params.getAll('team').filter(Boolean);
   const service = params.getAll('service').filter(Boolean);
+  const affected = params.getAll('affected').filter(Boolean);
+  const unrouted = params.get('unrouted') === 'true';
 
   return {
     query,
@@ -172,6 +186,8 @@ export const parseInvestigationsSearch = (search: string): InvestigationsUrlStat
     state,
     ...(team.length ? { team } : {}),
     ...(service.length ? { service } : {}),
+    ...(affected.length ? { affected } : {}),
+    ...(unrouted ? { unrouted } : {}),
     rangeFrom,
     rangeTo,
   };

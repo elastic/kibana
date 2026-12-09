@@ -9,7 +9,12 @@ import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
-import { InvestigationServiceFilter, InvestigationTeamFilter } from './investigation_filters';
+import {
+  InvestigationAffectedTeamFilter,
+  InvestigationServiceFilter,
+  InvestigationTeamFilter,
+  matchesTeamRoleFilters,
+} from './investigation_filters';
 
 const mockTeamArgs = jest.fn();
 const mockServiceArgs = jest.fn();
@@ -79,9 +84,9 @@ const rows = (panel: string) =>
   );
 
 describe('InvestigationTeamFilter', () => {
-  it('reads Team: Any and splits teams into Active, Suggested and Other', () => {
+  it('reads Responsible team: Any and splits teams into Active, Suggested and Other', () => {
     wrap(<InvestigationTeamFilter selected={[]} onChange={jest.fn()} testSubject="team" />);
-    expect(screen.getByTestId('team')).toHaveTextContent('Team: Any');
+    expect(screen.getByTestId('team')).toHaveTextContent('Responsible team: Any');
     fireEvent.click(screen.getByTestId('team'));
 
     expect(rows('teamPanel')).toEqual([
@@ -102,10 +107,63 @@ describe('InvestigationTeamFilter', () => {
     wrap(
       <InvestigationTeamFilter selected={['payments']} onChange={onChange} testSubject="team" />
     );
-    expect(screen.getByTestId('team')).toHaveTextContent('Team: Payments');
+    expect(screen.getByTestId('team')).toHaveTextContent('Responsible team: Payments');
     fireEvent.click(screen.getByTestId('team'));
     fireEvent.click(screen.getByTestId('teamOption-search'));
     expect(onChange).toHaveBeenLastCalledWith(expect.arrayContaining(['payments', 'search']));
+  });
+});
+
+describe('InvestigationAffectedTeamFilter', () => {
+  it('lists teams under Active and Suggested, counted from the affected teams listed', () => {
+    const onChange = jest.fn();
+    wrap(
+      <InvestigationAffectedTeamFilter
+        selected={[]}
+        onChange={onChange}
+        testSubject="affected"
+        investigations={[
+          { metadata: { affected_teams: ['payments', 'search'] } },
+          { metadata: { affected_teams: ['payments'] } },
+          { metadata: {} },
+        ]}
+      />
+    );
+    expect(screen.getByTestId('affected')).toHaveTextContent('Affected team: Any');
+    fireEvent.click(screen.getByTestId('affected'));
+
+    expect(rows('affectedPanel')).toEqual(['Active', 'Payments2', 'Suggested', 'Search1']);
+    fireEvent.click(screen.getByTestId('affectedOption-search'));
+    expect(onChange).toHaveBeenLastCalledWith(['search']);
+  });
+});
+
+describe('matchesTeamRoleFilters', () => {
+  const meta = (metadata: Record<string, unknown>) =>
+    ({ status: 'open', ...metadata }) as Parameters<typeof matchesTeamRoleFilters>[0];
+
+  it('matches any picked affected team', () => {
+    expect(matchesTeamRoleFilters(meta({ affected_teams: ['a', 'b'] }), { affected: ['b'] })).toBe(
+      true
+    );
+    expect(matchesTeamRoleFilters(meta({ affected_teams: ['a'] }), { affected: ['c'] })).toBe(
+      false
+    );
+    expect(matchesTeamRoleFilters(meta({}), {})).toBe(true);
+  });
+
+  it('Unrouted keeps investigations with no responsible team or only the fallback team', () => {
+    expect(matchesTeamRoleFilters(meta({}), { unrouted: true })).toBe(true);
+    expect(
+      matchesTeamRoleFilters(meta({ team: 'sre', teams: ['sre'], routing: 'fallback' }), {
+        unrouted: true,
+      })
+    ).toBe(true);
+    expect(
+      matchesTeamRoleFilters(meta({ team: 'billing', teams: ['billing'], routing: 'routed' }), {
+        unrouted: true,
+      })
+    ).toBe(false);
   });
 });
 

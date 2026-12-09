@@ -8,6 +8,8 @@
 import type { CoreStart } from '@kbn/core/public';
 import type { AgenticInvestigationsPublicPluginSetup } from '@kbn/agentic-investigations-plugin/public';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
+import type { InvestigationRoutingView } from '@kbn/agentic-investigations-plugin/common';
+import { NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '@kbn/nightshift-investigations-plugin/common';
 import type {
   ListTeamsResponse,
   OwnershipTeam,
@@ -65,12 +67,50 @@ export const registerNightshiftTeamProvider = (
     },
     listTeams: async () =>
       (await http.get<ListTeamsResponse>('/internal/nightshift/ownership/teams')).teams.map(
-        ({ slug, name, services }) => ({
+        ({ slug, name, services, status }) => ({
           slug,
           name,
           services: services.map((service) => service.name.trim().toLowerCase()),
+          status: status === 'suggested' ? ('suggested' as const) : ('accepted' as const),
         })
       ),
+    getRouting: (conversationId) =>
+      http.get<InvestigationRoutingView>(
+        `/internal/nightshift/investigations/${encodeURIComponent(conversationId)}/routing`
+      ),
+    setResponsible: async (conversationId, { team, service, confirmLink }) => {
+      await http.post(
+        `/internal/nightshift/investigations/${encodeURIComponent(conversationId)}/_responsible`,
+        {
+          body: JSON.stringify({
+            team,
+            ...(service ? { service } : {}),
+            ...(confirmLink ? { confirm_link: true } : {}),
+          }),
+        }
+      );
+    },
+    decideHandover: async (conversationId, accept) => {
+      await http.post(
+        `/internal/nightshift/investigations/${encodeURIComponent(conversationId)}/_handover`,
+        { body: JSON.stringify({ accept }) }
+      );
+    },
+    addService: async (service) => {
+      await http.post('/internal/ownership/services', { body: JSON.stringify({ name: service }) });
+    },
+    askAgent: flyoutDeps
+      ? (message) => {
+          void flyoutDeps().then(({ pluginsStart }) =>
+            pluginsStart.agentBuilder?.openChat({
+              newConversation: true,
+              agentId: NIGHTSHIFT_INVESTIGATION_AGENT_ID,
+              autoSendInitialMessage: false,
+              initialMessage: message,
+            })
+          );
+        }
+      : undefined,
     setServiceOwner: async (service, team) => {
       await http.put(
         `/internal/nightshift/ownership/services/${encodeURIComponent(service)}/owner`,

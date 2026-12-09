@@ -158,7 +158,14 @@ describe('InvestigationsPage teams and services', () => {
       .getAllByRole('columnheader')
       .map((header) => header.textContent);
     expect(headers).toEqual(
-      expect.arrayContaining(['Name', 'State', 'Severity', 'Teams', 'Services', 'Last updated'])
+      expect.arrayContaining([
+        'Name',
+        'State',
+        'Severity',
+        'Responsible',
+        'Services',
+        'Last updated',
+      ])
     );
   });
 

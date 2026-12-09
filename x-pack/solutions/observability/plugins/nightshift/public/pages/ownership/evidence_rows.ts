@@ -116,6 +116,18 @@ const confirmedTitle = (mark: RecordMark) =>
         values: { by: mark.by },
       });
 
+/** On a service, accepting it is confirming its owner: "Owner confirmed by Roshan". */
+const ownerConfirmedTitle = (mark: RecordMark) =>
+  mark.via === 'api'
+    ? i18n.translate('xpack.nightshift.evidence.ownerConfirmedApi', {
+        defaultMessage: 'Owner confirmed by {by} via API',
+        values: { by: mark.by },
+      })
+    : i18n.translate('xpack.nightshift.evidence.ownerConfirmedUi', {
+        defaultMessage: 'Owner confirmed by {by}',
+        values: { by: mark.by },
+      });
+
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
@@ -229,6 +241,8 @@ export const buildEvidenceRows = ({
 
   const line = recordLine(record, now);
   const { created, accepted } = record;
+  // A service whose owner was set or confirmed: its accept is the owner link's.
+  const hasOwner = Boolean(meta?.owner);
   if (line) {
     const mark = accepted ?? created;
     rows.push({
@@ -239,7 +253,9 @@ export const buildEvidenceRows = ({
       title: accepted
         ? created && created.at === accepted.at
           ? createdTitle(created)
-          : confirmedTitle(accepted)
+          : service && hasOwner
+            ? ownerConfirmedTitle(accepted)
+            : confirmedTitle(accepted)
         : created
           ? createdTitle(created)
           : foundByTitle(record.source ?? ''),

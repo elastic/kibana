@@ -12,7 +12,7 @@ import type {
 } from '@kbn/agentic-investigations-plugin/public';
 import { registerNightshiftTeamProvider } from './team_provider';
 
-const setup = (flyoutDeps?: () => Promise<never>) => {
+const setup = (flyoutDeps?: () => Promise<never>, http: Record<string, unknown> = {}) => {
   let provider: TeamProvider | undefined;
   const agenticInvestigations = {
     registerTeamProvider: (next: TeamProvider) => {
@@ -25,7 +25,7 @@ const setup = (flyoutDeps?: () => Promise<never>) => {
   };
   registerNightshiftTeamProvider(
     agenticInvestigations,
-    { http: {}, application } as unknown as CoreStart,
+    { http, application } as unknown as CoreStart,
     flyoutDeps
   );
   return { provider: provider!, application };
@@ -45,6 +45,53 @@ describe('registerNightshiftTeamProvider openObject', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(application.navigateToUrl).toHaveBeenCalledWith(
       expect.stringContaining('service=shipping')
+    );
+  });
+});
+
+describe('registerNightshiftTeamProvider routing', () => {
+  it('reads and answers routing through the investigation routes', async () => {
+    const http = { get: jest.fn().mockResolvedValue({ state: 'routed' }), post: jest.fn() };
+    const { provider } = setup(undefined, http);
+
+    await provider.getRouting!('c 1');
+    expect(http.get).toHaveBeenCalledWith('/internal/nightshift/investigations/c%201/routing');
+
+    await provider.setResponsible!('c1', {
+      team: 'billing',
+      service: 'frontend',
+      confirmLink: true,
+    });
+    expect(http.post).toHaveBeenCalledWith('/internal/nightshift/investigations/c1/_responsible', {
+      body: JSON.stringify({ team: 'billing', service: 'frontend', confirm_link: true }),
+    });
+
+    await provider.decideHandover!('c1', false);
+    expect(http.post).toHaveBeenCalledWith('/internal/nightshift/investigations/c1/_handover', {
+      body: JSON.stringify({ accept: false }),
+    });
+
+    await provider.addService!('frontend');
+    expect(http.post).toHaveBeenCalledWith('/internal/ownership/services', {
+      body: JSON.stringify({ name: 'frontend' }),
+    });
+  });
+
+  it('asks the agent with a drafted message, not sent', async () => {
+    const openChat = jest.fn();
+    const { provider } = setup(
+      async () => ({ pluginsStart: { agentBuilder: { openChat } } }) as never
+    );
+
+    provider.askAgent!('Help me find the owner of frontend');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(openChat).toHaveBeenCalledWith(
+      expect.objectContaining({
+        newConversation: true,
+        autoSendInitialMessage: false,
+        initialMessage: 'Help me find the owner of frontend',
+      })
     );
   });
 });

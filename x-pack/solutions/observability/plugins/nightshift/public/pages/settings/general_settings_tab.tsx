@@ -17,17 +17,27 @@ import { DeveloperModeSection } from './components/developer_mode_section';
 import { KnowledgePurgeSection } from './components/knowledge_purge_section';
 import { SettingsSection } from './components/settings_section';
 import { useDeveloperMode } from '../../hooks/use_developer_mode';
+import { useFallbackTeam } from '../../hooks/use_fallback_team';
+import { FallbackTeamSection } from './components/fallback_team_section';
 
 export const GeneralSettingsTab = () => {
   const { application } = useKibana().services;
   const { canManageAndConfigure } = getNightshiftCapabilities(application.capabilities.nightshift);
   const { isDeveloperMode, isSaving, setDeveloperMode } = useDeveloperMode();
   const canSaveAdvancedSettings = application.capabilities.advancedSettings?.save === true;
+  const fallback = useFallbackTeam();
 
   return (
     <>
       <ConnectorsSection />
       <SlackChannelsSection canEdit={canManageAndConfigure} />
+
+      <EuiSpacer />
+
+      <FallbackTeamSection
+        {...fallback}
+        canEdit={canManageAndConfigure && canSaveAdvancedSettings}
+      />
 
       <EuiSpacer />
 

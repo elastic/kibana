@@ -12,6 +12,7 @@ import {
   EuiBadge,
   EuiBasicTable,
   EuiFieldSearch,
+  EuiFilterButton,
   EuiFilterGroup,
   EuiButtonEmpty,
   EuiFlexGroup,
@@ -39,7 +40,12 @@ import { SetTeamButton } from '../../components/ui/set_team_button';
 import { useUpdateInvestigationTeam } from '../../data/investigations/use_update_investigation_team';
 import { ServicesCell } from '../../components/ui/service_link';
 import { TeamCell } from '../../components/ui/team_cell';
-import { InvestigationServiceFilter, InvestigationTeamFilter } from './investigation_filters';
+import {
+  InvestigationAffectedTeamFilter,
+  InvestigationServiceFilter,
+  InvestigationTeamFilter,
+  matchesTeamRoleFilters,
+} from './investigation_filters';
 import { ResizableHeader, useColumnWidths } from './resizable_columns';
 
 /** The lists stay fresh five minutes and do not refetch on every refocus. */
@@ -189,14 +195,24 @@ export function InvestigationsPage(): React.ReactElement {
     ...LIST_CACHE,
   });
 
-  const filteredByAttributes = useMemo(() => {
-    const combined = [...list.inProgress, ...list.open, ...list.closed];
-    return combined.filter(
-      (investigation) =>
-        matchesSeverity(investigation, urlState.severity) &&
-        matchesState(investigation, urlState.state)
-    );
-  }, [list.closed, list.inProgress, list.open, urlState.severity, urlState.state]);
+  const allListed = useMemo(
+    () => [...list.inProgress, ...list.open, ...list.closed],
+    [list.closed, list.inProgress, list.open]
+  );
+  const filteredByAttributes = useMemo(
+    () =>
+      allListed.filter(
+        (investigation) =>
+          matchesSeverity(investigation, urlState.severity) &&
+          matchesState(investigation, urlState.state) &&
+          // Affected teams and Unrouted are read from the listed investigations' roles.
+          matchesTeamRoleFilters(investigation.metadata, {
+            affected: urlState.affected,
+            unrouted: urlState.unrouted,
+          })
+      ),
+    [allListed, urlState.severity, urlState.state, urlState.affected, urlState.unrouted]
+  );
 
   const heatmapSeries = useMemo(
     () =>
@@ -377,7 +393,7 @@ export function InvestigationsPage(): React.ReactElement {
       name: resizable(
         'teams',
         i18n.translate('xpack.nightshift.investigationsPage.teamColumn', {
-          defaultMessage: 'Teams',
+          defaultMessage: 'Responsible',
         })
       ),
       width: widthOf('teams', 160),
@@ -493,6 +509,29 @@ export function InvestigationsPage(): React.ReactElement {
             onChange={(team) => replaceUrl({ ...urlState, team })}
             testSubject="nightshiftInvestigationsPageTeam"
           />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <InvestigationAffectedTeamFilter
+            selected={urlState.affected ?? []}
+            onChange={(affected) => replaceUrl({ ...urlState, affected })}
+            investigations={allListed}
+            testSubject="nightshiftInvestigationsPageAffectedTeam"
+          />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiFilterGroup compressed>
+            <EuiFilterButton
+              hasActiveFilters={urlState.unrouted === true}
+              isSelected={urlState.unrouted === true}
+              isToggle
+              onClick={() => replaceUrl({ ...urlState, unrouted: !urlState.unrouted })}
+              data-test-subj="nightshiftInvestigationsPageUnrouted"
+            >
+              {i18n.translate('xpack.nightshift.investigationsPage.unroutedFilter', {
+                defaultMessage: 'Unrouted',
+              })}
+            </EuiFilterButton>
+          </EuiFilterGroup>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <InvestigationServiceFilter
