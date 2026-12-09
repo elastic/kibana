@@ -18,6 +18,8 @@ import { UI_SETTINGS } from '@kbn/data-service';
 import type {
   InventoryType,
   ListResponse,
+  MetricSeriesByEntityId,
+  MetricSeriesPoint,
   OutputColumnKind,
 } from '@kbn/entity-inventory-plugin/common';
 import {
@@ -25,9 +27,14 @@ import {
   ENTITY_INVENTORY_EBT_ELEMENTS,
 } from '../../../ebt_constants';
 import { useKibana } from '../../../hooks/use_kibana';
+import { useEntitySparklines } from '../../hooks/use_entity_sparklines';
+import { getEntityId, getEntityIdField } from '../../utils/get_entity_id';
 import { sortEntityRows } from '../../utils/sort_entity_rows';
 import { EntityCell } from './entity_table_cells';
-import { RESET_TO_DEFAULT_LABEL, getTableAriaLabel } from './translations';
+import {
+  RESET_TO_DEFAULT_LABEL,
+  getTableAriaLabel,
+} from './translations';
 import type { EntityTablePreferences } from './use_entity_table_state';
 import { PAGE_SIZE_OPTIONS, useEntityTableState } from './use_entity_table_state';
 
@@ -45,6 +52,18 @@ const LAST_SEEN_COLUMN_WIDTH = 230;
 
 const getInitialColumnWidth = (kind: OutputColumnKind): number | undefined =>
   kind === 'last_seen' ? LAST_SEEN_COLUMN_WIDTH : undefined;
+
+const getMetricSeries = (
+  seriesByEntityId: MetricSeriesByEntityId,
+  entityId: string,
+  columnId: string
+): MetricSeriesPoint[] | undefined => {
+  if (!Object.hasOwn(seriesByEntityId, entityId)) {
+    return undefined;
+  }
+  const seriesByColumn = seriesByEntityId[entityId];
+  return Object.hasOwn(seriesByColumn, columnId) ? seriesByColumn[columnId] : undefined;
+};
 
 export interface EntityDataGridProps {
   entityType: InventoryType;
@@ -126,22 +145,49 @@ export const EntityDataGrid = ({
     [list.rows, knownSortingColumns]
   );
 
+  const visibleRows = useMemo(
+    () => sortedRows.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize),
+    [sortedRows, pageIndex, pageSize]
+  );
+  const {
+    data: seriesByEntityId,
+    loading: isSeriesLoading,
+  } = useEntitySparklines({ entityType: type, list, visibleRows: visibleRows });
+  const entityIdField = useMemo(() => getEntityIdField(list.columns), [list.columns]);
+  
   const renderCellValue = useCallback(
     ({ rowIndex, columnId }: EuiDataGridCellValueElementProps) => {
       const row = sortedRows[rowIndex];
       if (!row) {
         return null;
       }
+      const kind = columnKinds.get(columnId);
+      const entityId =
+        kind === 'metric' && entityIdField ? getEntityId(row, entityIdField) : undefined;
       return (
         <EntityCell
           value={row[columnId]}
-          kind={columnKinds.get(columnId)}
+          kind={kind}
           unit={columnUnits.get(columnId)}
           dateFormat={dateFormat}
+          series={
+            entityId === undefined
+              ? undefined
+              : getMetricSeries(seriesByEntityId, entityId, columnId)
+          }
+          isSeriesLoading={isSeriesLoading}
         />
       );
     },
-    [sortedRows, columnKinds, columnUnits, dateFormat]
+    [
+      sortedRows,
+      columnKinds,
+      columnUnits,
+      dateFormat,
+      entityIdField,
+      seriesByEntityId,
+      isSeriesLoading,
+    ]
   );
 
   const toolbarVisibility = useMemo<EuiDataGridToolBarVisibilityOptions>(
