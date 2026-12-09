@@ -232,6 +232,11 @@ describe('PageApp', () => {
     expect(await screen.findByText('Enter a JSON object')).toBeInTheDocument();
     expect(http.post).not.toHaveBeenCalled();
 
+    fireEvent.change(labels, { target: { value: '{ "team": 1 }' } });
+    await userEvent.click(screen.getByTestId('workflowPageSubmit'));
+    expect(await screen.findByText(/^team: /)).toBeInTheDocument();
+    expect(http.post).not.toHaveBeenCalled();
+
     fireEvent.change(labels, { target: { value: '{ "team": "core" }' } });
     await userEvent.click(screen.getByTestId('workflowPageSubmit'));
 
@@ -240,6 +245,41 @@ describe('PageApp', () => {
         body: JSON.stringify({ labels: { team: 'core' } }),
       })
     );
+  });
+
+  it('keeps blocking text that is not JSON after its list item moves', async () => {
+    const http = setup({
+      title: 'Maps',
+      inputs: {
+        type: 'object',
+        properties: {
+          maps: {
+            type: 'array',
+            title: 'Maps',
+            items: { type: 'object', additionalProperties: { type: 'string' } },
+          },
+        },
+      },
+    });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Add item' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add item' }));
+    fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: '{ "a": ' } });
+    await userEvent.click(screen.getAllByRole('button', { name: 'Move down' })[0]);
+    await userEvent.click(screen.getByTestId('workflowPageSubmit'));
+
+    expect(await screen.findByText('Enter a JSON object')).toBeInTheDocument();
+    expect(http.post).not.toHaveBeenCalled();
+  });
+
+  it('offers no JSON editor for an object that keeps no keys', async () => {
+    setup({
+      title: 'Bare',
+      inputs: { type: 'object', properties: { meta: { type: 'object', title: 'Meta' } } },
+    });
+
+    expect(await screen.findByTestId('workflowPageSubmit')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).toBeNull();
   });
 
   it.each(XSS_PAYLOADS)('renders author text as plain text: %s', async (payload) => {
