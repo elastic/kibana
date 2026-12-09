@@ -142,6 +142,32 @@ spaceTest.describe('Bulk add note to alerts', { tag: SPEC_TAGS }, () => {
   );
 
   spaceTest(
+    'adds the note to all matching alerts after select all',
+    async ({ browserAuth, pageObjects, page, kbnClient, scoutSpace }) => {
+      const { alertsTablePage } = pageObjects;
+      await browserAuth.loginWithCustomRole(FULL_KIBANA_SECURITY_ROLE);
+      await alertsTablePage.navigate();
+      await expect(
+        alertsTablePage.alertsTable.getByTestId('ruleName').filter({ hasText: ruleName })
+      ).toHaveCount(2, { timeout: DATA_LOAD_TIMEOUT_MS });
+
+      await alertsTablePage.bulkActionsHeaderCheckbox.check();
+      await alertsTablePage.selectAllAlertsButton.click();
+      await alertsTablePage.selectedShowBulkActionsButton.click();
+      await page.testSubj.click('bulk-add-alert-note-action');
+      await page.testSubj
+        .locator('bulk-add-note-markdown')
+        .getByRole('textbox')
+        .fill('Select all note');
+      await page.testSubj.click('bulk-add-note-submit');
+      await expect(page.getByText('Added the note to 2 alerts.')).toBeVisible();
+
+      const { totalCount } = await findNotes(kbnClient, scoutSpace.id);
+      expect(totalCount).toBe(2);
+    }
+  );
+
+  spaceTest(
     'reports the alerts that could not take another note',
     async ({ browserAuth, pageObjects, page, kbnClient, scoutSpace }) => {
       const { alertsTablePage } = pageObjects;
