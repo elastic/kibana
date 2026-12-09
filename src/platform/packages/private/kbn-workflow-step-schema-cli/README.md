@@ -210,8 +210,8 @@ The codegen script behaves differently per build type:
 | --- | --- |
 | Feature PR | Generates (guards still run), annotates the PR when the schema changed, and resets `generated/` to the PR's merge-base (one auto-commit if the PR carried an old copy). The schema is never committed by feature PRs. Step contract changes are committed in the same auto-commit, and breaking ones fail the build. |
 | Merge queue | Generates for the guards, fails when the committed step contracts are out of date, then discards the output. |
-| On-merge | Generates; on drift it triggers the sync pipeline (async) and discards the output. Step contract drift is only logged. |
-| Sync PR (`workflow_step_schema_sync_*` branch) | Generates and auto-commits as before. |
+| On-merge | Generates; on drift of the schema or the step contracts it triggers the sync pipeline (async) and discards the output. Step contract drift is also annotated as a warning, since the merge queue should have prevented it. |
+| Sync PR (`workflow_step_schema_sync_*` branch) | Generates and auto-commits as before. Lists the step contract changes it carries, without failing: they're already on the target branch. |
 
 The `kibana-workflow-step-schema-sync` pipeline
 (`.buildkite/scripts/steps/workflow_step_schema/sync_pr.sh`) runs on on-merge drift
@@ -220,6 +220,10 @@ single `[One Workflow] Update workflow step schema` PR, which is auto-approved
 (`auto-approve-machine-prs.yml`), has no code owner, and is auto-merged through the
 merge queue. The committed copy therefore lags `main` by roughly the time of one
 sync (around 1–3 hours after a schema-changing merge).
+
+The same PR updates the step contracts when they don't match the code on the target
+branch, which only happens when a merge skips the merge queue. Left as is, every feature
+PR would commit that drift, and its check would report the changes as the PR's own.
 
 Because the committed copy can lag, publishing warns when a sync is pending (see
 below). To publish the schema of a specific commit (for example the sync PR's merge

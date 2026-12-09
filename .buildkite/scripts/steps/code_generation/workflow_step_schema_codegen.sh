@@ -18,7 +18,8 @@ SYNC_PIPELINE="kibana-workflow-step-schema-sync"
 # they change the same steps. A schema that several steps share is copied into each of
 # their files (about 30 cases.* steps embed the case schema), so changing it touches
 # all of them. The files are generated, so a conflict is resolved by taking either
-# side: CI rewrites them.
+# side: CI rewrites them. The merge queue keeps STEP_CONTRACTS_DIR in sync with the code;
+# if it ever drifts on the target branch, the sync PR updates it too.
 if [[ -n "${MERGE_QUEUE_TARGET_BRANCH:-}" ]]; then
   MODE="merge-queue"
 elif [[ "${GITHUB_PR_OWNER:-}" == "elastic" && "${GITHUB_PR_BRANCH:-}" == "${SYNC_BRANCH_PREFIX}"* ]]; then
@@ -45,19 +46,31 @@ discard_changes() {
   git clean -fdq -- "$1"
 }
 
+ensure_merge_base() {
+  if ! git cat-file -e "${GITHUB_PR_MERGE_BASE}^{commit}" 2>/dev/null; then
+    git fetch --quiet origin "$GITHUB_PR_MERGE_BASE"
+  fi
+}
+
 # Compares the step contracts the jest test wrote with the ones at the merge base, and
-# annotates the build with what changed. Fails on breaking changes the allowlist doesn't accept.
+# annotates the build with what changed. Fails on breaking changes the allowlist doesn't
+# accept, unless called with `report-only`.
 check_step_contracts() {
   echo "--- Check workflow step contracts for breaking changes"
-  local report status=0
+  local mode="${1:-enforce}" report status=0
   report="$(mktemp)"
   node scripts/check_workflow_step_contracts --base "$GITHUB_PR_MERGE_BASE" --report "$report" || status=$?
   if [[ -s "$report" ]]; then
     local style=info
-    if [[ "$status" -ne 0 ]]; then
+    if [[ "$status" -ne 0 && "$mode" == "report-only" ]]; then
+      style=warning
+    elif [[ "$status" -ne 0 ]]; then
       style=error
     fi
     buildkite-agent annotate "$(cat "$report")" --style "$style" --context workflow-step-contracts || true
+  fi
+  if [[ "$mode" == "report-only" ]]; then
+    return 0
   fi
   return "$status"
 }
@@ -68,14 +81,16 @@ retry 5 15 run_check
 
 case "$MODE" in
   sync-pr)
-    # The sync PR is the one place the artifact is meant to change.
+    # The sync PR is the one place the artifact is meant to change. When it also updates
+    # the step contracts, their changes are already on the target branch: report them, so
+    # the build shows any breaking change that landed unchecked, but don't fail.
+    ensure_merge_base
+    check_step_contracts report-only
     check_for_changed_files "node scripts/jest_integration --config $SCHEMA_CONFIG" true
     ;;
 
   feature-pr)
-    if ! git cat-file -e "${GITHUB_PR_MERGE_BASE}^{commit}" 2>/dev/null; then
-      git fetch --quiet origin "$GITHUB_PR_MERGE_BASE"
-    fi
+    ensure_merge_base
 
     # Checked before the contracts are committed but enforced after, so the PR shows the
     # contract changes that the annotation lists.
@@ -122,16 +137,21 @@ case "$MODE" in
     ;;
 
   on-merge)
-    # The merge queue keeps the step contracts in sync with the code, so a difference here
-    # is only reported.
+    # The merge queue keeps the step contracts in sync with the code, so they only drift
+    # when a merge skips it. Left as is, every PR would then commit the drift, and its check
+    # would report those changes as the PR's own, so the sync PR updates them too.
+    CONTRACTS_DRIFTED=false
     if has_changes "$STEP_CONTRACTS_DIR"; then
+      CONTRACTS_DRIFTED=true
       echo "The workflow step contracts differ from the committed ones:"
       git status --porcelain --untracked-files=all -- "$STEP_CONTRACTS_DIR"
-      discard_changes "$STEP_CONTRACTS_DIR"
+      buildkite-agent annotate \
+        "The committed workflow step contracts don't match the registered steps, although the merge queue checks them. The sync PR (\`[One Workflow] Update workflow step schema\`) updates them, and its build lists the changes, in case a breaking one landed unchecked." \
+        --style warning --context workflow-step-contracts || true
     fi
 
-    if has_changes "$GENERATED_DIR"; then
-      echo "--- Generated schema differs from the committed one, triggering $SYNC_PIPELINE"
+    if has_changes "$GENERATED_DIR" || [[ "$CONTRACTS_DRIFTED" == "true" ]]; then
+      echo "--- The workflow step schema or contracts differ from the committed ones, triggering $SYNC_PIPELINE"
       buildkite-agent pipeline upload <<EOF
 steps:
   - trigger: ${SYNC_PIPELINE}
@@ -143,6 +163,7 @@ steps:
       message: 'Workflow step schema drift detected on ${BUILDKITE_COMMIT}'
 EOF
       discard_changes "$GENERATED_DIR"
+      discard_changes "$STEP_CONTRACTS_DIR"
     fi
     ;;
 esac

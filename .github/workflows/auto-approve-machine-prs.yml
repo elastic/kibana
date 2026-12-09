@@ -29,7 +29,8 @@ jobs:
               { user: 'elastic-vault-github-plugin-prod[bot]', branchPrefix: 'scout_metadata_update' },
               { user: 'kibanamachine', branchPrefix: 'update-pipeline-resource-defs', baseMatch: /^main$/ },
               { user: 'kibanamachine', branchPrefix: 'bump-versions' },
-              { user: 'kibanamachine', branchPrefix: 'workflow_step_schema_sync', paths: ['src/platform/packages/private/kbn-workflow-step-schema-cli/generated/*'] },
+              // The step contracts only change in this PR when they drifted from the code on the target branch
+              { user: 'kibanamachine', branchPrefix: 'workflow_step_schema_sync', paths: ['src/platform/packages/private/kbn-workflow-step-schema-cli/generated/*', 'x-pack/platform/plugins/shared/workflows_extensions/contracts/steps/*'] },
               { user: 'elastic-vault-github-plugin-prod[bot]', branchPrefix: 'update-bundled-packages', paths: ['fleet_packages.json'] },
             ];
 
