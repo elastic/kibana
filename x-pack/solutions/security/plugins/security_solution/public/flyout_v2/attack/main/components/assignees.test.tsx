@@ -7,12 +7,8 @@
 
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-<<<<<<< HEAD
 import { waitForEuiPopoverOpen } from '@elastic/eui/lib/test/rtl';
-=======
-import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import { EuiPopover } from '@elastic/eui';
->>>>>>> 13b11d44fe7e ([Security Solution] Fix selecting users in the attack flyout assignees popover (#309321))
 
 import { Assignees } from './assignees';
 import { TestProviders } from '../../../../common/mock';
