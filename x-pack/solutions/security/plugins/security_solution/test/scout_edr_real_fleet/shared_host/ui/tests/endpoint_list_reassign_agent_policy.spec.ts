@@ -42,16 +42,15 @@ test.describe(
 
       const { agentId } = enrolledEndpoint;
       const { originalAgentPolicyId, targetPolicy } = current;
-      try {
-        // Later specs of this worker share the host: put it back on its policy before they run.
-        if ((await getAgentPolicyId(kbnClient, agentId)) !== originalAgentPolicyId) {
-          await reassignAgentPolicy(kbnClient, agentId, originalAgentPolicyId);
-        }
-        await waitForAppliedAgentPolicy(kbnClient, agentId, originalAgentPolicyId);
-      } finally {
-        if (targetPolicy) {
-          await deleteEndpointPolicy(kbnClient, targetPolicy);
-        }
+      // Later specs of this worker share the host: put it back on its policy before they run.
+      if ((await getAgentPolicyId(kbnClient, agentId)) !== originalAgentPolicyId) {
+        await reassignAgentPolicy(kbnClient, agentId, originalAgentPolicyId);
+      }
+      await waitForAppliedAgentPolicy(kbnClient, agentId, originalAgentPolicyId);
+
+      // Only after the restore: Fleet rejects deleting a policy the agent is still on, and that error would hide the restore failure.
+      if (targetPolicy) {
+        await deleteEndpointPolicy(kbnClient, targetPolicy);
       }
     });
 
