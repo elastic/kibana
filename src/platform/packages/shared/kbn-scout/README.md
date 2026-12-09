@@ -801,7 +801,8 @@ from the same checkout. Set `TEST_CLOUD_SESSION_CACHE_TTL_MINS` to change the ca
 minutes; the default is 24 hours and `0` disables the cache. A token is replaced earlier when Cloud rejects it.
 Pass `forceNewSession: true` when a test needs a fresh Cloud login; this also bypasses the disk token.
 Cloud login retries 429, 5xx, and network failures for up to two minutes, honoring `Retry-After`
-when present.
+when present. The `ech` and `mki` projects allow tests 180 seconds (60 seconds for the test plus the
+two minute login budget), `local` keeps the 60 second default.
 
 **Using Playwright CLI:**
 

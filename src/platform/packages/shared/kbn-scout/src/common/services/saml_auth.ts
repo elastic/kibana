@@ -20,9 +20,7 @@ import { SamlSessionManager } from '@kbn/test-saml-auth';
 import type { ScoutTestConfig } from '../../types';
 import type { Protocol } from '../../playwright/types';
 import type { ScoutLogger } from './logger';
-
-/** Cloud login can be rate limited for about a minute, so Scout retries for longer than the default. */
-const CLOUD_LOGIN_RETRY_BUDGET_MS = 120_000;
+import { CLOUD_LOGIN_RETRY_BUDGET_MS } from '../constants';
 
 // TODO: Add support for serverless projects with different tiers
 // ref https://github.com/elastic/kibana/pull/229919
