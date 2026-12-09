@@ -306,6 +306,7 @@ apiTest.describe('Streams V2 privileges', { tag: tags.serverless.observability.c
         canCreate: false,
         failure: 'index',
         missingPatterns: AUTO_DESTINATION_PATTERNS,
+        errorMessage: `Your account can't write to ${AUTO_DESTINATION_PATTERNS.join(', ')}.`,
       });
 
       expect(

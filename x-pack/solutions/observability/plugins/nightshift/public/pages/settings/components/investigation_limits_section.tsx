@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { getEbtProps } from '@kbn/ebt-click';
 import type { ReactNode } from 'react';
 import React from 'react';
 import {
@@ -19,6 +20,8 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout, KbnInfoCallout } from '@kbn/ui-callout';
+import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
+import { getEbtLabelProps } from '../../../common/ebt_label_props';
 import {
   INVESTIGATION_QUOTA_GROUPS,
   isValidFiniteInvestigationLimit,
@@ -107,6 +110,17 @@ export const InvestigationLimitsSection = ({
                   disabled={!canManage || isSaving}
                   onChange={(event) => setEnabled(event.target.checked)}
                   data-test-subj="nightshiftRunLimitsEnabledSwitch"
+                  {...getEbtProps({
+                    action: NIGHTSHIFT_EBT_ACTIONS.TOGGLE_INVESTIGATION_LIMITS,
+                    element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+                  })}
+                  labelProps={getEbtLabelProps(
+                    {
+                      action: NIGHTSHIFT_EBT_ACTIONS.TOGGLE_INVESTIGATION_LIMITS,
+                      element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+                    },
+                    !canManage || isSaving
+                  )}
                 />
               </EuiFormRow>
               <EuiSpacer size="m" />
@@ -204,19 +218,31 @@ export const InvestigationLimitsSection = ({
             const limit = draftState.draft.limits[group];
             return isValidFiniteInvestigationLimit(limit) ? (
               <p key={group}>
-                {i18n.translate(
-                  'xpack.nightshift.settings.investigationLimits.loweringWarningDescription',
-                  {
-                    defaultMessage:
-                      '{group} has {count, plural, one {# investigation} other {# investigations}} started today. Saving the lower limit of {limit} blocks new investigations it covers until {resetsAt}.',
-                    values: {
-                      group: INVESTIGATION_QUOTA_GROUP_LABELS[group],
-                      count: response.counts[group],
-                      limit,
-                      resetsAt: response.window.resetsAt,
-                    },
-                  }
-                )}
+                {limit === 0
+                  ? i18n.translate(
+                      'xpack.nightshift.settings.investigationLimits.zeroLoweringWarningDescription',
+                      {
+                        defaultMessage:
+                          '{group} has {count, plural, one {# investigation} other {# investigations}} started today. Saving a limit of 0 blocks new investigations it covers until you change the limit or turn off enforcement.',
+                        values: {
+                          group: INVESTIGATION_QUOTA_GROUP_LABELS[group],
+                          count: response.counts[group],
+                        },
+                      }
+                    )
+                  : i18n.translate(
+                      'xpack.nightshift.settings.investigationLimits.loweringWarningDescription',
+                      {
+                        defaultMessage:
+                          '{group} has {count, plural, one {# investigation} other {# investigations}} started today. Saving the lower limit of {limit} blocks new investigations it covers until {resetsAt}.',
+                        values: {
+                          group: INVESTIGATION_QUOTA_GROUP_LABELS[group],
+                          count: response.counts[group],
+                          limit,
+                          resetsAt: response.window.resetsAt,
+                        },
+                      }
+                    )}
               </p>
             ) : null;
           })}

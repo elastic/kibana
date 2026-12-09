@@ -43,7 +43,7 @@ import {
   SIGNAL_RULE_NAME_FIELD_NAME,
 } from '../../../timelines/components/timeline/body/renderers/constants';
 import { RemoteDocumentCallout } from './components/remote_document_callout';
-import { getAncestorsIndexById } from './utils/get_ancestors_index_by_id';
+import { getAncestorsIndexPatternById } from './utils/get_ancestors_index_by_id';
 import { FLYOUT_ORIGIN, FLYOUT_TYPE } from '../../../common/lib/telemetry';
 import { isRulePreviewDocument } from '../../shared/utils/is_rule_preview_document';
 
@@ -135,9 +135,9 @@ export const DocumentFlyout = memo(
 
     // Maps each ancestor document id to the index it lives in, so a Source event value in the Table
     // tab can open that specific ancestor document. Threshold rules are excluded (see helper).
-    const ancestorsIndexById = useMemo(
+    const ancestorsIndexPatternById = useMemo(
       () =>
-        getAncestorsIndexById(
+        getAncestorsIndexPatternById(
           hit,
           hit.raw._index ?? (getFieldValue(hit, '_index') as string) ?? ''
         ),
@@ -162,7 +162,7 @@ export const DocumentFlyout = memo(
           props.field === EVENT_SOURCE_FIELD_NAME ||
           props.field === LEGACY_EVENT_SOURCE_FIELD_NAME
         ) {
-          const indexName = ancestorsIndexById[props.value];
+          const indexName = ancestorsIndexPatternById[props.value];
           if (!indexName) {
             return <>{props.children}</>;
           }
@@ -195,7 +195,7 @@ export const DocumentFlyout = memo(
         }
         return <OpenFlyoutLink {...props} />;
       },
-      [ruleId, isRulePreview, ancestorsIndexById, openDocumentFlyoutFromPattern]
+      [ruleId, isRulePreview, ancestorsIndexPatternById, openDocumentFlyoutFromPattern]
     );
 
     const onShowNotesFromHeader = useCallback(() => {

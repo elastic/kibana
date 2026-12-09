@@ -53,7 +53,7 @@ export interface RuleFlyoutApi {
 
 /**
  * Developer-facing API to open the new (EUI-based) rule flyout, in the same mindset as
- * `useExpandableFlyoutApi`, `useDocumentFlyoutApi`, `useAttackFlyoutApi`, etc. It encapsulates the
+ * `useDocumentFlyoutApi`, `useAttackFlyoutApi`, `useNetworkFlyoutApi`, etc. It encapsulates the
  * provider wiring (`flyoutProviders` + `overlays.openSystemFlyout`) and the flyout properties so
  * call sites don't repeat them.
  *

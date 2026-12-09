@@ -11,6 +11,7 @@ import Path from 'path';
 import type { BuildRun, TestFramework } from '@kbn/scout-reporting';
 import {
   FLAKY_TEST_SUITE_METADATA_PREFIX,
+  readFlakySuiteIssueMetadata,
   SKIP_TIP,
   suiteIssueTitle,
   type FlakySuiteIssueMetadata,
@@ -24,12 +25,13 @@ import {
   issueList,
   KIBANA_BLOB_URL,
   plural,
+  scopeEnvironment,
   table,
   targetEnvironment,
-  testDashboardUrl,
   type PreviousIssues,
 } from '../flaky_test_issues/markdown';
 import { getIssueMetadata, updateIssueMetadata } from './issue_metadata';
+import { testHistoryUrl } from './test_history_dashboard';
 
 const KIBANA_COMPARE_URL = 'https://github.com/elastic/kibana/compare';
 
@@ -75,18 +77,20 @@ export interface FailingSuite {
 export interface FailingSuiteIssueContext {
   pipeline: string;
   branch: string;
+  /** The run scope the failing builds share, when the history was read for one. */
+  runScope?: string;
   /** Numbers of issues that mention the suite's file or are about some of its tests. */
   relatedIssues?: number[];
   /** The per-test issues of its tests closed as its duplicates once it is filed. */
   previousIssues?: PreviousIssues;
-  /** When the issue is filed, recorded as the break's first post on its pipeline and branch. */
+  /** When the issue is filed, recorded as the break's first post for its `postedAtKey`. */
   postedAt?: Date;
 }
 
 /**
- * When a break of the suite was last posted on the issue, by `<pipeline> <branch>`: the body that
- * filed it, then each comment of the consistent failure check. Kept in the `flaky-test-suite`
- * metadata, which the daily flaky report merges into rather than replaces.
+ * When a break of the suite was last posted on the issue, by `<pipeline> <branch> <run scope>`: the
+ * body that filed it, then each comment of the consistent failure check. Kept in the
+ * `flaky-test-suite` metadata, which the daily flaky report merges into rather than replaces.
  */
 export type FailingPostedAt = Record<string, string>;
 
@@ -101,11 +105,13 @@ export type FailingSuiteIssueMetadata = Pick<
   | 'suite.pipelines'
 > & { 'failing.postedAt'?: FailingPostedAt };
 
-/** The key of a pipeline and branch in `failing.postedAt`. */
+/** The key of a pipeline, branch and run scope, when the build has one, in `failing.postedAt`. */
 export const postedAtKey = ({
   pipeline,
   branch,
-}: Pick<FailingSuiteIssueContext, 'pipeline' | 'branch'>) => `${pipeline} ${branch}`;
+  runScope,
+}: Pick<FailingSuiteIssueContext, 'pipeline' | 'branch' | 'runScope'>): string =>
+  runScope ? `${pipeline} ${branch} ${runScope}` : `${pipeline} ${branch}`;
 
 /** `failing.postedAt` of an issue body, empty when it records none. */
 export const failingPostedAt = (body: string): FailingPostedAt => {
@@ -133,7 +139,7 @@ export const failingSuiteIssueTitle = (suite: FailingSuite): string =>
  */
 export const failingSuiteIssueMetadata = (
   suite: FailingSuite,
-  { pipeline, branch, postedAt }: FailingSuiteIssueContext
+  { pipeline, branch, runScope, postedAt }: FailingSuiteIssueContext
 ): FailingSuiteIssueMetadata => ({
   'suite.filePath': suite.filePath,
   ...(suite.suiteTitle ? { 'suite.title': suite.suiteTitle } : {}),
@@ -142,9 +148,41 @@ export const failingSuiteIssueMetadata = (
   'suite.branches': [branch],
   'suite.pipelines': [pipeline],
   ...(postedAt
-    ? { 'failing.postedAt': { [postedAtKey({ pipeline, branch })]: postedAt.toISOString() } }
+    ? {
+        'failing.postedAt': {
+          [postedAtKey({ pipeline, branch, runScope })]: postedAt.toISOString(),
+        },
+      }
     : {}),
 });
+
+/**
+ * The suite metadata of an issue a break is posted on, with the break's tests, branch and pipeline
+ * added to what it recorded: `/skip` skips the suite on every recorded branch, so a suite filed for
+ * `main` that breaks on `9.6` gets skipped there too. The pipeline moves last, as the failed-test
+ * alerts read the latest failure last.
+ */
+export const breakSuiteMetadata = (
+  body: string,
+  suite: FailingSuite,
+  { pipeline, branch }: Pick<FailingSuiteIssueContext, 'pipeline' | 'branch'>
+): Pick<FailingSuiteIssueMetadata, 'suite.testIds' | 'suite.branches' | 'suite.pipelines'> => {
+  const recorded = readFlakySuiteIssueMetadata(body);
+  const pipelines = recorded?.['suite.pipelines'] ?? [];
+  return {
+    'suite.testIds': [
+      ...new Set([
+        ...(recorded?.['suite.testIds'] ?? []),
+        ...suite.tests.map(({ testId }) => testId),
+      ]),
+    ],
+    'suite.branches': [...new Set([...(recorded?.['suite.branches'] ?? []), branch])],
+    'suite.pipelines': [
+      ...pipelines.filter((recordedPipeline) => recordedPipeline !== pipeline),
+      pipeline,
+    ],
+  };
+};
 
 const blobLink = (repoRelativePath: string): string =>
   `[${inlineCode(repoRelativePath)}](${KIBANA_BLOB_URL}/${repoRelativePath})`;
@@ -155,16 +193,19 @@ const buildLink = ({ build, buildUrl }: BuildRun): string =>
 /**
  * `` `kibana-on-merge` builds [#123](…) and [#124](…) ``, or, for a longer streak,
  * `` the last 4 `kibana-on-merge` builds ([#121](…) to [#124](…)) ``.
+ * A run scope with its own environment is named: `… with Elasticsearch 9.7`.
  */
 const describeBuilds = (
   builds: readonly BuildRun[],
-  { pipeline }: FailingSuiteIssueContext
+  { pipeline, runScope }: FailingSuiteIssueContext
 ): string => {
   const first = buildLink(builds[0]);
   const last = buildLink(builds[builds.length - 1]);
+  const environment = scopeEnvironment(runScope);
+  const withEnvironment = environment ? ` with ${environment}` : '';
   return builds.length > 2
-    ? `the last ${builds.length} ${inlineCode(pipeline)} builds (${first} to ${last})`
-    : `${inlineCode(pipeline)} builds ${first} and ${last}`;
+    ? `the last ${builds.length} ${inlineCode(pipeline)} builds${withEnvironment} (${first} to ${last})`
+    : `${inlineCode(pipeline)} builds ${first} and ${last}${withEnvironment}`;
 };
 
 /** `[abc1234...def5678](…/compare/abc1234…...def5678…)`, when both commits are known. */
@@ -216,7 +257,7 @@ const testsList = (suite: FailingSuite, { previousIssues }: FailingSuiteIssueCon
     ...suite.tests.map((test) => {
       const previous = previousIssues?.get(test.testId) ?? [];
       return (
-        `- ${inlineCode(test.title)} · [history](${testDashboardUrl(test.testId)})` +
+        `- ${inlineCode(test.title)} · [history](${testHistoryUrl(test.testId)})` +
         (previous.length > 0 ? ` · previously tracked in ${issueList(previous)}` : '')
       );
     }),

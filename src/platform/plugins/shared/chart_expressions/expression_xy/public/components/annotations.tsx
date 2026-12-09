@@ -46,6 +46,8 @@ export interface AnnotationsProps {
   /** Whether the pointer is over a range annotation outside the plot area, which makes them opaque and extends them over the plot area */
   isRangeAnnotationsHovered: boolean;
   onRangeAnnotationHoverChange: (id: string, isHovered: boolean) => void;
+  columns?: DatatableColumn[];
+  formatFactory: FormatFactory;
   timeFormat?: string;
   isHorizontal: boolean;
   paddingMap: Partial<Record<Position, number>>;
@@ -59,7 +61,7 @@ const TooltipAnnotationDetails = ({
   row,
   extraFields,
 }: {
-  row: PointEventAnnotationRow;
+  row: DatatableRow;
   extraFields: Array<{
     key: string;
     name: string;
@@ -91,8 +93,8 @@ const createCustomTooltip =
     isDarkMode: boolean
   ): CustomAnnotationTooltip =>
   () => {
-    const lastElement = rows[rows.length - 1];
-    const skippedCountFromRequest = lastElement.skippedCount || 0;
+    // Each annotation reports its own overflow on one of its rows, so sum across the bucket.
+    const skippedCountFromRequest = rows.reduce((sum, row) => sum + (row.skippedCount || 0), 0);
     const displayedSkippedCount =
       rows.length > DISPLAYED_COUNT_OF_ROWS ? rows.length - DISPLAYED_COUNT_OF_ROWS : 0;
     const skippedCount = skippedCountFromRequest + displayedSkippedCount;
@@ -115,7 +117,8 @@ const createCustomTooltip =
             });
 
             return (
-              <Fragment key={row.time}>
+              // Rows of one bucket can share an id and a timestamp (several events at the same time).
+              <Fragment key={`${row.id}-${row.time}-${index}`}>
                 {index > 0 && (
                   <>
                     <EuiSpacer size="xs" />
@@ -232,13 +235,8 @@ export const getAnnotationsGroupedByInterval = (
     });
 
     const config = configs?.find((c) => c.id === firstRow.id);
-    const textField = config && 'textField' in config && config?.textField;
-    const columnFormatter = columns?.find((c) => c.id === `field:${textField}`)?.meta?.params;
-    const formatter = columnFormatter && formatFactory(columnFormatter);
-    const label =
-      textField && formatter && `field:${textField}` in firstRow
-        ? formatter.convertToText(firstRow[`field:${textField}`])
-        : firstRow.label;
+    const textField = firstRow.textField || (config && 'textField' in config && config.textField);
+    const label = getAnnotationLabel({ row: firstRow, textField, columns, formatFactory });
     const mergedAnnotation: MergedAnnotation = {
       ...firstRow,
       color: resolvedRowColor,
@@ -274,6 +272,23 @@ export const getAnnotationsGroupedByInterval = (
   });
 };
 
+const getAnnotationLabel = ({
+  row,
+  textField,
+  columns,
+  formatFactory,
+}: {
+  row: DatatableRow;
+  textField?: string;
+  columns?: DatatableColumn[];
+  formatFactory: FormatFactory;
+}): string => {
+  if (!textField || !(`field:${textField}` in row)) return row.label;
+  const params = columns?.find((column) => column.id === `field:${textField}`)?.meta.params;
+  if (params) return formatFactory(params).convertToText(row[`field:${textField}`]);
+  return row.textField ? String(row[`field:${textField}`] ?? '') : row.label;
+};
+
 // todo: remove when closed https://github.com/elastic/elastic-charts/issues/1647
 RectAnnotation.displayName = 'RectAnnotation';
 
@@ -281,6 +296,8 @@ export const Annotations = ({
   groupedLineAnnotations,
   rangeAnnotations,
   onRangeAnnotationHoverChange,
+  columns,
+  formatFactory,
   timeFormat,
   isHorizontal,
   paddingMap,
@@ -298,7 +315,15 @@ export const Annotations = ({
   const rangeTooltips = useMemo(
     () =>
       Object.fromEntries(
-        rangeAnnotations.map(({ id, label, time, color }) => {
+        rangeAnnotations.map((row) => {
+          const { id, time, color } = row;
+          const label = getAnnotationLabel({
+            row,
+            textField: row.textField,
+            columns,
+            formatFactory,
+          });
+          const extraFields = getExtraFields(row, formatFactory, columns);
           const resolvedColor = getResolvedAnnotationColor({ color, isDarkMode, isRange: true });
           // A transparent annotation is an area to hover, which has nothing to show
           const Tooltip: CustomAnnotationTooltip = isFullyTransparent(resolvedColor)
@@ -332,15 +357,30 @@ export const Annotations = ({
                           <h6>{label}</h6>
                         </EuiTitle>
                         <EuiFlexItem>{moment(time).format(timeFormat)}</EuiFlexItem>
+                        <TooltipAnnotationDetails row={row} extraFields={extraFields} />
                       </EuiFlexItem>
                     </EuiFlexGroup>
                   </div>
+                  {row.skippedCount ? (
+                    <div css={styles.tooltipSkippedCount}>
+                      <EuiSpacer size="xs" />
+                      <EuiHorizontalRule margin="none" />
+                      <EuiSpacer size="xs" />
+                      <div css={styles.tooltipRow}>
+                        <FormattedMessage
+                          id="expressionXY.annotations.skippedCount"
+                          defaultMessage="+{value} more…"
+                          values={{ value: row.skippedCount }}
+                        />
+                      </div>
+                    </div>
+                  ) : null}
                 </EuiPanel>
               );
           return [id, Tooltip];
         })
       ),
-    [rangeAnnotations, isDarkMode, timeFormat, onRangeAnnotationHoverChange]
+    [rangeAnnotations, isDarkMode, timeFormat, onRangeAnnotationHoverChange, columns, formatFactory]
   );
 
   return (
@@ -406,15 +446,17 @@ export const Annotations = ({
                   annotation.lineStyle === 'dashed'
                     ? [strokeWidth * 3, strokeWidth]
                     : annotation.lineStyle === 'dotted'
-                    ? [strokeWidth, strokeWidth]
-                    : undefined,
+                      ? [strokeWidth, strokeWidth]
+                      : undefined,
                 opacity: 1,
               },
             }}
           />
         );
       })}
-      {rangeAnnotations.map(({ id, label, time, color, endTime, outside }) => {
+      {rangeAnnotations.map((row) => {
+        const { id, time, color, endTime, outside } = row;
+        const label = getAnnotationLabel({ row, textField: row.textField, columns, formatFactory });
         const resolvedColor = getResolvedAnnotationColor({
           color,
           isDarkMode,

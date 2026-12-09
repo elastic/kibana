@@ -8,9 +8,9 @@
 import type { PaletteOutput, CustomPaletteParams } from '@kbn/coloring';
 import type { HeatmapArguments } from '@kbn/expression-heatmap-plugin/common';
 import type { LensLayerType as LayerType } from '@kbn/lens-common';
-export type ChartShapes = 'heatmap';
+type ChartShapes = 'heatmap';
 
-export type HeatmapLayerState = Omit<HeatmapArguments, 'palette'> & {
+type HeatmapLayerState = Omit<HeatmapArguments, 'palette'> & {
   layerId: string;
   layerType: LayerType;
   valueAccessor?: string;

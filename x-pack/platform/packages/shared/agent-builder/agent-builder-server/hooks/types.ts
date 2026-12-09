@@ -9,6 +9,7 @@ import type { KibanaRequest } from '@kbn/core-http-server';
 import { HookLifecycle, HookExecutionMode } from '@kbn/agent-builder-common';
 import type {
   AgentConfiguration,
+  ConversationAccessControl,
   ConversationRound,
   PreExecutionWorkflowStepData,
 } from '@kbn/agent-builder-common';
@@ -73,6 +74,8 @@ export interface AfterExecutionHookContext extends AgentHookContextBase {
    * conversation that will not receive this round.
    */
   conversationAccess: ExecutionConversationAccess;
+  /** Who can read the conversation, as it was when the run started. Absent means private. */
+  conversationAccessControl?: ConversationAccessControl;
   /** Connector used by this execution, which may differ from a folded pending round's connector. */
   connectorId?: string;
   agentConfiguration: AgentConfiguration;
@@ -131,6 +134,14 @@ interface BlockingHookRegistrationEntry<E extends HookLifecycle> {
 interface NonBlockingHookRegistrationEntry<E extends HookLifecycle> {
   mode: HookExecutionMode.nonBlocking;
   handler: NonBlockingHookHandler<E>;
+  /**
+   * A non-blocking hook runs after the execution has returned, when the execution's own request can
+   * no longer authenticate. Set this to receive an independently authenticated `context.request`,
+   * valid until the handler settles: the service account the agent is bound to, when the execution
+   * has `runAs`. Without `runAs`, or when unset, the hook gets the execution's request. If the
+   * request cannot be created the hook does not run.
+   */
+  requiresServiceAccountRequest?: boolean;
 }
 
 type HookRegistrationEntry<E extends HookLifecycle> =

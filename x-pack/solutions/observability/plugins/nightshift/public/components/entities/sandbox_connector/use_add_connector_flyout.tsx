@@ -7,6 +7,7 @@
 
 import type React from 'react';
 import { useMemo, useState } from 'react';
+import { noop } from 'lodash';
 import type { ActionType } from '@kbn/actions-types';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useRefreshSandboxConnectors } from '../../../data/sandbox_connectors/use_fetch_sandbox_connectors';
@@ -15,6 +16,12 @@ import {
   type ConnectorRef,
 } from '../../../data/sandbox_connectors/use_agent_connectors';
 import { getInitialSandboxConnector } from './initial_sandbox_connector';
+
+const HIDDEN_ACTIONS_TYPE_IDS = new Set(['.elasticsearch', '.github']);
+
+// The investigation agent only needs the connector's credentials, so its actions are hidden.
+const getFlyoutProps = (actionType: ActionType) =>
+  HIDDEN_ACTIONS_TYPE_IDS.has(actionType.id) ? { hiddenSections: ['actions' as const] } : {};
 
 export function useAddConnectorFlyout({
   onCreated,
@@ -36,6 +43,8 @@ export function useAddConnectorFlyout({
       initialConnector: getInitialSandboxConnector(addingType),
       onClose: () => setAddingType(undefined),
       hideSuccessToast: true,
+      ...getFlyoutProps(addingType),
+      onTestConnector: noop,
       onConnectorCreated: (connector) => {
         assign(connector);
         refresh();

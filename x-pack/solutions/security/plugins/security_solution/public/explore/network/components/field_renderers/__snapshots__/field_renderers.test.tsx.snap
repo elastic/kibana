@@ -17,14 +17,14 @@ exports[`Field Renderers #HostIdRenderer it renders correctly against snapshot 1
         >
           <div>
             <div
-              class="euiPopover emotion-euiPopover-inline-block"
+              style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
             >
               <div>
                 <div
                   tabindex="-1"
                 >
                   <span
-                    class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                    class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                     data-test-subj="render-content-host.id"
                   >
                     <span
@@ -66,14 +66,14 @@ exports[`Field Renderers #HostNameRenderer it renders correctly against snapshot
   >
     <div>
       <div
-        class="euiPopover emotion-euiPopover-inline-block"
+        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
       >
         <div>
           <div
             tabindex="-1"
           >
             <span
-              class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+              class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
               data-test-subj="render-content-host.name"
             >
               <span
@@ -110,14 +110,14 @@ exports[`Field Renderers #autonomousSystemRenderer it renders correctly against 
       >
         <div>
           <div
-            class="euiPopover emotion-euiPopover-inline-block"
+            style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
           >
             <div>
               <div
                 tabindex="-1"
               >
                 <span
-                  class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                  class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                   data-test-subj="render-content-source.as.organization.name"
                 >
                   <span
@@ -146,14 +146,14 @@ exports[`Field Renderers #autonomousSystemRenderer it renders correctly against 
       >
         <div>
           <div
-            class="euiPopover emotion-euiPopover-inline-block"
+            style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
           >
             <div>
               <div
                 tabindex="-1"
               >
                 <span
-                  class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                  class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                   data-test-subj="render-content-source.as.number"
                 >
                   <span
@@ -186,14 +186,14 @@ exports[`Field Renderers #locationRenderer it renders correctly against snapshot
       >
         <div>
           <div
-            class="euiPopover emotion-euiPopover-inline-block"
+            style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
           >
             <div>
               <div
                 tabindex="-1"
               >
                 <span
-                  class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                  class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                   data-test-subj="render-content-source.geo.city_name"
                 >
                   <span
@@ -218,14 +218,14 @@ exports[`Field Renderers #locationRenderer it renders correctly against snapshot
       >
         <div>
           <div
-            class="euiPopover emotion-euiPopover-inline-block"
+            style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
           >
             <div>
               <div
                 tabindex="-1"
               >
                 <span
-                  class="css-1s7tdhk-ProviderContentWrapper e14kwmf30"
+                  class="css-1s7tdhk-ProviderContentWrapper e9yj7bi0"
                   data-test-subj="render-content-source.geo.region_name"
                 >
                   <span

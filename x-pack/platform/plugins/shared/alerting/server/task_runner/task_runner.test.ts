@@ -944,7 +944,7 @@ describe('Task Runner', () => {
   type SnoozeTestParams = [
     muteAll: boolean,
     snoozeEndTime: string | undefined | null,
-    shouldBeSnoozed: boolean
+    shouldBeSnoozed: boolean,
   ];
 
   const snoozeTestParams: SnoozeTestParams[] = [
@@ -2090,6 +2090,10 @@ describe('Task Runner', () => {
       ongoing: { count: 0, data: [] },
       recovered: { count: 0, data: [] },
     });
+    alertsClient.getRawAlertInstancesForState.mockReturnValue({
+      rawActiveAlerts: {},
+      rawRecoveredAlerts: {},
+    });
     alertsService.createAlertsClient.mockImplementation(() => alertsClient);
 
     const taskRunner = createTaskRunner();
@@ -2139,7 +2143,10 @@ describe('Task Runner', () => {
       recovered: { count: 0, data: [] },
     });
 
-    alertsClient.getRawAlertInstancesForState.mockResolvedValueOnce({ state: {}, meta: {} });
+    alertsClient.getRawAlertInstancesForState.mockReturnValue({
+      rawActiveAlerts: {},
+      rawRecoveredAlerts: {},
+    });
     alertsService.createAlertsClient.mockImplementation(() => alertsClient);
 
     const taskRunner = createTaskRunner();
@@ -3621,7 +3628,7 @@ describe('Task Runner', () => {
       status: 'error',
       softErrorFromLastRun: true,
       errorMessage: 'an error occurred,second error occurred',
-      errorReason: 'unknown',
+      errorReason: 'execute',
     });
 
     expect(getErrorSource(runnerResult.taskRunError as Error)).toBe(TaskErrorSource.FRAMEWORK);

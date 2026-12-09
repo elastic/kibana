@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { getEbtProps } from '@kbn/ebt-click';
 import {
   EuiButton,
   EuiDescriptionList,
@@ -21,6 +22,7 @@ import type { SerializedStyles } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import moment from 'moment';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
+import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { getNightshiftInvestigationPath } from '../../../common/url_params';
 import { useKibana } from '../../../hooks/use_kibana';
 import { SectionHeader } from '../flyouts/form/section_header';
@@ -66,6 +68,12 @@ const labels = {
   source: i18n.translate('xpack.nightshift.automations.detail.source', {
     defaultMessage: 'Source',
   }),
+  runAs: i18n.translate('xpack.nightshift.automations.detail.runAs', {
+    defaultMessage: 'Run as',
+  }),
+  runAsServiceAccount: i18n.translate('xpack.nightshift.automations.detail.runAsServiceAccount', {
+    defaultMessage: 'Nightshift automations service account',
+  }),
   message: i18n.translate('xpack.nightshift.automations.detail.message', {
     defaultMessage: 'Message',
   }),
@@ -80,6 +88,9 @@ const labels = {
     defaultMessage: 'Automation',
   }),
 };
+
+const getRunAsItems = ({ runsAsServiceAccount }: Run) =>
+  runsAsServiceAccount ? [{ title: labels.runAs, description: labels.runAsServiceAccount }] : [];
 
 const formatDate = (value: string) =>
   new Date(value).toLocaleString(undefined, {
@@ -101,6 +112,10 @@ const OpenInvestigationButton = ({ investigationId }: { investigationId: string 
     <EuiButton
       size="s"
       data-test-subj="automationRunOpenInvestigation"
+      {...getEbtProps({
+        action: NIGHTSHIFT_EBT_ACTIONS.VIEW_INVESTIGATION,
+        element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
+      })}
       href={application.getUrlForApp(NIGHTSHIFT_APP_ID, {
         path: getNightshiftInvestigationPath(investigationId),
       })}
@@ -157,6 +172,7 @@ export const RunDetail = ({
                   description: formatStarted(run.startedAt),
                 },
                 { title: labels.source, description: getRunSourceLabel(run) },
+                ...getRunAsItems(run),
                 { title: labels.message, description: run.message ?? '—' },
                 {
                   title: labels.reason,
@@ -177,6 +193,7 @@ export const RunDetail = ({
               descriptionProps={DETAIL_VALUE_PROPS}
               listItems={[
                 { title: labels.source, description: getRunSourceLabel(run) },
+                ...getRunAsItems(run),
                 { title: labels.message, description: run.message ?? '—' },
                 ...(run.error ? [{ title: labels.reason, description: run.error }] : []),
                 {
