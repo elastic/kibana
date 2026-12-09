@@ -612,22 +612,37 @@ describe('createDreamingScheduleService', () => {
       expect(enabledStates()[relationshipsWorkflowId]).toBe(true);
     });
 
-    it('leaves the enabled state of an installed relationships workflow on a Custom index', async () => {
-      client.getInstalledWorkflowState.mockImplementation(async (workflowId: string) =>
-        workflowId === relationshipsWorkflowId ? ({} as never) : null
-      );
-      await createService(workflowsManagement).reconcile({
-        aiIndex: aiIndex({ budget: 'custom' }),
-        spaceId: SPACE,
-        request,
-      });
+    it.each([true, false])(
+      'updates an installed relationships workflow of a Custom index with the enabled state it has (%s), so its schedule follows the interval',
+      async (kept) => {
+        client.getInstalledWorkflowState.mockImplementation(async (workflowId: string) =>
+          workflowId === relationshipsWorkflowId ? ({} as never) : null
+        );
+        workflowsManagement.getWorkflow.mockImplementation(async (workflowId: string) => ({
+          yaml: '',
+          enabled: workflowId === relationshipsWorkflowId ? kept : true,
+        }));
+        await createService(workflowsManagement).reconcile({
+          aiIndex: aiIndex({
+            budget: 'custom',
+            dreaming: { ...dreaming, schedule: { interval: '9h' } },
+          }),
+          spaceId: SPACE,
+          request,
+        });
 
-      expect(client.install.mock.calls.map(([id]) => id)).toContain(
-        CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID
-      );
-      expect(enabledStates()).not.toHaveProperty(relationshipsWorkflowId);
-      expect(enabledStates()[dreamingWorkflowIdFor('support', SPACE)]).toBe(true);
-    });
+        expect(client.install.mock.calls.map(([id]) => id)).toContain(
+          CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID
+        );
+        expect(workflowsManagement.updateWorkflow).toHaveBeenCalledWith(
+          relationshipsWorkflowId,
+          { enabled: kept },
+          SPACE,
+          request
+        );
+        expect(enabledStates()[dreamingWorkflowIdFor('support', SPACE)]).toBe(true);
+      }
+    );
 
     it('does not list relationships as an automation of a Light index, and lists it again on Normal', async () => {
       const service = createService(workflowsManagement);

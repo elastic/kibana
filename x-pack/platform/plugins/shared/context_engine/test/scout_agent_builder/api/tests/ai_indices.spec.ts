@@ -362,6 +362,7 @@ apiTest.describe('context engine AI indices API', { tag: tags.stateful.classic }
           expect(read.body.dreaming).toStrictEqual(heavy);
 
           const publicItem = await apiClient.get(path, { headers, responseType: 'json' });
+          expect(publicItem).toHaveStatusCode(200);
           expect('budget' in publicItem.body).toBe(false);
         });
 

@@ -530,19 +530,22 @@ export const createDreamingScheduleService = ({
           isRelationshipsWorkflow(workflow) &&
           budget === 'custom' &&
           Boolean(await client.getInstalledWorkflowState(workflowId, spaceId));
+        const keptEnabled = keepsEnabledState
+          ? (await workflowsManagement.getWorkflow(workflowId, spaceId, request))?.enabled
+          : undefined;
         await client.install(workflow.definitionId, {
           spaceId,
           workflowIdSuffix: managedWorkflowIdSuffixFor(aiIndexId, spaceId),
           values,
         });
 
-        if (!keepsEnabledState) {
-          const enabled =
-            !isRelationshipsWorkflow(workflow) ||
+        // Updating the workflow, even with the state it already has, syncs its schedule to the new interval.
+        const enabled =
+          keptEnabled ??
+          (!isRelationshipsWorkflow(workflow) ||
             !isBudgetTier(budget) ||
-            budgetRunsRelationships(budget);
-          await workflowsManagement.updateWorkflow(workflowId, { enabled }, spaceId, request);
-        }
+            budgetRunsRelationships(budget));
+        await workflowsManagement.updateWorkflow(workflowId, { enabled }, spaceId, request);
 
         if (workflow.attach && !aiIndex.managed) {
           const automation = automationFor(workflow, aiIndexId, spaceId);
