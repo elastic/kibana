@@ -6,61 +6,71 @@
  */
 
 import React from 'react';
-import { EuiButtonIcon, useEuiTheme } from '@elastic/eui';
+import { EuiBadge, EuiButtonIcon, EuiToolTip, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 
 interface EntityChipProps {
   name: string;
   testSubj: string;
-  /** The name as content, such as a link; the plain name is its title. */
-  children?: React.ReactNode;
+  /** Opens the team or service; the chip is a button that does this. */
+  onOpen: () => void;
+  openAriaLabel: string;
   onRemove?: () => void;
   removeAriaLabel?: string;
 }
 
 /**
- * The one chip for teams and services: the name cut with an ellipsis to the width of its column
- * (full name as title), and an optional cross that always stays at the end.
+ * The one chip for teams and services: a plain hollow badge button (no link styling) that opens
+ * the object, its name cut with an ellipsis at 160px with the full name in a tooltip. The remove
+ * cross sits beside it and only shows on hover or keyboard focus, so a resting row stays quiet.
  */
 export const EntityChip = ({
   name,
   testSubj,
-  children,
+  onOpen,
+  openAriaLabel,
   onRemove,
   removeAriaLabel = '',
 }: EntityChipProps) => {
   const { euiTheme } = useEuiTheme();
-  const chipCss = css`
+  const wrapperCss = css`
     display: inline-flex;
     align-items: center;
-    gap: ${euiTheme.size.xs};
-    box-sizing: border-box;
+    min-inline-size: 0;
     max-inline-size: 100%;
-    min-inline-size: 0;
-    block-size: 24px;
-    padding-inline: ${euiTheme.size.s} ${onRemove ? '2px' : euiTheme.size.s};
-    border: ${euiTheme.border.thin};
-    border-radius: ${euiTheme.border.radius.medium};
-    background-color: ${euiTheme.colors.emptyShade};
-    font-size: ${euiTheme.size.m};
-    line-height: 1;
-  `;
-  const nameCss = css`
-    min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    a {
-      font-size: inherit;
+    .investigationChipRemove {
+      opacity: 0;
+      transition: opacity ${euiTheme.animation.fast} ease-in;
+    }
+    &:hover .investigationChipRemove,
+    &:focus-within .investigationChipRemove {
+      opacity: 1;
+    }
+    @media (hover: none) {
+      .investigationChipRemove {
+        opacity: 1;
+      }
     }
   `;
   return (
-    <span css={chipCss} data-entity-chip data-test-subj={testSubj}>
-      <span css={nameCss} title={name} data-test-subj="investigationChipName">
-        {children ?? name}
-      </span>
+    <span css={wrapperCss} data-test-subj={testSubj}>
+      <EuiToolTip content={name} position="bottom" anchorProps={{ css: { minInlineSize: 0 } }}>
+        <EuiBadge
+          color="hollow"
+          onClick={onOpen}
+          onClickAriaLabel={openAriaLabel}
+          css={css`
+            max-inline-size: 160px;
+            margin-inline-end: 0;
+          `}
+          data-test-subj={`${testSubj}-open`}
+        >
+          <span data-test-subj="investigationChipName">{name}</span>
+        </EuiBadge>
+      </EuiToolTip>
       {onRemove ? (
         <EuiButtonIcon
+          className="investigationChipRemove"
           iconType="cross"
           size="xs"
           color="text"

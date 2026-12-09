@@ -17,6 +17,7 @@ import { handleInvestigationRouteError } from './handle_route_error';
 export const registerSetInvestigationTeamRoute = ({
   router,
   logger,
+  getInvestigationsQueryService,
   getInvestigationStatusService,
 }: InvestigationRouteDependencies) => {
   router.versioned
@@ -43,6 +44,7 @@ export const registerSetInvestigationTeamRoute = ({
             request.params.id,
             request.body
           );
+          getInvestigationsQueryService().invalidateCandidates();
           return response.ok({ body });
         } catch (error) {
           return handleInvestigationRouteError(error, response, logger);

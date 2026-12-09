@@ -20,6 +20,7 @@ import { handleInvestigationRouteError } from './handle_route_error';
 export const registerAssignInvestigationRoute = ({
   router,
   logger,
+  getInvestigationsQueryService,
   getAssignmentsService,
 }: InvestigationRouteDependencies) => {
   router.versioned
@@ -47,6 +48,7 @@ export const registerAssignInvestigationRoute = ({
             assignees: request.body.assignees,
             expectedTemplate: INVESTIGATION_TEMPLATE_ID,
           });
+          getInvestigationsQueryService().invalidateCandidates();
           return response.ok({ body: conversation });
         } catch (error) {
           return handleInvestigationRouteError(error, response, logger);

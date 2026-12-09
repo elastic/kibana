@@ -42,7 +42,18 @@ export interface OwnershipSuggestion {
   keepCurrent: () => Promise<void>;
 }
 
+/** A team (by slug) or a service (by name) an investigation can open. */
+export interface OwnershipObjectRef {
+  kind: 'team' | 'service';
+  id: string;
+}
+
 export interface TeamProvider {
+  /**
+   * Opens the team's or service's own flyout on top of the current page, without leaving it.
+   * Without it, a chip falls back to `getTeamUrl` / `getServiceUrl`.
+   */
+  openObject?: (ref: OwnershipObjectRef) => void;
   /** Pending field and owner-move suggestions for these teams and services (ids as stored). */
   listOwnershipSuggestions?: (scope: {
     teams: string[];

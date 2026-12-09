@@ -61,6 +61,7 @@ export const registerUpdateInvestigationTagsRoutes = ({
             request.params.id,
             request.body
           );
+          getInvestigationsQueryService().invalidateCandidates();
           return response.ok({ body });
         } catch (error) {
           return handleInvestigationRouteError(error, response, logger);
@@ -86,6 +87,7 @@ export const registerUpdateInvestigationTagsRoutes = ({
         try {
           const { ids, ...change } = request.body;
           const body = await getInvestigationStatusService!().bulkUpdateTags(request, ids, change);
+          getInvestigationsQueryService().invalidateCandidates();
           return response.ok({ body });
         } catch (error) {
           return handleInvestigationRouteError(error, response, logger);
@@ -130,6 +132,7 @@ export const registerUpdateInvestigationTagsRoutes = ({
             }
           }
           const body = await getInvestigationStatusService!().renameTag(request, ids, from, to);
+          getInvestigationsQueryService().invalidateCandidates();
           return response.ok({ body });
         } catch (error) {
           return handleInvestigationRouteError(error, response, logger);

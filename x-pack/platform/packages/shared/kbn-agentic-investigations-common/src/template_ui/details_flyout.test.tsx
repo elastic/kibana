@@ -112,6 +112,24 @@ describe('useInvestigationDetailsFlyout', () => {
     ]);
   });
 
+  it('renders the header meta row in the header description, with the conversation id', () => {
+    const renderHeaderMeta = jest.fn(({ conversationId }: { conversationId: string }) => (
+      <span>meta for {conversationId}</span>
+    ));
+    const { header } = renderInvestigation({ renderHeaderMeta });
+    renderWithKibanaRenderContext(<>{header.description}</>);
+
+    expect(screen.getByTestId('investigationFlyoutHeaderMeta')).toHaveTextContent(
+      'meta for investigation-1'
+    );
+    expect(screen.getByText(/Since/)).toBeInTheDocument();
+  });
+
+  it('renders no header meta row without renderHeaderMeta', () => {
+    renderWithKibanaRenderContext(<>{renderInvestigation().header.description}</>);
+    expect(screen.queryByTestId('investigationFlyoutHeaderMeta')).not.toBeInTheDocument();
+  });
+
   it('leaves the severity out for an investigation without one', () => {
     const renderSeverity = jest.fn(() => <div>Severity picker</div>);
     renderBlocks(

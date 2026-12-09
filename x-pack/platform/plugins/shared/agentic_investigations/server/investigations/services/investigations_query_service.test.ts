@@ -89,6 +89,7 @@ const setup = ({
   inProgressIds = [],
   proposals,
   attachmentHolders = [],
+  now,
 }: {
   searchResults?: ConversationWithoutRoundsWithPermissions[];
   bulkGetResults?: ConversationWithoutRoundsWithPermissions[];
@@ -99,6 +100,7 @@ const setup = ({
   proposals?: ProposalsPluginStart;
   /** What a search by attachment id returns: conversations that hold such an attachment. */
   attachmentHolders?: ConversationWithoutRoundsWithPermissions[];
+  now?: () => number;
 } = {}) => {
   const client = {
     get: jest.fn(),
@@ -152,6 +154,7 @@ const setup = ({
     getProposals: () => proposals,
     inProgress: inProgress as unknown as InProgressResolver,
     logger: loggerMock.create(),
+    now,
   });
   return { service, client, subjectsService, subjectSearch, impactSearch, inProgress };
 };
@@ -678,6 +681,41 @@ describe('InvestigationsQueryService', () => {
       ]);
     });
 
+    it("returns every status with each row's flag from one in-progress lookup when neither filter is set", async () => {
+      const { service, inProgress, client } = setup({
+        searchResults: [
+          conversation('busy', { updated_at: '2026-01-03T00:00:00.000Z' }),
+          conversation('idle', { updated_at: '2026-01-02T00:00:00.000Z' }),
+          conversation('done', {
+            updated_at: '2026-01-01T00:00:00.000Z',
+            metadata: { status: 'closed' },
+          }),
+        ],
+        inProgressIds: ['busy'],
+      });
+
+      const response = await service.list(
+        request,
+        parseQuery({ sort_field: 'updated_at', per_page: 100 })
+      );
+
+      expect(inProgress.findInProgressIds).toHaveBeenCalledTimes(1);
+      expect(client.search).toHaveBeenCalledWith(
+        expect.objectContaining({ sort: { field: 'updated_at', order: 'desc' } })
+      );
+      expect(
+        response.results.map(({ id, in_progress: busy, metadata }) => ({
+          id,
+          busy,
+          status: metadata.status,
+        }))
+      ).toEqual([
+        { id: 'busy', busy: true, status: 'open' },
+        { id: 'idle', busy: false, status: 'open' },
+        { id: 'done', busy: false, status: 'closed' },
+      ]);
+    });
+
     it('resolves in_progress=true once over every candidate and pages the ones in progress', async () => {
       const { service, inProgress } = setup({
         searchResults: [
@@ -1201,5 +1239,107 @@ describe('InvestigationsQueryService', () => {
       ).resolves.toEqual([]);
       expect(client.get).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('InvestigationsQueryService candidate cache', () => {
+  const asUser = (token: string) =>
+    httpServerMock.createKibanaRequest({ headers: { authorization: `ApiKey ${token}` } });
+  const open = () => parseQuery({ per_page: 10 });
+
+  it('shares one scan between concurrent calls and between list and the team counts', async () => {
+    const clock = { t: 0 };
+    const { service, client } = setup({
+      searchResults: [conversation('c1', { metadata: { status: 'open', team: 'sre' } })],
+      now: () => clock.t,
+    });
+    const user = asUser('a');
+    const query = parseQuery({ sort_field: 'updated_at', sort_order: 'desc' });
+
+    const [list, teams, services] = await Promise.all([
+      service.list(user, query),
+      service.teamCounts(user, query),
+      service.serviceCounts(user, query),
+    ]);
+
+    expect(client.search).toHaveBeenCalledTimes(1);
+    expect(list.results).toHaveLength(1);
+    expect(teams.teams.length + teams.none).toBeGreaterThan(0);
+    expect(services.services).toEqual([]);
+  });
+
+  it('scans again once the TTL has passed', async () => {
+    const clock = { t: 0 };
+    const { service, client } = setup({
+      searchResults: [conversation('c1')],
+      now: () => clock.t,
+    });
+    const user = asUser('a');
+
+    await service.list(user, open());
+    clock.t = 9_999;
+    await service.list(user, open());
+    expect(client.search).toHaveBeenCalledTimes(1);
+
+    clock.t = 10_000;
+    await service.list(user, open());
+    expect(client.search).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not share a scan between users', async () => {
+    const { service, client } = setup({ searchResults: [conversation('c1')], now: () => 0 });
+
+    await service.list(asUser('a'), open());
+    await service.list(asUser('b'), open());
+    expect(client.search).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not cache a request without credentials', async () => {
+    const { service, client } = setup({ searchResults: [conversation('c1')], now: () => 0 });
+
+    await service.list(request, open());
+    await service.list(request, open());
+    expect(client.search).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not share a scan between different filters', async () => {
+    const { service, client } = setup({ searchResults: [conversation('c1')], now: () => 0 });
+    const user = asUser('a');
+
+    await service.list(user, parseQuery({ status: 'open' }));
+    await service.list(user, parseQuery({ status: 'closed' }));
+    expect(client.search).toHaveBeenCalledTimes(2);
+  });
+
+  it('scans again after invalidateCandidates', async () => {
+    const { service, client } = setup({ searchResults: [conversation('c1')], now: () => 0 });
+    const user = asUser('a');
+
+    await service.list(user, open());
+    service.invalidateCandidates();
+    await service.list(user, open());
+    expect(client.search).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not keep a failed scan', async () => {
+    const { service, client } = setup({ searchResults: [conversation('c1')], now: () => 0 });
+    const user = asUser('a');
+    client.search.mockRejectedValueOnce(new Error('boom'));
+
+    await expect(service.list(user, open())).rejects.toThrow('boom');
+    await expect(service.list(user, open())).resolves.toBeDefined();
+  });
+
+  it('keeps at most 50 scans, evicting the oldest', async () => {
+    const { service, client } = setup({ searchResults: [conversation('c1')], now: () => 0 });
+
+    for (let i = 0; i < 51; i++) {
+      await service.list(asUser(`u${i}`), open());
+    }
+    expect(client.search).toHaveBeenCalledTimes(51);
+    await service.list(asUser('u50'), open());
+    expect(client.search).toHaveBeenCalledTimes(51);
+    await service.list(asUser('u0'), open());
+    expect(client.search).toHaveBeenCalledTimes(52);
   });
 });

@@ -106,10 +106,13 @@ export interface RegisterAgenticInvestigationTemplateUIOptions {
   /** Extra header blocks after status, severity and assignees (teams, services, tags). */
   renderExtraBlocks?: InvestigationDetailsFlyoutOptions['renderExtraBlocks'];
   /**
-   * A full-width row directly under the header's info blocks. The shared flyout header only takes
-   * badges and info blocks, so the row renders at the top of the overview tab, which opens right
-   * under the header. For content that needs more than one info-block cell, such as two equal
-   * columns.
+   * A compact row in the flyout header, under the title and status line and above the tabs, such
+   * as the owning teams and impacted services as plain chips.
+   */
+  renderHeaderMeta?: InvestigationDetailsFlyoutOptions['renderHeaderMeta'];
+  /**
+   * A full-width row at the top of the overview tab, for content that needs more room than the
+   * header offers.
    */
   renderBelowBlocks?: (props: { conversationId: string }) => React.ReactNode;
   /**
@@ -149,6 +152,7 @@ export const registerAgenticInvestigationTemplateUI = ({
   renderLiveState,
   renderExtraBlocks,
   renderBelowBlocks,
+  renderHeaderMeta,
   briefCard,
   onCopyLink,
 }: RegisterAgenticInvestigationTemplateUIOptions): void => {
@@ -205,6 +209,7 @@ export const registerAgenticInvestigationTemplateUI = ({
             renderSeverity,
             renderLiveState,
             renderExtraBlocks,
+            renderHeaderMeta,
             // The chat is the investigation's own record, so it opens full screen, with the
             // conversation list collapsed to give it the width.
             onOpenChat: ({ conversationId, agentId }) =>

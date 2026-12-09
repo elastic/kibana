@@ -140,9 +140,9 @@ export const investigationTemplate: TemplateDefinition = {
       return ConnectedSeverityPicker;
     });
 
-    const LazyOwnershipRow = makeLazyWithSharedClient<{ conversationId: string }>(async () => {
-      const { InvestigationOwnershipRow } = await import('./flyout/header_blocks');
-      return InvestigationOwnershipRow;
+    const LazyOwnershipMeta = makeLazyWithSharedClient<{ conversationId: string }>(async () => {
+      const { InvestigationOwnershipMeta } = await import('./flyout/header_blocks');
+      return InvestigationOwnershipMeta;
     });
 
     const LazyInvestigationBriefCard =
@@ -195,12 +195,12 @@ export const investigationTemplate: TemplateDefinition = {
           { fallback: null },
           React.createElement(LazyInvestigationLiveState, props)
         ),
-      // Teams and impacted services are two equal columns in a row under the info blocks.
-      renderBelowBlocks: ({ conversationId }) =>
+      // Teams and services sit in one compact row in the header, under the title.
+      renderHeaderMeta: ({ conversationId }) =>
         React.createElement(
           React.Suspense,
           { fallback: null },
-          React.createElement(LazyOwnershipRow, { conversationId })
+          React.createElement(LazyOwnershipMeta, { conversationId })
         ),
       briefCard: InvestigationBriefCardWithFallback,
       // The flyout's Copy link button confirms success itself; only a failure needs a toast.

@@ -64,6 +64,8 @@ const registerAndCollect = (assignFn: jest.Mock) => {
     router,
     logger: loggingSystemMock.createLogger(),
     getAssignmentsService: () => ({ assign: assignFn }) as unknown as AssignmentsService,
+    getInvestigationsQueryService: () =>
+      ({ invalidateCandidates: jest.fn() }) as unknown as InvestigationsQueryService,
   } as unknown as InvestigationRouteDependencies);
 
   const byPath = (routes: RegisteredRoute[], path: string) =>
@@ -268,7 +270,11 @@ const register = ({
     logger: loggingSystemMock.createLogger(),
     getAssignmentsService: jest.fn(),
     getInvestigationStatusService: jest.fn(),
-    getInvestigationsQueryService: () => queryService as unknown as InvestigationsQueryService,
+    getInvestigationsQueryService: () =>
+      ({
+        invalidateCandidates: jest.fn(),
+        ...queryService,
+      }) as unknown as InvestigationsQueryService,
     privileges: { getPrivileges: jest.fn() },
   } as InvestigationRouteDependencies);
 

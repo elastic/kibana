@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { createHash } from 'crypto';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type {
@@ -94,6 +95,20 @@ export interface InvestigationsQueryServiceDeps {
   getProposals: () => ProposalsPluginStart | undefined;
   inProgress: InProgressResolver;
   logger: Logger;
+  /** Clock for the candidate cache; defaults to `Date.now`. */
+  now?: () => number;
+}
+
+/** How long one candidate scan is shared between requests of the same user. */
+export const CANDIDATE_CACHE_TTL_MS = 10_000;
+/** Entries the candidate cache keeps; the oldest is evicted first. */
+export const CANDIDATE_CACHE_MAX_ENTRIES = 50;
+
+type CompareBy = [ListInvestigationsQuery['sort_field'], ListInvestigationsQuery['sort_order']];
+
+interface CandidateCacheEntry {
+  expiresAt: number;
+  scan: Promise<ConversationSummary[]>;
 }
 
 /**
@@ -112,7 +127,14 @@ export interface InvestigationsQueryServiceDeps {
  * two apart without reading every conversation in full.
  */
 export class InvestigationsQueryService {
+  private readonly candidateCache = new Map<string, CandidateCacheEntry>();
+
   constructor(private readonly deps: InvestigationsQueryServiceDeps) {}
+
+  /** Drops every cached candidate scan; call after a write so the next read sees it. */
+  invalidateCandidates(): void {
+    this.candidateCache.clear();
+  }
 
   async get(request: KibanaRequest, id: string): Promise<Investigation> {
     const client = await this.deps.getConversationClient(request);
@@ -163,7 +185,7 @@ export class InvestigationsQueryService {
         sortField === 'severity' || query.in_progress === true
           ? { field: 'updated_at', order: 'desc' }
           : { field: sortField, order: sortOrder },
-      compare: compareConversations(sortField, sortOrder),
+      compareBy: [sortField, sortOrder],
     });
     candidates.sort(compareConversations(sortField, sortOrder));
 
@@ -191,7 +213,7 @@ export class InvestigationsQueryService {
       spaceId,
       filters,
       searchSort: { field: 'updated_at', order: 'desc' },
-      compare: compareConversations('updated_at', 'desc'),
+      compareBy: ['updated_at', 'desc'],
     });
 
     const counts: InvestigationSeverityCounts = { low: 0, medium: 0, high: 0, critical: 0 };
@@ -221,7 +243,7 @@ export class InvestigationsQueryService {
       spaceId,
       filters: { ...filters, tag: undefined, untagged_key: undefined },
       searchSort: { field: 'updated_at', order: 'desc' },
-      compare: compareConversations('updated_at', 'desc'),
+      compareBy: ['updated_at', 'desc'],
     });
 
     const counts = new Map<string, number>();
@@ -251,7 +273,7 @@ export class InvestigationsQueryService {
       spaceId,
       filters: { ...filters, team: undefined },
       searchSort: { field: 'updated_at', order: 'desc' },
-      compare: compareConversations('updated_at', 'desc'),
+      compareBy: ['updated_at', 'desc'],
     });
     const counts = new Map<string, number>();
     let none = 0;
@@ -285,7 +307,7 @@ export class InvestigationsQueryService {
       spaceId,
       filters: { ...filters, service: undefined },
       searchSort: { field: 'updated_at', order: 'desc' },
-      compare: compareConversations('updated_at', 'desc'),
+      compareBy: ['updated_at', 'desc'],
     });
     const counts = new Map<string, number>();
     for (const conversation of candidates) {
@@ -362,9 +384,9 @@ export class InvestigationsQueryService {
     spaceId: string;
     filters: InvestigationFilters;
     searchSort: ConversationSearchSort;
-    compare: (a: ConversationSummary, b: ConversationSummary) => number;
+    compareBy: CompareBy;
   }): Promise<{ candidates: ConversationSummary[]; inProgressIds?: Set<string> }> {
-    const candidates = await this.readCandidates({ spaceId, filters, ...rest });
+    const candidates = await this.readCandidates({ request, spaceId, filters, ...rest });
     if (filters.in_progress === undefined) {
       return { candidates };
     }
@@ -386,18 +408,101 @@ export class InvestigationsQueryService {
    * read, or that a filter Agent Builder cannot apply drops, never take a candidate slot.
    */
   private async readCandidates({
+    request,
     client,
     spaceId,
     filters,
     searchSort,
-    compare,
+    compareBy,
+  }: {
+    request: KibanaRequest;
+    client: ConversationPublicClient;
+    spaceId: string;
+    filters: InvestigationFilters;
+    searchSort: ConversationSearchSort;
+    compareBy: CompareBy;
+  }): Promise<ConversationSummary[]> {
+    const key = this.candidateCacheKey({ request, spaceId, filters, searchSort, compareBy });
+    if (key === undefined) {
+      return this.scanCandidates({ client, spaceId, filters, searchSort, compareBy });
+    }
+    const now = (this.deps.now ?? Date.now)();
+    let entry = this.candidateCache.get(key);
+    if (!entry || entry.expiresAt <= now) {
+      const scan = this.scanCandidates({ client, spaceId, filters, searchSort, compareBy });
+      entry = { expiresAt: now + CANDIDATE_CACHE_TTL_MS, scan };
+      this.candidateCache.delete(key);
+      this.candidateCache.set(key, entry);
+      while (this.candidateCache.size > CANDIDATE_CACHE_MAX_ENTRIES) {
+        this.candidateCache.delete(this.candidateCache.keys().next().value as string);
+      }
+      // A failed scan is not kept, so the next call retries it.
+      const created = entry;
+      scan.catch(() => {
+        if (this.candidateCache.get(key) === created) {
+          this.candidateCache.delete(key);
+        }
+      });
+    }
+    // A copy, because callers sort the candidates in place.
+    return [...(await entry.scan)];
+  }
+
+  /**
+   * Scans are shared per caller: the key holds a hash of the request credentials, never the
+   * credentials themselves. A request that carries none is not cached.
+   */
+  private candidateCacheKey({
+    request,
+    spaceId,
+    filters,
+    searchSort,
+    compareBy,
+  }: {
+    request: KibanaRequest;
+    spaceId: string;
+    filters: InvestigationFilters;
+    searchSort: ConversationSearchSort;
+    compareBy: CompareBy;
+  }): string | undefined {
+    const { authorization, cookie } = request.headers ?? {};
+    if (authorization === undefined && cookie === undefined) {
+      return undefined;
+    }
+    const credentials = JSON.stringify([authorization, cookie]);
+    // The scan does not depend on the page, the page size or the list order, nor on `in_progress`,
+    // which narrows the scan afterwards.
+    const {
+      in_progress: _inProgress,
+      page: _page,
+      per_page: _perPage,
+      sort_field: _sortField,
+      sort_order: _sortOrder,
+      ...scanFilters
+    } = filters as InvestigationFilters & Partial<ListInvestigationsQuery>;
+    return JSON.stringify([
+      createHash('sha256').update(credentials).digest('hex'),
+      spaceId,
+      scanFilters,
+      searchSort,
+      compareBy,
+    ]);
+  }
+
+  private async scanCandidates({
+    client,
+    spaceId,
+    filters,
+    searchSort,
+    compareBy,
   }: {
     client: ConversationPublicClient;
     spaceId: string;
     filters: InvestigationFilters;
     searchSort: ConversationSearchSort;
-    compare: (a: ConversationSummary, b: ConversationSummary) => number;
+    compareBy: CompareBy;
   }): Promise<ConversationSummary[]> {
+    const compare = compareConversations(...compareBy);
     const matches = (conversation: ConversationSummary) => matchesFilters(conversation, filters);
 
     const ids = await this.findCandidateIds(spaceId, filters);

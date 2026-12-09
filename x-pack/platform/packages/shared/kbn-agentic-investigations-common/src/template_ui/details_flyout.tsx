@@ -72,15 +72,26 @@ const EscalationSince = ({ createdAt }: { createdAt: string }) => (
 const InvestigationDescription = ({
   createdAt,
   liveStateNode,
+  metaNode,
 }: {
   createdAt: string;
   liveStateNode: React.ReactNode;
+  metaNode?: React.ReactNode;
 }) => (
-  <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+  <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
     <EuiFlexItem grow={false}>
-      <DetailsSince createdAt={createdAt} />
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+        <EuiFlexItem grow={false}>
+          <DetailsSince createdAt={createdAt} />
+        </EuiFlexItem>
+        {liveStateNode && <EuiFlexItem grow={false}>{liveStateNode}</EuiFlexItem>}
+      </EuiFlexGroup>
     </EuiFlexItem>
-    {liveStateNode && <EuiFlexItem grow={false}>{liveStateNode}</EuiFlexItem>}
+    {metaNode && (
+      <EuiFlexItem grow={false} data-test-subj="investigationFlyoutHeaderMeta">
+        {metaNode}
+      </EuiFlexItem>
+    )}
   </EuiFlexGroup>
 );
 
@@ -148,6 +159,11 @@ export interface InvestigationDetailsFlyoutOptions {
   renderExtraBlocks?: (props: {
     conversationId: string;
   }) => Array<{ id: string; title: string; value: React.ReactNode }>;
+  /**
+   * A compact row in the header under the title and status line, above the tabs, such as the
+   * owning teams and impacted services as plain chips.
+   */
+  renderHeaderMeta?: (props: { conversationId: string }) => React.ReactNode;
   /** Opens the investigation's chat; offered only when the flyout was opened outside it. */
   onOpenChat: (props: { conversationId: string; agentId: string }) => void;
   /** When provided, the footer offers "Open an escalation", if the user may open one. */
@@ -168,6 +184,7 @@ export const useInvestigationDetailsFlyout = (
     renderSeverity,
     renderLiveState,
     renderExtraBlocks,
+    renderHeaderMeta,
     onOpenChat,
     context,
   }: InvestigationDetailsFlyoutOptions
@@ -211,6 +228,7 @@ export const useInvestigationDetailsFlyout = (
         <InvestigationDescription
           createdAt={investigation.createdAt}
           liveStateNode={liveStateNode}
+          metaNode={renderHeaderMeta?.({ conversationId })}
         />
       ),
       // A live state or a severity picker shows the severity itself, from fresher data.

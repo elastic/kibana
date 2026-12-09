@@ -5,16 +5,13 @@
  * 2.0.
  */
 
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   EuiBadge,
   EuiButtonIcon,
-  EuiLink,
-  EuiPanel,
   EuiPopover,
   EuiSelectable,
   EuiText,
-  useEuiTheme,
   type EuiSelectableOption,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
@@ -31,6 +28,7 @@ import { investigationQueryKeys } from '../../../../investigations/query_keys';
 import {
   getTeamProvider,
   useTeamList,
+  type OwnershipObjectRef,
   type TeamSummary,
 } from '../../../../investigations/team_provider';
 
@@ -43,6 +41,80 @@ const chipRowCss = css`
   min-inline-size: 0;
   max-inline-size: 100%;
 `;
+
+const VISIBLE_CHIPS = 3;
+
+/**
+ * Opens a team or service in its own flyout over the investigation, through the registered
+ * provider. Without one it goes to the provider's page for it (the Teams or Services list with the
+ * object open), and with neither it does nothing.
+ */
+const useOpenOwnershipObject = () => {
+  const {
+    services: { application },
+  } = useKibana<CoreStart>();
+  return useCallback(
+    (ref: OwnershipObjectRef) => {
+      const provider = getTeamProvider();
+      if (provider?.openObject) {
+        provider.openObject(ref);
+        return;
+      }
+      const url =
+        ref.kind === 'team' ? provider?.getTeamUrl?.(ref.id) : provider?.getServiceUrl?.(ref.id);
+      if (url) {
+        void application.navigateToUrl(url);
+      }
+    },
+    [application]
+  );
+};
+
+/** The first chips of a group, and the rest in a "+N" popover. */
+const ChipOverflow = ({
+  chips,
+  moreTestSubj,
+  moreAriaLabel,
+}: {
+  chips: React.ReactElement[];
+  moreTestSubj: string;
+  moreAriaLabel: string;
+}) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const hidden = chips.slice(VISIBLE_CHIPS);
+  return (
+    <>
+      {chips.slice(0, VISIBLE_CHIPS)}
+      {hidden.length > 0 ? (
+        <EuiPopover
+          isOpen={isOpen}
+          closePopover={() => setIsOpen(false)}
+          button={
+            <EuiBadge
+              color="hollow"
+              onClick={() => setIsOpen((current) => !current)}
+              onClickAriaLabel={moreAriaLabel}
+              data-test-subj={moreTestSubj}
+            >
+              {`+${hidden.length}`}
+            </EuiBadge>
+          }
+        >
+          <div
+            css={[
+              chipRowCss,
+              css`
+                inline-size: 280px;
+              `,
+            ]}
+          >
+            {hidden}
+          </div>
+        </EuiPopover>
+      ) : null}
+    </>
+  );
+};
 
 const NO_TEAM = i18n.translate('xpack.agenticInvestigations.teams.empty', {
   defaultMessage: 'No team yet',
@@ -135,7 +207,7 @@ export const InvestigationTeamsBlock: React.FC<{ conversationId: string }> = ({
     ? investigationTeams(metadata).filter((slug) => !removed.includes(slug))
     : [];
   const byslug = (slug: string) => teams.find((team) => team.slug === slug);
-  const teamUrl = getTeamProvider()?.getTeamUrl;
+  const open = useOpenOwnershipObject();
 
   // A team a person removes is remembered, so the owner records do not add it back.
   const save = async (next: string[], dismissed: string[]) => {
@@ -157,31 +229,40 @@ export const InvestigationTeamsBlock: React.FC<{ conversationId: string }> = ({
 
   return (
     <div css={chipRowCss} data-test-subj="investigationTeamsBlock">
-      {added.map((slug) => {
-        const name = byslug(slug)?.name ?? slug;
-        return (
-          <EntityChip
-            key={slug}
-            name={name}
-            testSubj={`investigationTeam-${slug}`}
-            onRemove={
-              canManage
-                ? () =>
-                    void save(
-                      added.filter((other) => other !== slug),
-                      [...new Set([...removed, slug])]
-                    )
-                : undefined
-            }
-            removeAriaLabel={i18n.translate('xpack.agenticInvestigations.teams.removeAria', {
-              defaultMessage: 'Remove team {team}',
-              values: { team: name },
-            })}
-          >
-            {teamUrl ? <EuiLink href={teamUrl(slug)}>{name}</EuiLink> : name}
-          </EntityChip>
-        );
-      })}
+      <ChipOverflow
+        moreTestSubj="investigationTeamsMore"
+        moreAriaLabel={i18n.translate('xpack.agenticInvestigations.teams.moreAria', {
+          defaultMessage: 'Show all teams',
+        })}
+        chips={added.map((slug) => {
+          const name = byslug(slug)?.name ?? slug;
+          return (
+            <EntityChip
+              key={slug}
+              name={name}
+              testSubj={`investigationTeam-${slug}`}
+              onOpen={() => open({ kind: 'team', id: slug })}
+              openAriaLabel={i18n.translate('xpack.agenticInvestigations.teams.openAria', {
+                defaultMessage: 'Open team {team}',
+                values: { team: name },
+              })}
+              onRemove={
+                canManage
+                  ? () =>
+                      void save(
+                        added.filter((other) => other !== slug),
+                        [...new Set([...removed, slug])]
+                      )
+                  : undefined
+              }
+              removeAriaLabel={i18n.translate('xpack.agenticInvestigations.teams.removeAria', {
+                defaultMessage: 'Remove team {team}',
+                values: { team: name },
+              })}
+            />
+          );
+        })}
+      />
       {added.length === 0 ? (
         <EuiText size="s" color="subdued" data-test-subj="investigationTeamsEmpty">
           {NO_TEAM}
@@ -203,16 +284,13 @@ export const InvestigationTeamsBlock: React.FC<{ conversationId: string }> = ({
   );
 };
 
-const VISIBLE_SERVICES = 3;
-
-/** The services the investigation concerns, the alerted one first, each linked to its entry. */
+/** The services the investigation concerns, the alerted one first, each opening its flyout. */
 export const InvestigationServicesBlock: React.FC<{ conversationId: string }> = ({
   conversationId,
 }) => {
   const { data } = useInvestigation(conversationId);
-  const [isOpen, setIsOpen] = useState(false);
+  const open = useOpenOwnershipObject();
   const services = data?.metadata.services ?? [];
-  const serviceUrl = getTeamProvider()?.getServiceUrl;
   if (services.length === 0) {
     return (
       <EuiText size="s" color="subdued" data-test-subj="investigationServicesEmpty">
@@ -220,44 +298,26 @@ export const InvestigationServicesBlock: React.FC<{ conversationId: string }> = 
       </EuiText>
     );
   }
-  const chip = (service: string) => (
-    <EntityChip key={service} name={service} testSubj={`investigationService-${service}`}>
-      {serviceUrl ? <EuiLink href={serviceUrl(service)}>{service}</EuiLink> : service}
-    </EntityChip>
-  );
-  const hidden = services.slice(VISIBLE_SERVICES);
   return (
     <div css={chipRowCss} data-test-subj="investigationServicesBlock">
-      {services.slice(0, VISIBLE_SERVICES).map(chip)}
-      {hidden.length > 0 ? (
-        <EuiPopover
-          isOpen={isOpen}
-          closePopover={() => setIsOpen(false)}
-          button={
-            <EuiBadge
-              color="hollow"
-              onClick={() => setIsOpen((current) => !current)}
-              onClickAriaLabel={i18n.translate('xpack.agenticInvestigations.services.moreAria', {
-                defaultMessage: 'Show all services',
-              })}
-              data-test-subj="investigationServicesMore"
-            >
-              {`+${hidden.length}`}
-            </EuiBadge>
-          }
-        >
-          <div
-            css={[
-              chipRowCss,
-              css`
-                inline-size: 280px;
-              `,
-            ]}
-          >
-            {hidden.map(chip)}
-          </div>
-        </EuiPopover>
-      ) : null}
+      <ChipOverflow
+        moreTestSubj="investigationServicesMore"
+        moreAriaLabel={i18n.translate('xpack.agenticInvestigations.services.moreAria', {
+          defaultMessage: 'Show all services',
+        })}
+        chips={services.map((service) => (
+          <EntityChip
+            key={service}
+            name={service}
+            testSubj={`investigationService-${service}`}
+            onOpen={() => open({ kind: 'service', id: service })}
+            openAriaLabel={i18n.translate('xpack.agenticInvestigations.services.openAria', {
+              defaultMessage: 'Open service {service}',
+              values: { service },
+            })}
+          />
+        ))}
+      />
     </div>
   );
 };
@@ -266,88 +326,53 @@ export const TEAMS_TITLE = i18n.translate('xpack.agenticInvestigations.flyout.he
   defaultMessage: 'Teams',
 });
 export const SERVICES_TITLE = i18n.translate('xpack.agenticInvestigations.flyout.header.services', {
-  defaultMessage: 'Impacted services',
+  defaultMessage: 'Services',
 });
 
-const CONTAINER = 'investigationOwnership';
-const STACK_BELOW = 480;
-
 /**
- * Teams and Impacted services as two equal columns in a bordered row that reads as part of the
- * info blocks above it, stacking to one column when its container is narrow.
+ * Teams and Services as one compact line of plain chips for the flyout header, under the title
+ * and above the tabs. Wraps rather than scrolls when the flyout is narrow.
  */
-export const InvestigationOwnershipRow: React.FC<{ conversationId: string }> = ({
+export const InvestigationOwnershipMeta: React.FC<{ conversationId: string }> = ({
   conversationId,
 }) => {
-  const { euiTheme } = useEuiTheme();
-  const cell = css`
-    position: relative;
-    min-inline-size: 0;
-    padding: ${euiTheme.size.m};
-  `;
-  const grid = css`
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    & > :first-of-type::after {
-      content: '';
-      position: absolute;
-      inset-inline-end: 0;
-      inset-block: ${euiTheme.size.base};
-      inline-size: ${euiTheme.border.width.thin};
-      background-color: ${euiTheme.border.color};
-    }
-    @container ${CONTAINER} (width < ${STACK_BELOW}px) {
-      grid-template-columns: minmax(0, 1fr);
-      & > :first-of-type::after {
-        inset-inline: ${euiTheme.size.base};
-        inset-block: auto 0;
-        inline-size: auto;
-        block-size: ${euiTheme.border.width.thin};
-      }
-    }
-  `;
-  const column = (title: string, subj: string, body: React.ReactNode) => (
-    <div css={cell} data-test-subj={subj}>
+  const group = (title: string, subj: string, body: React.ReactNode) => (
+    <div
+      css={css`
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-inline-size: 0;
+        max-inline-size: 100%;
+      `}
+      data-test-subj={subj}
+    >
       <EuiText size="xs" color="subdued">
         {title}
       </EuiText>
-      <div
-        css={css`
-          margin-block-start: ${euiTheme.size.xxs};
-          font-size: ${euiTheme.size.m};
-        `}
-      >
-        {body}
-      </div>
+      {body}
     </div>
   );
   return (
     <div
       css={css`
-        container-type: inline-size;
-        container-name: ${CONTAINER};
-        margin-block-end: ${euiTheme.size.m};
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 16px;
       `}
+      data-test-subj="investigationOwnershipMeta"
     >
-      <EuiPanel
-        paddingSize="none"
-        hasShadow={false}
-        hasBorder
-        data-test-subj="investigationOwnershipRow"
-      >
-        <div css={grid} data-test-subj="investigationOwnershipGrid">
-          {column(
-            TEAMS_TITLE,
-            'investigationOwnershipTeams',
-            <InvestigationTeamsBlock conversationId={conversationId} />
-          )}
-          {column(
-            SERVICES_TITLE,
-            'investigationOwnershipServices',
-            <InvestigationServicesBlock conversationId={conversationId} />
-          )}
-        </div>
-      </EuiPanel>
+      {group(
+        TEAMS_TITLE,
+        'investigationOwnershipTeams',
+        <InvestigationTeamsBlock conversationId={conversationId} />
+      )}
+      {group(
+        SERVICES_TITLE,
+        'investigationOwnershipServices',
+        <InvestigationServicesBlock conversationId={conversationId} />
+      )}
     </div>
   );
 };

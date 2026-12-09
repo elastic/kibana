@@ -304,6 +304,18 @@ describe('registerAgenticInvestigationTemplateUI', () => {
     expect(screen.queryByTestId('investigationFlyoutSeverity')).not.toBeInTheDocument();
   });
 
+  it('renders the header meta row in the header, with the conversation id', async () => {
+    const { contract } = createFakeService();
+    register(contract, {
+      renderHeaderMeta: ({ conversationId }) => <span>header meta {conversationId}</span>,
+    });
+    await renderDetailsFlyout(contract, 'investigation', { conversation, isOpenedFromChat: false });
+
+    expect(await screen.findByTestId('investigationFlyoutHeaderMeta')).toHaveTextContent(
+      'header meta conversation-1'
+    );
+  });
+
   it('renders the header title with renderTitle, passing it the conversation id and title', async () => {
     const { contract } = createFakeService();
     register(contract, {
