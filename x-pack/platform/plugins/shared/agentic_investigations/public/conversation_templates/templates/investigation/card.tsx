@@ -26,8 +26,9 @@ import { IN_PROGRESS_LABEL, moreEntitiesLabel, updatedAgoLabel } from './transla
 
 const MAX_VISIBLE_ENTITIES = 3;
 
-export interface InvestigationCardProps
-  extends Partial<Record<`data-ebt-${string}`, string | undefined>> {
+export interface InvestigationCardProps extends Partial<
+  Record<`data-ebt-${string}`, string | undefined>
+> {
   investigation: InvestigationSummary;
   /** Makes the main card content a button; for example to open the conversation details flyout. */
   onClick?: (investigation: InvestigationSummary) => void;
