@@ -219,6 +219,7 @@ overrides:
   '@babel/runtime': 7.29.7
   '@babel/traverse': 7.29.8
   '@babel/types': 7.29.8
+  '@elastic/distillate': 0.2.1-main.20261102191001.g998dd05
   '@elastic/transport>@opentelemetry/api': 1.10.0
   '@emotion/sheet': npm:@elastic/emotion-sheet@1.4.1
   '@hapi/mimos>mime-db': 1.53.0
@@ -322,6 +323,9 @@ overrides:
 
 pnpmfileChecksum: sha256-JL9Z/8IecLxwanP1rhrhbsvFTvupuyak+iLixXT5Rmk=
 
+patchedDependencies:
+  vega-canvas@2.0.0: 07903a19a2a84dcbe414f36c41134c9ab10453995219a04ea0a7a983022b895f
+
 importers:
 
   .:
@@ -390,8 +394,8 @@ importers:
         specifier: 5.0.3
         version: 5.0.3(moment@2.31.0)
       '@elastic/distillate':
-        specifier: 0.2.0
-        version: 0.2.0
+        specifier: 0.2.1-main.20261102191001.g998dd05
+        version: 0.2.1-main.20261102191001.g998dd05
       '@elastic/ebt':
         specifier: 1.4.1
         version: 1.4.1
@@ -425,6 +429,15 @@ importers:
       '@elastic/filesaver':
         specifier: 1.1.2
         version: 1.1.2
+      '@elastic/isomer-charts-elastic':
+        specifier: 0.5.0
+        version: 0.5.0(@elastic/charts@74.0.0(@types/react@18.2.79)(moment-timezone@0.6.6)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(redux@5.0.1))(@elastic/isomer-runtime@0.5.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5)
+      '@elastic/isomer-image-takumi':
+        specifier: 0.5.0
+        version: 0.5.0(csstype@3.0.7)(react@18.2.0)
+      '@elastic/isomer-primitives-charts':
+        specifier: 0.5.0
+        version: 0.5.0(@elastic/isomer-runtime@0.5.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5)
       '@elastic/isomer-runtime':
         specifier: 0.5.0
         version: 0.5.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5)
@@ -2570,9 +2583,21 @@ importers:
       '@kbn/isomer-components':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/isomer/isomer-components
+      '@kbn/isomer-dashboards-plugin':
+        specifier: workspace:*
+        version: link:x-pack/platform/plugins/private/isomer_dashboards
+      '@kbn/isomer-lowering':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/shared/isomer/isomer-lowering
       '@kbn/isomer-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/shared/isomer
+      '@kbn/isomer-primitives-maps':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/shared/isomer/isomer-primitives-maps
+      '@kbn/isomer-primitives-vega':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/shared/isomer/isomer-primitives-vega
       '@kbn/isomer-theme':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/isomer/isomer-theme
@@ -6693,6 +6718,9 @@ importers:
       enzyme-to-json:
         specifier: 3.6.2
         version: 3.6.2(enzyme@3.11.0)
+      esbuild:
+        specifier: 0.28.1
+        version: 0.28.1
       eslint:
         specifier: 8.57.0
         version: 8.57.0(supports-color@10.2.2)
@@ -9236,6 +9264,12 @@ importers:
 
   x-pack/platform/packages/shared/isomer/isomer-components: {}
 
+  x-pack/platform/packages/shared/isomer/isomer-lowering: {}
+
+  x-pack/platform/packages/shared/isomer/isomer-primitives-maps: {}
+
+  x-pack/platform/packages/shared/isomer/isomer-primitives-vega: {}
+
   x-pack/platform/packages/shared/isomer/isomer-theme: {}
 
   x-pack/platform/packages/shared/kbn-agentic-investigations-common: {}
@@ -9519,6 +9553,8 @@ importers:
   x-pack/platform/plugins/private/indices_metadata: {}
 
   x-pack/platform/plugins/private/intercepts: {}
+
+  x-pack/platform/plugins/private/isomer_dashboards: {}
 
   x-pack/platform/plugins/private/license_api_guard: {}
 
@@ -11297,8 +11333,8 @@ packages:
     peerDependencies:
       moment: ^2.24.0
 
-  '@elastic/distillate@0.2.0':
-    resolution: {integrity: sha512-MT6/KONPeYj/y+v16KjzjY8t7DozXFrEVykJrd7YOFPnJOxZCPtVMe+jtQxl0niWfHnoMn9Rbgy1t+bwh5HrnQ==}
+  '@elastic/distillate@0.2.1-main.20261102191001.g998dd05':
+    resolution: {integrity: sha512-4cRc0VVbRytNKrvWgRDQR6Rv7hc7EOkaI0xExBXHq+NiYdcMFqii6r2a0HIWXcmNilfjcIVb2PsfdAjNYYwuhw==}
     engines: {node: '>=20'}
 
   '@elastic/ebt@1.4.1':
@@ -11403,6 +11439,33 @@ packages:
 
   '@elastic/filesaver@1.1.2':
     resolution: {integrity: sha512-YZbSufYFBhAj+S2cJgiKALoxIJevqXN2MSr6Yqr42rJdaPuM31cj6pUDwflkql1oDjupqD9la+MfxPFjXI1JFQ==}
+
+  '@elastic/isomer-charts-elastic@0.5.0':
+    resolution: {integrity: sha512-FugNqe8HuPykFKaD5RyVZexeRodcYPsdLGtNHOXlb4P3WER7hodeBrltqhq1c5ScXOu6IyyWu5XXGYFSiiDoaQ==}
+    engines: {node: '>=22.13.0'}
+    peerDependencies:
+      '@elastic/charts': ^74.0.0
+      react: ^18.0.0
+      react-dom: ^18.0.0
+      zod: 4.6.5
+
+  '@elastic/isomer-image-takumi@0.5.0':
+    resolution: {integrity: sha512-tCui2RQpEgL1wufpXuR+XLV0heEwHENU0/BKNfEPY8Ta4I68rOnQzUz/iDTVRhNNRQF+d/7c04PAA1e/vkXObQ==}
+    engines: {node: '>=22.13.0'}
+
+  '@elastic/isomer-primitives-charts@0.5.0':
+    resolution: {integrity: sha512-jfh12hl0WWqdo9KXkfeWJyP/0hGyYf8sUL1HHRWE3liO8Mzhmt7fnnbGiBG7IOxMz5e65Bf6Q+WNAQ9jRzt6Bw==}
+    engines: {node: '>=22.13.0'}
+    peerDependencies:
+      '@elastic/isomer-runtime': ^0.5.0
+      react: '>=18 <20'
+      react-dom: '>=18 <20'
+      zod: 4.6.5
+    peerDependenciesMeta:
+      '@elastic/isomer-runtime':
+        optional: true
+      react-dom:
+        optional: true
 
   '@elastic/isomer-runtime@0.5.0':
     resolution: {integrity: sha512-Aw5Blt7yInQIBLKLhTMOvGvoFkrdjwByVgnOODk5KEHpZ/SZHi44ZVrNdaif2BCE+Jdvsl5maa8uPJlGfptoog==}
@@ -14749,6 +14812,79 @@ packages:
 
   '@swc/types@0.1.28':
     resolution: {integrity: sha512-V6Mnml8v09QALx6K0elJ7o9K/MkVDtW3t6L+7Ou/JcWtb3xwId2AH4FeOceySd2JaO87IMw4+6vSZxLm34LPbw==}
+
+  '@takumi-rs/core-darwin-arm64@2.22.1':
+    resolution: {integrity: sha512-cFVSNjAMbgOv0AC+acAt6E/VPaZowfzQjDG06s9GBaBx4riZs2onoDpYP4OrJ2qpaTBAsI8wQVfLVWjYhU/Bzg==}
+    engines: {node: '>=18'}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@takumi-rs/core-darwin-x64@2.22.1':
+    resolution: {integrity: sha512-4hhz+gy7hSKQpntHHv7LOijJQuAHKPsInOtnu05BtKivCEi2LOwt99oMW3j9c6gkocbGaFEdIxGDSGAAnC5Fwg==}
+    engines: {node: '>=18'}
+    cpu: [x64]
+    os: [darwin]
+
+  '@takumi-rs/core-linux-arm64-gnu@2.22.1':
+    resolution: {integrity: sha512-+YqJihKLMboNTse/ooADkwtL6spHi6JlI7Ql8tgxAAJJQ6arUSYh5z7e5oUKQbaVBFQTipRMFIhkneEcHkcPoA==}
+    engines: {node: '>=18'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@takumi-rs/core-linux-arm64-musl@2.22.1':
+    resolution: {integrity: sha512-2OGab+DWKrkfEyQm+VCZXkEnCnJVF58a6bP00vzVkQuxiBG+RNrHfRx798RSo5uihT3/OmuLvOv2dAOtbHh0cQ==}
+    engines: {node: '>=18'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
+  '@takumi-rs/core-linux-x64-gnu@2.22.1':
+    resolution: {integrity: sha512-UCYXrbE1oFn2HvOYqGMTAzhcFlWdvH7q3viMdbmTlAzxb5Z+rsN9vGauL6MV01YLtWa/+erPYjbIxv44NkJgPQ==}
+    engines: {node: '>=18'}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@takumi-rs/core-linux-x64-musl@2.22.1':
+    resolution: {integrity: sha512-Cel/JcQKM8RgjPUlCwc7idzse902wCLi0DleOPdlIynNvofvC7nRXjxPUh7kuDppXPoFxa/UFlDfUMCKhdztwQ==}
+    engines: {node: '>=18'}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
+  '@takumi-rs/core-win32-arm64-msvc@2.22.1':
+    resolution: {integrity: sha512-XFyL6ZtlkIj/cKctEKS5uve020zNKNdLPfwqo/mHTbZbRIyOIrSO42E+YoIIiuAPay7fIiswIW9gOuF5Gquf5g==}
+    engines: {node: '>=18'}
+    cpu: [arm64]
+    os: [win32]
+
+  '@takumi-rs/core-win32-x64-msvc@2.22.1':
+    resolution: {integrity: sha512-cFFeThvOh4ZoP9TDvmlzSbHr7//YDZWh6tJDZljctCc+fiJpJJyerUNH7+0QEFWHfrOEAByOllcNVfzkyddcVQ==}
+    engines: {node: '>=18'}
+    cpu: [x64]
+    os: [win32]
+
+  '@takumi-rs/core@2.22.1':
+    resolution: {integrity: sha512-/NT+uGosCmoTWzkZtZYQR5a+zUlLJtLDB56ogssPzJpEfvPW+giIeqT+cCJY1qKf5IG2+l9wJKEavQNIVZRsmQ==}
+    engines: {node: '>=18'}
+    peerDependencies:
+      csstype: '*'
+    peerDependenciesMeta:
+      csstype:
+        optional: true
+
+  '@takumi-rs/helpers@2.22.1':
+    resolution: {integrity: sha512-VYJj5sKV3DSDV9Rasl0Jwh3hN+S3j0aSlCabvf3xxIatXHokSM1q4/A9/xTZZ9+s6LDyp0D1Sdn17H8v2syS+g==}
+    engines: {node: '>=18'}
+    peerDependencies:
+      preact: ^10.0.0 || ^11.0.0
+      react: ^18.0.0 || ^19.0.0
+    peerDependenciesMeta:
+      preact:
+        optional: true
+      react:
+        optional: true
 
   '@tanstack/match-sorter-utils@8.19.4':
     resolution: {integrity: sha512-Wo1iKt2b9OT7d+YGhvEPD3DXvPv2etTusIMhMUoG7fbhmxcXCtIjJDEygy91Y2JFlwGyjqiBPRozme7UD8hoqg==}
@@ -23992,6 +24128,15 @@ packages:
     resolution: {integrity: sha512-yEFYrVhod+hdNyx7g5Bnkkb0G6si8HJurOoOEgC8B/O0uXLHlaey/65KRv6cuWBNhBgHKAROVpc7QyYqE5gFng==}
     engines: {node: '>=20'}
 
+  takumi-pdf@0.21.3:
+    resolution: {integrity: sha512-81ORNhkCYzqNbRDblmOz5LEqrT0rNFS++5MWCNbxmoK2VAcmvoSILV9EF73iEzEtJIy6dxnmVekeG3Y0DF1dxQ==}
+    engines: {node: '>=20.19'}
+    peerDependencies:
+      react: ^18.0.0 || ^19.0.0
+    peerDependenciesMeta:
+      react:
+        optional: true
+
   tapable@2.3.3:
     resolution: {integrity: sha512-uxc/zpqFg6x7C8vOE7lh6Lbda8eEL9zmVm/PLeTPBRhh1xCgdWaQ+J1CUieGpIfm2HdtsUpRv+HshiasBMcc6A==}
     engines: {node: '>=6'}
@@ -26963,7 +27108,7 @@ snapshots:
       moment: 2.31.0
       tslib: 1.14.1
 
-  '@elastic/distillate@0.2.0':
+  '@elastic/distillate@0.2.1-main.20261102191001.g998dd05':
     dependencies:
       stylis: 4.4.0
 
@@ -27159,6 +27304,39 @@ snapshots:
       vfile: 4.2.1
 
   '@elastic/filesaver@1.1.2': {}
+
+  '@elastic/isomer-charts-elastic@0.5.0(@elastic/charts@74.0.0(@types/react@18.2.79)(moment-timezone@0.6.6)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(redux@5.0.1))(@elastic/isomer-runtime@0.5.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5)':
+    dependencies:
+      '@elastic/charts': 74.0.0(@types/react@18.2.79)(moment-timezone@0.6.6)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(redux@5.0.1)
+      '@elastic/isomer-primitives-charts': 0.5.0(@elastic/isomer-runtime@0.5.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5)
+      react: 18.2.0
+      react-dom: 18.2.0(react@18.2.0)
+      zod: 4.6.5
+    transitivePeerDependencies:
+      - '@elastic/isomer-runtime'
+      - supports-color
+
+  '@elastic/isomer-image-takumi@0.5.0(csstype@3.0.7)(react@18.2.0)':
+    dependencies:
+      '@takumi-rs/core': 2.22.1(csstype@3.0.7)(react@18.2.0)
+      '@takumi-rs/helpers': 2.22.1(react@18.2.0)
+      takumi-pdf: 0.21.3(react@18.2.0)
+    transitivePeerDependencies:
+      - csstype
+      - preact
+      - react
+
+  '@elastic/isomer-primitives-charts@0.5.0(@elastic/isomer-runtime@0.5.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5)':
+    dependencies:
+      '@elastic/distillate': 0.2.1-main.20261102191001.g998dd05
+      '@elastic/isomer-sdk': 0.5.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5)
+      react: 18.2.0
+      zod: 4.6.5
+    optionalDependencies:
+      '@elastic/isomer-runtime': 0.5.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5)
+      react-dom: 18.2.0(react@18.2.0)
+    transitivePeerDependencies:
+      - supports-color
 
   '@elastic/isomer-runtime@0.5.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5)':
     dependencies:
@@ -30673,6 +30851,51 @@ snapshots:
   '@swc/types@0.1.28':
     dependencies:
       '@swc/counter': 0.1.3
+
+  '@takumi-rs/core-darwin-arm64@2.22.1':
+    optional: true
+
+  '@takumi-rs/core-darwin-x64@2.22.1':
+    optional: true
+
+  '@takumi-rs/core-linux-arm64-gnu@2.22.1':
+    optional: true
+
+  '@takumi-rs/core-linux-arm64-musl@2.22.1':
+    optional: true
+
+  '@takumi-rs/core-linux-x64-gnu@2.22.1':
+    optional: true
+
+  '@takumi-rs/core-linux-x64-musl@2.22.1':
+    optional: true
+
+  '@takumi-rs/core-win32-arm64-msvc@2.22.1':
+    optional: true
+
+  '@takumi-rs/core-win32-x64-msvc@2.22.1':
+    optional: true
+
+  '@takumi-rs/core@2.22.1(csstype@3.0.7)(react@18.2.0)':
+    dependencies:
+      '@takumi-rs/helpers': 2.22.1(react@18.2.0)
+    optionalDependencies:
+      '@takumi-rs/core-darwin-arm64': 2.22.1
+      '@takumi-rs/core-darwin-x64': 2.22.1
+      '@takumi-rs/core-linux-arm64-gnu': 2.22.1
+      '@takumi-rs/core-linux-arm64-musl': 2.22.1
+      '@takumi-rs/core-linux-x64-gnu': 2.22.1
+      '@takumi-rs/core-linux-x64-musl': 2.22.1
+      '@takumi-rs/core-win32-arm64-msvc': 2.22.1
+      '@takumi-rs/core-win32-x64-msvc': 2.22.1
+      csstype: 3.0.7
+    transitivePeerDependencies:
+      - preact
+      - react
+
+  '@takumi-rs/helpers@2.22.1(react@18.2.0)':
+    optionalDependencies:
+      react: 18.2.0
 
   '@tanstack/match-sorter-utils@8.19.4':
     dependencies:
@@ -41731,6 +41954,14 @@ snapshots:
 
   tagged-tag@1.0.0: {}
 
+  takumi-pdf@0.21.3(react@18.2.0):
+    dependencies:
+      '@takumi-rs/helpers': 2.22.1(react@18.2.0)
+    optionalDependencies:
+      react: 18.2.0
+    transitivePeerDependencies:
+      - preact
+
   tapable@2.3.3: {}
 
   tar-fs@2.1.6:
@@ -42462,7 +42693,7 @@ snapshots:
 
   vary@1.1.2: {}
 
-  vega-canvas@2.0.0: {}
+  vega-canvas@2.0.0(patch_hash=07903a19a2a84dcbe414f36c41134c9ab10453995219a04ea0a7a983022b895f): {}
 
   vega-crossfilter@5.1.0:
     dependencies:
@@ -42524,7 +42755,7 @@ snapshots:
       d3-array: 3.2.4
       d3-color: 3.1.0
       d3-geo: 3.1.1
-      vega-canvas: 2.0.0
+      vega-canvas: 2.0.0(patch_hash=07903a19a2a84dcbe414f36c41134c9ab10453995219a04ea0a7a983022b895f)
       vega-dataflow: 6.1.0
       vega-projection: 2.1.0
       vega-statistics: 2.0.0
@@ -42542,7 +42773,7 @@ snapshots:
 
   vega-label@2.1.0:
     dependencies:
-      vega-canvas: 2.0.0
+      vega-canvas: 2.0.0(patch_hash=07903a19a2a84dcbe414f36c41134c9ab10453995219a04ea0a7a983022b895f)
       vega-dataflow: 6.1.0
       vega-scenegraph: 5.1.0
       vega-util: 2.1.0
@@ -42603,7 +42834,7 @@ snapshots:
     dependencies:
       d3-path: 3.1.0
       d3-shape: 3.2.0
-      vega-canvas: 2.0.0
+      vega-canvas: 2.0.0(patch_hash=07903a19a2a84dcbe414f36c41134c9ab10453995219a04ea0a7a983022b895f)
       vega-loader: 5.1.0
       vega-scale: 8.1.0
       vega-util: 2.1.0
@@ -42674,7 +42905,7 @@ snapshots:
 
   vega-wordcloud@5.1.0:
     dependencies:
-      vega-canvas: 2.0.0
+      vega-canvas: 2.0.0(patch_hash=07903a19a2a84dcbe414f36c41134c9ab10453995219a04ea0a7a983022b895f)
       vega-dataflow: 6.1.0
       vega-scale: 8.1.0
       vega-statistics: 2.0.0

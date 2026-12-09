@@ -17,9 +17,17 @@ project:
   owner: '@elastic/appex-sharedux'
   sourceRoot: x-pack/platform/plugins/shared/isomer
 dependsOn:
+  - '@kbn/config-schema'
   - '@kbn/core'
+  - '@kbn/core-plugins-server'
   - '@kbn/isomer'
   - '@kbn/isomer-components'
+  - '@kbn/isomer-primitives-maps'
+  - '@kbn/isomer-primitives-vega'
+  - '@kbn/isomer-theme'
+  - '@kbn/maps-ems-plugin'
+  - '@kbn/repo-info'
+  - '@kbn/setup-node-env'
 tags:
   - plugin
   - prod
@@ -28,6 +36,7 @@ tags:
   - jest-unit-tests
 fileGroups:
   src:
+    - scripts/**/*
     - server/**/*
     - '!target/**/*'
 tasks: {}

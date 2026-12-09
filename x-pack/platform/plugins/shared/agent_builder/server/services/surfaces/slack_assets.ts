@@ -25,7 +25,7 @@ export interface SlackAssetFile {
 
 /**
  * Loads the file for the nodes of one type that a Slack render turned into `image` blocks, such as
- * an image from the Files plugin. A chart source would draw its node instead.
+ * an image from the Files plugin, or draws it, as a chart source does.
  */
 export interface SlackAssetSource {
   /** The node type whose asset requests this source loads. */
