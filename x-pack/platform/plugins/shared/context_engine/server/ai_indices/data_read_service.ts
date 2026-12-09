@@ -16,6 +16,7 @@ import type {
 } from '../../common/http_api/ai_indices';
 import { AiIndexAuditAction, aiIndexAuditEvent } from '../audit/audit_events';
 import { describeAiIndex } from './describe';
+import { exportAiIndex, type AiIndexExport } from './export';
 import { AiIndexNotReadableError } from './errors';
 import { filterReadableAiIndices, probeAiIndices } from './filter_readable_ai_indices';
 import { queryAiIndices } from './query';
@@ -29,6 +30,8 @@ export interface AiIndexDataReadServiceApi {
   query(request: QueryAiIndicesRequest): Promise<QueryAiIndicesResponse>;
   /** Throws `AiIndexNotFoundError` for an unknown id, `AiIndexNotReadableError` when the caller cannot read the backing index. */
   describe(id: string, scope?: AiIndexReadScope): Promise<DescribeAiIndexResponse>;
+  /** Every live Knowledge Indicator of an AI Index, read a page at a time. Throws as `describe` does. */
+  export(id: string, scope?: AiIndexReadScope): Promise<AiIndexExport>;
   /**
    * The AI Indices registered in this space whose backing index the caller can read. An empty
    * backing index still counts. Left out when the caller cannot read it, or when the check itself
@@ -96,6 +99,35 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
       return { response };
     } catch (error) {
       auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.DESCRIBE, id, error }));
+      throw error;
+    }
+  }
+
+  async export(id: string, { userId }: AiIndexReadScope = {}): Promise<AiIndexExport> {
+    const { esClient, spaceId, auditLogger, aiIndexService } = this.deps;
+    try {
+      const aiIndex = await aiIndexService.get(id, spaceId);
+      await this.assertReadable(aiIndex);
+      const snapshot = await exportAiIndex({ esClient, spaceId, aiIndex, userId });
+      auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.EXPORT, id }));
+      return { ...snapshot, items: this.auditingLaterReads(id, snapshot.items) };
+    } catch (error) {
+      auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.EXPORT, id, error }));
+      throw error;
+    }
+  }
+
+  /** An export is audited once its first page is read. A later page that fails is audited here. */
+  private async *auditingLaterReads(
+    id: string,
+    items: AiIndexExport['items']
+  ): AiIndexExport['items'] {
+    try {
+      yield* items;
+    } catch (error) {
+      this.deps.auditLogger.log(
+        aiIndexAuditEvent({ action: AiIndexAuditAction.EXPORT, id, error })
+      );
       throw error;
     }
   }

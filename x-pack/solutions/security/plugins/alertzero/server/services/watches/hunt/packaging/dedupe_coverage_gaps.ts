@@ -31,7 +31,7 @@ export const GAP_REASON_PHRASES: Record<HuntIncompleteReason, string> = {
   rows_unclassifiable: 'rows could not be classified',
   refs_unavailable: 'references unavailable',
   unlinked_to_report: 'matched events not tied to the report',
-  nothing_searched: 'nothing searchable',
+  nothing_searched: 'no searchable indicator',
   input_truncated: 'input truncated',
   extraction_pending: 'extraction pending',
   index_not_searched: 'index not searched',
